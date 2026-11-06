@@ -21,6 +21,8 @@ import { FilamentSpoolDetailPage } from './FilamentSpoolDetailPage';
 import { detectedTag, invId, material, page, plaType, spool, transaction } from './inventoryTestData';
 import { ToastProvider } from './shared/toasts';
 
+const labelPrint = vi.hoisted(() => ({ printLabels: vi.fn(async (...args: unknown[]) => void args) }));
+vi.mock('./labels/labelDocument', () => ({ printLabels: labelPrint.printLabels, previewLabels: () => [] }));
 const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
 vi.mock('../auth/auth', () => ({ useCurrentUser: () => ({ permissions: auth.permissions }) }));
 
@@ -373,15 +375,22 @@ describe('Spool page', () => {
     await waitFor(() => expect(restored).toEqual({ expectedVersion: 9 }));
   });
 
-  it('previews and prints the spool label, and says which browsers can print', async () => {
+  it('prints the spool label on the chosen tape from the spool page', async () => {
     auth.permissions = READ;
     serve();
     const user = userEvent.setup();
     renderPage(stored);
     await user.click(await screen.findByRole('button', { name: 'Print label' }));
     const dialog = await screen.findByRole('dialog', { name: `Print label for ${stored.displayId}` });
-    expect(within(dialog).getByText('Label printing needs Chrome or Edge')).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Print' })).toBeDisabled();
+    await user.selectOptions(within(dialog).getByLabelText('Tape width'), '12');
+    await user.click(within(dialog).getByRole('button', { name: 'Print' }));
+    await waitFor(() =>
+      expect(labelPrint.printLabels).toHaveBeenCalledWith(
+        [expect.objectContaining({ displayId: stored.displayId, title: stored.materialName })],
+        12,
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Print label/ })).not.toBeInTheDocument());
   });
 
   it('gives readers no actions and explains a spool that no longer exists', async () => {

@@ -206,18 +206,17 @@
   display: none;
 }
 
-// Spool label previews: the printed dots, enlarged without smoothing.
+// Spool label previews: the label element carries its own size; this only stacks them and marks the tape edge.
 .mj-label-previews {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: $spacing-03;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
-.mj-label-preview {
-  max-width: 100%;
-  height: auto;
-  width: max-content;
-  min-height: 3rem;
-  border: 1px solid theme.$border-subtle-01;
-  image-rendering: pixelated;
+.mj-label-previews > * {
+  flex: none;
+  outline: 1px solid theme.$border-subtle-01;
 }

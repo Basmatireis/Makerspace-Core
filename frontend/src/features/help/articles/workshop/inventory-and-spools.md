@@ -28,12 +28,9 @@ Material that a print uses is booked on the spool that was loaded. If a spool ra
 
 ## Spool labels
 
-A Brother P-touch D600 connected to the computer by USB prints spool labels with the spool ID and the article; on 18 and 24 mm tape they also carry a QR code that opens the spool page. Labels are offered wherever spools come from: **Receive stock** onto new spools and **Register spool** have a **Print the spool labels after saving** box, and every spool has **Print label** on its page and in its menu. Printing works in Chrome and Edge. The first time, the browser asks which printer to use; after that labels print without asking.
+Spool labels show the spool ID and the article; on 18 and 24 mm tape they also carry a QR code that opens the spool page. They print on a Brother P-touch D600 through the browser's print dialog, in any browser, on a computer with the Brother printer driver installed. Labels are offered wherever spools come from: **Receive stock** onto new spools and **Register spool** have a **Print the spool labels after saving** box, and every spool has **Print label** on its page and in its menu.
 
-- **macOS**: nothing to install.
-- **Windows 11**: Windows reserves the printer for its own driver, so the browser needs the WinUSB driver once. Download Zadig from zadig.akeo.ie, choose **Options → List All Devices**, pick the PT-D600, choose **WinUSB** and click **Replace Driver**. Afterwards P-touch Editor no longer reaches the printer; to go back, uninstall the device in Device Manager and reconnect it.
-
-If a label does not print, the message names the reason, such as no tape loaded or the cover being open.
+In the print dialog, choose the P-touch D600, set margins to none and scale to 100 %. **Print label** also sets the tape width loaded in the printer; this browser remembers it. Each label is one page, so several spools print as several labels in one go.
 
 ## Low stock and removal
 

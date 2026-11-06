@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { FilamentSpool, Material, MaterialType, ReceiveInventoryStockRequest } from '../../api/generated/models';
 import { PermissionId } from '../../api/generated/models';
 import { renderRoute } from '../../test/render';
@@ -11,6 +11,8 @@ import { ReceiveStockModal } from './dialogs/ReceiveStockModal';
 import { ToastProvider } from './shared/toasts';
 import { printerProcessId } from './printerTestData';
 
+const labelPrint = vi.hoisted(() => ({ printLabels: vi.fn(async (...args: unknown[]) => void args) }));
+vi.mock('./labels/labelDocument', () => ({ printLabels: labelPrint.printLabels, previewLabels: () => [] }));
 const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
 vi.mock('../auth/auth', () => ({ useCurrentUser: () => ({ permissions: auth.permissions }) }));
 
@@ -415,18 +417,7 @@ describe('Receive stock', () => {
 });
 
 describe('Receive stock spool labels', () => {
-  afterEach(() => {
-    Reflect.deleteProperty(navigator, 'usb');
-  });
-
-  it('offers printing the labels of the new spools when the browser does not know the printer yet', async () => {
-    const usb = {
-      getDevices: vi.fn(async () => []),
-      requestDevice: vi.fn(async () => {
-        throw new DOMException('No device selected.', 'NotFoundError');
-      }),
-    };
-    Object.defineProperty(navigator, 'usb', { value: usb, configurable: true });
+  it('opens the label print dialog for the new spools after saving', async () => {
     auth.permissions = WITH_SPOOLS;
     serve();
     const spools = [1, 2].map(
@@ -456,10 +447,13 @@ describe('Receive stock spool labels', () => {
     expect(within(dialog).getByLabelText('Print the spool labels after saving')).toBeChecked();
     await user.click(within(dialog).getByRole('button', { name: 'Receive stock' }));
 
-    await user.click(await screen.findByRole('button', { name: 'Print 2 labels' }));
-    await waitFor(() =>
-      expect(usb.requestDevice).toHaveBeenCalledWith({ filters: [{ vendorId: 0x04f9, productId: 0x2074 }] }),
-    );
-    expect(usb.getDevices).toHaveBeenCalled();
+    await waitFor(() => expect(labelPrint.printLabels).toHaveBeenCalledTimes(1));
+    const [labels, tape] = labelPrint.printLabels.mock.calls[0];
+    expect(tape).toBe(24);
+    expect(labels).toEqual([
+      expect.objectContaining({ displayId: 'S-PLA-BASIC-BLACK-01', title: black.name }),
+      expect.objectContaining({ displayId: 'S-PLA-BASIC-BLACK-02', url: expect.stringContaining(`/spools/${id(32)}`) }),
+    ]);
+    expect(await screen.findByText('Stock received')).toBeInTheDocument();
   });
 });
