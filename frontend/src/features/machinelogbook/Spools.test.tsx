@@ -373,6 +373,17 @@ describe('Spool page', () => {
     await waitFor(() => expect(restored).toEqual({ expectedVersion: 9 }));
   });
 
+  it('previews and prints the spool label, and says which browsers can print', async () => {
+    auth.permissions = READ;
+    serve();
+    const user = userEvent.setup();
+    renderPage(stored);
+    await user.click(await screen.findByRole('button', { name: 'Print label' }));
+    const dialog = await screen.findByRole('dialog', { name: `Print label for ${stored.displayId}` });
+    expect(within(dialog).getByText('Label printing needs Chrome or Edge')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Print' })).toBeDisabled();
+  });
+
   it('gives readers no actions and explains a spool that no longer exists', async () => {
     auth.permissions = READ;
     serve();

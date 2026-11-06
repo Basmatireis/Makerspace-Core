@@ -29,9 +29,9 @@ import { useNewFilamentArticle } from '../components/useNewFilamentArticle';
 import { detectedGrams, detectedSlotText, suggestArticle } from '../detectedSpools';
 import { materialTypesQuery } from '../inventoryQueries';
 import { machineLogbookPaths } from '../shared/paths';
-import { useNotify } from '../shared/toasts';
 import { useCan } from '../shared/useCan';
 import { errorCode, filamentMaterialsQuery, spoolErrorMessage, useRefreshInventory } from '../spoolData';
+import { PrintLabelsCheckbox, useSpoolLabelsAfterCreate } from '../labels/SpoolLabelPrinting';
 
 type Origin = 'existing_stock' | 'new_acquisition';
 type Values = {
@@ -77,7 +77,7 @@ export function RegisterSpoolModal({
   onRegistered?: (spool: FilamentSpool) => void;
 }) {
   const can = useCan();
-  const notify = useNotify();
+  const labelsAfterCreate = useSpoolLabelsAfterCreate();
   const refresh = useRefreshInventory();
   const newArticle = useNewFilamentArticle();
   const canCreateArticle = can('inventory.manage');
@@ -189,7 +189,8 @@ export function RegisterSpoolModal({
     }
     await refresh();
     const { spool, mountError } = result;
-    notify(
+    void labelsAfterCreate(
+      [spool],
       mountError
         ? {
             kind: 'warning',
@@ -547,6 +548,7 @@ export function RegisterSpoolModal({
               maxLength={2000}
               {...register('notes')}
             />
+            <PrintLabelsCheckbox id="register-print-label" />
             <p className="inv-calc" aria-live="polite">
               {chosen || values.newArticle
                 ? `${labelPreview ? `Spool ${labelPreview}` : 'The spool'} with ${formatGrams(weight)}${

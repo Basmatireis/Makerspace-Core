@@ -9,13 +9,15 @@ import { IdentifierModal } from '../dialogs/IdentifierModal';
 import { MountSpoolModal } from '../dialogs/MountSpoolModal';
 import { RetireSpoolModal } from '../dialogs/RetireSpoolModal';
 import { WeighSpoolModal } from '../dialogs/WeighSpoolModal';
+import { PrintLabelModal } from '../labels/SpoolLabelPrinting';
 import { materialQuery } from '../queries';
 import { useNotify } from '../shared/toasts';
 import { useCan } from '../shared/useCan';
 import { spoolErrorMessage, useRefreshInventory } from '../spoolData';
 import { isRetired, mountText } from './spoolShared';
 
-export type SpoolDialog = 'weigh' | 'retire' | 'edit' | 'identifier' | 'mount' | 'unmount' | 'restore' | 'purge';
+export type SpoolDialog =
+  'weigh' | 'retire' | 'edit' | 'identifier' | 'label' | 'mount' | 'unmount' | 'restore' | 'purge';
 
 /** What the person may do with spools. Everything that moves stock needs `inventory.manage` as well. */
 export function useSpoolPermissions() {
@@ -43,6 +45,7 @@ export function spoolActionsFor(spool: FilamentSpool, allowed: ReturnType<typeof
   if (allowed.move) items.push({ id: 'weigh', label: 'Weigh' });
   if (allowed.mount) items.push({ id: 'mount', label: spool.mounted ? 'Move to another slot' : 'Mount' });
   if (allowed.mount && spool.mounted && spool.mountedOn) items.push({ id: 'unmount', label: 'Unmount' });
+  items.push({ id: 'label', label: 'Print label' });
   if (allowed.edit) items.push({ id: 'identifier', label: 'Add identifier' });
   if (allowed.edit) items.push({ id: 'edit', label: 'Edit spool' });
   if (allowed.move) items.push({ id: 'retire', label: 'Retire', danger: true });
@@ -107,6 +110,8 @@ export function SpoolDialogs({
       return <EditSpoolModal open onClose={onClose} spool={spool} />;
     case 'identifier':
       return <IdentifierModal open onClose={onClose} spool={spool} />;
+    case 'label':
+      return <PrintLabelModal spools={[spool]} onClose={onClose} />;
     case 'mount':
       return <MountSpoolModal spool={spool} onClose={onClose} />;
     case 'unmount':

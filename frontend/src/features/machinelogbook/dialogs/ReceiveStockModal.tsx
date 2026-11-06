@@ -42,10 +42,10 @@ import {
 import { formatQuantity, toDecimal, toMoney } from '../components/inventoryShared';
 import { articleUnitLabel, unitSymbol, unitsOfDimension } from '../units';
 import { DetectedTagPicker } from '../components/DetectedTagPicker';
+import { PrintLabelsCheckbox, useSpoolLabelsAfterCreate } from '../labels/SpoolLabelPrinting';
 import { identifierKinds, spoolLabelPrefix } from '../components/spoolShared';
 import { allMaterialsQuery, materialTypesQuery, suggestionsQuery } from '../inventoryQueries';
 import { machineLogbookPaths } from '../shared/paths';
-import { useNotify } from '../shared/toasts';
 import { useCan } from '../shared/useCan';
 import { errorCode, spoolErrorMessage, useRefreshInventory } from '../spoolData';
 
@@ -108,7 +108,7 @@ export function ReceiveStockModal({
   article?: Material;
 }) {
   const can = useCan();
-  const notify = useNotify();
+  const labelsAfterCreate = useSpoolLabelsAfterCreate();
   const refresh = useRefreshInventory();
   const fixedKind = fixedArticle?.kind ?? requestedKind;
   const form = useForm<Values>({ defaultValues: defaultsFor(fixedKind ?? 'consumable', fixedArticle) });
@@ -236,7 +236,7 @@ export function ReceiveStockModal({
     }
     await refresh();
     const spool = result.spools.length === 1 ? result.spools[0] : undefined;
-    notify({
+    void labelsAfterCreate(result.spools, {
       kind: 'success',
       title: 'Stock received',
       subtitle: `${result.material.name}: +${formatQuantity(total, result.material.unit, result.material.countLabel)}${result.spools.length > 0 ? ` on ${result.spools.length === 1 ? spool?.displayId : `${result.spools.length} new spools`}` : ''}.`,
@@ -619,6 +619,7 @@ export function ReceiveStockModal({
                         />
                       </div>
                     )}
+                    {placement === 'new_spools' && <PrintLabelsCheckbox id="receive-print-labels" count={count} />}
                     {placement === 'new_spools' &&
                       single &&
                       (values.idKind === 'nfc' || values.idKind === 'bambu_tray_uuid') && (

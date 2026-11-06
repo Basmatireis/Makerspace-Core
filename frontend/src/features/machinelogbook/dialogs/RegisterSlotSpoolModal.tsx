@@ -24,7 +24,7 @@ import { SummaryList } from '../components/SummaryList';
 import { filamentArticlesQuery } from '../machinesQueries';
 import { machineLogbookKeys } from '../queries';
 import { formatQuantity } from '../shared/format';
-import { useNotify } from '../shared/toasts';
+import { PrintLabelsCheckbox, useSpoolLabelsAfterCreate } from '../labels/SpoolLabelPrinting';
 
 type Values = {
   materialId: string;
@@ -74,7 +74,7 @@ export function RegisterSlotSpoolModal({
   const identifier = trayIdentifier(tray);
   const identity = trayIdentityDisplay(tray);
   const client = useQueryClient();
-  const notify = useNotify();
+  const labelsAfterCreate = useSpoolLabelsAfterCreate();
   const articles = useQuery(filamentArticlesQuery());
   const form = useForm<Values>({
     mode: 'onChange',
@@ -120,7 +120,7 @@ export function RegisterSlotSpoolModal({
       return spool;
     },
     onSuccess: async (spool, values) => {
-      notify({
+      void labelsAfterCreate([spool], {
         kind: 'success',
         title: values.mount && canMount ? 'Spool registered and mounted' : 'Spool registered',
         subtitle: `${spool.displayId} · ${slot.inputUnitName} · ${slot.name}`,
@@ -286,6 +286,7 @@ export function RegisterSlotSpoolModal({
               )}
             />
           )}
+          <PrintLabelsCheckbox id="register-slot-print-label" />
           {save.isError && (
             <InlineNotification
               kind="error"

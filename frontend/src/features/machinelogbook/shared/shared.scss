@@ -205,3 +205,19 @@
 .mj-page-tabs__panel {
   display: none;
 }
+
+// Spool label previews: the printed dots, enlarged without smoothing.
+.mj-label-previews {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+}
+
+.mj-label-preview {
+  max-width: 100%;
+  height: auto;
+  width: max-content;
+  min-height: 3rem;
+  border: 1px solid theme.$border-subtle-01;
+  image-rendering: pixelated;
+}

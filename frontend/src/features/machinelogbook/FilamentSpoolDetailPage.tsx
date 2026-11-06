@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, InlineNotification, Link as CarbonLink, OverflowMenu, OverflowMenuItem } from '@carbon/react';
-import { TrashCan } from '@carbon/icons-react';
+import { Printer, TrashCan } from '@carbon/icons-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { deleteFilamentSpoolIdentifier } from '../../api/generated/filament-spools/filament-spools';
@@ -62,7 +62,9 @@ function SpoolDetail({ spool }: { spool: FilamentSpool }) {
   });
   const items = spoolActionsFor(spool, allowed);
   const primary = items.find((item) => item.id === (retired ? 'restore' : 'weigh'));
-  const menu = items.filter((item) => item !== primary);
+  // Printing the label is offered as its own button here rather than in the menu.
+  const label = items.find((item) => item.id === 'label');
+  const menu = items.filter((item) => item !== primary && item !== label);
 
   const actions =
     items.length > 0 ? (
@@ -70,6 +72,11 @@ function SpoolDetail({ spool }: { spool: FilamentSpool }) {
         {primary && (
           <Button kind={retired ? 'primary' : 'secondary'} onClick={() => setDialog(primary.id)}>
             {primary.label}
+          </Button>
+        )}
+        {label && (
+          <Button kind="tertiary" renderIcon={Printer} onClick={() => setDialog('label')}>
+            {label.label}
           </Button>
         )}
         {menu.length > 0 && (

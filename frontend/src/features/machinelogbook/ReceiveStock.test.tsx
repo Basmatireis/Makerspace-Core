@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FilamentSpool, Material, MaterialType, ReceiveInventoryStockRequest } from '../../api/generated/models';
 import { PermissionId } from '../../api/generated/models';
 import { renderRoute } from '../../test/render';
@@ -411,5 +411,55 @@ describe('Receive stock', () => {
     expect(within(dialog).queryByText('Where it goes')).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Receive stock' }));
     expect(await within(dialog).findByText('Enter the total price, zero or more.')).toBeInTheDocument();
+  });
+});
+
+describe('Receive stock spool labels', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'usb');
+  });
+
+  it('offers printing the labels of the new spools when the browser does not know the printer yet', async () => {
+    const usb = {
+      getDevices: vi.fn(async () => []),
+      requestDevice: vi.fn(async () => {
+        throw new DOMException('No device selected.', 'NotFoundError');
+      }),
+    };
+    Object.defineProperty(navigator, 'usb', { value: usb, configurable: true });
+    auth.permissions = WITH_SPOOLS;
+    serve();
+    const spools = [1, 2].map(
+      (n) =>
+        ({
+          ...newSpool,
+          id: id(30 + n),
+          displayId: `S-PLA-BASIC-BLACK-0${n}`,
+          materialName: black.name,
+        }) as FilamentSpool,
+    );
+    server.use(
+      http.post('*/api/v1/inventory/receipts', () => HttpResponse.json(receipt(black, spools), { status: 201 })),
+    );
+    const user = userEvent.setup();
+    renderModal(<ReceiveStockModal open onClose={vi.fn()} kind="filament" />);
+    const dialog = await screen.findByRole('dialog', { name: 'Receive stock' });
+
+    await pickArticle(user, dialog, /PLA Basic · Black · Bambu Lab · 2,000 g in stock/);
+    await waitFor(() => expect(within(dialog).getByLabelText(/Size of one package/)).toHaveValue('1000'));
+    const count = within(dialog).getByLabelText('Packages');
+    await user.clear(count);
+    await user.type(count, '2');
+    await user.type(within(dialog).getByLabelText('Total price in EUR'), '40');
+    expect(within(dialog).queryByLabelText(/Print the spool labels/)).not.toBeInTheDocument();
+    await user.click(within(dialog).getByLabelText('On new spools (one per package)'));
+    expect(within(dialog).getByLabelText('Print the spool labels after saving')).toBeChecked();
+    await user.click(within(dialog).getByRole('button', { name: 'Receive stock' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Print 2 labels' }));
+    await waitFor(() =>
+      expect(usb.requestDevice).toHaveBeenCalledWith({ filters: [{ vendorId: 0x04f9, productId: 0x2074 }] }),
+    );
+    expect(usb.getDevices).toHaveBeenCalled();
   });
 });

@@ -26,6 +26,15 @@ A **spool** is one unit of filament. It has a label such as S-PLA-BASIC-BLACK-01
 
 Material that a print uses is booked on the spool that was loaded. If a spool ran out in the middle of a print, the spool shows a warning. Nothing is booked or retired automatically, so weigh or retire it yourself.
 
+## Spool labels
+
+A Brother P-touch D600 connected to the computer by USB prints spool labels with the spool ID and the article; on 18 and 24 mm tape they also carry a QR code that opens the spool page. Labels are offered wherever spools come from: **Receive stock** onto new spools and **Register spool** have a **Print the spool labels after saving** box, and every spool has **Print label** on its page and in its menu. Printing works in Chrome and Edge. The first time, the browser asks which printer to use; after that labels print without asking.
+
+- **macOS**: nothing to install.
+- **Windows 11**: Windows reserves the printer for its own driver, so the browser needs the WinUSB driver once. Download Zadig from zadig.akeo.ie, choose **Options → List All Devices**, pick the PT-D600, choose **WinUSB** and click **Replace Driver**. Afterwards P-touch Editor no longer reaches the printer; to go back, uninstall the device in Device Manager and reconnect it.
+
+If a label does not print, the message names the reason, such as no tape loaded or the cover being open.
+
 ## Low stock and removal
 
 An article switches to low stock when it falls below its threshold. Deleting an article or retiring a spool moves it to the recycle bin; **Restore** brings it back. **Delete permanently** is only offered to people who may do it.
