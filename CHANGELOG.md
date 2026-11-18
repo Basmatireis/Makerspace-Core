@@ -14,6 +14,10 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 - **Replacing an order.** **Replace** on a finalized or reversed order creates the replacement draft already linked to it and prefilled with its customer and items, and opens it. An order has at most one open replacement draft: its page shows "Replacement in progress" with Continue and Discard, and Correct order… commits that draft instead of asking to pick one. Discarding deletes the draft (`POST /orders/{orderId}/discard`, `orders.write`, audited on the original as `order.replacement_discarded`) instead of leaving a cancelled order; replacement drafts can no longer be cancelled. Orders carry `pendingReplacementOrderId`/`pendingReplacementOrderReference`. Migration 00143 cancels all but the newest open replacement draft of each order. See [docs/orders.md](docs/orders.md).
 
+### Added
+
+- **Signage announcement colour and image (backend).** Announcement templates set a default colour and background image; an announcement may use its own look. The text colour is derived and unreadable colours are refused (`signage_color_contrast`). Live announcements carry the effective colour, text colour and image, players and web embeds may fetch the images of announcements in force, and image assets in use are protected from deletion. Migration 00141.
+
 ## [0.19.1] - 2026-11-12
 
 ### Fixed
