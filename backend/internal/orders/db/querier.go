@@ -90,7 +90,7 @@ type Querier interface {
 	ListCashbookEntries(ctx context.Context, arg ListCashbookEntriesParams) ([]ListCashbookEntriesRow, error)
 	// What the orders of cashbook lines charged, in item order: the process of a machine job and whether it used the
 	// makerspace's material, the material type of an article sold from stock, the description of a manual item.
-	ListCashbookOrderContents(ctx context.Context, orderIds []uuid.UUID) ([]ListCashbookOrderContentsRow, error)
+	ListCashbookOrderContents(ctx context.Context, orderIds []string) ([]ListCashbookOrderContentsRow, error)
 	ListItems(ctx context.Context, orderID uuid.UUID) ([]ListItemsRow, error)
 	// Drafts have no captured name yet, so the current name of their customer is searched instead.
 	ListOrders(ctx context.Context, arg ListOrdersParams) ([]Order, error)
