@@ -537,3 +537,10 @@
   align-items: end;
   gap: $spacing-03;
 }
+
+.sg-notice-rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+}
