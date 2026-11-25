@@ -16,6 +16,20 @@
       "port": 5174
     },
     {
+      "name": "kiosk-staff-prototype",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--dir",
+        "frontend",
+        "exec",
+        "vite",
+        "--port",
+        "5195",
+        "--strictPort"
+      ],
+      "port": 5195
+    },
+    {
       "name": "signage-prototype",
       "runtimeExecutable": "/Users/basmatireis/git/Makerspace-core-signage/frontend/node_modules/.bin/vite",
       "runtimeArgs": [

@@ -1,0 +1,451 @@
+// Prototype only: turns on Carbon's v12 radio icons for tiles, so an unselected RadioTile shows an empty radio and the
+// selected one a filled radio. The flag must be configured before the app stylesheet loads the tile module.
+@use '@carbon/styles/scss/feature-flags' with (
+  $feature-flags: (
+    'enable-css-custom-properties': true,
+    'enable-css-grid': true,
+    'enable-v11-release': true,
+    'enable-v12-release': false,
+    'enable-experimental-tile-contrast': false,
+    'enable-tile-contrast': false,
+    'enable-v12-tile-radio-icons': true,
+    'enable-v12-structured-list-visible-icons': false,
+    'enable-dialog-element': false,
+    'enable-v12-toggle-reduced-label-spacing': false,
+    'enable-presence': false,
+  )
+);
+@use '../../styles/index';
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/theme' as *;
+@use '@carbon/styles/scss/type' as *;
+
+// Layout glue for the kiosk staff tools prototype. Controls are Carbon.
+
+// Prototype box: clearly not product UI.
+.proto-box.cds--tile {
+  position: fixed;
+  inset-block-end: $spacing-05;
+  inset-inline-start: $spacing-05;
+  z-index: 9000;
+  inline-size: 18rem;
+  padding: $spacing-03 $spacing-05;
+  border: 2px dashed $border-strong-01;
+  background: $layer-01;
+}
+
+.proto-box__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.proto-box__body {
+  display: grid;
+  gap: $spacing-03;
+  justify-items: start;
+}
+
+.proto-error {
+  @include type-style('body-compact-02');
+  color: $text-error;
+}
+
+// Home: the price button sits bottom-right of the main area.
+.tablet-main:has(> .proto-home) {
+  align-content: stretch;
+}
+
+.proto-home {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-block-size: 100%;
+}
+
+.proto-home__price {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+}
+
+// Staff area
+.proto-staff,
+.proto-page {
+  display: grid;
+  align-content: start;
+  gap: $spacing-06;
+  inline-size: 100%;
+  max-inline-size: 64rem;
+}
+
+.proto-staffbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-05;
+  padding: $spacing-04 $spacing-05;
+  background: $layer-accent-01;
+  border-inline-start: 4px solid $border-interactive;
+}
+
+.proto-staffbar__who {
+  @include type-style('heading-03');
+}
+
+.proto-staffbar__idle {
+  @include type-style('helper-text-02');
+  color: $text-helper;
+}
+
+.proto-page__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-05;
+}
+
+.proto-menu {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $spacing-05;
+}
+
+.proto-menu__tile.cds--tile,
+.proto-way.cds--tile {
+  display: grid;
+  align-content: start;
+  gap: $spacing-03;
+  min-block-size: 10rem;
+}
+
+.proto-menu__title {
+  @include type-style('heading-04');
+}
+
+.proto-menu__text {
+  @include type-style('body-02');
+  color: $text-secondary;
+}
+
+.proto-ways {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $spacing-05;
+}
+
+.proto-form {
+  display: grid;
+  gap: $spacing-05;
+  inline-size: 100%;
+  max-inline-size: 40rem;
+}
+
+.proto-done__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-04;
+}
+
+// Runs
+.proto-runs {
+  display: grid;
+  gap: $spacing-03;
+}
+
+.proto-run__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: $spacing-05;
+  padding-inline-end: $spacing-08;
+}
+
+.proto-thumb {
+  inline-size: 4rem;
+  block-size: 3rem;
+  background: $layer-accent-01;
+  border: 1px solid $border-subtle-01;
+}
+
+.proto-run__text {
+  display: grid;
+}
+
+.proto-run__file {
+  @include type-style('heading-02');
+}
+
+.proto-run__meta {
+  @include type-style('body-compact-01');
+  color: $text-secondary;
+}
+
+// Machines
+.proto-machines {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr));
+  gap: $spacing-05;
+}
+
+.proto-machine.cds--tile {
+  display: grid;
+  align-content: start;
+  gap: $spacing-04;
+}
+
+.proto-machine__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+}
+
+.proto-machine__name {
+  @include type-style('heading-03');
+}
+
+.proto-machine__error {
+  @include type-style('body-compact-02');
+  color: $text-error;
+}
+
+.proto-machine__meta {
+  @include type-style('body-compact-02');
+  color: $text-secondary;
+}
+
+.proto-slots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $spacing-03;
+}
+
+.proto-slot.cds--btn {
+  max-inline-size: none;
+  inline-size: 100%;
+  min-block-size: 4.5rem;
+  justify-content: flex-start;
+  gap: $spacing-04;
+  padding-block: $spacing-03;
+  border: 1px solid $border-subtle-01;
+}
+
+.proto-slot__swatch {
+  flex-shrink: 0;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: 50%;
+  border: 1px solid $border-strong-01;
+  background: transparent;
+}
+
+.proto-slot__text {
+  display: grid;
+  text-align: start;
+}
+
+.proto-slot__label {
+  @include type-style('label-01');
+  color: $text-secondary;
+}
+
+.proto-slot__material {
+  @include type-style('body-compact-01');
+  color: $text-primary;
+}
+
+.proto-slot__material--empty {
+  color: $text-secondary;
+}
+
+.proto-slot__meta {
+  @include type-style('body-compact-01');
+  white-space: nowrap;
+  color: $text-secondary;
+}
+
+.proto-dialog,
+.proto-dialog__panel,
+.proto-dialog__confirm {
+  display: grid;
+  gap: $spacing-05;
+  justify-items: start;
+}
+
+.proto-dialog__panel,
+.proto-dialog__list {
+  inline-size: 100%;
+}
+
+.proto-dialog__list {
+  max-block-size: 18rem;
+  overflow-y: auto;
+}
+
+.proto-pick {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: $spacing-04;
+}
+
+.proto-scan {
+  display: grid;
+  gap: $spacing-04;
+  justify-items: start;
+}
+
+// Price lookup
+.proto-price {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: $spacing-08;
+  align-items: start;
+}
+
+.proto-price__title {
+  @include type-style('heading-03');
+  margin-block-end: $spacing-04;
+}
+
+// Person and upload
+.proto-person {
+  display: flex;
+  align-items: center;
+  gap: $spacing-06;
+}
+
+.proto-person__avatar {
+  @include type-style('heading-06');
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  inline-size: 5rem;
+  block-size: 5rem;
+  border-radius: 50%;
+  background: $layer-accent-01;
+}
+
+.proto-person__actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: $spacing-05;
+}
+
+.tablet-action.proto-person__action.cds--btn {
+  min-block-size: 7rem;
+}
+
+.proto-files {
+  display: grid;
+  gap: $spacing-02;
+  list-style: none;
+}
+
+.proto-files__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: $spacing-04;
+  padding-inline-start: $spacing-05;
+  background: $layer-01;
+}
+
+.proto-files__name {
+  @include type-style('body-02');
+  overflow-wrap: anywhere;
+}
+
+.proto-files__meta {
+  @include type-style('label-02');
+  color: $text-secondary;
+}
+
+.proto-phone {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: $spacing-07;
+  align-items: center;
+}
+
+.proto-qr {
+  inline-size: 14rem;
+  block-size: 14rem;
+  border: 1px solid $border-subtle-01;
+}
+
+.proto-phone__link {
+  @include type-style('heading-04');
+  overflow-wrap: anywhere;
+}
+
+// Attendance (staff app page mock)
+.proto-attendance {
+  padding-block: $spacing-07;
+}
+
+.proto-attendance__title {
+  @include type-style('heading-05');
+  margin-block-end: $spacing-05;
+}
+
+.proto-attendance__note {
+  margin-block-start: $spacing-04;
+}
+
+.proto-attendance__files {
+  display: grid;
+  gap: $spacing-03;
+  justify-items: start;
+  padding-block: $spacing-04;
+}
+
+.proto-attendance__file {
+  display: flex;
+  align-items: center;
+  gap: $spacing-05;
+}
+
+// Phone page, 375 px wide
+.proto-phone-page {
+  min-block-size: 100dvh;
+  background: $background;
+}
+
+.proto-phone-page__header {
+  @include type-style('heading-03');
+  padding: $spacing-05;
+  background: $layer-01;
+  border-block-end: 1px solid $border-subtle-01;
+}
+
+.proto-phone-page__body {
+  display: grid;
+  align-content: start;
+  gap: $spacing-05;
+  max-inline-size: 23.4rem;
+  margin-inline: auto;
+  padding: $spacing-05;
+}
+
+.proto-phone-page__title {
+  @include type-style('heading-04');
+}
+
+.proto-phone-page__done {
+  display: grid;
+  gap: $spacing-04;
+  justify-items: start;
+  padding-block-start: $spacing-08;
+}
+
+.proto-phone-page__done svg {
+  fill: $support-success;
+}
+
+.proto-phone .tablet-home__lead,
+.proto-form .tablet-home__lead {
+  text-align: start;
+  margin-block-start: 0;
+}

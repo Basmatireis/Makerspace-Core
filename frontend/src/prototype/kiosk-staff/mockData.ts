@@ -1,0 +1,267 @@
+// Prototype only: all data is mocked and lives in the ProtoContext state.
+
+export type Role = 'Visitor' | 'Trainee' | 'Supervisor';
+
+export interface Person {
+  id: string;
+  name: string;
+  role: Role;
+  /** Check-in time, HH:MM. */
+  since: string;
+  method: string;
+}
+
+export const initialPeople: Person[] = [
+  { id: 'p1', name: 'Lena Gruber', role: 'Visitor', since: '10:12', method: 'PIN' },
+  { id: 'p2', name: 'Jonas Mayer', role: 'Visitor', since: '10:40', method: 'NFC card' },
+  { id: 'p3', name: 'Mia Huber', role: 'Trainee', since: '09:55', method: 'Password' },
+  { id: 'p4', name: 'Alex Steiner', role: 'Supervisor', since: '09:30', method: 'PIN' },
+  { id: 'p5', name: 'Jana Wolf', role: 'Supervisor', since: '11:05', method: 'Email code' },
+];
+
+export interface UploadedFile {
+  id: string;
+  name: string;
+  /** Size in bytes. */
+  size: number;
+  /** Arrival time, HH:MM. */
+  at: string;
+  source: 'USB stick' | 'Phone';
+}
+
+export const initialFiles: Record<string, UploadedFile[]> = {
+  p1: [{ id: 'f1', name: 'bracket-v3.3mf', size: 2_400_000, at: '10:31', source: 'USB stick' }],
+  p2: [],
+  p3: [
+    { id: 'f2', name: 'enclosure-top.stl', size: 8_100_000, at: '10:02', source: 'Phone' },
+    { id: 'f3', name: 'logo.svg', size: 54_000, at: '10:04', source: 'Phone' },
+  ],
+  p4: [],
+  p5: [],
+};
+
+export interface Article {
+  id: string;
+  name: string;
+  hex: string;
+  material: string;
+  defaultNetG: number;
+}
+
+export const filamentArticles: Article[] = [
+  { id: 'a1', name: 'PLA Basic · Jade White · Bambu', hex: '#e8efe9', material: 'PLA Basic', defaultNetG: 1000 },
+  { id: 'a2', name: 'PETG HF · Black · Bambu', hex: '#222222', material: 'PETG HF', defaultNetG: 1000 },
+  { id: 'a3', name: 'PLA · Galaxy Black · Prusament', hex: '#2b2d3a', material: 'PLA', defaultNetG: 1000 },
+  { id: 'a4', name: 'PLA Basic · Bambu Green · Bambu', hex: '#3f8e43', material: 'PLA Basic', defaultNetG: 1000 },
+  { id: 'a5', name: 'PETG · Orange · Prusament', hex: '#e8741e', material: 'PETG', defaultNetG: 1000 },
+  { id: 'a6', name: 'TPU 95A · Grey · Bambu', hex: '#8d8f94', material: 'TPU 95A', defaultNetG: 500 },
+];
+
+export interface Spool {
+  id: string;
+  articleId: string;
+  remainingG: number;
+}
+
+export const initialSpools: Spool[] = [
+  { id: 'S-0131', articleId: 'a2', remainingG: 742 },
+  { id: 'S-0132', articleId: 'a3', remainingG: 910 },
+  { id: 'S-0133', articleId: 'a4', remainingG: 388 },
+  { id: 'S-0135', articleId: 'a1', remainingG: 1000 },
+  { id: 'S-0136', articleId: 'a5', remainingG: 615 },
+  { id: 'S-0138', articleId: 'a1', remainingG: 954 },
+  { id: 'S-0139', articleId: 'a2', remainingG: 820 },
+  { id: 'S-0140', articleId: 'a6', remainingG: 230 },
+];
+
+export interface DetectedTag {
+  id: string;
+  /** Shortened tag UID. */
+  tag: string;
+  articleId: string | null;
+  description: string;
+  hex: string;
+  machineId: string;
+  slotId: string;
+  /** Inventory spool already carrying this tag, if any. */
+  spoolId: string | null;
+}
+
+export const initialTags: DetectedTag[] = [
+  {
+    id: 't1',
+    tag: '3A9F…C21B',
+    articleId: 'a1',
+    description: 'Bambu PLA Basic · Jade White',
+    hex: '#e8efe9',
+    machineId: 'h2d',
+    slotId: 'ams2',
+    spoolId: 'S-0138',
+  },
+  {
+    id: 't2',
+    tag: '7B04…19AE',
+    articleId: 'a4',
+    description: 'Bambu PLA Basic · Bambu Green',
+    hex: '#3f8e43',
+    machineId: 'h2d',
+    slotId: 'ams4',
+    spoolId: null,
+  },
+  {
+    id: 't3',
+    tag: 'D1E8…5F70',
+    articleId: 'a2',
+    description: 'Bambu PETG HF · Black',
+    hex: '#222222',
+    machineId: 'x1c',
+    slotId: 'ams3',
+    spoolId: null,
+  },
+];
+
+export interface Slot {
+  id: string;
+  label: string;
+  spoolId: string | null;
+}
+
+export type MachineStatus = 'printing' | 'idle' | 'error' | 'offline';
+
+export interface Machine {
+  id: string;
+  name: string;
+  kind: 'printer' | 'laser';
+  status: MachineStatus;
+  progress?: number;
+  timeLeft?: string;
+  error?: string;
+  slots: Slot[];
+}
+
+const ams = (mounted: Array<string | null>, ext: string | null = null): Slot[] => [
+  ...mounted.map((spoolId, index) => ({ id: `ams${index + 1}`, label: `AMS ${index + 1}`, spoolId })),
+  { id: 'ext', label: 'External', spoolId: ext },
+];
+
+export const initialMachines: Machine[] = [
+  {
+    id: 'h2d',
+    name: 'Bambu H2D',
+    kind: 'printer',
+    status: 'printing',
+    progress: 64,
+    timeLeft: '1 h 12 min left',
+    slots: ams(['S-0131', null, 'S-0133', null]),
+  },
+  { id: 'x1c', name: 'Bambu X1C', kind: 'printer', status: 'idle', slots: ams(['S-0132', null, null, null], 'S-0136') },
+  {
+    id: 'core1',
+    name: 'Prusa CORE One',
+    kind: 'printer',
+    status: 'error',
+    error: 'Nozzle clog detected',
+    slots: [{ id: 'single', label: 'Spool holder', spoolId: 'S-0140' }],
+  },
+  {
+    id: 'mk4',
+    name: 'Prusa MK4',
+    kind: 'printer',
+    status: 'offline',
+    slots: [{ id: 'single', label: 'Spool holder', spoolId: null }],
+  },
+  { id: 'trotec', name: 'Trotec Speedy 300', kind: 'laser', status: 'idle', slots: [] },
+];
+
+export interface Run {
+  id: string;
+  machine: string;
+  file: string;
+  started: string;
+  duration: string;
+  status: 'finished' | 'printing' | 'failed';
+}
+
+export const initialRuns: Run[] = [
+  {
+    id: 'r1',
+    machine: 'Bambu H2D',
+    file: 'phone-stand.3mf',
+    started: '10:48',
+    duration: '2 h 05 min',
+    status: 'printing',
+  },
+  {
+    id: 'r2',
+    machine: 'Bambu X1C',
+    file: 'gear-set.gcode',
+    started: '09:20',
+    duration: '1 h 34 min',
+    status: 'finished',
+  },
+  {
+    id: 'r3',
+    machine: 'Prusa CORE One',
+    file: 'cable-clip.bgcode',
+    started: '08:55',
+    duration: '0 h 18 min',
+    status: 'failed',
+  },
+  {
+    id: 'r4',
+    machine: 'Bambu X1C',
+    file: 'planter-pot.3mf',
+    started: 'Yesterday 17:40',
+    duration: '4 h 10 min',
+    status: 'finished',
+  },
+];
+
+export const processes = [
+  '3D printing · Bambu H2D',
+  '3D printing · Prusa CORE One',
+  '3D printing · Bambu X1C',
+  'Laser cutting · Trotec',
+];
+
+export interface PricingGroup {
+  name: string;
+  /** Multiplier on the base rate. */
+  factor: number;
+}
+
+export const pricingGroups: PricingGroup[] = [
+  { name: 'Students', factor: 1 },
+  { name: 'Staff & members', factor: 0.75 },
+  { name: 'External', factor: 2.9167 },
+];
+
+export const priceMachines = [
+  { id: 'h2d', name: 'Bambu H2D', rate: 1.2 },
+  { id: 'core1', name: 'Prusa CORE One', rate: 0.9 },
+  { id: 'trotec', name: 'Trotec Speedy 300', rate: 4.8 },
+];
+
+export const priceArticles = [
+  { id: 'pla', name: 'PLA Basic · Bambu', unit: 'g', rate: 0.03 },
+  { id: 'petg', name: 'PETG HF · Bambu', unit: 'g', rate: 0.035 },
+  { id: 'ply', name: 'Plywood sheet 3 mm', unit: 'm²', rate: 14 },
+  { id: 'acr', name: 'Acrylic 3 mm', unit: 'm²', rate: 38 },
+  { id: 'ring', name: 'Keyring blank', unit: 'piece', rate: 0.6 },
+];
+
+export const staffPin = '2468';
+export const acceptedFileTypes = [
+  '.stl',
+  '.3mf',
+  '.obj',
+  '.step',
+  '.stp',
+  '.gcode',
+  '.bgcode',
+  '.svg',
+  '.dxf',
+  '.pdf',
+  '.png',
+  '.jpg',
+];
