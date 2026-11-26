@@ -1,5 +1,5 @@
 import { Button, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@carbon/react';
-import { Add, ChevronRight, Run as RunIcon } from '@carbon/icons-react';
+import { Add, Edit, Run as RunIcon } from '@carbon/icons-react';
 import { NewJob } from './NewJob';
 import { useProto } from './protoState';
 import type { Nav } from './screens';
@@ -79,7 +79,14 @@ export function Jobs({ nav }: { nav: Nav }) {
                   <TableCell>{job.runs.length + job.recordedRuns.length}</TableCell>
                   <TableCell>{time(job.createdAt)}</TableCell>
                   <TableCell>
-                    <ChevronRight aria-hidden="true" />
+                    <Button
+                      kind="tertiary"
+                      size="md"
+                      renderIcon={Edit}
+                      onClick={() => nav.go({ kind: 'job', jobId: job.id })}
+                    >
+                      Edit
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}
