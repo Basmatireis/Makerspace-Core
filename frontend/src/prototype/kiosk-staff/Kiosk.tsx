@@ -37,10 +37,12 @@ export function Kiosk() {
   );
   // The PIN unlocks the staff area for the tablet; who acts is asked only in the steps that record a person.
   const staffScreen = inStaffArea || screen.kind === 'staff-pin';
+  // The staff area and the price lookup use the whole width; the presence list is for checking in and out.
+  const fullWidth = staffScreen || screen.kind === 'price';
   const visible: Screen = inStaffArea && !unlocked ? { kind: 'staff-pin' } : screen;
 
   return (
-    <main className={staffScreen ? 'tablet proto-tablet--staff' : 'tablet'}>
+    <main className={fullWidth ? 'tablet proto-tablet--staff' : 'tablet'}>
       {inStaffArea && unlocked ? (
         <StaffHeader nav={nav} showMenu={visible.kind !== 'staff-menu'} now={now} />
       ) : (
@@ -93,7 +95,7 @@ export function Kiosk() {
       </section>
 
       {/* The staff area (from the PIN on) uses the whole width; the presence list is for visitors. */}
-      {!staffScreen && <PresenceList onSelect={(personId) => setScreen({ kind: 'person', personId })} />}
+      {!fullWidth && <PresenceList onSelect={(personId) => setScreen({ kind: 'person', personId })} />}
     </main>
   );
 }

@@ -240,21 +240,22 @@ export const initialRuns: Run[] = [
 ];
 
 /** Every machine a job can be created for, as "Process · Machine" (the wizard's machine step). */
-export const jobMachines: Array<{ name: string; process: string; location: string }> = [
-  { name: 'Bambu H2D', process: '3D printing', location: '3D print room' },
-  { name: 'Bambu X1C', process: '3D printing', location: '3D print room' },
-  { name: 'Bambu P1S #1', process: '3D printing', location: '3D print room' },
-  { name: 'Bambu P1S #2', process: '3D printing', location: '3D print room' },
-  { name: 'Prusa CORE One', process: '3D printing', location: '3D print room' },
-  { name: 'Prusa MK4', process: '3D printing', location: '3D print room' },
-  { name: 'Formlabs Form 3', process: 'Resin printing', location: '3D print room' },
-  { name: 'Trotec Speedy 300', process: 'Laser cutting', location: 'Laser room' },
-  { name: 'Epilog Fusion Edge', process: 'Laser cutting', location: 'Laser room' },
-  { name: 'Shaper Origin', process: 'CNC milling', location: 'Wood workshop' },
-  { name: 'Stepcraft D.840', process: 'CNC milling', location: 'Wood workshop' },
-  { name: 'Roland GS2-24', process: 'Vinyl cutting', location: 'Electronics lab' },
-  { name: 'Brother PR1055X', process: 'Embroidery', location: 'Textile corner' },
-  { name: 'Mayku FormBox', process: 'Vacuum forming', location: 'Wood workshop' },
+/** `rate`: Students price per hour of machine time. */
+export const jobMachines: Array<{ name: string; process: string; location: string; rate: number }> = [
+  { name: 'Bambu H2D', process: '3D printing', location: '3D print room', rate: 1.2 },
+  { name: 'Bambu X1C', process: '3D printing', location: '3D print room', rate: 1.0 },
+  { name: 'Bambu P1S #1', process: '3D printing', location: '3D print room', rate: 0.8 },
+  { name: 'Bambu P1S #2', process: '3D printing', location: '3D print room', rate: 0.8 },
+  { name: 'Prusa CORE One', process: '3D printing', location: '3D print room', rate: 0.9 },
+  { name: 'Prusa MK4', process: '3D printing', location: '3D print room', rate: 0.7 },
+  { name: 'Formlabs Form 3', process: 'Resin printing', location: '3D print room', rate: 2.5 },
+  { name: 'Trotec Speedy 300', process: 'Laser cutting', location: 'Laser room', rate: 4.8 },
+  { name: 'Epilog Fusion Edge', process: 'Laser cutting', location: 'Laser room', rate: 4.2 },
+  { name: 'Shaper Origin', process: 'CNC milling', location: 'Wood workshop', rate: 3.0 },
+  { name: 'Stepcraft D.840', process: 'CNC milling', location: 'Wood workshop', rate: 3.5 },
+  { name: 'Roland GS2-24', process: 'Vinyl cutting', location: 'Electronics lab', rate: 1.5 },
+  { name: 'Brother PR1055X', process: 'Embroidery', location: 'Textile corner', rate: 2.0 },
+  { name: 'Mayku FormBox', process: 'Vacuum forming', location: 'Wood workshop', rate: 1.0 },
 ];
 
 export const processes = jobMachines.map((machine) => `${machine.process} · ${machine.name}`);
@@ -269,12 +270,6 @@ export const pricingGroups: PricingGroup[] = [
   { name: 'Students', factor: 1 },
   { name: 'Staff & members', factor: 0.75 },
   { name: 'External', factor: 2.9167 },
-];
-
-export const priceMachines = [
-  { id: 'h2d', name: 'Bambu H2D', rate: 1.2 },
-  { id: 'core1', name: 'Prusa CORE One', rate: 0.9 },
-  { id: 'trotec', name: 'Trotec Speedy 300', rate: 4.8 },
 ];
 
 /** An inventory article as the app's material picker shows it. `rate` is the Students price per unit. */

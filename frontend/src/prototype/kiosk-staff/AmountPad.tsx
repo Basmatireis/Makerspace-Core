@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { NumberKeypad } from './NumberKeypad';
 
 /** Adds a key to a typed amount: at most six digits before and two after the decimal comma, no leading zeros. */
@@ -15,8 +16,11 @@ export function AmountPad({
   unit,
   decimal,
   helper,
+  startsFresh = false,
   onChange,
 }: {
+  /** The shown value is a suggestion: the first key replaces it instead of adding to it. */
+  startsFresh?: boolean;
   label: string;
   /** The typed text, with a comma for decimals. */
   digits: string;
@@ -25,6 +29,11 @@ export function AmountPad({
   helper?: string;
   onChange: (digits: string) => void;
 }) {
+  const [fresh, setFresh] = useState(startsFresh);
+  const type = (key: string) => {
+    onChange(typed(fresh ? '' : digits, key));
+    setFresh(false);
+  };
   return (
     <div className="proto-amountpad">
       <div className="proto-amountpad__display" aria-live="polite">
@@ -37,8 +46,11 @@ export function AmountPad({
       <NumberKeypad
         label={`Number pad for ${label}`}
         decimal={decimal}
-        onKey={(key) => onChange(typed(digits, key))}
-        onBackspace={() => onChange(digits.slice(0, -1))}
+        onKey={type}
+        onBackspace={() => {
+          onChange(fresh ? '' : digits.slice(0, -1));
+          setFresh(false);
+        }}
         onClear={() => onChange('')}
       />
     </div>

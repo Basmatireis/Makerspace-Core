@@ -1,132 +1,208 @@
 import {
   Button,
   ContentSwitcher,
-  Dropdown,
-  NumberInput,
-  StructuredListBody,
-  StructuredListCell,
-  StructuredListHead,
-  StructuredListRow,
-  StructuredListWrapper,
+  Search,
   Switch,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from '@carbon/react';
 import { ArrowLeft } from '@carbon/icons-react';
 import { useState } from 'react';
+import { fuzzyScore } from '../../app/fuzzy';
 import { useIdleCountdown } from '../../features/kiosk/components/useIdleCountdown';
-import { priceMachines, pricingGroups } from './mockData';
-import { MaterialPicker, SelectedMaterial } from './MaterialPicker';
-import type { PickedMaterial } from './materials';
+import { AmountPad } from './AmountPad';
+import { catalog, jobMachines, pricingGroups } from './mockData';
 import type { Nav } from './screens';
 
-const euro = (value: number) => `€${value.toFixed(2)}`;
+/** One priced thing: an hour on a machine or a unit of an inventory article. */
+interface PriceItem {
+  id: string;
+  kind: 'machine' | 'material';
+  name: string;
+  group: string;
+  unit: string;
+  /** Students price per unit. */
+  rate: number;
+  hex?: string;
+  decimal: boolean;
+  /** What the calculator starts with. */
+  defaultAmount: string;
+}
 
+const items: PriceItem[] = [
+  ...jobMachines.map((machine) => ({
+    id: `m-${machine.name}`,
+    kind: 'machine' as const,
+    name: machine.name,
+    group: machine.process,
+    unit: 'h',
+    rate: machine.rate,
+    decimal: true,
+    defaultAmount: '1',
+  })),
+  ...catalog.map((item) => ({
+    id: item.id,
+    kind: 'material' as const,
+    name: item.name,
+    group: item.category,
+    unit: item.unit,
+    rate: item.rate,
+    hex: item.hex,
+    decimal: item.unit !== 'piece',
+    defaultAmount: item.unit === 'g' ? '100' : '1',
+  })),
+];
+
+const euro = new Intl.NumberFormat('de-AT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 3 });
+const euroTotal = new Intl.NumberFormat('de-AT', { style: 'currency', currency: 'EUR' });
+
+function range(item: PriceItem) {
+  const rates = pricingGroups.map((group) => item.rate * group.factor);
+  const low = Math.min(...rates);
+  const high = Math.max(...rates);
+  return low === high
+    ? `${euro.format(low)} / ${item.unit}`
+    : `${euro.format(low)} – ${euro.format(high)} / ${item.unit}`;
+}
+
+/**
+ * Price lookup without signing in, as a catalogue with a calculator: machine time and everything in the inventory in
+ * one searchable table with the price range per unit, and beside it the chosen item with a number pad for the amount
+ * and the total for every pricing group.
+ */
 export function PriceLookup({ nav }: { nav: Nav }) {
   useIdleCountdown(nav.home);
-  const [tab, setTab] = useState(0);
-  const [machine, setMachine] = useState<(typeof priceMachines)[number] | null>(priceMachines[0] ?? null);
-  const [hours, setHours] = useState(1);
-  const [picked, setPicked] = useState<PickedMaterial | null>(null);
-  const [quantity, setQuantity] = useState(100);
+  const [kind, setKind] = useState<'machine' | 'material'>('material');
+  const [query, setQuery] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [amount, setAmount] = useState('');
+  const visible = items
+    .filter((item) => item.kind === kind)
+    .map((item) => ({ item, score: fuzzyScore(query, `${item.name} ${item.group}`) }))
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((entry) => entry.item);
+  const selected = items.find((item) => item.id === selectedId) ?? null;
+  const quantity = Number(amount.replace(',', '.')) || 0;
 
-  const article = picked?.kind === 'stock' ? picked.item : null;
-  const base = tab === 0 ? (machine ? machine.rate * hours : 0) : article ? article.rate * quantity : 0;
-  const ready = tab === 0 ? Boolean(machine) : Boolean(article);
-  // The material tab first shows the app's picker across the whole width; once an article is chosen, the quantity
-  // and the prices sit side by side like for machine time.
-  const choosing = tab === 1 && !article;
+  function choose(item: PriceItem) {
+    setSelectedId(item.id);
+    setAmount(item.defaultAmount);
+  }
 
   return (
-    <div className="proto-page">
-      <div className="tablet-identify__header">
+    <div className="proto-page proto-pricelookup">
+      <div className="proto-page__head">
+        <h1 className="tablet-identify__title">What does it cost?</h1>
         <Button kind="ghost" size="lg" renderIcon={ArrowLeft} onClick={nav.home}>
           Back
         </Button>
       </div>
-      <h1 className="tablet-identify__title">Price lookup</h1>
-      {choosing && (
-        <div className="proto-form proto-price__switch">
-          <ContentSwitcher size="lg" selectedIndex={tab} onChange={({ index }) => setTab(index ?? 0)}>
+
+      <div className="proto-pricelookup__grid">
+        <div className="proto-pricelookup__list">
+          <ContentSwitcher
+            size="lg"
+            selectedIndex={kind === 'material' ? 0 : 1}
+            onChange={({ name }) => {
+              setKind(name === 'machine' ? 'machine' : 'material');
+              setQuery('');
+            }}
+          >
+            <Switch name="material" text="Materials & articles" />
             <Switch name="machine" text="Machine time" />
-            <Switch name="material" text="Material" />
           </ContentSwitcher>
+          <Search
+            id="price-search"
+            size="lg"
+            labelText="Search"
+            placeholder={kind === 'material' ? 'Search material, colour or category' : 'Search machine or process'}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <TableContainer>
+            <Table size="lg" aria-label={kind === 'material' ? 'Inventory prices' : 'Machine time prices'}>
+              <TableHead>
+                <TableRow>
+                  <TableHeader>{kind === 'material' ? 'Article' : 'Machine'}</TableHeader>
+                  <TableHeader>{kind === 'material' ? 'Category' : 'Process'}</TableHeader>
+                  <TableHeader>Price</TableHeader>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {visible.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={3}>Nothing found.</TableCell>
+                  </TableRow>
+                )}
+                {visible.map((item) => (
+                  <TableRow
+                    key={item.id}
+                    isSelected={item.id === selectedId}
+                    className="mj-row-clickable"
+                    onClick={() => choose(item)}
+                  >
+                    <TableCell>
+                      <span className="mj-inline">
+                        {item.hex && (
+                          <span className="mj-swatch" style={{ backgroundColor: item.hex }} aria-hidden="true" />
+                        )}
+                        <span>{item.name}</span>
+                      </span>
+                    </TableCell>
+                    <TableCell className="mj-secondary">{item.group}</TableCell>
+                    <TableCell className="jobs-picker__nowrap">{range(item)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
         </div>
-      )}
-      {choosing && (
-        <MaterialPicker
-          sale
-          onPick={(value) => {
-            setPicked(value);
-            if (value.kind === 'stock')
-              setQuantity(value.item.unit === 'g' ? 100 : value.item.unit === 'piece' ? 1 : 1);
-          }}
-        />
-      )}
-      <div className="proto-price" hidden={choosing}>
-        <div className="proto-form">
-          <ContentSwitcher size="lg" selectedIndex={tab} onChange={({ index }) => setTab(index ?? 0)}>
-            <Switch name="machine" text="Machine time" />
-            <Switch name="material" text="Material" />
-          </ContentSwitcher>
-          {tab === 0 ? (
+
+        <aside className="proto-pricelookup__calc" aria-label="Price calculator">
+          {selected ? (
             <>
-              <Dropdown
-                id="price-machine"
-                titleText="Machine"
-                label="Choose a machine"
-                size="lg"
-                items={priceMachines}
-                itemToString={(item) => item?.name ?? ''}
-                selectedItem={machine}
-                onChange={({ selectedItem }) => setMachine(selectedItem ?? null)}
-              />
-              <NumberInput
-                id="price-hours"
-                label="Hours"
-                size="lg"
-                min={0.25}
-                max={100}
-                step={0.25}
-                value={hours}
-                onChange={(_event, state) => setHours(Number(state.value) || 0)}
-              />
+              <div>
+                <p className="proto-slotcard__label">{selected.group}</p>
+                <p className="proto-pricelookup__name">
+                  {selected.hex && (
+                    <span className="mj-swatch" style={{ backgroundColor: selected.hex }} aria-hidden="true" />
+                  )}
+                  {selected.name}
+                </p>
+              </div>
+              <div className="proto-pricelookup__calcbody">
+                <dl className="proto-pricelookup__totals">
+                  {pricingGroups.map((group) => (
+                    <div key={group.name} className="proto-pricelookup__total">
+                      <dt>{group.name}</dt>
+                      <dd>{euroTotal.format(selected.rate * group.factor * quantity)}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <AmountPad
+                  key={selected.id}
+                  startsFresh
+                  label={selected.kind === 'machine' ? 'Hours' : 'Amount'}
+                  digits={amount}
+                  unit={selected.unit}
+                  decimal={selected.decimal}
+                  onChange={setAmount}
+                />
+              </div>
+              <p className="cds--form__helper-text">
+                Which group applies depends on your role. Ask a supervisor if unsure.
+              </p>
             </>
           ) : (
-            <>
-              {picked && <SelectedMaterial picked={picked} onChange={() => setPicked(null)} />}
-              <NumberInput
-                id="price-quantity"
-                label={`Quantity (${article?.unit ?? 'unit'})`}
-                size="lg"
-                min={0}
-                step={article?.unit === 'g' ? 10 : article?.unit === 'm²' ? 0.1 : 1}
-                value={quantity}
-                onChange={(_event, state) => setQuantity(Number(state.value) || 0)}
-              />
-            </>
+            <p className="tablet-home__lead proto-pricelookup__empty">Tap a row to work out the price for an amount.</p>
           )}
-        </div>
-        <div>
-          <h2 className="proto-price__title">Price per group</h2>
-          <StructuredListWrapper isCondensed={false} aria-label="Price per group">
-            <StructuredListHead>
-              <StructuredListRow head>
-                <StructuredListCell head>Group</StructuredListCell>
-                <StructuredListCell head>Price</StructuredListCell>
-              </StructuredListRow>
-            </StructuredListHead>
-            <StructuredListBody>
-              {pricingGroups.map((group) => (
-                <StructuredListRow key={group.name}>
-                  <StructuredListCell>{group.name}</StructuredListCell>
-                  <StructuredListCell>{ready ? euro(base * group.factor) : '–'}</StructuredListCell>
-                </StructuredListRow>
-              ))}
-            </StructuredListBody>
-          </StructuredListWrapper>
-          <p className="cds--form__helper-text">
-            Which group applies depends on your role. Ask a supervisor if unsure.
-          </p>
-        </div>
+        </aside>
       </div>
     </div>
   );
