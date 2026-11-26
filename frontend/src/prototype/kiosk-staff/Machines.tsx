@@ -15,7 +15,7 @@ import {
   Tag,
   Tile,
 } from '@carbon/react';
-import { Add, ArrowLeft, Checkmark, Close, Renew, TagGroup } from '@carbon/icons-react';
+import { Add, ArrowLeft, Checkmark, Renew, TagGroup } from '@carbon/icons-react';
 import { useState } from 'react';
 import type { DetectedTag, Machine, MachineStatus, Slot } from './mockData';
 import { articleOf, useProto } from './protoState';
@@ -159,6 +159,18 @@ function emptySlot(machine: Machine, slotId: string) {
   return !machine.slots.find((slot) => slot.id === slotId)?.spoolId;
 }
 
+/** "PLA Basic · Jade White · Bambu" → colour as the headline, material and brand below. */
+function describe(articleId: string | null | undefined) {
+  const article = articleId ? articleOf(articleId) : undefined;
+  if (!article) return { colour: 'Unknown filament', detail: '', hex: undefined };
+  const [material, colour, brand] = article.name.split(' · ');
+  return { colour: colour ?? article.name, detail: [material, brand].filter(Boolean).join(' · '), hex: article.hex };
+}
+
+/**
+ * One filament slot, reduced to what a supervisor needs at a glance: the colour (band and name), material and brand,
+ * how much is left, and the one action that fits. A tag the printer reports shows its filament the same way.
+ */
 function SlotCard({
   machine,
   slot,
@@ -173,81 +185,78 @@ function SlotCard({
   const { spools, tags, mount } = useProto();
   const [confirm, setConfirm] = useState(false);
   const spool = spools.find((item) => item.id === slot.spoolId);
-  const article = spool ? articleOf(spool.articleId) : undefined;
   const detected = !spool ? tags.find((tag) => tag.machineId === machine.id && tag.slotId === slot.id) : undefined;
   const known = detected?.spoolId ? spools.find((item) => item.id === detected.spoolId) : undefined;
-  const swatch = article?.hex ?? detected?.hex;
+  const filament = describe(spool?.articleId ?? detected?.articleId);
+  const hex = spool || detected ? (filament.hex ?? detected?.hex) : undefined;
+  const left = spool?.remainingG ?? known?.remainingG;
 
   return (
     <Tile className={detected ? 'proto-slotcard proto-slotcard--detected' : 'proto-slotcard'}>
       <span
-        className={swatch ? 'proto-slotcard__band' : 'proto-slotcard__band proto-slotcard__band--empty'}
-        style={swatch ? { background: swatch } : undefined}
+        className={hex ? 'proto-slotcard__band' : 'proto-slotcard__band proto-slotcard__band--empty'}
+        style={hex ? { background: hex } : undefined}
         aria-hidden="true"
       />
-      <p className="proto-slotcard__label">{slot.label}</p>
+      <div className="proto-slotcard__eyebrow">
+        <span>{slot.label}</span>
+        {spool && <span>{spool.id}</span>}
+        {detected && (
+          <Tag type={known ? 'blue' : 'purple'} size="sm">
+            {known ? 'Detected' : 'New tag'}
+          </Tag>
+        )}
+      </div>
 
-      {spool && article && (
-        <>
-          <p className="proto-slotcard__title">{article.name}</p>
-          <p className="proto-slot__meta">{spool.id}</p>
-          <ProgressBar
-            label="Left"
-            hideLabel
-            value={Math.min(spool.remainingG, 1000)}
-            max={1000}
-            size="small"
-            helperText={`${spool.remainingG} g left`}
-          />
-          {confirm ? (
-            <div className="proto-slotcard__actions">
-              <Button kind="danger" size="lg" renderIcon={Checkmark} onClick={() => mount(machine.id, slot.id, null)}>
-                Unmount
-              </Button>
-              <Button kind="ghost" size="lg" renderIcon={Close} onClick={() => setConfirm(false)}>
-                Keep
-              </Button>
-            </div>
-          ) : (
-            <div className="proto-slotcard__actions">
-              <Button kind="tertiary" size="lg" renderIcon={Renew} onClick={() => setConfirm(true)}>
-                Unmount
-              </Button>
+      {spool || detected ? (
+        <div className="proto-slotcard__body">
+          <p className="proto-slotcard__title">{filament.colour}</p>
+          <p className="proto-slotcard__detail">{filament.detail}</p>
+          {left !== undefined && (
+            <div className="proto-slotcard__left">
+              <span className="proto-slotcard__grams">{left} g</span>
+              <ProgressBar label="Left" hideLabel value={Math.min(left, 1000)} max={1000} size="small" />
             </div>
           )}
-        </>
-      )}
-
-      {!spool && detected && (
-        <>
-          <p className="proto-slotcard__title">{detected.description}</p>
-          <p className="proto-slot__meta">
-            Tag {detected.tag} · {known ? `spool ${known.id}, ${known.remainingG} g` : 'not in the inventory yet'}
-          </p>
-          <div className="proto-slotcard__actions">
-            {known ? (
-              <Button size="lg" renderIcon={Checkmark} onClick={() => mount(machine.id, slot.id, known.id)}>
-                Mount {known.id}
-              </Button>
-            ) : (
-              <Button size="lg" renderIcon={TagGroup} onClick={() => onCreate(detected)}>
-                Create spool
-              </Button>
-            )}
-          </div>
-        </>
-      )}
-
-      {!spool && !detected && (
-        <>
+        </div>
+      ) : (
+        <div className="proto-slotcard__body">
           <p className="proto-slotcard__title proto-slotcard__title--empty">Empty</p>
-          <div className="proto-slotcard__actions">
-            <Button size="lg" renderIcon={Add} onClick={onMount}>
-              Mount spool
-            </Button>
-          </div>
-        </>
+        </div>
       )}
+
+      <div className="proto-slotcard__actions">
+        {spool &&
+          (confirm ? (
+            <>
+              <Button kind="danger" size="lg" onClick={() => mount(machine.id, slot.id, null)}>
+                Unmount
+              </Button>
+              <Button kind="ghost" size="lg" onClick={() => setConfirm(false)}>
+                Keep
+              </Button>
+            </>
+          ) : (
+            <Button kind="tertiary" size="lg" renderIcon={Renew} onClick={() => setConfirm(true)}>
+              Unmount
+            </Button>
+          ))}
+        {detected && known && (
+          <Button size="lg" renderIcon={Checkmark} onClick={() => mount(machine.id, slot.id, known.id)}>
+            Mount {known.id}
+          </Button>
+        )}
+        {detected && !known && (
+          <Button size="lg" renderIcon={TagGroup} onClick={() => onCreate(detected)}>
+            Create spool
+          </Button>
+        )}
+        {!spool && !detected && (
+          <Button size="lg" renderIcon={Add} onClick={onMount}>
+            Mount spool
+          </Button>
+        )}
+      </div>
     </Tile>
   );
 }

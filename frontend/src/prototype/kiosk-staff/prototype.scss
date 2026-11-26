@@ -1122,8 +1122,12 @@
 
 .proto-mx__status.cds--tile {
   display: grid;
-  grid-template-rows: auto 4.5rem;
   gap: $spacing-04;
+}
+
+// The state line always takes the room of the tallest variant (progress bar with label and time left).
+.proto-mx__statusbody {
+  min-block-size: 4.5rem;
 }
 
 .proto-mx__name {
@@ -1137,4 +1141,52 @@
 
 .proto-mx__statustext--error {
   color: $text-error;
+}
+
+// Slot card content: colour as headline, material and brand, grams left with a bar, one action at the bottom.
+.proto-slotcard__eyebrow {
+  @include type-style('label-02');
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+  color: $text-secondary;
+}
+
+.proto-slotcard__body {
+  display: grid;
+  gap: $spacing-02;
+}
+
+.proto-slotcard__detail {
+  @include type-style('body-compact-01');
+  color: $text-secondary;
+}
+
+.proto-slotcard__left {
+  display: grid;
+  gap: $spacing-02;
+  margin-block-start: $spacing-03;
+}
+
+.proto-slotcard__grams {
+  @include type-style('heading-03');
+  font-variant-numeric: tabular-nums;
+}
+
+// Actions stay on one line (Unmount / Keep side by side), so confirming never changes the card's height.
+.proto-slotcard .proto-slotcard__actions {
+  flex-wrap: nowrap;
+
+  .cds--btn {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    max-inline-size: none;
+    white-space: nowrap;
+  }
+
+  // Without an icon the button needs no room on the right for it.
+  .cds--btn:not(:has(.cds--btn__icon)) {
+    padding-inline-end: $spacing-05;
+  }
 }
