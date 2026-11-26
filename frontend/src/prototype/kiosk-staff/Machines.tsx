@@ -311,7 +311,7 @@ function SlotCard({
           <span style={{ background: system.hex }} />
           <span style={{ background: printer.hex ?? mismatch.hex }} />
         </span>
-        <SlotAlert kind="error" text="Mismatch · check this slot" />
+        <SlotAlert kind="error" text="Mismatch" />
         <div className="proto-slotcard__eyebrow">
           <span>{slot.label}</span>
         </div>
@@ -327,7 +327,7 @@ function SlotCard({
             </p>
             <p className="proto-slotcard__sub">{spool.id}</p>
             <Button kind="tertiary" size="md" onClick={() => dismissReport(mismatch.id)}>
-              Keep this spool
+              Keep
             </Button>
           </section>
           <section className="proto-slotcard__side">
@@ -347,15 +347,15 @@ function SlotCard({
             </p>
             {reportedSpool ? (
               <Button size="md" onClick={() => mount(machine.id, slot.id, reportedSpool.id)}>
-                Switch to this spool
+                Use this
               </Button>
             ) : mismatch.tag ? (
               <Button size="md" onClick={() => onCreate(mismatch)}>
-                Create this spool
+                Create spool
               </Button>
             ) : (
               <Button size="md" onClick={onMount}>
-                Mount the right spool
+                Mount other
               </Button>
             )}
           </section>
@@ -372,8 +372,8 @@ function SlotCard({
         style={hex ? { background: hex } : undefined}
         aria-hidden="true"
       />
-      {tagged && <SlotAlert kind="info" text={known ? 'Detected spool · mount it' : 'New tag · create the spool'} />}
-      {untagged && <SlotAlert kind="warning" text="No tag · mount or create" />}
+      {tagged && <SlotAlert kind="info" text={known ? 'Detected spool' : 'New tag'} />}
+      {untagged && <SlotAlert kind="warning" text="No tag" />}
       <div className="proto-slotcard__eyebrow">
         <span>{slot.label}</span>
         {spool && <span className="proto-slotcard__id">{spool.id}</span>}

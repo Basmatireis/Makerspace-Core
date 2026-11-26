@@ -1607,3 +1607,38 @@
 .proto-printer__foot--attention {
   color: $text-error;
 }
+
+// Printer detail uses the whole width: the state sits in one compact row beside the name, and all slots of a printer
+// (AMS 1–4 and External) fit side by side.
+.proto-page.proto-mx__detail {
+  max-inline-size: none;
+}
+
+.proto-mx__detail .proto-mx__status.cds--tile {
+  grid-template-columns: minmax(16rem, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: $spacing-07;
+}
+
+.proto-mx__detail .proto-mx__statusbody {
+  min-block-size: 3.5rem;
+  display: grid;
+  align-content: center;
+}
+
+.proto-mx__detail .proto-mx__slots {
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+}
+
+// Compact mismatch sides so the card fits the row height of its neighbours.
+.proto-mx__detail .proto-slotcard__side {
+  padding: $spacing-02 $spacing-03 $spacing-03;
+
+  .cds--btn {
+    margin-block-start: $spacing-02;
+  }
+}
+
+.proto-mx__detail .proto-slotcard__sidetext {
+  @include type-style('body-compact-01');
+}
