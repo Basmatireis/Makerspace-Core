@@ -39,9 +39,9 @@ export function BackToMenu({ nav }: { nav: Nav }) {
 }
 
 const entries: Array<{ title: string; text: string; icon: typeof Login; screen: Screen }> = [
-  { title: 'Sign in to the app', text: 'With your own account', icon: Login, screen: { kind: 'staff-signin' } },
-  { title: 'New job', text: 'Create a job for someone here', icon: Add, screen: { kind: 'new-job' } },
-  { title: 'Claim a run', text: 'Put unassigned runs into a job', icon: RunIcon, screen: { kind: 'claim-run' } },
+  { title: 'Sign in', text: 'Log in to the app', icon: Login, screen: { kind: 'staff-signin' } },
+  { title: 'New job', text: 'Create a machine job', icon: Add, screen: { kind: 'new-job' } },
+  { title: 'Claim run', text: 'Claim unassigned runs', icon: RunIcon, screen: { kind: 'claim-run' } },
   { title: 'Machines & spools', text: 'Mount, unmount, new spool', icon: Printer, screen: { kind: 'machines' } },
 ];
 
