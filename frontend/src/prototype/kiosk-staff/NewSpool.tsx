@@ -5,8 +5,9 @@ import { MaterialPicker, SelectedMaterial } from './MaterialPicker';
 import { useProto } from './protoState';
 import type { Nav, SpoolPrefill } from './screens';
 
-type TagMode = 'detected' | 'scan' | 'none';
-const modes: TagMode[] = ['detected', 'scan', 'none'];
+// No NFC reader at the tablet yet: a spool gets the tag the printer detected, or none.
+type TagMode = 'detected' | 'none';
+const modes: TagMode[] = ['detected', 'none'];
 
 export function NewSpool({ nav, prefill }: { nav: Nav; prefill?: SpoolPrefill }) {
   const { tags, machines, createSpool } = useProto();
@@ -16,9 +17,8 @@ export function NewSpool({ nav, prefill }: { nav: Nav; prefill?: SpoolPrefill })
   );
   const catalogItem = catalog.find((item) => item.id === article?.id);
   const [netG, setNetG] = useState(article?.defaultNetG ?? 1000);
-  const [mode, setMode] = useState<TagMode>(initialTag ? 'detected' : 'scan');
+  const [mode, setMode] = useState<TagMode>(initialTag ? 'detected' : 'none');
   const [detectedId, setDetectedId] = useState<string | null>(initialTag?.id ?? null);
-  const [scanned, setScanned] = useState(false);
   const [mountNow, setMountNow] = useState(Boolean(prefill?.mountAt));
   const [slot, setSlot] = useState(prefill?.mountAt ?? '');
 
@@ -28,7 +28,7 @@ export function NewSpool({ nav, prefill }: { nav: Nav; prefill?: SpoolPrefill })
       .map((item) => ({ value: `${machine.id}:${item.id}`, label: `${machine.name} · ${item.label}` })),
   );
   const unlinked = tags.filter((tag) => !tag.spoolId);
-  const tagReady = mode === 'none' || (mode === 'scan' && scanned) || (mode === 'detected' && detectedId);
+  const tagReady = mode === 'none' || (mode === 'detected' && detectedId);
   const valid = article && netG > 0 && tagReady && (!mountNow || slot);
 
   function save() {
@@ -91,7 +91,6 @@ export function NewSpool({ nav, prefill }: { nav: Nav; prefill?: SpoolPrefill })
                 onChange={({ index }) => setMode(modes[index ?? 0] ?? 'none')}
               >
                 <Switch name="detected" text="Detected tag" disabled={unlinked.length === 0} />
-                <Switch name="scan" text="Scan NFC or QR" />
                 <Switch name="none" text="No tag" />
               </ContentSwitcher>
             </div>
@@ -115,16 +114,6 @@ export function NewSpool({ nav, prefill }: { nav: Nav; prefill?: SpoolPrefill })
                   <SelectItem key={tag.id} value={tag.id} text={`${tag.description} · tag ${tag.tag}`} />
                 ))}
               </Select>
-            )}
-            {mode === 'scan' && (
-              <div className="proto-scan">
-                <p>{scanned ? 'Tag read: 9C42…E07D' : "Hold the spool's NFC tag to the reader"}</p>
-                {!scanned && (
-                  <Button kind="tertiary" size="lg" onClick={() => setScanned(true)}>
-                    Simulate scan
-                  </Button>
-                )}
-              </div>
             )}
             <Checkbox
               id="spool-mount"

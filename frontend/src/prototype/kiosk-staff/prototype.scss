@@ -1080,7 +1080,8 @@
     margin-inline: $spacing-05;
   }
 
-  .proto-slot__meta {
+  > * {
+    min-inline-size: 0;
     overflow-wrap: anywhere;
   }
 }
@@ -1117,4 +1118,23 @@
   flex-wrap: wrap;
   gap: $spacing-03;
   margin-block-start: auto;
+}
+
+.proto-mx__status.cds--tile {
+  display: grid;
+  grid-template-rows: auto 4.5rem;
+  gap: $spacing-04;
+}
+
+.proto-mx__name {
+  @include type-style('heading-05');
+}
+
+.proto-mx__statustext {
+  @include type-style('body-02');
+  color: $text-secondary;
+}
+
+.proto-mx__statustext--error {
+  color: $text-error;
 }

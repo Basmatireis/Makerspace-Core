@@ -2,7 +2,6 @@ import {
   Button,
   ContainedList,
   ContainedListItem,
-  InlineNotification,
   ProgressBar,
   Search,
   Table,
@@ -16,7 +15,7 @@ import {
   Tag,
   Tile,
 } from '@carbon/react';
-import { Add, ArrowLeft, Checkmark, Close, Scan, Renew, TagGroup } from '@carbon/icons-react';
+import { Add, ArrowLeft, Checkmark, Close, Renew, TagGroup } from '@carbon/icons-react';
 import { useState } from 'react';
 import type { DetectedTag, Machine, MachineStatus, Slot } from './mockData';
 import { articleOf, useProto } from './protoState';
@@ -41,7 +40,10 @@ export function Machines({ nav }: { nav: Nav }) {
   const { machines, tags } = useProto();
   const needsHand = (machine: Machine) =>
     machine.status === 'error' || tags.some((tag) => tag.machineId === machine.id && emptySlot(machine, tag.slotId));
-  const ordered = [...machines].sort((a, b) => Number(needsHand(b)) - Number(needsHand(a)));
+  // Only machines that load spools (3D printers) for now.
+  const ordered = [...machines.filter((machine) => machine.kind === 'printer')].sort(
+    (a, b) => Number(needsHand(b)) - Number(needsHand(a)),
+  );
   const [selectedId, setSelectedId] = useState(ordered[0]?.id ?? '');
   const [mode, setMode] = useState<Mode>({ kind: 'overview' });
   const selected = machines.find((machine) => machine.id === selectedId) ?? ordered[0];
@@ -105,36 +107,36 @@ export function Machines({ nav }: { nav: Nav }) {
 
       {selected && (
         <section className="proto-mx__detail" aria-label={selected.name}>
-          <div className="proto-mx__detailhead">
-            <h2 className="tablet-identify__title">{selected.name}</h2>
-            <Tag type={statusTag[selected.status].type} size="md">
-              {statusTag[selected.status].label}
-            </Tag>
-          </div>
-          {selected.status === 'printing' && (
-            <ProgressBar
-              label={`Printing ${selected.progress} %`}
-              helperText={selected.timeLeft}
-              value={selected.progress}
-              max={100}
-              size="big"
-            />
-          )}
-          {selected.status === 'error' && (
-            <InlineNotification kind="error" lowContrast hideCloseButton title="Error" subtitle={selected.error} />
-          )}
-          {selected.status === 'offline' && (
-            <InlineNotification
-              kind="info"
-              lowContrast
-              hideCloseButton
-              title="Offline"
-              subtitle="Spools can still be mounted; the printer confirms them when it is back."
-            />
-          )}
-          {selected.slots.length === 0 ? (
-            <p className="tablet-home__lead proto-mx__noslots">This machine has no filament slots.</p>
-          ) : (
+          {/* Always the same box and height, so the slot cards stay in place when switching machines. */}
+          <Tile className="proto-mx__status">
+            <div className="proto-mx__detailhead">
+              <h2 className="proto-mx__name">{selected.name}</h2>
+              <Tag type={statusTag[selected.status].type} size="md">
+                {statusTag[selected.status].label}
+              </Tag>
+            </div>
+            <div className="proto-mx__statusbody">
+              {selected.status === 'printing' && (
+                <ProgressBar
+                  label={`Printing ${selected.progress} %`}
+                  helperText={selected.timeLeft}
+                  value={selected.progress}
+                  max={100}
+                  size="big"
+                />
+              )}
+              {selected.status === 'idle' && <p className="proto-mx__statustext">Ready for the next print.</p>}
+              {selected.status === 'error' && (
+                <p className="proto-mx__statustext proto-mx__statustext--error">{selected.error}</p>
+              )}
+              {selected.status === 'offline' && (
+                <p className="proto-mx__statustext">
+                  Not connected. Spools can still be mounted; the printer confirms them when it is back.
+                </p>
+              )}
+            </div>
+          </Tile>
+          {selected.slots.length > 0 && (
             <div className="proto-mx__slots">
               {selected.slots.map((slot) => (
                 <SlotCard
@@ -168,9 +170,8 @@ function SlotCard({
   onMount: () => void;
   onCreate: (tag: DetectedTag) => void;
 }) {
-  const { spools, tags, machines, mount } = useProto();
+  const { spools, tags, mount } = useProto();
   const [confirm, setConfirm] = useState(false);
-  const [scanning, setScanning] = useState(false);
   const spool = spools.find((item) => item.id === slot.spoolId);
   const article = spool ? articleOf(spool.articleId) : undefined;
   const detected = !spool ? tags.find((tag) => tag.machineId === machine.id && tag.slotId === slot.id) : undefined;
@@ -240,33 +241,11 @@ function SlotCard({
       {!spool && !detected && (
         <>
           <p className="proto-slotcard__title proto-slotcard__title--empty">Empty</p>
-          {scanning ? (
-            <div className="proto-slotcard__actions">
-              <p className="proto-slot__meta">Hold the spool&apos;s tag to the reader…</p>
-              <Button
-                kind="ghost"
-                size="lg"
-                onClick={() => {
-                  // Prototype: the scan finds the first spool that is not mounted anywhere.
-                  const mounted = new Set(machines.flatMap((item) => item.slots.map((s) => s.spoolId)));
-                  const free = spools.find((item) => !mounted.has(item.id));
-                  if (free) mount(machine.id, slot.id, free.id);
-                  setScanning(false);
-                }}
-              >
-                Simulate scan
-              </Button>
-            </div>
-          ) : (
-            <div className="proto-slotcard__actions">
-              <Button size="lg" renderIcon={Add} onClick={onMount}>
-                Mount spool
-              </Button>
-              <Button kind="tertiary" size="lg" renderIcon={Scan} onClick={() => setScanning(true)}>
-                Scan
-              </Button>
-            </div>
-          )}
+          <div className="proto-slotcard__actions">
+            <Button size="lg" renderIcon={Add} onClick={onMount}>
+              Mount spool
+            </Button>
+          </div>
         </>
       )}
     </Tile>
