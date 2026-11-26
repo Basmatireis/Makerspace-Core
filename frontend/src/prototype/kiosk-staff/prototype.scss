@@ -1054,6 +1054,8 @@
 .proto-mx__detail {
   display: grid;
   align-content: start;
+  // Rows keep their full height while the column scrolls, so the status box never shrinks.
+  grid-auto-rows: max-content;
   gap: $spacing-05;
 }
 
@@ -1127,7 +1129,7 @@
 
 // The state line always takes the room of the tallest variant (progress bar with label and time left).
 .proto-mx__statusbody {
-  min-block-size: 4.5rem;
+  min-block-size: 5.5rem;
 }
 
 .proto-mx__name {
