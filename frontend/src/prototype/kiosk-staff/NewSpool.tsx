@@ -1,13 +1,9 @@
-import { Button, Checkbox, ContentSwitcher, NumberInput, Select, SelectItem, Stack, Switch } from '@carbon/react';
+import { Button, NumberInput, Select, SelectItem, Stack } from '@carbon/react';
 import { useState } from 'react';
 import { catalog, filamentArticles, type Article } from './mockData';
 import { MaterialPicker, SelectedMaterial } from './MaterialPicker';
 import { useProto } from './protoState';
 import type { Nav, SpoolPrefill } from './screens';
-
-// No NFC reader at the tablet yet: a spool gets the tag the printer detected, or none.
-type TagMode = 'detected' | 'none';
-const modes: TagMode[] = ['detected', 'none'];
 
 export function NewSpool({ nav, prefill }: { nav: Nav; prefill?: SpoolPrefill }) {
   const { tags, machines, createSpool } = useProto();
@@ -17,9 +13,7 @@ export function NewSpool({ nav, prefill }: { nav: Nav; prefill?: SpoolPrefill })
   );
   const catalogItem = catalog.find((item) => item.id === article?.id);
   const [netG, setNetG] = useState(article?.defaultNetG ?? 1000);
-  const [mode, setMode] = useState<TagMode>(initialTag ? 'detected' : 'none');
   const [detectedId, setDetectedId] = useState<string | null>(initialTag?.id ?? null);
-  const [mountNow, setMountNow] = useState(Boolean(prefill?.mountAt));
   const [slot, setSlot] = useState(prefill?.mountAt ?? '');
 
   const slots = machines.flatMap((machine) =>
@@ -28,21 +22,16 @@ export function NewSpool({ nav, prefill }: { nav: Nav; prefill?: SpoolPrefill })
       .map((item) => ({ value: `${machine.id}:${item.id}`, label: `${machine.name} · ${item.label}` })),
   );
   const unlinked = tags.filter((tag) => !tag.spoolId);
-  const tagReady = mode === 'none' || (mode === 'detected' && detectedId);
-  const valid = article && netG > 0 && tagReady && (!mountNow || slot);
+  // A new spool is always mounted; the tag is the one the printer detected, unless saved without one.
+  const valid = Boolean(article) && netG > 0 && Boolean(slot);
 
-  function save() {
+  function save(withTag: boolean) {
     if (!article) return;
-    const id = createSpool({
-      articleId: article.id,
-      netG,
-      tagId: mode === 'detected' ? detectedId : null,
-      mountAt: mountNow ? slot : null,
-    });
+    const id = createSpool({ articleId: article.id, netG, tagId: withTag ? detectedId : null, mountAt: slot });
     nav.go({
       kind: 'done',
       title: 'Spool created',
-      text: `Spool ${id} created${mode === 'none' ? '' : ' and tagged'}.`,
+      text: `Spool ${id} created and mounted${withTag ? ' with its tag' : ' without a tag'}.`,
       primary: { label: 'Machines & spools', screen: { kind: 'machines' } },
       secondary: { label: 'New spool', screen: { kind: 'new-spool' } },
     });
@@ -83,18 +72,7 @@ export function NewSpool({ nav, prefill }: { nav: Nav; prefill?: SpoolPrefill })
               allowEmpty
               onChange={(_event, state) => setNetG(Number(state.value) || 0)}
             />
-            <div>
-              <p className="cds--label">Tag</p>
-              <ContentSwitcher
-                size="lg"
-                selectedIndex={modes.indexOf(mode)}
-                onChange={({ index }) => setMode(modes[index ?? 0] ?? 'none')}
-              >
-                <Switch name="detected" text="Detected tag" disabled={unlinked.length === 0} />
-                <Switch name="none" text="No tag" />
-              </ContentSwitcher>
-            </div>
-            {mode === 'detected' && (
+            {
               <Select
                 id="spool-detected"
                 labelText="Detected tag"
@@ -109,29 +87,28 @@ export function NewSpool({ nav, prefill }: { nav: Nav; prefill?: SpoolPrefill })
                   }
                 }}
               >
-                <SelectItem value="" text="Choose a tag" />
+                <SelectItem value="" text={unlinked.length ? 'Choose a tag' : 'No tag detected'} />
                 {unlinked.map((tag) => (
                   <SelectItem key={tag.id} value={tag.id} text={`${tag.description} · tag ${tag.tag}`} />
                 ))}
               </Select>
-            )}
-            <Checkbox
-              id="spool-mount"
-              labelText="Mount right away"
-              checked={mountNow}
-              onChange={(_event, { checked }) => setMountNow(checked)}
-            />
-            {mountNow && (
+            }
+            {
               <Select id="spool-slot" labelText="Slot" size="lg" value={slot} onChange={(e) => setSlot(e.target.value)}>
                 <SelectItem value="" text="Choose a slot" />
                 {slots.map((item) => (
                   <SelectItem key={item.value} value={item.value} text={item.label} />
                 ))}
               </Select>
-            )}
-            <Button size="xl" disabled={!valid} onClick={save}>
-              Save spool
-            </Button>
+            }
+            <div className="proto-spool__actions">
+              <Button kind="danger" size="xl" disabled={!valid} onClick={() => save(false)}>
+                Save without tag
+              </Button>
+              <Button size="xl" disabled={!valid || !detectedId} onClick={() => save(true)}>
+                Save spool
+              </Button>
+            </div>
           </>
         )}
       </Stack>

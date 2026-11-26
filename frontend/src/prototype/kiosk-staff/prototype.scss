@@ -1304,3 +1304,10 @@
 .cds--data-table td.proto-jobs__actioncell {
   padding-inline-end: 0;
 }
+
+// New spool: Save without tag left of Save spool, both at the right.
+.proto-spool__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: $spacing-05;
+}
