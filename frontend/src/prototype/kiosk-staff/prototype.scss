@@ -695,3 +695,32 @@
 .proto-form--wide {
   max-inline-size: none;
 }
+
+// On-screen time entry
+.proto-timepad {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: $spacing-07;
+  align-items: start;
+}
+
+.proto-timepad__fields > div {
+  display: grid;
+  gap: $spacing-03;
+}
+
+.proto-timepad__label {
+  @include type-style('label-02');
+  display: block;
+  color: $text-secondary;
+}
+
+.proto-timepad__value {
+  @include type-style('heading-05');
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+
+.proto-manualrun__outcome > div {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}

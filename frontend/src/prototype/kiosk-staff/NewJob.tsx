@@ -1,5 +1,5 @@
-import { Button, IconButton, ProgressIndicator, ProgressStep, TextArea, TextInput } from '@carbon/react';
-import { Add, ArrowLeft, ArrowRight, Checkmark, TrashCan } from '@carbon/icons-react';
+import { Button, ProgressIndicator, ProgressStep, TextArea, TextInput } from '@carbon/react';
+import { ArrowLeft, ArrowRight, Checkmark } from '@carbon/icons-react';
 import { useState } from 'react';
 import { PersonTable } from './PersonTable';
 import { MachineTable } from './MachineTable';
@@ -9,14 +9,14 @@ import { useProto } from './protoState';
 import { BackToMenu } from './StaffMenu';
 import type { Nav } from './screens';
 
-const steps = ['customer', 'process', 'details', 'runs', 'who'] as const;
+const steps = ['customer', 'process', 'details', 'run', 'who'] as const;
 type Step = (typeof steps)[number];
 
 const stepLabels: Record<Step, string> = {
   customer: 'Customer',
   process: 'Machine',
   details: 'Details',
-  runs: 'Runs',
+  run: 'Run',
   who: 'Confirm',
 };
 
@@ -24,7 +24,7 @@ const stepTitles: Record<Step, string> = {
   customer: 'Who is the job for?',
   process: 'Which machine?',
   details: 'What is it?',
-  runs: 'What ran on the machine?',
+  run: 'Run',
   who: 'Who is creating this job?',
 };
 
@@ -39,10 +39,8 @@ export function NewJob({ nav }: { nav: Nav }) {
   const [process, setProcess] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
-  const [manualRuns, setManualRuns] = useState<ManualRun[]>([]);
-  const [addingAnother, setAddingAnother] = useState(false);
-  // A job always has a manual run, so the run form opens straight away until the first one is added.
-  const addingManual = addingAnother || manualRuns.length === 0;
+  // Exactly one manual run per job, entered in the run step.
+  const [manualRun, setManualRun] = useState<ManualRun | null>(null);
   const [creatorId, setCreatorId] = useState<string | null>(null);
 
   const index = steps.indexOf(step);
@@ -52,7 +50,7 @@ export function NewJob({ nav }: { nav: Nav }) {
     process: Boolean(process),
     details: title.trim().length > 0,
     // A job without any run has nothing to bill, so at least one run is needed.
-    runs: manualRuns.length > 0 && !addingManual,
+    run: manualRun !== null,
     who: Boolean(creatorId),
   };
 
@@ -87,7 +85,8 @@ export function NewJob({ nav }: { nav: Nav }) {
         ))}
       </ProgressIndicator>
 
-      <h1 className="tablet-identify__title">{stepTitles[step]}</h1>
+      {/* The run step's own sub-steps bring their heading. */}
+      {step !== 'run' && <h1 className="tablet-identify__title">{stepTitles[step]}</h1>}
 
       {step === 'customer' && (
         <PersonTable
@@ -122,43 +121,31 @@ export function NewJob({ nav }: { nav: Nav }) {
         </div>
       )}
 
-      {step === 'runs' && (
-        <div className="proto-runs">
-          {!addingManual &&
-            manualRuns.map((run) => (
-              <div key={run.id} className="proto-manualrun__item">
-                <span className="proto-run__text">
-                  <span className="proto-run__file">Manual run</span>
-                  <span className="proto-run__meta">{describeManualRun(run)}</span>
-                </span>
-                <IconButton
-                  kind="ghost"
-                  size="lg"
-                  label="Remove run"
-                  onClick={() => setManualRuns((current) => current.filter((item) => item.id !== run.id))}
-                >
-                  <TrashCan />
-                </IconButton>
-              </div>
-            ))}
-
-          {addingManual ? (
+      {step === 'run' &&
+        (manualRun ? (
+          <div className="proto-manualrun__item">
+            <span className="proto-run__text">
+              <span className="proto-run__file">Manual run</span>
+              <span className="proto-run__meta">{describeManualRun(manualRun)}</span>
+            </span>
+            <Button kind="ghost" size="lg" onClick={() => setManualRun(null)}>
+              Change
+            </Button>
+          </div>
+        ) : (
+          <div className="proto-runs">
             <ManualRunForm
               process={process?.split(' · ')[0]}
-              firstBackLabel={manualRuns.length === 0 ? 'Back' : 'Cancel'}
-              onCancel={() => (manualRuns.length === 0 ? setStep('details') : setAddingAnother(false))}
+              firstBackLabel="Back"
+              finishLabel="Next"
+              onCancel={() => setStep('details')}
               onAdd={(run) => {
-                setManualRuns((current) => [...current, run]);
-                setAddingAnother(false);
+                setManualRun(run);
+                setStep('who');
               }}
             />
-          ) : (
-            <Button kind="tertiary" size="xl" renderIcon={Add} onClick={() => setAddingAnother(true)}>
-              Add another run
-            </Button>
-          )}
-        </div>
-      )}
+          </div>
+        ))}
 
       {step === 'who' && (
         <>
@@ -175,17 +162,15 @@ export function NewJob({ nav }: { nav: Nav }) {
                 <dd>{notes.trim()}</dd>
               </>
             )}
-            <dt>Runs</dt>
-            <dd>
-              {manualRuns.length} manual {manualRuns.length === 1 ? 'run' : 'runs'}
-            </dd>
+            <dt>Run</dt>
+            <dd>{manualRun ? describeManualRun(manualRun) : '—'}</dd>
           </dl>
           <PersonTable id="job-creator" title="Created by" selectedId={creatorId} onSelect={(id) => setCreatorId(id)} />
           <p className="cds--form__helper-text">Recorded as this person, via Entrance tablet.</p>
         </>
       )}
 
-      {!(step === 'runs' && addingManual) && (
+      {!(step === 'run' && !manualRun) && (
         <div className="proto-wizard__nav">
           <Button kind="secondary" size="xl" renderIcon={ArrowLeft} disabled={index === 0} onClick={back}>
             Back
