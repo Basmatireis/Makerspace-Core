@@ -69,7 +69,7 @@ export function NewJob({ nav }: { nav: Nav }) {
 
   function create() {
     if (!recipient || !creatorId || !process) return;
-    addKioskJob({
+    const jobId = addKioskJob({
       title: title.trim(),
       notes: notes.trim(),
       recipient,
@@ -77,7 +77,7 @@ export function NewJob({ nav }: { nav: Nav }) {
       process,
       runs: manualRun ? [manualRun] : [],
     });
-    nav.go({ kind: 'jobs' });
+    nav.go({ kind: 'job', jobId });
   }
 
   return (

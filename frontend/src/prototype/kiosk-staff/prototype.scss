@@ -765,14 +765,14 @@
   border-block-end: 1px solid $border-strong-01;
 }
 
-// Screens with a table fit the main area: the page itself does not scroll, only the table's body does (its header
+// Screens with a table fit the main area (the job page scrolls like the app's): the page itself does not scroll, only the table's body does (its header
 // stays). Every box between the main area and the table becomes a shrinkable column; everything else keeps its size.
-.tablet-main:has(table) {
+.tablet-main:not(:has(.proto-jobdetail)):has(table) {
   display: flex;
   flex-direction: column;
 }
 
-.tablet-main
+.tablet-main:not(:has(.proto-jobdetail))
   :is(
     .proto-staff,
     .proto-page,
@@ -794,7 +794,7 @@
   }
 }
 
-.tablet-main
+.tablet-main:not(:has(.proto-jobdetail))
   :is(
     .proto-staff,
     .proto-page,
@@ -807,20 +807,20 @@
     .proto-form
   ):has(table)
   > :has(table):not(.proto-people, .proto-amount),
-.tablet-main .cds--data-table-container {
+.tablet-main:not(:has(.proto-jobdetail)) .cds--data-table-container {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-block-size: 0;
 }
 
-.tablet-main .proto-amount:has(table) {
+.tablet-main:not(:has(.proto-jobdetail)) .proto-amount:has(table) {
   flex: 1 1 auto;
   grid-template-rows: minmax(0, 1fr);
   min-block-size: 0;
 }
 
-.tablet-main .cds--data-table-content {
+.tablet-main:not(:has(.proto-jobdetail)) .cds--data-table-content {
   // Positioned, so the rows' hidden radio inputs stay inside the scrolling box instead of stretching the page.
   position: relative;
   flex: 1 1 auto;
@@ -829,7 +829,7 @@
   overflow: auto;
 }
 
-.tablet-main .cds--data-table thead th {
+.tablet-main:not(:has(.proto-jobdetail)) .cds--data-table thead th {
   position: sticky;
   inset-block-start: 0;
   z-index: 1;
@@ -973,4 +973,18 @@
     display: flex;
     justify-content: flex-end;
   }
+}
+
+// Job page, after the app's job detail
+.proto-jobdetail__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-04;
+}
+
+.proto-jobdetail__tags {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
 }

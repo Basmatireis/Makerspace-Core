@@ -87,8 +87,8 @@ export function ClaimRun({ nav, runId }: { nav: Nav; runId: string }) {
             disabled={!canGoOn.operator}
             onClick={() => {
               if (!recipient || !operator) return;
-              claimRuns([runId], recipient, operator);
-              nav.go({ kind: 'jobs' });
+              const jobId = claimRuns([runId], recipient, operator);
+              nav.go({ kind: 'job', jobId });
             }}
           >
             Claim run

@@ -91,12 +91,13 @@ export function ProtoProvider({ children }: { children: ReactNode }) {
       }));
       return id;
     },
-    claimRuns: (runIds, recipient, operator) =>
+    claimRuns: (runIds, recipient, operator) => {
+      const id = `kj-${Date.now()}`;
       patch((s) => {
         const claimed = s.runs.filter((run) => runIds.includes(run.id));
         const first = claimed[0];
         const job = {
-          id: `kj-${Date.now()}`,
+          id,
           number: `J-${String(418 + s.kioskJobs.length).padStart(4, '0')}`,
           title: first ? first.file.replace(/\.[^.]+$/, '') : 'Claimed runs',
           notes: '',
@@ -108,7 +109,9 @@ export function ProtoProvider({ children }: { children: ReactNode }) {
           createdAt: new Date(),
         };
         return { kioskJobs: [job, ...s.kioskJobs], runs: s.runs.filter((run) => !runIds.includes(run.id)) };
-      }),
+      });
+      return id;
+    },
     clearJobsAndRuns: () => patch(() => ({ kioskJobs: [], runs: [] })),
     updateKioskJob: (id, change) =>
       patch((s) => ({ kioskJobs: s.kioskJobs.map((job) => (job.id === id ? { ...job, ...change } : job)) })),
