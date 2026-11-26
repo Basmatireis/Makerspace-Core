@@ -14,16 +14,14 @@ import type { Nav, Screen } from './screens';
 
 const lockSeconds = 60;
 
-// Bar of the staff area (unlocked by the tablet's PIN, no person yet): a manual lock and the auto-lock countdown. Any touch resets it.
+// Bar of the staff area (unlocked by the tablet's PIN, no person yet): a manual lock and, in the last 15 seconds, the auto-lock countdown. Any touch resets it.
 export function StaffBar({ nav }: { nav: Nav }) {
   const left = useIdleCountdown(nav.home, lockSeconds);
   return (
     <div className="proto-staffbar">
       <div>
         <p className="proto-staffbar__who">Staff area</p>
-        <p className="proto-staffbar__idle">
-          Locks after {lockSeconds} s without a touch{left <= 15 ? ` · ${Math.max(left, 0)} s left` : ''}
-        </p>
+        {left <= 15 && <p className="proto-staffbar__idle">Locks in {Math.max(left, 0)} s</p>}
       </div>
       <Button kind="tertiary" size="lg" renderIcon={Locked} onClick={nav.home}>
         Lock
