@@ -1400,3 +1400,62 @@
     grid-column: 1 / -1;
   }
 }
+
+// Slots that need a hand: a coloured strip right under the colour band, plus a thicker outline in the same colour.
+.proto-slotcard__alert {
+  @include type-style('heading-compact-01');
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+  margin-inline: 0 !important;
+  padding: $spacing-03 $spacing-05;
+  color: $text-on-color;
+}
+
+.proto-slotcard__alert--error {
+  background: $support-error;
+}
+
+.proto-slotcard__alert--warning {
+  background: $support-warning;
+  color: $text-primary;
+}
+
+.proto-slotcard__alert--info {
+  background: $support-info;
+}
+
+.proto-slotcard--mismatch.cds--tile,
+.proto-slotcard--detected.cds--tile {
+  outline-width: 3px;
+  outline-offset: -3px;
+}
+
+.proto-slotcard--detected.cds--tile:has(.proto-slotcard__alert--warning) {
+  outline-color: $support-warning;
+}
+
+// Long spool ids stay on one line in the eyebrow.
+.proto-slotcard__id {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Machine list: the hint under a machine with slots to deal with is coloured like the slot alerts.
+.proto-mx__itemhint--error,
+.proto-mx__itemhint--info {
+  display: flex;
+  align-items: center;
+  gap: $spacing-02;
+  margin-block-start: $spacing-02;
+  font-weight: 600;
+}
+
+.proto-mx__itemhint--error {
+  color: $text-error;
+}
+
+.proto-mx__itemhint--info {
+  color: $link-primary;
+}

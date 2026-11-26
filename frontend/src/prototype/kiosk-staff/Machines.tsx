@@ -18,7 +18,7 @@ import {
   TextInput,
   Tile,
 } from '@carbon/react';
-import { Add, ArrowLeft, Checkmark, Renew, TagGroup } from '@carbon/icons-react';
+import { Add, ArrowLeft, Checkmark, InformationFilled, Renew, TagGroup, WarningFilled } from '@carbon/icons-react';
 import { useState } from 'react';
 import { FuzzySelectField } from '../../app/components/FuzzyComboBox';
 import type { DetectedTag, Machine, MachineStatus, Slot } from './mockData';
@@ -113,7 +113,18 @@ export function Machines({ nav }: { nav: Nav }) {
                   </Tag>
                 </span>
                 {(detected.length > 0 || mismatches > 0) && (
-                  <span className="proto-mx__itemhint">
+                  <span
+                    className={
+                      mismatches > 0
+                        ? 'proto-mx__itemhint proto-mx__itemhint--error'
+                        : 'proto-mx__itemhint proto-mx__itemhint--info'
+                    }
+                  >
+                    {mismatches > 0 ? (
+                      <WarningFilled size={16} aria-hidden="true" />
+                    ) : (
+                      <InformationFilled size={16} aria-hidden="true" />
+                    )}
                     {[mismatches > 0 && `${mismatches} mismatch${mismatches === 1 ? '' : 'es'}`, hintText(detected)]
                       .filter(Boolean)
                       .join(' · ')}
@@ -172,6 +183,17 @@ export function Machines({ nav }: { nav: Nav }) {
         </section>
       )}
     </div>
+  );
+}
+
+/** The strip under a slot's colour band that says the slot needs a hand, in the colour of how urgent it is. */
+function SlotAlert({ kind, text }: { kind: 'error' | 'warning' | 'info'; text: string }) {
+  const Icon = kind === 'info' ? InformationFilled : WarningFilled;
+  return (
+    <p className={`proto-slotcard__alert proto-slotcard__alert--${kind}`} role="status">
+      <Icon size={16} aria-hidden="true" />
+      <span>{text}</span>
+    </p>
   );
 }
 
@@ -259,11 +281,9 @@ function SlotCard({
           <span style={{ background: system.hex }} />
           <span style={{ background: printer.hex ?? mismatch.hex }} />
         </span>
+        <SlotAlert kind="error" text="Mismatch · check this slot" />
         <div className="proto-slotcard__eyebrow">
           <span>{slot.label}</span>
-          <Tag type="red" size="sm">
-            Mismatch
-          </Tag>
         </div>
         <dl className="proto-slotcard__compare">
           <div>
@@ -290,19 +310,19 @@ function SlotCard({
         <div className="proto-slotcard__actions">
           {reportedSpool ? (
             <Button size="lg" onClick={() => mount(machine.id, slot.id, reportedSpool.id)}>
-              Use {reportedSpool.id}
+              Switch
             </Button>
           ) : mismatch.tag ? (
             <Button size="lg" onClick={() => onCreate(mismatch)}>
-              Create spool
+              New spool
             </Button>
           ) : (
             <Button size="lg" onClick={onMount}>
-              Mount other
+              Mount
             </Button>
           )}
           <Button kind="tertiary" size="lg" onClick={() => dismissReport(mismatch.id)}>
-            Keep {spool.id}
+            Keep
           </Button>
         </div>
       </Tile>
@@ -317,19 +337,12 @@ function SlotCard({
         style={hex ? { background: hex } : undefined}
         aria-hidden="true"
       />
+      {tagged && <SlotAlert kind="info" text={known ? 'Detected spool · mount it' : 'New tag · create the spool'} />}
+      {untagged && <SlotAlert kind="warning" text="No tag · mount or create" />}
       <div className="proto-slotcard__eyebrow">
         <span>{slot.label}</span>
-        {spool && <span>{spool.id}</span>}
-        {tagged && (
-          <Tag type={known ? 'blue' : 'purple'} size="sm">
-            {known ? 'Detected' : 'New tag'}
-          </Tag>
-        )}
-        {untagged && (
-          <Tag type="warm-gray" size="sm">
-            No tag
-          </Tag>
-        )}
+        {spool && <span className="proto-slotcard__id">{spool.id}</span>}
+
         {slot.own && (
           <Tag type="teal" size="sm">
             Own filament
@@ -377,7 +390,7 @@ function SlotCard({
           ))}
         {tagged && known && (
           <Button size="lg" renderIcon={Checkmark} onClick={() => mount(machine.id, slot.id, known.id)}>
-            Mount {known.id}
+            Mount
           </Button>
         )}
         {tagged && !known && (
@@ -389,7 +402,7 @@ function SlotCard({
         {untagged && (
           <>
             <Button size="lg" onClick={onMount}>
-              Mount spool
+              Mount
             </Button>
             <Button kind="tertiary" size="lg" onClick={() => onCreate(untagged)}>
               New spool
