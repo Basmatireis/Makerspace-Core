@@ -99,7 +99,7 @@ export function PriceLookup({ nav }: { nav: Nav }) {
     <div className="proto-page proto-pricelookup">
       <div className="proto-page__head">
         <h1 className="tablet-identify__title">What does it cost?</h1>
-        <Button kind="ghost" size="lg" renderIcon={ArrowLeft} onClick={nav.home}>
+        <Button kind="secondary" size="xl" renderIcon={ArrowLeft} onClick={nav.home}>
           Back
         </Button>
       </div>
