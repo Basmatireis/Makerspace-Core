@@ -988,3 +988,133 @@
   align-items: center;
   gap: $spacing-03;
 }
+
+// Machines & spools: machine list left, chosen machine right; both scroll on their own.
+.tablet-main:has(.proto-mx) {
+  display: flex;
+  flex-direction: column;
+}
+
+.proto-staff:has(> .proto-mx) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+  max-inline-size: none;
+}
+
+.proto-mx {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: 20rem minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: $spacing-07;
+  min-block-size: 0;
+}
+
+.proto-mx__list,
+.proto-mx__detail {
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+.proto-mx__listhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block-end: $spacing-03;
+}
+
+.proto-mx__item {
+  border-inline-start: 4px solid transparent;
+}
+
+.proto-mx__item--selected {
+  background: $layer-selected-01;
+  border-inline-start-color: $border-interactive;
+}
+
+.proto-mx__itemrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+}
+
+.proto-mx__itemname {
+  @include type-style('heading-compact-02');
+}
+
+.proto-mx__itemhint {
+  @include type-style('helper-text-01');
+  display: block;
+  color: $text-secondary;
+}
+
+.proto-mx__detail {
+  display: grid;
+  align-content: start;
+  gap: $spacing-05;
+}
+
+.proto-mx__detailhead {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+}
+
+.proto-mx__slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: $spacing-05;
+}
+
+.proto-slotcard.cds--tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+  padding: 0 0 $spacing-05;
+  min-block-size: 15rem;
+
+  > :not(.proto-slotcard__band) {
+    margin-inline: $spacing-05;
+  }
+
+  .proto-slot__meta {
+    overflow-wrap: anywhere;
+  }
+}
+
+.proto-slotcard--detected.cds--tile {
+  outline: 2px solid $support-info;
+  outline-offset: -2px;
+}
+
+.proto-slotcard__band {
+  block-size: 2.5rem;
+  border-block-end: 1px solid $border-subtle-01;
+}
+
+.proto-slotcard__band--empty {
+  background: repeating-linear-gradient(45deg, $layer-02, $layer-02 8px, $layer-01 8px, $layer-01 16px);
+}
+
+.proto-slotcard__label {
+  @include type-style('label-02');
+  color: $text-secondary;
+}
+
+.proto-slotcard__title {
+  @include type-style('heading-03');
+}
+
+.proto-slotcard__title--empty {
+  color: $text-secondary;
+}
+
+.proto-slotcard__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+  margin-block-start: auto;
+}
