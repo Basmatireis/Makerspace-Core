@@ -4,7 +4,6 @@ import { useState } from 'react';
 import type { Machine, MachineStatus, Slot } from './mockData';
 import { articleOf, useProto } from './protoState';
 import { SlotDialog } from './SlotDialog';
-import { BackToMenu } from './StaffMenu';
 import type { Nav } from './screens';
 
 const statusTag: Record<MachineStatus, { type: 'blue' | 'green' | 'red' | 'gray'; label: string }> = {
@@ -30,7 +29,6 @@ export function Machines({ nav }: { nav: Nav }) {
   return (
     <div className="proto-page">
       <div className="proto-page__head">
-        <BackToMenu nav={nav} />
         <Button size="lg" renderIcon={Add} onClick={() => createFromTag(null)}>
           New spool
         </Button>

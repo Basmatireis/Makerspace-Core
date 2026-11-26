@@ -55,6 +55,7 @@ export function PersonTable({
 
   return (
     <div className="proto-persontable">
+      <h2 className="proto-persontable__title">{title}</h2>
       <Search
         id={`${id}-search`}
         size="lg"

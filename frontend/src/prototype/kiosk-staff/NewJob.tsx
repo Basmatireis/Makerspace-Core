@@ -6,52 +6,52 @@ import { MachineTable } from './MachineTable';
 import { ManualRunForm } from './ManualRunForm';
 import { describeManualRun, type ManualRun } from './manualRun';
 import { useProto } from './protoState';
-import { BackToMenu } from './StaffMenu';
 import type { Nav } from './screens';
 
-const steps = ['customer', 'process', 'details', 'run', 'who'] as const;
+const steps = ['people', 'process', 'details', 'run', 'summary'] as const;
 type Step = (typeof steps)[number];
 
 const stepLabels: Record<Step, string> = {
-  customer: 'Customer',
+  people: 'People',
   process: 'Machine',
   details: 'Details',
   run: 'Run',
-  who: 'Confirm',
+  summary: 'Confirm',
 };
 
 const stepTitles: Record<Step, string> = {
-  customer: 'Who is the job for?',
+  people: 'Who is it for, and who runs it?',
   process: 'Which machine?',
   details: 'What is it?',
   run: 'Run',
-  who: 'Who is creating this job?',
+  summary: 'Check and create',
 };
 
 /**
  * New job as a touch wizard: one question per step, large tiles instead of dropdowns, and tapping a tile in a
- * single-choice step moves on by itself. Who creates the job is asked last, together with a summary.
+ * single-choice step moves on by itself. Recipient and operator are picked together first; a summary of everything comes before Create job.
  */
 export function NewJob({ nav }: { nav: Nav }) {
   const { createJob } = useProto();
-  const [step, setStep] = useState<Step>('customer');
-  const [customer, setCustomer] = useState<{ id: string; name: string } | null>(null);
+  const [step, setStep] = useState<Step>('people');
+  const [recipient, setRecipient] = useState<{ id: string; name: string } | null>(null);
   const [process, setProcess] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   // Exactly one manual run per job, entered in the run step.
   const [manualRun, setManualRun] = useState<ManualRun | null>(null);
   const [creatorId, setCreatorId] = useState<string | null>(null);
+  const [creatorName, setCreatorName] = useState('');
 
   const index = steps.indexOf(step);
 
   const canGoOn: Record<Step, boolean> = {
-    customer: Boolean(customer),
+    people: Boolean(recipient) && Boolean(creatorId),
     process: Boolean(process),
     details: title.trim().length > 0,
     // A job without any run has nothing to bill, so at least one run is needed.
     run: manualRun !== null,
-    who: Boolean(creatorId),
+    summary: true,
   };
 
   function next() {
@@ -65,12 +65,12 @@ export function NewJob({ nav }: { nav: Nav }) {
   }
 
   function create() {
-    if (!customer) return;
+    if (!recipient) return;
     createJob([]);
     nav.go({
       kind: 'done',
       title: 'Job created',
-      text: `Job created for ${customer.name}. Jobs are not listed on this tablet.`,
+      text: `Job created for ${recipient.name}. Jobs are not listed on this tablet.`,
       primary: { label: 'New job', screen: { kind: 'new-job' } },
       secondary: { label: 'Back to staff menu', screen: { kind: 'staff-menu' } },
     });
@@ -78,7 +78,6 @@ export function NewJob({ nav }: { nav: Nav }) {
 
   return (
     <div className="proto-page proto-wizard">
-      <BackToMenu nav={nav} />
       <ProgressIndicator currentIndex={index} spaceEqually aria-label="New job progress">
         {steps.map((key) => (
           <ProgressStep key={key} label={stepLabels[key]} />
@@ -88,14 +87,26 @@ export function NewJob({ nav }: { nav: Nav }) {
       {/* The run step's own sub-steps bring their heading. */}
       {step !== 'run' && <h1 className="tablet-identify__title">{stepTitles[step]}</h1>}
 
-      {step === 'customer' && (
-        <PersonTable
-          id="job-customer"
-          title="Customer"
-          presentFirst
-          selectedId={customer?.id ?? null}
-          onSelect={(id, name) => setCustomer({ id, name })}
-        />
+      {step === 'people' && (
+        <div className="proto-people">
+          <PersonTable
+            id="job-recipient"
+            title="Recipient"
+            presentFirst
+            selectedId={recipient?.id ?? null}
+            onSelect={(id, name) => setRecipient({ id, name })}
+          />
+          <PersonTable
+            id="job-operator"
+            title="Operator"
+            presentFirst
+            selectedId={creatorId}
+            onSelect={(id, name) => {
+              setCreatorId(id);
+              setCreatorName(name);
+            }}
+          />
+        </div>
       )}
 
       {step === 'process' && <MachineTable selected={process} onSelect={setProcess} />}
@@ -141,33 +152,31 @@ export function NewJob({ nav }: { nav: Nav }) {
               onCancel={() => setStep('details')}
               onAdd={(run) => {
                 setManualRun(run);
-                setStep('who');
+                setStep('summary');
               }}
             />
           </div>
         ))}
 
-      {step === 'who' && (
-        <>
-          <dl className="proto-wizard__summary">
-            <dt>Customer</dt>
-            <dd>{customer?.name}</dd>
-            <dt>Machine</dt>
-            <dd>{process}</dd>
-            <dt>Title</dt>
-            <dd>{title.trim()}</dd>
-            {notes.trim() && (
-              <>
-                <dt>Notes</dt>
-                <dd>{notes.trim()}</dd>
-              </>
-            )}
-            <dt>Run</dt>
-            <dd>{manualRun ? describeManualRun(manualRun) : '—'}</dd>
-          </dl>
-          <PersonTable id="job-creator" title="Created by" selectedId={creatorId} onSelect={(id) => setCreatorId(id)} />
-          <p className="cds--form__helper-text">Recorded as this person, via Entrance tablet.</p>
-        </>
+      {step === 'summary' && (
+        <dl className="proto-wizard__summary">
+          <dt>Recipient</dt>
+          <dd>{recipient?.name}</dd>
+          <dt>Machine</dt>
+          <dd>{process}</dd>
+          <dt>Title</dt>
+          <dd>{title.trim()}</dd>
+          {notes.trim() && (
+            <>
+              <dt>Notes</dt>
+              <dd>{notes.trim()}</dd>
+            </>
+          )}
+          <dt>Run</dt>
+          <dd>{manualRun ? describeManualRun(manualRun) : '—'}</dd>
+          <dt>Operator</dt>
+          <dd>{creatorName}</dd>
+        </dl>
       )}
 
       {!(step === 'run' && !manualRun) && (
@@ -175,8 +184,8 @@ export function NewJob({ nav }: { nav: Nav }) {
           <Button kind="secondary" size="xl" renderIcon={ArrowLeft} disabled={index === 0} onClick={back}>
             Back
           </Button>
-          {step === 'who' ? (
-            <Button size="xl" renderIcon={Checkmark} disabled={!canGoOn.who} onClick={create}>
+          {step === 'summary' ? (
+            <Button size="xl" renderIcon={Checkmark} onClick={create}>
               Create job
             </Button>
           ) : (

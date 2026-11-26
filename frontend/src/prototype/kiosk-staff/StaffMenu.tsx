@@ -6,8 +6,8 @@ import type { Nav, Screen } from './screens';
 
 const lockSeconds = 60;
 
-// Bar of the staff area (unlocked by the tablet's PIN, no person yet): a manual lock and, in the last 15 seconds, the auto-lock countdown. Any touch resets it.
-export function StaffBar({ nav }: { nav: Nav }) {
+// Bar of the staff area (unlocked by the tablet's PIN, no person yet): the way back to the staff menu, a manual lock and, in the last 15 seconds, the auto-lock countdown. Any touch resets it.
+export function StaffBar({ nav, showMenu }: { nav: Nav; showMenu: boolean }) {
   const left = useIdleCountdown(nav.home, lockSeconds);
   return (
     <div className="proto-staffbar">
@@ -15,18 +15,17 @@ export function StaffBar({ nav }: { nav: Nav }) {
         <p className="proto-staffbar__who">Staff area</p>
         {left <= 15 && <p className="proto-staffbar__idle">Locks in {Math.max(left, 0)} s</p>}
       </div>
-      <Button kind="tertiary" size="lg" renderIcon={Locked} onClick={nav.home}>
-        Lock
-      </Button>
+      <div className="proto-staffbar__actions">
+        {showMenu && (
+          <Button kind="ghost" size="md" renderIcon={ArrowLeft} onClick={() => nav.go({ kind: 'staff-menu' })}>
+            Staff menu
+          </Button>
+        )}
+        <Button kind="tertiary" size="md" renderIcon={Locked} onClick={nav.home}>
+          Lock
+        </Button>
+      </div>
     </div>
-  );
-}
-
-export function BackToMenu({ nav }: { nav: Nav }) {
-  return (
-    <Button kind="ghost" size="lg" renderIcon={ArrowLeft} onClick={() => nav.go({ kind: 'staff-menu' })}>
-      Staff menu
-    </Button>
   );
 }
 

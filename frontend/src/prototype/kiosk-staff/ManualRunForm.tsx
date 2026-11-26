@@ -126,10 +126,13 @@ export function ManualRunForm({
   return (
     <div className="proto-manualrun">
       <div className="proto-manualrun__body">
-        <p className="proto-manualrun__eyebrow">
-          Run · step {index + 1} of {steps.length}
-        </p>
-        <h1 className="tablet-identify__title">{stepTitles[step]}</h1>
+        <h1 className="tablet-identify__title">
+          {stepTitles[step]}
+          <span className="proto-manualrun__eyebrow">
+            {' '}
+            · step {index + 1} of {steps.length}
+          </span>
+        </h1>
 
         {step === 'when' && (
           <TileGroup

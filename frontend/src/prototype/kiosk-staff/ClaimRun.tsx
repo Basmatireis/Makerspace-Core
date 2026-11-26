@@ -2,7 +2,6 @@ import { Button, ComboBox, SelectableTile, Tag } from '@carbon/react';
 import { useState } from 'react';
 import type { Person, Run } from './mockData';
 import { useProto } from './protoState';
-import { BackToMenu } from './StaffMenu';
 import { WhoStep } from './StaffAccess';
 import type { Nav } from './screens';
 
@@ -69,7 +68,6 @@ export function ClaimRun({ nav }: { nav: Nav }) {
 
   return (
     <div className="proto-page">
-      <BackToMenu nav={nav} />
       <h1 className="tablet-identify__title">Claim a run</h1>
       <p className="cds--form__helper-text">Runs are added to a new job. Existing jobs are not shown here.</p>
       {runs.length === 0 ? (

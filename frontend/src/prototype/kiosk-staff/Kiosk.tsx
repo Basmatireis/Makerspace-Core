@@ -89,7 +89,7 @@ export function Kiosk() {
         )}
         {inStaffArea && unlocked && (
           <div className="proto-staff">
-            <StaffBar nav={nav} />
+            <StaffBar nav={nav} showMenu={visible.kind !== 'staff-menu'} />
             {visible.kind === 'staff-menu' && <StaffMenu nav={nav} />}
             {visible.kind === 'new-job' && <NewJob nav={nav} />}
             {visible.kind === 'claim-run' && <ClaimRun nav={nav} />}
