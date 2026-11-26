@@ -42,6 +42,7 @@ export function MaterialPicker({
   process,
   sale = false,
   allowOwn = !sale,
+  hideUnit = false,
   selectedId,
   onPick,
 }: {
@@ -49,6 +50,8 @@ export function MaterialPicker({
   sale?: boolean;
   /** Offer the recipient's own material block; by default everywhere except selling. */
   allowOwn?: boolean;
+  /** Leave out the unit column where space is short (the price already names the unit). */
+  hideUnit?: boolean;
   selectedId?: string;
   onPick: (picked: PickedMaterial) => void;
 }) {
@@ -74,6 +77,7 @@ export function MaterialPicker({
     .sort((a, b) => b.score - a.score)
     .map((entry) => entry.item);
   const rows = visible.map((item) => ({ id: item.id }));
+  const shownHeaders = hideUnit ? headers.filter((header) => header.key !== 'unit') : headers;
 
   return (
     <div className="jobs-picker__body">
@@ -109,7 +113,7 @@ export function MaterialPicker({
               onChange={setCategory}
             />
           </div>
-          <DataTable rows={rows} headers={headers} size="lg" radio>
+          <DataTable rows={rows} headers={shownHeaders} size="lg" radio>
             {({ rows: tableRows, headers: tableHeaders, getTableProps, getHeaderProps, getRowProps }) => (
               <TableContainer className="jobs-picker__table">
                 <Table {...getTableProps()} aria-label={sale ? 'Articles in stock' : 'Materials in stock'}>
@@ -172,13 +176,13 @@ export function MaterialPicker({
                           </TableCell>
                           <TableCell>{item.location}</TableCell>
                           <TableCell className="jobs-picker__nowrap">{priceRange(item)}</TableCell>
-                          <TableCell>{item.unit}</TableCell>
+                          {!hideUnit && <TableCell>{item.unit}</TableCell>}
                         </TableRow>
                       );
                     })}
                     {visible.length === 0 && (
                       <TableRow>
-                        <TableCell colSpan={headers.length + 1}>
+                        <TableCell colSpan={shownHeaders.length + 1}>
                           {articles.length > 0
                             ? `No ${noun} matches.`
                             : 'No material of this machine’s process in stock.'}

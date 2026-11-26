@@ -783,6 +783,7 @@
     .proto-persontable,
     .proto-amount__left,
     .proto-pricelookup__list,
+    .proto-spoolpick__list,
     .proto-form
   ):has(table) {
   display: flex;
@@ -806,9 +807,10 @@
     .proto-persontable,
     .proto-amount__left,
     .proto-pricelookup__list,
+    .proto-spoolpick__list,
     .proto-form
   ):has(table)
-  > :has(table):not(.proto-people, .proto-amount, .proto-pricelookup__grid),
+  > :has(table):not(.proto-people, .proto-amount, .proto-pricelookup__grid, .proto-spoolpick__grid),
 .tablet-main:not(:has(.proto-jobdetail)) .cds--data-table-container {
   display: flex;
   flex: 1 1 auto;
@@ -1310,4 +1312,47 @@
   display: flex;
   justify-content: flex-end;
   gap: $spacing-05;
+}
+
+// New spool, step 1: article table on the left two thirds, net weight with number pad on the right third.
+.proto-spoolpick__grid {
+  display: grid;
+  // The number pad needs no more than 20rem; the table takes the rest.
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: $spacing-06;
+}
+
+.tablet-main:not(:has(.proto-jobdetail)) .proto-spoolpick__grid:has(table) {
+  flex: 1 1 auto;
+  grid-template-rows: minmax(0, 1fr);
+  min-block-size: 0;
+}
+
+.proto-spoolpick__list {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.proto-spoolpick__side {
+  display: grid;
+  align-content: start;
+  gap: $spacing-05;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+.proto-spoolpick .tablet-keypad__key.cds--btn {
+  min-block-size: 3.5rem;
+}
+
+// New spool step 1 uses the whole width of the staff area, so the article table has room.
+.proto-page.proto-spoolpick,
+.proto-staff:has(> .proto-spoolpick) {
+  max-inline-size: none;
+}
+
+// Article names stay on one line here; the narrower columns give way instead.
+.proto-spoolpick .jobs-picker__name span {
+  white-space: nowrap;
 }
