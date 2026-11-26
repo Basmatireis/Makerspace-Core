@@ -40,7 +40,9 @@ export function NewJob({ nav }: { nav: Nav }) {
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   const [manualRuns, setManualRuns] = useState<ManualRun[]>([]);
-  const [addingManual, setAddingManual] = useState(false);
+  const [addingAnother, setAddingAnother] = useState(false);
+  // A job always has a manual run, so the run form opens straight away until the first one is added.
+  const addingManual = addingAnother || manualRuns.length === 0;
   const [creatorId, setCreatorId] = useState<string | null>(null);
 
   const index = steps.indexOf(step);
@@ -143,15 +145,16 @@ export function NewJob({ nav }: { nav: Nav }) {
           {addingManual ? (
             <ManualRunForm
               process={process?.split(' · ')[0]}
-              onCancel={() => setAddingManual(false)}
+              firstBackLabel={manualRuns.length === 0 ? 'Back' : 'Cancel'}
+              onCancel={() => (manualRuns.length === 0 ? setStep('details') : setAddingAnother(false))}
               onAdd={(run) => {
                 setManualRuns((current) => [...current, run]);
-                setAddingManual(false);
+                setAddingAnother(false);
               }}
             />
           ) : (
-            <Button kind="tertiary" size="xl" renderIcon={Add} onClick={() => setAddingManual(true)}>
-              Add a manual run
+            <Button kind="tertiary" size="xl" renderIcon={Add} onClick={() => setAddingAnother(true)}>
+              Add another run
             </Button>
           )}
         </div>

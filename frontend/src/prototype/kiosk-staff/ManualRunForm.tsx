@@ -37,8 +37,11 @@ const stepTitles: Record<Step, string> = {
 export function ManualRunForm({
   process,
   onAdd,
+  firstBackLabel = 'Cancel',
   onCancel,
 }: {
+  /** The Back button's text on the first step, which leaves the form. */
+  firstBackLabel?: string;
   /** The machine's process, e.g. "3D printing". */
   process?: string;
   onAdd: (run: ManualRun) => void;
@@ -208,7 +211,7 @@ export function ManualRunForm({
 
       <div className="proto-wizard__nav">
         <Button kind="secondary" size="xl" renderIcon={ArrowLeft} onClick={back}>
-          {index === 0 ? 'Cancel' : 'Back'}
+          {index === 0 ? firstBackLabel : 'Back'}
         </Button>
         {step === 'amount' ? (
           <Button size="xl" renderIcon={Checkmark} disabled={!canGoOn.amount} onClick={add}>
