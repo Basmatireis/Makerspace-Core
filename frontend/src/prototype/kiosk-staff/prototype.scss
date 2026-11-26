@@ -550,3 +550,48 @@
 .tablet-main > .tablet-result {
   margin-inline: auto;
 }
+
+// New job wizard
+.proto-wizard__choices > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $spacing-03;
+}
+
+.proto-wizard__choice {
+  display: grid;
+  gap: $spacing-03;
+  padding-block: $spacing-03;
+}
+
+.proto-wizard__summary {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: $spacing-03 $spacing-07;
+  padding: $spacing-05;
+  background: $layer-01;
+
+  dt {
+    @include type-style('label-02');
+    color: $text-secondary;
+  }
+
+  dd {
+    @include type-style('body-02');
+  }
+}
+
+.proto-wizard__nav {
+  position: sticky;
+  inset-block-end: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: $spacing-05;
+  padding-block: $spacing-05;
+  background: $background;
+
+  .cds--btn {
+    max-inline-size: none;
+    inline-size: 100%;
+  }
+}
