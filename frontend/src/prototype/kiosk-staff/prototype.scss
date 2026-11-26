@@ -59,8 +59,11 @@
 .proto-home {
   position: relative;
   display: grid;
-  place-items: center;
+  align-content: start;
+  justify-items: center;
   min-block-size: 100%;
+  // Welcome text and the main actions sit in the upper third.
+  padding-block-start: 8vh;
 }
 
 .proto-home__content {
@@ -103,11 +106,11 @@
   color: $text-secondary;
 }
 
-.proto-home__staff {
+.proto-home__staff.cds--btn {
   position: absolute;
-  inset-block-start: 0;
+  inset-block-end: 0;
   inset-inline-end: 0;
-  color: $icon-secondary;
+  color: $text-secondary;
 }
 
 // Staff area

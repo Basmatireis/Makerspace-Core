@@ -5,23 +5,12 @@ import { useProto } from './protoState';
 import type { Nav } from './screens';
 
 // Start screen hierarchy: Check in / Check out as two large primary blocks, the price lookup as a full-width tile
-// right below them, and Staff as a small icon button in the corner.
+// right below them, and Staff as a small button in the bottom-right corner.
 export function Home({ nav }: { nav: Nav }) {
   const branding = useBranding();
   const { tapCheckOut } = useProto();
   return (
     <div className="proto-home">
-      <Button
-        className="proto-home__staff"
-        kind="ghost"
-        size="md"
-        hasIconOnly
-        renderIcon={UserAdmin}
-        iconDescription="Staff"
-        tooltipPosition="left"
-        onClick={() => nav.go({ kind: 'staff-pin' })}
-      />
-
       <div className="proto-home__content">
         <div>
           <h1 className="tablet-home__title">Welcome to the {branding.identity.displayName}</h1>
@@ -53,6 +42,16 @@ export function Home({ nav }: { nav: Nav }) {
           <ChevronRight size={24} aria-hidden="true" />
         </ClickableTile>
       </div>
+
+      <Button
+        className="proto-home__staff"
+        kind="ghost"
+        size="sm"
+        renderIcon={UserAdmin}
+        onClick={() => nav.go({ kind: 'staff-pin' })}
+      >
+        Staff
+      </Button>
     </div>
   );
 }
