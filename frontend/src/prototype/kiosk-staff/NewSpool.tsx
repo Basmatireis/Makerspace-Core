@@ -20,18 +20,34 @@ export function NewSpool({ nav, prefill }: { nav: Nav; prefill?: SpoolPrefill })
   const [detectedId, setDetectedId] = useState<string | null>(initialTag?.id ?? null);
   const [slot, setSlot] = useState(prefill?.mountAt ?? '');
 
-  const slots = machines.flatMap((machine) =>
-    machine.slots
-      .filter((item) => !item.spoolId)
-      .map((item) => ({ value: `${machine.id}:${item.id}`, label: `${machine.name} · ${item.label}` })),
+  // Only empty filament slots of 3D printers.
+  const slots = machines
+    .filter((machine) => machine.kind === 'printer')
+    .flatMap((machine) =>
+      machine.slots
+        .filter((item) => !item.spoolId)
+        .map((item) => ({ value: `${machine.id}:${item.id}`, label: `${machine.name} · ${item.label}` })),
+    );
+  // Only tags the printer read from this article's filament (or that carry no article), not yet on a spool and in an
+  // empty slot. A chosen tag fixes the slot: the spool is where the tag was detected.
+  const unlinked = tags.filter(
+    (tag) =>
+      !tag.spoolId &&
+      (!tag.articleId || tag.articleId === article?.id) &&
+      slots.some((item) => item.value === `${tag.machineId}:${tag.slotId}`),
   );
-  const unlinked = tags.filter((tag) => !tag.spoolId);
+  const chosenTag = unlinked.find((tag) => tag.id === detectedId) ?? null;
   // A new spool is always mounted; the tag is the one the printer detected, unless saved without one.
   const valid = Boolean(article) && netG > 0 && Boolean(slot);
 
   function save(withTag: boolean) {
     if (!article) return;
-    const id = createSpool({ articleId: article.id, netG, tagId: withTag ? detectedId : null, mountAt: slot });
+    const id = createSpool({
+      articleId: article.id,
+      netG,
+      tagId: withTag ? (chosenTag?.id ?? null) : null,
+      mountAt: slot,
+    });
     nav.go({
       kind: 'done',
       title: 'Spool created',
@@ -114,22 +130,27 @@ export function NewSpool({ nav, prefill }: { nav: Nav; prefill?: SpoolPrefill })
             size="lg"
             value={detectedId ?? ''}
             onChange={(event) => {
-              const tag = tags.find((item) => item.id === event.target.value);
+              const tag = unlinked.find((item) => item.id === event.target.value);
               setDetectedId(tag?.id ?? null);
-              if (tag) {
-                setArticle(filamentArticles.find((item) => item.id === tag.articleId) ?? article);
-                setSlot(`${tag.machineId}:${tag.slotId}`);
-              }
+              if (tag) setSlot(`${tag.machineId}:${tag.slotId}`);
             }}
           >
-            <SelectItem value="" text={unlinked.length ? 'Choose a tag' : 'No tag detected'} />
+            <SelectItem value="" text={unlinked.length ? 'Choose a tag' : 'No tag of this filament detected'} />
             {unlinked.map((tag) => (
               <SelectItem key={tag.id} value={tag.id} text={`${tag.description} · tag ${tag.tag}`} />
             ))}
           </Select>
         }
         {
-          <Select id="spool-slot" labelText="Slot" size="lg" value={slot} onChange={(e) => setSlot(e.target.value)}>
+          <Select
+            id="spool-slot"
+            labelText="Slot"
+            size="lg"
+            value={slot}
+            disabled={Boolean(chosenTag)}
+            helperText={chosenTag ? 'The slot where the printer detected this tag.' : undefined}
+            onChange={(e) => setSlot(e.target.value)}
+          >
             <SelectItem value="" text="Choose a slot" />
             {slots.map((item) => (
               <SelectItem key={item.value} value={item.value} text={item.label} />
@@ -140,7 +161,7 @@ export function NewSpool({ nav, prefill }: { nav: Nav; prefill?: SpoolPrefill })
           <Button kind="danger" size="xl" disabled={!valid} onClick={() => save(false)}>
             Save without tag
           </Button>
-          <Button size="xl" disabled={!valid || !detectedId} onClick={() => save(true)}>
+          <Button size="xl" disabled={!valid || !chosenTag} onClick={() => save(true)}>
             Save spool
           </Button>
         </div>
