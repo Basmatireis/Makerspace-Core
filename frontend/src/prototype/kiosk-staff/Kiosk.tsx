@@ -36,10 +36,11 @@ export function Kiosk() {
     screen.kind,
   );
   // The PIN unlocks the staff area for the tablet; who acts is asked only in the steps that record a person.
+  const staffScreen = inStaffArea || screen.kind === 'staff-pin';
   const visible: Screen = inStaffArea && !unlocked ? { kind: 'staff-pin' } : screen;
 
   return (
-    <main className="tablet">
+    <main className={staffScreen ? 'tablet proto-tablet--staff' : 'tablet'}>
       <header className="tablet-header">
         <div className="tablet-header__brand">
           <BrandMark kind="logo" className="tablet-header__logo" />
@@ -88,7 +89,8 @@ export function Kiosk() {
         {visible.kind === 'upload' && <UploadScreen nav={nav} personId={visible.personId} />}
       </section>
 
-      <PresenceList onSelect={(personId) => setScreen({ kind: 'person', personId })} />
+      {/* The staff area (from the PIN on) uses the whole width; the presence list is for visitors. */}
+      {!staffScreen && <PresenceList onSelect={(personId) => setScreen({ kind: 'person', personId })} />}
     </main>
   );
 }

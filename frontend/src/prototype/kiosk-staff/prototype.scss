@@ -938,3 +938,11 @@
 .proto-jobs__claimable {
   background: $layer-accent-01;
 }
+
+// Staff area: no presence list, the main area takes the full width.
+.tablet.proto-tablet--staff {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'header'
+    'main';
+}
