@@ -725,3 +725,40 @@
 .proto-manualrun__outcome > div {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+
+.proto-timepad__left {
+  display: grid;
+  gap: $spacing-06;
+  min-inline-size: 0;
+}
+
+.proto-keypad__wide.cds--btn {
+  grid-column: 1 / -1;
+}
+
+// Amount step: material and spool on the left, the typed amount above the number pad on the right.
+.proto-amount {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: $spacing-08;
+  align-items: start;
+}
+
+.proto-amount__left {
+  display: grid;
+  gap: $spacing-06;
+  min-inline-size: 0;
+}
+
+.proto-amountpad {
+  display: grid;
+  gap: $spacing-05;
+}
+
+.proto-amountpad__display {
+  display: grid;
+  gap: $spacing-02;
+  padding: $spacing-05;
+  background: $field-01;
+  border-block-end: 1px solid $border-strong-01;
+}

@@ -1,10 +1,7 @@
 import {
   Button,
-  ContentSwitcher,
   InlineNotification,
-  NumberInput,
   RadioTile,
-  Switch,
   Table,
   TableBody,
   TableCell,
@@ -21,7 +18,8 @@ import { MaterialPicker, SelectedMaterial } from './MaterialPicker';
 import type { PickedMaterial } from './materials';
 import { outcomeLabels, whenLabels, type ManualRun, type Outcome, type When } from './manualRun';
 import { TimePad } from './TimePad';
-import { clockToDigits, digitsToClock } from './timeDigits';
+import { AmountPad } from './AmountPad';
+import { clockToDigits, digitsToClock, fitStartDigits, startFromDigits } from './timeDigits';
 import { useProto } from './protoState';
 
 type Step = 'when' | 'time' | 'outcome' | 'material' | 'amount';
@@ -34,12 +32,6 @@ const stepTitles: Record<Step, string> = {
   amount: 'How much was used?',
 };
 
-const dayOptions = [
-  { name: 'today', text: 'Today', offset: 0 },
-  { name: 'yesterday', text: 'Yesterday', offset: 1 },
-  { name: 'two-days', text: '2 days ago', offset: 2 },
-];
-
 function roundedHourAgo() {
   const date = new Date(Date.now() - 3_600_000);
   date.setMinutes(Math.floor(date.getMinutes() / 5) * 5);
@@ -48,7 +40,7 @@ function roundedHourAgo() {
 
 /**
  * A run entered by hand, in steps like the job wizard around it and with the app's run fields: it either starts now
- * (how long it runs, no outcome yet) or is already done (start day and time, duration, outcome). Times are typed on
+ * (how long it runs, no outcome yet) or is already done (start time, duration, outcome; the start never lets the run end in the future). Times are typed on
  * an on-screen number pad. Then the material (the app's material picker, limited to the machine's process, with the
  * recipient's own material) and the amount, with the spool (required) for filament from stock. Tapping a tile moves on.
  */
@@ -71,12 +63,12 @@ export function ManualRunForm({
   const { spools } = useProto();
   const [step, setStep] = useState<Step>('when');
   const [when, setWhen] = useState<When | null>(null);
-  const [dayOffset, setDayOffset] = useState(0);
   const [startDigits, setStartDigits] = useState(() => clockToDigits(roundedHourAgo()));
   const [durationDigits, setDurationDigits] = useState('100');
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [material, setMaterial] = useState<PickedMaterial | null>(null);
   const [quantity, setQuantity] = useState(0);
+  const [quantityDigits, setQuantityDigits] = useState('');
   const [spoolId, setSpoolId] = useState<string | null>(null);
 
   // A run that starts now has no outcome yet, so it skips that step.
@@ -86,19 +78,11 @@ export function ManualRunForm({
   const duration = digitsToClock(durationDigits);
   const total = duration.hours * 60 + duration.minutes;
   const start = digitsToClock(startDigits);
-  const startsAt = new Date();
-  if (when === 'past') {
-    startsAt.setDate(startsAt.getDate() - dayOffset);
-    startsAt.setHours(start.hours, start.minutes, 0, 0);
-  }
-  const startInvalid =
-    when !== 'past'
-      ? undefined
-      : start.hours > 23 || start.minutes > 59
-        ? 'Not a valid time.'
-        : startsAt.getTime() > Date.now()
-          ? 'Lies in the future.'
-          : undefined;
+  // No day to pick: a start time later than now means yesterday, and the start moves back on its own whenever
+  // start plus duration would end in the future.
+  const startsAt = startFromDigits(startDigits);
+  const startsYesterday = startsAt.getDate() !== new Date().getDate();
+  const startInvalid = when === 'past' && (start.hours > 23 || start.minutes > 59) ? 'Not a valid time.' : undefined;
   const durationInvalid = duration.minutes > 59 ? 'Minutes go up to 59.' : total <= 0 ? 'Longer than zero.' : undefined;
   const unit = material?.kind === 'stock' ? material.item.unit : 'g';
   const materialSpools =
@@ -114,6 +98,7 @@ export function ManualRunForm({
   };
 
   function next() {
+    if (step === 'time' && when === 'past') setStartDigits((current) => fitStartDigits(current, total));
     const following = steps[index + 1];
     if (following) setStep(following);
   }
@@ -167,17 +152,6 @@ export function ManualRunForm({
 
         {step === 'time' && (
           <>
-            {when === 'past' && (
-              <ContentSwitcher
-                size="lg"
-                selectedIndex={dayOffset}
-                onChange={({ index: picked }) => setDayOffset(picked ?? 0)}
-              >
-                {dayOptions.map((day) => (
-                  <Switch key={day.name} name={day.name} text={day.text} />
-                ))}
-              </ContentSwitcher>
-            )}
             <TimePad
               name="manual-time"
               fields={[
@@ -185,11 +159,12 @@ export function ManualRunForm({
                   ? [
                       {
                         id: 'start',
-                        label: 'Started at',
+                        label: startsYesterday ? 'Started yesterday at' : 'Started today at',
                         digits: startDigits,
                         kind: 'clock' as const,
                         invalid: startInvalid,
                         onChange: setStartDigits,
+                        onLeave: () => setStartDigits((current) => fitStartDigits(current, total)),
                       },
                     ]
                   : []),
@@ -199,7 +174,11 @@ export function ManualRunForm({
                   digits: durationDigits,
                   kind: 'duration' as const,
                   invalid: durationInvalid,
-                  onChange: setDurationDigits,
+                  onChange: (digits: string) => {
+                    setDurationDigits(digits);
+                    const { hours, minutes } = digitsToClock(digits);
+                    if (when === 'past') setStartDigits((current) => fitStartDigits(current, hours * 60 + minutes));
+                  },
                 },
               ]}
             />
@@ -240,68 +219,71 @@ export function ManualRunForm({
           ))}
 
         {step === 'amount' && material && (
-          <>
-            <SelectedMaterial
-              picked={material}
-              onChange={() => {
-                setMaterial(null);
-                setStep('material');
+          <div className="proto-amount">
+            <div className="proto-amount__left">
+              <SelectedMaterial
+                picked={material}
+                onChange={() => {
+                  setMaterial(null);
+                  setStep('material');
+                }}
+              />
+              {needsSpool && materialSpools.length === 0 && (
+                <InlineNotification
+                  kind="warning"
+                  lowContrast
+                  hideCloseButton
+                  title="No spool of this material"
+                  subtitle="Create the spool under Machines & spools first, or choose another material."
+                />
+              )}
+              {needsSpool && materialSpools.length > 0 && (
+                <TableContainer title="Spool" description="Which spool it came from; its remaining amount goes down.">
+                  <Table size="xl" aria-label="Spools of this material">
+                    <TableHead>
+                      <TableRow>
+                        <TableHeader aria-label="Select" />
+                        <TableHeader>Spool</TableHeader>
+                        <TableHeader>Left</TableHeader>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {materialSpools.map((spool) => (
+                        <TableRow
+                          key={spool.id}
+                          isSelected={spool.id === spoolId}
+                          className="proto-persontable__row"
+                          onClick={() => setSpoolId(spool.id)}
+                        >
+                          <TableSelectRow
+                            radio
+                            id={`manual-spool-${spool.id}`}
+                            name="manual-spool"
+                            checked={spool.id === spoolId}
+                            ariaLabel={`Select ${spool.id}`}
+                            onSelect={() => setSpoolId(spool.id)}
+                          />
+                          <TableCell>{spool.id}</TableCell>
+                          <TableCell>{spool.remainingG} g</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              )}
+            </div>
+            <AmountPad
+              label="Used"
+              digits={quantityDigits}
+              unit={unit}
+              decimal={unit !== 'piece'}
+              helper={unit === 'g' ? 'Weigh the spool or take the slicer’s estimate.' : undefined}
+              onChange={(digits) => {
+                setQuantityDigits(digits);
+                setQuantity(Number(digits.replace(',', '.')) || 0);
               }}
             />
-            <NumberInput
-              id="manual-quantity"
-              size="lg"
-              label={`Used (${unit})`}
-              helperText={unit === 'g' ? 'Weigh the spool or take the slicer’s estimate.' : undefined}
-              min={0}
-              step={unit === 'g' ? 5 : unit === 'm²' ? 0.05 : 1}
-              value={quantity}
-              onChange={(_event, { value }) => setQuantity(Number(value) || 0)}
-            />
-            {needsSpool && materialSpools.length === 0 && (
-              <InlineNotification
-                kind="warning"
-                lowContrast
-                hideCloseButton
-                title="No spool of this material"
-                subtitle="Create the spool under Machines & spools first, or choose another material."
-              />
-            )}
-            {needsSpool && materialSpools.length > 0 && (
-              <TableContainer title="Spool" description="Which spool it came from; its remaining amount goes down.">
-                <Table size="xl" aria-label="Spools of this material">
-                  <TableHead>
-                    <TableRow>
-                      <TableHeader aria-label="Select" />
-                      <TableHeader>Spool</TableHeader>
-                      <TableHeader>Left</TableHeader>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {materialSpools.map((spool) => (
-                      <TableRow
-                        key={spool.id}
-                        isSelected={spool.id === spoolId}
-                        className="proto-persontable__row"
-                        onClick={() => setSpoolId(spool.id)}
-                      >
-                        <TableSelectRow
-                          radio
-                          id={`manual-spool-${spool.id}`}
-                          name="manual-spool"
-                          checked={spool.id === spoolId}
-                          ariaLabel={`Select ${spool.id}`}
-                          onSelect={() => setSpoolId(spool.id)}
-                        />
-                        <TableCell>{spool.id}</TableCell>
-                        <TableCell>{spool.remainingG} g</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            )}
-          </>
+          </div>
         )}
       </div>
 

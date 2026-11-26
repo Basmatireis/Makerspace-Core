@@ -1,6 +1,6 @@
 import { RadioTile, TileGroup } from '@carbon/react';
-import { useState } from 'react';
-import { PinKeypad } from '../../features/kiosk/components/PinKeypad';
+import { useState, type ReactNode } from 'react';
+import { NumberKeypad } from './NumberKeypad';
 import { digitsToClock } from './timeDigits';
 
 export interface TimePadField {
@@ -10,8 +10,11 @@ export interface TimePadField {
   digits: string;
   /** How the value is shown: a clock time ("14:30") or a duration ("1 h 30 min"). */
   kind: 'clock' | 'duration';
+  helper?: string;
   invalid?: string;
   onChange: (digits: string) => void;
+  /** Called when another field becomes active, to settle this one's value. */
+  onLeave?: () => void;
 }
 
 function shown(field: TimePadField) {
@@ -23,9 +26,20 @@ function shown(field: TimePadField) {
 
 /**
  * Time entry for the tablet: the fields are tiles, the tapped one is active, and the on-screen number pad types into
- * it. Digits fill from the right like on a microwave, so 1-4-3-0 gives 14:30.
+ * it. Time digits fill from the right like on a microwave, so 1-4-3-0 gives 14:30; amounts are typed as usual.
  */
-export function TimePad({ name, fields }: { name: string; fields: TimePadField[] }) {
+export function TimePad({
+  name,
+  fields,
+  legend = 'Tap a field, then type the time',
+  children,
+}: {
+  name: string;
+  fields: TimePadField[];
+  legend?: string;
+  /** More content under the fields, left of the number pad. */
+  children?: ReactNode;
+}) {
   const [activeId, setActiveId] = useState(fields[0]?.id ?? '');
   // Typing into a field replaces its default with the first digit instead of appending to it.
   const [fresh, setFresh] = useState(true);
@@ -33,29 +47,35 @@ export function TimePad({ name, fields }: { name: string; fields: TimePadField[]
 
   return (
     <div className="proto-timepad">
-      <TileGroup
-        className="proto-timepad__fields"
-        legend="Tap a field, then type the time"
-        name={name}
-        valueSelected={active?.id}
-        onChange={(value) => {
-          setActiveId(String(value));
-          setFresh(true);
-        }}
-      >
-        {fields.map((field) => (
-          <RadioTile key={field.id} id={`${name}-${field.id}`} value={field.id}>
-            <span className="proto-timepad__label">{field.label}</span>
-            <span className="proto-timepad__value">{shown(field)}</span>
-            {field.invalid && <span className="proto-error">{field.invalid}</span>}
-          </RadioTile>
-        ))}
-      </TileGroup>
+      <div className="proto-timepad__left">
+        <TileGroup
+          className="proto-timepad__fields"
+          legend={legend}
+          name={name}
+          valueSelected={active?.id}
+          onChange={(value) => {
+            if (String(value) !== active?.id) active?.onLeave?.();
+            setActiveId(String(value));
+            setFresh(true);
+          }}
+        >
+          {fields.map((field) => (
+            <RadioTile key={field.id} id={`${name}-${field.id}`} value={field.id}>
+              <span className="proto-timepad__label">{field.label}</span>
+              <span className="proto-timepad__value">{shown(field)}</span>
+              {field.helper && <span className="cds--form__helper-text">{field.helper}</span>}
+              {field.invalid && <span className="proto-error">{field.invalid}</span>}
+            </RadioTile>
+          ))}
+        </TileGroup>
+        {children}
+      </div>
       {active && (
-        <PinKeypad
+        <NumberKeypad
           label={`Number pad for ${active.label}`}
-          onDigit={(digit) => {
-            active.onChange(fresh ? digit : (active.digits + digit).slice(-4));
+          onKey={(key) => {
+            // Digits fill from the right and the last four count.
+            active.onChange((fresh ? key : active.digits + key).slice(-4));
             setFresh(false);
           }}
           onBackspace={() => {

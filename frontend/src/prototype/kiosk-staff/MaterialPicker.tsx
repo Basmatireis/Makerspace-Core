@@ -1,7 +1,9 @@
 import {
   Button,
+  ContentSwitcher,
   DataTable,
   Search,
+  Switch,
   Table,
   TableBody,
   TableCell,
@@ -50,6 +52,8 @@ export function MaterialPicker({
   selectedId?: string;
   onPick: (picked: PickedMaterial) => void;
 }) {
+  // Own material sits behind a switch at the top, so it is one tap away however long the stock list is.
+  const [source, setSource] = useState<'stock' | 'own'>('stock');
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<string | null>(null);
   const [ownLabel, setOwnLabel] = useState('');
@@ -73,106 +77,121 @@ export function MaterialPicker({
 
   return (
     <div className="jobs-picker__body">
-      <div className="jobs-picker__bar">
-        <Search
-          id="material-picker-search"
-          size="lg"
-          labelText={`Search ${noun}`}
-          placeholder={`Search ${noun}, colour, manufacturer, location`}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          autoComplete="off"
-        />
-        <FuzzySelectField
-          id="material-picker-category"
-          titleText="Category"
-          placeholder="All categories"
-          size="lg"
-          options={categories}
-          value={category}
-          onChange={setCategory}
-        />
-      </div>
-      <DataTable rows={rows} headers={headers} size="lg" radio>
-        {({ rows: tableRows, headers: tableHeaders, getTableProps, getHeaderProps, getRowProps }) => (
-          <TableContainer className="jobs-picker__table">
-            <Table {...getTableProps()} aria-label={sale ? 'Articles in stock' : 'Materials in stock'}>
-              <TableHead>
-                <TableRow>
-                  <th scope="col" className="cds--table-column-checkbox">
-                    <span className="cds--visually-hidden">Select</span>
-                  </th>
-                  {tableHeaders.map((header) => {
-                    const { key, ...props } = getHeaderProps({ header });
-                    return (
-                      <TableHeader key={key} {...props}>
-                        {header.header}
-                      </TableHeader>
-                    );
-                  })}
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {tableRows.map((row) => {
-                  const item = visible.find((entry) => entry.id === row.id);
-                  if (!item) return null;
-                  const { key, ...rowProps } = getRowProps({ row });
-                  const pick = () => onPick({ kind: 'stock', item });
-                  return (
-                    <TableRow
-                      key={key}
-                      {...rowProps}
-                      isSelected={item.id === selectedId}
-                      className="mj-row-clickable"
-                      onClick={(event: MouseEvent<HTMLElement>) => {
-                        if (!(event.target as HTMLElement).closest('input, label')) pick();
-                      }}
-                    >
-                      <TableSelectRow
-                        radio
-                        id={`material-picker-${item.id}`}
-                        name="material-picker"
-                        aria-label={`Select ${item.name}`}
-                        checked={item.id === selectedId}
-                        onSelect={pick}
-                      />
-                      <TableCell className="mj-secondary">{item.category}</TableCell>
-                      <TableCell>
-                        <span className="mj-inline jobs-picker__name">
-                          {item.hex && (
-                            <span
-                              className="mj-swatch"
-                              style={{ backgroundColor: item.hex }}
-                              role="img"
-                              aria-label={`Colour ${item.colorName ?? item.hex}`}
-                            />
-                          )}
-                          <span>{item.name}</span>
-                        </span>
-                      </TableCell>
-                      <TableCell>{item.manufacturer}</TableCell>
-                      <TableCell>
-                        <StockCell item={item} />
-                      </TableCell>
-                      <TableCell>{item.location}</TableCell>
-                      <TableCell className="jobs-picker__nowrap">{priceRange(item)}</TableCell>
-                      <TableCell>{item.unit}</TableCell>
-                    </TableRow>
-                  );
-                })}
-                {visible.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={headers.length + 1}>
-                      {articles.length > 0 ? `No ${noun} matches.` : 'No material of this machine’s process in stock.'}
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        )}
-      </DataTable>
       {allowOwn && (
+        <ContentSwitcher
+          size="lg"
+          selectedIndex={source === 'stock' ? 0 : 1}
+          onChange={({ name }) => setSource(name === 'own' ? 'own' : 'stock')}
+        >
+          <Switch name="stock" text="Makerspace stock" />
+          <Switch name="own" text="Recipient’s own material" />
+        </ContentSwitcher>
+      )}
+      {source === 'stock' ? (
+        <>
+          <div className="jobs-picker__bar">
+            <Search
+              id="material-picker-search"
+              size="lg"
+              labelText={`Search ${noun}`}
+              placeholder={`Search ${noun}, colour, manufacturer, location`}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              autoComplete="off"
+            />
+            <FuzzySelectField
+              id="material-picker-category"
+              titleText="Category"
+              placeholder="All categories"
+              size="lg"
+              options={categories}
+              value={category}
+              onChange={setCategory}
+            />
+          </div>
+          <DataTable rows={rows} headers={headers} size="lg" radio>
+            {({ rows: tableRows, headers: tableHeaders, getTableProps, getHeaderProps, getRowProps }) => (
+              <TableContainer className="jobs-picker__table">
+                <Table {...getTableProps()} aria-label={sale ? 'Articles in stock' : 'Materials in stock'}>
+                  <TableHead>
+                    <TableRow>
+                      <th scope="col" className="cds--table-column-checkbox">
+                        <span className="cds--visually-hidden">Select</span>
+                      </th>
+                      {tableHeaders.map((header) => {
+                        const { key, ...props } = getHeaderProps({ header });
+                        return (
+                          <TableHeader key={key} {...props}>
+                            {header.header}
+                          </TableHeader>
+                        );
+                      })}
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {tableRows.map((row) => {
+                      const item = visible.find((entry) => entry.id === row.id);
+                      if (!item) return null;
+                      const { key, ...rowProps } = getRowProps({ row });
+                      const pick = () => onPick({ kind: 'stock', item });
+                      return (
+                        <TableRow
+                          key={key}
+                          {...rowProps}
+                          isSelected={item.id === selectedId}
+                          className="mj-row-clickable"
+                          onClick={(event: MouseEvent<HTMLElement>) => {
+                            if (!(event.target as HTMLElement).closest('input, label')) pick();
+                          }}
+                        >
+                          <TableSelectRow
+                            radio
+                            id={`material-picker-${item.id}`}
+                            name="material-picker"
+                            aria-label={`Select ${item.name}`}
+                            checked={item.id === selectedId}
+                            onSelect={pick}
+                          />
+                          <TableCell className="mj-secondary">{item.category}</TableCell>
+                          <TableCell>
+                            <span className="mj-inline jobs-picker__name">
+                              {item.hex && (
+                                <span
+                                  className="mj-swatch"
+                                  style={{ backgroundColor: item.hex }}
+                                  role="img"
+                                  aria-label={`Colour ${item.colorName ?? item.hex}`}
+                                />
+                              )}
+                              <span>{item.name}</span>
+                            </span>
+                          </TableCell>
+                          <TableCell>{item.manufacturer}</TableCell>
+                          <TableCell>
+                            <StockCell item={item} />
+                          </TableCell>
+                          <TableCell>{item.location}</TableCell>
+                          <TableCell className="jobs-picker__nowrap">{priceRange(item)}</TableCell>
+                          <TableCell>{item.unit}</TableCell>
+                        </TableRow>
+                      );
+                    })}
+                    {visible.length === 0 && (
+                      <TableRow>
+                        <TableCell colSpan={headers.length + 1}>
+                          {articles.length > 0
+                            ? `No ${noun} matches.`
+                            : 'No material of this machine’s process in stock.'}
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </DataTable>
+        </>
+      ) : (
         <section className="jobs-picker__own" aria-labelledby="material-picker-own-title">
           <div>
             <h3 id="material-picker-own-title" className="jobs-picker__own-title">
