@@ -1,8 +1,7 @@
 import {
   Button,
-  ContainedList,
+  ClickableTile,
   ContentSwitcher,
-  ContainedListItem,
   ProgressBar,
   Search,
   Switch,
@@ -18,10 +17,19 @@ import {
   TextInput,
   Tile,
 } from '@carbon/react';
-import { Add, ArrowLeft, Checkmark, InformationFilled, Renew, TagGroup, WarningFilled } from '@carbon/icons-react';
+import {
+  Add,
+  ArrowLeft,
+  ArrowRight,
+  Checkmark,
+  InformationFilled,
+  Renew,
+  TagGroup,
+  WarningFilled,
+} from '@carbon/icons-react';
 import { useState } from 'react';
 import { FuzzySelectField } from '../../app/components/FuzzyComboBox';
-import type { DetectedTag, Machine, MachineStatus, Slot } from './mockData';
+import type { DetectedTag, Machine, MachineStatus, Slot, Spool } from './mockData';
 import { filamentArticles } from './mockData';
 import { articleOf, useProto } from './protoState';
 import type { Nav } from './screens';
@@ -43,26 +51,16 @@ type Mode = { kind: 'overview' } | { kind: 'mount'; machineId: string; slotId: s
  */
 export function Machines({ nav }: { nav: Nav }) {
   const { machines, tags, spools } = useProto();
-  const mismatchCount = (machine: Machine) =>
-    machine.slots.filter((slot) => {
-      const report = tags.find((tag) => tag.machineId === machine.id && tag.slotId === slot.id);
-      return (
-        slot.spoolId &&
-        report &&
-        reportDiffers(spools.find((item) => item.id === slot.spoolId)?.articleId ?? '', slot.spoolId, report)
-      );
-    }).length;
-  const needsHand = (machine: Machine) =>
-    machine.status === 'error' ||
-    mismatchCount(machine) > 0 ||
-    tags.some((tag) => tag.machineId === machine.id && emptySlot(machine, tag.slotId));
-  // Only machines that load spools (3D printers) for now.
+  const stateOf = (machine: Machine, slot: Slot) => slotState(machine, slot, spools, tags);
+  const attention = (machine: Machine) =>
+    machine.slots.filter((slot) => ['mismatch', 'untagged', 'newtag'].includes(stateOf(machine, slot).kind)).length;
+  // Only machines that load spools (3D printers) for now; the ones that need a hand come first.
   const ordered = [...machines.filter((machine) => machine.kind === 'printer')].sort(
-    (a, b) => Number(needsHand(b)) - Number(needsHand(a)),
+    (a, b) => Number(b.status === 'error' || attention(b) > 0) - Number(a.status === 'error' || attention(a) > 0),
   );
-  const [selectedId, setSelectedId] = useState(ordered[0]?.id ?? '');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>({ kind: 'overview' });
-  const selected = machines.find((machine) => machine.id === selectedId) ?? ordered[0];
+  const selected = machines.find((machine) => machine.id === selectedId);
 
   function createSpool(tag: DetectedTag | null, machine?: Machine, slot?: Slot) {
     nav.go({
@@ -83,107 +81,155 @@ export function Machines({ nav }: { nav: Nav }) {
       return <MountSpool machine={machine} slot={slot} onDone={() => setMode({ kind: 'overview' })} />;
   }
 
-  return (
-    <div className="proto-mx">
-      <aside className="proto-mx__list">
-        <ContainedList
-          kind="on-page"
-          size="xl"
-          label="Machines"
-          action={
-            <Button kind="ghost" size="md" renderIcon={Add} onClick={() => createSpool(null)}>
-              New spool
-            </Button>
-          }
-        >
+  // Overview: one tile per printer, side by side and swipeable, with state and slot colours at a glance.
+  if (!selected) {
+    return (
+      <div className="proto-page proto-printers">
+        <div className="proto-page__head">
+          <h1 className="tablet-identify__title">Printers</h1>
+          <Button kind="tertiary" size="lg" renderIcon={Add} onClick={() => createSpool(null)}>
+            New spool
+          </Button>
+        </div>
+        <div className="proto-printers__row">
           {ordered.map((machine) => {
             const status = statusTag[machine.status];
-            const detected = tags.filter((tag) => tag.machineId === machine.id && emptySlot(machine, tag.slotId));
-            const mismatches = mismatchCount(machine);
+            const count = attention(machine);
             return (
-              <ContainedListItem
+              <ClickableTile
                 key={machine.id}
-                className={machine.id === selected?.id ? 'proto-mx__item proto-mx__item--selected' : 'proto-mx__item'}
+                className={count > 0 ? 'proto-printer proto-printer--attention' : 'proto-printer'}
                 onClick={() => setSelectedId(machine.id)}
               >
-                <span className="proto-mx__itemrow">
-                  <span className="proto-mx__itemname">{machine.name}</span>
-                  <Tag type={status.type} size="sm">
-                    {machine.status === 'printing' ? `${machine.progress} %` : status.label}
+                <span className="proto-printer__head">
+                  <span className="proto-mx__name">{machine.name}</span>
+                  <Tag type={status.type} size="md">
+                    {status.label}
                   </Tag>
                 </span>
-                {(detected.length > 0 || mismatches > 0) && (
-                  <span
-                    className={
-                      mismatches > 0
-                        ? 'proto-mx__itemhint proto-mx__itemhint--error'
-                        : 'proto-mx__itemhint proto-mx__itemhint--info'
-                    }
-                  >
-                    {mismatches > 0 ? (
-                      <WarningFilled size={16} aria-hidden="true" />
-                    ) : (
-                      <InformationFilled size={16} aria-hidden="true" />
-                    )}
-                    {[mismatches > 0 && `${mismatches} mismatch${mismatches === 1 ? '' : 'es'}`, hintText(detected)]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
-                )}
-              </ContainedListItem>
+                <span className="proto-printer__state">
+                  {machine.status === 'printing' && (
+                    <ProgressBar
+                      label={`Printing ${machine.progress} %`}
+                      helperText={machine.timeLeft}
+                      value={machine.progress}
+                      max={100}
+                      size="big"
+                    />
+                  )}
+                  {machine.status === 'idle' && <span className="proto-mx__statustext">Ready for the next print.</span>}
+                  {machine.status === 'error' && (
+                    <span className="proto-mx__statustext proto-mx__statustext--error">{machine.error}</span>
+                  )}
+                  {machine.status === 'offline' && <span className="proto-mx__statustext">Not connected.</span>}
+                </span>
+                <span className="proto-printer__slots" aria-label="Filament slots">
+                  {machine.slots.map((slot) => {
+                    const state = stateOf(machine, slot);
+                    return (
+                      <span key={slot.id} className={`proto-printer__slot proto-printer__slot--${state.kind}`}>
+                        <span
+                          className={
+                            state.hex ? 'proto-printer__swatch' : 'proto-printer__swatch proto-printer__swatch--empty'
+                          }
+                          style={state.hex ? { background: state.hex } : undefined}
+                        >
+                          {['mismatch', 'untagged', 'newtag'].includes(state.kind) && (
+                            <WarningFilled size={20} aria-hidden="true" />
+                          )}
+                        </span>
+                        <span className="proto-printer__slotlabel">
+                          {slot.label.replace('AMS ', '').replace('External', 'Ext').replace('Spool holder', 'Spool')}
+                        </span>
+                      </span>
+                    );
+                  })}
+                </span>
+                <span
+                  className={count > 0 ? 'proto-printer__foot proto-printer__foot--attention' : 'proto-printer__foot'}
+                >
+                  {count > 0 ? `${count} ${count === 1 ? 'slot needs' : 'slots need'} a hand` : 'All slots fine'}
+                  <ArrowRight size={20} aria-hidden="true" />
+                </span>
+              </ClickableTile>
             );
           })}
-        </ContainedList>
-      </aside>
+        </div>
+      </div>
+    );
+  }
 
-      {selected && (
-        <section className="proto-mx__detail" aria-label={selected.name}>
-          {/* Always the same box and height, so the slot cards stay in place when switching machines. */}
-          <Tile className="proto-mx__status">
-            <div className="proto-mx__detailhead">
-              <h2 className="proto-mx__name">{selected.name}</h2>
-              <Tag type={statusTag[selected.status].type} size="md">
-                {statusTag[selected.status].label}
-              </Tag>
-            </div>
-            <div className="proto-mx__statusbody">
-              {selected.status === 'printing' && (
-                <ProgressBar
-                  label={`Printing ${selected.progress} %`}
-                  helperText={selected.timeLeft}
-                  value={selected.progress}
-                  max={100}
-                  size="big"
-                />
-              )}
-              {selected.status === 'idle' && <p className="proto-mx__statustext">Ready for the next print.</p>}
-              {selected.status === 'error' && (
-                <p className="proto-mx__statustext proto-mx__statustext--error">{selected.error}</p>
-              )}
-              {selected.status === 'offline' && (
-                <p className="proto-mx__statustext">
-                  Not connected. Spools can still be mounted; the printer confirms them when it is back.
-                </p>
-              )}
-            </div>
-          </Tile>
-          {selected.slots.length > 0 && (
-            <div className="proto-mx__slots">
-              {selected.slots.map((slot) => (
-                <SlotCard
-                  key={slot.id}
-                  machine={selected}
-                  slot={slot}
-                  onMount={() => setMode({ kind: 'mount', machineId: selected.id, slotId: slot.id })}
-                  onCreate={(tag) => createSpool(tag, selected, slot)}
-                />
-              ))}
-            </div>
+  return (
+    <section className="proto-page proto-mx__detail" aria-label={selected.name}>
+      <div className="proto-page__head">
+        <Button kind="ghost" size="lg" renderIcon={ArrowLeft} onClick={() => setSelectedId(null)}>
+          All printers
+        </Button>
+        <Button kind="tertiary" size="lg" renderIcon={Add} onClick={() => createSpool(null)}>
+          New spool
+        </Button>
+      </div>
+      <Tile className="proto-mx__status">
+        <div className="proto-mx__detailhead">
+          <h2 className="proto-mx__name">{selected.name}</h2>
+          <Tag type={statusTag[selected.status].type} size="md">
+            {statusTag[selected.status].label}
+          </Tag>
+        </div>
+        <div className="proto-mx__statusbody">
+          {selected.status === 'printing' && (
+            <ProgressBar
+              label={`Printing ${selected.progress} %`}
+              helperText={selected.timeLeft}
+              value={selected.progress}
+              max={100}
+              size="big"
+            />
           )}
-        </section>
+          {selected.status === 'idle' && <p className="proto-mx__statustext">Ready for the next print.</p>}
+          {selected.status === 'error' && (
+            <p className="proto-mx__statustext proto-mx__statustext--error">{selected.error}</p>
+          )}
+          {selected.status === 'offline' && (
+            <p className="proto-mx__statustext">
+              Not connected. Spools can still be mounted; the printer confirms them when it is back.
+            </p>
+          )}
+        </div>
+      </Tile>
+      {selected.slots.length > 0 && (
+        <div className="proto-mx__slots">
+          {selected.slots.map((slot) => (
+            <SlotCard
+              key={slot.id}
+              machine={selected}
+              slot={slot}
+              onMount={() => setMode({ kind: 'mount', machineId: selected.id, slotId: slot.id })}
+              onCreate={(tag) => createSpool(tag, selected, slot)}
+            />
+          ))}
+        </div>
       )}
-    </div>
+    </section>
   );
+}
+
+/** What a slot holds and whether it needs a hand, for the overview tiles. */
+function slotState(
+  machine: Machine,
+  slot: Slot,
+  spools: Spool[],
+  tags: DetectedTag[],
+): { kind: 'ok' | 'own' | 'empty' | 'mismatch' | 'untagged' | 'newtag'; hex?: string } {
+  const spool = spools.find((item) => item.id === slot.spoolId);
+  const report = tags.find((tag) => tag.machineId === machine.id && tag.slotId === slot.id);
+  if (spool) {
+    const hex = articleOf(spool.articleId)?.hex;
+    return report && reportDiffers(spool.articleId, spool.id, report) ? { kind: 'mismatch', hex } : { kind: 'ok', hex };
+  }
+  if (slot.own) return { kind: 'own', hex: undefined };
+  if (report) return { kind: report.tag ? 'newtag' : 'untagged', hex: report.hex };
+  return { kind: 'empty' };
 }
 
 /** The strip under a slot's colour band that says the slot needs a hand, in the colour of how urgent it is. */
@@ -205,22 +251,6 @@ function reportDiffers(articleId: string, spoolId: string, report: DetectedTag) 
   if (report.tag) return report.spoolId !== spoolId;
   const article = articleOf(articleId);
   return !article || !article.material.startsWith(report.material ?? '') || article.hex !== report.hex;
-}
-
-/** "2 tags detected", "1 untagged filament" or both, for the machine list. */
-function hintText(detected: DetectedTag[]) {
-  const tagged = detected.filter((tag) => tag.tag).length;
-  const untagged = detected.length - tagged;
-  return [
-    tagged > 0 && `${tagged} ${tagged === 1 ? 'tag' : 'tags'} detected`,
-    untagged > 0 && `${untagged} untagged filament`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-}
-
-function emptySlot(machine: Machine, slotId: string) {
-  return !machine.slots.find((slot) => slot.id === slotId)?.spoolId;
 }
 
 /** "PLA Basic · Jade White · Bambu" → colour as the headline, material and brand below. */

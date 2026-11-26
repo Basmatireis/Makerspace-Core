@@ -1502,3 +1502,108 @@
 .proto-slotcard__band + .proto-slotcard__alert {
   margin-block-start: calc(-1 * #{$spacing-03});
 }
+
+// Printer overview: one large tile per printer in a row that scrolls and snaps sideways (swipe on the tablet).
+.proto-page.proto-printers,
+.proto-staff:has(> .proto-printers),
+.proto-staff:has(> .proto-mx__detail) {
+  max-inline-size: none;
+}
+
+.proto-printers__row {
+  display: grid;
+  grid-auto-columns: minmax(22rem, calc((100% - 2 * #{$spacing-05}) / 3));
+  grid-auto-flow: column;
+  gap: $spacing-05;
+  overflow-x: auto;
+  padding-block-end: $spacing-03;
+  scroll-snap-type: x mandatory;
+}
+
+.proto-printer.cds--tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-06;
+  min-block-size: 30rem;
+  padding: $spacing-06;
+  scroll-snap-align: start;
+}
+
+.proto-printer--attention.cds--tile {
+  outline: 3px solid $support-error;
+  outline-offset: -3px;
+}
+
+.proto-printer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+}
+
+.proto-printer__state {
+  display: block;
+  min-block-size: 4.5rem;
+}
+
+.proto-printer__slots {
+  display: grid;
+  grid-auto-columns: minmax(0, 3.5rem);
+  grid-auto-flow: column;
+  gap: $spacing-04;
+}
+
+.proto-printer__slot {
+  display: grid;
+  justify-items: center;
+  gap: $spacing-02;
+}
+
+.proto-printer__swatch {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid $border-strong-01;
+  color: $text-on-color;
+}
+
+.proto-printer__swatch--empty {
+  background: repeating-linear-gradient(45deg, $layer-02, $layer-02 4px, $layer-01 4px, $layer-01 8px);
+}
+
+// A slot that needs a hand: a thick ring in the colour of what is wrong, and the warning icon in the swatch.
+.proto-printer__slot--mismatch .proto-printer__swatch {
+  box-shadow: 0 0 0 3px $support-error;
+}
+
+.proto-printer__slot--untagged .proto-printer__swatch {
+  box-shadow: 0 0 0 3px $support-warning;
+}
+
+.proto-printer__slot--newtag .proto-printer__swatch {
+  box-shadow: 0 0 0 3px $support-info;
+}
+
+.proto-printer__slot svg {
+  filter: drop-shadow(0 0 2px rgb(0 0 0 / 60%));
+}
+
+.proto-printer__slotlabel {
+  @include type-style('label-01');
+  color: $text-secondary;
+}
+
+.proto-printer__foot {
+  @include type-style('heading-compact-01');
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-start: auto;
+  color: $text-secondary;
+}
+
+.proto-printer__foot--attention {
+  color: $text-error;
+}
