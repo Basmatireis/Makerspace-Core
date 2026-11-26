@@ -109,6 +109,7 @@ export function ProtoProvider({ children }: { children: ReactNode }) {
         };
         return { kioskJobs: [job, ...s.kioskJobs], runs: s.runs.filter((run) => !runIds.includes(run.id)) };
       }),
+    clearJobsAndRuns: () => patch(() => ({ kioskJobs: [], runs: [] })),
     updateKioskJob: (id, change) =>
       patch((s) => ({ kioskJobs: s.kioskJobs.map((job) => (job.id === id ? { ...job, ...change } : job)) })),
     createJob: (runIds) =>

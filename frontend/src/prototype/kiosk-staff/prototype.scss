@@ -965,3 +965,12 @@
 .proto-staffheader .tablet-header__time {
   justify-self: end;
 }
+
+.proto-jobs__headaction {
+  text-align: end;
+
+  .cds--table-header-label {
+    display: flex;
+    justify-content: flex-end;
+  }
+}

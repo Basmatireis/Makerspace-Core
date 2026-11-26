@@ -1,5 +1,6 @@
 import { Button, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@carbon/react';
 import { Add, ChevronRight, Run as RunIcon } from '@carbon/icons-react';
+import { NewJob } from './NewJob';
 import { useProto } from './protoState';
 import type { Nav } from './screens';
 
@@ -7,8 +8,8 @@ const listHours = 12;
 const time = (date: Date) => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /**
- * The jobs created on this tablet in the last twelve hours, newest first. The first row starts a new job, then
- * every run nobody has claimed yet has its own row with Claim; tapping a job opens it for changes. Older jobs and jobs created elsewhere are not shown here.
+ * The jobs created on this tablet in the last twelve hours, newest first. New job sits in the table header; every run
+ * nobody has claimed yet has its own row with Claim; with neither jobs nor runs the New job form opens directly; tapping a job opens it for changes. Older jobs and jobs created elsewhere are not shown here.
  */
 export function Jobs({ nav }: { nav: Nav }) {
   const { kioskJobs, runs } = useProto();
@@ -16,6 +17,9 @@ export function Jobs({ nav }: { nav: Nav }) {
   const recent = kioskJobs
     .filter((job) => job.createdAt.getTime() >= since)
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+
+  // Nothing to list and nothing to claim: go straight into the New job form.
+  if (recent.length === 0 && runs.length === 0) return <NewJob nav={nav} />;
 
   return (
     <div className="proto-page">
@@ -30,19 +34,14 @@ export function Jobs({ nav }: { nav: Nav }) {
                 <TableHeader>Machine</TableHeader>
                 <TableHeader>Runs</TableHeader>
                 <TableHeader>Created</TableHeader>
-                <TableHeader aria-label="Open" />
+                <TableHeader className="proto-jobs__headaction">
+                  <Button size="md" renderIcon={Add} onClick={() => nav.go({ kind: 'new-job' })}>
+                    New job
+                  </Button>
+                </TableHeader>
               </TableRow>
             </TableHead>
             <TableBody>
-              <TableRow className="proto-jobs__new">
-                <TableCell colSpan={6}>
-                  <span className="proto-jobs__newcell">
-                    <Button size="lg" renderIcon={Add} onClick={() => nav.go({ kind: 'new-job' })}>
-                      New job
-                    </Button>
-                  </span>
-                </TableCell>
-              </TableRow>
               {runs.map((run) => (
                 <TableRow key={run.id} className="proto-jobs__claimable">
                   <TableCell>

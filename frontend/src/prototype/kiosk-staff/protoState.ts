@@ -29,6 +29,8 @@ export interface ProtoApi extends ProtoState {
   createJob: (runIds: string[]) => void;
   addKioskJob: (job: Omit<KioskJob, 'id' | 'number' | 'createdAt' | 'recordedRuns'>) => string;
   claimRuns: (runIds: string[], recipient: KioskJob['recipient'], operator: KioskJob['operator']) => void;
+  /** Prototype only: empties the Jobs list and the unassigned runs. */
+  clearJobsAndRuns: () => void;
   updateKioskJob: (id: string, change: Partial<KioskJob>) => void;
 }
 

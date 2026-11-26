@@ -42,6 +42,9 @@ export function PrototypeBox({ onReset }: { onReset: () => void }) {
           <Button kind="ghost" size="sm" onClick={() => void navigate('/kiosk')}>
             Open kiosk
           </Button>
+          <Button kind="ghost" size="sm" onClick={proto.clearJobsAndRuns}>
+            Empty jobs and runs
+          </Button>
           <Button kind="danger--ghost" size="sm" onClick={onReset}>
             Reset
           </Button>

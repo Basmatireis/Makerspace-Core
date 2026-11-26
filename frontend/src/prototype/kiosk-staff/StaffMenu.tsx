@@ -1,18 +1,21 @@
-import { Button } from '@carbon/react';
+import { Button, Modal } from '@carbon/react';
+import { useInactivityPrompt } from '../../features/visitor/useInactivityPrompt';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckmarkFilled, ListBoxes, Login, Locked, Printer } from '@carbon/icons-react';
 import { useIdleCountdown } from '../../features/kiosk/components/useIdleCountdown';
 import type { Nav, Screen } from './screens';
 
-const lockSeconds = 60;
+const idleSeconds = 45;
+const graceSeconds = 15;
 
 /**
  * The top bar while the staff area is open, in place of the kiosk header: Staff menu and Lock on the left, "Staff
- * area" with the auto-lock countdown (last 15 seconds) in the middle, date and time on the right as on the kiosk. Any touch resets the
+ * area" in the middle, date and time on the right as on the kiosk. Any touch resets the
  * countdown.
  */
 export function StaffHeader({ nav, showMenu, now }: { nav: Nav; showMenu: boolean; now: Date }) {
-  const left = useIdleCountdown(nav.home, lockSeconds);
+  // Same prompt as visitor enrollment: after a quiet while it asks whether someone is still there and counts down.
+  const inactivity = useInactivityPrompt({ idleSeconds: idleSeconds, graceSeconds, onTimeout: nav.home });
   return (
     <header className="tablet-header proto-staffheader">
       <div className="proto-staffbar__actions">
@@ -27,7 +30,6 @@ export function StaffHeader({ nav, showMenu, now }: { nav: Nav; showMenu: boolea
       </div>
       <div className="proto-staffheader__title">
         <p className="proto-staffbar__who">Staff area</p>
-        {left <= 15 && <p className="proto-staffbar__idle">Locks in {Math.max(left, 0)} s</p>}
       </div>
       <div className="tablet-header__time">
         <p className="tablet-header__date">
@@ -37,6 +39,20 @@ export function StaffHeader({ nav, showMenu, now }: { nav: Nav; showMenu: boolea
           {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
         </p>
       </div>
+      <Modal
+        open={inactivity.prompting}
+        size="sm"
+        modalHeading="Are you still there?"
+        primaryButtonText="Still here"
+        secondaryButtonText="Lock now"
+        onRequestSubmit={inactivity.confirm}
+        onRequestClose={inactivity.confirm}
+        onSecondarySubmit={nav.home}
+      >
+        {inactivity.prompting && (
+          <p role="timer">The staff area locks in {inactivity.secondsLeft} s. Unsaved entries are discarded.</p>
+        )}
+      </Modal>
     </header>
   );
 }
