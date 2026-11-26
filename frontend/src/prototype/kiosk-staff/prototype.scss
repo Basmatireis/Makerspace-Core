@@ -1387,3 +1387,16 @@
   display: block;
   color: $text-secondary;
 }
+
+// Price lookup filters: search, process and material in one row.
+.proto-pricelookup__filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: $spacing-03;
+  align-items: end;
+
+  // Search on its own row, process and material side by side below it.
+  > .cds--search {
+    grid-column: 1 / -1;
+  }
+}

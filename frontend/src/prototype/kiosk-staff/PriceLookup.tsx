@@ -13,6 +13,7 @@ import {
 } from '@carbon/react';
 import { ArrowLeft } from '@carbon/icons-react';
 import { useState } from 'react';
+import { FuzzySelectField } from '../../app/components/FuzzyComboBox';
 import { fuzzyScore } from '../../app/fuzzy';
 import { useIdleCountdown } from '../../features/kiosk/components/useIdleCountdown';
 import { AmountPad } from './AmountPad';
@@ -29,6 +30,8 @@ interface PriceItem {
   /** Students price per unit. */
   rate: number;
   hex?: string;
+  /** Processes it belongs to: the machine's own, or the ones an article is used for. */
+  processes: string[];
   decimal: boolean;
   /** What the calculator starts with. */
   defaultAmount: string;
@@ -42,6 +45,7 @@ const items: PriceItem[] = [
     group: machine.process,
     unit: 'h',
     rate: machine.rate,
+    processes: [machine.process],
     decimal: true,
     defaultAmount: '1',
   })),
@@ -53,6 +57,7 @@ const items: PriceItem[] = [
     unit: item.unit,
     rate: item.rate,
     hex: item.hex,
+    processes: item.processes,
     decimal: item.unit !== 'piece',
     defaultAmount: item.unit === 'g' ? '100' : '1',
   })),
@@ -79,10 +84,22 @@ export function PriceLookup({ nav }: { nav: Nav }) {
   useIdleCountdown(nav.home);
   const [kind, setKind] = useState<'machine' | 'material'>('material');
   const [query, setQuery] = useState('');
+  const [process, setProcess] = useState<string | null>(null);
+  const [category, setCategory] = useState<string | null>(null);
+  const ofKind = items.filter((item) => item.kind === kind);
+  const processOptions = [...new Set(ofKind.flatMap((item) => item.processes))].map((name) => ({
+    id: name,
+    label: name,
+  }));
+  // Categories follow the chosen process, so only materials of that process are offered.
+  const categoryOptions = [
+    ...new Set(ofKind.filter((item) => !process || item.processes.includes(process)).map((item) => item.group)),
+  ].map((name) => ({ id: name, label: name }));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [amount, setAmount] = useState('');
-  const visible = items
-    .filter((item) => item.kind === kind)
+  const visible = ofKind
+    .filter((item) => !process || item.processes.includes(process))
+    .filter((item) => kind === 'machine' || !category || item.group === category)
     .map((item) => ({ item, score: fuzzyScore(query, `${item.name} ${item.group}`) }))
     .filter((entry) => entry.score > 0)
     .sort((a, b) => b.score - a.score)
@@ -112,19 +129,45 @@ export function PriceLookup({ nav }: { nav: Nav }) {
             onChange={({ name }) => {
               setKind(name === 'machine' ? 'machine' : 'material');
               setQuery('');
+              setCategory(null);
             }}
           >
             <Switch name="material" text="Materials & articles" />
             <Switch name="machine" text="Machine time" />
           </ContentSwitcher>
-          <Search
-            id="price-search"
-            size="lg"
-            labelText="Search"
-            placeholder={kind === 'material' ? 'Search material, colour or category' : 'Search machine or process'}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
+          <div className="proto-pricelookup__filters">
+            <Search
+              id="price-search"
+              size="lg"
+              labelText="Search"
+              placeholder={kind === 'material' ? 'Search material, colour or category' : 'Search machine or process'}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <FuzzySelectField
+              id="price-process"
+              titleText="Process"
+              placeholder="All processes"
+              size="lg"
+              options={processOptions}
+              value={process}
+              onChange={(value) => {
+                setProcess(value);
+                setCategory(null);
+              }}
+            />
+            {kind === 'material' && (
+              <FuzzySelectField
+                id="price-category"
+                titleText="Material"
+                placeholder="All materials"
+                size="lg"
+                options={categoryOptions}
+                value={category}
+                onChange={setCategory}
+              />
+            )}
+          </div>
           <TableContainer>
             <Table size="lg" aria-label={kind === 'material' ? 'Inventory prices' : 'Machine time prices'}>
               <TableHead>
