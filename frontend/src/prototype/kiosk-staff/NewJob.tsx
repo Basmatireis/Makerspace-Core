@@ -1,5 +1,6 @@
 import {
   Button,
+  IconButton,
   ProgressIndicator,
   ProgressStep,
   RadioTile,
@@ -9,10 +10,12 @@ import {
   TextInput,
   TileGroup,
 } from '@carbon/react';
-import { ArrowLeft, ArrowRight, Checkmark, Flash, Printer } from '@carbon/icons-react';
+import { Add, ArrowLeft, ArrowRight, Checkmark, Flash, Printer, TrashCan } from '@carbon/icons-react';
 import { useState } from 'react';
-import { initials } from '../../features/kiosk/components/format';
 import { processes } from './mockData';
+import { PersonTable } from './PersonTable';
+import { ManualRunForm } from './ManualRunForm';
+import { describeManualRun, type ManualRun } from './manualRun';
 import { useProto } from './protoState';
 import { BackToMenu } from './StaffMenu';
 import type { Nav } from './screens';
@@ -32,7 +35,7 @@ const stepTitles: Record<Step, string> = {
   customer: 'Who is the job for?',
   process: 'Which machine?',
   details: 'What is it?',
-  runs: 'Add runs that are already done?',
+  runs: 'What ran on the machine?',
   who: 'Who is creating this job?',
 };
 
@@ -43,26 +46,28 @@ const statusTag = { finished: 'green', printing: 'blue', failed: 'red' } as cons
  * single-choice step moves on by itself. Who creates the job is asked last, together with a summary.
  */
 export function NewJob({ nav }: { nav: Nav }) {
-  const { people, runs, createJob } = useProto();
+  const { runs, createJob } = useProto();
   const [step, setStep] = useState<Step>('customer');
-  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [customer, setCustomer] = useState<{ id: string; name: string } | null>(null);
   const [process, setProcess] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   const [runIds, setRunIds] = useState<string[]>([]);
+  const [manualRuns, setManualRuns] = useState<ManualRun[]>([]);
+  const [addingManual, setAddingManual] = useState(false);
+  const runCount = runIds.length + manualRuns.length;
   const [creatorId, setCreatorId] = useState<string | null>(null);
 
   const index = steps.indexOf(step);
-  const customer = people.find((person) => person.id === customerId);
-  const supervisors = people.filter((person) => person.role === 'Supervisor');
   // Only runs of the chosen machine can belong to this job.
   const machineRuns = runs.filter((run) => process?.endsWith(run.machine));
 
   const canGoOn: Record<Step, boolean> = {
-    customer: Boolean(customerId),
+    customer: Boolean(customer),
     process: Boolean(process),
     details: title.trim().length > 0,
-    runs: true,
+    // A job without any run has nothing to bill, so at least one run is needed.
+    runs: runCount > 0 && !addingManual,
     who: Boolean(creatorId),
   };
 
@@ -100,28 +105,13 @@ export function NewJob({ nav }: { nav: Nav }) {
       <h1 className="tablet-identify__title">{stepTitles[step]}</h1>
 
       {step === 'customer' && (
-        <TileGroup
-          className="tablet-checkout"
-          legend="Only people who are here"
-          name="job-customer"
-          valueSelected={customerId ?? undefined}
-          onChange={(value) => {
-            setCustomerId(String(value));
-            next();
-          }}
-        >
-          {people.map((person) => (
-            <RadioTile key={person.id} id={`job-customer-${person.id}`} value={person.id}>
-              <span className="tablet-person__row">
-                <span className="tablet-person__avatar" aria-hidden="true">
-                  {initials(person.name)}
-                </span>
-                <span className="tablet-person__name">{person.name}</span>
-                <span className="tablet-person__since">{person.role}</span>
-              </span>
-            </RadioTile>
-          ))}
-        </TileGroup>
+        <PersonTable
+          id="job-customer"
+          title="Customer"
+          presentFirst
+          selectedId={customer?.id ?? null}
+          onSelect={(id, name) => setCustomer({ id, name })}
+        />
       )}
 
       {step === 'process' && (
@@ -173,38 +163,72 @@ export function NewJob({ nav }: { nav: Nav }) {
         </div>
       )}
 
-      {step === 'runs' &&
-        (machineRuns.length === 0 ? (
-          <p className="tablet-home__lead proto-wizard__empty">No unassigned runs on this machine. Just go on.</p>
-        ) : (
-          <div className="proto-runs">
-            <p className="cds--form__helper-text">Optional. Unassigned runs on {process?.split(' · ')[1]}.</p>
-            {machineRuns.map((run) => (
-              <SelectableTile
-                key={run.id}
-                id={`job-run-${run.id}`}
-                className="proto-run"
-                selected={runIds.includes(run.id)}
-                onChange={(_event, value) =>
-                  setRunIds((current) => (value ? [...current, run.id] : current.filter((id) => id !== run.id)))
-                }
+      {step === 'runs' && (
+        <div className="proto-runs">
+          {manualRuns.map((run) => (
+            <div key={run.id} className="proto-manualrun__item">
+              <span className="proto-run__text">
+                <span className="proto-run__file">Manual run</span>
+                <span className="proto-run__meta">{describeManualRun(run)}</span>
+              </span>
+              <IconButton
+                kind="ghost"
+                size="lg"
+                label="Remove run"
+                onClick={() => setManualRuns((current) => current.filter((item) => item.id !== run.id))}
               >
-                <span className="proto-run__row">
-                  <span className="proto-thumb" aria-hidden="true" />
-                  <span className="proto-run__text">
-                    <span className="proto-run__file">{run.file}</span>
-                    <span className="proto-run__meta">
-                      started {run.started} · {run.duration}
+                <TrashCan />
+              </IconButton>
+            </div>
+          ))}
+
+          {addingManual ? (
+            <ManualRunForm
+              onCancel={() => setAddingManual(false)}
+              onAdd={(run) => {
+                setManualRuns((current) => [...current, run]);
+                setAddingManual(false);
+              }}
+            />
+          ) : (
+            <Button kind="tertiary" size="xl" renderIcon={Add} onClick={() => setAddingManual(true)}>
+              Add a manual run
+            </Button>
+          )}
+
+          {machineRuns.length > 0 && (
+            <>
+              <p className="cds--form__helper-text">
+                Or add runs {process?.split(' · ')[1]} recorded that nobody has claimed yet:
+              </p>
+              {machineRuns.map((run) => (
+                <SelectableTile
+                  key={run.id}
+                  id={`job-run-${run.id}`}
+                  className="proto-run"
+                  selected={runIds.includes(run.id)}
+                  onChange={(_event, value) =>
+                    setRunIds((current) => (value ? [...current, run.id] : current.filter((id) => id !== run.id)))
+                  }
+                >
+                  <span className="proto-run__row">
+                    <span className="proto-thumb" aria-hidden="true" />
+                    <span className="proto-run__text">
+                      <span className="proto-run__file">{run.file}</span>
+                      <span className="proto-run__meta">
+                        started {run.started} · {run.duration}
+                      </span>
                     </span>
+                    <Tag type={statusTag[run.status]} size="md">
+                      {run.status}
+                    </Tag>
                   </span>
-                  <Tag type={statusTag[run.status]} size="md">
-                    {run.status}
-                  </Tag>
-                </span>
-              </SelectableTile>
-            ))}
-          </div>
-        ))}
+                </SelectableTile>
+              ))}
+            </>
+          )}
+        </div>
+      )}
 
       {step === 'who' && (
         <>
@@ -222,31 +246,17 @@ export function NewJob({ nav }: { nav: Nav }) {
               </>
             )}
             <dt>Runs</dt>
-            <dd>{runIds.length === 0 ? 'None' : `${runIds.length} added`}</dd>
+            <dd>
+              {[
+                manualRuns.length > 0 && `${manualRuns.length} manual`,
+                runIds.length > 0 && `${runIds.length} recorded`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </dd>
           </dl>
-          {supervisors.length === 0 ? (
-            <p className="tablet-home__lead">No supervisor is checked in.</p>
-          ) : (
-            <TileGroup
-              className="tablet-checkout"
-              legend="Tap your name. Recorded as you, via Entrance tablet."
-              name="job-creator"
-              valueSelected={creatorId ?? undefined}
-              onChange={(value) => setCreatorId(String(value))}
-            >
-              {supervisors.map((person) => (
-                <RadioTile key={person.id} id={`job-creator-${person.id}`} value={person.id}>
-                  <span className="tablet-person__row">
-                    <span className="tablet-person__avatar" aria-hidden="true">
-                      {initials(person.name)}
-                    </span>
-                    <span className="tablet-person__name">{person.name}</span>
-                    <span className="tablet-person__since">since {person.since}</span>
-                  </span>
-                </RadioTile>
-              ))}
-            </TileGroup>
-          )}
+          <PersonTable id="job-creator" title="Created by" selectedId={creatorId} onSelect={(id) => setCreatorId(id)} />
+          <p className="cds--form__helper-text">Recorded as this person, via Entrance tablet.</p>
         </>
       )}
 
@@ -260,7 +270,7 @@ export function NewJob({ nav }: { nav: Nav }) {
           </Button>
         ) : (
           <Button size="xl" renderIcon={ArrowRight} disabled={!canGoOn[step]} onClick={next}>
-            {step === 'runs' && runIds.length === 0 ? 'Skip' : 'Next'}
+            Next
           </Button>
         )}
       </div>

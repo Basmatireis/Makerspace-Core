@@ -595,3 +595,49 @@
     inline-size: 100%;
   }
 }
+
+// Person picker table in the New job wizard
+.proto-persontable {
+  display: grid;
+  gap: $spacing-03;
+}
+
+.proto-persontable__row {
+  cursor: pointer;
+}
+
+// Manual run in the New job wizard
+.proto-manualrun {
+  display: grid;
+  gap: $spacing-06;
+  padding: $spacing-06;
+  background: $layer-01;
+  border-inline-start: 4px solid $border-interactive;
+}
+
+.proto-manualrun__outcome > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: $spacing-03;
+}
+
+.proto-manualrun__time {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: $spacing-05;
+  align-items: end;
+}
+
+.proto-manualrun__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: $spacing-03;
+}
+
+.proto-manualrun__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: $spacing-04 $spacing-05;
+  background: $layer-01;
+}

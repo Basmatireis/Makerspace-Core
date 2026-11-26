@@ -11,6 +11,28 @@ export interface Person {
   method: string;
 }
 
+/** Everyone with an account, here or not (the staff wizard can pick any of them). */
+export interface DirectoryPerson {
+  id: string;
+  name: string;
+  role: Role;
+}
+
+export const directory: DirectoryPerson[] = [
+  { id: 'd1', name: 'Anna Berger', role: 'Visitor' },
+  { id: 'd2', name: 'Benedikt Fuchs', role: 'Supervisor' },
+  { id: 'd3', name: 'Clara Lechner', role: 'Visitor' },
+  { id: 'd4', name: 'David Pichler', role: 'Trainee' },
+  { id: 'd5', name: 'Elena Moser', role: 'Visitor' },
+  { id: 'd6', name: 'Felix Hofer', role: 'Supervisor' },
+  { id: 'd7', name: 'Hannah Bauer', role: 'Visitor' },
+  { id: 'd8', name: 'Jakob Wagner', role: 'Visitor' },
+  { id: 'd9', name: 'Katharina Eder', role: 'Trainee' },
+  { id: 'd10', name: 'Lukas Schwarz', role: 'Visitor' },
+  { id: 'd11', name: 'Maximilian Brunner', role: 'Supervisor' },
+  { id: 'd12', name: 'Sophie Winkler', role: 'Visitor' },
+];
+
 export const initialPeople: Person[] = [
   { id: 'p1', name: 'Lena Gruber', role: 'Visitor', since: '10:12', method: 'PIN' },
   { id: 'p2', name: 'Jonas Mayer', role: 'Visitor', since: '10:40', method: 'NFC card' },
