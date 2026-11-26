@@ -545,6 +545,8 @@
 .tablet-main > * {
   justify-self: center;
   inline-size: 100%;
+  // Also centres when a table turns the main area into a flex column, where justify-self does not apply.
+  margin-inline: auto;
 }
 
 .tablet-main > .tablet-result {
