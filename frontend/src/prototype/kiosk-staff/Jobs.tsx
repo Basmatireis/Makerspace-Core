@@ -35,7 +35,7 @@ export function Jobs({ nav }: { nav: Nav }) {
                 <TableHeader>Runs</TableHeader>
                 <TableHeader>Created</TableHeader>
                 <TableHeader className="proto-jobs__headaction">
-                  <Button size="md" renderIcon={Add} onClick={() => nav.go({ kind: 'new-job' })}>
+                  <Button size="lg" renderIcon={Add} onClick={() => nav.go({ kind: 'new-job' })}>
                     New job
                   </Button>
                 </TableHeader>
@@ -52,7 +52,7 @@ export function Jobs({ nav }: { nav: Nav }) {
                   <TableCell>{run.machine}</TableCell>
                   <TableCell>1</TableCell>
                   <TableCell>{run.started}</TableCell>
-                  <TableCell>
+                  <TableCell className="proto-jobs__actioncell">
                     <Button
                       kind="tertiary"
                       size="md"
@@ -78,7 +78,7 @@ export function Jobs({ nav }: { nav: Nav }) {
                   <TableCell>{job.process.split(' · ')[1]}</TableCell>
                   <TableCell>{job.runs.length + job.recordedRuns.length}</TableCell>
                   <TableCell>{time(job.createdAt)}</TableCell>
-                  <TableCell>
+                  <TableCell className="proto-jobs__actioncell">
                     <Button
                       kind="tertiary"
                       size="md"
