@@ -699,8 +699,9 @@
 // On-screen time entry
 .proto-timepad {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: $spacing-07;
+  // Same proportions as the kiosk's PIN screen: fields beside a keypad of fixed width with wide keys.
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: $spacing-08;
   align-items: start;
 }
 
