@@ -540,3 +540,13 @@
     @include type-style('heading-05');
   }
 }
+
+// Every screen in the kiosk's main area is centred horizontally; each keeps its own maximum width.
+.tablet-main > * {
+  justify-self: center;
+  inline-size: 100%;
+}
+
+.tablet-main > .tablet-result {
+  margin-inline: auto;
+}
