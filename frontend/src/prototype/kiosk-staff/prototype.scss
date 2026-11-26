@@ -929,3 +929,12 @@
   flex-wrap: wrap;
   gap: $spacing-03;
 }
+
+.proto-jobs__newcell {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.proto-jobs__claimable {
+  background: $layer-accent-01;
+}

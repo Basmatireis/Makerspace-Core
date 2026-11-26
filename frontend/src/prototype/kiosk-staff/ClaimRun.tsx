@@ -1,4 +1,4 @@
-import { Button, ProgressIndicator, ProgressStep, SelectableTile, Tag } from '@carbon/react';
+import { Button, ProgressIndicator, ProgressStep, Tag } from '@carbon/react';
 import { ArrowLeft, ArrowRight, Checkmark } from '@carbon/icons-react';
 import { useState } from 'react';
 import { PersonTable } from './PersonTable';
@@ -7,28 +7,23 @@ import type { Nav } from './screens';
 
 const statusTag = { finished: 'green', printing: 'blue', failed: 'red' } as const;
 
-const steps = ['runs', 'recipient', 'operator'] as const;
+const steps = ['recipient', 'operator'] as const;
 type Step = (typeof steps)[number];
-const stepLabels: Record<Step, string> = { runs: 'Runs', recipient: 'Recipient', operator: 'Operator' };
-const stepTitles: Record<Step, string> = {
-  runs: 'Which runs?',
-  recipient: 'Who is it for?',
-  operator: 'Who ran them?',
-};
+const stepLabels: Record<Step, string> = { recipient: 'Recipient', operator: 'Operator' };
+const stepTitles: Record<Step, string> = { recipient: 'Who is it for?', operator: 'Who ran it?' };
 
 /**
- * Claiming recorded runs nobody has claimed yet, started from the Jobs page: pick the runs, then recipient and
- * operator like in New job. The runs become a new job that shows up in the Jobs list.
+ * Claiming one recorded run from its row on the Jobs page: recipient, then operator, like in New job. The run becomes
+ * a new job that shows up in the Jobs list.
  */
-export function ClaimRun({ nav }: { nav: Nav }) {
+export function ClaimRun({ nav, runId }: { nav: Nav; runId: string }) {
   const { runs, claimRuns } = useProto();
-  const [step, setStep] = useState<Step>('runs');
-  const [selected, setSelected] = useState<string[]>([]);
+  const [step, setStep] = useState<Step>('recipient');
+  const run = runs.find((item) => item.id === runId);
   const [recipient, setRecipient] = useState<{ id: string; name: string } | null>(null);
   const [operator, setOperator] = useState<{ id: string; name: string } | null>(null);
   const index = steps.indexOf(step);
   const canGoOn: Record<Step, boolean> = {
-    runs: selected.length > 0,
     recipient: recipient !== null,
     operator: operator !== null,
   };
@@ -42,37 +37,19 @@ export function ClaimRun({ nav }: { nav: Nav }) {
       </ProgressIndicator>
       <h1 className="tablet-identify__title">{stepTitles[step]}</h1>
 
-      {step === 'runs' &&
-        (runs.length === 0 ? (
-          <p className="tablet-home__lead">No unassigned runs.</p>
-        ) : (
-          <div className="proto-runs proto-claim__runs">
-            {runs.map((run) => (
-              <SelectableTile
-                key={run.id}
-                id={`run-${run.id}`}
-                className="proto-run"
-                selected={selected.includes(run.id)}
-                onChange={(_event, value) =>
-                  setSelected((current) => (value ? [...current, run.id] : current.filter((id) => id !== run.id)))
-                }
-              >
-                <span className="proto-run__row">
-                  <span className="proto-thumb" aria-hidden="true" />
-                  <span className="proto-run__text">
-                    <span className="proto-run__file">{run.file}</span>
-                    <span className="proto-run__meta">
-                      {run.machine} · started {run.started} · {run.duration}
-                    </span>
-                  </span>
-                  <Tag type={statusTag[run.status]} size="md">
-                    {run.status}
-                  </Tag>
-                </span>
-              </SelectableTile>
-            ))}
-          </div>
-        ))}
+      {run && (
+        <div className="proto-manualrun__item">
+          <span className="proto-run__text">
+            <span className="proto-run__file">{run.file}</span>
+            <span className="proto-run__meta">
+              {run.machine} · started {run.started} · {run.duration}
+            </span>
+          </span>
+          <Tag type={statusTag[run.status]} size="md">
+            {run.status}
+          </Tag>
+        </div>
+      )}
 
       {step === 'recipient' && (
         <PersonTable
@@ -99,7 +76,7 @@ export function ClaimRun({ nav }: { nav: Nav }) {
           kind="secondary"
           size="xl"
           renderIcon={ArrowLeft}
-          onClick={() => (index === 0 ? nav.go({ kind: 'jobs' }) : setStep(steps[index - 1] ?? 'runs'))}
+          onClick={() => (index === 0 ? nav.go({ kind: 'jobs' }) : setStep(steps[index - 1] ?? 'recipient'))}
         >
           {index === 0 ? 'Cancel' : 'Back'}
         </Button>
@@ -110,11 +87,11 @@ export function ClaimRun({ nav }: { nav: Nav }) {
             disabled={!canGoOn.operator}
             onClick={() => {
               if (!recipient || !operator) return;
-              claimRuns(selected, recipient, operator);
+              claimRuns([runId], recipient, operator);
               nav.go({ kind: 'jobs' });
             }}
           >
-            Claim {selected.length} {selected.length === 1 ? 'run' : 'runs'}
+            Claim run
           </Button>
         ) : (
           <Button

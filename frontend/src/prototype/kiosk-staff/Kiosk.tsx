@@ -77,7 +77,7 @@ export function Kiosk() {
             {visible.kind === 'jobs' && <Jobs nav={nav} />}
             {visible.kind === 'job' && <JobDetail nav={nav} jobId={visible.jobId} />}
             {visible.kind === 'new-job' && <NewJob nav={nav} />}
-            {visible.kind === 'claim-run' && <ClaimRun nav={nav} />}
+            {visible.kind === 'claim-run' && <ClaimRun nav={nav} runId={visible.runId} />}
             {visible.kind === 'machines' && <Machines nav={nav} />}
             {visible.kind === 'new-spool' && <NewSpool nav={nav} prefill={visible.prefill} />}
           </div>

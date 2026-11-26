@@ -10,7 +10,7 @@ export type Screen =
   | { kind: 'staff-pin' }
   | { kind: 'staff-menu' }
   | { kind: 'new-job' }
-  | { kind: 'claim-run' }
+  | { kind: 'claim-run'; runId: string }
   | { kind: 'machines' }
   | { kind: 'jobs' }
   | { kind: 'job'; jobId: string }

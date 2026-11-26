@@ -7,9 +7,8 @@ const listHours = 12;
 const time = (date: Date) => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /**
- * The jobs created on this tablet in the last twelve hours, newest first. The first row starts a new job or claims
- * unassigned runs; tapping a
- * job opens it for changes. Older jobs and jobs created elsewhere are not shown here.
+ * The jobs created on this tablet in the last twelve hours, newest first. The first row starts a new job, then
+ * every run nobody has claimed yet has its own row with Claim; tapping a job opens it for changes. Older jobs and jobs created elsewhere are not shown here.
  */
 export function Jobs({ nav }: { nav: Nav }) {
   const { kioskJobs, runs } = useProto();
@@ -37,22 +36,35 @@ export function Jobs({ nav }: { nav: Nav }) {
             <TableBody>
               <TableRow className="proto-jobs__new">
                 <TableCell colSpan={6}>
-                  <span className="proto-jobs__actions">
-                    <Button kind="ghost" size="lg" renderIcon={Add} onClick={() => nav.go({ kind: 'new-job' })}>
+                  <span className="proto-jobs__newcell">
+                    <Button size="lg" renderIcon={Add} onClick={() => nav.go({ kind: 'new-job' })}>
                       New job
-                    </Button>
-                    <Button
-                      kind="ghost"
-                      size="lg"
-                      renderIcon={RunIcon}
-                      disabled={runs.length === 0}
-                      onClick={() => nav.go({ kind: 'claim-run' })}
-                    >
-                      Claim runs ({runs.length} unassigned)
                     </Button>
                   </span>
                 </TableCell>
               </TableRow>
+              {runs.map((run) => (
+                <TableRow key={run.id} className="proto-jobs__claimable">
+                  <TableCell>
+                    <span className="proto-jobs__title">{run.file}</span>
+                    <span className="proto-jobs__number">Unassigned run · {run.status}</span>
+                  </TableCell>
+                  <TableCell>—</TableCell>
+                  <TableCell>{run.machine}</TableCell>
+                  <TableCell>1</TableCell>
+                  <TableCell>{run.started}</TableCell>
+                  <TableCell>
+                    <Button
+                      kind="tertiary"
+                      size="md"
+                      renderIcon={RunIcon}
+                      onClick={() => nav.go({ kind: 'claim-run', runId: run.id })}
+                    >
+                      Claim
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
               {recent.map((job) => (
                 <TableRow
                   key={job.id}
