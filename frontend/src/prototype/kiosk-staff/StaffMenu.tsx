@@ -1,4 +1,5 @@
 import { Button, ClickableTile } from '@carbon/react';
+import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckmarkFilled, Add, Login, Locked, Printer, Run as RunIcon } from '@carbon/icons-react';
 import { useIdleCountdown } from '../../features/kiosk/components/useIdleCountdown';
 import type { Nav, Screen } from './screens';
@@ -29,41 +30,31 @@ export function BackToMenu({ nav }: { nav: Nav }) {
   );
 }
 
-const entries: Array<{ title: string; text: string; icon: typeof Login; screen: Screen }> = [
-  { title: 'Sign in', text: 'Log in to the app', icon: Login, screen: { kind: 'staff-signin' } },
+// "Sign in" leaves the kiosk for the app's own sign-in page (/login) right away; the others are staff screens.
+const entries: Array<{ title: string; text: string; icon: typeof Login; screen: Screen | 'login' }> = [
+  { title: 'Sign in', text: 'Log in to the app', icon: Login, screen: 'login' },
   { title: 'New job', text: 'Create a machine job', icon: Add, screen: { kind: 'new-job' } },
   { title: 'Claim run', text: 'Claim unassigned runs', icon: RunIcon, screen: { kind: 'claim-run' } },
   { title: 'Machines & spools', text: 'Mount, unmount, new spool', icon: Printer, screen: { kind: 'machines' } },
 ];
 
 export function StaffMenu({ nav }: { nav: Nav }) {
+  const navigate = useNavigate();
   return (
     <div className="proto-menu">
       {entries.map((entry) => (
-        <ClickableTile key={entry.title} className="proto-menu__tile" onClick={() => nav.go(entry.screen)}>
+        <ClickableTile
+          key={entry.title}
+          className="proto-menu__tile"
+          onClick={() =>
+            entry.screen === 'login' ? void navigate('/login', { state: { origin: 'kiosk' } }) : nav.go(entry.screen)
+          }
+        >
           <entry.icon size={32} className="proto-menu__icon" aria-hidden="true" />
           <span className="proto-menu__title">{entry.title}</span>
           <span className="proto-menu__text">{entry.text}</span>
         </ClickableTile>
       ))}
-    </div>
-  );
-}
-
-export function StaffSignIn({ nav }: { nav: Nav }) {
-  useIdleCountdown(nav.home);
-  return (
-    <div className="tablet-identify">
-      <div className="tablet-identify__header">
-        <Button kind="ghost" size="lg" renderIcon={ArrowLeft} onClick={() => nav.go({ kind: 'staff-menu' })}>
-          Back
-        </Button>
-      </div>
-      <h1 className="tablet-identify__title">Sign in to the app</h1>
-      <p className="tablet-home__lead">This opens /login. Sign in with your own account to use the full app.</p>
-      <Button size="2xl" renderIcon={Login} className="tablet-submit" onClick={() => undefined}>
-        Continue to sign-in
-      </Button>
     </div>
   );
 }

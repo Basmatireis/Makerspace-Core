@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { Attendance } from './Attendance';
 import { Kiosk } from './Kiosk';
 import { PhoneUpload } from './PhoneUpload';
+import { LoginPlaceholder } from './LoginPlaceholder';
 import { ProtoProvider } from './ProtoContext';
 import { PrototypeBox } from './PrototypeBox';
 
@@ -15,6 +16,7 @@ export function App() {
         <Route path="/kiosk" element={<Kiosk />} />
         <Route path="/attendance" element={<Attendance />} />
         <Route path="/u/:code" element={<PhoneUpload />} />
+        <Route path="/login" element={<LoginPlaceholder />} />
         <Route path="*" element={<Navigate to="/kiosk" replace />} />
       </Routes>
       <PrototypeBox onReset={() => setGeneration((value) => value + 1)} />

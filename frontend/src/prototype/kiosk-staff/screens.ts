@@ -9,7 +9,6 @@ export type Screen =
   | { kind: 'home' }
   | { kind: 'staff-pin' }
   | { kind: 'staff-menu' }
-  | { kind: 'staff-signin' }
   | { kind: 'new-job' }
   | { kind: 'claim-run' }
   | { kind: 'machines' }

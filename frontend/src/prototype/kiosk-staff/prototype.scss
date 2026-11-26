@@ -526,3 +526,17 @@
   text-align: start;
   margin-block-start: 0;
 }
+
+// Placeholder for the app's sign-in page
+.proto-login {
+  display: grid;
+  gap: $spacing-05;
+  justify-items: start;
+  max-inline-size: 40rem;
+  margin: $spacing-10 auto;
+  padding-inline: $spacing-06;
+
+  h1 {
+    @include type-style('heading-05');
+  }
+}

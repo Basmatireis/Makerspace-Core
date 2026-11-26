@@ -6,7 +6,7 @@ import type { Nav, Screen } from './screens';
 import { Home } from './Home';
 import { PresenceList } from './PresenceList';
 import { StaffPin } from './StaffAccess';
-import { StaffBar, StaffMenu, StaffSignIn, Done } from './StaffMenu';
+import { StaffBar, StaffMenu, Done } from './StaffMenu';
 import { NewJob } from './NewJob';
 import { ClaimRun } from './ClaimRun';
 import { Machines } from './Machines';
@@ -32,7 +32,7 @@ export function Kiosk() {
   };
   const inStaffArea = ['staff-menu', 'new-job', 'claim-run', 'machines', 'new-spool'].includes(screen.kind);
   // The PIN unlocks the staff area for the tablet; who acts is asked only in the steps that record a person.
-  const visible: Screen = (inStaffArea || screen.kind === 'staff-signin') && !unlocked ? { kind: 'staff-pin' } : screen;
+  const visible: Screen = inStaffArea && !unlocked ? { kind: 'staff-pin' } : screen;
 
   return (
     <main className="tablet">
@@ -66,7 +66,6 @@ export function Kiosk() {
             }}
           />
         )}
-        {visible.kind === 'staff-signin' && <StaffSignIn nav={nav} />}
         {inStaffArea && unlocked && (
           <div className="proto-staff">
             <StaffBar nav={nav} />
