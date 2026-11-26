@@ -1,14 +1,5 @@
 import { Button, ClickableTile } from '@carbon/react';
-import {
-  ArrowLeft,
-  ArrowRight,
-  CheckmarkFilled,
-  Add,
-  Login,
-  Locked,
-  Printer,
-  Run as RunIcon,
-} from '@carbon/icons-react';
+import { ArrowLeft, CheckmarkFilled, Add, Login, Locked, Printer, Run as RunIcon } from '@carbon/icons-react';
 import { useIdleCountdown } from '../../features/kiosk/components/useIdleCountdown';
 import type { Nav, Screen } from './screens';
 
@@ -49,12 +40,7 @@ export function StaffMenu({ nav }: { nav: Nav }) {
   return (
     <div className="proto-menu">
       {entries.map((entry) => (
-        <ClickableTile
-          key={entry.title}
-          className="proto-menu__tile"
-          renderIcon={ArrowRight}
-          onClick={() => nav.go(entry.screen)}
-        >
+        <ClickableTile key={entry.title} className="proto-menu__tile" onClick={() => nav.go(entry.screen)}>
           <entry.icon size={32} className="proto-menu__icon" aria-hidden="true" />
           <span className="proto-menu__title">{entry.title}</span>
           <span className="proto-menu__text">{entry.text}</span>
