@@ -98,8 +98,11 @@ export const initialSpools: Spool[] = [
 
 export interface DetectedTag {
   id: string;
-  /** Shortened tag UID. */
-  tag: string;
+  /** Shortened tag UID; null when the printer reports filament without an RFID tag (not Bambu), set by hand on the
+   * printer: then only material and colour are known. */
+  tag: string | null;
+  /** For filament without a tag: the material the printer reports, e.g. "PLA". */
+  material?: string;
   articleId: string | null;
   description: string;
   hex: string;
@@ -110,6 +113,17 @@ export interface DetectedTag {
 }
 
 export const initialTags: DetectedTag[] = [
+  {
+    id: 't4',
+    tag: null,
+    articleId: null,
+    material: 'PLA',
+    description: 'PLA · Red',
+    hex: '#c62828',
+    machineId: 'x1c',
+    slotId: 'ams2',
+    spoolId: null,
+  },
   {
     id: 't1',
     tag: '3A9F…C21B',
@@ -146,6 +160,8 @@ export interface Slot {
   id: string;
   label: string;
   spoolId: string | null;
+  /** Filament the recipient brought, mounted without an inventory spool. */
+  own?: { label: string; material: string } | null;
 }
 
 export type MachineStatus = 'printing' | 'idle' | 'error' | 'offline';

@@ -49,9 +49,26 @@ export function ProtoProvider({ children }: { children: ReactNode }) {
       patch((s) => ({
         machines: s.machines.map((machine) =>
           machine.id === machineId
-            ? { ...machine, slots: machine.slots.map((slot) => (slot.id === slotId ? { ...slot, spoolId } : slot)) }
+            ? {
+                ...machine,
+                slots: machine.slots.map((slot) => (slot.id === slotId ? { ...slot, spoolId, own: null } : slot)),
+              }
             : machine,
         ),
+        // The printer's report for that slot is dealt with once something is mounted or the slot is emptied.
+        tags: s.tags.filter((tag) => !(tag.tag === null && tag.machineId === machineId && tag.slotId === slotId)),
+      })),
+    mountOwn: (machineId, slotId, own) =>
+      patch((s) => ({
+        machines: s.machines.map((machine) =>
+          machine.id === machineId
+            ? {
+                ...machine,
+                slots: machine.slots.map((slot) => (slot.id === slotId ? { ...slot, spoolId: null, own } : slot)),
+              }
+            : machine,
+        ),
+        tags: s.tags.filter((tag) => !(tag.machineId === machineId && tag.slotId === slotId)),
       })),
     createSpool: ({ articleId, netG, tagId, mountAt }) => {
       const id = `S-${String(state.spoolCounter).padStart(4, '0')}`;

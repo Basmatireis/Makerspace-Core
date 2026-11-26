@@ -32,6 +32,7 @@ export function NewSpool({ nav, prefill }: { nav: Nav; prefill?: SpoolPrefill })
   // empty slot. A chosen tag fixes the slot: the spool is where the tag was detected.
   const unlinked = tags.filter(
     (tag) =>
+      tag.tag !== null &&
       !tag.spoolId &&
       (!tag.articleId || tag.articleId === article?.id) &&
       slots.some((item) => item.value === `${tag.machineId}:${tag.slotId}`),
@@ -67,6 +68,7 @@ export function NewSpool({ nav, prefill }: { nav: Nav; prefill?: SpoolPrefill })
               process="3D printing"
               allowOwn={false}
               hideUnit
+              initialCategory={prefill?.material ?? null}
               selectedId={article?.id}
               onPick={(picked) => {
                 if (picked.kind !== 'stock') return;

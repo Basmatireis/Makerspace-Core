@@ -43,6 +43,7 @@ export function MaterialPicker({
   sale = false,
   allowOwn = !sale,
   hideUnit = false,
+  initialCategory = null,
   selectedId,
   onPick,
 }: {
@@ -52,13 +53,15 @@ export function MaterialPicker({
   allowOwn?: boolean;
   /** Leave out the unit column where space is short (the price already names the unit). */
   hideUnit?: boolean;
+  /** Category to start with, e.g. the material the printer reports. */
+  initialCategory?: string | null;
   selectedId?: string;
   onPick: (picked: PickedMaterial) => void;
 }) {
   // Own material sits behind a switch at the top, so it is one tap away however long the stock list is.
   const [source, setSource] = useState<'stock' | 'own'>('stock');
   const [search, setSearch] = useState('');
-  const [category, setCategory] = useState<string | null>(null);
+  const [category, setCategory] = useState<string | null>(initialCategory);
   const [ownLabel, setOwnLabel] = useState('');
   const [ownType, setOwnType] = useState<string | null>(null);
   const articles = sale ? catalog : catalog.filter((item) => !process || item.processes.includes(process));

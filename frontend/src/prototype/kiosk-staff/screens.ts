@@ -3,6 +3,8 @@ export interface SpoolPrefill {
   articleId: string | null;
   /** "machineId:slotId" the spool is mounted into right away. */
   mountAt: string | null;
+  /** Material the printer reports for untagged filament, to open the article list on that category. */
+  material?: string;
 }
 
 export type Screen =

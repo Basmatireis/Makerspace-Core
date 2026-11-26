@@ -1,9 +1,11 @@
 import {
   Button,
   ContainedList,
+  ContentSwitcher,
   ContainedListItem,
   ProgressBar,
   Search,
+  Switch,
   Table,
   TableBody,
   TableCell,
@@ -13,11 +15,14 @@ import {
   TableRow,
   TableSelectRow,
   Tag,
+  TextInput,
   Tile,
 } from '@carbon/react';
 import { Add, ArrowLeft, Checkmark, Renew, TagGroup } from '@carbon/icons-react';
 import { useState } from 'react';
+import { FuzzySelectField } from '../../app/components/FuzzyComboBox';
 import type { DetectedTag, Machine, MachineStatus, Slot } from './mockData';
+import { filamentArticles } from './mockData';
 import { articleOf, useProto } from './protoState';
 import type { Nav } from './screens';
 
@@ -52,9 +57,10 @@ export function Machines({ nav }: { nav: Nav }) {
     nav.go({
       kind: 'new-spool',
       prefill: {
-        tagId: tag?.id ?? null,
+        tagId: tag?.tag ? tag.id : null,
         articleId: tag?.articleId ?? null,
         mountAt: machine && slot ? `${machine.id}:${slot.id}` : null,
+        material: tag?.material,
       },
     });
   }
@@ -94,11 +100,7 @@ export function Machines({ nav }: { nav: Nav }) {
                     {machine.status === 'printing' ? `${machine.progress} %` : status.label}
                   </Tag>
                 </span>
-                {detected.length > 0 && (
-                  <span className="proto-mx__itemhint">
-                    {detected.length} {detected.length === 1 ? 'tag' : 'tags'} detected
-                  </span>
-                )}
+                {detected.length > 0 && <span className="proto-mx__itemhint">{hintText(detected)}</span>}
               </ContainedListItem>
             );
           })}
@@ -155,6 +157,18 @@ export function Machines({ nav }: { nav: Nav }) {
   );
 }
 
+/** "2 tags detected", "1 untagged filament" or both, for the machine list. */
+function hintText(detected: DetectedTag[]) {
+  const tagged = detected.filter((tag) => tag.tag).length;
+  const untagged = detected.length - tagged;
+  return [
+    tagged > 0 && `${tagged} ${tagged === 1 ? 'tag' : 'tags'} detected`,
+    untagged > 0 && `${untagged} untagged filament`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 function emptySlot(machine: Machine, slotId: string) {
   return !machine.slots.find((slot) => slot.id === slotId)?.spoolId;
 }
@@ -187,12 +201,21 @@ function SlotCard({
   const spool = spools.find((item) => item.id === slot.spoolId);
   const detected = !spool ? tags.find((tag) => tag.machineId === machine.id && tag.slotId === slot.id) : undefined;
   const known = detected?.spoolId ? spools.find((item) => item.id === detected.spoolId) : undefined;
-  const filament = describe(spool?.articleId ?? detected?.articleId);
+  const untagged = detected && !detected.tag ? detected : undefined;
+  const tagged = detected?.tag ? detected : undefined;
+  const filament = untagged
+    ? {
+        colour: untagged.description.split(' · ')[1] ?? untagged.description,
+        detail: `${untagged.material ?? ''} · reported by the printer`,
+        hex: untagged.hex,
+      }
+    : describe(spool?.articleId ?? detected?.articleId);
   const hex = spool || detected ? (filament.hex ?? detected?.hex) : undefined;
   const left = spool?.remainingG ?? known?.remainingG;
 
   return (
     <Tile className={detected ? 'proto-slotcard proto-slotcard--detected' : 'proto-slotcard'}>
+      {/* Filament the recipient brought: no inventory spool, only what was typed when mounting it. */}
       <span
         className={hex ? 'proto-slotcard__band' : 'proto-slotcard__band proto-slotcard__band--empty'}
         style={hex ? { background: hex } : undefined}
@@ -201,14 +224,29 @@ function SlotCard({
       <div className="proto-slotcard__eyebrow">
         <span>{slot.label}</span>
         {spool && <span>{spool.id}</span>}
-        {detected && (
+        {tagged && (
           <Tag type={known ? 'blue' : 'purple'} size="sm">
             {known ? 'Detected' : 'New tag'}
           </Tag>
         )}
+        {untagged && (
+          <Tag type="warm-gray" size="sm">
+            No tag
+          </Tag>
+        )}
+        {slot.own && (
+          <Tag type="teal" size="sm">
+            Own filament
+          </Tag>
+        )}
       </div>
 
-      {spool || detected ? (
+      {slot.own ? (
+        <div className="proto-slotcard__body">
+          <p className="proto-slotcard__title">{slot.own.label}</p>
+          <p className="proto-slotcard__detail">{slot.own.material} · recipient&apos;s own, not from stock</p>
+        </div>
+      ) : spool || detected ? (
         <div className="proto-slotcard__body">
           <p className="proto-slotcard__title">{filament.colour}</p>
           <p className="proto-slotcard__detail">{filament.detail}</p>
@@ -226,7 +264,7 @@ function SlotCard({
       )}
 
       <div className="proto-slotcard__actions">
-        {spool &&
+        {(spool || slot.own) &&
           (confirm ? (
             <>
               <Button kind="danger" size="lg" onClick={() => mount(machine.id, slot.id, null)}>
@@ -241,17 +279,28 @@ function SlotCard({
               Unmount
             </Button>
           ))}
-        {detected && known && (
+        {tagged && known && (
           <Button size="lg" renderIcon={Checkmark} onClick={() => mount(machine.id, slot.id, known.id)}>
             Mount {known.id}
           </Button>
         )}
-        {detected && !known && (
-          <Button size="lg" renderIcon={TagGroup} onClick={() => onCreate(detected)}>
+        {tagged && !known && (
+          <Button size="lg" renderIcon={TagGroup} onClick={() => onCreate(tagged)}>
             Create spool
           </Button>
         )}
-        {!spool && !detected && (
+        {/* Untagged filament: either a spool from the inventory (or the recipient's own) or a new spool. */}
+        {untagged && (
+          <>
+            <Button size="lg" onClick={onMount}>
+              Mount spool
+            </Button>
+            <Button kind="tertiary" size="lg" onClick={() => onCreate(untagged)}>
+              New spool
+            </Button>
+          </>
+        )}
+        {!spool && !detected && !slot.own && (
           <Button size="lg" renderIcon={Add} onClick={onMount}>
             Mount spool
           </Button>
@@ -262,14 +311,36 @@ function SlotCard({
 }
 
 function MountSpool({ machine, slot, onDone }: { machine: Machine; slot: Slot; onDone: () => void }) {
-  const { spools, machines, mount } = useProto();
+  const { spools, machines, tags, mount, mountOwn } = useProto();
   const [query, setQuery] = useState('');
   const [chosen, setChosen] = useState<string | null>(null);
+  const [source, setSource] = useState<'stock' | 'own'>('stock');
+  const [ownLabel, setOwnLabel] = useState('');
+  const [ownMaterial, setOwnMaterial] = useState<string | null>(null);
+  // What the printer reports for untagged filament in this slot: matching spools come first.
+  const reported = tags.find((tag) => !tag.tag && tag.machineId === machine.id && tag.slotId === slot.id);
+  const matches = (articleId: string) => {
+    const article = articleOf(articleId);
+    return Boolean(
+      reported && article && article.material.startsWith(reported.material ?? '') && article.hex === reported.hex,
+    );
+  };
+  const sameMaterial = (articleId: string) =>
+    Boolean(reported && articleOf(articleId)?.material.startsWith(reported.material ?? ''));
   const mounted = new Set(machines.flatMap((item) => item.slots.map((s) => s.spoolId)));
   const needle = query.trim().toLowerCase();
   const free = spools
     .filter((spool) => !mounted.has(spool.id))
-    .filter((spool) => `${spool.id} ${articleOf(spool.articleId)?.name ?? ''}`.toLowerCase().includes(needle));
+    .filter((spool) => `${spool.id} ${articleOf(spool.articleId)?.name ?? ''}`.toLowerCase().includes(needle))
+    .sort(
+      (a, b) =>
+        Number(matches(b.articleId)) - Number(matches(a.articleId)) ||
+        Number(sameMaterial(b.articleId)) - Number(sameMaterial(a.articleId)),
+    );
+  const materials = [...new Set(filamentArticles.map((article) => article.material))].map((name) => ({
+    id: name,
+    label: name,
+  }));
 
   return (
     <div className="proto-page proto-wizard">
@@ -279,63 +350,108 @@ function MountSpool({ machine, slot, onDone }: { machine: Machine; slot: Slot; o
           · {machine.name}, {slot.label}
         </span>
       </h1>
-      <div className="proto-persontable">
-        <Search
-          id="mount-search"
-          size="lg"
-          labelText="Search spools"
-          placeholder="Spool number, material or colour"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        <TableContainer>
-          <Table size="xl" aria-label="Spools that are not mounted">
-            <TableHead>
-              <TableRow>
-                <TableHeader aria-label="Select" />
-                <TableHeader>Spool</TableHeader>
-                <TableHeader>Material</TableHeader>
-                <TableHeader>Left</TableHeader>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {free.length === 0 && (
+      {reported && (
+        <p className="proto-slotcard__detail">
+          The printer reports {reported.description} without a tag. Matching spools are listed first.
+        </p>
+      )}
+      <ContentSwitcher
+        size="lg"
+        selectedIndex={source === 'stock' ? 0 : 1}
+        onChange={({ name }) => setSource(name === 'own' ? 'own' : 'stock')}
+      >
+        <Switch name="stock" text="Makerspace spool" />
+        <Switch name="own" text="Recipient’s own filament" />
+      </ContentSwitcher>
+      {source === 'own' ? (
+        <div className="proto-form proto-form--wide">
+          <TextInput
+            id="mount-own-label"
+            size="lg"
+            labelText="Label"
+            placeholder="For example PLA · Sunlu · red"
+            value={ownLabel}
+            onChange={(event) => setOwnLabel(event.target.value)}
+          />
+          <FuzzySelectField
+            id="mount-own-material"
+            titleText="Material"
+            placeholder="Select a material"
+            size="lg"
+            options={materials}
+            value={ownMaterial ?? reported?.material ?? null}
+            onChange={setOwnMaterial}
+          />
+          <p className="cds--form__helper-text">
+            Recorded for the runs on this slot, never booked from stock or charged.
+          </p>
+        </div>
+      ) : (
+        <div className="proto-persontable">
+          <Search
+            id="mount-search"
+            size="lg"
+            labelText="Search spools"
+            placeholder="Spool number, material or colour"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <TableContainer>
+            <Table size="xl" aria-label="Spools that are not mounted">
+              <TableHead>
                 <TableRow>
-                  <TableCell colSpan={4}>No free spool found.</TableCell>
+                  <TableHeader aria-label="Select" />
+                  <TableHeader>Spool</TableHeader>
+                  <TableHeader>Material</TableHeader>
+                  <TableHeader>Left</TableHeader>
                 </TableRow>
-              )}
-              {free.map((spool) => {
-                const article = articleOf(spool.articleId);
-                return (
-                  <TableRow
-                    key={spool.id}
-                    isSelected={spool.id === chosen}
-                    className="proto-persontable__row"
-                    onClick={() => setChosen(spool.id)}
-                  >
-                    <TableSelectRow
-                      radio
-                      id={`mount-${spool.id}`}
-                      name="mount-spool"
-                      checked={spool.id === chosen}
-                      ariaLabel={`Select ${spool.id}`}
-                      onSelect={() => setChosen(spool.id)}
-                    />
-                    <TableCell>{spool.id}</TableCell>
-                    <TableCell>
-                      <span className="mj-inline">
-                        <span className="mj-swatch" style={{ backgroundColor: article?.hex }} aria-hidden="true" />
-                        <span>{article?.name}</span>
-                      </span>
-                    </TableCell>
-                    <TableCell>{spool.remainingG} g</TableCell>
+              </TableHead>
+              <TableBody>
+                {free.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={4}>No free spool found.</TableCell>
                   </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </div>
+                )}
+                {free.map((spool) => {
+                  const article = articleOf(spool.articleId);
+                  return (
+                    <TableRow
+                      key={spool.id}
+                      isSelected={spool.id === chosen}
+                      className="proto-persontable__row"
+                      onClick={() => setChosen(spool.id)}
+                    >
+                      <TableSelectRow
+                        radio
+                        id={`mount-${spool.id}`}
+                        name="mount-spool"
+                        checked={spool.id === chosen}
+                        ariaLabel={`Select ${spool.id}`}
+                        onSelect={() => setChosen(spool.id)}
+                      />
+                      <TableCell>{spool.id}</TableCell>
+                      <TableCell>
+                        <span className="mj-inline">
+                          <span className="mj-swatch" style={{ backgroundColor: article?.hex }} aria-hidden="true" />
+                          <span>{article?.name}</span>
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        {spool.remainingG} g{' '}
+                        {matches(spool.articleId) && (
+                          <Tag type="green" size="sm">
+                            Matches
+                          </Tag>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </div>
+      )}
       <div className="proto-wizard__nav">
         <Button kind="secondary" size="xl" renderIcon={ArrowLeft} onClick={onDone}>
           Back
@@ -343,14 +459,20 @@ function MountSpool({ machine, slot, onDone }: { machine: Machine; slot: Slot; o
         <Button
           size="xl"
           renderIcon={Checkmark}
-          disabled={!chosen}
+          disabled={source === 'own' ? !ownLabel.trim() && !ownMaterial && !reported : !chosen}
           onClick={() => {
-            if (!chosen) return;
-            mount(machine.id, slot.id, chosen);
+            if (source === 'own') {
+              mountOwn(machine.id, slot.id, {
+                label: ownLabel.trim() || reported?.description || 'Own filament',
+                material: ownMaterial ?? reported?.material ?? 'Filament',
+              });
+            } else if (chosen) {
+              mount(machine.id, slot.id, chosen);
+            }
             onDone();
           }}
         >
-          Mount {chosen ?? ''}
+          {source === 'own' ? 'Mount own filament' : `Mount ${chosen ?? ''}`}
         </Button>
       </div>
     </div>
