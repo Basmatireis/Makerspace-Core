@@ -6,33 +6,43 @@ import type { Nav, Screen } from './screens';
 
 const lockSeconds = 60;
 
-// Bar of the staff area (unlocked by the tablet's PIN, no person yet): the way back to the staff menu, a manual lock and, in the last 15 seconds, the auto-lock countdown. Any touch resets it.
-export function StaffBar({ nav, showMenu }: { nav: Nav; showMenu: boolean }) {
+/**
+ * The top bar while the staff area is open, in place of the kiosk header: "Staff area", the auto-lock countdown in
+ * its last 15 seconds, the way back to the staff menu, Lock, and date and time as on the kiosk. Any touch resets the
+ * countdown.
+ */
+export function StaffHeader({ nav, showMenu, now }: { nav: Nav; showMenu: boolean; now: Date }) {
   const left = useIdleCountdown(nav.home, lockSeconds);
   return (
-    <div className="proto-staffbar">
-      <div>
+    <header className="tablet-header proto-staffheader">
+      <div className="proto-staffheader__title">
         <p className="proto-staffbar__who">Staff area</p>
         {left <= 15 && <p className="proto-staffbar__idle">Locks in {Math.max(left, 0)} s</p>}
       </div>
       <div className="proto-staffbar__actions">
         {showMenu && (
-          <Button kind="ghost" size="md" renderIcon={ArrowLeft} onClick={() => nav.go({ kind: 'staff-menu' })}>
+          <Button kind="ghost" size="lg" renderIcon={ArrowLeft} onClick={() => nav.go({ kind: 'staff-menu' })}>
             Staff menu
           </Button>
         )}
-        {showMenu && (
-          <Button kind="tertiary" size="md" renderIcon={Locked} onClick={nav.home}>
-            Lock
-          </Button>
-        )}
+        <Button kind="tertiary" size="lg" renderIcon={Locked} onClick={nav.home}>
+          Lock
+        </Button>
       </div>
-    </div>
+      <div className="tablet-header__time">
+        <p className="tablet-header__date">
+          {now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}
+        </p>
+        <p className="tablet-header__clock" aria-label="Current time">
+          {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+        </p>
+      </div>
+    </header>
   );
 }
 
-// The staff menu: four large buttons, centred one under the other. "Sign in" leaves the kiosk for the app's own
-// sign-in page (/login) right away, "Lock" returns to the start screen.
+// The staff menu: three large buttons, centred one under the other. "Sign in" leaves the kiosk for the app's own
+// sign-in page (/login) right away; Lock sits in the staff header.
 export function StaffMenu({ nav }: { nav: Nav }) {
   const navigate = useNavigate();
   return (
@@ -56,9 +66,6 @@ export function StaffMenu({ nav }: { nav: Nav }) {
         onClick={() => void navigate('/login', { state: { origin: 'kiosk' } })}
       >
         Sign in
-      </Button>
-      <Button className="proto-menu__button" kind="tertiary" size="2xl" renderIcon={Locked} onClick={nav.home}>
-        Lock
       </Button>
     </div>
   );

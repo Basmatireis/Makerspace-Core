@@ -6,7 +6,7 @@ import type { Nav, Screen } from './screens';
 import { Home } from './Home';
 import { PresenceList } from './PresenceList';
 import { StaffPin } from './StaffAccess';
-import { StaffBar, StaffMenu, Done } from './StaffMenu';
+import { StaffHeader, StaffMenu, Done } from './StaffMenu';
 import { NewJob } from './NewJob';
 import { Jobs } from './Jobs';
 import { JobDetail } from './JobDetail';
@@ -41,24 +41,28 @@ export function Kiosk() {
 
   return (
     <main className={staffScreen ? 'tablet proto-tablet--staff' : 'tablet'}>
-      <header className="tablet-header">
-        <div className="tablet-header__brand">
-          <BrandMark kind="logo" className="tablet-header__logo" />
-          <div>
-            <p className="tablet-header__name">{branding.identity.displayName}</p>
-            <p className="tablet-header__device">Entrance tablet</p>
+      {inStaffArea && unlocked ? (
+        <StaffHeader nav={nav} showMenu={visible.kind !== 'staff-menu'} now={now} />
+      ) : (
+        <header className="tablet-header">
+          <div className="tablet-header__brand">
+            <BrandMark kind="logo" className="tablet-header__logo" />
+            <div>
+              <p className="tablet-header__name">{branding.identity.displayName}</p>
+              <p className="tablet-header__device">Entrance tablet</p>
+            </div>
           </div>
-        </div>
-        <LegalLinks className="tablet-header__legal" />
-        <div className="tablet-header__time">
-          <p className="tablet-header__date">
-            {now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}
-          </p>
-          <p className="tablet-header__clock" aria-label="Current time">
-            {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-          </p>
-        </div>
-      </header>
+          <LegalLinks className="tablet-header__legal" />
+          <div className="tablet-header__time">
+            <p className="tablet-header__date">
+              {now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}
+            </p>
+            <p className="tablet-header__clock" aria-label="Current time">
+              {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </p>
+          </div>
+        </header>
+      )}
 
       <section className="tablet-main" aria-live="polite">
         {visible.kind === 'home' && <Home nav={nav} />}
@@ -73,7 +77,6 @@ export function Kiosk() {
         )}
         {inStaffArea && unlocked && (
           <div className="proto-staff">
-            <StaffBar nav={nav} showMenu={visible.kind !== 'staff-menu'} />
             {visible.kind === 'staff-menu' && <StaffMenu nav={nav} />}
             {visible.kind === 'jobs' && <Jobs nav={nav} />}
             {visible.kind === 'job' && <JobDetail nav={nav} jobId={visible.jobId} />}

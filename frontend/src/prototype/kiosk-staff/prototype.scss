@@ -946,3 +946,13 @@
     'header'
     'main';
 }
+
+// Staff header: replaces the kiosk header while the staff area is open (date and time stay).
+.proto-staffheader.tablet-header {
+  background: $layer-accent-01;
+  border-inline-start: 4px solid $border-interactive;
+}
+
+.proto-staffheader__title {
+  flex: 1 1 auto;
+}
