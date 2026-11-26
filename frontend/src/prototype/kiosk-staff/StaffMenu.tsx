@@ -7,18 +7,14 @@ import type { Nav, Screen } from './screens';
 const lockSeconds = 60;
 
 /**
- * The top bar while the staff area is open, in place of the kiosk header: "Staff area", the auto-lock countdown in
- * its last 15 seconds, the way back to the staff menu, Lock, and date and time as on the kiosk. Any touch resets the
+ * The top bar while the staff area is open, in place of the kiosk header: Staff menu and Lock on the left, "Staff
+ * area" with the auto-lock countdown (last 15 seconds) in the middle, date and time on the right as on the kiosk. Any touch resets the
  * countdown.
  */
 export function StaffHeader({ nav, showMenu, now }: { nav: Nav; showMenu: boolean; now: Date }) {
   const left = useIdleCountdown(nav.home, lockSeconds);
   return (
     <header className="tablet-header proto-staffheader">
-      <div className="proto-staffheader__title">
-        <p className="proto-staffbar__who">Staff area</p>
-        {left <= 15 && <p className="proto-staffbar__idle">Locks in {Math.max(left, 0)} s</p>}
-      </div>
       <div className="proto-staffbar__actions">
         {showMenu && (
           <Button kind="ghost" size="lg" renderIcon={ArrowLeft} onClick={() => nav.go({ kind: 'staff-menu' })}>
@@ -28,6 +24,10 @@ export function StaffHeader({ nav, showMenu, now }: { nav: Nav; showMenu: boolea
         <Button kind="tertiary" size="lg" renderIcon={Locked} onClick={nav.home}>
           Lock
         </Button>
+      </div>
+      <div className="proto-staffheader__title">
+        <p className="proto-staffbar__who">Staff area</p>
+        {left <= 15 && <p className="proto-staffbar__idle">Locks in {Math.max(left, 0)} s</p>}
       </div>
       <div className="tablet-header__time">
         <p className="tablet-header__date">

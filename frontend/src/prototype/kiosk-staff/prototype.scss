@@ -953,6 +953,15 @@
   border-inline-start: 4px solid $border-interactive;
 }
 
+.proto-staffheader.tablet-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
 .proto-staffheader__title {
-  flex: 1 1 auto;
+  text-align: center;
+}
+
+.proto-staffheader .tablet-header__time {
+  justify-self: end;
 }
