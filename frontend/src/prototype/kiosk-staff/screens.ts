@@ -8,7 +8,6 @@ export interface SpoolPrefill {
 export type Screen =
   | { kind: 'home' }
   | { kind: 'staff-pin' }
-  | { kind: 'staff-who' }
   | { kind: 'staff-menu' }
   | { kind: 'staff-signin' }
   | { kind: 'new-job' }

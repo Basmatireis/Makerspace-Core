@@ -5,14 +5,9 @@ import { useProto } from './protoState';
 // Copy of the kiosk PresencePanel: the prototype's people carry plain HH:MM strings instead of API visits, and the
 // hint depends on what a tap offers.
 export function PresenceList({ onSelect }: { onSelect: (personId: string) => void }) {
-  const { people, tapCheckOut, tabletUpload } = useProto();
+  const { people, tapCheckOut } = useProto();
   const sorted = [...people].sort((a, b) => a.since.localeCompare(b.since));
-  const hint =
-    tapCheckOut && tabletUpload
-      ? 'Tap your name to check out or upload files.'
-      : tapCheckOut
-        ? 'Leaving? Tap your name to check out.'
-        : 'Tap your name for your files.';
+  const hint = tapCheckOut ? 'Tap your name to check out or upload files.' : 'Tap your name to upload files.';
   return (
     <aside className="tablet-presence">
       <ContainedList

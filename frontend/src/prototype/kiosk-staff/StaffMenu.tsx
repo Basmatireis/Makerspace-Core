@@ -10,18 +10,17 @@ import {
   Run as RunIcon,
 } from '@carbon/icons-react';
 import { useIdleCountdown } from '../../features/kiosk/components/useIdleCountdown';
-import type { Person } from './mockData';
 import type { Nav, Screen } from './screens';
 
 const lockSeconds = 60;
 
-// Identity bar of the staff area: who acts, a manual lock and the auto-lock countdown. Any touch resets it.
-export function StaffBar({ staff, nav }: { staff: Person; nav: Nav }) {
+// Bar of the staff area (unlocked by the tablet's PIN, no person yet): a manual lock and the auto-lock countdown. Any touch resets it.
+export function StaffBar({ nav }: { nav: Nav }) {
   const left = useIdleCountdown(nav.home, lockSeconds);
   return (
     <div className="proto-staffbar">
       <div>
-        <p className="proto-staffbar__who">Staff · {staff.name}</p>
+        <p className="proto-staffbar__who">Staff area</p>
         <p className="proto-staffbar__idle">
           Locks after {lockSeconds} s without a touch{left <= 15 ? ` · ${Math.max(left, 0)} s left` : ''}
         </p>
@@ -72,7 +71,7 @@ export function StaffSignIn({ nav }: { nav: Nav }) {
   return (
     <div className="tablet-identify">
       <div className="tablet-identify__header">
-        <Button kind="ghost" size="lg" renderIcon={ArrowLeft} onClick={() => nav.go({ kind: 'staff-who' })}>
+        <Button kind="ghost" size="lg" renderIcon={ArrowLeft} onClick={() => nav.go({ kind: 'staff-menu' })}>
           Back
         </Button>
       </div>

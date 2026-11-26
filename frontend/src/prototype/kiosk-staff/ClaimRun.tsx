@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { Person, Run } from './mockData';
 import { useProto } from './protoState';
 import { BackToMenu } from './StaffMenu';
+import { WhoStep } from './StaffAccess';
 import type { Nav } from './screens';
 
 const statusTag = { finished: 'green', printing: 'blue', failed: 'red' } as const;
@@ -10,17 +11,39 @@ const statusTag = { finished: 'green', printing: 'blue', failed: 'red' } as cons
 export function ClaimRun({ nav }: { nav: Nav }) {
   const { runs, people, createJob } = useProto();
   const [selected, setSelected] = useState<string[]>([]);
-  const [claiming, setClaiming] = useState(false);
+  const [step, setStep] = useState<'runs' | 'for' | 'who'>('runs');
   const [person, setPerson] = useState<Person | null>(null);
 
   function toggle(run: Run, on: boolean) {
     setSelected((current) => (on ? [...current, run.id] : current.filter((id) => id !== run.id)));
   }
 
-  if (claiming) {
+  const runWord = selected.length === 1 ? 'run' : 'runs';
+
+  if (step === 'who' && person) {
+    return (
+      <WhoStep
+        title="Who is claiming?"
+        summary={`${selected.length} ${runWord} into a new job for ${person.name}.`}
+        actionLabel={`Claim ${selected.length} ${runWord}`}
+        onBack={() => setStep('for')}
+        onConfirm={() => {
+          createJob(selected);
+          nav.go({
+            kind: 'done',
+            title: selected.length === 1 ? 'Run claimed' : 'Runs claimed',
+            text: `${selected.length === 1 ? 'Run' : 'Runs'} claimed into a new job for ${person.name}.`,
+            primary: { label: 'Back to staff menu', screen: { kind: 'staff-menu' } },
+          });
+        }}
+      />
+    );
+  }
+
+  if (step === 'for') {
     return (
       <div className="proto-page">
-        <Button kind="ghost" size="lg" onClick={() => setClaiming(false)}>
+        <Button kind="ghost" size="lg" onClick={() => setStep('runs')}>
           Back to runs
         </Button>
         <h1 className="tablet-identify__title">Claim for…</h1>
@@ -36,21 +59,8 @@ export function ClaimRun({ nav }: { nav: Nav }) {
             selectedItem={person}
             onChange={({ selectedItem }) => setPerson(selectedItem ?? null)}
           />
-          <Button
-            size="xl"
-            disabled={!person}
-            onClick={() => {
-              if (!person) return;
-              createJob(selected);
-              nav.go({
-                kind: 'done',
-                title: selected.length === 1 ? 'Run claimed' : 'Runs claimed',
-                text: `${selected.length === 1 ? 'Run' : 'Runs'} claimed into a new job for ${person.name}.`,
-                primary: { label: 'Back to staff menu', screen: { kind: 'staff-menu' } },
-              });
-            }}
-          >
-            Claim {selected.length} {selected.length === 1 ? 'run' : 'runs'}
+          <Button size="xl" disabled={!person} onClick={() => setStep('who')}>
+            Next
           </Button>
         </div>
       </div>
@@ -90,7 +100,7 @@ export function ClaimRun({ nav }: { nav: Nav }) {
           ))}
         </div>
       )}
-      <Button size="xl" disabled={selected.length === 0} onClick={() => setClaiming(true)}>
+      <Button size="xl" disabled={selected.length === 0} onClick={() => setStep('for')}>
         {selected.length > 0 ? `Claim ${selected.length} selected…` : 'Claim for…'}
       </Button>
     </div>

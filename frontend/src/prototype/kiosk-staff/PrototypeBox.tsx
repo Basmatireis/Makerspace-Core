@@ -33,15 +33,6 @@ export function PrototypeBox({ onReset }: { onReset: () => void }) {
             toggled={proto.tapCheckOut}
             onToggle={proto.setTapCheckOut}
           />
-          <Toggle
-            id="proto-upload"
-            size="sm"
-            labelText="Tablet has file upload"
-            labelA="Off"
-            labelB="On"
-            toggled={proto.tabletUpload}
-            onToggle={proto.setTabletUpload}
-          />
           <Button kind="ghost" size="sm" onClick={() => void navigate('/attendance')}>
             Open supervisor attendance view
           </Button>

@@ -8,7 +8,6 @@ import { initialFiles, initialMachines, initialPeople, initialRuns, initialSpool
 function initialState(): ProtoState {
   return {
     tapCheckOut: true,
-    tabletUpload: true,
     pinFailures: 0,
     people: initialPeople,
     files: initialFiles,
@@ -29,7 +28,6 @@ export function ProtoProvider({ children }: { children: ReactNode }) {
   const api: ProtoApi = {
     ...state,
     setTapCheckOut: (value) => patch(() => ({ tapCheckOut: value })),
-    setTabletUpload: (value) => patch(() => ({ tabletUpload: value })),
     wrongPin: () => patch((s) => ({ pinFailures: s.pinFailures + 1 })),
     checkOut: (personId) =>
       patch((s) => ({

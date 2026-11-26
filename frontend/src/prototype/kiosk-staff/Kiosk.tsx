@@ -2,11 +2,10 @@ import { useEffect, useState } from 'react';
 import { BrandMark } from '../../app/BrandMark';
 import { useBranding } from '../../features/branding/branding';
 import { LegalLinks } from '../../features/branding/LegalLinks';
-import { useProto } from './protoState';
 import type { Nav, Screen } from './screens';
 import { Home } from './Home';
 import { PresenceList } from './PresenceList';
-import { StaffPin, StaffWho } from './StaffAccess';
+import { StaffPin } from './StaffAccess';
 import { StaffBar, StaffMenu, StaffSignIn, Done } from './StaffMenu';
 import { NewJob } from './NewJob';
 import { ClaimRun } from './ClaimRun';
@@ -16,26 +15,24 @@ import { PriceLookup } from './PriceLookup';
 import { PersonScreen } from './PersonScreen';
 import { UploadScreen } from './UploadScreen';
 
-// The entrance tablet with its new screens. Which screen is showing and who unlocked the staff area is local state;
+// The entrance tablet with its new screens. Which screen is showing and whether the staff area is unlocked is local state;
 // everything else is the shared mock state.
 export function Kiosk() {
   const branding = useBranding();
-  const proto = useProto();
   const [screen, setScreen] = useState<Screen>({ kind: 'home' });
-  const [staffId, setStaffId] = useState<string | null>(null);
+  const [unlocked, setUnlocked] = useState(false);
   const now = useClock();
 
   const nav: Nav = {
     go: setScreen,
     home: () => {
-      setStaffId(null);
+      setUnlocked(false);
       setScreen({ kind: 'home' });
     },
   };
-  const staff = proto.people.find((person) => person.id === staffId) ?? null;
   const inStaffArea = ['staff-menu', 'new-job', 'claim-run', 'machines', 'new-spool'].includes(screen.kind);
-  // A staff screen without an identified person has no business being open.
-  const visible: Screen = inStaffArea && !staff ? { kind: 'staff-who' } : screen;
+  // The PIN unlocks the staff area for the tablet; who acts is asked only in the steps that record a person.
+  const visible: Screen = (inStaffArea || screen.kind === 'staff-signin') && !unlocked ? { kind: 'staff-pin' } : screen;
 
   return (
     <main className="tablet">
@@ -60,12 +57,19 @@ export function Kiosk() {
 
       <section className="tablet-main" aria-live="polite">
         {visible.kind === 'home' && <Home nav={nav} />}
-        {visible.kind === 'staff-pin' && <StaffPin nav={nav} />}
-        {visible.kind === 'staff-who' && <StaffWho nav={nav} onPick={setStaffId} />}
+        {visible.kind === 'staff-pin' && (
+          <StaffPin
+            nav={nav}
+            onUnlock={() => {
+              setUnlocked(true);
+              setScreen({ kind: 'staff-menu' });
+            }}
+          />
+        )}
         {visible.kind === 'staff-signin' && <StaffSignIn nav={nav} />}
-        {inStaffArea && staff && (
+        {inStaffArea && unlocked && (
           <div className="proto-staff">
-            <StaffBar staff={staff} nav={nav} />
+            <StaffBar nav={nav} />
             {visible.kind === 'staff-menu' && <StaffMenu nav={nav} />}
             {visible.kind === 'new-job' && <NewJob nav={nav} />}
             {visible.kind === 'claim-run' && <ClaimRun nav={nav} />}

@@ -4,7 +4,6 @@ import type { DetectedTag, Machine, Person, Run, Spool, UploadedFile } from './m
 
 export interface ProtoState {
   tapCheckOut: boolean;
-  tabletUpload: boolean;
   pinFailures: number;
   people: Person[];
   files: Record<string, UploadedFile[]>;
@@ -18,7 +17,6 @@ export interface ProtoState {
 
 export interface ProtoApi extends ProtoState {
   setTapCheckOut: (value: boolean) => void;
-  setTabletUpload: (value: boolean) => void;
   wrongPin: () => void;
   checkOut: (personId: string) => void;
   addFile: (personId: string, file: Omit<UploadedFile, 'id' | 'at'>) => void;

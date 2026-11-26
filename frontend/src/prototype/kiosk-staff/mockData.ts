@@ -26,11 +26,11 @@ export interface UploadedFile {
   size: number;
   /** Arrival time, HH:MM. */
   at: string;
-  source: 'USB stick' | 'Phone';
+  source: 'Phone' | 'Phone';
 }
 
 export const initialFiles: Record<string, UploadedFile[]> = {
-  p1: [{ id: 'f1', name: 'bracket-v3.3mf', size: 2_400_000, at: '10:31', source: 'USB stick' }],
+  p1: [{ id: 'f1', name: 'bracket-v3.3mf', size: 2_400_000, at: '10:31', source: 'Phone' }],
   p2: [],
   p3: [
     { id: 'f2', name: 'enclosure-top.stl', size: 8_100_000, at: '10:02', source: 'Phone' },

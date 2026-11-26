@@ -1,5 +1,5 @@
 import { Button, InlineNotification, RadioTile, Stack, TileGroup } from '@carbon/react';
-import { ArrowLeft, Locked, Login } from '@carbon/icons-react';
+import { ArrowLeft, Login } from '@carbon/icons-react';
 import { useState } from 'react';
 import { PinKeypad } from '../../features/kiosk/components/PinKeypad';
 import { initials } from '../../features/kiosk/components/format';
@@ -10,7 +10,7 @@ import type { Nav } from './screens';
 
 const maxTries = 5;
 
-export function StaffPin({ nav }: { nav: Nav }) {
+export function StaffPin({ nav, onUnlock }: { nav: Nav; onUnlock: () => void }) {
   const { pinFailures, wrongPin } = useProto();
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
@@ -19,7 +19,7 @@ export function StaffPin({ nav }: { nav: Nav }) {
 
   function submit() {
     if (pin === staffPin) {
-      nav.go({ kind: 'staff-who' });
+      onUnlock();
       return;
     }
     const left = maxTries - pinFailures - 1;
@@ -81,20 +81,34 @@ export function StaffPin({ nav }: { nav: Nav }) {
   );
 }
 
-export function StaffWho({ nav, onPick }: { nav: Nav; onPick: (personId: string) => void }) {
+/**
+ * The step that records who acts, shown only at the end of an action that is attributed to a person (claiming runs,
+ * creating a job). Lists the supervisors who are checked in.
+ */
+export function WhoStep({
+  title,
+  summary,
+  actionLabel,
+  onBack,
+  onConfirm,
+}: {
+  title: string;
+  summary: string;
+  actionLabel: string;
+  onBack: () => void;
+  onConfirm: (personId: string) => void;
+}) {
   const { people } = useProto();
   const [selected, setSelected] = useState<string | null>(null);
-  useIdleCountdown(nav.home);
   const supervisors = people.filter((person) => person.role === 'Supervisor');
 
   return (
-    <div className="tablet-identify">
-      <div className="tablet-identify__header">
-        <Button kind="ghost" size="lg" renderIcon={ArrowLeft} onClick={nav.home}>
-          Back
-        </Button>
-      </div>
-      <h1 className="tablet-identify__title">Who are you?</h1>
+    <div className="proto-page">
+      <Button kind="ghost" size="lg" renderIcon={ArrowLeft} onClick={onBack}>
+        Back
+      </Button>
+      <h1 className="tablet-identify__title">{title}</h1>
+      <p className="tablet-home__lead proto-who__summary">{summary}</p>
       {supervisors.length === 0 ? (
         <p className="tablet-home__lead">No supervisor is checked in.</p>
       ) : (
@@ -118,22 +132,9 @@ export function StaffWho({ nav, onPick }: { nav: Nav; onPick: (personId: string)
           ))}
         </TileGroup>
       )}
-      <p className="cds--form__helper-text">Actions are recorded as you, via Entrance tablet.</p>
-      <Button
-        className="tablet-submit"
-        size="2xl"
-        renderIcon={Locked}
-        disabled={!selected}
-        onClick={() => {
-          if (!selected) return;
-          onPick(selected);
-          nav.go({ kind: 'staff-menu' });
-        }}
-      >
-        Continue
-      </Button>
-      <Button kind="ghost" size="lg" onClick={() => nav.go({ kind: 'staff-signin' })}>
-        Just sign in to the app
+      <p className="cds--form__helper-text">Recorded as you, via Entrance tablet.</p>
+      <Button size="xl" disabled={!selected} onClick={() => selected && onConfirm(selected)}>
+        {actionLabel}
       </Button>
     </div>
   );
