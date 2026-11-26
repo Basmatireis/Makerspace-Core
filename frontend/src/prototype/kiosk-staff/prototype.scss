@@ -882,3 +882,50 @@
 .proto-wizard .proto-wizard__nav {
   padding-block-start: $spacing-03;
 }
+
+// Jobs list and job detail
+.proto-jobs__title {
+  display: block;
+}
+
+.proto-jobs__number {
+  @include type-style('helper-text-01');
+  display: block;
+  color: $text-secondary;
+}
+
+.proto-jobdetail__people dd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+}
+
+.proto-jobdetail__runs {
+  display: grid;
+  gap: $spacing-03;
+}
+
+.proto-jobdetail__runactions {
+  display: flex;
+}
+
+// Staff menu: four buttons centred one under the other.
+.proto-menu {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: $spacing-05;
+  justify-items: center;
+  padding-block-start: $spacing-07;
+}
+
+.proto-menu__button.cds--btn {
+  inline-size: min(100%, 28rem);
+  max-inline-size: none;
+}
+
+.proto-jobs__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}

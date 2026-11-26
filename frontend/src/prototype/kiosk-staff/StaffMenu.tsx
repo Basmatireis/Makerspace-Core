@@ -1,6 +1,6 @@
-import { Button, ClickableTile } from '@carbon/react';
+import { Button } from '@carbon/react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Camera, CheckmarkFilled, Add, Login, Locked, Printer, Run as RunIcon } from '@carbon/icons-react';
+import { ArrowLeft, CheckmarkFilled, ListBoxes, Login, Locked, Printer } from '@carbon/icons-react';
 import { useIdleCountdown } from '../../features/kiosk/components/useIdleCountdown';
 import type { Nav, Screen } from './screens';
 
@@ -21,45 +21,45 @@ export function StaffBar({ nav, showMenu }: { nav: Nav; showMenu: boolean }) {
             Staff menu
           </Button>
         )}
-        <Button kind="tertiary" size="md" renderIcon={Locked} onClick={nav.home}>
-          Lock
-        </Button>
+        {showMenu && (
+          <Button kind="tertiary" size="md" renderIcon={Locked} onClick={nav.home}>
+            Lock
+          </Button>
+        )}
       </div>
     </div>
   );
 }
 
-// "Sign in" leaves the kiosk for the app's own sign-in page (/login) right away; the others are staff screens.
-const entries: Array<{ title: string; text: string; icon: typeof Login; screen: Screen | 'login' }> = [
-  { title: 'Sign in', text: 'Log in to the app', icon: Login, screen: 'login' },
-  { title: 'New job', text: 'Create a machine job', icon: Add, screen: { kind: 'new-job' } },
-  { title: 'Claim run', text: 'Claim unassigned runs', icon: RunIcon, screen: { kind: 'claim-run' } },
-  { title: 'Machines & spools', text: 'Mount, unmount, new spool', icon: Printer, screen: { kind: 'machines' } },
-  {
-    title: 'Camera calibration',
-    text: 'Frame and light for photos',
-    icon: Camera,
-    screen: { kind: 'camera-calibration' },
-  },
-];
-
+// The staff menu: four large buttons, centred one under the other. "Sign in" leaves the kiosk for the app's own
+// sign-in page (/login) right away, "Lock" returns to the start screen.
 export function StaffMenu({ nav }: { nav: Nav }) {
   const navigate = useNavigate();
   return (
     <div className="proto-menu">
-      {entries.map((entry) => (
-        <ClickableTile
-          key={entry.title}
-          className="proto-menu__tile"
-          onClick={() =>
-            entry.screen === 'login' ? void navigate('/login', { state: { origin: 'kiosk' } }) : nav.go(entry.screen)
-          }
-        >
-          <entry.icon size={32} className="proto-menu__icon" aria-hidden="true" />
-          <span className="proto-menu__title">{entry.title}</span>
-          <span className="proto-menu__text">{entry.text}</span>
-        </ClickableTile>
-      ))}
+      <Button className="proto-menu__button" size="2xl" renderIcon={ListBoxes} onClick={() => nav.go({ kind: 'jobs' })}>
+        Jobs & runs
+      </Button>
+      <Button
+        className="proto-menu__button"
+        size="2xl"
+        renderIcon={Printer}
+        onClick={() => nav.go({ kind: 'machines' })}
+      >
+        Machines & spools
+      </Button>
+      <Button
+        className="proto-menu__button"
+        kind="secondary"
+        size="2xl"
+        renderIcon={Login}
+        onClick={() => void navigate('/login', { state: { origin: 'kiosk' } })}
+      >
+        Sign in
+      </Button>
+      <Button className="proto-menu__button" kind="tertiary" size="2xl" renderIcon={Locked} onClick={nav.home}>
+        Lock
+      </Button>
     </div>
   );
 }

@@ -1,0 +1,84 @@
+import { Button, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@carbon/react';
+import { Add, ChevronRight, Run as RunIcon } from '@carbon/icons-react';
+import { useProto } from './protoState';
+import type { Nav } from './screens';
+
+const listHours = 12;
+const time = (date: Date) => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/**
+ * The jobs created on this tablet in the last twelve hours, newest first. The first row starts a new job or claims
+ * unassigned runs; tapping a
+ * job opens it for changes. Older jobs and jobs created elsewhere are not shown here.
+ */
+export function Jobs({ nav }: { nav: Nav }) {
+  const { kioskJobs, runs } = useProto();
+  const since = Date.now() - listHours * 3_600_000;
+  const recent = kioskJobs
+    .filter((job) => job.createdAt.getTime() >= since)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+
+  return (
+    <div className="proto-page">
+      <h1 className="tablet-identify__title">Jobs</h1>
+      <div className="proto-persontable">
+        <TableContainer>
+          <Table size="xl" aria-label="Jobs created on this tablet">
+            <TableHead>
+              <TableRow>
+                <TableHeader>Job</TableHeader>
+                <TableHeader>Recipient</TableHeader>
+                <TableHeader>Machine</TableHeader>
+                <TableHeader>Runs</TableHeader>
+                <TableHeader>Created</TableHeader>
+                <TableHeader aria-label="Open" />
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              <TableRow className="proto-jobs__new">
+                <TableCell colSpan={6}>
+                  <span className="proto-jobs__actions">
+                    <Button kind="ghost" size="lg" renderIcon={Add} onClick={() => nav.go({ kind: 'new-job' })}>
+                      New job
+                    </Button>
+                    <Button
+                      kind="ghost"
+                      size="lg"
+                      renderIcon={RunIcon}
+                      disabled={runs.length === 0}
+                      onClick={() => nav.go({ kind: 'claim-run' })}
+                    >
+                      Claim runs ({runs.length} unassigned)
+                    </Button>
+                  </span>
+                </TableCell>
+              </TableRow>
+              {recent.map((job) => (
+                <TableRow
+                  key={job.id}
+                  className="proto-persontable__row"
+                  onClick={() => nav.go({ kind: 'job', jobId: job.id })}
+                >
+                  <TableCell>
+                    <span className="proto-jobs__title">{job.title}</span>
+                    <span className="proto-jobs__number">{job.number}</span>
+                  </TableCell>
+                  <TableCell>{job.recipient.name}</TableCell>
+                  <TableCell>{job.process.split(' · ')[1]}</TableCell>
+                  <TableCell>{job.runs.length + job.recordedRuns.length}</TableCell>
+                  <TableCell>{time(job.createdAt)}</TableCell>
+                  <TableCell>
+                    <ChevronRight aria-hidden="true" />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </div>
+      <p className="cds--form__helper-text">
+        Jobs created on this tablet in the last {listHours} hours. Everything older is in the app.
+      </p>
+    </div>
+  );
+}

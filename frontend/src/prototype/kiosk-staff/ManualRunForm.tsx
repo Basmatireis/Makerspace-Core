@@ -50,7 +50,10 @@ export function ManualRunForm({
   firstBackLabel = 'Cancel',
   finishLabel = 'Add run',
   onCancel,
+  initial,
 }: {
+  /** A run to change; the form starts with its values. */
+  initial?: ManualRun;
   /** The Back button's text on the first step, which leaves the form. */
   firstBackLabel?: string;
   /** The last step's button text. */
@@ -62,14 +65,16 @@ export function ManualRunForm({
 }) {
   const { spools } = useProto();
   const [step, setStep] = useState<Step>('when');
-  const [when, setWhen] = useState<When | null>(null);
-  const [startDigits, setStartDigits] = useState(() => clockToDigits(roundedHourAgo()));
-  const [durationDigits, setDurationDigits] = useState('100');
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const [material, setMaterial] = useState<PickedMaterial | null>(null);
-  const [quantity, setQuantity] = useState(0);
-  const [quantityDigits, setQuantityDigits] = useState('');
-  const [spoolId, setSpoolId] = useState<string | null>(null);
+  const [when, setWhen] = useState<When | null>(initial?.when ?? null);
+  const [startDigits, setStartDigits] = useState(() => clockToDigits(initial?.startsAt ?? roundedHourAgo()));
+  const [durationDigits, setDurationDigits] = useState(() =>
+    initial ? `${Math.floor(initial.minutes / 60)}${String(initial.minutes % 60).padStart(2, '0')}` : '100',
+  );
+  const [outcome, setOutcome] = useState<Outcome | null>(initial?.outcome ?? null);
+  const [material, setMaterial] = useState<PickedMaterial | null>(initial?.material ?? null);
+  const [quantity, setQuantity] = useState(initial?.quantity ?? 0);
+  const [quantityDigits, setQuantityDigits] = useState(initial ? String(initial.quantity).replace('.', ',') : '');
+  const [spoolId, setSpoolId] = useState<string | null>(initial?.spoolId ?? null);
 
   // A run that starts now has no outcome yet, so it skips that step.
   const steps: Step[] =
@@ -112,7 +117,7 @@ export function ManualRunForm({
   function add() {
     if (!when || !material) return;
     onAdd({
-      id: `m-${Date.now()}`,
+      id: initial?.id ?? `m-${Date.now()}`,
       when,
       startsAt: when === 'now' ? new Date() : startsAt,
       minutes: total,

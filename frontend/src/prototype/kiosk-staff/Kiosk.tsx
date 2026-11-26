@@ -1,5 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { FullPageLoading } from '../../app/PageState';
+import { useEffect, useState } from 'react';
 import { BrandMark } from '../../app/BrandMark';
 import { useBranding } from '../../features/branding/branding';
 import { LegalLinks } from '../../features/branding/LegalLinks';
@@ -9,19 +8,14 @@ import { PresenceList } from './PresenceList';
 import { StaffPin } from './StaffAccess';
 import { StaffBar, StaffMenu, Done } from './StaffMenu';
 import { NewJob } from './NewJob';
+import { Jobs } from './Jobs';
+import { JobDetail } from './JobDetail';
 import { ClaimRun } from './ClaimRun';
 import { Machines } from './Machines';
 import { NewSpool } from './NewSpool';
 import { PriceLookup } from './PriceLookup';
 import { PersonScreen } from './PersonScreen';
 import { UploadScreen } from './UploadScreen';
-
-// The kiosk's real calibration screen, started from the staff area instead of from Settings on another device.
-const CameraCalibrationScreen = lazy(() =>
-  import('../../features/kiosk/camera/CameraCalibrationScreen').then((module) => ({
-    default: module.CameraCalibrationScreen,
-  })),
-);
 
 // The entrance tablet with its new screens. Which screen is showing and whether the staff area is unlocked is local state;
 // everything else is the shared mock state.
@@ -38,22 +32,11 @@ export function Kiosk() {
       setScreen({ kind: 'home' });
     },
   };
-  const inStaffArea = ['staff-menu', 'new-job', 'claim-run', 'machines', 'new-spool', 'camera-calibration'].includes(
+  const inStaffArea = ['staff-menu', 'jobs', 'job', 'new-job', 'claim-run', 'machines', 'new-spool'].includes(
     screen.kind,
   );
   // The PIN unlocks the staff area for the tablet; who acts is asked only in the steps that record a person.
   const visible: Screen = inStaffArea && !unlocked ? { kind: 'staff-pin' } : screen;
-
-  if (visible.kind === 'camera-calibration')
-    return (
-      <Suspense fallback={<FullPageLoading label="Loading camera calibration" />}>
-        <CameraCalibrationScreen
-          camera={undefined}
-          expiresAt={new Date(Date.now() + 10 * 60_000).toISOString()}
-          onDone={() => setScreen({ kind: 'staff-menu' })}
-        />
-      </Suspense>
-    );
 
   return (
     <main className="tablet">
@@ -91,6 +74,8 @@ export function Kiosk() {
           <div className="proto-staff">
             <StaffBar nav={nav} showMenu={visible.kind !== 'staff-menu'} />
             {visible.kind === 'staff-menu' && <StaffMenu nav={nav} />}
+            {visible.kind === 'jobs' && <Jobs nav={nav} />}
+            {visible.kind === 'job' && <JobDetail nav={nav} jobId={visible.jobId} />}
             {visible.kind === 'new-job' && <NewJob nav={nav} />}
             {visible.kind === 'claim-run' && <ClaimRun nav={nav} />}
             {visible.kind === 'machines' && <Machines nav={nav} />}

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ProtoStateContext, nowTime, type ProtoApi, type ProtoState } from './protoState';
+import { initialKioskJobs } from './kioskJobs';
 import { initialFiles, initialMachines, initialPeople, initialRuns, initialSpools, initialTags } from './mockData';
 
 // One shared mock state, so a file uploaded on the kiosk shows up on the attendance page and a spool mounted in the
@@ -16,6 +17,7 @@ function initialState(): ProtoState {
     tags: initialTags,
     runs: initialRuns,
     jobCount: 0,
+    kioskJobs: initialKioskJobs(),
     spoolCounter: 142,
   };
 }
@@ -73,6 +75,42 @@ export function ProtoProvider({ children }: { children: ReactNode }) {
       });
       return id;
     },
+    addKioskJob: (job) => {
+      const id = `kj-${Date.now()}`;
+      patch((s) => ({
+        kioskJobs: [
+          {
+            ...job,
+            id,
+            number: `J-${String(418 + s.kioskJobs.length).padStart(4, '0')}`,
+            recordedRuns: [],
+            createdAt: new Date(),
+          },
+          ...s.kioskJobs,
+        ],
+      }));
+      return id;
+    },
+    claimRuns: (runIds, recipient, operator) =>
+      patch((s) => {
+        const claimed = s.runs.filter((run) => runIds.includes(run.id));
+        const first = claimed[0];
+        const job = {
+          id: `kj-${Date.now()}`,
+          number: `J-${String(418 + s.kioskJobs.length).padStart(4, '0')}`,
+          title: first ? first.file.replace(/\.[^.]+$/, '') : 'Claimed runs',
+          notes: '',
+          recipient,
+          operator,
+          process: `3D printing · ${first?.machine ?? ''}`,
+          runs: [],
+          recordedRuns: claimed,
+          createdAt: new Date(),
+        };
+        return { kioskJobs: [job, ...s.kioskJobs], runs: s.runs.filter((run) => !runIds.includes(run.id)) };
+      }),
+    updateKioskJob: (id, change) =>
+      patch((s) => ({ kioskJobs: s.kioskJobs.map((job) => (job.id === id ? { ...job, ...change } : job)) })),
     createJob: (runIds) =>
       patch((s) => ({ jobCount: s.jobCount + 1, runs: s.runs.filter((run) => !runIds.includes(run.id)) })),
   };

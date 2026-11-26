@@ -34,7 +34,7 @@ const stepTitles: Record<Step, string> = {
  * single-choice step moves on by itself. Recipient and operator come first, one step each; a summary of everything comes before Create job.
  */
 export function NewJob({ nav }: { nav: Nav }) {
-  const { createJob } = useProto();
+  const { addKioskJob } = useProto();
   const [step, setStep] = useState<Step>('recipient');
   const [recipient, setRecipient] = useState<{ id: string; name: string } | null>(null);
   const [process, setProcess] = useState<string | null>(null);
@@ -68,15 +68,16 @@ export function NewJob({ nav }: { nav: Nav }) {
   }
 
   function create() {
-    if (!recipient) return;
-    createJob([]);
-    nav.go({
-      kind: 'done',
-      title: 'Job created',
-      text: `Job created for ${recipient.name}. Jobs are not listed on this tablet.`,
-      primary: { label: 'New job', screen: { kind: 'new-job' } },
-      secondary: { label: 'Back to staff menu', screen: { kind: 'staff-menu' } },
+    if (!recipient || !creatorId || !process) return;
+    addKioskJob({
+      title: title.trim(),
+      notes: notes.trim(),
+      recipient,
+      operator: { id: creatorId, name: creatorName },
+      process,
+      runs: manualRun ? [manualRun] : [],
     });
+    nav.go({ kind: 'jobs' });
   }
 
   return (

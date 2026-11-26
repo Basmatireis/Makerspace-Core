@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import { filamentArticles } from './mockData';
 import type { DetectedTag, Machine, Person, Run, Spool, UploadedFile } from './mockData';
+import type { KioskJob } from './kioskJobs';
 
 export interface ProtoState {
   tapCheckOut: boolean;
@@ -12,6 +13,8 @@ export interface ProtoState {
   tags: DetectedTag[];
   runs: Run[];
   jobCount: number;
+  /** Jobs created on this tablet (the staff area lists the last 12 hours). */
+  kioskJobs: KioskJob[];
   spoolCounter: number;
 }
 
@@ -24,6 +27,9 @@ export interface ProtoApi extends ProtoState {
   mount: (machineId: string, slotId: string, spoolId: string | null) => void;
   createSpool: (input: { articleId: string; netG: number; tagId: string | null; mountAt: string | null }) => string;
   createJob: (runIds: string[]) => void;
+  addKioskJob: (job: Omit<KioskJob, 'id' | 'number' | 'createdAt' | 'recordedRuns'>) => string;
+  claimRuns: (runIds: string[], recipient: KioskJob['recipient'], operator: KioskJob['operator']) => void;
+  updateKioskJob: (id: string, change: Partial<KioskJob>) => void;
 }
 
 export const ProtoStateContext = createContext<ProtoApi | null>(null);
