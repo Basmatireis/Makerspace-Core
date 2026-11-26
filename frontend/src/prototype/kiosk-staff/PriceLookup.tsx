@@ -1,6 +1,5 @@
 import {
   Button,
-  ComboBox,
   ContentSwitcher,
   Dropdown,
   NumberInput,
@@ -14,7 +13,9 @@ import {
 import { ArrowLeft } from '@carbon/icons-react';
 import { useState } from 'react';
 import { useIdleCountdown } from '../../features/kiosk/components/useIdleCountdown';
-import { priceArticles, priceMachines, pricingGroups } from './mockData';
+import { priceMachines, pricingGroups } from './mockData';
+import { MaterialPicker, SelectedMaterial } from './MaterialPicker';
+import type { PickedMaterial } from './materials';
 import type { Nav } from './screens';
 
 const euro = (value: number) => `€${value.toFixed(2)}`;
@@ -24,11 +25,15 @@ export function PriceLookup({ nav }: { nav: Nav }) {
   const [tab, setTab] = useState(0);
   const [machine, setMachine] = useState<(typeof priceMachines)[number] | null>(priceMachines[0] ?? null);
   const [hours, setHours] = useState(1);
-  const [article, setArticle] = useState<(typeof priceArticles)[number] | null>(null);
+  const [picked, setPicked] = useState<PickedMaterial | null>(null);
   const [quantity, setQuantity] = useState(100);
 
+  const article = picked?.kind === 'stock' ? picked.item : null;
   const base = tab === 0 ? (machine ? machine.rate * hours : 0) : article ? article.rate * quantity : 0;
   const ready = tab === 0 ? Boolean(machine) : Boolean(article);
+  // The material tab first shows the app's picker across the whole width; once an article is chosen, the quantity
+  // and the prices sit side by side like for machine time.
+  const choosing = tab === 1 && !article;
 
   return (
     <div className="proto-page">
@@ -38,7 +43,25 @@ export function PriceLookup({ nav }: { nav: Nav }) {
         </Button>
       </div>
       <h1 className="tablet-identify__title">Price lookup</h1>
-      <div className="proto-price">
+      {choosing && (
+        <div className="proto-form proto-price__switch">
+          <ContentSwitcher size="lg" selectedIndex={tab} onChange={({ index }) => setTab(index ?? 0)}>
+            <Switch name="machine" text="Machine time" />
+            <Switch name="material" text="Material" />
+          </ContentSwitcher>
+        </div>
+      )}
+      {choosing && (
+        <MaterialPicker
+          sale
+          onPick={(value) => {
+            setPicked(value);
+            if (value.kind === 'stock')
+              setQuantity(value.item.unit === 'g' ? 100 : value.item.unit === 'piece' ? 1 : 1);
+          }}
+        />
+      )}
+      <div className="proto-price" hidden={choosing}>
         <div className="proto-form">
           <ContentSwitcher size="lg" selectedIndex={tab} onChange={({ index }) => setTab(index ?? 0)}>
             <Switch name="machine" text="Machine time" />
@@ -69,16 +92,7 @@ export function PriceLookup({ nav }: { nav: Nav }) {
             </>
           ) : (
             <>
-              <ComboBox
-                id="price-article"
-                titleText="Article"
-                placeholder="Search articles"
-                size="lg"
-                items={priceArticles}
-                itemToString={(item) => item?.name ?? ''}
-                selectedItem={article}
-                onChange={({ selectedItem }) => setArticle(selectedItem ?? null)}
-              />
+              {picked && <SelectedMaterial picked={picked} onChange={() => setPicked(null)} />}
               <NumberInput
                 id="price-quantity"
                 label={`Quantity (${article?.unit ?? 'unit'})`}

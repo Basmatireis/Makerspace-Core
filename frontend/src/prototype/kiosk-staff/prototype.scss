@@ -583,17 +583,43 @@
 
 .proto-wizard__nav {
   position: sticky;
-  inset-block-end: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  // Covers the main area's bottom padding as well, so nothing scrolls into view below the buttons.
+  inset-block-end: calc(-1 * #{$spacing-08});
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
   gap: $spacing-05;
-  padding-block: $spacing-05;
+  margin-block-start: auto;
+  margin-block-end: calc(-1 * #{$spacing-08});
+  padding-block: $spacing-05 calc(#{$spacing-05} + #{$spacing-08});
   background: $background;
 
   .cds--btn {
-    max-inline-size: none;
-    inline-size: 100%;
+    min-inline-size: 12rem;
   }
+}
+
+// Wizard pages fill the content body so Back and Next sit at its bottom-left and bottom-right; while the content is
+// taller than the screen they stay stuck to the bottom edge.
+.tablet-main:has(.proto-wizard) {
+  align-content: stretch;
+}
+
+.proto-staff:has(> .proto-wizard) {
+  display: flex;
+  flex-direction: column;
+}
+
+.proto-wizard.proto-page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.proto-wizard > .proto-runs:has(> .proto-manualrun) {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
 }
 
 // Person picker table in the New job wizard
@@ -608,11 +634,15 @@
 
 // Manual run in the New job wizard
 .proto-manualrun {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: $spacing-06;
+}
+
+.proto-manualrun__body {
   display: grid;
   gap: $spacing-06;
-  padding: $spacing-06;
-  background: $layer-01;
-  border-inline-start: 4px solid $border-interactive;
 }
 
 .proto-manualrun__outcome > div {
@@ -653,8 +683,15 @@
 }
 
 // The manual run's own Back/Next sit inside its panel, not stuck to the screen bottom.
-.proto-manualrun__nav.proto-wizard__nav {
-  position: static;
-  padding-block-end: 0;
-  background: transparent;
+
+.proto-price[hidden] {
+  display: none;
+}
+
+.proto-selected-material .cds--btn {
+  margin-inline-start: auto;
+}
+
+.proto-form--wide {
+  max-inline-size: none;
 }

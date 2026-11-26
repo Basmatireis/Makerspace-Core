@@ -1,16 +1,7 @@
-import {
-  Button,
-  Checkbox,
-  ComboBox,
-  ContentSwitcher,
-  NumberInput,
-  Select,
-  SelectItem,
-  Stack,
-  Switch,
-} from '@carbon/react';
+import { Button, Checkbox, ContentSwitcher, NumberInput, Select, SelectItem, Stack, Switch } from '@carbon/react';
 import { useState } from 'react';
-import { filamentArticles, type Article } from './mockData';
+import { catalog, filamentArticles, type Article } from './mockData';
+import { MaterialPicker, SelectedMaterial } from './MaterialPicker';
 import { useProto } from './protoState';
 import { BackToMenu } from './StaffMenu';
 import type { Nav, SpoolPrefill } from './screens';
@@ -24,6 +15,7 @@ export function NewSpool({ nav, prefill }: { nav: Nav; prefill?: SpoolPrefill })
   const [article, setArticle] = useState<Article | null>(
     filamentArticles.find((item) => item.id === prefill?.articleId) ?? null,
   );
+  const catalogItem = catalog.find((item) => item.id === article?.id);
   const [netG, setNetG] = useState(article?.defaultNetG ?? 1000);
   const [mode, setMode] = useState<TagMode>(initialTag ? 'detected' : 'scan');
   const [detectedId, setDetectedId] = useState<string | null>(initialTag?.id ?? null);
@@ -61,20 +53,24 @@ export function NewSpool({ nav, prefill }: { nav: Nav; prefill?: SpoolPrefill })
     <div className="proto-page">
       <BackToMenu nav={nav} />
       <h1 className="tablet-identify__title">New spool</h1>
-      <Stack gap={5} className="proto-form">
-        <ComboBox
-          id="spool-article"
-          titleText="Article from inventory"
-          placeholder="Search filament articles"
-          size="lg"
-          items={filamentArticles}
-          itemToString={(item) => item?.name ?? ''}
-          selectedItem={article}
-          onChange={({ selectedItem }) => {
-            setArticle(selectedItem ?? null);
-            if (selectedItem) setNetG(selectedItem.defaultNetG);
-          }}
-        />
+      <Stack gap={5} className="proto-form proto-form--wide">
+        {catalogItem ? (
+          <div>
+            <p className="cds--label">Article from inventory</p>
+            <SelectedMaterial picked={{ kind: 'stock', item: catalogItem }} onChange={() => setArticle(null)} />
+          </div>
+        ) : (
+          <MaterialPicker
+            process="3D printing"
+            allowOwn={false}
+            onPick={(picked) => {
+              if (picked.kind !== 'stock') return;
+              const next = filamentArticles.find((item) => item.id === picked.item.id) ?? null;
+              setArticle(next);
+              if (next) setNetG(next.defaultNetG);
+            }}
+          />
+        )}
         <NumberInput
           id="spool-net"
           label="Net weight (g)"

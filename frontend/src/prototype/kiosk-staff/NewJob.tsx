@@ -145,25 +145,27 @@ export function NewJob({ nav }: { nav: Nav }) {
 
       {step === 'runs' && (
         <div className="proto-runs">
-          {manualRuns.map((run) => (
-            <div key={run.id} className="proto-manualrun__item">
-              <span className="proto-run__text">
-                <span className="proto-run__file">Manual run</span>
-                <span className="proto-run__meta">{describeManualRun(run)}</span>
-              </span>
-              <IconButton
-                kind="ghost"
-                size="lg"
-                label="Remove run"
-                onClick={() => setManualRuns((current) => current.filter((item) => item.id !== run.id))}
-              >
-                <TrashCan />
-              </IconButton>
-            </div>
-          ))}
+          {!addingManual &&
+            manualRuns.map((run) => (
+              <div key={run.id} className="proto-manualrun__item">
+                <span className="proto-run__text">
+                  <span className="proto-run__file">Manual run</span>
+                  <span className="proto-run__meta">{describeManualRun(run)}</span>
+                </span>
+                <IconButton
+                  kind="ghost"
+                  size="lg"
+                  label="Remove run"
+                  onClick={() => setManualRuns((current) => current.filter((item) => item.id !== run.id))}
+                >
+                  <TrashCan />
+                </IconButton>
+              </div>
+            ))}
 
           {addingManual ? (
             <ManualRunForm
+              process={process?.split(' · ')[0]}
               onCancel={() => setAddingManual(false)}
               onAdd={(run) => {
                 setManualRuns((current) => [...current, run]);
@@ -176,7 +178,7 @@ export function NewJob({ nav }: { nav: Nav }) {
             </Button>
           )}
 
-          {machineRuns.length > 0 && (
+          {!addingManual && machineRuns.length > 0 && (
             <>
               <p className="cds--form__helper-text">
                 Or add runs {process?.split(' · ')[1]} recorded that nobody has claimed yet:
