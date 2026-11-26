@@ -167,6 +167,27 @@
   @include type-style('heading-04');
 }
 
+// Title and subtitle on the left, the tile's icon on the right in line with the title.
+.proto-menu__tile.cds--tile {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.proto-menu__tile .proto-menu__icon {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.proto-menu__tile .proto-menu__title {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.proto-menu__tile .proto-menu__text {
+  grid-column: 1 / -1;
+  align-self: start;
+}
+
 .proto-menu__text {
   @include type-style('body-02');
   color: $text-secondary;

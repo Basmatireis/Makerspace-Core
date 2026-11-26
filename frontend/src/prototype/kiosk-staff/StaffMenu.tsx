@@ -55,7 +55,7 @@ export function StaffMenu({ nav }: { nav: Nav }) {
           renderIcon={ArrowRight}
           onClick={() => nav.go(entry.screen)}
         >
-          <entry.icon size={32} />
+          <entry.icon size={32} className="proto-menu__icon" aria-hidden="true" />
           <span className="proto-menu__title">{entry.title}</span>
           <span className="proto-menu__text">{entry.text}</span>
         </ClickableTile>
