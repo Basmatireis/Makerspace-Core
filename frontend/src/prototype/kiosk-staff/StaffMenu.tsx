@@ -1,6 +1,6 @@
 import { Button, ClickableTile } from '@carbon/react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, CheckmarkFilled, Add, Login, Locked, Printer, Run as RunIcon } from '@carbon/icons-react';
+import { ArrowLeft, Camera, CheckmarkFilled, Add, Login, Locked, Printer, Run as RunIcon } from '@carbon/icons-react';
 import { useIdleCountdown } from '../../features/kiosk/components/useIdleCountdown';
 import type { Nav, Screen } from './screens';
 
@@ -36,6 +36,12 @@ const entries: Array<{ title: string; text: string; icon: typeof Login; screen: 
   { title: 'New job', text: 'Create a machine job', icon: Add, screen: { kind: 'new-job' } },
   { title: 'Claim run', text: 'Claim unassigned runs', icon: RunIcon, screen: { kind: 'claim-run' } },
   { title: 'Machines & spools', text: 'Mount, unmount, new spool', icon: Printer, screen: { kind: 'machines' } },
+  {
+    title: 'Camera calibration',
+    text: 'Frame and light for photos',
+    icon: Camera,
+    screen: { kind: 'camera-calibration' },
+  },
 ];
 
 export function StaffMenu({ nav }: { nav: Nav }) {

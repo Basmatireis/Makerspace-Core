@@ -12,6 +12,7 @@ export type Screen =
   | { kind: 'new-job' }
   | { kind: 'claim-run' }
   | { kind: 'machines' }
+  | { kind: 'camera-calibration' }
   | { kind: 'new-spool'; prefill?: SpoolPrefill }
   | { kind: 'price' }
   | { kind: 'person'; personId: string }

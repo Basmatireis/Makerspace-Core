@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { FullPageLoading } from '../../app/PageState';
 import { BrandMark } from '../../app/BrandMark';
 import { useBranding } from '../../features/branding/branding';
 import { LegalLinks } from '../../features/branding/LegalLinks';
@@ -15,6 +16,13 @@ import { PriceLookup } from './PriceLookup';
 import { PersonScreen } from './PersonScreen';
 import { UploadScreen } from './UploadScreen';
 
+// The kiosk's real calibration screen, started from the staff area instead of from Settings on another device.
+const CameraCalibrationScreen = lazy(() =>
+  import('../../features/kiosk/camera/CameraCalibrationScreen').then((module) => ({
+    default: module.CameraCalibrationScreen,
+  })),
+);
+
 // The entrance tablet with its new screens. Which screen is showing and whether the staff area is unlocked is local state;
 // everything else is the shared mock state.
 export function Kiosk() {
@@ -30,9 +38,22 @@ export function Kiosk() {
       setScreen({ kind: 'home' });
     },
   };
-  const inStaffArea = ['staff-menu', 'new-job', 'claim-run', 'machines', 'new-spool'].includes(screen.kind);
+  const inStaffArea = ['staff-menu', 'new-job', 'claim-run', 'machines', 'new-spool', 'camera-calibration'].includes(
+    screen.kind,
+  );
   // The PIN unlocks the staff area for the tablet; who acts is asked only in the steps that record a person.
   const visible: Screen = inStaffArea && !unlocked ? { kind: 'staff-pin' } : screen;
+
+  if (visible.kind === 'camera-calibration')
+    return (
+      <Suspense fallback={<FullPageLoading label="Loading camera calibration" />}>
+        <CameraCalibrationScreen
+          camera={undefined}
+          expiresAt={new Date(Date.now() + 10 * 60_000).toISOString()}
+          onDone={() => setScreen({ kind: 'staff-menu' })}
+        />
+      </Suspense>
+    );
 
   return (
     <main className="tablet">
