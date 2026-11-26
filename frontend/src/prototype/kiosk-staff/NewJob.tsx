@@ -1,13 +1,4 @@
-import {
-  Button,
-  IconButton,
-  ProgressIndicator,
-  ProgressStep,
-  SelectableTile,
-  Tag,
-  TextArea,
-  TextInput,
-} from '@carbon/react';
+import { Button, IconButton, ProgressIndicator, ProgressStep, TextArea, TextInput } from '@carbon/react';
 import { Add, ArrowLeft, ArrowRight, Checkmark, TrashCan } from '@carbon/icons-react';
 import { useState } from 'react';
 import { PersonTable } from './PersonTable';
@@ -37,35 +28,29 @@ const stepTitles: Record<Step, string> = {
   who: 'Who is creating this job?',
 };
 
-const statusTag = { finished: 'green', printing: 'blue', failed: 'red' } as const;
-
 /**
  * New job as a touch wizard: one question per step, large tiles instead of dropdowns, and tapping a tile in a
  * single-choice step moves on by itself. Who creates the job is asked last, together with a summary.
  */
 export function NewJob({ nav }: { nav: Nav }) {
-  const { runs, createJob } = useProto();
+  const { createJob } = useProto();
   const [step, setStep] = useState<Step>('customer');
   const [customer, setCustomer] = useState<{ id: string; name: string } | null>(null);
   const [process, setProcess] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
-  const [runIds, setRunIds] = useState<string[]>([]);
   const [manualRuns, setManualRuns] = useState<ManualRun[]>([]);
   const [addingManual, setAddingManual] = useState(false);
-  const runCount = runIds.length + manualRuns.length;
   const [creatorId, setCreatorId] = useState<string | null>(null);
 
   const index = steps.indexOf(step);
-  // Only runs of the chosen machine can belong to this job.
-  const machineRuns = runs.filter((run) => process?.endsWith(run.machine));
 
   const canGoOn: Record<Step, boolean> = {
     customer: Boolean(customer),
     process: Boolean(process),
     details: title.trim().length > 0,
     // A job without any run has nothing to bill, so at least one run is needed.
-    runs: runCount > 0 && !addingManual,
+    runs: manualRuns.length > 0 && !addingManual,
     who: Boolean(creatorId),
   };
 
@@ -81,7 +66,7 @@ export function NewJob({ nav }: { nav: Nav }) {
 
   function create() {
     if (!customer) return;
-    createJob(runIds);
+    createJob([]);
     nav.go({
       kind: 'done',
       title: 'Job created',
@@ -112,15 +97,7 @@ export function NewJob({ nav }: { nav: Nav }) {
         />
       )}
 
-      {step === 'process' && (
-        <MachineTable
-          selected={process}
-          onSelect={(value) => {
-            if (value !== process) setRunIds([]);
-            setProcess(value);
-          }}
-        />
-      )}
+      {step === 'process' && <MachineTable selected={process} onSelect={setProcess} />}
 
       {step === 'details' && (
         <div className="proto-form">
@@ -177,38 +154,6 @@ export function NewJob({ nav }: { nav: Nav }) {
               Add a manual run
             </Button>
           )}
-
-          {!addingManual && machineRuns.length > 0 && (
-            <>
-              <p className="cds--form__helper-text">
-                Or add runs {process?.split(' · ')[1]} recorded that nobody has claimed yet:
-              </p>
-              {machineRuns.map((run) => (
-                <SelectableTile
-                  key={run.id}
-                  id={`job-run-${run.id}`}
-                  className="proto-run"
-                  selected={runIds.includes(run.id)}
-                  onChange={(_event, value) =>
-                    setRunIds((current) => (value ? [...current, run.id] : current.filter((id) => id !== run.id)))
-                  }
-                >
-                  <span className="proto-run__row">
-                    <span className="proto-thumb" aria-hidden="true" />
-                    <span className="proto-run__text">
-                      <span className="proto-run__file">{run.file}</span>
-                      <span className="proto-run__meta">
-                        started {run.started} · {run.duration}
-                      </span>
-                    </span>
-                    <Tag type={statusTag[run.status]} size="md">
-                      {run.status}
-                    </Tag>
-                  </span>
-                </SelectableTile>
-              ))}
-            </>
-          )}
         </div>
       )}
 
@@ -229,12 +174,7 @@ export function NewJob({ nav }: { nav: Nav }) {
             )}
             <dt>Runs</dt>
             <dd>
-              {[
-                manualRuns.length > 0 && `${manualRuns.length} manual`,
-                runIds.length > 0 && `${runIds.length} recorded`,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              {manualRuns.length} manual {manualRuns.length === 1 ? 'run' : 'runs'}
             </dd>
           </dl>
           <PersonTable id="job-creator" title="Created by" selectedId={creatorId} onSelect={(id) => setCreatorId(id)} />
