@@ -641,3 +641,8 @@
   padding: $spacing-04 $spacing-05;
   background: $layer-01;
 }
+
+// In the wizard every input block spans the same width as the Back/Next buttons below it.
+.proto-wizard .proto-form {
+  max-inline-size: none;
+}

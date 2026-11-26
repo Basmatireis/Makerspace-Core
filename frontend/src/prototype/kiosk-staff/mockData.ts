@@ -239,12 +239,25 @@ export const initialRuns: Run[] = [
   },
 ];
 
-export const processes = [
-  '3D printing · Bambu H2D',
-  '3D printing · Prusa CORE One',
-  '3D printing · Bambu X1C',
-  'Laser cutting · Trotec',
+/** Every machine a job can be created for, as "Process · Machine" (the wizard's machine step). */
+export const jobMachines: Array<{ name: string; process: string; location: string }> = [
+  { name: 'Bambu H2D', process: '3D printing', location: '3D print room' },
+  { name: 'Bambu X1C', process: '3D printing', location: '3D print room' },
+  { name: 'Bambu P1S #1', process: '3D printing', location: '3D print room' },
+  { name: 'Bambu P1S #2', process: '3D printing', location: '3D print room' },
+  { name: 'Prusa CORE One', process: '3D printing', location: '3D print room' },
+  { name: 'Prusa MK4', process: '3D printing', location: '3D print room' },
+  { name: 'Formlabs Form 3', process: 'Resin printing', location: '3D print room' },
+  { name: 'Trotec Speedy 300', process: 'Laser cutting', location: 'Laser room' },
+  { name: 'Epilog Fusion Edge', process: 'Laser cutting', location: 'Laser room' },
+  { name: 'Shaper Origin', process: 'CNC milling', location: 'Wood workshop' },
+  { name: 'Stepcraft D.840', process: 'CNC milling', location: 'Wood workshop' },
+  { name: 'Roland GS2-24', process: 'Vinyl cutting', location: 'Electronics lab' },
+  { name: 'Brother PR1055X', process: 'Embroidery', location: 'Textile corner' },
+  { name: 'Mayku FormBox', process: 'Vacuum forming', location: 'Wood workshop' },
 ];
+
+export const processes = jobMachines.map((machine) => `${machine.process} · ${machine.name}`);
 
 export interface PricingGroup {
   name: string;

@@ -3,17 +3,15 @@ import {
   IconButton,
   ProgressIndicator,
   ProgressStep,
-  RadioTile,
   SelectableTile,
   Tag,
   TextArea,
   TextInput,
-  TileGroup,
 } from '@carbon/react';
-import { Add, ArrowLeft, ArrowRight, Checkmark, Flash, Printer, TrashCan } from '@carbon/icons-react';
+import { Add, ArrowLeft, ArrowRight, Checkmark, TrashCan } from '@carbon/icons-react';
 import { useState } from 'react';
-import { processes } from './mockData';
 import { PersonTable } from './PersonTable';
+import { MachineTable } from './MachineTable';
 import { ManualRunForm } from './ManualRunForm';
 import { describeManualRun, type ManualRun } from './manualRun';
 import { useProto } from './protoState';
@@ -115,31 +113,13 @@ export function NewJob({ nav }: { nav: Nav }) {
       )}
 
       {step === 'process' && (
-        <TileGroup
-          className="proto-wizard__choices"
-          legend="Process and machine"
-          name="job-process"
-          valueSelected={process ?? undefined}
-          onChange={(value) => {
-            setProcess(String(value));
-            setRunIds([]);
-            next();
+        <MachineTable
+          selected={process}
+          onSelect={(value) => {
+            if (value !== process) setRunIds([]);
+            setProcess(value);
           }}
-        >
-          {processes.map((item) => {
-            const [kind, machine] = item.split(' · ');
-            const Icon = kind?.startsWith('Laser') ? Flash : Printer;
-            return (
-              <RadioTile key={item} id={`job-process-${item}`} value={item}>
-                <span className="proto-wizard__choice">
-                  <Icon size={32} aria-hidden="true" />
-                  <span className="proto-menu__title">{machine}</span>
-                  <span className="proto-menu__text">{kind}</span>
-                </span>
-              </RadioTile>
-            );
-          })}
-        </TileGroup>
+        />
       )}
 
       {step === 'details' && (
