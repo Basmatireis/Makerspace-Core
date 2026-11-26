@@ -8,11 +8,12 @@ import { describeManualRun, type ManualRun } from './manualRun';
 import { useProto } from './protoState';
 import type { Nav } from './screens';
 
-const steps = ['people', 'process', 'details', 'run', 'summary'] as const;
+const steps = ['recipient', 'operator', 'process', 'details', 'run', 'summary'] as const;
 type Step = (typeof steps)[number];
 
 const stepLabels: Record<Step, string> = {
-  people: 'People',
+  recipient: 'Recipient',
+  operator: 'Operator',
   process: 'Machine',
   details: 'Details',
   run: 'Run',
@@ -20,7 +21,8 @@ const stepLabels: Record<Step, string> = {
 };
 
 const stepTitles: Record<Step, string> = {
-  people: 'Who is it for, and who runs it?',
+  recipient: 'Who is it for?',
+  operator: 'Who runs it?',
   process: 'Which machine?',
   details: 'What is it?',
   run: 'Run',
@@ -29,11 +31,11 @@ const stepTitles: Record<Step, string> = {
 
 /**
  * New job as a touch wizard: one question per step, large tiles instead of dropdowns, and tapping a tile in a
- * single-choice step moves on by itself. Recipient and operator are picked together first; a summary of everything comes before Create job.
+ * single-choice step moves on by itself. Recipient and operator come first, one step each; a summary of everything comes before Create job.
  */
 export function NewJob({ nav }: { nav: Nav }) {
   const { createJob } = useProto();
-  const [step, setStep] = useState<Step>('people');
+  const [step, setStep] = useState<Step>('recipient');
   const [recipient, setRecipient] = useState<{ id: string; name: string } | null>(null);
   const [process, setProcess] = useState<string | null>(null);
   const [title, setTitle] = useState('');
@@ -46,7 +48,8 @@ export function NewJob({ nav }: { nav: Nav }) {
   const index = steps.indexOf(step);
 
   const canGoOn: Record<Step, boolean> = {
-    people: Boolean(recipient) && Boolean(creatorId),
+    recipient: Boolean(recipient),
+    operator: Boolean(creatorId),
     process: Boolean(process),
     details: title.trim().length > 0,
     // A job without any run has nothing to bill, so at least one run is needed.
@@ -87,26 +90,27 @@ export function NewJob({ nav }: { nav: Nav }) {
       {/* The run step's own sub-steps bring their heading. */}
       {step !== 'run' && <h1 className="tablet-identify__title">{stepTitles[step]}</h1>}
 
-      {step === 'people' && (
-        <div className="proto-people">
-          <PersonTable
-            id="job-recipient"
-            title="Recipient"
-            presentFirst
-            selectedId={recipient?.id ?? null}
-            onSelect={(id, name) => setRecipient({ id, name })}
-          />
-          <PersonTable
-            id="job-operator"
-            title="Operator"
-            presentFirst
-            selectedId={creatorId}
-            onSelect={(id, name) => {
-              setCreatorId(id);
-              setCreatorName(name);
-            }}
-          />
-        </div>
+      {step === 'recipient' && (
+        <PersonTable
+          id="job-recipient"
+          title="Recipient"
+          presentFirst
+          selectedId={recipient?.id ?? null}
+          onSelect={(id, name) => setRecipient({ id, name })}
+        />
+      )}
+
+      {step === 'operator' && (
+        <PersonTable
+          id="job-operator"
+          title="Operator"
+          presentFirst
+          selectedId={creatorId}
+          onSelect={(id, name) => {
+            setCreatorId(id);
+            setCreatorName(name);
+          }}
+        />
       )}
 
       {step === 'process' && <MachineTable selected={process} onSelect={setProcess} />}
