@@ -114,6 +114,29 @@ export interface DetectedTag {
 
 export const initialTags: DetectedTag[] = [
   {
+    // AMS 1 holds S-0131 (PETG HF Black) in the system, but the printer reads the tag of S-0135.
+    id: 't5',
+    tag: '5C1D…88F2',
+    articleId: 'a1',
+    description: 'Bambu PLA Basic · Jade White',
+    hex: '#e8efe9',
+    machineId: 'h2d',
+    slotId: 'ams1',
+    spoolId: 'S-0135',
+  },
+  {
+    // AMS 1 of the X1C holds S-0132 (PLA Galaxy Black) in the system, but the printer was set to orange PETG.
+    id: 't6',
+    tag: null,
+    articleId: null,
+    material: 'PETG',
+    description: 'PETG · Orange',
+    hex: '#e8741e',
+    machineId: 'x1c',
+    slotId: 'ams1',
+    spoolId: null,
+  },
+  {
     id: 't4',
     tag: null,
     articleId: null,
@@ -190,7 +213,8 @@ export const initialMachines: Machine[] = [
     status: 'printing',
     progress: 64,
     timeLeft: '1 h 12 min left',
-    slots: ams(['S-0131', null, 'S-0133', null]),
+    // AMS 2 was mounted on its own when the printer read the spool's tag.
+    slots: ams(['S-0131', 'S-0138', 'S-0133', null]),
   },
   { id: 'x1c', name: 'Bambu X1C', kind: 'printer', status: 'idle', slots: ams(['S-0132', null, null, null], 'S-0136') },
   {

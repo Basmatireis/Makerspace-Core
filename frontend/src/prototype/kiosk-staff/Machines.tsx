@@ -42,9 +42,20 @@ type Mode = { kind: 'overview' } | { kind: 'mount'; machineId: string; slotId: s
  * Mount spool or Scan for an empty slot. Mounting from the inventory is its own screen with a spool table.
  */
 export function Machines({ nav }: { nav: Nav }) {
-  const { machines, tags } = useProto();
+  const { machines, tags, spools } = useProto();
+  const mismatchCount = (machine: Machine) =>
+    machine.slots.filter((slot) => {
+      const report = tags.find((tag) => tag.machineId === machine.id && tag.slotId === slot.id);
+      return (
+        slot.spoolId &&
+        report &&
+        reportDiffers(spools.find((item) => item.id === slot.spoolId)?.articleId ?? '', slot.spoolId, report)
+      );
+    }).length;
   const needsHand = (machine: Machine) =>
-    machine.status === 'error' || tags.some((tag) => tag.machineId === machine.id && emptySlot(machine, tag.slotId));
+    machine.status === 'error' ||
+    mismatchCount(machine) > 0 ||
+    tags.some((tag) => tag.machineId === machine.id && emptySlot(machine, tag.slotId));
   // Only machines that load spools (3D printers) for now.
   const ordered = [...machines.filter((machine) => machine.kind === 'printer')].sort(
     (a, b) => Number(needsHand(b)) - Number(needsHand(a)),
@@ -88,6 +99,7 @@ export function Machines({ nav }: { nav: Nav }) {
           {ordered.map((machine) => {
             const status = statusTag[machine.status];
             const detected = tags.filter((tag) => tag.machineId === machine.id && emptySlot(machine, tag.slotId));
+            const mismatches = mismatchCount(machine);
             return (
               <ContainedListItem
                 key={machine.id}
@@ -100,7 +112,13 @@ export function Machines({ nav }: { nav: Nav }) {
                     {machine.status === 'printing' ? `${machine.progress} %` : status.label}
                   </Tag>
                 </span>
-                {detected.length > 0 && <span className="proto-mx__itemhint">{hintText(detected)}</span>}
+                {(detected.length > 0 || mismatches > 0) && (
+                  <span className="proto-mx__itemhint">
+                    {[mismatches > 0 && `${mismatches} mismatch${mismatches === 1 ? '' : 'es'}`, hintText(detected)]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                )}
               </ContainedListItem>
             );
           })}
@@ -157,6 +175,16 @@ export function Machines({ nav }: { nav: Nav }) {
   );
 }
 
+/**
+ * Whether the printer's report for a slot contradicts the spool the system has mounted there: another spool's tag, an
+ * unknown tag, or (without a tag) a different material or colour.
+ */
+function reportDiffers(articleId: string, spoolId: string, report: DetectedTag) {
+  if (report.tag) return report.spoolId !== spoolId;
+  const article = articleOf(articleId);
+  return !article || !article.material.startsWith(report.material ?? '') || article.hex !== report.hex;
+}
+
 /** "2 tags detected", "1 untagged filament" or both, for the machine list. */
 function hintText(detected: DetectedTag[]) {
   const tagged = detected.filter((tag) => tag.tag).length;
@@ -196,10 +224,12 @@ function SlotCard({
   onMount: () => void;
   onCreate: (tag: DetectedTag) => void;
 }) {
-  const { spools, tags, mount } = useProto();
+  const { spools, tags, mount, dismissReport } = useProto();
   const [confirm, setConfirm] = useState(false);
   const spool = spools.find((item) => item.id === slot.spoolId);
-  const detected = !spool ? tags.find((tag) => tag.machineId === machine.id && tag.slotId === slot.id) : undefined;
+  const report = tags.find((tag) => tag.machineId === machine.id && tag.slotId === slot.id);
+  const mismatch = spool && report && reportDiffers(spool.articleId, spool.id, report) ? report : undefined;
+  const detected = !spool && !slot.own ? report : undefined;
   const known = detected?.spoolId ? spools.find((item) => item.id === detected.spoolId) : undefined;
   const untagged = detected && !detected.tag ? detected : undefined;
   const tagged = detected?.tag ? detected : undefined;
@@ -212,6 +242,72 @@ function SlotCard({
     : describe(spool?.articleId ?? detected?.articleId);
   const hex = spool || detected ? (filament.hex ?? detected?.hex) : undefined;
   const left = spool?.remainingG ?? known?.remainingG;
+
+  if (spool && mismatch) {
+    const system = describe(spool.articleId);
+    const reportedSpool = mismatch.spoolId ? spools.find((item) => item.id === mismatch.spoolId) : undefined;
+    const printer = mismatch.tag
+      ? describe(mismatch.articleId)
+      : {
+          colour: mismatch.description.split(' · ')[1] ?? mismatch.description,
+          detail: mismatch.material ?? '',
+          hex: mismatch.hex,
+        };
+    return (
+      <Tile className="proto-slotcard proto-slotcard--mismatch">
+        <span className="proto-slotcard__band proto-slotcard__band--split" aria-hidden="true">
+          <span style={{ background: system.hex }} />
+          <span style={{ background: printer.hex ?? mismatch.hex }} />
+        </span>
+        <div className="proto-slotcard__eyebrow">
+          <span>{slot.label}</span>
+          <Tag type="red" size="sm">
+            Mismatch
+          </Tag>
+        </div>
+        <dl className="proto-slotcard__compare">
+          <div>
+            <dt>In the system</dt>
+            <dd>
+              {system.colour} · {system.detail}
+              <span className="proto-slotcard__sub">{spool.id}</span>
+            </dd>
+          </div>
+          <div>
+            <dt>Printer reports</dt>
+            <dd>
+              {printer.colour} · {printer.detail}
+              <span className="proto-slotcard__sub">
+                {reportedSpool
+                  ? `tag of ${reportedSpool.id}`
+                  : mismatch.tag
+                    ? 'unknown tag'
+                    : 'no tag, set on the printer'}
+              </span>
+            </dd>
+          </div>
+        </dl>
+        <div className="proto-slotcard__actions">
+          {reportedSpool ? (
+            <Button size="lg" onClick={() => mount(machine.id, slot.id, reportedSpool.id)}>
+              Use {reportedSpool.id}
+            </Button>
+          ) : mismatch.tag ? (
+            <Button size="lg" onClick={() => onCreate(mismatch)}>
+              Create spool
+            </Button>
+          ) : (
+            <Button size="lg" onClick={onMount}>
+              Mount other
+            </Button>
+          )}
+          <Button kind="tertiary" size="lg" onClick={() => dismissReport(mismatch.id)}>
+            Keep {spool.id}
+          </Button>
+        </div>
+      </Tile>
+    );
+  }
 
   return (
     <Tile className={detected ? 'proto-slotcard proto-slotcard--detected' : 'proto-slotcard'}>

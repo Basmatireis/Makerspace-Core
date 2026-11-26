@@ -58,6 +58,7 @@ export function ProtoProvider({ children }: { children: ReactNode }) {
         // The printer's report for that slot is dealt with once something is mounted or the slot is emptied.
         tags: s.tags.filter((tag) => !(tag.tag === null && tag.machineId === machineId && tag.slotId === slotId)),
       })),
+    dismissReport: (tagId) => patch((s) => ({ tags: s.tags.filter((tag) => tag.id !== tagId) })),
     mountOwn: (machineId, slotId, own) =>
       patch((s) => ({
         machines: s.machines.map((machine) =>

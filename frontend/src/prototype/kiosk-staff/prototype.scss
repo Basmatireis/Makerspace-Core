@@ -1356,3 +1356,34 @@
 .proto-spoolpick .jobs-picker__name span {
   white-space: nowrap;
 }
+
+// Mismatch: the printer reports something else than the spool mounted in the system.
+.proto-slotcard--mismatch.cds--tile {
+  outline: 2px solid $support-error;
+  outline-offset: -2px;
+}
+
+.proto-slotcard__band--split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.proto-slotcard__compare {
+  display: grid;
+  gap: $spacing-03;
+
+  dt {
+    @include type-style('label-01');
+    color: $text-secondary;
+  }
+
+  dd {
+    @include type-style('body-compact-02');
+  }
+}
+
+.proto-slotcard__sub {
+  @include type-style('helper-text-01');
+  display: block;
+  color: $text-secondary;
+}

@@ -25,6 +25,8 @@ export interface ProtoApi extends ProtoState {
   addFile: (personId: string, file: Omit<UploadedFile, 'id' | 'at'>) => void;
   removeFile: (personId: string, fileId: string) => void;
   mount: (machineId: string, slotId: string, spoolId: string | null) => void;
+  /** The printer's report for a slot is wrong (or no longer matters): keep what the system has. */
+  dismissReport: (tagId: string) => void;
   mountOwn: (machineId: string, slotId: string, own: { label: string; material: string }) => void;
   createSpool: (input: { articleId: string; netG: number; tagId: string | null; mountAt: string | null }) => string;
   createJob: (runIds: string[]) => void;
