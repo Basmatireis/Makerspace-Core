@@ -1459,3 +1459,46 @@
 .proto-mx__itemhint--info {
   color: $link-primary;
 }
+
+// Mismatch: two sides, each with its colour dot, what it says and the button that makes it the truth.
+.proto-slotcard__compare {
+  display: grid;
+  gap: $spacing-03;
+}
+
+.proto-slotcard__side {
+  display: grid;
+  gap: $spacing-01;
+  padding: $spacing-03;
+  background: $layer-02;
+
+  .cds--btn {
+    max-inline-size: none;
+    inline-size: 100%;
+    margin-block-start: $spacing-02;
+  }
+}
+
+.proto-slotcard__sidelabel {
+  @include type-style('label-01');
+  display: flex;
+  align-items: center;
+  gap: $spacing-02;
+  color: $text-secondary;
+}
+
+.proto-slotcard__dot {
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border-radius: 50%;
+  border: 1px solid $border-strong-01;
+}
+
+.proto-slotcard__sidetext {
+  @include type-style('body-compact-02');
+}
+
+// No gap between the colour band and the alert strip.
+.proto-slotcard__band + .proto-slotcard__alert {
+  margin-block-start: calc(-1 * #{$spacing-03});
+}

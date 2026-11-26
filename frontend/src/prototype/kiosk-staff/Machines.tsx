@@ -285,45 +285,50 @@ function SlotCard({
         <div className="proto-slotcard__eyebrow">
           <span>{slot.label}</span>
         </div>
-        <dl className="proto-slotcard__compare">
-          <div>
-            <dt>In the system</dt>
-            <dd>
+        {/* Each side carries its own button, so it is clear which one wins. */}
+        <div className="proto-slotcard__compare">
+          <section className="proto-slotcard__side">
+            <p className="proto-slotcard__sidelabel">
+              <span className="proto-slotcard__dot" style={{ background: system.hex }} aria-hidden="true" />
+              In the system
+            </p>
+            <p className="proto-slotcard__sidetext">
               {system.colour} · {system.detail}
-              <span className="proto-slotcard__sub">{spool.id}</span>
-            </dd>
-          </div>
-          <div>
-            <dt>Printer reports</dt>
-            <dd>
+            </p>
+            <p className="proto-slotcard__sub">{spool.id}</p>
+            <Button kind="tertiary" size="md" onClick={() => dismissReport(mismatch.id)}>
+              Keep this spool
+            </Button>
+          </section>
+          <section className="proto-slotcard__side">
+            <p className="proto-slotcard__sidelabel">
+              <span
+                className="proto-slotcard__dot"
+                style={{ background: printer.hex ?? mismatch.hex }}
+                aria-hidden="true"
+              />
+              Printer reports
+            </p>
+            <p className="proto-slotcard__sidetext">
               {printer.colour} · {printer.detail}
-              <span className="proto-slotcard__sub">
-                {reportedSpool
-                  ? `tag of ${reportedSpool.id}`
-                  : mismatch.tag
-                    ? 'unknown tag'
-                    : 'no tag, set on the printer'}
-              </span>
-            </dd>
-          </div>
-        </dl>
-        <div className="proto-slotcard__actions">
-          {reportedSpool ? (
-            <Button size="lg" onClick={() => mount(machine.id, slot.id, reportedSpool.id)}>
-              Switch
-            </Button>
-          ) : mismatch.tag ? (
-            <Button size="lg" onClick={() => onCreate(mismatch)}>
-              New spool
-            </Button>
-          ) : (
-            <Button size="lg" onClick={onMount}>
-              Mount
-            </Button>
-          )}
-          <Button kind="tertiary" size="lg" onClick={() => dismissReport(mismatch.id)}>
-            Keep
-          </Button>
+            </p>
+            <p className="proto-slotcard__sub">
+              {reportedSpool ? reportedSpool.id : mismatch.tag ? 'unknown tag' : 'no tag, set on the printer'}
+            </p>
+            {reportedSpool ? (
+              <Button size="md" onClick={() => mount(machine.id, slot.id, reportedSpool.id)}>
+                Switch to this spool
+              </Button>
+            ) : mismatch.tag ? (
+              <Button size="md" onClick={() => onCreate(mismatch)}>
+                Create this spool
+              </Button>
+            ) : (
+              <Button size="md" onClick={onMount}>
+                Mount the right spool
+              </Button>
+            )}
+          </section>
         </div>
       </Tile>
     );
