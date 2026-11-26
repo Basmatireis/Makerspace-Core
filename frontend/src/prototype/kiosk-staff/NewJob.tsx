@@ -240,20 +240,22 @@ export function NewJob({ nav }: { nav: Nav }) {
         </>
       )}
 
-      <div className="proto-wizard__nav">
-        <Button kind="secondary" size="xl" renderIcon={ArrowLeft} disabled={index === 0} onClick={back}>
-          Back
-        </Button>
-        {step === 'who' ? (
-          <Button size="xl" renderIcon={Checkmark} disabled={!canGoOn.who} onClick={create}>
-            Create job
+      {!(step === 'runs' && addingManual) && (
+        <div className="proto-wizard__nav">
+          <Button kind="secondary" size="xl" renderIcon={ArrowLeft} disabled={index === 0} onClick={back}>
+            Back
           </Button>
-        ) : (
-          <Button size="xl" renderIcon={ArrowRight} disabled={!canGoOn[step]} onClick={next}>
-            Next
-          </Button>
-        )}
-      </div>
+          {step === 'who' ? (
+            <Button size="xl" renderIcon={Checkmark} disabled={!canGoOn.who} onClick={create}>
+              Create job
+            </Button>
+          ) : (
+            <Button size="xl" renderIcon={ArrowRight} disabled={!canGoOn[step]} onClick={next}>
+              Next
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

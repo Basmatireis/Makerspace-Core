@@ -646,3 +646,15 @@
 .proto-wizard .proto-form {
   max-inline-size: none;
 }
+
+.proto-manualrun__eyebrow {
+  @include type-style('label-02');
+  color: $text-secondary;
+}
+
+// The manual run's own Back/Next sit inside its panel, not stuck to the screen bottom.
+.proto-manualrun__nav.proto-wizard__nav {
+  position: static;
+  padding-block-end: 0;
+  background: transparent;
+}
