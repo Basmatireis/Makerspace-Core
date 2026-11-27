@@ -135,6 +135,13 @@ DELETE FROM printer_connector_credentials;
 -- name: DeleteSignagePairingRequests :exec
 DELETE FROM signage_pairing_requests;
 
+-- name: DeleteKioskStaffUnlocks :exec
+DELETE FROM kiosk_staff_unlocks;
+
+-- name: ClearKioskStaffPINs :exec
+-- Production's kiosk staff PINs do not travel to staging: staff tools are switched off until a PIN is set again.
+UPDATE managed_devices SET staff_tools_enabled = false, staff_pin_hash = NULL WHERE staff_pin_hash IS NOT NULL;
+
 -- name: ReplaceManagedDeviceTokens :exec
 -- The digest column is required and unique; a digest of a fresh random value matches no token anywhere,
 -- so every device has to be paired again.

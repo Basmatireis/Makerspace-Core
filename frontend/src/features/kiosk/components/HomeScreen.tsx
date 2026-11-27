@@ -11,12 +11,15 @@ export function HomeScreen({
   notices = [],
   onCheckIn,
   onCheckOut,
+  onStaff,
 }: {
   staffDestination: string;
   /** Banners a notification rule put on this tablet. */
   notices?: KioskNotice[];
   onCheckIn: () => void;
   onCheckOut: () => void;
+  /** Opens the staff PIN screen; without it Staff leads to the staff sign-in. */
+  onStaff?: () => void;
 }) {
   const branding = useBranding();
   return (
@@ -40,18 +43,23 @@ export function HomeScreen({
 
       <KioskHardwareStatus />
 
-      <div className="tablet-home__footer">
+      {onStaff ? (
+        <Button className="tablet-home__staff" kind="ghost" size="sm" renderIcon={UserAdmin} onClick={onStaff}>
+          Staff
+        </Button>
+      ) : (
         <Button
           as={Link}
           to={`/${staffDestination}`}
           state={{ origin: 'kiosk' }}
+          className="tablet-home__staff"
           kind="ghost"
-          size="lg"
+          size="sm"
           renderIcon={UserAdmin}
         >
-          Staff sign in
+          Staff
         </Button>
-      </div>
+      )}
     </div>
   );
 }

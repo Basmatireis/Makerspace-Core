@@ -1,11 +1,11 @@
 -- name: InsertAuditEvent :one
-INSERT INTO audit_events (id, actor_type, actor_account_id, action, resource_type, resource_id, request_id, changed_fields, metadata, source)
-VALUES (sqlc.arg(id), sqlc.arg(actor_type), sqlc.narg(actor_account_id), sqlc.arg(action), sqlc.arg(resource_type), sqlc.narg(resource_id), sqlc.narg(request_id), sqlc.arg(changed_fields), sqlc.arg(metadata)::text::jsonb, sqlc.arg(source))
+INSERT INTO audit_events (id, actor_type, actor_account_id, actor_device_id, action, resource_type, resource_id, request_id, changed_fields, metadata, source)
+VALUES (sqlc.arg(id), sqlc.arg(actor_type), sqlc.narg(actor_account_id), sqlc.narg(actor_device_id), sqlc.arg(action), sqlc.arg(resource_type), sqlc.narg(resource_id), sqlc.narg(request_id), sqlc.arg(changed_fields), sqlc.arg(metadata)::text::jsonb, sqlc.arg(source))
 RETURNING *;
 
 -- name: ListAuditEvents :many
 SELECT ae.*,
-       COALESCE(NULLIF(btrim(actor_person.first_name || ' ' || actor_person.last_name), ''), '')::text AS actor_display_name,
+       COALESCE(NULLIF(btrim(actor_person.first_name || ' ' || actor_person.last_name), ''), actor_device.name, '')::text AS actor_display_name,
        COALESCE(CASE ae.resource_type
            WHEN 'person' THEN (SELECT NULLIF(btrim(p.first_name || ' ' || p.last_name), '') FROM people p WHERE p.id = ae.resource_id)
            WHEN 'account' THEN (SELECT NULLIF(btrim(p.first_name || ' ' || p.last_name), '') FROM accounts a JOIN people p ON p.id = a.person_id WHERE a.id = ae.resource_id)
@@ -92,10 +92,13 @@ SELECT ae.*,
 FROM audit_events ae
 LEFT JOIN accounts actor_account ON actor_account.id = ae.actor_account_id
 LEFT JOIN people actor_person ON actor_person.id = actor_account.person_id
+LEFT JOIN managed_devices actor_device ON actor_device.id = ae.actor_device_id
 WHERE (sqlc.narg(before_time)::timestamptz IS NULL OR (ae.occurred_at, ae.id) < (sqlc.narg(before_time)::timestamptz, sqlc.narg(before_id)::uuid))
   AND (sqlc.narg(actor_account_id)::uuid IS NULL OR ae.actor_account_id = sqlc.narg(actor_account_id)::uuid)
   AND (sqlc.narg(actor_type)::text IS NULL OR ae.actor_type = sqlc.narg(actor_type)::text)
-  AND (sqlc.arg(actor_search)::text = '' OR lower(actor_person.first_name || ' ' || actor_person.last_name) LIKE '%' || lower(sqlc.arg(actor_search)::text) || '%')
+  AND (sqlc.arg(actor_search)::text = ''
+       OR lower(actor_person.first_name || ' ' || actor_person.last_name) LIKE '%' || lower(sqlc.arg(actor_search)::text) || '%'
+       OR lower(actor_device.name) LIKE '%' || lower(sqlc.arg(actor_search)::text) || '%')
   AND (sqlc.narg(action)::text IS NULL OR ae.action = sqlc.narg(action)::text)
   AND (sqlc.narg(resource_type)::text IS NULL OR ae.resource_type = sqlc.narg(resource_type)::text)
   AND (sqlc.narg(resource_id)::uuid IS NULL OR ae.resource_id = sqlc.narg(resource_id)::uuid)

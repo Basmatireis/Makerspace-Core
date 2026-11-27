@@ -24,6 +24,7 @@ function mockKiosk(mode: 'public_tap' | 'authenticated', presence: object) {
         checkOutMethods: ['password', 'pin'],
         capabilities: ['nfc'],
         staffDestination: 'login',
+        staffToolsEnabled: false,
       }),
     ),
     http.get('*/api/v1/terminal/presence', () => HttpResponse.json(presence)),
@@ -69,7 +70,7 @@ describe('public kiosk and survey pages', () => {
     const publicName = await screen.findByText('Ada L.');
     expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Register' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Staff sign in/ })).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: 'Staff' })).toHaveAttribute('href', '/login');
     expect(authRequests).toBe(0);
 
     await user.click(publicName);
@@ -105,7 +106,7 @@ describe('public kiosk and survey pages', () => {
     const user = userEvent.setup();
     mockKiosk('public_tap', adaPresence);
     const first = renderRoute(<App />, '/kiosk');
-    await user.click(await screen.findByRole('link', { name: /Staff sign in/ }));
+    await user.click(await screen.findByRole('link', { name: 'Staff' }));
     expect(await screen.findByRole('link', { name: 'Back to kiosk' })).toHaveAttribute('href', '/kiosk');
     first.unmount();
 

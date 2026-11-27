@@ -20,6 +20,8 @@ import { HomeScreen } from './components/HomeScreen';
 import { KioskPairingScreen } from './KioskPairingScreen';
 import { PresencePanel } from './components/PresencePanel';
 import { ResultScreen } from './components/ResultScreen';
+import { StaffArea } from './components/StaffArea';
+import { StaffPinScreen } from './components/StaffPinScreen';
 import { SurveyOfferScreen } from './components/SurveyOfferScreen';
 import './kiosk.scss';
 
@@ -50,6 +52,9 @@ type Screen =
   | { kind: 'lab-rules'; credentials: Credentials; need: LabRulesNeed }
   | { kind: 'consent'; visitId: string; categories: TerminalConsentCategory[]; result: ResultState }
   | { kind: 'survey-offer'; offer: TerminalSurveyOffer; result: ResultState }
+  /** The staff PIN of this tablet, and the staff area it unlocks. */
+  | { kind: 'staff-pin' }
+  | { kind: 'staff' }
   | ResultState;
 
 export function VisitorKioskPage() {
@@ -164,8 +169,16 @@ export function VisitorKioskPage() {
     }
   }
 
+  // The unlocked staff area brings its own header and uses the whole width; the presence list is for visitors.
+  if (screen.kind === 'staff')
+    return (
+      <main className="tablet tablet--staff">
+        <StaffArea now={now} onLocked={home} />
+      </main>
+    );
+
   return (
-    <main className="tablet">
+    <main className={screen.kind === 'staff-pin' ? 'tablet tablet--staff' : 'tablet'}>
       <header className="tablet-header">
         <div className="tablet-header__brand">
           <BrandMark kind="logo" className="tablet-header__logo" />
@@ -192,7 +205,11 @@ export function VisitorKioskPage() {
             notices={contextNotices.filter((notice) => notice.mode === 'banner')}
             onCheckIn={() => setScreen({ kind: 'check-in' })}
             onCheckOut={() => openCheckOut(null)}
+            onStaff={context.staffToolsEnabled ? () => setScreen({ kind: 'staff-pin' }) : undefined}
           />
+        )}
+        {screen.kind === 'staff-pin' && (
+          <StaffPinScreen onUnlocked={() => setScreen({ kind: 'staff' })} onBack={home} />
         )}
         {screen.kind === 'check-in' && (
           <CredentialsScreen
@@ -271,10 +288,12 @@ export function VisitorKioskPage() {
         )}
       </section>
 
-      <PresencePanel
-        items={presence.data?.items ?? []}
-        onSelect={publicTap ? (visit) => openCheckOut(visit.visitId) : undefined}
-      />
+      {screen.kind !== 'staff-pin' && (
+        <PresencePanel
+          items={presence.data?.items ?? []}
+          onSelect={publicTap ? (visit) => openCheckOut(visit.visitId) : undefined}
+        />
+      )}
     </main>
   );
 }

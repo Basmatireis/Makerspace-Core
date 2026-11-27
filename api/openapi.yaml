@@ -14630,6 +14630,64 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
         "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/unlock:
+    post:
+      tags: [Attendance]
+      operationId: unlockTerminalStaff
+      summary: Unlock the staff area of this kiosk with its staff PIN
+      description: |
+        Device credential only; no staff session. On the right PIN the answer sets the HttpOnly, SameSite=Strict
+        `kioskStaffCookie` and returns when the unlock expires. 401 `kiosk_staff_pin_invalid` for a wrong PIN; wrong
+        PINs back off per device like the PIN sign-in (429 `login_rate_limited` with `Retry-After`). 403
+        `kiosk_staff_disabled` when staff tools are off on this kiosk or no staff PIN is set; 403 `device_not_kiosk`
+        when the device is not an entrance kiosk.
+      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffUnlockRequest"}}}}
+      responses:
+        "200":
+          description: Staff area unlocked; the unlock cookie is set.
+          headers:
+            Cache-Control: {$ref: "#/components/headers/NoStore"}
+            Set-Cookie:
+              schema: {type: string}
+          content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffSession"}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/session:
+    get:
+      tags: [Attendance]
+      operationId: getTerminalStaffSession
+      summary: Read and keep alive the unlocked staff area of this kiosk
+      description: |
+        Needs the device credential and the unlock cookie of the same device. 401 `kiosk_staff_locked` when the staff
+        area is not unlocked (no, an expired or another device's unlock). Like every staff-area request it extends the
+        unlock.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      responses:
+        "200": {description: The staff area is unlocked., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffSession"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/lock:
+    post:
+      tags: [Attendance]
+      operationId: lockTerminalStaff
+      summary: Lock the staff area of this kiosk
+      description: Ends the unlock named by the cookie (if it belongs to this device) and expires the cookie. Answers 204 also when nothing was unlocked.
+      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
+      responses:
+        "204":
+          description: Staff area locked; the unlock cookie is expired.
+          headers:
+            Set-Cookie:
+              schema: {type: string}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
   /terminal/presence/{visitId}/check-out:
     parameters: [{name: visitId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
     post:
@@ -15083,6 +15141,15 @@ components:
       in: cookie
       name: makerspace_device
       description: HttpOnly browser-bound managed-device credential. Secure production uses the `__Host-makerspace_device` name.
+    kioskStaffCookie:
+      type: apiKey
+      in: cookie
+      name: makerspace_kiosk_staff
+      description: |
+        HttpOnly, SameSite=Strict token of an unlocked kiosk staff area, set by `POST /terminal/staff/unlock` with
+        `Path=/api/v1/terminal/staff`. Only its digest is stored. It is valid only together with the managed-device
+        credential of the kiosk that unlocked it, for 120 seconds after its last use and at most 30 minutes after the
+        unlock. Secure production uses the `__Secure-makerspace_kiosk_staff` name (`__Host-` would require `Path=/`).
     scimBearer:
       type: http
       scheme: bearer
@@ -19707,7 +19774,7 @@ components:
     ManagedDevice:
       type: object
       additionalProperties: false
-      required: [id, name, deviceTypeId, deviceTypeName, status, expiresAt, revokedAt, lastSeenAt, sessionPolicyId, terminalEnabled, allowedApplicationModes, checkInMethods, checkOutMethods, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, capabilities, version, createdAt, updatedAt]
+      required: [id, name, deviceTypeId, deviceTypeName, status, expiresAt, revokedAt, lastSeenAt, sessionPolicyId, terminalEnabled, allowedApplicationModes, checkInMethods, checkOutMethods, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, staffToolsEnabled, staffPinSet, capabilities, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string, minLength: 1, maxLength: 100}
@@ -19743,6 +19810,8 @@ components:
         allowTapCheckout: {type: boolean, description: "Also lets a person check out by tapping their name in the presence list. Required while `checkOutMethods` is empty."}
         offerSurveysAtCheckout: {type: boolean, description: "Offer the check-out survey on this tablet after a check-out. After a tap in the presence list the answers are stored without a person."}
         kioskResetSeconds: {type: integer, minimum: 15, maximum: 600, description: "Seconds of inactivity after which the tablet returns to its start screen."}
+        staffToolsEnabled: {type: boolean, description: "Whether the staff area of this kiosk can be unlocked with its staff PIN. Only on while a PIN is set."}
+        staffPinSet: {type: boolean, description: "Whether a staff PIN is set for this kiosk. The PIN itself is never returned."}
         capabilities:
           type: array
           uniqueItems: true
@@ -19832,6 +19901,23 @@ components:
         offerSurveysAtCheckout: {type: boolean, description: "Offer the check-out survey on this tablet after a check-out. After a tap in the presence list the answers are stored without a person."}
         kioskResetSeconds: {type: integer, minimum: 15, maximum: 600, description: "Seconds of inactivity after which the tablet returns to its start screen."}
         capabilities: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/DeviceCapability"}}
+        staffToolsEnabled:
+          type: boolean
+          description: |
+            Lets the staff area of this kiosk be unlocked with its staff PIN. Omitted keeps the current value. 422 when
+            it would be on without a staff PIN or on a device that is not a kiosk (`terminalEnabled` false).
+        staffPin:
+          type: string
+          format: password
+          writeOnly: true
+          nullable: true
+          minLength: 6
+          maxLength: 12
+          pattern: "^[0-9]{6,12}$"
+          description: |
+            Sets (6 to 12 digits) or, with null, removes the staff PIN of this kiosk. Omitted keeps the current PIN.
+            Stored only as a hash, never returned or audited. Setting, changing or removing it, switching staff tools
+            off or the kiosk off locks every unlocked staff area of the device.
     RotateManagedDeviceTokenRequest:
       type: object
       additionalProperties: false
@@ -20173,6 +20259,11 @@ components:
           description: Null for system/CLI actions or after privacy-preserving deletion.
         actorType:
           $ref: "#/components/schemas/AuditActorType"
+        actorDeviceId:
+          allOf:
+            - $ref: "#/components/schemas/UUIDv7"
+          nullable: true
+          description: The managed device that acted when `actorType` is `device`; null otherwise or after the device was deleted.
         actorDisplayName:
           type: string
           maxLength: 300
@@ -20230,7 +20321,8 @@ components:
 
     AuditActorType:
       type: string
-      enum: [user, system, unknown]
+      enum: [user, system, unknown, device]
+      description: "`device` is a managed device acting itself (an unlocked kiosk staff area); `actorDeviceId` names it."
 
     AuditEventPage:
       type: object
@@ -27012,10 +27104,28 @@ components:
             settings: the frontend shows only that page and never the application shell. Such a session reports no
             permissions. Always present; optional in the schema so older clients and fixtures keep compiling.
 
+    TerminalStaffUnlockRequest:
+      type: object
+      additionalProperties: false
+      required: [pin]
+      properties:
+        pin:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 6
+          maxLength: 12
+          pattern: "^[0-9]{6,12}$"
+    TerminalStaffSession:
+      type: object
+      additionalProperties: false
+      required: [expiresAt]
+      properties:
+        expiresAt: {type: string, format: date-time, description: "When the staff area locks unless it is used again before; each staff request extends it by 120 seconds, at most to 30 minutes after the unlock."}
     TerminalContext:
       type: object
       additionalProperties: false
-      required: [deviceId, deviceName, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, checkInMethods, checkOutMethods, capabilities, staffDestination]
+      required: [deviceId, deviceName, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, checkInMethods, checkOutMethods, capabilities, staffDestination, staffToolsEnabled]
       properties:
         deviceId: {$ref: "#/components/schemas/UUIDv7"}
         deviceName: {type: string}
@@ -27037,6 +27147,7 @@ components:
           items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
         capabilities: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/DeviceCapability"}}
         staffDestination: {type: string, enum: [login]}
+        staffToolsEnabled: {type: boolean, description: "Whether the Staff button opens the staff PIN screen of this kiosk (`POST /terminal/staff/unlock`) instead of the staff sign-in."}
         notices:
           type: array
           maxItems: 50

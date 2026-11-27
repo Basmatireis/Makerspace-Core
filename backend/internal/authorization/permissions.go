@@ -445,6 +445,33 @@ type Principal struct {
 	pending         map[Permission]ReauthenticationRequirement
 	denials         *reauthenticationDenials
 	Device          *ManagedDevice
+	// KioskStaff marks the principal of an unlocked kiosk staff area: Device acts itself, no person or account is
+	// signed in (AccountID and PersonID are zero), and only KioskStaffPermissions apply.
+	KioskStaff bool
+}
+
+// KioskStaffPermissions is the fixed set of registered permissions an unlocked kiosk staff area holds. It is the
+// whole authority of a kiosk's /terminal/staff/* operations, independent of any role; each phase of the kiosk staff
+// tools adds exactly the permissions its operations check.
+func KioskStaffPermissions() []Permission {
+	return []Permission{}
+}
+
+// KioskStaffPrincipal is the principal of the unlocked staff area of a kiosk: the device is the actor and holds
+// exactly KioskStaffPermissions.
+func KioskStaffPrincipal(device ManagedDevice) Principal {
+	permissions := map[Permission]struct{}{}
+	for _, permission := range KioskStaffPermissions() {
+		permissions[permission] = struct{}{}
+	}
+	return Principal{
+		Assurance:   AssuranceLow,
+		permissions: permissions,
+		grants:      map[Permission][]PermissionGrant{},
+		pending:     map[Permission]ReauthenticationRequirement{},
+		Device:      &device,
+		KioskStaff:  true,
+	}
 }
 
 // reauthenticationDenials records, for one request, the permission checks that failed only because a fresh sign-in

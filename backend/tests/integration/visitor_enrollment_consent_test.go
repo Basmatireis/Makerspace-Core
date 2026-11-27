@@ -45,7 +45,7 @@ func newConsentEnrollmentEnv(t *testing.T) consentEnrollmentEnv {
 	if _, err = pool.Exec(ctx, `UPDATE roles SET laborordnung_mode='not_required' WHERE system_key='visitor'`); err != nil {
 		t.Fatal(err)
 	}
-	devices := manageddevices.NewService(pool)
+	devices := manageddevices.NewService(pool, integrationPINPepper)
 	deviceType, err := devices.CreateType(ctx, master, "Consent terminal", nil, nil)
 	if err != nil {
 		t.Fatal(err)

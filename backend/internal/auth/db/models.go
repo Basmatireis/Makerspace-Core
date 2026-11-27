@@ -65,6 +65,7 @@ type AuditEvent struct {
 	Metadata       []byte
 	Source         string
 	ActorType      string
+	ActorDeviceID  *uuid.UUID
 }
 
 type AuthChallenge struct {
@@ -540,6 +541,16 @@ type KioskRuleNotice struct {
 	ShownAt   pgtype.Timestamptz
 }
 
+type KioskStaffUnlock struct {
+	ID                uuid.UUID
+	ManagedDeviceID   uuid.UUID
+	TokenDigest       []byte
+	CreatedAt         time.Time
+	LastUsedAt        time.Time
+	ExpiresAt         time.Time
+	AbsoluteExpiresAt time.Time
+}
+
 type LaborordnungConfirmation struct {
 	ID                        uuid.UUID
 	PersonID                  uuid.UUID
@@ -829,6 +840,8 @@ type ManagedDevice struct {
 	KioskResetSeconds      int32
 	CheckInMethods         []string
 	CheckOutMethods        []string
+	StaffToolsEnabled      bool
+	StaffPinHash           *string
 }
 
 type ManagedDeviceCameraSetting struct {

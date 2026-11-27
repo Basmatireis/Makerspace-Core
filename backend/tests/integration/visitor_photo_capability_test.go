@@ -45,7 +45,7 @@ func TestVisitorEnrollmentPhotoFollowsDeviceCapabilities(t *testing.T) {
 	}
 	insertPublishedLabRulesVersion(t, pool, masterAccountID, "2026-photo")
 
-	deviceService := manageddevices.NewService(pool)
+	deviceService := manageddevices.NewService(pool, integrationPINPepper)
 	deviceType, err := deviceService.CreateType(ctx, master, "Photo terminal", nil, nil)
 	if err != nil {
 		t.Fatal(err)

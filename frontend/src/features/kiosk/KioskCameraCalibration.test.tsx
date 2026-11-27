@@ -22,6 +22,7 @@ function mockKiosk(patch: Record<string, unknown>) {
         checkOutMethods: ['pin'],
         capabilities: ['camera'],
         staffDestination: 'login',
+        staffToolsEnabled: false,
         notices: [],
         camera: { crop: null, indicator: { edge: 'right', offset: 30 }, mirror: false },
         cameraCalibrationExpiresAt: calibrationOpen ? new Date(Date.now() + 600_000).toISOString() : null,

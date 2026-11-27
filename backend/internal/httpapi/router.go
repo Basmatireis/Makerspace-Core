@@ -74,6 +74,10 @@ const (
 	printerConnectorEnrollmentSecretContextKey
 	httpRequestContextKey
 	rawUploadBodyContextKey
+	// kioskStaffTokenContextKey carries the raw unlock cookie of a kiosk's staff area to the unlock and lock handlers.
+	kioskStaffTokenContextKey
+	// kioskStaffSessionContextKey holds the manageddevices.StaffSession of an operation in a kiosk's staff area.
+	kioskStaffSessionContextKey
 )
 
 type operationState struct {
@@ -361,6 +365,9 @@ func (s *Server) authenticationMiddleware(next http.Handler, logger *slog.Logger
 		if cookie, err := r.Cookie(pendingLoginCookieName(s.config)); err == nil {
 			r = r.WithContext(context.WithValue(r.Context(), pendingLoginTokenContextKey, cookie.Value))
 		}
+		if cookie, err := r.Cookie(kioskStaffCookieName(s.config)); err == nil {
+			r = r.WithContext(context.WithValue(r.Context(), kioskStaffTokenContextKey, cookie.Value))
+		}
 		if isPrinterConnectorPath(r.URL.Path) {
 			scheme, token, found := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
 			if !found || !strings.EqualFold(scheme, "Bearer") || strings.TrimSpace(token) == "" {
@@ -621,6 +628,21 @@ func (s *Server) authenticationMiddleware(next http.Handler, logger *slog.Logger
 				),
 				logger,
 			)
+			return
+		}
+		if s.routes.requiresKioskStaff(r.Context()) {
+			// The staff area of a kiosk: the kiosk's own credential and its unlock, never a staff session.
+			if device == nil {
+				writeAPIError(w, r, apperror.Unauthenticated, logger)
+				return
+			}
+			token, _ := r.Context().Value(kioskStaffTokenContextKey).(string)
+			staff, err := s.managedDevices.AuthenticateStaff(r.Context(), *device, token)
+			if err != nil {
+				writeAPIError(w, r, err, logger)
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), kioskStaffSessionContextKey, staff)))
 			return
 		}
 		callback := r.URL.Path == apiBasePath+"/auth/oidc/callback"

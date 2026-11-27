@@ -28,6 +28,7 @@ import { hasPermission, PermissionId } from '../auth/permissions';
 import { SettingsLoading } from '../settings/SettingsPageLayout';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { DeviceCameraSection } from './components/DeviceCameraSection';
+import { DeviceStaffToolsSection } from './components/DeviceStaffToolsSection';
 import { DeviceFormModal, OneTimeToken } from './components/DeviceFormModal';
 import { DeviceStatusTag } from './components/DeviceStatusTag';
 import {
@@ -247,6 +248,8 @@ export function DeviceDetailPage() {
               </StructuredListBody>
             </StructuredListWrapper>
           </DetailSection>
+
+          {device.terminalEnabled && !revoked && <DeviceStaffToolsSection device={device} canManage={canManage} />}
 
           <DetailSection
             title="Capabilities"

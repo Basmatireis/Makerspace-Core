@@ -372,7 +372,7 @@ func (s *Service) State(ctx context.Context, enrollment Context) (EnrollmentStat
 	if err != nil {
 		return EnrollmentState{}, err
 	}
-	capabilities, err := manageddevices.NewService(s.pool).EffectiveCapabilities(ctx, enrollment.ManagedDeviceID)
+	capabilities, err := manageddevices.EffectiveCapabilities(ctx, s.pool, enrollment.ManagedDeviceID)
 	if err != nil {
 		return EnrollmentState{}, err
 	}
@@ -403,7 +403,7 @@ func (s *Service) Submit(
 	input SubmissionInput,
 	requestID *uuid.UUID,
 ) (SubmissionResult, error) {
-	capabilities, err := manageddevices.NewService(s.pool).EffectiveCapabilities(ctx, enrollment.ManagedDeviceID)
+	capabilities, err := manageddevices.EffectiveCapabilities(ctx, s.pool, enrollment.ManagedDeviceID)
 	if err != nil {
 		return SubmissionResult{}, err
 	}

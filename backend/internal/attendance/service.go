@@ -268,7 +268,7 @@ func (s *Service) KioskContext(ctx context.Context, device manageddevices.Device
 	if err != nil {
 		return KioskContext{}, err
 	}
-	capabilities, err := manageddevices.NewService(s.pool).EffectiveCapabilities(ctx, device.ID)
+	capabilities, err := manageddevices.EffectiveCapabilities(ctx, s.pool, device.ID)
 	if err != nil {
 		return KioskContext{}, err
 	}

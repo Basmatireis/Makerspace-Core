@@ -19,6 +19,9 @@
  * OpenAPI spec version: 0.1.0
  */
 
+/**
+ * `device` is a managed device acting itself (an unlocked kiosk staff area); `actorDeviceId` names it.
+ */
 export type AuditActorType = typeof AuditActorType[keyof typeof AuditActorType];
 
 
@@ -26,4 +29,5 @@ export const AuditActorType = {
   user: 'user',
   system: 'system',
   unknown: 'unknown',
+  device: 'device',
 } as const;

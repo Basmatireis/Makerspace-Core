@@ -39,7 +39,7 @@ func TestKioskCheckInOverHTTPRecordsConfirmationInHistory(t *testing.T) {
 	}
 	versionID := insertPublishedLabRulesVersion(t, pool, accountID, "2026.3")
 
-	devices := manageddevices.NewService(pool)
+	devices := manageddevices.NewService(pool, integrationPINPepper)
 	principal := authorization.Principal{AccountID: accountID, PersonID: personID, Master: true}
 	deviceType, err := devices.CreateType(ctx, principal, "Tablet type", nil, nil)
 	if err != nil {

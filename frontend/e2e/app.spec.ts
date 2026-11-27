@@ -354,6 +354,8 @@ function pairedDevice(name: string) {
     allowTapCheckout: false,
     offerSurveysAtCheckout: false,
     kioskResetSeconds: 60,
+    staffToolsEnabled: false,
+    staffPinSet: false,
     capabilities: [],
     version: 1,
     createdAt: '2026-11-09T10:00:00Z',

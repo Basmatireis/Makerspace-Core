@@ -17,7 +17,7 @@ func TestAdministratorReadsConfiguredReportedAndEffectiveDeviceCapabilities(t *t
 	ctx := testContext(t)
 	admin := seedAccount(t, pool, "hardware-admin-read", true)
 	master := authorization.Principal{AccountID: admin.accountID, PersonID: admin.personID, Master: true}
-	service := manageddevices.NewService(pool)
+	service := manageddevices.NewService(pool, integrationPINPepper)
 	deviceType, err := service.CreateType(ctx, master, "Reporting tablet", nil, nil)
 	if err != nil {
 		t.Fatal(err)

@@ -59,7 +59,7 @@ func TestControlledVisitorEnrollmentAndAdmission(t *testing.T) {
 	}
 	insertPublishedLabRulesVersion(t, pool, masterAccountID, "2026-visitor")
 
-	deviceService := manageddevices.NewService(pool)
+	deviceService := manageddevices.NewService(pool, integrationPINPepper)
 	kioskType, err := deviceService.CreateType(ctx, master, "Visitor terminal", nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -352,7 +352,7 @@ func TestVisitorEnrollmentPinsPresentedLabRules(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE roles SET laborordnung_mode='blocking' WHERE system_key='visitor'`); err != nil {
 		t.Fatal(err)
 	}
-	devices := manageddevices.NewService(pool)
+	devices := manageddevices.NewService(pool, integrationPINPepper)
 	deviceType, err := devices.CreateType(ctx, master, "Pinned terminal", nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -467,7 +467,7 @@ func TestVisitorEnrollmentChecksTheVisitorIn(t *testing.T) {
 			); err != nil {
 				t.Fatal(err)
 			}
-			devices := manageddevices.NewService(pool)
+			devices := manageddevices.NewService(pool, integrationPINPepper)
 			deviceType, err := devices.CreateType(ctx, master, "Enrollment terminal", nil, nil)
 			if err != nil {
 				t.Fatal(err)

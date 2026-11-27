@@ -132,6 +132,7 @@ describe('protected application routing', () => {
           checkOutMethods: ['password', 'pin'],
           capabilities: [],
           staffDestination: 'login',
+          staffToolsEnabled: false,
         }),
       ),
       http.get('*/api/v1/terminal/presence', () => HttpResponse.json({ items: [], count: 0, waiting: [] })),

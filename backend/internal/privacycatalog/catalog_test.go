@@ -47,7 +47,7 @@ var personalDataColumns = []string{
 	"machine_jobs.notes", "machine_runs.file_name", "inventory_transactions.note", "inventory_transactions.supplier",
 	"print_artifacts.metadata", "printer_events.payload", "printer_live_statuses.snapshot",
 	"machine_run_timelapses.file_id", "signage_announcement_values.value", "managed_devices.token_digest",
-	"files.original_filename", "audit_events.actor_account_id", "mail_configuration.from_address",
+	"managed_devices.staff_pin_hash", "kiosk_staff_unlocks.token_digest", "files.original_filename", "audit_events.actor_account_id", "mail_configuration.from_address",
 	"wiref_delivery_settings.recipient_email", "order_operations.request_fingerprint",
 }
 

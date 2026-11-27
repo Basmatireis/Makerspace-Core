@@ -43,9 +43,13 @@ type Device struct {
 	AllowTapCheckout                 bool
 	OfferSurveysAtCheckout           bool
 	KioskResetSeconds                int32
-	Capabilities                     []string
-	Version                          int64
-	CreatedAt, UpdatedAt             time.Time
+	// StaffToolsEnabled lets the kiosk's staff area be unlocked with its staff PIN; StaffPINSet says whether a PIN
+	// exists. The PIN hash never leaves the package.
+	StaffToolsEnabled    bool
+	StaffPINSet          bool
+	Capabilities         []string
+	Version              int64
+	CreatedAt, UpdatedAt time.Time
 }
 
 type Status string
@@ -79,6 +83,13 @@ type DeviceContext struct {
 	AllowTapCheckout                bool
 	OfferSurveysAtCheckout          bool
 	KioskResetSeconds               int32
+	StaffToolsEnabled               bool
+}
+
+// StaffPINChange sets (PIN) or removes (Clear) the staff PIN of a kiosk.
+type StaffPINChange struct {
+	PIN   string
+	Clear bool
 }
 
 type DeviceSettings struct {
@@ -95,6 +106,10 @@ type DeviceSettings struct {
 	// KioskResetSeconds is zero for "default" (60); otherwise 15..600.
 	KioskResetSeconds int32
 	Capabilities      []string
+	// StaffToolsEnabled nil keeps the stored switch; StaffPIN nil keeps the stored PIN. Only UpdateConfigured
+	// applies them; a new device starts without staff tools.
+	StaffToolsEnabled *bool
+	StaffPIN          *StaffPINChange
 }
 
 type SessionPolicy struct {
@@ -146,20 +161,32 @@ type HardwareContext struct {
 type Service struct {
 	pool *pgxpool.Pool
 	now  func() time.Time
+	// pinPepper keys the staff PIN hashes and the device key of the staff PIN back-off (the PIN pepper of the
+	// sign-in).
+	pinPepper []byte
 
 	pairingRequests *ratelimit.Limiter // pairing codes handed out per client IP
 	pairingPolls    *ratelimit.Limiter // pairing polls per client IP
 	claimFailures   *ratelimit.Limiter // wrong pairing codes entered per staff account
+	staffUnlocks    *ratelimit.Limiter // staff PIN attempts per kiosk
 }
 
-func NewService(pool *pgxpool.Pool) *Service {
+func NewService(pool *pgxpool.Pool, pinPepper []byte) *Service {
 	return &Service{
 		pool:            pool,
 		now:             func() time.Time { return time.Now().UTC() },
+		pinPepper:       pinPepper,
 		pairingRequests: ratelimit.New(pairingRequestsPerWindow, pairingRequestWindow),
 		pairingPolls:    ratelimit.New(pairingPollsPerWindow, pairingPollWindow),
 		claimFailures:   ratelimit.New(claimFailuresPerWindow, claimFailureWindow),
+		staffUnlocks:    ratelimit.New(staffUnlockAttemptsPerWindow, staffUnlockAttemptWindow),
 	}
+}
+
+// WithClock replaces the clock of the kiosk staff unlocks and the pairing codes (tests).
+func (s *Service) WithClock(now func() time.Time) *Service {
+	s.now = now
+	return s
 }
 
 func (s *Service) Authenticate(ctx context.Context, raw string) (*DeviceContext, error) {
@@ -191,6 +218,7 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (*DeviceContext,
 		AllowTapCheckout:        row.AllowTapCheckout,
 		OfferSurveysAtCheckout:  row.OfferSurveysAtCheckout,
 		KioskResetSeconds:       row.KioskResetSeconds,
+		StaffToolsEnabled:       row.StaffToolsEnabled,
 	}, nil
 }
 
@@ -316,7 +344,12 @@ func intersectCapabilities(configured, reported []string) []string {
 // EffectiveCapabilities are the configured capabilities of a device narrowed by what its native client reported.
 // A device that never reported (a plain browser) is trusted to match its configuration.
 func (s *Service) EffectiveCapabilities(ctx context.Context, deviceID uuid.UUID) ([]string, error) {
-	q := manageddevicesdb.New(s.pool)
+	return EffectiveCapabilities(ctx, s.pool, deviceID)
+}
+
+// EffectiveCapabilities is Service.EffectiveCapabilities for features that hold only the pool.
+func EffectiveCapabilities(ctx context.Context, db manageddevicesdb.DBTX, deviceID uuid.UUID) ([]string, error) {
+	q := manageddevicesdb.New(db)
 	configured, err := q.ListDeviceCapabilities(ctx, deviceID)
 	if err != nil {
 		return nil, err

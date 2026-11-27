@@ -124,17 +124,21 @@ type routePolicy struct {
 	// restrictedAllowed names, per operation, the session restriction that may still use it
 	// (`x-restricted-session: <restriction>` in the contract). Operations without it refuse every restricted session.
 	restrictedAllowed map[string]string
+	// kioskStaff lists the operations of a kiosk's unlocked staff area: every security requirement names
+	// kioskStaffCookie, so they need the kiosk's device credential and its unlock, never a staff session.
+	kioskStaff map[string]bool
 }
 
 const (
 	mfaSetupAllowedExtension   = "x-mfa-setup-allowed"
 	restrictedSessionExtension = "x-restricted-session"
+	kioskStaffScheme           = "kioskStaffCookie"
 )
 
 func newRoutePolicy(spec *openapi3.T) routePolicy {
 	policy := routePolicy{
 		sessionless: map[string]bool{}, rawBinary: map[string]bool{}, mfaSetupAllowed: map[string]bool{},
-		restrictedAllowed: map[string]string{},
+		restrictedAllowed: map[string]string{}, kioskStaff: map[string]bool{},
 	}
 	for path, item := range spec.Paths.Map() {
 		for method, operation := range item.Operations() {
@@ -144,6 +148,7 @@ func newRoutePolicy(spec *openapi3.T) routePolicy {
 				requirements = *operation.Security
 			}
 			policy.sessionless[key] = !requiresSession(requirements)
+			policy.kioskStaff[key] = requiresKioskStaffUnlock(requirements)
 			policy.rawBinary[key] = hasOnlyBinaryBody(operation)
 			allowed, _ := operation.Extensions[mfaSetupAllowedExtension].(bool)
 			policy.mfaSetupAllowed[key] = allowed
@@ -162,6 +167,19 @@ func requiresSession(requirements openapi3.SecurityRequirements) bool {
 		}
 	}
 	return false
+}
+
+// requiresKioskStaffUnlock reports whether every alternative requirement includes the kiosk staff unlock cookie.
+func requiresKioskStaffUnlock(requirements openapi3.SecurityRequirements) bool {
+	if len(requirements) == 0 {
+		return false
+	}
+	for _, requirement := range requirements {
+		if _, ok := requirement[kioskStaffScheme]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func hasOnlyBinaryBody(operation *openapi3.Operation) bool {
@@ -222,6 +240,10 @@ func (p routePolicy) allowsDuringMFASetup(ctx context.Context) bool {
 func (p routePolicy) allowsRestriction(ctx context.Context, restriction auth.SessionRestriction) bool {
 	allowed, ok := p.restrictedAllowed[requestRoute(ctx)]
 	return ok && allowed == string(restriction)
+}
+
+func (p routePolicy) requiresKioskStaff(ctx context.Context) bool {
+	return p.kioskStaff[requestRoute(ctx)]
 }
 
 func (p routePolicy) isRawBinaryUpload(ctx context.Context) bool {

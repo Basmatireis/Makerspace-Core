@@ -73,6 +73,10 @@ export interface ManagedDevice {
      * @maximum 600
      */
   kioskResetSeconds: number;
+  /** Whether the staff area of this kiosk can be unlocked with its staff PIN. Only on while a PIN is set. */
+  staffToolsEnabled: boolean;
+  /** Whether a staff PIN is set for this kiosk. The PIN itself is never returned. */
+  staffPinSet: boolean;
   capabilities: DeviceCapability[];
   version: Version;
   createdAt: string;

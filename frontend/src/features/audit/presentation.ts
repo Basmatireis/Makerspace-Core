@@ -112,6 +112,9 @@ export const actionLabels: Record<string, string> = {
   'managed_device.revoked': 'Revoked managed device',
   'managed_device.token_rotated': 'Rotated managed-device token',
   'managed_device.updated': 'Updated managed device',
+  'kiosk_staff.unlocked': 'Unlocked the kiosk staff area',
+  'kiosk_staff.unlock_failed': 'Entered a wrong kiosk staff PIN',
+  'kiosk_staff.locked': 'Locked the kiosk staff area',
   'material.created': 'Created material',
   'material.unit_converted': 'Converted material unit',
   'material.updated': 'Updated material',
@@ -234,6 +237,7 @@ export function presentActor(event: AuditEvent): string {
   if (event.actorDisplayName) return event.actorDisplayName;
   if (event.actorType === 'system') return 'System';
   if (event.actorType === 'unknown') return 'Unavailable actor';
+  if (event.actorType === 'device') return 'Deleted device';
   return event.actorAccountId ? `Unavailable user · ${shortID(event.actorAccountId)}` : 'Deleted user';
 }
 

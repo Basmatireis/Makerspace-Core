@@ -19,13 +19,15 @@ import (
 type Event struct {
 	ActorType      ActorType
 	ActorAccountID *uuid.UUID
-	Action         string
-	ResourceType   string
-	ResourceID     *uuid.UUID
-	RequestID      *uuid.UUID
-	ChangedFields  []string
-	Metadata       map[string]any
-	Source         Source
+	// ActorDeviceID names the managed device of an ActorDevice event and is set for no other actor type.
+	ActorDeviceID *uuid.UUID
+	Action        string
+	ResourceType  string
+	ResourceID    *uuid.UUID
+	RequestID     *uuid.UUID
+	ChangedFields []string
+	Metadata      map[string]any
+	Source        Source
 }
 
 func Write(ctx context.Context, db auditdb.DBTX, event Event) error {
@@ -54,8 +56,15 @@ func write(ctx context.Context, queries auditdb.Querier, event Event) error {
 		if event.ActorAccountID != nil {
 			return fmt.Errorf("unknown audit actor cannot have an account ID")
 		}
+	case ActorDevice:
+		if event.ActorDeviceID == nil || event.ActorAccountID != nil {
+			return fmt.Errorf("device audit actor requires a device ID and no account ID")
+		}
 	default:
 		return fmt.Errorf("invalid audit actor type")
+	}
+	if actorType != ActorDevice && event.ActorDeviceID != nil {
+		return fmt.Errorf("only a device audit actor has a device ID")
 	}
 	if strings.TrimSpace(event.Action) == "" || utf8.RuneCountInString(event.Action) > 128 {
 		return fmt.Errorf("invalid audit action")
@@ -179,6 +188,7 @@ func write(ctx context.Context, queries auditdb.Querier, event Event) error {
 		ID:             ids.New(),
 		ActorType:      string(actorType),
 		ActorAccountID: event.ActorAccountID,
+		ActorDeviceID:  event.ActorDeviceID,
 		Action:         event.Action,
 		ResourceType:   event.ResourceType,
 		ResourceID:     event.ResourceID,

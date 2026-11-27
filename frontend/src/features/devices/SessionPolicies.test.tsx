@@ -51,6 +51,8 @@ describe('Session policies', () => {
             allowTapCheckout: false,
             offerSurveysAtCheckout: false,
             kioskResetSeconds: 60,
+            staffToolsEnabled: false,
+            staffPinSet: false,
             capabilities: [],
             version: 1,
             createdAt: '2026-01-01T00:00:00Z',

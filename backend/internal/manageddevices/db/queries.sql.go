@@ -85,6 +85,15 @@ func (q *Queries) ClearDeviceCapabilities(ctx context.Context, managedDeviceID u
 	return err
 }
 
+const clearKioskStaffPINThrottle = `-- name: ClearKioskStaffPINThrottle :exec
+DELETE FROM pin_login_throttles WHERE dimension = 'kiosk_staff_device' AND key_digest = $1
+`
+
+func (q *Queries) ClearKioskStaffPINThrottle(ctx context.Context, keyDigest []byte) error {
+	_, err := q.db.Exec(ctx, clearKioskStaffPINThrottle, keyDigest)
+	return err
+}
+
 const clearReportedDeviceCapabilities = `-- name: ClearReportedDeviceCapabilities :exec
 DELETE FROM managed_device_reported_capabilities
 WHERE managed_device_id = $1
@@ -131,6 +140,45 @@ func (q *Queries) CreateDeviceType(ctx context.Context, arg CreateDeviceTypePara
 	return i, err
 }
 
+const createKioskStaffUnlock = `-- name: CreateKioskStaffUnlock :one
+INSERT INTO kiosk_staff_unlocks (id, managed_device_id, token_digest, created_at, last_used_at, expires_at,
+  absolute_expires_at)
+VALUES ($1, $2, $3, $4, $4,
+  $5, $6)
+RETURNING id, managed_device_id, token_digest, created_at, last_used_at, expires_at, absolute_expires_at
+`
+
+type CreateKioskStaffUnlockParams struct {
+	ID                uuid.UUID
+	ManagedDeviceID   uuid.UUID
+	TokenDigest       []byte
+	CreatedAt         time.Time
+	ExpiresAt         time.Time
+	AbsoluteExpiresAt time.Time
+}
+
+func (q *Queries) CreateKioskStaffUnlock(ctx context.Context, arg CreateKioskStaffUnlockParams) (KioskStaffUnlock, error) {
+	row := q.db.QueryRow(ctx, createKioskStaffUnlock,
+		arg.ID,
+		arg.ManagedDeviceID,
+		arg.TokenDigest,
+		arg.CreatedAt,
+		arg.ExpiresAt,
+		arg.AbsoluteExpiresAt,
+	)
+	var i KioskStaffUnlock
+	err := row.Scan(
+		&i.ID,
+		&i.ManagedDeviceID,
+		&i.TokenDigest,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.ExpiresAt,
+		&i.AbsoluteExpiresAt,
+	)
+	return i, err
+}
+
 const createManagedDevice = `-- name: CreateManagedDevice :one
 INSERT INTO managed_devices (id, name, device_type_id, token_digest, expires_at, session_policy_id,
   terminal_enabled, allowed_app_modes, check_in_methods, check_out_methods, allow_tap_checkout,
@@ -138,7 +186,7 @@ INSERT INTO managed_devices (id, name, device_type_id, token_digest, expires_at,
 VALUES ($1, $2, $3, $4, $5,
   $6, $7, $8, $9,
   $10, $11, $12,
-  $13) RETURNING id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods
+  $13) RETURNING id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods, staff_tools_enabled, staff_pin_hash
 `
 
 type CreateManagedDeviceParams struct {
@@ -193,6 +241,8 @@ func (q *Queries) CreateManagedDevice(ctx context.Context, arg CreateManagedDevi
 		&i.KioskResetSeconds,
 		&i.CheckInMethods,
 		&i.CheckOutMethods,
+		&i.StaffToolsEnabled,
+		&i.StaffPinHash,
 	)
 	return i, err
 }
@@ -278,6 +328,15 @@ func (q *Queries) DeleteDeviceType(ctx context.Context, arg DeleteDeviceTypePara
 	return id, err
 }
 
+const deleteExpiredKioskStaffUnlocks = `-- name: DeleteExpiredKioskStaffUnlocks :exec
+DELETE FROM kiosk_staff_unlocks WHERE expires_at <= $1
+`
+
+func (q *Queries) DeleteExpiredKioskStaffUnlocks(ctx context.Context, now time.Time) error {
+	_, err := q.db.Exec(ctx, deleteExpiredKioskStaffUnlocks, now)
+	return err
+}
+
 const deleteExpiredManagedDevicePairingRequests = `-- name: DeleteExpiredManagedDevicePairingRequests :exec
 
 DELETE FROM managed_device_pairing_requests WHERE expires_at <= $1::timestamptz
@@ -286,6 +345,51 @@ DELETE FROM managed_device_pairing_requests WHERE expires_at <= $1::timestamptz
 // Pairing -----------------------------------------------------------------------------------------------------
 func (q *Queries) DeleteExpiredManagedDevicePairingRequests(ctx context.Context, now time.Time) error {
 	_, err := q.db.Exec(ctx, deleteExpiredManagedDevicePairingRequests, now)
+	return err
+}
+
+const deleteKioskStaffUnlock = `-- name: DeleteKioskStaffUnlock :many
+DELETE FROM kiosk_staff_unlocks
+WHERE token_digest = $1 AND managed_device_id = $2
+RETURNING id, expires_at
+`
+
+type DeleteKioskStaffUnlockParams struct {
+	TokenDigest     []byte
+	ManagedDeviceID uuid.UUID
+}
+
+type DeleteKioskStaffUnlockRow struct {
+	ID        uuid.UUID
+	ExpiresAt time.Time
+}
+
+func (q *Queries) DeleteKioskStaffUnlock(ctx context.Context, arg DeleteKioskStaffUnlockParams) ([]DeleteKioskStaffUnlockRow, error) {
+	rows, err := q.db.Query(ctx, deleteKioskStaffUnlock, arg.TokenDigest, arg.ManagedDeviceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DeleteKioskStaffUnlockRow{}
+	for rows.Next() {
+		var i DeleteKioskStaffUnlockRow
+		if err := rows.Scan(&i.ID, &i.ExpiresAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteKioskStaffUnlocksForDevice = `-- name: DeleteKioskStaffUnlocksForDevice :exec
+DELETE FROM kiosk_staff_unlocks WHERE managed_device_id = $1
+`
+
+func (q *Queries) DeleteKioskStaffUnlocksForDevice(ctx context.Context, managedDeviceID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteKioskStaffUnlocksForDevice, managedDeviceID)
 	return err
 }
 
@@ -417,8 +521,45 @@ func (q *Queries) GetDeviceTypeForMutation(ctx context.Context, id uuid.UUID) (D
 	return i, err
 }
 
+const getKioskStaffSettings = `-- name: GetKioskStaffSettings :one
+SELECT staff_tools_enabled, staff_pin_hash FROM managed_devices
+WHERE id = $1 AND revoked_at IS NULL
+`
+
+type GetKioskStaffSettingsRow struct {
+	StaffToolsEnabled bool
+	StaffPinHash      *string
+}
+
+func (q *Queries) GetKioskStaffSettings(ctx context.Context, id uuid.UUID) (GetKioskStaffSettingsRow, error) {
+	row := q.db.QueryRow(ctx, getKioskStaffSettings, id)
+	var i GetKioskStaffSettingsRow
+	err := row.Scan(&i.StaffToolsEnabled, &i.StaffPinHash)
+	return i, err
+}
+
+const getKioskStaffSettingsForUpdate = `-- name: GetKioskStaffSettingsForUpdate :one
+SELECT staff_tools_enabled, staff_pin_hash, terminal_enabled FROM managed_devices
+WHERE id = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
+FOR UPDATE
+`
+
+type GetKioskStaffSettingsForUpdateRow struct {
+	StaffToolsEnabled bool
+	StaffPinHash      *string
+	TerminalEnabled   bool
+}
+
+// Locks the device row (devices before their unlocks) so a PIN change cannot interleave with an unlock.
+func (q *Queries) GetKioskStaffSettingsForUpdate(ctx context.Context, id uuid.UUID) (GetKioskStaffSettingsForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getKioskStaffSettingsForUpdate, id)
+	var i GetKioskStaffSettingsForUpdateRow
+	err := row.Scan(&i.StaffToolsEnabled, &i.StaffPinHash, &i.TerminalEnabled)
+	return i, err
+}
+
 const getManagedDevice = `-- name: GetManagedDevice :one
-SELECT md.id, md.name, md.device_type_id, md.token_digest, md.expires_at, md.revoked_at, md.last_seen_at, md.version, md.created_at, md.updated_at, md.session_policy_id, md.terminal_enabled, md.allowed_app_modes, md.allow_tap_checkout, md.offer_surveys_at_checkout, md.kiosk_reset_seconds, md.check_in_methods, md.check_out_methods, dt.name AS device_type_name
+SELECT md.id, md.name, md.device_type_id, md.token_digest, md.expires_at, md.revoked_at, md.last_seen_at, md.version, md.created_at, md.updated_at, md.session_policy_id, md.terminal_enabled, md.allowed_app_modes, md.allow_tap_checkout, md.offer_surveys_at_checkout, md.kiosk_reset_seconds, md.check_in_methods, md.check_out_methods, md.staff_tools_enabled, md.staff_pin_hash, dt.name AS device_type_name
 FROM managed_devices md JOIN device_types dt ON dt.id = md.device_type_id
 WHERE md.id = $1
 `
@@ -442,6 +583,8 @@ type GetManagedDeviceRow struct {
 	KioskResetSeconds      int32
 	CheckInMethods         []string
 	CheckOutMethods        []string
+	StaffToolsEnabled      bool
+	StaffPinHash           *string
 	DeviceTypeName         string
 }
 
@@ -467,6 +610,8 @@ func (q *Queries) GetManagedDevice(ctx context.Context, id uuid.UUID) (GetManage
 		&i.KioskResetSeconds,
 		&i.CheckInMethods,
 		&i.CheckOutMethods,
+		&i.StaffToolsEnabled,
+		&i.StaffPinHash,
 		&i.DeviceTypeName,
 	)
 	return i, err
@@ -515,7 +660,7 @@ func (q *Queries) GetManagedDeviceCameraSettingsForUpdate(ctx context.Context, m
 }
 
 const getManagedDeviceForMutation = `-- name: GetManagedDeviceForMutation :one
-SELECT id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods FROM managed_devices WHERE id = $1 FOR UPDATE
+SELECT id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods, staff_tools_enabled, staff_pin_hash FROM managed_devices WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetManagedDeviceForMutation(ctx context.Context, id uuid.UUID) (ManagedDevice, error) {
@@ -540,6 +685,8 @@ func (q *Queries) GetManagedDeviceForMutation(ctx context.Context, id uuid.UUID)
 		&i.KioskResetSeconds,
 		&i.CheckInMethods,
 		&i.CheckOutMethods,
+		&i.StaffToolsEnabled,
+		&i.StaffPinHash,
 	)
 	return i, err
 }
@@ -624,7 +771,7 @@ func (q *Queries) GetSessionPolicy(ctx context.Context, id uuid.UUID) (SessionPo
 const getValidManagedDeviceByDigest = `-- name: GetValidManagedDeviceByDigest :one
 SELECT md.id, md.name, md.device_type_id, dt.name AS device_type_name, md.expires_at,
        md.session_policy_id, md.terminal_enabled, md.allowed_app_modes, md.check_in_methods, md.check_out_methods,
-       md.allow_tap_checkout, md.offer_surveys_at_checkout, md.kiosk_reset_seconds
+       md.allow_tap_checkout, md.offer_surveys_at_checkout, md.kiosk_reset_seconds, md.staff_tools_enabled
 FROM managed_devices md JOIN device_types dt ON dt.id = md.device_type_id
 WHERE md.token_digest = $1 AND md.revoked_at IS NULL
   AND (md.expires_at IS NULL OR md.expires_at > now())
@@ -644,6 +791,7 @@ type GetValidManagedDeviceByDigestRow struct {
 	AllowTapCheckout       bool
 	OfferSurveysAtCheckout bool
 	KioskResetSeconds      int32
+	StaffToolsEnabled      bool
 }
 
 func (q *Queries) GetValidManagedDeviceByDigest(ctx context.Context, tokenDigest []byte) (GetValidManagedDeviceByDigestRow, error) {
@@ -663,6 +811,7 @@ func (q *Queries) GetValidManagedDeviceByDigest(ctx context.Context, tokenDigest
 		&i.AllowTapCheckout,
 		&i.OfferSurveysAtCheckout,
 		&i.KioskResetSeconds,
+		&i.StaffToolsEnabled,
 	)
 	return i, err
 }
@@ -684,6 +833,20 @@ func (q *Queries) IssuePairedManagedDeviceToken(ctx context.Context, arg IssuePa
 	var expires_at pgtype.Timestamptz
 	err := row.Scan(&expires_at)
 	return expires_at, err
+}
+
+const kioskStaffPINThrottleBlocked = `-- name: KioskStaffPINThrottleBlocked :one
+SELECT EXISTS (
+    SELECT 1 FROM pin_login_throttles
+    WHERE dimension = 'kiosk_staff_device' AND key_digest = $1 AND blocked_until > now()
+)
+`
+
+func (q *Queries) KioskStaffPINThrottleBlocked(ctx context.Context, keyDigest []byte) (bool, error) {
+	row := q.db.QueryRow(ctx, kioskStaffPINThrottleBlocked, keyDigest)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const listDeviceCapabilities = `-- name: ListDeviceCapabilities :many
@@ -744,7 +907,7 @@ func (q *Queries) ListDeviceTypes(ctx context.Context) ([]DeviceType, error) {
 }
 
 const listManagedDevices = `-- name: ListManagedDevices :many
-SELECT md.id, md.name, md.device_type_id, md.token_digest, md.expires_at, md.revoked_at, md.last_seen_at, md.version, md.created_at, md.updated_at, md.session_policy_id, md.terminal_enabled, md.allowed_app_modes, md.allow_tap_checkout, md.offer_surveys_at_checkout, md.kiosk_reset_seconds, md.check_in_methods, md.check_out_methods, dt.name AS device_type_name
+SELECT md.id, md.name, md.device_type_id, md.token_digest, md.expires_at, md.revoked_at, md.last_seen_at, md.version, md.created_at, md.updated_at, md.session_policy_id, md.terminal_enabled, md.allowed_app_modes, md.allow_tap_checkout, md.offer_surveys_at_checkout, md.kiosk_reset_seconds, md.check_in_methods, md.check_out_methods, md.staff_tools_enabled, md.staff_pin_hash, dt.name AS device_type_name
 FROM managed_devices md JOIN device_types dt ON dt.id = md.device_type_id
 ORDER BY lower(md.name), md.id
 `
@@ -768,6 +931,8 @@ type ListManagedDevicesRow struct {
 	KioskResetSeconds      int32
 	CheckInMethods         []string
 	CheckOutMethods        []string
+	StaffToolsEnabled      bool
+	StaffPinHash           *string
 	DeviceTypeName         string
 }
 
@@ -799,6 +964,8 @@ func (q *Queries) ListManagedDevices(ctx context.Context) ([]ListManagedDevicesR
 			&i.KioskResetSeconds,
 			&i.CheckInMethods,
 			&i.CheckOutMethods,
+			&i.StaffToolsEnabled,
+			&i.StaffPinHash,
 			&i.DeviceTypeName,
 		); err != nil {
 			return nil, err
@@ -872,9 +1039,31 @@ func (q *Queries) ListSessionPolicies(ctx context.Context) ([]SessionPolicy, err
 	return items, nil
 }
 
+const recordKioskStaffPINFailure = `-- name: RecordKioskStaffPINFailure :exec
+INSERT INTO pin_login_throttles (dimension, key_digest, failure_count, blocked_until)
+VALUES ('kiosk_staff_device', $1, 1, now() + interval '1 second')
+ON CONFLICT (dimension, key_digest) DO UPDATE SET
+    failure_count = CASE
+        WHEN pin_login_throttles.updated_at < now() - interval '15 minutes' THEN 1
+        ELSE LEAST(pin_login_throttles.failure_count + 1, 20)
+    END,
+    blocked_until = now() + CASE
+        WHEN pin_login_throttles.updated_at < now() - interval '15 minutes' THEN interval '1 second'
+        ELSE make_interval(secs => LEAST(300, power(2, LEAST(pin_login_throttles.failure_count, 8))::integer))
+    END,
+    updated_at = now()
+`
+
+// The persistent PIN back-off of the sign-in (auth RecordPINFailure) for the staff PIN of one device: each wrong
+// PIN doubles the wait up to five minutes; a device that stayed quiet for 15 minutes starts over.
+func (q *Queries) RecordKioskStaffPINFailure(ctx context.Context, keyDigest []byte) error {
+	_, err := q.db.Exec(ctx, recordKioskStaffPINFailure, keyDigest)
+	return err
+}
+
 const revokeManagedDevice = `-- name: RevokeManagedDevice :one
 UPDATE managed_devices SET revoked_at = now(), version = version + 1, updated_at = now()
-WHERE id = $1 AND version = $2 AND revoked_at IS NULL RETURNING id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods
+WHERE id = $1 AND version = $2 AND revoked_at IS NULL RETURNING id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods, staff_tools_enabled, staff_pin_hash
 `
 
 type RevokeManagedDeviceParams struct {
@@ -904,6 +1093,8 @@ func (q *Queries) RevokeManagedDevice(ctx context.Context, arg RevokeManagedDevi
 		&i.KioskResetSeconds,
 		&i.CheckInMethods,
 		&i.CheckOutMethods,
+		&i.StaffToolsEnabled,
+		&i.StaffPinHash,
 	)
 	return i, err
 }
@@ -933,7 +1124,7 @@ func (q *Queries) RevokeSessionsForPolicy(ctx context.Context, sessionPolicyID *
 const rotateManagedDeviceToken = `-- name: RotateManagedDeviceToken :one
 UPDATE managed_devices SET token_digest = $1, expires_at = $2,
   version = version + 1, updated_at = now()
-WHERE id = $3 AND version = $4 AND revoked_at IS NULL RETURNING id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods
+WHERE id = $3 AND version = $4 AND revoked_at IS NULL RETURNING id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods, staff_tools_enabled, staff_pin_hash
 `
 
 type RotateManagedDeviceTokenParams struct {
@@ -970,6 +1161,8 @@ func (q *Queries) RotateManagedDeviceToken(ctx context.Context, arg RotateManage
 		&i.KioskResetSeconds,
 		&i.CheckInMethods,
 		&i.CheckOutMethods,
+		&i.StaffToolsEnabled,
+		&i.StaffPinHash,
 	)
 	return i, err
 }
@@ -989,6 +1182,39 @@ func (q *Queries) SetManagedDeviceTokenDigest(ctx context.Context, arg SetManage
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const touchKioskStaffUnlock = `-- name: TouchKioskStaffUnlock :one
+UPDATE kiosk_staff_unlocks
+SET last_used_at = $1, expires_at = LEAST($2::timestamptz, absolute_expires_at)
+WHERE token_digest = $3 AND managed_device_id = $4
+  AND expires_at > $1
+RETURNING id, expires_at
+`
+
+type TouchKioskStaffUnlockParams struct {
+	Now             time.Time
+	IdleExpiresAt   time.Time
+	TokenDigest     []byte
+	ManagedDeviceID uuid.UUID
+}
+
+type TouchKioskStaffUnlockRow struct {
+	ID        uuid.UUID
+	ExpiresAt time.Time
+}
+
+// Extends a live unlock of this device to the new idle expiry, never past its absolute end.
+func (q *Queries) TouchKioskStaffUnlock(ctx context.Context, arg TouchKioskStaffUnlockParams) (TouchKioskStaffUnlockRow, error) {
+	row := q.db.QueryRow(ctx, touchKioskStaffUnlock,
+		arg.Now,
+		arg.IdleExpiresAt,
+		arg.TokenDigest,
+		arg.ManagedDeviceID,
+	)
+	var i TouchKioskStaffUnlockRow
+	err := row.Scan(&i.ID, &i.ExpiresAt)
+	return i, err
 }
 
 const touchManagedDevice = `-- name: TouchManagedDevice :exec
@@ -1041,7 +1267,7 @@ UPDATE managed_devices SET name = $1, device_type_id = $2,
   check_out_methods = $8, allow_tap_checkout = $9,
   offer_surveys_at_checkout = $10, kiosk_reset_seconds = $11,
   version = version + 1, updated_at = now()
-WHERE id = $12 AND version = $13 RETURNING id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods
+WHERE id = $12 AND version = $13 RETURNING id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods, staff_tools_enabled, staff_pin_hash
 `
 
 type UpdateManagedDeviceParams struct {
@@ -1096,8 +1322,27 @@ func (q *Queries) UpdateManagedDevice(ctx context.Context, arg UpdateManagedDevi
 		&i.KioskResetSeconds,
 		&i.CheckInMethods,
 		&i.CheckOutMethods,
+		&i.StaffToolsEnabled,
+		&i.StaffPinHash,
 	)
 	return i, err
+}
+
+const updateManagedDeviceStaffTools = `-- name: UpdateManagedDeviceStaffTools :exec
+UPDATE managed_devices SET staff_tools_enabled = $1, staff_pin_hash = $2
+WHERE id = $3
+`
+
+type UpdateManagedDeviceStaffToolsParams struct {
+	StaffToolsEnabled bool
+	StaffPinHash      *string
+	ID                uuid.UUID
+}
+
+// Runs in the transaction of UpdateManagedDevice, which already holds the row lock and bumped the version.
+func (q *Queries) UpdateManagedDeviceStaffTools(ctx context.Context, arg UpdateManagedDeviceStaffToolsParams) error {
+	_, err := q.db.Exec(ctx, updateManagedDeviceStaffTools, arg.StaffToolsEnabled, arg.StaffPinHash, arg.ID)
+	return err
 }
 
 const updateSessionPolicy = `-- name: UpdateSessionPolicy :one

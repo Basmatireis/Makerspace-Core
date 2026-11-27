@@ -249,6 +249,7 @@ func (s *Server) UpdateManagedDevice(
 			CheckOutMethods:         kioskMethodsFromDTO(r.Body.CheckOutMethods),
 			AllowTapCheckout:        r.Body.AllowTapCheckout, OfferSurveysAtCheckout: r.Body.OfferSurveysAtCheckout,
 			KioskResetSeconds: int32(r.Body.KioskResetSeconds), Capabilities: capabilities,
+			StaffToolsEnabled: r.Body.StaffToolsEnabled, StaffPIN: staffPINChange(r.Body.StaffPin),
 		},
 		r.Body.ExpectedVersion,
 		requestIDPointer(ctx),
@@ -437,6 +438,8 @@ func managedDeviceDTO(v manageddevices.Device) openapi.ManagedDevice {
 		CheckOutMethods:         kioskMethodsDTO(v.CheckOutMethods),
 		AllowTapCheckout:        v.AllowTapCheckout,
 		OfferSurveysAtCheckout:  v.OfferSurveysAtCheckout,
+		StaffToolsEnabled:       v.StaffToolsEnabled,
+		StaffPinSet:             v.StaffPINSet,
 		KioskResetSeconds:       int(v.KioskResetSeconds),
 		Capabilities:            capabilities,
 		Version:                 v.Version,
@@ -665,4 +668,15 @@ func grantDomain(v openapi.PermissionGrant) authorization.PermissionGrant {
 		grant.ReauthWithinMinutes = &window
 	}
 	return grant
+}
+
+// staffPINChange keeps an omitted staffPin (no change) apart from null (remove the PIN).
+func staffPINChange(value nullable.Nullable[string]) *manageddevices.StaffPINChange {
+	if !value.IsSpecified() {
+		return nil
+	}
+	if value.IsNull() {
+		return &manageddevices.StaffPINChange{Clear: true}
+	}
+	return &manageddevices.StaffPINChange{PIN: value.MustGet()}
 }

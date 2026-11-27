@@ -95,6 +95,8 @@ func (s *Service) Anonymize(ctx context.Context, baseURL string) (Result, error)
 		{"delete connector enrollments", q.DeletePrinterConnectorEnrollments},
 		{"delete connector credentials", q.DeletePrinterConnectorCredentials},
 		{"delete signage pairing requests", q.DeleteSignagePairingRequests},
+		{"delete kiosk staff unlocks", q.DeleteKioskStaffUnlocks},
+		{"clear kiosk staff PINs", q.ClearKioskStaffPINs},
 		{"replace device tokens", q.ReplaceManagedDeviceTokens},
 		{"disable signage web embeds", q.DisableSignageWebEmbeds},
 		{"clear printer secrets", q.ClearPrinterConnectorSecrets},

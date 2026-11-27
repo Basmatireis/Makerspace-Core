@@ -36,6 +36,8 @@ import type {
   TerminalLabRules,
   TerminalPasswordCheckInRequest,
   TerminalPinCheckInRequest,
+  TerminalStaffSession,
+  TerminalStaffUnlockRequest,
   UUIDv7,
   Visit,
   VisitList,
@@ -508,6 +510,84 @@ export const cancelTerminalCameraCalibration = async ( options?: Parameters<type
   {
     ...options,
     method: 'DELETE'
+
+
+  }
+);}
+
+
+export const getUnlockTerminalStaffUrl = () => {
+
+
+
+
+  return `/api/v1/terminal/staff/unlock`
+}
+
+/**
+ * Device credential only; no staff session. On the right PIN the answer sets the HttpOnly, SameSite=Strict
+ * `kioskStaffCookie` and returns when the unlock expires. 401 `kiosk_staff_pin_invalid` for a wrong PIN; wrong
+ * PINs back off per device like the PIN sign-in (429 `login_rate_limited` with `Retry-After`). 403
+ * `kiosk_staff_disabled` when staff tools are off on this kiosk or no staff PIN is set; 403 `device_not_kiosk`
+ * when the device is not an entrance kiosk.
+ * @summary Unlock the staff area of this kiosk with its staff PIN
+ */
+export const unlockTerminalStaff = async (terminalStaffUnlockRequest: TerminalStaffUnlockRequest, options?: Parameters<typeof apiFetch>[1]): Promise<TerminalStaffSession> => {
+
+  return apiFetch<TerminalStaffSession>(getUnlockTerminalStaffUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(terminalStaffUnlockRequest)
+  }
+);}
+
+
+export const getGetTerminalStaffSessionUrl = () => {
+
+
+
+
+  return `/api/v1/terminal/staff/session`
+}
+
+/**
+ * Needs the device credential and the unlock cookie of the same device. 401 `kiosk_staff_locked` when the staff
+ * area is not unlocked (no, an expired or another device's unlock). Like every staff-area request it extends the
+ * unlock.
+ * @summary Read and keep alive the unlocked staff area of this kiosk
+ */
+export const getTerminalStaffSession = async ( options?: Parameters<typeof apiFetch>[1]): Promise<TerminalStaffSession> => {
+
+  return apiFetch<TerminalStaffSession>(getGetTerminalStaffSessionUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getLockTerminalStaffUrl = () => {
+
+
+
+
+  return `/api/v1/terminal/staff/lock`
+}
+
+/**
+ * Ends the unlock named by the cookie (if it belongs to this device) and expires the cookie. Answers 204 also when nothing was unlocked.
+ * @summary Lock the staff area of this kiosk
+ */
+export const lockTerminalStaff = async ( options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getLockTerminalStaffUrl(),
+  {
+    ...options,
+    method: 'POST'
 
 
   }

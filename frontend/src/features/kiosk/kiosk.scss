@@ -211,11 +211,61 @@ body:has(.tablet) {
   }
 }
 
-.tablet-home__footer {
+// Staff sits small in the bottom-right corner of the main area, out of the visitors' way.
+.tablet-main:has(> .tablet-home) {
+  position: relative;
+}
+
+.tablet-home__staff.cds--btn {
+  position: absolute;
+  inset-block-end: $spacing-05;
+  inset-inline-end: $spacing-05;
+  color: $text-secondary;
+}
+
+// Staff area: no presence list, the main area takes the full width.
+.tablet.tablet--staff {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'header'
+    'main';
+}
+
+// The staff header replaces the kiosk header while the staff area is open (date and time stay).
+.tablet-staff-header.tablet-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  background: $layer-accent-01;
+  border-inline-start: 4px solid $border-interactive;
+}
+
+.tablet-staff-header__actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: $spacing-04;
+  gap: $spacing-03;
+}
+
+.tablet-staff-header__title {
+  @include type-style('heading-03');
+  text-align: center;
+}
+
+.tablet-staff-header .tablet-header__time {
+  justify-self: end;
+}
+
+// The staff menu: large buttons, centred one under the other.
+.tablet-staff-menu {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: $spacing-05;
+  justify-items: center;
+  padding-block-start: $spacing-07;
+}
+
+.tablet-staff-menu__button.cds--btn {
+  inline-size: min(100%, 28rem);
+  max-inline-size: none;
 }
 
 // Identify
@@ -611,5 +661,16 @@ body:has(.tablet) {
     max-inline-size: none;
     inline-size: 100%;
     justify-content: center;
+  }
+}
+
+// On narrow screens the staff header stacks instead of keeping three columns.
+@media (max-width: 42rem) {
+  .tablet-staff-header.tablet-header {
+    display: flex;
+  }
+
+  .tablet-staff-header__title {
+    text-align: start;
   }
 }

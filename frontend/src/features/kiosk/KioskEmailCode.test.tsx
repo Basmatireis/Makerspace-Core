@@ -41,6 +41,7 @@ function mockKiosk(methods: string[] = ['pin', 'email_code']) {
         checkOutMethods: methods,
         capabilities: ['nfc'],
         staffDestination: 'login',
+        staffToolsEnabled: false,
       }),
     ),
     http.get('*/api/v1/terminal/presence', () => HttpResponse.json({ items: [], count: 0 })),

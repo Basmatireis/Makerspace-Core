@@ -555,7 +555,7 @@ func TestSignageDeviceModeIsolation(t *testing.T) {
 		http.StatusUnauthorized,
 		"unauthenticated",
 	)
-	deviceService := manageddevices.NewService(e.pool)
+	deviceService := manageddevices.NewService(e.pool, integrationPINPepper)
 	deviceType, err := deviceService.CreateType(ctx, e.fixture.admin, "Office tablet", nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -803,7 +803,7 @@ func TestSignagePlayerModeCannotBeCreatedThroughGenericManagedDeviceEndpoints(t 
 	_, defaults := e.seedContent("Generic")
 	display, _ := e.pair(staff, "Generic", defaults)
 	manager := e.staff("manager", authorization.ManagedDevicesRead, authorization.ManagedDevicesManage)
-	deviceService := manageddevices.NewService(e.pool)
+	deviceService := manageddevices.NewService(e.pool, integrationPINPepper)
 	deviceType, err := deviceService.CreateType(testContext(t), e.fixture.admin, "Generic type", nil, nil)
 	if err != nil {
 		t.Fatal(err)

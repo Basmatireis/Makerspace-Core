@@ -1263,6 +1263,8 @@ export * from './terminalEmailCodeCheckInRequest';
 export * from './terminalLabRules';
 export * from './terminalPasswordCheckInRequest';
 export * from './terminalPinCheckInRequest';
+export * from './terminalStaffSession';
+export * from './terminalStaffUnlockRequest';
 export * from './terminalSurveyOffer';
 export * from './tooManyRequestsResponse';
 export * from './totpCodeRequest';

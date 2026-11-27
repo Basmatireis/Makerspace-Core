@@ -56,6 +56,10 @@ func auditPageDTO(page audit.Page) openapi.AuditEventPage {
 				event.ActorAccountID,
 				func(value uuid.UUID) openapi.UUIDv7 { return value },
 			),
+			ActorDeviceId: nullablePointer[openapi.UUIDv7](
+				event.ActorDeviceID,
+				func(value uuid.UUID) openapi.UUIDv7 { return value },
+			),
 			ResourceId: nullablePointer[openapi.UUIDv7](
 				event.ResourceID,
 				func(value uuid.UUID) openapi.UUIDv7 { return value },

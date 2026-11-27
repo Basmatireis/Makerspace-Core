@@ -189,6 +189,7 @@ var Tables = []Table{
 		"purchase_reference":    Cleared,
 	}},
 	{Name: "kiosk_rule_notices", Emptied: EmptiedHistory},
+	{Name: "kiosk_staff_unlocks", Emptied: EmptiedSignInState},
 	{Name: "laborordnung_confirmations", Columns: map[string]Treatment{
 		"physical_document_reference": Neutral,
 		"archive_note":                Cleared,
@@ -290,6 +291,7 @@ var Tables = []Table{
 	{Name: "managed_devices", Columns: map[string]Treatment{
 		"name":              Catalog,
 		"token_digest":      RandomToken,
+		"staff_pin_hash":    Cleared,
 		"check_in_methods":  System,
 		"check_out_methods": System,
 		"allowed_app_modes": System,

@@ -547,10 +547,10 @@ func declarations() []privacy.Definition {
 		},
 		{
 			ID: DeviceCredentials, Owner: Platform, Name: "Device and service credentials",
-			Description: "Token digests of managed devices, printer connectors and signage displays.",
-			Contains:    "Token digests of kiosks, printer connectors and signage displays",
+			Description: "Token digests of managed devices, printer connectors and signage displays, kiosk staff PIN hashes and the token digests of unlocked kiosk staff areas.",
+			Contains:    "Token digests of kiosks, printer connectors and signage displays, kiosk staff PIN hashes",
 			Fields: []string{
-				"managed_devices.token_digest", "printer_connector_credentials.*", "printer_connector_enrollments.*",
+				"managed_devices.token_digest", "managed_devices.staff_pin_hash", "kiosk_staff_unlocks.*", "printer_connector_credentials.*", "printer_connector_enrollments.*",
 				"signage_pairing_requests.*", "signage_display_states.*",
 			},
 			Triggers: []privacy.Trigger{privacy.TriggerExpiredAt},

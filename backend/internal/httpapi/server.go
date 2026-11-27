@@ -221,7 +221,7 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 	invoicingService.WithPDFTemplates(pdfTemplatesService)
 	ordersService.WithPDFTemplates(pdfTemplatesService)
 	rolesService := roles.NewService(pool)
-	managedDevicesService := manageddevices.NewService(pool)
+	managedDevicesService := manageddevices.NewService(pool, cfg.PINPepper)
 	visitorService := visitor.NewService(pool, cfg, fileService, labRulesService, notifier)
 	trainingsService := trainings.NewService(pool).WithNotifications(notificationEmitter)
 	peopleService := people.NewService(pool, fileService).WithMembershipNotices(notificationEmitter, location)

@@ -26,15 +26,16 @@ func (q *Queries) DeleteAuditEventsBefore(ctx context.Context, beforeTime time.T
 }
 
 const insertAuditEvent = `-- name: InsertAuditEvent :one
-INSERT INTO audit_events (id, actor_type, actor_account_id, action, resource_type, resource_id, request_id, changed_fields, metadata, source)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text::jsonb, $10)
-RETURNING id, actor_account_id, action, resource_type, resource_id, occurred_at, request_id, changed_fields, metadata, source, actor_type
+INSERT INTO audit_events (id, actor_type, actor_account_id, actor_device_id, action, resource_type, resource_id, request_id, changed_fields, metadata, source)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text::jsonb, $11)
+RETURNING id, actor_account_id, action, resource_type, resource_id, occurred_at, request_id, changed_fields, metadata, source, actor_type, actor_device_id
 `
 
 type InsertAuditEventParams struct {
 	ID             uuid.UUID
 	ActorType      string
 	ActorAccountID *uuid.UUID
+	ActorDeviceID  *uuid.UUID
 	Action         string
 	ResourceType   string
 	ResourceID     *uuid.UUID
@@ -49,6 +50,7 @@ func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventPara
 		arg.ID,
 		arg.ActorType,
 		arg.ActorAccountID,
+		arg.ActorDeviceID,
 		arg.Action,
 		arg.ResourceType,
 		arg.ResourceID,
@@ -70,13 +72,14 @@ func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventPara
 		&i.Metadata,
 		&i.Source,
 		&i.ActorType,
+		&i.ActorDeviceID,
 	)
 	return i, err
 }
 
 const listAuditEvents = `-- name: ListAuditEvents :many
-SELECT ae.id, ae.actor_account_id, ae.action, ae.resource_type, ae.resource_id, ae.occurred_at, ae.request_id, ae.changed_fields, ae.metadata, ae.source, ae.actor_type,
-       COALESCE(NULLIF(btrim(actor_person.first_name || ' ' || actor_person.last_name), ''), '')::text AS actor_display_name,
+SELECT ae.id, ae.actor_account_id, ae.action, ae.resource_type, ae.resource_id, ae.occurred_at, ae.request_id, ae.changed_fields, ae.metadata, ae.source, ae.actor_type, ae.actor_device_id,
+       COALESCE(NULLIF(btrim(actor_person.first_name || ' ' || actor_person.last_name), ''), actor_device.name, '')::text AS actor_display_name,
        COALESCE(CASE ae.resource_type
            WHEN 'person' THEN (SELECT NULLIF(btrim(p.first_name || ' ' || p.last_name), '') FROM people p WHERE p.id = ae.resource_id)
            WHEN 'account' THEN (SELECT NULLIF(btrim(p.first_name || ' ' || p.last_name), '') FROM accounts a JOIN people p ON p.id = a.person_id WHERE a.id = ae.resource_id)
@@ -163,10 +166,13 @@ SELECT ae.id, ae.actor_account_id, ae.action, ae.resource_type, ae.resource_id, 
 FROM audit_events ae
 LEFT JOIN accounts actor_account ON actor_account.id = ae.actor_account_id
 LEFT JOIN people actor_person ON actor_person.id = actor_account.person_id
+LEFT JOIN managed_devices actor_device ON actor_device.id = ae.actor_device_id
 WHERE ($1::timestamptz IS NULL OR (ae.occurred_at, ae.id) < ($1::timestamptz, $2::uuid))
   AND ($3::uuid IS NULL OR ae.actor_account_id = $3::uuid)
   AND ($4::text IS NULL OR ae.actor_type = $4::text)
-  AND ($5::text = '' OR lower(actor_person.first_name || ' ' || actor_person.last_name) LIKE '%' || lower($5::text) || '%')
+  AND ($5::text = ''
+       OR lower(actor_person.first_name || ' ' || actor_person.last_name) LIKE '%' || lower($5::text) || '%'
+       OR lower(actor_device.name) LIKE '%' || lower($5::text) || '%')
   AND ($6::text IS NULL OR ae.action = $6::text)
   AND ($7::text IS NULL OR ae.resource_type = $7::text)
   AND ($8::uuid IS NULL OR ae.resource_id = $8::uuid)
@@ -201,6 +207,7 @@ type ListAuditEventsRow struct {
 	Metadata            []byte
 	Source              string
 	ActorType           string
+	ActorDeviceID       *uuid.UUID
 	ActorDisplayName    string
 	ResourceDisplayName string
 	ResolvedMetadata    []byte
@@ -239,6 +246,7 @@ func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams
 			&i.Metadata,
 			&i.Source,
 			&i.ActorType,
+			&i.ActorDeviceID,
 			&i.ActorDisplayName,
 			&i.ResourceDisplayName,
 			&i.ResolvedMetadata,

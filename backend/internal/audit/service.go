@@ -35,6 +35,7 @@ type AuditEvent struct {
 	ID                  uuid.UUID
 	ActorType           ActorType
 	ActorAccountID      *uuid.UUID
+	ActorDeviceID       *uuid.UUID
 	ActorDisplayName    *string
 	Action              string
 	ResourceType        string
@@ -135,6 +136,7 @@ func (s *Service) List(ctx context.Context, principal authorization.Principal, f
 			requestID = &value
 		}
 		items = append(items, AuditEvent{ID: row.ID, ActorType: ActorType(row.ActorType), ActorAccountID: row.ActorAccountID,
+			ActorDeviceID: row.ActorDeviceID,
 			ActorDisplayName: nonEmptyPointer(
 				row.ActorDisplayName,
 			), ResourceDisplayName: nonEmptyPointer(row.ResourceDisplayName),

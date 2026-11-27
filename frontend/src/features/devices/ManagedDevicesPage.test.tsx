@@ -41,6 +41,8 @@ const device = {
   allowTapCheckout: false,
   offerSurveysAtCheckout: false,
   kioskResetSeconds: 60 as const,
+  staffToolsEnabled: false,
+  staffPinSet: false,
   capabilities: [],
   version: 1,
   createdAt: '2026-01-01T00:00:00Z',

@@ -223,6 +223,16 @@ func (q *Queries) ClearInventoryTransactionTexts(ctx context.Context) error {
 	return err
 }
 
+const clearKioskStaffPINs = `-- name: ClearKioskStaffPINs :exec
+UPDATE managed_devices SET staff_tools_enabled = false, staff_pin_hash = NULL WHERE staff_pin_hash IS NOT NULL
+`
+
+// Production's kiosk staff PINs do not travel to staging: staff tools are switched off until a PIN is set again.
+func (q *Queries) ClearKioskStaffPINs(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, clearKioskStaffPINs)
+	return err
+}
+
 const clearMaterialNotes = `-- name: ClearMaterialNotes :exec
 UPDATE materials SET notes = NULL WHERE notes IS NOT NULL
 `
@@ -449,6 +459,15 @@ DELETE FROM kiosk_rule_notices
 
 func (q *Queries) DeleteKioskRuleNotices(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, deleteKioskRuleNotices)
+	return err
+}
+
+const deleteKioskStaffUnlocks = `-- name: DeleteKioskStaffUnlocks :exec
+DELETE FROM kiosk_staff_unlocks
+`
+
+func (q *Queries) DeleteKioskStaffUnlocks(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteKioskStaffUnlocks)
 	return err
 }
 

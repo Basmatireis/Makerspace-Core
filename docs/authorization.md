@@ -152,6 +152,10 @@ Besides `master` there are three membership system Roles with the system keys `s
 
 A session can be restricted to one purpose. Today the only one is `notification_settings`: `POST /auth/email-code/login` with `purpose: notification_settings` gives an account without `web.sign_in` (a visitor) such a session from the link in a mail footer; accounts that may sign in to the web get a normal session and the purpose is ignored. A restricted session carries no permissions and may call only the operations marked `x-restricted-session: notification_settings` in `api/openapi.yaml`: `GET /auth/me`, `POST /auth/activity`, `POST /auth/logout`, `GET /me/notifications/settings`, `PUT /me/notifications/consents` and `PUT /me/notifications/rules/{ruleId}/preference`. Every other operation answers 403 `restricted_session`; the HTTP layer derives this from the contract, so a new operation is closed to restricted sessions unless it carries the marker. The `restriction` is part of `session` in `GET /auth/me`. See [Authentication](authentication.md#sign-in-with-an-emailed-code).
 
+## Kiosk staff area
+
+The unlocked staff area of a kiosk acts as the device, not as a person: its operations (`/terminal/staff/*`, `security` with `kioskStaffCookie`) get a principal with no account or person, `KioskStaff` set and exactly the permissions of `authorization.KioskStaffPermissions()`, a fixed list in code that no role changes (empty so far; each kiosk staff tool adds the permissions its operations check). The HTTP layer derives which operations need the kiosk's device credential and its unlock from the contract, and those operations never accept a staff session. Their audit events name the device (`actorType` `device`). See [Kiosk staff tools](kiosk-attendance-surveys.md#kiosk-staff-tools).
+
 ## Master system role
 
 `master` is the only fully immutable system Role. Its stable system key, rather than its display name, drives the special behavior:

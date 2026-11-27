@@ -175,6 +175,11 @@ func (s *Service) UpdateConfigured(
 	if version < 1 {
 		return Device{}, apperror.InvalidField("expectedVersion must be positive")
 	}
+	// The slow PIN hash is computed before the transaction takes the device lock.
+	newPINHash, err := s.hashStaffPIN(settings.StaffPIN)
+	if err != nil {
+		return Device{}, err
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return Device{}, err
@@ -189,6 +194,10 @@ func (s *Service) UpdateConfigured(
 	}
 	if current.Version != version {
 		return Device{}, apperror.StaleWrite
+	}
+	staff, err := nextStaffTools(current, settings, newPINHash)
+	if err != nil {
+		return Device{}, err
 	}
 	if isSignagePlayer(optional.ConvertSlice[ApplicationMode](current.AllowedAppModes)) {
 		return Device{}, apperror.InvalidField("signage player devices are managed through signage displays")
@@ -254,6 +263,31 @@ func (s *Service) UpdateConfigured(
 			return Device{}, err
 		}
 	}
+	if err = q.UpdateManagedDeviceStaffTools(ctx, manageddevicesdb.UpdateManagedDeviceStaffToolsParams{
+		ID: id, StaffToolsEnabled: staff.enabled, StaffPinHash: staff.pinHash,
+	}); err != nil {
+		return Device{}, databaseError(err)
+	}
+	// A new or removed PIN, staff tools switched off or a device that stops being a kiosk ends every unlock.
+	if staff.pinChanged || !staff.enabled || !settings.KioskEnabled {
+		if err = q.DeleteKioskStaffUnlocksForDevice(ctx, id); err != nil {
+			return Device{}, err
+		}
+	}
+	changedFields := []string{
+		"name",
+		"deviceTypeId",
+		"expiresAt",
+		"sessionPolicyId",
+		"terminalEnabled",
+		"allowedApplicationModes",
+		"attendancePolicy",
+		"capabilities",
+		"staffToolsEnabled",
+	}
+	if staff.pinChanged {
+		changedFields = append(changedFields, "staffPin")
+	}
 	actor := principal.AccountID
 	if err = audit.Write(
 		ctx,
@@ -264,16 +298,7 @@ func (s *Service) UpdateConfigured(
 			ResourceType:   "managed_device",
 			ResourceID:     &id,
 			RequestID:      requestID,
-			ChangedFields: []string{
-				"name",
-				"deviceTypeId",
-				"expiresAt",
-				"sessionPolicyId",
-				"terminalEnabled",
-				"allowedApplicationModes",
-				"attendancePolicy",
-				"capabilities",
-			},
+			ChangedFields:  changedFields,
 		},
 	); err != nil {
 		return Device{}, err
@@ -530,6 +555,9 @@ func (s *Service) Revoke(
 	if err = q.RevokeSessionsForManagedDevice(ctx, &id); err != nil {
 		return Device{}, err
 	}
+	if err = q.DeleteKioskStaffUnlocksForDevice(ctx, id); err != nil {
+		return Device{}, err
+	}
 	actor := principal.AccountID
 	if err = audit.Write(
 		ctx,
@@ -623,6 +651,9 @@ func (s *Service) Rotate(
 	if err = q.RevokeSessionsForManagedDevice(ctx, &id); err != nil {
 		return ProvisionedDevice{}, err
 	}
+	if err = q.DeleteKioskStaffUnlocksForDevice(ctx, id); err != nil {
+		return ProvisionedDevice{}, err
+	}
 	actor := principal.AccountID
 	if err = audit.Write(
 		ctx,
@@ -659,6 +690,7 @@ func deviceFromListRow(row manageddevicesdb.ListManagedDevicesRow) Device {
 		AllowedApplicationModes: optional.ConvertSlice[ApplicationMode](row.AllowedAppModes),
 		CheckOutMethods:         optional.ConvertSlice[KioskMethod](row.CheckOutMethods), AllowTapCheckout: row.AllowTapCheckout,
 		OfferSurveysAtCheckout: row.OfferSurveysAtCheckout, KioskResetSeconds: row.KioskResetSeconds,
+		StaffToolsEnabled: row.StaffToolsEnabled, StaffPINSet: row.StaffPinHash != nil,
 		Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }
 func deviceFromGetRow(row manageddevicesdb.GetManagedDeviceRow) Device {
@@ -672,5 +704,6 @@ func deviceFromGetRow(row manageddevicesdb.GetManagedDeviceRow) Device {
 		AllowedApplicationModes: optional.ConvertSlice[ApplicationMode](row.AllowedAppModes),
 		CheckOutMethods:         optional.ConvertSlice[KioskMethod](row.CheckOutMethods), AllowTapCheckout: row.AllowTapCheckout,
 		OfferSurveysAtCheckout: row.OfferSurveysAtCheckout, KioskResetSeconds: row.KioskResetSeconds,
+		StaffToolsEnabled: row.StaffToolsEnabled, StaffPINSet: row.StaffPinHash != nil,
 		Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }
