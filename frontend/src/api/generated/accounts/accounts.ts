@@ -20,6 +20,7 @@
  */
 import type {
   Account,
+  AccountMutationResult,
   CreateAccountRequest,
   PasswordResetIssue,
   SendAccountEmailCodeResult,
@@ -65,9 +66,9 @@ export const getCreatePersonAccountUrl = (personId: string,) => {
  * @summary Create an account for a person
  */
 export const createPersonAccount = async (personId: string,
-    createAccountRequest: CreateAccountRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Account> => {
+    createAccountRequest: CreateAccountRequest, options?: Parameters<typeof apiFetch>[1]): Promise<AccountMutationResult> => {
 
-  return apiFetch<Account>(getCreatePersonAccountUrl(personId),
+  return apiFetch<AccountMutationResult>(getCreatePersonAccountUrl(personId),
   {
     ...options,
     method: 'POST',
@@ -144,9 +145,9 @@ export const getEnableAccountUrl = (accountId: string,) => {
  * @summary Activate an account
  */
 export const enableAccount = async (accountId: string,
-    versionRequest: VersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Account> => {
+    versionRequest: VersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<AccountMutationResult> => {
 
-  return apiFetch<Account>(getEnableAccountUrl(accountId),
+  return apiFetch<AccountMutationResult>(getEnableAccountUrl(accountId),
   {
     ...options,
     method: 'POST',
@@ -169,9 +170,9 @@ export const getDisableAccountUrl = (accountId: string,) => {
  * @summary Disable an account and revoke its sessions
  */
 export const disableAccount = async (accountId: string,
-    versionRequest: VersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Account> => {
+    versionRequest: VersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<AccountMutationResult> => {
 
-  return apiFetch<Account>(getDisableAccountUrl(accountId),
+  return apiFetch<AccountMutationResult>(getDisableAccountUrl(accountId),
   {
     ...options,
     method: 'POST',
@@ -198,9 +199,9 @@ export const getUpdateAccountLoginEmailUrl = (accountId: string,) => {
  * @summary Change the email of a person with an account
  */
 export const updateAccountLoginEmail = async (accountId: string,
-    updateLoginEmailRequest: UpdateLoginEmailRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Account> => {
+    updateLoginEmailRequest: UpdateLoginEmailRequest, options?: Parameters<typeof apiFetch>[1]): Promise<AccountMutationResult> => {
 
-  return apiFetch<Account>(getUpdateAccountLoginEmailUrl(accountId),
+  return apiFetch<AccountMutationResult>(getUpdateAccountLoginEmailUrl(accountId),
   {
     ...options,
     method: 'PUT',
@@ -223,9 +224,9 @@ export const getSetAccountPasswordUrl = (accountId: string,) => {
  * @summary Administratively set an account password
  */
 export const setAccountPassword = async (accountId: string,
-    setAccountPasswordRequest: SetAccountPasswordRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Account> => {
+    setAccountPasswordRequest: SetAccountPasswordRequest, options?: Parameters<typeof apiFetch>[1]): Promise<AccountMutationResult> => {
 
-  return apiFetch<Account>(getSetAccountPasswordUrl(accountId),
+  return apiFetch<AccountMutationResult>(getSetAccountPasswordUrl(accountId),
   {
     ...options,
     method: 'PUT',
@@ -310,9 +311,9 @@ export const getEnableAccountEmailCodeUrl = (accountId: string,) => {
  * @summary Turn on sign-in with an emailed code for an account
  */
 export const enableAccountEmailCode = async (accountId: string,
-    versionRequest: VersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Account> => {
+    versionRequest: VersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<AccountMutationResult> => {
 
-  return apiFetch<Account>(getEnableAccountEmailCodeUrl(accountId),
+  return apiFetch<AccountMutationResult>(getEnableAccountEmailCodeUrl(accountId),
   {
     ...options,
     method: 'PUT',
@@ -336,9 +337,9 @@ export const getDisableAccountEmailCodeUrl = (accountId: string,) => {
  * @summary Turn off sign-in with an emailed code for an account
  */
 export const disableAccountEmailCode = async (accountId: string,
-    versionRequest: VersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Account> => {
+    versionRequest: VersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<AccountMutationResult> => {
 
-  return apiFetch<Account>(getDisableAccountEmailCodeUrl(accountId),
+  return apiFetch<AccountMutationResult>(getDisableAccountEmailCodeUrl(accountId),
   {
     ...options,
     method: 'DELETE',
@@ -395,9 +396,9 @@ export const getResetAccountSecondFactorsUrl = (accountId: string,) => {
  * @summary Remove every second factor of an account
  */
 export const resetAccountSecondFactors = async (accountId: string,
-    versionRequest: VersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Account> => {
+    versionRequest: VersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<AccountMutationResult> => {
 
-  return apiFetch<Account>(getResetAccountSecondFactorsUrl(accountId),
+  return apiFetch<AccountMutationResult>(getResetAccountSecondFactorsUrl(accountId),
   {
     ...options,
     method: 'POST',

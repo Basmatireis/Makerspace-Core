@@ -23,6 +23,7 @@ export type PersonalOrderStatus = typeof PersonalOrderStatus[keyof typeof Person
 
 
 export const PersonalOrderStatus = {
+  draft: 'draft',
   finalized: 'finalized',
   reversed: 'reversed',
 } as const;

@@ -4,7 +4,14 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { PermissionId } from '../../api/generated/models';
 import { App } from '../../app/App';
-import { accountFixture, currentUserFixture, otherPersonId, personFixture, roleFixture } from '../../test/fixtures';
+import {
+  accountFixture,
+  accountMutationFixture,
+  currentUserFixture,
+  otherPersonId,
+  personFixture,
+  roleFixture,
+} from '../../test/fixtures';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
 
@@ -287,7 +294,7 @@ describe('People page', () => {
       ),
       http.post('*/api/v1/people/:personId/account', async ({ request }) => {
         accountRequest = await request.json();
-        return HttpResponse.json(accountFixture(), { status: 201 });
+        return HttpResponse.json(accountMutationFixture(), { status: 201 });
       }),
     );
     const user = userEvent.setup();

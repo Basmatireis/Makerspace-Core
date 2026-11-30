@@ -68,6 +68,7 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email, sourceKey str
 		target.AccountID,
 		target.AuthIdentityID,
 		normalized,
+		true, // requireEnabled
 	); err != nil {
 		if apperror.IsCode(err, "challenge_invalid") {
 			return nil
@@ -145,6 +146,7 @@ func (s *Service) CompletePasswordResetCode(
 		target.AccountID,
 		target.AuthIdentityID,
 		normalized,
+		false, // requireEnabled
 	); err != nil {
 		return err
 	}
@@ -262,6 +264,7 @@ func (s *Service) CompleteInvitation(
 		target.AccountID,
 		target.AuthIdentityID,
 		normalized,
+		false, // requireEnabled
 	); err != nil {
 		return err
 	}
@@ -476,6 +479,7 @@ func (s *Service) CompleteEmailVerification(
 		target.AccountID,
 		target.AuthIdentityID,
 		normalized,
+		false, // requireEnabled
 	); err != nil {
 		return err
 	}
@@ -538,12 +542,17 @@ func lockPasswordChallengeTarget(
 	queries *authdb.Queries,
 	accountID, identityID uuid.UUID,
 	normalized string,
+	requireEnabled bool,
 ) error {
-	if _, err := queries.GetAccountForAuthentication(ctx, accountID); err != nil {
+	account, err := queries.GetAccountForAuthentication(ctx, accountID)
+	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return invalidChallenge()
 		}
 		return err
+	}
+	if requireEnabled && authorization.AccountStatus(account.Status) != authorization.AccountEnabled {
+		return invalidChallenge()
 	}
 	current, err := queries.FindPasswordIdentityTarget(ctx, normalized)
 	if errors.Is(err, pgx.ErrNoRows) {

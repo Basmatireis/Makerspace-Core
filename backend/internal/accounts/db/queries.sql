@@ -190,6 +190,10 @@ UPDATE auth_identities
 SET disabled_at = NULL, verified_at = COALESCE(verified_at, now()), updated_at = now()
 WHERE id = sqlc.arg(id) AND kind = 'password';
 
+-- name: DeletePasswordResetChallengesForAccount :exec
+DELETE FROM auth_challenges
+WHERE account_id = sqlc.arg(account_id) AND kind = 'password_reset';
+
 -- name: DeletePasswordChallengesForAccount :exec
 DELETE FROM auth_challenges
 WHERE account_id = sqlc.arg(account_id)

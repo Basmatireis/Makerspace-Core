@@ -202,8 +202,12 @@ func TestHTTPVerticalSliceAndSensitiveFieldRedaction(t *testing.T) {
 		},
 	)
 	assertStatus(t, response, http.StatusCreated)
-	var account openapi.Account
-	decodeResponse(t, response, &account)
+	var mutation openapi.AccountMutationResult
+	decodeResponse(t, response, &mutation)
+	if mutation.Account == nil {
+		t.Fatal("account creation omitted the administrator's account view")
+	}
+	account := *mutation.Account
 	if account.Status != openapi.AccountStatusEnabled || account.PasswordStatus != openapi.PasswordStatusNotSet {
 		t.Fatalf("new account state = %s/%s", account.Status, account.PasswordStatus)
 	}
@@ -272,7 +276,8 @@ func TestHTTPVerticalSliceAndSensitiveFieldRedaction(t *testing.T) {
 		},
 	)
 	assertStatus(t, response, http.StatusOK)
-	decodeResponse(t, response, &account)
+	decodeResponse(t, response, &mutation)
+	account.Version = mutation.Version
 	response = doJSON(
 		t,
 		adminClient,
@@ -285,7 +290,8 @@ func TestHTTPVerticalSliceAndSensitiveFieldRedaction(t *testing.T) {
 		},
 	)
 	assertStatus(t, response, http.StatusOK)
-	decodeResponse(t, response, &account)
+	decodeResponse(t, response, &mutation)
+	account.Version = mutation.Version
 
 	response = doJSON(t, adminClient, http.MethodPost, server.URL+"/api/v1/roles", origin, adminCSRF, map[string]any{
 		"name": "Member self-service", "description": "May read and update only the linked person",
@@ -475,7 +481,10 @@ func TestHTTPVerticalSliceAndSensitiveFieldRedaction(t *testing.T) {
 		},
 	)
 	assertStatus(t, response, http.StatusOK)
-	decodeResponse(t, response, &account)
+	decodeResponse(t, response, &mutation)
+	if mutation.Account == nil || mutation.Account.Status != openapi.AccountStatusDisabled {
+		t.Fatal("account disablement omitted the administrator's updated account view")
+	}
 }
 
 func newCookieClient(t *testing.T) *http.Client {
