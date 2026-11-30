@@ -1,4 +1,5 @@
 import { Button } from '@carbon/react';
+import type { ReactNode } from 'react';
 import { ArrowLeft, Logout, Upload } from '@carbon/icons-react';
 import type { PublicPresence } from '../../../api/generated/models';
 import { formatTime, initials } from './format';
@@ -14,6 +15,7 @@ export function PersonScreen({
   resetSeconds,
   onCheckOut,
   onUpload,
+  files,
   onBack,
 }: {
   visit: PublicPresence;
@@ -22,6 +24,8 @@ export function PersonScreen({
   onCheckOut?: () => void;
   /** Set when the tablet has visitor uploads on. */
   onUpload?: () => void;
+  /** The files the person sent to this tablet, where it takes visitor uploads. */
+  files?: ReactNode;
   onBack: () => void;
 }) {
   useIdleCountdown(onBack, resetSeconds);
@@ -66,6 +70,7 @@ export function PersonScreen({
           )}
         </div>
       )}
+      {files}
     </div>
   );
 }

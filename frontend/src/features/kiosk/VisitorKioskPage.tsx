@@ -43,6 +43,9 @@ const CameraCalibrationScreen = lazy(() =>
 
 // The price lookup brings its own screen and styles; it loads only when someone opens it.
 const PriceLookup = lazy(() => import('./price/PriceLookup'));
+// Visitor uploads load only on a tablet that takes them, when a person opens them.
+const UploadScreen = lazy(() => import('./upload/UploadScreen'));
+const VisitFiles = lazy(() => import('./upload/UploadScreen').then(({ VisitFiles }) => ({ default: VisitFiles })));
 
 type ResultState = {
   kind: 'result';
@@ -69,6 +72,8 @@ type Screen =
   | { kind: 'price' }
   /** A person tapped in the presence list. */
   | { kind: 'person'; visitId: string }
+  /** Upload files for a tapped person: the QR code for their phone and what arrived. */
+  | { kind: 'upload'; visitId: string }
   | ResultState;
 
 export function VisitorKioskPage() {
@@ -158,6 +163,7 @@ export function VisitorKioskPage() {
     );
   const contextNotices = context.notices ?? [];
   const publicTap = context.allowTapCheckout;
+  const uploads = context.visitorUploadsEnabled;
   const home = () => {
     publicCheckout.reset();
     setScreen({ kind: 'home' });
@@ -232,7 +238,18 @@ export function VisitorKioskPage() {
             presence={presence.data?.items ?? []}
             resetSeconds={context.kioskResetSeconds}
             onCheckOut={publicTap ? (visitId) => openCheckOut(visitId) : undefined}
+            onUpload={uploads ? (visitId) => setScreen({ kind: 'upload', visitId }) : undefined}
             onBack={home}
+          />
+        )}
+        {screen.kind === 'upload' && (
+          <PersonScreenOf
+            visitId={screen.visitId}
+            presence={presence.data?.items ?? []}
+            resetSeconds={context.kioskResetSeconds}
+            upload
+            onBack={() => setScreen({ kind: 'person', visitId: screen.visitId })}
+            onLeave={home}
           />
         )}
         {screen.kind === 'price' && (
@@ -325,36 +342,62 @@ export function VisitorKioskPage() {
           items={presence.data?.items ?? []}
           onSelect={(visit) => setScreen({ kind: 'person', visitId: visit.visitId })}
           canCheckOut={publicTap}
+          canUpload={uploads}
         />
       )}
     </main>
   );
 }
 
-/** The tapped person; a visit that ended meanwhile (checked out elsewhere) returns to the start screen. */
+/**
+ * The tapped person, or their upload screen; a visit that ended meanwhile (checked out elsewhere) returns to the start
+ * screen.
+ */
 function PersonScreenOf({
   visitId,
   presence,
   resetSeconds,
+  upload = false,
   onCheckOut,
+  onUpload,
   onBack,
+  onLeave,
 }: {
   visitId: string;
   presence: PublicPresence[];
   resetSeconds: number;
+  upload?: boolean;
   onCheckOut?: (visitId: string) => void;
+  onUpload?: (visitId: string) => void;
   onBack: () => void;
+  /** Where a visit that ended goes; the start screen unless given. */
+  onLeave?: () => void;
 }) {
   const visit = presence.find((item) => item.visitId === visitId);
+  const leave = onLeave ?? onBack;
   useEffect(() => {
-    if (!visit) onBack();
-  }, [visit, onBack]);
+    if (!visit) leave();
+  }, [visit, leave]);
   if (!visit) return null;
+  if (upload)
+    return (
+      <Suspense fallback={<FullPageLoading label="Loading upload" />}>
+        <UploadScreen visit={visit} resetSeconds={resetSeconds} onBack={onBack} />
+      </Suspense>
+    );
   return (
     <PersonScreen
       visit={visit}
       resetSeconds={resetSeconds}
       onCheckOut={onCheckOut ? () => onCheckOut(visit.visitId) : undefined}
+      onUpload={onUpload ? () => onUpload(visit.visitId) : undefined}
+      files={
+        onUpload ? (
+          <Suspense fallback={null}>
+            <VisitFiles visitId={visit.visitId} />
+          </Suspense>
+        ) : undefined
+      }
       onBack={onBack}
     />
   );

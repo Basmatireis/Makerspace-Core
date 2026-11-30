@@ -12,7 +12,7 @@ import { CurrentlyHere } from './components/CurrentlyHere';
 import { StatTile } from './components/StatTiles';
 import { CheckInDialog } from './dialogs/CheckInDialog';
 import { VoidVisitDialog } from './dialogs/VoidVisitDialog';
-import { attendanceKeys, statisticsOptions, visitsOptions } from './queries';
+import { attendanceKeys, statisticsOptions, visitFilesOptions, visitsOptions } from './queries';
 import './attendance.scss';
 
 export function AttendancePage() {
@@ -23,10 +23,12 @@ export function AttendancePage() {
   const canCorrect = hasPermission(user, PermissionId.attendancecorrect);
   const canStats = hasPermission(user, PermissionId.attendancestatisticsread);
   const canSearchPeople = hasPermission(user, PermissionId.peoplereadall);
+  const canReadFiles = hasPermission(user, PermissionId.visit_filesread);
   const [dialog, setDialog] = useState(false);
   const [visitToVoid, setVisitToVoid] = useState<Visit | null>(null);
   const visits = useQuery(visitsOptions(canRead));
   const stats = useQuery(statisticsOptions(canStats));
+  const files = useQuery(visitFilesOptions(canRead && canReadFiles));
   const refresh = () => queryClient.invalidateQueries({ queryKey: attendanceKeys.all });
   const checkOut = useMutation({ mutationFn: (id: string) => supervisedVisitCheckOut(id), onSuccess: refresh });
 
@@ -80,6 +82,7 @@ export function AttendancePage() {
             {visits.data && (
               <CurrentlyHere
                 visits={visits.data.items}
+                files={canReadFiles ? (files.data?.items ?? []) : undefined}
                 canAssist={canAssist}
                 canCorrect={canCorrect}
                 onCheckOut={(visit) => checkOut.mutate(visit.id)}

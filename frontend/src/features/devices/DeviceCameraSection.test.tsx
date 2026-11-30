@@ -28,6 +28,12 @@ const device = {
   kioskResetSeconds: 60,
   staffToolsEnabled: false,
   staffPinSet: false,
+  visitorUploads: {
+    enabled: false,
+    maxFileBytes: 100_000_000,
+    maxFilesPerVisit: 10,
+    allowedExtensions: ['stl', 'pdf'],
+  },
   capabilities: ['camera'],
   version: 1,
   createdAt: '2026-01-01T00:00:00Z',

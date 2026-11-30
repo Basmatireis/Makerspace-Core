@@ -1,0 +1,48 @@
+// Public phone page of a visitor upload link (375 px wide phones first). Loaded with the page only.
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/theme' as *;
+@use '@carbon/styles/scss/type' as *;
+
+.phone-upload {
+  min-block-size: 100dvh;
+  background: $background;
+  color: $text-primary;
+}
+
+.phone-upload__header {
+  @include type-style('heading-03');
+
+  padding: $spacing-05;
+  background: $layer-01;
+  border-block-end: 1px solid $border-subtle-01;
+}
+
+.phone-upload__body {
+  display: grid;
+  align-content: start;
+  gap: $spacing-05;
+  max-inline-size: 30rem;
+  margin-inline: auto;
+  padding: $spacing-05;
+}
+
+.phone-upload__title {
+  @include type-style('heading-04');
+}
+
+.phone-upload__note {
+  @include type-style('helper-text-01');
+
+  color: $text-secondary;
+}
+
+.phone-upload__done {
+  display: grid;
+  gap: $spacing-04;
+  justify-items: start;
+  padding-block-start: $spacing-08;
+
+  svg {
+    fill: $support-success;
+  }
+}

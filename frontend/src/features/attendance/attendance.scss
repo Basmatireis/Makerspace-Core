@@ -27,3 +27,33 @@
   padding: $spacing-05;
   color: theme.$text-secondary;
 }
+
+// Files a person uploaded at the kiosk, in the expanded row of Currently here.
+.attendance-files {
+  display: grid;
+  gap: $spacing-03;
+  padding-block: $spacing-04;
+  list-style: none;
+}
+
+.attendance-files__item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03 $spacing-05;
+  align-items: center;
+}
+
+.attendance-files__name {
+  overflow-wrap: anywhere;
+}
+
+.attendance-files__meta,
+.attendance-files__empty {
+  @include type-style('label-02');
+
+  color: theme.$text-secondary;
+}
+
+.attendance-files__empty {
+  padding-block: $spacing-04;
+}

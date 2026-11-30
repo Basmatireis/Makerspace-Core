@@ -29,6 +29,7 @@ import { SettingsLoading } from '../settings/SettingsPageLayout';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { DeviceCameraSection } from './components/DeviceCameraSection';
 import { DeviceStaffToolsSection } from './components/DeviceStaffToolsSection';
+import { DeviceVisitorUploadsSection } from './components/DeviceVisitorUploadsSection';
 import { DeviceFormModal, OneTimeToken } from './components/DeviceFormModal';
 import { DeviceStatusTag } from './components/DeviceStatusTag';
 import {
@@ -250,6 +251,7 @@ export function DeviceDetailPage() {
           </DetailSection>
 
           {device.terminalEnabled && !revoked && <DeviceStaffToolsSection device={device} canManage={canManage} />}
+          {device.terminalEnabled && !revoked && <DeviceVisitorUploadsSection device={device} canManage={canManage} />}
 
           <DetailSection
             title="Capabilities"

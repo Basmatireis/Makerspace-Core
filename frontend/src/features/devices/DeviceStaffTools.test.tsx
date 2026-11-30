@@ -30,6 +30,12 @@ function serve(permissions: PermissionId[], overrides: Record<string, unknown> =
     kioskResetSeconds: 60,
     staffToolsEnabled: false,
     staffPinSet: false,
+    visitorUploads: {
+      enabled: false,
+      maxFileBytes: 100_000_000,
+      maxFilesPerVisit: 10,
+      allowedExtensions: ['stl', 'pdf'],
+    },
     capabilities: [],
     version: 3,
     createdAt: '2026-01-01T00:00:00Z',
@@ -125,5 +131,50 @@ describe('kiosk staff tools settings', () => {
     renderRoute(<App />, `/settings/devices-sessions/devices/${deviceId}`);
     expect(await screen.findByRole('switch', { name: /Staff tools on this kiosk/ })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Change PIN' })).not.toBeInTheDocument();
+  });
+});
+
+describe('kiosk visitor upload settings', () => {
+  it('switches visitor uploads on with the limits and the accepted types', async () => {
+    const patches = serve([PermissionId.managed_devicesread, PermissionId.managed_devicesmanage]);
+    const user = userEvent.setup();
+    renderRoute(<App />, `/settings/devices-sessions/devices/${deviceId}`);
+
+    const toggle = await screen.findByRole('switch', { name: /Visitor uploads on this kiosk/ });
+    const save = screen.getByRole('button', { name: 'Save visitor uploads' });
+    expect(save).toBeDisabled();
+    await user.click(toggle);
+    const count = screen.getByLabelText('Files per visit');
+    await user.clear(count);
+    await user.type(count, '5');
+    const types = screen.getByLabelText('Accepted file types');
+    await user.clear(types);
+    await user.type(types, 'STL, .3mf, stl');
+    await user.click(save);
+
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toMatchObject({
+      expectedVersion: 3,
+      visitorUploads: {
+        enabled: true,
+        maxFileBytes: 100_000_000,
+        maxFilesPerVisit: 5,
+        allowedExtensions: ['stl', '3mf'],
+      },
+    });
+    expect(patches[0]).not.toHaveProperty('staffPin');
+  });
+
+  it('refuses extensions with other characters before saving', async () => {
+    const patches = serve([PermissionId.managed_devicesread, PermissionId.managed_devicesmanage]);
+    const user = userEvent.setup();
+    renderRoute(<App />, `/settings/devices-sessions/devices/${deviceId}`);
+
+    const types = await screen.findByLabelText('Accepted file types');
+    await user.clear(types);
+    await user.type(types, 'st*l');
+    await user.click(screen.getByRole('button', { name: 'Save visitor uploads' }));
+    expect(await screen.findByText('List 1 to 50 extensions of letters and digits.')).toBeInTheDocument();
+    expect(patches).toHaveLength(0);
   });
 });

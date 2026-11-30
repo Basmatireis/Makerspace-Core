@@ -174,6 +174,7 @@ const catalog: Catalog = {
     ['managed_devices.read', 'View managed devices'],
     ['attendance.read', 'View attendance'],
     ['attendance.statistics.read', 'View attendance statistics'],
+    ['visit_files.read', 'Download files people uploaded at the kiosk'],
     ['surveys.read', 'View surveys and results'],
     ['attendance.assist', 'Assist with check-in'],
     ['attendance.correct', 'Correct attendance'],
