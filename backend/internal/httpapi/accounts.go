@@ -2,11 +2,13 @@ package httpapi
 
 import (
 	"context"
+	"net/url"
 	"time"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/accounts"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
+	"github.com/google/uuid"
 	"github.com/oapi-codegen/nullable"
 )
 
@@ -70,7 +72,7 @@ func (s *Server) DisableAccount(
 	if err != nil {
 		return nil, err
 	}
-	return openapi.DisableAccount200JSONResponse(accountDTO(account)), nil
+	return openapi.DisableAccount200JSONResponse(accountMutationDTO(principal, account)), nil
 }
 
 func (s *Server) EnableAccount(
@@ -95,7 +97,7 @@ func (s *Server) EnableAccount(
 	if err != nil {
 		return nil, err
 	}
-	return openapi.EnableAccount200JSONResponse(accountDTO(account)), nil
+	return openapi.EnableAccount200JSONResponse(accountMutationDTO(principal, account)), nil
 }
 
 func (s *Server) UpdateAccountLoginEmail(
@@ -120,7 +122,7 @@ func (s *Server) UpdateAccountLoginEmail(
 	if err != nil {
 		return nil, err
 	}
-	return openapi.UpdateAccountLoginEmail200JSONResponse(accountDTO(account)), nil
+	return openapi.UpdateAccountLoginEmail200JSONResponse(accountMutationDTO(principal, account)), nil
 }
 
 func (s *Server) SetAccountPassword(
@@ -145,7 +147,7 @@ func (s *Server) SetAccountPassword(
 	if err != nil {
 		return nil, err
 	}
-	return openapi.SetAccountPassword200JSONResponse(accountDTO(account)), nil
+	return openapi.SetAccountPassword200JSONResponse(accountMutationDTO(principal, account)), nil
 }
 
 func (s *Server) SetAccountPin(
@@ -219,14 +221,7 @@ func (s *Server) IssueAccountPasswordReset(
 		return nil, err
 	}
 	return openapi.IssueAccountPasswordReset201JSONResponse{
-		Body: openapi.PasswordResetIssue{
-			Account: accountDTO(
-				issue.Account,
-			),
-			ExpiresAt:      issue.ExpiresAt,
-			DeliveryStatus: openapi.PasswordResetIssueDeliveryStatus(issue.DeliveryStatus),
-			SetupUrl:       nullableString(issue.SetupURL),
-		},
+		Body:    passwordResetIssueDTO(principal, issue),
 		Headers: openapi.IssueAccountPasswordReset201ResponseHeaders{CacheControl: "no-store"},
 	}, nil
 }
@@ -253,12 +248,7 @@ func (s *Server) IssueAccountInvitation(
 		return nil, err
 	}
 	return openapi.IssueAccountInvitation201JSONResponse{
-		Body: openapi.PasswordResetIssue{
-			Account:        accountDTO(issue.Account),
-			ExpiresAt:      issue.ExpiresAt,
-			DeliveryStatus: openapi.PasswordResetIssueDeliveryStatus(issue.DeliveryStatus),
-			SetupUrl:       nullableString(issue.SetupURL),
-		},
+		Body:    passwordResetIssueDTO(principal, issue),
 		Headers: openapi.IssueAccountInvitation201ResponseHeaders{CacheControl: "no-store"},
 	}, nil
 }
@@ -285,14 +275,70 @@ func (s *Server) IssueAccountPinEnrollment(
 		return nil, err
 	}
 	return openapi.IssueAccountPinEnrollment201JSONResponse{
-		Body: openapi.PasswordResetIssue{
-			Account:        accountDTO(issue.Account),
-			ExpiresAt:      issue.ExpiresAt,
-			DeliveryStatus: openapi.PasswordResetIssueDeliveryStatus(issue.DeliveryStatus),
-			SetupUrl:       nullableString(issue.SetupURL),
-		},
+		Body:    passwordResetIssueDTO(principal, issue),
 		Headers: openapi.IssueAccountPinEnrollment201ResponseHeaders{CacheControl: "no-store"},
 	}, nil
+}
+
+func canReadAccountMutationDetails(principal authorization.Principal, accountID uuid.UUID) bool {
+	return principal.AccountID == accountID || principal.Has(authorization.AccountsRead)
+}
+
+func accountMutationDetails(principal authorization.Principal, account accounts.Account) *openapi.Account {
+	if !canReadAccountMutationDetails(principal, account.ID) {
+		return nil
+	}
+	details := accountDTO(account)
+	return &details
+}
+
+func accountMutationDTO(principal authorization.Principal, account accounts.Account) openapi.AccountMutationResult {
+	return openapi.AccountMutationResult{
+		Id:      account.ID,
+		Version: account.Version,
+		Account: accountMutationDetails(principal, account),
+	}
+}
+
+func passwordResetIssueDTO(principal authorization.Principal, issue accounts.ResetIssue) openapi.PasswordResetIssue {
+	details := accountMutationDetails(principal, issue.Account)
+	setupURL := issue.SetupURL
+	if details == nil && setupURL != nil {
+		setupURL = redactManualSetupURL(*setupURL)
+	}
+	return openapi.PasswordResetIssue{
+		Account:        details,
+		ExpiresAt:      issue.ExpiresAt,
+		DeliveryStatus: openapi.PasswordResetIssueDeliveryStatus(issue.DeliveryStatus),
+		SetupUrl:       nullableString(setupURL),
+	}
+}
+
+// Manual password reset and invitation links can prefill the login email. Keep only the parameters
+// the recipient needs from the link when the issuer may not read the target account.
+func redactManualSetupURL(rawURL string) *string {
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return nil
+	}
+	fragment, err := url.ParseQuery(parsed.EscapedFragment())
+	if err != nil || fragment.Get("code") == "" {
+		return nil
+	}
+	params := url.Values{"code": {fragment.Get("code")}}
+	switch parsed.Path {
+	case "/reset-password", "/complete-invitation":
+	case "/complete-pin-setup":
+		if accountID := fragment.Get("account"); accountID != "" {
+			params.Set("account", accountID)
+		} else {
+			return nil
+		}
+	default:
+		return nil
+	}
+	redacted := parsed.Path + "#" + params.Encode()
+	return &redacted
 }
 
 func accountDTO(account accounts.Account) openapi.Account {
@@ -375,7 +421,7 @@ func (s *Server) EnableAccountEmailCode(
 	if err != nil {
 		return nil, err
 	}
-	return openapi.EnableAccountEmailCode200JSONResponse(accountDTO(account)), nil
+	return openapi.EnableAccountEmailCode200JSONResponse(accountMutationDTO(principal, account)), nil
 }
 
 func (s *Server) DisableAccountEmailCode(
@@ -395,7 +441,7 @@ func (s *Server) DisableAccountEmailCode(
 	if err != nil {
 		return nil, err
 	}
-	return openapi.DisableAccountEmailCode200JSONResponse(accountDTO(account)), nil
+	return openapi.DisableAccountEmailCode200JSONResponse(accountMutationDTO(principal, account)), nil
 }
 
 func (s *Server) SendAccountEmailCode(
@@ -410,10 +456,12 @@ func (s *Server) SendAccountEmailCode(
 	if err != nil {
 		return nil, err
 	}
+	body := openapi.SendAccountEmailCodeResult{Delivery: openapi.SendAccountEmailCodeResultDelivery(result.Delivery)}
+	if canReadAccountMutationDetails(principal, request.AccountId) {
+		body.Address = &result.Address
+	}
 	return openapi.SendAccountEmailCode200JSONResponse{
-		Body: openapi.SendAccountEmailCodeResult{
-			Delivery: openapi.SendAccountEmailCodeResultDelivery(result.Delivery), Address: &result.Address,
-		},
+		Body:    body,
 		Headers: openapi.SendAccountEmailCode200ResponseHeaders{CacheControl: "no-store"},
 	}, nil
 }

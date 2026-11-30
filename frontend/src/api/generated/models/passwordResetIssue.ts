@@ -23,10 +23,12 @@ import type { PasswordResetIssueDeliveryStatus } from './passwordResetIssueDeliv
 
 export interface PasswordResetIssue {
   expiresAt: string;
-  account: Account;
+  /** Included only for the affected account itself or a caller with `accounts.read`. */
+  account?: Account;
   deliveryStatus: PasswordResetIssueDeliveryStatus;
   /**
-     * One-time relative setup URL returned only to an authorized administrator when mail is not configured.
+     * One-time relative URL for manual delivery. Password-reset and invitation URLs include the login email only
+     * for the affected account itself or a caller with `accounts.read`. Otherwise the recipient enters their email.
      * @nullable
      */
   setupUrl: string | null;
