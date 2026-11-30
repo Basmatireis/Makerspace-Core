@@ -99,7 +99,7 @@ func (h *pdfTemplatesHTTP) member(permissions ...string) apiSession {
 	})
 	assertStatus(h.t, response, http.StatusCreated)
 	decodeResponse(h.t, response, &person)
-	var account openapi.Account
+	var account openapi.AccountMutationResult
 	response = h.master.call(http.MethodPost, "/people/"+person.Id.String()+"/account",
 		map[string]any{"loginEmail": email, "expectedVersion": person.Version})
 	assertStatus(h.t, response, http.StatusCreated)

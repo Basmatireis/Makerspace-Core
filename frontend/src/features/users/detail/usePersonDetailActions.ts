@@ -309,7 +309,9 @@ export function usePersonDetailActions({
         setResetSent(true);
         setResetExpiresAt(issue.expiresAt);
         setManualSetupUrl(issue.setupUrl ?? null);
-        queryClient.setQueryData(['accounts', 'detail', issue.account.id], issue.account);
+        if (issue.account) {
+          queryClient.setQueryData(['accounts', 'detail', issue.account.id], issue.account);
+        }
         await refresh();
       }
       if (confirmKind === 'invite' && account) {
@@ -320,7 +322,9 @@ export function usePersonDetailActions({
         setResetSent(true);
         setResetExpiresAt(issue.expiresAt);
         setManualSetupUrl(issue.setupUrl ?? null);
-        queryClient.setQueryData(['accounts', 'detail', issue.account.id], issue.account);
+        if (issue.account) {
+          queryClient.setQueryData(['accounts', 'detail', issue.account.id], issue.account);
+        }
         await refresh();
       }
       if (confirmKind === 'pin-setup' && account) {
@@ -331,7 +335,9 @@ export function usePersonDetailActions({
         setResetSent(true);
         setResetExpiresAt(issue.expiresAt);
         setManualSetupUrl(issue.setupUrl ?? null);
-        queryClient.setQueryData(['accounts', 'detail', issue.account.id], issue.account);
+        if (issue.account) {
+          queryClient.setQueryData(['accounts', 'detail', issue.account.id], issue.account);
+        }
         await refresh();
       }
     } catch {

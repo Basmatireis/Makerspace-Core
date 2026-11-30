@@ -55,6 +55,14 @@ describe('emailed links', () => {
     expect(window.location.pathname).toBe('/reset-password');
   });
 
+  it('opens manual reset links with the code prefilled and the email blank', async () => {
+    window.history.replaceState(null, '', '/reset-password#code=ABCD2345');
+    renderRoute(<ResetPasswordPage />, '/reset-password');
+    expect(screen.getByLabelText('Login email')).toHaveValue('');
+    expect(await screen.findByLabelText('Reset code')).toHaveValue('ABCD2345');
+    await waitFor(() => expect(window.location.hash).toBe(''));
+  });
+
   it('prefill the verification code from the fragment', async () => {
     window.history.replaceState(null, '', '/verify-email#email=member%40example.test&code=ABCD2345');
     renderRoute(<EmailVerificationPage />, '/verify-email');
