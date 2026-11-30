@@ -2146,18 +2146,18 @@ func (q *Queries) ListOrders(ctx context.Context, arg ListOrdersParams) ([]Order
 	return items, nil
 }
 
-const listOwnPayableOrderIDs = `-- name: ListOwnPayableOrderIDs :many
-SELECT o.id FROM orders o
-WHERE o.customer_person_id = $1 AND o.status = 'finalized'
-  AND NOT EXISTS (SELECT 1 FROM external_invoice_requests r WHERE r.order_id = o.id AND r.state <> 'cancelled')
-  AND o.total_amount - COALESCE((SELECT sum(a.amount) FROM order_adjustments a WHERE a.order_id = o.id), 0)
-      - COALESCE((SELECT sum(pa.amount) FROM payment_allocations pa WHERE pa.order_id = o.id), 0) > 0
-ORDER BY o.created_at DESC, o.id DESC
+const listOwnRecentOrderIDs = `-- name: ListOwnRecentOrderIDs :many
+SELECT id FROM orders WHERE customer_person_id = $1 AND status IN ('finalized', 'reversed')
+ORDER BY created_at DESC, id DESC LIMIT $2
 `
 
-// The person's finalized orders with an outstanding amount that no active external invoice request covers.
-func (q *Queries) ListOwnPayableOrderIDs(ctx context.Context, personID *uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listOwnPayableOrderIDs, personID)
+type ListOwnRecentOrderIDsParams struct {
+	PersonID  *uuid.UUID
+	PageLimit int32
+}
+
+func (q *Queries) ListOwnRecentOrderIDs(ctx context.Context, arg ListOwnRecentOrderIDsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listOwnRecentOrderIDs, arg.PersonID, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -2176,18 +2176,22 @@ func (q *Queries) ListOwnPayableOrderIDs(ctx context.Context, personID *uuid.UUI
 	return items, nil
 }
 
-const listOwnRecentOrderIDs = `-- name: ListOwnRecentOrderIDs :many
-SELECT id FROM orders WHERE customer_person_id = $1 AND status IN ('finalized', 'reversed')
-ORDER BY created_at DESC, id DESC LIMIT $2
+const listOwnUnpaidOrderIDs = `-- name: ListOwnUnpaidOrderIDs :many
+SELECT o.id FROM orders o
+WHERE o.customer_person_id = $1
+  AND (o.status = 'finalized' OR (o.status = 'draft' AND o.replaces_order_reference IS NULL))
+  AND NOT EXISTS (SELECT 1 FROM external_invoice_requests r WHERE r.order_id = o.id AND r.state <> 'cancelled')
+  AND (CASE WHEN o.status = 'draft'
+      THEN COALESCE((SELECT sum(i.amount) FROM order_items i WHERE i.order_id = o.id AND i.removed_at IS NULL), 0)
+      ELSE o.total_amount END)
+      - COALESCE((SELECT sum(a.amount) FROM order_adjustments a WHERE a.order_id = o.id), 0)
+      - COALESCE((SELECT sum(pa.amount) FROM payment_allocations pa WHERE pa.order_id = o.id), 0) > 0
+ORDER BY o.created_at DESC, o.id DESC
 `
 
-type ListOwnRecentOrderIDsParams struct {
-	PersonID  *uuid.UUID
-	PageLimit int32
-}
-
-func (q *Queries) ListOwnRecentOrderIDs(ctx context.Context, arg ListOwnRecentOrderIDsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listOwnRecentOrderIDs, arg.PersonID, arg.PageLimit)
+// Draft amounts come from active items; orders retain their persisted total only once finalized.
+func (q *Queries) ListOwnUnpaidOrderIDs(ctx context.Context, personID *uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listOwnUnpaidOrderIDs, personID)
 	if err != nil {
 		return nil, err
 	}
@@ -2442,6 +2446,62 @@ func (q *Queries) LockOwnPayableJobs(ctx context.Context, arg LockOwnPayableJobs
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockOwnPaymentJobs = `-- name: LockOwnPaymentJobs :many
+SELECT j.id FROM machine_jobs j
+WHERE j.deleted_at IS NULL AND (
+    (j.id = ANY($1::uuid[]) AND j.customer_person_id = $2
+      AND j.pricing_status = 'complete' AND j.active_pricing_snapshot_id IS NOT NULL AND j.effective_price > 0
+      AND NOT EXISTS (SELECT 1 FROM order_job_claims c WHERE c.machine_job_id = j.id))
+    OR EXISTS (
+        SELECT 1 FROM order_items i WHERE i.order_id = ANY($3::uuid[])
+          AND i.source_machine_job_id = j.id AND i.removed_at IS NULL
+    )
+)
+ORDER BY j.id FOR UPDATE OF j
+`
+
+type LockOwnPaymentJobsParams struct {
+	JobIds   []uuid.UUID
+	PersonID *uuid.UUID
+	DraftIds []uuid.UUID
+}
+
+// A checkout can finalize several drafts as well as a new order. Lock all of their jobs before touching stock.
+func (q *Queries) LockOwnPaymentJobs(ctx context.Context, arg LockOwnPaymentJobsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockOwnPaymentJobs, arg.JobIds, arg.PersonID, arg.DraftIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockOwnPaymentStock = `-- name: LockOwnPaymentStock :exec
+SELECT m.id FROM materials m JOIN material_balances b ON b.material_id = m.id
+WHERE EXISTS (
+    SELECT 1 FROM order_items i WHERE i.order_id = ANY($1::uuid[])
+      AND i.source_material_id = m.id AND i.kind = 'inventory_item' AND i.removed_at IS NULL
+)
+ORDER BY m.id FOR UPDATE OF b, m
+`
+
+// Match the lock order of the stock sale when a checkout finalizes several drafts.
+func (q *Queries) LockOwnPaymentStock(ctx context.Context, draftIds []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockOwnPaymentStock, draftIds)
+	return err
 }
 
 const lockPayment = `-- name: LockPayment :one

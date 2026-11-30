@@ -96,9 +96,9 @@ type Querier interface {
 	ListItems(ctx context.Context, orderID uuid.UUID) ([]ListItemsRow, error)
 	// Drafts have no captured name yet, so the current name of their customer is searched instead.
 	ListOrders(ctx context.Context, arg ListOrdersParams) ([]Order, error)
-	// The person's finalized orders with an outstanding amount that no active external invoice request covers.
-	ListOwnPayableOrderIDs(ctx context.Context, personID *uuid.UUID) ([]uuid.UUID, error)
 	ListOwnRecentOrderIDs(ctx context.Context, arg ListOwnRecentOrderIDsParams) ([]uuid.UUID, error)
+	// Draft amounts come from active items; orders retain their persisted total only once finalized.
+	ListOwnUnpaidOrderIDs(ctx context.Context, personID *uuid.UUID) ([]uuid.UUID, error)
 	ListPayments(ctx context.Context, arg ListPaymentsParams) ([]Payment, error)
 	// The newest finalized orders that have a receipt (a settled amount above 0), for previews of the receipt template.
 	ListReceiptPreviewOrders(ctx context.Context, rowLimit int32) ([]ListReceiptPreviewOrdersRow, error)
@@ -110,6 +110,10 @@ type Querier interface {
 	// Locks those of the given jobs that the person owes as customer: priced completely, with a price and on no order.
 	// Ascending id order, as finalization locks jobs.
 	LockOwnPayableJobs(ctx context.Context, arg LockOwnPayableJobsParams) ([]LockOwnPayableJobsRow, error)
+	// A checkout can finalize several drafts as well as a new order. Lock all of their jobs before touching stock.
+	LockOwnPaymentJobs(ctx context.Context, arg LockOwnPaymentJobsParams) ([]uuid.UUID, error)
+	// Match the lock order of the stock sale when a checkout finalizes several drafts.
+	LockOwnPaymentStock(ctx context.Context, draftIds []uuid.UUID) error
 	LockPayment(ctx context.Context, id uuid.UUID) (Payment, error)
 	LockRequest(ctx context.Context, id uuid.UUID) (ExternalInvoiceRequest, error)
 	// The lowest running balance after any register entry at or after from_time, in journal order; null without one.
