@@ -17,10 +17,11 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 func TestOwnPaymentAndBalanceOverHTTP(t *testing.T) {
-	pool := migratedPool(t)
+	pool := migratedPoolMode(t, pgx.QueryExecModeCacheStatement)
 	ctx := testContext(t)
 	const (
 		origin        = "http://makerspace.example.test"
