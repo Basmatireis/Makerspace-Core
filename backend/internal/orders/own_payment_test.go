@@ -29,7 +29,7 @@ func TestPayOwnSettlesOrdersAndJobsInOneTransaction(t *testing.T) {
 	jobA := f.personJob(t, member.PersonID, f.person, uuid.Nil, "", "successful", 30)
 	jobB := f.personJob(t, member.PersonID, f.person, uuid.Nil, "", "failed", 20)
 
-	balanceOrders, e := f.s.OwnPayableOrders(ctx, member)
+	balanceOrders, e := f.s.OwnUnpaidOrders(ctx, member)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -107,7 +107,7 @@ func TestPayOwnSettlesOrdersAndJobsInOneTransaction(t *testing.T) {
 	}
 
 	// Nothing is left to pay, and a retry returns the recorded result without paying twice.
-	balanceOrders, _ = f.s.OwnPayableOrders(ctx, member)
+	balanceOrders, _ = f.s.OwnUnpaidOrders(ctx, member)
 	unbilled, _ = f.jobs.OwnUnbilledJobs(ctx, member)
 	if len(balanceOrders) != 0 || len(unbilled) != 0 {
 		t.Fatalf("balance after = %+v / %+v", balanceOrders, unbilled)
@@ -143,7 +143,7 @@ func TestPayOwnPaysOnlyTheSelection(t *testing.T) {
 	if result.CreatedOrderID != nil || len(result.Orders) != 1 || result.Orders[0].OrderID != paid.ID {
 		t.Fatalf("result = %+v", result)
 	}
-	left, _ := f.s.OwnPayableOrders(ctx, member)
+	left, _ := f.s.OwnUnpaidOrders(ctx, member)
 	jobs, _ := f.jobs.OwnUnbilledJobs(ctx, member)
 	if len(left) != 1 || left[0].ID != kept.ID || len(jobs) != 1 || jobs[0].ID != job.ID {
 		t.Fatalf("left = %+v / %+v", left, jobs)
@@ -218,10 +218,11 @@ func TestPayOwnRefusesWhatIsNotTheCallersToPay(t *testing.T) {
 		})
 	}
 	// Failed attempts left nothing behind: the own order and job are still open, the other person's too.
-	left, _ := f.s.OwnPayableOrders(ctx, member)
+	left, _ := f.s.OwnUnpaidOrders(ctx, member)
 	jobs, _ := f.jobs.OwnUnbilledJobs(ctx, member)
-	othersLeft, _ := f.s.OwnPayableOrders(ctx, other)
-	if len(left) != 1 || left[0].ID != own.ID || len(jobs) != 1 || jobs[0].ID != ownJob.ID || len(othersLeft) != 1 {
+	othersLeft, _ := f.s.OwnUnpaidOrders(ctx, other)
+	if len(left) != 2 || left[0].ID != draft.ID || left[1].ID != own.ID ||
+		len(jobs) != 1 || jobs[0].ID != ownJob.ID || len(othersLeft) != 1 {
 		t.Fatalf("after refusals: own=%+v jobs=%+v others=%+v", left, jobs, othersLeft)
 	}
 	var count int
@@ -235,5 +236,124 @@ func TestPayOwnRefusesWhatIsNotTheCallersToPay(t *testing.T) {
 		"permission_denied",
 	) {
 		t.Fatalf("payment without payments.record: %v", e)
+	}
+}
+
+func TestPayOwnFinalizesExistingDraftsAndPaysThemInFull(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	member := f.principal(t, memberPermissions...)
+	job := f.personJob(t, member.PersonID, f.person, uuid.Nil, "", "successful", 3)
+	onDraft := f.personJob(t, member.PersonID, f.person, uuid.Nil, "", "successful", 2)
+	article := f.article(t, nil, "3", "3")
+	draft := f.addArticle(t, f.personDraft(t, member.PersonID, "0.50"), article, "1", "2")
+	draft, err := f.s.ChangeItem(ctx, f.p, draft.ID, uuid.Nil, OrderItemInput{
+		Kind: ItemMachineJob, MachineJobID: onDraft.ID, ExpectedJobVersion: onDraft.Version, ExpectedVersion: draft.Version,
+	}, "add", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := f.personDraft(t, member.PersonID, "7.50")
+	balance, err := f.s.OwnUnpaidOrders(ctx, member)
+	if err != nil || len(balance) != 2 || balance[1].ID != draft.ID || balance[1].Status != OrderDraft ||
+		balance[1].OutstandingAmount != "12.50" || !balance[1].Payable {
+		t.Fatalf("unpaid orders = %+v, %v", balance, err)
+	}
+	unbilled, err := f.jobs.OwnUnbilledJobs(ctx, member)
+	if err != nil || len(unbilled) != 1 || unbilled[0].ID != job.ID {
+		t.Fatalf("unbilled jobs = %+v, %v", unbilled, err)
+	}
+
+	selected := []uuid.UUID{second.ID, draft.ID}
+	jobs := []uuid.UUID{job.ID}
+	for _, tc := range []struct {
+		expected, payment, code string
+	}{
+		{"29.00", "29", "payment_total_changed"},
+		{"30.00", "29", "payment_total_mismatch"},
+	} {
+		_, err = f.s.PayOwn(ctx, member, ownPayment(tc.expected, selected, jobs, receipt("cash", tc.payment)), nil)
+		wantCode(t, err, tc.code)
+		for _, id := range selected {
+			current, err := f.s.Get(ctx, f.p, id)
+			if err != nil || current.Status != OrderDraft || len(current.Allocations) != 0 {
+				t.Fatalf("failed payment changed draft %s: %+v, %v", id, current, err)
+			}
+		}
+		if quantity, _ := f.balance(t, article); quantity != "3.000000" {
+			t.Fatalf("failed payment changed stock to %s", quantity)
+		}
+	}
+
+	input := ownPayment("30.00", selected, jobs, receipt("cash", "30"))
+	result, err := f.s.PayOwn(ctx, member, input, nil)
+	if err != nil || result.Total != "30.00" || result.CreatedOrderID == nil || len(result.Orders) != 3 {
+		t.Fatalf("payment = %+v, %v", result, err)
+	}
+	for _, id := range selected {
+		current, err := f.s.Get(ctx, f.p, id)
+		if err != nil || current.Status != OrderFinalized || current.SettlementState != SettlementPaid ||
+			current.OutstandingAmount != "0.00" || len(current.Allocations) != 1 {
+			t.Fatalf("paid draft %s = %+v, %v", id, current, err)
+		}
+	}
+	retry, err := f.s.PayOwn(ctx, member, input, nil)
+	if err != nil || retry.Total != result.Total || len(retry.Orders) != len(result.Orders) {
+		t.Fatalf("retry = %+v, %v", retry, err)
+	}
+	var audited int
+	err = f.pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE actor_account_id=$1 AND action='order.finalized'`,
+		member.AccountID).Scan(&audited)
+	if err != nil || audited != 3 {
+		t.Fatalf("finalization audit events = %d, %v", audited, err)
+	}
+	if quantity, _ := f.balance(t, article); quantity != "2.000000" || f.ledger(t, article, "order_sale") != 1 {
+		t.Fatalf("stock after payment and retry = %s, want one sale", quantity)
+	}
+	balance, err = f.s.OwnUnpaidOrders(ctx, member)
+	if err != nil || len(balance) != 0 {
+		t.Fatalf("balance after payment = %+v, %v", balance, err)
+	}
+}
+
+func TestPayOwnRequiresFinalizeForOrdinaryDrafts(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	payer := f.principal(t, authorization.OrdersRead, authorization.PaymentsRead, authorization.PaymentsRecord)
+	draft := f.personDraft(t, payer.PersonID, "5")
+	zero := f.personDraft(t, payer.PersonID, "0")
+	original := f.personOrder(t, payer.PersonID, "8")
+	replacement, err := f.s.Command(ctx, f.p, original.ID, cmd(original), OrderActionReplacements, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	balance, err := f.s.OwnUnpaidOrders(ctx, payer)
+	if err != nil || len(balance) != 2 || balance[0].ID != original.ID || balance[1].ID != draft.ID || balance[1].Payable {
+		t.Fatalf("balance = %+v, %v; want original and draft only, with the draft unavailable to this payer", balance, err)
+	}
+	_, err = f.s.PayOwn(ctx, payer, ownPayment("5.00", []uuid.UUID{draft.ID}, nil, receipt("cash", "5")), nil)
+	wantCode(t, err, "permission_denied")
+	other := f.principal(t, memberPermissions...)
+	_, err = f.s.PayOwn(ctx, other, ownPayment("5.00", []uuid.UUID{draft.ID}, nil, receipt("cash", "5")), nil)
+	wantCode(t, err, "order_not_payable")
+
+	// Finishing an existing draft needs finalize permission. Write permission is only needed when adding jobs.
+	if _, err := f.pool.Exec(ctx, `INSERT INTO role_permission_grants(id, role_id, permission_id)
+		SELECT $1, role_id, $2 FROM person_roles WHERE person_id=$3 AND role_id IN (
+			SELECT id FROM roles WHERE system_key IS NULL)`, ids.New(), authorization.OrdersFinalize, payer.PersonID); err != nil {
+		t.Fatal(err)
+	}
+	payer, err = authorization.LoadPermissionsFrom(ctx, f.pool, payer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []uuid.UUID{zero.ID, replacement.ID} {
+		_, err := f.s.PayOwn(ctx, payer, ownPayment("8.00", []uuid.UUID{id}, nil, receipt("cash", "8")), nil)
+		wantCode(t, err, "order_not_payable")
+	}
+	result, err := f.s.PayOwn(ctx, payer, ownPayment("5.00", []uuid.UUID{draft.ID}, nil, receipt("cash", "5")), nil)
+	if err != nil || result.Total != "5.00" || result.CreatedOrderID != nil || len(result.Orders) != 1 ||
+		result.Orders[0].OrderID != draft.ID {
+		t.Fatalf("draft payment = %+v, %v", result, err)
 	}
 }

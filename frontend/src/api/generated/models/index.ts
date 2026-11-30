@@ -22,6 +22,7 @@
 export * from './academicBreak';
 export * from './academicBreakList';
 export * from './account';
+export * from './accountMutationResult';
 export * from './accountPreference';
 export * from './accountPreferenceKey';
 export * from './accountPreferenceList';
