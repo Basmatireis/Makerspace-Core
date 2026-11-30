@@ -1,0 +1,410 @@
+// Layout of "Machines & spools" in the kiosk's staff area (~1280×800, touch). Loaded with the area, never with the
+// entry. Carbon supplies the controls; this is layout glue.
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/theme' as *;
+@use '@carbon/styles/scss/type' as *;
+// The printer tiles and slot cards show progress; no other kiosk screen does, so the module stays out of the entry.
+@use '@carbon/styles/scss/components/progress-bar';
+
+// The printer screens use the whole width of the staff area.
+.kiosk-staff-page.kiosk-spools-printers,
+.kiosk-staff-page.kiosk-spools-detail,
+.kiosk-staff-page.kiosk-spools-new {
+  max-inline-size: none;
+}
+
+.kiosk-spools__name {
+  @include type-style('heading-05');
+}
+
+.kiosk-spools__statustext {
+  @include type-style('body-02');
+  color: $text-secondary;
+}
+
+.kiosk-spools__statustext--error {
+  color: $text-error;
+}
+
+// Overview: one large tile per printer in a row that scrolls and snaps sideways; three fit, the next one peeks in.
+.kiosk-spools-printers__row {
+  display: grid;
+  grid-auto-columns: minmax(22rem, calc((100% - 2 * #{$spacing-05}) / 3));
+  grid-auto-flow: column;
+  gap: $spacing-05;
+  overflow-x: auto;
+  padding-block-end: $spacing-03;
+  scroll-snap-type: x mandatory;
+}
+
+.kiosk-spools-printer.cds--tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-06;
+  min-block-size: 30rem;
+  padding: $spacing-06;
+  scroll-snap-align: start;
+}
+
+.kiosk-spools-printer--attention.cds--tile {
+  outline: 3px solid $support-error;
+  outline-offset: -3px;
+}
+
+.kiosk-spools-printer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+}
+
+// The state line always takes the room of a progress bar with label and time left.
+.kiosk-spools-printer__state {
+  display: block;
+  min-block-size: 4.5rem;
+}
+
+.kiosk-spools-printer__slots {
+  display: grid;
+  grid-auto-columns: minmax(0, 3.5rem);
+  grid-auto-flow: column;
+  gap: $spacing-04;
+}
+
+.kiosk-spools-printer__slot {
+  display: grid;
+  justify-items: center;
+  gap: $spacing-02;
+}
+
+.kiosk-spools-printer__swatch {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  aspect-ratio: 1;
+  border: 1px solid $border-strong-01;
+  border-radius: 50%;
+  color: $text-on-color;
+}
+
+.kiosk-spools-printer__swatch--empty {
+  background: repeating-linear-gradient(45deg, $layer-02, $layer-02 4px, $layer-01 4px, $layer-01 8px);
+}
+
+// A slot that needs a hand: a thick ring in the colour of what is wrong, and the warning icon in the swatch.
+.kiosk-spools-printer__slot--mismatch .kiosk-spools-printer__swatch {
+  box-shadow: 0 0 0 3px $support-error;
+}
+
+.kiosk-spools-printer__slot--untagged .kiosk-spools-printer__swatch {
+  box-shadow: 0 0 0 3px $support-warning;
+}
+
+.kiosk-spools-printer__slot--new_tag .kiosk-spools-printer__swatch,
+.kiosk-spools-printer__slot--detected_spool .kiosk-spools-printer__swatch {
+  box-shadow: 0 0 0 3px $support-info;
+}
+
+.kiosk-spools-printer__slot svg {
+  filter: drop-shadow(0 0 2px rgb(0 0 0 / 60%));
+}
+
+.kiosk-spools-printer__slotlabel {
+  @include type-style('label-01');
+  color: $text-secondary;
+}
+
+.kiosk-spools-printer__foot {
+  @include type-style('heading-compact-01');
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-start: auto;
+  color: $text-secondary;
+}
+
+.kiosk-spools-printer__foot--attention {
+  color: $text-error;
+}
+
+// Printer detail: the state in one compact row beside the name, all slots side by side.
+.kiosk-spools-detail__status.cds--tile {
+  display: grid;
+  grid-template-columns: minmax(16rem, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: $spacing-07;
+}
+
+.kiosk-spools-detail__head {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+}
+
+// Constant height whatever the state shows.
+.kiosk-spools-detail__statusbody {
+  display: grid;
+  align-content: center;
+  min-block-size: 3.5rem;
+}
+
+.kiosk-spools-detail__slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: $spacing-05;
+}
+
+// Slot card: colour band, an alert strip when the slot needs a hand, colour as headline, grams left, one action row.
+.kiosk-spools-slot.cds--tile {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+  min-block-size: 15rem;
+  padding: 0 0 $spacing-05;
+
+  > :not(.kiosk-spools-slot__band, .kiosk-spools-slot__alert) {
+    margin-inline: $spacing-05;
+  }
+
+  > * {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.kiosk-spools-slot--info.cds--tile,
+.kiosk-spools-slot--warning.cds--tile,
+.kiosk-spools-slot--mismatch.cds--tile {
+  outline: 3px solid $support-info;
+  outline-offset: -3px;
+}
+
+.kiosk-spools-slot--warning.cds--tile {
+  outline-color: $support-warning;
+}
+
+.kiosk-spools-slot--mismatch.cds--tile {
+  outline-color: $support-error;
+}
+
+.kiosk-spools-slot__band {
+  block-size: 2.5rem;
+  border-block-end: 1px solid $border-subtle-01;
+}
+
+.kiosk-spools-slot__band--empty {
+  background: repeating-linear-gradient(45deg, $layer-02, $layer-02 8px, $layer-01 8px, $layer-01 16px);
+}
+
+.kiosk-spools-slot__band--split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+// No gap between the colour band and the alert strip.
+.kiosk-spools-slot__alert {
+  @include type-style('heading-compact-01');
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+  margin-block-start: calc(-1 * #{$spacing-03});
+  padding: $spacing-03 $spacing-05;
+  color: $text-on-color;
+}
+
+.kiosk-spools-slot__alert--error {
+  background: $support-error;
+}
+
+.kiosk-spools-slot__alert--warning {
+  background: $support-warning;
+  color: $text-primary;
+}
+
+.kiosk-spools-slot__alert--info {
+  background: $support-info;
+}
+
+.kiosk-spools-slot__eyebrow {
+  @include type-style('label-02');
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+  color: $text-secondary;
+}
+
+// Long spool ids stay on one line in the eyebrow.
+.kiosk-spools-slot__id {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kiosk-spools-slot__label {
+  @include type-style('label-02');
+  color: $text-secondary;
+}
+
+.kiosk-spools-slot__body {
+  display: grid;
+  gap: $spacing-02;
+}
+
+.kiosk-spools-slot__title {
+  @include type-style('heading-03');
+}
+
+.kiosk-spools-slot__title--empty {
+  color: $text-secondary;
+}
+
+.kiosk-spools-slot__detail {
+  @include type-style('body-compact-01');
+  color: $text-secondary;
+}
+
+.kiosk-spools-slot__left {
+  display: grid;
+  gap: $spacing-02;
+  margin-block-start: $spacing-03;
+}
+
+.kiosk-spools-slot__grams {
+  @include type-style('heading-03');
+  font-variant-numeric: tabular-nums;
+}
+
+// Actions stay on one line (Unmount / Keep side by side), so confirming never changes the card's height.
+.kiosk-spools-slot__actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: $spacing-03;
+  margin-block-start: auto;
+
+  .cds--btn {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    max-inline-size: none;
+    white-space: nowrap;
+  }
+
+  // Without an icon the button needs no room on the right for it.
+  .cds--btn:not(:has(.cds--btn__icon)) {
+    padding-inline-end: $spacing-05;
+  }
+}
+
+// Mismatch: two sides, each with its colour dot, what it says and the button that makes it the truth.
+.kiosk-spools-slot__compare {
+  display: grid;
+  gap: $spacing-03;
+}
+
+.kiosk-spools-slot__side {
+  display: grid;
+  gap: $spacing-01;
+  padding: $spacing-02 $spacing-03 $spacing-03;
+  background: $layer-02;
+
+  .cds--btn {
+    inline-size: 100%;
+    max-inline-size: none;
+    margin-block-start: $spacing-02;
+  }
+}
+
+.kiosk-spools-slot__sidelabel {
+  @include type-style('label-01');
+  display: flex;
+  align-items: center;
+  gap: $spacing-02;
+  color: $text-secondary;
+}
+
+.kiosk-spools-slot__dot {
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border: 1px solid $border-strong-01;
+  border-radius: 50%;
+}
+
+.kiosk-spools-slot__sidetext {
+  @include type-style('body-compact-01');
+}
+
+.kiosk-spools-slot__sub {
+  @include type-style('helper-text-01');
+  display: block;
+  color: $text-secondary;
+}
+
+// Mount: the own-filament form keeps a readable width.
+.kiosk-spools-mount__own {
+  max-inline-size: 40rem;
+}
+
+// New spool, step 1: the article table takes the width, the net weight with its number pad 20rem on the right.
+.kiosk-spools-new__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: $spacing-06;
+}
+
+.tablet-main:has(.kiosk-spools-new) .kiosk-spools-new__grid:has(table) {
+  flex: 1 1 auto;
+  grid-template-rows: minmax(0, 1fr);
+  min-block-size: 0;
+}
+
+.kiosk-spools-new__list {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.kiosk-spools-new__side {
+  display: grid;
+  align-content: start;
+  gap: $spacing-05;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+.kiosk-spools-new__name {
+  @include type-style('heading-03');
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+.kiosk-spools-new__empty {
+  color: $text-secondary;
+}
+
+// Article names stay on one line here; the narrower columns give way instead.
+.kiosk-spools-new .jobs-picker__name span {
+  white-space: nowrap;
+}
+
+.kiosk-spools-new__form {
+  max-inline-size: 48rem;
+}
+
+// Save without tag left of Save spool, both at the right.
+.kiosk-spools-new__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: $spacing-05;
+}
+
+@media (max-width: 42rem) {
+  .kiosk-spools-new__grid,
+  .kiosk-spools-detail__status.cds--tile {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kiosk-spools-printers__row {
+    grid-auto-columns: minmax(16rem, 85%);
+  }
+}

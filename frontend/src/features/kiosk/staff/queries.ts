@@ -4,7 +4,10 @@ import {
   listTerminalStaffJobs,
   listTerminalStaffMachines,
   listTerminalStaffMaterials,
+  listTerminalStaffFilamentArticles,
   listTerminalStaffPeople,
+  listTerminalStaffPrinters,
+  listTerminalStaffSlotSpools,
 } from '../../../api/generated/kiosk-staff/kiosk-staff';
 import type { TerminalStaffPersonPurpose } from '../../../api/generated/models';
 
@@ -19,6 +22,9 @@ export const kioskStaffKeys = {
     [...kioskStaffKeys.all, 'people', purpose, search] as const,
   machines: () => [...kioskStaffKeys.all, 'machines'] as const,
   materials: (machineId: string) => [...kioskStaffKeys.all, 'materials', machineId] as const,
+  printers: () => [...kioskStaffKeys.all, 'printers'] as const,
+  slotSpools: (slotId: string) => [...kioskStaffKeys.all, 'slot-spools', slotId] as const,
+  filamentArticles: () => [...kioskStaffKeys.all, 'filament-articles'] as const,
 };
 
 export const kioskJobsQuery = () =>
@@ -50,5 +56,30 @@ export const kioskMaterialsQuery = (machineId: string) =>
   queryOptions({
     queryKey: kioskStaffKeys.materials(machineId),
     queryFn: ({ signal }) => listTerminalStaffMaterials(machineId, { signal }),
+    gcTime,
+  });
+
+// What the printers report changes while staff stand at the tablet; the list follows it.
+const printersRefetchMs = 15_000;
+
+export const kioskPrintersQuery = () =>
+  queryOptions({
+    queryKey: kioskStaffKeys.printers(),
+    queryFn: ({ signal }) => listTerminalStaffPrinters({ signal }),
+    refetchInterval: printersRefetchMs,
+    gcTime,
+  });
+
+export const kioskSlotSpoolsQuery = (slotId: string) =>
+  queryOptions({
+    queryKey: kioskStaffKeys.slotSpools(slotId),
+    queryFn: ({ signal }) => listTerminalStaffSlotSpools(slotId, { signal }),
+    gcTime,
+  });
+
+export const kioskFilamentArticlesQuery = () =>
+  queryOptions({
+    queryKey: kioskStaffKeys.filamentArticles(),
+    queryFn: ({ signal }) => listTerminalStaffFilamentArticles({ signal }),
     gcTime,
   });

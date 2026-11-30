@@ -1,5 +1,5 @@
 import { Button, InlineLoading, Modal } from '@carbon/react';
-import { ArrowLeft, ListBoxes, Locked, Login } from '@carbon/icons-react';
+import { ArrowLeft, ListBoxes, Locked, Login, Printer } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -13,19 +13,21 @@ const idleSeconds = 45;
 const graceSeconds = 15;
 // Jobs & runs brings its own screens and styles; it loads only when a staff member opens it.
 const KioskJobsArea = lazy(() => import('../staff/KioskJobsArea'));
+// Machines & spools likewise.
+const KioskSpoolsArea = lazy(() => import('../staff/spools/KioskSpoolsArea'));
 
 // The server ends an unlock 120 s after its last use; the area checks in well before that while it is open.
 const keepAliveMs = 60_000;
 
 /**
  * The unlocked staff area of the kiosk: the staff header replaces the kiosk header and the staff menu (Jobs & runs,
- * Sign in) fills the page.
+ * Machines & spools, Sign in) fills the page.
  * Leaving it in any way (Lock, the inactivity prompt, Sign in, or the page going away) locks it on the server.
  */
 export function StaffArea({ now, onLocked }: { now: Date; onLocked: () => void }) {
   const navigate = useNavigate();
   const locked = useLatestCallback(onLocked);
-  const [view, setView] = useState<'menu' | 'jobs'>('menu');
+  const [view, setView] = useState<'menu' | 'jobs' | 'spools'>('menu');
   // The server is the authority: a refused keep-alive (expired, PIN changed, staff tools switched off) locks here too.
   const session = useQuery({
     queryKey: ['kiosk', 'staff-session'],
@@ -66,6 +68,10 @@ export function StaffArea({ now, onLocked }: { now: Date; onLocked: () => void }
           <Suspense fallback={<InlineLoading description="Loading…" />}>
             <KioskJobsArea onLocked={locked} />
           </Suspense>
+        ) : view === 'spools' ? (
+          <Suspense fallback={<InlineLoading description="Loading…" />}>
+            <KioskSpoolsArea onLocked={locked} />
+          </Suspense>
         ) : (
           <div className="tablet-staff-menu">
             <Button
@@ -75,6 +81,14 @@ export function StaffArea({ now, onLocked }: { now: Date; onLocked: () => void }
               onClick={() => setView('jobs')}
             >
               Jobs & runs
+            </Button>
+            <Button
+              className="tablet-staff-menu__button"
+              size="2xl"
+              renderIcon={Printer}
+              onClick={() => setView('spools')}
+            >
+              Machines & spools
             </Button>
             <Button
               className="tablet-staff-menu__button"

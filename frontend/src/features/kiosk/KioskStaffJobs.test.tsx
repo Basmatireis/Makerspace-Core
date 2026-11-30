@@ -134,6 +134,7 @@ function mockKiosk(list: TerminalStaffJobList) {
             countLabel: null,
             quantity: '2000',
             stockState: 'in_stock',
+            packageSize: null,
           },
         ],
         spools: [{ id: ids.spool, displayId: 'S-0135', materialId: ids.material, remainingQuantity: '800' }],

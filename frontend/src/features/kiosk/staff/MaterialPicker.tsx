@@ -51,15 +51,24 @@ export function MaterialPicker({
   catalog,
   selectedId,
   onPick,
+  allowOwn = true,
+  hideUnit = false,
+  initialCategory = null,
 }: {
   catalog: TerminalStaffMaterialCatalog;
   selectedId?: string;
   onPick: (picked: PickedMaterial) => void;
+  /** Offer the recipient's own material behind a switch (not for a new spool, which is always stock). */
+  allowOwn?: boolean;
+  /** Leave out the Unit column, as for filament, which is always in grams. */
+  hideUnit?: boolean;
+  /** The category chosen at first, such as the material a printer reports. */
+  initialCategory?: string | null;
 }) {
   // Own material sits behind a switch at the top, so it is one tap away however long the stock list is.
   const [source, setSource] = useState<'stock' | 'own'>('stock');
   const [search, setSearch] = useState('');
-  const [category, setCategory] = useState<string | null>(null);
+  const [category, setCategory] = useState<string | null>(initialCategory);
   const [ownLabel, setOwnLabel] = useState('');
   const [ownType, setOwnType] = useState<string | null>(null);
   const articles = catalog.materials;
@@ -81,6 +90,7 @@ export function MaterialPicker({
     .sort((a, b) => b.score - a.score)
     .map((entry) => entry.item);
   const rows = visible.map((item) => ({ id: item.id }));
+  const columns = hideUnit ? headers.filter((header) => header.key !== 'unit') : headers;
   const typeOptions = catalog.materialTypes.map((type) => ({
     id: type.id,
     label: `${type.name} (${unitSymbol(type.unit)})`,
@@ -88,15 +98,17 @@ export function MaterialPicker({
 
   return (
     <div className="jobs-picker__body">
-      <ContentSwitcher
-        size="lg"
-        selectedIndex={source === 'stock' ? 0 : 1}
-        onChange={({ name }) => setSource(name === 'own' ? 'own' : 'stock')}
-      >
-        <Switch name="stock" text="Makerspace stock" />
-        <Switch name="own" text="Recipient’s own material" />
-      </ContentSwitcher>
-      {source === 'stock' ? (
+      {allowOwn && (
+        <ContentSwitcher
+          size="lg"
+          selectedIndex={source === 'stock' ? 0 : 1}
+          onChange={({ name }) => setSource(name === 'own' ? 'own' : 'stock')}
+        >
+          <Switch name="stock" text="Makerspace stock" />
+          <Switch name="own" text="Recipient’s own material" />
+        </ContentSwitcher>
+      )}
+      {source === 'stock' || !allowOwn ? (
         <>
           <div className="jobs-picker__bar">
             <Search
@@ -118,7 +130,7 @@ export function MaterialPicker({
               onChange={setCategory}
             />
           </div>
-          <DataTable rows={rows} headers={headers} size="lg" radio>
+          <DataTable rows={rows} headers={columns} size="lg" radio>
             {({ rows: tableRows, headers: tableHeaders, getTableProps, getHeaderProps, getRowProps }) => (
               <TableContainer className="jobs-picker__table">
                 <Table {...getTableProps()} aria-label="Materials in stock">
@@ -180,13 +192,13 @@ export function MaterialPicker({
                             <StockCell material={material} />
                           </TableCell>
                           <TableCell>{material.storageLocation || '—'}</TableCell>
-                          <TableCell>{articleUnitLabel(material.unit, material.countLabel)}</TableCell>
+                          {!hideUnit && <TableCell>{articleUnitLabel(material.unit, material.countLabel)}</TableCell>}
                         </TableRow>
                       );
                     })}
                     {visible.length === 0 && (
                       <TableRow>
-                        <TableCell colSpan={headers.length + 1}>
+                        <TableCell colSpan={columns.length + 1}>
                           {articles.length > 0
                             ? 'No material matches.'
                             : 'No material of this machine’s process in stock.'}
