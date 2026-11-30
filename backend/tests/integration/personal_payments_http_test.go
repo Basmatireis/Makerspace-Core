@@ -10,10 +10,13 @@ import (
 	"time"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/admin"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/httpapi"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/orders"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
+	"github.com/google/uuid"
 )
 
 func TestOwnPaymentAndBalanceOverHTTP(t *testing.T) {
@@ -24,9 +27,10 @@ func TestOwnPaymentAndBalanceOverHTTP(t *testing.T) {
 		adminLogin    = "own-payments@example.test"
 		adminPassword = "Own payments workshop password 73"
 	)
-	if _, err := admin.NewService(pool).BootstrapMaster(ctx, admin.BootstrapInput{
+	accountID, err := admin.NewService(pool).BootstrapMaster(ctx, admin.BootstrapInput{
 		FirstName: "Own", LastName: "Payer", LoginEmail: adminLogin, Password: adminPassword,
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 	baseURL, err := url.Parse(origin)
@@ -86,4 +90,55 @@ func TestOwnPaymentAndBalanceOverHTTP(t *testing.T) {
 	response = doJSON(t, client, http.MethodPost, server.URL+"/api/v1/me/payments", origin, csrf, body)
 	assertStatus(t, response, http.StatusBadRequest)
 	response.Body.Close()
+
+	var personID uuid.UUID
+	if err := pool.QueryRow(ctx, "SELECT person_id FROM accounts WHERE id=$1", accountID).Scan(&personID); err != nil {
+		t.Fatal(err)
+	}
+	principal := authorization.Principal{AccountID: accountID, PersonID: personID, Master: true}
+	orderService := orders.NewService(pool, nil)
+	draft, err := orderService.Create(ctx, principal, orders.OrderDraftInput{
+		Customer: &orders.OrderCustomer{Kind: orders.CustomerPerson, ID: personID},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := orderService.ChangeItem(ctx, principal, draft.ID, uuid.Nil, orders.OrderItemInput{
+		Kind: orders.ItemManual, Description: "Workshop fee", Quantity: "1", Unit: "service", UnitPrice: "5",
+		ExpectedVersion: draft.Version,
+	}, "add", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	response = doJSON(t, client, http.MethodGet, server.URL+"/api/v1/me/dashboard", "", "", nil)
+	assertStatus(t, response, http.StatusOK)
+	dashboard = openapi.PersonalDashboard{}
+	decodeResponse(t, response, &dashboard)
+	if dashboard.Balance == nil || dashboard.Balance.Total != "5.00" || len(dashboard.Balance.UnpaidOrders) != 1 {
+		t.Fatalf("dashboard balance before payment = %+v", dashboard.Balance)
+	}
+	unpaid := dashboard.Balance.UnpaidOrders[0]
+	if unpaid.Id != draft.ID || unpaid.Status != openapi.PersonalOrderStatusDraft || !unpaid.Payable {
+		t.Fatalf("draft in dashboard = %+v", unpaid)
+	}
+
+	delete(body, "personId")
+	body["orderIds"] = []string{draft.ID.String()}
+	response = doJSON(t, client, http.MethodPost, server.URL+"/api/v1/me/payments", origin, csrf, body)
+	assertStatus(t, response, http.StatusCreated)
+	response.Body.Close()
+
+	response = doJSON(t, client, http.MethodGet, server.URL+"/api/v1/me/dashboard", "", "", nil)
+	assertStatus(t, response, http.StatusOK)
+	dashboard = openapi.PersonalDashboard{}
+	decodeResponse(t, response, &dashboard)
+	if dashboard.Balance == nil || dashboard.Balance.Total != "0.00" || len(dashboard.Balance.UnpaidOrders) != 0 ||
+		dashboard.RecentOrders == nil || len(*dashboard.RecentOrders) != 1 {
+		t.Fatalf("dashboard after payment = %+v", dashboard)
+	}
+	paid := (*dashboard.RecentOrders)[0]
+	if paid.Id != draft.ID || paid.Status != openapi.PersonalOrderStatusFinalized ||
+		paid.SettlementState != openapi.PersonalOrderSettlementStatePaid {
+		t.Fatalf("paid draft in dashboard = %+v", paid)
+	}
 }
