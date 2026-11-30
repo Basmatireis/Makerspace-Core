@@ -90,9 +90,9 @@ describe('kiosk staff area', () => {
     expect(calls.unlockBodies).toEqual([{ pin: staffPin }]);
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Lock' })).toBeInTheDocument();
-    // On the menu itself there is no way back to the menu, and no placeholder for later tools.
+    // On the menu itself there is no way back to the menu.
     expect(screen.queryByRole('button', { name: 'Staff menu' })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button').map((button) => button.textContent)).not.toContain('Jobs & runs');
+    expect(screen.getByRole('button', { name: 'Jobs & runs' })).toBeInTheDocument();
     expect(screen.queryByText('Ada L.')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Welcome/ })).not.toBeInTheDocument();
     await waitFor(() => expect(calls.sessions).toBeGreaterThan(0));

@@ -1,7 +1,7 @@
-import { Button, Modal } from '@carbon/react';
-import { ArrowLeft, Locked, Login } from '@carbon/icons-react';
+import { Button, InlineLoading, Modal } from '@carbon/react';
+import { ArrowLeft, ListBoxes, Locked, Login } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getTerminalStaffSession, lockTerminalStaff } from '../../../api/generated/attendance/attendance';
 import { ApiError } from '../../../api/http-client';
@@ -11,16 +11,21 @@ import { useInactivityPrompt } from '../../visitor/useInactivityPrompt';
 // After this long without a touch the staff area asks whether someone is still there, then locks after the grace.
 const idleSeconds = 45;
 const graceSeconds = 15;
+// Jobs & runs brings its own screens and styles; it loads only when a staff member opens it.
+const KioskJobsArea = lazy(() => import('../staff/KioskJobsArea'));
+
 // The server ends an unlock 120 s after its last use; the area checks in well before that while it is open.
 const keepAliveMs = 60_000;
 
 /**
- * The unlocked staff area of the kiosk: the staff header replaces the kiosk header and the staff menu fills the page.
+ * The unlocked staff area of the kiosk: the staff header replaces the kiosk header and the staff menu (Jobs & runs,
+ * Sign in) fills the page.
  * Leaving it in any way (Lock, the inactivity prompt, Sign in, or the page going away) locks it on the server.
  */
 export function StaffArea({ now, onLocked }: { now: Date; onLocked: () => void }) {
   const navigate = useNavigate();
   const locked = useLatestCallback(onLocked);
+  const [view, setView] = useState<'menu' | 'jobs'>('menu');
   // The server is the authority: a refused keep-alive (expired, PIN changed, staff tools switched off) locks here too.
   const session = useQuery({
     queryKey: ['kiosk', 'staff-session'],
@@ -43,7 +48,7 @@ export function StaffArea({ now, onLocked }: { now: Date; onLocked: () => void }
 
   return (
     <>
-      <StaffHeader now={now} onLock={locked} />
+      <StaffHeader now={now} onLock={locked} onMenu={view === 'menu' ? undefined : () => setView('menu')} />
       <Modal
         open={inactivity.prompting}
         size="sm"
@@ -57,17 +62,31 @@ export function StaffArea({ now, onLocked }: { now: Date; onLocked: () => void }
         {inactivity.prompting && <p role="timer">The staff area locks in {inactivity.secondsLeft} s.</p>}
       </Modal>
       <section className="tablet-main" aria-live="polite">
-        <div className="tablet-staff-menu">
-          <Button
-            className="tablet-staff-menu__button"
-            kind="secondary"
-            size="2xl"
-            renderIcon={Login}
-            onClick={() => void navigate('/login', { state: { origin: 'kiosk' } })}
-          >
-            Sign in
-          </Button>
-        </div>
+        {view === 'jobs' ? (
+          <Suspense fallback={<InlineLoading description="Loading…" />}>
+            <KioskJobsArea onLocked={locked} />
+          </Suspense>
+        ) : (
+          <div className="tablet-staff-menu">
+            <Button
+              className="tablet-staff-menu__button"
+              size="2xl"
+              renderIcon={ListBoxes}
+              onClick={() => setView('jobs')}
+            >
+              Jobs & runs
+            </Button>
+            <Button
+              className="tablet-staff-menu__button"
+              kind="secondary"
+              size="2xl"
+              renderIcon={Login}
+              onClick={() => void navigate('/login', { state: { origin: 'kiosk' } })}
+            >
+              Sign in
+            </Button>
+          </div>
+        )}
       </section>
     </>
   );

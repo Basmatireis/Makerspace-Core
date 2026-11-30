@@ -20,3 +20,7 @@
 .tablet-keypad__key--small.cds--btn {
   @include type-style('body-compact-02');
 }
+
+.tablet-keypad__key--wide.cds--btn {
+  grid-column: 1 / -1;
+}
