@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -24,7 +25,8 @@ const (
 
 const ownPaymentOperation = "payment.own"
 
-// OwnPaymentInput pays the principal's own unpaid orders and jobs in full. Jobs are put on one new order first.
+// OwnPaymentInput pays selected own orders and jobs in full. Existing drafts and the new order for
+// selected jobs are finalized as part of the payment.
 type OwnPaymentInput struct {
 	OperationKey  uuid.UUID      `json:"operationKey"`
 	OrderIDs      []uuid.UUID    `json:"orderIds"`
@@ -101,9 +103,9 @@ func validateOwnPayment(input OwnPaymentInput) (orderIDs, jobIDs []uuid.UUID, ex
 	return orderIDs, jobIDs, expected, nil
 }
 
-// PayOwn settles the principal's own unpaid orders and jobs with one payment entry, in one transaction. Selected
-// orders are paid in full; selected jobs are put on one new finalized order for the principal, which is paid in full
-// too. The payment is recorded under the principal through the same receipt path as at the sales counter.
+// PayOwn finalizes the selected own drafts and pays the outstanding amounts of all selected orders. Selected jobs
+// go on one new order for the principal. Finalization and payment happen in the same transaction through the same
+// paths as at the sales counter.
 func (s *Service) PayOwn(
 	ctx context.Context,
 	p authorization.Principal,
@@ -141,30 +143,9 @@ func (s *Service) PayOwn(
 	if old != nil {
 		return s.ownPaymentResult(ctx, q, input.OperationKey, old.OrderID)
 	}
-	// Orders before jobs, each in ascending id order, as finalization and replacement lock them.
-	targets := make([]db.Order, 0, len(orderIDs)+1)
-	due := make([]decimal.Decimal, 0, len(orderIDs)+1)
-	for _, id := range orderIDs {
-		o, err := q.LockOrder(ctx, id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return OwnPaymentResult{}, errOrderNotPayable
-		}
-		if err != nil {
-			return OwnPaymentResult{}, err
-		}
-		if o.CustomerPersonID == nil || *o.CustomerPersonID != p.PersonID {
-			return OwnPaymentResult{}, errOrderNotPayable
-		}
-		view, err := s.load(ctx, q, id)
-		if err != nil {
-			return OwnPaymentResult{}, err
-		}
-		amount := payableBalance(view)
-		if !amount.IsPositive() {
-			return OwnPaymentResult{}, errOrderNotPayable
-		}
-		targets = append(targets, o)
-		due = append(due, amount)
+	targets, due, err := s.ownPaymentTargets(ctx, tx, p, orderIDs, jobIDs, requestID)
+	if err != nil {
+		return OwnPaymentResult{}, databaseError(err)
 	}
 	var created *uuid.UUID
 	if len(jobIDs) > 0 {
@@ -194,6 +175,75 @@ func (s *Service) PayOwn(
 		return result, err
 	}
 	return result, databaseError(tx.Commit(ctx))
+}
+
+// ownPaymentTargets locks all existing orders before finalizing any selected drafts.
+func (s *Service) ownPaymentTargets(
+	ctx context.Context,
+	tx pgx.Tx,
+	p authorization.Principal,
+	orderIDs, jobIDs []uuid.UUID,
+	requestID *uuid.UUID,
+) ([]db.Order, []decimal.Decimal, error) {
+	q := db.New(tx)
+	targets := make([]db.Order, 0, len(orderIDs)+1)
+	due := make([]decimal.Decimal, 0, len(orderIDs)+1)
+	var draftIDs []uuid.UUID
+	for _, id := range orderIDs {
+		o, err := q.LockOrder(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil, errOrderNotPayable
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		if o.CustomerPersonID == nil || *o.CustomerPersonID != p.PersonID {
+			return nil, nil, errOrderNotPayable
+		}
+		view, err := s.load(ctx, q, id)
+		if err != nil {
+			return nil, nil, err
+		}
+		amount := ownBalanceAmount(view)
+		if !amount.IsPositive() {
+			return nil, nil, errOrderNotPayable
+		}
+		if view.Status == OrderDraft {
+			if err = require(p, authorization.OrdersFinalize); err != nil {
+				return nil, nil, err
+			}
+			draftIDs = append(draftIDs, id)
+		}
+		targets = append(targets, o)
+		due = append(due, amount)
+	}
+	if len(draftIDs) > 0 {
+		// Different draft sets may share stock. Lock every job, then every stock row, in ID order across the batch.
+		lockedJobs, err := q.LockOwnPaymentJobs(ctx, db.LockOwnPaymentJobsParams{
+			JobIds: jobIDs, DraftIds: draftIDs, PersonID: &p.PersonID,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, id := range jobIDs {
+			if !slices.Contains(lockedJobs, id) {
+				return nil, nil, errJobNotPayable
+			}
+		}
+		if err := q.LockOwnPaymentStock(ctx, draftIDs); err != nil {
+			return nil, nil, err
+		}
+		for i, o := range targets {
+			if OrderStatus(o.Status) == OrderDraft {
+				finalized, err := s.finalize(ctx, tx, p, o, requestID)
+				if err != nil {
+					return nil, nil, err
+				}
+				targets[i] = finalized
+			}
+		}
+	}
+	return targets, due, nil
 }
 
 // orderOwnJobs puts the principal's own jobs on one new order for them and finalizes it.
