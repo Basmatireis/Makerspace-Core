@@ -34,6 +34,9 @@ const CameraCalibrationScreen = lazy(() =>
   })),
 );
 
+// The price lookup brings its own screen and styles; it loads only when someone opens it.
+const PriceLookup = lazy(() => import('./price/PriceLookup'));
+
 type ResultState = {
   kind: 'result';
   mode: 'check-in' | 'check-out';
@@ -55,6 +58,8 @@ type Screen =
   /** The staff PIN of this tablet, and the staff area it unlocks. */
   | { kind: 'staff-pin' }
   | { kind: 'staff' }
+  /** Price lookup for machine time and materials, open to everybody at the tablet. */
+  | { kind: 'price' }
   | ResultState;
 
 export function VisitorKioskPage() {
@@ -177,8 +182,11 @@ export function VisitorKioskPage() {
       </main>
     );
 
+  // The staff PIN and the price lookup use the whole width; the presence list is for checking in and out.
+  const fullWidth = screen.kind === 'staff-pin' || screen.kind === 'price';
+
   return (
-    <main className={screen.kind === 'staff-pin' ? 'tablet tablet--staff' : 'tablet'}>
+    <main className={fullWidth ? 'tablet tablet--staff' : 'tablet'}>
       <header className="tablet-header">
         <div className="tablet-header__brand">
           <BrandMark kind="logo" className="tablet-header__logo" />
@@ -205,8 +213,14 @@ export function VisitorKioskPage() {
             notices={contextNotices.filter((notice) => notice.mode === 'banner')}
             onCheckIn={() => setScreen({ kind: 'check-in' })}
             onCheckOut={() => openCheckOut(null)}
+            onPrice={() => setScreen({ kind: 'price' })}
             onStaff={context.staffToolsEnabled ? () => setScreen({ kind: 'staff-pin' }) : undefined}
           />
+        )}
+        {screen.kind === 'price' && (
+          <Suspense fallback={<FullPageLoading label="Loading price lookup" />}>
+            <PriceLookup onBack={home} resetSeconds={context.kioskResetSeconds} />
+          </Suspense>
         )}
         {screen.kind === 'staff-pin' && (
           <StaffPinScreen onUnlocked={() => setScreen({ kind: 'staff' })} onBack={home} />
@@ -288,7 +302,7 @@ export function VisitorKioskPage() {
         )}
       </section>
 
-      {screen.kind !== 'staff-pin' && (
+      {!fullWidth && (
         <PresencePanel
           items={presence.data?.items ?? []}
           onSelect={publicTap ? (visit) => openCheckOut(visit.visitId) : undefined}

@@ -36,6 +36,7 @@ import type {
   TerminalLabRules,
   TerminalPasswordCheckInRequest,
   TerminalPinCheckInRequest,
+  TerminalPriceCatalogue,
   TerminalStaffSession,
   TerminalStaffUnlockRequest,
   UUIDv7,
@@ -510,6 +511,35 @@ export const cancelTerminalCameraCalibration = async ( options?: Parameters<type
   {
     ...options,
     method: 'DELETE'
+
+
+  }
+);}
+
+
+export const getGetTerminalPriceCatalogueUrl = () => {
+
+
+
+
+  return `/api/v1/terminal/price-catalogue`
+}
+
+/**
+ * Device credential only, like `GET /terminal/context`; no staff session and no unlock cookie, because the
+ * price lookup is open to everybody at the tablet. Every active pricing group, and for each the rate of every
+ * runtime-priced machine (per hour) and every active inventory article (per unit of the article), computed with
+ * the rules of job pricing and `GET /price-quote`: an article's own stock rule, else its variant's, else its
+ * material type's rate. Machines and articles without a rate in any group are left out. No stock levels, costs
+ * or other internal data. 403 `device_not_kiosk` when the device is not an entrance kiosk.
+ * @summary The price catalogue behind the price lookup of the entrance kiosk
+ */
+export const getTerminalPriceCatalogue = async ( options?: Parameters<typeof apiFetch>[1]): Promise<TerminalPriceCatalogue> => {
+
+  return apiFetch<TerminalPriceCatalogue>(getGetTerminalPriceCatalogueUrl(),
+  {
+    ...options,
+    method: 'GET'
 
 
   }

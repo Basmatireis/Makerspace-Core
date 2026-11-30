@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { PinKeypad } from '../components/PinKeypad';
 import { typeAmount } from './timeDigits';
+import './amountPad.scss';
 
 /** The amount typed so far, shown large above the kiosk's number pad with a decimal comma. */
 export function AmountPad({

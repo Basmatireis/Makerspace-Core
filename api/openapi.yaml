@@ -14632,6 +14632,24 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
         "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/price-catalogue:
+    get:
+      tags: [Attendance]
+      operationId: getTerminalPriceCatalogue
+      summary: The price catalogue behind the price lookup of the entrance kiosk
+      description: |
+        Device credential only, like `GET /terminal/context`; no staff session and no unlock cookie, because the
+        price lookup is open to everybody at the tablet. Every active pricing group, and for each the rate of every
+        runtime-priced machine (per hour) and every active inventory article (per unit of the article), computed with
+        the rules of job pricing and `GET /price-quote`: an article's own stock rule, else its variant's, else its
+        material type's rate. Machines and articles without a rate in any group are left out. No stock levels, costs
+        or other internal data. 403 `device_not_kiosk` when the device is not an entrance kiosk.
+      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
+      responses:
+        "200": {description: The price catalogue., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalPriceCatalogue"}}}}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
   /terminal/staff/unlock:
     post:
       tags: [Attendance]
@@ -27671,6 +27689,59 @@ components:
       required: [items]
       properties:
         items: {type: array, items: {$ref: "#/components/schemas/TerminalStaffMachine"}}
+    TerminalPriceCatalogue:
+      type: object
+      additionalProperties: false
+      required: [groups, processes, machines, materials]
+      properties:
+        groups: {type: array, items: {$ref: "#/components/schemas/TerminalPriceGroup"}, description: "Active pricing groups, the default group first."}
+        processes: {type: array, items: {$ref: "#/components/schemas/TerminalPriceProcess"}, description: "Processes of the listed machines and articles."}
+        machines: {type: array, items: {$ref: "#/components/schemas/TerminalPriceMachine"}}
+        materials: {type: array, items: {$ref: "#/components/schemas/TerminalPriceMaterial"}}
+    TerminalPriceGroup:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+    TerminalPriceProcess:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+    TerminalPriceRate:
+      type: object
+      additionalProperties: false
+      required: [groupId, rate]
+      properties:
+        groupId: {$ref: "#/components/schemas/UUIDv7"}
+        rate: {allOf: [{$ref: "#/components/schemas/Decimal"}], description: "Price per hour of a machine or per unit of an article."}
+    TerminalPriceMachine:
+      type: object
+      additionalProperties: false
+      required: [id, name, processId, rates]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        processId: {$ref: "#/components/schemas/UUIDv7"}
+        rates: {type: array, items: {$ref: "#/components/schemas/TerminalPriceRate"}}
+    TerminalPriceMaterial:
+      type: object
+      additionalProperties: false
+      required: [id, name, category, unit, countLabel, colorName, colorHex, processIds, rates]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        category: {type: string, description: Name of the article's material type.}
+        unit: {$ref: "#/components/schemas/MaterialUnit"}
+        countLabel: {type: string, nullable: true}
+        colorName: {type: string, nullable: true}
+        colorHex: {type: string, nullable: true}
+        processIds: {type: array, items: {$ref: "#/components/schemas/UUIDv7"}, description: "Processes the article is used for (machine-use material types only)."}
+        rates: {type: array, items: {$ref: "#/components/schemas/TerminalPriceRate"}}
     TerminalStaffMaterial:
       type: object
       additionalProperties: false

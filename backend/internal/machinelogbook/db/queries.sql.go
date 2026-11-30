@@ -5350,6 +5350,149 @@ func (q *Queries) ListKioskPeople(ctx context.Context, arg ListKioskPeopleParams
 	return items, nil
 }
 
+const listKioskPriceMachines = `-- name: ListKioskPriceMachines :many
+SELECT m.id, m.name, m.process_id
+FROM machines m JOIN processes p ON p.id = m.process_id
+WHERE m.status <> 'retired' AND p.active
+ORDER BY lower(m.name), m.id
+`
+
+type ListKioskPriceMachinesRow struct {
+	ID        uuid.UUID
+	Name      string
+	ProcessID uuid.UUID
+}
+
+// Machines the price lookup of a kiosk may show: not retired, with an active process.
+func (q *Queries) ListKioskPriceMachines(ctx context.Context) ([]ListKioskPriceMachinesRow, error) {
+	rows, err := q.db.Query(ctx, listKioskPriceMachines)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKioskPriceMachinesRow{}
+	for rows.Next() {
+		var i ListKioskPriceMachinesRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.ProcessID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKioskPriceMaterials = `-- name: ListKioskPriceMaterials :many
+SELECT m.id, m.name, m.unit, m.count_label, m.color_name, m.color_hex, m.material_type_id, m.variant_id,
+       mt.name AS material_type_name, mt.machine_use
+FROM materials m JOIN material_types mt ON mt.id = m.material_type_id
+WHERE m.active AND m.deleted_at IS NULL AND mt.active
+ORDER BY lower(mt.name), lower(m.name), m.id
+`
+
+type ListKioskPriceMaterialsRow struct {
+	ID               uuid.UUID
+	Name             string
+	Unit             string
+	CountLabel       *string
+	ColorName        *string
+	ColorHex         *string
+	MaterialTypeID   uuid.UUID
+	VariantID        *uuid.UUID
+	MaterialTypeName string
+	MachineUse       bool
+}
+
+// Active, not deleted articles of active material types, with only what the price lookup shows.
+func (q *Queries) ListKioskPriceMaterials(ctx context.Context) ([]ListKioskPriceMaterialsRow, error) {
+	rows, err := q.db.Query(ctx, listKioskPriceMaterials)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKioskPriceMaterialsRow{}
+	for rows.Next() {
+		var i ListKioskPriceMaterialsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Unit,
+			&i.CountLabel,
+			&i.ColorName,
+			&i.ColorHex,
+			&i.MaterialTypeID,
+			&i.VariantID,
+			&i.MaterialTypeName,
+			&i.MachineUse,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKioskPriceProcesses = `-- name: ListKioskPriceProcesses :many
+SELECT id, name FROM processes WHERE active ORDER BY lower(name), id
+`
+
+type ListKioskPriceProcessesRow struct {
+	ID   uuid.UUID
+	Name string
+}
+
+func (q *Queries) ListKioskPriceProcesses(ctx context.Context) ([]ListKioskPriceProcessesRow, error) {
+	rows, err := q.db.Query(ctx, listKioskPriceProcesses)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKioskPriceProcessesRow{}
+	for rows.Next() {
+		var i ListKioskPriceProcessesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKioskPriceTypeProcesses = `-- name: ListKioskPriceTypeProcesses :many
+SELECT mtp.material_type_id, mtp.process_id
+FROM material_type_processes mtp JOIN processes p ON p.id = mtp.process_id
+WHERE p.active
+ORDER BY mtp.material_type_id, mtp.process_id
+`
+
+func (q *Queries) ListKioskPriceTypeProcesses(ctx context.Context) ([]MaterialTypeProcess, error) {
+	rows, err := q.db.Query(ctx, listKioskPriceTypeProcesses)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MaterialTypeProcess{}
+	for rows.Next() {
+		var i MaterialTypeProcess
+		if err := rows.Scan(&i.MaterialTypeID, &i.ProcessID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLatestReportedUsageItemsForRuns = `-- name: ListLatestReportedUsageItemsForRuns :many
 SELECT i.id, i.run_id, i.source_printer_event_id, i.report_revision, i.line_number, i.slicer_filament_id, i.extruder, i.input_unit_external_id, i.slot_external_id, i.planned_quantity_g, i.planned_length_mm, i.estimated_quantity_g, i.material_id, i.spool_id, i.method, i.calculation_version, i.quality, i.created_at, i.customer_assignment_id FROM machine_run_reported_usage_items i
 WHERE i.run_id = ANY($1::uuid[])

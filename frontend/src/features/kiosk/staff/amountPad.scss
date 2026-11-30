@@ -1,0 +1,30 @@
+// The typed value above the kiosk's number pad: the amount of a run or sale and the times of a manual run. Shared by
+// the staff area and the price lookup, which load it with their own chunk.
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/theme' as *;
+@use '@carbon/styles/scss/type' as *;
+
+.kiosk-staff-pad__label {
+  @include type-style('label-02');
+  display: block;
+  color: $text-secondary;
+}
+
+.kiosk-staff-pad__value {
+  @include type-style('heading-05');
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+
+.kiosk-staff-amountpad {
+  display: grid;
+  gap: $spacing-05;
+}
+
+.kiosk-staff-amountpad__display {
+  display: grid;
+  gap: $spacing-02;
+  padding: $spacing-05;
+  background: $field-01;
+  border-block-end: 1px solid $border-strong-01;
+}

@@ -1,5 +1,5 @@
-import { Button } from '@carbon/react';
-import { Login, Logout, UserAdmin } from '@carbon/icons-react';
+import { Button, ClickableTile } from '@carbon/react';
+import { Calculator, ChevronRight, Login, Logout, UserAdmin } from '@carbon/icons-react';
 import { Link } from 'react-router-dom';
 import { useBranding } from '../../branding/branding';
 import type { KioskNotice } from '../../../api/generated/models';
@@ -11,6 +11,7 @@ export function HomeScreen({
   notices = [],
   onCheckIn,
   onCheckOut,
+  onPrice,
   onStaff,
 }: {
   staffDestination: string;
@@ -18,6 +19,8 @@ export function HomeScreen({
   notices?: KioskNotice[];
   onCheckIn: () => void;
   onCheckOut: () => void;
+  /** Opens the price lookup. */
+  onPrice: () => void;
   /** Opens the staff PIN screen; without it Staff leads to the staff sign-in. */
   onStaff?: () => void;
 }) {
@@ -40,6 +43,15 @@ export function HomeScreen({
           Check out
         </Button>
       </div>
+
+      <ClickableTile className="tablet-home__price" onClick={onPrice}>
+        <Calculator size={32} aria-hidden="true" />
+        <span className="tablet-home__price-text">
+          <span className="tablet-home__price-title">What does it cost?</span>
+          <span className="tablet-home__price-sub">Price lookup for machine time and materials</span>
+        </span>
+        <ChevronRight size={24} aria-hidden="true" />
+      </ClickableTile>
 
       <KioskHardwareStatus />
 

@@ -226,6 +226,12 @@ type Querier interface {
 	// People to pick on a kiosk: everyone checked in, and with search_all everyone whose name matches. Only the name,
 	// the membership role and whether the person is here leave the database.
 	ListKioskPeople(ctx context.Context, arg ListKioskPeopleParams) ([]ListKioskPeopleRow, error)
+	// Machines the price lookup of a kiosk may show: not retired, with an active process.
+	ListKioskPriceMachines(ctx context.Context) ([]ListKioskPriceMachinesRow, error)
+	// Active, not deleted articles of active material types, with only what the price lookup shows.
+	ListKioskPriceMaterials(ctx context.Context) ([]ListKioskPriceMaterialsRow, error)
+	ListKioskPriceProcesses(ctx context.Context) ([]ListKioskPriceProcessesRow, error)
+	ListKioskPriceTypeProcesses(ctx context.Context) ([]MaterialTypeProcess, error)
 	ListLatestReportedUsageItemsForRuns(ctx context.Context, runIds []uuid.UUID) ([]MachineRunReportedUsageItem, error)
 	// The segments of the latest report revision, with the article of the spool each one resolved to.
 	ListLatestReportedUsageSegmentsForRuns(ctx context.Context, runIds []uuid.UUID) ([]ListLatestReportedUsageSegmentsForRunsRow, error)

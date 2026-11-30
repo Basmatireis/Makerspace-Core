@@ -186,6 +186,30 @@ body:has(.tablet) {
   gap: $spacing-05;
 }
 
+// The price lookup is one tap away from the start screen, right below Check in and Check out.
+.tablet-home__price.cds--tile {
+  display: flex;
+  align-items: center;
+  gap: $spacing-05;
+  padding: $spacing-06;
+  border: 1px solid $border-strong-01;
+}
+
+.tablet-home__price-text {
+  display: grid;
+  flex: 1;
+  gap: $spacing-02;
+}
+
+.tablet-home__price-title {
+  @include type-style('heading-03');
+}
+
+.tablet-home__price-sub {
+  @include type-style('body-01');
+  color: $text-secondary;
+}
+
 .tablet-action.cds--btn {
   @include type-style('heading-05');
   max-inline-size: none;

@@ -2294,3 +2294,27 @@ SELECT m.id, m.name, m.status, pr.id AS process_id, pr.name AS process_name
 FROM machines m JOIN processes pr ON pr.id = m.process_id
 WHERE m.status <> 'retired'
 ORDER BY lower(m.name), m.id;
+
+-- name: ListKioskPriceMachines :many
+-- Machines the price lookup of a kiosk may show: not retired, with an active process.
+SELECT m.id, m.name, m.process_id
+FROM machines m JOIN processes p ON p.id = m.process_id
+WHERE m.status <> 'retired' AND p.active
+ORDER BY lower(m.name), m.id;
+
+-- name: ListKioskPriceMaterials :many
+-- Active, not deleted articles of active material types, with only what the price lookup shows.
+SELECT m.id, m.name, m.unit, m.count_label, m.color_name, m.color_hex, m.material_type_id, m.variant_id,
+       mt.name AS material_type_name, mt.machine_use
+FROM materials m JOIN material_types mt ON mt.id = m.material_type_id
+WHERE m.active AND m.deleted_at IS NULL AND mt.active
+ORDER BY lower(mt.name), lower(m.name), m.id;
+
+-- name: ListKioskPriceProcesses :many
+SELECT id, name FROM processes WHERE active ORDER BY lower(name), id;
+
+-- name: ListKioskPriceTypeProcesses :many
+SELECT mtp.material_type_id, mtp.process_id
+FROM material_type_processes mtp JOIN processes p ON p.id = mtp.process_id
+WHERE p.active
+ORDER BY mtp.material_type_id, mtp.process_id;

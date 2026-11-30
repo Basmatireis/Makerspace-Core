@@ -2,6 +2,7 @@ import { RadioTile, TileGroup } from '@carbon/react';
 import { useState } from 'react';
 import { PinKeypad } from '../components/PinKeypad';
 import { digitsToClock } from './timeDigits';
+import './amountPad.scss';
 
 export interface TimePadField {
   id: string;

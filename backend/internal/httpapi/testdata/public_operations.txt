@@ -46,6 +46,7 @@ GET /terminal/context GetTerminalContext
 GET /terminal/lab-rules GetTerminalLabRules
 GET /terminal/lab-rules.pdf GetTerminalLabRulesPDF
 GET /terminal/presence ListTerminalPresence
+GET /terminal/price-catalogue GetTerminalPriceCatalogue
 GET /terminal/staff/filament-articles ListTerminalStaffFilamentArticles
 GET /terminal/staff/jobs ListTerminalStaffJobs
 GET /terminal/staff/jobs/{jobId} GetTerminalStaffJob

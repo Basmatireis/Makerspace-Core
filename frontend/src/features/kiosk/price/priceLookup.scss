@@ -1,0 +1,197 @@
+// Price lookup of the entrance tablet (~1280×800, touch): the catalogue table scrolls inside its box, the calculator
+// stays beside it, and the page itself never scrolls. Loaded with the lookup, never with the entry.
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/theme' as *;
+@use '@carbon/styles/scss/type' as *;
+
+.tablet-main:has(> .kiosk-price) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.kiosk-price {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: $spacing-06;
+  inline-size: 100%;
+  max-inline-size: 88rem;
+  min-block-size: 0;
+  margin-inline: auto;
+}
+
+.kiosk-price__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-05;
+}
+
+.kiosk-price__title {
+  @include type-style('heading-06');
+}
+
+.kiosk-price__grid {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr) 38rem;
+  grid-template-rows: minmax(0, 1fr);
+  gap: $spacing-07;
+  min-block-size: 0;
+}
+
+.kiosk-price__list {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-03;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.kiosk-price__list > * {
+  flex-shrink: 0;
+}
+
+// Search on its own row, process and material side by side below it.
+.kiosk-price__filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: $spacing-03;
+  align-items: end;
+
+  > .cds--search {
+    grid-column: 1 / -1;
+  }
+}
+
+// The table fills what is left of the list and scrolls inside, its header staying put.
+.kiosk-price__list > .cds--data-table-container {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+  padding-block-start: 0;
+
+  .cds--data-table-content {
+    // Positioned, so the rows' hidden radio inputs stay inside the scrolling box instead of stretching the page.
+    position: relative;
+    flex: 1 1 auto;
+    min-block-size: 0;
+    max-block-size: none;
+    overflow: auto;
+  }
+
+  .cds--data-table thead th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+  }
+}
+
+.kiosk-price__row {
+  cursor: pointer;
+}
+
+.kiosk-price__name {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+.kiosk-price__swatch {
+  flex-shrink: 0;
+  inline-size: 1rem;
+  block-size: 1rem;
+  border: 1px solid $border-strong-01;
+  border-radius: 50%;
+}
+
+.kiosk-price__secondary {
+  color: $text-secondary;
+}
+
+.kiosk-price__nowrap {
+  white-space: nowrap;
+}
+
+.kiosk-price__calc {
+  display: grid;
+  align-content: start;
+  gap: $spacing-05;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+.kiosk-price__category {
+  @include type-style('label-02');
+  color: $text-secondary;
+}
+
+.kiosk-price__chosen {
+  @include type-style('heading-03');
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+// Prices per group beside the amount and its number pad.
+.kiosk-price__calcbody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  gap: $spacing-05;
+  align-items: start;
+}
+
+.kiosk-price__totals {
+  display: grid;
+  gap: 1px;
+  background: $border-subtle-01;
+}
+
+.kiosk-price__total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: $spacing-03;
+  padding: $spacing-04 $spacing-05;
+  background: $layer-01;
+
+  dt {
+    @include type-style('body-02');
+    color: $text-secondary;
+  }
+
+  dd {
+    @include type-style('heading-04');
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.kiosk-price__calc .tablet-keypad__key.cds--btn {
+  min-block-size: 3.5rem;
+}
+
+.kiosk-price__empty {
+  @include type-style('body-02');
+  color: $text-secondary;
+}
+
+@media (max-width: 64rem) {
+  .tablet-main:has(> .kiosk-price) {
+    overflow-y: auto;
+  }
+
+  .kiosk-price__grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .kiosk-price__list > .cds--data-table-container .cds--data-table-content {
+    max-block-size: 24rem;
+  }
+
+  .kiosk-price__calcbody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
