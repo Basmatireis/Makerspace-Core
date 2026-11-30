@@ -39,8 +39,17 @@ func (s *Service) IssuePasswordReset(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	queries := accountsdb.New(tx)
+	// Role changes lock the person, so hold that lock through reset issuance.
+	if _, err := queries.LockPersonForAccountMutation(ctx, id); errors.Is(err, pgx.ErrNoRows) {
+		return ResetIssue{}, apperror.NotFound
+	} else if err != nil {
+		return ResetIssue{}, err
+	}
 	current, err := loadAccountForMutation(ctx, queries, id)
 	if err != nil {
+		return ResetIssue{}, err
+	}
+	if err := requireMasterForMasterAccount(ctx, queries, principal, id); err != nil {
 		return ResetIssue{}, err
 	}
 	if current.Version != expectedVersion {
