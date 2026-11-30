@@ -101,6 +101,9 @@ type Querier interface {
 	DeleteSurveyOffers(ctx context.Context) error
 	DeleteSurveyShareLinks(ctx context.Context) error
 	DeleteTOTPCredentials(ctx context.Context) error
+	// Files uploaded to open visits; their file rows are deleted with the other personal files.
+	DeleteVisitFiles(ctx context.Context) error
+	DeleteVisitUploadLinks(ctx context.Context) error
 	DeleteVisitorEnrollmentContexts(ctx context.Context) error
 	DeleteWebAuthnChallenges(ctx context.Context) error
 	DeleteWebAuthnCredentials(ctx context.Context) error
@@ -131,7 +134,7 @@ type Querier interface {
 	EnableOrderItemGuards(ctx context.Context) error
 	ListMasterAccountsWithoutPasswordIdentity(ctx context.Context) ([]ListMasterAccountsWithoutPasswordIdentityRow, error)
 	ListMasterLoginEmails(ctx context.Context) ([]string, error)
-	// Files that belong to people: profile images, event attachments, offers, receipts and invoices of working group purchases and subject request exports. They are
+	// Files that belong to people: profile images, event attachments, visit uploads, offers, receipts and invoices of working group purchases and subject request exports. They are
 	// collected before the anonymizer unlinks them and deleted at the end; system files keep their metadata.
 	ListPersonalFileIDs(ctx context.Context) ([]uuid.UUID, error)
 	// Task titles often name the person who should do something.

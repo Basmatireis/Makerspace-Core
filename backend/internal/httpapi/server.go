@@ -51,6 +51,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/supervisors"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/surveys"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/trainings"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/visitfiles"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/visitor"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/workinggroups"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -105,6 +106,7 @@ type Server struct {
 	workingGroups      *workinggroups.Service
 	privacy            *privacy.Service
 	subjectRequests    *subjectrequests.Service
+	visitFiles         *visitfiles.Service
 	deviceRates        deviceRateLimits
 	// cameraRelay pairs signage viewers with the printer connectors' camera streams.
 	cameraRelay *camerarelay.Hub
@@ -312,7 +314,9 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		calendarFeedReads:  ratelimit.New(calendarFeedReadsPerWindow, calendarFeedWindow),
 		signageEmbedReads:  ratelimit.New(signageEmbedRequestsPerWindow, signageEmbedWindow),
 		attendance:         attendanceService,
-		noticeMail:         inbox.NewMailDelivery(pool, noticeMailer{notifier}),
+		visitFiles: visitfiles.NewService(pool, fileService, cfg.PublicBaseURL).
+			WithNotifications(notificationEmitter),
+		noticeMail: inbox.NewMailDelivery(pool, noticeMailer{notifier}),
 	}, nil
 }
 

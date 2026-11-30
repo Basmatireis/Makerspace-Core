@@ -15,7 +15,7 @@ import (
 
 const archiveCheckedOutVisit = `-- name: ArchiveCheckedOutVisit :one
 WITH visit AS (
-  DELETE FROM visits WHERE visits.id = $1 AND visits.status = 'checked_out' RETURNING id, person_id, checked_in_at, checked_out_at, check_in_device_id, check_out_device_id, status, check_in_method, check_out_method, check_in_assurance, check_out_assurance, admission_decision, laborordnung_version_id, checked_in_by_account_id, checked_out_by_account_id, correction_reason, version, created_at, updated_at
+  DELETE FROM visits WHERE visits.id = $1 AND visits.status = 'checked_out' RETURNING id, person_id, checked_in_at, checked_out_at, check_in_device_id, check_out_device_id, status, check_in_method, check_out_method, check_in_assurance, check_out_assurance, admission_decision, laborordnung_version_id, checked_in_by_account_id, checked_out_by_account_id, correction_reason, version, created_at, updated_at, files_notified_at
 ), previous AS (
   SELECT p.last_visit_on FROM people p JOIN visit ON visit.person_id = p.id
 ), touched AS (
@@ -138,9 +138,9 @@ WITH updated AS (
     checked_out_by_account_id = $4,
     version = version + 1, updated_at = now()
   WHERE visits.id = $5 AND visits.status = 'checked_in'
-  RETURNING id, person_id, checked_in_at, checked_out_at, check_in_device_id, check_out_device_id, status, check_in_method, check_out_method, check_in_assurance, check_out_assurance, admission_decision, laborordnung_version_id, checked_in_by_account_id, checked_out_by_account_id, correction_reason, version, created_at, updated_at
+  RETURNING id, person_id, checked_in_at, checked_out_at, check_in_device_id, check_out_device_id, status, check_in_method, check_out_method, check_in_assurance, check_out_assurance, admission_decision, laborordnung_version_id, checked_in_by_account_id, checked_out_by_account_id, correction_reason, version, created_at, updated_at, files_notified_at
 )
-SELECT updated.id, updated.person_id, updated.checked_in_at, updated.checked_out_at, updated.check_in_device_id, updated.check_out_device_id, updated.status, updated.check_in_method, updated.check_out_method, updated.check_in_assurance, updated.check_out_assurance, updated.admission_decision, updated.laborordnung_version_id, updated.checked_in_by_account_id, updated.checked_out_by_account_id, updated.correction_reason, updated.version, updated.created_at, updated.updated_at, p.first_name, p.last_name FROM updated JOIN people p ON p.id = updated.person_id
+SELECT updated.id, updated.person_id, updated.checked_in_at, updated.checked_out_at, updated.check_in_device_id, updated.check_out_device_id, updated.status, updated.check_in_method, updated.check_out_method, updated.check_in_assurance, updated.check_out_assurance, updated.admission_decision, updated.laborordnung_version_id, updated.checked_in_by_account_id, updated.checked_out_by_account_id, updated.correction_reason, updated.version, updated.created_at, updated.updated_at, updated.files_notified_at, p.first_name, p.last_name FROM updated JOIN people p ON p.id = updated.person_id
 `
 
 type CheckOutVisitParams struct {
@@ -171,6 +171,7 @@ type CheckOutVisitRow struct {
 	Version               int64
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
+	FilesNotifiedAt       pgtype.Timestamptz
 	FirstName             string
 	LastName              string
 }
@@ -204,6 +205,7 @@ func (q *Queries) CheckOutVisit(ctx context.Context, arg CheckOutVisitParams) (C
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FilesNotifiedAt,
 		&i.FirstName,
 		&i.LastName,
 	)
@@ -217,9 +219,9 @@ WITH inserted AS (
   VALUES ($1, $2, now(), $3, $4,
     $5, $6, $7,
     $8)
-  RETURNING id, person_id, checked_in_at, checked_out_at, check_in_device_id, check_out_device_id, status, check_in_method, check_out_method, check_in_assurance, check_out_assurance, admission_decision, laborordnung_version_id, checked_in_by_account_id, checked_out_by_account_id, correction_reason, version, created_at, updated_at
+  RETURNING id, person_id, checked_in_at, checked_out_at, check_in_device_id, check_out_device_id, status, check_in_method, check_out_method, check_in_assurance, check_out_assurance, admission_decision, laborordnung_version_id, checked_in_by_account_id, checked_out_by_account_id, correction_reason, version, created_at, updated_at, files_notified_at
 )
-SELECT inserted.id, inserted.person_id, inserted.checked_in_at, inserted.checked_out_at, inserted.check_in_device_id, inserted.check_out_device_id, inserted.status, inserted.check_in_method, inserted.check_out_method, inserted.check_in_assurance, inserted.check_out_assurance, inserted.admission_decision, inserted.laborordnung_version_id, inserted.checked_in_by_account_id, inserted.checked_out_by_account_id, inserted.correction_reason, inserted.version, inserted.created_at, inserted.updated_at, p.first_name, p.last_name FROM inserted JOIN people p ON p.id = inserted.person_id
+SELECT inserted.id, inserted.person_id, inserted.checked_in_at, inserted.checked_out_at, inserted.check_in_device_id, inserted.check_out_device_id, inserted.status, inserted.check_in_method, inserted.check_out_method, inserted.check_in_assurance, inserted.check_out_assurance, inserted.admission_decision, inserted.laborordnung_version_id, inserted.checked_in_by_account_id, inserted.checked_out_by_account_id, inserted.correction_reason, inserted.version, inserted.created_at, inserted.updated_at, inserted.files_notified_at, p.first_name, p.last_name FROM inserted JOIN people p ON p.id = inserted.person_id
 `
 
 type CreateVisitParams struct {
@@ -253,6 +255,7 @@ type CreateVisitRow struct {
 	Version               int64
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
+	FilesNotifiedAt       pgtype.Timestamptz
 	FirstName             string
 	LastName              string
 }
@@ -289,14 +292,32 @@ func (q *Queries) CreateVisit(ctx context.Context, arg CreateVisitParams) (Creat
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FilesNotifiedAt,
 		&i.FirstName,
 		&i.LastName,
 	)
 	return i, err
 }
 
+const deleteVisitFiles = `-- name: DeleteVisitFiles :exec
+WITH deleted AS (
+    DELETE FROM files WHERE id IN (SELECT file_id FROM visit_files WHERE visit_id = $1)
+    RETURNING storage_key
+)
+INSERT INTO file_blob_deletions (storage_key) SELECT storage_key FROM deleted
+ON CONFLICT (storage_key) DO NOTHING
+`
+
+// The files a visitor uploaded belong to the open visit: check-out and voiding delete them in their transaction
+// (their visit_files rows go with the files) and queue the stored blobs for the maintenance loop, so a storage
+// failure never holds up a check-out.
+func (q *Queries) DeleteVisitFiles(ctx context.Context, visitID *uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteVisitFiles, visitID)
+	return err
+}
+
 const getOpenVisitByID = `-- name: GetOpenVisitByID :one
-SELECT v.id, v.person_id, v.checked_in_at, v.checked_out_at, v.check_in_device_id, v.check_out_device_id, v.status, v.check_in_method, v.check_out_method, v.check_in_assurance, v.check_out_assurance, v.admission_decision, v.laborordnung_version_id, v.checked_in_by_account_id, v.checked_out_by_account_id, v.correction_reason, v.version, v.created_at, v.updated_at, p.first_name, p.last_name
+SELECT v.id, v.person_id, v.checked_in_at, v.checked_out_at, v.check_in_device_id, v.check_out_device_id, v.status, v.check_in_method, v.check_out_method, v.check_in_assurance, v.check_out_assurance, v.admission_decision, v.laborordnung_version_id, v.checked_in_by_account_id, v.checked_out_by_account_id, v.correction_reason, v.version, v.created_at, v.updated_at, v.files_notified_at, p.first_name, p.last_name
 FROM visits v JOIN people p ON p.id = v.person_id
 WHERE v.id = $1 AND v.status = 'checked_in'
 FOR UPDATE OF v
@@ -322,6 +343,7 @@ type GetOpenVisitByIDRow struct {
 	Version               int64
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
+	FilesNotifiedAt       pgtype.Timestamptz
 	FirstName             string
 	LastName              string
 }
@@ -349,6 +371,7 @@ func (q *Queries) GetOpenVisitByID(ctx context.Context, id uuid.UUID) (GetOpenVi
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FilesNotifiedAt,
 		&i.FirstName,
 		&i.LastName,
 	)
@@ -386,7 +409,7 @@ func (q *Queries) GetOpenVisitCheckedInAtDevice(ctx context.Context, arg GetOpen
 }
 
 const getOpenVisitForPerson = `-- name: GetOpenVisitForPerson :one
-SELECT v.id, v.person_id, v.checked_in_at, v.checked_out_at, v.check_in_device_id, v.check_out_device_id, v.status, v.check_in_method, v.check_out_method, v.check_in_assurance, v.check_out_assurance, v.admission_decision, v.laborordnung_version_id, v.checked_in_by_account_id, v.checked_out_by_account_id, v.correction_reason, v.version, v.created_at, v.updated_at, p.first_name, p.last_name
+SELECT v.id, v.person_id, v.checked_in_at, v.checked_out_at, v.check_in_device_id, v.check_out_device_id, v.status, v.check_in_method, v.check_out_method, v.check_in_assurance, v.check_out_assurance, v.admission_decision, v.laborordnung_version_id, v.checked_in_by_account_id, v.checked_out_by_account_id, v.correction_reason, v.version, v.created_at, v.updated_at, v.files_notified_at, p.first_name, p.last_name
 FROM visits v JOIN people p ON p.id = v.person_id
 WHERE v.person_id = $1 AND v.status = 'checked_in'
 FOR UPDATE OF v
@@ -412,6 +435,7 @@ type GetOpenVisitForPersonRow struct {
 	Version               int64
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
+	FilesNotifiedAt       pgtype.Timestamptz
 	FirstName             string
 	LastName              string
 }
@@ -439,6 +463,7 @@ func (q *Queries) GetOpenVisitForPerson(ctx context.Context, personID uuid.UUID)
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FilesNotifiedAt,
 		&i.FirstName,
 		&i.LastName,
 	)
@@ -508,7 +533,7 @@ func (q *Queries) GetTerminalDevice(ctx context.Context, id uuid.UUID) (GetTermi
 }
 
 const getVisitByIDForUpdate = `-- name: GetVisitByIDForUpdate :one
-SELECT v.id, v.person_id, v.checked_in_at, v.checked_out_at, v.check_in_device_id, v.check_out_device_id, v.status, v.check_in_method, v.check_out_method, v.check_in_assurance, v.check_out_assurance, v.admission_decision, v.laborordnung_version_id, v.checked_in_by_account_id, v.checked_out_by_account_id, v.correction_reason, v.version, v.created_at, v.updated_at, p.first_name, p.last_name
+SELECT v.id, v.person_id, v.checked_in_at, v.checked_out_at, v.check_in_device_id, v.check_out_device_id, v.status, v.check_in_method, v.check_out_method, v.check_in_assurance, v.check_out_assurance, v.admission_decision, v.laborordnung_version_id, v.checked_in_by_account_id, v.checked_out_by_account_id, v.correction_reason, v.version, v.created_at, v.updated_at, v.files_notified_at, p.first_name, p.last_name
 FROM visits v JOIN people p ON p.id = v.person_id
 WHERE v.id = $1
 FOR UPDATE OF v
@@ -534,6 +559,7 @@ type GetVisitByIDForUpdateRow struct {
 	Version               int64
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
+	FilesNotifiedAt       pgtype.Timestamptz
 	FirstName             string
 	LastName              string
 }
@@ -561,6 +587,7 @@ func (q *Queries) GetVisitByIDForUpdate(ctx context.Context, id uuid.UUID) (GetV
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FilesNotifiedAt,
 		&i.FirstName,
 		&i.LastName,
 	)
@@ -633,7 +660,7 @@ func (q *Queries) ListTerminalCapabilities(ctx context.Context, managedDeviceID 
 }
 
 const listVisits = `-- name: ListVisits :many
-SELECT v.id, v.person_id, v.checked_in_at, v.checked_out_at, v.check_in_device_id, v.check_out_device_id, v.status, v.check_in_method, v.check_out_method, v.check_in_assurance, v.check_out_assurance, v.admission_decision, v.laborordnung_version_id, v.checked_in_by_account_id, v.checked_out_by_account_id, v.correction_reason, v.version, v.created_at, v.updated_at, p.first_name, p.last_name
+SELECT v.id, v.person_id, v.checked_in_at, v.checked_out_at, v.check_in_device_id, v.check_out_device_id, v.status, v.check_in_method, v.check_out_method, v.check_in_assurance, v.check_out_assurance, v.admission_decision, v.laborordnung_version_id, v.checked_in_by_account_id, v.checked_out_by_account_id, v.correction_reason, v.version, v.created_at, v.updated_at, v.files_notified_at, p.first_name, p.last_name
 FROM visits v JOIN people p ON p.id = v.person_id
 WHERE v.status = 'checked_in'
 ORDER BY v.checked_in_at DESC, v.id DESC
@@ -660,6 +687,7 @@ type ListVisitsRow struct {
 	Version               int64
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
+	FilesNotifiedAt       pgtype.Timestamptz
 	FirstName             string
 	LastName              string
 }
@@ -694,6 +722,7 @@ func (q *Queries) ListVisits(ctx context.Context) ([]ListVisitsRow, error) {
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.FilesNotifiedAt,
 			&i.FirstName,
 			&i.LastName,
 		); err != nil {
@@ -756,9 +785,9 @@ WITH deleted AS (
   DELETE FROM visits
   WHERE visits.id = $1 AND visits.version = $2
     AND visits.status = 'checked_in'
-  RETURNING id, person_id, checked_in_at, checked_out_at, check_in_device_id, check_out_device_id, status, check_in_method, check_out_method, check_in_assurance, check_out_assurance, admission_decision, laborordnung_version_id, checked_in_by_account_id, checked_out_by_account_id, correction_reason, version, created_at, updated_at
+  RETURNING id, person_id, checked_in_at, checked_out_at, check_in_device_id, check_out_device_id, status, check_in_method, check_out_method, check_in_assurance, check_out_assurance, admission_decision, laborordnung_version_id, checked_in_by_account_id, checked_out_by_account_id, correction_reason, version, created_at, updated_at, files_notified_at
 )
-SELECT deleted.id, deleted.person_id, deleted.checked_in_at, deleted.checked_out_at, deleted.check_in_device_id, deleted.check_out_device_id, deleted.status, deleted.check_in_method, deleted.check_out_method, deleted.check_in_assurance, deleted.check_out_assurance, deleted.admission_decision, deleted.laborordnung_version_id, deleted.checked_in_by_account_id, deleted.checked_out_by_account_id, deleted.correction_reason, deleted.version, deleted.created_at, deleted.updated_at, p.first_name, p.last_name FROM deleted JOIN people p ON p.id = deleted.person_id
+SELECT deleted.id, deleted.person_id, deleted.checked_in_at, deleted.checked_out_at, deleted.check_in_device_id, deleted.check_out_device_id, deleted.status, deleted.check_in_method, deleted.check_out_method, deleted.check_in_assurance, deleted.check_out_assurance, deleted.admission_decision, deleted.laborordnung_version_id, deleted.checked_in_by_account_id, deleted.checked_out_by_account_id, deleted.correction_reason, deleted.version, deleted.created_at, deleted.updated_at, deleted.files_notified_at, p.first_name, p.last_name FROM deleted JOIN people p ON p.id = deleted.person_id
 `
 
 type VoidOpenVisitParams struct {
@@ -786,6 +815,7 @@ type VoidOpenVisitRow struct {
 	Version               int64
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
+	FilesNotifiedAt       pgtype.Timestamptz
 	FirstName             string
 	LastName              string
 }
@@ -814,6 +844,7 @@ func (q *Queries) VoidOpenVisit(ctx context.Context, arg VoidOpenVisitParams) (V
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FilesNotifiedAt,
 		&i.FirstName,
 		&i.LastName,
 	)

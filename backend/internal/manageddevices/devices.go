@@ -199,6 +199,10 @@ func (s *Service) UpdateConfigured(
 	if err != nil {
 		return Device{}, err
 	}
+	uploads, err := nextVisitorUploads(current, settings)
+	if err != nil {
+		return Device{}, err
+	}
 	if isSignagePlayer(optional.ConvertSlice[ApplicationMode](current.AllowedAppModes)) {
 		return Device{}, apperror.InvalidField("signage player devices are managed through signage displays")
 	}
@@ -268,6 +272,12 @@ func (s *Service) UpdateConfigured(
 	}); err != nil {
 		return Device{}, databaseError(err)
 	}
+	if err = q.UpdateManagedDeviceVisitorUploads(ctx, manageddevicesdb.UpdateManagedDeviceVisitorUploadsParams{
+		ID: id, VisitorUploadsEnabled: uploads.Enabled, UploadMaxFileBytes: uploads.MaxFileBytes,
+		UploadMaxFilesPerVisit: uploads.MaxFilesPerVisit, UploadAllowedExtensions: uploads.AllowedExtensions,
+	}); err != nil {
+		return Device{}, databaseError(err)
+	}
 	// A new or removed PIN, staff tools switched off or a device that stops being a kiosk ends every unlock.
 	if staff.pinChanged || !staff.enabled || !settings.KioskEnabled {
 		if err = q.DeleteKioskStaffUnlocksForDevice(ctx, id); err != nil {
@@ -284,6 +294,7 @@ func (s *Service) UpdateConfigured(
 		"attendancePolicy",
 		"capabilities",
 		"staffToolsEnabled",
+		"visitorUploads",
 	}
 	if staff.pinChanged {
 		changedFields = append(changedFields, "staffPin")
@@ -691,6 +702,8 @@ func deviceFromListRow(row manageddevicesdb.ListManagedDevicesRow) Device {
 		CheckOutMethods:         optional.ConvertSlice[KioskMethod](row.CheckOutMethods), AllowTapCheckout: row.AllowTapCheckout,
 		OfferSurveysAtCheckout: row.OfferSurveysAtCheckout, KioskResetSeconds: row.KioskResetSeconds,
 		StaffToolsEnabled: row.StaffToolsEnabled, StaffPINSet: row.StaffPinHash != nil,
+		VisitorUploads: visitorUploadsFromRow(row.VisitorUploadsEnabled, row.UploadMaxFileBytes,
+			row.UploadMaxFilesPerVisit, row.UploadAllowedExtensions),
 		Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }
 func deviceFromGetRow(row manageddevicesdb.GetManagedDeviceRow) Device {
@@ -705,5 +718,7 @@ func deviceFromGetRow(row manageddevicesdb.GetManagedDeviceRow) Device {
 		CheckOutMethods:         optional.ConvertSlice[KioskMethod](row.CheckOutMethods), AllowTapCheckout: row.AllowTapCheckout,
 		OfferSurveysAtCheckout: row.OfferSurveysAtCheckout, KioskResetSeconds: row.KioskResetSeconds,
 		StaffToolsEnabled: row.StaffToolsEnabled, StaffPINSet: row.StaffPinHash != nil,
+		VisitorUploads: visitorUploadsFromRow(row.VisitorUploadsEnabled, row.UploadMaxFileBytes,
+			row.UploadMaxFilesPerVisit, row.UploadAllowedExtensions),
 		Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }

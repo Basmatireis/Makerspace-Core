@@ -823,26 +823,30 @@ type MailConfiguration struct {
 }
 
 type ManagedDevice struct {
-	ID                     uuid.UUID
-	Name                   string
-	DeviceTypeID           uuid.UUID
-	TokenDigest            []byte
-	ExpiresAt              pgtype.Timestamptz
-	RevokedAt              pgtype.Timestamptz
-	LastSeenAt             pgtype.Timestamptz
-	Version                int64
-	CreatedAt              time.Time
-	UpdatedAt              time.Time
-	SessionPolicyID        *uuid.UUID
-	TerminalEnabled        bool
-	AllowedAppModes        []string
-	AllowTapCheckout       bool
-	OfferSurveysAtCheckout bool
-	KioskResetSeconds      int32
-	CheckInMethods         []string
-	CheckOutMethods        []string
-	StaffToolsEnabled      bool
-	StaffPinHash           *string
+	ID                      uuid.UUID
+	Name                    string
+	DeviceTypeID            uuid.UUID
+	TokenDigest             []byte
+	ExpiresAt               pgtype.Timestamptz
+	RevokedAt               pgtype.Timestamptz
+	LastSeenAt              pgtype.Timestamptz
+	Version                 int64
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+	SessionPolicyID         *uuid.UUID
+	TerminalEnabled         bool
+	AllowedAppModes         []string
+	AllowTapCheckout        bool
+	OfferSurveysAtCheckout  bool
+	KioskResetSeconds       int32
+	CheckInMethods          []string
+	CheckOutMethods         []string
+	StaffToolsEnabled       bool
+	StaffPinHash            *string
+	VisitorUploadsEnabled   bool
+	UploadMaxFileBytes      int64
+	UploadMaxFilesPerVisit  int32
+	UploadAllowedExtensions []string
 }
 
 type ManagedDeviceCameraSetting struct {
@@ -2492,6 +2496,25 @@ type Visit struct {
 	Version               int64
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
+	FilesNotifiedAt       pgtype.Timestamptz
+}
+
+type VisitFile struct {
+	ID              uuid.UUID
+	VisitID         *uuid.UUID
+	FileID          uuid.UUID
+	ManagedDeviceID *uuid.UUID
+	UploadLinkID    *uuid.UUID
+	CreatedAt       time.Time
+}
+
+type VisitUploadLink struct {
+	ID              uuid.UUID
+	VisitID         uuid.UUID
+	ManagedDeviceID uuid.UUID
+	TokenDigest     []byte
+	CreatedAt       time.Time
+	ExpiresAt       time.Time
 }
 
 type VisitorEnrollmentConfiguration struct {

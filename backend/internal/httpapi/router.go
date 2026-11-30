@@ -37,6 +37,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/runrecordings"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/signage"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/surveys"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/visitfiles"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/visitor"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/go-chi/chi/v5"
@@ -160,6 +161,15 @@ func NewApplicationWithRelay(
 			return scheduler.Summary{
 				"expired_commands": result.ExpiredCommands, "deleted_blobs": result.DeletedBlobs,
 				"removed_timelapses": result.RemovedTimelapses, "removed_print_files": trimmed,
+			}, err
+		},
+	})
+	jobs.Add(scheduler.Job{
+		ID: "visitfiles.maintenance", Interval: visitfiles.MaintenanceInterval, RunAtStart: true,
+		Run: func(ctx context.Context) (scheduler.Summary, error) {
+			result, err := server.visitFiles.Maintain(ctx)
+			return scheduler.Summary{
+				"expired_links": int(result.ExpiredLinks), "orphaned_files": int(result.OrphanedFiles),
 			}, err
 		},
 	})

@@ -168,6 +168,27 @@ func (e *SystemEvents) CheckOut(ctx context.Context, tx pgx.Tx, visitID uuid.UUI
 	})
 }
 
+// VisitFilesUploaded raises visit_files_uploaded for a visit that just received files from a visitor's phone. The
+// caller debounces it per visit; the event carries only the short name and the number of files, never file names.
+func (e *SystemEvents) VisitFilesUploaded(
+	ctx context.Context,
+	tx pgx.Tx,
+	shortName string,
+	fileCount int,
+) error {
+	onDuty, err := notifyrulesdb.New(tx).ListSupervisorsOnDuty(ctx)
+	if err != nil {
+		return fmt.Errorf("list supervisors on duty: %w", err)
+	}
+	return e.emit(ctx, tx, Event{
+		Trigger:      "visit_files_uploaded",
+		Fields:       map[string]any{"fileCount": fileCount},
+		Placeholders: map[string]string{"person": shortName, "fileCount": fmt.Sprint(fileCount)},
+		Recipients:   map[string][]uuid.UUID{"on_duty": onDuty},
+		Link:         "/attendance",
+	})
+}
+
 // AccountCreated raises account_created for the person an account was just created for.
 func (e *SystemEvents) AccountCreated(ctx context.Context, tx pgx.Tx, personID uuid.UUID) error {
 	q := notifyrulesdb.New(tx)

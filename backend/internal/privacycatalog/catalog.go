@@ -166,16 +166,19 @@ func declarations() []privacy.Definition {
 		},
 		{
 			ID: AttendanceVisits, Owner: Attendance, Name: "Visits",
-			Description:    "Who is in the lab right now, and the date of each person's last visit.",
-			Contains:       "Check-in time, method and device of open visits; date of the last completed visit",
+			Description: "Who is in the lab right now, the files they uploaded at the kiosk during the visit, and the " +
+				"date of each person's last visit.",
+			Contains: "Check-in time, method and device of open visits; files uploaded to an open visit and their " +
+				"upload links; date of the last completed visit",
 			ErasureOutcome: privacy.ErasureErased,
-			Fields:         []string{"visits.*", "people.last_visit_on"},
+			Fields:         []string{"visits.*", "visit_files.*", "visit_upload_links.*", "people.last_visit_on"},
 			Triggers:       []privacy.Trigger{privacy.TriggerCompletedAt},
 			Actions:        []privacy.Action{privacy.ActionAnonymize, privacy.ActionDelete},
 			Subject:        privacy.SubjectPerson,
 			Legacy:         &privacy.LegacyDefault{Trigger: privacy.TriggerCompletedAt, Period: 90 * day, Action: privacy.ActionAnonymize, Source: "admin cleanup (code)"},
 			RetentionNote: "Check-out rolls the visit into non-identifying daily aggregates and deletes it in the same " +
-				"transaction, keeping only the person's last visit date; voiding deletes an open visit. Nothing completed " +
+				"transaction, keeping only the person's last visit date; voiding deletes an open visit. Files uploaded to " +
+				"the visit and their blobs go in the same transaction; upload links end after 15 minutes. Nothing completed " +
 				"is left for this policy, and open visits are never removed. The last visit date stays until the person " +
 				"is deleted.",
 		},

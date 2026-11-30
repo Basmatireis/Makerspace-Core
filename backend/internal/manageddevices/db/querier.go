@@ -77,6 +77,8 @@ type Querier interface {
 	UpdateManagedDevice(ctx context.Context, arg UpdateManagedDeviceParams) (ManagedDevice, error)
 	// Runs in the transaction of UpdateManagedDevice, which already holds the row lock and bumped the version.
 	UpdateManagedDeviceStaffTools(ctx context.Context, arg UpdateManagedDeviceStaffToolsParams) error
+	// Runs in the transaction of UpdateManagedDevice, which already holds the row lock and bumped the version.
+	UpdateManagedDeviceVisitorUploads(ctx context.Context, arg UpdateManagedDeviceVisitorUploadsParams) error
 	UpdateSessionPolicy(ctx context.Context, arg UpdateSessionPolicyParams) (SessionPolicy, error)
 	UpsertManagedDeviceCameraSettings(ctx context.Context, arg UpsertManagedDeviceCameraSettingsParams) (ManagedDeviceCameraSetting, error)
 	UpsertManagedDeviceHardwareReport(ctx context.Context, arg UpsertManagedDeviceHardwareReportParams) error

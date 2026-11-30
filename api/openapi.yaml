@@ -15066,6 +15066,86 @@ paths:
         "409": {$ref: "#/components/responses/Conflict"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /terminal/presence/{visitId}/upload-links:
+    parameters: [{name: visitId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    post:
+      tags: [Attendance]
+      operationId: createTerminalVisitUploadLink
+      summary: Create the phone upload link of an open visit
+      description: |
+        Device credential of an entrance kiosk with visitor uploads on (403 `device_not_kiosk`, 403
+        `visitor_uploads_disabled`); 404 unless the visit is open. Tapping the name is enough, no PIN. The link is a
+        single-purpose token, valid for 15 minutes, bound to the visit and this kiosk; only its digest is stored.
+        Audited as `visit_upload_link.created` with the kiosk as actor.
+      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
+      responses:
+        "201": {description: Upload link., content: {application/json: {schema: {$ref: "#/components/schemas/VisitUploadLink"}}}}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /terminal/presence/{visitId}/files:
+    parameters: [{name: visitId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    get:
+      tags: [Attendance]
+      operationId: listTerminalVisitFiles
+      summary: List the files that reached an open visit through this kiosk's links
+      description: |
+        Same device rules as `createTerminalVisitUploadLink`. Only name, size, time and source; the kiosk never
+        downloads a file. Files that arrived through another kiosk's links are not listed.
+      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
+      responses:
+        "200": {description: Files of the visit., content: {application/json: {schema: {$ref: "#/components/schemas/TerminalVisitFileList"}}}}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /terminal/presence/{visitId}/files/{fileId}:
+    parameters:
+      - {name: visitId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+      - {name: fileId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    delete:
+      tags: [Attendance]
+      operationId: deleteTerminalVisitFile
+      summary: Remove a file from an open visit at the kiosk
+      description: |
+        Same device rules as `listTerminalVisitFiles`; 404 for a file of another visit or another kiosk. The file and
+        its stored blob are deleted. Audited as `visit_file.removed` with the kiosk as actor.
+      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
+      responses:
+        "204": {description: File removed.}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /visit-files:
+    get:
+      tags: [Attendance]
+      operationId: listVisitFiles
+      summary: List the files of the people who are here
+      description: Needs `visit_files.read`. Files belong to open visits and are deleted at check-out.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: Files of open visits., content: {application/json: {schema: {$ref: "#/components/schemas/VisitFileList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /visit-files/{fileId}/content:
+    parameters: [{name: fileId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    get:
+      tags: [Attendance]
+      operationId: downloadVisitFile
+      summary: Download a file a visitor uploaded
+      description: Needs `visit_files.read`. Always an attachment; audited as `visit_file.downloaded` with the file's ID only.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: The uploaded file., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}, Content-Disposition: {schema: {type: string}}, X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}, Content-Security-Policy: {schema: {type: string}}}, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /visits:
     get:
       tags: [Attendance]
@@ -15439,6 +15519,61 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /public/visit-uploads/{token}:
+    parameters: [{$ref: "#/components/parameters/VisitUploadToken"}]
+    get:
+      tags: [Attendance]
+      operationId: getPublicVisitUpload
+      summary: Read a phone upload link
+      description: |
+        The token in the path is the only credential. Shows first name and surname initial only. 404
+        `upload_link_invalid` for an unknown or expired link, a visit that ended or a kiosk that no longer takes
+        uploads. Rate limited per source address.
+      security: []
+      responses:
+        "200": {description: Upload link., content: {application/json: {schema: {$ref: "#/components/schemas/PublicVisitUpload"}}}}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /public/visit-uploads/{token}/files:
+    parameters: [{$ref: "#/components/parameters/VisitUploadToken"}]
+    get:
+      tags: [Attendance]
+      operationId: listPublicVisitUploadFiles
+      summary: List the files uploaded through this link
+      description: Same rules as `getPublicVisitUpload`. Only files sent through this link are listed.
+      security: []
+      responses:
+        "200": {description: Files of this link., content: {application/json: {schema: {$ref: "#/components/schemas/PublicVisitUploadFileList"}}}}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    post:
+      tags: [Attendance]
+      operationId: uploadPublicVisitFile
+      summary: Upload one file to the visit
+      description: |
+        Same rules as `getPublicVisitUpload`. The body is streamed to temporary storage and refused once it exceeds
+        the kiosk's size limit (413 `visit_file_too_large`). The extension must be on the kiosk's list (422
+        `visit_file_type_not_allowed`); the content type is derived from it. 409 `visit_file_limit_reached` once the
+        visit holds the kiosk's maximum number of files. `X-File-Name` is the percent-encoded UTF-8 file name (as
+        produced by `encodeURIComponent`). Rate limited per link and per source address. Audited as
+        `visit_file.uploaded` without an actor.
+      security: []
+      parameters:
+        - {name: X-File-Name, in: header, required: true, description: "Percent-encoded UTF-8 file name.", schema: {type: string, minLength: 1, maxLength: 2048}}
+      requestBody: {required: true, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+      responses:
+        "201": {description: File stored., content: {application/json: {schema: {$ref: "#/components/schemas/PublicVisitUploadFile"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "413": {$ref: "#/components/responses/PayloadTooLarge"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /public/survey-links/{token}:
     parameters: [{name: token, in: path, required: true, schema: {type: string, minLength: 43, maxLength: 43}}]
     get:
@@ -15528,6 +15663,7 @@ components:
       description: One-assignment management credential stored only as a SHA-256 digest.
 
   parameters:
+    VisitUploadToken: {name: token, in: path, required: true, schema: {type: string, pattern: "^[A-Za-z0-9_-]{22}$"}}
     WorkingGroupId: {name: groupId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
     WorkingGroupTicketId: {name: ticketId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
     WorkingGroupCommentId: {name: commentId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
@@ -15913,6 +16049,7 @@ components:
         - attendance.assist
         - attendance.correct
         - attendance.statistics.read
+        - visit_files.read
         - surveys.read
         - surveys.manage
         - laborordnung.read
@@ -20135,7 +20272,7 @@ components:
     ManagedDevice:
       type: object
       additionalProperties: false
-      required: [id, name, deviceTypeId, deviceTypeName, status, expiresAt, revokedAt, lastSeenAt, sessionPolicyId, terminalEnabled, allowedApplicationModes, checkInMethods, checkOutMethods, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, staffToolsEnabled, staffPinSet, capabilities, version, createdAt, updatedAt]
+      required: [id, name, deviceTypeId, deviceTypeName, status, expiresAt, revokedAt, lastSeenAt, sessionPolicyId, terminalEnabled, allowedApplicationModes, checkInMethods, checkOutMethods, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, staffToolsEnabled, staffPinSet, visitorUploads, capabilities, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string, minLength: 1, maxLength: 100}
@@ -20173,6 +20310,7 @@ components:
         kioskResetSeconds: {type: integer, minimum: 15, maximum: 600, description: "Seconds of inactivity after which the tablet returns to its start screen."}
         staffToolsEnabled: {type: boolean, description: "Whether the staff area of this kiosk can be unlocked with its staff PIN. Only on while a PIN is set."}
         staffPinSet: {type: boolean, description: "Whether a staff PIN is set for this kiosk. The PIN itself is never returned."}
+        visitorUploads: {$ref: "#/components/schemas/VisitorUploadSettings"}
         capabilities:
           type: array
           uniqueItems: true
@@ -20279,6 +20417,11 @@ components:
             Sets (6 to 12 digits) or, with null, removes the staff PIN of this kiosk. Omitted keeps the current PIN.
             Stored only as a hash, never returned or audited. Setting, changing or removing it, switching staff tools
             off or the kiosk off locks every unlocked staff area of the device.
+        visitorUploads:
+          allOf: [{$ref: "#/components/schemas/VisitorUploadSettings"}]
+          description: |
+            Visitor uploads of this kiosk. Omitted keeps the current settings. 422 `visitor_uploads_require_kiosk` when
+            they would be on for a device that is not a kiosk; a device that stops being a kiosk loses them.
     RotateManagedDeviceTokenRequest:
       type: object
       additionalProperties: false
@@ -27924,7 +28067,7 @@ components:
     TerminalContext:
       type: object
       additionalProperties: false
-      required: [deviceId, deviceName, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, checkInMethods, checkOutMethods, capabilities, staffDestination, staffToolsEnabled]
+      required: [deviceId, deviceName, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, checkInMethods, checkOutMethods, capabilities, staffDestination, staffToolsEnabled, visitorUploadsEnabled]
       properties:
         deviceId: {$ref: "#/components/schemas/UUIDv7"}
         deviceName: {type: string}
@@ -27947,6 +28090,7 @@ components:
         capabilities: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/DeviceCapability"}}
         staffDestination: {type: string, enum: [login]}
         staffToolsEnabled: {type: boolean, description: "Whether the Staff button opens the staff PIN screen of this kiosk (`POST /terminal/staff/unlock`) instead of the staff sign-in."}
+        visitorUploadsEnabled: {type: boolean, description: "Whether a tap on a name offers Upload files (`POST /terminal/presence/{visitId}/upload-links`)."}
         notices:
           type: array
           maxItems: 50
@@ -28000,6 +28144,100 @@ components:
         body: {type: string, maxLength: 2000}
         level: {type: string, enum: [info, success, warning, error]}
         mustTap: {type: boolean, description: "On a result screen the person has to press OK before the tablet returns to the start screen."}
+    VisitorUploadSettings:
+      type: object
+      additionalProperties: false
+      required: [enabled, maxFileBytes, maxFilesPerVisit, allowedExtensions]
+      description: Visitor uploads of a kiosk. Defaults off, 100 MB per file, 10 files per visit and the usual model, drawing, document and image types.
+      properties:
+        enabled: {type: boolean, description: "A tap on a name offers Upload files with a QR code for the person's phone."}
+        maxFileBytes: {type: integer, format: int64, minimum: 1000000, maximum: 500000000, description: "Largest accepted file in bytes (1 MB to 500 MB)."}
+        maxFilesPerVisit: {type: integer, minimum: 1, maximum: 50, description: "Most files one visit may hold."}
+        allowedExtensions:
+          type: array
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          description: Accepted file name extensions, lower case without the dot.
+          items: {type: string, pattern: "^[a-z0-9]{1,10}$"}
+    VisitUploadLimits:
+      type: object
+      additionalProperties: false
+      required: [maxFileBytes, maxFiles, allowedExtensions]
+      properties:
+        maxFileBytes: {type: integer, format: int64}
+        maxFiles: {type: integer, description: "Most files the visit may hold."}
+        allowedExtensions: {type: array, items: {type: string}}
+    VisitUploadLink:
+      type: object
+      additionalProperties: false
+      required: [url, expiresAt, limits]
+      properties:
+        url: {type: string, description: "Public address of the phone upload page; it carries the token, so it is shown only as a QR code and a short link on the tablet."}
+        expiresAt: {type: string, format: date-time}
+        limits: {$ref: "#/components/schemas/VisitUploadLimits"}
+    VisitFileSource:
+      type: string
+      enum: [phone]
+    TerminalVisitFile:
+      type: object
+      additionalProperties: false
+      required: [id, fileName, sizeBytes, uploadedAt, source]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        fileName: {type: string}
+        sizeBytes: {type: integer, format: int64}
+        uploadedAt: {type: string, format: date-time}
+        source: {$ref: "#/components/schemas/VisitFileSource"}
+    TerminalVisitFileList:
+      type: object
+      additionalProperties: false
+      required: [items, limits]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/TerminalVisitFile"}}
+        limits: {$ref: "#/components/schemas/VisitUploadLimits"}
+    PublicVisitUpload:
+      type: object
+      additionalProperties: false
+      required: [displayName, expiresAt, limits, fileCount]
+      properties:
+        displayName: {type: string, description: "First name and surname initial."}
+        expiresAt: {type: string, format: date-time}
+        limits: {$ref: "#/components/schemas/VisitUploadLimits"}
+        fileCount: {type: integer, description: "Files the visit holds now, from any link."}
+    PublicVisitUploadFile:
+      type: object
+      additionalProperties: false
+      required: [id, fileName, sizeBytes, uploadedAt]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        fileName: {type: string}
+        sizeBytes: {type: integer, format: int64}
+        uploadedAt: {type: string, format: date-time}
+    PublicVisitUploadFileList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/PublicVisitUploadFile"}}
+    VisitFile:
+      type: object
+      additionalProperties: false
+      required: [id, visitId, fileName, contentType, sizeBytes, uploadedAt, source]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        visitId: {$ref: "#/components/schemas/UUIDv7"}
+        fileName: {type: string}
+        contentType: {type: string}
+        sizeBytes: {type: integer, format: int64}
+        uploadedAt: {type: string, format: date-time}
+        source: {$ref: "#/components/schemas/VisitFileSource"}
+    VisitFileList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/VisitFile"}}
     PublicPresence:
       type: object
       additionalProperties: false

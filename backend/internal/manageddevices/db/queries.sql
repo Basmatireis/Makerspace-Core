@@ -66,7 +66,8 @@ DELETE FROM managed_devices WHERE id = sqlc.arg(id) AND version = sqlc.arg(expec
 -- name: GetValidManagedDeviceByDigest :one
 SELECT md.id, md.name, md.device_type_id, dt.name AS device_type_name, md.expires_at,
        md.session_policy_id, md.terminal_enabled, md.allowed_app_modes, md.check_in_methods, md.check_out_methods,
-       md.allow_tap_checkout, md.offer_surveys_at_checkout, md.kiosk_reset_seconds, md.staff_tools_enabled
+       md.allow_tap_checkout, md.offer_surveys_at_checkout, md.kiosk_reset_seconds, md.staff_tools_enabled,
+       md.visitor_uploads_enabled
 FROM managed_devices md JOIN device_types dt ON dt.id = md.device_type_id
 WHERE md.token_digest = sqlc.arg(token_digest) AND md.revoked_at IS NULL
   AND (md.expires_at IS NULL OR md.expires_at > now());
@@ -290,3 +291,11 @@ ON CONFLICT (dimension, key_digest) DO UPDATE SET
 
 -- name: ClearKioskStaffPINThrottle :exec
 DELETE FROM pin_login_throttles WHERE dimension = 'kiosk_staff_device' AND key_digest = sqlc.arg(key_digest);
+
+-- name: UpdateManagedDeviceVisitorUploads :exec
+-- Runs in the transaction of UpdateManagedDevice, which already holds the row lock and bumped the version.
+UPDATE managed_devices SET visitor_uploads_enabled = sqlc.arg(visitor_uploads_enabled),
+  upload_max_file_bytes = sqlc.arg(upload_max_file_bytes),
+  upload_max_files_per_visit = sqlc.arg(upload_max_files_per_visit),
+  upload_allowed_extensions = sqlc.arg(upload_allowed_extensions)::text[]
+WHERE id = sqlc.arg(id);

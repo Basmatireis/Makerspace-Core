@@ -47,6 +47,7 @@ type Device struct {
 	// exists. The PIN hash never leaves the package.
 	StaffToolsEnabled    bool
 	StaffPINSet          bool
+	VisitorUploads       VisitorUploadSettings
 	Capabilities         []string
 	Version              int64
 	CreatedAt, UpdatedAt time.Time
@@ -84,6 +85,8 @@ type DeviceContext struct {
 	OfferSurveysAtCheckout          bool
 	KioskResetSeconds               int32
 	StaffToolsEnabled               bool
+	// VisitorUploadsEnabled lets a tap on a name offer Upload files on this kiosk.
+	VisitorUploadsEnabled bool
 }
 
 // StaffPINChange sets (PIN) or removes (Clear) the staff PIN of a kiosk.
@@ -110,6 +113,8 @@ type DeviceSettings struct {
 	// applies them; a new device starts without staff tools.
 	StaffToolsEnabled *bool
 	StaffPIN          *StaffPINChange
+	// VisitorUploads nil keeps the stored visitor upload settings; only UpdateConfigured applies them.
+	VisitorUploads *VisitorUploadSettings
 }
 
 type SessionPolicy struct {
@@ -219,6 +224,7 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (*DeviceContext,
 		OfferSurveysAtCheckout:  row.OfferSurveysAtCheckout,
 		KioskResetSeconds:       row.KioskResetSeconds,
 		StaffToolsEnabled:       row.StaffToolsEnabled,
+		VisitorUploadsEnabled:   row.VisitorUploadsEnabled,
 	}, nil
 }
 

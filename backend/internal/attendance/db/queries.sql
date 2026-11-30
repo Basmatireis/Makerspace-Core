@@ -179,3 +179,14 @@ ON CONFLICT (day) DO UPDATE SET
 -- The open visit a tablet may collect consent answers for: checked in at that tablet.
 SELECT id, person_id, checked_in_at, checked_in_by_account_id FROM visits
 WHERE id = sqlc.arg(id) AND status = 'checked_in' AND check_in_device_id = sqlc.arg(device_id);
+
+-- name: DeleteVisitFiles :exec
+-- The files a visitor uploaded belong to the open visit: check-out and voiding delete them in their transaction
+-- (their visit_files rows go with the files) and queue the stored blobs for the maintenance loop, so a storage
+-- failure never holds up a check-out.
+WITH deleted AS (
+    DELETE FROM files WHERE id IN (SELECT file_id FROM visit_files WHERE visit_id = sqlc.arg(visit_id))
+    RETURNING storage_key
+)
+INSERT INTO file_blob_deletions (storage_key) SELECT storage_key FROM deleted
+ON CONFLICT (storage_key) DO NOTHING;

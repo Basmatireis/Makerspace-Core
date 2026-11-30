@@ -19,6 +19,10 @@ type Querier interface {
 	AttendanceStatistics(ctx context.Context, arg AttendanceStatisticsParams) (AttendanceStatisticsRow, error)
 	CheckOutVisit(ctx context.Context, arg CheckOutVisitParams) (CheckOutVisitRow, error)
 	CreateVisit(ctx context.Context, arg CreateVisitParams) (CreateVisitRow, error)
+	// The files a visitor uploaded belong to the open visit: check-out and voiding delete them in their transaction
+	// (their visit_files rows go with the files) and queue the stored blobs for the maintenance loop, so a storage
+	// failure never holds up a check-out.
+	DeleteVisitFiles(ctx context.Context, visitID *uuid.UUID) error
 	GetOpenVisitByID(ctx context.Context, id uuid.UUID) (GetOpenVisitByIDRow, error)
 	// The open visit a tablet may collect consent answers for: checked in at that tablet.
 	GetOpenVisitCheckedInAtDevice(ctx context.Context, arg GetOpenVisitCheckedInAtDeviceParams) (GetOpenVisitCheckedInAtDeviceRow, error)

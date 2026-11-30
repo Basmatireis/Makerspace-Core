@@ -23,6 +23,7 @@ import type { DeviceCapability } from './deviceCapability';
 import type { KioskAuthenticationMethod } from './kioskAuthenticationMethod';
 import type { UUIDv7 } from './uUIDv7';
 import type { Version } from './version';
+import type { VisitorUploadSettings } from './visitorUploadSettings';
 
 export interface UpdateManagedDeviceRequest {
   /**
@@ -78,4 +79,9 @@ export interface UpdateManagedDeviceRequest {
      * @pattern ^[0-9]{6,12}$
      */
   staffPin?: string | null;
+  /**
+     * Visitor uploads of this kiosk. Omitted keeps the current settings. 422 `visitor_uploads_require_kiosk` when
+     * they would be on for a device that is not a kiosk; a device that stops being a kiosk loses them.
+     */
+  visitorUploads?: VisitorUploadSettings;
 }

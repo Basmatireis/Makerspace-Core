@@ -86,6 +86,7 @@ const (
 	AttendanceAssist                   Permission = Permission(openapi.AttendanceAssist)
 	AttendanceCorrect                  Permission = Permission(openapi.AttendanceCorrect)
 	AttendanceStatisticsRead           Permission = Permission(openapi.AttendanceStatisticsRead)
+	VisitFilesRead                     Permission = Permission(openapi.VisitFilesRead)
 	SurveysRead                        Permission = Permission(openapi.SurveysRead)
 	SurveysManage                      Permission = Permission(openapi.SurveysManage)
 	LaborordnungRead                   Permission = Permission(openapi.LaborordnungRead)
@@ -193,7 +194,7 @@ var registry = []Permission{
 	OpenDaysRead, OpenDaysReadAssignments, OpenDaysSignup, OpenDaysAssign, OpenDaysManage, OpenDaysEditPast,
 	EventsRead, EventsManage, EventsStaffingManage, EventsAssign, EventsSignup, EventsReadAssignments,
 	ManagedDevicesRead, ManagedDevicesManage, SessionPoliciesManage,
-	AttendanceRead, AttendanceAssist, AttendanceCorrect, AttendanceStatisticsRead,
+	AttendanceRead, AttendanceAssist, AttendanceCorrect, AttendanceStatisticsRead, VisitFilesRead,
 	SurveysRead, SurveysManage,
 	LaborordnungRead, LaborordnungManage, LaborordnungConfirmationsRead,
 	VisitorEnrollmentManage, SupervisorDashboardRead,
@@ -294,6 +295,7 @@ var descriptions = map[Permission]string{ //nolint:gosec // human-readable permi
 	AttendanceAssist:                   "Check people in or out through a supervised attendance flow.",
 	AttendanceCorrect:                  "Correct or void attendance records.",
 	AttendanceStatisticsRead:           "Read attendance statistics and visitor-hour reports.",
+	VisitFilesRead:                     "List and download the files people who are here uploaded at the kiosk.",
 	SurveysRead:                        "Read survey definitions and summarized responses.",
 	SurveysManage:                      "Build, publish, close, and trigger surveys.",
 	LaborordnungRead:                   "Read Lab Rules versions and exact PDFs.",

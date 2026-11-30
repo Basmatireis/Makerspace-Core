@@ -250,6 +250,7 @@ func (s *Server) UpdateManagedDevice(
 			AllowTapCheckout:        r.Body.AllowTapCheckout, OfferSurveysAtCheckout: r.Body.OfferSurveysAtCheckout,
 			KioskResetSeconds: int32(r.Body.KioskResetSeconds), Capabilities: capabilities,
 			StaffToolsEnabled: r.Body.StaffToolsEnabled, StaffPIN: staffPINChange(r.Body.StaffPin),
+			VisitorUploads: visitorUploadSettingsFromDTO(r.Body.VisitorUploads),
 		},
 		r.Body.ExpectedVersion,
 		requestIDPointer(ctx),
@@ -440,6 +441,7 @@ func managedDeviceDTO(v manageddevices.Device) openapi.ManagedDevice {
 		OfferSurveysAtCheckout:  v.OfferSurveysAtCheckout,
 		StaffToolsEnabled:       v.StaffToolsEnabled,
 		StaffPinSet:             v.StaffPINSet,
+		VisitorUploads:          visitorUploadSettingsDTO(v.VisitorUploads),
 		KioskResetSeconds:       int(v.KioskResetSeconds),
 		Capabilities:            capabilities,
 		Version:                 v.Version,
@@ -679,4 +681,23 @@ func staffPINChange(value nullable.Nullable[string]) *manageddevices.StaffPINCha
 		return &manageddevices.StaffPINChange{Clear: true}
 	}
 	return &manageddevices.StaffPINChange{PIN: value.MustGet()}
+}
+
+func visitorUploadSettingsDTO(v manageddevices.VisitorUploadSettings) openapi.VisitorUploadSettings {
+	extensions := append([]string{}, v.AllowedExtensions...)
+	return openapi.VisitorUploadSettings{
+		Enabled: v.Enabled, MaxFileBytes: v.MaxFileBytes, MaxFilesPerVisit: int(v.MaxFilesPerVisit),
+		AllowedExtensions: extensions,
+	}
+}
+
+// visitorUploadSettingsFromDTO keeps an omitted visitorUploads (no change) apart from new settings.
+func visitorUploadSettingsFromDTO(v *openapi.VisitorUploadSettings) *manageddevices.VisitorUploadSettings {
+	if v == nil {
+		return nil
+	}
+	return &manageddevices.VisitorUploadSettings{
+		Enabled: v.Enabled, MaxFileBytes: v.MaxFileBytes, MaxFilesPerVisit: int32(min(max(v.MaxFilesPerVisit, 0), 1000)),
+		AllowedExtensions: v.AllowedExtensions,
+	}
 }

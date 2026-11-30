@@ -79,6 +79,7 @@ export const PermissionId = {
   attendanceassist: 'attendance.assist',
   attendancecorrect: 'attendance.correct',
   attendancestatisticsread: 'attendance.statistics.read',
+  visit_filesread: 'visit_files.read',
   surveysread: 'surveys.read',
   surveysmanage: 'surveys.manage',
   laborordnungread: 'laborordnung.read',

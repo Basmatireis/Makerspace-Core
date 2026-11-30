@@ -29,7 +29,7 @@ var personalDataColumns = []string{
 	"scim_connector_tokens.token_digest", "visitor_enrollment_contexts.token_digest",
 	"visitor_enrollment_contexts.email_display", "visitor_enrollment_contexts.email_normalized",
 	"visitor_enrollment_contexts.email_code_digest", "email_code_failures.account_id",
-	"visits.person_id", "laborordnung_confirmations.person_id", "laborordnung_confirmations.physical_document_reference",
+	"visits.person_id", "visit_files.visit_id", "visit_upload_links.token_digest", "laborordnung_confirmations.person_id", "laborordnung_confirmations.physical_document_reference",
 	"laborordnung_confirmations.archive_note", "open_day_assignments.person_id", "events.owner_person_id",
 	"event_tasks.assignee_person_id", "event_shift_assignments.first_name_snapshot",
 	"event_shift_assignments.email_snapshot", "event_shift_assignments.phone_snapshot",

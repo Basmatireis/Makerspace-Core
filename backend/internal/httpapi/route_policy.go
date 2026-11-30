@@ -10,6 +10,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/configtransfer"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/events"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/laborordnung"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/manageddevices"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/people"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/printartifacts"
@@ -95,6 +96,11 @@ var requestBodyLimits = map[string]int64{
 		http.MethodPost,
 		"/events/{eventId}/files",
 	): events.MaxFileBytes + 1,
+	// The kiosk's own limit (manageddevices.MaxUploadFileBytes at most) is enforced by the service while streaming.
+	routeKey(
+		http.MethodPost,
+		"/public/visit-uploads/{token}/files",
+	): manageddevices.MaxUploadFileBytes + 1,
 	routeKey(
 		http.MethodPost,
 		"/configuration-transfer/import/preview",

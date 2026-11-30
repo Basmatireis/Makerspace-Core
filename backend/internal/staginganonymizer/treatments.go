@@ -295,6 +295,8 @@ var Tables = []Table{
 		"check_in_methods":  System,
 		"check_out_methods": System,
 		"allowed_app_modes": System,
+		// Visitor upload settings: limits and extension list.
+		"upload_allowed_extensions": System,
 	}},
 	{Name: "master_reauthentication_permissions", Columns: map[string]Treatment{"permission_id": System}},
 	{Name: "material_balances"},
@@ -669,6 +671,8 @@ var Tables = []Table{
 	{Name: "visitor_enrollment_configuration"},
 	{Name: "visitor_enrollment_contexts", Emptied: EmptiedSignInState},
 	{Name: "visitor_enrollment_device_types"},
+	{Name: "visit_files", Emptied: EmptiedPersonalFile},
+	{Name: "visit_upload_links", Emptied: EmptiedSignInState},
 	{Name: "visits", Columns: map[string]Treatment{
 		"status":              System,
 		"check_in_method":     System,

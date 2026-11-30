@@ -27,6 +27,9 @@ import type {
   KioskCameraSettings,
   PublicPresenceList,
   PublicSurvey,
+  PublicVisitUpload,
+  PublicVisitUploadFile,
+  PublicVisitUploadFileList,
   RequestEmailLoginCodeRequest,
   SubmitSurveyResponse,
   SupervisedCheckInRequest,
@@ -39,9 +42,12 @@ import type {
   TerminalPriceCatalogue,
   TerminalStaffSession,
   TerminalStaffUnlockRequest,
+  TerminalVisitFileList,
   UUIDv7,
   Visit,
+  VisitFileList,
   VisitList,
+  VisitUploadLink,
   VoidVisitRequest
 } from '../models';
 
@@ -649,6 +655,133 @@ export const terminalPublicCheckOut = async (visitId: UUIDv7, options?: Paramete
 );}
 
 
+export const getCreateTerminalVisitUploadLinkUrl = (visitId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/terminal/presence/${visitId}/upload-links`
+}
+
+/**
+ * Device credential of an entrance kiosk with visitor uploads on (403 `device_not_kiosk`, 403
+ * `visitor_uploads_disabled`); 404 unless the visit is open. Tapping the name is enough, no PIN. The link is a
+ * single-purpose token, valid for 15 minutes, bound to the visit and this kiosk; only its digest is stored.
+ * Audited as `visit_upload_link.created` with the kiosk as actor.
+ * @summary Create the phone upload link of an open visit
+ */
+export const createTerminalVisitUploadLink = async (visitId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<VisitUploadLink> => {
+
+  return apiFetch<VisitUploadLink>(getCreateTerminalVisitUploadLinkUrl(visitId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+export const getListTerminalVisitFilesUrl = (visitId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/terminal/presence/${visitId}/files`
+}
+
+/**
+ * Same device rules as `createTerminalVisitUploadLink`. Only name, size, time and source; the kiosk never
+ * downloads a file. Files that arrived through another kiosk's links are not listed.
+ * @summary List the files that reached an open visit through this kiosk's links
+ */
+export const listTerminalVisitFiles = async (visitId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<TerminalVisitFileList> => {
+
+  return apiFetch<TerminalVisitFileList>(getListTerminalVisitFilesUrl(visitId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getDeleteTerminalVisitFileUrl = (visitId: UUIDv7,
+    fileId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/terminal/presence/${visitId}/files/${fileId}`
+}
+
+/**
+ * Same device rules as `listTerminalVisitFiles`; 404 for a file of another visit or another kiosk. The file and
+ * its stored blob are deleted. Audited as `visit_file.removed` with the kiosk as actor.
+ * @summary Remove a file from an open visit at the kiosk
+ */
+export const deleteTerminalVisitFile = async (visitId: UUIDv7,
+    fileId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDeleteTerminalVisitFileUrl(visitId,fileId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+export const getListVisitFilesUrl = () => {
+
+
+
+
+  return `/api/v1/visit-files`
+}
+
+/**
+ * Needs `visit_files.read`. Files belong to open visits and are deleted at check-out.
+ * @summary List the files of the people who are here
+ */
+export const listVisitFiles = async ( options?: Parameters<typeof apiFetch>[1]): Promise<VisitFileList> => {
+
+  return apiFetch<VisitFileList>(getListVisitFilesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getDownloadVisitFileUrl = (fileId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/visit-files/${fileId}/content`
+}
+
+/**
+ * Needs `visit_files.read`. Always an attachment; audited as `visit_file.downloaded` with the file's ID only.
+ * @summary Download a file a visitor uploaded
+ */
+export const downloadVisitFile = async (fileId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
+
+  return apiFetch<Blob>(getDownloadVisitFileUrl(fileId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
 export const getListVisitsUrl = () => {
 
 
@@ -771,6 +904,86 @@ export const getAttendanceStatistics = async (params: GetAttendanceStatisticsPar
     method: 'GET'
 
 
+  }
+);}
+
+
+export const getGetPublicVisitUploadUrl = (token: string,) => {
+
+
+
+
+  return `/api/v1/public/visit-uploads/${token}`
+}
+
+/**
+ * The token in the path is the only credential. Shows first name and surname initial only. 404
+ * `upload_link_invalid` for an unknown or expired link, a visit that ended or a kiosk that no longer takes
+ * uploads. Rate limited per source address.
+ * @summary Read a phone upload link
+ */
+export const getPublicVisitUpload = async (token: string, options?: Parameters<typeof apiFetch>[1]): Promise<PublicVisitUpload> => {
+
+  return apiFetch<PublicVisitUpload>(getGetPublicVisitUploadUrl(token),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getListPublicVisitUploadFilesUrl = (token: string,) => {
+
+
+
+
+  return `/api/v1/public/visit-uploads/${token}/files`
+}
+
+/**
+ * Same rules as `getPublicVisitUpload`. Only files sent through this link are listed.
+ * @summary List the files uploaded through this link
+ */
+export const listPublicVisitUploadFiles = async (token: string, options?: Parameters<typeof apiFetch>[1]): Promise<PublicVisitUploadFileList> => {
+
+  return apiFetch<PublicVisitUploadFileList>(getListPublicVisitUploadFilesUrl(token),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getUploadPublicVisitFileUrl = (token: string,) => {
+
+
+
+
+  return `/api/v1/public/visit-uploads/${token}/files`
+}
+
+/**
+ * Same rules as `getPublicVisitUpload`. The body is streamed to temporary storage and refused once it exceeds
+ * the kiosk's size limit (413 `visit_file_too_large`). The extension must be on the kiosk's list (422
+ * `visit_file_type_not_allowed`); the content type is derived from it. 409 `visit_file_limit_reached` once the
+ * visit holds the kiosk's maximum number of files. `X-File-Name` is the percent-encoded UTF-8 file name (as
+ * produced by `encodeURIComponent`). Rate limited per link and per source address. Audited as
+ * `visit_file.uploaded` without an actor.
+ * @summary Upload one file to the visit
+ */
+export const uploadPublicVisitFile = async (token: string,
+    uploadPublicVisitFileBody: Blob, options?: Parameters<typeof apiFetch>[1]): Promise<PublicVisitUploadFile> => {
+
+  return apiFetch<PublicVisitUploadFile>(getUploadPublicVisitFileUrl(token),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
+    body: uploadPublicVisitFileBody
   }
 );}
 

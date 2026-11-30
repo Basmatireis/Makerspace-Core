@@ -96,6 +96,7 @@ func (s *Service) Anonymize(ctx context.Context, baseURL string) (Result, error)
 		{"delete connector credentials", q.DeletePrinterConnectorCredentials},
 		{"delete signage pairing requests", q.DeleteSignagePairingRequests},
 		{"delete kiosk staff unlocks", q.DeleteKioskStaffUnlocks},
+		{"delete visit upload links", q.DeleteVisitUploadLinks},
 		{"clear kiosk staff PINs", q.ClearKioskStaffPINs},
 		{"replace device tokens", q.ReplaceManagedDeviceTokens},
 		{"disable signage web embeds", q.DisableSignageWebEmbeds},
@@ -159,6 +160,7 @@ func (s *Service) Anonymize(ctx context.Context, baseURL string) (Result, error)
 		{"point mail at Mailpit", func(ctx context.Context) error { return q.PointMailAtMailpit(ctx, baseURL) }},
 		{"redirect wiRef delivery", q.RedirectWiRefDelivery},
 		{"delete event files", q.DeleteEventFiles},
+		{"delete visit files", q.DeleteVisitFiles},
 		{"delete personal files", func(ctx context.Context) error {
 			if len(personalFiles) == 0 {
 				return nil

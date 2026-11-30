@@ -1,5 +1,6 @@
 DELETE /scim/v2/Users/{scimUserId} DeleteSCIMUser
 DELETE /terminal/camera-calibration CancelTerminalCameraCalibration
+DELETE /terminal/presence/{visitId}/files/{fileId} DeleteTerminalVisitFile
 DELETE /terminal/staff/jobs/{jobId}/runs/{runId} DeleteTerminalStaffRun
 GET /auth/oidc/callback CompleteOIDCCallback
 GET /auth/oidc/providers ListOIDCLoginProviders
@@ -32,6 +33,8 @@ GET /public/signage/embeds/{embedKey}/timelapses/{runId}/{sha256} GetSignageEmbe
 GET /public/signage/pairing PollSignagePairing
 GET /public/survey-links/{token} GetPublicSurveyByLink
 GET /public/surveys/{token} GetPublicSurvey
+GET /public/visit-uploads/{token} GetPublicVisitUpload
+GET /public/visit-uploads/{token}/files ListPublicVisitUploadFiles
 GET /scim/v2/ResourceTypes ListSCIMResourceTypes
 GET /scim/v2/Schemas ListSCIMSchemas
 GET /scim/v2/ServiceProviderConfig GetSCIMServiceProviderConfig
@@ -46,6 +49,7 @@ GET /terminal/context GetTerminalContext
 GET /terminal/lab-rules GetTerminalLabRules
 GET /terminal/lab-rules.pdf GetTerminalLabRulesPDF
 GET /terminal/presence ListTerminalPresence
+GET /terminal/presence/{visitId}/files ListTerminalVisitFiles
 GET /terminal/price-catalogue GetTerminalPriceCatalogue
 GET /terminal/staff/filament-articles ListTerminalStaffFilamentArticles
 GET /terminal/staff/jobs ListTerminalStaffJobs
@@ -85,6 +89,7 @@ POST /public/managed-devices/pairing StartManagedDevicePairing
 POST /public/signage/pairing StartSignagePairing
 POST /public/survey-links/{token} SubmitPublicSurveyByLink
 POST /public/surveys/{token} SubmitPublicSurvey
+POST /public/visit-uploads/{token}/files UploadPublicVisitFile
 POST /scim/v2/Users CreateSCIMUser
 POST /signage/player/heartbeat PostSignagePlayerHeartbeat
 POST /terminal/check-in/email-code TerminalEmailCodeCheckIn
@@ -96,6 +101,7 @@ POST /terminal/check-out/pin TerminalPinCheckOut
 POST /terminal/consents TerminalAnswerConsents
 POST /terminal/email-code RequestTerminalEmailCode
 POST /terminal/presence/{visitId}/check-out TerminalPublicCheckOut
+POST /terminal/presence/{visitId}/upload-links CreateTerminalVisitUploadLink
 POST /terminal/staff/jobs CreateTerminalStaffJob
 POST /terminal/staff/jobs/{jobId}/runs AddTerminalStaffRun
 POST /terminal/staff/lock LockTerminalStaff

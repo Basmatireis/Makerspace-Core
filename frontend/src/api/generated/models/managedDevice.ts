@@ -24,6 +24,7 @@ import type { KioskAuthenticationMethod } from './kioskAuthenticationMethod';
 import type { ManagedDeviceStatus } from './managedDeviceStatus';
 import type { UUIDv7 } from './uUIDv7';
 import type { Version } from './version';
+import type { VisitorUploadSettings } from './visitorUploadSettings';
 
 export interface ManagedDevice {
   id: UUIDv7;
@@ -77,6 +78,7 @@ export interface ManagedDevice {
   staffToolsEnabled: boolean;
   /** Whether a staff PIN is set for this kiosk. The PIN itself is never returned. */
   staffPinSet: boolean;
+  visitorUploads: VisitorUploadSettings;
   capabilities: DeviceCapability[];
   version: Version;
   createdAt: string;

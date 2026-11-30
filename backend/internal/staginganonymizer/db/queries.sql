@@ -474,11 +474,13 @@ UPDATE wiref_delivery_settings SET
     pdf_closing = '';
 
 -- name: ListPersonalFileIDs :many
--- Files that belong to people: profile images, event attachments, offers, receipts and invoices of working group purchases and subject request exports. They are
+-- Files that belong to people: profile images, event attachments, visit uploads, offers, receipts and invoices of working group purchases and subject request exports. They are
 -- collected before the anonymizer unlinks them and deleted at the end; system files keep their metadata.
 SELECT profile_image_file_id::uuid AS id FROM people WHERE profile_image_file_id IS NOT NULL
 UNION
 SELECT file_id FROM event_files
+UNION
+SELECT file_id FROM visit_files
 UNION
 SELECT attachment_file_id FROM working_group_purchases WHERE attachment_file_id IS NOT NULL
 UNION
@@ -498,6 +500,13 @@ SELECT export_file_id::uuid FROM privacy_subject_requests WHERE export_file_id I
 
 -- name: DeleteEventFiles :exec
 DELETE FROM event_files;
+
+-- name: DeleteVisitFiles :exec
+-- Files uploaded to open visits; their file rows are deleted with the other personal files.
+DELETE FROM visit_files;
+
+-- name: DeleteVisitUploadLinks :exec
+DELETE FROM visit_upload_links;
 
 -- name: DeleteFiles :exec
 DELETE FROM files WHERE id = ANY(sqlc.arg(ids)::uuid[]);
