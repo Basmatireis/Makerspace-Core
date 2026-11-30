@@ -27,6 +27,7 @@ type Querier interface {
 	DeletePasswordChallengesForAccount(ctx context.Context, accountID uuid.UUID) error
 	// Removes only the password of a login email identity that also signs in with an emailed code.
 	DeletePasswordCredentialForIdentity(ctx context.Context, authIdentityID uuid.UUID) error
+	DeletePasswordResetChallengesForAccount(ctx context.Context, accountID uuid.UUID) error
 	DeletePasswordResetForAccount(ctx context.Context, accountID uuid.UUID) error
 	DeletePendingLoginsForAccount(ctx context.Context, accountID uuid.UUID) error
 	DeleteRecoveryCodesForAccount(ctx context.Context, accountID uuid.UUID) (int64, error)
