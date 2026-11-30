@@ -43,4 +43,6 @@ export interface TerminalStaffMaterial {
   countLabel: string | null;
   quantity: Decimal;
   stockState: StockState;
+  /** Quantity of a full package (for filament the net weight of a full spool). */
+  packageSize: Decimal | null;
 }

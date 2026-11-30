@@ -458,8 +458,12 @@ func KioskStaffPermissions() []Permission {
 		// Jobs & runs: the kiosk's own recent jobs, new manual jobs, claiming recorded runs and correcting the
 		// manual runs of its jobs. The machine logbook limits every one of them to the kiosk's own jobs.
 		MachineJobsRead, MachineJobsCreate, MachineJobsEdit,
-		// The machine and material pickers of a job.
+		// The machine and material pickers of a job; Machines & spools reads the printers, their slots and spools.
 		MachinesRead, InventoryRead,
+		// Machines & spools: mount and unmount spools and the recipient's own filament, keep a mounted spool against
+		// a contradicting printer report, and register a new spool (which, like in the app, needs both spool and
+		// article management) that is mounted at once.
+		PrinterSlotsAssign, FilamentSpoolsManage, InventoryArticlesManage,
 	}
 }
 

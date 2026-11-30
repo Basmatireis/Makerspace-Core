@@ -181,3 +181,20 @@ func invalidRequest(reason string) *apperror.Error {
 	err.Details["reason"] = reason
 	return err
 }
+
+// ByPrincipal names the principal as the event's actor: its account, the kiosk of an unlocked kiosk staff area (which
+// acts without a person), or else the system.
+func ByPrincipal(event Event, p authorization.Principal) Event {
+	event.ActorAccountID, event.ActorDeviceID = nil, nil
+	switch {
+	case p.AccountID != uuid.Nil:
+		account := p.AccountID
+		event.ActorType, event.ActorAccountID = ActorUser, &account
+	case p.KioskStaff && p.Device != nil:
+		device := p.Device.ID
+		event.ActorType, event.ActorDeviceID = ActorDevice, &device
+	default:
+		event.ActorType = ActorSystem
+	}
+	return event
+}

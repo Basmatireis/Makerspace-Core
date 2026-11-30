@@ -307,44 +307,8 @@ func (s *Server) ListTerminalStaffMaterials(
 	if err != nil {
 		return nil, err
 	}
-	body := openapi.TerminalStaffMaterialCatalog{
-		Materials:     make([]openapi.TerminalStaffMaterial, 0, len(catalog.Materials)),
-		Spools:        make([]openapi.TerminalStaffSpool, 0, len(catalog.Spools)),
-		MaterialTypes: make([]openapi.TerminalStaffMaterialType, 0, len(catalog.MaterialTypes)),
-	}
-	// Articles carry their prices in the domain; the kiosk gets none of them.
-	for _, material := range catalog.Materials {
-		body.Materials = append(body.Materials, openapi.TerminalStaffMaterial{
-			Id:               material.ID,
-			Name:             material.Name,
-			Kind:             openapi.MaterialKind(material.Kind),
-			MaterialTypeId:   material.MaterialTypeID,
-			MaterialTypeName: material.MaterialTypeName,
-			Manufacturer:     nullableString(material.Manufacturer),
-			ColorName:        nullableString(material.ColorName),
-			ColorHex:         nullableString(material.ColorHex),
-			StorageLocation:  nullableString(material.StorageLocation),
-			Unit:             openapi.MaterialUnit(material.Unit),
-			CountLabel:       nullableString(material.CountLabel),
-			Quantity:         material.Quantity,
-			StockState:       openapi.StockState(material.StockState),
-		})
-	}
-	for _, spool := range catalog.Spools {
-		body.Spools = append(body.Spools, openapi.TerminalStaffSpool{
-			Id:                spool.ID,
-			DisplayId:         spool.DisplayID,
-			MaterialId:        spool.MaterialID,
-			RemainingQuantity: spool.RemainingQuantity,
-		})
-	}
-	for _, item := range catalog.MaterialTypes {
-		body.MaterialTypes = append(body.MaterialTypes, openapi.TerminalStaffMaterialType{
-			Id: item.ID, Name: item.Name, Unit: openapi.MaterialUnit(item.Unit),
-		})
-	}
 	return openapi.ListTerminalStaffMaterials200JSONResponse{
-		Body:    body,
+		Body:    kioskMaterialCatalogDTO(catalog),
 		Headers: openapi.ListTerminalStaffMaterials200ResponseHeaders{CacheControl: "no-store"},
 	}, nil
 }
@@ -458,4 +422,46 @@ func kioskStaffJobDTO(job machinelogbook.MachineJob) openapi.TerminalStaffJob {
 		result.Runs = append(result.Runs, item)
 	}
 	return result
+}
+
+// kioskMaterialCatalogDTO is a kiosk's material catalog. Articles carry their prices in the domain; the kiosk gets none
+// of them.
+func kioskMaterialCatalogDTO(catalog machinelogbook.KioskMaterialCatalog) openapi.TerminalStaffMaterialCatalog {
+	body := openapi.TerminalStaffMaterialCatalog{
+		Materials:     make([]openapi.TerminalStaffMaterial, 0, len(catalog.Materials)),
+		Spools:        make([]openapi.TerminalStaffSpool, 0, len(catalog.Spools)),
+		MaterialTypes: make([]openapi.TerminalStaffMaterialType, 0, len(catalog.MaterialTypes)),
+	}
+	for _, material := range catalog.Materials {
+		body.Materials = append(body.Materials, openapi.TerminalStaffMaterial{
+			Id:               material.ID,
+			Name:             material.Name,
+			Kind:             openapi.MaterialKind(material.Kind),
+			MaterialTypeId:   material.MaterialTypeID,
+			MaterialTypeName: material.MaterialTypeName,
+			Manufacturer:     nullableString(material.Manufacturer),
+			ColorName:        nullableString(material.ColorName),
+			ColorHex:         nullableString(material.ColorHex),
+			StorageLocation:  nullableString(material.StorageLocation),
+			Unit:             openapi.MaterialUnit(material.Unit),
+			CountLabel:       nullableString(material.CountLabel),
+			Quantity:         material.Quantity,
+			StockState:       openapi.StockState(material.StockState),
+			PackageSize:      nullableString(material.PackageSize),
+		})
+	}
+	for _, spool := range catalog.Spools {
+		body.Spools = append(body.Spools, openapi.TerminalStaffSpool{
+			Id:                spool.ID,
+			DisplayId:         spool.DisplayID,
+			MaterialId:        spool.MaterialID,
+			RemainingQuantity: spool.RemainingQuantity,
+		})
+	}
+	for _, item := range catalog.MaterialTypes {
+		body.MaterialTypes = append(body.MaterialTypes, openapi.TerminalStaffMaterialType{
+			Id: item.ID, Name: item.Name, Unit: openapi.MaterialUnit(item.Unit),
+		})
+	}
+	return body
 }

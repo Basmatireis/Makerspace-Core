@@ -21,16 +21,23 @@
 import type {
   DeleteTerminalStaffRunParams,
   ListTerminalStaffPeopleParams,
+  TerminalStaffFreeSpoolList,
   TerminalStaffJob,
   TerminalStaffJobCreate,
   TerminalStaffJobList,
   TerminalStaffJobUpdate,
   TerminalStaffMachineList,
   TerminalStaffMaterialCatalog,
+  TerminalStaffOwnFilamentMount,
   TerminalStaffPersonList,
+  TerminalStaffPrinterList,
+  TerminalStaffReportKeep,
   TerminalStaffRunAdd,
   TerminalStaffRunClaim,
   TerminalStaffRunUpdate,
+  TerminalStaffSpoolCreate,
+  TerminalStaffSpoolCreated,
+  TerminalStaffSpoolMount,
   UUIDv7
 } from '../models';
 
@@ -349,6 +356,221 @@ export const listTerminalStaffMaterials = async (machineId: UUIDv7, options?: Pa
     method: 'GET'
 
 
+  }
+);}
+
+
+export const getListTerminalStaffPrintersUrl = () => {
+
+
+
+
+  return `/api/v1/terminal/staff/printers`
+}
+
+/**
+ * Every machine with a printer profile and at least one available filament slot. Each slot carries what Core has
+ * mounted (an inventory spool or the recipient's own filament), what the printer reports for the tray (only from
+ * a status of the last 5 minutes) and the resulting condition: `mismatch` when the printer reports another
+ * spool's tag, an unknown tag or, without a tag, another material or a clearly different colour than the mounted
+ * spool (unless kept for exactly this report), `untagged` and `new_tag` for filament without a tag or with an
+ * unknown tag in a slot that holds nothing, `detected_spool` for the tag of a known spool there. No prices.
+ * @summary The printers with filament slots, their state and what each slot holds
+ */
+export const listTerminalStaffPrinters = async ( options?: Parameters<typeof apiFetch>[1]): Promise<TerminalStaffPrinterList> => {
+
+  return apiFetch<TerminalStaffPrinterList>(getListTerminalStaffPrintersUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getListTerminalStaffSlotSpoolsUrl = (slotId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/terminal/staff/printer-slots/${slotId}/spools`
+}
+
+/**
+ * Active spools that still hold filament and are mounted nowhere. When the printer reports filament without a
+ * tag in the slot, spools of that material and colour come first (`matchesReport`), then those of that material.
+ * 404 for a slot that is not an available slot of a printer listed by `GET /terminal/staff/printers`.
+ * @summary Spools that can be mounted in a slot
+ */
+export const listTerminalStaffSlotSpools = async (slotId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<TerminalStaffFreeSpoolList> => {
+
+  return apiFetch<TerminalStaffFreeSpoolList>(getListTerminalStaffSlotSpoolsUrl(slotId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getMountTerminalStaffSpoolUrl = (slotId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/terminal/staff/printer-slots/${slotId}/mount`
+}
+
+/**
+ * Like mounting a spool in the app, with the kiosk as the audit actor and no person. With `replace` the slot's
+ * current mount and the spool's mount in another slot end first, in the same transaction (the printer reports
+ * the spool here); without it 409 `slot_occupied` or `spool_already_mounted`. 409 `spool_unavailable` for a
+ * retired or empty spool.
+ * @summary Mount an inventory spool in a slot
+ */
+export const mountTerminalStaffSpool = async (slotId: UUIDv7,
+    terminalStaffSpoolMount: TerminalStaffSpoolMount, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getMountTerminalStaffSpoolUrl(slotId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(terminalStaffSpoolMount)
+  }
+);}
+
+
+export const getMountTerminalStaffOwnFilamentUrl = (slotId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/terminal/staff/printer-slots/${slotId}/mount-own`
+}
+
+/**
+ * Like `mountCustomerFilament`: no spool, nothing booked from stock; the label is kept as the filament's colour
+ * text. At least one of label and material type. 409 `slot_occupied` while the slot holds something.
+ * @summary Record the recipient's own filament as loaded in a slot
+ */
+export const mountTerminalStaffOwnFilament = async (slotId: UUIDv7,
+    terminalStaffOwnFilamentMount: TerminalStaffOwnFilamentMount, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getMountTerminalStaffOwnFilamentUrl(slotId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(terminalStaffOwnFilamentMount)
+  }
+);}
+
+
+export const getUnmountTerminalStaffSlotUrl = (slotId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/terminal/staff/printer-slots/${slotId}/unmount`
+}
+
+/**
+ * Ends the slot's mount (spool or own filament) like unmounting in the app. 404 when it holds nothing.
+ * @summary Unmount what a slot holds
+ */
+export const unmountTerminalStaffSlot = async (slotId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getUnmountTerminalStaffSlotUrl(slotId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+export const getKeepTerminalStaffSlotSpoolUrl = (slotId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/terminal/staff/printer-slots/${slotId}/keep`
+}
+
+/**
+ * Confirms the mounted spool for exactly the printer report named by `reportKey` (the slot's `report.key`): the
+ * slot shows no mismatch until the mount changes or the printer reports something else. 409 `report_changed`
+ * when the slot shows no mismatch for that report any more.
+ * @summary Keep the mounted spool despite what the printer reports
+ */
+export const keepTerminalStaffSlotSpool = async (slotId: UUIDv7,
+    terminalStaffReportKeep: TerminalStaffReportKeep, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getKeepTerminalStaffSlotSpoolUrl(slotId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(terminalStaffReportKeep)
+  }
+);}
+
+
+export const getListTerminalStaffFilamentArticlesUrl = () => {
+
+
+
+
+  return `/api/v1/terminal/staff/filament-articles`
+}
+
+/**
+ * The active filament articles with a diameter (the articles spools are registered for) with their stock and
+ * package size, and the active filament material types for the recipient's own filament. `spools` stays empty.
+ * No prices.
+ * @summary Filament articles a new spool can hold
+ */
+export const listTerminalStaffFilamentArticles = async ( options?: Parameters<typeof apiFetch>[1]): Promise<TerminalStaffMaterialCatalog> => {
+
+  return apiFetch<TerminalStaffMaterialCatalog>(getListTerminalStaffFilamentArticlesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getCreateTerminalStaffSpoolUrl = () => {
+
+
+
+
+  return `/api/v1/terminal/staff/spools`
+}
+
+/**
+ * Registers a spool of the article with its net weight and mounts it in the slot, in one transaction, with the
+ * kiosk as the audit actor. The filament comes from the article's loose stock when that covers the net weight,
+ * otherwise it is booked as a purchase at the article's average unit cost. With `withDetectedTag` the spool gets
+ * the tag the printer reports in that slot right now (its tray UUID, otherwise the chip UID): 409
+ * `tag_not_detected` when there is no unlinked tag there, `identifier_in_use` when a spool carries it already.
+ * 409 `slot_occupied` when the slot holds something, unless `replace` ends that mount in the same transaction.
+ * @summary Register a new spool and mount it in an empty slot
+ */
+export const createTerminalStaffSpool = async (terminalStaffSpoolCreate: TerminalStaffSpoolCreate, options?: Parameters<typeof apiFetch>[1]): Promise<TerminalStaffSpoolCreated> => {
+
+  return apiFetch<TerminalStaffSpoolCreated>(getCreateTerminalStaffSpoolUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(terminalStaffSpoolCreate)
   }
 );}
 

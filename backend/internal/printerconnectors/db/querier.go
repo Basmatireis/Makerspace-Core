@@ -79,6 +79,8 @@ type Querier interface {
 	ListActiveSpoolsByNFCTags(ctx context.Context, tagUids []string) ([]ListActiveSpoolsByNFCTagsRow, error)
 	// tray_uuids must be lower case; the match is case-insensitive like LockActiveSpoolByTrayUUID.
 	ListActiveSpoolsByTrayUUIDs(ctx context.Context, trayUuids []string) ([]ListActiveSpoolsByTrayUUIDsRow, error)
+	// The latest snapshot of every assignment that is still collecting, with when Core received it.
+	ListCollectingPrinterLiveStatuses(ctx context.Context) ([]ListCollectingPrinterLiveStatusesRow, error)
 	// Same matching rule as LockAvailableSlotByExternalIDs, without the lock.
 	ListConfiguredSlotsByExternalIDs(ctx context.Context, machineIds []uuid.UUID) ([]ListConfiguredSlotsByExternalIDsRow, error)
 	// Newest first, with the display names of the machine and of the resource while they exist.
@@ -88,6 +90,12 @@ type Querier interface {
 	ListConnectors(ctx context.Context) ([]PrinterConnector, error)
 	// Newest snapshots of the assignments that are still collecting (not ended, enabled).
 	ListEnabledPrinterLiveStatuses(ctx context.Context) ([]ListEnabledPrinterLiveStatusesRow, error)
+	// The available slots of every enabled printer profile of a machine that is not retired, in display order, with what
+	// each holds in Core and the report staff kept for the open mount.
+	ListKioskPrinterSlots(ctx context.Context) ([]ListKioskPrinterSlotsRow, error)
+	// Every active or mounted spool of an article that is not in the recycle bin, with its article, what it still holds
+	// and whether it is mounted somewhere.
+	ListKioskSpools(ctx context.Context) ([]ListKioskSpoolsRow, error)
 	ListNFCSpoolsAt(ctx context.Context, arg ListNFCSpoolsAtParams) ([]uuid.UUID, error)
 	ListObservedRuns(ctx context.Context, connectorID uuid.UUID) ([]ListObservedRunsRow, error)
 	ListPrinterErrorCodes(ctx context.Context, arg ListPrinterErrorCodesParams) ([]PrinterErrorCode, error)
@@ -104,6 +112,7 @@ type Querier interface {
 	LockEventSource(ctx context.Context, lockKey string) error
 	LockOpenMountForSlot(ctx context.Context, slotID uuid.UUID) (LockOpenMountForSlotRow, error)
 	LockOpenMountForSpool(ctx context.Context, spoolID *uuid.UUID) (LockOpenMountForSpoolRow, error)
+	LockPrinterSlot(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	MachineExists(ctx context.Context, id uuid.UUID) (bool, error)
 	NextPrintSequence(ctx context.Context) (int64, error)
 	// Keeps the newest keep_count entries of the connector that are not older than cutoff.
@@ -140,6 +149,7 @@ type Querier interface {
 	// inserted is true when this is the first observation of a still open occurrence.
 	UpsertPrinterErrorOccurrence(ctx context.Context, arg UpsertPrinterErrorOccurrenceParams) (bool, error)
 	UpsertPrinterLiveStatus(ctx context.Context, arg UpsertPrinterLiveStatusParams) error
+	UpsertSlotReportDismissal(ctx context.Context, arg UpsertSlotReportDismissalParams) error
 }
 
 var _ Querier = (*Queries)(nil)

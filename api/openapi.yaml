@@ -14881,6 +14881,156 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/printers:
+    get:
+      tags: [Kiosk Staff]
+      operationId: listTerminalStaffPrinters
+      summary: The printers with filament slots, their state and what each slot holds
+      description: |
+        Every machine with a printer profile and at least one available filament slot. Each slot carries what Core has
+        mounted (an inventory spool or the recipient's own filament), what the printer reports for the tray (only from
+        a status of the last 5 minutes) and the resulting condition: `mismatch` when the printer reports another
+        spool's tag, an unknown tag or, without a tag, another material or a clearly different colour than the mounted
+        spool (unless kept for exactly this report), `untagged` and `new_tag` for filament without a tag or with an
+        unknown tag in a slot that holds nothing, `detected_spool` for the tag of a known spool there. No prices.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      responses:
+        "200": {description: Printers., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffPrinterList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/printer-slots/{slotId}/spools:
+    parameters: [{name: slotId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    get:
+      tags: [Kiosk Staff]
+      operationId: listTerminalStaffSlotSpools
+      summary: Spools that can be mounted in a slot
+      description: |
+        Active spools that still hold filament and are mounted nowhere. When the printer reports filament without a
+        tag in the slot, spools of that material and colour come first (`matchesReport`), then those of that material.
+        404 for a slot that is not an available slot of a printer listed by `GET /terminal/staff/printers`.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      responses:
+        "200": {description: Spools., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffFreeSpoolList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/printer-slots/{slotId}/mount:
+    parameters: [{name: slotId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    post:
+      tags: [Kiosk Staff]
+      operationId: mountTerminalStaffSpool
+      summary: Mount an inventory spool in a slot
+      description: |
+        Like mounting a spool in the app, with the kiosk as the audit actor and no person. With `replace` the slot's
+        current mount and the spool's mount in another slot end first, in the same transaction (the printer reports
+        the spool here); without it 409 `slot_occupied` or `spool_already_mounted`. 409 `spool_unavailable` for a
+        retired or empty spool.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffSpoolMount"}}}}
+      responses:
+        "204": {description: Mounted.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/printer-slots/{slotId}/mount-own:
+    parameters: [{name: slotId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    post:
+      tags: [Kiosk Staff]
+      operationId: mountTerminalStaffOwnFilament
+      summary: Record the recipient's own filament as loaded in a slot
+      description: |
+        Like `mountCustomerFilament`: no spool, nothing booked from stock; the label is kept as the filament's colour
+        text. At least one of label and material type. 409 `slot_occupied` while the slot holds something.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffOwnFilamentMount"}}}}
+      responses:
+        "204": {description: Mounted.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/printer-slots/{slotId}/unmount:
+    parameters: [{name: slotId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    post:
+      tags: [Kiosk Staff]
+      operationId: unmountTerminalStaffSlot
+      summary: Unmount what a slot holds
+      description: Ends the slot's mount (spool or own filament) like unmounting in the app. 404 when it holds nothing.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      responses:
+        "204": {description: Unmounted.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/printer-slots/{slotId}/keep:
+    parameters: [{name: slotId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    post:
+      tags: [Kiosk Staff]
+      operationId: keepTerminalStaffSlotSpool
+      summary: Keep the mounted spool despite what the printer reports
+      description: |
+        Confirms the mounted spool for exactly the printer report named by `reportKey` (the slot's `report.key`): the
+        slot shows no mismatch until the mount changes or the printer reports something else. 409 `report_changed`
+        when the slot shows no mismatch for that report any more.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffReportKeep"}}}}
+      responses:
+        "204": {description: Kept.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/filament-articles:
+    get:
+      tags: [Kiosk Staff]
+      operationId: listTerminalStaffFilamentArticles
+      summary: Filament articles a new spool can hold
+      description: |
+        The active filament articles with a diameter (the articles spools are registered for) with their stock and
+        package size, and the active filament material types for the recipient's own filament. `spools` stays empty.
+        No prices.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      responses:
+        "200": {description: Filament articles., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffMaterialCatalog"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/spools:
+    post:
+      tags: [Kiosk Staff]
+      operationId: createTerminalStaffSpool
+      summary: Register a new spool and mount it in an empty slot
+      description: |
+        Registers a spool of the article with its net weight and mounts it in the slot, in one transaction, with the
+        kiosk as the audit actor. The filament comes from the article's loose stock when that covers the net weight,
+        otherwise it is booked as a purchase at the article's average unit cost. With `withDetectedTag` the spool gets
+        the tag the printer reports in that slot right now (its tray UUID, otherwise the chip UID): 409
+        `tag_not_detected` when there is no unlinked tag there, `identifier_in_use` when a spool carries it already.
+        409 `slot_occupied` when the slot holds something, unless `replace` ends that mount in the same transaction.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffSpoolCreate"}}}}
+      responses:
+        "201": {description: Spool registered and mounted., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffSpoolCreated"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
   /terminal/presence/{visitId}/check-out:
     parameters: [{name: visitId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
     post:
@@ -27524,7 +27674,7 @@ components:
     TerminalStaffMaterial:
       type: object
       additionalProperties: false
-      required: [id, name, kind, materialTypeId, materialTypeName, manufacturer, colorName, colorHex, storageLocation, unit, countLabel, quantity, stockState]
+      required: [id, name, kind, materialTypeId, materialTypeName, manufacturer, colorName, colorHex, storageLocation, unit, countLabel, quantity, stockState, packageSize]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string}
@@ -27539,6 +27689,7 @@ components:
         countLabel: {type: string, nullable: true}
         quantity: {$ref: "#/components/schemas/Decimal"}
         stockState: {$ref: "#/components/schemas/StockState"}
+        packageSize: {allOf: [{$ref: "#/components/schemas/Decimal"}], nullable: true, description: "Quantity of a full package (for filament the net weight of a full spool)."}
     TerminalStaffSpool:
       type: object
       additionalProperties: false
@@ -27564,6 +27715,141 @@ components:
         materials: {type: array, items: {$ref: "#/components/schemas/TerminalStaffMaterial"}}
         spools: {type: array, items: {$ref: "#/components/schemas/TerminalStaffSpool"}}
         materialTypes: {type: array, items: {$ref: "#/components/schemas/TerminalStaffMaterialType"}}
+    TerminalStaffPrinterState:
+      type: string
+      description: "printing (also preparing), paused, idle (also finished), error (the printer reports an error or a failed print), offline (no status in the last 5 minutes)."
+      enum: [printing, paused, idle, error, offline]
+    TerminalStaffSlotCondition:
+      type: string
+      description: |
+        fine: nothing to do (a mounted spool the printer confirms or does not contradict); own: the recipient's own
+        filament; empty: nothing mounted and nothing reported; mismatch: the printer reports something else than the
+        mounted spool; untagged: filament without a tag in a slot that holds nothing; new_tag: an unknown tag there;
+        detected_spool: the tag of a known spool there.
+      enum: [fine, own, empty, mismatch, untagged, new_tag, detected_spool]
+    TerminalStaffSlotSpool:
+      type: object
+      additionalProperties: false
+      required: [id, displayId, materialName, materialTypeName, variant, manufacturer, colorName, colorHex, remainingG, initialG]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        displayId: {type: string}
+        materialName: {type: string}
+        materialTypeName: {type: string}
+        variant: {type: string, nullable: true}
+        manufacturer: {type: string, nullable: true}
+        colorName: {type: string, nullable: true}
+        colorHex: {type: string, nullable: true}
+        remainingG: {$ref: "#/components/schemas/Decimal"}
+        initialG: {$ref: "#/components/schemas/Decimal"}
+    TerminalStaffOwnFilament:
+      type: object
+      additionalProperties: false
+      required: [label, materialTypeName]
+      properties:
+        label: {type: string, nullable: true}
+        materialTypeName: {type: string, nullable: true}
+    TerminalStaffTrayReport:
+      type: object
+      additionalProperties: false
+      required: [key, tagged, materialType, subBrand, colorHex, remainPercent, spool]
+      properties:
+        key: {type: string, description: "Names exactly this report; `keepTerminalStaffSlotSpool` takes it."}
+        tagged: {type: boolean, description: "The printer reads an RFID tag; false for filament set by hand on the printer."}
+        materialType: {type: string, nullable: true}
+        subBrand: {type: string, nullable: true}
+        colorHex: {type: string, nullable: true, description: "#RRGGBB."}
+        remainPercent: {type: integer, minimum: 0, maximum: 100, nullable: true}
+        spool: {allOf: [{$ref: "#/components/schemas/TerminalStaffSlotSpool"}], nullable: true, description: The active spool that carries the tag.}
+    TerminalStaffPrinterSlot:
+      type: object
+      additionalProperties: false
+      required: [id, inputUnitName, name, condition, spool, ownFilament, report]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        inputUnitName: {type: string}
+        name: {type: string}
+        condition: {$ref: "#/components/schemas/TerminalStaffSlotCondition"}
+        spool: {allOf: [{$ref: "#/components/schemas/TerminalStaffSlotSpool"}], nullable: true, description: The inventory spool mounted in Core.}
+        ownFilament: {allOf: [{$ref: "#/components/schemas/TerminalStaffOwnFilament"}], nullable: true, description: The recipient's own filament mounted in Core.}
+        report: {allOf: [{$ref: "#/components/schemas/TerminalStaffTrayReport"}], nullable: true, description: "What the printer reports for the tray; null for an empty tray, an unmapped slot or an outdated status."}
+    TerminalStaffPrinter:
+      type: object
+      additionalProperties: false
+      required: [id, name, state, progressPercent, remainingMinutes, errorText, slots]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        state: {$ref: "#/components/schemas/TerminalStaffPrinterState"}
+        progressPercent: {type: integer, minimum: 0, maximum: 100, nullable: true}
+        remainingMinutes: {type: integer, minimum: 0, nullable: true}
+        errorText: {type: string, nullable: true, description: "The first error the printer reports, with its meaning when the catalog knows it."}
+        slots: {type: array, items: {$ref: "#/components/schemas/TerminalStaffPrinterSlot"}}
+    TerminalStaffPrinterList:
+      type: object
+      additionalProperties: false
+      required: [printers]
+      properties:
+        printers: {type: array, items: {$ref: "#/components/schemas/TerminalStaffPrinter"}}
+    TerminalStaffFreeSpool:
+      type: object
+      additionalProperties: false
+      required: [id, displayId, materialName, materialTypeName, variant, manufacturer, colorName, colorHex, remainingG, initialG, matchesReport]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        displayId: {type: string}
+        materialName: {type: string}
+        materialTypeName: {type: string}
+        variant: {type: string, nullable: true}
+        manufacturer: {type: string, nullable: true}
+        colorName: {type: string, nullable: true}
+        colorHex: {type: string, nullable: true}
+        remainingG: {$ref: "#/components/schemas/Decimal"}
+        initialG: {$ref: "#/components/schemas/Decimal"}
+        matchesReport: {type: boolean, description: "Material and colour match the filament without a tag the printer reports in the slot."}
+    TerminalStaffFreeSpoolList:
+      type: object
+      additionalProperties: false
+      required: [spools]
+      properties:
+        spools: {type: array, items: {$ref: "#/components/schemas/TerminalStaffFreeSpool"}}
+    TerminalStaffSpoolMount:
+      type: object
+      additionalProperties: false
+      required: [spoolId, replace]
+      properties:
+        spoolId: {$ref: "#/components/schemas/UUIDv7"}
+        replace: {type: boolean, description: "End the slot's current mount and the spool's mount elsewhere first."}
+    TerminalStaffOwnFilamentMount:
+      type: object
+      additionalProperties: false
+      required: [label, materialTypeId]
+      properties:
+        label: {type: string, maxLength: 80, nullable: true}
+        materialTypeId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+    TerminalStaffReportKeep:
+      type: object
+      additionalProperties: false
+      required: [reportKey]
+      properties:
+        reportKey: {type: string, minLength: 1, maxLength: 300}
+    TerminalStaffSpoolCreate:
+      type: object
+      additionalProperties: false
+      required: [materialId, netWeightG, slotId, withDetectedTag, replace]
+      properties:
+        materialId: {$ref: "#/components/schemas/UUIDv7"}
+        netWeightG: {type: integer, minimum: 1, maximum: 100000, description: Filament on the full spool in grams.}
+        slotId: {$ref: "#/components/schemas/UUIDv7"}
+        withDetectedTag: {type: boolean}
+        replace: {type: boolean, description: "End what the slot holds first (the printer reports this new spool instead)."}
+    TerminalStaffSpoolCreated:
+      type: object
+      additionalProperties: false
+      required: [id, displayId]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        displayId: {type: string}
     TerminalContext:
       type: object
       additionalProperties: false

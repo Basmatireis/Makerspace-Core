@@ -1765,6 +1765,13 @@ type PrinterSlot struct {
 	NozzleIndex        int32
 }
 
+type PrinterSlotReportDismissal struct {
+	SlotID       uuid.UUID
+	AssignmentID uuid.UUID
+	ReportKey    string
+	DismissedAt  time.Time
+}
+
 type PrinterSpoolAssignment struct {
 	ID                     uuid.UUID
 	SlotID                 uuid.UUID

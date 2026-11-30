@@ -46,11 +46,14 @@ GET /terminal/context GetTerminalContext
 GET /terminal/lab-rules GetTerminalLabRules
 GET /terminal/lab-rules.pdf GetTerminalLabRulesPDF
 GET /terminal/presence ListTerminalPresence
+GET /terminal/staff/filament-articles ListTerminalStaffFilamentArticles
 GET /terminal/staff/jobs ListTerminalStaffJobs
 GET /terminal/staff/jobs/{jobId} GetTerminalStaffJob
 GET /terminal/staff/machines ListTerminalStaffMachines
 GET /terminal/staff/machines/{machineId}/materials ListTerminalStaffMaterials
 GET /terminal/staff/people ListTerminalStaffPeople
+GET /terminal/staff/printer-slots/{slotId}/spools ListTerminalStaffSlotSpools
+GET /terminal/staff/printers ListTerminalStaffPrinters
 GET /terminal/staff/session GetTerminalStaffSession
 GET /visitor-enrollment/lab-rules.pdf GetVisitorEnrollmentLabRulesPDF
 GET /visitor-enrollment/state GetVisitorEnrollmentState
@@ -95,7 +98,12 @@ POST /terminal/presence/{visitId}/check-out TerminalPublicCheckOut
 POST /terminal/staff/jobs CreateTerminalStaffJob
 POST /terminal/staff/jobs/{jobId}/runs AddTerminalStaffRun
 POST /terminal/staff/lock LockTerminalStaff
+POST /terminal/staff/printer-slots/{slotId}/keep KeepTerminalStaffSlotSpool
+POST /terminal/staff/printer-slots/{slotId}/mount MountTerminalStaffSpool
+POST /terminal/staff/printer-slots/{slotId}/mount-own MountTerminalStaffOwnFilament
+POST /terminal/staff/printer-slots/{slotId}/unmount UnmountTerminalStaffSlot
 POST /terminal/staff/runs/{runId}/claim ClaimTerminalStaffRun
+POST /terminal/staff/spools CreateTerminalStaffSpool
 POST /terminal/staff/unlock UnlockTerminalStaff
 POST /terminal/survey-offers/{token}/answer-now TerminalSurveyOfferAnswerNow
 POST /terminal/survey-offers/{token}/decline TerminalSurveyOfferDecline

@@ -384,13 +384,12 @@ func (s *Service) insertSpoolTransferRow(
 	); err != nil {
 		return machinelogbookdb.InventoryTransaction{}, err
 	}
-	actor := p.AccountID
 	params := machinelogbookdb.InsertSpoolTransferParams{
 		ID:               ids.New(),
 		MaterialID:       materialID,
 		OccurredAt:       occurredAt.UTC(),
 		Note:             optional.Trimmed(note),
-		ActorAccountID:   &actor,
+		ActorAccountID:   accountPointer(p),
 		TransferQuantity: numericFromDecimal(quantity),
 	}
 	if from != nil {
@@ -508,24 +507,54 @@ func (s *Service) CreateFilamentSpool(
 		return FilamentSpool{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	spool, err := s.createFilamentSpoolTx(ctx, tx, p, input, spoolValues{
+		weight: weight, price: price, tare: tare, supplier: supplier,
+	}, requestID)
+	if err != nil {
+		return FilamentSpool{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return FilamentSpool{}, err
+	}
+	return s.loadSpool(ctx, machinelogbookdb.New(s.pool), spool.ID)
+}
+
+// spoolValues are the parsed and validated values of a FilamentSpoolInput.
+type spoolValues struct {
+	weight, price decimal.Decimal
+	tare          pgtype.Numeric
+	supplier      *string
+}
+
+// createFilamentSpoolTx registers the spool of a validated input inside the caller's transaction: the spool with its
+// label and identifiers, its stock (a purchase or a transfer from loose stock) and the audit event.
+func (s *Service) createFilamentSpoolTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	p authorization.Principal,
+	input FilamentSpoolInput,
+	values spoolValues,
+	requestID *uuid.UUID,
+) (machinelogbookdb.FilamentSpool, error) {
+	weight, price, tare, supplier := values.weight, values.price, values.tare, values.supplier
 	q := machinelogbookdb.New(tx)
 	material, err := q.GetMaterialForUpdate(ctx, input.MaterialID)
 	if err != nil {
-		return FilamentSpool{}, noRows(err)
+		return machinelogbookdb.FilamentSpool{}, noRows(err)
 	}
 	if material.InventoryVersion != input.ExpectedInventoryVersion {
-		return FilamentSpool{}, apperror.StaleWrite
+		return machinelogbookdb.FilamentSpool{}, apperror.StaleWrite
 	}
 	detail, err := q.GetMaterial(ctx, input.MaterialID)
 	if err != nil {
-		return FilamentSpool{}, err
+		return machinelogbookdb.FilamentSpool{}, err
 	}
 	if err = checkSpoolMaterial(detail); err != nil {
-		return FilamentSpool{}, err
+		return machinelogbookdb.FilamentSpool{}, err
 	}
 	label, err := nextSpoolLabel(ctx, q, spoolLabelPrefix(detail.MaterialTypeCode, detail.Variant, detail.ColorName))
 	if err != nil {
-		return FilamentSpool{}, err
+		return machinelogbookdb.FilamentSpool{}, err
 	}
 	spool, err := q.CreateFilamentSpool(
 		ctx,
@@ -542,10 +571,10 @@ func (s *Service) CreateFilamentSpool(
 		},
 	)
 	if err != nil {
-		return FilamentSpool{}, databaseError(err)
+		return machinelogbookdb.FilamentSpool{}, databaseError(err)
 	}
 	if err = addSpoolIdentifiers(ctx, q, spool.ID, input.Identifiers); err != nil {
-		return FilamentSpool{}, err
+		return machinelogbookdb.FilamentSpool{}, err
 	}
 	ref := spoolRef{SpoolID: spool.ID, SpoolDisplayID: spool.DisplayID, MaterialID: spool.MaterialID}
 	if input.StockMode == StockModeNewAcquisition {
@@ -572,7 +601,7 @@ func (s *Service) CreateFilamentSpool(
 	} else {
 		unassigned := decimalFromNumeric(material.Quantity).Sub(decimalFromNumeric(detail.AssignedQuantity))
 		if unassigned.LessThan(weight) {
-			return FilamentSpool{}, apperror.Conflicting("insufficient_unassigned_stock", "Not enough unassigned material stock")
+			return machinelogbookdb.FilamentSpool{}, apperror.Conflicting("insufficient_unassigned_stock", "Not enough unassigned material stock")
 		}
 		_, err = s.insertSpoolTransferRow(
 			ctx,
@@ -594,7 +623,7 @@ func (s *Service) CreateFilamentSpool(
 		}
 	}
 	if err != nil {
-		return FilamentSpool{}, databaseError(err)
+		return machinelogbookdb.FilamentSpool{}, databaseError(err)
 	}
 	if err = writeAudit(
 		ctx,
@@ -606,12 +635,9 @@ func (s *Service) CreateFilamentSpool(
 		requestID,
 		[]string{"materialId", "displayId", "stockMode", "inventory", "metadata"},
 	); err != nil {
-		return FilamentSpool{}, err
+		return machinelogbookdb.FilamentSpool{}, err
 	}
-	if err = tx.Commit(ctx); err != nil {
-		return FilamentSpool{}, err
-	}
-	return s.loadSpool(ctx, machinelogbookdb.New(s.pool), spool.ID)
+	return spool, nil
 }
 
 func (s *Service) UpdateFilamentSpool(

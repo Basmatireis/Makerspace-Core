@@ -676,20 +676,9 @@ func writeAuditWithMetadata(
 	}, p))
 }
 
-// withActor names the principal as the event's actor: its account, the kiosk of an unlocked kiosk staff area (which
-// acts without a person), or else the system.
+// withActor names the principal as the event's actor (see audit.ByPrincipal).
 func withActor(event audit.Event, p authorization.Principal) audit.Event {
-	event.ActorAccountID = accountPointer(p)
-	switch {
-	case event.ActorAccountID != nil:
-		event.ActorType = audit.ActorUser
-	case p.KioskStaff && p.Device != nil:
-		device := p.Device.ID
-		event.ActorType, event.ActorDeviceID = audit.ActorDevice, &device
-	default:
-		event.ActorType = audit.ActorSystem
-	}
-	return event
+	return audit.ByPrincipal(event, p)
 }
 
 func processFromRow(row machinelogbookdb.Process, measures []ProcessMeasure) Process {

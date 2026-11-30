@@ -506,6 +506,7 @@ var Tables = []Table{
 		"identity_value":     System,
 		"model":              System,
 	}},
+	{Name: "printer_slot_report_dismissals", Columns: map[string]Treatment{"report_key": System}},
 	{Name: "printer_slots", Columns: map[string]Treatment{
 		"name":                Catalog,
 		"external_identifier": System,
