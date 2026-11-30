@@ -190,6 +190,7 @@ func (s *Service) CreateManualJobInTransaction(
 	job, err := s.insertJob(
 		ctx,
 		q,
+		p,
 		now,
 		input.MachineID,
 		personID,
@@ -229,9 +230,12 @@ func (s *Service) CreateManualJobInTransaction(
 	return s.jobFromRow(ctx, q, job)
 }
 
+// insertJob creates a job. A job created in a kiosk's unlocked staff area remembers the kiosk, which lists and reaches
+// only its own recent jobs.
 func (s *Service) insertJob(
 	ctx context.Context,
 	q *machinelogbookdb.Queries,
+	p authorization.Principal,
 	now time.Time,
 	machineID uuid.UUID,
 	personID, organizationID *uuid.UUID,
@@ -253,6 +257,7 @@ func (s *Service) insertJob(
 			OperatorPersonID:       &operatorID,
 			Title:                  title,
 			Notes:                  notes,
+			CreatedByDeviceID:      kioskDeviceID(p),
 		},
 	)
 	if err != nil {

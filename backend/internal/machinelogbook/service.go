@@ -666,19 +666,30 @@ func writeAuditWithMetadata(
 	fields []string,
 	metadata map[string]any,
 ) error {
-	event := audit.Event{
-		Metadata:       metadata,
-		ActorAccountID: accountPointer(p),
-		Action:         action,
-		ResourceType:   resource,
-		ResourceID:     &id,
-		RequestID:      requestID,
-		ChangedFields:  fields,
+	return audit.Write(ctx, tx, withActor(audit.Event{
+		Metadata:      metadata,
+		Action:        action,
+		ResourceType:  resource,
+		ResourceID:    &id,
+		RequestID:     requestID,
+		ChangedFields: fields,
+	}, p))
+}
+
+// withActor names the principal as the event's actor: its account, the kiosk of an unlocked kiosk staff area (which
+// acts without a person), or else the system.
+func withActor(event audit.Event, p authorization.Principal) audit.Event {
+	event.ActorAccountID = accountPointer(p)
+	switch {
+	case event.ActorAccountID != nil:
+		event.ActorType = audit.ActorUser
+	case p.KioskStaff && p.Device != nil:
+		device := p.Device.ID
+		event.ActorType, event.ActorDeviceID = audit.ActorDevice, &device
+	default:
+		event.ActorType = audit.ActorSystem
 	}
-	if event.ActorAccountID == nil {
-		event.ActorType = "system"
-	}
-	return audit.Write(ctx, tx, event)
+	return event
 }
 
 func processFromRow(row machinelogbookdb.Process, measures []ProcessMeasure) Process {

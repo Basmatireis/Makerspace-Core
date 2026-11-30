@@ -142,6 +142,7 @@ type Querier interface {
 	// The unit cost of the spool's own purchase; existing-stock spools have none.
 	GetFilamentSpoolPurchaseUnitCost(ctx context.Context, spoolID *uuid.UUID) (pgtype.Numeric, error)
 	GetInventoryTransaction(ctx context.Context, id uuid.UUID) (InventoryTransaction, error)
+	GetKioskJobScope(ctx context.Context, id uuid.UUID) (GetKioskJobScopeRow, error)
 	GetMachine(ctx context.Context, id uuid.UUID) (GetMachineRow, error)
 	GetMachineForUpdate(ctx context.Context, id uuid.UUID) (Machine, error)
 	GetMachineJobBase(ctx context.Context, id uuid.UUID) (MachineJob, error)
@@ -217,6 +218,14 @@ type Querier interface {
 	// order's snapshot is older than the job.
 	ListJobAttentionFacts(ctx context.Context, jobIds []uuid.UUID) ([]ListJobAttentionFactsRow, error)
 	ListJobRunsForUpdate(ctx context.Context, jobID *uuid.UUID) ([]MachineRun, error)
+	// Recorded runs nobody has assigned to a job that started since the given time, newest first.
+	ListKioskClaimableRuns(ctx context.Context, arg ListKioskClaimableRunsParams) ([]ListKioskClaimableRunsRow, error)
+	// The jobs a kiosk's staff area created (new or claimed) since the given time, newest first.
+	ListKioskDeviceJobIDs(ctx context.Context, arg ListKioskDeviceJobIDsParams) ([]uuid.UUID, error)
+	ListKioskMachines(ctx context.Context) ([]ListKioskMachinesRow, error)
+	// People to pick on a kiosk: everyone checked in, and with search_all everyone whose name matches. Only the name,
+	// the membership role and whether the person is here leave the database.
+	ListKioskPeople(ctx context.Context, arg ListKioskPeopleParams) ([]ListKioskPeopleRow, error)
 	ListLatestReportedUsageItemsForRuns(ctx context.Context, runIds []uuid.UUID) ([]MachineRunReportedUsageItem, error)
 	// The segments of the latest report revision, with the article of the spool each one resolved to.
 	ListLatestReportedUsageSegmentsForRuns(ctx context.Context, runIds []uuid.UUID) ([]ListLatestReportedUsageSegmentsForRunsRow, error)

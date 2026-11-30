@@ -624,6 +624,7 @@ type MachineJob struct {
 	DeletedBy                *uuid.UUID
 	HiddenFromSignage        bool
 	BillingRevision          int64
+	CreatedByDeviceID        *uuid.UUID
 }
 
 type MachineJobPricingSnapshot struct {

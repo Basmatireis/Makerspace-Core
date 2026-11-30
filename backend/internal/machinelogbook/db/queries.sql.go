@@ -17,7 +17,7 @@ const activatePricingSnapshot = `-- name: ActivatePricingSnapshot :one
 UPDATE machine_jobs SET active_pricing_snapshot_id = $1, pricing_status = $2,
     calculated_price = $3, effective_price = $4, version = version + 1, billing_revision = billing_revision + 1, updated_at = now()
 WHERE id = $5 AND version = $6
-RETURNING id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision
+RETURNING id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision, created_by_device_id
 `
 
 type ActivatePricingSnapshotParams struct {
@@ -66,6 +66,7 @@ func (q *Queries) ActivatePricingSnapshot(ctx context.Context, arg ActivatePrici
 		&i.DeletedBy,
 		&i.HiddenFromSignage,
 		&i.BillingRevision,
+		&i.CreatedByDeviceID,
 	)
 	return i, err
 }
@@ -270,7 +271,7 @@ func (q *Queries) BumpFilamentSpoolVersion(ctx context.Context, arg BumpFilament
 const bumpMachineJobVersion = `-- name: BumpMachineJobVersion :one
 UPDATE machine_jobs SET version = version + 1, billing_revision = billing_revision + 1, updated_at = now()
 WHERE id = $1 AND version = $2
-RETURNING id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision
+RETURNING id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision, created_by_device_id
 `
 
 type BumpMachineJobVersionParams struct {
@@ -309,6 +310,7 @@ func (q *Queries) BumpMachineJobVersion(ctx context.Context, arg BumpMachineJobV
 		&i.DeletedBy,
 		&i.HiddenFromSignage,
 		&i.BillingRevision,
+		&i.CreatedByDeviceID,
 	)
 	return i, err
 }
@@ -429,7 +431,7 @@ UPDATE machine_jobs SET price_adjustment_kind = NULL, price_adjustment_value = N
     price_adjusted_by_account_id = NULL, price_adjusted_at = NULL, effective_price = calculated_price,
     version = version + 1, billing_revision = billing_revision + 1, updated_at = now()
 WHERE id = $1 AND version = $2
-RETURNING id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision
+RETURNING id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision, created_by_device_id
 `
 
 type ClearMachineJobPriceAdjustmentParams struct {
@@ -467,6 +469,7 @@ func (q *Queries) ClearMachineJobPriceAdjustment(ctx context.Context, arg ClearM
 		&i.DeletedBy,
 		&i.HiddenFromSignage,
 		&i.BillingRevision,
+		&i.CreatedByDeviceID,
 	)
 	return i, err
 }
@@ -1103,10 +1106,11 @@ func (q *Queries) CreateMachine(ctx context.Context, arg CreateMachineParams) (M
 }
 
 const createMachineJob = `-- name: CreateMachineJob :one
-INSERT INTO machine_jobs (id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, title, notes)
+INSERT INTO machine_jobs (id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, title, notes,
+                          created_by_device_id)
 VALUES ($1, $2, $3, $4, $5,
-        $6, $7, $8)
-RETURNING id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision
+        $6, $7, $8, $9)
+RETURNING id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision, created_by_device_id
 `
 
 type CreateMachineJobParams struct {
@@ -1118,6 +1122,7 @@ type CreateMachineJobParams struct {
 	OperatorPersonID       *uuid.UUID
 	Title                  *string
 	Notes                  *string
+	CreatedByDeviceID      *uuid.UUID
 }
 
 func (q *Queries) CreateMachineJob(ctx context.Context, arg CreateMachineJobParams) (MachineJob, error) {
@@ -1130,6 +1135,7 @@ func (q *Queries) CreateMachineJob(ctx context.Context, arg CreateMachineJobPara
 		arg.OperatorPersonID,
 		arg.Title,
 		arg.Notes,
+		arg.CreatedByDeviceID,
 	)
 	var i MachineJob
 	err := row.Scan(
@@ -1159,6 +1165,7 @@ func (q *Queries) CreateMachineJob(ctx context.Context, arg CreateMachineJobPara
 		&i.DeletedBy,
 		&i.HiddenFromSignage,
 		&i.BillingRevision,
+		&i.CreatedByDeviceID,
 	)
 	return i, err
 }
@@ -2187,7 +2194,7 @@ func (q *Queries) GetDefaultPricingGroup(ctx context.Context) (PricingGroup, err
 }
 
 const getDeletedMachineJobForUpdate = `-- name: GetDeletedMachineJobForUpdate :one
-SELECT id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision FROM machine_jobs WHERE id = $1 AND deleted_at IS NOT NULL FOR UPDATE
+SELECT id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision, created_by_device_id FROM machine_jobs WHERE id = $1 AND deleted_at IS NOT NULL FOR UPDATE
 `
 
 func (q *Queries) GetDeletedMachineJobForUpdate(ctx context.Context, id uuid.UUID) (MachineJob, error) {
@@ -2220,6 +2227,7 @@ func (q *Queries) GetDeletedMachineJobForUpdate(ctx context.Context, id uuid.UUI
 		&i.DeletedBy,
 		&i.HiddenFromSignage,
 		&i.BillingRevision,
+		&i.CreatedByDeviceID,
 	)
 	return i, err
 }
@@ -2470,6 +2478,22 @@ func (q *Queries) GetInventoryTransaction(ctx context.Context, id uuid.UUID) (In
 	return i, err
 }
 
+const getKioskJobScope = `-- name: GetKioskJobScope :one
+SELECT created_by_device_id, created_at FROM machine_jobs WHERE id = $1 AND deleted_at IS NULL
+`
+
+type GetKioskJobScopeRow struct {
+	CreatedByDeviceID *uuid.UUID
+	CreatedAt         time.Time
+}
+
+func (q *Queries) GetKioskJobScope(ctx context.Context, id uuid.UUID) (GetKioskJobScopeRow, error) {
+	row := q.db.QueryRow(ctx, getKioskJobScope, id)
+	var i GetKioskJobScopeRow
+	err := row.Scan(&i.CreatedByDeviceID, &i.CreatedAt)
+	return i, err
+}
+
 const getMachine = `-- name: GetMachine :one
 SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, mt.name AS process_name, mt.active AS process_active, mt.integration AS process_integration, mt.version AS process_version,
        mt.created_at AS process_created_at, mt.updated_at AS process_updated_at,
@@ -2556,7 +2580,7 @@ func (q *Queries) GetMachineForUpdate(ctx context.Context, id uuid.UUID) (Machin
 }
 
 const getMachineJobBase = `-- name: GetMachineJobBase :one
-SELECT id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision FROM machine_jobs WHERE id = $1 AND deleted_at IS NULL
+SELECT id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision, created_by_device_id FROM machine_jobs WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetMachineJobBase(ctx context.Context, id uuid.UUID) (MachineJob, error) {
@@ -2589,12 +2613,13 @@ func (q *Queries) GetMachineJobBase(ctx context.Context, id uuid.UUID) (MachineJ
 		&i.DeletedBy,
 		&i.HiddenFromSignage,
 		&i.BillingRevision,
+		&i.CreatedByDeviceID,
 	)
 	return i, err
 }
 
 const getMachineJobForUpdate = `-- name: GetMachineJobForUpdate :one
-SELECT id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision FROM machine_jobs WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+SELECT id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision, created_by_device_id FROM machine_jobs WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
 `
 
 func (q *Queries) GetMachineJobForUpdate(ctx context.Context, id uuid.UUID) (MachineJob, error) {
@@ -2627,6 +2652,7 @@ func (q *Queries) GetMachineJobForUpdate(ctx context.Context, id uuid.UUID) (Mac
 		&i.DeletedBy,
 		&i.HiddenFromSignage,
 		&i.BillingRevision,
+		&i.CreatedByDeviceID,
 	)
 	return i, err
 }
@@ -5118,6 +5144,201 @@ func (q *Queries) ListJobRunsForUpdate(ctx context.Context, jobID *uuid.UUID) ([
 			&i.ArtifactManual,
 			&i.FormerJobID,
 			&i.PlateNumber,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKioskClaimableRuns = `-- name: ListKioskClaimableRuns :many
+SELECT r.id, r.display_id, r.file_name, r.state, r.version,
+       COALESCE(r.started_at, r.first_observed_at)::timestamptz AS started_at, r.ended_at,
+       m.name AS machine_name
+FROM machine_runs r JOIN machines m ON m.id = r.machine_id
+WHERE r.source = 'recorded' AND r.job_id IS NULL AND r.deleted_at IS NULL
+  AND COALESCE(r.started_at, r.first_observed_at) >= $1::timestamptz
+ORDER BY COALESCE(r.started_at, r.first_observed_at) DESC, r.id DESC
+LIMIT $2
+`
+
+type ListKioskClaimableRunsParams struct {
+	Since     time.Time
+	PageLimit int32
+}
+
+type ListKioskClaimableRunsRow struct {
+	ID          uuid.UUID
+	DisplayID   string
+	FileName    *string
+	State       *string
+	Version     int64
+	StartedAt   time.Time
+	EndedAt     pgtype.Timestamptz
+	MachineName string
+}
+
+// Recorded runs nobody has assigned to a job that started since the given time, newest first.
+func (q *Queries) ListKioskClaimableRuns(ctx context.Context, arg ListKioskClaimableRunsParams) ([]ListKioskClaimableRunsRow, error) {
+	rows, err := q.db.Query(ctx, listKioskClaimableRuns, arg.Since, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKioskClaimableRunsRow{}
+	for rows.Next() {
+		var i ListKioskClaimableRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DisplayID,
+			&i.FileName,
+			&i.State,
+			&i.Version,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.MachineName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKioskDeviceJobIDs = `-- name: ListKioskDeviceJobIDs :many
+SELECT id FROM machine_jobs
+WHERE created_by_device_id = $1 AND created_at >= $2::timestamptz AND deleted_at IS NULL
+ORDER BY created_at DESC, id DESC
+LIMIT $3
+`
+
+type ListKioskDeviceJobIDsParams struct {
+	DeviceID  *uuid.UUID
+	Since     time.Time
+	PageLimit int32
+}
+
+// The jobs a kiosk's staff area created (new or claimed) since the given time, newest first.
+func (q *Queries) ListKioskDeviceJobIDs(ctx context.Context, arg ListKioskDeviceJobIDsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listKioskDeviceJobIDs, arg.DeviceID, arg.Since, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKioskMachines = `-- name: ListKioskMachines :many
+SELECT m.id, m.name, m.status, pr.id AS process_id, pr.name AS process_name
+FROM machines m JOIN processes pr ON pr.id = m.process_id
+WHERE m.status <> 'retired'
+ORDER BY lower(m.name), m.id
+`
+
+type ListKioskMachinesRow struct {
+	ID          uuid.UUID
+	Name        string
+	Status      string
+	ProcessID   uuid.UUID
+	ProcessName string
+}
+
+func (q *Queries) ListKioskMachines(ctx context.Context) ([]ListKioskMachinesRow, error) {
+	rows, err := q.db.Query(ctx, listKioskMachines)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKioskMachinesRow{}
+	for rows.Next() {
+		var i ListKioskMachinesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Status,
+			&i.ProcessID,
+			&i.ProcessName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKioskPeople = `-- name: ListKioskPeople :many
+SELECT p.id AS person_id, btrim(p.first_name || ' ' || p.last_name) AS display_name,
+       COALESCE((SELECT r.name FROM person_roles pr JOIN roles r ON r.id = pr.role_id
+                 WHERE pr.person_id = p.id AND r.system_key IN ('supervisor', 'trainee', 'visitor')
+                 ORDER BY r.name LIMIT 1), '')::text AS membership_role,
+       EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in') AS checked_in
+FROM people p
+WHERE ($1::boolean
+       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
+  AND ($2::text = ''
+       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($2::text) || '%')
+  AND (NOT $3::boolean
+       OR EXISTS (SELECT 1 FROM accounts a WHERE a.person_id = p.id AND a.status = 'enabled'))
+ORDER BY checked_in DESC, lower(p.last_name), lower(p.first_name), p.id
+LIMIT $4
+`
+
+type ListKioskPeopleParams struct {
+	SearchAll     bool
+	Search        string
+	OperatorsOnly bool
+	PageLimit     int32
+}
+
+type ListKioskPeopleRow struct {
+	PersonID       uuid.UUID
+	DisplayName    string
+	MembershipRole string
+	CheckedIn      bool
+}
+
+// People to pick on a kiosk: everyone checked in, and with search_all everyone whose name matches. Only the name,
+// the membership role and whether the person is here leave the database.
+func (q *Queries) ListKioskPeople(ctx context.Context, arg ListKioskPeopleParams) ([]ListKioskPeopleRow, error) {
+	rows, err := q.db.Query(ctx, listKioskPeople,
+		arg.SearchAll,
+		arg.Search,
+		arg.OperatorsOnly,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKioskPeopleRow{}
+	for rows.Next() {
+		var i ListKioskPeopleRow
+		if err := rows.Scan(
+			&i.PersonID,
+			&i.DisplayName,
+			&i.MembershipRole,
+			&i.CheckedIn,
 		); err != nil {
 			return nil, err
 		}
@@ -7837,7 +8058,7 @@ UPDATE machine_jobs SET pricing_status = $1, calculated_price = $2,
         OR machine_jobs.effective_price IS DISTINCT FROM $3 THEN 1 ELSE 0 END),
     updated_at = now()
 WHERE id = $5 AND version = $6
-RETURNING id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision
+RETURNING id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision, created_by_device_id
 `
 
 type RecalculateMachineJobPriceParams struct {
@@ -7888,6 +8109,7 @@ func (q *Queries) RecalculateMachineJobPrice(ctx context.Context, arg Recalculat
 		&i.DeletedBy,
 		&i.HiddenFromSignage,
 		&i.BillingRevision,
+		&i.CreatedByDeviceID,
 	)
 	return i, err
 }
@@ -7896,7 +8118,7 @@ const refreshMachineJobPrice = `-- name: RefreshMachineJobPrice :one
 UPDATE machine_jobs SET pricing_status = $1, calculated_price = $2,
     effective_price = $3, updated_at = now()
 WHERE id = $4
-RETURNING id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision
+RETURNING id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision, created_by_device_id
 `
 
 type RefreshMachineJobPriceParams struct {
@@ -7942,6 +8164,7 @@ func (q *Queries) RefreshMachineJobPrice(ctx context.Context, arg RefreshMachine
 		&i.DeletedBy,
 		&i.HiddenFromSignage,
 		&i.BillingRevision,
+		&i.CreatedByDeviceID,
 	)
 	return i, err
 }
@@ -8330,7 +8553,7 @@ UPDATE machine_jobs SET price_adjustment_kind = $1, price_adjustment_value = $2,
     price_adjusted_at = $5, effective_price = $6, version = version + 1,
     billing_revision = billing_revision + 1, updated_at = now()
 WHERE id = $7 AND version = $8
-RETURNING id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision
+RETURNING id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision, created_by_device_id
 `
 
 type SetMachineJobPriceAdjustmentParams struct {
@@ -8383,6 +8606,7 @@ func (q *Queries) SetMachineJobPriceAdjustment(ctx context.Context, arg SetMachi
 		&i.DeletedBy,
 		&i.HiddenFromSignage,
 		&i.BillingRevision,
+		&i.CreatedByDeviceID,
 	)
 	return i, err
 }
@@ -8529,7 +8753,7 @@ func (q *Queries) SnapshotRunUsagesOfMaterial(ctx context.Context, materialID *u
 const softDeleteMachineJob = `-- name: SoftDeleteMachineJob :one
 UPDATE machine_jobs SET deleted_at = $1, deleted_by = $2, version = version + 1, billing_revision = billing_revision + 1, updated_at = $1
 WHERE id = $3 AND deleted_at IS NULL AND version = $4
-RETURNING id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision
+RETURNING id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision, created_by_device_id
 `
 
 type SoftDeleteMachineJobParams struct {
@@ -8574,6 +8798,7 @@ func (q *Queries) SoftDeleteMachineJob(ctx context.Context, arg SoftDeleteMachin
 		&i.DeletedBy,
 		&i.HiddenFromSignage,
 		&i.BillingRevision,
+		&i.CreatedByDeviceID,
 	)
 	return i, err
 }
@@ -9854,7 +10079,7 @@ UPDATE machine_jobs SET machine_id = $1,
         OR machine_jobs.title IS DISTINCT FROM $6 THEN 1 ELSE 0 END),
     version = version + 1, updated_at = now()
 WHERE machine_jobs.id = $8 AND machine_jobs.version = $9
-RETURNING id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision
+RETURNING id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, notes, pricing_status, calculated_price, price_adjustment_reason, price_adjusted_by_account_id, price_adjusted_at, active_pricing_snapshot_id, version, created_at, updated_at, title, price_adjustment_kind, price_adjustment_value, effective_price, outcome_override, artifact_id, deleted_at, deleted_by, hidden_from_signage, billing_revision, created_by_device_id
 `
 
 type UpdateMachineJobFactsParams struct {
@@ -9911,6 +10136,7 @@ func (q *Queries) UpdateMachineJobFacts(ctx context.Context, arg UpdateMachineJo
 		&i.DeletedBy,
 		&i.HiddenFromSignage,
 		&i.BillingRevision,
+		&i.CreatedByDeviceID,
 	)
 	return i, err
 }

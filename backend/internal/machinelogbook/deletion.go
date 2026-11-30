@@ -48,19 +48,14 @@ func auditDeletedRun(
 	if run.JobID != nil {
 		metadata["jobId"] = run.JobID.String()
 	}
-	event := audit.Event{
-		ActorAccountID: accountPointer(p),
-		Action:         "machine_run.deleted",
-		ResourceType:   "machine_run",
-		ResourceID:     &run.ID,
-		RequestID:      requestID,
-		ChangedFields:  fields,
-		Metadata:       metadata,
-	}
-	if event.ActorAccountID == nil {
-		event.ActorType = "system"
-	}
-	return audit.Write(ctx, tx, event)
+	return audit.Write(ctx, tx, withActor(audit.Event{
+		Action:        "machine_run.deleted",
+		ResourceType:  "machine_run",
+		ResourceID:    &run.ID,
+		RequestID:     requestID,
+		ChangedFields: fields,
+		Metadata:      metadata,
+	}, p))
 }
 
 // reverseRunConsumption restores the material the runs consumed. For every
@@ -197,6 +192,21 @@ func (s *Service) DeleteRun(
 	reverseConsumption bool,
 	requestID *uuid.UUID,
 ) error {
+	return s.deleteRun(ctx, p, id, expected, reverseConsumption, nil, requestID)
+}
+
+// runGuard decides, under the locks of the run and its job, whether a caller may change the run.
+type runGuard func(run machinelogbookdb.MachineRun, job *machinelogbookdb.MachineJob) error
+
+func (s *Service) deleteRun(
+	ctx context.Context,
+	p authorization.Principal,
+	id uuid.UUID,
+	expected int64,
+	reverseConsumption bool,
+	guard runGuard,
+	requestID *uuid.UUID,
+) error {
 	// Removing a mistaken manual run is an editing operation; recorded runs
 	// need machine_jobs.delete, which is checked once the run is known.
 	if !p.Has(authorization.MachineJobsEdit) && !p.Has(authorization.MachineJobsDelete) {
@@ -211,9 +221,14 @@ func (s *Service) DeleteRun(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := machinelogbookdb.New(tx)
-	run, _, err := s.lockedRun(ctx, tx, id)
+	run, job, err := s.lockedRun(ctx, tx, id)
 	if err != nil {
 		return err
+	}
+	if guard != nil {
+		if err = guard(run, job); err != nil {
+			return err
+		}
 	}
 	if RunSource(run.Source) == RunSourceRecorded {
 		if err = require(p, authorization.MachineJobsDelete); err != nil {

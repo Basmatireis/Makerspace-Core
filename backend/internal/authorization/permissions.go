@@ -454,7 +454,13 @@ type Principal struct {
 // whole authority of a kiosk's /terminal/staff/* operations, independent of any role; each phase of the kiosk staff
 // tools adds exactly the permissions its operations check.
 func KioskStaffPermissions() []Permission {
-	return []Permission{}
+	return []Permission{
+		// Jobs & runs: the kiosk's own recent jobs, new manual jobs, claiming recorded runs and correcting the
+		// manual runs of its jobs. The machine logbook limits every one of them to the kiosk's own jobs.
+		MachineJobsRead, MachineJobsCreate, MachineJobsEdit,
+		// The machine and material pickers of a job.
+		MachinesRead, InventoryRead,
+	}
 }
 
 // KioskStaffPrincipal is the principal of the unlocked staff area of a kiosk: the device is the actor and holds

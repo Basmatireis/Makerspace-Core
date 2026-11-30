@@ -62,6 +62,7 @@ func (s *Service) CreateJobFromRun(
 	job, err := s.insertJob(
 		ctx,
 		q,
+		p,
 		s.now(),
 		run.MachineID,
 		personID,
