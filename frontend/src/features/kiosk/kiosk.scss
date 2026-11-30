@@ -147,15 +147,16 @@ body:has(.tablet) {
 
 .tablet-home {
   display: grid;
-  gap: $spacing-08;
+  gap: $spacing-07;
   inline-size: 100%;
-  max-inline-size: 48rem;
+  max-inline-size: 52rem;
 }
 
-// The start screen sits in the middle of the free space; the other screens start at the top.
+// The welcome text and the main actions sit in the upper third of the start screen; Staff stays in the corner below.
 .tablet-main:has(> .tablet-home) {
-  place-content: center;
+  align-content: start;
   justify-items: center;
+  padding-block-start: max(#{$spacing-08}, 8vh);
 }
 
 .tablet-home__title,
@@ -210,6 +211,11 @@ body:has(.tablet) {
   color: $text-secondary;
 }
 
+// Check in and Check out are the two large blocks of the start screen.
+.tablet-home__actions .tablet-action.cds--btn {
+  min-block-size: 14rem;
+}
+
 .tablet-action.cds--btn {
   @include type-style('heading-05');
   max-inline-size: none;
@@ -245,6 +251,34 @@ body:has(.tablet) {
   inset-block-end: $spacing-05;
   inset-inline-end: $spacing-05;
   color: $text-secondary;
+}
+
+// The person screen of a tap on a name in the presence list.
+.tablet-personscreen {
+  display: flex;
+  align-items: center;
+  gap: $spacing-06;
+}
+
+.tablet-personscreen__avatar {
+  @include type-style('heading-06');
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  inline-size: 5rem;
+  block-size: 5rem;
+  border-radius: 50%;
+  background: $layer-accent-01;
+}
+
+.tablet-personscreen__actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: $spacing-05;
+}
+
+.tablet-action.tablet-personscreen__action.cds--btn {
+  min-block-size: 7rem;
 }
 
 // Staff area: no presence list, the main area takes the full width.

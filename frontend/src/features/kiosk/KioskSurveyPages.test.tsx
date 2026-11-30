@@ -73,7 +73,13 @@ describe('public kiosk and survey pages', () => {
     expect(screen.getByRole('link', { name: 'Staff' })).toHaveAttribute('href', '/login');
     expect(authRequests).toBe(0);
 
+    expect(screen.getByText('Tap your name to check out.')).toBeInTheDocument();
     await user.click(publicName);
+    // A tap opens the person screen; Check out there leads to the confirmation of the tap check-out.
+    expect(await screen.findByRole('heading', { name: 'Ada L.' })).toBeInTheDocument();
+    expect(screen.getByText(/Here since/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Upload files' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Check out' }));
     await user.click(await screen.findByRole('button', { name: 'Check out Ada L.' }));
     await waitFor(() => expect(checkedOut).toBe(true));
     expect(await screen.findByRole('heading', { name: 'See you, Ada!' })).toBeInTheDocument();
@@ -120,11 +126,17 @@ describe('public kiosk and survey pages', () => {
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
 
-    await user.click(await screen.findByText('Ada L.'));
-    expect(screen.queryByRole('button', { name: 'Check out Ada L.' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Leaving? Tap your name to check out.')).not.toBeInTheDocument();
+    expect(await screen.findByText('Ada L.')).toBeInTheDocument();
+    expect(screen.queryByText(/Tap your name/)).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Check out' }));
+    // The person screen still opens, but offers neither check-out nor uploads.
+    await user.click(screen.getByText('Ada L.'));
+    expect(await screen.findByRole('heading', { name: 'Ada L.' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Check out' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Upload files' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await user.click(await screen.findByRole('button', { name: 'Check out' }));
     expect(await screen.findByLabelText('Login name')).toBeInTheDocument();
   });
 

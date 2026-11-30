@@ -5,7 +5,13 @@ import {
   listTerminalPresence,
   terminalPublicCheckOut,
 } from '../../api/generated/attendance/attendance';
-import type { KioskNotice, TerminalConsentCategory, TerminalSurveyOffer, Visit } from '../../api/generated/models';
+import type {
+  KioskNotice,
+  PublicPresence,
+  TerminalConsentCategory,
+  TerminalSurveyOffer,
+  Visit,
+} from '../../api/generated/models';
 import { BrandMark } from '../../app/BrandMark';
 import { ErrorState, FullPageLoading } from '../../app/PageState';
 import { ApiError, apiErrorCode } from '../../api/http-client';
@@ -18,6 +24,7 @@ import { CredentialsScreen } from './components/CredentialsScreen';
 import { LabRulesScreen } from './components/LabRulesScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { KioskPairingScreen } from './KioskPairingScreen';
+import { PersonScreen } from './components/PersonScreen';
 import { PresencePanel } from './components/PresencePanel';
 import { ResultScreen } from './components/ResultScreen';
 import { StaffArea } from './components/StaffArea';
@@ -60,6 +67,8 @@ type Screen =
   | { kind: 'staff' }
   /** Price lookup for machine time and materials, open to everybody at the tablet. */
   | { kind: 'price' }
+  /** A person tapped in the presence list. */
+  | { kind: 'person'; visitId: string }
   | ResultState;
 
 export function VisitorKioskPage() {
@@ -217,6 +226,15 @@ export function VisitorKioskPage() {
             onStaff={context.staffToolsEnabled ? () => setScreen({ kind: 'staff-pin' }) : undefined}
           />
         )}
+        {screen.kind === 'person' && (
+          <PersonScreenOf
+            visitId={screen.visitId}
+            presence={presence.data?.items ?? []}
+            resetSeconds={context.kioskResetSeconds}
+            onCheckOut={publicTap ? (visitId) => openCheckOut(visitId) : undefined}
+            onBack={home}
+          />
+        )}
         {screen.kind === 'price' && (
           <Suspense fallback={<FullPageLoading label="Loading price lookup" />}>
             <PriceLookup onBack={home} resetSeconds={context.kioskResetSeconds} />
@@ -305,10 +323,40 @@ export function VisitorKioskPage() {
       {!fullWidth && (
         <PresencePanel
           items={presence.data?.items ?? []}
-          onSelect={publicTap ? (visit) => openCheckOut(visit.visitId) : undefined}
+          onSelect={(visit) => setScreen({ kind: 'person', visitId: visit.visitId })}
+          canCheckOut={publicTap}
         />
       )}
     </main>
+  );
+}
+
+/** The tapped person; a visit that ended meanwhile (checked out elsewhere) returns to the start screen. */
+function PersonScreenOf({
+  visitId,
+  presence,
+  resetSeconds,
+  onCheckOut,
+  onBack,
+}: {
+  visitId: string;
+  presence: PublicPresence[];
+  resetSeconds: number;
+  onCheckOut?: (visitId: string) => void;
+  onBack: () => void;
+}) {
+  const visit = presence.find((item) => item.visitId === visitId);
+  useEffect(() => {
+    if (!visit) onBack();
+  }, [visit, onBack]);
+  if (!visit) return null;
+  return (
+    <PersonScreen
+      visit={visit}
+      resetSeconds={resetSeconds}
+      onCheckOut={onCheckOut ? () => onCheckOut(visit.visitId) : undefined}
+      onBack={onBack}
+    />
   );
 }
 
