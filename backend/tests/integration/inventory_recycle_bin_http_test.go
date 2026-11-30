@@ -87,7 +87,7 @@ func TestInventoryRecycleBinOverHTTP(t *testing.T) {
 	var person openapi.Person
 	post(root, http.MethodPost, "/people", http.StatusCreated,
 		map[string]any{"firstName": "Delete", "lastName": "Reader", "email": "contact-" + readerLogin}, &person)
-	var account openapi.Account
+	var account openapi.AccountMutationResult
 	post(root, http.MethodPost, "/people/"+person.Id.String()+"/account", http.StatusCreated,
 		map[string]any{"loginEmail": readerLogin, "expectedVersion": person.Version}, &account)
 	post(root, http.MethodPut, "/accounts/"+account.Id.String()+"/password", http.StatusOK,

@@ -436,9 +436,8 @@ func (s *Server) CreatePersonAccount(
 		return nil, err
 	}
 	return openapi.CreatePersonAccount201JSONResponse{
-		Body: accountDTO(
-			account,
-		), Headers: openapi.CreatePersonAccount201ResponseHeaders{Location: apiBasePath + "/accounts/" + account.ID.String()},
+		Body:    accountMutationDTO(principal, account),
+		Headers: openapi.CreatePersonAccount201ResponseHeaders{Location: apiBasePath + "/accounts/" + account.ID.String()},
 	}, nil
 }
 
