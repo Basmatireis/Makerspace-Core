@@ -66,12 +66,12 @@ func TestAccountCreationResponseRespectsReadScope(t *testing.T) {
 		t.Run(access.name, func(t *testing.T) {
 			staff := e.staff("create-"+access.name, access.permissions(authorization.AccountsCreate)...)
 			personID := ids.New()
+			email := access.name + "-created@example.test"
 			if _, err := e.pool.Exec(testContext(t),
-				"INSERT INTO people (id, first_name, last_name) VALUES ($1, 'Accountless', 'Person')", personID,
+				"INSERT INTO people (id, first_name, last_name, email) VALUES ($1, 'Accountless', 'Person', $2)", personID, email,
 			); err != nil {
 				t.Fatal(err)
 			}
-			email := access.name + "-created@example.test"
 			response := e.do(staff.client, staff.csrf, http.MethodPost, "/people/"+personID.String()+"/account",
 				map[string]any{"expectedVersion": 1, "loginEmail": email})
 			assertStatus(t, response, http.StatusCreated)
