@@ -1394,7 +1394,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Account"
+                $ref: "#/components/schemas/AccountMutationResult"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1591,7 +1591,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Account"
+                $ref: "#/components/schemas/AccountMutationResult"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1630,7 +1630,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Account"
+                $ref: "#/components/schemas/AccountMutationResult"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1672,7 +1672,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Account"
+                $ref: "#/components/schemas/AccountMutationResult"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1711,7 +1711,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Account"
+                $ref: "#/components/schemas/AccountMutationResult"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1828,7 +1828,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/VersionRequest"}
       responses:
-        "200": {description: Account with sign-in by emailed code on., content: {application/json: {schema: {$ref: "#/components/schemas/Account"}}}}
+        "200": {description: Account with sign-in by emailed code on., content: {application/json: {schema: {$ref: "#/components/schemas/AccountMutationResult"}}}}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
@@ -1852,7 +1852,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/VersionRequest"}
       responses:
-        "200": {description: Account with sign-in by emailed code off., content: {application/json: {schema: {$ref: "#/components/schemas/Account"}}}}
+        "200": {description: Account with sign-in by emailed code off., content: {application/json: {schema: {$ref: "#/components/schemas/AccountMutationResult"}}}}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
@@ -1916,7 +1916,7 @@ paths:
           application/json:
             schema: {$ref: "#/components/schemas/VersionRequest"}
       responses:
-        "200": {description: Second factors removed., content: {application/json: {schema: {$ref: "#/components/schemas/Account"}}}}
+        "200": {description: Second factors removed., content: {application/json: {schema: {$ref: "#/components/schemas/AccountMutationResult"}}}}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
@@ -5138,13 +5138,15 @@ paths:
       summary: Pay the signed-in person's own unpaid orders and jobs
       description: |
         Always scoped to the session's person; every order must have them as customer and every job must be theirs.
-        Selected orders are paid in full. Selected jobs are put on one new finalized order for the person, which is
-        paid in full too. Everything happens in one transaction and is recorded under the person, with the same
-        order and payment audit events as at the sales counter. A cash or card entry that spans several orders is
+        Selected draft orders are finalized and selected orders are paid in full. Selected jobs are put on one new
+        finalized order for the person, which is paid in full too. Everything happens in one transaction and is
+        recorded under the person, with the same order and payment audit events as at the sales counter.
+        A cash or card entry that spans several orders is
         recorded as one receipt per order; a card slip's parts share its terminal reference.
-        Needs `orders.read`, `payments.read` and `payments.record`; jobs additionally need `orders.write` and
-        `orders.finalize`. `expectedTotal` is the total the person saw: when the server computes another total the
-        request fails with 409 `payment_total_changed`. Orders that are not the person's unpaid orders (including
+        Needs `orders.read`, `payments.read` and `payments.record`. Draft orders also need `orders.finalize`,
+        and jobs need both `orders.write` and `orders.finalize`. `expectedTotal` is the total the person saw.
+        When the server computes another total the request fails with 409 `payment_total_changed`.
+        Orders that are not the person's unpaid orders (including
         orders covered by an external invoice request) fail with 409 `order_not_payable`, jobs that are not their
         priced jobs waiting for an order with 409 `job_not_payable`. The payments must add up to the total exactly
         (422 `payment_total_mismatch`).
@@ -15865,8 +15867,24 @@ components:
         button: {$ref: "#/components/schemas/NotificationRuleButton"}
         onlyButtonCloses: {type: boolean}
         allowLater: {type: boolean}
-        onlineOnly: {type: boolean}
+        onlineOnly: {type: boolean, description: "Only people who have the application open in a visible tab (on the chosen devices, if `devices` is set)."}
+        laterMinutes:
+          type: integer
+          minimum: 1
+          maximum: 10080
+          nullable: true
+          description: "Online-only notifications: people who open the application within this many minutes still get it while the firing is unresolved. Needs `onlineOnly`."
+        devices: {$ref: "#/components/schemas/NotificationRuleDeviceFilter"}
         emailFallbackMinutes: {type: integer, minimum: 1, maximum: 1440, nullable: true}
+
+    NotificationRuleDeviceFilter:
+      type: object
+      additionalProperties: false
+      description: "Limits an online-only in-app notification to people signed in on one of these managed devices or on a device of one of these types. Needs `onlineOnly`; at least one entry."
+      required: [deviceIds, deviceTypeIds]
+      properties:
+        deviceIds: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}}
+        deviceTypeIds: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}}
 
     NotificationRuleSignageTarget:
       type: object
@@ -16114,7 +16132,7 @@ components:
         name: {type: string}
         channel: {type: string, enum: [in_app, email, signage, tablet]}
         step: {type: integer, minimum: 0, description: "0 is the rule's first actions, 1.. are escalation steps."}
-        status: {type: string, enum: [sent, skipped_consent, skipped_muted, skipped_condition, throttled, fallback, skipped_offline]}
+        status: {type: string, enum: [sent, skipped_consent, skipped_muted, skipped_condition, throttled, fallback, skipped_offline, waiting]}
         sentAt: {type: string, format: date-time}
         readAt: {type: string, format: date-time, nullable: true}
         deliveredAt: {type: string, format: date-time, nullable: true, description: "In-app only: when the poll first handed the notification to the person's account."}
@@ -18204,8 +18222,9 @@ components:
       additionalProperties: false
       required: [unpaidOrders, unbilledJobs, unpaidOrdersTotal, unbilledJobsTotal, total]
       description: |
-        What the person owes: their finalized orders with an outstanding amount that are not covered by an external
-        (wiRef) invoice request, and their own completely priced, ended jobs with a price that are on no order yet.
+        What the person owes: their open draft and finalized orders with a positive outstanding amount, and their own
+        completely priced, ended jobs with a price that are on no order yet. Orders covered by an external (wiRef) invoice
+        request and drafts created through the order replacement workflow are excluded.
         Always present for principals with `orders.read`, also when everything is settled.
       properties:
         unpaidOrders:
@@ -18224,7 +18243,7 @@ components:
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         reference: {type: string}
-        status: {type: string, enum: [finalized, reversed]}
+        status: {type: string, enum: [draft, finalized, reversed]}
         createdAt: {type: string, format: date-time}
         itemSummary: {type: string, description: "Description of the first item."}
         itemCount: {type: integer, minimum: 0}
@@ -18502,6 +18521,17 @@ components:
         version:
           $ref: "#/components/schemas/Version"
 
+    AccountMutationResult:
+      type: object
+      additionalProperties: false
+      required: [id, version]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        version: {$ref: "#/components/schemas/Version"}
+        account:
+          allOf: [{$ref: "#/components/schemas/Account"}]
+          description: Included only for the affected account itself or a caller with `accounts.read`.
+
     CreateAccountRequest:
       type: object
       additionalProperties: false
@@ -18575,20 +18605,23 @@ components:
     PasswordResetIssue:
       type: object
       additionalProperties: false
-      required: [expiresAt, account, deliveryStatus, setupUrl]
+      required: [expiresAt, deliveryStatus, setupUrl]
       properties:
         expiresAt:
           type: string
           format: date-time
         account:
-          $ref: "#/components/schemas/Account"
+          allOf: [{$ref: "#/components/schemas/Account"}]
+          description: Included only for the affected account itself or a caller with `accounts.read`.
         deliveryStatus:
           type: string
           enum: [sent, manual]
         setupUrl:
           type: string
           nullable: true
-          description: One-time relative setup URL returned only to an authorized administrator when mail is not configured.
+          description: |
+            One-time relative URL for manual delivery. Password-reset and invitation URLs include the login email only
+            for the affected account itself or a caller with `accounts.read`. Otherwise the recipient enters their email.
 
     MailConfiguration:
       type: object
@@ -18859,7 +18892,9 @@ components:
       required: [delivery]
       properties:
         delivery: {type: string, enum: [sent, failed]}
-        address: {type: string, description: "The login email the code was mailed to."}
+        address:
+          type: string
+          description: The login email used for delivery, included only for the affected account itself or a caller with `accounts.read`.
 
     VersionRequest:
       type: object
@@ -23065,9 +23100,11 @@ components:
           description: >-
             connector_offline: the assigned connector has not been heard from for 90 seconds or reports the printer
             disconnected. connector_error: the connector reports the printer degraded or an error code.
+            printer_storage_unavailable: the printer reports its status, but the connector cannot fetch print files
+            and timelapses from its storage (for example ftps_timeout or storage_worker_stalled).
             printer_error_open: the printer reports an error that has not cleared. out_of_order: the machine is in
             maintenance. runs_unassigned: ended recorded runs of the machine wait for a job.
-          enum: [connector_offline, connector_error, printer_error_open, out_of_order, runs_unassigned]
+          enum: [connector_offline, connector_error, printer_storage_unavailable, printer_error_open, out_of_order, runs_unassigned]
         message: {type: string, description: Short English sentence for people.}
 
     MachinePage:

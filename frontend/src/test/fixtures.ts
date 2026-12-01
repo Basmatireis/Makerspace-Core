@@ -1,4 +1,4 @@
-import type { Account, CurrentUser, PermissionId, Person, Role } from '../api/generated/models';
+import type { Account, AccountMutationResult, CurrentUser, PermissionId, Person, Role } from '../api/generated/models';
 
 export const fixturePersonId = '0192f6f8-743e-7c77-a349-cd07c3e8a901';
 export const fixtureAccountId = '0192f6f8-743e-7c77-a349-cd07c3e8a902';
@@ -48,6 +48,10 @@ export function accountFixture(overrides: Partial<Account> = {}): Account {
     version: 1,
     ...overrides,
   };
+}
+
+export function accountMutationFixture(account = accountFixture()): AccountMutationResult {
+  return { id: account.id, version: account.version, account };
 }
 
 export function personFixture(overrides: Partial<Person> = {}): Person {

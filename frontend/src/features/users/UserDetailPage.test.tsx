@@ -5,7 +5,14 @@ import { describe, expect, it } from 'vitest';
 import type { Account, CreateAccountRequest, SetAccountPinRequest } from '../../api/generated/models';
 import { PermissionId } from '../../api/generated/models';
 import { App } from '../../app/App';
-import { accountFixture, currentUserFixture, otherPersonId, personFixture, roleFixture } from '../../test/fixtures';
+import {
+  accountFixture,
+  accountMutationFixture,
+  currentUserFixture,
+  otherPersonId,
+  personFixture,
+  roleFixture,
+} from '../../test/fixtures';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
 
@@ -102,7 +109,7 @@ describe('User detail page', () => {
           ],
         });
         person = { ...person, account };
-        return HttpResponse.json(account, { status: 201 });
+        return HttpResponse.json(accountMutationFixture(account), { status: 201 });
       }),
       http.get('*/api/v1/accounts/:accountId', () =>
         account
@@ -179,7 +186,7 @@ describe('User detail page', () => {
         accountRequest = (await request.json()) as CreateAccountRequest;
         const account = accountFixture({ loginEmail: accountRequest.loginEmail, status: 'enabled' });
         person = { ...person, account };
-        return HttpResponse.json(account, { status: 201 });
+        return HttpResponse.json(accountMutationFixture(account), { status: 201 });
       }),
     );
     const user = userEvent.setup();
@@ -207,7 +214,7 @@ describe('User detail page', () => {
       ),
       http.post(`*/api/v1/people/${otherPersonId}/account`, () => {
         requested = true;
-        return HttpResponse.json(accountFixture(), { status: 201 });
+        return HttpResponse.json(accountMutationFixture(), { status: 201 });
       }),
     );
     const user = userEvent.setup();
@@ -263,7 +270,7 @@ describe('User detail page', () => {
       ),
       http.put('*/api/v1/accounts/:accountId/login-email', async ({ request }) => {
         loginEmailRequest = await request.json();
-        return HttpResponse.json(accountFixture());
+        return HttpResponse.json(accountMutationFixture());
       }),
       http.patch(`*/api/v1/people/${otherPersonId}`, async ({ request }) => {
         personRequest = await request.json();
@@ -331,7 +338,7 @@ describe('User detail page', () => {
       http.get(`*/api/v1/people/${otherPersonId}`, () => HttpResponse.json(personFixture({ account }))),
       http.post('*/api/v1/accounts/:accountId/enable', () => {
         account = { ...account, status: 'enabled', version: account.version + 1 };
-        return HttpResponse.json(account);
+        return HttpResponse.json(accountMutationFixture(account));
       }),
     );
     const user = userEvent.setup();
@@ -443,7 +450,9 @@ describe('User detail page', () => {
       http.get(`*/api/v1/people/${otherPersonId}`, () => HttpResponse.json(personFixture({ account }))),
       http.put('*/api/v1/accounts/:accountId/email-code', async ({ request }) => {
         body = await request.json();
-        return HttpResponse.json({ ...account, emailCodeEnabled: true, version: account.version + 1 });
+        return HttpResponse.json(
+          accountMutationFixture({ ...account, emailCodeEnabled: true, version: account.version + 1 }),
+        );
       }),
     );
     const user = userEvent.setup();
@@ -867,12 +876,12 @@ describe('User detail page', () => {
       http.get(`*/api/v1/people/${otherPersonId}`, () => HttpResponse.json(personFixture({ account }))),
       http.put('*/api/v1/accounts/:accountId/login-email', () => {
         requests.push('email');
-        return HttpResponse.json(accountFixture({ version: 2 }));
+        return HttpResponse.json(accountMutationFixture(accountFixture({ version: 2 })));
       }),
       http.put('*/api/v1/accounts/:accountId/password', async ({ request }) => {
         requests.push('password');
         passwordRequest = await request.json();
-        return HttpResponse.json(accountFixture({ version: 3 }));
+        return HttpResponse.json(accountMutationFixture(accountFixture({ version: 3 })));
       }),
     );
     const user = userEvent.setup();
