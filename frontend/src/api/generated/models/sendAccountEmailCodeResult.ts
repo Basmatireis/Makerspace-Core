@@ -22,6 +22,6 @@ import type { SendAccountEmailCodeResultDelivery } from './sendAccountEmailCodeR
 
 export interface SendAccountEmailCodeResult {
   delivery: SendAccountEmailCodeResultDelivery;
-  /** The login email the code was mailed to. */
+  /** The login email used for delivery, included only for the affected account itself or a caller with `accounts.read`. */
   address?: string;
 }

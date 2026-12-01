@@ -52,6 +52,9 @@ export function PayDialog({ balance, initialSelected, canPayJobs, onClose }: Pro
   const chosen = selectable.filter((item) => selected.includes(item.id));
   const chosenOrders = chosen.filter((item) => item.kind === 'order');
   const chosenJobs = chosen.filter((item) => item.kind === 'job');
+  const includesDraft = balance.unpaidOrders.some(
+    (order) => order.status === 'draft' && chosenOrders.some(({ id }) => id === order.id),
+  );
   const total = chosen.reduce((sum, item) => sum + item.cents, 0);
   const [entry, setEntry] = useState(() => newPaymentEntry(total));
   const [syncedTotal, setSyncedTotal] = useState(total);
@@ -168,6 +171,7 @@ export function PayDialog({ balance, initialSelected, canPayJobs, onClose }: Pro
             order for you, which this payment settles.
           </p>
         )}
+        {includesDraft && <p className="mj-secondary">Payment finalizes the selected draft orders.</p>}
         {chosen.length > 0 && (
           <PaymentEntryForm
             idPrefix="db-pay"

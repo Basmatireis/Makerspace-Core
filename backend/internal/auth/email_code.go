@@ -133,7 +133,14 @@ func (s *Service) issueEmailCode(ctx context.Context, kind ChallengeKind, normal
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	queries := authdb.New(tx)
-	if err := lockPasswordChallengeTarget(ctx, queries, target.AccountID, target.AuthIdentityID, normalized); err != nil {
+	if err := lockPasswordChallengeTarget(
+		ctx,
+		queries,
+		target.AccountID,
+		target.AuthIdentityID,
+		normalized,
+		false, // requireEnabled
+	); err != nil {
 		if apperror.IsCode(err, "challenge_invalid") {
 			return nil
 		}

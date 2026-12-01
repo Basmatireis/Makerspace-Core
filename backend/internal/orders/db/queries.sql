@@ -254,17 +254,42 @@ SELECT min(l.balance)::numeric AS lowest FROM (
     SELECT e.occurred_at, sum(e.effect) OVER (ORDER BY e.occurred_at, e.sort_rank, e.id ROWS UNBOUNDED PRECEDING) AS balance
     FROM cash_register_entries e
 ) l WHERE l.occurred_at>=sqlc.arg(from_time)::timestamptz;
--- name: ListOwnPayableOrderIDs :many
--- The person's finalized orders with an outstanding amount that no active external invoice request covers.
+-- name: ListOwnUnpaidOrderIDs :many
+-- Draft amounts come from active items; orders retain their persisted total only once finalized.
 SELECT o.id FROM orders o
-WHERE o.customer_person_id = sqlc.arg(person_id) AND o.status = 'finalized'
+WHERE o.customer_person_id = sqlc.arg(person_id)
+  AND (o.status = 'finalized' OR (o.status = 'draft' AND o.replaces_order_reference IS NULL))
   AND NOT EXISTS (SELECT 1 FROM external_invoice_requests r WHERE r.order_id = o.id AND r.state <> 'cancelled')
-  AND o.total_amount - COALESCE((SELECT sum(a.amount) FROM order_adjustments a WHERE a.order_id = o.id), 0)
+  AND (CASE WHEN o.status = 'draft'
+      THEN COALESCE((SELECT sum(i.amount) FROM order_items i WHERE i.order_id = o.id AND i.removed_at IS NULL), 0)
+      ELSE o.total_amount END)
+      - COALESCE((SELECT sum(a.amount) FROM order_adjustments a WHERE a.order_id = o.id), 0)
       - COALESCE((SELECT sum(pa.amount) FROM payment_allocations pa WHERE pa.order_id = o.id), 0) > 0
 ORDER BY o.created_at DESC, o.id DESC;
 -- name: ListOwnRecentOrderIDs :many
 SELECT id FROM orders WHERE customer_person_id = sqlc.arg(person_id) AND status IN ('finalized', 'reversed')
 ORDER BY created_at DESC, id DESC LIMIT sqlc.arg(page_limit);
+-- name: LockOwnPaymentJobs :many
+-- A checkout can finalize several drafts as well as a new order. Lock all of their jobs before touching stock.
+SELECT j.id FROM machine_jobs j
+WHERE j.deleted_at IS NULL AND (
+    (j.id = ANY(sqlc.arg(job_ids)::uuid[]) AND j.customer_person_id = sqlc.arg(person_id)
+      AND j.pricing_status = 'complete' AND j.active_pricing_snapshot_id IS NOT NULL AND j.effective_price > 0
+      AND NOT EXISTS (SELECT 1 FROM order_job_claims c WHERE c.machine_job_id = j.id))
+    OR EXISTS (
+        SELECT 1 FROM order_items i WHERE i.order_id = ANY(sqlc.arg(draft_ids)::uuid[])
+          AND i.source_machine_job_id = j.id AND i.removed_at IS NULL
+    )
+)
+ORDER BY j.id FOR UPDATE OF j;
+-- name: LockOwnPaymentStock :exec
+-- Match the lock order of the stock sale when a checkout finalizes several drafts.
+SELECT m.id FROM materials m JOIN material_balances b ON b.material_id = m.id
+WHERE EXISTS (
+    SELECT 1 FROM order_items i WHERE i.order_id = ANY(sqlc.arg(draft_ids)::uuid[])
+      AND i.source_material_id = m.id AND i.kind = 'inventory_item' AND i.removed_at IS NULL
+)
+ORDER BY m.id FOR UPDATE OF b, m;
 -- name: LockOwnPayableJobs :many
 -- Locks those of the given jobs that the person owes as customer: priced completely, with a price and on no order.
 -- Ascending id order, as finalization locks jobs.
