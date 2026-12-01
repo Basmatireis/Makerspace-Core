@@ -982,6 +982,9 @@ func TestMutationRollsBackWhenAuditInsertionFails(t *testing.T) {
 	assertCount(t, pool, `SELECT count(*) FROM audit_events`, auditBefore)
 }
 
+// integrationPINPepper is the PIN pepper of every service built for these tests.
+var integrationPINPepper = []byte("integration-test-pin-pepper-key-32")
+
 func integrationConfig(t *testing.T) config.Config {
 	t.Helper()
 	baseURL, err := url.Parse("http://makerspace.example.test")
@@ -991,7 +994,7 @@ func integrationConfig(t *testing.T) config.Config {
 	return config.Config{
 		PublicBaseURL:      baseURL,
 		ChallengeHMACKey:   []byte("integration-test-challenge-key-32"),
-		PINPepper:          []byte("integration-test-pin-pepper-key-32"),
+		PINPepper:          integrationPINPepper,
 		SessionIdleTTL:     6 * time.Hour,
 		SessionAbsoluteTTL: 72 * time.Hour,
 		PasswordResetTTL:   30 * time.Minute,

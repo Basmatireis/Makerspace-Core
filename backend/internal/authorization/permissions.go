@@ -86,6 +86,7 @@ const (
 	AttendanceAssist                   Permission = Permission(openapi.AttendanceAssist)
 	AttendanceCorrect                  Permission = Permission(openapi.AttendanceCorrect)
 	AttendanceStatisticsRead           Permission = Permission(openapi.AttendanceStatisticsRead)
+	VisitFilesRead                     Permission = Permission(openapi.VisitFilesRead)
 	SurveysRead                        Permission = Permission(openapi.SurveysRead)
 	SurveysManage                      Permission = Permission(openapi.SurveysManage)
 	LaborordnungRead                   Permission = Permission(openapi.LaborordnungRead)
@@ -193,7 +194,7 @@ var registry = []Permission{
 	OpenDaysRead, OpenDaysReadAssignments, OpenDaysSignup, OpenDaysAssign, OpenDaysManage, OpenDaysEditPast,
 	EventsRead, EventsManage, EventsStaffingManage, EventsAssign, EventsSignup, EventsReadAssignments,
 	ManagedDevicesRead, ManagedDevicesManage, SessionPoliciesManage,
-	AttendanceRead, AttendanceAssist, AttendanceCorrect, AttendanceStatisticsRead,
+	AttendanceRead, AttendanceAssist, AttendanceCorrect, AttendanceStatisticsRead, VisitFilesRead,
 	SurveysRead, SurveysManage,
 	LaborordnungRead, LaborordnungManage, LaborordnungConfirmationsRead,
 	VisitorEnrollmentManage, SupervisorDashboardRead,
@@ -294,6 +295,7 @@ var descriptions = map[Permission]string{ //nolint:gosec // human-readable permi
 	AttendanceAssist:                   "Check people in or out through a supervised attendance flow.",
 	AttendanceCorrect:                  "Correct or void attendance records.",
 	AttendanceStatisticsRead:           "Read attendance statistics and visitor-hour reports.",
+	VisitFilesRead:                     "List and download the files people who are here uploaded at the kiosk.",
 	SurveysRead:                        "Read survey definitions and summarized responses.",
 	SurveysManage:                      "Build, publish, close, and trigger surveys.",
 	LaborordnungRead:                   "Read Lab Rules versions and exact PDFs.",
@@ -445,6 +447,43 @@ type Principal struct {
 	pending         map[Permission]ReauthenticationRequirement
 	denials         *reauthenticationDenials
 	Device          *ManagedDevice
+	// KioskStaff marks the principal of an unlocked kiosk staff area: Device acts itself, no person or account is
+	// signed in (AccountID and PersonID are zero), and only KioskStaffPermissions apply.
+	KioskStaff bool
+}
+
+// KioskStaffPermissions is the fixed set of registered permissions an unlocked kiosk staff area holds. It is the
+// whole authority of a kiosk's /terminal/staff/* operations, independent of any role; each phase of the kiosk staff
+// tools adds exactly the permissions its operations check.
+func KioskStaffPermissions() []Permission {
+	return []Permission{
+		// Jobs & runs: the kiosk's own recent jobs, new manual jobs, claiming recorded runs and correcting the
+		// manual runs of its jobs. The machine logbook limits every one of them to the kiosk's own jobs.
+		MachineJobsRead, MachineJobsCreate, MachineJobsEdit,
+		// The machine and material pickers of a job; Machines & spools reads the printers, their slots and spools.
+		MachinesRead, InventoryRead,
+		// Machines & spools: mount and unmount spools and the recipient's own filament, keep a mounted spool against
+		// a contradicting printer report, and register a new spool (which, like in the app, needs both spool and
+		// article management) that is mounted at once.
+		PrinterSlotsAssign, FilamentSpoolsManage, InventoryArticlesManage,
+	}
+}
+
+// KioskStaffPrincipal is the principal of the unlocked staff area of a kiosk: the device is the actor and holds
+// exactly KioskStaffPermissions.
+func KioskStaffPrincipal(device ManagedDevice) Principal {
+	permissions := map[Permission]struct{}{}
+	for _, permission := range KioskStaffPermissions() {
+		permissions[permission] = struct{}{}
+	}
+	return Principal{
+		Assurance:   AssuranceLow,
+		permissions: permissions,
+		grants:      map[Permission][]PermissionGrant{},
+		pending:     map[Permission]ReauthenticationRequirement{},
+		Device:      &device,
+		KioskStaff:  true,
+	}
 }
 
 // reauthenticationDenials records, for one request, the permission checks that failed only because a fresh sign-in

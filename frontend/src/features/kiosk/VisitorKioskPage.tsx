@@ -5,7 +5,13 @@ import {
   listTerminalPresence,
   terminalPublicCheckOut,
 } from '../../api/generated/attendance/attendance';
-import type { KioskNotice, TerminalConsentCategory, TerminalSurveyOffer, Visit } from '../../api/generated/models';
+import type {
+  KioskNotice,
+  PublicPresence,
+  TerminalConsentCategory,
+  TerminalSurveyOffer,
+  Visit,
+} from '../../api/generated/models';
 import { BrandMark } from '../../app/BrandMark';
 import { ErrorState, FullPageLoading } from '../../app/PageState';
 import { ApiError, apiErrorCode } from '../../api/http-client';
@@ -18,8 +24,11 @@ import { CredentialsScreen } from './components/CredentialsScreen';
 import { LabRulesScreen } from './components/LabRulesScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { KioskPairingScreen } from './KioskPairingScreen';
+import { PersonScreen } from './components/PersonScreen';
 import { PresencePanel } from './components/PresencePanel';
 import { ResultScreen } from './components/ResultScreen';
+import { StaffArea } from './components/StaffArea';
+import { StaffPinScreen } from './components/StaffPinScreen';
 import { SurveyOfferScreen } from './components/SurveyOfferScreen';
 import './kiosk.scss';
 
@@ -31,6 +40,11 @@ const CameraCalibrationScreen = lazy(() =>
     default: CameraCalibrationScreen,
   })),
 );
+
+// The price lookup brings its own screen and styles; it loads only when someone opens it.
+const PriceLookup = lazy(() => import('./price/PriceLookup'));
+// Visitor uploads load only on a tablet that takes them, when a person opens them.
+const UploadScreen = lazy(() => import('./upload/UploadScreen'));
 
 type ResultState = {
   kind: 'result';
@@ -50,6 +64,15 @@ type Screen =
   | { kind: 'lab-rules'; credentials: Credentials; need: LabRulesNeed }
   | { kind: 'consent'; visitId: string; categories: TerminalConsentCategory[]; result: ResultState }
   | { kind: 'survey-offer'; offer: TerminalSurveyOffer; result: ResultState }
+  /** The staff PIN of this tablet, and the staff area it unlocks. */
+  | { kind: 'staff-pin' }
+  | { kind: 'staff' }
+  /** Price lookup for machine time and materials, open to everybody at the tablet. */
+  | { kind: 'price' }
+  /** A person tapped in the presence list. */
+  | { kind: 'person'; visitId: string }
+  /** Upload files for a tapped person: the QR code for their phone and what arrived. */
+  | { kind: 'upload'; visitId: string }
   | ResultState;
 
 export function VisitorKioskPage() {
@@ -139,6 +162,7 @@ export function VisitorKioskPage() {
     );
   const contextNotices = context.notices ?? [];
   const publicTap = context.allowTapCheckout;
+  const uploads = context.visitorUploadsEnabled;
   const home = () => {
     publicCheckout.reset();
     setScreen({ kind: 'home' });
@@ -164,8 +188,19 @@ export function VisitorKioskPage() {
     }
   }
 
+  // The unlocked staff area brings its own header and uses the whole width; the presence list is for visitors.
+  if (screen.kind === 'staff')
+    return (
+      <main className="tablet tablet--staff">
+        <StaffArea now={now} onLocked={home} />
+      </main>
+    );
+
+  // The staff PIN and the price lookup use the whole width; the presence list is for checking in and out.
+  const fullWidth = screen.kind === 'staff-pin' || screen.kind === 'price';
+
   return (
-    <main className="tablet">
+    <main className={fullWidth ? 'tablet tablet--staff' : 'tablet'}>
       <header className="tablet-header">
         <div className="tablet-header__brand">
           <BrandMark kind="logo" className="tablet-header__logo" />
@@ -192,7 +227,37 @@ export function VisitorKioskPage() {
             notices={contextNotices.filter((notice) => notice.mode === 'banner')}
             onCheckIn={() => setScreen({ kind: 'check-in' })}
             onCheckOut={() => openCheckOut(null)}
+            onPrice={() => setScreen({ kind: 'price' })}
+            onStaff={context.staffToolsEnabled ? () => setScreen({ kind: 'staff-pin' }) : undefined}
           />
+        )}
+        {screen.kind === 'person' && (
+          <PersonScreenOf
+            visitId={screen.visitId}
+            presence={presence.data?.items ?? []}
+            resetSeconds={context.kioskResetSeconds}
+            onCheckOut={publicTap ? (visitId) => openCheckOut(visitId) : undefined}
+            onUpload={uploads ? (visitId) => setScreen({ kind: 'upload', visitId }) : undefined}
+            onBack={home}
+          />
+        )}
+        {screen.kind === 'upload' && (
+          <PersonScreenOf
+            visitId={screen.visitId}
+            presence={presence.data?.items ?? []}
+            resetSeconds={context.kioskResetSeconds}
+            upload
+            onBack={() => setScreen({ kind: 'person', visitId: screen.visitId })}
+            onLeave={home}
+          />
+        )}
+        {screen.kind === 'price' && (
+          <Suspense fallback={<FullPageLoading label="Loading price lookup" />}>
+            <PriceLookup onBack={home} resetSeconds={context.kioskResetSeconds} />
+          </Suspense>
+        )}
+        {screen.kind === 'staff-pin' && (
+          <StaffPinScreen onUnlocked={() => setScreen({ kind: 'staff' })} onBack={home} />
         )}
         {screen.kind === 'check-in' && (
           <CredentialsScreen
@@ -271,11 +336,62 @@ export function VisitorKioskPage() {
         )}
       </section>
 
-      <PresencePanel
-        items={presence.data?.items ?? []}
-        onSelect={publicTap ? (visit) => openCheckOut(visit.visitId) : undefined}
-      />
+      {!fullWidth && (
+        <PresencePanel
+          items={presence.data?.items ?? []}
+          onSelect={(visit) => setScreen({ kind: 'person', visitId: visit.visitId })}
+          canCheckOut={publicTap}
+          canUpload={uploads}
+        />
+      )}
     </main>
+  );
+}
+
+/**
+ * The tapped person, or their upload screen; a visit that ended meanwhile (checked out elsewhere) returns to the start
+ * screen.
+ */
+function PersonScreenOf({
+  visitId,
+  presence,
+  resetSeconds,
+  upload = false,
+  onCheckOut,
+  onUpload,
+  onBack,
+  onLeave,
+}: {
+  visitId: string;
+  presence: PublicPresence[];
+  resetSeconds: number;
+  upload?: boolean;
+  onCheckOut?: (visitId: string) => void;
+  onUpload?: (visitId: string) => void;
+  onBack: () => void;
+  /** Where a visit that ended goes; the start screen unless given. */
+  onLeave?: () => void;
+}) {
+  const visit = presence.find((item) => item.visitId === visitId);
+  const leave = onLeave ?? onBack;
+  useEffect(() => {
+    if (!visit) leave();
+  }, [visit, leave]);
+  if (!visit) return null;
+  if (upload)
+    return (
+      <Suspense fallback={<FullPageLoading label="Loading upload" />}>
+        <UploadScreen visit={visit} resetSeconds={resetSeconds} onBack={onBack} />
+      </Suspense>
+    );
+  return (
+    <PersonScreen
+      visit={visit}
+      resetSeconds={resetSeconds}
+      onCheckOut={onCheckOut ? () => onCheckOut(visit.visitId) : undefined}
+      onUpload={onUpload ? () => onUpload(visit.visitId) : undefined}
+      onBack={onBack}
+    />
   );
 }
 

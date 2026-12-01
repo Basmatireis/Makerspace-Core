@@ -28,6 +28,8 @@ tags:
   - name: Permissions
   - name: Roles
   - name: Managed Devices
+  - name: Kiosk Staff
+    description: "The unlocked staff area of an entrance kiosk: device credential plus unlock cookie, never a staff session."
   - name: Audit
   - name: Open Days
   - name: Public Open Days
@@ -14632,6 +14634,423 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
         "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/price-catalogue:
+    get:
+      tags: [Attendance]
+      operationId: getTerminalPriceCatalogue
+      summary: The price catalogue behind the price lookup of the entrance kiosk
+      description: |
+        Device credential only, like `GET /terminal/context`; no staff session and no unlock cookie, because the
+        price lookup is open to everybody at the tablet. Every active pricing group, and for each the rate of every
+        runtime-priced machine (per hour) and every active inventory article (per unit of the article), computed with
+        the rules of job pricing and `GET /price-quote`: an article's own stock rule, else its variant's, else its
+        material type's rate. Machines and articles without a rate in any group are left out. No stock levels, costs
+        or other internal data. 403 `device_not_kiosk` when the device is not an entrance kiosk.
+      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
+      responses:
+        "200": {description: The price catalogue., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalPriceCatalogue"}}}}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/unlock:
+    post:
+      tags: [Attendance]
+      operationId: unlockTerminalStaff
+      summary: Unlock the staff area of this kiosk with its staff PIN
+      description: |
+        Device credential only; no staff session. On the right PIN the answer sets the HttpOnly, SameSite=Strict
+        `kioskStaffCookie` and returns when the unlock expires. 401 `kiosk_staff_pin_invalid` for a wrong PIN; wrong
+        PINs back off per device like the PIN sign-in (429 `login_rate_limited` with `Retry-After`). 403
+        `kiosk_staff_disabled` when staff tools are off on this kiosk or no staff PIN is set; 403 `device_not_kiosk`
+        when the device is not an entrance kiosk.
+      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffUnlockRequest"}}}}
+      responses:
+        "200":
+          description: Staff area unlocked; the unlock cookie is set.
+          headers:
+            Cache-Control: {$ref: "#/components/headers/NoStore"}
+            Set-Cookie:
+              schema: {type: string}
+          content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffSession"}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/session:
+    get:
+      tags: [Attendance]
+      operationId: getTerminalStaffSession
+      summary: Read and keep alive the unlocked staff area of this kiosk
+      description: |
+        Needs the device credential and the unlock cookie of the same device. 401 `kiosk_staff_locked` when the staff
+        area is not unlocked (no, an expired or another device's unlock). Like every staff-area request it extends the
+        unlock.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      responses:
+        "200": {description: The staff area is unlocked., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffSession"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/lock:
+    post:
+      tags: [Attendance]
+      operationId: lockTerminalStaff
+      summary: Lock the staff area of this kiosk
+      description: Ends the unlock named by the cookie (if it belongs to this device) and expires the cookie. Answers 204 also when nothing was unlocked.
+      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
+      responses:
+        "204":
+          description: Staff area locked; the unlock cookie is expired.
+          headers:
+            Set-Cookie:
+              schema: {type: string}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/jobs:
+    get:
+      tags: [Kiosk Staff]
+      operationId: listTerminalStaffJobs
+      summary: List the jobs of this kiosk and the runs it can claim
+      description: |
+        The jobs this kiosk's staff area created or claimed in the last 12 hours (newest first) and every recorded run
+        of the last 24 hours that belongs to no job. Device credential and unlock cookie of the same kiosk; never a
+        staff session. No prices.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      responses:
+        "200": {description: Jobs and claimable runs., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffJobList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    post:
+      tags: [Kiosk Staff]
+      operationId: createTerminalStaffJob
+      summary: Create a job with one manual run on this kiosk
+      description: |
+        Creates the job like a manual job in the app: the run's material is booked at once (filament from stock needs
+        its spool) and the price is computed but never returned. The kiosk is recorded as the job's creator and as the
+        audit actor.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffJobCreate"}}}}
+      responses:
+        "201": {description: Job created., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffJob"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/jobs/{jobId}:
+    parameters: [{name: jobId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    get:
+      tags: [Kiosk Staff]
+      operationId: getTerminalStaffJob
+      summary: Read a job of this kiosk
+      description: 404 for a job another kiosk or the app created, and for this kiosk's jobs older than 12 hours.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      responses:
+        "200": {description: The job., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffJob"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    put:
+      tags: [Kiosk Staff]
+      operationId: updateTerminalStaffJob
+      summary: Change the title, notes, recipient and operator of a job of this kiosk
+      description: Machine, outcome override, pricing group and signage flag stay as they are. 404 like reading the job.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffJobUpdate"}}}}
+      responses:
+        "200": {description: Job updated., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffJob"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/jobs/{jobId}/runs:
+    parameters: [{name: jobId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    post:
+      tags: [Kiosk Staff]
+      operationId: addTerminalStaffRun
+      summary: Add a manual run to a job of this kiosk
+      description: Books the run's material at once, like adding a manual run in the app. 404 like reading the job.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffRunAdd"}}}}
+      responses:
+        "200": {description: Run added; the updated job., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffJob"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/jobs/{jobId}/runs/{runId}:
+    parameters:
+      - {name: jobId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+      - {name: runId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Kiosk Staff]
+      operationId: updateTerminalStaffRun
+      summary: Change a manual run of a job of this kiosk
+      description: |
+        Replaces the run's times, outcome and material in one transaction; the old material goes back to stock and the
+        new one is booked. Only manual runs; 404 when the run is not a run of this job or the job is not reachable.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffRunUpdate"}}}}
+      responses:
+        "200": {description: Run changed; the updated job., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffJob"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    delete:
+      tags: [Kiosk Staff]
+      operationId: deleteTerminalStaffRun
+      summary: Remove a manual run from a job of this kiosk
+      description: |
+        Removes a manual run and returns its material to stock. 409 `last_run` for the job's only run: jobs are not
+        deleted on the kiosk. Recorded runs cannot be removed here.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      parameters:
+        - {name: expectedVersion, in: query, required: true, schema: {$ref: "#/components/schemas/Version"}}
+      responses:
+        "200": {description: Run removed; the updated job., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffJob"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/runs/{runId}/claim:
+    parameters: [{name: runId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    post:
+      tags: [Kiosk Staff]
+      operationId: claimTerminalStaffRun
+      summary: Create a job of this kiosk from an unassigned recorded run
+      description: |
+        Like creating a job from a run in the app; the run's file name becomes the title. 404 for runs that are not
+        recorded or started more than 24 hours ago; 409 `run_already_assigned` when the run belongs to a job.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffRunClaim"}}}}
+      responses:
+        "201": {description: Job created from the run., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffJob"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/people:
+    get:
+      tags: [Kiosk Staff]
+      operationId: listTerminalStaffPeople
+      summary: People to pick as recipient or operator on this kiosk
+      description: |
+        Everyone checked in right now; with a search of at least 3 characters also everyone else whose name matches
+        (at most 20). Only the name, the membership role and whether the person is here. Operators must have an
+        enabled account.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      parameters:
+        - {name: search, in: query, required: false, schema: {type: string, maxLength: 100}}
+        - {name: purpose, in: query, required: true, schema: {$ref: "#/components/schemas/TerminalStaffPersonPurpose"}}
+      responses:
+        "200": {description: Matching people., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffPersonList"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/machines:
+    get:
+      tags: [Kiosk Staff]
+      operationId: listTerminalStaffMachines
+      summary: Machines that can receive jobs, with their availability
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      responses:
+        "200": {description: Machines that are not retired., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffMachineList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/machines/{machineId}/materials:
+    parameters: [{name: machineId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    get:
+      tags: [Kiosk Staff]
+      operationId: listTerminalStaffMaterials
+      summary: Material a run on this machine can use
+      description: |
+        The active articles of the machine's process with their stock, the active spools of those articles, and the
+        material types for material the recipient brought. No prices.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      responses:
+        "200": {description: Usable material., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffMaterialCatalog"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/printers:
+    get:
+      tags: [Kiosk Staff]
+      operationId: listTerminalStaffPrinters
+      summary: The printers with filament slots, their state and what each slot holds
+      description: |
+        Every machine with a printer profile and at least one available filament slot. Each slot carries what Core has
+        mounted (an inventory spool or the recipient's own filament), what the printer reports for the tray (only from
+        a status of the last 5 minutes) and the resulting condition: `mismatch` when the printer reports another
+        spool's tag, an unknown tag or, without a tag, another material or a clearly different colour than the mounted
+        spool (unless kept for exactly this report), `untagged` and `new_tag` for filament without a tag or with an
+        unknown tag in a slot that holds nothing, `detected_spool` for the tag of a known spool there. No prices.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      responses:
+        "200": {description: Printers., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffPrinterList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/printer-slots/{slotId}/spools:
+    parameters: [{name: slotId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    get:
+      tags: [Kiosk Staff]
+      operationId: listTerminalStaffSlotSpools
+      summary: Spools that can be mounted in a slot
+      description: |
+        Active spools that still hold filament and are mounted nowhere. When the printer reports filament without a
+        tag in the slot, spools of that material and colour come first (`matchesReport`), then those of that material.
+        404 for a slot that is not an available slot of a printer listed by `GET /terminal/staff/printers`.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      responses:
+        "200": {description: Spools., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffFreeSpoolList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/printer-slots/{slotId}/mount:
+    parameters: [{name: slotId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    post:
+      tags: [Kiosk Staff]
+      operationId: mountTerminalStaffSpool
+      summary: Mount an inventory spool in a slot
+      description: |
+        Like mounting a spool in the app, with the kiosk as the audit actor and no person. With `replace` the slot's
+        current mount and the spool's mount in another slot end first, in the same transaction (the printer reports
+        the spool here); without it 409 `slot_occupied` or `spool_already_mounted`. 409 `spool_unavailable` for a
+        retired or empty spool.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffSpoolMount"}}}}
+      responses:
+        "204": {description: Mounted.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/printer-slots/{slotId}/mount-own:
+    parameters: [{name: slotId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    post:
+      tags: [Kiosk Staff]
+      operationId: mountTerminalStaffOwnFilament
+      summary: Record the recipient's own filament as loaded in a slot
+      description: |
+        Like `mountCustomerFilament`: no spool, nothing booked from stock; the label is kept as the filament's colour
+        text. At least one of label and material type. 409 `slot_occupied` while the slot holds something.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffOwnFilamentMount"}}}}
+      responses:
+        "204": {description: Mounted.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/printer-slots/{slotId}/unmount:
+    parameters: [{name: slotId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    post:
+      tags: [Kiosk Staff]
+      operationId: unmountTerminalStaffSlot
+      summary: Unmount what a slot holds
+      description: Ends the slot's mount (spool or own filament) like unmounting in the app. 404 when it holds nothing.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      responses:
+        "204": {description: Unmounted.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/printer-slots/{slotId}/keep:
+    parameters: [{name: slotId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    post:
+      tags: [Kiosk Staff]
+      operationId: keepTerminalStaffSlotSpool
+      summary: Keep the mounted spool despite what the printer reports
+      description: |
+        Confirms the mounted spool for exactly the printer report named by `reportKey` (the slot's `report.key`): the
+        slot shows no mismatch until the mount changes or the printer reports something else. 409 `report_changed`
+        when the slot shows no mismatch for that report any more.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffReportKeep"}}}}
+      responses:
+        "204": {description: Kept.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/filament-articles:
+    get:
+      tags: [Kiosk Staff]
+      operationId: listTerminalStaffFilamentArticles
+      summary: Filament articles a new spool can hold
+      description: |
+        The active filament articles with a diameter (the articles spools are registered for) with their stock and
+        package size, and the active filament material types for the recipient's own filament. `spools` stays empty.
+        No prices.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      responses:
+        "200": {description: Filament articles., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffMaterialCatalog"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/spools:
+    post:
+      tags: [Kiosk Staff]
+      operationId: createTerminalStaffSpool
+      summary: Register a new spool and mount it in an empty slot
+      description: |
+        Registers a spool of the article with its net weight and mounts it in the slot, in one transaction, with the
+        kiosk as the audit actor. The filament comes from the article's loose stock when that covers the net weight,
+        otherwise it is booked as a purchase at the article's average unit cost. With `withDetectedTag` the spool gets
+        the tag the printer reports in that slot right now (its tray UUID, otherwise the chip UID): 409
+        `tag_not_detected` when there is no unlinked tag there, `identifier_in_use` when a spool carries it already.
+        409 `slot_occupied` when the slot holds something, unless `replace` ends that mount in the same transaction.
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffSpoolCreate"}}}}
+      responses:
+        "201": {description: Spool registered and mounted., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffSpoolCreated"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
   /terminal/presence/{visitId}/check-out:
     parameters: [{name: visitId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
     post:
@@ -14647,6 +15066,95 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /terminal/presence/{visitId}/upload-links:
+    parameters: [{name: visitId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    post:
+      tags: [Attendance]
+      operationId: createTerminalVisitUploadLink
+      summary: Create the phone upload link of an open visit
+      description: |
+        Device credential of an entrance kiosk with visitor uploads on (403 `device_not_kiosk`, 403
+        `visitor_uploads_disabled`); 404 unless the visit is open. Tapping the name is enough, no PIN. The link is a
+        single-purpose token, valid for 15 minutes, bound to the visit and this kiosk; only its digest is stored. The
+        kiosk keeps the returned `id` in memory only, to list and remove the files of its links while the screen is open.
+        Audited as `visit_upload_link.created` with the kiosk as actor.
+      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
+      responses:
+        "201": {description: Upload link., content: {application/json: {schema: {$ref: "#/components/schemas/VisitUploadLink"}}}}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /terminal/presence/{visitId}/files:
+    parameters: [{name: visitId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    get:
+      tags: [Attendance]
+      operationId: listTerminalVisitFiles
+      summary: List the files that reached an open visit through the upload links on screen
+      description: |
+        Same device rules as `createTerminalVisitUploadLink`. Lists only the files that arrived through the links
+        named in `linkId`: links this kiosk created for this visit, which the upload screen holds while it is open (the
+        code it shows and the codes it replaced). Files of earlier links, of other kiosks and of other visits are not
+        listed, so tapping somebody's name reveals none of their files; staff see every file in Attendance. Only name,
+        size, time and source; the kiosk never downloads a file.
+      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
+      parameters:
+        - {name: linkId, in: query, required: true, style: form, explode: true, description: "IDs of the upload links shown on this screen.", schema: {type: array, minItems: 1, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}}}
+      responses:
+        "200": {description: Files of the visit., content: {application/json: {schema: {$ref: "#/components/schemas/TerminalVisitFileList"}}}}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /terminal/presence/{visitId}/files/{fileId}:
+    parameters:
+      - {name: visitId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+      - {name: fileId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    delete:
+      tags: [Attendance]
+      operationId: deleteTerminalVisitFile
+      summary: Remove a file from an open visit at the kiosk
+      description: |
+        Same device and link rules as `listTerminalVisitFiles`; 404 for a file of another visit, another kiosk or a link
+        not named in `linkId`. The file is deleted and its stored blob queued for deletion. Audited as
+        `visit_file.removed` with the kiosk as actor.
+      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
+      parameters:
+        - {name: linkId, in: query, required: true, style: form, explode: true, description: "IDs of the upload links shown on this screen.", schema: {type: array, minItems: 1, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}}}
+      responses:
+        "204": {description: File removed.}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /visit-files:
+    get:
+      tags: [Attendance]
+      operationId: listVisitFiles
+      summary: List the files of the people who are here
+      description: Needs `visit_files.read`. Files belong to open visits and are deleted at check-out.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: Files of open visits., content: {application/json: {schema: {$ref: "#/components/schemas/VisitFileList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /visit-files/{fileId}/content:
+    parameters: [{name: fileId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
+    get:
+      tags: [Attendance]
+      operationId: downloadVisitFile
+      summary: Download a file a visitor uploaded
+      description: Needs `visit_files.read`. Always an attachment; audited as `visit_file.downloaded` with the file's ID only.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: The uploaded file., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}, Content-Disposition: {schema: {type: string}}, X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}, Content-Security-Policy: {schema: {type: string}}}, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /visits:
@@ -15022,6 +15530,61 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /public/visit-uploads/{token}:
+    parameters: [{$ref: "#/components/parameters/VisitUploadToken"}]
+    get:
+      tags: [Attendance]
+      operationId: getPublicVisitUpload
+      summary: Read a phone upload link
+      description: |
+        The token in the path is the only credential. Shows first name and surname initial only. 404
+        `upload_link_invalid` for an unknown or expired link, a visit that ended or a kiosk that no longer takes
+        uploads. Rate limited per source address.
+      security: []
+      responses:
+        "200": {description: Upload link., content: {application/json: {schema: {$ref: "#/components/schemas/PublicVisitUpload"}}}}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /public/visit-uploads/{token}/files:
+    parameters: [{$ref: "#/components/parameters/VisitUploadToken"}]
+    get:
+      tags: [Attendance]
+      operationId: listPublicVisitUploadFiles
+      summary: List the files uploaded through this link
+      description: Same rules as `getPublicVisitUpload`. Only files sent through this link are listed.
+      security: []
+      responses:
+        "200": {description: Files of this link., content: {application/json: {schema: {$ref: "#/components/schemas/PublicVisitUploadFileList"}}}}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    post:
+      tags: [Attendance]
+      operationId: uploadPublicVisitFile
+      summary: Upload one file to the visit
+      description: |
+        Same rules as `getPublicVisitUpload`. The body is streamed to temporary storage and refused once it exceeds
+        the kiosk's size limit (413 `visit_file_too_large`). The extension must be on the kiosk's list (422
+        `visit_file_type_not_allowed`); the content type is derived from it. 409 `visit_file_limit_reached` once the
+        visit holds the kiosk's maximum number of files. `X-File-Name` is the percent-encoded UTF-8 file name (as
+        produced by `encodeURIComponent`). Rate limited per link and per source address. Audited as
+        `visit_file.uploaded` without an actor.
+      security: []
+      parameters:
+        - {name: X-File-Name, in: header, required: true, description: "Percent-encoded UTF-8 file name.", schema: {type: string, minLength: 1, maxLength: 2048}}
+      requestBody: {required: true, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+      responses:
+        "201": {description: File stored., content: {application/json: {schema: {$ref: "#/components/schemas/PublicVisitUploadFile"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "413": {$ref: "#/components/responses/PayloadTooLarge"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /public/survey-links/{token}:
     parameters: [{name: token, in: path, required: true, schema: {type: string, minLength: 43, maxLength: 43}}]
     get:
@@ -15085,6 +15648,15 @@ components:
       in: cookie
       name: makerspace_device
       description: HttpOnly browser-bound managed-device credential. Secure production uses the `__Host-makerspace_device` name.
+    kioskStaffCookie:
+      type: apiKey
+      in: cookie
+      name: makerspace_kiosk_staff
+      description: |
+        HttpOnly, SameSite=Strict token of an unlocked kiosk staff area, set by `POST /terminal/staff/unlock` with
+        `Path=/api/v1/terminal/staff`. Only its digest is stored. It is valid only together with the managed-device
+        credential of the kiosk that unlocked it, for 120 seconds after its last use and at most 30 minutes after the
+        unlock. Secure production uses the `__Secure-makerspace_kiosk_staff` name (`__Host-` would require `Path=/`).
     scimBearer:
       type: http
       scheme: bearer
@@ -15102,6 +15674,7 @@ components:
       description: One-assignment management credential stored only as a SHA-256 digest.
 
   parameters:
+    VisitUploadToken: {name: token, in: path, required: true, schema: {type: string, pattern: "^[A-Za-z0-9_-]{22}$"}}
     WorkingGroupId: {name: groupId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
     WorkingGroupTicketId: {name: ticketId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
     WorkingGroupCommentId: {name: commentId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
@@ -15487,6 +16060,7 @@ components:
         - attendance.assist
         - attendance.correct
         - attendance.statistics.read
+        - visit_files.read
         - surveys.read
         - surveys.manage
         - laborordnung.read
@@ -19791,7 +20365,7 @@ components:
     ManagedDevice:
       type: object
       additionalProperties: false
-      required: [id, name, deviceTypeId, deviceTypeName, status, expiresAt, revokedAt, lastSeenAt, sessionPolicyId, terminalEnabled, allowedApplicationModes, checkInMethods, checkOutMethods, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, capabilities, version, createdAt, updatedAt]
+      required: [id, name, deviceTypeId, deviceTypeName, status, expiresAt, revokedAt, lastSeenAt, sessionPolicyId, terminalEnabled, allowedApplicationModes, checkInMethods, checkOutMethods, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, staffToolsEnabled, staffPinSet, visitorUploads, capabilities, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string, minLength: 1, maxLength: 100}
@@ -19827,6 +20401,9 @@ components:
         allowTapCheckout: {type: boolean, description: "Also lets a person check out by tapping their name in the presence list. Required while `checkOutMethods` is empty."}
         offerSurveysAtCheckout: {type: boolean, description: "Offer the check-out survey on this tablet after a check-out. After a tap in the presence list the answers are stored without a person."}
         kioskResetSeconds: {type: integer, minimum: 15, maximum: 600, description: "Seconds of inactivity after which the tablet returns to its start screen."}
+        staffToolsEnabled: {type: boolean, description: "Whether the staff area of this kiosk can be unlocked with its staff PIN. Only on while a PIN is set."}
+        staffPinSet: {type: boolean, description: "Whether a staff PIN is set for this kiosk. The PIN itself is never returned."}
+        visitorUploads: {$ref: "#/components/schemas/VisitorUploadSettings"}
         capabilities:
           type: array
           uniqueItems: true
@@ -19916,6 +20493,28 @@ components:
         offerSurveysAtCheckout: {type: boolean, description: "Offer the check-out survey on this tablet after a check-out. After a tap in the presence list the answers are stored without a person."}
         kioskResetSeconds: {type: integer, minimum: 15, maximum: 600, description: "Seconds of inactivity after which the tablet returns to its start screen."}
         capabilities: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/DeviceCapability"}}
+        staffToolsEnabled:
+          type: boolean
+          description: |
+            Lets the staff area of this kiosk be unlocked with its staff PIN. Omitted keeps the current value. 422 when
+            it would be on without a staff PIN or on a device that is not a kiosk (`terminalEnabled` false).
+        staffPin:
+          type: string
+          format: password
+          writeOnly: true
+          nullable: true
+          minLength: 6
+          maxLength: 12
+          pattern: "^[0-9]{6,12}$"
+          description: |
+            Sets (6 to 12 digits) or, with null, removes the staff PIN of this kiosk. Omitted keeps the current PIN.
+            Stored only as a hash, never returned or audited. Setting, changing or removing it, switching staff tools
+            off or the kiosk off locks every unlocked staff area of the device.
+        visitorUploads:
+          allOf: [{$ref: "#/components/schemas/VisitorUploadSettings"}]
+          description: |
+            Visitor uploads of this kiosk. Omitted keeps the current settings. 422 `visitor_uploads_require_kiosk` when
+            they would be on for a device that is not a kiosk; a device that stops being a kiosk loses them.
     RotateManagedDeviceTokenRequest:
       type: object
       additionalProperties: false
@@ -20257,6 +20856,11 @@ components:
           description: Null for system/CLI actions or after privacy-preserving deletion.
         actorType:
           $ref: "#/components/schemas/AuditActorType"
+        actorDeviceId:
+          allOf:
+            - $ref: "#/components/schemas/UUIDv7"
+          nullable: true
+          description: The managed device that acted when `actorType` is `device`; null otherwise or after the device was deleted.
         actorDisplayName:
           type: string
           maxLength: 300
@@ -20314,7 +20918,8 @@ components:
 
     AuditActorType:
       type: string
-      enum: [user, system, unknown]
+      enum: [user, system, unknown, device]
+      description: "`device` is a managed device acting itself (an unlocked kiosk staff area); `actorDeviceId` names it."
 
     AuditEventPage:
       type: object
@@ -27099,10 +27704,466 @@ components:
             settings: the frontend shows only that page and never the application shell. Such a session reports no
             permissions. Always present; optional in the schema so older clients and fixtures keep compiling.
 
+    TerminalStaffUnlockRequest:
+      type: object
+      additionalProperties: false
+      required: [pin]
+      properties:
+        pin:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 6
+          maxLength: 12
+          pattern: "^[0-9]{6,12}$"
+    TerminalStaffSession:
+      type: object
+      additionalProperties: false
+      required: [expiresAt]
+      properties:
+        expiresAt: {type: string, format: date-time, description: "When the staff area locks unless it is used again before; each staff request extends it by 120 seconds, at most to 30 minutes after the unlock."}
+    TerminalStaffJobList:
+      type: object
+      additionalProperties: false
+      required: [jobs, claimableRuns]
+      properties:
+        jobs: {type: array, items: {$ref: "#/components/schemas/TerminalStaffJobSummary"}}
+        claimableRuns: {type: array, items: {$ref: "#/components/schemas/TerminalStaffClaimableRun"}}
+    TerminalStaffJobSummary:
+      type: object
+      additionalProperties: false
+      required: [id, displayId, title, recipientName, machineName, runCount, createdAt]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        displayId: {type: string}
+        title: {type: string, nullable: true}
+        recipientName: {type: string, nullable: true}
+        machineName: {type: string}
+        runCount: {type: integer, minimum: 0}
+        createdAt: {type: string, format: date-time}
+    TerminalStaffClaimableRun:
+      type: object
+      additionalProperties: false
+      required: [id, displayId, fileName, machineName, state, startedAt, endedAt, version]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        displayId: {type: string}
+        fileName: {type: string, nullable: true}
+        machineName: {type: string}
+        state: {$ref: "#/components/schemas/MachineRunState"}
+        startedAt: {type: string, format: date-time}
+        endedAt: {type: string, format: date-time, nullable: true}
+        version: {$ref: "#/components/schemas/Version"}
+    TerminalStaffPersonRef:
+      type: object
+      additionalProperties: false
+      required: [personId, displayName]
+      properties:
+        personId: {$ref: "#/components/schemas/UUIDv7"}
+        displayName: {type: string}
+    TerminalStaffMachineRef:
+      type: object
+      additionalProperties: false
+      required: [id, name, processId, processName]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        processId: {$ref: "#/components/schemas/UUIDv7"}
+        processName: {type: string}
+    TerminalStaffJob:
+      type: object
+      additionalProperties: false
+      description: A job of this kiosk as its staff area shows it; never prices.
+      required: [id, displayId, title, notes, status, outcome, version, createdAt, startedAt, durationSeconds, recipient, operator, machine, runs]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        displayId: {type: string}
+        title: {type: string, nullable: true}
+        notes: {type: string, nullable: true}
+        status: {$ref: "#/components/schemas/MachineJobStatus"}
+        outcome: {$ref: "#/components/schemas/MachineJobOutcome"}
+        version: {$ref: "#/components/schemas/Version"}
+        createdAt: {type: string, format: date-time}
+        startedAt: {type: string, format: date-time, nullable: true}
+        durationSeconds: {type: integer, format: int64, minimum: 0}
+        recipient:
+          nullable: true
+          allOf: [{$ref: "#/components/schemas/TerminalStaffPersonRef"}]
+        operator:
+          nullable: true
+          allOf: [{$ref: "#/components/schemas/TerminalStaffPersonRef"}]
+        machine: {$ref: "#/components/schemas/TerminalStaffMachineRef"}
+        runs: {type: array, items: {$ref: "#/components/schemas/TerminalStaffRun"}}
+    TerminalStaffRun:
+      type: object
+      additionalProperties: false
+      required: [id, displayId, source, state, startedAt, endedAt, durationSeconds, outcome, fileName, version, usages]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        displayId: {type: string}
+        source: {type: string, enum: [manual, recorded]}
+        state: {$ref: "#/components/schemas/MachineRunState"}
+        startedAt: {type: string, format: date-time}
+        endedAt: {type: string, format: date-time, nullable: true}
+        durationSeconds: {type: integer, format: int64, minimum: 0}
+        outcome:
+          nullable: true
+          allOf: [{$ref: "#/components/schemas/MachineRunOutcome"}]
+        fileName: {type: string, nullable: true}
+        version: {$ref: "#/components/schemas/Version"}
+        usages: {type: array, items: {$ref: "#/components/schemas/TerminalStaffUsage"}}
+    TerminalStaffUsage:
+      type: object
+      additionalProperties: false
+      required: [materialId, materialTypeId, name, materialTypeName, ownership, quantity, unit, spoolId, spoolDisplayId]
+      properties:
+        materialId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        materialTypeId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        name: {type: string, description: "The article, or the label of material the recipient brought."}
+        materialTypeName: {type: string}
+        ownership: {type: string, enum: [makerspace, external]}
+        quantity: {$ref: "#/components/schemas/Decimal"}
+        unit: {type: string}
+        spoolId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        spoolDisplayId: {type: string, nullable: true}
+    TerminalStaffRunInput:
+      type: object
+      additionalProperties: false
+      description: >-
+        One manual run with one material. Without startsAt the run starts now. A run with an outcome must have ended:
+        startsAt plus durationMinutes may not lie in the future.
+      required: [durationMinutes, usage]
+      properties:
+        startsAt: {type: string, format: date-time}
+        durationMinutes: {type: integer, minimum: 1, maximum: 10080}
+        outcome: {$ref: "#/components/schemas/MachineRunOutcome"}
+        usage: {$ref: "#/components/schemas/TerminalStaffUsageInput"}
+    TerminalStaffUsageInput:
+      type: object
+      additionalProperties: false
+      description: >-
+        stock: an article of the inventory (materialId); filament also needs the spool it came from. own: material the
+        recipient brought, described by a label and/or a material type; never booked or charged.
+      required: [source, quantity]
+      properties:
+        source: {type: string, enum: [stock, own]}
+        materialId: {$ref: "#/components/schemas/UUIDv7"}
+        spoolId: {$ref: "#/components/schemas/UUIDv7"}
+        label: {type: string, minLength: 1, maxLength: 120}
+        materialTypeId: {$ref: "#/components/schemas/UUIDv7"}
+        quantity: {$ref: "#/components/schemas/Decimal"}
+    TerminalStaffJobCreate:
+      type: object
+      additionalProperties: false
+      required: [machineId, title, recipientPersonId, operatorPersonId, run]
+      properties:
+        machineId: {$ref: "#/components/schemas/UUIDv7"}
+        title: {type: string, minLength: 1, maxLength: 200}
+        notes: {type: string, maxLength: 2000}
+        recipientPersonId: {$ref: "#/components/schemas/UUIDv7"}
+        operatorPersonId: {$ref: "#/components/schemas/UUIDv7"}
+        run: {$ref: "#/components/schemas/TerminalStaffRunInput"}
+    TerminalStaffJobUpdate:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, title, notes, recipientPersonId, operatorPersonId]
+      properties:
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+        title: {type: string, minLength: 1, maxLength: 200}
+        notes: {type: string, maxLength: 2000, nullable: true}
+        recipientPersonId: {$ref: "#/components/schemas/UUIDv7"}
+        operatorPersonId: {$ref: "#/components/schemas/UUIDv7"}
+    TerminalStaffRunAdd:
+      type: object
+      additionalProperties: false
+      required: [expectedJobVersion, run]
+      properties:
+        expectedJobVersion: {$ref: "#/components/schemas/Version"}
+        run: {$ref: "#/components/schemas/TerminalStaffRunInput"}
+    TerminalStaffRunUpdate:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, run]
+      properties:
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+        run: {$ref: "#/components/schemas/TerminalStaffRunInput"}
+    TerminalStaffRunClaim:
+      type: object
+      additionalProperties: false
+      required: [recipientPersonId, operatorPersonId]
+      properties:
+        recipientPersonId: {$ref: "#/components/schemas/UUIDv7"}
+        operatorPersonId: {$ref: "#/components/schemas/UUIDv7"}
+    TerminalStaffPersonPurpose:
+      type: string
+      enum: [recipient, operator]
+    TerminalStaffPerson:
+      type: object
+      additionalProperties: false
+      required: [personId, displayName, membershipRole, checkedIn]
+      properties:
+        personId: {$ref: "#/components/schemas/UUIDv7"}
+        displayName: {type: string}
+        membershipRole: {type: string, nullable: true, description: "The name of the person's membership role (Supervisor, Trainee or Visitor)."}
+        checkedIn: {type: boolean}
+    TerminalStaffPersonList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, maxItems: 100, items: {$ref: "#/components/schemas/TerminalStaffPerson"}}
+    TerminalStaffMachine:
+      type: object
+      additionalProperties: false
+      required: [id, name, processId, processName, availability]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        processId: {$ref: "#/components/schemas/UUIDv7"}
+        processName: {type: string}
+        availability: {$ref: "#/components/schemas/MachineAvailability"}
+    TerminalStaffMachineList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/TerminalStaffMachine"}}
+    TerminalPriceCatalogue:
+      type: object
+      additionalProperties: false
+      required: [groups, processes, machines, materials]
+      properties:
+        groups: {type: array, items: {$ref: "#/components/schemas/TerminalPriceGroup"}, description: "Active pricing groups, the default group first."}
+        processes: {type: array, items: {$ref: "#/components/schemas/TerminalPriceProcess"}, description: "Processes of the listed machines and articles."}
+        machines: {type: array, items: {$ref: "#/components/schemas/TerminalPriceMachine"}}
+        materials: {type: array, items: {$ref: "#/components/schemas/TerminalPriceMaterial"}}
+    TerminalPriceGroup:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+    TerminalPriceProcess:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+    TerminalPriceRate:
+      type: object
+      additionalProperties: false
+      required: [groupId, rate]
+      properties:
+        groupId: {$ref: "#/components/schemas/UUIDv7"}
+        rate: {allOf: [{$ref: "#/components/schemas/Decimal"}], description: "Price per hour of a machine or per unit of an article."}
+    TerminalPriceMachine:
+      type: object
+      additionalProperties: false
+      required: [id, name, processId, rates]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        processId: {$ref: "#/components/schemas/UUIDv7"}
+        rates: {type: array, items: {$ref: "#/components/schemas/TerminalPriceRate"}}
+    TerminalPriceMaterial:
+      type: object
+      additionalProperties: false
+      required: [id, name, category, unit, countLabel, colorName, colorHex, processIds, rates]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        category: {type: string, description: Name of the article's material type.}
+        unit: {$ref: "#/components/schemas/MaterialUnit"}
+        countLabel: {type: string, nullable: true}
+        colorName: {type: string, nullable: true}
+        colorHex: {type: string, nullable: true}
+        processIds: {type: array, items: {$ref: "#/components/schemas/UUIDv7"}, description: "Processes the article is used for (machine-use material types only)."}
+        rates: {type: array, items: {$ref: "#/components/schemas/TerminalPriceRate"}}
+    TerminalStaffMaterial:
+      type: object
+      additionalProperties: false
+      required: [id, name, kind, materialTypeId, materialTypeName, manufacturer, colorName, colorHex, storageLocation, unit, countLabel, quantity, stockState, packageSize]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        kind: {$ref: "#/components/schemas/MaterialKind"}
+        materialTypeId: {$ref: "#/components/schemas/UUIDv7"}
+        materialTypeName: {type: string}
+        manufacturer: {type: string, nullable: true}
+        colorName: {type: string, nullable: true}
+        colorHex: {type: string, nullable: true}
+        storageLocation: {type: string, nullable: true}
+        unit: {$ref: "#/components/schemas/MaterialUnit"}
+        countLabel: {type: string, nullable: true}
+        quantity: {$ref: "#/components/schemas/Decimal"}
+        stockState: {$ref: "#/components/schemas/StockState"}
+        packageSize: {allOf: [{$ref: "#/components/schemas/Decimal"}], nullable: true, description: "Quantity of a full package (for filament the net weight of a full spool)."}
+    TerminalStaffSpool:
+      type: object
+      additionalProperties: false
+      required: [id, displayId, materialId, remainingQuantity]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        displayId: {type: string}
+        materialId: {$ref: "#/components/schemas/UUIDv7"}
+        remainingQuantity: {$ref: "#/components/schemas/Decimal"}
+    TerminalStaffMaterialType:
+      type: object
+      additionalProperties: false
+      required: [id, name, unit]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        unit: {$ref: "#/components/schemas/MaterialUnit"}
+    TerminalStaffMaterialCatalog:
+      type: object
+      additionalProperties: false
+      required: [materials, spools, materialTypes]
+      properties:
+        materials: {type: array, items: {$ref: "#/components/schemas/TerminalStaffMaterial"}}
+        spools: {type: array, items: {$ref: "#/components/schemas/TerminalStaffSpool"}}
+        materialTypes: {type: array, items: {$ref: "#/components/schemas/TerminalStaffMaterialType"}}
+    TerminalStaffPrinterState:
+      type: string
+      description: "printing (also preparing), paused, idle (also finished), error (the printer reports an error or a failed print), offline (no status in the last 5 minutes)."
+      enum: [printing, paused, idle, error, offline]
+    TerminalStaffSlotCondition:
+      type: string
+      description: |
+        fine: nothing to do (a mounted spool the printer confirms or does not contradict); own: the recipient's own
+        filament; empty: nothing mounted and nothing reported; mismatch: the printer reports something else than the
+        mounted spool; untagged: filament without a tag in a slot that holds nothing; new_tag: an unknown tag there;
+        detected_spool: the tag of a known spool there.
+      enum: [fine, own, empty, mismatch, untagged, new_tag, detected_spool]
+    TerminalStaffSlotSpool:
+      type: object
+      additionalProperties: false
+      required: [id, displayId, materialName, materialTypeName, variant, manufacturer, colorName, colorHex, remainingG, initialG]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        displayId: {type: string}
+        materialName: {type: string}
+        materialTypeName: {type: string}
+        variant: {type: string, nullable: true}
+        manufacturer: {type: string, nullable: true}
+        colorName: {type: string, nullable: true}
+        colorHex: {type: string, nullable: true}
+        remainingG: {$ref: "#/components/schemas/Decimal"}
+        initialG: {$ref: "#/components/schemas/Decimal"}
+    TerminalStaffOwnFilament:
+      type: object
+      additionalProperties: false
+      required: [label, materialTypeName]
+      properties:
+        label: {type: string, nullable: true}
+        materialTypeName: {type: string, nullable: true}
+    TerminalStaffTrayReport:
+      type: object
+      additionalProperties: false
+      required: [key, tagged, materialType, subBrand, colorHex, remainPercent, spool]
+      properties:
+        key: {type: string, description: "Names exactly this report; `keepTerminalStaffSlotSpool` takes it."}
+        tagged: {type: boolean, description: "The printer reads an RFID tag; false for filament set by hand on the printer."}
+        materialType: {type: string, nullable: true}
+        subBrand: {type: string, nullable: true}
+        colorHex: {type: string, nullable: true, description: "#RRGGBB."}
+        remainPercent: {type: integer, minimum: 0, maximum: 100, nullable: true}
+        spool: {allOf: [{$ref: "#/components/schemas/TerminalStaffSlotSpool"}], nullable: true, description: The active spool that carries the tag.}
+    TerminalStaffPrinterSlot:
+      type: object
+      additionalProperties: false
+      required: [id, inputUnitName, name, condition, spool, ownFilament, report]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        inputUnitName: {type: string}
+        name: {type: string}
+        condition: {$ref: "#/components/schemas/TerminalStaffSlotCondition"}
+        spool: {allOf: [{$ref: "#/components/schemas/TerminalStaffSlotSpool"}], nullable: true, description: The inventory spool mounted in Core.}
+        ownFilament: {allOf: [{$ref: "#/components/schemas/TerminalStaffOwnFilament"}], nullable: true, description: The recipient's own filament mounted in Core.}
+        report: {allOf: [{$ref: "#/components/schemas/TerminalStaffTrayReport"}], nullable: true, description: "What the printer reports for the tray; null for an empty tray, an unmapped slot or an outdated status."}
+    TerminalStaffPrinter:
+      type: object
+      additionalProperties: false
+      required: [id, name, state, progressPercent, remainingMinutes, errorText, slots]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        state: {$ref: "#/components/schemas/TerminalStaffPrinterState"}
+        progressPercent: {type: integer, minimum: 0, maximum: 100, nullable: true}
+        remainingMinutes: {type: integer, minimum: 0, nullable: true}
+        errorText: {type: string, nullable: true, description: "The first error the printer reports, with its meaning when the catalog knows it."}
+        slots: {type: array, items: {$ref: "#/components/schemas/TerminalStaffPrinterSlot"}}
+    TerminalStaffPrinterList:
+      type: object
+      additionalProperties: false
+      required: [printers]
+      properties:
+        printers: {type: array, items: {$ref: "#/components/schemas/TerminalStaffPrinter"}}
+    TerminalStaffFreeSpool:
+      type: object
+      additionalProperties: false
+      required: [id, displayId, materialName, materialTypeName, variant, manufacturer, colorName, colorHex, remainingG, initialG, matchesReport]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        displayId: {type: string}
+        materialName: {type: string}
+        materialTypeName: {type: string}
+        variant: {type: string, nullable: true}
+        manufacturer: {type: string, nullable: true}
+        colorName: {type: string, nullable: true}
+        colorHex: {type: string, nullable: true}
+        remainingG: {$ref: "#/components/schemas/Decimal"}
+        initialG: {$ref: "#/components/schemas/Decimal"}
+        matchesReport: {type: boolean, description: "Material and colour match the filament without a tag the printer reports in the slot."}
+    TerminalStaffFreeSpoolList:
+      type: object
+      additionalProperties: false
+      required: [spools]
+      properties:
+        spools: {type: array, items: {$ref: "#/components/schemas/TerminalStaffFreeSpool"}}
+    TerminalStaffSpoolMount:
+      type: object
+      additionalProperties: false
+      required: [spoolId, replace]
+      properties:
+        spoolId: {$ref: "#/components/schemas/UUIDv7"}
+        replace: {type: boolean, description: "End the slot's current mount and the spool's mount elsewhere first."}
+    TerminalStaffOwnFilamentMount:
+      type: object
+      additionalProperties: false
+      required: [label, materialTypeId]
+      properties:
+        label: {type: string, maxLength: 80, nullable: true}
+        materialTypeId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+    TerminalStaffReportKeep:
+      type: object
+      additionalProperties: false
+      required: [reportKey]
+      properties:
+        reportKey: {type: string, minLength: 1, maxLength: 300}
+    TerminalStaffSpoolCreate:
+      type: object
+      additionalProperties: false
+      required: [materialId, netWeightG, slotId, withDetectedTag, replace]
+      properties:
+        materialId: {$ref: "#/components/schemas/UUIDv7"}
+        netWeightG: {type: integer, minimum: 1, maximum: 100000, description: Filament on the full spool in grams.}
+        slotId: {$ref: "#/components/schemas/UUIDv7"}
+        withDetectedTag: {type: boolean}
+        replace: {type: boolean, description: "End what the slot holds first (the printer reports this new spool instead)."}
+    TerminalStaffSpoolCreated:
+      type: object
+      additionalProperties: false
+      required: [id, displayId]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        displayId: {type: string}
     TerminalContext:
       type: object
       additionalProperties: false
-      required: [deviceId, deviceName, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, checkInMethods, checkOutMethods, capabilities, staffDestination]
+      required: [deviceId, deviceName, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, checkInMethods, checkOutMethods, capabilities, staffDestination, staffToolsEnabled, visitorUploadsEnabled]
       properties:
         deviceId: {$ref: "#/components/schemas/UUIDv7"}
         deviceName: {type: string}
@@ -27124,6 +28185,8 @@ components:
           items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
         capabilities: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/DeviceCapability"}}
         staffDestination: {type: string, enum: [login]}
+        staffToolsEnabled: {type: boolean, description: "Whether the Staff button opens the staff PIN screen of this kiosk (`POST /terminal/staff/unlock`) instead of the staff sign-in."}
+        visitorUploadsEnabled: {type: boolean, description: "Whether a tap on a name offers Upload files (`POST /terminal/presence/{visitId}/upload-links`)."}
         notices:
           type: array
           maxItems: 50
@@ -27177,6 +28240,101 @@ components:
         body: {type: string, maxLength: 2000}
         level: {type: string, enum: [info, success, warning, error]}
         mustTap: {type: boolean, description: "On a result screen the person has to press OK before the tablet returns to the start screen."}
+    VisitorUploadSettings:
+      type: object
+      additionalProperties: false
+      required: [enabled, maxFileBytes, maxFilesPerVisit, allowedExtensions]
+      description: Visitor uploads of a kiosk. Defaults off, 100 MB per file, 10 files per visit and the usual model, drawing, document and image types.
+      properties:
+        enabled: {type: boolean, description: "A tap on a name offers Upload files with a QR code for the person's phone."}
+        maxFileBytes: {type: integer, format: int64, minimum: 1000000, maximum: 500000000, description: "Largest accepted file in bytes (1 MB to 500 MB)."}
+        maxFilesPerVisit: {type: integer, minimum: 1, maximum: 50, description: "Most files one visit may hold."}
+        allowedExtensions:
+          type: array
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          description: Accepted file name extensions, lower case without the dot.
+          items: {type: string, pattern: "^[a-z0-9]{1,10}$"}
+    VisitUploadLimits:
+      type: object
+      additionalProperties: false
+      required: [maxFileBytes, maxFiles, allowedExtensions]
+      properties:
+        maxFileBytes: {type: integer, format: int64}
+        maxFiles: {type: integer, description: "Most files the visit may hold."}
+        allowedExtensions: {type: array, items: {type: string}}
+    VisitUploadLink:
+      type: object
+      additionalProperties: false
+      required: [id, url, expiresAt, limits]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        url: {type: string, description: "Public address of the phone upload page; it carries the token, so it is shown only as a QR code and a short link on the tablet."}
+        expiresAt: {type: string, format: date-time}
+        limits: {$ref: "#/components/schemas/VisitUploadLimits"}
+    VisitFileSource:
+      type: string
+      enum: [phone]
+    TerminalVisitFile:
+      type: object
+      additionalProperties: false
+      required: [id, fileName, sizeBytes, uploadedAt, source]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        fileName: {type: string}
+        sizeBytes: {type: integer, format: int64}
+        uploadedAt: {type: string, format: date-time}
+        source: {$ref: "#/components/schemas/VisitFileSource"}
+    TerminalVisitFileList:
+      type: object
+      additionalProperties: false
+      required: [items, limits]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/TerminalVisitFile"}}
+        limits: {$ref: "#/components/schemas/VisitUploadLimits"}
+    PublicVisitUpload:
+      type: object
+      additionalProperties: false
+      required: [displayName, expiresAt, limits, fileCount]
+      properties:
+        displayName: {type: string, description: "First name and surname initial."}
+        expiresAt: {type: string, format: date-time}
+        limits: {$ref: "#/components/schemas/VisitUploadLimits"}
+        fileCount: {type: integer, description: "Files the visit holds now, from any link."}
+    PublicVisitUploadFile:
+      type: object
+      additionalProperties: false
+      required: [id, fileName, sizeBytes, uploadedAt]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        fileName: {type: string}
+        sizeBytes: {type: integer, format: int64}
+        uploadedAt: {type: string, format: date-time}
+    PublicVisitUploadFileList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/PublicVisitUploadFile"}}
+    VisitFile:
+      type: object
+      additionalProperties: false
+      required: [id, visitId, fileName, contentType, sizeBytes, uploadedAt, source]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        visitId: {$ref: "#/components/schemas/UUIDv7"}
+        fileName: {type: string}
+        contentType: {type: string}
+        sizeBytes: {type: integer, format: int64}
+        uploadedAt: {type: string, format: date-time}
+        source: {$ref: "#/components/schemas/VisitFileSource"}
+    VisitFileList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/VisitFile"}}
     PublicPresence:
       type: object
       additionalProperties: false

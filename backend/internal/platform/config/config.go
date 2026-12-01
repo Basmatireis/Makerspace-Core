@@ -35,13 +35,16 @@ type Config struct {
 	EnrollmentCSRFName        string
 	SignagePairingCookieName  string
 	DevicePairingCookieName   string
-	SessionCookieSecure       bool
-	SessionIdleTTL            time.Duration
-	SessionAbsoluteTTL        time.Duration
-	PasswordResetTTL          time.Duration
-	AuditRetention            time.Duration
-	EventSignupRetention      time.Duration
-	SurveyDeliveryInterval    time.Duration
+	// KioskStaffCookieName names the unlock cookie of a kiosk's staff area. It is scoped to the staff API path, so the
+	// secure name uses the __Secure- prefix (__Host- requires Path=/).
+	KioskStaffCookieName   string
+	SessionCookieSecure    bool
+	SessionIdleTTL         time.Duration
+	SessionAbsoluteTTL     time.Duration
+	PasswordResetTTL       time.Duration
+	AuditRetention         time.Duration
+	EventSignupRetention   time.Duration
+	SurveyDeliveryInterval time.Duration
 	// PrinterErrorCodeSourceURL is where the printer error code meanings are fetched from; empty turns the sync off.
 	PrinterErrorCodeSourceURL string
 	// PrinterTimelapseMaxBytes is the largest timelapse video a printer connector may upload.
@@ -218,6 +221,7 @@ func Load() (Config, error) {
 	enrollmentCSRFName := "makerspace_enrollment_csrf"
 	signagePairingName := "makerspace_signage_pairing"
 	devicePairingName := "makerspace_device_pairing"
+	kioskStaffName := "makerspace_kiosk_staff"
 	if secure {
 		sessionName = "__Host-makerspace_session"
 		csrfName = "__Host-makerspace_csrf"
@@ -228,6 +232,7 @@ func Load() (Config, error) {
 		enrollmentCSRFName = "__Host-makerspace_enrollment_csrf"
 		signagePairingName = "__Host-makerspace_signage_pairing"
 		devicePairingName = "__Host-makerspace_device_pairing"
+		kioskStaffName = "__Secure-makerspace_kiosk_staff"
 	}
 
 	return Config{
@@ -248,6 +253,7 @@ func Load() (Config, error) {
 		EnrollmentCSRFName:         enrollmentCSRFName,
 		SignagePairingCookieName:   signagePairingName,
 		DevicePairingCookieName:    devicePairingName,
+		KioskStaffCookieName:       kioskStaffName,
 		SessionCookieSecure:        secure,
 		SessionIdleTTL:             idle,
 		SessionAbsoluteTTL:         absolute,

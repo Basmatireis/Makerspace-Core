@@ -45,6 +45,7 @@ function mockKiosk(contextNotices: unknown[], checkInNotices: unknown[] = []) {
         checkOutMethods: ['pin'],
         capabilities: [],
         staffDestination: 'login',
+        staffToolsEnabled: false,
         notices: contextNotices,
       }),
     ),

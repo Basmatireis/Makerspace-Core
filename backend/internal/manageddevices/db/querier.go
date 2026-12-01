@@ -18,15 +18,20 @@ type Querier interface {
 	ClaimManagedDevicePairingRequest(ctx context.Context, arg ClaimManagedDevicePairingRequestParams) error
 	ClearDefaultSessionPolicy(ctx context.Context, id uuid.UUID) error
 	ClearDeviceCapabilities(ctx context.Context, managedDeviceID uuid.UUID) error
+	ClearKioskStaffPINThrottle(ctx context.Context, keyDigest []byte) error
 	ClearReportedDeviceCapabilities(ctx context.Context, managedDeviceID uuid.UUID) error
 	CountOpenManagedDevicePairingRequests(ctx context.Context, now time.Time) (int64, error)
 	CreateDeviceType(ctx context.Context, arg CreateDeviceTypeParams) (DeviceType, error)
+	CreateKioskStaffUnlock(ctx context.Context, arg CreateKioskStaffUnlockParams) (KioskStaffUnlock, error)
 	CreateManagedDevice(ctx context.Context, arg CreateManagedDeviceParams) (ManagedDevice, error)
 	CreateManagedDevicePairingRequest(ctx context.Context, arg CreateManagedDevicePairingRequestParams) error
 	CreateSessionPolicy(ctx context.Context, arg CreateSessionPolicyParams) (SessionPolicy, error)
 	DeleteDeviceType(ctx context.Context, arg DeleteDeviceTypeParams) (uuid.UUID, error)
+	DeleteExpiredKioskStaffUnlocks(ctx context.Context, now time.Time) (int64, error)
 	// Pairing -----------------------------------------------------------------------------------------------------
 	DeleteExpiredManagedDevicePairingRequests(ctx context.Context, now time.Time) error
+	DeleteKioskStaffUnlock(ctx context.Context, arg DeleteKioskStaffUnlockParams) ([]DeleteKioskStaffUnlockRow, error)
+	DeleteKioskStaffUnlocksForDevice(ctx context.Context, managedDeviceID uuid.UUID) error
 	DeleteManagedDevice(ctx context.Context, arg DeleteManagedDeviceParams) (uuid.UUID, error)
 	DeleteManagedDevicePairingRequest(ctx context.Context, id uuid.UUID) error
 	DeleteOpenManagedDevicePairingRequestByPollDigest(ctx context.Context, pollSecretDigest []byte) error
@@ -35,6 +40,9 @@ type Querier interface {
 	GetDeviceType(ctx context.Context, id uuid.UUID) (DeviceType, error)
 	GetDeviceTypeByName(ctx context.Context, name string) (DeviceType, error)
 	GetDeviceTypeForMutation(ctx context.Context, id uuid.UUID) (DeviceType, error)
+	GetKioskStaffSettings(ctx context.Context, id uuid.UUID) (GetKioskStaffSettingsRow, error)
+	// Locks the device row (devices before their unlocks) so a PIN change cannot interleave with an unlock.
+	GetKioskStaffSettingsForUpdate(ctx context.Context, id uuid.UUID) (GetKioskStaffSettingsForUpdateRow, error)
 	GetManagedDevice(ctx context.Context, id uuid.UUID) (GetManagedDeviceRow, error)
 	GetManagedDeviceCameraSettings(ctx context.Context, managedDeviceID uuid.UUID) (ManagedDeviceCameraSetting, error)
 	GetManagedDeviceCameraSettingsForUpdate(ctx context.Context, managedDeviceID uuid.UUID) (ManagedDeviceCameraSetting, error)
@@ -48,19 +56,29 @@ type Querier interface {
 	GetValidManagedDeviceByDigest(ctx context.Context, tokenDigest []byte) (GetValidManagedDeviceByDigestRow, error)
 	// Replaces the unusable placeholder digest of a freshly paired device with the digest of the delivered token.
 	IssuePairedManagedDeviceToken(ctx context.Context, arg IssuePairedManagedDeviceTokenParams) (pgtype.Timestamptz, error)
+	KioskStaffPINThrottleBlocked(ctx context.Context, keyDigest []byte) (bool, error)
 	ListDeviceCapabilities(ctx context.Context, managedDeviceID uuid.UUID) ([]string, error)
 	ListDeviceTypes(ctx context.Context) ([]DeviceType, error)
 	ListManagedDevices(ctx context.Context) ([]ListManagedDevicesRow, error)
 	ListReportedDeviceCapabilities(ctx context.Context, managedDeviceID uuid.UUID) ([]string, error)
 	ListSessionPolicies(ctx context.Context) ([]SessionPolicy, error)
+	// The persistent PIN back-off of the sign-in (auth RecordPINFailure) for the staff PIN of one device: each wrong
+	// PIN doubles the wait up to five minutes; a device that stayed quiet for 15 minutes starts over.
+	RecordKioskStaffPINFailure(ctx context.Context, keyDigest []byte) error
 	RevokeManagedDevice(ctx context.Context, arg RevokeManagedDeviceParams) (ManagedDevice, error)
 	RevokeSessionsForManagedDevice(ctx context.Context, managedDeviceID *uuid.UUID) error
 	RevokeSessionsForPolicy(ctx context.Context, sessionPolicyID *uuid.UUID) error
 	RotateManagedDeviceToken(ctx context.Context, arg RotateManagedDeviceTokenParams) (ManagedDevice, error)
 	SetManagedDeviceTokenDigest(ctx context.Context, arg SetManagedDeviceTokenDigestParams) (uuid.UUID, error)
+	// Extends a live unlock of this device to the new idle expiry, never past its absolute end.
+	TouchKioskStaffUnlock(ctx context.Context, arg TouchKioskStaffUnlockParams) (TouchKioskStaffUnlockRow, error)
 	TouchManagedDevice(ctx context.Context, id uuid.UUID) error
 	UpdateDeviceType(ctx context.Context, arg UpdateDeviceTypeParams) (DeviceType, error)
 	UpdateManagedDevice(ctx context.Context, arg UpdateManagedDeviceParams) (ManagedDevice, error)
+	// Runs in the transaction of UpdateManagedDevice, which already holds the row lock and bumped the version.
+	UpdateManagedDeviceStaffTools(ctx context.Context, arg UpdateManagedDeviceStaffToolsParams) error
+	// Runs in the transaction of UpdateManagedDevice, which already holds the row lock and bumped the version.
+	UpdateManagedDeviceVisitorUploads(ctx context.Context, arg UpdateManagedDeviceVisitorUploadsParams) error
 	UpdateSessionPolicy(ctx context.Context, arg UpdateSessionPolicyParams) (SessionPolicy, error)
 	UpsertManagedDeviceCameraSettings(ctx context.Context, arg UpsertManagedDeviceCameraSettingsParams) (ManagedDeviceCameraSetting, error)
 	UpsertManagedDeviceHardwareReport(ctx context.Context, arg UpsertManagedDeviceHardwareReportParams) error

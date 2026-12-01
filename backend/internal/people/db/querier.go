@@ -48,6 +48,9 @@ type Querier interface {
 	DeleteMergedAccount(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteMergedPerson(ctx context.Context, id uuid.UUID) (int64, error)
 	DeletePerson(ctx context.Context, arg DeletePersonParams) (uuid.UUID, error)
+	// The files uploaded to the person's open visits go with the person in the deletion's transaction (their visit_files
+	// rows go with the files); the stored blobs are queued for the maintenance loop.
+	DeletePersonVisitFiles(ctx context.Context, personID uuid.UUID) error
 	// Keeps one record per training: the higher status (trainer over trained), then the most recently updated one.
 	DeleteSupersededMergeTrainingRecords(ctx context.Context, arg DeleteSupersededMergeTrainingRecordsParams) (int64, error)
 	// A person who becomes a visitor no longer staffs: their timeslots that have not started yet are freed. The freed

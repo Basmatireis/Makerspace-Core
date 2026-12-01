@@ -416,19 +416,14 @@ func auditRunAssigned(
 	jobID uuid.UUID,
 	requestID *uuid.UUID,
 ) error {
-	event := audit.Event{
-		ActorAccountID: accountPointer(p),
-		Action:         "machine_run.assigned",
-		ResourceType:   "machine_run",
-		ResourceID:     &run.ID,
-		RequestID:      requestID,
-		ChangedFields:  []string{"jobId"},
-		Metadata:       map[string]any{"jobId": jobID.String()},
-	}
-	if event.ActorAccountID == nil {
-		event.ActorType = "system"
-	}
-	return audit.Write(ctx, tx, event)
+	return audit.Write(ctx, tx, withActor(audit.Event{
+		Action:        "machine_run.assigned",
+		ResourceType:  "machine_run",
+		ResourceID:    &run.ID,
+		RequestID:     requestID,
+		ChangedFields: []string{"jobId"},
+		Metadata:      map[string]any{"jobId": jobID.String()},
+	}, p))
 }
 
 // bulkJobSettings validates the shared customer, operator and pricing group of
@@ -499,6 +494,7 @@ func (s *Service) BulkCreateJobsFromRuns(
 		job, err := s.insertJob(
 			ctx,
 			q,
+			p,
 			s.now(),
 			run.MachineID,
 			personID,
@@ -604,6 +600,7 @@ func (s *Service) BulkCombineRuns(
 	job, err := s.insertJob(
 		ctx,
 		q,
+		p,
 		s.now(),
 		runs[0].MachineID,
 		personID,

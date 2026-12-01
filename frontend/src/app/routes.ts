@@ -276,6 +276,8 @@ export const VisitorKioskPage = lazy(() =>
     default: VisitorKioskPage,
   })),
 );
+// The phone page of a visitor upload link: public, outside the application shell.
+export const PhoneUploadPage = lazy(() => import('../features/visitfiles/PhoneUploadPage'));
 export const PublicSurveyPage = lazy(() =>
   import('../features/surveys/PublicSurveyPage').then(({ PublicSurveyPage }) => ({ default: PublicSurveyPage })),
 );

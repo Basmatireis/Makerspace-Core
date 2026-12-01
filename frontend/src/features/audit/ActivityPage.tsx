@@ -78,6 +78,7 @@ const filterCategories: FilterCategory[] = [
         <RadioButton id={`${idPrefix}-any`} value="" labelText="All actor types" />
         <RadioButton id={`${idPrefix}-user`} value="user" labelText="Users" />
         <RadioButton id={`${idPrefix}-system`} value="system" labelText="System" />
+        <RadioButton id={`${idPrefix}-device`} value="device" labelText="Devices" />
         <RadioButton id={`${idPrefix}-unknown`} value="unknown" labelText="Unavailable actors" />
       </RadioButtonGroup>
     ),

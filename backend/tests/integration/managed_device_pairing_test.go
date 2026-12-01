@@ -39,7 +39,7 @@ func newKioskPairingEnv(t *testing.T, adjust func(*config.Config)) kioskPairingE
 	t.Helper()
 	e := newSignageEnvWith(t, adjust)
 	ctx := testContext(t)
-	devices := manageddevices.NewService(e.pool)
+	devices := manageddevices.NewService(e.pool, integrationPINPepper)
 	deviceType, err := devices.CreateType(ctx, e.fixture.admin, "Entrance tablet", nil, nil)
 	if err != nil {
 		t.Fatal(err)

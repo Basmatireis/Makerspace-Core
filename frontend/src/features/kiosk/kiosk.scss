@@ -147,15 +147,16 @@ body:has(.tablet) {
 
 .tablet-home {
   display: grid;
-  gap: $spacing-08;
+  gap: $spacing-07;
   inline-size: 100%;
-  max-inline-size: 48rem;
+  max-inline-size: 52rem;
 }
 
-// The start screen sits in the middle of the free space; the other screens start at the top.
+// The welcome text and the main actions sit in the upper third of the start screen; Staff stays in the corner below.
 .tablet-main:has(> .tablet-home) {
-  place-content: center;
+  align-content: start;
   justify-items: center;
+  padding-block-start: max(#{$spacing-08}, 8vh);
 }
 
 .tablet-home__title,
@@ -186,6 +187,35 @@ body:has(.tablet) {
   gap: $spacing-05;
 }
 
+// The price lookup is one tap away from the start screen, right below Check in and Check out.
+.tablet-home__price.cds--tile {
+  display: flex;
+  align-items: center;
+  gap: $spacing-05;
+  padding: $spacing-06;
+  border: 1px solid $border-strong-01;
+}
+
+.tablet-home__price-text {
+  display: grid;
+  flex: 1;
+  gap: $spacing-02;
+}
+
+.tablet-home__price-title {
+  @include type-style('heading-03');
+}
+
+.tablet-home__price-sub {
+  @include type-style('body-01');
+  color: $text-secondary;
+}
+
+// Check in and Check out are the two large blocks of the start screen.
+.tablet-home__actions .tablet-action.cds--btn {
+  min-block-size: 14rem;
+}
+
 .tablet-action.cds--btn {
   @include type-style('heading-05');
   max-inline-size: none;
@@ -211,11 +241,89 @@ body:has(.tablet) {
   }
 }
 
-.tablet-home__footer {
+// Staff sits small in the bottom-right corner of the main area, out of the visitors' way.
+.tablet-main:has(> .tablet-home) {
+  position: relative;
+}
+
+.tablet-home__staff.cds--btn {
+  position: absolute;
+  inset-block-end: $spacing-05;
+  inset-inline-end: $spacing-05;
+  color: $text-secondary;
+}
+
+// The person screen of a tap on a name in the presence list.
+.tablet-personscreen {
+  display: flex;
+  align-items: center;
+  gap: $spacing-06;
+}
+
+.tablet-personscreen__avatar {
+  @include type-style('heading-06');
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  inline-size: 5rem;
+  block-size: 5rem;
+  border-radius: 50%;
+  background: $layer-accent-01;
+}
+
+.tablet-personscreen__actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: $spacing-05;
+}
+
+.tablet-action.tablet-personscreen__action.cds--btn {
+  min-block-size: 7rem;
+}
+
+// Staff area: no presence list, the main area takes the full width.
+.tablet.tablet--staff {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'header'
+    'main';
+}
+
+// The staff header replaces the kiosk header while the staff area is open (date and time stay).
+.tablet-staff-header.tablet-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  background: $layer-accent-01;
+  border-inline-start: 4px solid $border-interactive;
+}
+
+.tablet-staff-header__actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: $spacing-04;
+  gap: $spacing-03;
+}
+
+.tablet-staff-header__title {
+  @include type-style('heading-03');
+  text-align: center;
+}
+
+.tablet-staff-header .tablet-header__time {
+  justify-self: end;
+}
+
+// The staff menu: large buttons, centred one under the other.
+.tablet-staff-menu {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: $spacing-05;
+  justify-items: center;
+  padding-block-start: $spacing-07;
+}
+
+.tablet-staff-menu__button.cds--btn {
+  inline-size: min(100%, 28rem);
+  max-inline-size: none;
 }
 
 // Identify
@@ -611,5 +719,16 @@ body:has(.tablet) {
     max-inline-size: none;
     inline-size: 100%;
     justify-content: center;
+  }
+}
+
+// On narrow screens the staff header stacks instead of keeping three columns.
+@media (max-width: 42rem) {
+  .tablet-staff-header.tablet-header {
+    display: flex;
+  }
+
+  .tablet-staff-header__title {
+    text-align: start;
   }
 }

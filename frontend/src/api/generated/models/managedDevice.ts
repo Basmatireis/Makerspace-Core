@@ -24,6 +24,7 @@ import type { KioskAuthenticationMethod } from './kioskAuthenticationMethod';
 import type { ManagedDeviceStatus } from './managedDeviceStatus';
 import type { UUIDv7 } from './uUIDv7';
 import type { Version } from './version';
+import type { VisitorUploadSettings } from './visitorUploadSettings';
 
 export interface ManagedDevice {
   id: UUIDv7;
@@ -73,6 +74,11 @@ export interface ManagedDevice {
      * @maximum 600
      */
   kioskResetSeconds: number;
+  /** Whether the staff area of this kiosk can be unlocked with its staff PIN. Only on while a PIN is set. */
+  staffToolsEnabled: boolean;
+  /** Whether a staff PIN is set for this kiosk. The PIN itself is never returned. */
+  staffPinSet: boolean;
+  visitorUploads: VisitorUploadSettings;
   capabilities: DeviceCapability[];
   version: Version;
   createdAt: string;

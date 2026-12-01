@@ -71,6 +71,20 @@ var activityTriggers = []Trigger{
 		ThrottleSubjects: triggerSubjects("person", "person"),
 	},
 	{
+		Key: "visit_files_uploaded", Area: "People", Label: "A visitor uploads files at the kiosk",
+		Help: "Fires when files arrive from a visitor's phone for their visit, at most once per visit in 10 minutes, so a " +
+			"batch of uploads raises it once. It names the person by first name and surname initial only.",
+		Subject: SubjectLab, Permission: authorization.VisitFilesRead,
+		Fields: []Field{
+			{Key: "fileCount", Label: "Files of the visit", Type: FieldNumber},
+		},
+		Recipients: triggerSubjects("on_duty", "Supervisors who are checked in right now"),
+		Placeholders: []Placeholder{
+			{"person", "First name and surname initial", "Mia G."},
+			{"fileCount", "How many files the visit holds", "3"},
+		},
+	},
+	{
 		Key: "account_created", Area: "People", Label: "A new account is created",
 		Help:    "Fires when staff create an account for a person. Accounts that appear through enrolment are not raised here.",
 		Subject: SubjectLab, Permission: authorization.AccountsRead,

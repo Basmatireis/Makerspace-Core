@@ -1,0 +1,322 @@
+// Layout of "Jobs & runs" in the kiosk's staff area (~1280×800, touch). Loaded with the area, never with the entry.
+// Carbon supplies the controls; this is layout glue.
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/theme' as *;
+@use '@carbon/styles/scss/type' as *;
+
+.kiosk-staff-page {
+  display: grid;
+  align-content: start;
+  gap: $spacing-06;
+  inline-size: 100%;
+  max-inline-size: 64rem;
+  margin-inline: auto;
+}
+
+.kiosk-staff-page__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-05;
+}
+
+.kiosk-staff-error {
+  @include type-style('helper-text-01');
+  display: block;
+  color: $text-error;
+}
+
+.kiosk-staff-form {
+  display: grid;
+  gap: $spacing-05;
+  inline-size: 100%;
+}
+
+.kiosk-staff-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: $spacing-05;
+  padding: $spacing-04 $spacing-05;
+  background: $layer-01;
+}
+
+.kiosk-staff-item__text {
+  display: grid;
+}
+
+.kiosk-staff-item__title {
+  @include type-style('heading-02');
+}
+
+.kiosk-staff-item__meta {
+  @include type-style('body-compact-01');
+  color: $text-secondary;
+}
+
+.kiosk-staff-summary {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: $spacing-03 $spacing-07;
+  padding: $spacing-05;
+  background: $layer-01;
+
+  dt {
+    @include type-style('label-02');
+    color: $text-secondary;
+  }
+
+  dd {
+    @include type-style('body-02');
+  }
+}
+
+.kiosk-staff-summary--people dd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+}
+
+// Wizard pages fill the main area so Back and Next sit at its bottom-left and bottom-right.
+.tablet-main:has(.kiosk-staff-wizard) {
+  align-content: stretch;
+}
+
+.kiosk-staff-wizard.kiosk-staff-page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: $spacing-05;
+}
+
+.kiosk-staff-wizard .tablet-identify__title {
+  @include type-style('heading-05');
+}
+
+.kiosk-staff-wizard .tablet-keypad__key.cds--btn {
+  min-block-size: 3.5rem;
+}
+
+.kiosk-staff-wizard__nav {
+  position: sticky;
+  // Covers the main area's bottom padding as well, so nothing scrolls into view below the buttons.
+  inset-block-end: calc(-1 * #{$spacing-08});
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  gap: $spacing-05;
+  margin-block: auto calc(-1 * #{$spacing-08});
+  padding-block: $spacing-03 calc(#{$spacing-05} + #{$spacing-08});
+  background: $background;
+
+  .cds--btn {
+    min-inline-size: 12rem;
+  }
+}
+
+// With a table on screen the page does not scroll, so the buttons need no sticky cover.
+.tablet-main:has(table) .kiosk-staff-wizard__nav {
+  margin-block-end: 0;
+  padding-block-end: 0;
+}
+
+// Manual run steps
+.kiosk-staff-run {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: $spacing-05;
+}
+
+.kiosk-staff-run__body {
+  display: grid;
+  gap: $spacing-05;
+}
+
+.kiosk-staff-run__eyebrow {
+  @include type-style('label-02');
+  color: $text-secondary;
+}
+
+.kiosk-staff-run__tiles > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $spacing-03;
+}
+
+// On-screen time entry: fields beside a keypad of fixed width, like the PIN screen.
+.kiosk-staff-pad {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: $spacing-08;
+  align-items: start;
+}
+
+.kiosk-staff-pad__fields > div {
+  display: grid;
+  gap: $spacing-03;
+}
+
+// Amount step: material and spool on the left, the typed amount above the number pad on the right.
+.kiosk-staff-amount {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: $spacing-08;
+  align-items: start;
+}
+
+.kiosk-staff-amount__left {
+  display: grid;
+  gap: $spacing-06;
+  min-inline-size: 0;
+}
+
+.kiosk-staff-selected-material .cds--btn {
+  margin-inline-start: auto;
+}
+
+// Tables of the pickers and the Jobs list
+.kiosk-staff-table {
+  display: grid;
+  gap: $spacing-03;
+}
+
+.kiosk-staff-table__row {
+  cursor: pointer;
+}
+
+// Screens with a table fit the main area (the job page scrolls like the app's): the page does not scroll, only the
+// table body does and its header stays. Every box between the main area and the table becomes a shrinkable column.
+.tablet-main:has(.kiosk-staff-page):not(:has(.kiosk-staff-jobdetail)):has(table) {
+  display: flex;
+  flex-direction: column;
+
+  :is(
+    .kiosk-staff-page,
+    .kiosk-staff-run,
+    .kiosk-staff-run__body,
+    .jobs-picker__body,
+    .kiosk-staff-table,
+    .kiosk-staff-amount__left
+  ):has(table) {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-block-size: 0;
+
+    > * {
+      flex-shrink: 0;
+    }
+
+    > :has(table):not(.kiosk-staff-amount) {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      min-block-size: 0;
+    }
+  }
+
+  .cds--data-table-container {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-block-size: 0;
+  }
+
+  .kiosk-staff-amount:has(table) {
+    flex: 1 1 auto;
+    grid-template-rows: minmax(0, 1fr);
+    min-block-size: 0;
+  }
+
+  .cds--data-table-content {
+    // Positioned, so the rows' hidden radio inputs stay inside the scrolling box instead of stretching the page.
+    position: relative;
+    flex: 1 1 auto;
+    min-block-size: 0;
+    max-block-size: none;
+    overflow: auto;
+  }
+
+  .cds--data-table thead th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+  }
+}
+
+.kiosk-staff-jobs__title {
+  display: block;
+}
+
+.kiosk-staff-jobs__number {
+  @include type-style('helper-text-01');
+  display: block;
+  color: $text-secondary;
+}
+
+// Runs waiting to be claimed stand out from the jobs: a light tint and an accent edge.
+.kiosk-staff-jobs__claimable td,
+.cds--data-table tbody tr.kiosk-staff-jobs__claimable:hover td {
+  background: $highlight;
+}
+
+.kiosk-staff-jobs__claimable td:first-child {
+  box-shadow: inset 4px 0 0 $support-info;
+}
+
+// New job fills the header cell (full header height, flush right); Claim and Edit end at the same edge.
+.cds--data-table th.kiosk-staff-jobs__headaction {
+  padding: 0;
+  text-align: end;
+  vertical-align: top;
+
+  .cds--table-header-label {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0;
+  }
+
+  // The header row of an xl table is 4rem high.
+  .cds--btn {
+    block-size: 4rem;
+    min-block-size: 4rem;
+  }
+}
+
+.cds--data-table td.kiosk-staff-jobs__actioncell {
+  padding-inline-end: 0;
+  text-align: end;
+}
+
+// Job page, after the app's job detail
+.kiosk-staff-jobdetail__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-04;
+}
+
+.kiosk-staff-jobdetail__tags {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+.kiosk-staff-jobdetail__runactions {
+  display: flex;
+}
+
+// Narrow screens stack the number pads under their fields.
+@media (max-width: 42rem) {
+  .kiosk-staff-pad,
+  .kiosk-staff-amount {
+    grid-template-columns: minmax(0, 1fr);
+    gap: $spacing-05;
+  }
+
+  .kiosk-staff-wizard__nav .cds--btn {
+    min-inline-size: 0;
+  }
+}

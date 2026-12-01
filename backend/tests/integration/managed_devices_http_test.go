@@ -30,7 +30,7 @@ func TestHTTPManagedDeviceContextAndScopedAuthorization(t *testing.T) {
 	actor := seedAccount(t, pool, "device-http-actor", false)
 	admin := seedAccount(t, pool, "device-http-admin", true)
 	adminPrincipal := authorization.Principal{AccountID: admin.accountID, PersonID: admin.personID, Master: true}
-	deviceService := manageddevices.NewService(pool)
+	deviceService := manageddevices.NewService(pool, integrationPINPepper)
 
 	reception, err := deviceService.CreateType(ctx, adminPrincipal, "Reception", nil, nil)
 	if err != nil {
@@ -207,7 +207,7 @@ func TestManagedDeviceHardwareReportUsesAuthenticatedIdentityAndApplicationModes
 	ctx := testContext(t)
 	admin := seedAccount(t, pool, "hardware-report-admin", true)
 	principal := authorization.Principal{AccountID: admin.accountID, PersonID: admin.personID, Master: true}
-	service := manageddevices.NewService(pool)
+	service := manageddevices.NewService(pool, integrationPINPepper)
 	deviceType, err := service.CreateType(ctx, principal, "Desktop terminal", nil, nil)
 	if err != nil {
 		t.Fatal(err)

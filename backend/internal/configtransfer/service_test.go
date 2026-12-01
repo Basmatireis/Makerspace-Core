@@ -75,7 +75,7 @@ func newEnv(t *testing.T) *env {
 	privacyService := privacy.NewService(pool, must(privacycatalog.Catalog()))
 	services := Services{
 		Files:           fileService,
-		ManagedDevices:  manageddevices.NewService(pool),
+		ManagedDevices:  manageddevices.NewService(pool, []byte("configtransfer-test-pin-pepper")),
 		Roles:           roles.NewService(pool),
 		MachineLogbook:  machinelogbook.NewService(pool, notifyrules.NewSystemEvents(nil)),
 		Printing:        printing.NewService(pool),

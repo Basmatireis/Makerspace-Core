@@ -771,9 +771,10 @@ SELECT nextval('machine_job_display_sequence')::bigint;
 SELECT nextval('machine_run_display_sequence')::bigint;
 
 -- name: CreateMachineJob :one
-INSERT INTO machine_jobs (id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, title, notes)
+INSERT INTO machine_jobs (id, display_id, machine_id, customer_person_id, customer_organization_id, operator_person_id, title, notes,
+                          created_by_device_id)
 VALUES (sqlc.arg(id), sqlc.arg(display_id), sqlc.arg(machine_id), sqlc.narg(customer_person_id), sqlc.narg(customer_organization_id),
-        sqlc.narg(operator_person_id), sqlc.narg(title), sqlc.narg(notes))
+        sqlc.narg(operator_person_id), sqlc.narg(title), sqlc.narg(notes), sqlc.narg(created_by_device_id))
 RETURNING *;
 
 -- name: GetMachineJobBase :one
@@ -2282,3 +2283,72 @@ SELECT m.id AS machine_id,
 FROM machines m
 WHERE m.status <> 'retired'
 ORDER BY m.id;
+
+-- name: ListKioskDeviceJobIDs :many
+-- The jobs a kiosk's staff area created (new or claimed) since the given time, newest first.
+SELECT id FROM machine_jobs
+WHERE created_by_device_id = sqlc.arg(device_id) AND created_at >= sqlc.arg(since)::timestamptz AND deleted_at IS NULL
+ORDER BY created_at DESC, id DESC
+LIMIT sqlc.arg(page_limit);
+
+-- name: GetKioskJobScope :one
+SELECT created_by_device_id, created_at FROM machine_jobs WHERE id = sqlc.arg(id) AND deleted_at IS NULL;
+
+-- name: ListKioskClaimableRuns :many
+-- Recorded runs nobody has assigned to a job that started since the given time, newest first.
+SELECT r.id, r.display_id, r.file_name, r.state, r.version,
+       COALESCE(r.started_at, r.first_observed_at)::timestamptz AS started_at, r.ended_at,
+       m.name AS machine_name
+FROM machine_runs r JOIN machines m ON m.id = r.machine_id
+WHERE r.source = 'recorded' AND r.job_id IS NULL AND r.deleted_at IS NULL
+  AND COALESCE(r.started_at, r.first_observed_at) >= sqlc.arg(since)::timestamptz
+ORDER BY COALESCE(r.started_at, r.first_observed_at) DESC, r.id DESC
+LIMIT sqlc.arg(page_limit);
+
+-- name: ListKioskPeople :many
+-- People to pick on a kiosk: everyone checked in, and with search_all everyone whose name matches. Only the name,
+-- the membership role and whether the person is here leave the database.
+SELECT p.id AS person_id, btrim(p.first_name || ' ' || p.last_name) AS display_name,
+       COALESCE((SELECT r.name FROM person_roles pr JOIN roles r ON r.id = pr.role_id
+                 WHERE pr.person_id = p.id AND r.system_key IN ('supervisor', 'trainee', 'visitor')
+                 ORDER BY r.name LIMIT 1), '')::text AS membership_role,
+       EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in') AS checked_in
+FROM people p
+WHERE (sqlc.arg(search_all)::boolean
+       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
+  AND (sqlc.arg(search)::text = ''
+       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%')
+  AND (NOT sqlc.arg(operators_only)::boolean
+       OR EXISTS (SELECT 1 FROM accounts a WHERE a.person_id = p.id AND a.status = 'enabled'))
+ORDER BY checked_in DESC, lower(p.last_name), lower(p.first_name), p.id
+LIMIT sqlc.arg(page_limit);
+
+-- name: ListKioskMachines :many
+SELECT m.id, m.name, m.status, pr.id AS process_id, pr.name AS process_name
+FROM machines m JOIN processes pr ON pr.id = m.process_id
+WHERE m.status <> 'retired'
+ORDER BY lower(m.name), m.id;
+
+-- name: ListKioskPriceMachines :many
+-- Machines the price lookup of a kiosk may show: not retired, with an active process.
+SELECT m.id, m.name, m.process_id
+FROM machines m JOIN processes p ON p.id = m.process_id
+WHERE m.status <> 'retired' AND p.active
+ORDER BY lower(m.name), m.id;
+
+-- name: ListKioskPriceMaterials :many
+-- Active, not deleted articles of active material types, with only what the price lookup shows.
+SELECT m.id, m.name, m.unit, m.count_label, m.color_name, m.color_hex, m.material_type_id, m.variant_id,
+       mt.name AS material_type_name, mt.machine_use
+FROM materials m JOIN material_types mt ON mt.id = m.material_type_id
+WHERE m.active AND m.deleted_at IS NULL AND mt.active
+ORDER BY lower(mt.name), lower(m.name), m.id;
+
+-- name: ListKioskPriceProcesses :many
+SELECT id, name FROM processes WHERE active ORDER BY lower(name), id;
+
+-- name: ListKioskPriceTypeProcesses :many
+SELECT mtp.material_type_id, mtp.process_id
+FROM material_type_processes mtp JOIN processes p ON p.id = mtp.process_id
+WHERE p.active
+ORDER BY mtp.material_type_id, mtp.process_id;

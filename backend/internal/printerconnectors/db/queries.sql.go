@@ -1814,6 +1814,40 @@ func (q *Queries) ListAssignmentProblemFacts(ctx context.Context) ([]ListAssignm
 	return items, nil
 }
 
+const listCollectingPrinterLiveStatuses = `-- name: ListCollectingPrinterLiveStatuses :many
+SELECT s.machine_id, s.received_at, s.snapshot
+FROM printer_live_statuses s
+JOIN printer_connector_assignments a ON a.id=s.assignment_id
+WHERE a.ended_at IS NULL AND a.enabled
+`
+
+type ListCollectingPrinterLiveStatusesRow struct {
+	MachineID  uuid.UUID
+	ReceivedAt time.Time
+	Snapshot   []byte
+}
+
+// The latest snapshot of every assignment that is still collecting, with when Core received it.
+func (q *Queries) ListCollectingPrinterLiveStatuses(ctx context.Context) ([]ListCollectingPrinterLiveStatusesRow, error) {
+	rows, err := q.db.Query(ctx, listCollectingPrinterLiveStatuses)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCollectingPrinterLiveStatusesRow{}
+	for rows.Next() {
+		var i ListCollectingPrinterLiveStatusesRow
+		if err := rows.Scan(&i.MachineID, &i.ReceivedAt, &i.Snapshot); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listConfiguredSlotsByExternalIDs = `-- name: ListConfiguredSlotsByExternalIDs :many
 SELECT u.machine_id, u.external_identifier AS input_unit_external_id, s.external_identifier AS slot_external_id,
        s.id AS slot_id, s.name AS slot_name, u.name AS input_unit_name
@@ -2149,6 +2183,141 @@ func (q *Queries) ListEnabledPrinterLiveStatuses(ctx context.Context) ([]ListEna
 			&i.MachineName,
 			&i.ObservedAt,
 			&i.Snapshot,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKioskPrinterSlots = `-- name: ListKioskPrinterSlots :many
+SELECT m.id AS machine_id, m.name AS machine_name,
+       sl.id AS slot_id, sl.name AS slot_name, sl.external_identifier AS slot_external_id,
+       u.name AS input_unit_name, u.external_identifier AS input_unit_external_id,
+       a.id AS assignment_id, a.kind AS mount_kind, a.spool_id,
+       ct.name AS customer_material_type_name, a.customer_color_name,
+       d.report_key AS kept_report_key
+FROM machines m
+JOIN printer_profiles pp ON pp.machine_id=m.id AND pp.enabled
+JOIN printer_input_units u ON u.machine_id=m.id AND u.enabled
+JOIN printer_slots sl ON sl.input_unit_id=u.id AND sl.status='available'
+LEFT JOIN printer_spool_assignments a ON a.slot_id=sl.id AND a.unmounted_at IS NULL
+LEFT JOIN material_types ct ON ct.id=a.customer_material_type_id
+LEFT JOIN printer_slot_report_dismissals d ON d.slot_id=sl.id AND d.assignment_id=a.id
+WHERE m.status <> 'retired'
+ORDER BY lower(m.name), m.id, u.position, sl.position, sl.id
+`
+
+type ListKioskPrinterSlotsRow struct {
+	MachineID                uuid.UUID
+	MachineName              string
+	SlotID                   uuid.UUID
+	SlotName                 string
+	SlotExternalID           *string
+	InputUnitName            string
+	InputUnitExternalID      *string
+	AssignmentID             *uuid.UUID
+	MountKind                *string
+	SpoolID                  *uuid.UUID
+	CustomerMaterialTypeName *string
+	CustomerColorName        *string
+	KeptReportKey            *string
+}
+
+// The available slots of every enabled printer profile of a machine that is not retired, in display order, with what
+// each holds in Core and the report staff kept for the open mount.
+func (q *Queries) ListKioskPrinterSlots(ctx context.Context) ([]ListKioskPrinterSlotsRow, error) {
+	rows, err := q.db.Query(ctx, listKioskPrinterSlots)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKioskPrinterSlotsRow{}
+	for rows.Next() {
+		var i ListKioskPrinterSlotsRow
+		if err := rows.Scan(
+			&i.MachineID,
+			&i.MachineName,
+			&i.SlotID,
+			&i.SlotName,
+			&i.SlotExternalID,
+			&i.InputUnitName,
+			&i.InputUnitExternalID,
+			&i.AssignmentID,
+			&i.MountKind,
+			&i.SpoolID,
+			&i.CustomerMaterialTypeName,
+			&i.CustomerColorName,
+			&i.KeptReportKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKioskSpools = `-- name: ListKioskSpools :many
+SELECT s.id, s.display_id, s.lifecycle, s.initial_net_weight_g, filament_spool_remaining(s.id)::numeric AS remaining,
+       m.name AS material_name, m.variant, m.manufacturer, m.color_name, m.color_hex,
+       mt.name AS material_type_name, mt.code AS material_type_code,
+       EXISTS (SELECT 1 FROM printer_spool_assignments a WHERE a.spool_id=s.id AND a.unmounted_at IS NULL)::boolean AS mounted
+FROM filament_spools s
+JOIN materials m ON m.id=s.material_id
+JOIN material_types mt ON mt.id=m.material_type_id
+WHERE m.deleted_at IS NULL AND (s.lifecycle='active'
+    OR EXISTS (SELECT 1 FROM printer_spool_assignments a WHERE a.spool_id=s.id AND a.unmounted_at IS NULL))
+ORDER BY s.display_id
+`
+
+type ListKioskSpoolsRow struct {
+	ID                uuid.UUID
+	DisplayID         string
+	Lifecycle         string
+	InitialNetWeightG pgtype.Numeric
+	Remaining         pgtype.Numeric
+	MaterialName      string
+	Variant           *string
+	Manufacturer      *string
+	ColorName         *string
+	ColorHex          *string
+	MaterialTypeName  string
+	MaterialTypeCode  string
+	Mounted           bool
+}
+
+// Every active or mounted spool of an article that is not in the recycle bin, with its article, what it still holds
+// and whether it is mounted somewhere.
+func (q *Queries) ListKioskSpools(ctx context.Context) ([]ListKioskSpoolsRow, error) {
+	rows, err := q.db.Query(ctx, listKioskSpools)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKioskSpoolsRow{}
+	for rows.Next() {
+		var i ListKioskSpoolsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DisplayID,
+			&i.Lifecycle,
+			&i.InitialNetWeightG,
+			&i.Remaining,
+			&i.MaterialName,
+			&i.Variant,
+			&i.Manufacturer,
+			&i.ColorName,
+			&i.ColorHex,
+			&i.MaterialTypeName,
+			&i.MaterialTypeCode,
+			&i.Mounted,
 		); err != nil {
 			return nil, err
 		}
@@ -2637,6 +2806,17 @@ func (q *Queries) LockOpenMountForSpool(ctx context.Context, spoolID *uuid.UUID)
 		&i.MountedAt,
 	)
 	return i, err
+}
+
+const lockPrinterSlot = `-- name: LockPrinterSlot :one
+SELECT id FROM printer_slots WHERE id=$1 FOR UPDATE
+`
+
+func (q *Queries) LockPrinterSlot(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockPrinterSlot, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const machineExists = `-- name: MachineExists :one
@@ -3591,6 +3771,30 @@ func (q *Queries) UpsertPrinterLiveStatus(ctx context.Context, arg UpsertPrinter
 		arg.ReceivedAt,
 		arg.ConfigurationVersion,
 		arg.Snapshot,
+	)
+	return err
+}
+
+const upsertSlotReportDismissal = `-- name: UpsertSlotReportDismissal :exec
+INSERT INTO printer_slot_report_dismissals (slot_id, assignment_id, report_key, dismissed_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (slot_id) DO UPDATE
+SET assignment_id=EXCLUDED.assignment_id, report_key=EXCLUDED.report_key, dismissed_at=EXCLUDED.dismissed_at
+`
+
+type UpsertSlotReportDismissalParams struct {
+	SlotID       uuid.UUID
+	AssignmentID uuid.UUID
+	ReportKey    string
+	DismissedAt  time.Time
+}
+
+func (q *Queries) UpsertSlotReportDismissal(ctx context.Context, arg UpsertSlotReportDismissalParams) error {
+	_, err := q.db.Exec(ctx, upsertSlotReportDismissal,
+		arg.SlotID,
+		arg.AssignmentID,
+		arg.ReportKey,
+		arg.DismissedAt,
 	)
 	return err
 }

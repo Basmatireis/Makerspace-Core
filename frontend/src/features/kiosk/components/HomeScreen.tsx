@@ -1,5 +1,5 @@
-import { Button } from '@carbon/react';
-import { Login, Logout, UserAdmin } from '@carbon/icons-react';
+import { Button, ClickableTile } from '@carbon/react';
+import { Calculator, ChevronRight, Login, Logout, UserAdmin } from '@carbon/icons-react';
 import { Link } from 'react-router-dom';
 import { useBranding } from '../../branding/branding';
 import type { KioskNotice } from '../../../api/generated/models';
@@ -11,12 +11,18 @@ export function HomeScreen({
   notices = [],
   onCheckIn,
   onCheckOut,
+  onPrice,
+  onStaff,
 }: {
   staffDestination: string;
   /** Banners a notification rule put on this tablet. */
   notices?: KioskNotice[];
   onCheckIn: () => void;
   onCheckOut: () => void;
+  /** Opens the price lookup. */
+  onPrice: () => void;
+  /** Opens the staff PIN screen; without it Staff leads to the staff sign-in. */
+  onStaff?: () => void;
 }) {
   const branding = useBranding();
   return (
@@ -38,20 +44,34 @@ export function HomeScreen({
         </Button>
       </div>
 
+      <ClickableTile className="tablet-home__price" onClick={onPrice}>
+        <Calculator size={32} aria-hidden="true" />
+        <span className="tablet-home__price-text">
+          <span className="tablet-home__price-title">What does it cost?</span>
+          <span className="tablet-home__price-sub">Price lookup for machine time and materials</span>
+        </span>
+        <ChevronRight size={24} aria-hidden="true" />
+      </ClickableTile>
+
       <KioskHardwareStatus />
 
-      <div className="tablet-home__footer">
+      {onStaff ? (
+        <Button className="tablet-home__staff" kind="ghost" size="lg" renderIcon={UserAdmin} onClick={onStaff}>
+          Staff
+        </Button>
+      ) : (
         <Button
           as={Link}
           to={`/${staffDestination}`}
           state={{ origin: 'kiosk' }}
+          className="tablet-home__staff"
           kind="ghost"
           size="lg"
           renderIcon={UserAdmin}
         >
-          Staff sign in
+          Staff
         </Button>
-      </div>
+      )}
     </div>
   );
 }

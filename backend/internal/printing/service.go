@@ -170,19 +170,27 @@ func writeAudit(
 	requestID *uuid.UUID,
 	fields []string,
 ) error {
-	actor := p.AccountID
 	return audit.Write(
 		ctx,
 		tx,
-		audit.Event{
-			ActorAccountID: &actor,
-			Action:         action,
-			ResourceType:   resource,
-			ResourceID:     &id,
-			RequestID:      requestID,
-			ChangedFields:  fields,
-		},
+		audit.ByPrincipal(audit.Event{
+			Action:        action,
+			ResourceType:  resource,
+			ResourceID:    &id,
+			RequestID:     requestID,
+			ChangedFields: fields,
+		}, p),
 	)
+}
+
+// accountPointer is the principal's account, or nil for a principal without one (an unlocked kiosk staff area, which
+// acts as its device; the audit event names it).
+func accountPointer(p authorization.Principal) *uuid.UUID {
+	if p.AccountID == uuid.Nil {
+		return nil
+	}
+	account := p.AccountID
+	return &account
 }
 
 func inputUnit(row db.PrinterInputUnit) InputUnit {
@@ -614,13 +622,7 @@ func (s *Service) Mount(
 	slotID, spoolID uuid.UUID,
 	requestID *uuid.UUID,
 ) (Slot, error) {
-	if err := require(p, authorization.PrinterSlotsAssign); err != nil {
-		return Slot{}, err
-	}
-	if err := require(p, authorization.MachinesRead); err != nil {
-		return Slot{}, err
-	}
-	if err := require(p, authorization.InventoryRead); err != nil {
+	if err := requireMount(p); err != nil {
 		return Slot{}, err
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -628,55 +630,128 @@ func (s *Service) Mount(
 		return Slot{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err = s.mountSpool(ctx, tx, p, slotID, spoolID, false, requestID); err != nil {
+		return Slot{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return Slot{}, err
+	}
+	row, err := db.New(s.pool).GetPrinterSlot(ctx, slotID)
+	return slotFromGet(row), err
+}
+
+// MountSpoolTx mounts a spool inside the caller's transaction, like Mount (with replace, in place of what the slot
+// holds); registering a spool on the kiosk composes it with creating the spool.
+func (s *Service) MountSpoolTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	p authorization.Principal,
+	slotID, spoolID uuid.UUID,
+	replace bool,
+	requestID *uuid.UUID,
+) error {
+	if err := requireMount(p); err != nil {
+		return err
+	}
+	return s.mountSpool(ctx, tx, p, slotID, spoolID, replace, requestID)
+}
+
+func requireMount(p authorization.Principal) error {
+	for _, permission := range []authorization.Permission{
+		authorization.PrinterSlotsAssign, authorization.MachinesRead, authorization.InventoryRead,
+	} {
+		if err := require(p, permission); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// mountSpool opens a manual mount of the spool in the slot. With replace, the slot's open mount and the spool's open
+// mount in another slot end first (the printer reports the spool here); without it either is a conflict. Locks: the
+// slot, the spool, then the open mounts.
+func (s *Service) mountSpool(
+	ctx context.Context,
+	tx pgx.Tx,
+	p authorization.Principal,
+	slotID, spoolID uuid.UUID,
+	replace bool,
+	requestID *uuid.UUID,
+) error {
 	q := db.New(tx)
 	slot, err := q.GetPrinterSlotForUpdate(ctx, slotID)
 	if err != nil {
-		return Slot{}, noRows(err)
+		return noRows(err)
 	}
 	if SlotStatus(slot.Status) != SlotAvailable {
-		return Slot{}, apperror.Conflicting("slot_unavailable", "Printer slot is not available")
+		return apperror.Conflicting("slot_unavailable", "Printer slot is not available")
 	}
 	// A spool can be mounted while it is active and still holds stock.
 	lifecycle, err := q.LockSpoolLifecycle(ctx, spoolID)
 	if err != nil {
-		return Slot{}, noRows(err)
+		return noRows(err)
 	}
 	remaining, err := q.GetSpoolRemainingQuantity(ctx, spoolID)
 	if err != nil {
-		return Slot{}, err
+		return err
 	}
-	if SpoolLifecycle(lifecycle) != SpoolActive || !remaining.Valid || !decimal.NewFromBigInt(remaining.Int, remaining.Exp).IsPositive() {
-		return Slot{}, apperror.Conflicting(
+	if SpoolLifecycle(lifecycle) != SpoolActive || !remaining.Valid ||
+		!decimal.NewFromBigInt(remaining.Int, remaining.Exp).IsPositive() {
+		return apperror.Conflicting(
 			"spool_unavailable",
 			"Only active spools that still hold filament can be mounted",
 		)
 	}
-	if _, err = q.GetOpenAssignmentForSlot(ctx, slotID); err == nil {
-		return Slot{}, apperror.Conflicting("slot_occupied", "Unmount the current spool before mounting another")
+	now := time.Now().UTC()
+	slotMount, err := q.GetOpenAssignmentForSlot(ctx, slotID)
+	switch {
+	case err == nil && replace && slotMount.SpoolID != nil && *slotMount.SpoolID == spoolID:
+		return nil
+	case err == nil && !replace:
+		return apperror.Conflicting("slot_occupied", "Unmount the current spool before mounting another")
+	case err == nil:
+		if err = closeAssignment(ctx, q, p, slotMount, now); err != nil {
+			return err
+		}
+	case !errors.Is(err, pgx.ErrNoRows):
+		return err
 	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return Slot{}, err
+	spoolMount, err := q.GetOpenAssignmentForSpool(ctx, &spoolID)
+	switch {
+	case err == nil && !replace:
+		return apperror.Conflicting("spool_already_mounted", "Spool is already mounted")
+	case err == nil:
+		if err = closeAssignment(ctx, q, p, spoolMount, now); err != nil {
+			return err
+		}
+		// The other slot loses its spool; its history records that like an unmount there.
+		if err = writeAudit(
+			ctx,
+			tx,
+			p,
+			"printer_slot.spool_unmounted",
+			"printer_slot",
+			spoolMount.SlotID,
+			requestID,
+			[]string{"assignment", "spoolId"},
+		); err != nil {
+			return err
+		}
+	case !errors.Is(err, pgx.ErrNoRows):
+		return err
 	}
-	if _, err = q.GetOpenAssignmentForSpool(ctx, &spoolID); err == nil {
-		return Slot{}, apperror.Conflicting("spool_already_mounted", "Spool is already mounted")
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return Slot{}, err
-	}
-	actor := p.AccountID
-	id := ids.New()
 	if _, err = q.CreatePrinterSpoolAssignment(
 		ctx,
 		db.CreatePrinterSpoolAssignmentParams{
-			ID:                 id,
+			ID:                 ids.New(),
 			SlotID:             slotID,
 			SpoolID:            &spoolID,
-			MountedAt:          time.Now().UTC(),
-			MountedByAccountID: &actor,
+			MountedAt:          now,
+			MountedByAccountID: accountPointer(p),
 			Source:             "manual",
 		},
 	); err != nil {
-		return Slot{}, dbError(err)
+		return dbError(err)
 	}
 	if err = writeAudit(
 		ctx,
@@ -688,16 +763,32 @@ func (s *Service) Mount(
 		requestID,
 		[]string{"assignment", "spoolId"},
 	); err != nil {
-		return Slot{}, err
+		return err
 	}
-	if err = s.slotSorted(ctx, tx, slotID); err != nil {
-		return Slot{}, err
+	return s.slotSorted(ctx, tx, slotID)
+}
+
+// closeAssignment ends an open mount at now (just after it began when it began later, so the history stays ordered).
+func closeAssignment(
+	ctx context.Context,
+	q *db.Queries,
+	p authorization.Principal,
+	assignment db.PrinterSpoolAssignment,
+	now time.Time,
+) error {
+	unmountedAt := now
+	if !unmountedAt.After(assignment.MountedAt) {
+		unmountedAt = assignment.MountedAt.Add(time.Microsecond)
 	}
-	if err = tx.Commit(ctx); err != nil {
-		return Slot{}, err
-	}
-	row, err := db.New(s.pool).GetPrinterSlot(ctx, slotID)
-	return slotFromGet(row), err
+	_, err := q.ClosePrinterSpoolAssignment(
+		ctx,
+		db.ClosePrinterSpoolAssignmentParams{
+			UnmountedAt:          pgtype.Timestamptz{Time: unmountedAt, Valid: true},
+			UnmountedByAccountID: accountPointer(p),
+			ID:                   assignment.ID,
+		},
+	)
+	return err
 }
 
 // MaxCustomerColorNameLength is the longest colour name of customer filament.
@@ -753,7 +844,6 @@ func (s *Service) MountCustomerFilament(
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return Slot{}, err
 	}
-	actor := p.AccountID
 	if _, err = q.CreateCustomerFilamentAssignment(
 		ctx,
 		db.CreateCustomerFilamentAssignmentParams{
@@ -762,7 +852,7 @@ func (s *Service) MountCustomerFilament(
 			CustomerMaterialTypeID: materialTypeID,
 			CustomerColorName:      color,
 			MountedAt:              time.Now().UTC(),
-			MountedByAccountID:     &actor,
+			MountedByAccountID:     accountPointer(p),
 		},
 	); err != nil {
 		return Slot{}, dbError(err)
@@ -811,15 +901,7 @@ func (s *Service) Unmount(
 	if err != nil {
 		return Slot{}, noRows(err)
 	}
-	actor := p.AccountID
-	if _, err = q.ClosePrinterSpoolAssignment(
-		ctx,
-		db.ClosePrinterSpoolAssignmentParams{
-			UnmountedAt:          pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true},
-			UnmountedByAccountID: &actor,
-			ID:                   assignment.ID,
-		},
-	); err != nil {
+	if err = closeAssignment(ctx, q, p, assignment, time.Now().UTC()); err != nil {
 		return Slot{}, err
 	}
 	if err = writeAudit(

@@ -20,7 +20,7 @@ func TestManagedDeviceTokenLifecycle(t *testing.T) {
 	ctx := testContext(t)
 	account := seedAccount(t, pool, "device-admin", true)
 	principal := authorization.Principal{AccountID: account.accountID, PersonID: account.personID, Master: true}
-	service := manageddevices.NewService(pool)
+	service := manageddevices.NewService(pool, integrationPINPepper)
 	typeRow, err := service.CreateType(ctx, principal, "Reception", nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -175,7 +175,7 @@ func TestExpiredDeviceAndGlobalGrantMigration(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	device, err := manageddevices.NewService(pool).Authenticate(ctx, raw)
+	device, err := manageddevices.NewService(pool, integrationPINPepper).Authenticate(ctx, raw)
 	if err != nil || device != nil {
 		t.Fatalf("expired token result=%v err=%v", device, err)
 	}
@@ -203,7 +203,7 @@ func TestManagedDeviceMustBeRevokedBeforeDeletion(t *testing.T) {
 	ctx := testContext(t)
 	account := seedAccount(t, pool, "device-delete", true)
 	p := authorization.Principal{AccountID: account.accountID, Master: true}
-	s := manageddevices.NewService(pool)
+	s := manageddevices.NewService(pool, integrationPINPepper)
 	typ, err := s.CreateType(ctx, p, "Laser", nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -242,7 +242,7 @@ func TestManagedDeviceValidationConcurrencyAndLastSeenThrottle(t *testing.T) {
 	ctx := testContext(t)
 	account := seedAccount(t, pool, "device-validation", true)
 	principal := authorization.Principal{AccountID: account.accountID, Master: true}
-	service := manageddevices.NewService(pool)
+	service := manageddevices.NewService(pool, integrationPINPepper)
 	typeRow, err := service.CreateType(ctx, principal, "Admin workstation", nil, nil)
 	if err != nil {
 		t.Fatal(err)

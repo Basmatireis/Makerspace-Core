@@ -288,10 +288,6 @@ func (s *Service) UpdateRun(
 	if expected < 1 {
 		return RunUpdateResult{}, apperror.Invalid("expectedVersion must be positive")
 	}
-	outcome, err := validateOptionalOutcome(input.Outcome)
-	if err != nil {
-		return RunUpdateResult{}, err
-	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return RunUpdateResult{}, err
@@ -302,15 +298,42 @@ func (s *Service) UpdateRun(
 	if err != nil {
 		return RunUpdateResult{}, err
 	}
-	if run.Version != expected {
-		return RunUpdateResult{}, apperror.StaleWrite
+	updated, fields, err := s.updateLockedRun(ctx, q, run, expected, input)
+	if err != nil {
+		return RunUpdateResult{}, err
 	}
+	if err = s.finishRunChange(ctx, tx, q, p, updated, "machine_run.updated", fields, requestID); err != nil {
+		return RunUpdateResult{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return RunUpdateResult{}, err
+	}
+	return s.runResult(ctx, id)
+}
+
+// updateLockedRun applies a run correction to a run the caller has locked and returns the updated run and the
+// changed fields. The caller checks the permission, audits and reprices.
+func (s *Service) updateLockedRun(
+	ctx context.Context,
+	q *machinelogbookdb.Queries,
+	run machinelogbookdb.MachineRun,
+	expected int64,
+	input RunUpdate,
+) (machinelogbookdb.MachineRun, []string, error) {
+	outcome, err := validateOptionalOutcome(input.Outcome)
+	if err != nil {
+		return run, nil, err
+	}
+	if run.Version != expected {
+		return run, nil, apperror.StaleWrite
+	}
+	id := run.ID
 	now := s.now()
 	fields := []string{"outcome"}
 	var updated machinelogbookdb.MachineRun
 	if RunSource(run.Source) == RunSourceManual {
 		if manualRunState(run, now) == RunStateReplaced {
-			return RunUpdateResult{}, apperror.Conflicting("run_replaced", "A replaced run cannot be changed")
+			return run, nil, apperror.Conflicting("run_replaced", "A replaced run cannot be changed")
 		}
 		startsAt, endsAt := run.StartedAt.Time, run.EndedAt.Time
 		if input.StartsAt != nil {
@@ -322,21 +345,21 @@ func (s *Service) UpdateRun(
 			fields = append(fields, "endsAt")
 		}
 		if err = validateInterval(startsAt, endsAt); err != nil {
-			return RunUpdateResult{}, err
+			return run, nil, err
 		}
 		if err = validateOutcomeTiming(endsAt, outcome, now); err != nil {
-			return RunUpdateResult{}, err
+			return run, nil, err
 		}
 		if input.Measures != nil {
 			process, processErr := machineProcess(ctx, q, run.MachineID)
 			if processErr != nil {
-				return RunUpdateResult{}, processErr
+				return run, nil, processErr
 			}
 			if err = validateMeasures(process.Measures, input.Measures); err != nil {
-				return RunUpdateResult{}, err
+				return run, nil, err
 			}
 			if err = storeRunMeasures(ctx, q, id, input.Measures); err != nil {
-				return RunUpdateResult{}, err
+				return run, nil, err
 			}
 			fields = append(fields, "measures")
 		}
@@ -352,21 +375,21 @@ func (s *Service) UpdateRun(
 		)
 	} else {
 		if input.StartsAt != nil || input.EndsAt != nil {
-			return RunUpdateResult{}, apperror.New(
+			return run, nil, apperror.New(
 				422,
 				"run_times_read_only",
 				"The times of a recorded run come from the machine",
 			)
 		}
 		if input.Measures != nil {
-			return RunUpdateResult{}, apperror.New(
+			return run, nil, apperror.New(
 				422,
 				"run_measures_read_only",
 				"The measures of a recorded run come from the machine",
 			)
 		}
 		if run.State != nil && RunState(*run.State) == RunStateRunning && outcome != nil {
-			return RunUpdateResult{}, apperror.New(
+			return run, nil, apperror.New(
 				422,
 				"outcome_before_run_end",
 				"An outcome cannot be recorded before the run has ended",
@@ -378,18 +401,12 @@ func (s *Service) UpdateRun(
 		)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
-		return RunUpdateResult{}, apperror.StaleWrite
+		return run, nil, apperror.StaleWrite
 	}
 	if err != nil {
-		return RunUpdateResult{}, databaseError(err)
+		return run, nil, databaseError(err)
 	}
-	if err = s.finishRunChange(ctx, tx, q, p, updated, "machine_run.updated", fields, requestID); err != nil {
-		return RunUpdateResult{}, err
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return RunUpdateResult{}, err
-	}
-	return s.runResult(ctx, id)
+	return updated, fields, nil
 }
 
 // ReplaceRunUsages swaps the run's material usage for the given one with
@@ -413,9 +430,6 @@ func (s *Service) ReplaceRunUsages(
 	if err != nil {
 		return RunUpdateResult{}, err
 	}
-	for i := range parsed {
-		parsed[i].StaffCorrected = true
-	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return RunUpdateResult{}, err
@@ -426,41 +440,7 @@ func (s *Service) ReplaceRunUsages(
 	if err != nil {
 		return RunUpdateResult{}, err
 	}
-	if run.Version != expected {
-		return RunUpdateResult{}, apperror.StaleWrite
-	}
-	if run.State != nil && RunState(*run.State) == RunStateReplaced {
-		return RunUpdateResult{}, apperror.Conflicting("run_replaced", "A replaced run cannot be changed")
-	}
-	if RunSource(run.Source) == RunSourceManual {
-		forceActualBasis(parsed)
-	}
-	old, err := q.ListActiveRunUsagesForUpdate(ctx, id)
-	if err != nil {
-		return RunUpdateResult{}, err
-	}
-	process, err := machineProcess(ctx, q, run.MachineID)
-	if err != nil {
-		return RunUpdateResult{}, err
-	}
-	// Material the run already used stays allowed, so correcting a run does not
-	// fail on material that no longer matches the process.
-	keep := map[uuid.UUID]bool{}
-	for _, u := range old {
-		if u.MaterialID != nil {
-			keep[*u.MaterialID] = true
-		}
-	}
-	if err = requireMaterialsForProcess(ctx, q, process.ID, parsed, keep); err != nil {
-		return RunUpdateResult{}, err
-	}
-	if err = s.replaceRunUsages(ctx, tx, q, p, id, old, parsed, time.Now().UTC(), requestID); err != nil {
-		return RunUpdateResult{}, err
-	}
-	updated, err := q.BumpRunVersion(ctx, machinelogbookdb.BumpRunVersionParams{ID: id, ExpectedVersion: expected})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return RunUpdateResult{}, apperror.StaleWrite
-	}
+	updated, err := s.replaceLockedRunUsages(ctx, tx, q, p, run, expected, parsed, requestID)
 	if err != nil {
 		return RunUpdateResult{}, err
 	}
@@ -480,6 +460,63 @@ func (s *Service) ReplaceRunUsages(
 		return RunUpdateResult{}, err
 	}
 	return s.runResult(ctx, id)
+}
+
+// replaceLockedRunUsages replaces the material usage of a run the caller has locked, books the difference and bumps
+// the run version. The caller checks the permission, audits and reprices.
+func (s *Service) replaceLockedRunUsages(
+	ctx context.Context,
+	tx pgx.Tx,
+	q *machinelogbookdb.Queries,
+	p authorization.Principal,
+	run machinelogbookdb.MachineRun,
+	expected int64,
+	parsed []parsedUsage,
+	requestID *uuid.UUID,
+) (machinelogbookdb.MachineRun, error) {
+	for i := range parsed {
+		parsed[i].StaffCorrected = true
+	}
+	id := run.ID
+	if run.Version != expected {
+		return run, apperror.StaleWrite
+	}
+	if run.State != nil && RunState(*run.State) == RunStateReplaced {
+		return run, apperror.Conflicting("run_replaced", "A replaced run cannot be changed")
+	}
+	if RunSource(run.Source) == RunSourceManual {
+		forceActualBasis(parsed)
+	}
+	old, err := q.ListActiveRunUsagesForUpdate(ctx, id)
+	if err != nil {
+		return run, err
+	}
+	process, err := machineProcess(ctx, q, run.MachineID)
+	if err != nil {
+		return run, err
+	}
+	// Material the run already used stays allowed, so correcting a run does not
+	// fail on material that no longer matches the process.
+	keep := map[uuid.UUID]bool{}
+	for _, u := range old {
+		if u.MaterialID != nil {
+			keep[*u.MaterialID] = true
+		}
+	}
+	if err = requireMaterialsForProcess(ctx, q, process.ID, parsed, keep); err != nil {
+		return run, err
+	}
+	if err = s.replaceRunUsages(ctx, tx, q, p, id, old, parsed, time.Now().UTC(), requestID); err != nil {
+		return run, err
+	}
+	updated, err := q.BumpRunVersion(ctx, machinelogbookdb.BumpRunVersionParams{ID: id, ExpectedVersion: expected})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return run, apperror.StaleWrite
+	}
+	if err != nil {
+		return run, err
+	}
+	return updated, nil
 }
 
 // CancelRun ends a running manual run now and records it as cancelled.

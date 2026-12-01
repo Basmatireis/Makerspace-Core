@@ -54,7 +54,8 @@ func (s *Server) GetTerminalContext(
 		AllowTapCheckout: value.AllowTapCheckout, OfferSurveysAtCheckout: value.OfferSurveysAtCheckout,
 		KioskResetSeconds: int(value.KioskResetSeconds), CheckInMethods: kioskMethodsDTO(value.CheckInMethods),
 		CheckOutMethods: kioskMethodsDTO(value.CheckOutMethods),
-		Capabilities:    capabilities, StaffDestination: openapi.TerminalContextStaffDestination("login")}, nil
+		Capabilities:    capabilities, StaffDestination: openapi.TerminalContextStaffDestination("login"),
+		StaffToolsEnabled: device.StaffToolsEnabled, VisitorUploadsEnabled: device.VisitorUploadsEnabled}, nil
 }
 
 // kioskNotices reads tablet notices for a response that is already decided: a failure to read them only leaves the

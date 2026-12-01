@@ -1,5 +1,7 @@
 DELETE /scim/v2/Users/{scimUserId} DeleteSCIMUser
 DELETE /terminal/camera-calibration CancelTerminalCameraCalibration
+DELETE /terminal/presence/{visitId}/files/{fileId} DeleteTerminalVisitFile
+DELETE /terminal/staff/jobs/{jobId}/runs/{runId} DeleteTerminalStaffRun
 GET /auth/oidc/callback CompleteOIDCCallback
 GET /auth/oidc/providers ListOIDCLoginProviders
 GET /auth/oidc/{providerSlug}/start StartOIDCLogin
@@ -31,6 +33,8 @@ GET /public/signage/embeds/{embedKey}/timelapses/{runId}/{sha256} GetSignageEmbe
 GET /public/signage/pairing PollSignagePairing
 GET /public/survey-links/{token} GetPublicSurveyByLink
 GET /public/surveys/{token} GetPublicSurvey
+GET /public/visit-uploads/{token} GetPublicVisitUpload
+GET /public/visit-uploads/{token}/files ListPublicVisitUploadFiles
 GET /scim/v2/ResourceTypes ListSCIMResourceTypes
 GET /scim/v2/Schemas ListSCIMSchemas
 GET /scim/v2/ServiceProviderConfig GetSCIMServiceProviderConfig
@@ -45,6 +49,17 @@ GET /terminal/context GetTerminalContext
 GET /terminal/lab-rules GetTerminalLabRules
 GET /terminal/lab-rules.pdf GetTerminalLabRulesPDF
 GET /terminal/presence ListTerminalPresence
+GET /terminal/presence/{visitId}/files ListTerminalVisitFiles
+GET /terminal/price-catalogue GetTerminalPriceCatalogue
+GET /terminal/staff/filament-articles ListTerminalStaffFilamentArticles
+GET /terminal/staff/jobs ListTerminalStaffJobs
+GET /terminal/staff/jobs/{jobId} GetTerminalStaffJob
+GET /terminal/staff/machines ListTerminalStaffMachines
+GET /terminal/staff/machines/{machineId}/materials ListTerminalStaffMaterials
+GET /terminal/staff/people ListTerminalStaffPeople
+GET /terminal/staff/printer-slots/{slotId}/spools ListTerminalStaffSlotSpools
+GET /terminal/staff/printers ListTerminalStaffPrinters
+GET /terminal/staff/session GetTerminalStaffSession
 GET /visitor-enrollment/lab-rules.pdf GetVisitorEnrollmentLabRulesPDF
 GET /visitor-enrollment/state GetVisitorEnrollmentState
 PATCH /public/event-signups/current UpdateCurrentEventSignup
@@ -74,6 +89,7 @@ POST /public/managed-devices/pairing StartManagedDevicePairing
 POST /public/signage/pairing StartSignagePairing
 POST /public/survey-links/{token} SubmitPublicSurveyByLink
 POST /public/surveys/{token} SubmitPublicSurvey
+POST /public/visit-uploads/{token}/files UploadPublicVisitFile
 POST /scim/v2/Users CreateSCIMUser
 POST /signage/player/heartbeat PostSignagePlayerHeartbeat
 POST /terminal/check-in/email-code TerminalEmailCodeCheckIn
@@ -85,6 +101,17 @@ POST /terminal/check-out/pin TerminalPinCheckOut
 POST /terminal/consents TerminalAnswerConsents
 POST /terminal/email-code RequestTerminalEmailCode
 POST /terminal/presence/{visitId}/check-out TerminalPublicCheckOut
+POST /terminal/presence/{visitId}/upload-links CreateTerminalVisitUploadLink
+POST /terminal/staff/jobs CreateTerminalStaffJob
+POST /terminal/staff/jobs/{jobId}/runs AddTerminalStaffRun
+POST /terminal/staff/lock LockTerminalStaff
+POST /terminal/staff/printer-slots/{slotId}/keep KeepTerminalStaffSlotSpool
+POST /terminal/staff/printer-slots/{slotId}/mount MountTerminalStaffSpool
+POST /terminal/staff/printer-slots/{slotId}/mount-own MountTerminalStaffOwnFilament
+POST /terminal/staff/printer-slots/{slotId}/unmount UnmountTerminalStaffSlot
+POST /terminal/staff/runs/{runId}/claim ClaimTerminalStaffRun
+POST /terminal/staff/spools CreateTerminalStaffSpool
+POST /terminal/staff/unlock UnlockTerminalStaff
 POST /terminal/survey-offers/{token}/answer-now TerminalSurveyOfferAnswerNow
 POST /terminal/survey-offers/{token}/decline TerminalSurveyOfferDecline
 POST /terminal/survey-offers/{token}/responses TerminalSurveyOfferSubmit
@@ -101,3 +128,5 @@ PUT /printer-connector/self/assignments/{assignmentId}/status ReportPrinterConne
 PUT /printer-connector/self/commands/{commandId}/status ReportPrinterConnectorCommandStatus
 PUT /scim/v2/Users/{scimUserId} ReplaceSCIMUser
 PUT /terminal/camera-calibration SaveTerminalCameraCalibration
+PUT /terminal/staff/jobs/{jobId} UpdateTerminalStaffJob
+PUT /terminal/staff/jobs/{jobId}/runs/{runId} UpdateTerminalStaffRun

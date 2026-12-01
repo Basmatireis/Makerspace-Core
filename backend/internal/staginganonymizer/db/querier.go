@@ -33,6 +33,8 @@ type Querier interface {
 	ClearCashMovementNotes(ctx context.Context) error
 	ClearEventTexts(ctx context.Context) error
 	ClearInventoryTransactionTexts(ctx context.Context) error
+	// Production's kiosk staff PINs do not travel to staging: staff tools are switched off until a PIN is set again.
+	ClearKioskStaffPINs(ctx context.Context) error
 	ClearMaterialNotes(ctx context.Context) error
 	ClearOpenDayNotes(ctx context.Context) error
 	ClearOrderAdjustmentReasons(ctx context.Context) error
@@ -62,6 +64,7 @@ type Querier interface {
 	DeleteFiles(ctx context.Context, ids []uuid.UUID) error
 	DeleteInboxNotifications(ctx context.Context) error
 	DeleteKioskRuleNotices(ctx context.Context) error
+	DeleteKioskStaffUnlocks(ctx context.Context) error
 	// PIN identities go with their PINs; OIDC identities with production's identity provider.
 	DeleteNonPasswordIdentities(ctx context.Context) error
 	DeleteNotificationFiringRecipients(ctx context.Context) error
@@ -100,6 +103,9 @@ type Querier interface {
 	DeleteSurveyOffers(ctx context.Context) error
 	DeleteSurveyShareLinks(ctx context.Context) error
 	DeleteTOTPCredentials(ctx context.Context) error
+	// Files uploaded to open visits; their file rows are deleted with the other personal files.
+	DeleteVisitFiles(ctx context.Context) error
+	DeleteVisitUploadLinks(ctx context.Context) error
 	DeleteVisitorEnrollmentContexts(ctx context.Context) error
 	DeleteWebAuthnChallenges(ctx context.Context) error
 	DeleteWebAuthnCredentials(ctx context.Context) error
@@ -130,7 +136,7 @@ type Querier interface {
 	EnableOrderItemGuards(ctx context.Context) error
 	ListMasterAccountsWithoutPasswordIdentity(ctx context.Context) ([]ListMasterAccountsWithoutPasswordIdentityRow, error)
 	ListMasterLoginEmails(ctx context.Context) ([]string, error)
-	// Files that belong to people: profile images, event attachments, offers, receipts and invoices of working group purchases and subject request exports. They are
+	// Files that belong to people: profile images, event attachments, visit uploads, offers, receipts and invoices of working group purchases and subject request exports. They are
 	// collected before the anonymizer unlinks them and deleted at the end; system files keep their metadata.
 	ListPersonalFileIDs(ctx context.Context) ([]uuid.UUID, error)
 	// Task titles often name the person who should do something.

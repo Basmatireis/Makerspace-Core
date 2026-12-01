@@ -148,3 +148,35 @@ func TestUntaggedFilamentIsResolvedWhenTheTrayIsEmptied(t *testing.T) {
 		t.Fatal("emptying the tray did not resolve the untagged filament notification")
 	}
 }
+
+func TestUntaggedFilamentIsResolvedByAKioskMount(t *testing.T) {
+	h := newIngestHarness(t)
+	h.autoDetect()
+	printingService := h.withNotifications()
+	rule := h.untaggedFilamentRule()
+	at := time.Now().UTC().Truncate(time.Second).Add(-10 * time.Minute)
+	slotExternal := "kiosk-untagged-" + h.suffix
+	spoolID := h.mountSpool("Kiosk untagged", &slotExternal, at.Add(-time.Hour))
+	h.unmountSpool(spoolID, at.Add(-30*time.Minute))
+	slot := h.slotOf(slotExternal)
+	h.observeLive("Kiosk untagged", slotExternal, at, `"empty":true,"trayType":"PLA","color":"FF0000FF"`)
+	if fired, resolved := h.firing(rule, slot); !fired || resolved {
+		t.Fatalf("untagged filament: fired %v, resolved %v", fired, resolved)
+	}
+
+	// The kiosk mounts inside its own transaction (registering a spool composes it), with replace.
+	tx, err := h.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if err = printingService.MountSpoolTx(t.Context(), tx, h.principal, slot, spoolID, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, resolved := h.firing(rule, slot); !resolved {
+		t.Fatal("a kiosk mount did not resolve the untagged filament notification")
+	}
+}

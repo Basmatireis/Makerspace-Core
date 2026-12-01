@@ -13,6 +13,7 @@ export * from './filament-spools/filament-spools';
 export * from './guides/guides';
 export * from './health/health';
 export * from './inventory/inventory';
+export * from './kiosk-staff/kiosk-staff';
 export * from './laborordnung/laborordnung';
 export * from './machine-jobs/machine-jobs';
 export * from './machine-logbook/machine-logbook';

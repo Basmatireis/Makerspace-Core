@@ -223,6 +223,16 @@ func (q *Queries) ClearInventoryTransactionTexts(ctx context.Context) error {
 	return err
 }
 
+const clearKioskStaffPINs = `-- name: ClearKioskStaffPINs :exec
+UPDATE managed_devices SET staff_tools_enabled = false, staff_pin_hash = NULL WHERE staff_pin_hash IS NOT NULL
+`
+
+// Production's kiosk staff PINs do not travel to staging: staff tools are switched off until a PIN is set again.
+func (q *Queries) ClearKioskStaffPINs(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, clearKioskStaffPINs)
+	return err
+}
+
 const clearMaterialNotes = `-- name: ClearMaterialNotes :exec
 UPDATE materials SET notes = NULL WHERE notes IS NOT NULL
 `
@@ -458,6 +468,15 @@ DELETE FROM kiosk_rule_notices
 
 func (q *Queries) DeleteKioskRuleNotices(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, deleteKioskRuleNotices)
+	return err
+}
+
+const deleteKioskStaffUnlocks = `-- name: DeleteKioskStaffUnlocks :exec
+DELETE FROM kiosk_staff_unlocks
+`
+
+func (q *Queries) DeleteKioskStaffUnlocks(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteKioskStaffUnlocks)
 	return err
 }
 
@@ -779,6 +798,25 @@ func (q *Queries) DeleteTOTPCredentials(ctx context.Context) error {
 	return err
 }
 
+const deleteVisitFiles = `-- name: DeleteVisitFiles :exec
+DELETE FROM visit_files
+`
+
+// Files uploaded to open visits; their file rows are deleted with the other personal files.
+func (q *Queries) DeleteVisitFiles(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteVisitFiles)
+	return err
+}
+
+const deleteVisitUploadLinks = `-- name: DeleteVisitUploadLinks :exec
+DELETE FROM visit_upload_links
+`
+
+func (q *Queries) DeleteVisitUploadLinks(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteVisitUploadLinks)
+	return err
+}
+
 const deleteVisitorEnrollmentContexts = `-- name: DeleteVisitorEnrollmentContexts :exec
 DELETE FROM visitor_enrollment_contexts
 `
@@ -1054,6 +1092,8 @@ SELECT profile_image_file_id::uuid AS id FROM people WHERE profile_image_file_id
 UNION
 SELECT file_id FROM event_files
 UNION
+SELECT file_id FROM visit_files
+UNION
 SELECT attachment_file_id FROM working_group_purchases WHERE attachment_file_id IS NOT NULL
 UNION
 SELECT receipt_file_id FROM working_group_purchases WHERE receipt_file_id IS NOT NULL
@@ -1071,7 +1111,7 @@ UNION
 SELECT export_file_id::uuid FROM privacy_subject_requests WHERE export_file_id IS NOT NULL
 `
 
-// Files that belong to people: profile images, event attachments, offers, receipts and invoices of working group purchases and subject request exports. They are
+// Files that belong to people: profile images, event attachments, visit uploads, offers, receipts and invoices of working group purchases and subject request exports. They are
 // collected before the anonymizer unlinks them and deleted at the end; system files keep their metadata.
 func (q *Queries) ListPersonalFileIDs(ctx context.Context) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listPersonalFileIDs)

@@ -43,6 +43,7 @@ function mockKiosk(rules = { id: versionId, humanRevision: '2026-09', effectiveA
         checkOutMethods: ['pin'],
         capabilities: ['nfc'],
         staffDestination: 'login',
+        staffToolsEnabled: false,
       }),
     ),
     http.get('*/api/v1/terminal/presence', () => HttpResponse.json({ items: [], count: 0 })),

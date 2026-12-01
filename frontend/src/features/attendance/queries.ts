@@ -1,11 +1,12 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
-import { getAttendanceStatistics, listVisits } from '../../api/generated/attendance/attendance';
+import { getAttendanceStatistics, listVisitFiles, listVisits } from '../../api/generated/attendance/attendance';
 import { listPeople } from '../../api/generated/people/people';
 
 export const attendanceKeys = {
   all: ['attendance'] as const,
   visits: ['attendance', 'visits'] as const,
   statistics: ['attendance', 'statistics'] as const,
+  files: ['attendance', 'files'] as const,
   candidates: (search: string) => ['attendance', 'candidates', search] as const,
 };
 
@@ -37,6 +38,16 @@ export function candidatesOptions(search: string, enabled: boolean) {
     queryKey: attendanceKeys.candidates(search),
     queryFn: ({ signal }) => listPeople({ search: search.trim() || undefined, pageSize: 25 }, { signal }),
     placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** The files people uploaded at the kiosk; they arrive while the page is open, like visits. */
+export function visitFilesOptions(enabled: boolean) {
+  return queryOptions({
+    queryKey: attendanceKeys.files,
+    queryFn: ({ signal }) => listVisitFiles({ signal }),
+    refetchInterval: 10_000,
     enabled,
   });
 }

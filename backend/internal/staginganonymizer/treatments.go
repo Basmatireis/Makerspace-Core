@@ -190,6 +190,7 @@ var Tables = []Table{
 		"purchase_reference":    Cleared,
 	}},
 	{Name: "kiosk_rule_notices", Emptied: EmptiedHistory},
+	{Name: "kiosk_staff_unlocks", Emptied: EmptiedSignInState},
 	{Name: "laborordnung_confirmations", Columns: map[string]Treatment{
 		"physical_document_reference": Neutral,
 		"archive_note":                Cleared,
@@ -291,9 +292,12 @@ var Tables = []Table{
 	{Name: "managed_devices", Columns: map[string]Treatment{
 		"name":              Catalog,
 		"token_digest":      RandomToken,
+		"staff_pin_hash":    Cleared,
 		"check_in_methods":  System,
 		"check_out_methods": System,
 		"allowed_app_modes": System,
+		// Visitor upload settings: limits and extension list.
+		"upload_allowed_extensions": System,
 	}},
 	{Name: "master_reauthentication_permissions", Columns: map[string]Treatment{"permission_id": System}},
 	{Name: "material_balances"},
@@ -508,6 +512,7 @@ var Tables = []Table{
 		"identity_value":     System,
 		"model":              System,
 	}},
+	{Name: "printer_slot_report_dismissals", Columns: map[string]Treatment{"report_key": System}},
 	{Name: "printer_slots", Columns: map[string]Treatment{
 		"name":                Catalog,
 		"external_identifier": System,
@@ -670,6 +675,8 @@ var Tables = []Table{
 	{Name: "visitor_enrollment_configuration"},
 	{Name: "visitor_enrollment_contexts", Emptied: EmptiedSignInState},
 	{Name: "visitor_enrollment_device_types"},
+	{Name: "visit_files", Emptied: EmptiedPersonalFile},
+	{Name: "visit_upload_links", Emptied: EmptiedSignInState},
 	{Name: "visits", Columns: map[string]Treatment{
 		"status":              System,
 		"check_in_method":     System,

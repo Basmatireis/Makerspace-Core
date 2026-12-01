@@ -35,6 +35,7 @@ type AuditEvent struct {
 	ID                  uuid.UUID
 	ActorType           ActorType
 	ActorAccountID      *uuid.UUID
+	ActorDeviceID       *uuid.UUID
 	ActorDisplayName    *string
 	Action              string
 	ResourceType        string
@@ -135,6 +136,7 @@ func (s *Service) List(ctx context.Context, principal authorization.Principal, f
 			requestID = &value
 		}
 		items = append(items, AuditEvent{ID: row.ID, ActorType: ActorType(row.ActorType), ActorAccountID: row.ActorAccountID,
+			ActorDeviceID: row.ActorDeviceID,
 			ActorDisplayName: nonEmptyPointer(
 				row.ActorDisplayName,
 			), ResourceDisplayName: nonEmptyPointer(row.ResourceDisplayName),
@@ -178,4 +180,21 @@ func invalidRequest(reason string) *apperror.Error {
 	err := apperror.New(http.StatusBadRequest, "invalid_request", "Request is invalid")
 	err.Details["reason"] = reason
 	return err
+}
+
+// ByPrincipal names the principal as the event's actor: its account, the kiosk of an unlocked kiosk staff area (which
+// acts without a person), or else the system.
+func ByPrincipal(event Event, p authorization.Principal) Event {
+	event.ActorAccountID, event.ActorDeviceID = nil, nil
+	switch {
+	case p.AccountID != uuid.Nil:
+		account := p.AccountID
+		event.ActorType, event.ActorAccountID = ActorUser, &account
+	case p.KioskStaff && p.Device != nil:
+		device := p.Device.ID
+		event.ActorType, event.ActorDeviceID = ActorDevice, &device
+	default:
+		event.ActorType = ActorSystem
+	}
+	return event
 }

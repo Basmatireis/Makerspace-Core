@@ -29,6 +29,8 @@ export interface AuditEvent {
   /** Null for system/CLI actions or after privacy-preserving deletion. */
   actorAccountId?: UUIDv7 | null;
   actorType: AuditActorType;
+  /** The managed device that acted when `actorType` is `device`; null otherwise or after the device was deleted. */
+  actorDeviceId?: UUIDv7 | null;
   /**
      * Current minimal display name; never a retained historical snapshot.
      * @maxLength 300

@@ -64,6 +64,7 @@ import {
   MyNotificationsPage,
   SubscriptionPage,
   PublicSurveyPage,
+  PhoneUploadPage,
   ReceiptPage,
   ResetPasswordPage,
   RolesPage,
@@ -174,6 +175,8 @@ export function App() {
               </WithPublicFooter>
             }
           />
+          {/* Opened by scanning the kiosk's upload code on a phone; the token in the path is the only credential. */}
+          <Route path="/u/:token" element={<PhoneUploadPage />} />
           <Route path="/legal/imprint" element={<LegalPage kind="imprint" />} />
           <Route path="/legal/privacy" element={<LegalPage kind="privacy" />} />
           <Route path="/legal-and-privacy" element={<Navigate to="/legal/imprint" replace />} />

@@ -94,6 +94,7 @@ function mockKiosk(extra: Record<string, unknown> = {}) {
         checkOutMethods: ['pin'],
         capabilities: ['nfc'],
         staffDestination: 'login',
+        staffToolsEnabled: false,
         ...extra,
       }),
     ),

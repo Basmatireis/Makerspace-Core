@@ -71,6 +71,7 @@ type AuditEvent struct {
 	Metadata       []byte
 	Source         string
 	ActorType      string
+	ActorDeviceID  *uuid.UUID
 }
 
 type AuthChallenge struct {
@@ -546,6 +547,16 @@ type KioskRuleNotice struct {
 	ShownAt   pgtype.Timestamptz
 }
 
+type KioskStaffUnlock struct {
+	ID                uuid.UUID
+	ManagedDeviceID   uuid.UUID
+	TokenDigest       []byte
+	CreatedAt         time.Time
+	LastUsedAt        time.Time
+	ExpiresAt         time.Time
+	AbsoluteExpiresAt time.Time
+}
+
 type LaborordnungConfirmation struct {
 	ID                        uuid.UUID
 	PersonID                  uuid.UUID
@@ -619,6 +630,7 @@ type MachineJob struct {
 	DeletedBy                *uuid.UUID
 	HiddenFromSignage        bool
 	BillingRevision          int64
+	CreatedByDeviceID        *uuid.UUID
 }
 
 type MachineJobPricingSnapshot struct {
@@ -817,24 +829,30 @@ type MailConfiguration struct {
 }
 
 type ManagedDevice struct {
-	ID                     uuid.UUID
-	Name                   string
-	DeviceTypeID           uuid.UUID
-	TokenDigest            []byte
-	ExpiresAt              pgtype.Timestamptz
-	RevokedAt              pgtype.Timestamptz
-	LastSeenAt             pgtype.Timestamptz
-	Version                int64
-	CreatedAt              time.Time
-	UpdatedAt              time.Time
-	SessionPolicyID        *uuid.UUID
-	TerminalEnabled        bool
-	AllowedAppModes        []string
-	AllowTapCheckout       bool
-	OfferSurveysAtCheckout bool
-	KioskResetSeconds      int32
-	CheckInMethods         []string
-	CheckOutMethods        []string
+	ID                      uuid.UUID
+	Name                    string
+	DeviceTypeID            uuid.UUID
+	TokenDigest             []byte
+	ExpiresAt               pgtype.Timestamptz
+	RevokedAt               pgtype.Timestamptz
+	LastSeenAt              pgtype.Timestamptz
+	Version                 int64
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+	SessionPolicyID         *uuid.UUID
+	TerminalEnabled         bool
+	AllowedAppModes         []string
+	AllowTapCheckout        bool
+	OfferSurveysAtCheckout  bool
+	KioskResetSeconds       int32
+	CheckInMethods          []string
+	CheckOutMethods         []string
+	StaffToolsEnabled       bool
+	StaffPinHash            *string
+	VisitorUploadsEnabled   bool
+	UploadMaxFileBytes      int64
+	UploadMaxFilesPerVisit  int32
+	UploadAllowedExtensions []string
 }
 
 type ManagedDeviceCameraSetting struct {
@@ -1773,6 +1791,13 @@ type PrinterSlot struct {
 	NozzleIndex        int32
 }
 
+type PrinterSlotReportDismissal struct {
+	SlotID       uuid.UUID
+	AssignmentID uuid.UUID
+	ReportKey    string
+	DismissedAt  time.Time
+}
+
 type PrinterSpoolAssignment struct {
 	ID                     uuid.UUID
 	SlotID                 uuid.UUID
@@ -2493,6 +2518,25 @@ type Visit struct {
 	Version               int64
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
+	FilesNotifiedAt       pgtype.Timestamptz
+}
+
+type VisitFile struct {
+	ID              uuid.UUID
+	VisitID         *uuid.UUID
+	FileID          uuid.UUID
+	ManagedDeviceID *uuid.UUID
+	UploadLinkID    *uuid.UUID
+	CreatedAt       time.Time
+}
+
+type VisitUploadLink struct {
+	ID              uuid.UUID
+	VisitID         uuid.UUID
+	ManagedDeviceID uuid.UUID
+	TokenDigest     []byte
+	CreatedAt       time.Time
+	ExpiresAt       time.Time
 }
 
 type VisitorEnrollmentConfiguration struct {

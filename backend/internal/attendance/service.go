@@ -115,11 +115,14 @@ func checkOut(
 	return row, nil
 }
 
-// archive raises the check-out trigger while the visit still exists, then rolls it into the daily statistics, records
-// the person's last visit date and deletes it, all in the check-out's transaction. After this nothing about the
+// archive raises the check-out trigger while the visit still exists, deletes the files uploaded to it, then rolls it
+// into the daily statistics, records the person's last visit date and deletes it, all in the check-out's transaction. After this nothing about the
 // visit is linked to the person any more.
 func (s *Service) archive(ctx context.Context, tx pgx.Tx, visitID uuid.UUID) error {
 	if err := s.notifyCheckOut(ctx, tx, visitID); err != nil {
+		return err
+	}
+	if err := attendancedb.New(tx).DeleteVisitFiles(ctx, &visitID); err != nil {
 		return err
 	}
 	archived, err := attendancedb.New(tx).ArchiveCheckedOutVisit(ctx, visitID)
@@ -268,7 +271,7 @@ func (s *Service) KioskContext(ctx context.Context, device manageddevices.Device
 	if err != nil {
 		return KioskContext{}, err
 	}
-	capabilities, err := manageddevices.NewService(s.pool).EffectiveCapabilities(ctx, device.ID)
+	capabilities, err := manageddevices.EffectiveCapabilities(ctx, s.pool, device.ID)
 	if err != nil {
 		return KioskContext{}, err
 	}
@@ -824,6 +827,10 @@ func (s *Service) Void(
 	// Only open visits exist; voiding one deletes it, and neither the visit nor the reason is kept.
 	if VisitStatus(current.Status) != VisitCheckedIn {
 		return Visit{}, apperror.NotFound
+	}
+	// The files uploaded to the visit go with it.
+	if err = q.DeleteVisitFiles(ctx, &visitID); err != nil {
+		return Visit{}, err
 	}
 	row, err := q.VoidOpenVisit(
 		ctx,

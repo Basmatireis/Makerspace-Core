@@ -64,7 +64,7 @@ func newCheckoutEnv(t *testing.T, anonymous bool) *checkoutEnv {
 	ctx := testContext(t)
 	e := &checkoutEnv{surveyEnv: base, ctx: ctx, verifier: identityVerifier{people: map[string]seededAccount{}}, logins: map[uuid.UUID]string{}}
 	e.attendance = attendance.NewService(base.pool, e.verifier, nil, base.svc)
-	e.devices = manageddevices.NewService(base.pool)
+	e.devices = manageddevices.NewService(base.pool, integrationPINPepper)
 	e.principal = authorization.Principal{AccountID: base.account.accountID, PersonID: base.account.personID, Master: true}
 	e.device = e.newDevice("Entrance tablet", true, false)
 	e.survey = base.published(conditionalSurveyInput("Visit feedback", anonymous))

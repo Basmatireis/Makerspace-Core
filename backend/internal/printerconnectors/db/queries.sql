@@ -608,6 +608,55 @@ DELETE FROM printer_events e
 WHERE e.occurred_at < sqlc.arg(before_time)
   AND NOT EXISTS (SELECT 1 FROM machine_run_reported_usage_items u WHERE u.source_printer_event_id = e.id);
 
+-- name: ListKioskPrinterSlots :many
+-- The available slots of every enabled printer profile of a machine that is not retired, in display order, with what
+-- each holds in Core and the report staff kept for the open mount.
+SELECT m.id AS machine_id, m.name AS machine_name,
+       sl.id AS slot_id, sl.name AS slot_name, sl.external_identifier AS slot_external_id,
+       u.name AS input_unit_name, u.external_identifier AS input_unit_external_id,
+       a.id AS assignment_id, a.kind AS mount_kind, a.spool_id,
+       ct.name AS customer_material_type_name, a.customer_color_name,
+       d.report_key AS kept_report_key
+FROM machines m
+JOIN printer_profiles pp ON pp.machine_id=m.id AND pp.enabled
+JOIN printer_input_units u ON u.machine_id=m.id AND u.enabled
+JOIN printer_slots sl ON sl.input_unit_id=u.id AND sl.status='available'
+LEFT JOIN printer_spool_assignments a ON a.slot_id=sl.id AND a.unmounted_at IS NULL
+LEFT JOIN material_types ct ON ct.id=a.customer_material_type_id
+LEFT JOIN printer_slot_report_dismissals d ON d.slot_id=sl.id AND d.assignment_id=a.id
+WHERE m.status <> 'retired'
+ORDER BY lower(m.name), m.id, u.position, sl.position, sl.id;
+
+-- name: ListCollectingPrinterLiveStatuses :many
+-- The latest snapshot of every assignment that is still collecting, with when Core received it.
+SELECT s.machine_id, s.received_at, s.snapshot
+FROM printer_live_statuses s
+JOIN printer_connector_assignments a ON a.id=s.assignment_id
+WHERE a.ended_at IS NULL AND a.enabled;
+
+-- name: LockPrinterSlot :one
+SELECT id FROM printer_slots WHERE id=sqlc.arg(id) FOR UPDATE;
+
+-- name: UpsertSlotReportDismissal :exec
+INSERT INTO printer_slot_report_dismissals (slot_id, assignment_id, report_key, dismissed_at)
+VALUES (sqlc.arg(slot_id), sqlc.arg(assignment_id), sqlc.arg(report_key), sqlc.arg(dismissed_at))
+ON CONFLICT (slot_id) DO UPDATE
+SET assignment_id=EXCLUDED.assignment_id, report_key=EXCLUDED.report_key, dismissed_at=EXCLUDED.dismissed_at;
+
+-- name: ListKioskSpools :many
+-- Every active or mounted spool of an article that is not in the recycle bin, with its article, what it still holds
+-- and whether it is mounted somewhere.
+SELECT s.id, s.display_id, s.lifecycle, s.initial_net_weight_g, filament_spool_remaining(s.id)::numeric AS remaining,
+       m.name AS material_name, m.variant, m.manufacturer, m.color_name, m.color_hex,
+       mt.name AS material_type_name, mt.code AS material_type_code,
+       EXISTS (SELECT 1 FROM printer_spool_assignments a WHERE a.spool_id=s.id AND a.unmounted_at IS NULL)::boolean AS mounted
+FROM filament_spools s
+JOIN materials m ON m.id=s.material_id
+JOIN material_types mt ON mt.id=m.material_type_id
+WHERE m.deleted_at IS NULL AND (s.lifecycle='active'
+    OR EXISTS (SELECT 1 FROM printer_spool_assignments a WHERE a.spool_id=s.id AND a.unmounted_at IS NULL))
+ORDER BY s.display_id;
+
 -- name: ListAssignmentProblemFacts :many
 -- Active assignments with the facts their connector problem is derived from, and ended or disabled assignments
 -- whose problem was notified (so the notification is resolved). Locked for the problem watch; a concurrent run skips them.

@@ -23,10 +23,15 @@ import type {
   AttendancePasswordRequest,
   AttendancePinRequest,
   AttendanceStatistics,
+  DeleteTerminalVisitFileParams,
   GetAttendanceStatisticsParams,
   KioskCameraSettings,
+  ListTerminalVisitFilesParams,
   PublicPresenceList,
   PublicSurvey,
+  PublicVisitUpload,
+  PublicVisitUploadFile,
+  PublicVisitUploadFileList,
   RequestEmailLoginCodeRequest,
   SubmitSurveyResponse,
   SupervisedCheckInRequest,
@@ -36,9 +41,15 @@ import type {
   TerminalLabRules,
   TerminalPasswordCheckInRequest,
   TerminalPinCheckInRequest,
+  TerminalPriceCatalogue,
+  TerminalStaffSession,
+  TerminalStaffUnlockRequest,
+  TerminalVisitFileList,
   UUIDv7,
   Visit,
+  VisitFileList,
   VisitList,
+  VisitUploadLink,
   VoidVisitRequest
 } from '../models';
 
@@ -514,6 +525,113 @@ export const cancelTerminalCameraCalibration = async ( options?: Parameters<type
 );}
 
 
+export const getGetTerminalPriceCatalogueUrl = () => {
+
+
+
+
+  return `/api/v1/terminal/price-catalogue`
+}
+
+/**
+ * Device credential only, like `GET /terminal/context`; no staff session and no unlock cookie, because the
+ * price lookup is open to everybody at the tablet. Every active pricing group, and for each the rate of every
+ * runtime-priced machine (per hour) and every active inventory article (per unit of the article), computed with
+ * the rules of job pricing and `GET /price-quote`: an article's own stock rule, else its variant's, else its
+ * material type's rate. Machines and articles without a rate in any group are left out. No stock levels, costs
+ * or other internal data. 403 `device_not_kiosk` when the device is not an entrance kiosk.
+ * @summary The price catalogue behind the price lookup of the entrance kiosk
+ */
+export const getTerminalPriceCatalogue = async ( options?: Parameters<typeof apiFetch>[1]): Promise<TerminalPriceCatalogue> => {
+
+  return apiFetch<TerminalPriceCatalogue>(getGetTerminalPriceCatalogueUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getUnlockTerminalStaffUrl = () => {
+
+
+
+
+  return `/api/v1/terminal/staff/unlock`
+}
+
+/**
+ * Device credential only; no staff session. On the right PIN the answer sets the HttpOnly, SameSite=Strict
+ * `kioskStaffCookie` and returns when the unlock expires. 401 `kiosk_staff_pin_invalid` for a wrong PIN; wrong
+ * PINs back off per device like the PIN sign-in (429 `login_rate_limited` with `Retry-After`). 403
+ * `kiosk_staff_disabled` when staff tools are off on this kiosk or no staff PIN is set; 403 `device_not_kiosk`
+ * when the device is not an entrance kiosk.
+ * @summary Unlock the staff area of this kiosk with its staff PIN
+ */
+export const unlockTerminalStaff = async (terminalStaffUnlockRequest: TerminalStaffUnlockRequest, options?: Parameters<typeof apiFetch>[1]): Promise<TerminalStaffSession> => {
+
+  return apiFetch<TerminalStaffSession>(getUnlockTerminalStaffUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(terminalStaffUnlockRequest)
+  }
+);}
+
+
+export const getGetTerminalStaffSessionUrl = () => {
+
+
+
+
+  return `/api/v1/terminal/staff/session`
+}
+
+/**
+ * Needs the device credential and the unlock cookie of the same device. 401 `kiosk_staff_locked` when the staff
+ * area is not unlocked (no, an expired or another device's unlock). Like every staff-area request it extends the
+ * unlock.
+ * @summary Read and keep alive the unlocked staff area of this kiosk
+ */
+export const getTerminalStaffSession = async ( options?: Parameters<typeof apiFetch>[1]): Promise<TerminalStaffSession> => {
+
+  return apiFetch<TerminalStaffSession>(getGetTerminalStaffSessionUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getLockTerminalStaffUrl = () => {
+
+
+
+
+  return `/api/v1/terminal/staff/lock`
+}
+
+/**
+ * Ends the unlock named by the cookie (if it belongs to this device) and expires the cookie. Answers 204 also when nothing was unlocked.
+ * @summary Lock the staff area of this kiosk
+ */
+export const lockTerminalStaff = async ( options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getLockTerminalStaffUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
 export const getTerminalPublicCheckOutUrl = (visitId: UUIDv7,) => {
 
 
@@ -533,6 +651,168 @@ export const terminalPublicCheckOut = async (visitId: UUIDv7, options?: Paramete
   {
     ...options,
     method: 'POST'
+
+
+  }
+);}
+
+
+export const getCreateTerminalVisitUploadLinkUrl = (visitId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/terminal/presence/${visitId}/upload-links`
+}
+
+/**
+ * Device credential of an entrance kiosk with visitor uploads on (403 `device_not_kiosk`, 403
+ * `visitor_uploads_disabled`); 404 unless the visit is open. Tapping the name is enough, no PIN. The link is a
+ * single-purpose token, valid for 15 minutes, bound to the visit and this kiosk; only its digest is stored. The
+ * kiosk keeps the returned `id` in memory only, to list and remove the files of its links while the screen is open.
+ * Audited as `visit_upload_link.created` with the kiosk as actor.
+ * @summary Create the phone upload link of an open visit
+ */
+export const createTerminalVisitUploadLink = async (visitId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<VisitUploadLink> => {
+
+  return apiFetch<VisitUploadLink>(getCreateTerminalVisitUploadLinkUrl(visitId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+export const getListTerminalVisitFilesUrl = (visitId: UUIDv7,
+    params: ListTerminalVisitFilesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["linkId"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
+
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/terminal/presence/${visitId}/files?${stringifiedParams}` : `/api/v1/terminal/presence/${visitId}/files`
+}
+
+/**
+ * Same device rules as `createTerminalVisitUploadLink`. Lists only the files that arrived through the links
+ * named in `linkId`: links this kiosk created for this visit, which the upload screen holds while it is open (the
+ * code it shows and the codes it replaced). Files of earlier links, of other kiosks and of other visits are not
+ * listed, so tapping somebody's name reveals none of their files; staff see every file in Attendance. Only name,
+ * size, time and source; the kiosk never downloads a file.
+ * @summary List the files that reached an open visit through the upload links on screen
+ */
+export const listTerminalVisitFiles = async (visitId: UUIDv7,
+    params: ListTerminalVisitFilesParams, options?: Parameters<typeof apiFetch>[1]): Promise<TerminalVisitFileList> => {
+
+  return apiFetch<TerminalVisitFileList>(getListTerminalVisitFilesUrl(visitId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getDeleteTerminalVisitFileUrl = (visitId: UUIDv7,
+    fileId: UUIDv7,
+    params: DeleteTerminalVisitFileParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["linkId"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
+
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/terminal/presence/${visitId}/files/${fileId}?${stringifiedParams}` : `/api/v1/terminal/presence/${visitId}/files/${fileId}`
+}
+
+/**
+ * Same device and link rules as `listTerminalVisitFiles`; 404 for a file of another visit, another kiosk or a link
+ * not named in `linkId`. The file is deleted and its stored blob queued for deletion. Audited as
+ * `visit_file.removed` with the kiosk as actor.
+ * @summary Remove a file from an open visit at the kiosk
+ */
+export const deleteTerminalVisitFile = async (visitId: UUIDv7,
+    fileId: UUIDv7,
+    params: DeleteTerminalVisitFileParams, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDeleteTerminalVisitFileUrl(visitId,fileId,params),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+export const getListVisitFilesUrl = () => {
+
+
+
+
+  return `/api/v1/visit-files`
+}
+
+/**
+ * Needs `visit_files.read`. Files belong to open visits and are deleted at check-out.
+ * @summary List the files of the people who are here
+ */
+export const listVisitFiles = async ( options?: Parameters<typeof apiFetch>[1]): Promise<VisitFileList> => {
+
+  return apiFetch<VisitFileList>(getListVisitFilesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getDownloadVisitFileUrl = (fileId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/visit-files/${fileId}/content`
+}
+
+/**
+ * Needs `visit_files.read`. Always an attachment; audited as `visit_file.downloaded` with the file's ID only.
+ * @summary Download a file a visitor uploaded
+ */
+export const downloadVisitFile = async (fileId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
+
+  return apiFetch<Blob>(getDownloadVisitFileUrl(fileId),
+  {
+    ...options,
+    method: 'GET'
 
 
   }
@@ -661,6 +941,86 @@ export const getAttendanceStatistics = async (params: GetAttendanceStatisticsPar
     method: 'GET'
 
 
+  }
+);}
+
+
+export const getGetPublicVisitUploadUrl = (token: string,) => {
+
+
+
+
+  return `/api/v1/public/visit-uploads/${token}`
+}
+
+/**
+ * The token in the path is the only credential. Shows first name and surname initial only. 404
+ * `upload_link_invalid` for an unknown or expired link, a visit that ended or a kiosk that no longer takes
+ * uploads. Rate limited per source address.
+ * @summary Read a phone upload link
+ */
+export const getPublicVisitUpload = async (token: string, options?: Parameters<typeof apiFetch>[1]): Promise<PublicVisitUpload> => {
+
+  return apiFetch<PublicVisitUpload>(getGetPublicVisitUploadUrl(token),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getListPublicVisitUploadFilesUrl = (token: string,) => {
+
+
+
+
+  return `/api/v1/public/visit-uploads/${token}/files`
+}
+
+/**
+ * Same rules as `getPublicVisitUpload`. Only files sent through this link are listed.
+ * @summary List the files uploaded through this link
+ */
+export const listPublicVisitUploadFiles = async (token: string, options?: Parameters<typeof apiFetch>[1]): Promise<PublicVisitUploadFileList> => {
+
+  return apiFetch<PublicVisitUploadFileList>(getListPublicVisitUploadFilesUrl(token),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getUploadPublicVisitFileUrl = (token: string,) => {
+
+
+
+
+  return `/api/v1/public/visit-uploads/${token}/files`
+}
+
+/**
+ * Same rules as `getPublicVisitUpload`. The body is streamed to temporary storage and refused once it exceeds
+ * the kiosk's size limit (413 `visit_file_too_large`). The extension must be on the kiosk's list (422
+ * `visit_file_type_not_allowed`); the content type is derived from it. 409 `visit_file_limit_reached` once the
+ * visit holds the kiosk's maximum number of files. `X-File-Name` is the percent-encoded UTF-8 file name (as
+ * produced by `encodeURIComponent`). Rate limited per link and per source address. Audited as
+ * `visit_file.uploaded` without an actor.
+ * @summary Upload one file to the visit
+ */
+export const uploadPublicVisitFile = async (token: string,
+    uploadPublicVisitFileBody: Blob, options?: Parameters<typeof apiFetch>[1]): Promise<PublicVisitUploadFile> => {
+
+  return apiFetch<PublicVisitUploadFile>(getUploadPublicVisitFileUrl(token),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
+    body: uploadPublicVisitFileBody
   }
 );}
 

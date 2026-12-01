@@ -68,7 +68,7 @@ func TestKioskCameraCalibrationWindow(t *testing.T) {
 	reader, _ := principalWithPermissions(t, pool, "camera-reader", string(authorization.ManagedDevicesRead))
 	manager, _ := principalWithPermissions(t, pool, "camera-manager",
 		string(authorization.ManagedDevicesRead), string(authorization.ManagedDevicesManage))
-	service := manageddevices.NewService(pool)
+	service := manageddevices.NewService(pool, integrationPINPepper)
 	deviceType, err := service.CreateType(ctx, master, "Entrance tablet", nil, nil)
 	if err != nil {
 		t.Fatal(err)

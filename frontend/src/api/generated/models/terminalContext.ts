@@ -51,6 +51,10 @@ export interface TerminalContext {
   checkOutMethods: KioskAuthenticationMethod[];
   capabilities: DeviceCapability[];
   staffDestination: TerminalContextStaffDestination;
+  /** Whether the Staff button opens the staff PIN screen of this kiosk (`POST /terminal/staff/unlock`) instead of the staff sign-in. */
+  staffToolsEnabled: boolean;
+  /** Whether a tap on a name offers Upload files (`POST /terminal/presence/{visitId}/upload-links`). */
+  visitorUploadsEnabled: boolean;
   /**
      * Notices a notification rule put on this tablet that are in force now (start-screen banners and the notices for everyone who checks in today). Present for device-authenticated tablets only; the tablet polls this every 20 seconds.
      * @maxItems 50

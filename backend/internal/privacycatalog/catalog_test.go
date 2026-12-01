@@ -29,7 +29,7 @@ var personalDataColumns = []string{
 	"scim_connector_tokens.token_digest", "visitor_enrollment_contexts.token_digest",
 	"visitor_enrollment_contexts.email_display", "visitor_enrollment_contexts.email_normalized",
 	"visitor_enrollment_contexts.email_code_digest", "email_code_failures.account_id",
-	"visits.person_id", "laborordnung_confirmations.person_id", "laborordnung_confirmations.physical_document_reference",
+	"visits.person_id", "visit_files.visit_id", "visit_upload_links.token_digest", "laborordnung_confirmations.person_id", "laborordnung_confirmations.physical_document_reference",
 	"laborordnung_confirmations.archive_note", "open_day_assignments.person_id", "events.owner_person_id",
 	"event_tasks.assignee_person_id", "event_shift_assignments.first_name_snapshot",
 	"event_shift_assignments.email_snapshot", "event_shift_assignments.phone_snapshot",
@@ -47,7 +47,7 @@ var personalDataColumns = []string{
 	"machine_jobs.notes", "machine_runs.file_name", "inventory_transactions.note", "inventory_transactions.supplier",
 	"print_artifacts.metadata", "printer_events.payload", "printer_live_statuses.snapshot",
 	"machine_run_timelapses.file_id", "signage_announcement_values.value", "managed_devices.token_digest",
-	"files.original_filename", "audit_events.actor_account_id", "mail_configuration.from_address",
+	"managed_devices.staff_pin_hash", "kiosk_staff_unlocks.token_digest", "files.original_filename", "audit_events.actor_account_id", "mail_configuration.from_address",
 	"wiref_delivery_settings.recipient_email", "order_operations.request_fingerprint",
 }
 
