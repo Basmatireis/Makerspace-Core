@@ -18,7 +18,7 @@ const orderItem = (order: PersonalOrder): PayItem => ({
   id: order.id,
   kind: 'order',
   label: order.reference,
-  detail: order.itemSummary,
+  detail: order.status === 'draft' ? `${order.itemSummary} · Draft` : order.itemSummary,
   cents: toCents(order.outstandingAmount),
 });
 

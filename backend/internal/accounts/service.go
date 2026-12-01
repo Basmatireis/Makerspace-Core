@@ -353,6 +353,14 @@ func (s *Service) SetStatus(
 			return Account{}, err
 		}
 	}
+	if status == authorization.AccountDisabled && current.Status != authorization.AccountDisabled {
+		if err := queries.DeletePasswordResetChallengesForAccount(ctx, id); err != nil {
+			return Account{}, err
+		}
+		if err := queries.DeletePasswordResetForAccount(ctx, id); err != nil {
+			return Account{}, err
+		}
+	}
 	actor := principal.AccountID
 	action := "account." + string(status)
 	if err := audit.Write(

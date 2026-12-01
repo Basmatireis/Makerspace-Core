@@ -29,10 +29,12 @@ type OwnOrder struct {
 	Payable  bool
 }
 
-// payableBalance is what a person may pay of their own order: the outstanding amount of a finalized order that no
-// external invoice request covers. Zero when nothing can be paid.
-func payableBalance(o Order) decimal.Decimal {
-	if o.Status != OrderFinalized || o.ActiveExternalRequestID != nil {
+// ownBalanceAmount is the portion of a person's order included in their open balance.
+func ownBalanceAmount(o Order) decimal.Decimal {
+	if o.Status != OrderFinalized && (o.Status != OrderDraft || o.ReplacesOrderReference != nil) {
+		return decimal.Zero
+	}
+	if o.ActiveExternalRequestID != nil {
 		return decimal.Zero
 	}
 	outstanding, err := decimal.NewFromString(o.OutstandingAmount)
@@ -42,7 +44,12 @@ func payableBalance(o Order) decimal.Decimal {
 	return outstanding
 }
 
-func ownOrder(o Order) OwnOrder {
+func ownOrder(o Order, p authorization.Principal) OwnOrder {
+	payable := ownBalanceAmount(o).IsPositive()
+	if payable && o.Status == OrderDraft {
+		payable = p.Has(authorization.OrdersFinalize) &&
+			p.Has(authorization.PaymentsRead) && p.Has(authorization.PaymentsRecord)
+	}
 	result := OwnOrder{
 		ID:                o.ID,
 		Reference:         o.Reference,
@@ -52,7 +59,7 @@ func ownOrder(o Order) OwnOrder {
 		OutstandingAmount: o.OutstandingAmount,
 		SettlementState:   o.SettlementState,
 		Invoiced:          o.ActiveExternalRequestID != nil,
-		Payable:           payableBalance(o).IsPositive(),
+		Payable:           payable,
 	}
 	for _, item := range o.Items {
 		if item.RemovedAt != nil {
@@ -66,29 +73,36 @@ func ownOrder(o Order) OwnOrder {
 	return result
 }
 
-func (s *Service) ownOrders(ctx context.Context, q *db.Queries, orderIDs []uuid.UUID) ([]OwnOrder, error) {
+func (s *Service) ownOrders(
+	ctx context.Context,
+	q *db.Queries,
+	p authorization.Principal,
+	orderIDs []uuid.UUID,
+) ([]OwnOrder, error) {
 	result := make([]OwnOrder, 0, len(orderIDs))
 	for _, id := range orderIDs {
 		o, err := s.load(ctx, q, id)
 		if err != nil {
 			return nil, err
 		}
-		result = append(result, ownOrder(o))
+		if o.Customer != nil && o.Customer.Kind == CustomerPerson && o.Customer.ID == p.PersonID {
+			result = append(result, ownOrder(o, p))
+		}
 	}
 	return result, nil
 }
 
-// OwnPayableOrders lists the principal's own orders they can still pay, newest first; never another person's.
-func (s *Service) OwnPayableOrders(ctx context.Context, p authorization.Principal) ([]OwnOrder, error) {
+// OwnUnpaidOrders lists the principal's own orders with an outstanding balance, newest first.
+func (s *Service) OwnUnpaidOrders(ctx context.Context, p authorization.Principal) ([]OwnOrder, error) {
 	if err := require(p, authorization.OrdersRead); err != nil {
 		return nil, err
 	}
 	q := db.New(s.pool)
-	orderIDs, err := q.ListOwnPayableOrderIDs(ctx, &p.PersonID)
+	orderIDs, err := q.ListOwnUnpaidOrderIDs(ctx, &p.PersonID)
 	if err != nil {
 		return nil, err
 	}
-	return s.ownOrders(ctx, q, orderIDs)
+	return s.ownOrders(ctx, q, p, orderIDs)
 }
 
 // OwnRecentOrders lists the principal's latest finalized or reversed orders, newest first.
@@ -104,5 +118,5 @@ func (s *Service) OwnRecentOrders(ctx context.Context, p authorization.Principal
 	if err != nil {
 		return nil, err
 	}
-	return s.ownOrders(ctx, q, orderIDs)
+	return s.ownOrders(ctx, q, p, orderIDs)
 }

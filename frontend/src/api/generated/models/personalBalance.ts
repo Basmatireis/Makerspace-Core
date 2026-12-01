@@ -23,8 +23,9 @@ import type { PersonalOrder } from './personalOrder';
 import type { PersonalUnbilledJob } from './personalUnbilledJob';
 
 /**
- * What the person owes: their finalized orders with an outstanding amount that are not covered by an external
- * (wiRef) invoice request, and their own completely priced, ended jobs with a price that are on no order yet.
+ * What the person owes: their open draft and finalized orders with a positive outstanding amount, and their own
+ * completely priced, ended jobs with a price that are on no order yet. Orders covered by an external (wiRef) invoice
+ * request and drafts created through the order replacement workflow are excluded.
  * Always present for principals with `orders.read`, also when everything is settled.
  */
 export interface PersonalBalance {
