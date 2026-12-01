@@ -473,7 +473,7 @@ func (s *Server) ResetAccountSecondFactors(
 	if err != nil {
 		return nil, err
 	}
-	return openapi.ResetAccountSecondFactors200JSONResponse(accountDTO(account)), nil
+	return openapi.ResetAccountSecondFactors200JSONResponse(accountMutationDTO(principal, account)), nil
 }
 
 func masterPolicyDTO(entries []roles.MasterReauthenticationEntry) openapi.MasterReauthenticationPolicy {

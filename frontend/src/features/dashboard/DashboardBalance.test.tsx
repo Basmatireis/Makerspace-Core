@@ -199,6 +199,42 @@ describe('dashboard balance', () => {
 });
 
 describe('pay dialog', () => {
+  it('submits the selected draft as an existing order at its full outstanding amount', async () => {
+    serve(
+      {
+        balance: {
+          ...emptyBalance,
+          unpaidOrders: [order(orderA, 'O-1', '14.00', { status: 'draft', itemCount: 2 })],
+          unpaidOrdersTotal: '14.00',
+          total: '14.00',
+        },
+      },
+      [...payers, PermissionId.ordersfinalize],
+    );
+    let body: unknown;
+    server.use(
+      http.post('*/api/v1/me/payments', async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ total: '14.00', createdOrderId: null, orders: [] }, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, '/dashboard');
+    const dialog = await openPayDialog(user);
+    expect(within(dialog).getByRole('checkbox', { name: /O-1.*Draft/ })).toBeChecked();
+    expect(within(dialog).getByText('Payment finalizes the selected draft orders.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Pay €14.00' }));
+    await waitFor(() =>
+      expect(body).toMatchObject({
+        orderIds: [orderA],
+        jobIds: [],
+        expectedTotal: '14.00',
+        payments: [{ method: 'cash', amount: '14.00' }],
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('starts with everything ticked and pays orders and jobs in one request', async () => {
     const state = serve({ balance }, jobPayers);
     let body: Record<string, unknown> | undefined;
