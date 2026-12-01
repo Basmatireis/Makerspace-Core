@@ -45,7 +45,6 @@ const CameraCalibrationScreen = lazy(() =>
 const PriceLookup = lazy(() => import('./price/PriceLookup'));
 // Visitor uploads load only on a tablet that takes them, when a person opens them.
 const UploadScreen = lazy(() => import('./upload/UploadScreen'));
-const VisitFiles = lazy(() => import('./upload/UploadScreen').then(({ VisitFiles }) => ({ default: VisitFiles })));
 
 type ResultState = {
   kind: 'result';
@@ -391,13 +390,6 @@ function PersonScreenOf({
       resetSeconds={resetSeconds}
       onCheckOut={onCheckOut ? () => onCheckOut(visit.visitId) : undefined}
       onUpload={onUpload ? () => onUpload(visit.visitId) : undefined}
-      files={
-        onUpload ? (
-          <Suspense fallback={null}>
-            <VisitFiles visitId={visit.visitId} />
-          </Suspense>
-        ) : undefined
-      }
       onBack={onBack}
     />
   );

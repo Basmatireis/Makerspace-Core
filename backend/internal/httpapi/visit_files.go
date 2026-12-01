@@ -20,7 +20,7 @@ func (s *Server) CreateTerminalVisitUploadLink(
 		return nil, err
 	}
 	return openapi.CreateTerminalVisitUploadLink201JSONResponse{
-		Url: link.URL, ExpiresAt: link.ExpiresAt, Limits: visitUploadLimitsDTO(link.Limits),
+		Id: link.ID, Url: link.URL, ExpiresAt: link.ExpiresAt, Limits: visitUploadLimitsDTO(link.Limits),
 	}, nil
 }
 
@@ -32,7 +32,7 @@ func (s *Server) ListTerminalVisitFiles(
 	if err != nil {
 		return nil, err
 	}
-	items, limits, err := s.visitFiles.ListForKiosk(ctx, device, r.VisitId)
+	items, limits, err := s.visitFiles.ListForKiosk(ctx, device, r.VisitId, r.Params.LinkId)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +54,9 @@ func (s *Server) DeleteTerminalVisitFile(
 	if err != nil {
 		return nil, err
 	}
-	if err = s.visitFiles.RemoveAtKiosk(ctx, device, r.VisitId, r.FileId, requestIDPointer(ctx)); err != nil {
+	if err = s.visitFiles.RemoveAtKiosk(
+		ctx, device, r.VisitId, r.FileId, r.Params.LinkId, requestIDPointer(ctx),
+	); err != nil {
 		return nil, err
 	}
 	return openapi.DeleteTerminalVisitFile204Response{}, nil

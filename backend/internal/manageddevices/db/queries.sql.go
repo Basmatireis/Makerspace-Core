@@ -332,13 +332,16 @@ func (q *Queries) DeleteDeviceType(ctx context.Context, arg DeleteDeviceTypePara
 	return id, err
 }
 
-const deleteExpiredKioskStaffUnlocks = `-- name: DeleteExpiredKioskStaffUnlocks :exec
+const deleteExpiredKioskStaffUnlocks = `-- name: DeleteExpiredKioskStaffUnlocks :execrows
 DELETE FROM kiosk_staff_unlocks WHERE expires_at <= $1
 `
 
-func (q *Queries) DeleteExpiredKioskStaffUnlocks(ctx context.Context, now time.Time) error {
-	_, err := q.db.Exec(ctx, deleteExpiredKioskStaffUnlocks, now)
-	return err
+func (q *Queries) DeleteExpiredKioskStaffUnlocks(ctx context.Context, now time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredKioskStaffUnlocks, now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteExpiredManagedDevicePairingRequests = `-- name: DeleteExpiredManagedDevicePairingRequests :exec

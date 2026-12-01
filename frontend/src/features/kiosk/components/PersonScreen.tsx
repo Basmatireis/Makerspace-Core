@@ -1,5 +1,4 @@
 import { Button } from '@carbon/react';
-import type { ReactNode } from 'react';
 import { ArrowLeft, Logout, Upload } from '@carbon/icons-react';
 import type { PublicPresence } from '../../../api/generated/models';
 import { formatTime, initials } from './format';
@@ -8,14 +7,14 @@ import { useIdleCountdown } from './useIdleCountdown';
 /**
  * What a tap on a name in the presence list opens: the person with the time they came in and the actions the tablet
  * offers them. Check out exists only where tapping a name may check out, Upload files only where the tablet takes
- * visitor uploads.
+ * visitor uploads. It never lists the person's files: anyone can tap a name, so only the upload screen shows the files
+ * that arrived through the codes it showed.
  */
 export function PersonScreen({
   visit,
   resetSeconds,
   onCheckOut,
   onUpload,
-  files,
   onBack,
 }: {
   visit: PublicPresence;
@@ -24,8 +23,6 @@ export function PersonScreen({
   onCheckOut?: () => void;
   /** Set when the tablet has visitor uploads on. */
   onUpload?: () => void;
-  /** The files the person sent to this tablet, where it takes visitor uploads. */
-  files?: ReactNode;
   onBack: () => void;
 }) {
   useIdleCountdown(onBack, resetSeconds);
@@ -70,7 +67,6 @@ export function PersonScreen({
           )}
         </div>
       )}
-      {files}
     </div>
   );
 }

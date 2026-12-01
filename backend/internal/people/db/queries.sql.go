@@ -733,6 +733,24 @@ func (q *Queries) DeletePerson(ctx context.Context, arg DeletePersonParams) (uui
 	return id, err
 }
 
+const deletePersonVisitFiles = `-- name: DeletePersonVisitFiles :exec
+WITH deleted AS (
+    DELETE FROM files WHERE id IN (
+        SELECT vf.file_id FROM visit_files vf JOIN visits v ON v.id = vf.visit_id WHERE v.person_id = $1
+    )
+    RETURNING storage_key
+)
+INSERT INTO file_blob_deletions (storage_key) SELECT storage_key FROM deleted
+ON CONFLICT (storage_key) DO NOTHING
+`
+
+// The files uploaded to the person's open visits go with the person in the deletion's transaction (their visit_files
+// rows go with the files); the stored blobs are queued for the maintenance loop.
+func (q *Queries) DeletePersonVisitFiles(ctx context.Context, personID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deletePersonVisitFiles, personID)
+	return err
+}
+
 const deleteSupersededMergeTrainingRecords = `-- name: DeleteSupersededMergeTrainingRecords :execrows
 DELETE FROM training_records loser
 USING training_records winner

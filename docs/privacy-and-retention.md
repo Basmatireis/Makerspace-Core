@@ -206,7 +206,7 @@ Every category below has a retention handler that applies its action inside the 
 | `auth.sessions` | Expired or revoked sessions, no grace period | `admin cleanup` |
 | `auth.pending_state` | Pending sign-in, passkey challenge, OIDC flow and kiosk enrollment context state (new handler, no legacy period) | Engine |
 | `surveys.invitations` | Seven days after expiry; delivery identity is unlinked | `admin cleanup` |
-| `attendance.visits` | None in practice: check-out rolls the visit into daily statistics and deletes it, keeping only `people.last_visit_on`; files uploaded at the kiosk (`visit_files`, their `files` rows and blobs) and upload links (`visit_upload_links`, token digests only, 15 minutes) go in the same transaction, also when a visit is voided; open visits are never removed | Check-out |
+| `attendance.visits` | None in practice: check-out rolls the visit into daily statistics and deletes it, keeping only `people.last_visit_on`; the `visit_files` and `files` rows of files uploaded at the kiosk and the visit's upload links (`visit_upload_links`, token digests only, valid 15 minutes) are deleted in the same transaction, also when a visit is voided or the person is deleted; the stored blobs are only queued in `file_blob_deletions` there and removed later by the maintenance job, so a storage failure never holds up a check-out. Expired links of an open visit are kept at most 12 hours after expiry for the kiosk's upload screen; open visits are never removed | Check-out |
 | `audit.events` | 365 days (`8760h`) | `AUDIT_RETENTION`, `--audit-before` |
 | `events.external_signups` | 180 days after completion or cancellation; contact snapshot and management-token digest are erased | `EVENT_SIGNUP_RETENTION` |
 | `inbox.notifications` | 90 days | Scheduler (formerly lazy sweep on read) |
@@ -246,6 +246,8 @@ Each person- or account-linked category registers a `privacy.SubjectHandler` wit
 | `unlinked` | Kept without the person link | survey responses (anonymous results), event content, machine jobs and runs, actor references, privacy records |
 | `retained_legal` | Kept for a legal obligation, link removed | financial records, idempotency evidence, audit events |
 | `manual_review` | An operator must act first | SCIM mappings (deprovision in the identity provider) |
+
+The `attendance.visits` export also lists the files uploaded to the person's open visits (name, size and upload time, never the content), and they count as records of that category.
 
 Print files and run timelapses are not person-linked; the export's manifest says so and they are referenced only through machine jobs. Besides staff with `machine_jobs.read`, the current recipient of a job (a person, not an organization) can view a recorded run's timelapse, previews and 3MF on its print page (`/prints/{runId}`) and loses that access when the job's recipient changes or the run or job is deleted. The page itself shows no material, price, operator or recipient, but the downloaded 3MF keeps its slicer metadata (for example filament settings), and a timelapse shows whatever is in the printer camera's field of view, which can include people at the printer.
 

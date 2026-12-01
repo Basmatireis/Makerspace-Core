@@ -52,21 +52,27 @@ FROM visit_files vf JOIN files f ON f.id = vf.file_id
 WHERE vf.upload_link_id = sqlc.arg(upload_link_id)
 ORDER BY vf.created_at, vf.id;
 
--- name: ListDeviceVisitFiles :many
--- The files of a visit that arrived through the links of one kiosk.
+-- name: ListKioskLinkFiles :many
+-- The files of a visit that arrived through the named links of one kiosk: the links its upload screen holds.
 SELECT vf.id, f.original_filename, f.size_bytes, vf.created_at
-FROM visit_files vf JOIN files f ON f.id = vf.file_id
-WHERE vf.visit_id = sqlc.arg(visit_id) AND vf.managed_device_id = sqlc.arg(managed_device_id)
+FROM visit_files vf
+JOIN files f ON f.id = vf.file_id
+JOIN visit_upload_links l ON l.id = vf.upload_link_id
+WHERE vf.visit_id = sqlc.arg(visit_id) AND l.visit_id = sqlc.arg(visit_id)
+  AND l.managed_device_id = sqlc.arg(managed_device_id)
+  AND l.id = ANY((sqlc.arg(link_ids)::text[])::uuid[])
 ORDER BY vf.created_at, vf.id;
 
--- name: DeleteDeviceVisitFile :one
--- Removes one file a kiosk brought to an open visit; the visit_files row goes with the file and the blob is
--- queued for the maintenance loop.
+-- name: DeleteKioskLinkFile :one
+-- Removes one file that reached an open visit through one of the named links of a kiosk; the visit_files row goes
+-- with the file and the blob is queued for the maintenance loop.
 WITH target AS (
     SELECT vf.file_id FROM visit_files vf
     JOIN visits v ON v.id = vf.visit_id AND v.status = 'checked_in'
-    WHERE vf.id = sqlc.arg(id) AND vf.visit_id = sqlc.arg(visit_id)
-      AND vf.managed_device_id = sqlc.arg(managed_device_id)
+    JOIN visit_upload_links l ON l.id = vf.upload_link_id
+    WHERE vf.id = sqlc.arg(id) AND vf.visit_id = sqlc.arg(visit_id) AND l.visit_id = sqlc.arg(visit_id)
+      AND l.managed_device_id = sqlc.arg(managed_device_id)
+      AND l.id = ANY((sqlc.arg(link_ids)::text[])::uuid[])
 ), deleted AS (
     DELETE FROM files WHERE id IN (SELECT file_id FROM target) RETURNING storage_key
 ), queued AS (
@@ -90,8 +96,9 @@ JOIN visits v ON v.id = vf.visit_id AND v.status = 'checked_in'
 WHERE vf.id = sqlc.arg(id);
 
 -- name: DeleteExpiredUploadLinks :execrows
--- Expired links have no use; their files stay with the visit and lose only the link reference.
-DELETE FROM visit_upload_links WHERE expires_at <= sqlc.arg(now);
+-- Links that expired before the cutoff take no files and no upload screen still holds them; their files stay with
+-- the visit and lose only the link reference. A check-out deletes the visit's links with the visit at once.
+DELETE FROM visit_upload_links WHERE expires_at <= sqlc.arg(cutoff);
 
 -- name: DeleteOrphanedVisitFiles :execrows
 -- Files whose visit was removed without a check-out (the person deleted, for example) go too.

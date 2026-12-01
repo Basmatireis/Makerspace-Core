@@ -14,6 +14,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/manageddevices"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/security"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/storage"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/visitfiles"
 	"github.com/google/uuid"
@@ -261,49 +262,171 @@ func TestPublicUploadLinkEnforcesTheKioskLimits(t *testing.T) {
 	expectResponse(t, env.get("/public/visit-uploads/"+token+"/files", ""), http.StatusNotFound, "upload_link_invalid")
 }
 
-func TestKioskListsAndRemovesOnlyItsOwnFilesOfAnOpenVisit(t *testing.T) {
+// screenLink creates a link at the env's kiosk and returns its token and ID, as the upload screen keeps them.
+func (env *visitFilesEnv) screenLink(visitID uuid.UUID) (string, uuid.UUID) {
+	env.t.Helper()
+	response := env.createLink(env.kiosk.Token, visitID)
+	assertStatus(env.t, response, http.StatusCreated)
+	var link openapi.VisitUploadLink
+	decodeResponse(env.t, response, &link)
+	return path.Base(link.Url), link.Id
+}
+
+func linkQuery(linkIDs ...uuid.UUID) string {
+	values := url.Values{}
+	for _, id := range linkIDs {
+		values.Add("linkId", id.String())
+	}
+	return "?" + values.Encode()
+}
+
+// The kiosk lists and removes only the files of the links its open upload screen created, so tapping somebody's name
+// later reveals none of their files.
+func TestKioskListsAndRemovesOnlyTheFilesOfTheLinksOnScreen(t *testing.T) {
 	env := newVisitFilesEnv(t)
 	person := seedAccount(t, env.pool, "upload-kiosk-person", false)
 	visitID := env.checkIn(person)
-	file := env.uploaded(env.linkToken(visitID), "bracket.3mf")
-
-	other := env.createKiosk("Second tablet")
-	if err := env.configureUploads(other.Device.ID, uploadSettings(true)); err != nil {
-		t.Fatal(err)
-	}
+	firstToken, firstLink := env.screenLink(visitID)
+	file := env.uploaded(firstToken, "bracket.3mf")
 	filesPath := "/terminal/presence/" + visitID.String() + "/files"
-	response := env.get(filesPath, other.Token)
-	assertStatus(t, response, http.StatusOK)
-	var list openapi.TerminalVisitFileList
-	decodeResponse(t, response, &list)
-	if len(list.Items) != 0 {
-		t.Fatalf("another kiosk lists %d files", len(list.Items))
+	list := func(token string, linkIDs ...uuid.UUID) []openapi.TerminalVisitFile {
+		t.Helper()
+		response := env.get(filesPath+linkQuery(linkIDs...), token)
+		assertStatus(t, response, http.StatusOK)
+		var result openapi.TerminalVisitFileList
+		decodeResponse(t, response, &result)
+		return result.Items
 	}
-	remove := func(token string) *http.Response {
-		return doJSONWithDevice(t, env.client, http.MethodDelete, env.url+"/api/v1"+filesPath+"/"+file.Id.String(),
-			testOrigin, "", token, nil)
-	}
-	expectResponse(t, remove(other.Token), http.StatusNotFound, "not_found")
-
-	response = env.get(filesPath, env.kiosk.Token)
-	assertStatus(t, response, http.StatusOK)
-	decodeResponse(t, response, &list)
-	if len(list.Items) != 1 || list.Items[0].FileName != "bracket.3mf" || list.Items[0].Source != openapi.Phone {
-		t.Fatalf("kiosk list %+v", list.Items)
+	remove := func(token string, linkIDs ...uuid.UUID) *http.Response {
+		return doJSONWithDevice(t, env.client, http.MethodDelete,
+			env.url+"/api/v1"+filesPath+"/"+file.Id.String()+linkQuery(linkIDs...), testOrigin, "", token, nil)
 	}
 
-	// Switching uploads off refuses the kiosk operations.
-	if err := env.configureUploads(other.Device.ID, uploadSettings(false)); err != nil {
+	// The screen that created the link sees the file.
+	if items := list(env.kiosk.Token, firstLink); len(items) != 1 || items[0].FileName != "bracket.3mf" ||
+		items[0].Source != openapi.Phone {
+		t.Fatalf("kiosk list %+v", items)
+	}
+	// Without links the request does not match the contract; more than 20 are refused too.
+	expectResponse(t, env.get(filesPath, env.kiosk.Token), http.StatusBadRequest, "invalid_request")
+	many := make([]uuid.UUID, visitfiles.MaxScreenLinks+1)
+	for i := range many {
+		many[i] = ids.New()
+	}
+	response := env.get(filesPath+linkQuery(many...), env.kiosk.Token)
+	if response.StatusCode != http.StatusBadRequest && response.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("21 links: status=%d", response.StatusCode)
+	}
+	_ = response.Body.Close()
+
+	// A later screen for the same person (somebody tapping the name again) has a new link and sees nothing.
+	_, secondLink := env.screenLink(visitID)
+	if items := list(env.kiosk.Token, secondLink); len(items) != 0 {
+		t.Fatalf("a new screen lists %d earlier files", len(items))
+	}
+	expectResponse(t, remove(env.kiosk.Token, secondLink), http.StatusNotFound, "not_found")
+	// An unknown link and a link of another visit show nothing either.
+	if items := list(env.kiosk.Token, ids.New()); len(items) != 0 {
+		t.Fatalf("an unknown link lists %d files", len(items))
+	}
+	other := seedAccount(t, env.pool, "upload-kiosk-other", false)
+	otherVisit := env.checkIn(other)
+	response = env.get("/terminal/presence/"+otherVisit.String()+"/files"+linkQuery(firstLink), env.kiosk.Token)
+	assertStatus(t, response, http.StatusOK)
+	var otherList openapi.TerminalVisitFileList
+	decodeResponse(t, response, &otherList)
+	if len(otherList.Items) != 0 {
+		t.Fatalf("another visit lists %d files through a foreign link", len(otherList.Items))
+	}
+
+	// Another kiosk cannot use this kiosk's link.
+	second := env.createKiosk("Second tablet")
+	if err := env.configureUploads(second.Device.ID, uploadSettings(true)); err != nil {
 		t.Fatal(err)
 	}
-	expectResponse(t, env.get(filesPath, other.Token), http.StatusForbidden, "visitor_uploads_disabled")
+	if items := list(second.Token, firstLink); len(items) != 0 {
+		t.Fatalf("another kiosk lists %d files", len(items))
+	}
+	expectResponse(t, remove(second.Token, firstLink), http.StatusNotFound, "not_found")
+	// Switching uploads off refuses the kiosk operations.
+	if err := env.configureUploads(second.Device.ID, uploadSettings(false)); err != nil {
+		t.Fatal(err)
+	}
+	expectResponse(t, env.get(filesPath+linkQuery(firstLink), second.Token), http.StatusForbidden,
+		"visitor_uploads_disabled")
 
-	response = remove(env.kiosk.Token)
+	// A renewed code keeps the files of the codes it replaced on the same screen, also after they expired.
+	if _, err := env.pool.Exec(env.ctx, `UPDATE visit_upload_links SET created_at=now() - interval '20 minutes',
+		expires_at=now() - interval '5 minutes' WHERE id=$1`, firstLink); err != nil {
+		t.Fatal(err)
+	}
+	store, err := storage.NewLocal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = visitfiles.NewService(env.pool, files.NewService(env.pool, store), nil).Maintain(env.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if items := list(env.kiosk.Token, firstLink, secondLink); len(items) != 1 {
+		t.Fatalf("the screen's renewed codes list %d files", len(items))
+	}
+
+	response = remove(env.kiosk.Token, secondLink, firstLink)
 	assertStatus(t, response, http.StatusNoContent)
 	_ = response.Body.Close()
 	assertCount(t, env.pool, `SELECT count(*) FROM visit_files WHERE visit_id=$1`, 0, visitID)
 	assertCount(t, env.pool, `SELECT count(*) FROM audit_events WHERE action='visit_file.removed' AND actor_device_id=$1
 		AND resource_id=$2`, 1, env.kiosk.Device.ID, file.Id)
+}
+
+// Expired upload links are kept for the upload screen for a while, then the maintenance job removes them; it also
+// removes ended kiosk staff unlocks.
+func TestVisitFilesMaintenanceRemovesOldLinksAndEndedStaffUnlocks(t *testing.T) {
+	env := newVisitFilesEnv(t)
+	person := seedAccount(t, env.pool, "upload-maintenance-person", false)
+	visitID := env.checkIn(person)
+	token, link := env.screenLink(visitID)
+	file := env.uploaded(token, "old.stl")
+	if _, err := env.pool.Exec(env.ctx, `UPDATE visit_upload_links SET created_at=now() - interval '13 hours',
+		expires_at=now() - interval '13 hours' + interval '15 minutes' WHERE id=$1`, link); err != nil {
+		t.Fatal(err)
+	}
+	_, fresh := env.screenLink(visitID)
+
+	env.enableStaffTools(env.kiosk.Device.ID, kioskStaffPIN)
+	unlock, err := env.devices.UnlockStaff(env.ctx, env.deviceContext(env.kiosk.Token), kioskStaffPIN, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = env.pool.Exec(env.ctx, `UPDATE kiosk_staff_unlocks SET expires_at=now() - interval '1 hour'
+		WHERE token_digest=$1`, security.DigestToken(unlock.Token)); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := storage.NewLocal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := visitfiles.NewService(env.pool, files.NewService(env.pool, store), nil).Maintain(env.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.ExpiredLinks != 1 {
+		t.Fatalf("maintenance %+v", result)
+	}
+	assertCount(t, env.pool, `SELECT count(*) FROM visit_upload_links WHERE id=$1`, 0, link)
+	assertCount(t, env.pool, `SELECT count(*) FROM visit_upload_links WHERE id=$1`, 1, fresh)
+	// The file stays with the visit for the staff.
+	assertCount(t, env.pool, `SELECT count(*) FROM visit_files WHERE id=$1 AND upload_link_id IS NULL`, 1, file.Id)
+
+	removed, err := env.devices.DeleteExpiredStaffUnlocks(env.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed != 1 {
+		t.Fatalf("removed %d ended unlocks", removed)
+	}
+	assertCount(t, env.pool, `SELECT count(*) FROM kiosk_staff_unlocks WHERE managed_device_id=$1`, 0, env.kiosk.Device.ID)
 }
 
 func TestVisitFileDownloadNeedsVisitFilesRead(t *testing.T) {

@@ -59,7 +59,7 @@ func (s *Service) CreateLink(
 	if err = tx.Commit(ctx); err != nil {
 		return Link{}, err
 	}
-	return Link{URL: s.linkURL(token), ExpiresAt: link.ExpiresAt, Limits: limits}, nil
+	return Link{ID: link.ID, URL: s.linkURL(token), ExpiresAt: link.ExpiresAt, Limits: limits}, nil
 }
 
 func (s *Service) linkURL(token string) string {
@@ -70,12 +70,33 @@ func (s *Service) linkURL(token string) string {
 	return base + PhonePath + token
 }
 
-// ListForKiosk lists the files that reached an open visit through this kiosk's links.
+// linkIDStrings checks the upload links an upload screen names and converts them for the queries.
+func linkIDStrings(linkIDs []uuid.UUID) ([]string, error) {
+	if len(linkIDs) == 0 || len(linkIDs) > MaxScreenLinks {
+		return nil, apperror.InvalidField("linkId must name 1 to 20 upload links")
+	}
+	result := make([]string, 0, len(linkIDs))
+	for _, id := range linkIDs {
+		if id == uuid.Nil {
+			return nil, apperror.InvalidField("linkId must be valid")
+		}
+		result = append(result, id.String())
+	}
+	return result, nil
+}
+
+// ListForKiosk lists the files that reached an open visit through the named links of this kiosk: the links its upload
+// screen created while it is open. Files of earlier links stay hidden, so tapping a name reveals nobody's files.
 func (s *Service) ListForKiosk(
 	ctx context.Context,
 	device manageddevices.DeviceContext,
 	visitID uuid.UUID,
+	linkIDs []uuid.UUID,
 ) ([]KioskFile, Limits, error) {
+	links, err := linkIDStrings(linkIDs)
+	if err != nil {
+		return nil, Limits{}, err
+	}
 	q := visitfilesdb.New(s.pool)
 	limits, err := s.kioskLimits(ctx, q, device.ID)
 	if err != nil {
@@ -86,9 +107,8 @@ func (s *Service) ListForKiosk(
 	} else if err != nil {
 		return nil, Limits{}, err
 	}
-	deviceID := device.ID
-	rows, err := q.ListDeviceVisitFiles(ctx, visitfilesdb.ListDeviceVisitFilesParams{
-		VisitID: &visitID, ManagedDeviceID: &deviceID,
+	rows, err := q.ListKioskLinkFiles(ctx, visitfilesdb.ListKioskLinkFilesParams{
+		VisitID: &visitID, ManagedDeviceID: device.ID, LinkIds: links,
 	})
 	if err != nil {
 		return nil, Limits{}, err
@@ -103,13 +123,19 @@ func (s *Service) ListForKiosk(
 	return result, limits, nil
 }
 
-// RemoveAtKiosk deletes one file this kiosk brought to an open visit. The blob is queued for the maintenance loop.
+// RemoveAtKiosk deletes one file that reached an open visit through one of the named links of this kiosk. The blob is
+// queued for the maintenance loop.
 func (s *Service) RemoveAtKiosk(
 	ctx context.Context,
 	device manageddevices.DeviceContext,
 	visitID, fileID uuid.UUID,
+	linkIDs []uuid.UUID,
 	requestID *uuid.UUID,
 ) error {
+	links, err := linkIDStrings(linkIDs)
+	if err != nil {
+		return err
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -125,8 +151,8 @@ func (s *Service) RemoveAtKiosk(
 		return err
 	}
 	deviceID := device.ID
-	deleted, err := q.DeleteDeviceVisitFile(ctx, visitfilesdb.DeleteDeviceVisitFileParams{
-		ID: fileID, VisitID: &visitID, ManagedDeviceID: &deviceID,
+	deleted, err := q.DeleteKioskLinkFile(ctx, visitfilesdb.DeleteKioskLinkFileParams{
+		ID: fileID, VisitID: &visitID, ManagedDeviceID: deviceID, LinkIds: links,
 	})
 	if err != nil {
 		return err

@@ -704,6 +704,19 @@ func mountSpool(
 		if err = closeAssignment(ctx, q, p, spoolMount, now); err != nil {
 			return err
 		}
+		// The other slot loses its spool; its history records that like an unmount there.
+		if err = writeAudit(
+			ctx,
+			tx,
+			p,
+			"printer_slot.spool_unmounted",
+			"printer_slot",
+			spoolMount.SlotID,
+			requestID,
+			[]string{"assignment", "spoolId"},
+		); err != nil {
+			return err
+		}
 	case !errors.Is(err, pgx.ErrNoRows):
 		return err
 	}

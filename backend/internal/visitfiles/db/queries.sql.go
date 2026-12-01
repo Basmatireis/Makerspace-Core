@@ -98,12 +98,28 @@ func (q *Queries) CreateVisitFile(ctx context.Context, arg CreateVisitFileParams
 	return i, err
 }
 
-const deleteDeviceVisitFile = `-- name: DeleteDeviceVisitFile :one
+const deleteExpiredUploadLinks = `-- name: DeleteExpiredUploadLinks :execrows
+DELETE FROM visit_upload_links WHERE expires_at <= $1
+`
+
+// Links that expired before the cutoff take no files and no upload screen still holds them; their files stay with
+// the visit and lose only the link reference. A check-out deletes the visit's links with the visit at once.
+func (q *Queries) DeleteExpiredUploadLinks(ctx context.Context, cutoff time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredUploadLinks, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteKioskLinkFile = `-- name: DeleteKioskLinkFile :one
 WITH target AS (
     SELECT vf.file_id FROM visit_files vf
     JOIN visits v ON v.id = vf.visit_id AND v.status = 'checked_in'
-    WHERE vf.id = $1 AND vf.visit_id = $2
-      AND vf.managed_device_id = $3
+    JOIN visit_upload_links l ON l.id = vf.upload_link_id
+    WHERE vf.id = $1 AND vf.visit_id = $2 AND l.visit_id = $2
+      AND l.managed_device_id = $3
+      AND l.id = ANY(($4::text[])::uuid[])
 ), deleted AS (
     DELETE FROM files WHERE id IN (SELECT file_id FROM target) RETURNING storage_key
 ), queued AS (
@@ -113,32 +129,25 @@ WITH target AS (
 SELECT count(*) FROM deleted
 `
 
-type DeleteDeviceVisitFileParams struct {
+type DeleteKioskLinkFileParams struct {
 	ID              uuid.UUID
 	VisitID         *uuid.UUID
-	ManagedDeviceID *uuid.UUID
+	ManagedDeviceID uuid.UUID
+	LinkIds         []string
 }
 
-// Removes one file a kiosk brought to an open visit; the visit_files row goes with the file and the blob is
-// queued for the maintenance loop.
-func (q *Queries) DeleteDeviceVisitFile(ctx context.Context, arg DeleteDeviceVisitFileParams) (int64, error) {
-	row := q.db.QueryRow(ctx, deleteDeviceVisitFile, arg.ID, arg.VisitID, arg.ManagedDeviceID)
+// Removes one file that reached an open visit through one of the named links of a kiosk; the visit_files row goes
+// with the file and the blob is queued for the maintenance loop.
+func (q *Queries) DeleteKioskLinkFile(ctx context.Context, arg DeleteKioskLinkFileParams) (int64, error) {
+	row := q.db.QueryRow(ctx, deleteKioskLinkFile,
+		arg.ID,
+		arg.VisitID,
+		arg.ManagedDeviceID,
+		arg.LinkIds,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
-}
-
-const deleteExpiredUploadLinks = `-- name: DeleteExpiredUploadLinks :execrows
-DELETE FROM visit_upload_links WHERE expires_at <= $1
-`
-
-// Expired links have no use; their files stay with the visit and lose only the link reference.
-func (q *Queries) DeleteExpiredUploadLinks(ctx context.Context, now time.Time) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteExpiredUploadLinks, now)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const deleteOrphanedVisitFiles = `-- name: DeleteOrphanedVisitFiles :execrows
@@ -275,35 +284,40 @@ func (q *Queries) GetOpenVisitFile(ctx context.Context, id uuid.UUID) (GetOpenVi
 	return i, err
 }
 
-const listDeviceVisitFiles = `-- name: ListDeviceVisitFiles :many
+const listKioskLinkFiles = `-- name: ListKioskLinkFiles :many
 SELECT vf.id, f.original_filename, f.size_bytes, vf.created_at
-FROM visit_files vf JOIN files f ON f.id = vf.file_id
-WHERE vf.visit_id = $1 AND vf.managed_device_id = $2
+FROM visit_files vf
+JOIN files f ON f.id = vf.file_id
+JOIN visit_upload_links l ON l.id = vf.upload_link_id
+WHERE vf.visit_id = $1 AND l.visit_id = $1
+  AND l.managed_device_id = $2
+  AND l.id = ANY(($3::text[])::uuid[])
 ORDER BY vf.created_at, vf.id
 `
 
-type ListDeviceVisitFilesParams struct {
+type ListKioskLinkFilesParams struct {
 	VisitID         *uuid.UUID
-	ManagedDeviceID *uuid.UUID
+	ManagedDeviceID uuid.UUID
+	LinkIds         []string
 }
 
-type ListDeviceVisitFilesRow struct {
+type ListKioskLinkFilesRow struct {
 	ID               uuid.UUID
 	OriginalFilename string
 	SizeBytes        int64
 	CreatedAt        time.Time
 }
 
-// The files of a visit that arrived through the links of one kiosk.
-func (q *Queries) ListDeviceVisitFiles(ctx context.Context, arg ListDeviceVisitFilesParams) ([]ListDeviceVisitFilesRow, error) {
-	rows, err := q.db.Query(ctx, listDeviceVisitFiles, arg.VisitID, arg.ManagedDeviceID)
+// The files of a visit that arrived through the named links of one kiosk: the links its upload screen holds.
+func (q *Queries) ListKioskLinkFiles(ctx context.Context, arg ListKioskLinkFilesParams) ([]ListKioskLinkFilesRow, error) {
+	rows, err := q.db.Query(ctx, listKioskLinkFiles, arg.VisitID, arg.ManagedDeviceID, arg.LinkIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListDeviceVisitFilesRow{}
+	items := []ListKioskLinkFilesRow{}
 	for rows.Next() {
-		var i ListDeviceVisitFilesRow
+		var i ListKioskLinkFilesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.OriginalFilename,

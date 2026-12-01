@@ -18,9 +18,11 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { UUIDv7 } from './uUIDv7';
 import type { VisitUploadLimits } from './visitUploadLimits';
 
 export interface VisitUploadLink {
+  id: UUIDv7;
   /** Public address of the phone upload page; it carries the token, so it is shown only as a QR code and a short link on the tablet. */
   url: string;
   expiresAt: string;

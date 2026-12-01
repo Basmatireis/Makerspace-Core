@@ -161,6 +161,23 @@ func TestSubjectRequestsOverHTTP(t *testing.T) {
 	}
 
 	subject := seedSubject(t, pool, "dsar-access-subject", "O-2026-000101")
+	// An open visit with a file uploaded at the kiosk: the export lists the file, the erasure deletes it at once.
+	openVisit, visitFile := ids.New(), ids.New()
+	const visitFileKey = "visit-files/dsar-subject-bracket"
+	for _, statement := range []struct {
+		query string
+		args  []any
+	}{
+		{`INSERT INTO visits(id,person_id,checked_in_at,status,check_in_method,check_in_assurance,admission_decision)
+			VALUES($1,$2,now()-interval '1 hour','checked_in','supervisor','normal','admitted')`, []any{openVisit, subject.personID}},
+		{`INSERT INTO files(id,storage_key,original_filename,content_type,size_bytes,sha256)
+			VALUES($1,$2,'dsar-bracket.stl','model/stl',2048,sha256('x'::bytea))`, []any{visitFile, visitFileKey}},
+		{`INSERT INTO visit_files(id,visit_id,file_id,created_at) VALUES(uuidv7(),$1,$2,now())`, []any{openVisit, visitFile}},
+	} {
+		if _, err := pool.Exec(ctx, statement.query, statement.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
 	received := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
 	response = api(http.MethodPost, "/privacy/requests", map[string]any{
 		"kind": "access", "personId": subject.personID, "channel": "email", "receivedAt": received, "reference": "T-1001",
@@ -195,7 +212,8 @@ func TestSubjectRequestsOverHTTP(t *testing.T) {
 	if request.Status != "assessed" || request.Assessment == nil || len(request.Assessment.UncoveredCategories) != 0 {
 		t.Fatalf("assessed = %+v", request)
 	}
-	for id, want := range map[string]int64{"people.identity": 1, "attendance.visits": 1, "trainings.records": 1, "orders.financial_records": 1, "accounts.credentials": 1} {
+	// Visits: the completed seed visit, the open visit and its file.
+	for id, want := range map[string]int64{"people.identity": 1, "attendance.visits": 3, "trainings.records": 1, "orders.financial_records": 1, "accounts.credentials": 1} {
 		if records, _ := request.category(id); records != want {
 			t.Fatalf("assessment of %s = %d, want %d", id, records, want)
 		}
@@ -243,6 +261,8 @@ func TestSubjectRequestsOverHTTP(t *testing.T) {
 	if !strings.Contains(entries["manifest.json"], `"requestId": "`+request.ID.String()+`"`) ||
 		!strings.Contains(entries["data/people.identity.json"], "dsar-access-subject@example.test") ||
 		!strings.Contains(entries["data/attendance.visits.json"], `"status": "checked_out"`) ||
+		!strings.Contains(entries["data/attendance.visits.json"], `"fileName": "dsar-bracket.stl"`) ||
+		!strings.Contains(entries["data/attendance.visits.json"], `"sizeBytes": 2048`) ||
 		!strings.Contains(entries["data/trainings.records.json"], "Laser cutter") ||
 		!strings.Contains(entries["data/orders.financial_records.json"], "O-2026-") ||
 		strings.Contains(entries["data/accounts.credentials.json"], "integration-test-hash") ||
@@ -296,6 +316,9 @@ func TestSubjectRequestsOverHTTP(t *testing.T) {
 	}
 	assertCount(t, pool, `SELECT count(*) FROM people WHERE id=$1`, 0, subject.personID)
 	assertCount(t, pool, `SELECT count(*) FROM accounts WHERE id=$1`, 0, subject.accountID)
+	// The visit file went in the erasure's transaction; only its blob waits for the maintenance loop.
+	assertCount(t, pool, `SELECT count(*) FROM files WHERE id=$1`, 0, visitFile)
+	assertCount(t, pool, `SELECT count(*) FROM file_blob_deletions WHERE storage_key=$1`, 1, visitFileKey)
 	assertCount(t, pool, `SELECT count(*) FROM orders WHERE customer_person_id IS NULL AND reference LIKE 'O-2026-%'`, 1)
 	assertCount(t, pool, `SELECT count(*) FROM audit_events WHERE action='person.deleted' AND resource_id=$1`, 1, subject.personID)
 	steps := make([]string, 0, len(erasure.Steps))
@@ -362,7 +385,8 @@ func TestSubjectRequestsOverHTTP(t *testing.T) {
 	}
 	assertCount(t, pool, `SELECT count(*) FROM privacy_subject_requests`, 0)
 	assertCount(t, pool, `SELECT count(*) FROM files WHERE original_filename LIKE 'subject-request-%'`, 0)
-	assertCount(t, pool, `SELECT count(*) FROM file_blob_deletions`, 1)
+	// The export archive and the erased person's visit file.
+	assertCount(t, pool, `SELECT count(*) FROM file_blob_deletions WHERE storage_key<>$1`, 1, visitFileKey)
 }
 
 // Authorization: reads need privacy.requests.manage, execution privacy.requests.execute, and an erasure also

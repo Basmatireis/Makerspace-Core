@@ -36,7 +36,7 @@ type Querier interface {
 	CountSurveyInvitations(ctx context.Context, subjectPerson uuid.UUID) (int64, error)
 	CountSurveyResponses(ctx context.Context, subjectPerson uuid.UUID) (int64, error)
 	CountTrainingRecords(ctx context.Context, subjectPerson uuid.UUID) (int64, error)
-	// Open visits plus the kept last visit date; completed visits are not kept.
+	// Open visits, the files uploaded to them and the kept last visit date; completed visits are not kept.
 	CountVisits(ctx context.Context, subjectPerson uuid.UUID) (int64, error)
 	CountWorkingGroupFinances(ctx context.Context, subjectPerson uuid.UUID) (int64, error)
 	CountWorkingGroupMemberships(ctx context.Context, subjectPerson uuid.UUID) (int64, error)

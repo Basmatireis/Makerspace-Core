@@ -264,7 +264,7 @@ RETURNING id, expires_at;
 -- name: DeleteKioskStaffUnlocksForDevice :exec
 DELETE FROM kiosk_staff_unlocks WHERE managed_device_id = sqlc.arg(managed_device_id);
 
--- name: DeleteExpiredKioskStaffUnlocks :exec
+-- name: DeleteExpiredKioskStaffUnlocks :execrows
 DELETE FROM kiosk_staff_unlocks WHERE expires_at <= sqlc.arg(now);
 
 -- name: KioskStaffPINThrottleBlocked :one

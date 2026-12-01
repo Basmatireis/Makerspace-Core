@@ -186,12 +186,20 @@ SELECT jsonb_build_object(
         'checkedInAt', v.checked_in_at, 'checkedOutAt', v.checked_out_at, 'status', v.status, 'checkInMethod', v.check_in_method,
         'checkOutMethod', v.check_out_method, 'admissionDecision', v.admission_decision, 'correctionReason', v.correction_reason)
         ORDER BY v.checked_in_at), '[]'::jsonb) FROM visits v WHERE v.person_id = sqlc.arg(subject_person)::uuid),
+    -- Files uploaded at the kiosk to an open visit: name, size and time, never the content.
+    'visitFiles', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+        'fileName', f.original_filename, 'sizeBytes', f.size_bytes, 'uploadedAt', vf.created_at)
+        ORDER BY vf.created_at, vf.id), '[]'::jsonb)
+        FROM visit_files vf JOIN visits v ON v.id = vf.visit_id JOIN files f ON f.id = vf.file_id
+        WHERE v.person_id = sqlc.arg(subject_person)::uuid),
     'lastVisitOn', (SELECT p.last_visit_on FROM people p WHERE p.id = sqlc.arg(subject_person)::uuid)
 )::jsonb AS document;
 
 -- name: CountVisits :one
--- Open visits plus the kept last visit date; completed visits are not kept.
+-- Open visits, the files uploaded to them and the kept last visit date; completed visits are not kept.
 SELECT ((SELECT count(*) FROM visits v WHERE v.person_id = sqlc.arg(subject_person)::uuid)
+    + (SELECT count(*) FROM visit_files vf JOIN visits v ON v.id = vf.visit_id
+       WHERE v.person_id = sqlc.arg(subject_person)::uuid)
     + (SELECT count(*) FROM people p WHERE p.id = sqlc.arg(subject_person)::uuid AND p.last_visit_on IS NOT NULL))::bigint AS total;
 
 -- name: ExportSurveyInvitations :one

@@ -15075,7 +15075,8 @@ paths:
       description: |
         Device credential of an entrance kiosk with visitor uploads on (403 `device_not_kiosk`, 403
         `visitor_uploads_disabled`); 404 unless the visit is open. Tapping the name is enough, no PIN. The link is a
-        single-purpose token, valid for 15 minutes, bound to the visit and this kiosk; only its digest is stored.
+        single-purpose token, valid for 15 minutes, bound to the visit and this kiosk; only its digest is stored. The
+        kiosk keeps the returned `id` in memory only, to list and remove the files of its links while the screen is open.
         Audited as `visit_upload_link.created` with the kiosk as actor.
       security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
       responses:
@@ -15089,11 +15090,16 @@ paths:
     get:
       tags: [Attendance]
       operationId: listTerminalVisitFiles
-      summary: List the files that reached an open visit through this kiosk's links
+      summary: List the files that reached an open visit through the upload links on screen
       description: |
-        Same device rules as `createTerminalVisitUploadLink`. Only name, size, time and source; the kiosk never
-        downloads a file. Files that arrived through another kiosk's links are not listed.
+        Same device rules as `createTerminalVisitUploadLink`. Lists only the files that arrived through the links
+        named in `linkId`: links this kiosk created for this visit, which the upload screen holds while it is open (the
+        code it shows and the codes it replaced). Files of earlier links, of other kiosks and of other visits are not
+        listed, so tapping somebody's name reveals none of their files; staff see every file in Attendance. Only name,
+        size, time and source; the kiosk never downloads a file.
       security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
+      parameters:
+        - {name: linkId, in: query, required: true, style: form, explode: true, description: "IDs of the upload links shown on this screen.", schema: {type: array, minItems: 1, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}}}
       responses:
         "200": {description: Files of the visit., content: {application/json: {schema: {$ref: "#/components/schemas/TerminalVisitFileList"}}}}
         "403": {$ref: "#/components/responses/Forbidden"}
@@ -15109,9 +15115,12 @@ paths:
       operationId: deleteTerminalVisitFile
       summary: Remove a file from an open visit at the kiosk
       description: |
-        Same device rules as `listTerminalVisitFiles`; 404 for a file of another visit or another kiosk. The file and
-        its stored blob are deleted. Audited as `visit_file.removed` with the kiosk as actor.
+        Same device and link rules as `listTerminalVisitFiles`; 404 for a file of another visit, another kiosk or a link
+        not named in `linkId`. The file is deleted and its stored blob queued for deletion. Audited as
+        `visit_file.removed` with the kiosk as actor.
       security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
+      parameters:
+        - {name: linkId, in: query, required: true, style: form, explode: true, description: "IDs of the upload links shown on this screen.", schema: {type: array, minItems: 1, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}}}
       responses:
         "204": {description: File removed.}
         "403": {$ref: "#/components/responses/Forbidden"}
@@ -28171,8 +28180,9 @@ components:
     VisitUploadLink:
       type: object
       additionalProperties: false
-      required: [url, expiresAt, limits]
+      required: [id, url, expiresAt, limits]
       properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
         url: {type: string, description: "Public address of the phone upload page; it carries the token, so it is shown only as a QR code and a short link on the tablet."}
         expiresAt: {type: string, format: date-time}
         limits: {$ref: "#/components/schemas/VisitUploadLimits"}

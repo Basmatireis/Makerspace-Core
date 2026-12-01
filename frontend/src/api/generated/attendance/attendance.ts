@@ -23,8 +23,10 @@ import type {
   AttendancePasswordRequest,
   AttendancePinRequest,
   AttendanceStatistics,
+  DeleteTerminalVisitFileParams,
   GetAttendanceStatisticsParams,
   KioskCameraSettings,
+  ListTerminalVisitFilesParams,
   PublicPresenceList,
   PublicSurvey,
   PublicVisitUpload,
@@ -666,7 +668,8 @@ export const getCreateTerminalVisitUploadLinkUrl = (visitId: UUIDv7,) => {
 /**
  * Device credential of an entrance kiosk with visitor uploads on (403 `device_not_kiosk`, 403
  * `visitor_uploads_disabled`); 404 unless the visit is open. Tapping the name is enough, no PIN. The link is a
- * single-purpose token, valid for 15 minutes, bound to the visit and this kiosk; only its digest is stored.
+ * single-purpose token, valid for 15 minutes, bound to the visit and this kiosk; only its digest is stored. The
+ * kiosk keeps the returned `id` in memory only, to list and remove the files of its links while the screen is open.
  * Audited as `visit_upload_link.created` with the kiosk as actor.
  * @summary Create the phone upload link of an open visit
  */
@@ -682,22 +685,40 @@ export const createTerminalVisitUploadLink = async (visitId: UUIDv7, options?: P
 );}
 
 
-export const getListTerminalVisitFilesUrl = (visitId: UUIDv7,) => {
+export const getListTerminalVisitFilesUrl = (visitId: UUIDv7,
+    params: ListTerminalVisitFilesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["linkId"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
 
 
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/terminal/presence/${visitId}/files`
+  return stringifiedParams.length > 0 ? `/api/v1/terminal/presence/${visitId}/files?${stringifiedParams}` : `/api/v1/terminal/presence/${visitId}/files`
 }
 
 /**
- * Same device rules as `createTerminalVisitUploadLink`. Only name, size, time and source; the kiosk never
- * downloads a file. Files that arrived through another kiosk's links are not listed.
- * @summary List the files that reached an open visit through this kiosk's links
+ * Same device rules as `createTerminalVisitUploadLink`. Lists only the files that arrived through the links
+ * named in `linkId`: links this kiosk created for this visit, which the upload screen holds while it is open (the
+ * code it shows and the codes it replaced). Files of earlier links, of other kiosks and of other visits are not
+ * listed, so tapping somebody's name reveals none of their files; staff see every file in Attendance. Only name,
+ * size, time and source; the kiosk never downloads a file.
+ * @summary List the files that reached an open visit through the upload links on screen
  */
-export const listTerminalVisitFiles = async (visitId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<TerminalVisitFileList> => {
+export const listTerminalVisitFiles = async (visitId: UUIDv7,
+    params: ListTerminalVisitFilesParams, options?: Parameters<typeof apiFetch>[1]): Promise<TerminalVisitFileList> => {
 
-  return apiFetch<TerminalVisitFileList>(getListTerminalVisitFilesUrl(visitId),
+  return apiFetch<TerminalVisitFileList>(getListTerminalVisitFilesUrl(visitId,params),
   {
     ...options,
     method: 'GET'
@@ -708,23 +729,39 @@ export const listTerminalVisitFiles = async (visitId: UUIDv7, options?: Paramete
 
 
 export const getDeleteTerminalVisitFileUrl = (visitId: UUIDv7,
-    fileId: UUIDv7,) => {
+    fileId: UUIDv7,
+    params: DeleteTerminalVisitFileParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["linkId"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
 
 
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/terminal/presence/${visitId}/files/${fileId}`
+  return stringifiedParams.length > 0 ? `/api/v1/terminal/presence/${visitId}/files/${fileId}?${stringifiedParams}` : `/api/v1/terminal/presence/${visitId}/files/${fileId}`
 }
 
 /**
- * Same device rules as `listTerminalVisitFiles`; 404 for a file of another visit or another kiosk. The file and
- * its stored blob are deleted. Audited as `visit_file.removed` with the kiosk as actor.
+ * Same device and link rules as `listTerminalVisitFiles`; 404 for a file of another visit, another kiosk or a link
+ * not named in `linkId`. The file is deleted and its stored blob queued for deletion. Audited as
+ * `visit_file.removed` with the kiosk as actor.
  * @summary Remove a file from an open visit at the kiosk
  */
 export const deleteTerminalVisitFile = async (visitId: UUIDv7,
-    fileId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+    fileId: UUIDv7,
+    params: DeleteTerminalVisitFileParams, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
 
-  return apiFetch<void>(getDeleteTerminalVisitFileUrl(visitId,fileId),
+  return apiFetch<void>(getDeleteTerminalVisitFileUrl(visitId,fileId,params),
   {
     ...options,
     method: 'DELETE'

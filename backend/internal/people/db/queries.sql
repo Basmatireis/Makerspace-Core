@@ -169,6 +169,18 @@ SET first_name = sqlc.arg(first_name), last_name = sqlc.arg(last_name),
 WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version)
 RETURNING *;
 
+-- name: DeletePersonVisitFiles :exec
+-- The files uploaded to the person's open visits go with the person in the deletion's transaction (their visit_files
+-- rows go with the files); the stored blobs are queued for the maintenance loop.
+WITH deleted AS (
+    DELETE FROM files WHERE id IN (
+        SELECT vf.file_id FROM visit_files vf JOIN visits v ON v.id = vf.visit_id WHERE v.person_id = sqlc.arg(person_id)
+    )
+    RETURNING storage_key
+)
+INSERT INTO file_blob_deletions (storage_key) SELECT storage_key FROM deleted
+ON CONFLICT (storage_key) DO NOTHING;
+
 -- name: DeletePerson :one
 DELETE FROM people WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version)
 RETURNING id;

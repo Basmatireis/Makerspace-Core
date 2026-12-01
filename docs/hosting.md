@@ -190,7 +190,7 @@ docker run --rm -v makerspace-connector_connector_data:/data:ro -v "$PWD":/backu
 
 ### Logs
 
-Both containers log to stdout. The frontend's nginx uses its own access-log format (`frontend/nginx/default.conf`): the request path without its query string, the token segment of token URLs (`/survey/<token>`, `/survey/link/<token>`, `/api/v1/calendar/<token>.ics`, the public survey and survey-offer API paths) masked, and no Referer. Query parameters such as OIDC `code`/`state`, `?account=` or `?token=` therefore never reach the log. The nginx error log is unchanged and may name the request line of a failed upstream request. The API logs no request paths. Keep the log retention of whatever collects stdout short (the HTU deployment keeps 7 days).
+Both containers log to stdout. The frontend's nginx uses its own access-log format (`frontend/nginx/default.conf`): the request path without its query string, the token segment of token URLs (`/survey/<token>`, `/survey/link/<token>`, `/api/v1/calendar/<token>.ics`, the public survey and survey-offer API paths, the visitor upload page `/u/<token>` and `/api/v1/public/visit-uploads/<token>`) masked, and no Referer. Query parameters such as OIDC `code`/`state`, `?account=` or `?token=` therefore never reach the log. The nginx error log is unchanged and may name the request line of a failed upstream request. The API logs no request paths. Keep the log retention of whatever collects stdout short (the HTU deployment keeps 7 days).
 
 ### Coming from the previous layout
 

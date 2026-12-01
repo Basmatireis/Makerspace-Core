@@ -27,7 +27,7 @@ type Querier interface {
 	CreateManagedDevicePairingRequest(ctx context.Context, arg CreateManagedDevicePairingRequestParams) error
 	CreateSessionPolicy(ctx context.Context, arg CreateSessionPolicyParams) (SessionPolicy, error)
 	DeleteDeviceType(ctx context.Context, arg DeleteDeviceTypeParams) (uuid.UUID, error)
-	DeleteExpiredKioskStaffUnlocks(ctx context.Context, now time.Time) error
+	DeleteExpiredKioskStaffUnlocks(ctx context.Context, now time.Time) (int64, error)
 	// Pairing -----------------------------------------------------------------------------------------------------
 	DeleteExpiredManagedDevicePairingRequests(ctx context.Context, now time.Time) error
 	DeleteKioskStaffUnlock(ctx context.Context, arg DeleteKioskStaffUnlockParams) ([]DeleteKioskStaffUnlockRow, error)

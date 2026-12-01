@@ -134,6 +134,33 @@ func nextStaffTools(
 	return state, nil
 }
 
+// authorizeStaffToolsGrant applies the privilege-subset rule to staff tools: whoever switches them on, or sets or
+// changes the PIN that unlocks them, hands the kiosk's staff area every permission in
+// authorization.KioskStaffPermissions, so they must be master or hold all of them. Switching staff tools off and
+// removing the PIN only take authority away and need nothing beyond managed_devices.manage.
+func authorizeStaffToolsGrant(
+	principal authorization.Principal,
+	current manageddevicesdb.ManagedDevice,
+	settings DeviceSettings,
+	next staffToolsState,
+) error {
+	enabling := next.enabled && !current.StaffToolsEnabled
+	settingPIN := settings.StaffPIN != nil && !settings.StaffPIN.Clear
+	if (!enabling && !settingPIN) || principal.Master {
+		return nil
+	}
+	for _, permission := range authorization.KioskStaffPermissions() {
+		if !principal.Has(permission) {
+			return apperror.New(
+				http.StatusForbidden,
+				"kiosk_staff_privilege_subset",
+				"Enabling kiosk staff tools or setting their PIN needs every permission the staff area holds",
+			)
+		}
+	}
+	return nil
+}
+
 // staffThrottleKey keys the persistent PIN back-off of one kiosk; like the sign-in throttle keys it is an HMAC, so
 // the table names no device in clear.
 func (s *Service) staffThrottleKey(deviceID uuid.UUID) []byte {
@@ -224,7 +251,7 @@ func (s *Service) UnlockStaff(
 		*locked.StaffPinHash != *stored.StaffPinHash {
 		return StaffUnlock{}, staffToolsDisabled()
 	}
-	if err = txq.DeleteExpiredKioskStaffUnlocks(ctx, now); err != nil {
+	if _, err = txq.DeleteExpiredKioskStaffUnlocks(ctx, now); err != nil {
 		return StaffUnlock{}, err
 	}
 	if presentedToken != "" {
@@ -340,4 +367,10 @@ func (s *Service) LockStaff(ctx context.Context, device DeviceContext, token str
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// DeleteExpiredStaffUnlocks removes the unlocks whose idle or absolute time ran out; the periodic maintenance calls it
+// so that ended unlocks do not wait for the kiosk's next unlock.
+func (s *Service) DeleteExpiredStaffUnlocks(ctx context.Context) (int64, error) {
+	return manageddevicesdb.New(s.pool).DeleteExpiredKioskStaffUnlocks(ctx, s.now().UTC())
 }

@@ -1,7 +1,7 @@
 import { Button, IconButton, InlineLoading, InlineNotification } from '@carbon/react';
 import { ArrowLeft, DocumentBlank, TrashCan } from '@carbon/icons-react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense } from 'react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { lazy, Suspense, useState } from 'react';
 import {
   createTerminalVisitUploadLink,
   deleteTerminalVisitFile,
@@ -21,13 +21,21 @@ const filesPollMs = 3_000;
 const linkRenewMs = 14 * 60_000;
 /** Scanning and choosing files on the phone takes longer than the tablet's usual idle time. */
 const minimumIdleSeconds = 180;
+/** The most codes one screen keeps (the API's limit); 20 renewals cover far more than any idle timeout. */
+const maxScreenLinks = 20;
 
 const visitFilesKey = (visitId: string) => ['kiosk', 'visit-files', visitId] as const;
 
-function useVisitFiles(visitId: string) {
+/**
+ * The files that arrived through the codes this screen showed. The screen holds their link IDs in memory only, so a
+ * later tap on the same name starts with an empty list: nobody at the tablet sees another person's earlier files.
+ */
+function useVisitFiles(visitId: string, linkIds: string[]) {
   return useQuery({
-    queryKey: visitFilesKey(visitId),
-    queryFn: ({ signal }) => listTerminalVisitFiles(visitId, { signal }),
+    queryKey: [...visitFilesKey(visitId), linkIds],
+    queryFn: ({ signal }) => listTerminalVisitFiles(visitId, { linkId: linkIds }, { signal }),
+    enabled: linkIds.length > 0,
+    placeholderData: keepPreviousData,
     refetchInterval: filesPollMs,
   });
 }
@@ -36,12 +44,12 @@ function limitsText(limits: VisitUploadLimits) {
   return `Up to ${limits.maxFiles} files, ${formatFileSize(limits.maxFileBytes)} each.`;
 }
 
-/** The files a visit received through this tablet's links, each removable. The tablet never opens a file. */
-export function VisitFiles({ visitId }: { visitId: string }) {
+/** The files that arrived through this screen's codes, each removable. The tablet never opens a file. */
+function VisitFiles({ visitId, linkIds }: { visitId: string; linkIds: string[] }) {
   const queryClient = useQueryClient();
-  const files = useVisitFiles(visitId);
+  const files = useVisitFiles(visitId, linkIds);
   const remove = useMutation({
-    mutationFn: (fileId: string) => deleteTerminalVisitFile(visitId, fileId),
+    mutationFn: (fileId: string) => deleteTerminalVisitFile(visitId, fileId, { linkId: linkIds }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: visitFilesKey(visitId) }),
   });
   const items = files.data?.items ?? [];
@@ -96,17 +104,25 @@ export default function UploadScreen({
   onBack: () => void;
 }) {
   useIdleCountdown(onBack, Math.max(resetSeconds, minimumIdleSeconds));
+  // The IDs of the codes shown on this screen, so a renewed code keeps listing what arrived through the earlier ones.
+  const [linkIds, setLinkIds] = useState<string[]>([]);
   // Creating a link has no other effect than a new code, so it is fetched like data and renewed before it expires.
   const link = useQuery({
     queryKey: ['kiosk', 'upload-link', visit.visitId],
-    queryFn: () => createTerminalVisitUploadLink(visit.visitId),
+    queryFn: async () => {
+      const created = await createTerminalVisitUploadLink(visit.visitId);
+      setLinkIds((previous) =>
+        previous.includes(created.id) ? previous : [...previous, created.id].slice(-maxScreenLinks),
+      );
+      return created;
+    },
     staleTime: Infinity,
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
     refetchInterval: linkRenewMs,
   });
-  const files = useVisitFiles(visit.visitId);
+  const files = useVisitFiles(visit.visitId, linkIds);
   const limits = files.data?.limits ?? link.data?.limits;
   const count = files.data?.items.length ?? 0;
 
@@ -151,7 +167,7 @@ export default function UploadScreen({
       )}
 
       {count === 0 && <p className="tablet-home__lead">Waiting for files…</p>}
-      <VisitFiles visitId={visit.visitId} />
+      {linkIds.length > 0 && <VisitFiles visitId={visit.visitId} linkIds={linkIds} />}
       {limits && (
         <p className="tablet-upload__note">
           {limitsText(limits)} Accepted: {formatExtensions(limits.allowedExtensions)}. Files are deleted when you check

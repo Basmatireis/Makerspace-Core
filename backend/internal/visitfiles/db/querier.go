@@ -15,11 +15,12 @@ type Querier interface {
 	CountVisitFiles(ctx context.Context, visitID *uuid.UUID) (int64, error)
 	CreateUploadLink(ctx context.Context, arg CreateUploadLinkParams) (VisitUploadLink, error)
 	CreateVisitFile(ctx context.Context, arg CreateVisitFileParams) (VisitFile, error)
-	// Removes one file a kiosk brought to an open visit; the visit_files row goes with the file and the blob is
-	// queued for the maintenance loop.
-	DeleteDeviceVisitFile(ctx context.Context, arg DeleteDeviceVisitFileParams) (int64, error)
-	// Expired links have no use; their files stay with the visit and lose only the link reference.
-	DeleteExpiredUploadLinks(ctx context.Context, now time.Time) (int64, error)
+	// Links that expired before the cutoff take no files and no upload screen still holds them; their files stay with
+	// the visit and lose only the link reference. A check-out deletes the visit's links with the visit at once.
+	DeleteExpiredUploadLinks(ctx context.Context, cutoff time.Time) (int64, error)
+	// Removes one file that reached an open visit through one of the named links of a kiosk; the visit_files row goes
+	// with the file and the blob is queued for the maintenance loop.
+	DeleteKioskLinkFile(ctx context.Context, arg DeleteKioskLinkFileParams) (int64, error)
 	// Files whose visit was removed without a check-out (the person deleted, for example) go too.
 	DeleteOrphanedVisitFiles(ctx context.Context) (int64, error)
 	// The visitor upload settings of a kiosk that may take uploads now (a kiosk, not revoked, not expired).
@@ -28,8 +29,8 @@ type Querier interface {
 	GetLiveUploadLink(ctx context.Context, arg GetLiveUploadLinkParams) (GetLiveUploadLinkRow, error)
 	GetOpenVisit(ctx context.Context, id uuid.UUID) (GetOpenVisitRow, error)
 	GetOpenVisitFile(ctx context.Context, id uuid.UUID) (GetOpenVisitFileRow, error)
-	// The files of a visit that arrived through the links of one kiosk.
-	ListDeviceVisitFiles(ctx context.Context, arg ListDeviceVisitFilesParams) ([]ListDeviceVisitFilesRow, error)
+	// The files of a visit that arrived through the named links of one kiosk: the links its upload screen holds.
+	ListKioskLinkFiles(ctx context.Context, arg ListKioskLinkFilesParams) ([]ListKioskLinkFilesRow, error)
 	ListLinkFiles(ctx context.Context, uploadLinkID *uuid.UUID) ([]ListLinkFilesRow, error)
 	ListOpenVisitFiles(ctx context.Context) ([]ListOpenVisitFilesRow, error)
 	// Serializes uploads to a visit with its check-out and voiding, which lock the same row.

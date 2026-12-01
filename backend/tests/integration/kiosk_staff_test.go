@@ -462,3 +462,54 @@ func TestKioskStaffUnlocksEndWhenThePINOrTheDeviceChanges(t *testing.T) {
 	}
 	assertCount(t, env.pool, `SELECT count(*) FROM kiosk_staff_unlocks WHERE managed_device_id=$1`, 0, device.ID)
 }
+
+// Staff tools hand the kiosk's staff area every kiosk staff permission, so switching them on or setting their PIN is
+// a privilege subset like a role assignment; switching them off and removing the PIN only take authority away.
+func TestKioskStaffToolsNeedEveryKioskStaffPermissionToGrant(t *testing.T) {
+	env := newKioskStaffEnv(t)
+	kiosk := env.createKiosk("Entrance tablet")
+	enabled, disabled := true, false
+	manager, _ := principalWithPermissions(t, env.pool, "kiosk-staff-manager", string(authorization.ManagedDevicesManage))
+	full := []string{string(authorization.ManagedDevicesManage)}
+	for _, permission := range authorization.KioskStaffPermissions() {
+		full = append(full, string(permission))
+	}
+	holder, _ := principalWithPermissions(t, env.pool, "kiosk-staff-holder", full...)
+	// One kiosk staff permission short is still refused.
+	almost, _ := principalWithPermissions(t, env.pool, "kiosk-staff-almost", full[:len(full)-1]...)
+
+	_, err := env.configure(manager, kiosk.Device.ID, nil, &manageddevices.StaffPINChange{PIN: kioskStaffPIN})
+	expectAppCode(t, err, "kiosk_staff_privilege_subset")
+	_, err = env.configure(almost, kiosk.Device.ID, &enabled, &manageddevices.StaffPINChange{PIN: kioskStaffPIN})
+	expectAppCode(t, err, "kiosk_staff_privilege_subset")
+	assertCount(t, env.pool, `SELECT count(*) FROM managed_devices WHERE id=$1 AND staff_pin_hash IS NULL
+		AND NOT staff_tools_enabled`, 1, kiosk.Device.ID)
+
+	// Holding every kiosk staff permission is enough; master is not needed.
+	if _, err = env.configure(holder, kiosk.Device.ID, &enabled, &manageddevices.StaffPINChange{PIN: kioskStaffPIN}); err != nil {
+		t.Fatal(err)
+	}
+	// Changing the PIN is a grant too.
+	_, err = env.configure(manager, kiosk.Device.ID, nil, &manageddevices.StaffPINChange{PIN: "13579135"})
+	expectAppCode(t, err, "kiosk_staff_privilege_subset")
+	// Keeping staff tools on with the stored PIN changes no authority.
+	if _, err = env.configure(manager, kiosk.Device.ID, &enabled, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Switching them off is allowed with managed_devices.manage alone; switching them on again is not.
+	if _, err = env.configure(manager, kiosk.Device.ID, &disabled, nil); err != nil {
+		t.Fatal(err)
+	}
+	_, err = env.configure(manager, kiosk.Device.ID, &enabled, nil)
+	expectAppCode(t, err, "kiosk_staff_privilege_subset")
+	// Removing the PIN is allowed too.
+	device, err := env.configure(manager, kiosk.Device.ID, nil, &manageddevices.StaffPINChange{Clear: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if device.StaffToolsEnabled || device.StaffPINSet {
+		t.Fatalf("staff tools after switching off and removing the PIN: %#v", device)
+	}
+	// The master bypass covers the grant.
+	env.enableStaffTools(kiosk.Device.ID, kioskStaffPIN)
+}

@@ -13,12 +13,12 @@ type MaintenanceResult struct {
 	OrphanedFiles int64
 }
 
-// Maintain deletes expired upload links and the files whose visit was removed without a check-out. Their blobs are
-// queued in file_blob_deletions, which the run recordings maintenance drains.
+// Maintain deletes upload links that expired more than ExpiredLinkRetention ago and the files whose visit was removed
+// without a check-out. Their blobs are queued in file_blob_deletions, which the run recordings maintenance drains.
 func (s *Service) Maintain(ctx context.Context) (MaintenanceResult, error) {
 	var result MaintenanceResult
 	q := visitfilesdb.New(s.pool)
-	expired, err := q.DeleteExpiredUploadLinks(ctx, s.now())
+	expired, err := q.DeleteExpiredUploadLinks(ctx, s.now().Add(-ExpiredLinkRetention))
 	if err != nil {
 		return result, fmt.Errorf("delete expired upload links: %w", err)
 	}

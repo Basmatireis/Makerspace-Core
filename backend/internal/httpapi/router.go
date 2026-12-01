@@ -168,8 +168,14 @@ func NewApplicationWithRelay(
 		ID: "visitfiles.maintenance", Interval: visitfiles.MaintenanceInterval, RunAtStart: true,
 		Run: func(ctx context.Context) (scheduler.Summary, error) {
 			result, err := server.visitFiles.Maintain(ctx)
+			if err != nil {
+				return scheduler.Summary{}, err
+			}
+			// Ended kiosk staff unlocks go in the same pass instead of waiting for the kiosk's next unlock.
+			unlocks, err := server.managedDevices.DeleteExpiredStaffUnlocks(ctx)
 			return scheduler.Summary{
 				"expired_links": int(result.ExpiredLinks), "orphaned_files": int(result.OrphanedFiles),
+				"expired_staff_unlocks": int(unlocks),
 			}, err
 		},
 	})

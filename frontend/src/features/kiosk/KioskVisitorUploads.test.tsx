@@ -8,13 +8,14 @@ import { server } from '../../test/server';
 
 const visitId = '0192f6f8-743e-7c77-a349-cd07c3e8a941';
 const fileId = '0192f6f8-743e-7c77-a349-cd07c3e8a950';
+const linkId = '0192f6f8-743e-7c77-a349-cd07c3e8a960';
 const limits = { maxFileBytes: 100_000_000, maxFiles: 10, allowedExtensions: ['stl', 'pdf'] };
 
 function mockKiosk(visitorUploadsEnabled: boolean) {
   let files = [
     { id: fileId, fileName: 'bracket.stl', sizeBytes: 2_400_000, uploadedAt: '2026-11-30T10:15:00Z', source: 'phone' },
   ];
-  const calls = { links: 0, deleted: [] as string[] };
+  const calls = { links: 0, deleted: [] as string[], listedLinks: [] as string[][], deletedLinks: [] as string[][] };
   server.use(
     http.get('*/api/v1/terminal/context', () =>
       HttpResponse.json({
@@ -41,13 +42,23 @@ function mockKiosk(visitorUploadsEnabled: boolean) {
     http.post('*/api/v1/terminal/presence/:visitId/upload-links', () => {
       calls.links += 1;
       return HttpResponse.json(
-        { url: 'https://makerspace.example/u/AbCdEfGhIjKlMnOpQrStUv', expiresAt: '2026-11-30T10:30:00Z', limits },
+        {
+          id: linkId,
+          url: 'https://makerspace.example/u/AbCdEfGhIjKlMnOpQrStUv',
+          expiresAt: '2026-11-30T10:30:00Z',
+          limits,
+        },
         { status: 201 },
       );
     }),
-    http.get('*/api/v1/terminal/presence/:visitId/files', () => HttpResponse.json({ items: files, limits })),
-    http.delete('*/api/v1/terminal/presence/:visitId/files/:fileId', ({ params }) => {
+    http.get('*/api/v1/terminal/presence/:visitId/files', ({ request }) => {
+      const linkIds = new URL(request.url).searchParams.getAll('linkId');
+      calls.listedLinks.push(linkIds);
+      return HttpResponse.json({ items: linkIds.includes(linkId) ? files : [], limits });
+    }),
+    http.delete('*/api/v1/terminal/presence/:visitId/files/:fileId', ({ params, request }) => {
       calls.deleted.push(String(params.fileId));
+      calls.deletedLinks.push(new URL(request.url).searchParams.getAll('linkId'));
       files = [];
       return new HttpResponse(null, { status: 204 });
     }),
@@ -63,9 +74,11 @@ describe('kiosk visitor uploads', () => {
 
     expect(await screen.findByText('Tap your name to upload files.')).toBeInTheDocument();
     await user.click(await screen.findByText('Ada L.'));
-    // The person screen already lists what arrived.
-    expect(await screen.findByText('bracket.stl', undefined, { timeout: 5_000 })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Upload files' }));
+    // Anyone can tap a name, so the person screen lists no files and asks for none.
+    const uploadButton = await screen.findByRole('button', { name: 'Upload files' });
+    expect(screen.queryByText('bracket.stl')).not.toBeInTheDocument();
+    expect(calls.listedLinks).toEqual([]);
+    await user.click(uploadButton);
 
     expect(await screen.findByRole('heading', { name: 'Upload files · Ada L.' })).toBeInTheDocument();
     expect(await screen.findByRole('img', { name: 'QR code for uploading files from your phone' })).toBeInTheDocument();
@@ -76,10 +89,14 @@ describe('kiosk visitor uploads', () => {
     expect(document.querySelector('input[type="file"]')).toBeNull();
     expect(calls.links).toBe(1);
 
-    const list = screen.getByRole('list', { name: 'Uploaded files' });
+    const list = await screen.findByRole('list', { name: 'Uploaded files' }, { timeout: 5_000 });
+    expect(within(list).getByText('bracket.stl')).toBeInTheDocument();
     expect(within(list).getByText(/2\.4 MB/)).toBeInTheDocument();
+    // Only the files of the code on this screen are asked for and removed.
+    expect(calls.listedLinks.at(-1)).toEqual([linkId]);
     await user.click(within(list).getByRole('button', { name: 'Remove bracket.stl' }));
     await waitFor(() => expect(calls.deleted).toEqual([fileId]));
+    expect(calls.deletedLinks).toEqual([[linkId]]);
     expect(await screen.findByText('Waiting for files…')).toBeInTheDocument();
   });
 

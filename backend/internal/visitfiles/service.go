@@ -33,6 +33,12 @@ const (
 	NotifyInterval = 10 * time.Minute
 	// MaintenanceInterval is how often expired links and orphaned files are removed.
 	MaintenanceInterval = 5 * time.Minute
+	// ExpiredLinkRetention is how long an expired link is kept for the kiosk's upload screen, which lists the files of
+	// the links it created while it stays open (it renews its code every 14 minutes). A check-out deletes the links
+	// with the visit at once.
+	ExpiredLinkRetention = 12 * time.Hour
+	// MaxScreenLinks is the most links an upload screen names when it lists or removes files.
+	MaxScreenLinks = 20
 	// linkTokenBytes gives 128 random bits, 22 characters in the link.
 	linkTokenBytes = 16
 	// PhonePath is the public page of an upload link; the token follows it.
@@ -98,6 +104,7 @@ type Limits struct {
 }
 
 type Link struct {
+	ID        uuid.UUID
 	URL       string
 	ExpiresAt time.Time
 	Limits    Limits

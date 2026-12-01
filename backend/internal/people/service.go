@@ -604,6 +604,10 @@ func (s *Service) DeleteInTransaction(
 	if err := events.ScrubAssignmentsForDeletedPerson(ctx, tx, actor, id, requestID); err != nil {
 		return nil, err
 	}
+	// Files a visitor uploaded to an open visit leave with the person, not with the next maintenance pass.
+	if err := peopleQueries.DeletePersonVisitFiles(ctx, id); err != nil {
+		return nil, err
+	}
 	if err := audit.Write(
 		ctx,
 		tx,

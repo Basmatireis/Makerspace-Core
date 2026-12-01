@@ -199,6 +199,9 @@ func (s *Service) UpdateConfigured(
 	if err != nil {
 		return Device{}, err
 	}
+	if err = authorizeStaffToolsGrant(principal, current, settings, staff); err != nil {
+		return Device{}, err
+	}
 	uploads, err := nextVisitorUploads(current, settings)
 	if err != nil {
 		return Device{}, err

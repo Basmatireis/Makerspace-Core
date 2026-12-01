@@ -337,3 +337,22 @@ func TestKioskStaffSpoolOperationsNeedTheKioskUnlock(t *testing.T) {
 	_, err = printingService.UpdateSlot(env.ctx, kiosk, env.slots[0], "Renamed", 0, printing.SlotAvailable, nil, 1, nil)
 	expectAppCode(t, err, "permission_denied")
 }
+
+// Mounting with replace a spool that is open in another slot ends that mount, and the other slot's history records it
+// as an unmount in the same transaction.
+func TestKioskStaffMountReplaceAuditsTheOtherSlot(t *testing.T) {
+	env := newKioskSpoolsEnv(t)
+	assertStatus(t, env.asKiosk(http.MethodPost, env.slotPath(1, "mount"),
+		map[string]any{"spoolId": env.spoolID, "replace": true}), http.StatusNoContent)
+	slots := env.printer().Slots
+	if !slots[0].Spool.IsNull() || slots[1].Spool.MustGet().Id != env.spoolID {
+		t.Fatalf("the spool moved from slot 1 to slot 2: %+v", slots)
+	}
+	assertCount(t, env.pool, `SELECT count(*) FROM audit_events WHERE action='printer_slot.spool_unmounted'
+		AND resource_type='printer_slot' AND resource_id=$1 AND actor_type='device' AND actor_device_id=$2`,
+		1, env.slots[0], env.kiosk.Device.ID)
+	assertCount(t, env.pool, `SELECT count(*) FROM audit_events WHERE action='printer_slot.spool_mounted'
+		AND resource_id=$1 AND actor_type='device' AND actor_device_id=$2`, 1, env.slots[1], env.kiosk.Device.ID)
+	assertCount(t, env.pool, `SELECT count(*) FROM printer_spool_assignments WHERE slot_id=$1 AND unmounted_at IS NULL`,
+		0, env.slots[0])
+}
