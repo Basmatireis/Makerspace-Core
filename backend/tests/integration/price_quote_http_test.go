@@ -104,7 +104,7 @@ func TestPriceQuoteOverHTTP(t *testing.T) {
 			map[string]any{"loginEmail": email, "expectedVersion": person.Version},
 		)
 		assertStatus(t, response, http.StatusCreated)
-		var account openapi.Account
+		var account openapi.AccountMutationResult
 		decodeResponse(t, response, &account)
 		response = doJSON(
 			t,

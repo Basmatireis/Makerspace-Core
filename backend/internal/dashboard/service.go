@@ -213,7 +213,7 @@ func (s *Service) Get(ctx context.Context, principal authorization.Principal) (D
 // finance fills the balance, recent orders and recent jobs the principal may see.
 func (s *Service) finance(ctx context.Context, principal authorization.Principal, result *Dashboard) error {
 	if principal.Has(authorization.OrdersRead) {
-		unpaid, err := s.orders.OwnPayableOrders(ctx, principal)
+		unpaid, err := s.orders.OwnUnpaidOrders(ctx, principal)
 		if err != nil {
 			return err
 		}
