@@ -22,6 +22,16 @@ var memberPermissions = []authorization.Permission{
 // personOrder finalizes an order of one manual item for the given person, recorded by the operator.
 func (f *fixture) personOrder(t *testing.T, person uuid.UUID, amount string) Order {
 	t.Helper()
+	o := f.personDraft(t, person, amount)
+	o, err := f.s.Command(t.Context(), f.p, o.ID, cmd(o), "finalize", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return o
+}
+
+func (f *fixture) personDraft(t *testing.T, person uuid.UUID, amount string) Order {
+	t.Helper()
 	ctx := t.Context()
 	o, e := f.s.Create(
 		ctx,
@@ -51,10 +61,6 @@ func (f *fixture) personOrder(t *testing.T, person uuid.UUID, amount string) Ord
 	if e != nil {
 		t.Fatal(e)
 	}
-	o, e = f.s.Command(ctx, f.p, o.ID, cmd(o), "finalize", nil)
-	if e != nil {
-		t.Fatal(e)
-	}
 	return o
 }
 
@@ -79,7 +85,7 @@ func (f *fixture) personJob(
 		Outcome:          outcome,
 	}
 	if material != uuid.Nil {
-		input.Usages = []machinelogbook.UsageInput{{MaterialID: material, Quantity: grams}}
+		input.Usages = []machinelogbook.UsageInput{f.use(t, material, grams)}
 	}
 	job, e := f.jobs.CreateManualJob(t.Context(), f.p, input, nil)
 	if e != nil {
@@ -102,7 +108,7 @@ func TestOwnOrdersAndJobsAreScopedToTheCaller(t *testing.T) {
 	f.personJob(t, member.PersonID, f.person, material, "25.5", "failed", 40)
 	f.personJob(t, other.PersonID, member.PersonID, material, "100", "successful", 1) // run for someone else
 
-	unpaid, e := f.s.OwnPayableOrders(ctx, member)
+	unpaid, e := f.s.OwnUnpaidOrders(ctx, member)
 	if e != nil || len(unpaid) != 0 {
 		t.Fatalf("unpaid = %+v, %v (invoiced and paid orders do not count)", unpaid, e)
 	}
@@ -154,7 +160,7 @@ func TestOwnOrdersAndJobsAreScopedToTheCaller(t *testing.T) {
 	}
 
 	reader := f.principal(t, authorization.PaymentsRead)
-	if _, e = f.s.OwnPayableOrders(ctx, reader); !apperror.IsCode(e, "permission_denied") {
+	if _, e = f.s.OwnUnpaidOrders(ctx, reader); !apperror.IsCode(e, "permission_denied") {
 		t.Fatalf("own orders without orders.read: %v", e)
 	}
 	if _, e = f.jobs.OwnUnbilledJobs(ctx, reader); !apperror.IsCode(e, "permission_denied") {

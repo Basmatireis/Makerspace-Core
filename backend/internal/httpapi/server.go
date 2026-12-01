@@ -190,7 +190,7 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		notificationEmitter,
 		machinelogbook.WithTimeZone(cfg.MakerspaceTimeZone),
 	)
-	printingService := printing.NewService(pool)
+	printingService := printing.NewService(pool).WithNotifications(notificationEmitter)
 	printerConnectorService, err := printerconnectors.NewService(
 		pool, notificationEmitter, printingService, cfg.EncryptionKeys,
 	)
@@ -261,7 +261,8 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 	privacyService.Register(privacycatalog.PrivacyRecords, subjectrequests.RetentionHandler())
 	// The register and the working-group budget reach each other through narrow interfaces declared on each side.
 	workingGroupsService := workinggroups.NewService(pool).WithLocation(makerspaceLocation(cfg)).WithFiles(fileService).
-		WithWiRefMailer(invoicingService).WithCashRegister(ordersService).WithNotifications(notificationEmitter)
+		WithWiRefMailer(invoicingService).WithCashRegister(ordersService).WithNotifications(notificationEmitter).
+		WithPDFTemplates(pdfTemplatesService)
 	ordersService.WithBudget(workingGroupsService)
 	return &Server{
 		logger:             logger,
@@ -298,7 +299,7 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		branding:           brandingService,
 		signage:            signageService,
 		surveys:            surveyService,
-		inbox:              inbox.NewService(pool),
+		inbox:              inbox.NewService(pool).WithWaitingDelivery(notifyDispatcher),
 		notifyRules:        notifyRulesService,
 		notifyDispatcher:   notifyDispatcher,
 		guides:             guides.NewService(pool),

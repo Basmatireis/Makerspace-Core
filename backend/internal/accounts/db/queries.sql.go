@@ -264,6 +264,16 @@ func (q *Queries) DeletePasswordCredentialForIdentity(ctx context.Context, authI
 	return err
 }
 
+const deletePasswordResetChallengesForAccount = `-- name: DeletePasswordResetChallengesForAccount :exec
+DELETE FROM auth_challenges
+WHERE account_id = $1 AND kind = 'password_reset'
+`
+
+func (q *Queries) DeletePasswordResetChallengesForAccount(ctx context.Context, accountID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deletePasswordResetChallengesForAccount, accountID)
+	return err
+}
+
 const deletePasswordResetForAccount = `-- name: DeletePasswordResetForAccount :exec
 DELETE FROM password_reset_tokens WHERE account_id = $1
 `

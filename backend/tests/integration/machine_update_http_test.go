@@ -114,7 +114,7 @@ func TestMachineUpdateAndDeletionOverHTTP(t *testing.T) {
 			map[string]any{"firstName": "Mdel", "lastName": suffix, "email": "contact-" + email},
 			&person,
 		)
-		var account openapi.Account
+		var account openapi.AccountMutationResult
 		api(
 			root,
 			http.MethodPost,

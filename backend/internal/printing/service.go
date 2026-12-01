@@ -27,11 +27,31 @@ import (
 )
 
 type Service struct {
-	pool *pgxpool.Pool
+	pool    *pgxpool.Pool
+	notices SlotNotifier
+}
+
+// SlotNotifier is told, in the transaction of a mount, that a slot holds a spool or customer filament now, which
+// sorts out material without a known spool reported for it.
+type SlotNotifier interface {
+	FilamentSlotSorted(ctx context.Context, tx pgx.Tx, slotID uuid.UUID) error
 }
 
 func NewService(pool *pgxpool.Pool) *Service {
 	return &Service{pool: pool}
+}
+
+// WithNotifications makes mounts end the notifications about material without a known spool in the slot.
+func (s *Service) WithNotifications(notices SlotNotifier) *Service {
+	s.notices = notices
+	return s
+}
+
+func (s *Service) slotSorted(ctx context.Context, tx pgx.Tx, slotID uuid.UUID) error {
+	if s.notices == nil {
+		return nil
+	}
+	return s.notices.FilamentSlotSorted(ctx, tx, slotID)
 }
 
 type InputUnit struct {
@@ -610,7 +630,7 @@ func (s *Service) Mount(
 		return Slot{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err = mountSpool(ctx, tx, p, slotID, spoolID, false, requestID); err != nil {
+	if err = s.mountSpool(ctx, tx, p, slotID, spoolID, false, requestID); err != nil {
 		return Slot{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -633,7 +653,7 @@ func (s *Service) MountSpoolTx(
 	if err := requireMount(p); err != nil {
 		return err
 	}
-	return mountSpool(ctx, tx, p, slotID, spoolID, replace, requestID)
+	return s.mountSpool(ctx, tx, p, slotID, spoolID, replace, requestID)
 }
 
 func requireMount(p authorization.Principal) error {
@@ -650,7 +670,7 @@ func requireMount(p authorization.Principal) error {
 // mountSpool opens a manual mount of the spool in the slot. With replace, the slot's open mount and the spool's open
 // mount in another slot end first (the printer reports the spool here); without it either is a conflict. Locks: the
 // slot, the spool, then the open mounts.
-func mountSpool(
+func (s *Service) mountSpool(
 	ctx context.Context,
 	tx pgx.Tx,
 	p authorization.Principal,
@@ -733,7 +753,7 @@ func mountSpool(
 	); err != nil {
 		return dbError(err)
 	}
-	return writeAudit(
+	if err = writeAudit(
 		ctx,
 		tx,
 		p,
@@ -742,7 +762,10 @@ func mountSpool(
 		slotID,
 		requestID,
 		[]string{"assignment", "spoolId"},
-	)
+	); err != nil {
+		return err
+	}
+	return s.slotSorted(ctx, tx, slotID)
 }
 
 // closeAssignment ends an open mount at now (just after it began when it began later, so the history stays ordered).
@@ -844,6 +867,9 @@ func (s *Service) MountCustomerFilament(
 		requestID,
 		[]string{"assignment", "materialTypeId", "colorName"},
 	); err != nil {
+		return Slot{}, err
+	}
+	if err = s.slotSorted(ctx, tx, slotID); err != nil {
 		return Slot{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {

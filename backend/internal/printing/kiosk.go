@@ -40,7 +40,7 @@ func (s *Service) KioskMount(
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err = mountSpool(ctx, tx, p, slotID, spoolID, replace, requestID); err != nil {
+	if err = s.mountSpool(ctx, tx, p, slotID, spoolID, replace, requestID); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
