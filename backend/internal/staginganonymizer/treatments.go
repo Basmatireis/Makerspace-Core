@@ -451,6 +451,8 @@ var Tables = []Table{
 		"runtime_state":      System,
 		"runtime_error_code": System,
 		"camera_health":      System,
+		"problem_kind":       System,
+		"problem_code":       System,
 	}},
 	{Name: "printer_connector_credentials", Emptied: EmptiedCredential},
 	{Name: "printer_connector_enrollments", Emptied: EmptiedCredential},
