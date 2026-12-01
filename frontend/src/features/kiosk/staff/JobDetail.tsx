@@ -270,7 +270,7 @@ function JobView({
           <StackCard
             title="Notes"
             action={
-              <Button kind="ghost" size="sm" renderIcon={Edit} onClick={onEdit}>
+              <Button kind="ghost" size="lg" renderIcon={Edit} onClick={onEdit}>
                 {job.notes ? 'Edit' : 'Add'}
               </Button>
             }
@@ -341,10 +341,10 @@ function SelectedRunCard({
       action={
         manual ? (
           <span className="kiosk-staff-jobdetail__runactions">
-            <Button kind="ghost" size="sm" renderIcon={Edit} disabled={!editable} onClick={onEdit}>
+            <Button kind="ghost" size="lg" renderIcon={Edit} disabled={!editable} onClick={onEdit}>
               Edit
             </Button>
-            <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} disabled={onlyRun} onClick={onRemove}>
+            <Button kind="danger--ghost" size="lg" renderIcon={TrashCan} disabled={onlyRun} onClick={onRemove}>
               Remove
             </Button>
           </span>

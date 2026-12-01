@@ -103,4 +103,23 @@ describe('kiosk price lookup', () => {
     expect(await screen.findByRole('button', { name: /Check in/ })).toBeInTheDocument();
     expect(mock.calls()).toBe(1);
   });
+
+  it('shows an error instead of an empty table when the prices cannot be loaded', async () => {
+    mockKiosk();
+    server.use(
+      http.get('*/api/v1/terminal/price-catalogue', () =>
+        HttpResponse.json(
+          { code: 'internal_error', message: 'Internal error', details: {}, requestId: 'r' },
+          { status: 500 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, '/kiosk');
+
+    await user.click(await screen.findByText('Price lookup for machine time and materials'));
+    expect(await screen.findByText('Prices could not be loaded.', undefined, { timeout: 5_000 })).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Inventory prices' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Nothing found.')).not.toBeInTheDocument();
+  });
 });

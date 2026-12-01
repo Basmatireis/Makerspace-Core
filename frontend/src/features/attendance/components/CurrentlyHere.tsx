@@ -39,12 +39,15 @@ export function CurrentlyHere({
   canAssist,
   canCorrect,
   files,
+  filesUnknown = false,
   onCheckOut,
   onVoid,
 }: {
   visits: Visit[];
   /** The files of the visits, for people holding visit_files.read; without it there is no Files column. */
   files?: VisitFile[];
+  /** The files are not loaded (yet, or the request failed): the column shows "—" instead of a count of 0. */
+  filesUnknown?: boolean;
   canAssist: boolean;
   canCorrect: boolean;
   onCheckOut: (visit: Visit) => void;
@@ -130,9 +133,16 @@ export function CurrentlyHere({
                         </OverflowMenu>
                       ) : null
                     ) : cell.info.header === 'files' ? (
-                      <Tag type={visitFiles.length > 0 ? 'blue' : 'gray'} size="md">
-                        {visitFiles.length}
-                      </Tag>
+                      filesUnknown ? (
+                        <Tag type="gray" size="md" title="Files could not be loaded">
+                          <span aria-hidden="true">—</span>
+                          <span className="cds--visually-hidden">Files unknown</span>
+                        </Tag>
+                      ) : (
+                        <Tag type={visitFiles.length > 0 ? 'blue' : 'gray'} size="md">
+                          {visitFiles.length}
+                        </Tag>
+                      )
                     ) : (
                       cell.value
                     )}
@@ -152,6 +162,7 @@ export function CurrentlyHere({
                     expanded={Boolean(row.isExpanded)}
                     name={name}
                     files={visitFiles}
+                    filesUnknown={filesUnknown}
                     colSpan={tableHeaders.length + 1}
                   >
                     {cells}
@@ -180,6 +191,7 @@ function VisitFilesRows({
   expanded,
   name,
   files,
+  filesUnknown,
   colSpan,
   children,
 }: {
@@ -187,6 +199,7 @@ function VisitFilesRows({
   expanded: boolean;
   name: string;
   files: VisitFile[];
+  filesUnknown: boolean;
   colSpan: number;
   children: ReactNode;
 }) {
@@ -197,7 +210,9 @@ function VisitFilesRows({
       </TableExpandRow>
       {expanded && (
         <TableExpandedRow colSpan={colSpan}>
-          {files.length === 0 ? (
+          {filesUnknown ? (
+            <p className="attendance-files__empty">Files could not be loaded.</p>
+          ) : files.length === 0 ? (
             <p className="attendance-files__empty">No files.</p>
           ) : (
             <ul className="attendance-files" aria-label={`Files of ${name}`}>

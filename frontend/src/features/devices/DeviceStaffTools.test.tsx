@@ -88,6 +88,11 @@ describe('kiosk staff tools settings', () => {
     expect(toggle).toBeDisabled();
     expect(screen.getByText('Set a staff PIN first.')).toBeInTheDocument();
 
+    // Cancelling returns focus to the button that opened the dialog.
+    await user.click(screen.getByRole('button', { name: 'Set PIN' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Set PIN' })).toHaveFocus());
+
     await user.click(screen.getByRole('button', { name: 'Set PIN' }));
     await user.type(screen.getByLabelText('New staff PIN'), '12345');
     await user.type(screen.getByLabelText('Repeat the PIN'), '12345');

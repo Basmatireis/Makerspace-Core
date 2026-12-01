@@ -307,10 +307,14 @@
   padding: $spacing-02 $spacing-03 $spacing-03;
   background: $layer-02;
 
+  // A long spool id never pushes the button onto two lines; the side keeps the tablet's 48 px touch target.
+  min-inline-size: 0;
+
   .cds--btn {
     inline-size: 100%;
     max-inline-size: none;
     margin-block-start: $spacing-02;
+    white-space: nowrap;
   }
 }
 
@@ -336,7 +340,10 @@
 .kiosk-spools-slot__sub {
   @include type-style('helper-text-01');
   display: block;
+  overflow: hidden;
   color: $text-secondary;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 // Mount: the own-filament form keeps a readable width.

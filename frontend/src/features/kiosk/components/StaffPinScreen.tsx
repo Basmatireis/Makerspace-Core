@@ -61,12 +61,13 @@ export function StaffPinScreen({ onUnlocked, onBack }: { onUnlocked: () => void;
               <p className="cds--label" id="staff-pin-label">
                 Staff PIN
               </p>
-              <div className="tablet-pin__display" aria-labelledby="staff-pin-label">
+              {/* The dots are hidden from assistive technology; the count announces each digit instead. */}
+              <div className="tablet-pin__display" role="group" aria-labelledby="staff-pin-label">
                 <span className="tablet-pin__mask" aria-hidden="true">
                   {pin.length > 0 ? '•'.repeat(pin.length) : <span>Enter this tablet&apos;s staff PIN</span>}
                 </span>
-                <span className="tablet-pin__count" aria-live="polite">
-                  {pin.length} {pin.length === 1 ? 'digit' : 'digits'}
+                <span className="tablet-pin__count" role="status">
+                  {pin.length} {pin.length === 1 ? 'digit' : 'digits'} entered
                 </span>
               </div>
             </div>

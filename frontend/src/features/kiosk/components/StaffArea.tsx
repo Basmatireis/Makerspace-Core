@@ -63,7 +63,8 @@ export function StaffArea({ now, onLocked }: { now: Date; onLocked: () => void }
       >
         {inactivity.prompting && <p role="timer">The staff area locks in {inactivity.secondsLeft} s.</p>}
       </Modal>
-      <section className="tablet-main" aria-live="polite">
+      {/* Not a live region: only short status texts (loading, errors) announce themselves. */}
+      <section className="tablet-main" aria-label="Staff area">
         {view === 'jobs' ? (
           <Suspense fallback={<InlineLoading description="Loading…" />}>
             <KioskJobsArea onLocked={locked} />

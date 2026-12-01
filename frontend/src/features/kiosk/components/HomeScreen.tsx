@@ -56,7 +56,7 @@ export function HomeScreen({
       <KioskHardwareStatus />
 
       {onStaff ? (
-        <Button className="tablet-home__staff" kind="ghost" size="sm" renderIcon={UserAdmin} onClick={onStaff}>
+        <Button className="tablet-home__staff" kind="ghost" size="lg" renderIcon={UserAdmin} onClick={onStaff}>
           Staff
         </Button>
       ) : (
@@ -66,7 +66,7 @@ export function HomeScreen({
           state={{ origin: 'kiosk' }}
           className="tablet-home__staff"
           kind="ghost"
-          size="sm"
+          size="lg"
           renderIcon={UserAdmin}
         >
           Staff

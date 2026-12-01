@@ -79,10 +79,20 @@ export function AttendancePage() {
                 subtitle={checkOut.error.message}
               />
             )}
+            {canReadFiles && files.isError && (
+              <InlineNotification
+                kind="warning"
+                lowContrast
+                hideCloseButton
+                title="Uploaded files could not be loaded"
+                subtitle="The Files column shows — until they load. Reload the page to try again."
+              />
+            )}
             {visits.data && (
               <CurrentlyHere
                 visits={visits.data.items}
                 files={canReadFiles ? (files.data?.items ?? []) : undefined}
+                filesUnknown={canReadFiles && !files.data}
                 canAssist={canAssist}
                 canCorrect={canCorrect}
                 onCheckOut={(visit) => checkOut.mutate(visit.id)}

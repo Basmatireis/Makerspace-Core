@@ -110,7 +110,7 @@ describe('kiosk staff area', () => {
     await user.click(await screen.findByRole('button', { name: 'Staff' }));
     await enterPin(user, '111111');
     expect(await screen.findByText('Wrong PIN')).toBeInTheDocument();
-    expect(screen.getByText('0 digits')).toBeInTheDocument();
+    expect(screen.getByText('0 digits entered')).toBeInTheDocument();
 
     await enterPin(user, '999999');
     expect(await screen.findByText('Too many wrong PINs')).toBeInTheDocument();

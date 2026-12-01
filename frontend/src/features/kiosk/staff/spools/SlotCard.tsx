@@ -228,7 +228,7 @@ function MismatchCard({
           <p className="kiosk-spools-slot__sub">{spool.displayId}</p>
           <Button
             kind="tertiary"
-            size="md"
+            size="lg"
             disabled={action.isPending}
             onClick={() => action.mutate({ kind: 'keep', reportKey: report.key })}
           >
@@ -248,18 +248,18 @@ function MismatchCard({
           </p>
           {report.spool ? (
             <Button
-              size="md"
+              size="lg"
               disabled={action.isPending}
               onClick={() => report.spool && action.mutate({ kind: 'mount', spoolId: report.spool.id, replace: true })}
             >
               Use this
             </Button>
           ) : report.tagged ? (
-            <Button size="md" onClick={onNewSpool}>
+            <Button size="lg" onClick={onNewSpool}>
               Create spool
             </Button>
           ) : (
-            <Button size="md" onClick={onMount}>
+            <Button size="lg" onClick={onMount}>
               Mount other
             </Button>
           )}

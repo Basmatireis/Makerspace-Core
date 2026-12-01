@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import {
   Button,
   InlineNotification,
@@ -51,6 +51,7 @@ function updateRequest(
 export function DeviceStaffToolsSection({ device, canManage }: { device: ManagedDevice; canManage: boolean }) {
   const queryClient = useQueryClient();
   const [pinOpen, setPinOpen] = useState(false);
+  const pinButtonRef = useRef<HTMLButtonElement>(null);
   const [removeOpen, setRemoveOpen] = useState(false);
   const refresh = () => queryClient.invalidateQueries({ queryKey: keys.devices });
   const toggle = useMutation({
@@ -97,7 +98,7 @@ export function DeviceStaffToolsSection({ device, canManage }: { device: Managed
         )}
         {canManage && (
           <div className="button-cluster">
-            <Button kind="tertiary" renderIcon={Password} onClick={() => setPinOpen(true)}>
+            <Button ref={pinButtonRef} kind="tertiary" renderIcon={Password} onClick={() => setPinOpen(true)}>
               {device.staffPinSet ? 'Change PIN' : 'Set PIN'}
             </Button>
             {device.staffPinSet && (
@@ -108,7 +109,14 @@ export function DeviceStaffToolsSection({ device, canManage }: { device: Managed
           </div>
         )}
       </Stack>
-      {pinOpen && <StaffPinModal device={device} onClose={() => setPinOpen(false)} onSaved={refresh} />}
+      {pinOpen && (
+        <StaffPinModal
+          device={device}
+          launcherButtonRef={pinButtonRef}
+          onClose={() => setPinOpen(false)}
+          onSaved={refresh}
+        />
+      )}
       <DestructiveActionDialog
         open={removeOpen}
         title="Remove the staff PIN?"
@@ -130,13 +138,23 @@ export function DeviceStaffToolsSection({ device, canManage }: { device: Managed
 
 function StaffPinModal({
   device,
+  launcherButtonRef,
   onClose,
   onSaved,
 }: {
   device: ManagedDevice;
+  /** The button that opened the dialog; focus returns to it when the dialog goes away. */
+  launcherButtonRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
   onSaved: () => Promise<unknown>;
 }) {
+  // The dialog is unmounted on close, so it returns focus itself (as DestructiveActionDialog does).
+  useEffect(() => {
+    const launcher = launcherButtonRef.current;
+    return () => {
+      if (launcher?.isConnected) launcher.focus();
+    };
+  }, [launcherButtonRef]);
   const [pin, setPin] = useState('');
   const [repeat, setRepeat] = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -168,6 +186,7 @@ function StaffPinModal({
       secondaryButtonText="Cancel"
       onRequestSubmit={() => void submit()}
       onRequestClose={onClose}
+      launcherButtonRef={launcherButtonRef}
     >
       <Stack gap={5}>
         <p>Staff enter this PIN on the kiosk to open its staff area. Changing it locks the staff area at once.</p>

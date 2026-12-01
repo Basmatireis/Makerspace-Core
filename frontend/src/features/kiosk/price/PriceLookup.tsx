@@ -1,6 +1,7 @@
 import {
   Button,
   ContentSwitcher,
+  DataTableSkeleton,
   InlineNotification,
   Search,
   Switch,
@@ -15,7 +16,7 @@ import {
 } from '@carbon/react';
 import { ArrowLeft } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { getTerminalPriceCatalogue } from '../../../api/generated/attendance/attendance';
 import { FuzzySelectField } from '../../../app/components/FuzzyComboBox';
 import { fuzzyScore } from '../../../app/fuzzy';
@@ -39,7 +40,7 @@ export default function PriceLookup({ onBack, resetSeconds }: { onBack: () => vo
     // Rates change rarely; a fresh visit to the lookup asks again.
     staleTime: 30_000,
   });
-  const items = useMemo(() => (catalogue.data ? priceItems(catalogue.data) : []), [catalogue.data]);
+  const items = catalogue.data ? priceItems(catalogue.data) : [];
   const groups = catalogue.data?.groups ?? [];
 
   const [kind, setKind] = useState<Kind>('material');
@@ -142,56 +143,67 @@ export default function PriceLookup({ onBack, resetSeconds }: { onBack: () => vo
               subtitle="Ask a supervisor, or try again in a moment."
             />
           )}
-          <TableContainer>
-            <Table size="lg" aria-label={kind === 'material' ? 'Inventory prices' : 'Machine time prices'}>
-              <TableHead>
-                <TableRow>
-                  <TableHeader aria-label="Select" />
-                  <TableHeader>{kind === 'material' ? 'Article' : 'Machine'}</TableHeader>
-                  <TableHeader>{kind === 'material' ? 'Category' : 'Process'}</TableHeader>
-                  <TableHeader>Price</TableHeader>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {catalogue.isSuccess && visible.length === 0 && (
+          {catalogue.isPending ? (
+            <DataTableSkeleton
+              aria-label="Loading prices"
+              columnCount={4}
+              rowCount={6}
+              showHeader={false}
+              showToolbar={false}
+              zebra={false}
+            />
+          ) : catalogue.isError ? null : (
+            <TableContainer>
+              <Table size="lg" aria-label={kind === 'material' ? 'Inventory prices' : 'Machine time prices'}>
+                <TableHead>
                   <TableRow>
-                    <TableCell colSpan={4}>Nothing found.</TableCell>
+                    <TableHeader aria-label="Select" />
+                    <TableHeader>{kind === 'material' ? 'Article' : 'Machine'}</TableHeader>
+                    <TableHeader>{kind === 'material' ? 'Category' : 'Process'}</TableHeader>
+                    <TableHeader>Price</TableHeader>
                   </TableRow>
-                )}
-                {visible.map((item) => (
-                  <TableRow
-                    key={item.id}
-                    isSelected={item.id === selectedId}
-                    className="kiosk-price__row"
-                    onClick={() => choose(item)}
-                  >
-                    <TableSelectRow
-                      radio
-                      id={`kiosk-price-${item.id}`}
-                      name="kiosk-price-item"
-                      checked={item.id === selectedId}
-                      ariaLabel={`Select ${item.name}`}
-                      onSelect={() => choose(item)}
-                    />
-                    <TableCell>
-                      <span className="kiosk-price__name">
-                        {item.hex && (
-                          <span
-                            className="kiosk-price__swatch"
-                            style={{ backgroundColor: item.hex }}
-                            aria-hidden="true"
-                          />
-                        )}
-                        {item.name}
-                      </span>
-                    </TableCell>
-                    <TableCell className="kiosk-price__secondary">{item.group}</TableCell>
-                    <TableCell className="kiosk-price__nowrap">{rateRange(item)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                </TableHead>
+                <TableBody>
+                  {catalogue.isSuccess && visible.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={4}>Nothing found.</TableCell>
+                    </TableRow>
+                  )}
+                  {visible.map((item) => (
+                    <TableRow
+                      key={item.id}
+                      isSelected={item.id === selectedId}
+                      className="kiosk-price__row"
+                      onClick={() => choose(item)}
+                    >
+                      <TableSelectRow
+                        radio
+                        id={`kiosk-price-${item.id}`}
+                        name="kiosk-price-item"
+                        checked={item.id === selectedId}
+                        ariaLabel={`Select ${item.name}`}
+                        onSelect={() => choose(item)}
+                      />
+                      <TableCell>
+                        <span className="kiosk-price__name">
+                          {item.hex && (
+                            <span
+                              className="kiosk-price__swatch"
+                              style={{ backgroundColor: item.hex }}
+                              aria-hidden="true"
+                            />
+                          )}
+                          {item.name}
+                        </span>
+                      </TableCell>
+                      <TableCell className="kiosk-price__secondary">{item.group}</TableCell>
+                      <TableCell className="kiosk-price__nowrap">{rateRange(item)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
         </div>
 
         <aside className="kiosk-price__calc" aria-label="Price calculator">

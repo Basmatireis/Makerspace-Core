@@ -76,4 +76,29 @@ describe('Attendance files column', () => {
     expect(screen.queryByRole('columnheader', { name: 'Files' })).not.toBeInTheDocument();
     expect(requested.files).toBe(0);
   });
+
+  it('shows the files as unknown, not as 0, when they cannot be loaded', async () => {
+    serve([PermissionId.attendanceread, PermissionId.visit_filesread]);
+    server.use(
+      http.get('*/api/v1/visit-files', () =>
+        HttpResponse.json(
+          { code: 'internal_error', message: 'Internal error', details: {}, requestId: 'r' },
+          { status: 500 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, '/attendance');
+
+    expect(
+      await screen.findByText('Uploaded files could not be loaded', undefined, { timeout: 5_000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Files' })).toBeInTheDocument();
+    const row = (await screen.findByText('Grace Hopper')).closest('tr') as HTMLElement;
+    expect(within(row).getByText('Files unknown')).toBeInTheDocument();
+    expect(within(row).queryByText('0')).not.toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: 'Show files of Grace Hopper' }));
+    expect(await screen.findByText('Files could not be loaded.')).toBeInTheDocument();
+    expect(screen.queryByText('No files.')).not.toBeInTheDocument();
+  });
 });
