@@ -23,7 +23,7 @@ export function MachineProblemsNotice() {
   const titleId = useId();
   const user = useCurrentUser();
   const allowed = hasPermission(user, 'machines.read');
-  const machines = useQuery({ ...machinesQuery({ pageSize: 100 }), enabled: allowed });
+  const machines = useQuery({ ...machinesQuery({ page: 1, pageSize: 100 }), enabled: allowed });
   if (!allowed) return null;
   const problems = (machines.data?.items ?? []).flatMap((machine) =>
     machine.attention.filter((item) => connectorProblemCodes.includes(item.code)).map((item) => ({ machine, item })),
