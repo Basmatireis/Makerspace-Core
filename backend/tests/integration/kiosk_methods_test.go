@@ -45,7 +45,7 @@ func (v methodVerifier) VerifyEmailCodeForAttendance(context.Context, string, st
 	return v.verified("email_code")
 }
 
-func (v methodVerifier) RequestCheckInEmailCode(context.Context, string, uuid.UUID, *uuid.UUID) error {
+func (v methodVerifier) RequestCheckInEmailCode(context.Context, string, auth.CheckInCodeRequest, *uuid.UUID) error {
 	*v.checked = append(*v.checked, "request_email_code")
 	return nil
 }
@@ -82,7 +82,11 @@ func TestKioskAcceptsOnlyItsConfiguredMethods(t *testing.T) {
 			return service.PINCheckIn(ctx, f.device, "kiosk.visitor", "123456", "t", none, nil)
 		},
 		"email_code": func() (attendance.Visit, error) {
-			return service.EmailCodeCheckIn(ctx, f.device, "kiosk-visitor@example.test", "123456", "t", none, nil)
+			result, err := service.EmailCodeCheckIn(ctx, f.device, "kiosk-visitor@example.test", "123456", "t", none, nil)
+			if result.Visit == nil {
+				return attendance.Visit{}, err
+			}
+			return *result.Visit, err
 		},
 	}
 	checkOut := map[string]func() (attendance.Visit, error){
@@ -137,14 +141,14 @@ func TestKioskAcceptsOnlyItsConfiguredMethods(t *testing.T) {
 	// The emailed code is only sent by a kiosk that takes it for check-in or check-out.
 	setKioskMethods(t, f, []string{"password"}, []string{"pin"}, false)
 	checked = nil
-	if err := service.RequestEmailCode(ctx, f.device, "kiosk-visitor@example.test", nil); !apperror.IsCode(
+	if err := service.RequestEmailCode(ctx, f.device, "kiosk-visitor@example.test", attendance.PurposeCheckIn, nil); !apperror.IsCode(
 		err, "attendance_method_not_allowed",
 	) || len(checked) != 0 {
 		t.Fatalf("email code request without the method: err=%v, checked=%v", err, checked)
 	}
 	for _, sets := range [][2][]string{{{"email_code"}, {"pin"}}, {{"password"}, {"email_code"}}} {
 		setKioskMethods(t, f, sets[0], sets[1], false)
-		if err := service.RequestEmailCode(ctx, f.device, "kiosk-visitor@example.test", nil); err != nil {
+		if err := service.RequestEmailCode(ctx, f.device, "kiosk-visitor@example.test", attendance.PurposeCheckIn, nil); err != nil {
 			t.Fatalf("email code request on %v: %v", sets, err)
 		}
 	}
@@ -171,7 +175,7 @@ func TestKioskEmailCodeFollowsTheConfiguredMethods(t *testing.T) {
 
 	// Email code refused: neither the code nor the check-in.
 	setKioskMethods(t, f, []string{"password"}, []string{"password"}, false)
-	if err := service.RequestEmailCode(ctx, f.device, email, nil); !apperror.IsCode(
+	if err := service.RequestEmailCode(ctx, f.device, email, attendance.PurposeCheckIn, nil); !apperror.IsCode(
 		err, "attendance_method_not_allowed",
 	) {
 		t.Fatalf("request: %v", err)
@@ -180,16 +184,16 @@ func TestKioskEmailCodeFollowsTheConfiguredMethods(t *testing.T) {
 
 	// Email code allowed for check-in only: the real code checks in, but cannot check out.
 	setKioskMethods(t, f, []string{"email_code"}, []string{"password"}, false)
-	if err := service.RequestEmailCode(ctx, f.device, email, nil); err != nil {
+	if err := service.RequestEmailCode(ctx, f.device, email, attendance.PurposeCheckIn, nil); err != nil {
 		t.Fatal(err)
 	}
 	code := notifier.loginCode(t, email)
-	visit, err := service.EmailCodeCheckIn(ctx, f.device, email, code, "kiosk-email", attendance.LabRulesChoice{}, nil)
-	if err != nil || visit.CheckInMethod != "email_code" {
-		t.Fatalf("check-in = %+v, %v", visit, err)
+	result, err := service.EmailCodeCheckIn(ctx, f.device, email, code, "kiosk-email", attendance.LabRulesChoice{}, nil)
+	if err != nil || result.Visit == nil || result.Visit.CheckInMethod != "email_code" {
+		t.Fatalf("check-in = %+v, %v", result, err)
 	}
 	notifier.forgetLoginCode(email)
-	if err = service.RequestEmailCode(ctx, f.device, email, nil); err != nil {
+	if err = service.RequestEmailCode(ctx, f.device, email, attendance.PurposeCheckIn, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = service.EmailCodeCheckOut(ctx, f.device, email, notifier.loginCode(t, email), "kiosk-email", nil); !apperror.IsCode(

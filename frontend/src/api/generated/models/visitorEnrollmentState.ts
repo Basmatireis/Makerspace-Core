@@ -25,12 +25,12 @@ import type { VisitorLabRulesVersion } from './visitorLabRulesVersion';
 
 export interface VisitorEnrollmentState {
   /**
-     * The address the last verification code was mailed to on this context, or null before one was sent.
+     * The address whose registration code opened this context; it becomes the visitor's login email. Always set for a context opened at the kiosk.
      * @maxLength 254
      * @nullable
      */
   email: string | null;
-  /** Whether that address was confirmed with its code; the submission needs it. */
+  /** Whether that address was confirmed with its code; always true for a context opened at the kiosk. */
   emailVerified: boolean;
   /**
      * Notification categories that need the visitor's consent, asked during enrollment. Nothing is preselected.

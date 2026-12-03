@@ -38,7 +38,7 @@ func (noEmailCodes) VerifyEmailCodeForAttendance(
 	return auth.VerifiedIdentity{}, apperror.InvalidCredentials
 }
 
-func (noEmailCodes) RequestCheckInEmailCode(context.Context, string, uuid.UUID, *uuid.UUID) error {
+func (noEmailCodes) RequestCheckInEmailCode(context.Context, string, auth.CheckInCodeRequest, *uuid.UUID) error {
 	return nil
 }
 

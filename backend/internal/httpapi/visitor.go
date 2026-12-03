@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/manageddevices"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/attendance"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifyrules"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
@@ -48,21 +48,6 @@ func (s *Server) UpdateVisitorEnrollmentConfiguration(
 		return nil, err
 	}
 	return openapi.UpdateVisitorEnrollmentConfiguration200JSONResponse(visitorConfigurationDTO(value)), nil
-}
-
-func (s *Server) BeginVisitorEnrollment(
-	ctx context.Context,
-	_ openapi.BeginVisitorEnrollmentRequestObject,
-) (openapi.BeginVisitorEnrollmentResponseObject, error) {
-	device, ok := ctx.Value(visitorDeviceContextKey).(manageddevices.DeviceContext)
-	if !ok {
-		return nil, invalidRequest("verified ManagedDevice is required")
-	}
-	issue, err := s.visitor.Begin(ctx, device)
-	if err != nil {
-		return nil, err
-	}
-	return visitorContextCookieResponse{config: s.config, issue: issue}, nil
 }
 
 func (s *Server) GetVisitorEnrollmentState(
@@ -177,44 +162,6 @@ func (s *Server) SubmitVisitorEnrollment(
 	return visitorSubmissionCookieResponse{config: s.config, body: body}, nil
 }
 
-func (s *Server) SendVisitorEnrollmentEmailCode(
-	ctx context.Context,
-	request openapi.SendVisitorEnrollmentEmailCodeRequestObject,
-) (openapi.SendVisitorEnrollmentEmailCodeResponseObject, error) {
-	enrollment, ok := ctx.Value(visitorEnrollmentContextKey).(visitor.Context)
-	if !ok {
-		return nil, invalidRequest("enrollment context is required")
-	}
-	if request.Body == nil {
-		return nil, invalidRequest("request body is required")
-	}
-	if err := s.visitor.SendEmailCode(ctx, enrollment, request.Body.Email, requestIDPointer(ctx)); err != nil {
-		return nil, err
-	}
-	return openapi.SendVisitorEnrollmentEmailCode202Response{
-		Headers: openapi.SendVisitorEnrollmentEmailCode202ResponseHeaders{CacheControl: "no-store"},
-	}, nil
-}
-
-func (s *Server) ConfirmVisitorEnrollmentEmail(
-	ctx context.Context,
-	request openapi.ConfirmVisitorEnrollmentEmailRequestObject,
-) (openapi.ConfirmVisitorEnrollmentEmailResponseObject, error) {
-	enrollment, ok := ctx.Value(visitorEnrollmentContextKey).(visitor.Context)
-	if !ok {
-		return nil, invalidRequest("enrollment context is required")
-	}
-	if request.Body == nil || request.Body.Code == nil {
-		return nil, invalidRequest("code is required")
-	}
-	if err := s.visitor.ConfirmEmail(ctx, enrollment, *request.Body.Code, requestIDPointer(ctx)); err != nil {
-		return nil, err
-	}
-	return openapi.ConfirmVisitorEnrollmentEmail204Response{
-		Headers: openapi.ConfirmVisitorEnrollmentEmail204ResponseHeaders{CacheControl: "no-store"},
-	}, nil
-}
-
 func (s *Server) EvaluateVisitorAdmission(
 	ctx context.Context,
 	_ openapi.EvaluateVisitorAdmissionRequestObject,
@@ -238,33 +185,27 @@ func visitorConfigurationDTO(value visitor.Configuration) openapi.VisitorEnrollm
 	}
 }
 
-type visitorContextCookieResponse struct {
-	config config.Config
-	issue  visitor.ContextIssue
+// registrationStartedResponse sets the enrollment and CSRF cookies of the enrollment context a confirmed registration
+// code opened, like any enrollment context: the token cookie is HttpOnly, the CSRF cookie is read by the kiosk and
+// echoed in X-Enrollment-CSRF-Token.
+type registrationStartedResponse struct {
+	config       config.Config
+	registration attendance.Registration
 }
 
-func (response visitorContextCookieResponse) VisitBeginVisitorEnrollmentResponse(w http.ResponseWriter) error {
+func (response registrationStartedResponse) VisitTerminalEmailCodeCheckInResponse(w http.ResponseWriter) error {
 	w.Header().Set("Cache-Control", "no-store")
+	expiresAt := response.registration.ExpiresAt
+	maxAge := int(time.Until(expiresAt).Seconds())
 	setEnrollmentCookie(
-		w,
-		response.config,
-		response.config.EnrollmentCookieName,
-		response.issue.ContextToken,
-		true,
-		response.issue.ExpiresAt,
-		int(time.Until(response.issue.ExpiresAt).Seconds()),
+		w, response.config, response.config.EnrollmentCookieName, response.registration.ContextToken, true, expiresAt, maxAge,
 	)
 	setEnrollmentCookie(
-		w,
-		response.config,
-		response.config.EnrollmentCSRFName,
-		response.issue.CSRFToken,
-		false,
-		response.issue.ExpiresAt,
-		int(time.Until(response.issue.ExpiresAt).Seconds()),
+		w, response.config, response.config.EnrollmentCSRFName, response.registration.CSRFToken, false, expiresAt, maxAge,
 	)
-	w.WriteHeader(http.StatusNoContent)
-	return nil
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusAccepted)
+	return json.NewEncoder(w).Encode(openapi.TerminalRegistrationStarted{ExpiresAt: expiresAt})
 }
 
 type visitorSubmissionCookieResponse struct {

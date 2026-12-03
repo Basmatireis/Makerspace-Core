@@ -7,8 +7,8 @@ import {
   terminalPinCheckIn,
   terminalPinCheckOut,
 } from '../../../api/generated/attendance/attendance';
-import type { Visit } from '../../../api/generated/models';
-import { apiErrorCode } from '../../../api/http-client';
+import type { TerminalRegistrationStarted, Visit } from '../../../api/generated/models';
+import { ApiError, apiErrorCode } from '../../../api/http-client';
 
 export type KioskAuthMethod = 'email_code' | 'pin' | 'password';
 
@@ -22,7 +22,20 @@ export type Credentials = { method: KioskAuthMethod; identifier: string; secret:
 /** How the person handles the Lab Rules in this check-in: confirm the given revision, or defer ("Later"). */
 export type LabRulesChoice = { confirmVersionId: string } | { defer: true };
 
-export function checkIn(credentials: Credentials, labRules?: LabRulesChoice): Promise<Visit> {
+/**
+ * A check-in with an emailed code that belongs to nobody yet answers 202 instead of 201: the code opened a registration
+ * context (cookies are set). The generated client does not expose the status, so the body tells them apart.
+ */
+export function isRegistrationStarted(
+  result: Visit | TerminalRegistrationStarted,
+): result is TerminalRegistrationStarted {
+  return !('id' in result) && 'expiresAt' in result;
+}
+
+export function checkIn(
+  credentials: Credentials,
+  labRules?: LabRulesChoice,
+): Promise<Visit | TerminalRegistrationStarted> {
   const extra = !labRules
     ? {}
     : 'defer' in labRules
@@ -60,7 +73,26 @@ export function labRulesNeed(error: unknown): LabRulesNeed | null {
   }
 }
 
-/** Mails a check-in code; the answer is the same for every address, so a failure here is only a transport problem. */
-export function requestEmailCode(email: string): Promise<void> {
-  return requestTerminalEmailCode({ email });
+/** Why a code request was refused, for the message under the email field or above the form. */
+export type EmailCodeProblem =
+  'invalid' | 'domain' | 'mail_unavailable' | 'mail_unreachable' | 'rate_limited' | 'other';
+
+/** Mails a check-in or check-out code; the answer is the same for every reachable address. */
+export function requestEmailCode(email: string, purpose: 'check_in' | 'check_out'): Promise<void> {
+  return requestTerminalEmailCode({ email, purpose });
+}
+
+export function emailCodeProblem(error: unknown): EmailCodeProblem {
+  switch (apiErrorCode(error)) {
+    case 'email_invalid':
+      return 'invalid';
+    case 'email_domain_unreachable':
+      return 'domain';
+    case 'mail_unavailable':
+      return 'mail_unavailable';
+    case 'mail_server_unreachable':
+      return 'mail_unreachable';
+    default:
+      return error instanceof ApiError && error.status === 429 ? 'rate_limited' : 'other';
+  }
 }

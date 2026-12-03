@@ -18,10 +18,9 @@ type Querier interface {
 	ClearEnrollmentEmailCode(ctx context.Context, arg ClearEnrollmentEmailCodeParams) error
 	// The verified address now lives on the account; the used context keeps no copy of it.
 	ConsumeEnrollmentContext(ctx context.Context, id uuid.UUID) (int64, error)
-	// Every send attempt counts, also one refused because the address already has an account, so a kiosk cannot probe
-	// addresses beyond the per-context limit.
-	CountEnrollmentEmailCodeSend(ctx context.Context, id uuid.UUID) error
-	CreateEnrollmentContext(ctx context.Context, arg CreateEnrollmentContextParams) (VisitorEnrollmentContext, error)
+	// The token and CSRF digests are of random values nobody holds: the context becomes usable only when the code is
+	// confirmed, which replaces both.
+	CreatePreparedRegistration(ctx context.Context, arg CreatePreparedRegistrationParams) error
 	CreateVisitorAccount(ctx context.Context, arg CreateVisitorAccountParams) (Account, error)
 	CreateVisitorPerson(ctx context.Context, arg CreateVisitorPersonParams) (Person, error)
 	DeleteExpiredEnrollmentContexts(ctx context.Context, beforeTime time.Time) (int64, error)
@@ -29,20 +28,30 @@ type Querier interface {
 	EnableVisitorEmailCode(ctx context.Context, accountID uuid.UUID) (int64, error)
 	GetConfiguration(ctx context.Context) (VisitorEnrollmentConfiguration, error)
 	GetConfigurationForUpdate(ctx context.Context) (VisitorEnrollmentConfiguration, error)
+	// Only a context whose registration code was confirmed is usable; a prepared one has tokens nobody holds anyway.
 	GetEnrollmentContext(ctx context.Context, tokenDigest []byte) (VisitorEnrollmentContext, error)
 	GetEnrollmentContextForUpdate(ctx context.Context, id uuid.UUID) (VisitorEnrollmentContext, error)
+	// The prepared, not yet confirmed registration of an address at a kiosk that still takes visitor registrations.
+	GetPendingRegistrationForUpdate(ctx context.Context, arg GetPendingRegistrationForUpdateParams) (VisitorEnrollmentContext, error)
 	GetPinnedLabRulesVersion(ctx context.Context, contextID uuid.UUID) (LaborordnungVersion, error)
 	GetRolePermissionGrants(ctx context.Context, roleID uuid.UUID) ([]GetRolePermissionGrantsRow, error)
 	// Every new person holds the Visitor membership role (assigned by a trigger on people).
 	GetVisitorRole(ctx context.Context) (Role, error)
 	IsDeviceTypeAllowed(ctx context.Context, managedDeviceID uuid.UUID) (*bool, error)
 	ListAllowedDeviceTypes(ctx context.Context) ([]uuid.UUID, error)
+	// Serializes preparing registrations for one address at one kiosk, so there is at most one pending context per pair.
+	LockRegistrationAddress(ctx context.Context, arg LockRegistrationAddressParams) error
 	LoginEmailTaken(ctx context.Context, identifierNormalized string) (bool, error)
 	RecordEnrollmentEmailCodeFailure(ctx context.Context, id uuid.UUID) error
-	// A new code replaces the previous one and its address, and clears an earlier verification.
-	SetEnrollmentEmailCode(ctx context.Context, arg SetEnrollmentEmailCodeParams) error
+	RecordRegistrationCodeFailure(ctx context.Context, arg RecordRegistrationCodeFailureParams) error
+	// Wrong registration codes for one address (keyed by digest) within the rolling day that started with the first one.
+	RegistrationCodeFailures(ctx context.Context, arg RegistrationCodeFailuresParams) (int32, error)
+	// A new code replaces the previous one and its wrong attempts; the context lives at least as long as the new code.
+	ReplaceRegistrationCode(ctx context.Context, arg ReplaceRegistrationCodeParams) error
+	// Confirms the address, retires the code, hands out fresh context and CSRF tokens and pins the Lab Rules version in
+	// effect now, the one the kiosk will show.
+	StartRegistration(ctx context.Context, arg StartRegistrationParams) (int64, error)
 	UpdateConfiguration(ctx context.Context, arg UpdateConfigurationParams) (VisitorEnrollmentConfiguration, error)
-	VerifyEnrollmentEmail(ctx context.Context, id uuid.UUID) error
 }
 
 var _ Querier = (*Queries)(nil)

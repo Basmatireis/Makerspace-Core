@@ -181,9 +181,11 @@ func (s *Server) RequestTerminalEmailCode(
 	if request.Body == nil {
 		return nil, invalidRequest("email is required")
 	}
-	if err := s.attendance.RequestEmailCode(
-		ctx, device, string(request.Body.Email), requestIDPointer(ctx),
-	); err != nil {
+	purpose := attendance.PurposeCheckIn
+	if request.Body.Purpose != nil {
+		purpose = attendance.EmailCodePurpose(*request.Body.Purpose)
+	}
+	if err := s.attendance.RequestEmailCode(ctx, device, request.Body.Email, purpose, requestIDPointer(ctx)); err != nil {
 		return nil, err
 	}
 	return openapi.RequestTerminalEmailCode202Response{
@@ -202,7 +204,7 @@ func (s *Server) TerminalEmailCodeCheckIn(
 	if request.Body == nil || request.Body.Code == nil {
 		return nil, invalidRequest("email and code are required")
 	}
-	value, err := s.attendance.EmailCodeCheckIn(
+	result, err := s.attendance.EmailCodeCheckIn(
 		ctx,
 		device,
 		string(request.Body.Email),
@@ -217,7 +219,11 @@ func (s *Server) TerminalEmailCodeCheckIn(
 	if err != nil {
 		return nil, err
 	}
-	return openapi.TerminalEmailCodeCheckIn201JSONResponse(s.checkInDTO(ctx, device.ID, value)), nil
+	if result.Registration != nil {
+		// A registration code of this kiosk: the kiosk continues on the enrollment context it opened.
+		return registrationStartedResponse{config: s.config, registration: *result.Registration}, nil
+	}
+	return openapi.TerminalEmailCodeCheckIn201JSONResponse(s.checkInDTO(ctx, device.ID, *result.Visit)), nil
 }
 
 func (s *Server) TerminalEmailCodeCheckOut(

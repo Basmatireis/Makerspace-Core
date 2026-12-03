@@ -18,6 +18,7 @@ import type { LoginRequest, PinLoginRequest, SecondFactorMethod } from '../../ap
 import { ApiError, apiErrorCode } from '../../api/http-client';
 import { BrandMark } from '../../app/BrandMark';
 import { FullPageLoading } from '../../app/PageState';
+import { isEmailAddress } from '../../app/email';
 import {
   currentUserQueryOptions,
   notificationSettingsPath,
@@ -131,7 +132,7 @@ export function LoginPage() {
   const sendCode = async (event?: FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
     const address = codeEmail.trim();
-    if (!/^\S+@\S+\.\S+$/.test(address)) {
+    if (!isEmailAddress(address)) {
       setCodeEmailError('Enter a valid email address.');
       return;
     }

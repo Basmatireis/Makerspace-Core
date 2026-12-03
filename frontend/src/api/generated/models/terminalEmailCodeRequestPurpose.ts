@@ -19,11 +19,13 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export interface VisitorEnrollmentEmailRequest {
-  /**
-     * The visitor's address. Checked by the server, which answers 422 email_invalid for a malformed one.
-     * @minLength 1
-     * @maxLength 320
-     */
-  email: string;
-}
+/**
+ * What the person is about to do. Only `check_in` can send a registration code to an unknown address.
+ */
+export type TerminalEmailCodeRequestPurpose = typeof TerminalEmailCodeRequestPurpose[keyof typeof TerminalEmailCodeRequestPurpose];
+
+
+export const TerminalEmailCodeRequestPurpose = {
+  check_in: 'check_in',
+  check_out: 'check_out',
+} as const;

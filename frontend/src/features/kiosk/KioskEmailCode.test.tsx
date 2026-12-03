@@ -67,8 +67,7 @@ async function requestCode(user: ReturnType<typeof userEvent.setup>, requests: u
   expect(code).toHaveAttribute('inputmode', 'none');
   expect(screen.getByRole('group', { name: 'Code keypad' })).toBeInTheDocument();
   expect(screen.getByText(/No code\? Check your spam folder/)).toBeInTheDocument();
-  // The register callout and the method switcher make room for the code and its keypad.
-  expect(screen.queryByText('First time here?')).toBeNull();
+  // The method switcher makes room for the code and its keypad.
   expect(screen.queryByRole('tab', { name: 'Email code' })).toBeNull();
   return code;
 }
@@ -92,7 +91,7 @@ describe('kiosk check-in with an emailed code', () => {
     await user.click(screen.getByRole('button', { name: 'Back' }));
 
     const code = await requestCode(user, mails);
-    expect(mails).toEqual([{ email: 'grace@example.test' }]);
+    expect(mails).toEqual([{ email: 'grace@example.test', purpose: 'check_in' }]);
     const submit = screen.getAllByRole('button', { name: 'Check in' }).at(-1) as HTMLElement;
     expect(submit).toBeDisabled();
     await user.type(code, '12345a6');

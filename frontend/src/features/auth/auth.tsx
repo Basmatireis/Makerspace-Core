@@ -267,7 +267,6 @@ export function SessionEventHandler() {
           '/complete-invitation',
           '/complete-pin-setup',
           '/verify-email',
-          '/visitor-enrollment',
           '/kiosk',
           '/terminal',
           '/events/signup/manage',
