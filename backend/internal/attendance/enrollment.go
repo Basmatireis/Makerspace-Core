@@ -2,6 +2,7 @@ package attendance
 
 import (
 	"context"
+	"time"
 
 	attendancedb "github.com/Basmatireis/Makerspace-Core/backend/internal/attendance/db"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
@@ -32,4 +33,31 @@ func (s *Service) CheckInAtEnrollment(ctx context.Context, tx pgx.Tx, input Enro
 		return databaseError(err)
 	}
 	return s.afterCheckIn(ctx, tx, row.ID)
+}
+
+// Registration is an enrollment context that a confirmed registration code opened at the kiosk. The raw tokens go to
+// the kiosk as cookies and are stored only as digests.
+type Registration struct {
+	ContextToken string
+	CSRFToken    string
+	ExpiresAt    time.Time
+}
+
+// Registrations is the visitor enrollment module as seen from kiosk attendance. It is wired after construction
+// because the visitor module itself depends on this package.
+type Registrations interface {
+	// PrepareRegistration mails a registration code to an address that is no account's login email, when the kiosk
+	// takes visitor registrations. Anything else sends nothing and is not an error.
+	PrepareRegistration(ctx context.Context, deviceID uuid.UUID, display, normalized string, requestID *uuid.UUID) error
+	// StartRegistration confirms a registration code prepared at this kiosk and opens its enrollment context. Every
+	// reason it cannot answers invalid credentials.
+	StartRegistration(ctx context.Context, deviceID uuid.UUID, email, code string, requestID *uuid.UUID) (Registration, error)
+}
+
+// EmailPreflight checks, independently of any account, that a code mailed to an address can be delivered.
+type EmailPreflight interface {
+	// CheckReady refuses while mail delivery is off, not configured or its server unreachable.
+	CheckReady(ctx context.Context) error
+	// CheckDomain refuses a domain that receives no mail.
+	CheckDomain(ctx context.Context, domain string) error
 }

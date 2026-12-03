@@ -85,14 +85,15 @@ describe('public kiosk and survey pages', () => {
     expect(await screen.findByRole('heading', { name: 'See you, Ada!' })).toBeInTheDocument();
   });
 
-  it('offers visitor registration on the check-in screen only and shows the PIN length as a counter', async () => {
+  it('has no separate registration entry on the check-in screen and shows the PIN length as a counter', async () => {
     mockKiosk('public_tap', adaPresence);
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
 
     await user.click(await screen.findByRole('button', { name: 'Check in' }));
-    expect(await screen.findByText('First time here?')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Register' })).toHaveAttribute('href', '/visitor-enrollment');
+    expect(await screen.findByText('0 digits · 6–12')).toBeInTheDocument();
+    expect(screen.queryByText('First time here?')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Register' })).not.toBeInTheDocument();
     expect(screen.getByText('0 digits · 6–12')).toBeInTheDocument();
     for (const digit of '1234') await user.click(screen.getByRole('button', { name: digit }));
     expect(screen.getByText('4 digits · 6–12')).toBeInTheDocument();

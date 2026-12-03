@@ -19,7 +19,7 @@ import { useBranding } from '../branding/branding';
 import { LegalLinks } from '../branding/LegalLinks';
 import { ConsentScreen } from './components/ConsentScreen';
 import { CheckOutScreen } from './components/CheckOutScreen';
-import type { Credentials, LabRulesNeed } from './components/checkIn';
+import { isRegistrationStarted, type Credentials, type LabRulesNeed } from './components/checkIn';
 import { CredentialsScreen } from './components/CredentialsScreen';
 import { LabRulesScreen } from './components/LabRulesScreen';
 import { HomeScreen } from './components/HomeScreen';
@@ -45,6 +45,8 @@ const CameraCalibrationScreen = lazy(() =>
 const PriceLookup = lazy(() => import('./price/PriceLookup'));
 // Visitor uploads load only on a tablet that takes them, when a person opens them.
 const UploadScreen = lazy(() => import('./upload/UploadScreen'));
+// The registration of a new visitor brings its own styles, camera and PDF viewer; it loads only when a code opens it.
+const VisitorRegistration = lazy(() => import('../visitor/VisitorRegistration'));
 
 type ResultState = {
   kind: 'result';
@@ -67,6 +69,8 @@ type Screen =
   /** The staff PIN of this tablet, and the staff area it unlocks. */
   | { kind: 'staff-pin' }
   | { kind: 'staff' }
+  /** An emailed check-in code belonged to nobody yet: the new visitor registers, then is checked in. */
+  | { kind: 'register' }
   /** Price lookup for machine time and materials, open to everybody at the tablet. */
   | { kind: 'price' }
   /** A person tapped in the presence list. */
@@ -188,6 +192,20 @@ export function VisitorKioskPage() {
     }
   }
 
+  function registrationDone(displayName: string) {
+    void queryClient.invalidateQueries({ queryKey: presenceKey });
+    const notices = contextNotices.filter((notice) => notice.mode === 'everyone_today');
+    setScreen({ kind: 'result', mode: 'check-in', displayName, at: new Date().toISOString(), notices });
+  }
+
+  // The registration is a full-screen flow of its own (header, steps, footer), like the staff area.
+  if (screen.kind === 'register')
+    return (
+      <Suspense fallback={<FullPageLoading label="Loading registration" />}>
+        <VisitorRegistration onDone={registrationDone} onCancel={home} />
+      </Suspense>
+    );
+
   // The unlocked staff area brings its own header and uses the whole width; the presence list is for visitors.
   if (screen.kind === 'staff')
     return (
@@ -264,6 +282,7 @@ export function VisitorKioskPage() {
             mode="check-in"
             methods={context.checkInMethods}
             onSuccess={(result) => credentialsDone('check-in', result)}
+            onRegistration={() => setScreen({ kind: 'register' })}
             onLabRulesNeeded={(credentials, need) => setScreen({ kind: 'lab-rules', credentials, need })}
             onCancel={home}
           />
@@ -302,7 +321,9 @@ export function VisitorKioskPage() {
           <LabRulesScreen
             credentials={screen.credentials}
             need={screen.need}
-            onSuccess={(result) => credentialsDone('check-in', result)}
+            onSuccess={(result) =>
+              isRegistrationStarted(result) ? setScreen({ kind: 'register' }) : credentialsDone('check-in', result)
+            }
             onCancel={home}
           />
         )}

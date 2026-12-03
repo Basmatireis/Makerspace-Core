@@ -20,6 +20,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/manageddevices"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/optional"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/security"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -31,7 +32,7 @@ type CredentialVerifier interface {
 	VerifyPasswordForAttendance(context.Context, string, string, string) (auth.VerifiedIdentity, error)
 	VerifyPINForAttendance(context.Context, string, string, string) (auth.VerifiedIdentity, error)
 	VerifyEmailCodeForAttendance(context.Context, string, string, string) (auth.VerifiedIdentity, error)
-	RequestCheckInEmailCode(ctx context.Context, email string, deviceID uuid.UUID, requestID *uuid.UUID) error
+	RequestCheckInEmailCode(ctx context.Context, email string, request auth.CheckInCodeRequest, requestID *uuid.UUID) error
 	// ConsumeVerifiedTx uses up a one-time proof (an emailed code) inside the attendance transaction, so it is spent
 	// exactly when the check-in or check-out commits.
 	ConsumeVerifiedTx(ctx context.Context, tx pgx.Tx, verified auth.VerifiedIdentity) error
@@ -57,11 +58,24 @@ type PostVisitSurveyTrigger interface {
 }
 
 type Service struct {
-	pool     *pgxpool.Pool
-	auth     CredentialVerifier
-	labRules LabRules
-	surveys  PostVisitSurveyTrigger
-	notices  NotificationEmitter
+	pool          *pgxpool.Pool
+	auth          CredentialVerifier
+	labRules      LabRules
+	surveys       PostVisitSurveyTrigger
+	notices       NotificationEmitter
+	registrations Registrations
+	preflight     EmailPreflight
+}
+
+// SetRegistrations wires the visitor enrollment module, which itself depends on this package. Without it an unknown
+// address at the kiosk gets nothing and no code starts a registration.
+func (s *Service) SetRegistrations(registrations Registrations) { s.registrations = registrations }
+
+// WithEmailPreflight makes the kiosk code request refuse, before promising a code, while mail cannot be delivered or
+// the address's domain receives no mail. Without it those checks are skipped.
+func (s *Service) WithEmailPreflight(preflight EmailPreflight) *Service {
+	s.preflight = preflight
+	return s
 }
 
 // NotificationEmitter is the part of the notification event source this package uses. It writes inside the caller's
@@ -341,42 +355,108 @@ func (s *Service) PINCheckIn(
 	return s.checkIn(ctx, device, verified, choice, requestID)
 }
 
-// RequestEmailCode mails a check-in code to an account that signs in with an emailed code; it works only at a kiosk,
-// not for the web login. Like the web request it never tells whether the address belongs to one.
+// EmailCodePurpose is what the person at the kiosk is about to do with the code they request.
+type EmailCodePurpose string
+
+const (
+	PurposeCheckIn  EmailCodePurpose = "check_in"
+	PurposeCheckOut EmailCodePurpose = "check_out"
+)
+
+// ErrEmailInvalid answers a kiosk code request for an address that cannot receive mail on the internet.
+func ErrEmailInvalid() error {
+	return apperror.New(http.StatusUnprocessableEntity, "email_invalid", "The email address is invalid")
+}
+
+// RequestEmailCode mails a check-in code to an enabled account's login email, or a registration code to an address
+// that is no account's when the person is checking in and this kiosk takes registrations by emailed code. Problems
+// that do not depend on the address having an account (a malformed address, mail delivery that is off or its server
+// unreachable, a domain without mail) are answered first; after that the answer never tells whether the address
+// belongs to an account, and the code is issued and mailed only after answering.
 func (s *Service) RequestEmailCode(
 	ctx context.Context,
 	device manageddevices.DeviceContext,
 	email string,
+	purpose EmailCodePurpose,
 	requestID *uuid.UUID,
 ) error {
+	if purpose != PurposeCheckIn && purpose != PurposeCheckOut {
+		return apperror.InvalidField("purpose: must be check_in or check_out")
+	}
 	row, err := s.kiosk(ctx, device)
 	if err != nil {
 		return err
 	}
-	if requireKioskMethod(row, actionCheckIn, string(manageddevices.KioskMethodEmailCode)) != nil &&
+	checkInByCode := requireKioskMethod(row, actionCheckIn, string(manageddevices.KioskMethodEmailCode)) == nil
+	if !checkInByCode &&
 		requireKioskMethod(row, actionCheckOut, string(manageddevices.KioskMethodEmailCode)) != nil {
 		return errMethodNotAllowed
 	}
-	return s.auth.RequestCheckInEmailCode(ctx, email, device.ID, requestID)
+	_, normalized, err := security.NormalizeMailboxEmail(email)
+	if err != nil {
+		return ErrEmailInvalid()
+	}
+	domain, err := security.MailDomainASCII(normalized)
+	if err != nil {
+		return ErrEmailInvalid()
+	}
+	request := auth.CheckInCodeRequest{DeviceID: device.ID}
+	// The mail checks reach out to DNS and the mail server, so they run only within the kiosk's request budget.
+	if s.preflight != nil {
+		request.Preflight = func(ctx context.Context) error {
+			if err := s.preflight.CheckReady(ctx); err != nil {
+				return err
+			}
+			return s.preflight.CheckDomain(ctx, domain)
+		}
+	}
+	if purpose == PurposeCheckIn && checkInByCode && s.registrations != nil {
+		deviceID := device.ID
+		request.Unknown = func(ctx context.Context, display, normalized string) error {
+			return s.registrations.PrepareRegistration(ctx, deviceID, display, normalized, requestID)
+		}
+	}
+	return s.auth.RequestCheckInEmailCode(ctx, email, request, requestID)
+}
+
+// EmailCodeCheckInResult is the outcome of entering an emailed code at the kiosk: a check-in for an account's code, or
+// the start of a registration for a registration code of this kiosk.
+type EmailCodeCheckInResult struct {
+	Visit        *Visit
+	Registration *Registration
 }
 
 // EmailCodeCheckIn checks in with an emailed code. The code stays valid until a check-in succeeds, so the kiosk can
-// repeat the request after showing the Lab Rules.
+// repeat the request after showing the Lab Rules. A registration code prepared at this kiosk starts the registration
+// instead; the account's code is always tried first, under the same attempt limits.
 func (s *Service) EmailCodeCheckIn(
 	ctx context.Context,
 	device manageddevices.DeviceContext,
 	email, code, source string,
 	choice LabRulesChoice,
 	requestID *uuid.UUID,
-) (Visit, error) {
+) (EmailCodeCheckInResult, error) {
 	if _, err := s.kioskFor(ctx, device, actionCheckIn, manageddevices.KioskMethodEmailCode); err != nil {
-		return Visit{}, err
+		return EmailCodeCheckInResult{}, err
 	}
 	verified, err := s.auth.VerifyEmailCodeForAttendance(ctx, email, code, source)
-	if err != nil {
-		return Visit{}, err
+	if apperror.IsCode(err, "invalid_credentials") && s.registrations != nil {
+		registration, registrationErr := s.registrations.StartRegistration(ctx, device.ID, email, code, requestID)
+		if registrationErr == nil {
+			return EmailCodeCheckInResult{Registration: &registration}, nil
+		}
+		if !apperror.IsCode(registrationErr, "invalid_credentials") {
+			return EmailCodeCheckInResult{}, registrationErr
+		}
 	}
-	return s.checkIn(ctx, device, verified, choice, requestID)
+	if err != nil {
+		return EmailCodeCheckInResult{}, err
+	}
+	visit, err := s.checkIn(ctx, device, verified, choice, requestID)
+	if err != nil {
+		return EmailCodeCheckInResult{}, err
+	}
+	return EmailCodeCheckInResult{Visit: &visit}, nil
 }
 
 // labRulesAdmission decides a terminal check-in against the person's Lab Rules status. It returns the admission

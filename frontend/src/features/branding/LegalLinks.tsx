@@ -11,7 +11,7 @@ const LegalDocumentModal = lazy(() => import('./LegalDocumentModal'));
 export type LegalReturnState = { returnTo?: string };
 
 /** Pages that run on the kiosk, where a legal document must open on top of the page instead of leaving it. */
-const KIOSK_PATHS = ['/kiosk', '/visitor-enrollment'];
+const KIOSK_PATHS = ['/kiosk'];
 
 function useOpensEmbedded() {
   const { pathname } = useLocation();

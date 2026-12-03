@@ -8,11 +8,11 @@ import {
   Switch,
   TextInput,
 } from '@carbon/react';
-import { ArrowLeft, UserFollow } from '@carbon/icons-react';
+import { ArrowLeft } from '@carbon/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
-import type { Visit } from '../../../api/generated/models';
+import type { TerminalRegistrationStarted, Visit } from '../../../api/generated/models';
+import { isEmailAddress } from '../../../app/email';
 import { ApiError } from '../../../api/http-client';
 import { useSecretMutation } from '../../../api/use-secret-mutation';
 import { CodeDigits } from './CodeDigits';
@@ -20,9 +20,12 @@ import { PinKeypad } from './PinKeypad';
 import {
   checkIn,
   checkOut,
+  emailCodeProblem,
+  isRegistrationStarted,
   labRulesNeed,
   requestEmailCode,
   type Credentials,
+  type EmailCodeProblem,
   type KioskAuthMethod,
   type LabRulesNeed,
 } from './checkIn';
@@ -31,7 +34,6 @@ import { useKeyboardAvoidance } from '../useKeyboardAvoidance';
 
 const pinLength = { min: 6, max: 12 };
 const emailCodeLength = 6;
-const emailPattern = /^\S+@\S+\.\S+$/;
 // Visitors sign in with the emailed code, so it comes first when the terminal offers it.
 const methodOrder = ['email_code', 'pin', 'password'] as const;
 const methodLabels: Record<KioskAuthMethod, string> = {
@@ -40,17 +42,34 @@ const methodLabels: Record<KioskAuthMethod, string> = {
   password: 'Email and password',
 };
 
+const domainText = 'This domain does not receive email. Check the address for typos.';
+const mailProblemText: Record<Exclude<EmailCodeProblem, 'invalid' | 'domain'>, { title: string; subtitle: string }> = {
+  mail_unreachable: {
+    title: 'Emails cannot be sent right now',
+    subtitle: 'Please tell a supervisor: the kiosk cannot reach the mail server.',
+  },
+  mail_unavailable: {
+    title: 'Emails cannot be sent right now',
+    subtitle: 'Please tell a supervisor: sending email is switched off.',
+  },
+  rate_limited: { title: 'Code not sent', subtitle: 'The code could not be sent. Try again in a moment.' },
+  other: { title: 'Code not sent', subtitle: 'The code could not be sent. Try again in a moment.' },
+};
+
 // Credentials are entered here for check-in and, when the kiosk has no public tap checkout, for check-out.
 export function CredentialsScreen({
   mode,
   methods,
   onSuccess,
+  onRegistration,
   onLabRulesNeeded,
   onCancel,
 }: {
   mode: 'check-in' | 'check-out';
   methods: KioskAuthMethod[];
   onSuccess: (result: Visit) => void;
+  /** The emailed code belonged to nobody yet: the registration of a new visitor starts (check-in only). */
+  onRegistration?: () => void;
   /** Check-in was refused until the person deals with the Lab Rules; the credentials go on to that screen. */
   onLabRulesNeeded?: (credentials: Credentials, need: LabRulesNeed) => void;
   onCancel: () => void;
@@ -68,16 +87,23 @@ export function CredentialsScreen({
   const ready = emailCode
     ? codeSent
       ? secret.length === emailCodeLength
-      : emailPattern.test(identifier.trim())
+      : isEmailAddress(identifier)
     : identifier.trim() !== '' && (activeMethod === 'pin' ? secret.length >= pinLength.min : secret !== '');
   const label = mode === 'check-in' ? 'Check in' : 'Check out';
 
-  const attendance = useSecretMutation((credentials: Credentials): Promise<Visit> =>
+  const attendance = useSecretMutation((credentials: Credentials): Promise<Visit | TerminalRegistrationStarted> =>
     mode === 'check-in' ? checkIn(credentials) : checkOut(credentials),
   );
 
-  // The answer is the same for every address, so only a transport failure can show here.
-  const sendCode = useMutation({ mutationFn: (email: string) => requestEmailCode(email) });
+  const sendCode = useMutation({
+    mutationFn: (email: string) => requestEmailCode(email, mode === 'check-in' ? 'check_in' : 'check_out'),
+  });
+  const codeProblem: EmailCodeProblem | null = sendCode.isError ? emailCodeProblem(sendCode.error) : null;
+  // Address problems belong to the field; everything else is about the kiosk or the moment and stands above the button.
+  const fieldProblem =
+    codeProblem === 'invalid' ? 'Enter a valid email address.' : codeProblem === 'domain' ? domainText : null;
+  const mailProblem =
+    codeProblem && codeProblem !== 'invalid' && codeProblem !== 'domain' ? mailProblemText[codeProblem] : null;
 
   useEffect(() => {
     if (codeSent) codeInput.current?.focus();
@@ -105,7 +131,8 @@ export function CredentialsScreen({
     try {
       const result = await attendance.mutateAsync(credentials);
       setIdentifier('');
-      onSuccess(result);
+      if (isRegistrationStarted(result)) onRegistration?.();
+      else onSuccess(result);
     } catch (error) {
       // The error is shown from the mutation state; the secret is already cleared. A check-in that waits for the
       // Lab Rules hands the credentials over instead: the person confirms next and the same entries are resubmitted.
@@ -158,22 +185,6 @@ export function CredentialsScreen({
 
       <h1 className="tablet-identify__title">{mode === 'check-in' ? 'Who is arriving?' : 'Who is leaving?'}</h1>
 
-      {/* First-time visitors have no credentials yet: their way in sits right under the question. */}
-      {/* Once a code is on its way the screen belongs to it, so the code and keypad fit without scrolling. */}
-      {mode === 'check-in' && !(emailCode && codeSent) && (
-        <div className="tablet-register">
-          <div>
-            <p className="tablet-register__title">First time here?</p>
-            <p className="tablet-register__text">
-              Register as a visitor. It takes about two minutes and checks you in.
-            </p>
-          </div>
-          <Button as={Link} to="/visitor-enrollment" size="xl" renderIcon={UserFollow}>
-            Register
-          </Button>
-        </div>
-      )}
-
       {available.length > 1 && !(emailCode && codeSent) && (
         <ContentSwitcher
           size="lg"
@@ -195,14 +206,23 @@ export function CredentialsScreen({
               type="email"
               labelText="Email"
               helperText={
-                codeSent ? 'We sent a six-digit code to this address. It is valid for ten minutes.' : undefined
+                codeSent
+                  ? 'We sent a six-digit code to this address. It is valid for ten minutes.'
+                  : mode === 'check-in'
+                    ? "Members and visitors get a code by email. New here? You'll register right after."
+                    : undefined
               }
+              invalid={fieldProblem !== null}
+              invalidText={fieldProblem ?? undefined}
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
               readOnly={codeSent}
               value={identifier}
-              onChange={(event) => setIdentifier(event.target.value)}
+              onChange={(event) => {
+                setIdentifier(event.target.value);
+                if (sendCode.isError) sendCode.reset();
+              }}
             />
             {codeSent && (
               <Button
@@ -240,16 +260,16 @@ export function CredentialsScreen({
           )}
           {codeSent && (
             <p className="tablet-code-hint">
-              No code? Check your spam folder. You can request up to five codes every 15 minutes.
+              No code? Check your spam folder and the address above. You can request up to five codes every 15 minutes.
             </p>
           )}
-          {sendCode.isError && (
+          {mailProblem && (
             <InlineNotification
               kind="error"
               lowContrast
               hideCloseButton
-              title="Code not sent"
-              subtitle="The code could not be sent. Try again in a moment."
+              title={mailProblem.title}
+              subtitle={mailProblem.subtitle}
             />
           )}
           {error}

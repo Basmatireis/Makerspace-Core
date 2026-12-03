@@ -107,27 +107,38 @@ func TestControlledVisitorEnrollmentAndAdmission(t *testing.T) {
 		ID: otherDevice.Device.ID, Name: otherDevice.Device.Name, DeviceTypeID: otherDevice.Device.DeviceTypeID,
 		DeviceTypeName: otherDevice.Device.DeviceTypeName,
 	}
-	if _, err := service.Begin(ctx, unapprovedContext); !apperror.IsCode(err, "not_found") {
-		t.Fatalf("unapproved device begin error=%v", err)
+	// A device whose type does not take registrations gets no registration code.
+	if err := service.PrepareRegistration(
+		ctx, unapprovedContext.ID, "elsewhere@example.test", "elsewhere@example.test", nil,
+	); err != nil {
+		t.Fatal(err)
 	}
+	if notifier.enrollmentCode("elsewhere@example.test") != "" {
+		t.Fatal("a device that does not take registrations mailed a registration code")
+	}
+	assertCount(t, pool, `SELECT count(*) FROM visitor_enrollment_contexts`, 0)
 
-	issue, err := service.Begin(ctx, approvedContext)
+	email := "new-visitor@example.test"
+	if err := service.PrepareRegistration(ctx, approvedContext.ID, email, email, nil); err != nil {
+		t.Fatal(err)
+	}
+	registration, err := service.StartRegistration(ctx, approvedContext.ID, email, notifier.enrollmentCode(email), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	enrollment, err := service.AuthenticateContext(ctx, issue.ContextToken)
+	enrollment, err := service.AuthenticateContext(ctx, registration.ContextToken)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := visitor.ValidateCSRF(enrollment, issue.CSRFToken, issue.CSRFToken); err != nil {
+	if err := visitor.ValidateCSRF(enrollment, registration.CSRFToken, registration.CSRFToken); err != nil {
 		t.Fatal(err)
 	}
-	if err := visitor.ValidateCSRF(enrollment, issue.CSRFToken, "wrong-token"); !apperror.IsCode(err, "csrf_invalid") {
+	if err := visitor.ValidateCSRF(enrollment, registration.CSRFToken, "wrong-token"); !apperror.IsCode(err, "csrf_invalid") {
 		t.Fatalf("invalid enrollment CSRF error=%v", err)
 	}
 	state, err := service.State(ctx, enrollment)
 	if err != nil || state.CurrentLabRules == nil || state.CurrentLabRules.HumanRevision != "2026-visitor" ||
-		state.Email != "" || state.EmailVerified {
+		state.Email != email || !state.EmailVerified {
 		t.Fatalf("visitor state=%#v err=%v", state, err)
 	}
 	assertCount(t, pool, `SELECT count(*) FROM people`, 1)
@@ -136,17 +147,6 @@ func TestControlledVisitorEnrollmentAndAdmission(t *testing.T) {
 	input := visitor.SubmissionInput{
 		FirstName: "New", LastName: "Visitor",
 		ProfileImage: visitorTestJPEG(t), ProfileImageFilename: "camera.jpg", LabRulesAccepted: true,
-	}
-	// Without a verified address nothing is created.
-	if _, err := service.Submit(ctx, enrollment, input, nil); !apperror.IsCode(err, "email_verification_required") {
-		t.Fatalf("unverified submission error=%v", err)
-	}
-	assertCount(t, pool, `SELECT count(*) FROM people`, 1)
-
-	email := "new-visitor@example.test"
-	enrollment = verifyEnrollmentEmail(t, service, notifier, issue.ContextToken, enrollment, email)
-	if state, err = service.State(ctx, enrollment); err != nil || state.Email != email || !state.EmailVerified {
-		t.Fatalf("verified state=%#v err=%v", state, err)
 	}
 	result, err := service.Submit(ctx, enrollment, input, nil)
 	if err != nil {
@@ -206,7 +206,7 @@ func TestControlledVisitorEnrollmentAndAdmission(t *testing.T) {
 		1,
 		enrollment.ID,
 	)
-	if _, err := service.AuthenticateContext(ctx, issue.ContextToken); !apperror.IsCode(err, "unauthenticated") {
+	if _, err := service.AuthenticateContext(ctx, registration.ContextToken); !apperror.IsCode(err, "unauthenticated") {
 		t.Fatalf("consumed enrollment context error=%v", err)
 	}
 	assertCount(t, pool, `SELECT count(*) FROM people`, 2)
@@ -250,53 +250,16 @@ func TestControlledVisitorEnrollmentAndAdmission(t *testing.T) {
 		t.Fatalf("confirmed admission=%#v err=%v", admitted, err)
 	}
 
-	// An address that already is a login email is refused before any code is sent: that person checks in instead.
-	duplicateIssue, err := service.Begin(ctx, approvedContext)
-	if err != nil {
+	// An address that already is a login email gets no registration code: that person checks in instead.
+	if err := service.PrepareRegistration(ctx, approvedContext.ID, "NEW-visitor@example.test", email, nil); err != nil {
 		t.Fatal(err)
 	}
-	duplicateContext, err := service.AuthenticateContext(ctx, duplicateIssue.ContextToken)
-	if err != nil {
-		t.Fatal(err)
+	if notifier.enrollmentCode("NEW-visitor@example.test") != notifier.enrollmentCode(email) {
+		t.Fatal("an existing login email received a new registration code")
 	}
-	if err := service.SendEmailCode(ctx, duplicateContext, "NEW-visitor@example.test", nil); !apperror.IsCode(
-		err, "authentication_identifier_exists",
-	) {
-		t.Fatalf("existing address error=%v", err)
-	}
+	assertCount(t, pool, `SELECT count(*) FROM visitor_enrollment_contexts`, 1)
 	assertCount(t, pool, `SELECT count(*) FROM people`, 2)
 	assertCount(t, pool, `SELECT count(*) FROM accounts`, 2)
-	if _, err := service.AuthenticateContext(ctx, duplicateIssue.ContextToken); err != nil {
-		t.Fatalf("a refused address should not consume its context: %v", err)
-	}
-}
-
-// verifyEnrollmentEmail mails a code for email on the enrollment context, confirms it and reads the context again.
-func verifyEnrollmentEmail(
-	t *testing.T,
-	service *visitor.Service,
-	notifier *notificationRecorder,
-	token string,
-	enrollment visitor.Context,
-	email string,
-) visitor.Context {
-	t.Helper()
-	ctx := testContext(t)
-	if err := service.SendEmailCode(ctx, enrollment, email, nil); err != nil {
-		t.Fatal(err)
-	}
-	code := notifier.enrollmentCode(email)
-	if code == "" {
-		t.Fatal("enrollment code was not mailed")
-	}
-	if err := service.ConfirmEmail(ctx, enrollment, code, nil); err != nil {
-		t.Fatal(err)
-	}
-	refreshed, err := service.AuthenticateContext(ctx, token)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return refreshed
 }
 
 func visitorTestJPEG(t *testing.T) []byte {
@@ -373,11 +336,18 @@ func TestVisitorEnrollmentPinsPresentedLabRules(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	issue, err := service.Begin(ctx, manageddevices.DeviceContext{ID: device.Device.ID, DeviceTypeID: deviceType.ID})
+	// The version in effect when the registration code is confirmed is the one the kiosk shows and the visitor accepts.
+	pinnedEmail := "pinned@example.test"
+	if err := service.PrepareRegistration(ctx, device.Device.ID, pinnedEmail, pinnedEmail, nil); err != nil {
+		t.Fatal(err)
+	}
+	registration, err := service.StartRegistration(
+		ctx, device.Device.ID, pinnedEmail, notifier.enrollmentCode(pinnedEmail), nil,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	enrollment, err := service.AuthenticateContext(ctx, issue.ContextToken)
+	enrollment, err := service.AuthenticateContext(ctx, registration.ContextToken)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -403,7 +373,6 @@ func TestVisitorEnrollmentPinsPresentedLabRules(t *testing.T) {
 	if err != nil || string(data) != "original" {
 		t.Fatalf("PDF switched version: %q %v", data, err)
 	}
-	enrollment = verifyEnrollmentEmail(t, service, notifier, issue.ContextToken, enrollment, "pinned@example.test")
 	result, err := service.Submit(
 		ctx,
 		enrollment,
@@ -422,7 +391,7 @@ func TestVisitorEnrollmentPinsPresentedLabRules(t *testing.T) {
 	}
 	assertCount(t, pool, `SELECT count(*) FROM people WHERE first_name='Pinned'`, 0)
 	assertCount(t, pool, `SELECT count(*) FROM laborordnung_confirmations`, 0)
-	if _, err := service.AuthenticateContext(ctx, issue.ContextToken); err != nil {
+	if _, err := service.AuthenticateContext(ctx, registration.ContextToken); err != nil {
 		t.Fatalf("a refused submission must not consume the context: %v", err)
 	}
 	if current, err := labRules.CurrentVersion(ctx); err != nil || current.ID != newer {
@@ -481,15 +450,7 @@ func TestVisitorEnrollmentChecksTheVisitorIn(t *testing.T) {
 			}, nil); err != nil {
 				t.Fatal(err)
 			}
-			deviceContext := manageddevices.DeviceContext{ID: device.Device.ID, DeviceTypeID: deviceType.ID}
-			issue, err := service.Begin(ctx, deviceContext)
-			if err != nil {
-				t.Fatal(err)
-			}
-			enrollment, err := service.AuthenticateContext(ctx, issue.ContextToken)
-			if err != nil {
-				t.Fatal(err)
-			}
+			enrollment := startRegistration(t, service, notifier, device.Device.ID, "arriving@example.test")
 			state, err := service.State(ctx, enrollment)
 			if err != nil {
 				t.Fatal(err)
@@ -497,7 +458,6 @@ func TestVisitorEnrollmentChecksTheVisitorIn(t *testing.T) {
 			if state.LabRulesRequired != (mode != "not_required") || state.CurrentLabRules == nil {
 				t.Fatalf("state=%#v for mode %s: the kiosk asks for the Lab Rules only when enrollment records the confirmation", state, mode)
 			}
-			enrollment = verifyEnrollmentEmail(t, service, notifier, issue.ContextToken, enrollment, "arriving@example.test")
 			if mode != "not_required" {
 				_, err = service.Submit(ctx, enrollment, visitor.SubmissionInput{
 					FirstName: "Arriving", LastName: "Visitor", ProfileImage: visitorTestJPEG(t),

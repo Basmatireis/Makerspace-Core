@@ -493,39 +493,38 @@ func (s *Server) authenticationMiddleware(next http.Handler, logger *slog.Logger
 				return
 			}
 			ctx := context.WithValue(r.Context(), visitorDeviceContextKey, *device)
-			if r.URL.Path != apiBasePath+"/visitor-enrollment/context" {
-				cookie, err := r.Cookie(s.config.EnrollmentCookieName)
-				if err != nil {
-					writeAPIError(w, r, apperror.Unauthenticated, logger)
-					return
-				}
-				enrollment, err := s.visitor.AuthenticateContext(ctx, cookie.Value)
-				if err != nil || enrollment.ManagedDeviceID != device.ID {
-					if err == nil {
-						err = apperror.Unauthenticated
-					}
-					writeAPIError(w, r, err, logger)
-					return
-				}
-				if isUnsafeMethod(r.Method) {
-					csrfCookie, cookieErr := r.Cookie(s.config.EnrollmentCSRFName)
-					if cookieErr != nil ||
-						visitor.ValidateCSRF(
-							enrollment,
-							cookieValue(csrfCookie),
-							r.Header.Get("X-Enrollment-CSRF-Token"),
-						) != nil {
-						writeAPIError(
-							w,
-							r,
-							apperror.New(http.StatusForbidden, "csrf_invalid", "CSRF validation failed"),
-							logger,
-						)
-						return
-					}
-				}
-				ctx = context.WithValue(ctx, visitorEnrollmentContextKey, enrollment)
+			// Every enrollment operation runs on the context a confirmed registration code opened at this kiosk.
+			cookie, err := r.Cookie(s.config.EnrollmentCookieName)
+			if err != nil {
+				writeAPIError(w, r, apperror.Unauthenticated, logger)
+				return
 			}
+			enrollment, err := s.visitor.AuthenticateContext(ctx, cookie.Value)
+			if err != nil || enrollment.ManagedDeviceID != device.ID {
+				if err == nil {
+					err = apperror.Unauthenticated
+				}
+				writeAPIError(w, r, err, logger)
+				return
+			}
+			if isUnsafeMethod(r.Method) {
+				csrfCookie, cookieErr := r.Cookie(s.config.EnrollmentCSRFName)
+				if cookieErr != nil ||
+					visitor.ValidateCSRF(
+						enrollment,
+						cookieValue(csrfCookie),
+						r.Header.Get("X-Enrollment-CSRF-Token"),
+					) != nil {
+					writeAPIError(
+						w,
+						r,
+						apperror.New(http.StatusForbidden, "csrf_invalid", "CSRF validation failed"),
+						logger,
+					)
+					return
+				}
+			}
+			ctx = context.WithValue(ctx, visitorEnrollmentContextKey, enrollment)
 			next.ServeHTTP(w, r.WithContext(ctx))
 			return
 		}
@@ -1203,10 +1202,8 @@ func sourceAddress(ctx context.Context) string {
 
 func isVisitorEnrollmentPublicPath(path string) bool {
 	switch path {
-	case apiBasePath + "/visitor-enrollment/context", apiBasePath + "/visitor-enrollment/state",
-		apiBasePath + "/visitor-enrollment/lab-rules.pdf", apiBasePath + "/visitor-enrollment/submissions",
-		apiBasePath + "/visitor-enrollment/email-verification",
-		apiBasePath + "/visitor-enrollment/email-verification/confirm":
+	case apiBasePath + "/visitor-enrollment/state", apiBasePath + "/visitor-enrollment/lab-rules.pdf",
+		apiBasePath + "/visitor-enrollment/submissions":
 		return true
 	default:
 		return false
