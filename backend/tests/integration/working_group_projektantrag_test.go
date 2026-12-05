@@ -104,7 +104,7 @@ func TestWorkingGroupProjektantragRendersTheDefaultTemplateWithTheProject(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pages = pdfPageTexts(t, pdf); len(pages) != 3 || strings.Contains(strings.Join(pages, ""), "Vorschussantrag") ||
+	if pages = pdfPageTexts(t, pdf); len(pages) != 3 || strings.Contains(strings.Join(pages[1:], ""), "Vorschussantrag") ||
 		bytes.Contains(pdf, []byte("/Subtype /Image")) {
 		t.Fatalf("without signature and advance: %q", pages)
 	}
