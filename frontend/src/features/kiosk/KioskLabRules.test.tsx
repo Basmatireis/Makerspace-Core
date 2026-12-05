@@ -41,7 +41,7 @@ function mockKiosk(rules = { id: versionId, humanRevision: '2026-09', effectiveA
         offerSurveysAtCheckout: false,
         kioskResetSeconds: 60,
         checkInMethods: ['email_code'],
-        checkOutMethods: ['pin'],
+        checkOutMethods: [],
         capabilities: ['nfc'],
         staffDestination: 'login',
         staffToolsEnabled: false,

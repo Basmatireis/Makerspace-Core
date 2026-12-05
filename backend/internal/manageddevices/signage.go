@@ -67,7 +67,7 @@ func CreateSignagePlayerDeviceTx(
 		AllowedAppModes: []string{
 			string(ModeSignagePlayer),
 		}, CheckInMethods: optional.ConvertSlice[string](CheckInKioskMethods),
-		CheckOutMethods:   optional.ConvertSlice[string](AllKioskMethods),
+		CheckOutMethods: []string{}, AllowTapCheckout: true,
 		KioskResetSeconds: DefaultKioskResetSeconds,
 	})
 	if err != nil {

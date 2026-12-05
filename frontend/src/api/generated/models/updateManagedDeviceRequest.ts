@@ -20,7 +20,6 @@
  */
 import type { DeviceApplicationMode } from './deviceApplicationMode';
 import type { DeviceCapability } from './deviceCapability';
-import type { KioskAuthenticationMethod } from './kioskAuthenticationMethod';
 import type { UUIDv7 } from './uUIDv7';
 import type { Version } from './version';
 import type { VisitorUploadSettings } from './visitorUploadSettings';
@@ -42,13 +41,6 @@ export interface UpdateManagedDeviceRequest {
      * @maxItems 2
      */
   allowedApplicationModes: DeviceApplicationMode[];
-  /**
-     * How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
-     * @maxItems 3
-     */
-  checkOutMethods: KioskAuthenticationMethod[];
-  /** Also lets a person check out by tapping their name in the presence list. Required while `checkOutMethods` is empty. */
-  allowTapCheckout: boolean;
   /** Offer the check-out survey on this tablet after a check-out. After a tap in the presence list the answers are stored without a person. */
   offerSurveysAtCheckout: boolean;
   /**

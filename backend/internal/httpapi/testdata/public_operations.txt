@@ -94,9 +94,6 @@ POST /scim/v2/Users CreateSCIMUser
 POST /signage/player/heartbeat PostSignagePlayerHeartbeat
 POST /terminal/check-in/email-code TerminalEmailCodeCheckIn
 POST /terminal/check-in/pin TerminalPinCheckIn
-POST /terminal/check-out/email-code TerminalEmailCodeCheckOut
-POST /terminal/check-out/password TerminalPasswordCheckOut
-POST /terminal/check-out/pin TerminalPinCheckOut
 POST /terminal/consents TerminalAnswerConsents
 POST /terminal/email-code RequestTerminalEmailCode
 POST /terminal/presence/{visitId}/check-out TerminalPublicCheckOut

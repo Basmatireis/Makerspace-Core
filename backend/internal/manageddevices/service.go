@@ -99,12 +99,11 @@ type DeviceSettings struct {
 	SessionPolicyID         *uuid.UUID
 	KioskEnabled            bool
 	AllowedApplicationModes []ApplicationMode
-	// CheckInMethods and CheckOutMethods are the ways people may identify to check in and out. Check-in is always
-	// CheckInKioskMethods (validation sets it); check-out may have none only while AllowTapCheckout is on, so a kiosk
-	// always offers a way out.
+	// CheckInMethods and CheckOutMethods are the ways people may identify to check in and out. Validation sets them:
+	// check-in is always CheckInKioskMethods, and check-out needs no identification, only a tap (AllowTapCheckout).
 	CheckInMethods  []KioskMethod
 	CheckOutMethods []KioskMethod
-	// AllowTapCheckout adds check-out by tapping a name in the presence list.
+	// AllowTapCheckout is check-out by tapping a name in the presence list; validation always turns it on.
 	AllowTapCheckout       bool
 	OfferSurveysAtCheckout bool
 	// KioskResetSeconds is zero for "default" (60); otherwise 15..600.
@@ -396,24 +395,6 @@ func sameStringSet[T ~string](left, right []T) bool {
 	return true
 }
 
-// normalizeKioskMethods rejects unknown and repeated methods and returns the set in the kiosk's order.
-func normalizeKioskMethods(methods []KioskMethod) ([]KioskMethod, error) {
-	chosen := make(map[KioskMethod]bool, len(methods))
-	for _, method := range methods {
-		if !slices.Contains(AllKioskMethods, method) || chosen[method] {
-			return nil, apperror.InvalidField("kiosk methods must contain unique supported values")
-		}
-		chosen[method] = true
-	}
-	result := make([]KioskMethod, 0, len(chosen))
-	for _, method := range AllKioskMethods {
-		if chosen[method] {
-			result = append(result, method)
-		}
-	}
-	return result, nil
-}
-
 func validateDeviceSettings(settings DeviceSettings) (DeviceSettings, error) {
 	if len(settings.AllowedApplicationModes) == 0 {
 		settings.AllowedApplicationModes = []ApplicationMode{ModeStaffUI}
@@ -431,15 +412,11 @@ func validateDeviceSettings(settings DeviceSettings) (DeviceSettings, error) {
 	if settings.KioskResetSeconds == 0 {
 		settings.KioskResetSeconds = DefaultKioskResetSeconds
 	}
-	// Check-in takes only an emailed code; whatever the caller named is replaced.
+	// Check-in takes only an emailed code and check-out only a tap on the name in the presence list; whatever the
+	// caller named is replaced.
 	settings.CheckInMethods = slices.Clone(CheckInKioskMethods)
-	var err error
-	if settings.CheckOutMethods, err = normalizeKioskMethods(settings.CheckOutMethods); err != nil {
-		return settings, err
-	}
-	if len(settings.CheckOutMethods) == 0 && !settings.AllowTapCheckout {
-		return settings, apperror.InvalidField("checkOutMethods may be empty only while tap check-out is allowed")
-	}
+	settings.CheckOutMethods = []KioskMethod{}
+	settings.AllowTapCheckout = true
 	if settings.KioskResetSeconds < MinKioskResetSeconds || settings.KioskResetSeconds > MaxKioskResetSeconds {
 		return settings, apperror.InvalidField("kioskResetSeconds must be between 15 and 600")
 	}

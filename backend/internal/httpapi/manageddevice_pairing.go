@@ -177,8 +177,6 @@ func (s *Server) PairManagedDevice(
 			SessionPolicyID:         nullableUUID(r.Body.SessionPolicyId),
 			KioskEnabled:            r.Body.TerminalEnabled,
 			AllowedApplicationModes: applicationModeStrings(r.Body.AllowedApplicationModes),
-			CheckOutMethods:         kioskMethodsFromDTO(r.Body.CheckOutMethods),
-			AllowTapCheckout:        r.Body.AllowTapCheckout,
 			OfferSurveysAtCheckout:  r.Body.OfferSurveysAtCheckout,
 			KioskResetSeconds:       int32(r.Body.KioskResetSeconds),
 			Capabilities:            capabilities,

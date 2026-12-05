@@ -42,8 +42,6 @@ export function PairDeviceModal({
     sessionPolicyId: null,
     terminalEnabled: true,
     allowedApplicationModes: ['visitor_terminal'],
-    checkOutMethods: ['email_code', 'password'],
-    allowTapCheckout: false,
     offerSurveysAtCheckout: false,
     kioskResetSeconds: 60,
     capabilities: [],

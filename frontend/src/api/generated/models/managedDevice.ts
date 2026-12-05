@@ -60,11 +60,11 @@ export interface ManagedDevice {
      */
   checkInMethods: KioskAuthenticationMethod[];
   /**
-     * How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
+     * Always empty. Nobody identifies to check out; a person taps their name in the presence list.
      * @maxItems 3
      */
   checkOutMethods: KioskAuthenticationMethod[];
-  /** Also lets a person check out by tapping their name in the presence list. Required while `checkOutMethods` is empty. */
+  /** Always true: a person checks out by tapping their name in the presence list, the only way to check out. */
   allowTapCheckout: boolean;
   /** Offer the check-out survey on this tablet after a check-out. After a tap in the presence list the answers are stored without a person. */
   offerSurveysAtCheckout: boolean;

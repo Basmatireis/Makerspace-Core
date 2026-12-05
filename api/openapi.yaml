@@ -14371,14 +14371,13 @@ paths:
     post:
       tags: [Attendance]
       operationId: requestTerminalEmailCode
-      summary: Mail a one-time code for checking in, checking out or registering at this kiosk
+      summary: Mail a one-time code for checking in or registering at this kiosk
       description: |
         The person types an email address and receives a six-digit code, valid for ten minutes and five wrong entries:
         - The login email of an enabled account (also one that otherwise signs in with a password or PIN) gets a
-          check-in code. It works only for `/terminal/check-in/email-code` and `/terminal/check-out/email-code`,
-          never for the web login. A pending password reset or a used-up budget of wrong codes sends nothing.
-        - An address that is no account's login email gets a registration code, but only when `purpose` is
-          `check_in` and this kiosk accepts visitor registrations (visitor enrollment enabled for its device type).
+          check-in code. It works only for `/terminal/check-in/email-code`, never for the web login. A pending password reset or a used-up budget of wrong codes sends nothing.
+        - An address that is no account's login email gets a registration code, but only when this kiosk accepts
+          visitor registrations (visitor enrollment enabled for its device type).
           Entering that code at `/terminal/check-in/email-code` on this kiosk starts the registration.
         - Anything else sends nothing.
         Address-independent problems are answered before anything is sent: `422 email_invalid` for a malformed
@@ -14437,49 +14436,6 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "429": {$ref: "#/components/responses/TooManyRequests"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-  /terminal/check-out/password:
-    post:
-      tags: [Attendance]
-      operationId: terminalPasswordCheckOut
-      description: 403 `attendance_method_not_allowed` when this kiosk's `checkOutMethods` do not include this way of identifying; the credentials are then not checked.
-      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AttendancePasswordRequest"}}}}
-      responses:
-        "200": {description: Visitor checked out., content: {application/json: {schema: {$ref: "#/components/schemas/Visit"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-  /terminal/check-out/pin:
-    post:
-      tags: [Attendance]
-      operationId: terminalPinCheckOut
-      description: 403 `attendance_method_not_allowed` when this kiosk's `checkOutMethods` do not include this way of identifying; the credentials are then not checked.
-      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AttendancePinRequest"}}}}
-      responses:
-        "200": {description: Visitor checked out., content: {application/json: {schema: {$ref: "#/components/schemas/Visit"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-  /terminal/check-out/email-code:
-    post:
-      tags: [Attendance]
-      operationId: terminalEmailCodeCheckOut
-      description: Checks out with the code from `POST /terminal/email-code`; the code is consumed only by a successful check-out. 403 `attendance_method_not_allowed` when this kiosk's `checkOutMethods` do not include `email_code`.
-      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AttendanceEmailCodeRequest"}}}}
-      responses:
-        "200": {description: Visitor checked out., content: {application/json: {schema: {$ref: "#/components/schemas/Visit"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
         "500": {$ref: "#/components/responses/InternalServerError"}
   /terminal/consents:
@@ -15001,7 +14957,7 @@ paths:
       tags: [Attendance]
       operationId: terminalPublicCheckOut
       description: |
-        403 unless the kiosk has `allowTapCheckout`. When the kiosk offers surveys, the answer may carry `surveyOffer`.
+        The only way to check out at a kiosk. When the kiosk offers surveys, the answer may carry `surveyOffer`.
         Anyone can tap any name, so that offer names nobody: it is bound only to this tablet, single use and valid for
         15 minutes, and its answers are stored without a person; e-mail and "never ask again" are not available.
       security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
@@ -20340,9 +20296,9 @@ components:
           type: array
           maxItems: 3
           uniqueItems: true
-          description: How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
+          description: Always empty. Nobody identifies to check out; a person taps their name in the presence list.
           items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
-        allowTapCheckout: {type: boolean, description: "Also lets a person check out by tapping their name in the presence list. Required while `checkOutMethods` is empty."}
+        allowTapCheckout: {type: boolean, description: "Always true: a person checks out by tapping their name in the presence list, the only way to check out."}
         offerSurveysAtCheckout: {type: boolean, description: "Offer the check-out survey on this tablet after a check-out. After a tap in the presence list the answers are stored without a person."}
         kioskResetSeconds: {type: integer, minimum: 15, maximum: 600, description: "Seconds of inactivity after which the tablet returns to its start screen."}
         staffToolsEnabled: {type: boolean, description: "Whether the staff area of this kiosk can be unlocked with its staff PIN. Only on while a PIN is set."}
@@ -20368,7 +20324,7 @@ components:
     CreateManagedDeviceRequest:
       type: object
       additionalProperties: false
-      required: [name, deviceTypeId, expiresAt, credentialDelivery, sessionPolicyId, terminalEnabled, allowedApplicationModes, checkOutMethods, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, capabilities]
+      required: [name, deviceTypeId, expiresAt, credentialDelivery, sessionPolicyId, terminalEnabled, allowedApplicationModes, offerSurveysAtCheckout, kioskResetSeconds, capabilities]
       properties:
         name: {type: string, minLength: 1, maxLength: 100}
         deviceTypeId: {$ref: "#/components/schemas/UUIDv7"}
@@ -20384,20 +20340,13 @@ components:
           maxItems: 2
           uniqueItems: true
           items: {$ref: "#/components/schemas/DeviceApplicationMode"}
-        checkOutMethods:
-          type: array
-          maxItems: 3
-          uniqueItems: true
-          description: How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
-          items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
-        allowTapCheckout: {type: boolean, description: "Also lets a person check out by tapping their name in the presence list. Required while `checkOutMethods` is empty."}
         offerSurveysAtCheckout: {type: boolean, description: "Offer the check-out survey on this tablet after a check-out. After a tap in the presence list the answers are stored without a person."}
         kioskResetSeconds: {type: integer, minimum: 15, maximum: 600, description: "Seconds of inactivity after which the tablet returns to its start screen."}
         capabilities: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/DeviceCapability"}}
     UpdateManagedDeviceRequest:
       type: object
       additionalProperties: false
-      required: [name, deviceTypeId, expiresAt, sessionPolicyId, terminalEnabled, allowedApplicationModes, checkOutMethods, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, capabilities, expectedVersion]
+      required: [name, deviceTypeId, expiresAt, sessionPolicyId, terminalEnabled, allowedApplicationModes, offerSurveysAtCheckout, kioskResetSeconds, capabilities, expectedVersion]
       properties:
         name: {type: string, minLength: 1, maxLength: 100}
         deviceTypeId: {$ref: "#/components/schemas/UUIDv7"}
@@ -20413,13 +20362,6 @@ components:
           maxItems: 2
           uniqueItems: true
           items: {$ref: "#/components/schemas/DeviceApplicationMode"}
-        checkOutMethods:
-          type: array
-          maxItems: 3
-          uniqueItems: true
-          description: How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
-          items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
-        allowTapCheckout: {type: boolean, description: "Also lets a person check out by tapping their name in the presence list. Required while `checkOutMethods` is empty."}
         offerSurveysAtCheckout: {type: boolean, description: "Offer the check-out survey on this tablet after a check-out. After a tap in the presence list the answers are stored without a person."}
         kioskResetSeconds: {type: integer, minimum: 15, maximum: 600, description: "Seconds of inactivity after which the tablet returns to its start screen."}
         capabilities: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/DeviceCapability"}}
@@ -20472,7 +20414,7 @@ components:
       type: object
       additionalProperties: false
       description: The pairing code plus the fields of `CreateManagedDeviceRequest`; the kiosk chose the credential delivery when it requested the code.
-      required: [code, name, deviceTypeId, expiresAt, sessionPolicyId, terminalEnabled, allowedApplicationModes, checkOutMethods, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, capabilities]
+      required: [code, name, deviceTypeId, expiresAt, sessionPolicyId, terminalEnabled, allowedApplicationModes, offerSurveysAtCheckout, kioskResetSeconds, capabilities]
       properties:
         code: {type: string, minLength: 1, maxLength: 20, description: "The six characters the kiosk shows; case, spaces and dashes are ignored."}
         name: {type: string, minLength: 1, maxLength: 100}
@@ -20488,13 +20430,6 @@ components:
           maxItems: 2
           uniqueItems: true
           items: {$ref: "#/components/schemas/DeviceApplicationMode"}
-        checkOutMethods:
-          type: array
-          maxItems: 3
-          uniqueItems: true
-          description: How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
-          items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
-        allowTapCheckout: {type: boolean}
         offerSurveysAtCheckout: {type: boolean}
         kioskResetSeconds: {type: integer, minimum: 15, maximum: 600}
         capabilities: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/DeviceCapability"}}
@@ -28076,7 +28011,7 @@ components:
       properties:
         deviceId: {$ref: "#/components/schemas/UUIDv7"}
         deviceName: {type: string}
-        allowTapCheckout: {type: boolean, description: "Also lets a person check out by tapping their name in the presence list. Required while `checkOutMethods` is empty."}
+        allowTapCheckout: {type: boolean, description: "Always true: a person checks out by tapping their name in the presence list, the only way to check out."}
         offerSurveysAtCheckout: {type: boolean, description: "Offer the check-out survey on this tablet after a check-out. After a tap in the presence list the answers are stored without a person."}
         kioskResetSeconds: {type: integer, minimum: 15, maximum: 600, description: "Seconds of inactivity after which the tablet returns to its start screen."}
         checkInMethods:
@@ -28090,7 +28025,7 @@ components:
           type: array
           maxItems: 3
           uniqueItems: true
-          description: How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
+          description: Always empty. Nobody identifies to check out; a person taps their name in the presence list.
           items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
         capabilities: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/DeviceCapability"}}
         staffDestination: {type: string, enum: [login]}
@@ -28268,38 +28203,12 @@ components:
         id: {$ref: "#/components/schemas/UUIDv7"}
         humanRevision: {type: string}
         effectiveAt: {type: string, format: date-time}
-    AttendancePasswordRequest:
-      type: object
-      additionalProperties: false
-      required: [email, password]
-      properties:
-        email: {$ref: "#/components/schemas/Email"}
-        password: {$ref: "#/components/schemas/ExistingPassword"}
-    AttendancePinRequest:
-      type: object
-      additionalProperties: false
-      required: [loginName, pin]
-      properties:
-        loginName: {type: string, minLength: 3, maxLength: 64}
-        pin: {type: string, format: password, minLength: 6, maxLength: 12, pattern: "^[0-9]{6,12}$", writeOnly: true}
-    AttendanceEmailCodeRequest:
-      type: object
-      additionalProperties: false
-      required: [email, code]
-      properties:
-        email: {$ref: "#/components/schemas/Email"}
-        code: {$ref: "#/components/schemas/EmailLoginCode"}
     TerminalEmailCodeRequest:
       type: object
       additionalProperties: false
       required: [email]
       properties:
         email: {type: string, minLength: 1, maxLength: 320, description: "The typed address. Checked by the server, which answers 422 email_invalid for a malformed one."}
-        purpose:
-          type: string
-          enum: [check_in, check_out]
-          default: check_in
-          description: What the person is about to do. Only `check_in` can send a registration code to an unknown address.
     TerminalRegistrationStarted:
       type: object
       additionalProperties: false

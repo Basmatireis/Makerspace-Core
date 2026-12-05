@@ -64,11 +64,11 @@ async function mockRegistration(page: Page, state: Record<string, unknown>, coun
         json: {
           deviceId: '0192f6f8-743e-7c77-a349-cd07c3e8a940',
           deviceName: 'Entrance',
-          allowTapCheckout: false,
+          allowTapCheckout: true,
           offerSurveysAtCheckout: false,
           kioskResetSeconds: 60,
           checkInMethods: ['email_code'],
-          checkOutMethods: ['email_code'],
+          checkOutMethods: [],
           capabilities: ['camera', 'file_upload'],
           staffDestination: 'login',
           staffToolsEnabled: false,

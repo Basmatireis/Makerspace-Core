@@ -52,42 +52,21 @@ func TestValidateDeviceSettingsRequiresExplicitUniqueModes(t *testing.T) {
 	}
 }
 
-func TestValidateDeviceSettingsChecksInByEmailCodeAndKeepsAWayOut(t *testing.T) {
-	emailOnly := []KioskMethod{KioskMethodEmailCode}
-	tests := []struct {
-		name              string
-		checkIn, checkOut []KioskMethod
-		tap               bool
-		wantErr           bool
-		wantIn, wantOut   []KioskMethod
-	}{
-		{
-			name:    "check-in is always the emailed code; check-out is stored in the kiosk's order",
-			checkIn: []KioskMethod{KioskMethodPassword}, checkOut: []KioskMethod{KioskMethodPassword, KioskMethodPIN},
-			wantIn: emailOnly, wantOut: []KioskMethod{KioskMethodPIN, KioskMethodPassword},
-		},
-		{name: "no check-in method named", checkIn: nil, checkOut: AllKioskMethods, wantIn: emailOnly, wantOut: AllKioskMethods},
-		{name: "check-out needs a method without tap", checkIn: AllKioskMethods, checkOut: nil, wantErr: true},
-		{
-			name:    "tap alone may check out",
-			checkIn: nil, checkOut: nil, tap: true,
-			wantIn: emailOnly, wantOut: []KioskMethod{},
-		},
-		{name: "unknown check-out method", checkOut: []KioskMethod{"oidc"}, wantErr: true},
-		{name: "repeated check-out method", checkOut: []KioskMethod{KioskMethodPIN, KioskMethodPIN}, wantErr: true},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			got, err := validateDeviceSettings(DeviceSettings{
-				CheckInMethods: test.checkIn, CheckOutMethods: test.checkOut, AllowTapCheckout: test.tap,
-			})
-			if (err != nil) != test.wantErr {
-				t.Fatalf("error = %v, wantErr %v", err, test.wantErr)
-			}
-			if err == nil && (!slices.Equal(got.CheckInMethods, test.wantIn) || !slices.Equal(got.CheckOutMethods, test.wantOut)) {
-				t.Fatalf("methods = %v / %v, want %v / %v", got.CheckInMethods, got.CheckOutMethods, test.wantIn, test.wantOut)
-			}
-		})
+func TestValidateDeviceSettingsChecksInByEmailCodeAndOutByTap(t *testing.T) {
+	for _, settings := range []DeviceSettings{
+		{},
+		{CheckInMethods: AllKioskMethods, CheckOutMethods: AllKioskMethods},
+		{CheckInMethods: []KioskMethod{"oidc"}, CheckOutMethods: []KioskMethod{KioskMethodPIN, KioskMethodPIN}},
+	} {
+		got, err := validateDeviceSettings(settings)
+		if err != nil {
+			t.Fatalf("settings %+v: %v", settings, err)
+		}
+		if !slices.Equal(got.CheckInMethods, CheckInKioskMethods) || len(got.CheckOutMethods) != 0 ||
+			got.CheckOutMethods == nil || !got.AllowTapCheckout {
+			t.Fatalf("settings %+v became %v / %v / tap %v", settings, got.CheckInMethods, got.CheckOutMethods,
+				got.AllowTapCheckout)
+		}
 	}
 }
 

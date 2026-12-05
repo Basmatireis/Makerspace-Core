@@ -42,11 +42,10 @@ func TestKioskCodeRequestsAreLimitedPerDeviceNotPerClient(t *testing.T) {
 	ctx := testContext(t)
 	authService, _ := newEmailCodeAuth(t, f.pool)
 	kiosk := attendance.NewService(f.pool, authService, f.labRules, nil)
-	setKioskCheckOut(t, f, []string{"email_code"}, false)
 
 	// Many visitors at one tablet exceed the web budget of twenty per client without being blocked.
 	for index := range 25 {
-		if err := kiosk.RequestEmailCode(ctx, f.device, fmt.Sprintf("visitor-%d@example.test", index), attendance.PurposeCheckIn, nil); err != nil {
+		if err := kiosk.RequestEmailCode(ctx, f.device, fmt.Sprintf("visitor-%d@example.test", index), nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -75,10 +74,9 @@ func TestKioskCodeRequestsKeepThePerAddressLimit(t *testing.T) {
 	enableEmailCode(t, f.pool, f.visitor)
 	authService, notifier := newEmailCodeAuth(t, f.pool)
 	kiosk := attendance.NewService(f.pool, authService, f.labRules, nil)
-	setKioskCheckOut(t, f, []string{"email_code"}, false)
 	email := "kiosk-visitor@example.test"
 	for range 5 {
-		if err := kiosk.RequestEmailCode(ctx, f.device, email, attendance.PurposeCheckIn, nil); err != nil {
+		if err := kiosk.RequestEmailCode(ctx, f.device, email, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -89,7 +87,7 @@ func TestKioskCodeRequestsKeepThePerAddressLimit(t *testing.T) {
 	time.Sleep(500 * time.Millisecond)
 	notifier.forgetLoginCode(email)
 	// Still answered like any request, but nothing is mailed.
-	if err := kiosk.RequestEmailCode(ctx, f.device, email, attendance.PurposeCheckIn, nil); err != nil {
+	if err := kiosk.RequestEmailCode(ctx, f.device, email, nil); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(300 * time.Millisecond)

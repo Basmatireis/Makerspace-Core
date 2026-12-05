@@ -18,17 +18,17 @@ const versionId = '0192f6f8-743e-7c77-a349-cd07c3e8ab01';
 const newsId = '0192f6f8-743e-7c77-a349-cd07c3e8ab21';
 const baseUrl = '*/api/v1/visitor-enrollment';
 
-function mockKiosk(methods: string[] = ['email_code']) {
+function mockKiosk() {
   server.use(
     http.get('*/api/v1/terminal/context', () =>
       HttpResponse.json({
         deviceId: '0192f6f8-743e-7c77-a349-cd07c3e8a940',
         deviceName: 'Entrance',
-        allowTapCheckout: false,
+        allowTapCheckout: true,
         offerSurveysAtCheckout: false,
         kioskResetSeconds: 60,
-        checkInMethods: methods,
-        checkOutMethods: methods,
+        checkInMethods: ['email_code'],
+        checkOutMethods: [],
         capabilities: ['nfc'],
         staffDestination: 'login',
         staffToolsEnabled: false,
@@ -258,7 +258,7 @@ describe('kiosk registration after an unknown email code', () => {
 });
 
 describe('kiosk email code request', () => {
-  it('sends the purpose and only enables Send code for a plausible address', async () => {
+  it('sends only the address and only enables Send code for a plausible address', async () => {
     const bodies: unknown[] = [];
     mockKiosk();
     server.use(
@@ -277,25 +277,24 @@ describe('kiosk email code request', () => {
     await user.click(screen.getByRole('button', { name: 'Send code' }));
     expect(await screen.findByLabelText('Code')).toBeInTheDocument();
     expect(screen.getByText(/No code\? Check your spam folder and the address above/)).toBeInTheDocument();
-    expect(bodies).toEqual([{ email: 'nora@example.test', purpose: 'check_in' }]);
+    expect(bodies).toEqual([{ email: 'nora@example.test' }]);
   });
 
-  it('asks for a check-out code with the check-out purpose', async () => {
-    const bodies: unknown[] = [];
+  it('asks for no code at check-out: Check out opens the presence list', async () => {
+    let requested = 0;
     mockKiosk();
     server.use(
-      http.post('*/api/v1/terminal/email-code', async ({ request }) => {
-        bodies.push(await request.json());
+      http.post('*/api/v1/terminal/email-code', () => {
+        requested += 1;
         return new HttpResponse(null, { status: 202 });
       }),
     );
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
     await user.click(await screen.findByRole('button', { name: 'Check out' }));
-    await user.type(await screen.findByLabelText('Email'), 'nora@example.test');
-    await user.click(screen.getByRole('button', { name: 'Send code' }));
-    expect(await screen.findByLabelText('Code')).toBeInTheDocument();
-    expect(bodies).toEqual([{ email: 'nora@example.test', purpose: 'check_out' }]);
+    expect(await screen.findAllByText('Nobody is checked in.')).not.toHaveLength(0);
+    expect(screen.queryByLabelText('Email')).not.toBeInTheDocument();
+    expect(requested).toBe(0);
   });
 
   it.each([

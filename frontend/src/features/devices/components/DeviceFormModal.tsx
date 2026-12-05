@@ -1,7 +1,6 @@
 import {
   Button,
   Checkbox,
-  CheckboxGroup,
   FormGroup,
   InlineNotification,
   Modal,
@@ -19,7 +18,6 @@ import { useState } from 'react';
 import { createManagedDevice } from '../../../api/generated/managed-devices/managed-devices';
 import type {
   DeviceCapability,
-  KioskAuthenticationMethod,
   ManagedDevice,
   ManagedDeviceCredentialDelivery,
   ManagedDeviceProvisioning,
@@ -28,18 +26,14 @@ import type {
 } from '../../../api/generated/models';
 import { instantToZonedDateTimeValue, isZonedDateTimeValue, zonedDateTimeValueToISO } from '../../../app/dateTime';
 import {
-  allKioskMethods,
   applyDeviceUse,
   capabilityLabels,
-  checkOutMethodsProblem,
   configurationProblem,
   describeDeviceUse,
   deviceUseOf,
   deviceUseOptions,
   isKioskResetValid,
-  kioskMethodOptions,
   kioskResetRange,
-  toggleKioskMethod,
   type DeviceConfiguration,
   type DeviceUse,
 } from './deviceShared';
@@ -67,8 +61,6 @@ export function CreateDeviceModal({
     sessionPolicyId: null,
     terminalEnabled: false,
     allowedApplicationModes: ['staff_ui'],
-    checkOutMethods: allKioskMethods,
-    allowTapCheckout: false,
     offerSurveysAtCheckout: false,
     kioskResetSeconds: 60,
     capabilities: [],
@@ -188,8 +180,6 @@ export function DeviceFormModal({
     sessionPolicyId: device.sessionPolicyId,
     terminalEnabled: device.terminalEnabled,
     allowedApplicationModes: device.allowedApplicationModes,
-    checkOutMethods: device.checkOutMethods,
-    allowTapCheckout: device.allowTapCheckout,
     offerSurveysAtCheckout: device.offerSurveysAtCheckout,
     kioskResetSeconds: device.kioskResetSeconds,
     capabilities: device.capabilities,
@@ -262,43 +252,6 @@ export function DeviceFormModal({
   );
 }
 
-/** Which ways of identifying the kiosk takes for one action; any combination of the three. */
-function KioskMethodsGroup({
-  id,
-  legendText,
-  helperText,
-  value,
-  invalidText,
-  onChange,
-}: {
-  id: string;
-  legendText: string;
-  helperText: string;
-  value: KioskAuthenticationMethod[];
-  /** Set while the choice cannot be saved. */
-  invalidText: string | null;
-  onChange: (value: KioskAuthenticationMethod[]) => void;
-}) {
-  return (
-    <CheckboxGroup
-      legendText={legendText}
-      helperText={invalidText ? undefined : helperText}
-      invalid={invalidText !== null}
-      invalidText={invalidText ?? undefined}
-    >
-      {kioskMethodOptions.map((option) => (
-        <Checkbox
-          key={option.value}
-          id={`${id}-${option.value}`}
-          labelText={option.label}
-          checked={value.includes(option.value)}
-          onChange={(_, { checked }) => onChange(toggleKioskMethod(value, option.value, checked))}
-        />
-      ))}
-    </CheckboxGroup>
-  );
-}
-
 export function DevicePolicyFields({
   id,
   policies,
@@ -357,31 +310,13 @@ export function DevicePolicyFields({
       {value.terminalEnabled && (
         <FormGroup legendText="Kiosk">
           <Stack gap={5}>
-            <KioskMethodsGroup
-              id={`${id}-check-out-method`}
-              legendText="To check out, people use"
-              helperText={
-                value.allowTapCheckout
-                  ? 'Leave all unticked to check out only by a tap in the list.'
-                  : 'Tick at least one, or allow a tap in the list below.'
-              }
-              value={value.checkOutMethods}
-              invalidText={
-                value.checkOutMethods.length === 0 && !value.allowTapCheckout ? checkOutMethodsProblem : null
-              }
-              onChange={(checkOutMethods) => onChange({ ...value, checkOutMethods })}
-            />
-            <Checkbox
-              id={`${id}-allow-tap-checkout`}
-              labelText="Also check out by tapping a name in the presence list"
-              helperText="No sign-in. Handy when someone forgot, but anyone can tap anyone."
-              checked={value.allowTapCheckout}
-              onChange={(_, { checked }) => onChange({ ...value, allowTapCheckout: checked })}
-            />
+            <p className="cds--form__helper-text">
+              People check in with a code mailed to them and check out by tapping their name in the presence list.
+            </p>
             <Checkbox
               id={`${id}-offer-surveys`}
               labelText="Offer surveys at check-out"
-              helperText="Also after a tap in the list: anyone can tap anyone, so those answers are stored anonymously, without a person. Which survey is offered is set on the survey."
+              helperText="After the tap in the list. Anyone can tap anyone, so the answers are stored anonymously, without a person. Which survey is offered is set on the survey."
               checked={value.offerSurveysAtCheckout}
               onChange={(_, { checked }) => onChange({ ...value, offerSurveysAtCheckout: checked })}
             />

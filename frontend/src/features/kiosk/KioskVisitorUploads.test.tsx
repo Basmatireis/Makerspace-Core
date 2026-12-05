@@ -21,11 +21,11 @@ function mockKiosk(visitorUploadsEnabled: boolean) {
       HttpResponse.json({
         deviceId: '0192f6f8-743e-7c77-a349-cd07c3e8a940',
         deviceName: 'Entrance',
-        allowTapCheckout: false,
+        allowTapCheckout: true,
         offerSurveysAtCheckout: false,
         kioskResetSeconds: 60,
-        checkInMethods: ['pin'],
-        checkOutMethods: ['pin'],
+        checkInMethods: ['email_code'],
+        checkOutMethods: [],
         capabilities: [],
         staffDestination: 'login',
         staffToolsEnabled: false,
@@ -72,7 +72,7 @@ describe('kiosk visitor uploads', () => {
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
 
-    expect(await screen.findByText('Tap your name to upload files.')).toBeInTheDocument();
+    expect(await screen.findByText('Tap your name to check out or upload files.')).toBeInTheDocument();
     await user.click(await screen.findByText('Ada L.'));
     // Anyone can tap a name, so the person screen lists no files and asks for none.
     const uploadButton = await screen.findByRole('button', { name: 'Upload files' });

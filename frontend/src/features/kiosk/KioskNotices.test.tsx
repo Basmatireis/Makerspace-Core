@@ -43,7 +43,7 @@ function mockKiosk(contextNotices: unknown[], checkInNotices: unknown[] = []) {
         offerSurveysAtCheckout: false,
         kioskResetSeconds: 60,
         checkInMethods: ['email_code'],
-        checkOutMethods: ['pin'],
+        checkOutMethods: [],
         capabilities: [],
         staffDestination: 'login',
         staffToolsEnabled: false,

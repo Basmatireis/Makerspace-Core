@@ -399,7 +399,7 @@ func (s *Service) Create(
 	return s.CreateConfigured(ctx, principal, name, typeID, expiresAt, DeviceSettings{
 		AllowedApplicationModes: []ApplicationMode{
 			ModeStaffUI,
-		}, CheckInMethods: CheckInKioskMethods, CheckOutMethods: AllKioskMethods,
+		}, CheckInMethods: CheckInKioskMethods, CheckOutMethods: []KioskMethod{}, AllowTapCheckout: true,
 		KioskResetSeconds: DefaultKioskResetSeconds,
 	}, requestID)
 }

@@ -65,8 +65,7 @@ func (e kioskPairingEnv) claimBody(code, name string) map[string]any {
 		"code": code, "name": name, "deviceTypeId": e.deviceTypeID, "expiresAt": nil,
 		"sessionPolicyId": e.policyID, "terminalEnabled": true,
 		"allowedApplicationModes": []string{"visitor_terminal"},
-		"checkOutMethods":         []string{},
-		"allowTapCheckout":        true, "offerSurveysAtCheckout": false, "kioskResetSeconds": 90,
+		"offerSurveysAtCheckout":  false, "kioskResetSeconds": 90,
 		"capabilities": []string{"camera", "file_upload"},
 	}
 }
@@ -284,8 +283,8 @@ func TestKioskPairingNativeDeliveryReturnsTheTokenOnlyToItsPoller(t *testing.T) 
 	e.expect(e.as(staff, http.MethodPost, "/managed-devices/pairing", map[string]any{
 		"code": code, "name": "Desk app", "deviceTypeId": e.deviceTypeID, "expiresAt": nil, "sessionPolicyId": nil,
 		"terminalEnabled": false, "allowedApplicationModes": []string{"staff_ui"},
-		"checkOutMethods": []string{"pin"}, "allowTapCheckout": false, "offerSurveysAtCheckout": false,
-		"kioskResetSeconds": 60, "capabilities": []string{"nfc"},
+		"offerSurveysAtCheckout": false,
+		"kioskResetSeconds":      60, "capabilities": []string{"nfc"},
 	}), http.StatusCreated)
 
 	response = e.pollNative(secret)

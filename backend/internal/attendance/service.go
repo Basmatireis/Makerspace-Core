@@ -29,7 +29,6 @@ import (
 )
 
 type CredentialVerifier interface {
-	VerifyPasswordForAttendance(context.Context, string, string, string) (auth.VerifiedIdentity, error)
 	VerifyPINForAttendance(context.Context, string, string, string) (auth.VerifiedIdentity, error)
 	VerifyEmailCodeForAttendance(context.Context, string, string, string) (auth.VerifiedIdentity, error)
 	RequestCheckInEmailCode(ctx context.Context, email string, request auth.CheckInCodeRequest, requestID *uuid.UUID) error
@@ -51,8 +50,6 @@ type LabRules interface {
 }
 type PostVisitSurveyTrigger interface {
 	CreatePostVisitInvitations(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) error
-	// OfferAtCheckOut may offer a survey on the tablet after a self check-out; it returns nil when nothing is offered.
-	OfferAtCheckOut(ctx context.Context, tx pgx.Tx, personID, visitID, deviceID uuid.UUID) (*surveys.Offer, error)
 	// OfferAfterTapCheckOut may offer a survey on the tablet after a tap check-out; its answers stay anonymous.
 	OfferAfterTapCheckOut(ctx context.Context, tx pgx.Tx, personID, checkOutRef, deviceID uuid.UUID) (*surveys.Offer, error)
 }
@@ -226,35 +223,23 @@ type Statistics struct {
 	VisitorHours, AverageCompletedVisitMinutes                    string
 }
 
-// kioskFor loads the kiosk and refuses a method it does not accept for the action. It runs before any credential is
-// checked, so a method the kiosk refuses cannot be used to test passwords, PINs or codes there.
+// kioskFor loads the kiosk and refuses a check-in method it does not accept. It runs before any credential is
+// checked, so a method the kiosk refuses cannot be used to test PINs or codes there. Check-out needs no method: it is
+// a tap on a name in the presence list.
 func (s *Service) kioskFor(
 	ctx context.Context,
 	device manageddevices.DeviceContext,
-	action attendanceAction,
 	method manageddevices.KioskMethod,
 ) (attendancedb.GetTerminalDeviceRow, error) {
 	row, err := s.kiosk(ctx, device)
 	if err != nil {
 		return row, err
 	}
-	return row, requireKioskMethod(row, action, string(method))
+	return row, requireCheckInMethod(row, string(method))
 }
 
-// attendanceAction is the direction of a kiosk attendance step.
-type attendanceAction string
-
-const (
-	actionCheckIn  attendanceAction = "check_in"
-	actionCheckOut attendanceAction = "check_out"
-)
-
-func requireKioskMethod(row attendancedb.GetTerminalDeviceRow, action attendanceAction, method string) error {
-	accepted := row.CheckInMethods
-	if action == actionCheckOut {
-		accepted = row.CheckOutMethods
-	}
-	if !slices.Contains(accepted, method) {
+func requireCheckInMethod(row attendancedb.GetTerminalDeviceRow, method string) error {
+	if !slices.Contains(row.CheckInMethods, method) {
 		return errMethodNotAllowed
 	}
 	return nil
@@ -328,7 +313,7 @@ func (s *Service) PINCheckIn(
 	choice LabRulesChoice,
 	requestID *uuid.UUID,
 ) (Visit, error) {
-	if _, err := s.kioskFor(ctx, device, actionCheckIn, manageddevices.KioskMethodPIN); err != nil {
+	if _, err := s.kioskFor(ctx, device, manageddevices.KioskMethodPIN); err != nil {
 		return Visit{}, err
 	}
 	verified, err := s.auth.VerifyPINForAttendance(ctx, login, pin, source)
@@ -338,21 +323,13 @@ func (s *Service) PINCheckIn(
 	return s.checkIn(ctx, device, verified, choice, requestID)
 }
 
-// EmailCodePurpose is what the person at the kiosk is about to do with the code they request.
-type EmailCodePurpose string
-
-const (
-	PurposeCheckIn  EmailCodePurpose = "check_in"
-	PurposeCheckOut EmailCodePurpose = "check_out"
-)
-
 // ErrEmailInvalid answers a kiosk code request for an address that cannot receive mail on the internet.
 func ErrEmailInvalid() error {
 	return apperror.New(http.StatusUnprocessableEntity, "email_invalid", "The email address is invalid")
 }
 
 // RequestEmailCode mails a check-in code to an enabled account's login email, or a registration code to an address
-// that is no account's when the person is checking in and this kiosk takes visitor registrations. Problems
+// that is no account's when this kiosk takes visitor registrations. Problems
 // that do not depend on the address having an account (a malformed address, mail delivery that is off or its server
 // unreachable, a domain without mail) are answered first; after that the answer never tells whether the address
 // belongs to an account, and the code is issued and mailed only after answering.
@@ -360,12 +337,8 @@ func (s *Service) RequestEmailCode(
 	ctx context.Context,
 	device manageddevices.DeviceContext,
 	email string,
-	purpose EmailCodePurpose,
 	requestID *uuid.UUID,
 ) error {
-	if purpose != PurposeCheckIn && purpose != PurposeCheckOut {
-		return apperror.InvalidField("purpose: must be check_in or check_out")
-	}
 	// Every kiosk checks in by emailed code, so every kiosk may send one.
 	if _, err := s.kiosk(ctx, device); err != nil {
 		return err
@@ -388,7 +361,7 @@ func (s *Service) RequestEmailCode(
 			return s.preflight.CheckDomain(ctx, domain)
 		}
 	}
-	if purpose == PurposeCheckIn && s.registrations != nil {
+	if s.registrations != nil {
 		deviceID := device.ID
 		request.Unknown = func(ctx context.Context, display, normalized string) error {
 			return s.registrations.PrepareRegistration(ctx, deviceID, display, normalized, requestID)
@@ -414,7 +387,7 @@ func (s *Service) EmailCodeCheckIn(
 	choice LabRulesChoice,
 	requestID *uuid.UUID,
 ) (EmailCodeCheckInResult, error) {
-	if _, err := s.kioskFor(ctx, device, actionCheckIn, manageddevices.KioskMethodEmailCode); err != nil {
+	if _, err := s.kioskFor(ctx, device, manageddevices.KioskMethodEmailCode); err != nil {
 		return EmailCodeCheckInResult{}, err
 	}
 	verified, err := s.auth.VerifyEmailCodeForAttendance(ctx, email, code, source)
@@ -473,7 +446,7 @@ func (s *Service) checkIn(
 	if err != nil {
 		return Visit{}, err
 	}
-	if err = requireKioskMethod(kiosk, actionCheckIn, verified.Method); err != nil {
+	if err = requireCheckInMethod(kiosk, verified.Method); err != nil {
 		return Visit{}, err
 	}
 	status, err := s.labRules.Evaluate(ctx, verified.PersonID)
@@ -547,114 +520,6 @@ func (s *Service) checkIn(
 	return visitFromCreate(row), nil
 }
 
-func (s *Service) PasswordCheckOut(
-	ctx context.Context,
-	device manageddevices.DeviceContext,
-	email, password, source string,
-	requestID *uuid.UUID,
-) (Visit, error) {
-	if _, err := s.kioskFor(ctx, device, actionCheckOut, manageddevices.KioskMethodPassword); err != nil {
-		return Visit{}, err
-	}
-	verified, err := s.auth.VerifyPasswordForAttendance(ctx, email, password, source)
-	if err != nil {
-		return Visit{}, err
-	}
-	return s.verifiedCheckOut(ctx, device, verified, requestID)
-}
-
-func (s *Service) PINCheckOut(
-	ctx context.Context,
-	device manageddevices.DeviceContext,
-	login, pin, source string,
-	requestID *uuid.UUID,
-) (Visit, error) {
-	if _, err := s.kioskFor(ctx, device, actionCheckOut, manageddevices.KioskMethodPIN); err != nil {
-		return Visit{}, err
-	}
-	verified, err := s.auth.VerifyPINForAttendance(ctx, login, pin, source)
-	if err != nil {
-		return Visit{}, err
-	}
-	return s.verifiedCheckOut(ctx, device, verified, requestID)
-}
-
-func (s *Service) EmailCodeCheckOut(
-	ctx context.Context,
-	device manageddevices.DeviceContext,
-	email, code, source string,
-	requestID *uuid.UUID,
-) (Visit, error) {
-	if _, err := s.kioskFor(ctx, device, actionCheckOut, manageddevices.KioskMethodEmailCode); err != nil {
-		return Visit{}, err
-	}
-	verified, err := s.auth.VerifyEmailCodeForAttendance(ctx, email, code, source)
-	if err != nil {
-		return Visit{}, err
-	}
-	return s.verifiedCheckOut(ctx, device, verified, requestID)
-}
-
-func (s *Service) verifiedCheckOut(
-	ctx context.Context,
-	device manageddevices.DeviceContext,
-	verified auth.VerifiedIdentity,
-	requestID *uuid.UUID,
-) (Visit, error) {
-	kiosk, err := s.kiosk(ctx, device)
-	if err != nil {
-		return Visit{}, err
-	}
-	if err = requireKioskMethod(kiosk, actionCheckOut, verified.Method); err != nil {
-		return Visit{}, err
-	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return Visit{}, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := attendancedb.New(tx)
-	current, err := q.GetOpenVisitForPerson(ctx, verified.PersonID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Visit{}, apperror.New(http.StatusConflict, "not_checked_in", "This person is not checked in")
-	}
-	if err != nil {
-		return Visit{}, err
-	}
-	method, assurance, accountID := verified.Method, string(verified.Assurance), verified.AccountID
-	row, err := checkOut(ctx, q, attendancedb.CheckOutVisitParams{VisitID: current.ID, CheckOutDeviceID: &device.ID,
-		CheckOutMethod: &method, CheckOutAssurance: &assurance, CheckedOutByAccountID: &accountID})
-	if err != nil {
-		return Visit{}, err
-	}
-	// The invitation and the tablet offer of this check-out share a fresh reference instead of the visit ID, which
-	// appears in URLs and logs and must not lead to the person once the visit is gone.
-	checkOutRef := ids.New()
-	if s.surveys != nil {
-		if err = s.surveys.CreatePostVisitInvitations(ctx, tx, row.PersonID, checkOutRef); err != nil {
-			return Visit{}, err
-		}
-	}
-	var offer *surveys.Offer
-	if s.surveys != nil && kiosk.OfferSurveysAtCheckout {
-		if offer, err = s.surveys.OfferAtCheckOut(ctx, tx, row.PersonID, checkOutRef, device.ID); err != nil {
-			return Visit{}, err
-		}
-	}
-	if err = s.archive(ctx, tx, row.ID); err != nil {
-		return Visit{}, err
-	}
-	if err = s.auth.ConsumeVerifiedTx(ctx, tx, verified); err != nil {
-		return Visit{}, err
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return Visit{}, err
-	}
-	visit := visitFromCheckout(row)
-	visit.SurveyOffer = offer
-	return visit, nil
-}
-
 func (s *Service) PublicCheckOut(
 	ctx context.Context,
 	device manageddevices.DeviceContext,
@@ -664,9 +529,6 @@ func (s *Service) PublicCheckOut(
 	kiosk, err := s.kiosk(ctx, device)
 	if err != nil {
 		return Visit{}, err
-	}
-	if !kiosk.AllowTapCheckout {
-		return Visit{}, apperror.PermissionDenied
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

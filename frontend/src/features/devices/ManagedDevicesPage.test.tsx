@@ -36,9 +36,9 @@ const device = {
   sessionPolicyId: null,
   terminalEnabled: false,
   allowedApplicationModes: ['staff_ui' as const],
-  checkInMethods: ['email_code' as const, 'pin' as const, 'password' as const],
-  checkOutMethods: ['email_code' as const, 'pin' as const, 'password' as const],
-  allowTapCheckout: false,
+  checkInMethods: ['email_code' as const],
+  checkOutMethods: [],
+  allowTapCheckout: true,
   offerSurveysAtCheckout: false,
   kioskResetSeconds: 60 as const,
   staffToolsEnabled: false,
@@ -205,8 +205,6 @@ describe('Managed devices administration', () => {
         sessionPolicyId: null,
         terminalEnabled: false,
         allowedApplicationModes: ['staff_ui'],
-        checkOutMethods: ['email_code', 'pin', 'password'],
-        allowTapCheckout: false,
         offerSurveysAtCheckout: false,
         kioskResetSeconds: 60,
         capabilities: [],
@@ -255,7 +253,7 @@ describe('Managed devices administration', () => {
     await user.type(within(dialog).getByLabelText('Device name'), 'Lobby kiosk');
     await user.selectOptions(within(dialog).getByLabelText('Device type'), typeId);
     // The kiosk settings appear only for a kiosk.
-    expect(within(dialog).queryByRole('group', { name: 'To check out, people use' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/People check in with a code mailed to them/)).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('radio', { name: 'Kiosk with staff sign-in' }));
     expect(within(dialog).getByRole('button', { name: 'Create device' })).toBeDisabled();
     await user.selectOptions(within(dialog).getByLabelText('Session policy'), policyId);
@@ -263,17 +261,10 @@ describe('Managed devices administration', () => {
     const create = within(dialog).getByRole('button', { name: 'Create device' });
     // Check-in always takes the emailed code; there is nothing to choose for it.
     expect(within(dialog).queryByRole('group', { name: 'To check in, people use' })).not.toBeInTheDocument();
-    // Check-out may name no way only while a tap in the list checks out.
-    const checkOut = within(dialog).getByRole('group', { name: 'To check out, people use' });
-    for (const name of ['Email code', 'PIN', 'Password'])
-      await user.click(within(checkOut).getByRole('checkbox', { name }));
-    expect(
-      within(dialog).getByText('Choose a way to check out, or allow checking out by a tap in the list.'),
-    ).toBeInTheDocument();
-    expect(create).toBeDisabled();
-    await user.click(
-      within(dialog).getByRole('checkbox', { name: 'Also check out by tapping a name in the presence list' }),
-    );
+    // Check-out is always a tap on the name in the presence list; there is nothing to choose either.
+    expect(within(dialog).queryByRole('group', { name: 'To check out, people use' })).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/People check in with a code mailed to them/)).toBeInTheDocument();
+    expect(create).toBeEnabled();
     await user.click(within(dialog).getByRole('checkbox', { name: 'Offer surveys at check-out' }));
     const reset = within(dialog).getByLabelText('Back to the start screen after (seconds without a touch)');
     await user.clear(reset);
@@ -293,8 +284,6 @@ describe('Managed devices administration', () => {
         sessionPolicyId: policyId,
         terminalEnabled: true,
         allowedApplicationModes: ['visitor_terminal', 'staff_ui'],
-        checkOutMethods: [],
-        allowTapCheckout: true,
         offerSurveysAtCheckout: true,
         kioskResetSeconds: 120,
         capabilities: [],
@@ -367,15 +356,13 @@ describe('Managed devices administration', () => {
       sessionPolicyId: policyId,
       terminalEnabled: true,
       allowedApplicationModes: ['visitor_terminal'],
-      checkOutMethods: ['email_code', 'password'],
-      allowTapCheckout: false,
       offerSurveysAtCheckout: false,
       kioskResetSeconds: 60,
       capabilities: ['camera'],
     });
   });
 
-  it('edits a tap-only kiosk into a staff device', async () => {
+  it('edits a kiosk into a staff device', async () => {
     let put: Record<string, unknown> | undefined;
     const kiosk = {
       ...device,
@@ -404,22 +391,15 @@ describe('Managed devices administration', () => {
     const dialog = await screen.findByRole('dialog');
 
     expect(within(dialog).getByRole('radio', { name: 'Kiosk' })).toBeChecked();
-    const checkOut = within(dialog).getByRole('group', { name: 'To check out, people use' });
-    expect(
-      within(checkOut)
-        .getAllByRole('checkbox')
-        .some((box) => (box as HTMLInputElement).checked),
-    ).toBe(false);
-    expect(within(dialog).getByText('Leave all unticked to check out only by a tap in the list.')).toBeInTheDocument();
+    expect(within(dialog).getByText(/People check in with a code mailed to them/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('radio', { name: 'Staff device' }));
-    expect(within(dialog).queryByRole('group', { name: 'To check out, people use' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/People check in with a code mailed to them/)).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() =>
       expect(put).toMatchObject({
         terminalEnabled: false,
         allowedApplicationModes: ['staff_ui'],
-        checkOutMethods: [],
         expectedVersion: 1,
       }),
     );
