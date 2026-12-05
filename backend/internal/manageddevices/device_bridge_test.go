@@ -62,8 +62,8 @@ func TestValidateDeviceSettingsKeepsAKioskMethodForEachWay(t *testing.T) {
 	}{
 		{
 			name:    "any combination, stored in the kiosk's order",
-			checkIn: []KioskMethod{KioskMethodPassword, KioskMethodEmailCode}, checkOut: []KioskMethod{KioskMethodPIN},
-			wantIn: []KioskMethod{KioskMethodEmailCode, KioskMethodPassword}, wantOut: []KioskMethod{KioskMethodPIN},
+			checkIn: []KioskMethod{KioskMethodPassword, KioskMethodEmailCode}, checkOut: []KioskMethod{KioskMethodPassword},
+			wantIn: []KioskMethod{KioskMethodEmailCode, KioskMethodPassword}, wantOut: []KioskMethod{KioskMethodPassword},
 		},
 		{name: "check-in needs a method", checkIn: nil, checkOut: AllKioskMethods, tap: true, wantErr: true},
 		{name: "check-out needs a method without tap", checkIn: AllKioskMethods, checkOut: nil, wantErr: true},
@@ -74,7 +74,7 @@ func TestValidateDeviceSettingsKeepsAKioskMethodForEachWay(t *testing.T) {
 		},
 		{name: "unknown method", checkIn: []KioskMethod{"oidc"}, checkOut: AllKioskMethods, wantErr: true},
 		{
-			name: "repeated method", checkIn: []KioskMethod{KioskMethodPIN, KioskMethodPIN}, checkOut: AllKioskMethods,
+			name: "repeated method", checkIn: []KioskMethod{KioskMethodPassword, KioskMethodPassword}, checkOut: AllKioskMethods,
 			wantErr: true,
 		},
 	}

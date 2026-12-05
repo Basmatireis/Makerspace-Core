@@ -24,21 +24,6 @@ func (q *Queries) BumpAccountVersionAfterCredentialChange(ctx context.Context, a
 	return err
 }
 
-const clearPINThrottle = `-- name: ClearPINThrottle :exec
-DELETE FROM pin_login_throttles
-WHERE dimension = $1 AND key_digest = $2
-`
-
-type ClearPINThrottleParams struct {
-	Dimension string
-	KeyDigest []byte
-}
-
-func (q *Queries) ClearPINThrottle(ctx context.Context, arg ClearPINThrottleParams) error {
-	_, err := q.db.Exec(ctx, clearPINThrottle, arg.Dimension, arg.KeyDigest)
-	return err
-}
-
 const clearSecondFactorThrottle = `-- name: ClearSecondFactorThrottle :exec
 DELETE FROM second_factor_throttles WHERE account_id = $1
 `
@@ -210,122 +195,6 @@ func (q *Queries) CreateOIDCSession(ctx context.Context, arg CreateOIDCSessionPa
 		arg.Assurance,
 		arg.MfaSetupRequired,
 		arg.AuthenticatedAt,
-		arg.IdleExpiresAt,
-		arg.AbsoluteExpiresAt,
-		arg.ManagedDeviceID,
-		arg.SessionPolicyID,
-		arg.SessionPolicyVersion,
-		arg.IdleTimeoutSeconds,
-		arg.PostSessionDestination,
-	)
-	var i Session
-	err := row.Scan(
-		&i.ID,
-		&i.AccountID,
-		&i.AuthIdentityID,
-		&i.TokenDigest,
-		&i.CsrfDigest,
-		&i.AuthMethod,
-		&i.CreatedAt,
-		&i.LastSeenAt,
-		&i.IdleExpiresAt,
-		&i.AbsoluteExpiresAt,
-		&i.RevokedAt,
-		&i.RevocationReason,
-		&i.BaseAssurance,
-		&i.CurrentAssurance,
-		&i.AuthenticatedAt,
-		&i.AssuranceExpiresAt,
-		&i.ManagedDeviceID,
-		&i.SessionPolicyID,
-		&i.SessionPolicyVersion,
-		&i.IdleTimeoutSeconds,
-		&i.PostSessionDestination,
-		&i.AuthenticatedAssurance,
-		&i.MfaSetupRequired,
-		&i.WebauthnCredentialID,
-		&i.Restriction,
-	)
-	return i, err
-}
-
-const createPINIdentity = `-- name: CreatePINIdentity :one
-INSERT INTO auth_identities (id, account_id, kind, identifier_display, identifier_normalized, verified_at)
-VALUES ($1, $2, 'pin', $3, $4, now())
-RETURNING id, account_id, kind, identifier_display, identifier_normalized, created_at, updated_at, provider_id, issuer, subject, verified_at, disabled_at, last_used_at, email_code_enabled
-`
-
-type CreatePINIdentityParams struct {
-	ID                   uuid.UUID
-	AccountID            uuid.UUID
-	IdentifierDisplay    *string
-	IdentifierNormalized *string
-}
-
-func (q *Queries) CreatePINIdentity(ctx context.Context, arg CreatePINIdentityParams) (AuthIdentity, error) {
-	row := q.db.QueryRow(ctx, createPINIdentity,
-		arg.ID,
-		arg.AccountID,
-		arg.IdentifierDisplay,
-		arg.IdentifierNormalized,
-	)
-	var i AuthIdentity
-	err := row.Scan(
-		&i.ID,
-		&i.AccountID,
-		&i.Kind,
-		&i.IdentifierDisplay,
-		&i.IdentifierNormalized,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.ProviderID,
-		&i.Issuer,
-		&i.Subject,
-		&i.VerifiedAt,
-		&i.DisabledAt,
-		&i.LastUsedAt,
-		&i.EmailCodeEnabled,
-	)
-	return i, err
-}
-
-const createPINSession = `-- name: CreatePINSession :one
-INSERT INTO sessions (
-    id, account_id, auth_identity_id, token_digest, csrf_digest, auth_method,
-    base_assurance, current_assurance, authenticated_assurance, authenticated_at, idle_expires_at, absolute_expires_at,
-    managed_device_id, session_policy_id, session_policy_version, idle_timeout_seconds, post_session_destination
-)
-VALUES (
-    $1, $2, $3::uuid, $4,
-    $5, 'pin', 'low', 'low', 'low', now(), $6, $7,
-    $8, $9, $10,
-    $11, $12
-)
-RETURNING id, account_id, auth_identity_id, token_digest, csrf_digest, auth_method, created_at, last_seen_at, idle_expires_at, absolute_expires_at, revoked_at, revocation_reason, base_assurance, current_assurance, authenticated_at, assurance_expires_at, managed_device_id, session_policy_id, session_policy_version, idle_timeout_seconds, post_session_destination, authenticated_assurance, mfa_setup_required, webauthn_credential_id, restriction
-`
-
-type CreatePINSessionParams struct {
-	ID                     uuid.UUID
-	AccountID              uuid.UUID
-	AuthIdentityID         uuid.UUID
-	TokenDigest            []byte
-	CsrfDigest             []byte
-	IdleExpiresAt          time.Time
-	AbsoluteExpiresAt      time.Time
-	ManagedDeviceID        *uuid.UUID
-	SessionPolicyID        *uuid.UUID
-	SessionPolicyVersion   int64
-	IdleTimeoutSeconds     int32
-	PostSessionDestination string
-}
-
-func (q *Queries) CreatePINSession(ctx context.Context, arg CreatePINSessionParams) (Session, error) {
-	row := q.db.QueryRow(ctx, createPINSession,
-		arg.ID,
-		arg.AccountID,
-		arg.AuthIdentityID,
-		arg.TokenDigest,
-		arg.CsrfDigest,
 		arg.IdleExpiresAt,
 		arg.AbsoluteExpiresAt,
 		arg.ManagedDeviceID,
@@ -616,23 +485,16 @@ func (q *Queries) DeleteExpiredWebAuthnChallenges(ctx context.Context, beforeTim
 	return result.RowsAffected(), nil
 }
 
-const deletePINEnrollmentChallengeForAccount = `-- name: DeletePINEnrollmentChallengeForAccount :exec
-DELETE FROM auth_challenges
-WHERE account_id = $1 AND kind = 'pin_enrollment'
+const deleteKioskStaffPIN = `-- name: DeleteKioskStaffPIN :execrows
+DELETE FROM kiosk_staff_pins WHERE account_id = $1
 `
 
-func (q *Queries) DeletePINEnrollmentChallengeForAccount(ctx context.Context, accountID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deletePINEnrollmentChallengeForAccount, accountID)
-	return err
-}
-
-const deletePINIdentity = `-- name: DeletePINIdentity :exec
-DELETE FROM auth_identities WHERE id = $1 AND kind = 'pin'
-`
-
-func (q *Queries) DeletePINIdentity(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deletePINIdentity, id)
-	return err
+func (q *Queries) DeleteKioskStaffPIN(ctx context.Context, accountID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteKioskStaffPIN, accountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deletePasswordCredential = `-- name: DeletePasswordCredential :exec
@@ -799,44 +661,6 @@ func (q *Queries) FindLoginAccountByEmail(ctx context.Context, identifierNormali
 	var account_id uuid.UUID
 	err := row.Scan(&account_id)
 	return account_id, err
-}
-
-const findPINLogin = `-- name: FindPINLogin :one
-SELECT a.id AS account_id, a.person_id, a.status, i.id AS auth_identity_id, i.identifier_display AS login_name,
-       pc.pin_hash, p.first_name, p.last_name
-FROM auth_identities i
-JOIN accounts a ON a.id = i.account_id
-JOIN people p ON p.id = a.person_id
-JOIN pin_credentials pc ON pc.auth_identity_id = i.id
-WHERE i.kind = 'pin' AND i.identifier_normalized = $1::text
-  AND i.disabled_at IS NULL
-`
-
-type FindPINLoginRow struct {
-	AccountID      uuid.UUID
-	PersonID       uuid.UUID
-	Status         string
-	AuthIdentityID uuid.UUID
-	LoginName      *string
-	PinHash        string
-	FirstName      string
-	LastName       string
-}
-
-func (q *Queries) FindPINLogin(ctx context.Context, identifierNormalized string) (FindPINLoginRow, error) {
-	row := q.db.QueryRow(ctx, findPINLogin, identifierNormalized)
-	var i FindPINLoginRow
-	err := row.Scan(
-		&i.AccountID,
-		&i.PersonID,
-		&i.Status,
-		&i.AuthIdentityID,
-		&i.LoginName,
-		&i.PinHash,
-		&i.FirstName,
-		&i.LastName,
-	)
-	return i, err
 }
 
 const findPasswordIdentityTarget = `-- name: FindPasswordIdentityTarget :one
@@ -1098,32 +922,6 @@ func (q *Queries) GetLoginByEmail(ctx context.Context, identifierNormalized stri
 		&i.ResetRequired,
 		&i.FirstName,
 		&i.LastName,
-	)
-	return i, err
-}
-
-const getPINIdentityForAccount = `-- name: GetPINIdentityForAccount :one
-SELECT id, account_id, kind, identifier_display, identifier_normalized, created_at, updated_at, provider_id, issuer, subject, verified_at, disabled_at, last_used_at, email_code_enabled FROM auth_identities WHERE account_id = $1 AND kind = 'pin' FOR UPDATE
-`
-
-func (q *Queries) GetPINIdentityForAccount(ctx context.Context, accountID uuid.UUID) (AuthIdentity, error) {
-	row := q.db.QueryRow(ctx, getPINIdentityForAccount, accountID)
-	var i AuthIdentity
-	err := row.Scan(
-		&i.ID,
-		&i.AccountID,
-		&i.Kind,
-		&i.IdentifierDisplay,
-		&i.IdentifierNormalized,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.ProviderID,
-		&i.Issuer,
-		&i.Subject,
-		&i.VerifiedAt,
-		&i.DisabledAt,
-		&i.LastUsedAt,
-		&i.EmailCodeEnabled,
 	)
 	return i, err
 }
@@ -1576,6 +1374,17 @@ func (q *Queries) IsAccountMaster(ctx context.Context, accountID uuid.UUID) (boo
 	return exists, err
 }
 
+const kioskStaffPINSet = `-- name: KioskStaffPINSet :one
+SELECT EXISTS (SELECT 1 FROM kiosk_staff_pins WHERE account_id = $1)::boolean
+`
+
+func (q *Queries) KioskStaffPINSet(ctx context.Context, accountID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, kioskStaffPINSet, accountID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const listWebAuthnCredentials = `-- name: ListWebAuthnCredentials :many
 SELECT id, account_id, credential_id, credential, name, created_at, last_used_at FROM webauthn_credentials WHERE account_id = $1 ORDER BY created_at, id
 `
@@ -1649,26 +1458,6 @@ func (q *Queries) OIDCIdentityUsable(ctx context.Context, arg OIDCIdentityUsable
 	return exists, err
 }
 
-const pINThrottleBlocked = `-- name: PINThrottleBlocked :one
-SELECT EXISTS (
-    SELECT 1 FROM pin_login_throttles
-    WHERE dimension = $1 AND key_digest = $2
-      AND blocked_until > now()
-)
-`
-
-type PINThrottleBlockedParams struct {
-	Dimension string
-	KeyDigest []byte
-}
-
-func (q *Queries) PINThrottleBlocked(ctx context.Context, arg PINThrottleBlockedParams) (bool, error) {
-	row := q.db.QueryRow(ctx, pINThrottleBlocked, arg.Dimension, arg.KeyDigest)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const raiseSessionToStrongMFA = `-- name: RaiseSessionToStrongMFA :exec
 UPDATE sessions SET base_assurance='strong_mfa', current_assurance='strong_mfa', authenticated_assurance='strong_mfa',
     authenticated_at=$1, assurance_expires_at=NULL, mfa_setup_required=false
@@ -1698,33 +1487,6 @@ type RecordEmailCodeFailureParams struct {
 
 func (q *Queries) RecordEmailCodeFailure(ctx context.Context, arg RecordEmailCodeFailureParams) error {
 	_, err := q.db.Exec(ctx, recordEmailCodeFailure, arg.ID, arg.AccountID)
-	return err
-}
-
-const recordPINFailure = `-- name: RecordPINFailure :exec
-INSERT INTO pin_login_throttles (dimension, key_digest, failure_count, blocked_until)
-VALUES ($1, $2, 1, now() + interval '1 second')
-ON CONFLICT (dimension, key_digest) DO UPDATE SET
-    failure_count = CASE
-        WHEN pin_login_throttles.updated_at < now() - interval '15 minutes' THEN 1
-        ELSE LEAST(pin_login_throttles.failure_count + 1, 20)
-    END,
-    blocked_until = now() + CASE
-        WHEN pin_login_throttles.updated_at < now() - interval '15 minutes' THEN interval '1 second'
-        ELSE make_interval(secs => LEAST(300, power(2, LEAST(pin_login_throttles.failure_count, 8))::integer))
-    END,
-    updated_at = now()
-`
-
-type RecordPINFailureParams struct {
-	Dimension string
-	KeyDigest []byte
-}
-
-// A key that stayed quiet for 15 minutes starts over, so a shared source (a NAT, a
-// terminal) is not stuck at the maximum back-off after a few old failures.
-func (q *Queries) RecordPINFailure(ctx context.Context, arg RecordPINFailureParams) error {
-	_, err := q.db.Exec(ctx, recordPINFailure, arg.Dimension, arg.KeyDigest)
 	return err
 }
 
@@ -1936,42 +1698,6 @@ func (q *Queries) TouchSession(ctx context.Context, id uuid.UUID) (TouchSessionR
 	return i, err
 }
 
-const updatePINIdentity = `-- name: UpdatePINIdentity :one
-UPDATE auth_identities SET identifier_display = $1,
-    identifier_normalized = $2, verified_at = COALESCE(verified_at, now()),
-    disabled_at = NULL, updated_at = now()
-WHERE account_id = $3 AND kind = 'pin'
-RETURNING id, account_id, kind, identifier_display, identifier_normalized, created_at, updated_at, provider_id, issuer, subject, verified_at, disabled_at, last_used_at, email_code_enabled
-`
-
-type UpdatePINIdentityParams struct {
-	IdentifierDisplay    *string
-	IdentifierNormalized *string
-	AccountID            uuid.UUID
-}
-
-func (q *Queries) UpdatePINIdentity(ctx context.Context, arg UpdatePINIdentityParams) (AuthIdentity, error) {
-	row := q.db.QueryRow(ctx, updatePINIdentity, arg.IdentifierDisplay, arg.IdentifierNormalized, arg.AccountID)
-	var i AuthIdentity
-	err := row.Scan(
-		&i.ID,
-		&i.AccountID,
-		&i.Kind,
-		&i.IdentifierDisplay,
-		&i.IdentifierNormalized,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.ProviderID,
-		&i.Issuer,
-		&i.Subject,
-		&i.VerifiedAt,
-		&i.DisabledAt,
-		&i.LastUsedAt,
-		&i.EmailCodeEnabled,
-	)
-	return i, err
-}
-
 const updateWebAuthnCredentialUse = `-- name: UpdateWebAuthnCredentialUse :exec
 UPDATE webauthn_credentials SET credential = $1::text::jsonb, last_used_at = now() WHERE id = $2
 `
@@ -2054,19 +1780,19 @@ func (q *Queries) UpsertAuthChallenge(ctx context.Context, arg UpsertAuthChallen
 	return i, err
 }
 
-const upsertPINCredential = `-- name: UpsertPINCredential :exec
-INSERT INTO pin_credentials (auth_identity_id, pin_hash, changed_at)
+const upsertKioskStaffPIN = `-- name: UpsertKioskStaffPIN :exec
+INSERT INTO kiosk_staff_pins (account_id, pin_digest, changed_at)
 VALUES ($1, $2, now())
-ON CONFLICT (auth_identity_id) DO UPDATE SET pin_hash = EXCLUDED.pin_hash, changed_at = now()
+ON CONFLICT (account_id) DO UPDATE SET pin_digest = EXCLUDED.pin_digest, changed_at = now()
 `
 
-type UpsertPINCredentialParams struct {
-	AuthIdentityID uuid.UUID
-	PinHash        string
+type UpsertKioskStaffPINParams struct {
+	AccountID uuid.UUID
+	PinDigest []byte
 }
 
-func (q *Queries) UpsertPINCredential(ctx context.Context, arg UpsertPINCredentialParams) error {
-	_, err := q.db.Exec(ctx, upsertPINCredential, arg.AuthIdentityID, arg.PinHash)
+func (q *Queries) UpsertKioskStaffPIN(ctx context.Context, arg UpsertKioskStaffPINParams) error {
+	_, err := q.db.Exec(ctx, upsertKioskStaffPIN, arg.AccountID, arg.PinDigest)
 	return err
 }
 

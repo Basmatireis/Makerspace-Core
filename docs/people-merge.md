@@ -32,8 +32,8 @@ re-pointed to the target and the surviving Account. The implementation lives in 
 - `people`: target first, then sources in request order, with every mergeable field (first/last name, email, phone,
   matriculation number when permitted, legacy `photoReference`, profile image reference, `memberSince`), `createdAt`,
   roles, `scimManaged`, and the Account (`id`, `version`, status, provisioning source, login email, whether a password
-  is set, PIN, number of OIDC identities, confirmed authenticator app, number of passkeys). No secrets, PIN usernames
-  or OIDC subjects are returned.
+  is set, number of OIDC identities, confirmed authenticator app, number of passkeys). No secrets or OIDC subjects
+  are returned.
 - `resultingRoles` (the union), `survivingAccountId` (the target's Account, otherwise the first source Account in
   request order, otherwise null).
 - `history`: what moves from the sources per category (`visits`, `training_records`,
@@ -50,7 +50,6 @@ re-pointed to the target and the surviving Account. The implementation lives in 
 | `actor_is_source`              | The caller's own Person is a source. Choose yourself as the target instead.                                                                                                        |
 | `open_visit_conflict`          | More than one involved Person is checked in.                                                                                                                                       |
 | `open_day_assignment_conflict` | The People hold different positions on the same Open Day.                                                                                                                          |
-| `pin_conflict`                 | More than one Account has a PIN.                                                                                                                                                   |
 | `totp_conflict`                | More than one Account has a confirmed authenticator app.                                                                                                                           |
 | `master_merge_forbidden`       | Someone holds the master role and the caller is not a master.                                                                                                                      |
 | `role_assignment_forbidden`    | The caller may not assign every role of the union.                                                                                                                                 |
@@ -90,10 +89,10 @@ writes.
 
 - The surviving Account is the target's; if the target has none, the first source Account (request order) is attached
   to the target. Its status is kept. Other source Accounts are deleted after their data moved.
-- PIN, OIDC identities, passkeys, a confirmed authenticator app and recovery codes move to the surviving Account
-  (conflicting PINs and authenticator apps block the preview; duplicate recovery-code digests are dropped).
+- OIDC identities, passkeys, a confirmed authenticator app and recovery codes move to the surviving Account
+  (conflicting authenticator apps block the preview; duplicate recovery-code digests are dropped).
 - Unconfirmed authenticator enrolments, pending second-factor logins, WebAuthn ceremonies, OIDC flows, second-factor
-  throttles, password reset tokens and one-time challenges (invitations, verification, PIN setup) of every involved
+  throttles, password reset tokens and one-time challenges (invitations, verification) of every involved
   Account are deleted. **All sessions of every involved Account are revoked**, including the caller's when the caller
   is the target.
 

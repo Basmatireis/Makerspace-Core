@@ -31,12 +31,11 @@ export function AuthenticationMethodsSection({ authentication }: { authenticatio
     reauthenticateOIDCMutation,
     unlinkOIDCMutation,
     mayEnrollPIN,
-    mayRemovePIN,
     mayRemovePassword,
     mayLinkOIDC,
     mayManageEmailCode,
     mayUnlinkOIDC,
-    pinIdentity,
+    kioskStaffPinSet,
     passwordIdentity,
     oidcIdentities,
     hasUsableAuthenticationMethod,
@@ -54,7 +53,7 @@ export function AuthenticationMethodsSection({ authentication }: { authenticatio
           lowContrast
           hideCloseButton
           title="Recent authentication required"
-          subtitle="Use a password or an already linked OIDC provider before changing authentication methods. PIN alone is insufficient."
+          subtitle="Use a password or an already linked OIDC provider before changing authentication methods."
         />
       )}
       {passwordMutation.isSuccess && (
@@ -71,8 +70,8 @@ export function AuthenticationMethodsSection({ authentication }: { authenticatio
           kind="success"
           lowContrast
           hideCloseButton
-          title="PIN method updated"
-          subtitle="Other sessions were signed out."
+          title="Kiosk staff PIN set"
+          subtitle="It opens the staff area of the entrance kiosks."
         />
       )}
       {emailVerificationMutation.isSuccess && (
@@ -198,41 +197,29 @@ export function AuthenticationMethodsSection({ authentication }: { authenticatio
           )}
         </AuthenticationMethod>
 
-        <AuthenticationMethod
-          label="Username and PIN"
-          status={
-            !pinIdentity
-              ? 'Not configured'
-              : pinIdentity.disabledAt
-                ? 'Disabled'
-                : pinIdentity.usable
-                  ? 'Active'
-                  : 'Not configured'
-          }
-          detail={pinIdentity?.displayIdentifier ? `Username: ${pinIdentity.displayIdentifier}` : undefined}
-          active={pinIdentity?.usable ?? false}
-          action={
-            mayEnrollPIN || (pinIdentity && mayRemovePIN) ? (
-              <OverflowMenu iconDescription="Actions for Username and PIN" size="sm" flipped>
+        {(mayEnrollPIN || kioskStaffPinSet) && (
+          <AuthenticationMethod
+            label="Kiosk staff PIN"
+            status={kioskStaffPinSet ? 'Set' : 'Not set'}
+            detail="Opens the staff area of the entrance kiosks. It does not sign you in anywhere."
+            active={kioskStaffPinSet}
+            action={
+              <OverflowMenu iconDescription="Actions for Kiosk staff PIN" size="sm" flipped>
                 {mayEnrollPIN && (
                   <OverflowMenuItem
-                    itemText={pinIdentity ? 'Set new username and PIN' : 'Add username and PIN'}
+                    itemText={kioskStaffPinSet ? 'Change staff PIN' : 'Set staff PIN'}
                     onClick={() => {
                       pinMutation.reset();
-                      pinForm.reset({
-                        loginName: pinIdentity?.displayIdentifier ?? '',
-                        pin: '',
-                        confirmPIN: '',
-                      });
+                      pinForm.reset({ pin: '', confirmPIN: '' });
                       setPINModalOpen(true);
                     }}
                   />
                 )}
-                {pinIdentity && mayRemovePIN && (
+                {kioskStaffPinSet && (
                   <OverflowMenuItem
                     isDelete
                     hasDivider={mayEnrollPIN}
-                    itemText="Remove PIN method"
+                    itemText="Remove staff PIN"
                     onClick={() => {
                       removePINMutation.reset();
                       setRemovePINModalOpen(true);
@@ -240,9 +227,9 @@ export function AuthenticationMethodsSection({ authentication }: { authenticatio
                   />
                 )}
               </OverflowMenu>
-            ) : undefined
-          }
-        />
+            }
+          />
+        )}
 
         {(mayManageEmailCode || currentUser.account.emailCodeEnabled) && (
           <AuthenticationMethod

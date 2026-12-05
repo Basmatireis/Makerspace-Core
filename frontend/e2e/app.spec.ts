@@ -355,7 +355,6 @@ function pairedDevice(name: string) {
     offerSurveysAtCheckout: false,
     kioskResetSeconds: 60,
     staffToolsEnabled: false,
-    staffPinSet: false,
     visitorUploads: {
       enabled: false,
       maxFileBytes: 100_000_000,

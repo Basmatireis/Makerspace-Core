@@ -51,12 +51,12 @@ export interface PairManagedDeviceRequest {
   /**
      * How people may identify to check in at this kiosk.
      * @minItems 1
-     * @maxItems 3
+     * @maxItems 2
      */
   checkInMethods: KioskAuthenticationMethod[];
   /**
      * How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
-     * @maxItems 3
+     * @maxItems 2
      */
   checkOutMethods: KioskAuthenticationMethod[];
   allowTapCheckout: boolean;

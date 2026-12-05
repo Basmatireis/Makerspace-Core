@@ -76,19 +76,6 @@ func (n *notificationRecorder) SendInvitation(_ context.Context, to, code string
 	return nil
 }
 
-func (n *notificationRecorder) SendPINEnrollment(
-	_ context.Context,
-	to string,
-	_ uuid.UUID,
-	code string,
-	_ time.Time,
-) error {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	n.codes["pin:"+strings.ToLower(to)] = code
-	return nil
-}
-
 func (n *notificationRecorder) SendEmailVerification(_ context.Context, to, code string, _ time.Time) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -120,12 +107,6 @@ func (n *notificationRecorder) code(to string) string {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.codes[strings.ToLower(to)]
-}
-
-func (n *notificationRecorder) pinCode(to string) string {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return n.codes["pin:"+strings.ToLower(to)]
 }
 
 func (n *notificationRecorder) verificationCode(to string) string {

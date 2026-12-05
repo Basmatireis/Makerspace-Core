@@ -101,7 +101,6 @@ SELECT count(*) FROM auth_identities i
 WHERE i.account_id=$1 AND i.disabled_at IS NULL
   AND ($2::uuid IS NULL OR i.provider_id IS DISTINCT FROM $2::uuid)
   AND ((i.kind='password' AND EXISTS (SELECT 1 FROM password_credentials pc WHERE pc.auth_identity_id=i.id AND NOT pc.reset_required))
-    OR (i.kind='pin' AND EXISTS (SELECT 1 FROM pin_credentials pc WHERE pc.auth_identity_id=i.id))
     OR (i.kind='oidc' AND EXISTS (SELECT 1 FROM oidc_providers op WHERE op.id=i.provider_id AND op.enabled)))
 `
 
@@ -120,7 +119,7 @@ func (q *Queries) CountIndependentUsableIdentities(ctx context.Context, arg Coun
 const countLocalIdentitiesForAccount = `-- name: CountLocalIdentitiesForAccount :one
 SELECT count(*) FROM auth_identities i
 WHERE i.account_id=$1
-  AND (i.kind='pin' OR (i.kind='password' AND EXISTS (SELECT 1 FROM password_credentials pc WHERE pc.auth_identity_id=i.id)))
+  AND i.kind='password' AND EXISTS (SELECT 1 FROM password_credentials pc WHERE pc.auth_identity_id=i.id)
 `
 
 // A password identity without a credential (the login email of a provisioned account) carries nothing to transfer.

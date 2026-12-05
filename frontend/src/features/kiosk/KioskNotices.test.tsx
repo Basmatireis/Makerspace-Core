@@ -41,8 +41,8 @@ function mockKiosk(contextNotices: unknown[], checkInNotices: unknown[] = []) {
         allowTapCheckout: true,
         offerSurveysAtCheckout: false,
         kioskResetSeconds: 60,
-        checkInMethods: ['pin'],
-        checkOutMethods: ['pin'],
+        checkInMethods: ['password'],
+        checkOutMethods: ['password'],
         capabilities: [],
         staffDestination: 'login',
         staffToolsEnabled: false,
@@ -50,14 +50,14 @@ function mockKiosk(contextNotices: unknown[], checkInNotices: unknown[] = []) {
       }),
     ),
     http.get('*/api/v1/terminal/presence', () => HttpResponse.json({ items: [], count: 0 })),
-    http.post('*/api/v1/terminal/check-in/pin', () => HttpResponse.json(visit(checkInNotices), { status: 201 })),
+    http.post('*/api/v1/terminal/check-in/password', () => HttpResponse.json(visit(checkInNotices), { status: 201 })),
   );
 }
 
 async function checkIn(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: 'Check in' }));
-  await user.type(await screen.findByLabelText('Login name'), 'grace');
-  for (const digit of '123456') await user.click(screen.getByRole('button', { name: digit }));
+  await user.type(await screen.findByLabelText('Email'), 'grace@example.test');
+  await user.type(screen.getByLabelText('Password'), 'secret');
   await user.click(screen.getAllByRole('button', { name: 'Check in' }).at(-1) as HTMLElement);
 }
 

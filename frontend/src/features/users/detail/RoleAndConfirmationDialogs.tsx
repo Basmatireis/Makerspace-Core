@@ -175,16 +175,15 @@ export function RoleAndConfirmationDialogs({ person, ctrl }: { person: Person; c
                 </Accordion>
               </Stack>
             )}
-            {resetFailed &&
-              (confirmKind === 'reset-password' || confirmKind === 'invite' || confirmKind === 'pin-setup') && (
-                <InlineNotification
-                  kind="error"
-                  lowContrast
-                  hideCloseButton
-                  title="Message not sent"
-                  subtitle="Reload the account and try again."
-                />
-              )}
+            {resetFailed && (confirmKind === 'reset-password' || confirmKind === 'invite') && (
+              <InlineNotification
+                kind="error"
+                lowContrast
+                hideCloseButton
+                title="Message not sent"
+                subtitle="Reload the account and try again."
+              />
+            )}
             {confirmKind === 'remove-auth-method' && removeAuthIdentityMutation.isError && (
               <InlineNotification
                 kind="error"

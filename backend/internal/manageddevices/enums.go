@@ -16,12 +16,11 @@ type KioskMethod string
 
 const (
 	KioskMethodEmailCode KioskMethod = "email_code"
-	KioskMethodPIN       KioskMethod = "pin"
 	KioskMethodPassword  KioskMethod = "password"
 )
 
 // AllKioskMethods lists every kiosk method in the order the kiosk offers them; stored sets keep this order.
-var AllKioskMethods = []KioskMethod{KioskMethodEmailCode, KioskMethodPIN, KioskMethodPassword}
+var AllKioskMethods = []KioskMethod{KioskMethodEmailCode, KioskMethodPassword}
 
 // Kiosk reset bounds in seconds: how long a tablet may sit idle before it returns to its start screen.
 const (

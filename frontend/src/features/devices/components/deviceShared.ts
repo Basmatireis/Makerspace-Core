@@ -46,13 +46,12 @@ export const capabilityLabels: Record<DeviceCapability, string> = {
 /** The ways people identify at a kiosk, in the order the kiosk offers them. */
 export const kioskMethodOptions: { value: KioskAuthenticationMethod; label: string; inSentence: string }[] = [
   { value: 'email_code', label: 'Email code', inSentence: 'email code' },
-  { value: 'pin', label: 'PIN', inSentence: 'PIN' },
   { value: 'password', label: 'Password', inSentence: 'password' },
 ];
 
 export const allKioskMethods = kioskMethodOptions.map((option) => option.value);
 
-/** "email code, PIN or password" for use inside a sentence; an empty list reads as "nothing". */
+/** "email code or password" for use inside a sentence; an empty list reads as "nothing". */
 export function describeKioskMethods(methods: KioskAuthenticationMethod[]): string {
   const words = kioskMethodOptions
     .filter((option) => methods.includes(option.value))

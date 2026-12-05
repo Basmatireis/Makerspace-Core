@@ -54,12 +54,11 @@ type LoginResult struct {
 }
 
 type Service struct {
-	pool         *pgxpool.Pool
-	config       config.Config
-	dummyHash    string
-	dummyPINHash string
-	limits       loginLimits
-	notifier     NotificationService
+	pool      *pgxpool.Pool
+	config    config.Config
+	dummyHash string
+	limits    loginLimits
+	notifier  NotificationService
 	// keyring encrypts TOTP secrets; nil when no application encryption key is configured.
 	keyring *security.Keyring
 	// webAuthn is nil without a public base URL (administrative tools and some tests).
@@ -81,10 +80,6 @@ func NewService(pool *pgxpool.Pool, cfg config.Config, notifier NotificationServ
 	if err != nil {
 		return nil, err
 	}
-	dummyPINHash, err := security.HashPIN(cfg.PINPepper, "000000")
-	if err != nil {
-		return nil, err
-	}
 	var keyring *security.Keyring
 	if len(cfg.EncryptionKeys) > 0 {
 		if keyring, err = security.NewKeyring(cfg.EncryptionKeys); err != nil {
@@ -96,14 +91,13 @@ func NewService(pool *pgxpool.Pool, cfg config.Config, notifier NotificationServ
 		return nil, err
 	}
 	return &Service{
-		pool:         pool,
-		config:       cfg,
-		dummyHash:    dummyHash,
-		dummyPINHash: dummyPINHash,
-		limits:       newLoginLimits(),
-		notifier:     notifier,
-		keyring:      keyring,
-		webAuthn:     relyingParty,
+		pool:      pool,
+		config:    cfg,
+		dummyHash: dummyHash,
+		limits:    newLoginLimits(),
+		notifier:  notifier,
+		keyring:   keyring,
+		webAuthn:  relyingParty,
 	}, nil
 }
 
@@ -759,7 +753,7 @@ func validationError(message string) *apperror.Error {
 
 // loginLimits throttles credential verification in memory (single-instance deployment). The
 // per-attempt limit stops guessing one identifier from one source; the per-source limit stops
-// a client from minting fresh identifiers to escape it. Persistent PIN throttling is separate.
+// a client from minting fresh identifiers to escape it.
 type loginLimits struct {
 	perAttempt *ratelimit.Limiter
 	perSource  *ratelimit.Limiter

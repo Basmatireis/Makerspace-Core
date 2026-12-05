@@ -29,7 +29,6 @@ import (
 
 type CredentialVerifier interface {
 	VerifyPasswordForAttendance(context.Context, string, string, string) (auth.VerifiedIdentity, error)
-	VerifyPINForAttendance(context.Context, string, string, string) (auth.VerifiedIdentity, error)
 	VerifyEmailCodeForAttendance(context.Context, string, string, string) (auth.VerifiedIdentity, error)
 	RequestCheckInEmailCode(ctx context.Context, email string, deviceID uuid.UUID, requestID *uuid.UUID) error
 	// ConsumeVerifiedTx uses up a one-time proof (an emailed code) inside the attendance transaction, so it is spent
@@ -324,23 +323,6 @@ func (s *Service) PasswordCheckIn(
 	return s.checkIn(ctx, device, verified, choice, requestID)
 }
 
-func (s *Service) PINCheckIn(
-	ctx context.Context,
-	device manageddevices.DeviceContext,
-	login, pin, source string,
-	choice LabRulesChoice,
-	requestID *uuid.UUID,
-) (Visit, error) {
-	if _, err := s.kioskFor(ctx, device, actionCheckIn, manageddevices.KioskMethodPIN); err != nil {
-		return Visit{}, err
-	}
-	verified, err := s.auth.VerifyPINForAttendance(ctx, login, pin, source)
-	if err != nil {
-		return Visit{}, err
-	}
-	return s.checkIn(ctx, device, verified, choice, requestID)
-}
-
 // RequestEmailCode mails a check-in code to an account that signs in with an emailed code; it works only at a kiosk,
 // not for the web login. Like the web request it never tells whether the address belongs to one.
 func (s *Service) RequestEmailCode(
@@ -499,22 +481,6 @@ func (s *Service) PasswordCheckOut(
 		return Visit{}, err
 	}
 	verified, err := s.auth.VerifyPasswordForAttendance(ctx, email, password, source)
-	if err != nil {
-		return Visit{}, err
-	}
-	return s.verifiedCheckOut(ctx, device, verified, requestID)
-}
-
-func (s *Service) PINCheckOut(
-	ctx context.Context,
-	device manageddevices.DeviceContext,
-	login, pin, source string,
-	requestID *uuid.UUID,
-) (Visit, error) {
-	if _, err := s.kioskFor(ctx, device, actionCheckOut, manageddevices.KioskMethodPIN); err != nil {
-		return Visit{}, err
-	}
-	verified, err := s.auth.VerifyPINForAttendance(ctx, login, pin, source)
 	if err != nil {
 		return Visit{}, err
 	}

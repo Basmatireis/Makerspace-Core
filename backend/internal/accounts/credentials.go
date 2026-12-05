@@ -243,9 +243,7 @@ func (s *Service) RemoveAuthIdentity(
 	expectedVersion int64,
 	requestID *uuid.UUID,
 ) error {
-	if !principal.Has(authorization.AccountsPasswordRemoveAll) &&
-		!principal.Has(authorization.AccountsPINRemoveAll) &&
-		!principal.Has(authorization.OIDCUnlinkAll) {
+	if !principal.Has(authorization.AccountsPasswordRemoveAll) && !principal.Has(authorization.OIDCUnlinkAll) {
 		return apperror.PermissionDenied
 	}
 	if expectedVersion < 1 {
@@ -286,11 +284,6 @@ func (s *Service) RemoveAuthIdentity(
 			return err
 		}
 		if err := queries.DeletePasswordChallengesForAccount(ctx, accountID); err != nil {
-			return err
-		}
-	}
-	if identity.Kind == IdentityPIN {
-		if err := queries.DeletePINEnrollmentChallengesForAccount(ctx, accountID); err != nil {
 			return err
 		}
 	}
@@ -356,11 +349,6 @@ func authIdentityRemovalPolicyFor(kind IdentityKind) (authIdentityRemovalPolicy,
 		return authIdentityRemovalPolicy{
 			permission: authorization.AccountsPasswordRemoveAll, auditAction: "account.password_removed",
 			changedField: "passwordIdentity", revocationReason: "password_removed",
-		}, true
-	case IdentityPIN:
-		return authIdentityRemovalPolicy{
-			permission: authorization.AccountsPINRemoveAll, auditAction: "account.pin_removed",
-			changedField: "pinMethod", revocationReason: "pin_removed",
 		}, true
 	case IdentityOIDC:
 		return authIdentityRemovalPolicy{

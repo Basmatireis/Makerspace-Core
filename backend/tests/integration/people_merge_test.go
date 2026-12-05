@@ -121,9 +121,7 @@ func TestPeopleMergePreviewReportsConflictsAndHidesMatriculation(t *testing.T) {
 	target := seedAccount(t, pool, "merge-preview-target", false)
 	source := seedAccount(t, pool, "merge-preview-source", false)
 	mergeExec(t, pool, `UPDATE people SET matriculation_number='01234567' WHERE id=$1`, source.personID)
-	for index, account := range []seededAccount{target, source} {
-		mergeExec(t, pool, `INSERT INTO auth_identities(id,account_id,kind,identifier_display,identifier_normalized)
-			VALUES(uuidv7(),$1,'pin',$2,$2)`, account.accountID, []string{"merge-pin-a", "merge-pin-b"}[index])
+	for _, account := range []seededAccount{target, source} {
 		mergeExec(t, pool, `INSERT INTO mfa_totp_credentials(id,account_id,secret_ciphertext,confirmed_at)
 			VALUES(uuidv7(),$1,'\x01',now())`, account.accountID)
 		mergeExec(t, pool, `INSERT INTO visits(id,person_id,checked_in_at,status,check_in_method,check_in_assurance,admission_decision)
@@ -136,7 +134,7 @@ func TestPeopleMergePreviewReportsConflictsAndHidesMatriculation(t *testing.T) {
 		t.Fatal(err)
 	}
 	codes := mergeConflictCodes(preview)
-	for _, code := range []people.MergeConflictCode{people.ConflictPINs, people.ConflictTOTP, people.ConflictOpenVisits} {
+	for _, code := range []people.MergeConflictCode{people.ConflictTOTP, people.ConflictOpenVisits} {
 		if !codes[code] {
 			t.Errorf("conflict %s missing: %+v", code, preview.Conflicts)
 		}
@@ -151,7 +149,7 @@ func TestPeopleMergePreviewReportsConflictsAndHidesMatriculation(t *testing.T) {
 		t.Fatalf("surviving account = %v", preview.SurvivingAccountID)
 	}
 	account := preview.People[1].Account
-	if account == nil || !account.PINEnrolled || !account.TOTPEnrolled || !account.PasswordSet {
+	if account == nil || !account.TOTPEnrolled || !account.PasswordSet {
 		t.Fatalf("source account summary = %+v", account)
 	}
 	visible, err := service.PreviewMerge(ctx, reader, selection)

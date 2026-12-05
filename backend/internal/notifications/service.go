@@ -9,7 +9,6 @@ import (
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/branding"
 	mailservice "github.com/Basmatireis/Makerspace-Core/backend/internal/mail"
-	"github.com/google/uuid"
 )
 
 type MailService interface {
@@ -227,27 +226,6 @@ func (s *Service) SendInvitation(ctx context.Context, to, code string, expiresAt
 		Action:   &Action{Label: "Accept invitation", URL: s.fragmentLink(ctx, "/complete-invitation", to, code)},
 		Code:     code,
 		Footnote: fmt.Sprintf("The invitation code expires at %s.", formatDateTime(expiresAt)),
-	})
-}
-
-func (s *Service) SendPINEnrollment(
-	ctx context.Context,
-	to string,
-	accountID uuid.UUID,
-	code string,
-	expiresAt time.Time,
-) error {
-	name := s.applicationName(ctx)
-	link := s.mail.BaseURL(ctx) + "/complete-pin-setup?account=" + url.QueryEscape(accountID.String()) +
-		"#code=" + url.QueryEscape(code)
-	return s.SendBranded(ctx, to, "Set up your "+name+" PIN login", Content{
-		Heading: "Set up your PIN login",
-		Paragraphs: []string{
-			"Choose your own username and PIN. If the code is not filled in for you, enter the code below.",
-		},
-		Action:   &Action{Label: "Set up PIN login", URL: link},
-		Code:     code,
-		Footnote: fmt.Sprintf("The setup code expires at %s.", formatDateTime(expiresAt)),
 	})
 }
 

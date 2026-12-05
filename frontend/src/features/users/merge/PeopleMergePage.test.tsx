@@ -55,11 +55,13 @@ describe('People merge wizard', () => {
     useWizardMocks(
       previewOf([candidate(idA), candidate(idB)], {
         canMerge: false,
-        conflicts: [{ code: 'pin_conflict', message: 'x', personIds: [idA, idB] }],
+        conflicts: [{ code: 'totp_conflict', message: 'x', personIds: [idA, idB] }],
       }),
     );
     await openPreview();
-    expect(await screen.findByText(/More than one of these accounts has a PIN/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/More than one of these accounts has a confirmed authenticator app/),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
   });
 

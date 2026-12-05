@@ -10,7 +10,7 @@ import { useIdleCountdown } from './useIdleCountdown';
 const minDigits = 6;
 const maxDigits = 12;
 
-/** The staff PIN of this tablet (set per device in Settings), which opens the staff area. */
+/** The personal staff PIN (set in each person's profile), which opens the staff area. It identifies nobody. */
 export function StaffPinScreen({ onUnlocked, onBack }: { onUnlocked: () => void; onBack: () => void }) {
   const [pin, setPin] = useState('');
   const unlock = useSecretMutation((value: string) => unlockTerminalStaff({ pin: value }), {
@@ -64,7 +64,7 @@ export function StaffPinScreen({ onUnlocked, onBack }: { onUnlocked: () => void;
               {/* The dots are hidden from assistive technology; the count announces each digit instead. */}
               <div className="tablet-pin__display" role="group" aria-labelledby="staff-pin-label">
                 <span className="tablet-pin__mask" aria-hidden="true">
-                  {pin.length > 0 ? '•'.repeat(pin.length) : <span>Enter this tablet&apos;s staff PIN</span>}
+                  {pin.length > 0 ? '•'.repeat(pin.length) : <span>Enter your staff PIN</span>}
                 </span>
                 <span className="tablet-pin__count" role="status">
                   {pin.length} {pin.length === 1 ? 'digit' : 'digits'} entered

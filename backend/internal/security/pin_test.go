@@ -1,20 +1,28 @@
 package security
 
-import "testing"
+import (
+	"bytes"
+	"testing"
+)
 
-func TestPINValidationAndPepperedHashing(t *testing.T) {
+func TestKioskStaffPINDigestBindsPINAndPepper(t *testing.T) {
 	pepper := []byte("test-pin-pepper-that-is-long-enough")
-	hash, err := HashPIN(pepper, "123456")
+	digest, err := KioskStaffPINDigest(pepper, "123456")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !VerifyPIN(pepper, hash, "123456") || VerifyPIN(pepper, hash, "654321") ||
-		VerifyPIN([]byte("another-pepper-that-is-long-enough"), hash, "123456") {
-		t.Fatal("PIN verification did not bind both PIN and pepper")
+	same, _ := KioskStaffPINDigest(pepper, "123456")
+	other, _ := KioskStaffPINDigest(pepper, "654321")
+	otherPepper, _ := KioskStaffPINDigest([]byte("another-pepper-that-is-long-enough"), "123456")
+	if len(digest) != 32 || !bytes.Equal(digest, same) || bytes.Equal(digest, other) || bytes.Equal(digest, otherPepper) {
+		t.Fatal("staff PIN digest did not bind both PIN and pepper deterministically")
 	}
 	for _, invalid := range []string{"12345", "1234567890123", "12345a", "１２３４５６"} {
 		if ValidatePIN(invalid) == nil {
 			t.Fatalf("invalid PIN %q was accepted", invalid)
+		}
+		if _, err := KioskStaffPINDigest(pepper, invalid); err == nil {
+			t.Fatalf("invalid PIN %q got a digest", invalid)
 		}
 	}
 }

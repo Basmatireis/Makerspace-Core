@@ -8,10 +8,8 @@ import {
   disableAccount,
   enableAccount,
   issueAccountInvitation,
-  issueAccountPinEnrollment,
   issueAccountPasswordReset,
   removeAccountAuthIdentity,
-  setAccountPin,
   enableAccountEmailCode,
   disableAccountEmailCode,
   sendAccountEmailCode,
@@ -35,7 +33,7 @@ import { deletionFailureReasons } from '../deletionErrors';
 import { type PersonFormValues, toPersonPatch } from '../PersonForm';
 import { peopleKeys, refreshPersonData } from '../queries';
 import type { getPersonDetailAccess } from './personDetailAccess';
-import type { AccountEmailForm, AccountPasswordForm, AccountPINForm, ConfirmKind } from './types';
+import type { AccountEmailForm, AccountPasswordForm, ConfirmKind } from './types';
 
 /** Dialog state, forms and mutations of the person detail page. */
 export function usePersonDetailActions({
@@ -50,13 +48,11 @@ export function usePersonDetailActions({
   const currentUser = useCurrentUser();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { passwordIdentity, pinIdentity, canEditMatriculation, canEditMemberSince, canEditLoginEmail, canReadRoles } =
-    access;
+  const { passwordIdentity, canEditMatriculation, canEditMemberSince, canEditLoginEmail, canReadRoles } = access;
   const [editingPerson, setEditingPerson] = useState(false);
   const [loginEmailModalOpen, setLoginEmailModalOpen] = useState(false);
   const [assignRoleOpen, setAssignRoleOpen] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
-  const [pinModalOpen, setPINModalOpen] = useState(false);
   const [createAccountOpen, setCreateAccountOpen] = useState(false);
   const [confirmKind, setConfirmKind] = useState<ConfirmKind>(null);
   const [authIdentityToRemove, setAuthIdentityToRemove] = useState<AuthIdentitySummary | null>(null);
@@ -92,17 +88,10 @@ export function usePersonDetailActions({
   const accountPasswordForm = useForm<AccountPasswordForm>({
     defaultValues: { loginEmail: person.email ?? '', newPassword: '', confirmPassword: '' },
   });
-  const accountPINForm = useForm<AccountPINForm>({
-    defaultValues: { loginName: pinIdentity?.displayIdentifier ?? '', pin: '', confirmPIN: '' },
-  });
 
   useEffect(() => {
     accountEmailForm.reset({ loginEmail: passwordIdentity?.displayIdentifier ?? person.email ?? '' });
   }, [passwordIdentity?.displayIdentifier, person.email, accountEmailForm]);
-
-  useEffect(() => {
-    accountPINForm.reset({ loginName: pinIdentity?.displayIdentifier ?? '', pin: '', confirmPIN: '' });
-  }, [pinIdentity?.displayIdentifier, accountPINForm]);
 
   const refresh = async () => {
     await refreshPersonData(queryClient, person.id);
@@ -158,17 +147,6 @@ export function usePersonDetailActions({
   });
   // Not part of mutationError: its outcome (sent, failed, rate limited) is shown beside the Email code row.
   const sendEmailCodeMutation = useMutation({ mutationFn: () => sendAccountEmailCode(account!.id) });
-  const pinMutation = useSecretMutation(
-    ({ loginName, pin }: AccountPINForm) =>
-      setAccountPin(account!.id, { loginName: loginName.trim(), pin, expectedVersion: account!.version }),
-    {
-      onSuccess: async () => {
-        accountPINForm.reset({ loginName: '', pin: '', confirmPIN: '' });
-        setPINModalOpen(false);
-        await refresh();
-      },
-    },
-  );
   const passwordMutation = useSecretMutation(
     async ({ loginEmail, newPassword }: AccountPasswordForm) => {
       let version = account!.version;
@@ -285,13 +263,6 @@ export function usePersonDetailActions({
       /* rendered in modal */
     }
   });
-  const submitPIN = accountPINForm.handleSubmit(async (values) => {
-    try {
-      await pinMutation.mutateAsync(values);
-    } catch {
-      /* rendered in modal */
-    }
-  });
 
   const confirmAction = async () => {
     try {
@@ -327,22 +298,8 @@ export function usePersonDetailActions({
         }
         await refresh();
       }
-      if (confirmKind === 'pin-setup' && account) {
-        setResetPending(true);
-        setResetFailed(false);
-        const issue = await issueAccountPinEnrollment(account.id, { expectedVersion: account.version });
-        setConfirmKind(null);
-        setResetSent(true);
-        setResetExpiresAt(issue.expiresAt);
-        setManualSetupUrl(issue.setupUrl ?? null);
-        if (issue.account) {
-          queryClient.setQueryData(['accounts', 'detail', issue.account.id], issue.account);
-        }
-        await refresh();
-      }
     } catch {
-      if (confirmKind === 'reset-password' || confirmKind === 'invite' || confirmKind === 'pin-setup')
-        setResetFailed(true);
+      if (confirmKind === 'reset-password' || confirmKind === 'invite') setResetFailed(true);
     } finally {
       setResetPending(false);
     }
@@ -373,11 +330,6 @@ export function usePersonDetailActions({
       'Send an account invitation?',
       'A one-time setup code will be emailed. Completing it verifies the email, sets the password, and enables an account that was not explicitly disabled.',
       'Send invitation',
-    ],
-    'pin-setup': [
-      pinIdentity ? 'Create a PIN reset link?' : 'Create a PIN setup link?',
-      'A one-time setup link will be emailed when a contact address and mail delivery are available. Otherwise, copy the returned link and deliver it through a trusted channel.',
-      pinIdentity ? 'Create PIN reset link' : 'Create PIN setup link',
     ],
   } as const;
   const selectedConfirmation =
@@ -420,7 +372,6 @@ export function usePersonDetailActions({
     emailMutation.isError ||
     emailCodeMutation.isError ||
     passwordMutation.isError ||
-    pinMutation.isError ||
     enableMutation.isError ||
     disableMutation.isError ||
     deleteAccountMutation.isError ||
@@ -438,8 +389,6 @@ export function usePersonDetailActions({
     setAssignRoleOpen,
     passwordModalOpen,
     setPasswordModalOpen,
-    pinModalOpen,
-    setPINModalOpen,
     createAccountOpen,
     setCreateAccountOpen,
     confirmKind,
@@ -459,13 +408,11 @@ export function usePersonDetailActions({
     accountCreateForm,
     accountEmailForm,
     accountPasswordForm,
-    accountPINForm,
     personMutation,
     createAccountMutation,
     emailMutation,
     emailCodeMutation,
     sendEmailCodeMutation,
-    pinMutation,
     passwordMutation,
     enableMutation,
     removeAuthIdentityMutation,
@@ -477,7 +424,6 @@ export function usePersonDetailActions({
     submitCreateAccount,
     submitEmail,
     submitPassword,
-    submitPIN,
     confirmAction,
     selectedConfirmation,
     confirmationPending,
@@ -491,6 +437,5 @@ export type PersonDetailActions = ReturnType<typeof usePersonDetailActions>;
 
 function authenticationMethodName(kind: AuthIdentitySummary['kind']) {
   if (kind === 'password') return 'local password';
-  if (kind === 'pin') return 'username and PIN';
   return 'OIDC identity';
 }

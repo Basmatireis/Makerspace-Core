@@ -29,14 +29,12 @@ import {
 import { useIdleCountdown } from './useIdleCountdown';
 import { useKeyboardAvoidance } from '../useKeyboardAvoidance';
 
-const pinLength = { min: 6, max: 12 };
 const emailCodeLength = 6;
 const emailPattern = /^\S+@\S+\.\S+$/;
 // Visitors sign in with the emailed code, so it comes first when the terminal offers it.
-const methodOrder = ['email_code', 'pin', 'password'] as const;
+const methodOrder = ['email_code', 'password'] as const;
 const methodLabels: Record<KioskAuthMethod, string> = {
   email_code: 'Email code',
-  pin: 'Login name and PIN',
   password: 'Email and password',
 };
 
@@ -56,20 +54,20 @@ export function CredentialsScreen({
   onCancel: () => void;
 }) {
   const available = methodOrder.filter((item) => methods.includes(item));
-  const [method, setMethod] = useState<KioskAuthMethod>(available[0] ?? 'pin');
+  const [method, setMethod] = useState<KioskAuthMethod>(available[0] ?? 'email_code');
   const [identifier, setIdentifier] = useState('');
   const [secret, setSecret] = useState('');
   const [codeSent, setCodeSent] = useState(false);
   const codeInput = useRef<HTMLInputElement>(null);
   useKeyboardAvoidance();
   const idleLeft = useIdleCountdown(onCancel);
-  const activeMethod = available.includes(method) ? method : (available[0] ?? 'pin');
+  const activeMethod = available.includes(method) ? method : (available[0] ?? 'email_code');
   const emailCode = activeMethod === 'email_code';
   const ready = emailCode
     ? codeSent
       ? secret.length === emailCodeLength
       : emailPattern.test(identifier.trim())
-    : identifier.trim() !== '' && (activeMethod === 'pin' ? secret.length >= pinLength.min : secret !== '');
+    : identifier.trim() !== '' && secret !== '';
   const label = mode === 'check-in' ? 'Check in' : 'Check out';
 
   const attendance = useSecretMutation((credentials: Credentials): Promise<Visit> =>
@@ -272,46 +270,6 @@ export function CredentialsScreen({
             </Button>
           )}
         </Stack>
-      ) : activeMethod === 'pin' ? (
-        <div className="tablet-pin">
-          <Stack gap={5}>
-            <TextInput
-              id="tablet-login-name"
-              size="lg"
-              labelText="Login name"
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={identifier}
-              onChange={(event) => setIdentifier(event.target.value)}
-            />
-            <div>
-              <p className="cds--label" id="tablet-pin-label">
-                PIN
-              </p>
-              <div className="tablet-pin__display" aria-labelledby="tablet-pin-label">
-                <span className="tablet-pin__mask" aria-hidden="true">
-                  {secret.length > 0 ? '•'.repeat(secret.length) : <span>Use the keypad</span>}
-                </span>
-                <span className="tablet-pin__count" aria-hidden="true">
-                  {secret.length} {secret.length === 1 ? 'digit' : 'digits'} · {pinLength.min}–{pinLength.max}
-                </span>
-                <span className="cds--visually-hidden" role="status">
-                  {secret.length} digits entered
-                </span>
-              </div>
-            </div>
-            {error}
-            {submitButton}
-          </Stack>
-          <PinKeypad
-            onDigit={(digit) => {
-              setSecret((current) => (current.length < pinLength.max ? current + digit : current));
-            }}
-            onBackspace={() => setSecret((current) => current.slice(0, -1))}
-            onClear={() => setSecret('')}
-          />
-        </div>
       ) : (
         <Stack gap={5} className="tablet-password">
           <TextInput
@@ -351,7 +309,7 @@ export function CredentialsScreen({
 function errorText(error: Error, method: KioskAuthMethod) {
   if (error instanceof ApiError && error.status === 401) {
     if (method === 'email_code') return 'The code is not correct or has expired.';
-    return method === 'pin' ? 'The login name or PIN is not correct.' : 'The email or password is not correct.';
+    return 'The email or password is not correct.';
   }
   return error.message;
 }

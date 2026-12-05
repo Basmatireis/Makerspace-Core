@@ -101,7 +101,6 @@ func TestAccountChallengeResponsesRespectReadAndSelfScope(t *testing.T) {
 	}{
 		{"reset", "/password-reset", "/reset-password", "/auth/password-reset/complete-code", authorization.AccountsPasswordReset},
 		{"invitation", "/invitations", "/complete-invitation", "/auth/invitations/complete", authorization.AccountsPasswordEnrollAll},
-		{"pin", "/pin-enrollment", "/complete-pin-setup", "/auth/pin/enrollment/complete", authorization.AccountsPINEnrollAll},
 	}
 	for _, operation := range operations {
 		t.Run(operation.name, func(t *testing.T) {
@@ -148,10 +147,6 @@ func TestAccountChallengeResponsesRespectReadAndSelfScope(t *testing.T) {
 						t.Fatal("manual setup URL omitted the code")
 					}
 					switch {
-					case operation.name == "pin":
-						if len(params) != 2 || params.Get("account") != target.accountID.String() {
-							t.Fatal("manual PIN setup URL should contain the account ID and code")
-						}
 					case access.canRead():
 						if len(params) != 2 || params.Get("email") != email {
 							t.Fatal("manual setup URL should prefill the permitted login email")
@@ -164,12 +159,6 @@ func TestAccountChallengeResponsesRespectReadAndSelfScope(t *testing.T) {
 					if !access.canRead() {
 						completion := map[string]any{
 							"code": params.Get("code"), "email": email, "newPassword": "Example challenge completion password",
-						}
-						if operation.name == "pin" {
-							completion = map[string]any{
-								"code": params.Get("code"), "accountId": params.Get("account"),
-								"loginName": "scope-test-pin", "pin": "649281",
-							}
 						}
 						redeem := e.do(newCookieClient(t), "", http.MethodPost, operation.completionPath, completion)
 						assertStatus(t, redeem, http.StatusNoContent)

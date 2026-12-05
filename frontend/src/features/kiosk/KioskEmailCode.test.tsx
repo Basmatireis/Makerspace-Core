@@ -28,7 +28,7 @@ const visit = {
   version: 1,
 };
 
-function mockKiosk(methods: string[] = ['pin', 'email_code']) {
+function mockKiosk(methods: string[] = ['password', 'email_code']) {
   server.use(
     http.get('*/api/v1/terminal/context', () =>
       HttpResponse.json({
@@ -88,7 +88,7 @@ describe('kiosk check-in with an emailed code', () => {
     renderRoute(<App />, '/kiosk');
     await user.click(await screen.findByRole('button', { name: 'Check in' }));
     expect(await screen.findByRole('tab', { name: 'Email code' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Login name and PIN' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Email and password' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back' }));
 
     const code = await requestCode(user, mails);

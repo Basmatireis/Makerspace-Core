@@ -23,7 +23,7 @@ OpenAPI-generated types, domain types, and sqlc rows remain separate. Feature mo
 ## Current domain model
 
 ```text
-Person 1 ─── 0..1 Account 1 ─── * AuthIdentity(password | pin | oidc)
+Person 1 ─── 0..1 Account 1 ─── * AuthIdentity(password | oidc)
    │                 │                    ├── 0..1 PasswordCredential
    │                 │                    └── 0..1 PINCredential
    │                 ├── * Session
@@ -67,7 +67,7 @@ PricingGroup 1 ─── * explicit PricingRule
 
 - **Person** is the human/business record and owns Roles and other Makerspace policy state. It has a UUIDv7, required first and last names, optional email, phone, matriculation number, a `member_since` date (default: creation day; changed only with `people.update.all`), and a private normalized profile-image File. At least one of email or phone must remain non-null. The old `photo_reference` field is preserved as read-only legacy metadata.
 - **Account** is the optional application-access record for one Person. It owns authentication identities, sessions, and access lifecycle—not domain Roles. Its active/inactive lifecycle is independent of authentication methods: an active Account without a usable method is valid but cannot sign in. It has an enabled/disabled wire status and optimistic-concurrency version; disabling it revokes active sessions.
-- **AuthIdentity** represents a password email, case-insensitive PIN username, or exact OIDC issuer/subject pair. A Person with an Account has exactly one email, the Account's password login email: `people.email` mirrors it and both change in one transaction (login-email update, Account creation, SCIM, OIDC JIT, visitor enrollment). A plain Person update of such an email is rejected with `email_managed_by_account`. People without an Account keep a free contact email. Accounts that predate this rule and could not adopt their Person email (none, non-ASCII or already used by another login) have `loginEmail: null` and are flagged in the UI.
+- **AuthIdentity** represents a password email or exact OIDC issuer/subject pair. A Person with an Account has exactly one email, the Account's password login email: `people.email` mirrors it and both change in one transaction (login-email update, Account creation, SCIM, OIDC JIT, visitor enrollment). A plain Person update of such an email is rejected with `email_managed_by_account`. People without an Account keep a free contact email. Accounts that predate this rule and could not adopt their Person email (none, non-ASCII or already used by another login) have `loginEmail: null` and are flagged in the UI.
 - **PasswordCredential** contains only the dedicated password hash and reset-required state. Its absence means no password has been set.
 - **Session** stores digests of opaque session and CSRF tokens, the account/identity, authentication method, ordered assurance, idle and absolute expiry, optional elevation expiry, and revocation state.
 - **AuthChallenge** stores only a keyed code digest, expiry, attempts, single-use state, target account/identity, and non-secret delivery outcome for invitations, email verification, password reset, PIN setup, and emailed sign-in codes.

@@ -5,7 +5,6 @@ type IdentityKind string
 
 const (
 	IdentityPassword IdentityKind = "password"
-	IdentityPIN      IdentityKind = "pin"
 	IdentityOIDC     IdentityKind = "oidc"
 )
 

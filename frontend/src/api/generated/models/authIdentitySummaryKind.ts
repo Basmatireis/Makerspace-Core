@@ -24,6 +24,5 @@ export type AuthIdentitySummaryKind = typeof AuthIdentitySummaryKind[keyof typeo
 
 export const AuthIdentitySummaryKind = {
   password: 'password',
-  pin: 'pin',
   oidc: 'oidc',
 } as const;

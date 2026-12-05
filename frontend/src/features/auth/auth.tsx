@@ -2,18 +2,11 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useRef, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import type {
-  CurrentUser,
-  EmailCodeLoginRequest,
-  LoginRequest,
-  PinLoginRequest,
-  PermissionId,
-} from '../../api/generated/models';
+import type { CurrentUser, EmailCodeLoginRequest, LoginRequest, PermissionId } from '../../api/generated/models';
 import {
   getCurrentUser,
   login,
   loginWithEmailCode,
-  loginWithPin,
   logout,
   recordSessionActivity,
 } from '../../api/generated/authentication/authentication';
@@ -67,15 +60,6 @@ export function useEmailCodeLogin() {
     // A 202 means the code was right but a second factor is still due: no session exists yet.
     onSuccess: async (pending) => {
       if (pending) return;
-      await queryClient.fetchQuery(currentUserQueryOptions());
-    },
-  });
-}
-
-export function usePINLogin() {
-  const queryClient = useQueryClient();
-  return useSecretMutation((request: PinLoginRequest) => loginWithPin(request), {
-    onSuccess: async () => {
       await queryClient.fetchQuery(currentUserQueryOptions());
     },
   });
@@ -265,7 +249,6 @@ export function SessionEventHandler() {
           '/login',
           '/reset-password',
           '/complete-invitation',
-          '/complete-pin-setup',
           '/verify-email',
           '/visitor-enrollment',
           '/kiosk',

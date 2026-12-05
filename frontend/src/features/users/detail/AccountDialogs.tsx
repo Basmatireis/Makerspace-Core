@@ -23,16 +23,14 @@ function passwordErrorMessage(error: unknown): string {
   return 'Review the password and try again.';
 }
 
-/** Dialogs that create an account or set its login email, PIN login or password. */
+/** Dialogs that create an account or set its login email or password. */
 export function AccountDialogs({
   person,
   passwordIdentity,
-  pinIdentity,
   ctrl,
 }: {
   person: Person;
   passwordIdentity: AuthIdentitySummary | undefined;
-  pinIdentity: AuthIdentitySummary | undefined;
   ctrl: PersonDetailActions;
 }) {
   const {
@@ -46,11 +44,6 @@ export function AccountDialogs({
     accountEmailForm,
     submitEmail,
     emailMutation,
-    pinModalOpen,
-    setPINModalOpen,
-    accountPINForm,
-    submitPIN,
-    pinMutation,
     passwordModalOpen,
     setPasswordModalOpen,
     accountPasswordForm,
@@ -153,89 +146,6 @@ export function AccountDialogs({
           </Button>
           <Button type="submit" form="account-login-email-form" disabled={emailMutation.isPending}>
             {emailMutation.isPending ? 'Saving…' : 'Save'}
-          </Button>
-        </ModalFooter>
-      </ComposedModal>
-
-      <ComposedModal
-        open={pinModalOpen}
-        onClose={() => {
-          accountPINForm.reset({ loginName: pinIdentity?.displayIdentifier ?? '', pin: '', confirmPIN: '' });
-          pinMutation.reset();
-          setPINModalOpen(false);
-        }}
-      >
-        <ModalHeader
-          title={pinIdentity ? 'Set new username and PIN' : 'Add username and PIN'}
-          label={`${person.firstName} ${person.lastName}`}
-        />
-        <ModalBody>
-          <Form id="set-account-pin-form" onSubmit={(event) => void submitPIN(event)}>
-            <Stack gap={5}>
-              <p>Configure this method directly. Existing account sessions will be signed out.</p>
-              {pinMutation.isError && (
-                <InlineNotification
-                  kind="error"
-                  lowContrast
-                  hideCloseButton
-                  title="PIN login not configured"
-                  subtitle="The username may be unavailable or the account may have changed."
-                />
-              )}
-              <TextInput
-                id="admin-pin-login-name"
-                labelText="Username"
-                autoComplete="username"
-                helperText="3–64 letters, numbers, dots, underscores, or hyphens; start with a letter or number."
-                invalid={Boolean(accountPINForm.formState.errors.loginName)}
-                invalidText={accountPINForm.formState.errors.loginName?.message}
-                {...accountPINForm.register('loginName', {
-                  required: 'Enter a username.',
-                  pattern: {
-                    value: /^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/,
-                    message: 'Use 3 to 64 supported characters and start with a letter or number.',
-                  },
-                })}
-              />
-              <PasswordInput
-                id="admin-pin"
-                labelText="PIN"
-                autoComplete="new-password"
-                helperText="Use 6 to 12 digits."
-                invalid={Boolean(accountPINForm.formState.errors.pin)}
-                invalidText={accountPINForm.formState.errors.pin?.message}
-                {...accountPINForm.register('pin', {
-                  required: 'Enter a PIN.',
-                  pattern: { value: /^[0-9]{6,12}$/, message: 'Use 6 to 12 digits.' },
-                })}
-              />
-              <PasswordInput
-                id="admin-confirm-pin"
-                labelText="Confirm PIN"
-                autoComplete="new-password"
-                invalid={Boolean(accountPINForm.formState.errors.confirmPIN)}
-                invalidText={accountPINForm.formState.errors.confirmPIN?.message}
-                {...accountPINForm.register('confirmPIN', {
-                  required: 'Confirm the PIN.',
-                  validate: (value) => value === accountPINForm.watch('pin') || 'The PINs do not match.',
-                })}
-              />
-            </Stack>
-          </Form>
-        </ModalBody>
-        <ModalFooter>
-          <Button
-            kind="secondary"
-            onClick={() => {
-              accountPINForm.reset({ loginName: pinIdentity?.displayIdentifier ?? '', pin: '', confirmPIN: '' });
-              pinMutation.reset();
-              setPINModalOpen(false);
-            }}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" form="set-account-pin-form" disabled={pinMutation.isPending}>
-            {pinMutation.isPending ? 'Saving…' : 'Set PIN login'}
           </Button>
         </ModalFooter>
       </ComposedModal>

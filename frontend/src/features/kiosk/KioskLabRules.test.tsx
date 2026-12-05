@@ -39,8 +39,8 @@ function mockKiosk(rules = { id: versionId, humanRevision: '2026-09', effectiveA
         allowTapCheckout: true,
         offerSurveysAtCheckout: false,
         kioskResetSeconds: 60,
-        checkInMethods: ['pin'],
-        checkOutMethods: ['pin'],
+        checkInMethods: ['password'],
+        checkOutMethods: ['password'],
         capabilities: ['nfc'],
         staffDestination: 'login',
         staffToolsEnabled: false,
@@ -56,10 +56,10 @@ function mockKiosk(rules = { id: versionId, humanRevision: '2026-09', effectiveA
   };
 }
 
-async function submitPin(user: ReturnType<typeof userEvent.setup>) {
+async function submitCredentials(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: 'Check in' }));
-  await user.type(await screen.findByLabelText('Login name'), 'grace');
-  for (const digit of '123456') await user.click(screen.getByRole('button', { name: digit }));
+  await user.type(await screen.findByLabelText('Email'), 'grace@example.test');
+  await user.type(screen.getByLabelText('Password'), 'secret');
   await user.click(screen.getAllByRole('button', { name: 'Check in' }).at(-1) as HTMLElement);
 }
 
@@ -71,7 +71,7 @@ describe('kiosk Lab Rules confirmation', () => {
     const bodies: Record<string, unknown>[] = [];
     mockKiosk();
     server.use(
-      http.post('*/api/v1/terminal/check-in/pin', async ({ request }) => {
+      http.post('*/api/v1/terminal/check-in/password', async ({ request }) => {
         const body = (await request.json()) as Record<string, unknown>;
         bodies.push(body);
         return 'confirmLabRulesVersionId' in body
@@ -81,7 +81,7 @@ describe('kiosk Lab Rules confirmation', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
-    await submitPin(user);
+    await submitCredentials(user);
 
     expect(await screen.findByRole('heading', { name: 'Lab Rules, revision 2026-09' })).toBeInTheDocument();
     expect(await screen.findByText('Mock PDF viewer /api/v1/terminal/lab-rules.pdf')).toBeInTheDocument();
@@ -96,8 +96,8 @@ describe('kiosk Lab Rules confirmation', () => {
 
     expect(await screen.findByRole('heading', { name: 'Welcome, Grace!' })).toBeInTheDocument();
     expect(bodies).toEqual([
-      { loginName: 'grace', pin: '123456' },
-      { loginName: 'grace', pin: '123456', confirmLabRulesVersionId: versionId },
+      { email: 'grace@example.test', password: 'secret' },
+      { email: 'grace@example.test', password: 'secret', confirmLabRulesVersionId: versionId },
     ]);
   });
 
@@ -105,7 +105,7 @@ describe('kiosk Lab Rules confirmation', () => {
     const bodies: Record<string, unknown>[] = [];
     mockKiosk();
     server.use(
-      http.post('*/api/v1/terminal/check-in/pin', async ({ request }) => {
+      http.post('*/api/v1/terminal/check-in/password', async ({ request }) => {
         const body = (await request.json()) as Record<string, unknown>;
         bodies.push(body);
         return body.deferLabRules
@@ -115,18 +115,18 @@ describe('kiosk Lab Rules confirmation', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
-    await submitPin(user);
+    await submitCredentials(user);
 
     await user.click(await screen.findByRole('button', { name: 'Later' }));
 
     expect(await screen.findByRole('heading', { name: 'Welcome, Grace!' })).toBeInTheDocument();
-    expect(bodies.at(-1)).toEqual({ loginName: 'grace', pin: '123456', deferLabRules: true });
+    expect(bodies.at(-1)).toEqual({ email: 'grace@example.test', password: 'secret', deferLabRules: true });
   });
 
   it('reloads the rules and asks again when a newer revision became effective while reading', async () => {
     const kiosk = mockKiosk();
     server.use(
-      http.post('*/api/v1/terminal/check-in/pin', async ({ request }) => {
+      http.post('*/api/v1/terminal/check-in/password', async ({ request }) => {
         const body = (await request.json()) as Record<string, unknown>;
         if (body.confirmLabRulesVersionId === versionId) {
           kiosk.publishNewRevision();
@@ -138,7 +138,7 @@ describe('kiosk Lab Rules confirmation', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
-    await submitPin(user);
+    await submitCredentials(user);
 
     await user.click(await screen.findByRole('checkbox', { name: /revision 2026-09/ }));
     await user.click(screen.getByRole('button', { name: 'Confirm and check in' }));
@@ -155,14 +155,14 @@ describe('kiosk Lab Rules confirmation', () => {
 
   it('drops the entered credentials when the person leaves the rules screen', async () => {
     mockKiosk();
-    server.use(http.post('*/api/v1/terminal/check-in/pin', () => refused('lab_rules_confirmation_required')));
+    server.use(http.post('*/api/v1/terminal/check-in/password', () => refused('lab_rules_confirmation_required')));
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
-    await submitPin(user);
+    await submitCredentials(user);
     await user.click(await screen.findByRole('button', { name: 'Back' }));
 
     await user.click(await screen.findByRole('button', { name: 'Check in' }));
-    await waitFor(() => expect(screen.getByLabelText('Login name')).toHaveValue(''));
-    expect(screen.getByText('0 digits · 6–12')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('Email')).toHaveValue(''));
+    expect(screen.getByLabelText('Password')).toHaveValue('');
   });
 });

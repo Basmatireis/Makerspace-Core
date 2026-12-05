@@ -74,7 +74,6 @@ func TestAuthIdentityRemovalPoliciesUseMethodSpecificPermissions(t *testing.T) {
 		action     string
 	}{
 		{kind: IdentityPassword, permission: authorization.AccountsPasswordRemoveAll, action: "account.password_removed"},
-		{kind: IdentityPIN, permission: authorization.AccountsPINRemoveAll, action: "account.pin_removed"},
 		{kind: IdentityOIDC, permission: authorization.OIDCUnlinkAll, action: "auth.oidc_unlinked"},
 	}
 	for _, test := range tests {

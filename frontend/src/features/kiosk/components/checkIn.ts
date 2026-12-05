@@ -4,13 +4,11 @@ import {
   terminalEmailCodeCheckOut,
   terminalPasswordCheckIn,
   terminalPasswordCheckOut,
-  terminalPinCheckIn,
-  terminalPinCheckOut,
 } from '../../../api/generated/attendance/attendance';
 import type { Visit } from '../../../api/generated/models';
 import { apiErrorCode } from '../../../api/http-client';
 
-export type KioskAuthMethod = 'email_code' | 'pin' | 'password';
+export type KioskAuthMethod = 'email_code' | 'password';
 
 /**
  * What the person typed. It lives only in component state and is dropped when the flow ends or goes idle. For
@@ -31,18 +29,14 @@ export function checkIn(credentials: Credentials, labRules?: LabRulesChoice): Pr
   if (credentials.method === 'email_code') {
     return terminalEmailCodeCheckIn({ email: credentials.identifier, code: credentials.secret, ...extra });
   }
-  return credentials.method === 'password'
-    ? terminalPasswordCheckIn({ email: credentials.identifier, password: credentials.secret, ...extra })
-    : terminalPinCheckIn({ loginName: credentials.identifier, pin: credentials.secret, ...extra });
+  return terminalPasswordCheckIn({ email: credentials.identifier, password: credentials.secret, ...extra });
 }
 
 export function checkOut(credentials: Credentials): Promise<Visit> {
   if (credentials.method === 'email_code') {
     return terminalEmailCodeCheckOut({ email: credentials.identifier, code: credentials.secret });
   }
-  return credentials.method === 'password'
-    ? terminalPasswordCheckOut({ email: credentials.identifier, password: credentials.secret })
-    : terminalPinCheckOut({ loginName: credentials.identifier, pin: credentials.secret });
+  return terminalPasswordCheckOut({ email: credentials.identifier, password: credentials.secret });
 }
 
 /** `blocking`: the person must confirm to be checked in; `warning`: they may also choose "Later". */

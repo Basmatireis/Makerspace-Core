@@ -77,8 +77,6 @@ POST /auth/passkey/options StartPasskeyLogin
 POST /auth/password-reset/complete CompletePasswordReset
 POST /auth/password-reset/complete-code CompletePasswordResetCode
 POST /auth/password-reset/request RequestPasswordReset
-POST /auth/pin/enrollment/complete CompletePinEnrollment
-POST /auth/pin/login LoginWithPin
 POST /printer-connector/enroll EnrollPrinterConnector
 POST /printer-connector/self/credential-rotation RotatePrinterConnectorCredential
 POST /printer-connector/self/events IngestPrinterConnectorEvents
@@ -94,10 +92,8 @@ POST /scim/v2/Users CreateSCIMUser
 POST /signage/player/heartbeat PostSignagePlayerHeartbeat
 POST /terminal/check-in/email-code TerminalEmailCodeCheckIn
 POST /terminal/check-in/password TerminalPasswordCheckIn
-POST /terminal/check-in/pin TerminalPinCheckIn
 POST /terminal/check-out/email-code TerminalEmailCodeCheckOut
 POST /terminal/check-out/password TerminalPasswordCheckOut
-POST /terminal/check-out/pin TerminalPinCheckOut
 POST /terminal/consents TerminalAnswerConsents
 POST /terminal/email-code RequestTerminalEmailCode
 POST /terminal/presence/{visitId}/check-out TerminalPublicCheckOut

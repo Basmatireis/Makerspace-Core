@@ -52,7 +52,6 @@ import {
   OrdersPage,
   OrganizationDetailPage,
   OrganizationsPage,
-  PINEnrollmentPage,
   PrintPage,
   PaymentDetailPage,
   PaymentsPage,
@@ -144,14 +143,6 @@ export function App() {
             element={
               <ColorSchemeRoot>
                 <InvitationPage />
-              </ColorSchemeRoot>
-            }
-          />
-          <Route
-            path="/complete-pin-setup"
-            element={
-              <ColorSchemeRoot>
-                <PINEnrollmentPage />
               </ColorSchemeRoot>
             }
           />
