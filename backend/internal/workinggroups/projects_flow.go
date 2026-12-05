@@ -284,7 +284,8 @@ func (s *Service) RecordWiRefDecision(
 			}
 			offersThreshold := dbMoney(pc.rules.OffersThreshold)
 			for _, it := range items {
-				if _, ok := chosen[it.ID]; !ok && dbMoney(it.PlannedAmount).GreaterThanOrEqual(offersThreshold) && len(itemOffers[it.ID]) > 0 {
+				needs := !it.OffersWaived && dbMoney(it.PlannedAmount).GreaterThanOrEqual(offersThreshold)
+				if _, ok := chosen[it.ID]; !ok && needs && len(itemOffers[it.ID]) > 0 {
 					return nil, apperror.InvalidField("chosenOffers")
 				}
 			}
@@ -357,6 +358,54 @@ func (s *Service) SetProjectPaidFrom(
 		return Project{}, err
 	}
 	return s.reloaded(ctx, p, id)
+}
+
+// SetProjectItemOffersWaiver exempts one cost plan item from the three-offers rule, or lifts the exemption. Finance
+// managers only, in any state before the project ends.
+func (s *Service) SetProjectItemOffersWaiver(
+	ctx context.Context,
+	p authorization.Principal,
+	projectID, itemID uuid.UUID,
+	expected int64,
+	waived bool,
+	requestID *uuid.UUID,
+) (Project, error) {
+	if err := requireRead(p); err != nil {
+		return Project{}, err
+	}
+	if expected < 1 {
+		return Project{}, apperror.Invalid("expectedVersion must be positive")
+	}
+	err := s.changeProject(ctx, p, projectID, projectChange{
+		role: roleFinanceP, version: expected,
+		state: projectIs(ProjectDraft, ProjectSubmitted, ProjectReturned, ProjectWiRef, ProjectRunning),
+		change: func(tx pgx.Tx, pc *projectCtx) ([]*uuid.UUID, error) {
+			item, err := itemOfProject(ctx, pc, projectID, itemID)
+			if err != nil {
+				return nil, err
+			}
+			if item.OffersWaived == waived {
+				return nil, nil
+			}
+			params := workinggroupsdb.SetWorkingGroupProjectItemOffersWaivedParams{ID: itemID, OffersWaived: waived}
+			if err := pc.q.SetWorkingGroupProjectItemOffersWaived(ctx, params); err != nil {
+				return nil, err
+			}
+			status := "offers_required"
+			if waived {
+				status = "offers_waived"
+			}
+			if err := addProjectHistory(ctx, pc.q, p, projectID, status, item.Text); err != nil {
+				return nil, err
+			}
+			return nil, writeTaskAudit(ctx, tx, p, "working_group_project_item.offers_waiver_changed", "working_group_project", projectID,
+				requestID, []string{"itemId", "waived"})
+		},
+	})
+	if err != nil {
+		return Project{}, err
+	}
+	return s.reloaded(ctx, p, projectID)
 }
 
 // MarkProjectAdvanceReceived records that the advance arrived.

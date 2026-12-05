@@ -950,3 +950,90 @@ func TestSavedSignatureFilesAreDeletedWithMergeAndPersonDeletion(t *testing.T) {
 		t.Fatal("the deleted person's signature file must be deleted")
 	}
 }
+
+func TestWorkingGroupProjectItemOffersWaiverIsForFinanceManagersAndReplacesTheOffers(t *testing.T) {
+	f := newProjectFixture(t, "wgp-waive")
+	ctx := testContext(t)
+	p := f.project(t, "Waiver", "600")
+	item := p.Items[0].ID
+	if !p.Items[0].NeedsOffers || p.Items[0].OffersWaived {
+		t.Fatalf("item = %+v", p.Items[0])
+	}
+	// Only finance managers may make the exception; outsiders do not see the project.
+	_, err := f.service.SetProjectItemOffersWaiver(ctx, f.lead, p.ID, item, p.Version, true, nil)
+	is(t, err, apperror.PermissionDenied)
+	_, err = f.service.SetProjectItemOffersWaiver(ctx, f.member, p.ID, item, p.Version, true, nil)
+	is(t, err, apperror.PermissionDenied)
+	_, err = f.service.SetProjectItemOffersWaiver(ctx, f.outsider, p.ID, item, p.Version, true, nil)
+	is(t, err, apperror.NotFound)
+	_, err = f.service.SetProjectItemOffersWaiver(ctx, f.finance, p.ID, item, p.Version+3, true, nil)
+	is(t, err, apperror.StaleWrite)
+	_, err = f.service.SetProjectItemOffersWaiver(ctx, f.finance, p.ID, ids.New(), p.Version, true, nil)
+	is(t, err, apperror.NotFound)
+	other := f.project(t, "Other", "600")
+	_, err = f.service.SetProjectItemOffersWaiver(ctx, f.finance, p.ID, other.Items[0].ID, p.Version, true, nil)
+	is(t, err, apperror.NotFound)
+
+	// An exempt item needs a purchase with a link or a file like an item below the threshold.
+	p, err = f.service.SetProjectItemOffersWaiver(ctx, f.finance, p.ID, item, p.Version, true, nil)
+	if err != nil || !p.Items[0].OffersWaived || p.Items[0].NeedsOffers ||
+		len(p.Checklist.Open) != 1 || p.Checklist.Open[0] != "item_needs_purchase:"+item.String() {
+		t.Fatalf("waived: %+v %v", p, err)
+	}
+	last := p.History[len(p.History)-1]
+	if last.Status != "offers_waived" || last.Reason != "Part" {
+		t.Fatalf("history = %+v", last)
+	}
+	f.planned(t, p, "600")
+	if p = f.get(t, p.ID); !p.Checklist.Complete {
+		t.Fatalf("checklist = %+v", p.Checklist)
+	}
+	// A finance manager may edit the exempt item and keep the exception.
+	p, err = f.service.UpdateProjectItem(ctx, f.finance, p.ID, item, workinggroups.ProjectItemInput{Text: "Part", PlannedAmount: "650"}, nil)
+	if err != nil || !p.Items[0].OffersWaived {
+		t.Fatalf("finance edit: %+v %v", p.Items[0], err)
+	}
+	// When the lead changes what the item costs, the exception ends.
+	p, err = f.service.UpdateProjectItem(ctx, f.lead, p.ID, item, workinggroups.ProjectItemInput{Text: "Part", PlannedAmount: "25000"}, nil)
+	if err != nil || p.Items[0].OffersWaived || !p.Items[0].NeedsOffers || p.History[len(p.History)-1].Status != "offers_required" {
+		t.Fatalf("lead edit: %+v %v", p.Items[0], err)
+	}
+	p, err = f.service.SetProjectItemOffersWaiver(ctx, f.finance, p.ID, item, p.Version, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Lifting the exception asks for the three offers again.
+	p, err = f.service.SetProjectItemOffersWaiver(ctx, f.finance, p.ID, item, p.Version, false, nil)
+	if err != nil || p.Items[0].OffersWaived || !p.Items[0].NeedsOffers || p.Checklist.Complete ||
+		p.History[len(p.History)-1].Status != "offers_required" {
+		t.Fatalf("lifted: %+v %v", p, err)
+	}
+	p, err = f.service.SetProjectItemOffersWaiver(ctx, f.finance, p.ID, item, p.Version, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = f.submit(t, p)
+	// After the hand-in the finance manager can still change it, the lead cannot.
+	_, err = f.service.SetProjectItemOffersWaiver(ctx, f.lead, p.ID, item, p.Version, false, nil)
+	is(t, err, apperror.PermissionDenied)
+
+	// The wiRef decision does not ask for an offer of an exempt item.
+	w, _ := f.bigWiRef(t, "Waived at the wiRef")
+	w, err = f.service.SetProjectItemOffersWaiver(ctx, f.finance, w.ID, w.Items[0].ID, w.Version, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err = f.service.RecordWiRefDecision(ctx, f.finance, w.ID, workinggroups.WiRefDecisionInput{ExpectedVersion: w.Version, Number: "PA-W"}, nil)
+	if err != nil || w.Status != workinggroups.ProjectRunning {
+		t.Fatalf("decision: %+v %v", w, err)
+	}
+	// A completed project keeps its plan.
+	w, err = f.service.CompleteProject(ctx, f.finance, w.ID, w.Version, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.service.SetProjectItemOffersWaiver(ctx, f.finance, w.ID, w.Items[0].ID, w.Version, false, nil)
+	if !apperror.IsCode(err, "working_group_project_state") {
+		t.Fatalf("waive after completion: %v", err)
+	}
+}
