@@ -3,6 +3,7 @@ package workinggroups
 import (
 	"context"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/pdftemplates/engine"
 	"github.com/shopspring/decimal"
@@ -134,7 +135,8 @@ func projektantragData(project Project, f RequestForm, signature []byte) engine.
 			"unitKind": unitLabel(f.UnitKind), "unitName": f.UnitName, "number": f.Number,
 			"projectName": f.ProjectName, "alcohol": yesNo(f.Alcohol), "startsOn": f.StartsOn, "endsOn": f.EndsOn,
 			"people": f.People, "advance": yesNo(f.Advance), "description": f.Description,
-			"maxExpenses": f.MaxExpenses, "maxIncome": f.MaxIncome,
+			"descriptionLength": utf8.RuneCountInString(f.Description),
+			"maxExpenses":       f.MaxExpenses, "maxIncome": f.MaxIncome,
 			"responsibleFirstName": f.ResponsibleFirstName, "responsibleLastName": f.ResponsibleLastName,
 			"responsibleName": strings.TrimSpace(f.ResponsibleFirstName + " " + f.ResponsibleLastName),
 			"place":           f.Place, "date": f.Date,

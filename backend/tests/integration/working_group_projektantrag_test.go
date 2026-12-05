@@ -81,8 +81,9 @@ func TestWorkingGroupProjektantragRendersTheDefaultTemplateWithTheProject(t *tes
 		t.Fatalf("pages %q", pages)
 	}
 	for i, wants := range [][]string{
-		{"Projektantrag", "Organisationseinheit", "PrinterenclosureAlkoholNein", "01.12.2026-28.02.2027", "GeplantePersonenanzahl5",
-			"VorschussJa", "Anenclosurefortheresinprinters", "Cleanerairinthelab", "800,00", "AlexExample", "21.11.2026,Graz", "Unterschrift"},
+		{"PROJEKTANTRAG", "ProjektnamePrinterenclosure", "01.12.2026–28.02.2027", "GeplantePersonenzahl5",
+			"Anenclosurefortheresinprinters", "Cleanerairinthelab", "800,00", "VornameAlexNachnameExample", "21.11.2026,Graz",
+			"Signatur"},
 		{"Vorschussantrag", "Printerenclosure", "Vorschussbetrag(EUR)400,00"},
 		{"Kostenplan:Printerenclosure", "Acrylicpanels", "https://shop.example/panels", "620,00", "Extractionfan", "180,00",
 			"Summe(EUR)800,00", "Vergleichsangebote:Acrylicpanels", "PlasticsB", "655,50"},
@@ -103,7 +104,7 @@ func TestWorkingGroupProjektantragRendersTheDefaultTemplateWithTheProject(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pages = pdfPageTexts(t, pdf); len(pages) != 3 || strings.Contains(strings.Join(pages, ""), "Vorschussantrag") ||
+	if pages = pdfPageTexts(t, pdf); len(pages) != 3 || strings.Contains(strings.Join(pages[1:], ""), "Vorschussantrag") ||
 		bytes.Contains(pdf, []byte("/Subtype /Image")) {
 		t.Fatalf("without signature and advance: %q", pages)
 	}
@@ -125,7 +126,11 @@ func TestWorkingGroupProjektantragFollowsThePublishedTemplate(t *testing.T) {
 		}
 	})
 	doc := engine.Builtin(engine.KindProjektantrag)
-	doc.Body[0].Text = "Projektantrag der Arbeitsgruppe {{project.group}}"
+	for i, el := range doc.Layers[0].Elements {
+		if el.ID == "form-title" {
+			doc.Layers[0].Elements[i].Text = "Projektantrag der Arbeitsgruppe {{project.group}}"
+		}
+	}
 	doc.Page.Filename = "Projektantrag-{{project.title}}.pdf"
 	raw, err := engine.Encode(doc)
 	if err != nil {

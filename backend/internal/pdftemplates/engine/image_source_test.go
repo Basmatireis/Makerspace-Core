@@ -70,17 +70,20 @@ func TestProjektantragDefaultRendersEveryPart(t *testing.T) {
 	if len(pages) != 4 || res.Filename != "Projektantrag.pdf" {
 		t.Fatalf("pages %d filename %q", len(pages), res.Filename)
 	}
-	for i, want := range []string{"Projektantrag", "Vorschussantrag", "Kostenplan", "GeplanteEinkäufe"} {
+	for i, want := range []string{"PROJEKTANTRAG", "Vorschussantrag", "Kostenplan", "GeplanteEinkäufe"} {
 		if !strings.Contains(pages[i], want) {
 			t.Errorf("page %d lacks %q: %q", i+1, want, pages[i])
 		}
 	}
-	for _, want := range []string{"1.240,00", "Unterschrift", "01.12.2026-28.02.2027"} {
+	for _, want := range []string{
+		"1.240,00", "Signatur", "01.12.2026–28.02.2027", "StudienlaborMakerspaceRobotics", "Robotarmfortheopenlab",
+		"VornameAlexNachnameExample", "18.11.2026,Graz",
+	} {
 		if !strings.Contains(pages[0], want) {
 			t.Errorf("form lacks %q: %q", want, pages[0])
 		}
 	}
-	if len(boxesOf(res, "form-signature")) != 1 {
+	if len(boxesOf(res, "signature")) != 1 {
 		t.Fatal("the signature is not drawn")
 	}
 	// Without an advance the Vorschussantrag is left out.
@@ -88,5 +91,15 @@ func TestProjektantragDefaultRendersEveryPart(t *testing.T) {
 	res = render(t, RenderInput{Doc: Builtin(KindProjektantrag), Data: data, Can: allowAll})
 	if pages = pageTexts(t, res.PDF); len(pages) != 3 || strings.Contains(pages[1], "Vorschussantrag") {
 		t.Fatalf("without an advance: %d pages", len(pages))
+	}
+	// A description too long for its field is cut there and printed in full on a page of its own.
+	long := strings.Repeat("Werkstatt ", 70)
+	data["form"].(map[string]any)["description"] = long
+	data["form"].(map[string]any)["descriptionLength"] = len(long)
+	res = render(t, RenderInput{Doc: Builtin(KindProjektantrag), Data: data, Can: allowAll})
+	pages = pageTexts(t, res.PDF)
+	if len(pages) != 4 || !strings.Contains(pages[0], "VollständigeBeschreibungaufdernächstenSeite") ||
+		!strings.Contains(pages[1], strings.Repeat("Werkstatt", 70)) {
+		t.Fatalf("long description: %d pages, %q", len(pages), pages)
 	}
 }

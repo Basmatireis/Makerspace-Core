@@ -21,7 +21,7 @@
    {
     "id": "text",
     "name": "Text",
-    "value": "#000000"
+    "value": "#373736"
    },
    {
     "id": "muted",
@@ -32,6 +32,36 @@
     "id": "subtle",
     "name": "Small",
     "value": "#5a5a5a"
+   },
+   {
+    "id": "value",
+    "name": "Entry",
+    "value": "#000000"
+   },
+   {
+    "id": "orange",
+    "name": "HTU orange",
+    "value": "#e74011"
+   },
+   {
+    "id": "salmon",
+    "name": "Field, applicant",
+    "value": "#fad9cf"
+   },
+   {
+    "id": "teal",
+    "name": "HTU blue",
+    "value": "#177291"
+   },
+   {
+    "id": "mint",
+    "name": "Field, WiRef",
+    "value": "#e0f2f0"
+   },
+   {
+    "id": "white",
+    "name": "White",
+    "value": "#ffffff"
    }
   ],
   "text": [
@@ -106,141 +136,1312 @@
     "weight": 400,
     "lineHeight": 1.4,
     "color": "$c:subtle"
+   },
+   {
+    "id": "formTitle",
+    "name": "Form title",
+    "font": "Helvetica",
+    "size": 24,
+    "weight": 600,
+    "lineHeight": 1.0,
+    "color": "$c:text"
+   },
+   {
+    "id": "formSubtitle",
+    "name": "Form subtitle",
+    "font": "Helvetica",
+    "size": 16,
+    "weight": 600,
+    "lineHeight": 1.0,
+    "color": "$c:text"
+   },
+   {
+    "id": "formSection",
+    "name": "Form section",
+    "font": "Helvetica",
+    "size": 14,
+    "weight": 600,
+    "lineHeight": 1.0,
+    "color": "$c:orange"
+   },
+   {
+    "id": "formSectionWiRef",
+    "name": "Form section, WiRef",
+    "font": "Helvetica",
+    "size": 14,
+    "weight": 600,
+    "lineHeight": 1.0,
+    "color": "$c:teal"
+   },
+   {
+    "id": "formLabel",
+    "name": "Form label",
+    "font": "Helvetica",
+    "size": 11,
+    "weight": 600,
+    "lineHeight": 1.0,
+    "color": "$c:text"
+   },
+   {
+    "id": "formOption",
+    "name": "Form option",
+    "font": "Helvetica",
+    "size": 11,
+    "weight": 400,
+    "lineHeight": 1.0,
+    "color": "$c:text"
+   },
+   {
+    "id": "formEntry",
+    "name": "Form entry",
+    "font": "Helvetica",
+    "size": 10,
+    "weight": 400,
+    "lineHeight": 1.2,
+    "color": "$c:value"
+   },
+   {
+    "id": "formPA",
+    "name": "PA",
+    "font": "Helvetica",
+    "size": 24,
+    "weight": 600,
+    "lineHeight": 1.0,
+    "color": "$c:teal"
+   },
+   {
+    "id": "formWiRefNote",
+    "name": "WiRef note",
+    "font": "Helvetica",
+    "size": 12,
+    "weight": 600,
+    "lineHeight": 1.0,
+    "color": "$c:teal"
+   },
+   {
+    "id": "formLabelWiRef",
+    "name": "Form label, WiRef",
+    "font": "Helvetica",
+    "size": 11,
+    "weight": 600,
+    "lineHeight": 1.0,
+    "color": "$c:teal"
+   },
+   {
+    "id": "formNote",
+    "name": "Form note",
+    "font": "Helvetica",
+    "size": 8,
+    "weight": 600,
+    "lineHeight": 1.17,
+    "color": "$c:text"
+   },
+   {
+    "id": "formAddress",
+    "name": "Letterhead address",
+    "font": "Helvetica",
+    "size": 8,
+    "weight": 400,
+    "lineHeight": 1.2,
+    "color": "$c:text"
+   },
+   {
+    "id": "formAddressBold",
+    "name": "Letterhead address, bold",
+    "font": "Helvetica",
+    "size": 8,
+    "weight": 600,
+    "lineHeight": 1.2,
+    "color": "$c:text"
+   },
+   {
+    "id": "formFine",
+    "name": "Form fine print",
+    "font": "Helvetica",
+    "size": 6,
+    "weight": 400,
+    "lineHeight": 1.0,
+    "color": "$c:text"
+   },
+   {
+    "id": "formFineBold",
+    "name": "Form fine print, bold",
+    "font": "Helvetica",
+    "size": 6,
+    "weight": 600,
+    "lineHeight": 1.0,
+    "color": "$c:text"
    }
   ],
   "sizes": []
  },
- "layers": [],
+ "layers": [
+  {
+   "id": "form",
+   "type": "layer",
+   "title": "HTU Projektantrag form",
+   "pages": "first",
+   "elements": [
+    {
+     "id": "htu-logo",
+     "type": "graphic",
+     "title": "HTU logo",
+     "x": 8.4,
+     "y": 10.9,
+     "w": 64.0,
+     "h": 21.05,
+     "art": "htu-logo"
+    },
+    {
+     "id": "address-name",
+     "type": "text",
+     "title": "HTU name",
+     "x": 132.2,
+     "y": 13.1,
+     "w": 70,
+     "text": "Hochschülerinnen- und\nHochschülerschaft an der TU Graz",
+     "textStyle": "formAddressBold"
+    },
+    {
+     "id": "address",
+     "type": "text",
+     "title": "HTU address",
+     "x": 132.2,
+     "y": 20.0,
+     "w": 70,
+     "text": "Rechbauerstraße 12, 8010 Graz\nTelefon: +43 316 873 5101\nE-Mail: finanzen@htugraz.at",
+     "textStyle": "formAddress"
+    },
+    {
+     "id": "form-title",
+     "type": "text",
+     "title": "Form title",
+     "x": 7,
+     "y": 35.3,
+     "w": 122,
+     "text": "PROJEKTANTRAG",
+     "textStyle": "formTitle"
+    },
+    {
+     "id": "form-subtitle",
+     "type": "text",
+     "title": "Form subtitle",
+     "x": 7,
+     "y": 43.6,
+     "w": 122,
+     "text": "für Ausgaben ab € 100,-",
+     "textStyle": "formSubtitle"
+    },
+    {
+     "id": "title-rule",
+     "type": "line",
+     "title": "Rule under the title",
+     "x": 8,
+     "y": 52.5,
+     "w": 119.5,
+     "h": 0,
+     "stroke": 1,
+     "color": "$c:orange"
+    },
+    {
+     "id": "pa-panel",
+     "type": "rect",
+     "title": "PA number panel",
+     "x": 129.5,
+     "y": 33,
+     "w": 72.5,
+     "h": 12,
+     "fill": "$c:mint",
+     "color": "transparent"
+    },
+    {
+     "id": "pa-label",
+     "type": "text",
+     "title": "PA",
+     "x": 130.5,
+     "y": 35.3,
+     "w": 18,
+     "text": "PA",
+     "textStyle": "formPA"
+    },
+    {
+     "id": "pa-field",
+     "type": "rect",
+     "title": "PA number field",
+     "x": 148.1,
+     "y": 35,
+     "w": 48.9,
+     "h": 8,
+     "fill": "$c:white",
+     "color": "transparent"
+    },
+    {
+     "id": "pa-number",
+     "type": "text",
+     "title": "PA number",
+     "x": 148.6,
+     "y": 36.88,
+     "w": 47.9,
+     "text": "{{form.number}}",
+     "textStyle": "formEntry"
+    },
+    {
+     "id": "pa-note",
+     "type": "text",
+     "title": "WiRef note",
+     "x": 130.5,
+     "y": 47.2,
+     "w": 72,
+     "text": "von WIREF auszufüllen",
+     "textStyle": "formWiRefNote"
+    },
+    {
+     "id": "pa-rule",
+     "type": "line",
+     "title": "Rule under the PA panel",
+     "x": 129.5,
+     "y": 52.5,
+     "w": 72.5,
+     "h": 0,
+     "stroke": 1,
+     "color": "$c:teal"
+    },
+    {
+     "id": "declaration",
+     "type": "text",
+     "title": "Declaration",
+     "x": 7,
+     "y": 56.4,
+     "w": 197.5,
+     "text": "Mit der Einreichung des Formulars erkläre ich, dass die Angaben auf dem Formular und den beigelegten Anlagen (Kostenkalkulation,  etc.) sachlich korrekt bzw. gerechtfertigt sind und im Einklang mit den geltenden Gesetzen (insbesondere dem Hochschülerinnen- und Hochschülerschaftsgesetz), der Satzung und Gebarungsordnung der HTU Graz steht.",
+     "textStyle": "formNote"
+    },
+    {
+     "id": "unit-stv-box",
+     "type": "rect",
+     "title": "Stv, box",
+     "x": 9.1,
+     "y": 68.5,
+     "w": 4,
+     "h": 4,
+     "fill": "$c:white",
+     "color": "transparent"
+    },
+    {
+     "id": "unit-stv",
+     "type": "checkbox",
+     "title": "Stv",
+     "x": 9.35,
+     "y": 68.75,
+     "w": 3.5,
+     "label": "",
+     "when": {
+      "path": "form.unitKind",
+      "op": "eq",
+      "value": "Stv"
+     },
+     "boxColor": "$c:text"
+    },
+    {
+     "id": "unit-stv-label",
+     "type": "text",
+     "title": "Stv label",
+     "x": 14,
+     "y": 68.8,
+     "w": 12,
+     "text": "Stv",
+     "textStyle": "formLabel"
+    },
+    {
+     "id": "unit-stv-field",
+     "type": "rect",
+     "title": "Stv field",
+     "x": 24.4,
+     "y": 68.5,
+     "w": 177.6,
+     "h": 5,
+     "fill": "$c:salmon",
+     "color": "transparent"
+    },
+    {
+     "id": "unit-uv-box",
+     "type": "rect",
+     "title": "UV, box",
+     "x": 9.5,
+     "y": 74.5,
+     "w": 4,
+     "h": 4,
+     "fill": "$c:white",
+     "color": "transparent"
+    },
+    {
+     "id": "unit-uv",
+     "type": "checkbox",
+     "title": "UV",
+     "x": 9.75,
+     "y": 74.75,
+     "w": 3.5,
+     "label": "",
+     "when": {
+      "path": "form.unitKind",
+      "op": "eq",
+      "value": "UV"
+     },
+     "boxColor": "$c:text"
+    },
+    {
+     "id": "unit-uv-label",
+     "type": "text",
+     "title": "UV label",
+     "x": 14,
+     "y": 74.8,
+     "w": 12,
+     "text": "UV",
+     "textStyle": "formLabel"
+    },
+    {
+     "id": "unit-other-box",
+     "type": "rect",
+     "title": "Referat / Studi-Lab, box",
+     "x": 24.4,
+     "y": 74.5,
+     "w": 4,
+     "h": 4,
+     "fill": "$c:white",
+     "color": "transparent"
+    },
+    {
+     "id": "unit-other",
+     "type": "checkbox",
+     "title": "Referat / Studi-Lab",
+     "x": 24.65,
+     "y": 74.75,
+     "w": 3.5,
+     "label": "",
+     "when": {
+      "path": "form.unitKind",
+      "op": "eq",
+      "value": "Referat/Studi-Lab"
+     },
+     "boxColor": "$c:text"
+    },
+    {
+     "id": "unit-other-label",
+     "type": "text",
+     "title": "Referat / Studi-Lab label",
+     "x": 29.4,
+     "y": 74.8,
+     "w": 42,
+     "text": "Referat / Studi-Lab",
+     "textStyle": "formLabel"
+    },
+    {
+     "id": "unit-other-field",
+     "type": "rect",
+     "title": "Referat / Studi-Lab field",
+     "x": 66.1,
+     "y": 74.5,
+     "w": 135.9,
+     "h": 5,
+     "fill": "$c:salmon",
+     "color": "transparent"
+    },
+    {
+     "id": "unit-stv-name",
+     "type": "if",
+     "title": "Name of the Stv",
+     "x": 24.9,
+     "y": 68.88,
+     "w": 176.6,
+     "when": {
+      "path": "form.unitKind",
+      "op": "eq",
+      "value": "Stv"
+     },
+     "then": [
+      {
+       "id": "unit-stv-name-text",
+       "type": "text",
+       "title": "Stv name",
+       "text": "{{form.unitName}}",
+       "textStyle": "formEntry"
+      }
+     ],
+     "else": []
+    },
+    {
+     "id": "unit-other-name",
+     "type": "if",
+     "title": "Name of the Referat or Studi-Lab",
+     "x": 66.6,
+     "y": 74.88,
+     "w": 134.9,
+     "when": {
+      "path": "form.unitKind",
+      "op": "eq",
+      "value": "Referat/Studi-Lab"
+     },
+     "then": [
+      {
+       "id": "unit-other-name-text",
+       "type": "text",
+       "title": "Referat or Studi-Lab name",
+       "text": "{{form.unitName}}",
+       "textStyle": "formEntry"
+      }
+     ],
+     "else": []
+    },
+    {
+     "id": "project-section",
+     "type": "text",
+     "title": "Section: project",
+     "x": 7,
+     "y": 82.8,
+     "w": 192,
+     "text": "Angaben zum Projekt",
+     "textStyle": "formSection"
+    },
+    {
+     "id": "project-rule",
+     "type": "line",
+     "title": "Rule under the project section",
+     "x": 8,
+     "y": 88.5,
+     "w": 194,
+     "h": 0,
+     "stroke": 1,
+     "color": "$c:orange"
+    },
+    {
+     "id": "project-name-label",
+     "type": "text",
+     "title": "Project name label",
+     "x": 9.2,
+     "y": 91.3,
+     "w": 102,
+     "text": "Projektname",
+     "textStyle": "formLabel"
+    },
+    {
+     "id": "project-name-field",
+     "type": "rect",
+     "title": "Project name field",
+     "x": 10,
+     "y": 96,
+     "w": 149.1,
+     "h": 7,
+     "fill": "$c:salmon",
+     "color": "transparent"
+    },
+    {
+     "id": "project-name",
+     "type": "text",
+     "title": "Project name",
+     "x": 10.5,
+     "y": 97.38,
+     "w": 148.1,
+     "text": "{{form.projectName}}",
+     "textStyle": "formEntry"
+    },
+    {
+     "id": "alcohol-label",
+     "type": "text",
+     "title": "Alcohol label",
+     "x": 166,
+     "y": 91.3,
+     "w": 36,
+     "text": "Alkohol",
+     "textStyle": "formLabel"
+    },
+    {
+     "id": "alcohol-field",
+     "type": "rect",
+     "title": "Alcohol field",
+     "x": 166.9,
+     "y": 96,
+     "w": 34.9,
+     "h": 6.6,
+     "fill": "$c:salmon",
+     "color": "transparent"
+    },
+    {
+     "id": "alcohol-yes",
+     "type": "text",
+     "title": "Alcohol yes",
+     "x": 169,
+     "y": 98,
+     "w": 10,
+     "text": "Ja",
+     "textStyle": "formOption"
+    },
+    {
+     "id": "alcohol-yes-box-box",
+     "type": "rect",
+     "title": "Alcohol yes, box, box",
+     "x": 176.1,
+     "y": 97.3,
+     "w": 4,
+     "h": 4,
+     "fill": "$c:white",
+     "color": "transparent"
+    },
+    {
+     "id": "alcohol-yes-box",
+     "type": "checkbox",
+     "title": "Alcohol yes, box",
+     "x": 176.35,
+     "y": 97.55,
+     "w": 3.5,
+     "label": "",
+     "when": {
+      "path": "form.alcohol",
+      "op": "eq",
+      "value": "Ja"
+     },
+     "boxColor": "$c:text"
+    },
+    {
+     "id": "alcohol-no",
+     "type": "text",
+     "title": "Alcohol no",
+     "x": 183.7,
+     "y": 98,
+     "w": 14,
+     "text": "Nein",
+     "textStyle": "formOption"
+    },
+    {
+     "id": "alcohol-no-box-box",
+     "type": "rect",
+     "title": "Alcohol no, box, box",
+     "x": 196.2,
+     "y": 97.3,
+     "w": 4,
+     "h": 4,
+     "fill": "$c:white",
+     "color": "transparent"
+    },
+    {
+     "id": "alcohol-no-box",
+     "type": "checkbox",
+     "title": "Alcohol no, box",
+     "x": 196.45,
+     "y": 97.55,
+     "w": 3.5,
+     "label": "",
+     "when": {
+      "path": "form.alcohol",
+      "op": "eq",
+      "value": "Nein"
+     },
+     "boxColor": "$c:text"
+    },
+    {
+     "id": "period-label",
+     "type": "text",
+     "title": "Period label",
+     "x": 9.5,
+     "y": 106.5,
+     "w": 92,
+     "text": "Zeitraum",
+     "textStyle": "formLabel"
+    },
+    {
+     "id": "period-field",
+     "type": "rect",
+     "title": "Period field",
+     "x": 10,
+     "y": 112.1,
+     "w": 91.2,
+     "h": 7,
+     "fill": "$c:salmon",
+     "color": "transparent"
+    },
+    {
+     "id": "period",
+     "type": "text",
+     "title": "Period",
+     "x": 10.5,
+     "y": 113.48,
+     "w": 90.2,
+     "text": "{{form.startsOn | date}}{{form.endsOn | date | prefix(\" – \")}}",
+     "textStyle": "formEntry"
+    },
+    {
+     "id": "people-label",
+     "type": "text",
+     "title": "People label",
+     "x": 108.2,
+     "y": 106.5,
+     "w": 57,
+     "text": "Geplante Personenzahl",
+     "textStyle": "formLabel"
+    },
+    {
+     "id": "people-field",
+     "type": "rect",
+     "title": "People field",
+     "x": 108.9,
+     "y": 112.1,
+     "w": 50.2,
+     "h": 7,
+     "fill": "$c:salmon",
+     "color": "transparent"
+    },
+    {
+     "id": "people",
+     "type": "text",
+     "title": "People",
+     "x": 109.4,
+     "y": 113.48,
+     "w": 49.2,
+     "text": "{{form.people}}",
+     "textStyle": "formEntry"
+    },
+    {
+     "id": "advance-label",
+     "type": "text",
+     "title": "Advance label",
+     "x": 166,
+     "y": 106.5,
+     "w": 36,
+     "text": "Vorschuss",
+     "textStyle": "formLabel"
+    },
+    {
+     "id": "advance-field",
+     "type": "rect",
+     "title": "Advance field",
+     "x": 167,
+     "y": 112.2,
+     "w": 34.9,
+     "h": 6.6,
+     "fill": "$c:salmon",
+     "color": "transparent"
+    },
+    {
+     "id": "advance-yes",
+     "type": "text",
+     "title": "Advance yes",
+     "x": 169,
+     "y": 114,
+     "w": 10,
+     "text": "Ja",
+     "textStyle": "formOption"
+    },
+    {
+     "id": "advance-yes-box-box",
+     "type": "rect",
+     "title": "Advance yes, box, box",
+     "x": 176.1,
+     "y": 113.5,
+     "w": 4,
+     "h": 4,
+     "fill": "$c:white",
+     "color": "transparent"
+    },
+    {
+     "id": "advance-yes-box",
+     "type": "checkbox",
+     "title": "Advance yes, box",
+     "x": 176.35,
+     "y": 113.75,
+     "w": 3.5,
+     "label": "",
+     "when": {
+      "path": "form.advance",
+      "op": "eq",
+      "value": "Ja"
+     },
+     "boxColor": "$c:text"
+    },
+    {
+     "id": "advance-no",
+     "type": "text",
+     "title": "Advance no",
+     "x": 183.7,
+     "y": 114,
+     "w": 14,
+     "text": "Nein",
+     "textStyle": "formOption"
+    },
+    {
+     "id": "advance-no-box-box",
+     "type": "rect",
+     "title": "Advance no, box, box",
+     "x": 196.2,
+     "y": 113.5,
+     "w": 4,
+     "h": 4,
+     "fill": "$c:white",
+     "color": "transparent"
+    },
+    {
+     "id": "advance-no-box",
+     "type": "checkbox",
+     "title": "Advance no, box",
+     "x": 196.45,
+     "y": 113.75,
+     "w": 3.5,
+     "label": "",
+     "when": {
+      "path": "form.advance",
+      "op": "eq",
+      "value": "Nein"
+     },
+     "boxColor": "$c:text"
+    },
+    {
+     "id": "advance-note",
+     "type": "text",
+     "title": "Advance note",
+     "x": 166,
+     "y": 120.1,
+     "w": 42,
+     "text": "Falls Ja, Vorschussantrag mitsenden",
+     "textStyle": "formFine"
+    },
+    {
+     "id": "description-label",
+     "type": "text",
+     "title": "Description label",
+     "x": 9.1,
+     "y": 122.6,
+     "w": 102,
+     "text": "Beschreibung",
+     "textStyle": "formLabel"
+    },
+    {
+     "id": "description-field",
+     "type": "rect",
+     "title": "Description field",
+     "x": 10.1,
+     "y": 128.3,
+     "w": 105.1,
+     "h": 49.5,
+     "fill": "$c:salmon",
+     "color": "transparent"
+    },
+    {
+     "id": "description",
+     "type": "text",
+     "title": "Description",
+     "x": 10.6,
+     "y": 129.8,
+     "w": 104.1,
+     "text": "{{form.description | truncate(560)}}",
+     "textStyle": "formEntry",
+     "size": 9
+    },
+    {
+     "id": "description-more",
+     "type": "if",
+     "title": "Hint to the full description",
+     "x": 10.6,
+     "y": 174.4,
+     "w": 104.1,
+     "when": {
+      "path": "form.descriptionLength",
+      "op": "gt",
+      "value": "560"
+     },
+     "then": [
+      {
+       "id": "description-more-text",
+       "type": "text",
+       "title": "Hint text",
+       "text": "Vollständige Beschreibung auf der nächsten Seite",
+       "textStyle": "formFine",
+       "align": "right"
+      }
+     ],
+     "else": []
+    },
+    {
+     "id": "expenses-label",
+     "type": "text",
+     "title": "Planned expenses label",
+     "x": 9.2,
+     "y": 184.6,
+     "w": 62,
+     "text": "geplante maximale Ausgaben",
+     "textStyle": "formLabel"
+    },
+    {
+     "id": "expenses-field",
+     "type": "rect",
+     "title": "Planned expenses field",
+     "x": 69,
+     "y": 182.2,
+     "w": 37.2,
+     "h": 7,
+     "fill": "$c:salmon",
+     "color": "transparent"
+    },
+    {
+     "id": "expenses",
+     "type": "text",
+     "title": "Planned expenses",
+     "x": 69.5,
+     "y": 183.58,
+     "w": 36.2,
+     "text": "{{form.maxExpenses}}",
+     "textStyle": "formEntry",
+     "align": "right"
+    },
+    {
+     "id": "expenses-eur",
+     "type": "text",
+     "title": "EUR",
+     "x": 106.2,
+     "y": 184.1,
+     "w": 16,
+     "text": "EUR",
+     "textStyle": "formLabel"
+    },
+    {
+     "id": "income-label",
+     "type": "text",
+     "title": "Planned income label",
+     "x": 9.2,
+     "y": 194.8,
+     "w": 62,
+     "text": "geplante maximale Einnahmen",
+     "textStyle": "formLabel"
+    },
+    {
+     "id": "income-field",
+     "type": "rect",
+     "title": "Planned income field",
+     "x": 69.1,
+     "y": 191.9,
+     "w": 37.2,
+     "h": 7,
+     "fill": "$c:salmon",
+     "color": "transparent"
+    },
+    {
+     "id": "income",
+     "type": "text",
+     "title": "Planned income",
+     "x": 69.6,
+     "y": 193.28,
+     "w": 36.2,
+     "text": "{{form.maxIncome}}",
+     "textStyle": "formEntry",
+     "align": "right"
+    },
+    {
+     "id": "income-eur",
+     "type": "text",
+     "title": "EUR",
+     "x": 106.3,
+     "y": 193.7,
+     "w": 16,
+     "text": "EUR",
+     "textStyle": "formLabel"
+    },
+    {
+     "id": "remarks-panel",
+     "type": "rect",
+     "title": "Remarks panel",
+     "x": 120.7,
+     "y": 127.2,
+     "w": 81.3,
+     "h": 73.4,
+     "fill": "$c:mint",
+     "color": "transparent"
+    },
+    {
+     "id": "remarks-title",
+     "type": "text",
+     "title": "Remarks title",
+     "x": 122.4,
+     "y": 131.8,
+     "w": 80,
+     "text": "Anmerkungen WiRef/Vorsitz",
+     "textStyle": "formSectionWiRef"
+    },
+    {
+     "id": "remarks-rule",
+     "type": "line",
+     "title": "Rule under the remarks title",
+     "x": 120.7,
+     "y": 137.7,
+     "w": 81.3,
+     "h": 0,
+     "stroke": 0.7,
+     "color": "$c:teal"
+    },
+    {
+     "id": "remarks-field",
+     "type": "rect",
+     "title": "Remarks field",
+     "x": 123,
+     "y": 140.1,
+     "w": 76.6,
+     "h": 36.3,
+     "fill": "$c:white",
+     "color": "transparent"
+    },
+    {
+     "id": "account-field-1",
+     "type": "rect",
+     "title": "Account field 1",
+     "x": 123,
+     "y": 182.2,
+     "w": 50.1,
+     "h": 7,
+     "fill": "$c:white",
+     "color": "transparent"
+    },
+    {
+     "id": "account-field-2",
+     "type": "rect",
+     "title": "Account field 2",
+     "x": 123,
+     "y": 191.9,
+     "w": 50.1,
+     "h": 7,
+     "fill": "$c:white",
+     "color": "transparent"
+    },
+    {
+     "id": "account-field-3",
+     "type": "rect",
+     "title": "Account field 3",
+     "x": 176.9,
+     "y": 182.2,
+     "w": 21.2,
+     "h": 16.7,
+     "fill": "$c:white",
+     "color": "transparent"
+    },
+    {
+     "id": "responsible-panel",
+     "type": "rect",
+     "title": "Responsible person panel",
+     "x": 8,
+     "y": 205.8,
+     "w": 194,
+     "h": 43.1,
+     "fill": "$c:salmon",
+     "color": "transparent"
+    },
+    {
+     "id": "responsible-title",
+     "type": "text",
+     "title": "Responsible person title",
+     "x": 9,
+     "y": 207.6,
+     "w": 192,
+     "text": "Kostenstellenverantwortliche Person",
+     "textStyle": "formSection"
+    },
+    {
+     "id": "responsible-rule",
+     "type": "line",
+     "title": "Rule under the responsible person title",
+     "x": 8,
+     "y": 213.2,
+     "w": 194,
+     "h": 0,
+     "stroke": 1,
+     "color": "$c:orange"
+    },
+    {
+     "id": "first-name-label",
+     "type": "text",
+     "title": "First name label",
+     "x": 9,
+     "y": 216.1,
+     "w": 92,
+     "text": "Vorname",
+     "textStyle": "formLabel"
+    },
+    {
+     "id": "first-name-field",
+     "type": "rect",
+     "title": "First name field",
+     "x": 10,
+     "y": 221.2,
+     "w": 91.1,
+     "h": 7,
+     "fill": "$c:white",
+     "color": "transparent"
+    },
+    {
+     "id": "first-name",
+     "type": "text",
+     "title": "First name",
+     "x": 10.5,
+     "y": 222.58,
+     "w": 90.1,
+     "text": "{{form.responsibleFirstName}}",
+     "textStyle": "formEntry"
+    },
+    {
+     "id": "last-name-label",
+     "type": "text",
+     "title": "Last name label",
+     "x": 9,
+     "y": 234.5,
+     "w": 92,
+     "text": "Nachname",
+     "textStyle": "formLabel"
+    },
+    {
+     "id": "last-name-field",
+     "type": "rect",
+     "title": "Last name field",
+     "x": 10,
+     "y": 239.6,
+     "w": 91.1,
+     "h": 7,
+     "fill": "$c:white",
+     "color": "transparent"
+    },
+    {
+     "id": "last-name",
+     "type": "text",
+     "title": "Last name",
+     "x": 10.5,
+     "y": 240.98,
+     "w": 90.1,
+     "text": "{{form.responsibleLastName}}",
+     "textStyle": "formEntry"
+    },
+    {
+     "id": "signature-label",
+     "type": "text",
+     "title": "Signature label",
+     "x": 108,
+     "y": 216.1,
+     "w": 24,
+     "text": "Signatur",
+     "textStyle": "formLabel"
+    },
+    {
+     "id": "signature-field",
+     "type": "rect",
+     "title": "Signature field",
+     "x": 132.9,
+     "y": 215.8,
+     "w": 67,
+     "h": 21.8,
+     "fill": "$c:white",
+     "color": "transparent"
+    },
+    {
+     "id": "signature",
+     "type": "image",
+     "title": "Signature",
+     "x": 134.4,
+     "y": 217.3,
+     "w": 64,
+     "source": "signature",
+     "height": 18.8
+    },
+    {
+     "id": "date-place-label",
+     "type": "text",
+     "title": "Date and place label",
+     "x": 108,
+     "y": 241.5,
+     "w": 26,
+     "text": "Datum / Ort",
+     "textStyle": "formLabel"
+    },
+    {
+     "id": "date-place-field",
+     "type": "rect",
+     "title": "Date and place field",
+     "x": 132.9,
+     "y": 239.6,
+     "w": 67,
+     "h": 7,
+     "fill": "$c:white",
+     "color": "transparent"
+    },
+    {
+     "id": "date-place",
+     "type": "text",
+     "title": "Date and place",
+     "x": 133.4,
+     "y": 240.98,
+     "w": 66,
+     "text": "{{form.date | date}}{{form.place | prefix(\", \")}}",
+     "textStyle": "formEntry"
+    },
+    {
+     "id": "wiref-panel",
+     "type": "rect",
+     "title": "Wirtschaftsreferat panel",
+     "x": 8,
+     "y": 251.2,
+     "w": 95,
+     "h": 30.8,
+     "fill": "$c:mint",
+     "color": "transparent"
+    },
+    {
+     "id": "wiref-title",
+     "type": "text",
+     "title": "Wirtschaftsreferat title",
+     "x": 9,
+     "y": 253.2,
+     "w": 92,
+     "text": "Wirtschaftsreferat",
+     "textStyle": "formSectionWiRef"
+    },
+    {
+     "id": "wiref-rule",
+     "type": "line",
+     "title": "Rule under Wirtschaftsreferat",
+     "x": 8,
+     "y": 258.7,
+     "w": 95,
+     "h": 0,
+     "stroke": 0.7,
+     "color": "$c:teal"
+    },
+    {
+     "id": "wiref-signature-label",
+     "type": "text",
+     "title": "Wirtschaftsreferat signature label",
+     "x": 9,
+     "y": 260.4,
+     "w": 42,
+     "text": "Signatur",
+     "textStyle": "formLabelWiRef"
+    },
+    {
+     "id": "wiref-signature-field",
+     "type": "rect",
+     "title": "Wirtschaftsreferat signature field",
+     "x": 10,
+     "y": 266.1,
+     "w": 91,
+     "h": 14,
+     "fill": "$c:white",
+     "color": "transparent"
+    },
+    {
+     "id": "chair-panel",
+     "type": "rect",
+     "title": "Vorsitz panel",
+     "x": 107,
+     "y": 251.2,
+     "w": 95,
+     "h": 30.8,
+     "fill": "$c:mint",
+     "color": "transparent"
+    },
+    {
+     "id": "chair-title",
+     "type": "text",
+     "title": "Vorsitz title",
+     "x": 108,
+     "y": 253.2,
+     "w": 92,
+     "text": "Vorsitz",
+     "textStyle": "formSectionWiRef"
+    },
+    {
+     "id": "chair-rule",
+     "type": "line",
+     "title": "Rule under Vorsitz",
+     "x": 107,
+     "y": 258.7,
+     "w": 95,
+     "h": 0,
+     "stroke": 0.7,
+     "color": "$c:teal"
+    },
+    {
+     "id": "chair-signature-label",
+     "type": "text",
+     "title": "Vorsitz signature label",
+     "x": 108.5,
+     "y": 260.4,
+     "w": 42,
+     "text": "Signatur",
+     "textStyle": "formLabelWiRef"
+    },
+    {
+     "id": "chair-signature-field",
+     "type": "rect",
+     "title": "Vorsitz signature field",
+     "x": 109.1,
+     "y": 266.1,
+     "w": 90.9,
+     "h": 14,
+     "fill": "$c:white",
+     "color": "transparent"
+    },
+    {
+     "id": "footer-bold",
+     "type": "text",
+     "title": "Footer, form name",
+     "x": 7,
+     "y": 285.8,
+     "w": 36,
+     "text": "BEARBEITUNGSANTRAG (BA)",
+     "textStyle": "formFineBold"
+    },
+    {
+     "id": "footer",
+     "type": "text",
+     "title": "Footer",
+     "x": 38.7,
+     "y": 285.8,
+     "w": 142,
+     "text": "Hochschülerinnen- und Hochschülerschaft an der TU Graz | IBAN: AT31 2081 5000 4344 9370 | BIC: STSPAT2GXXX",
+     "textStyle": "formFine"
+    }
+   ]
+  }
+ ],
  "header": [],
  "body": [
   {
-   "id": "form-title",
-   "type": "heading",
-   "title": "Document title",
-   "text": "Projektantrag",
-   "textStyle": "title"
+   "id": "form-page",
+   "type": "spacer",
+   "title": "First page: the form is drawn by the form layer",
+   "height": 1
   },
   {
-   "id": "form-unit",
-   "type": "value",
-   "title": "Organizational unit",
-   "label": "Organisationseinheit",
-   "value": "{{form.unitKind}}: {{form.unitName}}",
-   "labelStyle": "label",
-   "textStyle": "value"
-  },
-  {
-   "id": "form-number",
-   "type": "value",
-   "title": "PA number",
-   "label": "PA-Nummer (wird von der WiRef ausgefüllt)",
-   "value": "{{form.number | default(\"-\")}}",
-   "labelStyle": "label",
-   "textStyle": "value"
-  },
-  {
-   "id": "form-project",
-   "type": "value",
-   "title": "Project name",
-   "label": "Projektname",
-   "value": "{{form.projectName | default(\"-\")}}",
-   "labelStyle": "label",
-   "textStyle": "value"
-  },
-  {
-   "id": "form-alcohol",
-   "type": "value",
-   "title": "Alcohol",
-   "label": "Alkohol",
-   "value": "{{form.alcohol}}",
-   "labelStyle": "label",
-   "textStyle": "value"
-  },
-  {
-   "id": "form-period",
-   "type": "value",
-   "title": "Period",
-   "label": "Zeitraum",
-   "value": "{{form.startsOn | default(\"\")}} - {{form.endsOn | default(\"\")}}",
-   "labelStyle": "label",
-   "textStyle": "value"
-  },
-  {
-   "id": "form-people",
-   "type": "value",
-   "title": "Planned number of people",
-   "label": "Geplante Personenanzahl",
-   "value": "{{form.people}}",
-   "labelStyle": "label",
-   "textStyle": "value"
-  },
-  {
-   "id": "form-advance",
-   "type": "value",
-   "title": "Advance",
-   "label": "Vorschuss",
-   "value": "{{form.advance}}",
-   "labelStyle": "label",
-   "textStyle": "value"
-  },
-  {
-   "id": "form-description",
-   "type": "value",
-   "title": "Description",
-   "label": "Beschreibung",
-   "value": "{{form.description | default(\"-\")}}",
-   "labelStyle": "label",
-   "textStyle": "value"
-  },
-  {
-   "id": "form-expenses",
-   "type": "value",
-   "title": "Planned maximum expenses",
-   "label": "Geplante maximale Ausgaben (EUR)",
-   "value": "{{form.maxExpenses}}",
-   "labelStyle": "label",
-   "textStyle": "value"
-  },
-  {
-   "id": "form-income",
-   "type": "value",
-   "title": "Planned maximum income",
-   "label": "Geplante maximale Einnahmen (EUR)",
-   "value": "{{form.maxIncome}}",
-   "labelStyle": "label",
-   "textStyle": "value"
-  },
-  {
-   "id": "form-responsible",
-   "type": "value",
-   "title": "Person responsible for the cost centre",
-   "label": "Kostenstellenverantwortliche Person",
-   "value": "{{form.responsibleName | default(\"-\")}}",
-   "labelStyle": "label",
-   "textStyle": "value"
-  },
-  {
-   "id": "form-date-place",
-   "type": "value",
-   "title": "Date and place",
-   "label": "Datum, Ort",
-   "value": "{{form.date}}{{form.place | prefix(\", \")}}",
-   "labelStyle": "label",
-   "textStyle": "value"
-  },
-  {
-   "id": "form-signature-label",
-   "type": "text",
-   "title": "Signature label",
-   "text": "Unterschrift",
-   "textStyle": "label"
-  },
-  {
-   "id": "form-signature",
-   "type": "image",
-   "title": "Signature",
-   "source": "signature",
-   "height": 20
+   "id": "description-full",
+   "type": "if",
+   "title": "Full description, when it does not fit the form",
+   "when": {
+    "path": "form.descriptionLength",
+    "op": "gt",
+    "value": "560"
+   },
+   "then": [
+    {
+     "id": "description-full-break",
+     "type": "pagebreak",
+     "title": "New page"
+    },
+    {
+     "id": "description-full-title",
+     "type": "heading",
+     "title": "Full description title",
+     "text": "Beschreibung: {{form.projectName}}",
+     "textStyle": "title"
+    },
+    {
+     "id": "description-full-text",
+     "type": "text",
+     "title": "Full description",
+     "text": "{{form.description}}",
+     "textStyle": "value"
+    }
+   ],
+   "else": []
   },
   {
    "id": "advance",
