@@ -54,16 +54,17 @@ func (methodVerifier) ConsumeVerifiedTx(context.Context, pgx.Tx, auth.VerifiedId
 	return nil
 }
 
-func setKioskMethods(t *testing.T, f checkInFixture, checkIn, checkOut []string, tap bool) {
+// setKioskCheckOut sets how people may check out at the kiosk; check-in always takes only the emailed code.
+func setKioskCheckOut(t *testing.T, f checkInFixture, checkOut []string, tap bool) {
 	t.Helper()
 	if _, err := f.pool.Exec(testContext(t), `
-		UPDATE managed_devices SET check_in_methods=$2, check_out_methods=$3, allow_tap_checkout=$4 WHERE id=$1`,
-		f.device.ID, checkIn, checkOut, tap); err != nil {
+		UPDATE managed_devices SET check_out_methods=$2, allow_tap_checkout=$3 WHERE id=$1`,
+		f.device.ID, checkOut, tap); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestKioskAcceptsOnlyItsConfiguredMethods(t *testing.T) {
+func TestKioskChecksInOnlyByEmailCodeAndOutByItsConfiguredMethods(t *testing.T) {
 	f := newCheckInFixture(t, "not_required")
 	ctx := testContext(t)
 	var checked []string
@@ -74,20 +75,9 @@ func TestKioskAcceptsOnlyItsConfiguredMethods(t *testing.T) {
 		checked: &checked,
 	}, f.labRules, nil)
 	none := attendance.LabRulesChoice{}
-	checkIn := map[string]func() (attendance.Visit, error){
-		"password": func() (attendance.Visit, error) {
-			return service.PasswordCheckIn(ctx, f.device, "kiosk-visitor@example.test", "secret", "t", none, nil)
-		},
-		"pin": func() (attendance.Visit, error) {
-			return service.PINCheckIn(ctx, f.device, "kiosk.visitor", "123456", "t", none, nil)
-		},
-		"email_code": func() (attendance.Visit, error) {
-			result, err := service.EmailCodeCheckIn(ctx, f.device, "kiosk-visitor@example.test", "123456", "t", none, nil)
-			if result.Visit == nil {
-				return attendance.Visit{}, err
-			}
-			return *result.Visit, err
-		},
+	checkInByCode := func() error {
+		_, err := service.EmailCodeCheckIn(ctx, f.device, "kiosk-visitor@example.test", "123456", "t", none, nil)
+		return err
 	}
 	checkOut := map[string]func() (attendance.Visit, error){
 		"password": func() (attendance.Visit, error) {
@@ -101,28 +91,31 @@ func TestKioskAcceptsOnlyItsConfiguredMethods(t *testing.T) {
 		},
 	}
 	all := []string{"email_code", "pin", "password"}
+	setKioskCheckOut(t, f, all, false)
+
+	// Check-in with a PIN is refused before the PIN is checked; the emailed code checks in.
+	checked = nil
+	if _, err := service.PINCheckIn(ctx, f.device, "kiosk.visitor", "123456", "t", none, nil); !apperror.IsCode(
+		err, "attendance_method_not_allowed",
+	) || len(checked) != 0 {
+		t.Fatalf("PIN check-in: err=%v, checked=%v", err, checked)
+	}
+	if err := checkInByCode(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := checkOut["email_code"](); err != nil {
+		t.Fatal(err)
+	}
+
 	for _, configured := range [][]string{{"email_code"}, {"pin"}, {"password"}, {"email_code", "password"}, all} {
 		for _, method := range all {
 			allowed := slices.Contains(configured, method)
-			// Check-in with the method under test; check-out takes every method meanwhile.
-			setKioskMethods(t, f, configured, all, false)
-			checked = nil
-			_, err := checkIn[method]()
-			if allowed && err != nil {
-				t.Fatalf("check-in with %s on %v: %v", method, configured, err)
+			setKioskCheckOut(t, f, configured, false)
+			if err := checkInByCode(); err != nil {
+				t.Fatal(err)
 			}
-			if !allowed {
-				if !apperror.IsCode(err, "attendance_method_not_allowed") || len(checked) != 0 {
-					t.Fatalf("check-in with %s on %v: err=%v, checked=%v", method, configured, err, checked)
-				}
-				if _, err = checkIn[configured[0]](); err != nil {
-					t.Fatal(err)
-				}
-			}
-			// Check-out with the method under test; check-in takes every method meanwhile.
-			setKioskMethods(t, f, all, configured, false)
 			checked = nil
-			_, err = checkOut[method]()
+			_, err := checkOut[method]()
 			if allowed && err != nil {
 				t.Fatalf("check-out with %s on %v: %v", method, configured, err)
 			}
@@ -138,24 +131,17 @@ func TestKioskAcceptsOnlyItsConfiguredMethods(t *testing.T) {
 	}
 	assertCount(t, f.pool, `SELECT count(*) FROM visits WHERE person_id=$1 AND status='checked_in'`, 0, f.visitor.personID)
 
-	// The emailed code is only sent by a kiosk that takes it for check-in or check-out.
-	setKioskMethods(t, f, []string{"password"}, []string{"pin"}, false)
-	checked = nil
-	if err := service.RequestEmailCode(ctx, f.device, "kiosk-visitor@example.test", attendance.PurposeCheckIn, nil); !apperror.IsCode(
-		err, "attendance_method_not_allowed",
-	) || len(checked) != 0 {
-		t.Fatalf("email code request without the method: err=%v, checked=%v", err, checked)
-	}
-	for _, sets := range [][2][]string{{{"email_code"}, {"pin"}}, {{"password"}, {"email_code"}}} {
-		setKioskMethods(t, f, sets[0], sets[1], false)
+	// Every kiosk sends emailed codes, whatever it takes for check-out.
+	for _, set := range [][]string{{"pin"}, {"password"}, {"email_code"}} {
+		setKioskCheckOut(t, f, set, false)
 		if err := service.RequestEmailCode(ctx, f.device, "kiosk-visitor@example.test", attendance.PurposeCheckIn, nil); err != nil {
-			t.Fatalf("email code request on %v: %v", sets, err)
+			t.Fatalf("email code request on %v: %v", set, err)
 		}
 	}
 
 	// A kiosk that checks out only by a tap refuses every identified check-out.
-	setKioskMethods(t, f, all, []string{}, true)
-	if _, err := checkIn["pin"](); err != nil {
+	setKioskCheckOut(t, f, []string{}, true)
+	if err := checkInByCode(); err != nil {
 		t.Fatal(err)
 	}
 	for _, method := range all {
@@ -165,7 +151,7 @@ func TestKioskAcceptsOnlyItsConfiguredMethods(t *testing.T) {
 	}
 }
 
-func TestKioskEmailCodeFollowsTheConfiguredMethods(t *testing.T) {
+func TestKioskEmailCodeChecksOutOnlyWhereConfigured(t *testing.T) {
 	f := newCheckInFixture(t, "not_required")
 	enableEmailCode(t, f.pool, f.visitor)
 	authService, notifier := newEmailCodeAuth(t, f.pool)
@@ -173,17 +159,8 @@ func TestKioskEmailCodeFollowsTheConfiguredMethods(t *testing.T) {
 	service := attendance.NewService(f.pool, authService, f.labRules, nil)
 	email := "kiosk-visitor@example.test"
 
-	// Email code refused: neither the code nor the check-in.
-	setKioskMethods(t, f, []string{"password"}, []string{"password"}, false)
-	if err := service.RequestEmailCode(ctx, f.device, email, attendance.PurposeCheckIn, nil); !apperror.IsCode(
-		err, "attendance_method_not_allowed",
-	) {
-		t.Fatalf("request: %v", err)
-	}
-	assertCount(t, f.pool, `SELECT count(*) FROM auth_challenges WHERE kind='email_check_in'`, 0)
-
-	// Email code allowed for check-in only: the real code checks in, but cannot check out.
-	setKioskMethods(t, f, []string{"email_code"}, []string{"password"}, false)
+	// The real code checks in, but cannot check out while check-out does not take it.
+	setKioskCheckOut(t, f, []string{"password"}, false)
 	if err := service.RequestEmailCode(ctx, f.device, email, attendance.PurposeCheckIn, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +170,7 @@ func TestKioskEmailCodeFollowsTheConfiguredMethods(t *testing.T) {
 		t.Fatalf("check-in = %+v, %v", result, err)
 	}
 	notifier.forgetLoginCode(email)
-	if err = service.RequestEmailCode(ctx, f.device, email, attendance.PurposeCheckIn, nil); err != nil {
+	if err = service.RequestEmailCode(ctx, f.device, email, attendance.PurposeCheckOut, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = service.EmailCodeCheckOut(ctx, f.device, email, notifier.loginCode(t, email), "kiosk-email", nil); !apperror.IsCode(
@@ -202,13 +179,13 @@ func TestKioskEmailCodeFollowsTheConfiguredMethods(t *testing.T) {
 		t.Fatalf("check-out with a refused emailed code: %v", err)
 	}
 	// The refused attempt did not use up the code: once the kiosk takes it, it checks out.
-	setKioskMethods(t, f, []string{"email_code"}, []string{"email_code"}, false)
+	setKioskCheckOut(t, f, []string{"email_code"}, false)
 	if _, err = service.EmailCodeCheckOut(ctx, f.device, email, notifier.loginCode(t, email), "kiosk-email", nil); err != nil {
 		t.Fatalf("check-out: %v", err)
 	}
 }
 
-func TestDeviceSettingsKeepAWayToCheckOut(t *testing.T) {
+func TestDeviceSettingsCheckInByEmailCodeAndKeepAWayToCheckOut(t *testing.T) {
 	e := newCheckoutEnv(t, true)
 	device := e.device.Device
 	settings := func(checkIn, checkOut []manageddevices.KioskMethod, tap bool) manageddevices.DeviceSettings {
@@ -219,27 +196,31 @@ func TestDeviceSettingsKeepAWayToCheckOut(t *testing.T) {
 		}
 	}
 	for _, bad := range []manageddevices.DeviceSettings{
-		settings(nil, manageddevices.AllKioskMethods, true),
-		settings(manageddevices.AllKioskMethods, nil, false),
-		settings([]manageddevices.KioskMethod{"oidc"}, manageddevices.AllKioskMethods, false),
+		settings(nil, nil, false),
+		settings(nil, []manageddevices.KioskMethod{"oidc"}, false),
 	} {
 		if _, err := e.devices.UpdateConfigured(e.ctx, e.principal, device.ID, device.Name, device.DeviceTypeID, nil,
 			bad, device.Version, nil); !apperror.IsCode(err, "validation_failed") {
 			t.Fatalf("settings %+v: %v", bad, err)
 		}
 	}
+	// Whatever check-in methods a caller names, the kiosk checks in by emailed code only.
 	updated, err := e.devices.UpdateConfigured(e.ctx, e.principal, device.ID, device.Name, device.DeviceTypeID, nil,
-		settings([]manageddevices.KioskMethod{"password", "email_code"}, nil, true), device.Version, nil)
-	if err != nil || !slices.Equal(updated.CheckInMethods, []manageddevices.KioskMethod{"email_code", "password"}) ||
+		settings([]manageddevices.KioskMethod{"password", "pin"}, nil, true), device.Version, nil)
+	if err != nil || !slices.Equal(updated.CheckInMethods, manageddevices.CheckInKioskMethods) ||
 		len(updated.CheckOutMethods) != 0 {
 		t.Fatalf("updated = %+v, %v", updated, err)
 	}
 	kiosk, err := e.attendance.KioskContext(e.ctx, e.deviceContext(e.device))
-	if err != nil || len(kiosk.CheckInMethods) != 2 || len(kiosk.CheckOutMethods) != 0 || !kiosk.AllowTapCheckout {
+	if err != nil || !slices.Equal(kiosk.CheckInMethods, manageddevices.CheckInKioskMethods) ||
+		len(kiosk.CheckOutMethods) != 0 || !kiosk.AllowTapCheckout {
 		t.Fatalf("kiosk = %+v, %v", kiosk, err)
 	}
-	// The database refuses a kiosk without a way out as well.
+	// The database refuses a kiosk without a way out, and any other way to check in, as well.
 	_, err = e.pool.Exec(e.ctx, `UPDATE managed_devices SET allow_tap_checkout=false WHERE id=$1`, device.ID)
+	expectPostgresCode(t, err, "23514")
+	_, err = e.pool.Exec(e.ctx, `UPDATE managed_devices SET check_in_methods=ARRAY['email_code','password'] WHERE id=$1`,
+		device.ID)
 	expectPostgresCode(t, err, "23514")
 }
 

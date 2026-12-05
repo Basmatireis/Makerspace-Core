@@ -203,7 +203,6 @@ func (s *Server) CreateManagedDevice(
 		manageddevices.DeviceSettings{
 			SessionPolicyID: nullableUUID(r.Body.SessionPolicyId), KioskEnabled: r.Body.TerminalEnabled,
 			AllowedApplicationModes: applicationModeStrings(r.Body.AllowedApplicationModes),
-			CheckInMethods:          kioskMethodsFromDTO(r.Body.CheckInMethods),
 			CheckOutMethods:         kioskMethodsFromDTO(r.Body.CheckOutMethods),
 			AllowTapCheckout:        r.Body.AllowTapCheckout, OfferSurveysAtCheckout: r.Body.OfferSurveysAtCheckout,
 			KioskResetSeconds: int32(r.Body.KioskResetSeconds), Capabilities: capabilities,
@@ -245,7 +244,6 @@ func (s *Server) UpdateManagedDevice(
 		manageddevices.DeviceSettings{
 			SessionPolicyID: nullableUUID(r.Body.SessionPolicyId), KioskEnabled: r.Body.TerminalEnabled,
 			AllowedApplicationModes: applicationModeStrings(r.Body.AllowedApplicationModes),
-			CheckInMethods:          kioskMethodsFromDTO(r.Body.CheckInMethods),
 			CheckOutMethods:         kioskMethodsFromDTO(r.Body.CheckOutMethods),
 			AllowTapCheckout:        r.Body.AllowTapCheckout, OfferSurveysAtCheckout: r.Body.OfferSurveysAtCheckout,
 			KioskResetSeconds: int32(r.Body.KioskResetSeconds), Capabilities: capabilities,

@@ -321,23 +321,6 @@ func (s *Service) PublicPresence(ctx context.Context, device manageddevices.Devi
 	return result, nil
 }
 
-func (s *Service) PasswordCheckIn(
-	ctx context.Context,
-	device manageddevices.DeviceContext,
-	email, password, source string,
-	choice LabRulesChoice,
-	requestID *uuid.UUID,
-) (Visit, error) {
-	if _, err := s.kioskFor(ctx, device, actionCheckIn, manageddevices.KioskMethodPassword); err != nil {
-		return Visit{}, err
-	}
-	verified, err := s.auth.VerifyPasswordForAttendance(ctx, email, password, source)
-	if err != nil {
-		return Visit{}, err
-	}
-	return s.checkIn(ctx, device, verified, choice, requestID)
-}
-
 func (s *Service) PINCheckIn(
 	ctx context.Context,
 	device manageddevices.DeviceContext,
@@ -369,7 +352,7 @@ func ErrEmailInvalid() error {
 }
 
 // RequestEmailCode mails a check-in code to an enabled account's login email, or a registration code to an address
-// that is no account's when the person is checking in and this kiosk takes registrations by emailed code. Problems
+// that is no account's when the person is checking in and this kiosk takes visitor registrations. Problems
 // that do not depend on the address having an account (a malformed address, mail delivery that is off or its server
 // unreachable, a domain without mail) are answered first; after that the answer never tells whether the address
 // belongs to an account, and the code is issued and mailed only after answering.
@@ -383,14 +366,9 @@ func (s *Service) RequestEmailCode(
 	if purpose != PurposeCheckIn && purpose != PurposeCheckOut {
 		return apperror.InvalidField("purpose: must be check_in or check_out")
 	}
-	row, err := s.kiosk(ctx, device)
-	if err != nil {
+	// Every kiosk checks in by emailed code, so every kiosk may send one.
+	if _, err := s.kiosk(ctx, device); err != nil {
 		return err
-	}
-	checkInByCode := requireKioskMethod(row, actionCheckIn, string(manageddevices.KioskMethodEmailCode)) == nil
-	if !checkInByCode &&
-		requireKioskMethod(row, actionCheckOut, string(manageddevices.KioskMethodEmailCode)) != nil {
-		return errMethodNotAllowed
 	}
 	_, normalized, err := security.NormalizeMailboxEmail(email)
 	if err != nil {
@@ -410,7 +388,7 @@ func (s *Service) RequestEmailCode(
 			return s.preflight.CheckDomain(ctx, domain)
 		}
 	}
-	if purpose == PurposeCheckIn && checkInByCode && s.registrations != nil {
+	if purpose == PurposeCheckIn && s.registrations != nil {
 		deviceID := device.ID
 		request.Unknown = func(ctx context.Context, display, normalized string) error {
 			return s.registrations.PrepareRegistration(ctx, deviceID, display, normalized, requestID)

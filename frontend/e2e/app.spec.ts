@@ -349,7 +349,7 @@ function pairedDevice(name: string) {
     sessionPolicyId: kioskPolicyId,
     terminalEnabled: true,
     allowedApplicationModes: ['visitor_terminal'],
-    checkInMethods: ['email_code', 'password'],
+    checkInMethods: ['email_code'],
     checkOutMethods: ['email_code', 'password'],
     allowTapCheckout: false,
     offerSurveysAtCheckout: false,

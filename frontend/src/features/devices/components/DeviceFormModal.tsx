@@ -31,7 +31,6 @@ import {
   allKioskMethods,
   applyDeviceUse,
   capabilityLabels,
-  checkInMethodsProblem,
   checkOutMethodsProblem,
   configurationProblem,
   describeDeviceUse,
@@ -68,7 +67,6 @@ export function CreateDeviceModal({
     sessionPolicyId: null,
     terminalEnabled: false,
     allowedApplicationModes: ['staff_ui'],
-    checkInMethods: allKioskMethods,
     checkOutMethods: allKioskMethods,
     allowTapCheckout: false,
     offerSurveysAtCheckout: false,
@@ -190,7 +188,6 @@ export function DeviceFormModal({
     sessionPolicyId: device.sessionPolicyId,
     terminalEnabled: device.terminalEnabled,
     allowedApplicationModes: device.allowedApplicationModes,
-    checkInMethods: device.checkInMethods,
     checkOutMethods: device.checkOutMethods,
     allowTapCheckout: device.allowTapCheckout,
     offerSurveysAtCheckout: device.offerSurveysAtCheckout,
@@ -360,14 +357,6 @@ export function DevicePolicyFields({
       {value.terminalEnabled && (
         <FormGroup legendText="Kiosk">
           <Stack gap={5}>
-            <KioskMethodsGroup
-              id={`${id}-check-in-method`}
-              legendText="To check in, people use"
-              helperText="The kiosk offers the chosen ways, email code first."
-              value={value.checkInMethods}
-              invalidText={value.checkInMethods.length === 0 ? checkInMethodsProblem : null}
-              onChange={(checkInMethods) => onChange({ ...value, checkInMethods })}
-            />
             <KioskMethodsGroup
               id={`${id}-check-out-method`}
               legendText="To check out, people use"

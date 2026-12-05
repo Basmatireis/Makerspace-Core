@@ -1275,7 +1275,6 @@ export * from './terminalEmailCodeCheckInRequest';
 export * from './terminalEmailCodeRequest';
 export * from './terminalEmailCodeRequestPurpose';
 export * from './terminalLabRules';
-export * from './terminalPasswordCheckInRequest';
 export * from './terminalPinCheckInRequest';
 export * from './terminalPriceCatalogue';
 export * from './terminalPriceGroup';

@@ -99,7 +99,7 @@ func TestNotificationCheckInAndCheckOutThroughTheAttendanceService(t *testing.T)
 	}
 	checkIn, checkOut := create("check_in", "{person} arrived {method}"), create("check_out", "{person} left")
 
-	visit, err := f.pinCheckIn(t, attendance.LabRulesChoice{})
+	visit, err := f.codeCheckIn(t, attendance.LabRulesChoice{})
 	if err != nil {
 		t.Fatalf("pin check-in: %v", err)
 	}

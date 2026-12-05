@@ -52,7 +52,8 @@ func TestValidateDeviceSettingsRequiresExplicitUniqueModes(t *testing.T) {
 	}
 }
 
-func TestValidateDeviceSettingsKeepsAKioskMethodForEachWay(t *testing.T) {
+func TestValidateDeviceSettingsChecksInByEmailCodeAndKeepsAWayOut(t *testing.T) {
+	emailOnly := []KioskMethod{KioskMethodEmailCode}
 	tests := []struct {
 		name              string
 		checkIn, checkOut []KioskMethod
@@ -61,22 +62,19 @@ func TestValidateDeviceSettingsKeepsAKioskMethodForEachWay(t *testing.T) {
 		wantIn, wantOut   []KioskMethod
 	}{
 		{
-			name:    "any combination, stored in the kiosk's order",
-			checkIn: []KioskMethod{KioskMethodPassword, KioskMethodEmailCode}, checkOut: []KioskMethod{KioskMethodPIN},
-			wantIn: []KioskMethod{KioskMethodEmailCode, KioskMethodPassword}, wantOut: []KioskMethod{KioskMethodPIN},
+			name:    "check-in is always the emailed code; check-out is stored in the kiosk's order",
+			checkIn: []KioskMethod{KioskMethodPassword}, checkOut: []KioskMethod{KioskMethodPassword, KioskMethodPIN},
+			wantIn: emailOnly, wantOut: []KioskMethod{KioskMethodPIN, KioskMethodPassword},
 		},
-		{name: "check-in needs a method", checkIn: nil, checkOut: AllKioskMethods, tap: true, wantErr: true},
+		{name: "no check-in method named", checkIn: nil, checkOut: AllKioskMethods, wantIn: emailOnly, wantOut: AllKioskMethods},
 		{name: "check-out needs a method without tap", checkIn: AllKioskMethods, checkOut: nil, wantErr: true},
 		{
 			name:    "tap alone may check out",
-			checkIn: []KioskMethod{KioskMethodEmailCode}, checkOut: nil, tap: true,
-			wantIn: []KioskMethod{KioskMethodEmailCode}, wantOut: []KioskMethod{},
+			checkIn: nil, checkOut: nil, tap: true,
+			wantIn: emailOnly, wantOut: []KioskMethod{},
 		},
-		{name: "unknown method", checkIn: []KioskMethod{"oidc"}, checkOut: AllKioskMethods, wantErr: true},
-		{
-			name: "repeated method", checkIn: []KioskMethod{KioskMethodPIN, KioskMethodPIN}, checkOut: AllKioskMethods,
-			wantErr: true,
-		},
+		{name: "unknown check-out method", checkOut: []KioskMethod{"oidc"}, wantErr: true},
+		{name: "repeated check-out method", checkOut: []KioskMethod{KioskMethodPIN, KioskMethodPIN}, wantErr: true},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

@@ -42,7 +42,7 @@ func TestKioskCodeRequestsAreLimitedPerDeviceNotPerClient(t *testing.T) {
 	ctx := testContext(t)
 	authService, _ := newEmailCodeAuth(t, f.pool)
 	kiosk := attendance.NewService(f.pool, authService, f.labRules, nil)
-	setKioskMethods(t, f, []string{"email_code"}, []string{"email_code"}, false)
+	setKioskCheckOut(t, f, []string{"email_code"}, false)
 
 	// Many visitors at one tablet exceed the web budget of twenty per client without being blocked.
 	for index := range 25 {
@@ -75,7 +75,7 @@ func TestKioskCodeRequestsKeepThePerAddressLimit(t *testing.T) {
 	enableEmailCode(t, f.pool, f.visitor)
 	authService, notifier := newEmailCodeAuth(t, f.pool)
 	kiosk := attendance.NewService(f.pool, authService, f.labRules, nil)
-	setKioskMethods(t, f, []string{"email_code"}, []string{"email_code"}, false)
+	setKioskCheckOut(t, f, []string{"email_code"}, false)
 	email := "kiosk-visitor@example.test"
 	for range 5 {
 		if err := kiosk.RequestEmailCode(ctx, f.device, email, attendance.PurposeCheckIn, nil); err != nil {

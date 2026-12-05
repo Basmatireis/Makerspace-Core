@@ -20,7 +20,7 @@ function mockKiosk(mode: 'public_tap' | 'authenticated', presence: object) {
         allowTapCheckout: mode === 'public_tap',
         offerSurveysAtCheckout: false,
         kioskResetSeconds: 60,
-        checkInMethods: ['password', 'pin'],
+        checkInMethods: ['email_code'],
         checkOutMethods: ['password', 'pin'],
         capabilities: ['nfc'],
         staffDestination: 'login',
@@ -85,19 +85,17 @@ describe('public kiosk and survey pages', () => {
     expect(await screen.findByRole('heading', { name: 'See you, Ada!' })).toBeInTheDocument();
   });
 
-  it('has no separate registration entry on the check-in screen and shows the PIN length as a counter', async () => {
+  it('checks in only by email code and has no separate registration entry', async () => {
     mockKiosk('public_tap', adaPresence);
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
 
     await user.click(await screen.findByRole('button', { name: 'Check in' }));
-    expect(await screen.findByText('0 digits · 6–12')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Email')).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Login name')).not.toBeInTheDocument();
     expect(screen.queryByText('First time here?')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Register' })).not.toBeInTheDocument();
-    expect(screen.getByText('0 digits · 6–12')).toBeInTheDocument();
-    for (const digit of '1234') await user.click(screen.getByRole('button', { name: digit }));
-    expect(screen.getByText('4 digits · 6–12')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('4 digits entered');
 
     await user.click(screen.getByRole('button', { name: 'Back' }));
     await user.click(await screen.findByRole('button', { name: 'Check out' }));

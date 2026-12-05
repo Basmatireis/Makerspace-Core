@@ -16,7 +16,6 @@ export type DeviceConfiguration = {
   sessionPolicyId: string | null;
   terminalEnabled: boolean;
   allowedApplicationModes: DeviceApplicationMode[];
-  checkInMethods: KioskAuthenticationMethod[];
   checkOutMethods: KioskAuthenticationMethod[];
   allowTapCheckout: boolean;
   offerSurveysAtCheckout: boolean;
@@ -120,7 +119,6 @@ export const kioskResetRange = { min: 15, max: 600 } as const;
 export const isKioskResetValid = (seconds: number) =>
   Number.isInteger(seconds) && seconds >= kioskResetRange.min && seconds <= kioskResetRange.max;
 
-export const checkInMethodsProblem = 'Choose at least one way to check in.';
 export const checkOutMethodsProblem = 'Choose a way to check out, or allow checking out by a tap in the list.';
 
 /** Why the device cannot be saved yet; the server enforces the same rules and still answers 422 for the rest. */
@@ -131,7 +129,6 @@ export function configurationProblem(config: DeviceConfiguration): string | null
   if (config.terminalEnabled && !config.sessionPolicyId) return 'A kiosk needs a session policy.';
   if (config.terminalEnabled && !isKioskResetValid(config.kioskResetSeconds))
     return `Enter ${kioskResetRange.min} to ${kioskResetRange.max} seconds.`;
-  if (config.checkInMethods.length === 0) return checkInMethodsProblem;
   if (config.checkOutMethods.length === 0 && !config.allowTapCheckout) return checkOutMethodsProblem;
   return null;
 }
@@ -151,11 +148,7 @@ export function describeDeviceUse(config: DeviceConfiguration): string[] {
       ? 'Staff can sign in; the session ends when it leaves this device'
       : 'Staff sign-in is refused',
   ];
-  lines.push(
-    visitor
-      ? `Check-in with ${describeKioskMethods(config.checkInMethods)} · check-out with ${checkOutDescription(config)}`
-      : 'No check-in',
-  );
+  lines.push(visitor ? `Check-in with email code · check-out with ${checkOutDescription(config)}` : 'No check-in');
   lines.push(visitor && config.offerSurveysAtCheckout ? 'Asks for feedback at check-out' : 'No feedback question');
   return lines;
 }
