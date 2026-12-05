@@ -90,8 +90,8 @@ function mockKiosk(extra: Record<string, unknown> = {}) {
         allowTapCheckout: false,
         offerSurveysAtCheckout: true,
         kioskResetSeconds: 60,
-        checkInMethods: ['pin'],
-        checkOutMethods: ['pin'],
+        checkInMethods: ['password'],
+        checkOutMethods: ['password'],
         capabilities: ['nfc'],
         staffDestination: 'login',
         staffToolsEnabled: false,
@@ -104,14 +104,14 @@ function mockKiosk(extra: Record<string, unknown> = {}) {
 
 async function signIn(user: ReturnType<typeof userEvent.setup>, action: 'Check in' | 'Check out') {
   await user.click(await screen.findByRole('button', { name: action }));
-  await user.type(await screen.findByLabelText('Login name'), 'grace');
-  for (const digit of '123456') await user.click(screen.getByRole('button', { name: digit }));
+  await user.type(await screen.findByLabelText('Email'), 'grace@example.test');
+  await user.type(screen.getByLabelText('Password'), 'secret');
   await user.click(screen.getAllByRole('button', { name: action }).at(-1) as HTMLElement);
 }
 
 function mockCheckOut(surveyOffer: unknown = offer) {
   server.use(
-    http.post('*/api/v1/terminal/check-out/pin', () =>
+    http.post('*/api/v1/terminal/check-out/password', () =>
       HttpResponse.json({ ...visit, status: 'checked_out', checkedOutAt: '2026-10-09T14:00:00Z', surveyOffer }),
     ),
   );
@@ -122,7 +122,7 @@ describe('kiosk consent after check-in', () => {
     let body: unknown;
     mockKiosk();
     server.use(
-      http.post('*/api/v1/terminal/check-in/pin', () =>
+      http.post('*/api/v1/terminal/check-in/password', () =>
         HttpResponse.json(
           {
             ...visit,
@@ -164,7 +164,7 @@ describe('kiosk consent after check-in', () => {
     let body: { answers: { granted: boolean }[] } | undefined;
     mockKiosk();
     server.use(
-      http.post('*/api/v1/terminal/check-in/pin', () =>
+      http.post('*/api/v1/terminal/check-in/password', () =>
         HttpResponse.json(
           {
             ...visit,
@@ -350,7 +350,7 @@ describe('kiosk check-out survey offer', () => {
 describe('kiosk survey after a tap check-out', () => {
   const visitId = '0192f6f8-743e-7c77-a349-cd07c3e8a950';
   function mockTapKiosk(checkOutMethods: string[], surveyOffer: unknown) {
-    mockKiosk({ allowTapCheckout: true, checkInMethods: ['email_code', 'pin'], checkOutMethods });
+    mockKiosk({ allowTapCheckout: true, checkInMethods: ['email_code', 'password'], checkOutMethods });
     server.use(
       http.get('*/api/v1/terminal/presence', () =>
         HttpResponse.json({ items: [{ visitId, displayName: 'Grace H.', checkedInAt: '2026-10-09T12:00:00Z' }] }),
@@ -430,13 +430,13 @@ describe('kiosk survey after a tap check-out', () => {
   });
 
   it('goes straight to the result without an offer and offers the configured sign-in instead of the list', async () => {
-    mockTapKiosk(['pin'], null);
+    mockTapKiosk(['password'], null);
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
     await user.click(await screen.findByRole('button', { name: 'Check out' }));
     await user.click(await screen.findByRole('button', { name: 'Check out with your sign-in instead' }));
-    // Only the configured check-out method: a single PIN form, no switcher.
-    expect(await screen.findByLabelText('Login name')).toBeInTheDocument();
+    // Only the configured check-out method: a single password form, no switcher.
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Email code' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back' }));
     await user.click(await screen.findByRole('button', { name: 'Check out' }));

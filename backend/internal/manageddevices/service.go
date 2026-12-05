@@ -43,10 +43,8 @@ type Device struct {
 	AllowTapCheckout                 bool
 	OfferSurveysAtCheckout           bool
 	KioskResetSeconds                int32
-	// StaffToolsEnabled lets the kiosk's staff area be unlocked with its staff PIN; StaffPINSet says whether a PIN
-	// exists. The PIN hash never leaves the package.
+	// StaffToolsEnabled lets the kiosk's staff area be unlocked with the staff PIN of a person.
 	StaffToolsEnabled    bool
-	StaffPINSet          bool
 	VisitorUploads       VisitorUploadSettings
 	Capabilities         []string
 	Version              int64
@@ -89,12 +87,6 @@ type DeviceContext struct {
 	VisitorUploadsEnabled bool
 }
 
-// StaffPINChange sets (PIN) or removes (Clear) the staff PIN of a kiosk.
-type StaffPINChange struct {
-	PIN   string
-	Clear bool
-}
-
 type DeviceSettings struct {
 	SessionPolicyID         *uuid.UUID
 	KioskEnabled            bool
@@ -109,10 +101,9 @@ type DeviceSettings struct {
 	// KioskResetSeconds is zero for "default" (60); otherwise 15..600.
 	KioskResetSeconds int32
 	Capabilities      []string
-	// StaffToolsEnabled nil keeps the stored switch; StaffPIN nil keeps the stored PIN. Only UpdateConfigured
-	// applies them; a new device starts without staff tools.
+	// StaffToolsEnabled nil keeps the stored switch. Only UpdateConfigured applies it; a new device starts without
+	// staff tools.
 	StaffToolsEnabled *bool
-	StaffPIN          *StaffPINChange
 	// VisitorUploads nil keeps the stored visitor upload settings; only UpdateConfigured applies them.
 	VisitorUploads *VisitorUploadSettings
 }
@@ -166,8 +157,7 @@ type HardwareContext struct {
 type Service struct {
 	pool *pgxpool.Pool
 	now  func() time.Time
-	// pinPepper keys the staff PIN hashes and the device key of the staff PIN back-off (the PIN pepper of the
-	// sign-in).
+	// pinPepper keys the staff PIN digests and the device key of the staff PIN back-off.
 	pinPepper []byte
 
 	pairingRequests *ratelimit.Limiter // pairing codes handed out per client IP

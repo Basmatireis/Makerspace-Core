@@ -42,10 +42,8 @@ func seedStagingPersonalData(t *testing.T, pool *pgxpool.Pool) (master, plain, o
 		VALUES ($1, $2, '\x0a0b0c', now())`, ids.New(), plain.accountID)
 	exec(`INSERT INTO mfa_recovery_codes (id, account_id, code_digest) VALUES ($1, $2, decode(repeat('0d', 32), 'hex'))`,
 		ids.New(), plain.accountID)
-	pinIdentity := ids.New()
-	exec(`INSERT INTO auth_identities (id, account_id, kind, identifier_display, identifier_normalized, verified_at)
-		VALUES ($1, $2, 'pin', 'Zebracanary.Pin', 'zebracanary.pin', now())`, pinIdentity, plain.accountID)
-	exec(`INSERT INTO pin_credentials (auth_identity_id, pin_hash) VALUES ($1, 'zebracanary-pin-hash')`, pinIdentity)
+	exec(`INSERT INTO kiosk_staff_pins (account_id, pin_digest, changed_at) VALUES ($1, decode(repeat('0e', 32), 'hex'), now())`,
+		plain.accountID)
 	exec(`INSERT INTO calendar_feeds (person_id, token_digest, created_at) VALUES ($1, decode(repeat('ab', 32), 'hex'), now())`,
 		plain.personID)
 
@@ -214,7 +212,7 @@ func TestStagingAnonymizerLeavesNoPersonalData(t *testing.T) {
 	}
 
 	for _, table := range []string{
-		"sessions", "password_credentials", "pin_credentials", "mfa_totp_credentials", "mfa_recovery_codes",
+		"sessions", "password_credentials", "kiosk_staff_pins", "mfa_totp_credentials", "mfa_recovery_codes",
 		"webauthn_credentials", "calendar_feeds", "inbox_notifications", "privacy_subject_requests",
 		"oidc_providers",
 	} {

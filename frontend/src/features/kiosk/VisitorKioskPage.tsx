@@ -64,7 +64,7 @@ type Screen =
   | { kind: 'lab-rules'; credentials: Credentials; need: LabRulesNeed }
   | { kind: 'consent'; visitId: string; categories: TerminalConsentCategory[]; result: ResultState }
   | { kind: 'survey-offer'; offer: TerminalSurveyOffer; result: ResultState }
-  /** The staff PIN of this tablet, and the staff area it unlocks. */
+  /** The staff PIN screen, and the staff area a personal staff PIN unlocks. */
   | { kind: 'staff-pin' }
   | { kind: 'staff' }
   /** Price lookup for machine time and materials, open to everybody at the tablet. */

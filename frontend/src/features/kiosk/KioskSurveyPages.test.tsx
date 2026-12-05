@@ -20,8 +20,8 @@ function mockKiosk(mode: 'public_tap' | 'authenticated', presence: object) {
         allowTapCheckout: mode === 'public_tap',
         offerSurveysAtCheckout: false,
         kioskResetSeconds: 60,
-        checkInMethods: ['password', 'pin'],
-        checkOutMethods: ['password', 'pin'],
+        checkInMethods: ['password'],
+        checkOutMethods: ['password'],
         capabilities: ['nfc'],
         staffDestination: 'login',
         staffToolsEnabled: false,
@@ -85,7 +85,7 @@ describe('public kiosk and survey pages', () => {
     expect(await screen.findByRole('heading', { name: 'See you, Ada!' })).toBeInTheDocument();
   });
 
-  it('offers visitor registration on the check-in screen only and shows the PIN length as a counter', async () => {
+  it('offers visitor registration on the check-in screen only', async () => {
     mockKiosk('public_tap', adaPresence);
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
@@ -93,10 +93,6 @@ describe('public kiosk and survey pages', () => {
     await user.click(await screen.findByRole('button', { name: 'Check in' }));
     expect(await screen.findByText('First time here?')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Register' })).toHaveAttribute('href', '/visitor-enrollment');
-    expect(screen.getByText('0 digits · 6–12')).toBeInTheDocument();
-    for (const digit of '1234') await user.click(screen.getByRole('button', { name: digit }));
-    expect(screen.getByText('4 digits · 6–12')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('4 digits entered');
 
     await user.click(screen.getByRole('button', { name: 'Back' }));
     await user.click(await screen.findByRole('button', { name: 'Check out' }));
@@ -137,7 +133,7 @@ describe('public kiosk and survey pages', () => {
 
     await user.click(screen.getByRole('button', { name: 'Back' }));
     await user.click(await screen.findByRole('button', { name: 'Check out' }));
-    expect(await screen.findByLabelText('Login name')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument();
   });
 
   it('renders every supported survey question type and submits typed answers', async () => {

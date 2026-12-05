@@ -67,7 +67,7 @@ func staffToolsDisabled() error {
 }
 
 func staffLocked() error {
-	return apperror.New(http.StatusUnauthorized, "kiosk_staff_locked", "Unlock the staff area with the kiosk's staff PIN")
+	return apperror.New(http.StatusUnauthorized, "kiosk_staff_locked", "Unlock the staff area with a staff PIN")
 }
 
 func staffPINInvalid() error {
@@ -78,75 +78,31 @@ func staffPINRateLimited(retryAfter time.Duration) error {
 	return apperror.RateLimited("login_rate_limited", "Too many wrong PINs; try again later", retryAfter)
 }
 
-// hashStaffPIN validates and hashes a new staff PIN. It returns nil for no change and for a removed PIN.
-func (s *Service) hashStaffPIN(change *StaffPINChange) (*string, error) {
-	if change == nil || change.Clear {
-		return nil, nil
-	}
-	if err := security.ValidatePIN(change.PIN); err != nil {
-		return nil, apperror.InvalidField("staffPin must contain 6 to 12 digits")
-	}
-	hash, err := security.HashPIN(s.pinPepper, change.PIN)
-	if err != nil {
-		return nil, err
-	}
-	return &hash, nil
-}
-
-type staffToolsState struct {
-	enabled    bool
-	pinHash    *string
-	pinChanged bool
-}
-
-// nextStaffTools applies a settings update to the stored staff tools of a device. Staff tools need a PIN and a
-// kiosk: asking for them without either is refused, and a device that stops being a kiosk loses them.
-func nextStaffTools(
-	current manageddevicesdb.ManagedDevice,
-	settings DeviceSettings,
-	newPINHash *string,
-) (staffToolsState, error) {
-	state := staffToolsState{enabled: current.StaffToolsEnabled, pinHash: current.StaffPinHash}
-	if settings.StaffPIN != nil {
-		// Removing a PIN that does not exist changes nothing.
-		state.pinChanged = !settings.StaffPIN.Clear || current.StaffPinHash != nil
-		state.pinHash = newPINHash
-	}
+// nextStaffTools applies a settings update to the stored staff tools switch of a device. Staff tools need a kiosk:
+// asking for them on another device is refused, and a device that stops being a kiosk loses them.
+func nextStaffTools(current manageddevicesdb.ManagedDevice, settings DeviceSettings) (bool, error) {
+	enabled := current.StaffToolsEnabled
 	if settings.StaffToolsEnabled != nil {
-		state.enabled = *settings.StaffToolsEnabled
-		if state.enabled && !settings.KioskEnabled {
-			return staffToolsState{}, apperror.New(
+		enabled = *settings.StaffToolsEnabled
+		if enabled && !settings.KioskEnabled {
+			return false, apperror.New(
 				http.StatusUnprocessableEntity,
 				"kiosk_staff_requires_kiosk",
 				"Staff tools are available only on an entrance kiosk",
 			)
 		}
 	} else if !settings.KioskEnabled {
-		state.enabled = false
+		enabled = false
 	}
-	if state.enabled && state.pinHash == nil {
-		return staffToolsState{}, apperror.New(
-			http.StatusUnprocessableEntity,
-			"kiosk_staff_pin_required",
-			"Set a staff PIN before enabling staff tools",
-		)
-	}
-	return state, nil
+	return enabled, nil
 }
 
-// authorizeStaffToolsGrant applies the privilege-subset rule to staff tools: whoever switches them on, or sets or
-// changes the PIN that unlocks them, hands the kiosk's staff area every permission in
-// authorization.KioskStaffPermissions, so they must be master or hold all of them. Switching staff tools off and
-// removing the PIN only take authority away and need nothing beyond managed_devices.manage.
-func authorizeStaffToolsGrant(
-	principal authorization.Principal,
-	current manageddevicesdb.ManagedDevice,
-	settings DeviceSettings,
-	next staffToolsState,
-) error {
-	enabling := next.enabled && !current.StaffToolsEnabled
-	settingPIN := settings.StaffPIN != nil && !settings.StaffPIN.Clear
-	if (!enabling && !settingPIN) || principal.Master {
+// authorizeStaffToolsGrant applies the privilege-subset rule to staff tools: whoever switches them on lets the
+// staff PINs of people open the kiosk's staff area with every permission in authorization.KioskStaffPermissions,
+// so they must be master or hold all of them. Switching staff tools off only takes authority away and needs nothing
+// beyond managed_devices.manage.
+func authorizeStaffToolsGrant(principal authorization.Principal, current manageddevicesdb.ManagedDevice, next bool) error {
+	if !next || current.StaffToolsEnabled || principal.Master {
 		return nil
 	}
 	for _, permission := range authorization.KioskStaffPermissions() {
@@ -154,11 +110,42 @@ func authorizeStaffToolsGrant(
 			return apperror.New(
 				http.StatusForbidden,
 				"kiosk_staff_privilege_subset",
-				"Enabling kiosk staff tools or setting their PIN needs every permission the staff area holds",
+				"Enabling kiosk staff tools needs every permission the staff area holds",
 			)
 		}
 	}
 	return nil
+}
+
+// staffPINOpens reports whether pin is the staff PIN of an enabled account that may open the staff area of this
+// kiosk now: its roles, evaluated at low assurance on this device, grant kiosk_staff.unlock and every permission of
+// the staff area, or it holds the master role. A PIN of someone who lost those permissions opens nothing.
+func (s *Service) staffPINOpens(ctx context.Context, device DeviceContext, pin string) (bool, error) {
+	digest, err := security.KioskStaffPINDigest(s.pinPepper, pin)
+	if err != nil {
+		return false, nil
+	}
+	holders, err := manageddevicesdb.New(s.pool).ListKioskStaffPINHolders(ctx, digest)
+	if err != nil {
+		return false, err
+	}
+	for _, accountID := range holders {
+		principal, err := authorization.LoadPermissionsFrom(ctx, s.pool, authorization.Principal{
+			AccountID: accountID,
+			Assurance: authorization.AssuranceLow,
+			Device: &authorization.ManagedDevice{
+				ID: device.ID, Name: device.Name, DeviceTypeID: device.DeviceTypeID,
+				DeviceTypeName: device.DeviceTypeName, ExpiresAt: device.ExpiresAt,
+			},
+		})
+		if err != nil {
+			return false, err
+		}
+		if authorization.MayUseKioskStaffPIN(principal) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // staffThrottleKey keys the persistent PIN back-off of one kiosk; like the sign-in throttle keys it is an HMAC, so
@@ -171,8 +158,9 @@ func (s *Service) staffThrottleKey(deviceID uuid.UUID) []byte {
 	return mac.Sum(nil)
 }
 
-// UnlockStaff checks the staff PIN of a kiosk and, when it is right, opens its staff area. presentedToken is the
-// unlock the kiosk still holds, if any; it is replaced.
+// UnlockStaff checks a staff PIN entered at a kiosk and, when it belongs to a person who may still open the staff
+// area there, opens it. The unlock names nobody: the PIN proves access, not identity. presentedToken is the unlock
+// the kiosk still holds, if any; it is replaced.
 func (s *Service) UnlockStaff(
 	ctx context.Context,
 	device DeviceContext,
@@ -183,14 +171,14 @@ func (s *Service) UnlockStaff(
 		return StaffUnlock{}, notAKiosk()
 	}
 	q := manageddevicesdb.New(s.pool)
-	stored, err := q.GetKioskStaffSettings(ctx, device.ID)
+	enabled, err := q.GetKioskStaffSettings(ctx, device.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return StaffUnlock{}, apperror.Unauthenticated
 	}
 	if err != nil {
 		return StaffUnlock{}, err
 	}
-	if !stored.StaffToolsEnabled || stored.StaffPinHash == nil {
+	if !enabled {
 		return StaffUnlock{}, staffToolsDisabled()
 	}
 	throttleKey := s.staffThrottleKey(device.ID)
@@ -207,8 +195,11 @@ func (s *Service) UnlockStaff(
 		return StaffUnlock{}, staffPINRateLimited(staffUnlockAttemptWindow)
 	}
 
-	// The slow hash runs before the transaction and without any lock.
-	if !security.VerifyPIN(s.pinPepper, *stored.StaffPinHash, pin) {
+	allowed, err := s.staffPINOpens(ctx, device, pin)
+	if err != nil {
+		return StaffUnlock{}, err
+	}
+	if !allowed {
 		if err := q.RecordKioskStaffPINFailure(ctx, throttleKey); err != nil {
 			return StaffUnlock{}, err
 		}
@@ -246,9 +237,8 @@ func (s *Service) UnlockStaff(
 	if err != nil {
 		return StaffUnlock{}, err
 	}
-	// The PIN or the switch may have changed between the check and the lock.
-	if !locked.TerminalEnabled || !locked.StaffToolsEnabled || locked.StaffPinHash == nil ||
-		*locked.StaffPinHash != *stored.StaffPinHash {
+	// The switch may have changed between the check and the lock.
+	if !locked.TerminalEnabled || !locked.StaffToolsEnabled {
 		return StaffUnlock{}, staffToolsDisabled()
 	}
 	if _, err = txq.DeleteExpiredKioskStaffUnlocks(ctx, now); err != nil {

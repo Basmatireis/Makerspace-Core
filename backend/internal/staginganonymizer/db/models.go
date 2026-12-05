@@ -547,6 +547,12 @@ type KioskRuleNotice struct {
 	ShownAt   pgtype.Timestamptz
 }
 
+type KioskStaffPin struct {
+	AccountID uuid.UUID
+	PinDigest []byte
+	ChangedAt time.Time
+}
+
 type KioskStaffUnlock struct {
 	ID                uuid.UUID
 	ManagedDeviceID   uuid.UUID
@@ -848,7 +854,6 @@ type ManagedDevice struct {
 	CheckInMethods          []string
 	CheckOutMethods         []string
 	StaffToolsEnabled       bool
-	StaffPinHash            *string
 	VisitorUploadsEnabled   bool
 	UploadMaxFileBytes      int64
 	UploadMaxFilesPerVisit  int32
@@ -1477,12 +1482,6 @@ type PersonRole struct {
 	RoleID              uuid.UUID
 	AssignedByAccountID *uuid.UUID
 	AssignedAt          time.Time
-}
-
-type PinCredential struct {
-	AuthIdentityID uuid.UUID
-	PinHash        string
-	ChangedAt      time.Time
 }
 
 type PinLoginThrottle struct {

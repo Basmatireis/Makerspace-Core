@@ -172,31 +172,6 @@ paths:
         "500":
           $ref: "#/components/responses/InternalServerError"
 
-  /auth/pin/login:
-    post:
-      tags: [Authentication]
-      operationId: loginWithPin
-      summary: Start a low-assurance login-name/PIN session
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/PinLoginRequest"
-      responses:
-        "204":
-          description: Authenticated; session and CSRF cookies are set.
-          headers:
-            Cache-Control: {$ref: "#/components/headers/NoStore"}
-            Set-Cookie:
-              schema: {type: string}
-        "400": {$ref: "#/components/responses/BadRequest"}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "429": {$ref: "#/components/responses/TooManyRequests"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
   /auth/email-code:
     post:
       tags: [Authentication]
@@ -307,11 +282,18 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
-  /auth/methods/pin:
+  /auth/kiosk-staff-pin:
     put:
       tags: [Authentication]
-      operationId: enrollOwnPin
-      summary: Enroll or replace the current account's PIN method
+      operationId: setOwnKioskStaffPin
+      summary: Set or replace the current account's staff PIN for entrance kiosks
+      description: |
+        The staff PIN only opens the staff area of an entrance kiosk (`POST /terminal/staff/unlock`); it signs in
+        nowhere and identifies nobody. Requires `kiosk_staff.unlock` (403 `permission_denied` otherwise) and every
+        permission of the kiosk staff area (403 `kiosk_staff_privilege_subset` otherwise), or the master role, and a
+        sign-in at `normal` assurance
+        within the last ten minutes (`403 fresh_authentication_required`). The PIN is stored only as a peppered digest
+        and never returned; setting and removing it are audited without the PIN.
       security:
         - sessionCookie: []
           csrfHeader: []
@@ -319,46 +301,25 @@ paths:
         required: true
         content:
           application/json:
-            schema: {$ref: "#/components/schemas/EnrollPinRequest"}
+            schema: {$ref: "#/components/schemas/SetKioskStaffPinRequest"}
       responses:
-        "204": {description: PIN method enrolled and other sessions revoked.}
+        "204": {description: Staff PIN set.}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
-        "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /auth/pin/enrollment/complete:
-    post:
-      tags: [Authentication]
-      operationId: completePinEnrollment
-      summary: Complete a one-time PIN enrollment challenge
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: "#/components/schemas/CompletePinEnrollmentRequest"}
-      responses:
-        "204": {description: PIN login enrolled; existing sessions were revoked.}
-        "400": {$ref: "#/components/responses/BadRequest"}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "429": {$ref: "#/components/responses/TooManyRequests"}
         "500": {$ref: "#/components/responses/InternalServerError"}
     delete:
       tags: [Authentication]
-      operationId: removeOwnPin
-      summary: Remove the current account's PIN method
+      operationId: removeOwnKioskStaffPin
+      summary: Remove the current account's staff PIN for entrance kiosks
+      description: Needs only a session; removing the PIN takes authority away. Removing a PIN that is not set succeeds.
       security:
         - sessionCookie: []
           csrfHeader: []
       responses:
-        "204": {description: PIN method removed and other sessions revoked.}
+        "204": {description: Staff PIN removed.}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /auth/logout:
@@ -1729,45 +1690,6 @@ paths:
         "500":
           $ref: "#/components/responses/InternalServerError"
 
-  /accounts/{accountId}/pin:
-    parameters:
-      - $ref: "#/components/parameters/AccountId"
-    put:
-      tags: [Accounts]
-      operationId: setAccountPin
-      summary: Administratively configure an account's username and PIN
-      description: |
-        Requires `accounts.pin.enroll.all` when adding a PIN method and
-        `accounts.pin.reset` when replacing an existing PIN method. The PIN is
-        hashed before persistence, existing sessions are revoked, and this
-        operation does not enable the Account automatically.
-      security:
-        - sessionCookie: []
-          csrfHeader: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SetAccountPinRequest"
-      responses:
-        "204":
-          description: PIN authentication method configured and existing sessions revoked.
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/Conflict"
-        "422":
-          $ref: "#/components/responses/UnprocessableEntity"
-        "500":
-          $ref: "#/components/responses/InternalServerError"
-
   /accounts/{accountId}/auth-identities/{identityId}:
     parameters:
       - $ref: "#/components/parameters/AccountId"
@@ -1781,7 +1703,7 @@ paths:
       summary: Remove an authentication method from an account
       description: |
         Requires the method-specific administrative permission:
-        `accounts.password.remove.all`, `accounts.pin.remove.all`, or
+        `accounts.password.remove.all` or
         `identities.oidc.unlink.all`. The account lifecycle state is unchanged;
         dependent credentials and challenges are deleted, and existing account
         sessions are revoked. Removing the password identity of an account that
@@ -2010,43 +1932,6 @@ paths:
           $ref: "#/components/responses/UnprocessableEntity"
         "500":
           $ref: "#/components/responses/InternalServerError"
-
-  /accounts/{accountId}/pin-enrollment:
-    parameters:
-      - $ref: "#/components/parameters/AccountId"
-    post:
-      tags: [Accounts]
-      operationId: issueAccountPinEnrollment
-      summary: Send or safely resend a one-time PIN setup challenge
-      description: |
-        Requires `accounts.pin.enroll.all` when adding PIN login and
-        `accounts.pin.reset` when replacing an existing PIN method. A Person
-        contact email is used only as an optional delivery channel. When email
-        delivery is unavailable, the authorized administrator receives a
-        one-time setup URL instead.
-      security:
-        - sessionCookie: []
-          csrfHeader: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: "#/components/schemas/VersionRequest"}
-      responses:
-        "201":
-          description: PIN setup challenge committed and either emailed to the Person contact address or returned as a one-time administrator-only setup URL.
-          headers:
-            Cache-Control: {$ref: "#/components/headers/NoStore"}
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/PasswordResetIssue"}
-        "400": {$ref: "#/components/responses/BadRequest"}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
 
   /people/{personId}/membership:
     parameters:
@@ -5401,7 +5286,7 @@ paths:
       tags: [OIDC]
       operationId: startOIDCLink
       summary: Start identity linking with recent normal-or-higher authentication
-      description: Requires identities.oidc.link.self and authentication within five minutes. An optional currentPassword refreshes that assurance. Otherwise reauthenticate through an already linked enabled OIDC provider. Low-assurance PIN alone is insufficient. The callback remains bound to the same active session and recent grant.
+      description: Requires identities.oidc.link.self and authentication within five minutes. An optional currentPassword refreshes that assurance. Otherwise reauthenticate through an already linked enabled OIDC provider. The callback remains bound to the same active session and recent grant.
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters: [{name: providerSlug, in: path, required: true, schema: {type: string, pattern: "^[a-z0-9][a-z0-9-]{1,62}$"}}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/OIDCLinkRequest"}}}}
@@ -7318,7 +7203,7 @@ paths:
         current one, the answer is 409 `lab_rules_changed` and the kiosk must start over with the new version.
         The account's login email is the address verified on this context (`POST
         /visitor-enrollment/email-verification` and `/confirm`); without a verified address the answer is
-        `409 email_verification_required`. The account signs in with an emailed code only: no password, PIN or
+        `409 email_verification_required`. The account signs in with an emailed code only: no password or
         invitation is created. An address that became another account's login email meanwhile answers
         `409 authentication_identifier_exists`. Current device and enrollment configuration is still enforced.
       security: []
@@ -14425,29 +14310,6 @@ paths:
         "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
-  /terminal/check-in/pin:
-    post:
-      tags: [Attendance]
-      operationId: terminalPinCheckIn
-      description: |
-        When the person must confirm the current Lab Rules, the terminal shows them and repeats the check-in with
-        `confirmLabRulesVersionId` (records the confirmation, method `kiosk`, and admits the person) or, for roles
-        that only warn, `deferLabRules` (admits the person with admission decision `warning`). Without either the
-        answer is 409 `lab_rules_confirmation_required` (the role blocks admission) or
-        `lab_rules_confirmation_suggested` (the role only warns, so the person may defer), and nothing is recorded.
-        A `confirmLabRulesVersionId` that is no longer the current version answers 409 `lab_rules_version_outdated`.
-        403 `attendance_method_not_allowed` when this kiosk's `checkInMethods` do not include this way of identifying;
-        the credentials are then not checked.
-      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalPinCheckInRequest"}}}}
-      responses:
-        "201": {description: Visitor checked in without a staff session., content: {application/json: {schema: {$ref: "#/components/schemas/Visit"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
   /terminal/email-code:
     post:
       tags: [Attendance]
@@ -14502,20 +14364,6 @@ paths:
       description: 403 `attendance_method_not_allowed` when this kiosk's `checkOutMethods` do not include this way of identifying; the credentials are then not checked.
       security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AttendancePasswordRequest"}}}}
-      responses:
-        "200": {description: Visitor checked out., content: {application/json: {schema: {$ref: "#/components/schemas/Visit"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-  /terminal/check-out/pin:
-    post:
-      tags: [Attendance]
-      operationId: terminalPinCheckOut
-      description: 403 `attendance_method_not_allowed` when this kiosk's `checkOutMethods` do not include this way of identifying; the credentials are then not checked.
-      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AttendancePinRequest"}}}}
       responses:
         "200": {description: Visitor checked out., content: {application/json: {schema: {$ref: "#/components/schemas/Visit"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
@@ -14656,12 +14504,15 @@ paths:
     post:
       tags: [Attendance]
       operationId: unlockTerminalStaff
-      summary: Unlock the staff area of this kiosk with its staff PIN
+      summary: Unlock the staff area of this kiosk with a personal staff PIN
       description: |
-        Device credential only; no staff session. On the right PIN the answer sets the HttpOnly, SameSite=Strict
-        `kioskStaffCookie` and returns when the unlock expires. 401 `kiosk_staff_pin_invalid` for a wrong PIN; wrong
-        PINs back off per device like the PIN sign-in (429 `login_rate_limited` with `Retry-After`). 403
-        `kiosk_staff_disabled` when staff tools are off on this kiosk or no staff PIN is set; 403 `device_not_kiosk`
+        Device credential only; no staff session. The PIN alone is checked against the staff PINs people set for
+        themselves (`PUT /auth/kiosk-staff-pin`); it opens the staff area when it belongs to an enabled account that
+        still holds `kiosk_staff.unlock` and every permission of the staff area (or the master role). The unlock
+        names no person: it proves access, not identity, and its audit events name only the device. On the right PIN
+        the answer sets the HttpOnly, SameSite=Strict `kioskStaffCookie` and returns when the unlock expires. 401
+        `kiosk_staff_pin_invalid` for a wrong PIN; wrong PINs back off per device (429 `login_rate_limited` with
+        `Retry-After`). 403 `kiosk_staff_disabled` when staff tools are off on this kiosk; 403 `device_not_kiosk`
         when the device is not an entrance kiosk.
       security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffUnlockRequest"}}}}
@@ -16029,11 +15880,6 @@ components:
         - accounts.password.enroll.all
         - accounts.password.remove.self
         - accounts.password.remove.all
-        - accounts.pin.enroll.self
-        - accounts.pin.enroll.all
-        - accounts.pin.remove.self
-        - accounts.pin.remove.all
-        - accounts.pin.reset
         - accounts.email_code.manage.self
         - accounts.email_code.manage.all
         - accounts.mfa.reset
@@ -16055,6 +15901,7 @@ components:
         - events.read_assignments
         - managed_devices.read
         - managed_devices.manage
+        - kiosk_staff.unlock
         - session_policies.manage
         - attendance.read
         - attendance.assist
@@ -17268,7 +17115,7 @@ components:
       required: [method, assurance, authenticatedAt, authenticatedAssurance, mfaEnrolled, mfaRequired, mfaSetupRequired, secondFactorMethods, reauthenticationRequired]
       description: How the current session was authenticated and what the frontend must ask for.
       properties:
-        method: {type: string, enum: [password, pin, oidc, passkey, email_code]}
+        method: {type: string, enum: [password, oidc, passkey, email_code]}
         assurance: {$ref: "#/components/schemas/AuthenticationAssurance"}
         authenticatedAt: {type: string, format: date-time, description: "Time of the login or the last reauthentication."}
         authenticatedAssurance:
@@ -17353,66 +17200,6 @@ components:
       description: >-
         What a restricted session may do. `notification_settings`: only read and change the own notification settings
         (plus reading the current user, keeping the session alive and signing out).
-
-    PinLoginRequest:
-      type: object
-      additionalProperties: false
-      required: [loginName, pin]
-      properties:
-        loginName:
-          type: string
-          minLength: 3
-          maxLength: 64
-          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$"
-        pin:
-          type: string
-          format: password
-          minLength: 6
-          maxLength: 12
-          pattern: "^[0-9]{6,12}$"
-          writeOnly: true
-
-    EnrollPinRequest:
-      type: object
-      additionalProperties: false
-      required: [loginName, pin]
-      properties:
-        loginName:
-          type: string
-          minLength: 3
-          maxLength: 64
-          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$"
-        pin:
-          type: string
-          format: password
-          minLength: 6
-          maxLength: 12
-          pattern: "^[0-9]{6,12}$"
-          writeOnly: true
-
-    CompletePinEnrollmentRequest:
-      type: object
-      additionalProperties: false
-      required: [accountId, code, loginName, pin]
-      properties:
-        accountId: {$ref: "#/components/schemas/UUIDv7"}
-        code:
-          type: string
-          minLength: 8
-          maxLength: 8
-          pattern: "^[23456789ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz]{8}$"
-        loginName:
-          type: string
-          minLength: 3
-          maxLength: 64
-          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$"
-        pin:
-          type: string
-          format: password
-          minLength: 6
-          maxLength: 12
-          pattern: "^[0-9]{6,12}$"
-          writeOnly: true
 
     ChangeOwnPasswordRequest:
       type: object
@@ -18181,7 +17968,7 @@ components:
     PeopleMergeCandidateAccount:
       type: object
       additionalProperties: false
-      required: [id, version, status, provisioningSource, loginEmail, passwordSet, pinEnrolled, oidcIdentityCount, totpEnrolled, passkeyCount]
+      required: [id, version, status, provisioningSource, loginEmail, passwordSet, oidcIdentityCount, totpEnrolled, passkeyCount]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         version: {$ref: "#/components/schemas/Version"}
@@ -18194,7 +17981,6 @@ components:
           nullable: true
           description: The password identity's login email; null without one.
         passwordSet: {type: boolean}
-        pinEnrolled: {type: boolean}
         oidcIdentityCount: {type: integer, format: int64, minimum: 0}
         totpEnrolled: {type: boolean, description: A confirmed authenticator app.}
         passkeyCount: {type: integer, format: int64, minimum: 0}
@@ -18243,7 +18029,6 @@ components:
             - actor_is_source
             - open_visit_conflict
             - open_day_assignment_conflict
-            - pin_conflict
             - totp_conflict
             - master_merge_forbidden
             - role_assignment_forbidden
@@ -19135,6 +18920,9 @@ components:
         secondFactors:
           allOf: [{$ref: "#/components/schemas/SecondFactorSummary"}]
           description: The account's second factors (kinds, names, timestamps; never secrets). Present wherever the account is returned to the account itself or to a caller with `accounts.read`.
+        kioskStaffPinSet:
+          type: boolean
+          description: Whether the account has set a personal staff PIN for entrance kiosks (`PUT /auth/kiosk-staff-pin`). The PIN itself is never returned. Present in `GET /auth/me`.
         createdAt:
           type: string
           format: date-time
@@ -19175,7 +18963,7 @@ components:
       required: [id, kind, displayIdentifier, verifiedAt, disabledAt, usable, createdAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
-        kind: {type: string, enum: [password, pin, oidc]}
+        kind: {type: string, enum: [password, oidc]}
         providerSlug: {type: string, description: OIDC provider used for self-service reauthentication; omitted for local identities.}
         displayIdentifier: {type: string, nullable: true, maxLength: 254}
         verifiedAt: {type: string, format: date-time, nullable: true}
@@ -19202,26 +18990,6 @@ components:
       properties:
         newPassword:
           $ref: "#/components/schemas/NewPassword"
-        expectedVersion:
-          $ref: "#/components/schemas/Version"
-
-    SetAccountPinRequest:
-      type: object
-      additionalProperties: false
-      required: [loginName, pin, expectedVersion]
-      properties:
-        loginName:
-          type: string
-          minLength: 3
-          maxLength: 64
-          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$"
-        pin:
-          type: string
-          format: password
-          minLength: 6
-          maxLength: 12
-          pattern: "^[0-9]{6,12}$"
-          writeOnly: true
         expectedVersion:
           $ref: "#/components/schemas/Version"
 
@@ -20351,7 +20119,7 @@ components:
     KioskAuthenticationMethod:
       type: string
       description: A way a person identifies at an entrance kiosk.
-      enum: [email_code, pin, password]
+      enum: [email_code, password]
     ManagedDeviceStatus:
       type: string
       enum: [active, expired, revoked]
@@ -20365,7 +20133,7 @@ components:
     ManagedDevice:
       type: object
       additionalProperties: false
-      required: [id, name, deviceTypeId, deviceTypeName, status, expiresAt, revokedAt, lastSeenAt, sessionPolicyId, terminalEnabled, allowedApplicationModes, checkInMethods, checkOutMethods, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, staffToolsEnabled, staffPinSet, visitorUploads, capabilities, version, createdAt, updatedAt]
+      required: [id, name, deviceTypeId, deviceTypeName, status, expiresAt, revokedAt, lastSeenAt, sessionPolicyId, terminalEnabled, allowedApplicationModes, checkInMethods, checkOutMethods, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, staffToolsEnabled, visitorUploads, capabilities, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string, minLength: 1, maxLength: 100}
@@ -20388,21 +20156,20 @@ components:
         checkInMethods:
           type: array
           minItems: 1
-          maxItems: 3
+          maxItems: 2
           uniqueItems: true
           description: How people may identify to check in at this kiosk.
           items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
         checkOutMethods:
           type: array
-          maxItems: 3
+          maxItems: 2
           uniqueItems: true
           description: How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
           items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
         allowTapCheckout: {type: boolean, description: "Also lets a person check out by tapping their name in the presence list. Required while `checkOutMethods` is empty."}
         offerSurveysAtCheckout: {type: boolean, description: "Offer the check-out survey on this tablet after a check-out. After a tap in the presence list the answers are stored without a person."}
         kioskResetSeconds: {type: integer, minimum: 15, maximum: 600, description: "Seconds of inactivity after which the tablet returns to its start screen."}
-        staffToolsEnabled: {type: boolean, description: "Whether the staff area of this kiosk can be unlocked with its staff PIN. Only on while a PIN is set."}
-        staffPinSet: {type: boolean, description: "Whether a staff PIN is set for this kiosk. The PIN itself is never returned."}
+        staffToolsEnabled: {type: boolean, description: "Whether the staff area of this kiosk can be unlocked with a personal staff PIN."}
         visitorUploads: {$ref: "#/components/schemas/VisitorUploadSettings"}
         capabilities:
           type: array
@@ -20443,13 +20210,13 @@ components:
         checkInMethods:
           type: array
           minItems: 1
-          maxItems: 3
+          maxItems: 2
           uniqueItems: true
           description: How people may identify to check in at this kiosk.
           items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
         checkOutMethods:
           type: array
-          maxItems: 3
+          maxItems: 2
           uniqueItems: true
           description: How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
           items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
@@ -20479,13 +20246,13 @@ components:
         checkInMethods:
           type: array
           minItems: 1
-          maxItems: 3
+          maxItems: 2
           uniqueItems: true
           description: How people may identify to check in at this kiosk.
           items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
         checkOutMethods:
           type: array
-          maxItems: 3
+          maxItems: 2
           uniqueItems: true
           description: How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
           items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
@@ -20496,20 +20263,9 @@ components:
         staffToolsEnabled:
           type: boolean
           description: |
-            Lets the staff area of this kiosk be unlocked with its staff PIN. Omitted keeps the current value. 422 when
-            it would be on without a staff PIN or on a device that is not a kiosk (`terminalEnabled` false).
-        staffPin:
-          type: string
-          format: password
-          writeOnly: true
-          nullable: true
-          minLength: 6
-          maxLength: 12
-          pattern: "^[0-9]{6,12}$"
-          description: |
-            Sets (6 to 12 digits) or, with null, removes the staff PIN of this kiosk. Omitted keeps the current PIN.
-            Stored only as a hash, never returned or audited. Setting, changing or removing it, switching staff tools
-            off or the kiosk off locks every unlocked staff area of the device.
+            Lets the staff area of this kiosk be unlocked with a personal staff PIN. Omitted keeps the current value.
+            422 on a device that is not a kiosk (`terminalEnabled` false). Switching staff tools or the kiosk off locks
+            every unlocked staff area of the device.
         visitorUploads:
           allOf: [{$ref: "#/components/schemas/VisitorUploadSettings"}]
           description: |
@@ -20561,13 +20317,13 @@ components:
         checkInMethods:
           type: array
           minItems: 1
-          maxItems: 3
+          maxItems: 2
           uniqueItems: true
           description: How people may identify to check in at this kiosk.
           items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
         checkOutMethods:
           type: array
-          maxItems: 3
+          maxItems: 2
           uniqueItems: true
           description: How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
           items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
@@ -27704,6 +27460,19 @@ components:
             settings: the frontend shows only that page and never the application shell. Such a session reports no
             permissions. Always present; optional in the schema so older clients and fixtures keep compiling.
 
+    SetKioskStaffPinRequest:
+      type: object
+      additionalProperties: false
+      required: [pin]
+      properties:
+        pin:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 6
+          maxLength: 12
+          pattern: "^[0-9]{6,12}$"
+
     TerminalStaffUnlockRequest:
       type: object
       additionalProperties: false
@@ -28366,13 +28135,6 @@ components:
       properties:
         email: {$ref: "#/components/schemas/Email"}
         password: {$ref: "#/components/schemas/ExistingPassword"}
-    AttendancePinRequest:
-      type: object
-      additionalProperties: false
-      required: [loginName, pin]
-      properties:
-        loginName: {type: string, minLength: 3, maxLength: 64}
-        pin: {type: string, format: password, minLength: 6, maxLength: 12, pattern: "^[0-9]{6,12}$", writeOnly: true}
     AttendanceEmailCodeRequest:
       type: object
       additionalProperties: false
@@ -28396,15 +28158,6 @@ components:
       properties:
         email: {$ref: "#/components/schemas/Email"}
         password: {$ref: "#/components/schemas/ExistingPassword"}
-        confirmLabRulesVersionId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: The Lab Rules version the person read and confirms while checking in; it must be the current one.}
-        deferLabRules: {type: boolean, description: Check in without confirming; only allowed when the person's role merely warns.}
-    TerminalPinCheckInRequest:
-      type: object
-      additionalProperties: false
-      required: [loginName, pin]
-      properties:
-        loginName: {type: string, minLength: 3, maxLength: 64}
-        pin: {type: string, format: password, minLength: 6, maxLength: 12, pattern: "^[0-9]{6,12}$", writeOnly: true}
         confirmLabRulesVersionId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: The Lab Rules version the person read and confirms while checking in; it must be the current one.}
         deferLabRules: {type: boolean, description: Check in without confirming; only allowed when the person's role merely warns.}
     VisitStatus:
@@ -28440,7 +28193,7 @@ components:
           items: {$ref: "#/components/schemas/TerminalConsentCategory"}
         surveyOffer:
           allOf: [{$ref: "#/components/schemas/TerminalSurveyOffer"}]
-          description: Only the answer of a tablet check-out (with a password, PIN or emailed code, or by a tap in the presence list) carries an offer, and only when the tablet offers surveys, a published survey asks at the tablet, the checked-out person did not switch the question off and the survey's cooldown allows it. An offer after a tap names the tapped person only while it is open (to e-mail the survey to their own address and to hold back the automatic e-mail after an answer here); its answers are stored without a person.
+          description: Only the answer of a tablet check-out (with a password or emailed code, or by a tap in the presence list) carries an offer, and only when the tablet offers surveys, a published survey asks at the tablet, the checked-out person did not switch the question off and the survey's cooldown allows it. An offer after a tap names the tapped person only while it is open (to e-mail the survey to their own address and to hold back the automatic e-mail after an answer here); its answers are stored without a person.
     TerminalConsentCategory:
       type: object
       additionalProperties: false
@@ -28617,7 +28370,7 @@ components:
         enabled: {type: boolean}
         delaySeconds: {type: integer, minimum: 0, maximum: 604800}
         cooldownDays: {type: integer, minimum: 0, maximum: 3650}
-        askAtTablet: {type: boolean, description: "Also offer the survey on the entrance tablet after a check-out with PIN or password (tablets with the offer switched on only)."}
+        askAtTablet: {type: boolean, description: "Also offer the survey on the entrance tablet after a check-out with a password or emailed code (tablets with the offer switched on only)."}
         version: {$ref: "#/components/schemas/Version"}
     SurveyTriggerInput:
       type: object

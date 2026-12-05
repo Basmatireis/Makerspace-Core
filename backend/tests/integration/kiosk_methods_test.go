@@ -37,10 +37,6 @@ func (v methodVerifier) VerifyPasswordForAttendance(context.Context, string, str
 	return v.verified("password")
 }
 
-func (v methodVerifier) VerifyPINForAttendance(context.Context, string, string, string) (auth.VerifiedIdentity, error) {
-	return v.verified("pin")
-}
-
 func (v methodVerifier) VerifyEmailCodeForAttendance(context.Context, string, string, string) (auth.VerifiedIdentity, error) {
 	return v.verified("email_code")
 }
@@ -78,9 +74,6 @@ func TestKioskAcceptsOnlyItsConfiguredMethods(t *testing.T) {
 		"password": func() (attendance.Visit, error) {
 			return service.PasswordCheckIn(ctx, f.device, "kiosk-visitor@example.test", "secret", "t", none, nil)
 		},
-		"pin": func() (attendance.Visit, error) {
-			return service.PINCheckIn(ctx, f.device, "kiosk.visitor", "123456", "t", none, nil)
-		},
 		"email_code": func() (attendance.Visit, error) {
 			return service.EmailCodeCheckIn(ctx, f.device, "kiosk-visitor@example.test", "123456", "t", none, nil)
 		},
@@ -89,15 +82,12 @@ func TestKioskAcceptsOnlyItsConfiguredMethods(t *testing.T) {
 		"password": func() (attendance.Visit, error) {
 			return service.PasswordCheckOut(ctx, f.device, "kiosk-visitor@example.test", "secret", "t", nil)
 		},
-		"pin": func() (attendance.Visit, error) {
-			return service.PINCheckOut(ctx, f.device, "kiosk.visitor", "123456", "t", nil)
-		},
 		"email_code": func() (attendance.Visit, error) {
 			return service.EmailCodeCheckOut(ctx, f.device, "kiosk-visitor@example.test", "123456", "t", nil)
 		},
 	}
-	all := []string{"email_code", "pin", "password"}
-	for _, configured := range [][]string{{"email_code"}, {"pin"}, {"password"}, {"email_code", "password"}, all} {
+	all := []string{"email_code", "password"}
+	for _, configured := range [][]string{{"email_code"}, {"password"}, all} {
 		for _, method := range all {
 			allowed := slices.Contains(configured, method)
 			// Check-in with the method under test; check-out takes every method meanwhile.
@@ -135,14 +125,14 @@ func TestKioskAcceptsOnlyItsConfiguredMethods(t *testing.T) {
 	assertCount(t, f.pool, `SELECT count(*) FROM visits WHERE person_id=$1 AND status='checked_in'`, 0, f.visitor.personID)
 
 	// The emailed code is only sent by a kiosk that takes it for check-in or check-out.
-	setKioskMethods(t, f, []string{"password"}, []string{"pin"}, false)
+	setKioskMethods(t, f, []string{"password"}, []string{"password"}, false)
 	checked = nil
 	if err := service.RequestEmailCode(ctx, f.device, "kiosk-visitor@example.test", nil); !apperror.IsCode(
 		err, "attendance_method_not_allowed",
 	) || len(checked) != 0 {
 		t.Fatalf("email code request without the method: err=%v, checked=%v", err, checked)
 	}
-	for _, sets := range [][2][]string{{{"email_code"}, {"pin"}}, {{"password"}, {"email_code"}}} {
+	for _, sets := range [][2][]string{{{"email_code"}, {"password"}}, {{"password"}, {"email_code"}}} {
 		setKioskMethods(t, f, sets[0], sets[1], false)
 		if err := service.RequestEmailCode(ctx, f.device, "kiosk-visitor@example.test", nil); err != nil {
 			t.Fatalf("email code request on %v: %v", sets, err)
@@ -151,7 +141,7 @@ func TestKioskAcceptsOnlyItsConfiguredMethods(t *testing.T) {
 
 	// A kiosk that checks out only by a tap refuses every identified check-out.
 	setKioskMethods(t, f, all, []string{}, true)
-	if _, err := checkIn["pin"](); err != nil {
+	if _, err := checkIn["password"](); err != nil {
 		t.Fatal(err)
 	}
 	for _, method := range all {

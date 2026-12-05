@@ -99,15 +99,15 @@ func TestNotificationCheckInAndCheckOutThroughTheAttendanceService(t *testing.T)
 	}
 	checkIn, checkOut := create("check_in", "{person} arrived {method}"), create("check_out", "{person} left")
 
-	visit, err := f.pinCheckIn(t, attendance.LabRulesChoice{})
+	visit, err := f.passwordCheckIn(t, attendance.LabRulesChoice{})
 	if err != nil {
-		t.Fatalf("pin check-in: %v", err)
+		t.Fatalf("password check-in: %v", err)
 	}
 	if told(checkIn.ID) != 1 || told(checkOut.ID) != 0 {
 		t.Fatalf("after check-in: check_in %d, check_out %d", told(checkIn.ID), told(checkOut.ID))
 	}
-	if _, err = f.attendance.PINCheckOut(ctx, f.device, "kiosk.visitor", "123456", "kiosk-test", nil); err != nil {
-		t.Fatalf("pin check-out for visit %s: %v", visit.ID, err)
+	if _, err = f.attendance.PasswordCheckOut(ctx, f.device, "kiosk-visitor@example.test", "secret", "kiosk-test", nil); err != nil {
+		t.Fatalf("password check-out for visit %s: %v", visit.ID, err)
 	}
 	if told(checkIn.ID) != 1 || told(checkOut.ID) != 1 {
 		t.Fatalf("after check-out: check_in %d, check_out %d", told(checkIn.ID), told(checkOut.ID))

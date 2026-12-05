@@ -17,15 +17,12 @@ export function AuthenticationMethodsSection({
   const {
     hasUsableAuthenticationMethod,
     passwordIdentity,
-    pinIdentity,
     oidcIdentities,
     canEditLoginEmail,
     canSetPassword,
     canIssuePasswordReset,
     canInvite,
     canRemovePasswordIdentity,
-    canConfigurePIN,
-    canRemovePINIdentity,
     canRemoveOIDCIdentity,
     canManageEmailCode,
   } = access;
@@ -76,49 +73,6 @@ export function AuthenticationMethodsSection({
                     itemText="Remove password method"
                     onClick={() => {
                       ctrl.setAuthIdentityToRemove(passwordIdentity ?? null);
-                      ctrl.setConfirmKind('remove-auth-method');
-                    }}
-                  />
-                )}
-              </OverflowMenu>
-            ) : undefined
-          }
-        />
-        <AuthenticationMethod
-          label="Username and PIN"
-          status={
-            !pinIdentity
-              ? 'Not configured'
-              : pinIdentity.disabledAt
-                ? 'Disabled'
-                : pinIdentity.usable
-                  ? 'Active'
-                  : 'Not configured'
-          }
-          detail={pinIdentity?.displayIdentifier ? `Username: ${pinIdentity.displayIdentifier}` : undefined}
-          active={pinIdentity?.usable ?? false}
-          action={
-            canConfigurePIN || canRemovePINIdentity ? (
-              <OverflowMenu iconDescription="Actions for Username and PIN" size="sm" flipped>
-                {canConfigurePIN && (
-                  <OverflowMenuItem
-                    itemText={pinIdentity ? 'Set new username and PIN' : 'Add username and PIN'}
-                    onClick={() => ctrl.setPINModalOpen(true)}
-                  />
-                )}
-                {canConfigurePIN && (
-                  <OverflowMenuItem
-                    itemText={pinIdentity ? 'Create setup link' : 'Create setup link instead'}
-                    onClick={() => ctrl.setConfirmKind('pin-setup')}
-                  />
-                )}
-                {canRemovePINIdentity && (
-                  <OverflowMenuItem
-                    isDelete
-                    hasDivider={canConfigurePIN}
-                    itemText="Remove PIN method"
-                    onClick={() => {
-                      ctrl.setAuthIdentityToRemove(pinIdentity ?? null);
                       ctrl.setConfirmKind('remove-auth-method');
                     }}
                   />

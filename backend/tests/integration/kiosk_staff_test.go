@@ -77,7 +77,6 @@ func (env *kioskStaffEnv) configure(
 	principal authorization.Principal,
 	deviceID uuid.UUID,
 	enabled *bool,
-	pin *manageddevices.StaffPINChange,
 ) (manageddevices.Device, error) {
 	env.t.Helper()
 	var version int64
@@ -87,16 +86,47 @@ func (env *kioskStaffEnv) configure(
 		env.t.Fatal(err)
 	}
 	settings := env.kioskSettings()
-	settings.StaffToolsEnabled, settings.StaffPIN = enabled, pin
+	settings.StaffToolsEnabled = enabled
 	return env.devices.UpdateConfigured(env.ctx, principal, deviceID, name, env.typeID, nil, settings, version, nil)
 }
 
-func (env *kioskStaffEnv) enableStaffTools(deviceID uuid.UUID, pin string) {
+func (env *kioskStaffEnv) enableStaffTools(deviceID uuid.UUID) {
 	env.t.Helper()
 	enabled := true
-	if _, err := env.configure(env.principal, deviceID, &enabled, &manageddevices.StaffPINChange{PIN: pin}); err != nil {
+	if _, err := env.configure(env.principal, deviceID, &enabled); err != nil {
 		env.t.Fatal(err)
 	}
+}
+
+// kioskStaffGrants are the permissions a person needs for a staff PIN that opens the staff area.
+func kioskStaffGrants() []string {
+	grants := []string{string(authorization.KioskStaffUnlock)}
+	for _, permission := range authorization.KioskStaffPermissions() {
+		grants = append(grants, string(permission))
+	}
+	return grants
+}
+
+// setStaffPIN stores a staff PIN for an account the way SetOwnKioskStaffPIN does.
+func (env *kioskStaffEnv) setStaffPIN(accountID uuid.UUID, pin string) {
+	env.t.Helper()
+	digest, err := security.KioskStaffPINDigest(integrationPINPepper, pin)
+	if err != nil {
+		env.t.Fatal(err)
+	}
+	if _, err = env.pool.Exec(env.ctx, `
+		INSERT INTO kiosk_staff_pins (account_id, pin_digest, changed_at) VALUES ($1, $2, now())
+		ON CONFLICT (account_id) DO UPDATE SET pin_digest = EXCLUDED.pin_digest`, accountID, digest); err != nil {
+		env.t.Fatal(err)
+	}
+}
+
+// staffMember seeds a person who may use a staff PIN and sets theirs.
+func (env *kioskStaffEnv) staffMember(suffix, pin string) seededAccount {
+	env.t.Helper()
+	_, seeded := principalWithPermissions(env.t, env.pool, suffix, kioskStaffGrants()...)
+	env.setStaffPIN(seeded.accountID, pin)
+	return seeded
 }
 
 func (env *kioskStaffEnv) deviceContext(token string) manageddevices.DeviceContext {
@@ -146,21 +176,15 @@ func expectResponse(t *testing.T, response *http.Response, status int, code stri
 	}
 }
 
-func TestKioskStaffSettingsNeedPermissionAndNeverRevealThePIN(t *testing.T) {
+func TestKioskStaffSettingsNeedPermissionAndAKiosk(t *testing.T) {
 	env := newKioskStaffEnv(t)
 	kiosk := env.createKiosk("Entrance tablet")
 	enabled := true
 
 	visitor := seedAccount(t, env.pool, "kiosk-staff-visitor", false)
 	unprivileged := authorization.Principal{AccountID: visitor.accountID, PersonID: visitor.personID}
-	_, err := env.configure(unprivileged, kiosk.Device.ID, nil, &manageddevices.StaffPINChange{PIN: kioskStaffPIN})
+	_, err := env.configure(unprivileged, kiosk.Device.ID, &enabled)
 	expectAppCode(t, err, "permission_denied")
-	_, err = env.configure(env.principal, kiosk.Device.ID, &enabled, nil)
-	expectAppCode(t, err, "kiosk_staff_pin_required")
-	_, err = env.configure(env.principal, kiosk.Device.ID, nil, &manageddevices.StaffPINChange{PIN: "12345"})
-	expectAppCode(t, err, "validation_failed")
-	assertCount(t, env.pool, `SELECT count(*) FROM managed_devices WHERE id=$1 AND staff_pin_hash IS NULL`, 1,
-		kiosk.Device.ID)
 
 	staffDevice, err := env.devices.Create(env.ctx, env.principal, "Office laptop", env.typeID, nil, nil)
 	if err != nil {
@@ -175,11 +199,12 @@ func TestKioskStaffSettingsNeedPermissionAndNeverRevealThePIN(t *testing.T) {
 		manageddevices.DeviceSettings{
 			AllowedApplicationModes: []manageddevices.ApplicationMode{manageddevices.ModeStaffUI},
 			CheckInMethods:          manageddevices.AllKioskMethods, CheckOutMethods: manageddevices.AllKioskMethods,
-			StaffToolsEnabled: &enabled, StaffPIN: &manageddevices.StaffPINChange{PIN: kioskStaffPIN},
+			StaffToolsEnabled: &enabled,
 		}, version, nil)
 	expectAppCode(t, err, "kiosk_staff_requires_kiosk")
 
-	// Through the API with an administrator's session: the PIN is accepted, hashed and never returned or audited.
+	// Through the API with an administrator's session: the switch needs no PIN of the kiosk any more, and a shared
+	// PIN is no longer accepted.
 	sessionToken, csrfToken := insertTestSession(t, env.pool, env.admin)
 	elevateMasterSessions(t, env.pool)
 	server := env.server()
@@ -192,38 +217,22 @@ func TestKioskStaffSettingsNeedPermissionAndNeverRevealThePIN(t *testing.T) {
 	body := map[string]any{
 		"name": "Entrance tablet", "deviceTypeId": env.typeID, "expiresAt": nil, "expectedVersion": version,
 		"sessionPolicyId": env.policyID, "terminalEnabled": true, "allowedApplicationModes": []string{"visitor_terminal"},
-		"checkInMethods": []string{"password", "pin", "email_code"}, "checkOutMethods": []string{"password"},
+		"checkInMethods": []string{"password", "email_code"}, "checkOutMethods": []string{"password"},
 		"allowTapCheckout": false, "offerSurveysAtCheckout": false, "kioskResetSeconds": 60, "capabilities": []string{},
-		"staffToolsEnabled": true, "staffPin": kioskStaffPIN,
+		"staffToolsEnabled": true, "staffPin": "246810",
 	}
 	response := doJSONWithDevice(t, client, http.MethodPatch, server.URL+"/api/v1/managed-devices/"+
 		kiosk.Device.ID.String(), testOrigin, csrfToken, "", body)
+	assertStatus(t, response, http.StatusBadRequest)
+	_ = response.Body.Close()
+	delete(body, "staffPin")
+	response = doJSONWithDevice(t, client, http.MethodPatch, server.URL+"/api/v1/managed-devices/"+
+		kiosk.Device.ID.String(), testOrigin, csrfToken, "", body)
 	assertStatus(t, response, http.StatusOK)
 	text := string(readResponse(t, response))
-	if strings.Contains(text, kioskStaffPIN) || strings.Contains(text, "argon2") ||
-		!strings.Contains(text, `"staffPinSet":true`) || !strings.Contains(text, `"staffToolsEnabled":true`) {
-		t.Fatalf("device response must report the PIN only as set: %s", text)
+	if strings.Contains(text, "staffPin") || !strings.Contains(text, `"staffToolsEnabled":true`) {
+		t.Fatalf("device response: %s", text)
 	}
-	response = doJSONWithDevice(t, client, http.MethodGet, server.URL+"/api/v1/managed-devices/"+
-		kiosk.Device.ID.String(), "", "", "", nil)
-	assertStatus(t, response, http.StatusOK)
-	if text = string(readResponse(t, response)); strings.Contains(text, kioskStaffPIN) || strings.Contains(text, "argon2") {
-		t.Fatalf("device read leaked the PIN: %s", text)
-	}
-	var hash string
-	if err = env.pool.QueryRow(env.ctx, `SELECT staff_pin_hash FROM managed_devices WHERE id=$1`, kiosk.Device.ID).
-		Scan(&hash); err != nil {
-		t.Fatal(err)
-	}
-	if hash == kioskStaffPIN || !security.VerifyPIN(integrationPINPepper, hash, kioskStaffPIN) {
-		t.Fatal("the staff PIN must be stored only as its peppered hash")
-	}
-	assertCount(t, env.pool, `
-		SELECT count(*) FROM audit_events
-		WHERE action='managed_device.updated' AND resource_id=$1 AND 'staffPin' = ANY(changed_fields)
-		  AND to_jsonb(audit_events)::text NOT LIKE '%' || $2 || '%'`, 1, kiosk.Device.ID, kioskStaffPIN)
-	assertCount(t, env.pool, `SELECT count(*) FROM audit_events WHERE to_jsonb(audit_events)::text LIKE '%' || $1 || '%'`,
-		0, kioskStaffPIN)
 
 	response = doJSONWithDevice(t, newCookieClient(t), http.MethodGet, server.URL+"/api/v1/terminal/context", "", "",
 		kiosk.Token, nil)
@@ -232,16 +241,13 @@ func TestKioskStaffSettingsNeedPermissionAndNeverRevealThePIN(t *testing.T) {
 		t.Fatalf("terminal context must tell the kiosk that staff tools are on: %s", text)
 	}
 
-	// Removing the PIN while staff tools stay on is refused; together with switching them off it works.
-	_, err = env.configure(env.principal, kiosk.Device.ID, nil, &manageddevices.StaffPINChange{Clear: true})
-	expectAppCode(t, err, "kiosk_staff_pin_required")
 	disabled := false
-	device, err := env.configure(env.principal, kiosk.Device.ID, &disabled, &manageddevices.StaffPINChange{Clear: true})
+	device, err := env.configure(env.principal, kiosk.Device.ID, &disabled)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if device.StaffToolsEnabled || device.StaffPINSet {
-		t.Fatalf("staff tools after removing the PIN: %#v", device)
+	if device.StaffToolsEnabled {
+		t.Fatalf("staff tools after switching them off: %#v", device)
 	}
 }
 
@@ -257,10 +263,11 @@ func TestKioskStaffUnlockLockAndDeviceBinding(t *testing.T) {
 			deviceToken, body)
 	}
 
+	env.staffMember("kiosk-staff-member", kioskStaffPIN)
 	expectResponse(t, call(http.MethodPost, "unlock", kiosk.Token, map[string]string{"pin": kioskStaffPIN}),
 		http.StatusForbidden, "kiosk_staff_disabled")
-	env.enableStaffTools(kiosk.Device.ID, kioskStaffPIN)
-	env.enableStaffTools(other.Device.ID, "13579135")
+	env.enableStaffTools(kiosk.Device.ID)
+	env.enableStaffTools(other.Device.ID)
 
 	expectResponse(t, call(http.MethodGet, "session", kiosk.Token, nil), http.StatusUnauthorized, "kiosk_staff_locked")
 	expectResponse(t, call(http.MethodPost, "unlock", kiosk.Token, map[string]string{"pin": "999999"}),
@@ -294,9 +301,10 @@ func TestKioskStaffUnlockLockAndDeviceBinding(t *testing.T) {
 	}
 	assertCount(t, env.pool, `SELECT count(*) FROM kiosk_staff_unlocks WHERE managed_device_id=$1 AND token_digest=$2`,
 		1, kiosk.Device.ID, security.DigestToken(cookie.Value))
+	// The unlock proves access, not identity: its event names the device only.
 	assertCount(t, env.pool, `
 		SELECT count(*) FROM audit_events WHERE action='kiosk_staff.unlocked' AND actor_type='device'
-		  AND actor_device_id=$1 AND resource_id=$1`, 1, kiosk.Device.ID)
+		  AND actor_device_id=$1 AND resource_id=$1 AND actor_account_id IS NULL`, 1, kiosk.Device.ID)
 
 	response = call(http.MethodGet, "session", kiosk.Token, nil)
 	assertStatus(t, response, http.StatusOK)
@@ -329,7 +337,8 @@ func TestKioskStaffUnlockLockAndDeviceBinding(t *testing.T) {
 func TestKioskStaffWrongPINsLockTheKiosk(t *testing.T) {
 	env := newKioskStaffEnv(t)
 	kiosk := env.createKiosk("Entrance tablet")
-	env.enableStaffTools(kiosk.Device.ID, kioskStaffPIN)
+	env.enableStaffTools(kiosk.Device.ID)
+	env.staffMember("kiosk-staff-member", kioskStaffPIN)
 	device := env.deviceContext(kiosk.Token)
 
 	_, err := env.devices.UnlockStaff(env.ctx, device, "111111", "", nil)
@@ -355,7 +364,8 @@ func TestKioskStaffWrongPINsLockTheKiosk(t *testing.T) {
 func TestKioskStaffUnlockExtendsOnUseUpToTheAbsoluteLimit(t *testing.T) {
 	env := newKioskStaffEnv(t)
 	kiosk := env.createKiosk("Entrance tablet")
-	env.enableStaffTools(kiosk.Device.ID, kioskStaffPIN)
+	env.enableStaffTools(kiosk.Device.ID)
+	env.staffMember("kiosk-staff-member", kioskStaffPIN)
 	device := env.deviceContext(kiosk.Token)
 	start := env.clock
 
@@ -412,33 +422,19 @@ func TestKioskStaffUnlockExtendsOnUseUpToTheAbsoluteLimit(t *testing.T) {
 	assertCount(t, env.pool, `SELECT count(*) FROM kiosk_staff_unlocks WHERE managed_device_id=$1`, 1, device.ID)
 }
 
-func TestKioskStaffUnlocksEndWhenThePINOrTheDeviceChanges(t *testing.T) {
+func TestKioskStaffUnlocksEndWhenTheDeviceChanges(t *testing.T) {
 	env := newKioskStaffEnv(t)
 	kiosk := env.createKiosk("Entrance tablet")
-	env.enableStaffTools(kiosk.Device.ID, kioskStaffPIN)
+	env.enableStaffTools(kiosk.Device.ID)
+	env.staffMember("kiosk-staff-member", kioskStaffPIN)
 	device := env.deviceContext(kiosk.Token)
 	unlock, err := env.devices.UnlockStaff(env.ctx, device, kioskStaffPIN, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = env.configure(env.principal, kiosk.Device.ID, nil, &manageddevices.StaffPINChange{PIN: "86420864"}); err != nil {
-		t.Fatal(err)
-	}
-	_, err = env.devices.AuthenticateStaff(env.ctx, device, unlock.Token)
-	expectAppCode(t, err, "kiosk_staff_locked")
-	_, err = env.devices.UnlockStaff(env.ctx, device, kioskStaffPIN, "", nil)
-	expectAppCode(t, err, "kiosk_staff_pin_invalid")
-	if _, err = env.pool.Exec(env.ctx, `DELETE FROM pin_login_throttles`); err != nil {
-		t.Fatal(err)
-	}
-
-	unlock, err = env.devices.UnlockStaff(env.ctx, device, "86420864", "", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
 	// Switching staff tools off ends the unlock, and the guard refuses the kiosk at once.
 	disabled := false
-	if _, err = env.configure(env.principal, kiosk.Device.ID, &disabled, nil); err != nil {
+	if _, err = env.configure(env.principal, kiosk.Device.ID, &disabled); err != nil {
 		t.Fatal(err)
 	}
 	assertCount(t, env.pool, `SELECT count(*) FROM kiosk_staff_unlocks WHERE managed_device_id=$1`, 0, device.ID)
@@ -446,10 +442,10 @@ func TestKioskStaffUnlocksEndWhenThePINOrTheDeviceChanges(t *testing.T) {
 	expectAppCode(t, err, "kiosk_staff_disabled")
 
 	enabled := true
-	if _, err = env.configure(env.principal, kiosk.Device.ID, &enabled, nil); err != nil {
+	if _, err = env.configure(env.principal, kiosk.Device.ID, &enabled); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = env.devices.UnlockStaff(env.ctx, env.deviceContext(kiosk.Token), "86420864", "", nil); err != nil {
+	if _, err = env.devices.UnlockStaff(env.ctx, env.deviceContext(kiosk.Token), kioskStaffPIN, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	var version int64
@@ -463,8 +459,134 @@ func TestKioskStaffUnlocksEndWhenThePINOrTheDeviceChanges(t *testing.T) {
 	assertCount(t, env.pool, `SELECT count(*) FROM kiosk_staff_unlocks WHERE managed_device_id=$1`, 0, device.ID)
 }
 
-// Staff tools hand the kiosk's staff area every kiosk staff permission, so switching them on or setting their PIN is
-// a privilege subset like a role assignment; switching them off and removing the PIN only take authority away.
+// A staff PIN opens the staff area only while its person may: an enabled account whose roles grant kiosk_staff.unlock
+// and every permission of the staff area, or the master role. The PIN alone is asked for, so two people may share
+// one, and the one who may still use it opens the staff area.
+func TestKioskStaffPINOpensOnlyForPeopleWhoMayUseIt(t *testing.T) {
+	env := newKioskStaffEnv(t)
+	kiosk := env.createKiosk("Entrance tablet")
+	env.enableStaffTools(kiosk.Device.ID)
+	device := env.deviceContext(kiosk.Token)
+	clearThrottle := func() {
+		t.Helper()
+		if _, err := env.pool.Exec(env.ctx, `DELETE FROM pin_login_throttles`); err != nil {
+			t.Fatal(err)
+		}
+		env.devices = manageddevices.NewService(env.pool, integrationPINPepper).WithClock(func() time.Time { return env.clock })
+	}
+	opens := func(pin string) bool {
+		t.Helper()
+		clearThrottle()
+		_, err := env.devices.UnlockStaff(env.ctx, device, pin, "", nil)
+		if err == nil {
+			return true
+		}
+		expectAppCode(t, err, "kiosk_staff_pin_invalid")
+		return false
+	}
+
+	grants := kioskStaffGrants()
+	// One staff area permission short, or without kiosk_staff.unlock: the PIN opens nothing.
+	_, short := principalWithPermissions(t, env.pool, "kiosk-staff-short", grants[:len(grants)-1]...)
+	env.setStaffPIN(short.accountID, "111111")
+	_, noUnlock := principalWithPermissions(t, env.pool, "kiosk-staff-no-unlock", grants[1:]...)
+	env.setStaffPIN(noUnlock.accountID, "222222")
+	if opens("111111") || opens("222222") {
+		t.Fatal("a PIN of someone without every needed permission opened the staff area")
+	}
+
+	member := env.staffMember("kiosk-staff-member", "333333")
+	if !opens("333333") {
+		t.Fatal("the PIN of a staff member must open the staff area")
+	}
+	// A shared PIN opens while one of its holders may use it.
+	env.setStaffPIN(short.accountID, "333333")
+	if !opens("333333") {
+		t.Fatal("a shared PIN must open the staff area while one holder may use it")
+	}
+	// A disabled account's PIN opens nothing.
+	if _, err := env.pool.Exec(env.ctx, `UPDATE accounts SET status='disabled' WHERE id=$1`, member.accountID); err != nil {
+		t.Fatal(err)
+	}
+	if opens("333333") {
+		t.Fatal("the PIN of a disabled account opened the staff area")
+	}
+	// Losing kiosk_staff.unlock ends the PIN at once.
+	if _, err := env.pool.Exec(env.ctx, `UPDATE accounts SET status='enabled' WHERE id=$1`, member.accountID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.pool.Exec(env.ctx, `
+		DELETE FROM role_permission_grants g USING person_roles pr
+		WHERE pr.person_id=$1 AND g.role_id=pr.role_id AND g.permission_id='kiosk_staff.unlock'`, member.personID); err != nil {
+		t.Fatal(err)
+	}
+	if opens("333333") {
+		t.Fatal("the PIN of someone who lost kiosk_staff.unlock opened the staff area")
+	}
+	// The master role opens it without any grant.
+	env.setStaffPIN(env.admin.accountID, "444444")
+	if !opens("444444") {
+		t.Fatal("the PIN of a master must open the staff area")
+	}
+	assertCount(t, env.pool, `SELECT count(*) FROM audit_events WHERE action LIKE 'kiosk_staff.%' AND actor_account_id IS NOT NULL`, 0)
+}
+
+// People set and remove their own staff PIN; it is stored only as a peppered digest, never returned or audited.
+func TestOwnKioskStaffPIN(t *testing.T) {
+	env := newKioskStaffEnv(t)
+	server := env.server()
+	defer server.Close()
+	call := func(account seededAccount, method string, body any) *http.Response {
+		sessionToken, csrfToken := insertTestSession(t, env.pool, account)
+		client := clientWithSession(t, server.URL, sessionToken, csrfToken)
+		return doJSONWithDevice(t, client, method, server.URL+"/api/v1/auth/kiosk-staff-pin", testOrigin, csrfToken, "",
+			body)
+	}
+
+	_, outsider := principalWithPermissions(t, env.pool, "kiosk-staff-outsider", string(authorization.KioskStaffUnlock))
+	expectResponse(t, call(outsider, http.MethodPut, map[string]string{"pin": kioskStaffPIN}),
+		http.StatusForbidden, "kiosk_staff_privilege_subset")
+
+	_, member := principalWithPermissions(t, env.pool, "kiosk-staff-member", kioskStaffGrants()...)
+	response := call(member, http.MethodPut, map[string]string{"pin": "12345"})
+	if response.StatusCode != http.StatusBadRequest {
+		t.Fatalf("short PIN: status %d", response.StatusCode)
+	}
+	_ = response.Body.Close()
+	response = call(member, http.MethodPut, map[string]string{"pin": kioskStaffPIN})
+	assertStatus(t, response, http.StatusNoContent)
+	_ = response.Body.Close()
+	digest, _ := security.KioskStaffPINDigest(integrationPINPepper, kioskStaffPIN)
+	assertCount(t, env.pool, `SELECT count(*) FROM kiosk_staff_pins WHERE account_id=$1 AND pin_digest=$2`, 1,
+		member.accountID, digest)
+	assertCount(t, env.pool, `
+		SELECT count(*) FROM audit_events WHERE action='account.kiosk_staff_pin_set' AND actor_account_id=$1`, 1,
+		member.accountID)
+	assertCount(t, env.pool, `SELECT count(*) FROM audit_events WHERE to_jsonb(audit_events)::text LIKE '%' || $1 || '%'`,
+		0, kioskStaffPIN)
+
+	sessionToken, csrfToken := insertTestSession(t, env.pool, member)
+	client := clientWithSession(t, server.URL, sessionToken, csrfToken)
+	response = doJSONWithDevice(t, client, http.MethodGet, server.URL+"/api/v1/auth/me", "", "", "", nil)
+	assertStatus(t, response, http.StatusOK)
+	if text := string(readResponse(t, response)); !strings.Contains(text, `"kioskStaffPinSet":true`) ||
+		strings.Contains(text, kioskStaffPIN) {
+		t.Fatalf("current user must report the staff PIN only as set: %s", text)
+	}
+
+	response = call(member, http.MethodDelete, nil)
+	assertStatus(t, response, http.StatusNoContent)
+	_ = response.Body.Close()
+	assertCount(t, env.pool, `SELECT count(*) FROM kiosk_staff_pins WHERE account_id=$1`, 0, member.accountID)
+	// Removing it again is harmless and audits nothing new.
+	response = call(member, http.MethodDelete, nil)
+	assertStatus(t, response, http.StatusNoContent)
+	_ = response.Body.Close()
+	assertCount(t, env.pool, `SELECT count(*) FROM audit_events WHERE action='account.kiosk_staff_pin_removed'`, 1)
+}
+
+// Staff tools let staff PINs hand the kiosk's staff area every kiosk staff permission, so switching them on is a
+// privilege subset like a role assignment; switching them off only takes authority away.
 func TestKioskStaffToolsNeedEveryKioskStaffPermissionToGrant(t *testing.T) {
 	env := newKioskStaffEnv(t)
 	kiosk := env.createKiosk("Entrance tablet")
@@ -478,38 +600,27 @@ func TestKioskStaffToolsNeedEveryKioskStaffPermissionToGrant(t *testing.T) {
 	// One kiosk staff permission short is still refused.
 	almost, _ := principalWithPermissions(t, env.pool, "kiosk-staff-almost", full[:len(full)-1]...)
 
-	_, err := env.configure(manager, kiosk.Device.ID, nil, &manageddevices.StaffPINChange{PIN: kioskStaffPIN})
+	_, err := env.configure(manager, kiosk.Device.ID, &enabled)
 	expectAppCode(t, err, "kiosk_staff_privilege_subset")
-	_, err = env.configure(almost, kiosk.Device.ID, &enabled, &manageddevices.StaffPINChange{PIN: kioskStaffPIN})
+	_, err = env.configure(almost, kiosk.Device.ID, &enabled)
 	expectAppCode(t, err, "kiosk_staff_privilege_subset")
-	assertCount(t, env.pool, `SELECT count(*) FROM managed_devices WHERE id=$1 AND staff_pin_hash IS NULL
-		AND NOT staff_tools_enabled`, 1, kiosk.Device.ID)
+	assertCount(t, env.pool, `SELECT count(*) FROM managed_devices WHERE id=$1 AND NOT staff_tools_enabled`, 1,
+		kiosk.Device.ID)
 
 	// Holding every kiosk staff permission is enough; master is not needed.
-	if _, err = env.configure(holder, kiosk.Device.ID, &enabled, &manageddevices.StaffPINChange{PIN: kioskStaffPIN}); err != nil {
+	if _, err = env.configure(holder, kiosk.Device.ID, &enabled); err != nil {
 		t.Fatal(err)
 	}
-	// Changing the PIN is a grant too.
-	_, err = env.configure(manager, kiosk.Device.ID, nil, &manageddevices.StaffPINChange{PIN: "13579135"})
-	expectAppCode(t, err, "kiosk_staff_privilege_subset")
-	// Keeping staff tools on with the stored PIN changes no authority.
-	if _, err = env.configure(manager, kiosk.Device.ID, &enabled, nil); err != nil {
+	// Keeping staff tools on changes no authority.
+	if _, err = env.configure(manager, kiosk.Device.ID, &enabled); err != nil {
 		t.Fatal(err)
 	}
 	// Switching them off is allowed with managed_devices.manage alone; switching them on again is not.
-	if _, err = env.configure(manager, kiosk.Device.ID, &disabled, nil); err != nil {
+	if _, err = env.configure(manager, kiosk.Device.ID, &disabled); err != nil {
 		t.Fatal(err)
 	}
-	_, err = env.configure(manager, kiosk.Device.ID, &enabled, nil)
+	_, err = env.configure(manager, kiosk.Device.ID, &enabled)
 	expectAppCode(t, err, "kiosk_staff_privilege_subset")
-	// Removing the PIN is allowed too.
-	device, err := env.configure(manager, kiosk.Device.ID, nil, &manageddevices.StaffPINChange{Clear: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if device.StaffToolsEnabled || device.StaffPINSet {
-		t.Fatalf("staff tools after switching off and removing the PIN: %#v", device)
-	}
 	// The master bypass covers the grant.
-	env.enableStaffTools(kiosk.Device.ID, kioskStaffPIN)
+	env.enableStaffTools(kiosk.Device.ID)
 }

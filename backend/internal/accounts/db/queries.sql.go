@@ -220,16 +220,6 @@ func (q *Queries) DeleteEmailLoginChallengesForAccount(ctx context.Context, acco
 	return err
 }
 
-const deletePINEnrollmentChallengesForAccount = `-- name: DeletePINEnrollmentChallengesForAccount :exec
-DELETE FROM auth_challenges
-WHERE account_id = $1 AND kind = 'pin_enrollment'
-`
-
-func (q *Queries) DeletePINEnrollmentChallengesForAccount(ctx context.Context, accountID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deletePINEnrollmentChallengesForAccount, accountID)
-	return err
-}
-
 const deletePasskeysForAccount = `-- name: DeletePasskeysForAccount :execrows
 DELETE FROM webauthn_credentials WHERE account_id = $1
 `
@@ -630,9 +620,6 @@ SELECT i.id, i.account_id, i.kind, i.identifier_display, i.identifier_normalized
          WHEN i.kind = 'password' THEN i.email_code_enabled OR EXISTS (
            SELECT 1 FROM password_credentials pc WHERE pc.auth_identity_id = i.id AND NOT pc.reset_required
          )
-         WHEN i.kind = 'pin' THEN EXISTS (
-           SELECT 1 FROM pin_credentials pc WHERE pc.auth_identity_id = i.id
-         )
          WHEN i.kind = 'oidc' THEN COALESCE(p.enabled, false)
          ELSE false
        END AS usable
@@ -706,9 +693,6 @@ SELECT i.id, i.account_id, i.kind, i.identifier_display, i.identifier_normalized
          WHEN i.disabled_at IS NOT NULL THEN false
          WHEN i.kind = 'password' THEN i.email_code_enabled OR EXISTS (
            SELECT 1 FROM password_credentials pc WHERE pc.auth_identity_id = i.id AND NOT pc.reset_required
-         )
-         WHEN i.kind = 'pin' THEN EXISTS (
-           SELECT 1 FROM pin_credentials pc WHERE pc.auth_identity_id = i.id
          )
          WHEN i.kind = 'oidc' THEN COALESCE(p.enabled, false)
          ELSE false

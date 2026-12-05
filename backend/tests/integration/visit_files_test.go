@@ -393,7 +393,8 @@ func TestVisitFilesMaintenanceRemovesOldLinksAndEndedStaffUnlocks(t *testing.T) 
 	}
 	_, fresh := env.screenLink(visitID)
 
-	env.enableStaffTools(env.kiosk.Device.ID, kioskStaffPIN)
+	env.enableStaffTools(env.kiosk.Device.ID)
+	env.staffMember("visit-files-staff", kioskStaffPIN)
 	unlock, err := env.devices.UnlockStaff(env.ctx, env.deviceContext(env.kiosk.Token), kioskStaffPIN, "", nil)
 	if err != nil {
 		t.Fatal(err)

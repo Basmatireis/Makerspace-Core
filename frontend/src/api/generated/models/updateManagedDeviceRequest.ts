@@ -45,12 +45,12 @@ export interface UpdateManagedDeviceRequest {
   /**
      * How people may identify to check in at this kiosk.
      * @minItems 1
-     * @maxItems 3
+     * @maxItems 2
      */
   checkInMethods: KioskAuthenticationMethod[];
   /**
      * How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
-     * @maxItems 3
+     * @maxItems 2
      */
   checkOutMethods: KioskAuthenticationMethod[];
   /** Also lets a person check out by tapping their name in the presence list. Required while `checkOutMethods` is empty. */
@@ -65,20 +65,11 @@ export interface UpdateManagedDeviceRequest {
   kioskResetSeconds: number;
   capabilities: DeviceCapability[];
   /**
-     * Lets the staff area of this kiosk be unlocked with its staff PIN. Omitted keeps the current value. 422 when
-     * it would be on without a staff PIN or on a device that is not a kiosk (`terminalEnabled` false).
+     * Lets the staff area of this kiosk be unlocked with a personal staff PIN. Omitted keeps the current value.
+     * 422 on a device that is not a kiosk (`terminalEnabled` false). Switching staff tools or the kiosk off locks
+     * every unlocked staff area of the device.
      */
   staffToolsEnabled?: boolean;
-  /**
-     * Sets (6 to 12 digits) or, with null, removes the staff PIN of this kiosk. Omitted keeps the current PIN.
-     * Stored only as a hash, never returned or audited. Setting, changing or removing it, switching staff tools
-     * off or the kiosk off locks every unlocked staff area of the device.
-     * @minLength 6
-     * @maxLength 12
-     * @nullable
-     * @pattern ^[0-9]{6,12}$
-     */
-  staffPin?: string | null;
   /**
      * Visitor uploads of this kiosk. Omitted keeps the current settings. 422 `visitor_uploads_require_kiosk` when
      * they would be on for a device that is not a kiosk; a device that stops being a kiosk loses them.

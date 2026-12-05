@@ -284,7 +284,7 @@ func TestKioskPairingNativeDeliveryReturnsTheTokenOnlyToItsPoller(t *testing.T) 
 	e.expect(e.as(staff, http.MethodPost, "/managed-devices/pairing", map[string]any{
 		"code": code, "name": "Desk app", "deviceTypeId": e.deviceTypeID, "expiresAt": nil, "sessionPolicyId": nil,
 		"terminalEnabled": false, "allowedApplicationModes": []string{"staff_ui"},
-		"checkInMethods": []string{"password"}, "checkOutMethods": []string{"pin"}, "allowTapCheckout": false, "offerSurveysAtCheckout": false,
+		"checkInMethods": []string{"password"}, "checkOutMethods": []string{"email_code"}, "allowTapCheckout": false, "offerSurveysAtCheckout": false,
 		"kioskResetSeconds": 60, "capabilities": []string{"nfc"},
 	}), http.StatusCreated)
 

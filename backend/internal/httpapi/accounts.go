@@ -150,31 +150,6 @@ func (s *Server) SetAccountPassword(
 	return openapi.SetAccountPassword200JSONResponse(accountMutationDTO(principal, account)), nil
 }
 
-func (s *Server) SetAccountPin(
-	ctx context.Context,
-	request openapi.SetAccountPinRequestObject,
-) (openapi.SetAccountPinResponseObject, error) {
-	principal, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if request.Body == nil || request.Body.Pin == nil {
-		return nil, invalidRequest("pin is required")
-	}
-	if err := s.auth.SetAccountPIN(
-		ctx,
-		principal,
-		request.AccountId,
-		request.Body.LoginName,
-		*request.Body.Pin,
-		request.Body.ExpectedVersion,
-		requestIDPointer(ctx),
-	); err != nil {
-		return nil, err
-	}
-	return openapi.SetAccountPin204Response{}, nil
-}
-
 func (s *Server) RemoveAccountAuthIdentity(
 	ctx context.Context,
 	request openapi.RemoveAccountAuthIdentityRequestObject,
@@ -250,33 +225,6 @@ func (s *Server) IssueAccountInvitation(
 	return openapi.IssueAccountInvitation201JSONResponse{
 		Body:    passwordResetIssueDTO(principal, issue),
 		Headers: openapi.IssueAccountInvitation201ResponseHeaders{CacheControl: "no-store"},
-	}, nil
-}
-
-func (s *Server) IssueAccountPinEnrollment(
-	ctx context.Context,
-	request openapi.IssueAccountPinEnrollmentRequestObject,
-) (openapi.IssueAccountPinEnrollmentResponseObject, error) {
-	principal, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if request.Body == nil {
-		return nil, invalidRequest("request body is required")
-	}
-	issue, err := s.accounts.IssuePINEnrollment(
-		ctx,
-		principal,
-		request.AccountId,
-		request.Body.ExpectedVersion,
-		requestIDPointer(ctx),
-	)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.IssueAccountPinEnrollment201JSONResponse{
-		Body:    passwordResetIssueDTO(principal, issue),
-		Headers: openapi.IssueAccountPinEnrollment201ResponseHeaders{CacheControl: "no-store"},
 	}, nil
 }
 

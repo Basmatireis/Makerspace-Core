@@ -7,7 +7,6 @@ import {
   completeEmailVerification,
   completeInvitation,
   completePasswordResetCode,
-  completePinEnrollment,
   requestPasswordReset,
 } from '../../api/generated/authentication/authentication';
 import { BrandMark } from '../../app/BrandMark';
@@ -17,7 +16,6 @@ import { useBranding, usePageTitle } from '../branding/branding';
 import { LegalLinks } from '../branding/LegalLinks';
 
 type FormValues = { email: string; code: string; newPassword: string; confirmPassword: string };
-type PINSetupValues = { code: string; loginName: string; pin: string; confirmPIN: string };
 type EmailVerificationValues = { email: string; code: string };
 
 // Emailed links carry the email address and one-time code in the URL fragment so they never reach
@@ -53,138 +51,6 @@ export function ResetPasswordPage() {
 
 export function InvitationPage() {
   return <PasswordChallengePage invitation />;
-}
-
-export function PINEnrollmentPage() {
-  usePageTitle('Set up PIN login');
-  const params = useChallengeParameters();
-  const accountId = params.get('account') ?? '';
-  const mutation = useSecretMutation((values: Omit<PINSetupValues, 'confirmPIN'>) =>
-    completePinEnrollment({ accountId, ...values }),
-  );
-  const form = useForm<PINSetupValues>({
-    defaultValues: { code: params.get('code') ?? '', loginName: '', pin: '', confirmPIN: '' },
-  });
-  const submit = form.handleSubmit(async ({ code, loginName, pin }) => {
-    try {
-      await mutation.mutateAsync({ code: code.toUpperCase(), loginName, pin });
-    } catch {
-      /* safe error below */
-    }
-  });
-  return (
-    <main className="auth-page">
-      <section className="auth-card" aria-labelledby="pin-setup-title">
-        <Stack gap={7}>
-          <div className="auth-card__heading">
-            <AuthenticationBrand />
-            <h1 id="pin-setup-title" className="auth-card__title">
-              Set up PIN login
-            </h1>
-            <p className="auth-card__subtitle">
-              Choose a unique username and a 6–12 digit PIN. The setup code is single-use.
-            </p>
-          </div>
-          {!accountId && (
-            <InlineNotification
-              kind="error"
-              lowContrast
-              hideCloseButton
-              title="Invalid setup link"
-              subtitle="Use the link from your PIN setup email."
-            />
-          )}
-          {mutation.isError && (
-            <InlineNotification
-              kind="error"
-              lowContrast
-              hideCloseButton
-              title="PIN login not configured"
-              subtitle="The code may be invalid or expired, or the username may be unavailable."
-            />
-          )}
-          {mutation.isSuccess ? (
-            <Stack gap={6}>
-              <InlineNotification
-                kind="success"
-                lowContrast
-                hideCloseButton
-                title="PIN login ready"
-                subtitle="You can now sign in with your username and PIN."
-              />
-              <Button as={Link} to="/login" renderIcon={Checkmark}>
-                Continue to sign in
-              </Button>
-            </Stack>
-          ) : (
-            <Form onSubmit={(event) => void submit(event)}>
-              <Stack gap={6}>
-                <TextInput
-                  id="pin-setup-code"
-                  autoComplete="one-time-code"
-                  labelText="Setup code"
-                  maxLength={8}
-                  invalid={Boolean(form.formState.errors.code)}
-                  invalidText={form.formState.errors.code?.message}
-                  {...form.register('code', {
-                    required: 'Enter the eight-character setup code.',
-                    pattern: {
-                      value: /^[23456789ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz]{8}$/,
-                      message: 'Enter the eight-character setup code.',
-                    },
-                  })}
-                />
-                <TextInput
-                  id="pin-setup-login-name"
-                  autoComplete="username"
-                  labelText="Username"
-                  helperText="Use 3–64 letters, digits, dots, underscores, or hyphens."
-                  invalid={Boolean(form.formState.errors.loginName)}
-                  invalidText={form.formState.errors.loginName?.message}
-                  {...form.register('loginName', {
-                    required: 'Choose a username.',
-                    pattern: {
-                      value: /^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/,
-                      message: 'Choose a valid 3–64 character username.',
-                    },
-                  })}
-                />
-                <PasswordInput
-                  id="pin-setup-pin"
-                  autoComplete="new-password"
-                  labelText="PIN"
-                  invalid={Boolean(form.formState.errors.pin)}
-                  invalidText={form.formState.errors.pin?.message}
-                  {...form.register('pin', {
-                    required: 'Choose a PIN.',
-                    pattern: { value: /^[0-9]{6,12}$/, message: 'Use 6 to 12 digits.' },
-                  })}
-                />
-                <PasswordInput
-                  id="pin-setup-confirm"
-                  autoComplete="new-password"
-                  labelText="Confirm PIN"
-                  invalid={Boolean(form.formState.errors.confirmPIN)}
-                  invalidText={form.formState.errors.confirmPIN?.message}
-                  {...form.register('confirmPIN', {
-                    required: 'Confirm the PIN.',
-                    validate: (value) => value === form.watch('pin') || 'The PINs do not match.',
-                  })}
-                />
-                <Button type="submit" disabled={!accountId || mutation.isPending}>
-                  {mutation.isPending ? 'Configuring…' : 'Configure PIN login'}
-                </Button>
-              </Stack>
-            </Form>
-          )}
-          <CarbonLink as={Link} to="/login" renderIcon={ArrowLeft}>
-            Back to sign in
-          </CarbonLink>
-          <LegalLinks className="auth-card__legal" />
-        </Stack>
-      </section>
-    </main>
-  );
 }
 
 export function EmailVerificationPage() {

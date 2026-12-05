@@ -56,12 +56,12 @@ export interface ManagedDevice {
   /**
      * How people may identify to check in at this kiosk.
      * @minItems 1
-     * @maxItems 3
+     * @maxItems 2
      */
   checkInMethods: KioskAuthenticationMethod[];
   /**
      * How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
-     * @maxItems 3
+     * @maxItems 2
      */
   checkOutMethods: KioskAuthenticationMethod[];
   /** Also lets a person check out by tapping their name in the presence list. Required while `checkOutMethods` is empty. */
@@ -74,10 +74,8 @@ export interface ManagedDevice {
      * @maximum 600
      */
   kioskResetSeconds: number;
-  /** Whether the staff area of this kiosk can be unlocked with its staff PIN. Only on while a PIN is set. */
+  /** Whether the staff area of this kiosk can be unlocked with a personal staff PIN. */
   staffToolsEnabled: boolean;
-  /** Whether a staff PIN is set for this kiosk. The PIN itself is never returned. */
-  staffPinSet: boolean;
   visitorUploads: VisitorUploadSettings;
   capabilities: DeviceCapability[];
   version: Version;
