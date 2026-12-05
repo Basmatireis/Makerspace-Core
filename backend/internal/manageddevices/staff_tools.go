@@ -121,9 +121,12 @@ func authorizeStaffToolsGrant(principal authorization.Principal, current managed
 // kiosk now: its roles, evaluated at low assurance on this device, grant kiosk_staff.unlock and every permission of
 // the staff area, or it holds the master role. A PIN of someone who lost those permissions opens nothing.
 func (s *Service) staffPINOpens(ctx context.Context, device DeviceContext, pin string) (bool, error) {
+	if security.ValidatePIN(pin) != nil {
+		return false, nil // a malformed PIN matches no stored one
+	}
 	digest, err := security.KioskStaffPINDigest(s.pinPepper, pin)
 	if err != nil {
-		return false, nil
+		return false, err
 	}
 	holders, err := manageddevicesdb.New(s.pool).ListKioskStaffPINHolders(ctx, digest)
 	if err != nil {

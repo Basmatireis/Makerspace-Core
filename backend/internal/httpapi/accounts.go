@@ -276,12 +276,6 @@ func redactManualSetupURL(rawURL string) *string {
 	params := url.Values{"code": {fragment.Get("code")}}
 	switch parsed.Path {
 	case "/reset-password", "/complete-invitation":
-	case "/complete-pin-setup":
-		if accountID := fragment.Get("account"); accountID != "" {
-			params.Set("account", accountID)
-		} else {
-			return nil
-		}
 	default:
 		return nil
 	}
