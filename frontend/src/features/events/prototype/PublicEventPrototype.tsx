@@ -6,7 +6,18 @@ import { Button, InlineNotification, Link as CarbonLink, Modal, Tag, TextInput, 
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { dateOf, longDate, timeRange } from '../../opendays/model/dates';
-import { ended, free, placesLeft, rangeOf, type Policy, type Position, type ProtoEvent, type Shift } from './model';
+import {
+  ended,
+  free,
+  listedPublicly,
+  placesLeft,
+  publicSessions,
+  rangeOf,
+  type Policy,
+  type Position,
+  type ProtoEvent,
+  type Shift,
+} from './model';
 import { shiftTime } from './parts';
 import { PrototypeProvider, usePrototype } from './store';
 
@@ -40,10 +51,16 @@ function PublicEvent() {
         </div>
       </main>
     );
-  const range = rangeOf(event);
-  const days = [...new Set(event.sessions.map((session) => dateOf(session.startsAt)))];
-  const helpShifts = event.shifts.filter((shift) => !ended(shift) && shift.positions.length > 0);
-  const attendance = event.attendance;
+  const sessions = publicSessions(event);
+  // Internal sessions (setup, teardown) do not count for the date visitors see.
+  const range = sessions.length ? rangeOf({ ...event, sessions, shifts: [] }) : rangeOf(event);
+  const days = [...new Set(sessions.map((session) => dateOf(session.startsAt)))];
+  // Member-only places are left out unless the organizer chose to show them.
+  const helpShifts = event.shifts
+    .filter((shift) => !ended(shift))
+    .map((shift) => ({ ...shift, positions: shift.positions.filter((position) => listedPublicly(position.policy)) }))
+    .filter((shift) => shift.positions.length > 0);
+  const attendance = event.attendance && listedPublicly(event.attendance.policy) ? event.attendance : null;
 
   const confirm = (item: Target, who: { name: string; email?: string; anonymous: boolean }) => {
     const helper = {
@@ -125,13 +142,13 @@ function PublicEvent() {
           </section>
         )}
 
-        {event.sessions.length > 0 && (
+        {sessions.length > 0 && (
           <section aria-labelledby="evp-programme">
             <h2 id="evp-programme">Programme</h2>
             {days.map((day) => (
               <div key={day} className="evp-timeline">
                 {days.length > 1 && <h3>{longDate(day)}</h3>}
-                {event.sessions
+                {sessions
                   .filter((session) => dateOf(session.startsAt) === day)
                   .map((session) => (
                     <div key={session.id} className="evp-timeline__item">
@@ -151,7 +168,7 @@ function PublicEvent() {
         {helpShifts.length > 0 && (
           <section aria-labelledby="evp-help">
             <h2 id="evp-help">Help us</h2>
-            <p className="ev-secondary">Lend a hand for a few hours. Some places are for our members only.</p>
+            <p className="ev-secondary">Lend a hand for a few hours.</p>
             <div className="evp-public__places">
               {helpShifts.flatMap((shift) =>
                 shift.positions.map((position) => (

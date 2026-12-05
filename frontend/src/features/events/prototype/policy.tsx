@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- PROTOTYPE: the attend hook lives beside its button */
 import { Checkmark } from '@carbon/icons-react';
-import { Button, Dropdown, FilterableMultiSelect, RadioButton, RadioButtonGroup, Tag } from '@carbon/react';
+import { Button, Checkbox, Dropdown, FilterableMultiSelect, RadioButton, RadioButtonGroup, Tag } from '@carbon/react';
 import { useNotify } from '../../../app/toasts';
 import {
   attendState,
@@ -41,7 +41,25 @@ export function PolicyEditor({
   variant?: 'radio' | 'compact';
 }) {
   const setWho = (who: Who) =>
-    onChange({ who, roles: who === 'roles' ? (value.roles.length ? value.roles : ['Supervisor']) : [] });
+    onChange({
+      who,
+      roles: who === 'roles' ? (value.roles.length ? value.roles : ['Supervisor']) : [],
+      showPublicly: value.showPublicly,
+    });
+  const visibility =
+    value.who === 'roles' || value.who === 'members' ? (
+      <Checkbox
+        id={`${id}-public`}
+        labelText="Show on the public page"
+        helperText={
+          value.showPublicly
+            ? 'Visitors see it with a Sign in button.'
+            : 'Hidden from visitors. Members find it in the app.'
+        }
+        checked={Boolean(value.showPublicly)}
+        onChange={(_change, { checked }) => onChange({ ...value, showPublicly: checked })}
+      />
+    ) : null;
   const roles =
     value.who === 'roles' ? (
       <FilterableMultiSelect<Role>
@@ -53,7 +71,7 @@ export function PolicyEditor({
         items={[...ROLES]}
         itemToString={(item) => item ?? ''}
         initialSelectedItems={value.roles}
-        onChange={({ selectedItems }) => onChange({ who: 'roles', roles: (selectedItems ?? []) as Role[] })}
+        onChange={({ selectedItems }) => onChange({ ...value, who: 'roles', roles: (selectedItems ?? []) as Role[] })}
       />
     ) : null;
   if (variant === 'compact')
@@ -70,6 +88,7 @@ export function PolicyEditor({
           onChange={({ selectedItem }) => selectedItem && setWho(selectedItem.id)}
         />
         {roles}
+        {visibility}
       </div>
     );
   return (
@@ -96,6 +115,7 @@ export function PolicyEditor({
         ))}
       </RadioButtonGroup>
       {roles}
+      {visibility}
     </div>
   );
 }

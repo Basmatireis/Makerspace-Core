@@ -19,6 +19,7 @@ type Store = {
   unattend: (eventId: string, helperId?: string) => void;
   setPositionPolicy: (positionId: string, policy: Policy) => void;
   setAttendance: (eventId: string, attendance: Attendance | null) => void;
+  setSessionPublic: (eventId: string, sessionId: string, isPublic: boolean) => void;
 };
 
 function mapEvent(events: ProtoEvent[], eventId: string, change: (event: ProtoEvent) => ProtoEvent) {
@@ -111,6 +112,14 @@ export function PrototypeProvider({ children }: { children: ReactNode }) {
               ...shift,
               positions: shift.positions.map((item) => (item.id === positionId ? { ...item, policy } : item)),
             })),
+          })),
+        })),
+      setSessionPublic: (eventId, sessionId, isPublic) =>
+        update((current) => ({
+          ...current,
+          events: mapEvent(current.events, eventId, (event) => ({
+            ...event,
+            sessions: event.sessions.map((session) => (session.id === sessionId ? { ...session, isPublic } : session)),
           })),
         })),
       setAttendance: (eventId, attendance) =>

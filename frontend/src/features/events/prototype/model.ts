@@ -24,11 +24,18 @@ export type Role = (typeof ROLES)[number];
  * - `anonymous`: anyone, no details needed (only a count)
  */
 export type Who = 'roles' | 'members' | 'verified' | 'anonymous';
-export type Policy = { who: Who; roles: Role[] };
+export type Policy = {
+  who: Who;
+  roles: Role[];
+  /** For `roles` and `members`: also list the item on the public page (with Sign in). Off hides it there. */
+  showPublicly?: boolean;
+};
 export const MEMBERS: Policy = { who: 'members', roles: [] };
 export const VERIFIED: Policy = { who: 'verified', roles: [] };
 export const ANONYMOUS: Policy = { who: 'anonymous', roles: [] };
 export const ONLY = (...roles: Role[]): Policy => ({ who: 'roles', roles });
+/** Whether the public page lists the item at all: always for open rules, for member rules only when chosen. */
+export const listedPublicly = (policy: Policy) => isPublic(policy) || Boolean(policy.showPublicly);
 /** Without an account people can only sign up when the policy is `verified` or `anonymous`. */
 export const isPublic = (policy: Policy) => policy.who === 'verified' || policy.who === 'anonymous';
 
@@ -70,6 +77,8 @@ export type Session = {
   endsAt: string;
   location?: string;
   description?: string;
+  /** Off keeps the session internal (setup, teardown): members see it, the public page does not. */
+  isPublic?: boolean;
 };
 export type Task = { id: string; title: string; dueOn: string; done: boolean; assignee?: string };
 export type ProtoEvent = {
@@ -166,7 +175,14 @@ function seed(): ProtoEvent[] {
         'Watch 3D printers and laser cutters at work, solder your own blinking badge and talk to our members about their projects. Free entry, no registration needed for visitors.',
       accent: '#8a3ffc',
       sessions: [
-        { id: 'lnf-s1', name: 'Setup', startsAt: at(lnf, '14:00'), endsAt: at(lnf, '17:00'), location: 'Workshop' },
+        {
+          id: 'lnf-s1',
+          name: 'Setup',
+          startsAt: at(lnf, '14:00'),
+          endsAt: at(lnf, '17:00'),
+          location: 'Workshop',
+          isPublic: false,
+        },
         {
           id: 'lnf-s2',
           name: 'Open house',
@@ -181,6 +197,7 @@ function seed(): ProtoEvent[] {
           startsAt: at(lnf, '23:00'),
           endsAt: at(lnf + 1, '00:30'),
           location: 'Workshop',
+          isPublic: false,
         },
       ],
       shifts: [
@@ -352,7 +369,7 @@ function seed(): ProtoEvent[] {
       shifts: [
         shift('arduino', 'Workshop', arduino, '17:30', '20:30', [
           position('Tutor', 2, [p(2)], ONLY('Supervisor')),
-          position('Kit helper', 1, [], ONLY('Supervisor', 'Trainee')),
+          position('Kit helper', 1, [], { ...ONLY('Supervisor', 'Trainee'), showPublicly: true }),
         ]),
       ],
       tasks: [
@@ -536,6 +553,8 @@ export function scopeOf(event: ProtoEvent): Scope {
   const range = rangeOf(event);
   return range && new Date(range.endsAt).getTime() < Date.now() ? 'past' : 'upcoming';
 }
+
+export const publicSessions = (event: ProtoEvent) => event.sessions.filter((session) => session.isPublic !== false);
 
 export const initials = (name: string) =>
   name

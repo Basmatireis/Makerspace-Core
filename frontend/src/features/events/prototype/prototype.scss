@@ -349,3 +349,7 @@
 .evp-big {
   @include type-style('productive-heading-04');
 }
+.evp-visibility li > .cds--form-item {
+  flex: none;
+  inline-size: auto;
+}

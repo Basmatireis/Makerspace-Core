@@ -4,6 +4,7 @@ import './prototype.scss';
 import { Edit, Launch } from '@carbon/icons-react';
 import {
   Button,
+  Checkbox,
   InlineNotification,
   Table,
   TableBody,
@@ -32,6 +33,7 @@ import {
   inShift,
   initials,
   isPublic,
+  policyLabel,
   placesLeft,
   VERIFIED,
   isOrganizer,
@@ -191,7 +193,7 @@ function EventPage() {
           </div>
         )}
         {tab === 'attendees' && <Attendees event={event} organizer={organizer} />}
-        {tab === 'programme' && <Programme event={event} />}
+        {tab === 'programme' && <Programme event={event} organizer={organizer} />}
         {tab === 'helpers' && <Helpers event={event} />}
         {tab === 'tasks' && <Tasks event={event} />}
         {tab === 'public' && <PublicTab event={event} />}
@@ -200,7 +202,8 @@ function EventPage() {
   );
 }
 
-function Programme({ event }: { event: ProtoEvent }) {
+function Programme({ event, organizer }: { event: ProtoEvent; organizer: boolean }) {
+  const { setSessionPublic } = usePrototype();
   if (!event.sessions.length)
     return <EmptyState title="No programme" description="This event has shifts only, no public programme." />;
   return (
@@ -225,7 +228,20 @@ function Programme({ event }: { event: ProtoEvent }) {
               {shifts.length} {shifts.length === 1 ? 'shift' : 'shifts'} ·{' '}
               {shifts.reduce((sum, shift) => sum + shortOf(shift), 0)} places open
             </span>
-            <span />
+            <span className="od-act">
+              {organizer ? (
+                <Checkbox
+                  id={`pub-${session.id}`}
+                  labelText="Public"
+                  checked={session.isPublic !== false}
+                  onChange={(_change, { checked }) => setSessionPublic(event.id, session.id, checked)}
+                />
+              ) : session.isPublic === false ? (
+                <Tag size="sm" type="cool-gray">
+                  Internal
+                </Tag>
+              ) : null}
+            </span>
           </div>
         );
       })}
@@ -336,9 +352,10 @@ function Tasks({ event }: { event: ProtoEvent }) {
 }
 
 function PublicTab({ event }: { event: ProtoEvent }) {
-  const publicPlaces = event.shifts.flatMap((shift) =>
-    shift.positions.filter((position) => isPublic(position.policy)).map((position) => ({ shift, position })),
-  );
+  const { setPositionPolicy } = usePrototype();
+  const allPlaces = event.shifts
+    .filter((shift) => !ended(shift))
+    .flatMap((shift) => shift.positions.map((position) => ({ shift, position })));
   return (
     <div className="evp-public-tab">
       <Tile>
@@ -355,24 +372,35 @@ function PublicTab({ event }: { event: ProtoEvent }) {
         )}
       </Tile>
       <Tile>
-        <h3 className="evp-h3">Places for visitors</h3>
-        {publicPlaces.length === 0 ? (
-          <p className="ev-secondary">No position is open for public signup.</p>
-        ) : (
-          <ul className="evp-people">
-            {publicPlaces.map(({ shift, position }) => (
-              <li key={position.id}>
-                <span>
-                  {shift.name} · {position.name}
-                </span>
-                <span className="ev-secondary">
-                  {position.helpers.length} of {position.required}
-                  {ended(shift) ? ' · ended' : ''}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <h3 className="evp-h3">What visitors see</h3>
+        <p className="ev-secondary">
+          Places open to everyone are always listed. Member-only places stay hidden unless you tick Shown; visitors then
+          get a Sign in button. Programme items are shown or hidden under Programme.
+        </p>
+        <ul className="evp-people evp-visibility">
+          {allPlaces.map(({ shift, position }) => (
+            <li key={position.id}>
+              <span>
+                {shift.name} · {position.name}
+                <small className="evp-kind"> · {policyLabel(position.policy)}</small>
+              </span>
+              {isPublic(position.policy) ? (
+                <Tag size="sm" type="teal">
+                  Always shown
+                </Tag>
+              ) : (
+                <Checkbox
+                  id={`vis-${position.id}`}
+                  labelText="Shown"
+                  checked={Boolean(position.policy.showPublicly)}
+                  onChange={(_change, { checked }) =>
+                    setPositionPolicy(position.id, { ...position.policy, showPublicly: checked })
+                  }
+                />
+              )}
+            </li>
+          ))}
+        </ul>
       </Tile>
     </div>
   );
