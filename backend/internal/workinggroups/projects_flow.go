@@ -284,7 +284,8 @@ func (s *Service) RecordWiRefDecision(
 			}
 			offersThreshold := dbMoney(pc.rules.OffersThreshold)
 			for _, it := range items {
-				if _, ok := chosen[it.ID]; !ok && !it.OffersWaived && dbMoney(it.PlannedAmount).GreaterThanOrEqual(offersThreshold) && len(itemOffers[it.ID]) > 0 {
+				needs := !it.OffersWaived && dbMoney(it.PlannedAmount).GreaterThanOrEqual(offersThreshold)
+				if _, ok := chosen[it.ID]; !ok && needs && len(itemOffers[it.ID]) > 0 {
 					return nil, apperror.InvalidField("chosenOffers")
 				}
 			}
