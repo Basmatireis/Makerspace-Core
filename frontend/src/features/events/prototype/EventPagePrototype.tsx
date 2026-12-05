@@ -11,8 +11,10 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  NumberInput,
   Tag,
   Tile,
+  Toggle,
 } from '@carbon/react';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -29,6 +31,9 @@ import {
   filledOf,
   inShift,
   initials,
+  isPublic,
+  placesLeft,
+  VERIFIED,
   isOrganizer,
   ME,
   rangeOf,
@@ -37,11 +42,12 @@ import {
   type ProtoEvent,
 } from './model';
 import { PrototypeBar, shiftTime, StatusTag } from './parts';
+import { AttendButton, attendanceLabel, PolicyEditor, PolicyTag } from './policy';
 import { ShiftList } from './ShiftList';
 import { ShiftPanel } from './ShiftPanel';
 import { PrototypeProvider, usePrototype } from './store';
 
-type Tab = 'shifts' | 'programme' | 'helpers' | 'tasks' | 'public';
+type Tab = 'shifts' | 'attendees' | 'programme' | 'helpers' | 'tasks' | 'public';
 
 export function EventPagePrototype() {
   return (
@@ -73,6 +79,9 @@ function EventPage() {
 
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: 'shifts', label: 'Shifts', count: event.shifts.length },
+    ...(event.attendance || organizer
+      ? [{ id: 'attendees' as const, label: 'Attendees', count: event.attendance?.attendees.length }]
+      : []),
     { id: 'programme', label: 'Programme', count: event.sessions.length },
     ...(organizer
       ? [
@@ -97,6 +106,7 @@ function EventPage() {
       titleAdornment={<StatusTag event={event} />}
       actions={
         <div className="ev-inline">
+          <AttendButton event={event} size="md" />
           {event.publicLive && (
             <Button kind="tertiary" renderIcon={Launch} as={Link} to={`/events-prototype/public/${event.id}`}>
               Public page
@@ -135,6 +145,7 @@ function EventPage() {
                 : 'Not set',
             },
             { label: 'Location', value: event.location },
+            ...(event.attendance ? [{ label: 'Attendees', value: attendanceLabel(event) }] : []),
             { label: 'Staffing', value: <FillMeter filled={filledOf(event)} required={requiredOf(event)} /> },
             {
               label: 'Your shifts',
@@ -179,6 +190,7 @@ function EventPage() {
             </PanelFrame>
           </div>
         )}
+        {tab === 'attendees' && <Attendees event={event} organizer={organizer} />}
         {tab === 'programme' && <Programme event={event} />}
         {tab === 'helpers' && <Helpers event={event} />}
         {tab === 'tasks' && <Tasks event={event} />}
@@ -325,7 +337,7 @@ function Tasks({ event }: { event: ProtoEvent }) {
 
 function PublicTab({ event }: { event: ProtoEvent }) {
   const publicPlaces = event.shifts.flatMap((shift) =>
-    shift.positions.filter((position) => position.publicSignup).map((position) => ({ shift, position })),
+    shift.positions.filter((position) => isPublic(position.policy)).map((position) => ({ shift, position })),
   );
   return (
     <div className="evp-public-tab">
@@ -362,6 +374,124 @@ function PublicTab({ event }: { event: ProtoEvent }) {
           </ul>
         )}
       </Tile>
+    </div>
+  );
+}
+
+const KIND_LABEL = { member: 'Member', verified: 'E-mail confirmed', anonymous: 'Anonymous' } as const;
+
+/** PROTOTYPE: visitors and participants. Members register with one click; organizers set who may register. */
+function Attendees({ event, organizer }: { event: ProtoEvent; organizer: boolean }) {
+  const { setAttendance, unattend } = usePrototype();
+  const attendance = event.attendance;
+  const left = attendance ? placesLeft(attendance) : null;
+  return (
+    <div className="evp-attendees">
+      <div className="evp-attendees__main">
+        {!attendance ? (
+          <EmptyState
+            title="This event takes no registrations"
+            description="Turn them on to let people say they are coming, for example to a workshop."
+          />
+        ) : (
+          <>
+            <Tile className="evp-attendees__head">
+              <div>
+                <p className="ev-secondary">Attendees</p>
+                <p className="evp-big">{attendanceLabel(event)}</p>
+                <p className="ev-secondary">
+                  {left === null ? 'No limit' : left === 0 ? 'Fully booked' : `${left} places left`} · Who can register:{' '}
+                  <PolicyTag policy={attendance.policy} />
+                </p>
+              </div>
+              <AttendButton event={event} size="md" />
+            </Tile>
+            {organizer || attendance.policy.who !== 'anonymous' ? (
+              <Table aria-label="Attendees" size="md">
+                <TableHead>
+                  <TableRow>
+                    <TableHeader>Name</TableHeader>
+                    <TableHeader>Signed up as</TableHeader>
+                    {organizer && <TableHeader>E-mail</TableHeader>}
+                    {organizer && (
+                      <TableHeader className="ev-col-actions">
+                        <span className="cds--visually-hidden">Remove</span>
+                      </TableHeader>
+                    )}
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {attendance.attendees.map((person) => (
+                    <TableRow key={person.id}>
+                      <TableCell>
+                        <span className="evp-person">
+                          <i
+                            className={`od-av${person.id === ME.id ? ' is-me' : person.kind === 'anonymous' ? ' od-av--anon' : ''}`}
+                          >
+                            {person.kind === 'anonymous' ? '' : initials(person.name)}
+                          </i>
+                          {person.id === ME.id ? `${person.name} (you)` : person.name}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <Tag
+                          size="sm"
+                          type={person.kind === 'member' ? 'cool-gray' : person.kind === 'verified' ? 'teal' : 'gray'}
+                        >
+                          {KIND_LABEL[person.kind ?? 'member']}
+                        </Tag>
+                      </TableCell>
+                      {organizer && <TableCell>{person.email ?? <span className="ev-secondary">—</span>}</TableCell>}
+                      {organizer && (
+                        <TableCell className="ev-col-actions">
+                          <Button kind="ghost" size="sm" onClick={() => unattend(event.id, person.id)}>
+                            Remove
+                          </Button>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : null}
+          </>
+        )}
+      </div>
+      {organizer && (
+        <Tile className="evp-attendees__settings">
+          <h3 className="evp-h3">Registration</h3>
+          <Toggle
+            id={`att-on-${event.id}`}
+            labelText="Take registrations"
+            labelA="Off"
+            labelB="On"
+            toggled={Boolean(attendance)}
+            onToggle={(on) => setAttendance(event.id, on ? { capacity: 20, policy: VERIFIED, attendees: [] } : null)}
+          />
+          {attendance && (
+            <>
+              <NumberInput
+                id={`att-cap-${event.id}`}
+                label="Places"
+                helperText="0 means no limit."
+                min={0}
+                value={attendance.capacity ?? 0}
+                onChange={(_change, { value }) =>
+                  setAttendance(event.id, { ...attendance, capacity: Number(value) > 0 ? Number(value) : null })
+                }
+              />
+              <PolicyEditor
+                id={`att-policy-${event.id}`}
+                value={attendance.policy}
+                onChange={(policy) => setAttendance(event.id, { ...attendance, policy })}
+              />
+              <p className="ev-secondary">
+                Helper shifts have their own setting per position, in the shift panel under Shifts.
+              </p>
+            </>
+          )}
+        </Tile>
+      )}
     </div>
   );
 }

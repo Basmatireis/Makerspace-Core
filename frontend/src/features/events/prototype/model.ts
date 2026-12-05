@@ -10,16 +10,48 @@ import { toInstant } from '../format';
 export type Persona = 'supervisor' | 'trainee' | 'organizer';
 export type EventStatus = 'draft' | 'confirmed' | 'completed' | 'cancelled';
 
-export type Helper = { id: string; name: string; external?: boolean };
+/** How someone signed up: with their member account, by name and a confirmed e-mail, or without any details. */
+export type SignupKind = 'member' | 'verified' | 'anonymous';
+export type Helper = { id: string; name: string; external?: boolean; kind?: SignupKind; email?: string };
+
+export const ROLES = ['Supervisor', 'Trainee', 'Visitor'] as const;
+export type Role = (typeof ROLES)[number];
+/**
+ * Who may sign up, for attendees of an event and for each shift position alike:
+ * - `roles`: members whose membership role is listed
+ * - `members`: anyone with an account
+ * - `verified`: anyone, with name and an e-mail address confirmed by a code
+ * - `anonymous`: anyone, no details needed (only a count)
+ */
+export type Who = 'roles' | 'members' | 'verified' | 'anonymous';
+export type Policy = { who: Who; roles: Role[] };
+export const MEMBERS: Policy = { who: 'members', roles: [] };
+export const VERIFIED: Policy = { who: 'verified', roles: [] };
+export const ANONYMOUS: Policy = { who: 'anonymous', roles: [] };
+export const ONLY = (...roles: Role[]): Policy => ({ who: 'roles', roles });
+/** Without an account people can only sign up when the policy is `verified` or `anonymous`. */
+export const isPublic = (policy: Policy) => policy.who === 'verified' || policy.who === 'anonymous';
+
+export function policyLabel(policy: Policy): string {
+  switch (policy.who) {
+    case 'roles':
+      return `${policy.roles.join(' or ') || 'No role'} only`;
+    case 'members':
+      return 'Members';
+    case 'verified':
+      return 'Anyone, confirmed e-mail';
+    default:
+      return 'Anyone, anonymous';
+  }
+}
+
+export type Attendance = { capacity: number | null; policy: Policy; attendees: Helper[] };
 export type Position = {
   id: string;
   name: string;
   required: number;
-  /** Empty when everyone may take it. */
-  roles: ('Supervisor' | 'Trainee')[];
   helpers: Helper[];
-  /** Also offered on the public page to people without an account. */
-  publicSignup?: boolean;
+  policy: Policy;
 };
 export type Shift = {
   id: string;
@@ -54,6 +86,8 @@ export type ProtoEvent = {
   sessions: Session[];
   shifts: Shift[];
   tasks: Task[];
+  /** Visitors and participants, separate from the helpers in the shifts. Null when the event takes no registrations. */
+  attendance: Attendance | null;
 };
 
 export const ME: Helper = { id: 'me', name: 'Ada Lovelace' };
@@ -83,14 +117,8 @@ function nextWeekday(weekday: number, min = 1, weeks = 0): number {
 let seq = 0;
 const id = (prefix: string) => `${prefix}-${++seq}`;
 
-function position(
-  name: string,
-  required: number,
-  helpers: Helper[] = [],
-  roles: Position['roles'] = [],
-  publicSignup = false,
-): Position {
-  return { id: id('pos'), name, required, roles, helpers, publicSignup };
+function position(name: string, required: number, helpers: Helper[] = [], policy: Policy = MEMBERS): Position {
+  return { id: id('pos'), name, required, helpers, policy };
 }
 
 function shift(
@@ -105,6 +133,15 @@ function shift(
   return { id: id('shift'), eventId, name, startsAt: at(day, from), endsAt: at(day, to), positions, ...extra };
 }
 
+type Seed = Omit<ProtoEvent, 'attendance'> & { attendance?: Attendance | null };
+const guest = (name: string, kind: SignupKind, email?: string): Helper => ({
+  id: id('guest'),
+  name,
+  kind,
+  email,
+  external: kind !== 'member',
+});
+
 function seed(): ProtoEvent[] {
   const lnf = nextWeekday(5, 3); // a Friday
   const repair = nextWeekday(6, 2); // a Saturday
@@ -112,7 +149,9 @@ function seed(): ProtoEvent[] {
   const tour = nextWeekday(2, 1); // a Tuesday this or next week
   const xmas = nextWeekday(4, 10, 1); // a Thursday ~2–3 weeks ahead
   const fair = 60;
-  return [
+  const arduino = nextWeekday(4, 6); // a Thursday ~1 week ahead
+  const laser = nextWeekday(1, 8); // a Monday ~1–2 weeks ahead
+  const list: Seed[] = [
     {
       id: 'lnf',
       name: 'Lange Nacht der Forschung',
@@ -155,10 +194,10 @@ function seed(): ProtoEvent[] {
           '17:00',
           '20:00',
           [
-            position('Laser cutter demo', 1, [], ['Supervisor']),
-            position('3D printing demo', 2, [p(1)], ['Supervisor']),
+            position('Laser cutter demo', 1, [], ONLY('Supervisor')),
+            position('3D printing demo', 2, [p(1)], ONLY('Supervisor')),
             position('Soldering corner', 2, [p(4)]),
-            position('Welcome desk', 2, [], [], true),
+            position('Welcome desk', 2, [], VERIFIED),
           ],
           { sessionId: 'lnf-s2', description: 'Machine demos need a supervisor who is trained on the machine.' },
         ),
@@ -169,8 +208,8 @@ function seed(): ProtoEvent[] {
           '20:00',
           '23:00',
           [
-            position('Laser cutter demo', 1, [p(2)], ['Supervisor']),
-            position('3D printing demo', 2, [], ['Supervisor']),
+            position('Laser cutter demo', 1, [p(2)], ONLY('Supervisor')),
+            position('3D printing demo', 2, [], ONLY('Supervisor')),
             position('Soldering corner', 2, []),
           ],
           { sessionId: 'lnf-s2' },
@@ -199,17 +238,22 @@ function seed(): ProtoEvent[] {
       sessions: [{ id: 'rep-s1', name: 'Repair Café', startsAt: at(repair, '10:00'), endsAt: at(repair, '15:00') }],
       shifts: [
         shift('repair', 'Morning', repair, '10:00', '12:30', [
-          position('Electronics bench', 2, [p(1)], ['Supervisor']),
+          position('Electronics bench', 2, [p(1)], ONLY('Supervisor')),
           position('Textiles', 1, [p(5)]),
-          position('Reception', 1, [], [], true),
+          position('Reception', 1, [], VERIFIED),
         ]),
         shift('repair', 'Afternoon', repair, '12:30', '15:00', [
-          position('Electronics bench', 2, [], ['Supervisor']),
+          position('Electronics bench', 2, [], ONLY('Supervisor')),
           position('Textiles', 1, []),
-          position('Reception', 1, [], [], true),
+          position('Reception', 1, [], VERIFIED),
         ]),
       ],
       tasks: [{ id: id('t'), title: 'Restock fuses', dueOn: dayOn(repair - 1), done: false, assignee: 'Hedy Lamarr' }],
+      attendance: {
+        capacity: null,
+        policy: ANONYMOUS,
+        attendees: [guest('Anonymous', 'anonymous'), guest('Anonymous', 'anonymous'), guest('Anonymous', 'anonymous')],
+      },
     },
     {
       id: 'tour',
@@ -244,8 +288,8 @@ function seed(): ProtoEvent[] {
       sessions: [],
       shifts: [
         shift('school', 'Workshop', school, '09:00', '12:00', [
-          position('Printer supervisor', 2, [], ['Supervisor']),
-          position('CAD helper', 2, [p(6)], ['Trainee']),
+          position('Printer supervisor', 2, [], ONLY('Supervisor')),
+          position('CAD helper', 2, [p(6)], ONLY('Trainee')),
         ]),
       ],
       tasks: [
@@ -272,12 +316,88 @@ function seed(): ProtoEvent[] {
       sessions: [],
       shifts: [
         shift('xmas', 'Ornament workshop', xmas, '18:00', '20:00', [
-          position('Laser cutter', 1, [p(1)], ['Supervisor']),
+          position('Laser cutter', 1, [p(1)], ONLY('Supervisor')),
           position('Helper', 2, [p(4), p(5)]),
         ]),
         shift('xmas', 'Bar', xmas, '18:00', '22:00', [position('Bar', 2, [p(2)])]),
       ],
       tasks: [],
+      attendance: {
+        capacity: 40,
+        policy: MEMBERS,
+        attendees: [p(0), p(1), p(2), p(4), p(5)].map((item) => ({ ...item, kind: 'member' as const })),
+      },
+    },
+    {
+      id: 'arduino',
+      name: 'Arduino for beginners',
+      status: 'confirmed',
+      location: 'Seminar room',
+      owner: 'Hedy Lamarr',
+      description: 'Two-hour workshop: blink an LED, read a sensor, build a tiny thermometer. Kits are provided.',
+      publicLive: true,
+      publicTitle: 'Workshop: Arduino for beginners',
+      publicDescription:
+        'No experience needed. In two hours you blink an LED, read a temperature sensor and build a tiny thermometer to take home. Kits are provided, bring a laptop if you have one.',
+      accent: '#0072c3',
+      sessions: [
+        {
+          id: 'ard-s1',
+          name: 'Workshop',
+          startsAt: at(arduino, '18:00'),
+          endsAt: at(arduino, '20:00'),
+          location: 'Seminar room',
+        },
+      ],
+      shifts: [
+        shift('arduino', 'Workshop', arduino, '17:30', '20:30', [
+          position('Tutor', 2, [p(2)], ONLY('Supervisor')),
+          position('Kit helper', 1, [], ONLY('Supervisor', 'Trainee')),
+        ]),
+      ],
+      tasks: [
+        { id: id('t'), title: 'Count Arduino kits', dueOn: dayOn(arduino - 2), done: false, assignee: 'Hedy Lamarr' },
+      ],
+      attendance: {
+        capacity: 12,
+        policy: VERIFIED,
+        attendees: [
+          guest('Marie Curie', 'verified', 'marie@example.org'),
+          guest('Nikola Tesla', 'verified', 'nikola@example.org'),
+          { ...p(6), kind: 'member' },
+          guest('Ada Yonath', 'verified', 'ada.y@example.org'),
+          guest('Rosalind Franklin', 'verified', 'rosalind@example.org'),
+          guest('Carl Gauss', 'verified', 'carl@example.org'),
+          guest('Emmy Noether', 'verified', 'emmy@example.org'),
+          guest('Lise Meitner', 'verified', 'lise@example.org'),
+          guest('Max Planck', 'verified', 'max@example.org'),
+        ],
+      },
+    },
+    {
+      id: 'laser',
+      name: 'Laser cutter introduction',
+      status: 'confirmed',
+      location: 'Workshop',
+      owner: 'Alan Turing',
+      description: 'Safety briefing and first cut. Required before using the laser cutter on your own.',
+      publicLive: false,
+      publicTitle: '',
+      publicDescription: '',
+      accent: '#a2191f',
+      sessions: [],
+      shifts: [
+        shift('laser', 'Instructor', laser, '17:00', '19:00', [position('Instructor', 1, [], ONLY('Supervisor'))]),
+      ],
+      tasks: [],
+      attendance: {
+        capacity: 6,
+        policy: ONLY('Trainee', 'Visitor'),
+        attendees: [
+          { ...p(3), kind: 'member' },
+          { ...p(5), kind: 'member' },
+        ],
+      },
     },
     {
       id: 'fair',
@@ -307,18 +427,37 @@ function seed(): ProtoEvent[] {
       accent: '#6f6f6f',
       sessions: [],
       shifts: [
-        shift('halloween', 'Soldering', -36, '18:00', '21:00', [position('Supervisor', 2, [ME, p(3)], ['Supervisor'])]),
+        shift('halloween', 'Soldering', -36, '18:00', '21:00', [
+          position('Supervisor', 2, [ME, p(3)], ONLY('Supervisor')),
+        ]),
       ],
       tasks: [],
     },
   ];
+  return list.map((event) => ({ ...event, attendance: event.attendance ?? null }));
 }
 
 export const initialEvents = seed;
 
 // ---- Rules -------------------------------------------------------------------------------------------------------
 
-export const roleOf = (persona: Persona) => (persona === 'trainee' ? 'Trainee' : 'Supervisor');
+export const roleOf = (persona: Persona): Role => (persona === 'trainee' ? 'Trainee' : 'Supervisor');
+/** Whether a signed-in member with this persona passes the policy. */
+export const allows = (policy: Policy, persona: Persona) =>
+  policy.who !== 'roles' || policy.roles.includes(roleOf(persona));
+
+export type AttendState = 'registered' | 'open' | 'full' | 'role' | 'closed' | 'none';
+export function attendState(event: ProtoEvent, persona: Persona): AttendState {
+  const attendance = event.attendance;
+  if (!attendance) return 'none';
+  if (attendance.attendees.some((item) => item.id === ME.id)) return 'registered';
+  if (event.status !== 'confirmed' || scopeOf(event) !== 'upcoming') return 'closed';
+  if (attendance.capacity !== null && attendance.attendees.length >= attendance.capacity) return 'full';
+  if (!allows(attendance.policy, persona)) return 'role';
+  return 'open';
+}
+export const placesLeft = (attendance: Attendance) =>
+  attendance.capacity === null ? null : Math.max(0, attendance.capacity - attendance.attendees.length);
 export const isOrganizer = (persona: Persona) => persona === 'organizer';
 
 export const isMine = (position: Position) => position.helpers.some((helper) => helper.id === ME.id);
@@ -332,6 +471,7 @@ export type JoinState =
   | { kind: 'mine' }
   | { kind: 'full' }
   | { kind: 'role'; roles: string[] }
+  | { kind: 'members' }
   | { kind: 'in-shift' }
   | { kind: 'closed' };
 
@@ -340,8 +480,7 @@ export function joinState(event: ProtoEvent, shift: Shift, position: Position, p
   if (isMine(position)) return { kind: 'mine' };
   if (event.status !== 'confirmed' || ended(shift)) return { kind: 'closed' };
   if (free(position) === 0) return { kind: 'full' };
-  if (position.roles.length > 0 && !position.roles.includes(roleOf(persona)))
-    return { kind: 'role', roles: position.roles };
+  if (!allows(position.policy, persona)) return { kind: 'role', roles: position.policy.roles };
   if (inShift(shift)) return { kind: 'in-shift' };
   return { kind: 'joinable' };
 }

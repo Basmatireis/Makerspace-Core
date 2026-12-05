@@ -1,0 +1,177 @@
+/* eslint-disable react-refresh/only-export-components -- PROTOTYPE: the attend hook lives beside its button */
+import { Checkmark } from '@carbon/icons-react';
+import { Button, Dropdown, FilterableMultiSelect, RadioButton, RadioButtonGroup, Tag } from '@carbon/react';
+import { useNotify } from '../../../app/toasts';
+import {
+  attendState,
+  placesLeft,
+  policyLabel,
+  ROLES,
+  type Policy,
+  type ProtoEvent,
+  type Role,
+  type Who,
+} from './model';
+import { usePrototype } from './store';
+
+const WHO: { id: Who; label: string; helper: string }[] = [
+  { id: 'roles', label: 'Members with a role', helper: 'Only members whose membership role you pick.' },
+  { id: 'members', label: 'Members', helper: 'Anyone with an account, signed in.' },
+  {
+    id: 'verified',
+    label: 'Anyone with name and e-mail',
+    helper: 'No account needed. They confirm their e-mail with a code and get a link to cancel.',
+  },
+  { id: 'anonymous', label: 'Anyone, anonymous', helper: 'No details at all, only counted. They cannot cancel later.' },
+];
+
+/**
+ * PROTOTYPE: who may sign up. The same control sets it for attendees of an event and for each shift position.
+ * `radio` is the full form (attendee settings), `compact` a dropdown for the shift panel.
+ */
+export function PolicyEditor({
+  id,
+  value,
+  onChange,
+  variant = 'radio',
+}: {
+  id: string;
+  value: Policy;
+  onChange: (policy: Policy) => void;
+  variant?: 'radio' | 'compact';
+}) {
+  const setWho = (who: Who) =>
+    onChange({ who, roles: who === 'roles' ? (value.roles.length ? value.roles : ['Supervisor']) : [] });
+  const roles =
+    value.who === 'roles' ? (
+      <FilterableMultiSelect<Role>
+        id={`${id}-roles`}
+        titleText="Roles"
+        placeholder="Pick roles"
+        helperText={value.roles.length ? `Selected: ${value.roles.join(', ')}` : 'Pick at least one role.'}
+        size={variant === 'compact' ? 'sm' : 'md'}
+        items={[...ROLES]}
+        itemToString={(item) => item ?? ''}
+        initialSelectedItems={value.roles}
+        onChange={({ selectedItems }) => onChange({ who: 'roles', roles: (selectedItems ?? []) as Role[] })}
+      />
+    ) : null;
+  if (variant === 'compact')
+    return (
+      <div className="evp-policy evp-policy--compact">
+        <Dropdown<(typeof WHO)[number]>
+          id={`${id}-who`}
+          titleText="Who can sign up"
+          label="Who can sign up"
+          size="sm"
+          items={WHO}
+          itemToString={(item) => item?.label ?? ''}
+          selectedItem={WHO.find((item) => item.id === value.who)}
+          onChange={({ selectedItem }) => selectedItem && setWho(selectedItem.id)}
+        />
+        {roles}
+      </div>
+    );
+  return (
+    <div className="evp-policy">
+      <RadioButtonGroup
+        legendText="Who can sign up"
+        name={`${id}-who`}
+        orientation="vertical"
+        valueSelected={value.who}
+        onChange={(selected) => setWho(selected as Who)}
+      >
+        {WHO.map((item) => (
+          <RadioButton
+            key={item.id}
+            id={`${id}-${item.id}`}
+            value={item.id}
+            labelText={
+              <span className="evp-radio">
+                {item.label}
+                <small>{item.helper}</small>
+              </span>
+            }
+          />
+        ))}
+      </RadioButtonGroup>
+      {roles}
+    </div>
+  );
+}
+
+export function PolicyTag({ policy }: { policy: Policy }) {
+  const type = policy.who === 'roles' ? 'purple' : policy.who === 'members' ? 'cool-gray' : 'teal';
+  return (
+    <Tag size="sm" type={type}>
+      {policyLabel(policy)}
+    </Tag>
+  );
+}
+
+/** Attendance at a glance: "7 of 12" (or "7 coming" without a limit). */
+export function attendanceLabel(event: ProtoEvent): string {
+  const attendance = event.attendance;
+  if (!attendance) return '—';
+  return attendance.capacity === null
+    ? `${attendance.attendees.length} coming`
+    : `${attendance.attendees.length} of ${attendance.capacity}`;
+}
+
+/** One click registers the signed-in member as an attendee; the toast offers Undo, like Join for shifts. */
+export function AttendButton({ event, size = 'sm' }: { event: ProtoEvent; size?: 'sm' | 'md' }) {
+  const { persona, attend, unattend } = usePrototype();
+  const notify = useNotify();
+  const state = attendState(event, persona);
+  if (state === 'none') return null;
+  if (state === 'registered')
+    return (
+      <span className="evp-attend">
+        <Tag size="sm" type="green" renderIcon={Checkmark}>
+          You're coming
+        </Tag>
+        <Button
+          kind="ghost"
+          size={size}
+          onClick={(click) => {
+            click.stopPropagation();
+            unattend(event.id);
+            notify({
+              kind: 'info',
+              title: `You cancelled: ${event.name}`,
+              action: { label: 'Undo', run: () => attend(event.id) },
+            });
+          }}
+        >
+          Cancel
+        </Button>
+      </span>
+    );
+  if (state === 'open')
+    return (
+      <Button
+        kind="tertiary"
+        size={size}
+        onClick={(click) => {
+          click.stopPropagation();
+          attend(event.id);
+          notify({
+            kind: 'success',
+            title: `You're coming: ${event.name}`,
+            subtitle: event.attendance && placesLeft(event.attendance) !== null ? 'Your place is reserved.' : undefined,
+            action: { label: 'Undo', run: () => event.attendance && unattend(event.id) },
+          });
+        }}
+      >
+        Register
+      </Button>
+    );
+  if (state === 'role' && event.attendance) return <PolicyTag policy={event.attendance.policy} />;
+  if (state === 'full')
+    return (
+      <Tag size="sm" type="gray">
+        Full
+      </Tag>
+    );
+  return null;
+}

@@ -285,3 +285,67 @@
     grid-column: 1 / -1;
   }
 }
+
+// Registration and rules
+.evp-attend,
+.evp-attend-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+}
+.evp-policy {
+  display: grid;
+  gap: $spacing-05;
+}
+.evp-policy--compact {
+  gap: $spacing-03;
+  padding-block: $spacing-04;
+}
+.evp-policy-line {
+  padding-block: $spacing-03;
+  color: theme.$text-secondary;
+  @include type-style('label-01');
+}
+.evp-radio {
+  display: grid;
+  gap: 0.125rem;
+}
+.evp-radio small {
+  color: theme.$text-secondary;
+  @include type-style('helper-text-01');
+}
+.evp-kind {
+  color: theme.$text-secondary;
+  @include type-style('label-01');
+}
+.evp-attendees {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: $spacing-05;
+  align-items: start;
+}
+@media (min-width: 82rem) {
+  .evp-attendees {
+    grid-template-columns: minmax(0, 1fr) 24rem;
+  }
+}
+.evp-attendees__main {
+  display: grid;
+  gap: $spacing-05;
+  min-inline-size: 0;
+}
+.evp-attendees__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: $spacing-05;
+}
+.evp-attendees__settings {
+  display: grid;
+  gap: $spacing-06;
+}
+.evp-big {
+  @include type-style('productive-heading-04');
+}

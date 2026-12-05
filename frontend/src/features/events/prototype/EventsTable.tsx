@@ -17,6 +17,7 @@ import { dateOf, shortDate, timeRange } from '../../opendays/model/dates';
 import { FillMeter } from '../components/FillMeter';
 import { filledOf, inShift, isOrganizer, joinState, rangeOf, requiredOf, type ProtoEvent } from './model';
 import { JoinButton, PlaceDots, PositionState, shiftTime, StatusTag } from './parts';
+import { AttendButton, attendanceLabel } from './policy';
 import { usePrototype } from './store';
 
 function rangeLabel(event: ProtoEvent) {
@@ -50,7 +51,7 @@ export function EventsTable({ events }: { events: ProtoEvent[] }) {
         sum + shift.positions.filter((item) => joinState(event, shift, item, persona).kind === 'joinable').length,
       0,
     );
-  const columns = organizer ? 8 : 6;
+  const columns = organizer ? 9 : 7;
 
   return (
     <Table aria-label="Events" className="evp-table">
@@ -61,6 +62,7 @@ export function EventsTable({ events }: { events: ProtoEvent[] }) {
           <TableHeader>Event</TableHeader>
           {organizer && <TableHeader>Status</TableHeader>}
           <TableHeader>Staffing</TableHeader>
+          <TableHeader>Attendees</TableHeader>
           {organizer ? (
             <>
               <TableHeader>Tasks</TableHeader>
@@ -104,6 +106,16 @@ export function EventsTable({ events }: { events: ProtoEvent[] }) {
                     <span className="ev-secondary">No places</span>
                   ) : (
                     <FillMeter filled={filledOf(event)} required={requiredOf(event)} />
+                  )}
+                </TableCell>
+                <TableCell>
+                  {event.attendance ? (
+                    <div className="evp-attend-cell">
+                      <span>{attendanceLabel(event)}</span>
+                      <AttendButton event={event} />
+                    </div>
+                  ) : (
+                    <span className="ev-secondary">—</span>
                   )}
                 </TableCell>
                 {organizer ? (

@@ -9,6 +9,12 @@ import { EventsHomePrototype } from '../src/features/events/prototype/EventsHome
 import { EventPagePrototype } from '../src/features/events/prototype/EventPagePrototype';
 import { PublicEventPrototype } from '../src/features/events/prototype/PublicEventPrototype';
 
+const PUBLIC = [
+  { id: 'arduino', label: 'Public: Workshop' },
+  { id: 'lnf', label: 'Public: Research night' },
+  { id: 'repair', label: 'Public: Repair Café' },
+];
+
 function Shell() {
   const { pathname } = useLocation();
   const isPublic = pathname.startsWith('/events-prototype/public');
@@ -23,9 +29,16 @@ function Shell() {
             <HeaderMenuItem as={Link} to="/events/prototype" isActive={!isPublic}>
               Internal (members)
             </HeaderMenuItem>
-            <HeaderMenuItem as={Link} to="/events-prototype/public/lnf" isActive={isPublic}>
-              Public page
-            </HeaderMenuItem>
+            {PUBLIC.map((item) => (
+              <HeaderMenuItem
+                key={item.id}
+                as={Link}
+                to={`/events-prototype/public/${item.id}`}
+                isActive={pathname === `/events-prototype/public/${item.id}`}
+              >
+                {item.label}
+              </HeaderMenuItem>
+            ))}
           </HeaderNavigation>
         </Header>
       </Theme>

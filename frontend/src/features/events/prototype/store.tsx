@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- PROTOTYPE: the provider and its hook belong together */
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { initialEvents, ME, type Helper, type Persona, type ProtoEvent } from './model';
+import { initialEvents, ME, type Attendance, type Helper, type Persona, type Policy, type ProtoEvent } from './model';
 
 /**
  * PROTOTYPE: in-memory state for the events prototype. Lives as long as the browser tab; nothing is saved. The
@@ -14,7 +14,16 @@ type Store = {
   leave: (positionId: string, helperId?: string) => void;
   assign: (positionId: string, helper: Helper) => void;
   find: (eventId: string) => ProtoEvent | undefined;
+  /** Registers an attendee; without a helper it registers the signed-in person. */
+  attend: (eventId: string, helper?: Helper) => void;
+  unattend: (eventId: string, helperId?: string) => void;
+  setPositionPolicy: (positionId: string, policy: Policy) => void;
+  setAttendance: (eventId: string, attendance: Attendance | null) => void;
 };
+
+function mapEvent(events: ProtoEvent[], eventId: string, change: (event: ProtoEvent) => ProtoEvent) {
+  return events.map((event) => (event.id === eventId ? change(event) : event));
+}
 
 const StoreContext = createContext<Store | null>(null);
 
@@ -69,6 +78,46 @@ export function PrototypeProvider({ children }: { children: ReactNode }) {
           ),
         })),
       find: (eventId) => state.events.find((event) => event.id === eventId),
+      attend: (eventId, helper = { ...ME, kind: 'member' }) =>
+        update((current) => ({
+          ...current,
+          events: mapEvent(current.events, eventId, (event) =>
+            event.attendance && !event.attendance.attendees.some((item) => item.id === helper.id)
+              ? { ...event, attendance: { ...event.attendance, attendees: [...event.attendance.attendees, helper] } }
+              : event,
+          ),
+        })),
+      unattend: (eventId, helperId = ME.id) =>
+        update((current) => ({
+          ...current,
+          events: mapEvent(current.events, eventId, (event) =>
+            event.attendance
+              ? {
+                  ...event,
+                  attendance: {
+                    ...event.attendance,
+                    attendees: event.attendance.attendees.filter((item) => item.id !== helperId),
+                  },
+                }
+              : event,
+          ),
+        })),
+      setPositionPolicy: (positionId, policy) =>
+        update((current) => ({
+          ...current,
+          events: current.events.map((event) => ({
+            ...event,
+            shifts: event.shifts.map((shift) => ({
+              ...shift,
+              positions: shift.positions.map((item) => (item.id === positionId ? { ...item, policy } : item)),
+            })),
+          })),
+        })),
+      setAttendance: (eventId, attendance) =>
+        update((current) => ({
+          ...current,
+          events: mapEvent(current.events, eventId, (event) => ({ ...event, attendance })),
+        })),
     }),
     [state, update],
   );

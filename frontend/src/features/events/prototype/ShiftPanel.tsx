@@ -16,12 +16,13 @@ import {
   type ShiftRef,
 } from './model';
 import { JoinButton, PositionState, shiftTime } from './parts';
+import { PolicyEditor, PolicyTag } from './policy';
 import { usePrototype } from './store';
 
 /** PROTOTYPE: the shift detail beside the list: who is there, free places with Join, and Assign for organizers. */
 export function ShiftPanel({ refOf, onClose }: { refOf: ShiftRef; onClose: () => void }) {
   const { event, shift } = refOf;
-  const { events, persona } = usePrototype();
+  const { events, persona, setPositionPolicy } = usePrototype();
   const session = event.sessions.find((item) => item.id === shift.sessionId);
   const conflict = conflictOf(events, shift);
   return (
@@ -54,6 +55,18 @@ export function ShiftPanel({ refOf, onClose }: { refOf: ShiftRef; onClose: () =>
           action={<PositionState event={event} shift={shift} position={position} />}
         >
           <PositionPeople refOf={refOf} position={position} organizer={isOrganizer(persona)} />
+          {isOrganizer(persona) ? (
+            <PolicyEditor
+              id={`policy-${position.id}`}
+              variant="compact"
+              value={position.policy}
+              onChange={(policy) => setPositionPolicy(position.id, policy)}
+            />
+          ) : (
+            <p className="evp-policy-line">
+              Who can sign up: <PolicyTag policy={position.policy} />
+            </p>
+          )}
         </DetailPanelSection>
       ))}
     </DetailPanel>
@@ -70,7 +83,15 @@ function PositionPeople({ refOf, position, organizer }: { refOf: ShiftRef; posit
       {position.helpers.map((helper) => (
         <li key={helper.id}>
           <i className={`od-av${helper.id === ME.id ? ' is-me' : ''}`}>{initials(helper.name)}</i>
-          <span>{helper.id === ME.id ? 'You' : helper.name}</span>
+          <span>
+            {helper.id === ME.id ? 'You' : helper.name}
+            {helper.external && (
+              <small className="evp-kind">
+                {' '}
+                · {helper.kind === 'anonymous' ? 'anonymous' : 'no account, e-mail confirmed'}
+              </small>
+            )}
+          </span>
           {helper.id === ME.id ? (
             <JoinButton event={event} shift={shift} position={position} />
           ) : (
