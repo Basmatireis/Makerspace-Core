@@ -1,0 +1,235 @@
+/* eslint-disable react-refresh/only-export-components -- PROTOTYPE: small helpers and hooks live beside the parts that use them */
+import { Checkmark } from '@carbon/icons-react';
+import { Button, ContentSwitcher, Switch, Tag } from '@carbon/react';
+import { useNotify } from '../../../app/toasts';
+import { dateOf, dayOfMonth, monthShort, timeRange, weekdayShort } from '../../opendays/model/dates';
+import {
+  ME,
+  free,
+  initials,
+  isMine,
+  joinState,
+  type Persona,
+  type Position,
+  type ProtoEvent,
+  type Shift,
+} from './model';
+import { usePrototype } from './store';
+
+/** PROTOTYPE: the strip on every prototype page that says it is sample data and switches the viewer's role. */
+export function PrototypeBar() {
+  const { persona, setPersona } = usePrototype();
+  const personas: { id: Persona; label: string }[] = [
+    { id: 'supervisor', label: 'Supervisor' },
+    { id: 'trainee', label: 'Trainee' },
+    { id: 'organizer', label: 'Organizer' },
+  ];
+  return (
+    <div className="evp-bar" role="note">
+      <span>
+        <strong>Prototype</strong> · sample data, nothing is saved. View as
+      </span>
+      <ContentSwitcher
+        size="sm"
+        selectedIndex={personas.findIndex((item) => item.id === persona)}
+        onChange={({ index }) => setPersona(personas[index ?? 0].id)}
+      >
+        {personas.map((item) => (
+          <Switch key={item.id} name={item.id} text={item.label} />
+        ))}
+      </ContentSwitcher>
+    </div>
+  );
+}
+
+export function DateBlock({ instant }: { instant?: string }) {
+  if (!instant) return <span className="od-date od-date--same" aria-hidden="true" />;
+  const date = dateOf(instant);
+  return (
+    <span className="od-date">
+      <span className="od-date__wd">{weekdayShort(date)}</span>
+      <span className="od-date__d">{dayOfMonth(date)}</span>
+      <span className="od-date__m">{monthShort(date)}</span>
+    </span>
+  );
+}
+
+export const shiftTime = (shift: Shift) => timeRange(shift.startsAt, shift.endsAt);
+
+/** The places of one position as avatars, in the Open Days style: green = you, blue ring = free and yours to take. */
+export function PlaceDots({
+  event,
+  shift,
+  position,
+  max = 4,
+}: {
+  event: ProtoEvent;
+  shift: Shift;
+  position: Position;
+  max?: number;
+}) {
+  const { persona } = usePrototype();
+  const forMe = joinState(event, shift, position, persona).kind === 'joinable';
+  const taken = position.helpers.map((helper) => (
+    <i
+      key={helper.id}
+      className={`od-av${helper.id === ME.id ? ' is-me' : ''}`}
+      title={helper.id === ME.id ? 'You' : helper.name}
+    >
+      {initials(helper.name)}
+    </i>
+  ));
+  const empty = Array.from({ length: free(position) }, (_, index) => (
+    <i key={`free-${index}`} className={`od-av od-av--free${forMe ? ' is-for-me' : ' is-needed'}`} />
+  ));
+  const all = [...taken, ...empty];
+  const shown =
+    all.length > max
+      ? [
+          ...all.slice(0, max - 1),
+          <i key="more" className="od-av od-av--more">
+            +{all.length - max + 1}
+          </i>,
+        ]
+      : all;
+  return (
+    <span className="od-places" title={`${position.name}: ${position.helpers.length} of ${position.required}`}>
+      <span className="od-places__dots">{shown}</span>
+      <span className="od-places__n">
+        {position.helpers.length}/{position.required}
+      </span>
+    </span>
+  );
+}
+
+/** What the row says to the viewer about one position. */
+export function PositionState({ event, shift, position }: { event: ProtoEvent; shift: Shift; position: Position }) {
+  const { persona } = usePrototype();
+  const state = joinState(event, shift, position, persona);
+  switch (state.kind) {
+    case 'mine':
+      return (
+        <Tag size="sm" type="green" renderIcon={Checkmark}>
+          You're in
+        </Tag>
+      );
+    case 'joinable':
+      return (
+        <Tag size="sm" type="red">
+          {free(position) === 1 ? '1 place free' : `${free(position)} places free`}
+        </Tag>
+      );
+    case 'full':
+      return (
+        <Tag size="sm" type="gray">
+          Full
+        </Tag>
+      );
+    case 'role':
+      return (
+        <Tag size="sm" type="purple">
+          {state.roles.join(' or ')} only
+        </Tag>
+      );
+    case 'in-shift':
+      return (
+        <Tag size="sm" type="cool-gray">
+          You're in this shift
+        </Tag>
+      );
+    default:
+      return null;
+  }
+}
+
+/**
+ * One click signs up: no dialog, no confirmation. The toast offers Undo instead, which is quicker for the common case
+ * and still forgiving for a mis-click.
+ */
+export function useJoin() {
+  const { join, leave } = usePrototype();
+  const notify = useNotify();
+  return (event: ProtoEvent, shift: Shift, position: Position) => {
+    join(position.id);
+    notify({
+      kind: 'success',
+      title: `You're in: ${shift.name}`,
+      subtitle: `${position.name} · ${event.name}, ${shiftTime(shift)}`,
+      action: { label: 'Undo', run: () => leave(position.id) },
+    });
+  };
+}
+
+export function useLeave() {
+  const { join, leave } = usePrototype();
+  const notify = useNotify();
+  return (shift: Shift, position: Position) => {
+    leave(position.id);
+    notify({
+      kind: 'info',
+      title: `You left ${shift.name}`,
+      subtitle: `Your place as ${position.name} is open again.`,
+      action: { label: 'Undo', run: () => join(position.id) },
+    });
+  };
+}
+
+export function JoinButton({
+  event,
+  shift,
+  position,
+  label = 'Join',
+  kind = 'tertiary',
+}: {
+  event: ProtoEvent;
+  shift: Shift;
+  position: Position;
+  label?: string;
+  kind?: 'primary' | 'tertiary';
+}) {
+  const { persona } = usePrototype();
+  const doJoin = useJoin();
+  const doLeave = useLeave();
+  if (isMine(position))
+    return (
+      <Button
+        kind="ghost"
+        size="sm"
+        onClick={(click) => {
+          click.stopPropagation();
+          doLeave(shift, position);
+        }}
+      >
+        Leave
+      </Button>
+    );
+  if (joinState(event, shift, position, persona).kind !== 'joinable') return null;
+  return (
+    <Button
+      kind={kind}
+      size="sm"
+      onClick={(click) => {
+        click.stopPropagation();
+        doJoin(event, shift, position);
+      }}
+    >
+      {label}
+    </Button>
+  );
+}
+
+export const STATUS_TAG: Record<ProtoEvent['status'], { label: string; type: 'gray' | 'green' | 'blue' | 'red' }> = {
+  draft: { label: 'Draft', type: 'gray' },
+  confirmed: { label: 'Confirmed', type: 'green' },
+  completed: { label: 'Completed', type: 'blue' },
+  cancelled: { label: 'Cancelled', type: 'red' },
+};
+
+export function StatusTag({ event }: { event: ProtoEvent }) {
+  const info = STATUS_TAG[event.status];
+  return (
+    <Tag size="sm" type={info.type}>
+      {info.label}
+    </Tag>
+  );
+}

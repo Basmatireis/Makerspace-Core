@@ -21,6 +21,9 @@ import {
   EventDetailPage,
   EventSignupManagementPage,
   EventsPage,
+  EventsHomePrototype,
+  EventPagePrototype,
+  PublicEventPrototype,
   ExternalInvoiceRedirect,
   FilamentSpoolDetailPage,
   HelpArticlePage,
@@ -180,6 +183,15 @@ export function App() {
           <Route path="/legal/imprint" element={<LegalPage kind="imprint" />} />
           <Route path="/legal/privacy" element={<LegalPage kind="privacy" />} />
           <Route path="/legal-and-privacy" element={<Navigate to="/legal/imprint" replace />} />
+          {/* PROTOTYPE: public page of the events prototype (sample data). */}
+          <Route
+            path="/events-prototype/public/:eventId"
+            element={
+              <WithPublicFooter>
+                <PublicEventPrototype />
+              </WithPublicFooter>
+            }
+          />
           <Route
             path="/events/public/:publicId"
             element={
@@ -255,6 +267,23 @@ export function App() {
               element={
                 <PermissionRoute anyOf={['events.read', 'events.manage', 'events.staffing.manage', 'events.assign']}>
                   <EventsPage />
+                </PermissionRoute>
+              }
+            />
+            {/* PROTOTYPE: events UI prototype with sample data. */}
+            <Route
+              path="events/prototype"
+              element={
+                <PermissionRoute anyOf={['events.read', 'events.manage', 'events.staffing.manage', 'events.assign']}>
+                  <EventsHomePrototype />
+                </PermissionRoute>
+              }
+            />
+            <Route
+              path="events/prototype/:eventId"
+              element={
+                <PermissionRoute anyOf={['events.read', 'events.manage', 'events.staffing.manage', 'events.assign']}>
+                  <EventPagePrototype />
                 </PermissionRoute>
               }
             />

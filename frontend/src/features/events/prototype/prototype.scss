@@ -1,0 +1,287 @@
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/type' as *;
+@use '@carbon/styles/scss/theme' as theme;
+
+// PROTOTYPE: layout glue for the events prototype. It builds on the Open Days list classes (.od-row, .od-date …) and
+// only adds the event column and the public page.
+
+.evp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03 $spacing-05;
+  padding: $spacing-03 $spacing-05;
+  border-inline-start: 3px solid theme.$support-warning;
+  background: theme.$layer-01;
+  @include type-style('body-compact-01');
+}
+.evp-bar .cds--content-switcher {
+  inline-size: 22rem;
+}
+
+.od-list .od-row.evp-row {
+  grid-template-columns: 4rem 7.5rem minmax(12rem, 2fr) minmax(8rem, 1fr) 12rem 6.5rem;
+}
+.od-list .od-row.evp-row--session {
+  cursor: default;
+}
+.evp-what {
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+.evp-what b {
+  font-weight: 600;
+}
+.evp-what small {
+  color: theme.$text-secondary;
+  @include type-style('label-01');
+}
+.evp-what__event {
+  @include type-style('label-01');
+}
+.evp-pos {
+  font-weight: 400;
+}
+.evp-dot {
+  display: inline-block;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  margin-inline-end: $spacing-02;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.evp-slotname {
+  padding-inline-start: $spacing-04;
+}
+.evp-conflict,
+.evp-what .evp-conflict {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+  color: theme.$support-caution-major;
+}
+.od-list .od-row--head.evp-row > span {
+  display: block;
+}
+
+@container odlist (max-width: 62rem) {
+  .od-list .od-row.evp-row {
+    grid-template-columns: 3.5rem 6.5rem minmax(8rem, 1fr) minmax(6rem, 0.8fr) 10rem 5.5rem;
+  }
+}
+@container odlist (max-width: 46rem) {
+  .od-list .od-row.evp-row {
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    grid-template-areas: 'date when state' 'date what what' 'date places act';
+    gap: $spacing-03 $spacing-04;
+  }
+  .evp-row > .od-date {
+    grid-area: date;
+  }
+  .evp-row > .od-when,
+  .evp-row > span:nth-child(2) {
+    grid-area: when;
+  }
+  .evp-row > .evp-what,
+  .evp-row > .evp-slotname {
+    grid-area: what;
+  }
+  .evp-row > .od-col {
+    grid-area: places;
+  }
+  .evp-row > .od-state {
+    grid-area: state;
+    justify-self: end;
+  }
+  .evp-row > .od-act {
+    grid-area: act;
+  }
+  .od-list .od-row--slot.evp-row {
+    grid-template-areas: 'date what state' 'date places act';
+    padding-block: $spacing-03;
+  }
+  .od-row--slot.evp-row > span:nth-child(2) {
+    display: none;
+  }
+}
+
+// Panel
+.evp-panel-text {
+  margin: 0;
+  padding: 0 $spacing-05 $spacing-05;
+  @include type-style('body-01');
+}
+.evp-people {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.evp-people li {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+  min-block-size: 2.75rem;
+  border-block-end: 1px solid theme.$border-subtle-01;
+}
+.evp-people li > span:first-of-type {
+  flex: 1;
+}
+.evp-people__free > span:first-of-type {
+  color: theme.$text-secondary;
+}
+.evp-people__acts {
+  display: flex;
+  gap: $spacing-03;
+  flex: none !important;
+}
+.evp-people__assign {
+  display: block !important;
+  padding-block: $spacing-03;
+}
+.evp-person {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+// Tables
+.evp-table .evp-dot {
+  margin-inline-end: $spacing-03;
+}
+.evp-mini {
+  display: grid;
+  margin: 0;
+  padding: 0 0 $spacing-03;
+  list-style: none;
+}
+.evp-mini li {
+  display: grid;
+  grid-template-columns: 11rem minmax(10rem, 1fr) 10rem 11rem 6rem;
+  gap: $spacing-04;
+  align-items: center;
+  min-block-size: 2.5rem;
+}
+.evp-mini li.is-first:not(:first-child) {
+  border-block-start: 1px solid theme.$border-subtle-01;
+}
+.evp-mini__when {
+  font-variant-numeric: tabular-nums;
+  color: theme.$text-secondary;
+  @include type-style('label-01');
+}
+.evp-mini__what {
+  display: flex;
+  gap: $spacing-03;
+}
+.evp-quick {
+  display: grid;
+  gap: $spacing-03;
+  justify-items: start;
+}
+.evp-h3 {
+  margin-block-end: $spacing-03;
+  @include type-style('heading-compact-02');
+}
+.evp-public-tab {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: $spacing-05;
+}
+.evp-public-tab .cds--tile {
+  display: grid;
+  gap: $spacing-04;
+  align-content: start;
+  justify-items: start;
+}
+.evp-public-tab .evp-people {
+  justify-self: stretch;
+}
+
+// Public page
+.evp-public {
+  min-block-size: 100vh;
+  background: theme.$background;
+  color: theme.$text-primary;
+}
+.evp-public__inner {
+  max-inline-size: 60rem;
+  margin-inline: auto;
+  padding-inline: $spacing-07;
+}
+.evp-public__hero {
+  padding-block: $spacing-10 $spacing-09;
+  color: #fff;
+}
+.evp-public__hero h1 {
+  margin-block: $spacing-05;
+  @include type-style('fluid-display-01', true);
+}
+.evp-public__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03 $spacing-07;
+  @include type-style('body-02');
+}
+.evp-public__facts span {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+.evp-public__body {
+  display: grid;
+  gap: $spacing-08;
+  padding-block: $spacing-08 $spacing-10;
+}
+.evp-public__body h2 {
+  margin-block-end: $spacing-05;
+  @include type-style('heading-04');
+}
+.evp-public__lead {
+  @include type-style('body-02');
+  max-inline-size: 42rem;
+}
+.evp-timeline {
+  display: grid;
+  border-inline-start: 2px solid theme.$border-subtle-01;
+}
+.evp-timeline h3 {
+  padding-inline-start: $spacing-05;
+  @include type-style('heading-compact-02');
+}
+.evp-timeline__item {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: $spacing-05;
+  padding: $spacing-04 $spacing-05;
+}
+.evp-timeline__time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.evp-public__places {
+  display: grid;
+  gap: 1px;
+}
+.evp-public__place {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: $spacing-05;
+  align-items: center;
+}
+.evp-form {
+  display: grid;
+  gap: $spacing-05;
+}
+@media (max-width: 42rem) {
+  .evp-public__inner {
+    padding-inline: $spacing-05;
+  }
+  .evp-public__place {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .evp-public__place .cds--btn {
+    grid-column: 1 / -1;
+  }
+}

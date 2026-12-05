@@ -1,0 +1,184 @@
+import { WarningAlt } from '@carbon/icons-react';
+import { Link as CarbonLink, Tag } from '@carbon/react';
+import { Fragment, type KeyboardEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { addCalendarDays } from '../../../app/dateTime';
+import { dateOf, dayMonth, isoWeek, longDate, mondayOf, relativeDay } from '../../opendays/model/dates';
+import { conflictOf, inShift, joinState, type Position, type ShiftRef } from './model';
+import { DateBlock, JoinButton, PlaceDots, PositionState, shiftTime } from './parts';
+import { usePrototype } from './store';
+
+/**
+ * PROTOTYPE: the shift list in the Open Days style. One row per shift; a shift with several positions gets one
+ * sub-row per position, like the timeslots of an open day. Every row that has a free place for the viewer carries
+ * its own Join button, so signing up is one click from the list.
+ */
+export function ShiftList({
+  refs,
+  group,
+  showEvent,
+  positions,
+  selectedId,
+  onSelect,
+}: {
+  refs: ShiftRef[];
+  group: 'week' | 'day';
+  showEvent: boolean;
+  /** Which positions of a shift to list (all by default). */
+  positions?: (ref: ShiftRef, position: Position) => boolean;
+  selectedId: string | null;
+  onSelect: (shiftId: string) => void;
+}) {
+  const { events, persona } = usePrototype();
+  const today = dateOf(new Date());
+  const groups = new Map<string, ShiftRef[]>();
+  for (const ref of refs) {
+    const date = dateOf(ref.shift.startsAt);
+    const key = group === 'week' ? mondayOf(date) : date;
+    groups.set(key, [...(groups.get(key) ?? []), ref]);
+  }
+
+  return (
+    <div className="od-list evp-list" role="list">
+      <div className="od-row od-row--head evp-row" aria-hidden="true">
+        <span>Date</span>
+        <span>Time</span>
+        <span>{showEvent ? 'Event · shift' : 'Shift'}</span>
+        <span>Places</span>
+        <span>For you</span>
+        <span />
+      </div>
+      {[...groups].map(([key, list]) => (
+        <Fragment key={key}>
+          <div
+            className={`od-week${key === (group === 'week' ? mondayOf(today) : today) ? ' is-now' : ''}`}
+            role="presentation"
+          >
+            {group === 'week' ? (
+              <>
+                <span>Week {isoWeek(key)}</span>
+                <small>
+                  {dayMonth(key)} – {dayMonth(addCalendarDays(key, 6))}
+                  {key === mondayOf(today) ? ' · this week' : ''}
+                </small>
+              </>
+            ) : (
+              <span>{longDate(key)}</span>
+            )}
+          </div>
+          {list.map((ref, index) => {
+            const { event, shift } = ref;
+            const shown = shift.positions
+              .filter((item) => (positions ? positions(ref, item) : true))
+              .sort((a, b) => rank(ref, a, persona) - rank(ref, b, persona));
+            const single = shown.length === 1 ? shown[0] : null;
+            const sameDate = index > 0 && dateOf(list[index - 1].shift.startsAt) === dateOf(shift.startsAt);
+            const date = dateOf(shift.startsAt);
+            const relative = relativeDay(date, today);
+            const conflict = inShift(shift) ? undefined : conflictOf(events, shift);
+            const mine = inShift(shift);
+            const state = mine
+              ? 'mine'
+              : shown.some((item) => joinState(event, shift, item, persona).kind === 'joinable')
+                ? 'open'
+                : 'neutral';
+            const select = () => onSelect(shift.id);
+            const onKey = (key: KeyboardEvent) => {
+              if (key.target === key.currentTarget && (key.key === 'Enter' || key.key === ' ')) {
+                key.preventDefault();
+                select();
+              }
+            };
+            return (
+              <Fragment key={shift.id}>
+                {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the row holds its own buttons; Enter and Space open it, like the click */}
+                <div
+                  className={`od-row evp-row state-${state}${selectedId === shift.id ? ' is-selected' : ''}${single ? '' : ' has-slots'}`}
+                  role="listitem"
+                  // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard entry to the row's click action
+                  tabIndex={0}
+                  aria-current={selectedId === shift.id ? 'true' : undefined}
+                  aria-label={`${shift.name}, ${longDate(date)}, ${shiftTime(shift)}`}
+                  onClick={select}
+                  onKeyDown={onKey}
+                >
+                  <DateBlock instant={sameDate ? undefined : shift.startsAt} />
+                  <span className="od-when">
+                    <b>{shiftTime(shift)}</b>
+                    {relative && !sameDate && <small>{relative}</small>}
+                  </span>
+                  <span className="evp-what">
+                    {showEvent && (
+                      <CarbonLink
+                        as={Link}
+                        to={`/events/prototype/${event.id}`}
+                        onClick={(click: React.MouseEvent) => click.stopPropagation()}
+                        className="evp-what__event"
+                      >
+                        <i className="evp-dot" style={{ background: event.accent }} aria-hidden="true" />
+                        {event.name}
+                      </CarbonLink>
+                    )}
+                    <b>
+                      {shift.name}
+                      {single && single.name !== shift.name && <span className="evp-pos"> · {single.name}</span>}
+                    </b>
+                    {conflict && (
+                      <small className="evp-conflict">
+                        <WarningAlt size={12} aria-hidden="true" /> Overlaps your shift “{conflict.shift.name}”
+                      </small>
+                    )}
+                  </span>
+                  <span className="od-col">
+                    {single && <PlaceDots event={event} shift={shift} position={single} />}
+                  </span>
+                  <span className="od-state">
+                    {single ? (
+                      <PositionState event={event} shift={shift} position={single} />
+                    ) : (
+                      <Tag size="sm" type="gray">
+                        {shown.length} positions
+                      </Tag>
+                    )}
+                  </span>
+                  <span className="od-act">
+                    {single && <JoinButton event={event} shift={shift} position={single} />}
+                  </span>
+                </div>
+                {!single &&
+                  shown.map((item) => (
+                    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- mouse shortcut to the detail the shift row opens from the keyboard
+                    <div
+                      key={item.id}
+                      className={`od-row od-row--slot evp-row state-${joinState(event, shift, item, persona).kind === 'mine' ? 'mine' : joinState(event, shift, item, persona).kind === 'joinable' ? 'open' : 'neutral'}${selectedId === shift.id ? ' is-selected' : ''}`}
+                      role="listitem"
+                      aria-label={`${shift.name}: ${item.name}`}
+                      onClick={select}
+                    >
+                      <span className="od-date od-date--same" aria-hidden="true" />
+                      <span />
+                      <span className="od-when--slot evp-slotname">{item.name}</span>
+                      <span className="od-col">
+                        <PlaceDots event={event} shift={shift} position={item} />
+                      </span>
+                      <span className="od-state">
+                        <PositionState event={event} shift={shift} position={item} />
+                      </span>
+                      <span className="od-act">
+                        <JoinButton event={event} shift={shift} position={item} />
+                      </span>
+                    </div>
+                  ))}
+              </Fragment>
+            );
+          })}
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
+function rank(ref: ShiftRef, position: Position, persona: Parameters<typeof joinState>[3]) {
+  const kind = joinState(ref.event, ref.shift, position, persona).kind;
+  return kind === 'mine' ? 0 : kind === 'joinable' ? 1 : 2;
+}
