@@ -9,7 +9,7 @@ import {
   TextInput,
   Tile,
 } from '@carbon/react';
-import { ArrowLeft, FingerprintRecognition, Login } from '@carbon/icons-react';
+import { FingerprintRecognition, Login } from '@carbon/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { requestEmailLoginCode } from '../../api/generated/authentication/authentication';
@@ -28,6 +28,7 @@ import {
 } from './auth';
 import { useBranding, usePageTitle } from '../branding/branding';
 import { LegalLinks } from '../branding/LegalLinks';
+import { KioskReturn } from './KioskReturn';
 
 // Second-factor and passkey code (including the base64url helpers) loads only when someone needs it.
 const SecondFactorStep = lazy(() =>
@@ -207,13 +208,7 @@ export function LoginPage() {
     <main className="auth-page auth-page--login">
       <section className="auth-card" aria-labelledby="login-title">
         <Stack gap={6}>
-          {fromKiosk && (
-            <div>
-              <Button as={Link} to="/kiosk" kind="ghost" size="md" renderIcon={ArrowLeft}>
-                Back to kiosk
-              </Button>
-            </div>
-          )}
+          {fromKiosk && <KioskReturn />}
           <div className="auth-card__heading">
             <div className="auth-card__brand">
               <BrandMark kind="logo" className="auth-card__logo" />
