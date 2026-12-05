@@ -198,7 +198,7 @@ func TestWorkingGroupFinancesRefuseWithoutReadAndWithoutTheFinancePermission(t *
 	}
 }
 
-func TestWorkingGroupFinancesAreInvisibleToEverybodyButMembersAndFinanceManagers(t *testing.T) {
+func TestWorkingGroupFinancesAreInvisibleToEverybodyButMembersManagementAndFinanceManagers(t *testing.T) {
 	f := newFinanceFixture(t, "wgf-vis")
 	ctx := testContext(t)
 	purchase := f.buy(t, f.member, workinggroups.HowCentral, "Screws", 3, "2.00")
@@ -215,7 +215,7 @@ func TestWorkingGroupFinancesAreInvisibleToEverybodyButMembersAndFinanceManagers
 		t.Fatal(err)
 	}
 
-	for _, p := range []authorization.Principal{f.outsider, f.manager, f.otherMember} {
+	for _, p := range []authorization.Principal{f.outsider, f.otherMember} {
 		items, truncated, err := f.service.ListPurchases(ctx, p, workinggroups.PurchaseFilter{GroupID: &f.group.ID})
 		if err != nil || len(items) != 0 || truncated {
 			t.Fatalf("list = %+v, %v", items, err)
@@ -253,17 +253,40 @@ func TestWorkingGroupFinancesAreInvisibleToEverybodyButMembersAndFinanceManagers
 		t.Fatalf("finance list = %d, %v", len(all), err)
 	}
 
-	// Budget: the outsider and the plain manager get nothing, the member of another group only their own group.
-	for _, p := range []authorization.Principal{f.outsider, f.manager} {
-		_, err := f.service.GetBudget(ctx, p, &f.period.ID)
-		requireAppError(t, err, http.StatusNotFound, "")
-		periods, err := f.service.ListPeriods(ctx, p)
-		if err != nil || len(periods) != 0 {
-			t.Fatalf("periods = %+v, %v", periods, err)
-		}
-		_, err = f.service.GetRules(ctx, p)
-		requireAppError(t, err, http.StatusNotFound, "")
+	// Management acts as the lead of every group: it sees the group's purchases and bookings and requests for it,
+	// but approving stays with finance managers.
+	managed, _, err := f.service.ListPurchases(ctx, f.manager, workinggroups.PurchaseFilter{GroupID: &f.group.ID})
+	if err != nil || len(managed) != 1 || managed[0].ID != purchase.ID {
+		t.Fatalf("manager list = %+v, %v", managed, err)
 	}
+	if _, err := f.service.GetPurchase(ctx, f.manager, purchase.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.service.ApprovePurchase(ctx, f.manager, purchase.ID, purchase.Version, nil)
+	requireAppError(t, err, http.StatusForbidden, "permission_denied")
+	if bookings, _, err := f.service.ListBookings(ctx, f.manager, &f.group.ID, nil); err != nil || len(bookings) != 1 {
+		t.Fatalf("manager bookings = %+v, %v", bookings, err)
+	}
+	if _, err := f.service.CreatePurchases(ctx, f.manager, workinggroups.CreatePurchasesInput{
+		GroupID: f.group.ID, How: workinggroups.HowSelf, Items: []workinggroups.PurchaseItemInput{{Item: "Glue", Quantity: 1, UnitPrice: "1"}},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.budgetOf(t, f.manager); len(got.Groups) < 2 || got.Totals != nil || got.Period.TotalAmount != "" {
+		t.Fatalf("manager budget = %+v", got)
+	}
+	if _, err := f.service.GetRules(ctx, f.manager); err != nil {
+		t.Fatal(err)
+	}
+
+	// Budget: the outsider gets nothing, the member of another group only their own group.
+	_, err = f.service.GetBudget(ctx, f.outsider, &f.period.ID)
+	requireAppError(t, err, http.StatusNotFound, "")
+	if periods, err := f.service.ListPeriods(ctx, f.outsider); err != nil || len(periods) != 0 {
+		t.Fatalf("periods = %+v, %v", periods, err)
+	}
+	_, err = f.service.GetRules(ctx, f.outsider)
+	requireAppError(t, err, http.StatusNotFound, "")
 	budget := f.budgetOf(t, f.otherMember)
 	if len(budget.Groups) != 1 || budget.Groups[0].GroupID != f.otherGroup.ID || budget.Totals != nil {
 		t.Fatalf("other member budget = %+v", budget)
@@ -729,14 +752,9 @@ func TestWorkingGroupPurchaseDeleteRulesAndFiles(t *testing.T) {
 	_, err = f.service.SetAttachment(ctx, f.member, mine.ID, workinggroups.FileUpload{Filename: "x.pdf", ContentType: "application/pdf", Data: make([]byte, workinggroups.MaxFinanceFileBytes+1)}, nil)
 	requireAppError(t, err, http.StatusRequestEntityTooLarge, "")
 
-	// Only the requester (while wanted) and finance (wanted or declined) delete.
+	// Only the requester (while wanted) and finance (wanted or declined) delete; management acts as the lead.
 	for _, p := range []authorization.Principal{f.third, f.lead, f.manager} {
-		err := f.service.DeletePurchase(ctx, p, mine.ID, nil)
-		if p.PersonID == f.manager.PersonID {
-			requireAppError(t, err, http.StatusNotFound, "")
-		} else {
-			requireAppError(t, err, http.StatusForbidden, "permission_denied")
-		}
+		requireAppError(t, f.service.DeletePurchase(ctx, p, mine.ID, nil), http.StatusForbidden, "permission_denied")
 	}
 	var current uuid.UUID
 	if err := f.pool.QueryRow(ctx, `SELECT attachment_file_id FROM working_group_purchases WHERE id = $1`, mine.ID).Scan(&current); err != nil {
@@ -886,7 +904,7 @@ func TestSubjectRequestExportHoldsOnlyTheSubjectsPurchases(t *testing.T) {
 
 func (f financeFixture) newGroup(t *testing.T, name string) workinggroups.Group {
 	t.Helper()
-	group, err := f.service.Create(testContext(t), f.manager, workinggroups.CreateInput{Name: name, LeadPersonID: f.leadID}, nil)
+	group, err := f.service.Create(testContext(t), f.manager, workinggroups.CreateInput{Name: name, LeadPersonID: &f.leadID}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -999,11 +1017,11 @@ func TestWorkingGroupRedactionRemovesPersonalDataInAnyStatusAndPeriod(t *testing
 		t.Fatal(err)
 	}
 	version := f.get(t, id).Version
-	// Denials: a member of the group, and the manage-only holder (for whom the purchase does not exist).
+	// Denials: a member of the group, and the manage-only holder (who acts as lead, not as finance manager).
 	_, err = f.service.RedactPurchase(ctx, f.member, id, version, true, true, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	_, err = f.service.RedactPurchase(ctx, f.manager, id, version, true, true, nil)
-	requireAppError(t, err, http.StatusNotFound, "")
+	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	_, err = f.service.RedactPurchase(ctx, f.finance, id, version, false, false, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "")
 	_, err = f.service.RedactPurchase(ctx, f.finance, id, version+4, true, false, nil)

@@ -88,7 +88,7 @@ func checkLinkTarget(ctx context.Context, q *workinggroupsdb.Queries, p authoriz
 		return noRows(err)
 	}
 	if !isFinance(p) {
-		member, err := q.IsWorkingGroupMember(ctx, workinggroupsdb.IsWorkingGroupMemberParams{GroupID: target, PersonID: p.PersonID})
+		member, err := callerIsMember(ctx, q, p, target)
 		if err != nil {
 			return err
 		}
@@ -294,11 +294,11 @@ func (s *Service) ListActivity(ctx context.Context, p authorization.Principal, g
 	if err != nil {
 		return nil, err
 	}
-	// Purchases and projects follow the visibility of the purchase and project lists: members and finance managers,
-	// not working_groups.manage alone.
+	// Purchases and projects follow the visibility of the purchase and project lists: members, management and
+	// finance managers.
 	seeMoney := isFinance(p)
 	if !seeMoney {
-		if seeMoney, err = q.IsWorkingGroupMember(ctx, workinggroupsdb.IsWorkingGroupMemberParams{GroupID: groupID, PersonID: p.PersonID}); err != nil {
+		if seeMoney, err = callerIsMember(ctx, q, p, groupID); err != nil {
 			return nil, err
 		}
 	}

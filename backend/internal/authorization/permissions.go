@@ -321,7 +321,7 @@ var descriptions = map[Permission]string{ //nolint:gosec // human-readable permi
 	TrainingRecordsUpdate:              "Set another person's training status and read every person's records.",
 	TrainingRecordsUpdateSelf:          "Set the own training status and read the own records including internal notes.",
 	WorkingGroupsRead:                  "See the working groups, their members' names, all tickets with their public comments; write tickets, follow them and comment. Members of a group (and managers) also plan and close its tickets, write internal comments and use its to-dos.",
-	WorkingGroupsManage:                "Create, rename and delete working groups, choose their lead and edit any group.",
+	WorkingGroupsManage:                "Create, rename and delete working groups, choose their lead and edit any group; act as the lead of every group, including its purchases, projects and budget figures.",
 	WorkingGroupFinancesManage:         "Manage the working groups' budget: set up budget periods and each group's share, approve or decline purchases, place collective orders, return money for receipts, book costs directly, and set the finance rules.",
 	MachineJobsRead:                    "Read machine jobs and their pricing and usage details.",
 	MachineJobsCreate:                  "Create manual jobs and ingest automatically detected jobs.",

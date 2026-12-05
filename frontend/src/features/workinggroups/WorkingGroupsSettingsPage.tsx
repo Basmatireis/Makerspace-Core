@@ -159,7 +159,7 @@ function CreateGroupModal({ onClose, onCreated }: { onClose: () => void; onCreat
       createWorkingGroup({
         name: values.name.trim(),
         description: values.description.trim(),
-        leadPersonId: values.lead!.id,
+        ...(values.lead ? { leadPersonId: values.lead.id } : {}),
       }),
     onSuccess: async (group) => {
       await client.invalidateQueries({ queryKey: workingGroupKeys.all });
@@ -234,12 +234,11 @@ function CreateGroupModal({ onClose, onCreated }: { onClose: () => void; onCreat
           <Controller
             control={control}
             name="lead"
-            rules={{ validate: (value) => value !== null || 'Choose the group lead.' }}
             render={({ field, fieldState }) => (
               <WorkingGroupPersonCombo
                 id="wg-new-lead"
-                titleText="Group lead"
-                helperText="The lead becomes the first member."
+                titleText="Group lead (optional)"
+                helperText="The lead becomes the first member. You can also choose a lead and members later."
                 value={field.value}
                 onChange={field.onChange}
                 invalid={Boolean(fieldState.error)}

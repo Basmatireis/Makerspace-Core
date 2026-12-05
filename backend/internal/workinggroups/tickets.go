@@ -32,7 +32,7 @@ func (s *Service) ListTickets(ctx context.Context, p authorization.Principal, fi
 	rows, err := workinggroupsdb.New(s.pool).ListWorkingGroupTickets(ctx, workinggroupsdb.ListWorkingGroupTicketsParams{
 		CallerPersonID: p.PersonID,
 		CallerManage:   p.Has(authorization.WorkingGroupsManage),
-		CallerFinance:  isFinance(p),
+		CallerFinance:  seesEveryGroupsMoney(p),
 		GroupID:        filter.GroupID,
 		Status:         status,
 		RowLimit:       MaxTicketListRows + 1,
@@ -435,7 +435,7 @@ func setTicketState(
 
 func loadTicketDetail(ctx context.Context, q *workinggroupsdb.Queries, p authorization.Principal, id uuid.UUID) (TicketDetail, error) {
 	rows, err := q.ListWorkingGroupTickets(ctx, workinggroupsdb.ListWorkingGroupTicketsParams{
-		CallerPersonID: p.PersonID, CallerManage: p.Has(authorization.WorkingGroupsManage), CallerFinance: isFinance(p), ID: &id, RowLimit: 1,
+		CallerPersonID: p.PersonID, CallerManage: p.Has(authorization.WorkingGroupsManage), CallerFinance: seesEveryGroupsMoney(p), ID: &id, RowLimit: 1,
 	})
 	if err != nil {
 		return TicketDetail{}, err

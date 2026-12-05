@@ -90,7 +90,7 @@ func TestWorkingGroupsRequireReadPermissionEverywhere(t *testing.T) {
 		check("list", err)
 		_, err = service.Get(ctx, p, group)
 		check("get", err)
-		_, err = service.Create(ctx, p, workinggroups.CreateInput{Name: "Laser", LeadPersonID: person}, nil)
+		_, err = service.Create(ctx, p, workinggroups.CreateInput{Name: "Laser", LeadPersonID: &person}, nil)
 		check("create", err)
 		_, err = service.Update(ctx, p, group, workinggroups.UpdateInput{ExpectedVersion: 1}, nil)
 		check("update", err)
@@ -122,14 +122,14 @@ func TestWorkingGroupsManageLifecycle(t *testing.T) {
 	manager, _ := groupPrincipal(t, pool, "wg-manager", "working_groups.read", "working_groups.manage")
 	leadPerson := insertGroupPerson(t, pool, "wg-lead@example.test")
 
-	_, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "  ", LeadPersonID: leadPerson}, nil)
+	_, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "  ", LeadPersonID: &leadPerson}, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "")
-	_, err = service.Create(ctx, manager, workinggroups.CreateInput{Name: "Laser", LeadPersonID: ids.New()}, nil)
+	_, err = service.Create(ctx, manager, workinggroups.CreateInput{Name: "Laser", LeadPersonID: ptr(ids.New())}, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "person_not_found")
 	assertCount(t, pool, `SELECT count(*) FROM working_groups`, 0)
 
 	laser, err := service.Create(ctx, manager, workinggroups.CreateInput{
-		Name: " Laser ", Description: "Laser cutters", LeadPersonID: leadPerson,
+		Name: " Laser ", Description: "Laser cutters", LeadPersonID: &leadPerson,
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -138,9 +138,9 @@ func TestWorkingGroupsManageLifecycle(t *testing.T) {
 		len(laser.Members) != 1 || !laser.Members[0].IsLead || !laser.CanEdit || !laser.CanManage {
 		t.Fatalf("group = %+v", laser)
 	}
-	_, err = service.Create(ctx, manager, workinggroups.CreateInput{Name: "LASER", LeadPersonID: leadPerson}, nil)
+	_, err = service.Create(ctx, manager, workinggroups.CreateInput{Name: "LASER", LeadPersonID: &leadPerson}, nil)
 	requireAppError(t, err, http.StatusConflict, "working_group_exists")
-	a3d, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "3D printing", LeadPersonID: leadPerson}, nil)
+	a3d, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "3D printing", LeadPersonID: &leadPerson}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,6 +148,24 @@ func TestWorkingGroupsManageLifecycle(t *testing.T) {
 	items, err := service.List(ctx, manager)
 	if err != nil || len(items) != 2 || items[0].ID != a3d.ID || items[1].ID != laser.ID || items[1].MemberCount != 1 {
 		t.Fatalf("list = %+v, %v", items, err)
+	}
+
+	// A group may start without a lead or members; a lead is chosen later and becomes its first member.
+	empty, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Textile", Description: "Sewing"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if empty.Lead != nil || len(empty.Members) != 0 || empty.MemberCount != 0 || !empty.CanEdit || !empty.CanManage {
+		t.Fatalf("group without lead = %+v", empty)
+	}
+	assertCount(t, pool, `SELECT count(*) FROM audit_events WHERE action = 'working_group.created' AND resource_id = $1
+		AND NOT ('leadPersonId' = ANY(changed_fields))`, 1, empty.ID)
+	withLead, err := service.SetLead(ctx, manager, empty.ID, leadPerson, nil)
+	if err != nil || withLead.Lead == nil || withLead.Lead.ID != leadPerson || len(withLead.Members) != 1 {
+		t.Fatalf("lead chosen later = %+v, %v", withLead, err)
+	}
+	if err := service.Delete(ctx, manager, empty.ID, nil); err != nil {
+		t.Fatal(err)
 	}
 
 	// Renaming is audited, stale versions are refused and a name clash is a 409.
@@ -230,11 +248,11 @@ func TestWorkingGroupLeadScopeAndDenials(t *testing.T) {
 	reader, readerAccount := groupPrincipal(t, pool, "wg-scope-reader", "working_groups.read")
 	extra := insertGroupPerson(t, pool, "wg-scope-extra@example.test")
 
-	own, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Wood", LeadPersonID: leadAccount.personID}, nil)
+	own, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Wood", LeadPersonID: &leadAccount.personID}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	foreign, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Textile", LeadPersonID: otherAccount.personID}, nil)
+	foreign, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Textile", LeadPersonID: &otherAccount.personID}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +286,7 @@ func TestWorkingGroupLeadScopeAndDenials(t *testing.T) {
 	_, err = service.RemovePlace(ctx, reader, foreign.ID, foreignPlace.Places[0].ID, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	requireAppError(t, service.Delete(ctx, reader, own.ID, nil), http.StatusForbidden, "permission_denied")
-	_, err = service.Create(ctx, reader, workinggroups.CreateInput{Name: "New", LeadPersonID: extra}, nil)
+	_, err = service.Create(ctx, reader, workinggroups.CreateInput{Name: "New", LeadPersonID: &extra}, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	_, err = service.FindPeople(ctx, reader, "")
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
@@ -323,7 +341,7 @@ func TestWorkingGroupLeadScopeAndDenials(t *testing.T) {
 	_, err = service.SetLead(ctx, lead, own.ID, extra, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	requireAppError(t, service.Delete(ctx, lead, own.ID, nil), http.StatusForbidden, "permission_denied")
-	_, err = service.Create(ctx, lead, workinggroups.CreateInput{Name: "New", LeadPersonID: extra}, nil)
+	_, err = service.Create(ctx, lead, workinggroups.CreateInput{Name: "New", LeadPersonID: &extra}, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 
 	// ... and not another group.
@@ -451,6 +469,18 @@ func TestWorkingGroupsOverHTTP(t *testing.T) {
 	}
 	groupURL := api + "/" + group.Id.String()
 
+	// leadPersonId is optional: the group then starts without lead or members.
+	response = doJSON(t, client, http.MethodPost, api, origin, csrf, map[string]any{"name": "Empty", "description": ""})
+	assertStatus(t, response, http.StatusCreated)
+	var emptyGroup openapi.WorkingGroup
+	decodeResponse(t, response, &emptyGroup)
+	if emptyGroup.Lead != nil || len(emptyGroup.Members) != 0 || emptyGroup.MemberCount != 0 {
+		t.Fatalf("group without lead = %+v", emptyGroup)
+	}
+	response = doJSON(t, client, http.MethodDelete, api+"/"+emptyGroup.Id.String(), origin, csrf, nil)
+	assertStatus(t, response, http.StatusNoContent)
+	response.Body.Close()
+
 	// The static picker paths are not mistaken for a group id.
 	response = doJSON(t, client, http.MethodGet, api+"/people?search=Plain", "", "", nil)
 	assertStatus(t, response, http.StatusOK)
@@ -524,12 +554,12 @@ func TestWorkingGroupsExcludeVisitors(t *testing.T) {
 	guest := insertPlainPerson(t, pool, "wg-visitor-guest@example.test")
 	assertCount(t, pool, `SELECT count(*) FROM person_roles pr JOIN roles r ON r.id = pr.role_id
 		WHERE pr.person_id = $1 AND r.system_key = 'visitor'`, 1, guest)
-	if _, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Guests", LeadPersonID: guest}, nil); err == nil {
+	if _, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Guests", LeadPersonID: &guest}, nil); err == nil {
 		t.Fatal("a visitor became lead on create")
 	} else {
 		requireAppError(t, err, http.StatusUnprocessableEntity, "person_not_eligible")
 	}
-	group, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Members", LeadPersonID: member}, nil)
+	group, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Members", LeadPersonID: &member}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -557,7 +587,7 @@ func TestWorkingGroupsCheckPermissionsBeforeInput(t *testing.T) {
 	reader, _ := groupPrincipal(t, pool, "wg-order-reader", "working_groups.read")
 	nobody, _ := groupPrincipal(t, pool, "wg-order-nobody", "machines.read")
 	group, err := service.Create(ctx, manager, workinggroups.CreateInput{
-		Name: "Order", LeadPersonID: insertGroupPerson(t, pool, "wg-order-lead@example.test"),
+		Name: "Order", LeadPersonID: ptr(insertGroupPerson(t, pool, "wg-order-lead@example.test")),
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -582,7 +612,7 @@ func TestWorkingGroupLeadChangesAreAuditedAndFormerLeadLosesRights(t *testing.T)
 	successor := insertGroupPerson(t, pool, "wg-audit-successor@example.test")
 	extra := insertGroupPerson(t, pool, "wg-audit-extra@example.test")
 	machine := insertWorkingGroupMachine(t, pool, "Audit lathe")
-	group, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Audit", LeadPersonID: leadAccount.personID}, nil)
+	group, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Audit", LeadPersonID: &leadAccount.personID}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -630,15 +660,15 @@ func TestPeopleMergeMovesWorkingGroupMemberships(t *testing.T) {
 	source := insertGroupPerson(t, pool, "wg-merge-source@example.test")
 	other := insertGroupPerson(t, pool, "wg-merge-other@example.test")
 
-	led, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Led by source", LeadPersonID: source}, nil)
+	led, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Led by source", LeadPersonID: &source}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sourceOnly, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Source only", LeadPersonID: other}, nil)
+	sourceOnly, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Source only", LeadPersonID: &other}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	shared, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Shared", LeadPersonID: other}, nil)
+	shared, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Shared", LeadPersonID: &other}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -681,7 +711,7 @@ func TestSubjectRequestWorkingGroupExportHoldsOnlyTheSubjectsMembership(t *testi
 	manager, _ := groupPrincipal(t, pool, "wg-export-manager", "working_groups.read", "working_groups.manage")
 	subject := insertGroupPerson(t, pool, "wg-export-subject@example.test")
 	colleague := insertGroupPerson(t, pool, "wg-export-colleague@example.test")
-	group, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Export", LeadPersonID: subject}, nil)
+	group, err := service.Create(ctx, manager, workinggroups.CreateInput{Name: "Export", LeadPersonID: &subject}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
