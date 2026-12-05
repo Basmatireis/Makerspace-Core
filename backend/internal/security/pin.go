@@ -7,6 +7,9 @@ import (
 	"io"
 )
 
+// IsPIN reports whether pin has the shape of a PIN: 6 to 12 digits.
+func IsPIN(pin string) bool { return ValidatePIN(pin) == nil }
+
 func ValidatePIN(pin string) error {
 	if len(pin) < 6 || len(pin) > 12 {
 		return errors.New("PIN must contain 6 to 12 digits")
