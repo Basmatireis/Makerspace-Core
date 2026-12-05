@@ -3,6 +3,7 @@ import { ArrowLeft, Logout } from '@carbon/icons-react';
 import { useState } from 'react';
 import type { PublicPresence } from '../../../api/generated/models';
 import { formatTime, initials } from './format';
+import { IdleNotice } from './IdleNotice';
 import { useIdleCountdown } from './useIdleCountdown';
 
 // Public-tap checkout needs no credentials: pick your name from the people who are here and confirm.
@@ -25,7 +26,7 @@ export function CheckOutScreen({
   onCancel: () => void;
 }) {
   const [selected, setSelected] = useState<string | null>(preselected);
-  useIdleCountdown(onCancel);
+  const idleLeft = useIdleCountdown(onCancel);
   const sorted = [...presence].sort((a, b) => a.displayName.localeCompare(b.displayName));
   const visit = presence.find((item) => item.visitId === selected);
 
@@ -81,6 +82,7 @@ export function CheckOutScreen({
           Check out with your sign-in instead
         </Button>
       )}
+      <IdleNotice left={idleLeft} />
     </div>
   );
 }
