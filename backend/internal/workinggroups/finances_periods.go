@@ -344,8 +344,8 @@ func (s *Service) SetShare(
 	return result, err
 }
 
-// GetBudget returns the figures of a period (the current one by default): every group for finance managers, the
-// caller's groups for members. Nobody else sees a period (404).
+// GetBudget returns the figures of a period (the current one by default): every group for finance managers and
+// management, the caller's groups for members. Nobody else sees a period (404).
 func (s *Service) GetBudget(ctx context.Context, p authorization.Principal, periodID *uuid.UUID) (Budget, error) {
 	if err := requireRead(p); err != nil {
 		return Budget{}, err

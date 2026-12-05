@@ -994,3 +994,75 @@ func TestWorkingGroupExternallyPaidProjectLeavesTheGroupBudgetAlone(t *testing.T
 		t.Fatalf("figures with a plain purchase = %+v", g)
 	}
 }
+
+// Management acts as the lead: it hands in and completes projects and hands in receipts, but every decision stays
+// with finance managers and the request form is not shown to it.
+func TestWorkingGroupManagementActsAsLeadButDoesNotDecide(t *testing.T) {
+	f := newProjectFixture(t, "wgp-mgmt")
+	ctx := testContext(t)
+	p := f.project(t, "Managed", "40")
+	pu := f.planned(t, p, "40")
+	p, err := f.service.SubmitProject(ctx, f.manager, p.ID, f.get(t, p.ID).Version, nil)
+	if err != nil || p.Status != workinggroups.ProjectSubmitted {
+		t.Fatalf("manager hands in: %+v %v", p, err)
+	}
+	_, err = f.service.ReturnProject(ctx, f.manager, p.ID, p.Version, "No", nil)
+	is(t, err, apperror.PermissionDenied)
+	_, err = f.service.DeclineProject(ctx, f.manager, p.ID, p.Version, "No", nil)
+	is(t, err, apperror.PermissionDenied)
+	_, err = f.service.ApproveProject(ctx, f.manager, p.ID, workinggroups.ApproveProjectInput{
+		ExpectedVersion: p.Version, PaidFrom: workinggroups.PaidFromGroup, Form: workinggroups.RequestFormInput{Signature: f.signature},
+	}, nil)
+	is(t, err, apperror.PermissionDenied)
+	p = f.approve(t, p, workinggroups.PaidFromGroup)
+	_, err = f.service.SetProjectPaidFrom(ctx, f.manager, p.ID, p.Version, workinggroups.PaidFromExternal, "", nil)
+	is(t, err, apperror.PermissionDenied)
+	if seen := mustGet(t, f, f.manager, p.ID); seen.RequestForm != nil || !seen.CanComplete || seen.CanDecide {
+		t.Fatalf("manager view = %+v", seen)
+	}
+
+	pu = f.getPurchase(t, pu.ID)
+	_, err = f.service.DeclinePurchase(ctx, f.manager, pu.ID, pu.Version, nil, nil)
+	is(t, err, apperror.PermissionDenied)
+	pu, err = f.service.HandInReceipt(ctx, f.manager, pu.ID, workinggroups.ReceiptInput{
+		ExpectedVersion: pu.Version, Amount: "39.00", File: pdfUpload("receipt.pdf"),
+	}, nil)
+	if err != nil || pu.Status != workinggroups.PurchaseBought {
+		t.Fatalf("manager hands in the receipt: %+v %v", pu, err)
+	}
+	_, err = f.service.MarkPurchaseRefunded(ctx, f.manager, pu.ID, pu.Version, nil)
+	is(t, err, apperror.PermissionDenied)
+
+	if p, err = f.service.CompleteProject(ctx, f.manager, p.ID, f.get(t, p.ID).Version, "Done", nil); err != nil || p.Status != workinggroups.ProjectCompleted {
+		t.Fatalf("manager completes: %+v %v", p, err)
+	}
+	periods, err := f.service.ListPeriods(ctx, f.manager)
+	if err != nil || len(periods) == 0 {
+		t.Fatalf("periods = %+v, %v", periods, err)
+	}
+	for _, period := range periods {
+		if period.TotalAmount != "" {
+			t.Fatalf("manager sees the period total: %+v", period)
+		}
+	}
+}
+
+// Who pays a project cannot change once one of its counted purchases is in a closed period: the closed figures stay.
+func TestWorkingGroupPaidFromCannotChangeClosedPeriodFigures(t *testing.T) {
+	f := newProjectFixture(t, "wgp-closed")
+	ctx := testContext(t)
+	p := f.project(t, "Closed", "30")
+	f.planned(t, p, "30")
+	p = f.approve(t, f.submit(t, f.get(t, p.ID)), workinggroups.PaidFromGroup)
+	before := f.groupFigures(t)
+	if _, err := f.service.ClosePeriod(ctx, f.finance, f.period.ID, f.period.Version, nil); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.service.SetProjectPaidFrom(ctx, f.finance, p.ID, p.Version, workinggroups.PaidFromExternal, "", nil)
+	if !apperror.IsCode(err, "budget_period_closed") {
+		t.Fatalf("paid from after closing = %v", err)
+	}
+	if after := f.groupFigures(t); after != before {
+		t.Fatalf("closed figures changed: %+v -> %+v", before, after)
+	}
+}

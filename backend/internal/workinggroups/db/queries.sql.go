@@ -3203,7 +3203,7 @@ type ListWorkingGroupProjectsRow struct {
 	CallerIsLead         bool
 }
 
-// Projects the caller may see: every one for a finance manager, otherwise those of the caller's groups.
+// Projects the caller may see: every one for a finance manager or management (caller_finance), otherwise those of the caller's groups.
 func (q *Queries) ListWorkingGroupProjects(ctx context.Context, arg ListWorkingGroupProjectsParams) ([]ListWorkingGroupProjectsRow, error) {
 	rows, err := q.db.Query(ctx, listWorkingGroupProjects,
 		arg.CallerPersonID,
@@ -3399,7 +3399,7 @@ type ListWorkingGroupPurchasesRow struct {
 	CallerIsLead         bool
 }
 
-// Purchases the caller may see: every one for a finance manager, otherwise those of the caller's groups.
+// Purchases the caller may see: every one for a finance manager or management (caller_finance), otherwise those of the caller's groups.
 func (q *Queries) ListWorkingGroupPurchases(ctx context.Context, arg ListWorkingGroupPurchasesParams) ([]ListWorkingGroupPurchasesRow, error) {
 	rows, err := q.db.Query(ctx, listWorkingGroupPurchases,
 		arg.CallerPersonID,
@@ -5281,6 +5281,22 @@ SELECT EXISTS (SELECT 1 FROM working_group_income WHERE period_id = $1 AND locat
 
 func (q *Queries) WorkingGroupPeriodHasBookedAhead(ctx context.Context, periodID uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, workingGroupPeriodHasBookedAhead, periodID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const workingGroupProjectHasPurchasesInClosedPeriod = `-- name: WorkingGroupProjectHasPurchasesInClosedPeriod :one
+SELECT EXISTS (
+    SELECT 1 FROM working_group_purchases pu JOIN working_group_budget_periods per ON per.id = pu.period_id
+    WHERE pu.project_id = $1 AND per.closed_at IS NOT NULL
+      AND pu.status IN ('approved', 'ordered', 'received', 'bought', 'refunded')
+)
+`
+
+// Whether a project has a purchase that counts in a closed period's figures; who pays may then no longer change.
+func (q *Queries) WorkingGroupProjectHasPurchasesInClosedPeriod(ctx context.Context, projectID *uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, workingGroupProjectHasPurchasesInClosedPeriod, projectID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err

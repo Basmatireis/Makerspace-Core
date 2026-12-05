@@ -597,7 +597,7 @@ UPDATE working_group_project_requests SET number = sqlc.arg(number), label = sql
 DELETE FROM working_group_project_requests WHERE id = sqlc.arg(id);
 
 -- name: ListWorkingGroupPurchases :many
--- Purchases the caller may see: every one for a finance manager, otherwise those of the caller's groups.
+-- Purchases the caller may see: every one for a finance manager or management (caller_finance), otherwise those of the caller's groups.
 SELECT p.id, p.group_id, g.name AS group_name, p.period_id, per.name AS period_name,
        (per.closed_at IS NOT NULL)::boolean AS period_closed,
        p.item, p.link, p.quantity, p.unit_price::text AS unit_price, (p.quantity * p.unit_price)::text AS estimated_total,
@@ -810,7 +810,7 @@ SELECT EXISTS (
 SELECT name FROM working_groups WHERE id = sqlc.arg(id);
 
 -- name: ListWorkingGroupProjects :many
--- Projects the caller may see: every one for a finance manager, otherwise those of the caller's groups.
+-- Projects the caller may see: every one for a finance manager or management (caller_finance), otherwise those of the caller's groups.
 SELECT pr.id, pr.group_id, g.name AS group_name, pr.title, pr.goal, pr.benefit, pr.starts_on, pr.ends_on, pr.people,
        pr.planned_income::text AS planned_income, pr.alcohol, pr.advance_requested, COALESCE(pr.advance_amount::text, '')::text AS advance_amount,
        COALESCE(pr.advance_status, '')::text AS advance_status, COALESCE(pr.paid_from, '')::text AS paid_from,
@@ -838,6 +838,14 @@ WHERE (sqlc.arg(caller_finance)::boolean
   AND (sqlc.narg(status)::text IS NULL OR pr.status = sqlc.narg(status))
 ORDER BY pr.created_at DESC, pr.id DESC
 LIMIT sqlc.arg(row_limit);
+
+-- name: WorkingGroupProjectHasPurchasesInClosedPeriod :one
+-- Whether a project has a purchase that counts in a closed period's figures; who pays may then no longer change.
+SELECT EXISTS (
+    SELECT 1 FROM working_group_purchases pu JOIN working_group_budget_periods per ON per.id = pu.period_id
+    WHERE pu.project_id = sqlc.arg(project_id) AND per.closed_at IS NOT NULL
+      AND pu.status IN ('approved', 'ordered', 'received', 'bought', 'refunded')
+);
 
 -- name: GetWorkingGroupProjectGroup :one
 SELECT group_id FROM working_group_projects WHERE id = sqlc.arg(id);
