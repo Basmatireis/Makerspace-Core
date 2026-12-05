@@ -369,8 +369,9 @@ func (s *Service) projectFromRow(
 		item := ProjectItem{
 			ID: it.ID, Position: it.Position, Text: it.Text, PlannedAmount: moneyText(dbMoney(it.PlannedAmount)),
 			Link: optionalMoney(it.Link), Note: optionalMoney(it.Note), ChosenOfferID: it.ChosenOfferID,
-			NeedsOffers: dbMoney(it.PlannedAmount).GreaterThanOrEqual(offersThreshold),
-			Offers:      []ProjectOffer{}, Purchases: []ProjectPurchase{},
+			NeedsOffers:  !it.OffersWaived && dbMoney(it.PlannedAmount).GreaterThanOrEqual(offersThreshold),
+			OffersWaived: it.OffersWaived,
+			Offers:       []ProjectOffer{}, Purchases: []ProjectPurchase{},
 		}
 		for _, o := range offers {
 			if o.ItemID == it.ID {
