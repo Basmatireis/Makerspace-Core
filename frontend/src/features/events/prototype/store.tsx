@@ -1,0 +1,82 @@
+/* eslint-disable react-refresh/only-export-components -- PROTOTYPE: the provider and its hook belong together */
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { initialEvents, ME, type Helper, type Persona, type ProtoEvent } from './model';
+
+/**
+ * PROTOTYPE: in-memory state for the events prototype. Lives as long as the browser tab; nothing is saved. The
+ * "view as" persona stands in for the permissions the real page would read from the signed-in person.
+ */
+type Store = {
+  events: ProtoEvent[];
+  persona: Persona;
+  setPersona: (persona: Persona) => void;
+  join: (positionId: string) => void;
+  leave: (positionId: string, helperId?: string) => void;
+  assign: (positionId: string, helper: Helper) => void;
+  find: (eventId: string) => ProtoEvent | undefined;
+};
+
+const StoreContext = createContext<Store | null>(null);
+
+// Module-level so the state survives navigating between the prototype routes (and the public page).
+let saved: { events: ProtoEvent[]; persona: Persona } | null = null;
+
+function mapPositions(events: ProtoEvent[], positionId: string, change: (helpers: Helper[]) => Helper[]) {
+  return events.map((event) => ({
+    ...event,
+    shifts: event.shifts.map((shift) => ({
+      ...shift,
+      positions: shift.positions.map((item) =>
+        item.id === positionId ? { ...item, helpers: change(item.helpers) } : item,
+      ),
+    })),
+  }));
+}
+
+export function PrototypeProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState(() => saved ?? { events: initialEvents(), persona: 'supervisor' as Persona });
+  const update = useCallback((next: (current: typeof state) => typeof state) => {
+    setState((current) => {
+      const value = next(current);
+      saved = value;
+      return value;
+    });
+  }, []);
+  const store = useMemo<Store>(
+    () => ({
+      events: state.events,
+      persona: state.persona,
+      setPersona: (persona) => update((current) => ({ ...current, persona })),
+      join: (positionId) =>
+        update((current) => ({
+          ...current,
+          events: mapPositions(current.events, positionId, (helpers) =>
+            helpers.some((helper) => helper.id === ME.id) ? helpers : [...helpers, ME],
+          ),
+        })),
+      leave: (positionId, helperId = ME.id) =>
+        update((current) => ({
+          ...current,
+          events: mapPositions(current.events, positionId, (helpers) =>
+            helpers.filter((helper) => helper.id !== helperId),
+          ),
+        })),
+      assign: (positionId, helper) =>
+        update((current) => ({
+          ...current,
+          events: mapPositions(current.events, positionId, (helpers) =>
+            helpers.some((item) => item.id === helper.id) ? helpers : [...helpers, helper],
+          ),
+        })),
+      find: (eventId) => state.events.find((event) => event.id === eventId),
+    }),
+    [state, update],
+  );
+  return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
+}
+
+export function usePrototype(): Store {
+  const store = useContext(StoreContext);
+  if (!store) throw new Error('usePrototype needs a PrototypeProvider');
+  return store;
+}
