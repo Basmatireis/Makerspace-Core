@@ -988,6 +988,20 @@ func TestWorkingGroupProjectItemOffersWaiverIsForFinanceManagersAndReplacesTheOf
 	if p = f.get(t, p.ID); !p.Checklist.Complete {
 		t.Fatalf("checklist = %+v", p.Checklist)
 	}
+	// A finance manager may edit the exempt item and keep the exception.
+	p, err = f.service.UpdateProjectItem(ctx, f.finance, p.ID, item, workinggroups.ProjectItemInput{Text: "Part", PlannedAmount: "650"}, nil)
+	if err != nil || !p.Items[0].OffersWaived {
+		t.Fatalf("finance edit: %+v %v", p.Items[0], err)
+	}
+	// When the lead changes what the item costs, the exception ends.
+	p, err = f.service.UpdateProjectItem(ctx, f.lead, p.ID, item, workinggroups.ProjectItemInput{Text: "Part", PlannedAmount: "25000"}, nil)
+	if err != nil || p.Items[0].OffersWaived || !p.Items[0].NeedsOffers || p.History[len(p.History)-1].Status != "offers_required" {
+		t.Fatalf("lead edit: %+v %v", p.Items[0], err)
+	}
+	p, err = f.service.SetProjectItemOffersWaiver(ctx, f.finance, p.ID, item, p.Version, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	// Lifting the exception asks for the three offers again.
 	p, err = f.service.SetProjectItemOffersWaiver(ctx, f.finance, p.ID, item, p.Version, false, nil)
 	if err != nil || p.Items[0].OffersWaived || !p.Items[0].NeedsOffers || p.Checklist.Complete ||

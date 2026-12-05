@@ -701,6 +701,17 @@ func (s *Service) UpdateProjectItem(
 			if item.ChosenOfferID != nil {
 				amount = dbMoney(item.PlannedAmount)
 			}
+			// An exception to the three offers was made for this item as it was: when someone other than a finance
+			// manager changes what it is or what it costs, the item needs its offers again.
+			if item.OffersWaived && !pc.finance && (text != item.Text || !amount.Equal(dbMoney(item.PlannedAmount))) {
+				params := workinggroupsdb.SetWorkingGroupProjectItemOffersWaivedParams{ID: itemID, OffersWaived: false}
+				if err := pc.q.SetWorkingGroupProjectItemOffersWaived(ctx, params); err != nil {
+					return nil, err
+				}
+				if err := addProjectHistory(ctx, pc.q, p, projectID, "offers_required", text); err != nil {
+					return nil, err
+				}
+			}
 			if err := pc.q.UpdateWorkingGroupProjectItem(ctx, workinggroupsdb.UpdateWorkingGroupProjectItemParams{
 				ID: itemID, Text: text, PlannedAmount: moneyText(amount), Link: link, Note: note,
 			}); err != nil {
