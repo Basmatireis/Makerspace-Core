@@ -50,7 +50,8 @@ overrides:
   markdown-it: 14.3.3
   # orval 8.44 still pins @scalar/json-magic 0.15, whose undici 7.29 has open advisories.
   undici@7: 7.30.1
-  # eslint 10.14 still pins minimatch 10, which has open advisories (globparts amplification); typedoc (via orval) still allows a vulnerable minimatch 11.
+  # eslint 10.14 still pins minimatch 10, which has an open advisory (globparts amplification). orval's typedoc and
+  # @eslint/config-array still allow minimatch 11 releases below 11.0.10 (GHSA-c859-jr93-m5j4 and others).
   minimatch@10: 11.0.10
   minimatch@11: 11.0.10
   # eslint and other build tools still allow cross-spawn 7.0.x (GHSA-ghv9-86vm-4v8m).
