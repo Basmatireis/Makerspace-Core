@@ -34,7 +34,6 @@ function updateRequest(
     sessionPolicyId: device.sessionPolicyId,
     terminalEnabled: device.terminalEnabled,
     allowedApplicationModes: device.allowedApplicationModes,
-    checkInMethods: device.checkInMethods,
     checkOutMethods: device.checkOutMethods,
     allowTapCheckout: device.allowTapCheckout,
     offerSurveysAtCheckout: device.offerSurveysAtCheckout,

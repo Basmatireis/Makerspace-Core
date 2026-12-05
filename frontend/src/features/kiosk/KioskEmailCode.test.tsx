@@ -73,7 +73,7 @@ async function requestCode(user: ReturnType<typeof userEvent.setup>, requests: u
 }
 
 describe('kiosk check-in with an emailed code', () => {
-  it('offers the email code first, mails a code and checks the person in with it', async () => {
+  it('checks in only with an emailed code: mails a code and checks the person in with it', async () => {
     const mails: unknown[] = [];
     const bodies: unknown[] = [];
     mockKiosk();
@@ -86,8 +86,9 @@ describe('kiosk check-in with an emailed code', () => {
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
     await user.click(await screen.findByRole('button', { name: 'Check in' }));
-    expect(await screen.findByRole('tab', { name: 'Email code' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Login name and PIN' })).toBeInTheDocument();
+    // Check-in takes only the emailed code, even when the kiosk still names other ways: no switcher.
+    expect(await screen.findByLabelText('Email')).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back' }));
 
     const code = await requestCode(user, mails);

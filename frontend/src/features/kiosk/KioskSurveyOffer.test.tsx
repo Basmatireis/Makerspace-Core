@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
+import { checkInWithEmailCode } from '../../test/kioskCheckIn';
 import { ConsentScreen } from './components/ConsentScreen';
 import { SurveyOfferScreen } from './components/SurveyOfferScreen';
 
@@ -15,7 +16,7 @@ const visit = {
   checkedInAt: '2026-10-09T12:00:00Z',
   checkedOutAt: null,
   status: 'checked_in',
-  checkInMethod: 'pin',
+  checkInMethod: 'email_code',
   checkOutMethod: null,
   admissionDecision: 'admitted',
   correctionReason: null,
@@ -90,7 +91,7 @@ function mockKiosk(extra: Record<string, unknown> = {}) {
         allowTapCheckout: false,
         offerSurveysAtCheckout: true,
         kioskResetSeconds: 60,
-        checkInMethods: ['pin'],
+        checkInMethods: ['email_code'],
         checkOutMethods: ['pin'],
         capabilities: ['nfc'],
         staffDestination: 'login',
@@ -103,6 +104,8 @@ function mockKiosk(extra: Record<string, unknown> = {}) {
 }
 
 async function signIn(user: ReturnType<typeof userEvent.setup>, action: 'Check in' | 'Check out') {
+  // Check-in takes only an emailed code; this kiosk checks out with a PIN.
+  if (action === 'Check in') return checkInWithEmailCode(user);
   await user.click(await screen.findByRole('button', { name: action }));
   await user.type(await screen.findByLabelText('Login name'), 'grace');
   for (const digit of '123456') await user.click(screen.getByRole('button', { name: digit }));
@@ -122,7 +125,7 @@ describe('kiosk consent after check-in', () => {
     let body: unknown;
     mockKiosk();
     server.use(
-      http.post('*/api/v1/terminal/check-in/pin', () =>
+      http.post('*/api/v1/terminal/check-in/email-code', () =>
         HttpResponse.json(
           {
             ...visit,
@@ -164,7 +167,7 @@ describe('kiosk consent after check-in', () => {
     let body: { answers: { granted: boolean }[] } | undefined;
     mockKiosk();
     server.use(
-      http.post('*/api/v1/terminal/check-in/pin', () =>
+      http.post('*/api/v1/terminal/check-in/email-code', () =>
         HttpResponse.json(
           {
             ...visit,
@@ -350,7 +353,7 @@ describe('kiosk check-out survey offer', () => {
 describe('kiosk survey after a tap check-out', () => {
   const visitId = '0192f6f8-743e-7c77-a349-cd07c3e8a950';
   function mockTapKiosk(checkOutMethods: string[], surveyOffer: unknown) {
-    mockKiosk({ allowTapCheckout: true, checkInMethods: ['email_code', 'pin'], checkOutMethods });
+    mockKiosk({ allowTapCheckout: true, checkInMethods: ['email_code'], checkOutMethods });
     server.use(
       http.get('*/api/v1/terminal/presence', () =>
         HttpResponse.json({ items: [{ visitId, displayName: 'Grace H.', checkedInAt: '2026-10-09T12:00:00Z' }] }),

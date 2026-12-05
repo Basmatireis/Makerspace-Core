@@ -99,8 +99,9 @@ type DeviceSettings struct {
 	SessionPolicyID         *uuid.UUID
 	KioskEnabled            bool
 	AllowedApplicationModes []ApplicationMode
-	// CheckInMethods and CheckOutMethods are the ways people may identify to check in and out. Check-in needs at least
-	// one; check-out may have none only while AllowTapCheckout is on, so a kiosk always offers a way out.
+	// CheckInMethods and CheckOutMethods are the ways people may identify to check in and out. Check-in is always
+	// CheckInKioskMethods (validation sets it); check-out may have none only while AllowTapCheckout is on, so a kiosk
+	// always offers a way out.
 	CheckInMethods  []KioskMethod
 	CheckOutMethods []KioskMethod
 	// AllowTapCheckout adds check-out by tapping a name in the presence list.
@@ -430,15 +431,11 @@ func validateDeviceSettings(settings DeviceSettings) (DeviceSettings, error) {
 	if settings.KioskResetSeconds == 0 {
 		settings.KioskResetSeconds = DefaultKioskResetSeconds
 	}
+	// Check-in takes only an emailed code; whatever the caller named is replaced.
+	settings.CheckInMethods = slices.Clone(CheckInKioskMethods)
 	var err error
-	if settings.CheckInMethods, err = normalizeKioskMethods(settings.CheckInMethods); err != nil {
-		return settings, err
-	}
 	if settings.CheckOutMethods, err = normalizeKioskMethods(settings.CheckOutMethods); err != nil {
 		return settings, err
-	}
-	if len(settings.CheckInMethods) == 0 {
-		return settings, apperror.InvalidField("checkInMethods must name at least one method")
 	}
 	if len(settings.CheckOutMethods) == 0 && !settings.AllowTapCheckout {
 		return settings, apperror.InvalidField("checkOutMethods may be empty only while tap check-out is allowed")

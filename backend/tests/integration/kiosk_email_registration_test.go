@@ -338,16 +338,7 @@ func TestKioskSendsNoRegistrationCodeWhereItCannotRegister(t *testing.T) {
 	if err := env.request(env.closed, "closed-kiosk@example.test", attendance.PurposeCheckIn); err != nil {
 		t.Fatal(err)
 	}
-	// A kiosk that takes the emailed code only for check-out.
-	if _, err := env.pool.Exec(env.ctx, `
-		UPDATE managed_devices SET check_in_methods=ARRAY['pin'], check_out_methods=ARRAY['email_code'] WHERE id=$1`,
-		env.second.Device.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := env.request(env.second, "no-code-check-in@example.test", attendance.PurposeCheckIn); err != nil {
-		t.Fatal(err)
-	}
-	env.assertNothingMailed("leaving@example.test", "closed-kiosk@example.test", "no-code-check-in@example.test")
+	env.assertNothingMailed("leaving@example.test", "closed-kiosk@example.test")
 
 	// Visitor enrollment switched off.
 	if _, err := env.pool.Exec(env.ctx, `UPDATE visitor_enrollment_configuration SET enabled=false`); err != nil {
@@ -361,15 +352,6 @@ func TestKioskSendsNoRegistrationCodeWhereItCannotRegister(t *testing.T) {
 
 func TestKioskCodeRequestRefusesUndeliverableAddressesUpFront(t *testing.T) {
 	env := newRegistrationEnv(t)
-	// The method check comes first, before the address is looked at.
-	if _, err := env.pool.Exec(env.ctx, `
-		UPDATE managed_devices SET check_in_methods=ARRAY['pin'], check_out_methods=ARRAY['pin'] WHERE id=$1`,
-		env.second.Device.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := env.request(env.second, "name@host", attendance.PurposeCheckIn); !apperror.IsCode(err, "attendance_method_not_allowed") {
-		t.Fatalf("request at a kiosk without the method error=%v", err)
-	}
 	for _, invalid := range []string{"", "not an address", "name@host", "name@example.c", "name@example.123", "two@@example.test"} {
 		if err := env.request(env.first, invalid, attendance.PurposeCheckIn); !apperror.IsCode(err, "email_invalid") {
 			t.Fatalf("address %q error=%v, want email_invalid", invalid, err)

@@ -2,9 +2,7 @@ import {
   requestTerminalEmailCode,
   terminalEmailCodeCheckIn,
   terminalEmailCodeCheckOut,
-  terminalPasswordCheckIn,
   terminalPasswordCheckOut,
-  terminalPinCheckIn,
   terminalPinCheckOut,
 } from '../../../api/generated/attendance/attendance';
 import type { TerminalRegistrationStarted, Visit } from '../../../api/generated/models';
@@ -32,6 +30,7 @@ export function isRegistrationStarted(
   return !('id' in result) && 'expiresAt' in result;
 }
 
+/** Checks in with an emailed code, the only way to check in at a kiosk. */
 export function checkIn(
   credentials: Credentials,
   labRules?: LabRulesChoice,
@@ -41,12 +40,7 @@ export function checkIn(
     : 'defer' in labRules
       ? { deferLabRules: true }
       : { confirmLabRulesVersionId: labRules.confirmVersionId };
-  if (credentials.method === 'email_code') {
-    return terminalEmailCodeCheckIn({ email: credentials.identifier, code: credentials.secret, ...extra });
-  }
-  return credentials.method === 'password'
-    ? terminalPasswordCheckIn({ email: credentials.identifier, password: credentials.secret, ...extra })
-    : terminalPinCheckIn({ loginName: credentials.identifier, pin: credentials.secret, ...extra });
+  return terminalEmailCodeCheckIn({ email: credentials.identifier, code: credentials.secret, ...extra });
 }
 
 export function checkOut(credentials: Credentials): Promise<Visit> {

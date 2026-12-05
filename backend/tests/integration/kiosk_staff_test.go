@@ -192,7 +192,7 @@ func TestKioskStaffSettingsNeedPermissionAndNeverRevealThePIN(t *testing.T) {
 	body := map[string]any{
 		"name": "Entrance tablet", "deviceTypeId": env.typeID, "expiresAt": nil, "expectedVersion": version,
 		"sessionPolicyId": env.policyID, "terminalEnabled": true, "allowedApplicationModes": []string{"visitor_terminal"},
-		"checkInMethods": []string{"password", "pin", "email_code"}, "checkOutMethods": []string{"password"},
+		"checkOutMethods":  []string{"password"},
 		"allowTapCheckout": false, "offerSurveysAtCheckout": false, "kioskResetSeconds": 60, "capabilities": []string{},
 		"staffToolsEnabled": true, "staffPin": kioskStaffPIN,
 	}

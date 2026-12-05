@@ -280,7 +280,7 @@ export function VisitorKioskPage() {
         {screen.kind === 'check-in' && (
           <CredentialsScreen
             mode="check-in"
-            methods={context.checkInMethods}
+            methods={['email_code']}
             onSuccess={(result) => credentialsDone('check-in', result)}
             onRegistration={() => setScreen({ kind: 'register' })}
             onLabRulesNeeded={(credentials, need) => setScreen({ kind: 'lab-rules', credentials, need })}

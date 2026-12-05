@@ -43,12 +43,6 @@ export interface UpdateManagedDeviceRequest {
      */
   allowedApplicationModes: DeviceApplicationMode[];
   /**
-     * How people may identify to check in at this kiosk.
-     * @minItems 1
-     * @maxItems 3
-     */
-  checkInMethods: KioskAuthenticationMethod[];
-  /**
      * How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
      * @maxItems 3
      */

@@ -54,7 +54,7 @@ export interface ManagedDevice {
      */
   allowedApplicationModes: DeviceApplicationMode[];
   /**
-     * How people may identify to check in at this kiosk.
+     * How people may identify to check in at this kiosk. Always `[email_code]`; check-in takes only an emailed code.
      * @minItems 1
      * @maxItems 3
      */
