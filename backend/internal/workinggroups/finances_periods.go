@@ -373,7 +373,7 @@ func (s *Service) GetBudget(ctx context.Context, p authorization.Principal, peri
 	}
 	finance := isFinance(p)
 	rows, err := q.ListWorkingGroupBudgetFigures(ctx, workinggroupsdb.ListWorkingGroupBudgetFiguresParams{
-		PeriodID: id, AllGroups: finance, CallerPersonID: p.PersonID, Today: dateParam(ptr(s.today())),
+		PeriodID: id, AllGroups: seesEveryGroupsMoney(p), CallerPersonID: p.PersonID, Today: dateParam(ptr(s.today())),
 	})
 	if err != nil {
 		return Budget{}, err

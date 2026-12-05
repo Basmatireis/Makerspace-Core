@@ -4,7 +4,7 @@ A working group is a team of members that looks after machines and places of the
 
 - a **name** (1–80 characters, unique ignoring case) and a **description** of what the group looks after (up to 500 characters),
 - an optional **chat link** (an `https://` URL) to the group's chat, shown only to members of the group and to people who manage working groups,
-- exactly one **lead**, who is always a member,
+- at most one **lead**, who is always a member; a group can be created without lead or members and get them later,
 - **members**; a person may belong to several groups,
 - the **machines** it looks after; a machine belongs to at most one group,
 - **places**: free-text names without a machine, such as "Soldering corner".
@@ -18,8 +18,13 @@ A working group is a team of members that looks after machines and places of the
 | Edit description and chat link                              | no                         | own group         | any group               |
 | Add and remove members, set machines, add and remove places | no                         | own group         | any group               |
 | Create, rename and delete a group, choose the lead          | no                         | no                | yes                     |
+| Everything the lead of a group may do (see below)           | no                         | own group         | every group             |
 
 Being the lead is data scope, not a permission: it only counts for people who also hold `working_groups.read`. The system grants `working_groups.read` to every role except master and the Visitor membership role (migration 00148); `working_groups.manage` is granted to no role, the master role holds every registered permission. Every operation answers 403 without `working_groups.read`, and an unknown group answers 404.
+
+**Management acts as the lead of every group.** Holders of `working_groups.manage` (master and management) are treated like the lead of each group throughout: inside scope for tickets, to-dos and notes, and the lead's part of the money side too. They see every group's purchases, projects, bookings and budget figures (without the period total and the kept-back amount, which stay with finance managers), request purchases and start projects for any group, edit, hand in, complete and delete projects like the lead, and hand in receipts. Deciding stays with `working_group_finances.manage`: approving and declining purchases and projects, collective orders, returning money and bookings.
+
+`createWorkingGroup` takes `leadPersonId` optionally. Without it the group starts with no lead and no members; choose the lead later with `setWorkingGroupLead`.
 
 ## Rules
 
@@ -60,13 +65,13 @@ A person is **inside** a group when they are a member of it or hold `working_gro
 
 A ticket or a to-do may be linked to **one purchase or one project of the same group** (for work that leads to buying something). `PUT /working-group-tickets/{ticketId}/link` and `PUT /working-group-todos/{todoId}/link` take `{expectedVersion, purchaseId?, projectId?}`; sending neither (or `null`) removes the link. Who may edit the ticket (inside the group; to-dos answer 404 outside it) may link it, and only to a target they may see: a member of the target's group or a finance manager, otherwise 404. A target of another group is refused with 422 `working_group_link_other_group`, both ids at once with 422 `working_group_link_ambiguous`, a stale version with 409 `stale_write`. The link change is audited (`working_group_ticket.linked`, `working_group_todo.linked`; ids only) and bumps the version. The database keeps at most one link per task (CHECK) and sets it to NULL when the purchase or project is deleted.
 
-Tickets and to-dos carry `link` `{kind, id, title, status}` only when the caller may see the target (members of the group and finance managers; not authors outside the group or management without membership). Purchases and projects carry `linkedTasks` `[{kind, id, title}]` of the tickets and to-dos linked to them, only for people inside the group (a member or `working_groups.manage`); everybody else gets an empty list.
+Tickets and to-dos carry `link` `{kind, id, title, status}` only when the caller may see the target (members of the group, management and finance managers; not authors outside the group). Purchases and projects carry `linkedTasks` `[{kind, id, title}]` of the tickets and to-dos linked to them, only for people inside the group (a member or `working_groups.manage`); everybody else gets an empty list.
 
 The ticket and to-do lists (`listWorkingGroupTickets`, `listWorkingGroupTodos`) also carry `latestComments`: the newest three comments of each item, newest first, with exactly the visibility of the detail (internal ticket comments only for people inside the group). They come from one query for the whole list, so the pinboard rows need no request of their own; the single-item detail has the full `comments` list instead.
 
 ## Lately in a group
 
-`GET /working-groups/{groupId}/activity?limit=` (default 20, 1–50, newest first) lists the group's recent events, built from the group's own tables and not from the audit log: tickets created, planned and closed, to-dos done, notes pinned, purchases submitted and approved, projects submitted and approved. Each entry has `kind`, `at`, `title` (subject, title, item, project title or note text), `targetKind`, `targetId` and an `actor` where the record knows one (the ticket's author, the note's author, the purchase's requester, the person who handed in or approved a project; absent for planned and closed tickets, done to-dos and approved purchases). Visibility follows the records: the ticket events are public; to-do and note events need being inside the group (a member or `working_groups.manage`); purchase and project events follow the purchase and project lists (a member of the group or `working_group_finances.manage`; `working_groups.manage` alone gives no budget access). A ticket's planned event carries the time it was planned (`planned_at`, kept when the ticket is changed or linked, cleared when it is reopened or closed); a to-do's done event has no actor.
+`GET /working-groups/{groupId}/activity?limit=` (default 20, 1–50, newest first) lists the group's recent events, built from the group's own tables and not from the audit log: tickets created, planned and closed, to-dos done, notes pinned, purchases submitted and approved, projects submitted and approved. Each entry has `kind`, `at`, `title` (subject, title, item, project title or note text), `targetKind`, `targetId` and an `actor` where the record knows one (the ticket's author, the note's author, the purchase's requester, the person who handed in or approved a project; absent for planned and closed tickets, done to-dos and approved purchases). Visibility follows the records: the ticket events are public; to-do and note events need being inside the group (a member or `working_groups.manage`); purchase and project events follow the purchase and project lists (a member of the group, `working_groups.manage` or `working_group_finances.manage`). A ticket's planned event carries the time it was planned (`planned_at`, kept when the ticket is changed or linked, cleared when it is reopened or closed); a to-do's done event has no actor.
 
 ## To-dos
 
@@ -90,7 +95,7 @@ Every machine and place has a status: `ok` (shown as "Working"), `limited`, `mai
 
 ## Budget
 
-HTU gives the makerspace a budget per **budget period** (name, from, until, amount). Management shares it out: every group has a **share** ("Given") per period, and what is not given out is "kept back". Each group's figures are **Spent** (ordered, bought or booked), **Reserved** (approved, not paid yet) and **Free** (given minus both). A period can be closed; a closed period can no longer be changed, and a new period can start with the shares of the previous one. The figures and the purchases are visible only to the members of the group and to holders of `working_group_finances.manage` ("finance managers"; the budget of all groups and the kept-back amount: finance managers only). Members can also read the direct bookings of their groups; bookings are costs a finance manager booked directly against a group's budget (group, text, amount, date). A finance manager can delete a booking or replace its text with "Removed" (`redactWorkingGroupBooking`); both are allowed only in an open period, except the text removal, which also works in a closed one.
+HTU gives the makerspace a budget per **budget period** (name, from, until, amount). Management shares it out: every group has a **share** ("Given") per period, and what is not given out is "kept back". Each group's figures are **Spent** (ordered, bought or booked), **Reserved** (approved, not paid yet) and **Free** (given minus both). A period can be closed; a closed period can no longer be changed, and a new period can start with the shares of the previous one. The figures and the purchases are visible only to the members of the group, to `working_groups.manage` (as the lead of every group) and to holders of `working_group_finances.manage` ("finance managers"; the period total and the kept-back amount: finance managers only). Purchases of a project paid from an external source count in neither Spent nor Reserved: the money does not come from the group budget. Members can also read the direct bookings of their groups; bookings are costs a finance manager booked directly against a group's budget (group, text, amount, date). A finance manager can delete a booking or replace its text with "Removed" (`redactWorkingGroupBooking`); both are allowed only in an open period, except the text removal, which also works in a closed one.
 
 ## Income from the cash register
 
@@ -197,7 +202,7 @@ Tickets, to-dos and comments are one privacy category ("Working group tickets an
 | `setWorkingGroupBudgetShare` | `PUT /working-group-budget-periods/{periodId}/shares/{groupId}` | finance manager |
 | `getWorkingGroupBudget` | `GET /working-group-budget?periodId=` | member (own groups), finance manager (all groups and totals); others: 404 |
 | `listWorkingGroupPurchases` | `GET /working-group-purchases?groupId=&periodId=&status=` | member (own groups), finance manager (all) |
-| `createWorkingGroupPurchases` | `POST /working-group-purchases` | member of the group (`working_groups.manage` is not enough) |
+| `createWorkingGroupPurchases` | `POST /working-group-purchases` | member of the group or `working_groups.manage` |
 | `getWorkingGroupPurchase` | `GET /working-group-purchases/{purchaseId}` | member, finance manager; others: 404 |
 | `deleteWorkingGroupPurchase` | `DELETE /working-group-purchases/{purchaseId}` | requester while wanted; finance manager while wanted or declined |
 | `approveWorkingGroupPurchase` | `POST /working-group-purchases/{purchaseId}/approve` | finance manager (wanted; not above the project threshold) |
@@ -225,8 +230,8 @@ Tickets, to-dos and comments are one privacy category ("Working group tickets an
 | `createWorkingGroupProjectRequest` | `POST /working-group-project-requests` | finance manager |
 | `updateWorkingGroupProjectRequest` | `PUT /working-group-project-requests/{requestId}` | finance manager |
 | `deleteWorkingGroupProjectRequest` | `DELETE /working-group-project-requests/{requestId}` | finance manager |
-| `listWorkingGroupProjects` | `GET /working-group-projects?groupId=&status=` | member (own groups), finance manager (all) |
-| `createWorkingGroupProject` | `POST /working-group-projects` | member of the group |
+| `listWorkingGroupProjects` | `GET /working-group-projects?groupId=&status=` | member (own groups), `working_groups.manage` and finance manager (all) |
+| `createWorkingGroupProject` | `POST /working-group-projects` | member of the group or `working_groups.manage` |
 | `getWorkingGroupProject` | `GET /working-group-projects/{projectId}` | member, finance manager; others: 404 |
 | `updateWorkingGroupProject` | `PATCH /working-group-projects/{projectId}` | lead or requester (draft, returned); finance manager |
 | `deleteWorkingGroupProject` | `DELETE /working-group-projects/{projectId}` | see the contract |

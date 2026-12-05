@@ -122,6 +122,7 @@ type Querier interface {
 	ListWorkingGroupActivity(ctx context.Context, arg ListWorkingGroupActivityParams) ([]ListWorkingGroupActivityRow, error)
 	ListWorkingGroupBookings(ctx context.Context, arg ListWorkingGroupBookingsParams) ([]ListWorkingGroupBookingsRow, error)
 	// The figures of every group (all_groups) or of the groups the caller is a member of, optionally of one group.
+	// Purchases of a project paid from an external source never count against the group budget.
 	ListWorkingGroupBudgetFigures(ctx context.Context, arg ListWorkingGroupBudgetFiguresParams) ([]ListWorkingGroupBudgetFiguresRow, error)
 	ListWorkingGroupBudgetPeriods(ctx context.Context) ([]ListWorkingGroupBudgetPeriodsRow, error)
 	ListWorkingGroupColumns(ctx context.Context, groupID uuid.UUID) ([]ListWorkingGroupColumnsRow, error)

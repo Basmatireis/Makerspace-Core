@@ -55,7 +55,7 @@ import { AddPurchasesDialog, FilePreview, type PurchasePrefill } from './Purchas
 import { PurchasePanel } from './PurchasePanel';
 import { amountCents, stageOf } from './financeModel';
 import { financeRulesOptions, purchasesOptions } from './financeQueries';
-import { workingGroupsOptions } from './queries';
+import { actsAsGroupLead, canManageWorkingGroups, workingGroupsOptions } from './queries';
 import { firstName, formatDateOnly } from './taskModel';
 import { useDialogOpener } from './useDialogOpener';
 import { saveErrorText, useWgMutation } from './useWgMutation';
@@ -119,7 +119,9 @@ function ProjectView({ project }: { project: WorkingGroupProject }) {
 
   const draftLike = project.status === 'draft' || project.status === 'returned';
   const canPlan = project.canEdit || (finance && !isEndState(project));
-  const canBuyItem = (group?.isMember ?? false) && (project.status === 'running' || (draftLike && project.canSubmit));
+  const canBuyItem =
+    (Boolean(group?.isMember) || canManageWorkingGroups(me)) &&
+    (project.status === 'running' || (draftLike && project.canSubmit));
   const submit = useWgMutation(() => submitWorkingGroupProject(project.id, { expectedVersion: project.version }));
   const sendWiRef = useWgMutation(() =>
     sendWorkingGroupProjectToWiRef(project.id, { expectedVersion: project.version }),
@@ -203,7 +205,7 @@ function ProjectView({ project }: { project: WorkingGroupProject }) {
         <PurchasePanel
           key={selectedPurchase.id}
           me={me.person.id}
-          isLead={group?.isLead ?? false}
+          isLead={actsAsGroupLead(me, group)}
           finance={finance}
           purchase={selectedPurchase}
           inline

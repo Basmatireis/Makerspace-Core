@@ -30,7 +30,7 @@ import {
 import { projectsOptions } from './projectQueries';
 import { COUNTS_LABEL, amountCents, countsAs, sortPeriods } from './financeModel';
 import { budgetOptions, budgetPeriodsOptions, purchasesOptions } from './financeQueries';
-import { orderGroups, workingGroupsOptions } from './queries';
+import { actsAsGroupLead, canManageWorkingGroups, orderGroups, workingGroupsOptions } from './queries';
 import { Tile } from './TaskSummary';
 import { formatDateOnly, personName } from './taskModel';
 import { useDialogOpener } from './useDialogOpener';
@@ -45,24 +45,28 @@ type Focus = 'waiting' | 'running' | null;
 export function ProjectsPage() {
   const currentUser = useCurrentUser();
   const finance = hasPermission(currentUser, PermissionId.working_group_financesmanage);
+  // Management acts as the lead of every group and sees all of them like a finance manager.
+  const manage = canManageWorkingGroups(currentUser);
+  const everyGroup = finance || manage;
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const groupsQuery = useQuery(workingGroupsOptions);
   const periodsQuery = useQuery(budgetPeriodsOptions);
   const groups = useMemo(() => orderGroups(groupsQuery.data?.items ?? []), [groupsQuery.data]);
   const own = groups.filter((group) => group.isMember || group.isLead);
-  const visibleGroups = finance ? groups : own;
+  const visibleGroups = everyGroup ? groups : own;
+  const leadable = manage ? groups : own;
   const requested = params.get('group');
   const scope =
-    finance && requested === ALL
+    everyGroup && requested === ALL
       ? ALL
       : visibleGroups.some((group) => group.id === requested)
         ? (requested as string)
-        : (own[0]?.id ?? (finance ? ALL : ''));
+        : (own[0]?.id ?? (everyGroup ? ALL : ''));
   const groupId = scope === ALL || scope === '' ? undefined : scope;
   const selectedGroup = groups.find((group) => group.id === groupId);
-  // Only members of a group start its projects, whatever the group filter shows.
-  const startGroups = selectedGroup ? own.filter((group) => group.id === selectedGroup.id) : own;
+  // Only members of a group (and management) start its projects, whatever the group filter shows.
+  const startGroups = selectedGroup ? leadable.filter((group) => group.id === selectedGroup.id) : leadable;
 
   const periods = useMemo(() => sortPeriods(periodsQuery.data?.items ?? []), [periodsQuery.data]);
   const [chosenPeriod, setChosenPeriod] = useState<string | null>(null);
@@ -193,7 +197,10 @@ export function ProjectsPage() {
     <PurchasePanel
       key={selectedPurchase.id}
       me={currentUser.person.id}
-      isLead={groups.find((group) => group.id === selectedPurchase.groupId)?.isLead ?? false}
+      isLead={actsAsGroupLead(
+        currentUser,
+        groups.find((group) => group.id === selectedPurchase.groupId),
+      )}
       finance={finance}
       purchase={selectedPurchase}
       onGone={() => setSelected(null)}

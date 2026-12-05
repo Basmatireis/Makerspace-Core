@@ -355,7 +355,7 @@ func (s *Service) queryBookings(
 	limit int32,
 ) ([]Booking, error) {
 	rows, err := q.ListWorkingGroupBookings(ctx, workinggroupsdb.ListWorkingGroupBookingsParams{
-		CallerFinance: isFinance(p), CallerPersonID: p.PersonID, BookingID: id, GroupID: groupID, PeriodID: periodID, RowLimit: limit,
+		CallerFinance: seesEveryGroupsMoney(p), CallerPersonID: p.PersonID, BookingID: id, GroupID: groupID, PeriodID: periodID, RowLimit: limit,
 	})
 	if err != nil {
 		return nil, err
