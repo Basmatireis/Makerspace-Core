@@ -7,6 +7,8 @@ import { initialEvents, ME, type Attendance, type Helper, type Persona, type Pol
  * "view as" persona stands in for the permissions the real page would read from the signed-in person.
  */
 type Store = {
+  /** False when an outer shell shows the prototype strip itself (the standalone build puts it in its header). */
+  inlineBar: boolean;
   events: ProtoEvent[];
   persona: Persona;
   setPersona: (persona: Persona) => void;
@@ -43,7 +45,8 @@ function mapPositions(events: ProtoEvent[], positionId: string, change: (helpers
   }));
 }
 
-export function PrototypeProvider({ children }: { children: ReactNode }) {
+export function PrototypeProvider({ children, inlineBar = true }: { children: ReactNode; inlineBar?: boolean }) {
+  const outer = useContext(StoreContext);
   const [state, setState] = useState(() => saved ?? { events: initialEvents(), persona: 'supervisor' as Persona });
   const update = useCallback((next: (current: typeof state) => typeof state) => {
     setState((current) => {
@@ -54,6 +57,7 @@ export function PrototypeProvider({ children }: { children: ReactNode }) {
   }, []);
   const store = useMemo<Store>(
     () => ({
+      inlineBar,
       events: state.events,
       persona: state.persona,
       setPersona: (persona) => update((current) => ({ ...current, persona })),
@@ -128,8 +132,10 @@ export function PrototypeProvider({ children }: { children: ReactNode }) {
           events: mapEvent(current.events, eventId, (event) => ({ ...event, attendance })),
         })),
     }),
-    [state, update],
+    [state, update, inlineBar],
   );
+  // A page inside a shell that already provides the store shares its state.
+  if (outer) return <>{children}</>;
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
 }
 

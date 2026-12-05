@@ -353,3 +353,26 @@
   flex: none;
   inline-size: auto;
 }
+
+// Standalone build: the prototype strip lives in the header.
+.evp-header-bar {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+  margin-inline-start: auto;
+  padding-inline: $spacing-05;
+  color: theme.$text-secondary;
+  white-space: nowrap;
+  @include type-style('label-01');
+}
+.evp-header-bar .cds--content-switcher {
+  inline-size: 21rem;
+}
+.cds--header .cds--header__menu-item {
+  white-space: nowrap;
+}
+@media (max-width: 80rem) {
+  .evp-header-bar > span {
+    display: none;
+  }
+}

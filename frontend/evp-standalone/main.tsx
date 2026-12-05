@@ -5,6 +5,9 @@ import { Header, HeaderName, HeaderNavigation, HeaderMenuItem, Theme } from '@ca
 import { createMemoryRouter, Link, Outlet, RouterProvider, useLocation } from 'react-router-dom';
 import '../src/styles/index.scss';
 import { ToastProvider } from '../src/app/toasts';
+import '../src/features/events/prototype/prototype.scss';
+import { PersonaSwitch } from '../src/features/events/prototype/parts';
+import { PrototypeProvider } from '../src/features/events/prototype/store';
 import { EventsHomePrototype } from '../src/features/events/prototype/EventsHomePrototype';
 import { EventPagePrototype } from '../src/features/events/prototype/EventPagePrototype';
 import { PublicEventPrototype } from '../src/features/events/prototype/PublicEventPrototype';
@@ -19,36 +22,42 @@ function Shell() {
   const { pathname } = useLocation();
   const isPublic = pathname.startsWith('/events-prototype/public');
   return (
-    <ToastProvider>
-      <Theme theme="g100">
-        <Header aria-label="Makerspace">
-          <HeaderName as={Link} to="/events/prototype" prefix="Makerspace">
-            Events prototype
-          </HeaderName>
-          <HeaderNavigation aria-label="Prototype pages">
-            <HeaderMenuItem as={Link} to="/events/prototype" isActive={!isPublic}>
-              Internal (members)
-            </HeaderMenuItem>
-            {PUBLIC.map((item) => (
-              <HeaderMenuItem
-                key={item.id}
-                as={Link}
-                to={`/events-prototype/public/${item.id}`}
-                isActive={pathname === `/events-prototype/public/${item.id}`}
-              >
-                {item.label}
+    <PrototypeProvider inlineBar={false}>
+      <ToastProvider>
+        <Theme theme="g100">
+          <Header aria-label="Makerspace">
+            <HeaderName as={Link} to="/events/prototype" prefix="Makerspace">
+              Events prototype
+            </HeaderName>
+            <HeaderNavigation aria-label="Prototype pages">
+              <HeaderMenuItem as={Link} to="/events/prototype" isActive={!isPublic}>
+                Internal
               </HeaderMenuItem>
-            ))}
-          </HeaderNavigation>
-        </Header>
-      </Theme>
-      <main
-        className={isPublic ? 'evp-standalone-public' : 'app-main'}
-        style={isPublic ? { marginTop: '3rem' } : undefined}
-      >
-        <Outlet />
-      </main>
-    </ToastProvider>
+              {PUBLIC.map((item) => (
+                <HeaderMenuItem
+                  key={item.id}
+                  as={Link}
+                  to={`/events-prototype/public/${item.id}`}
+                  isActive={pathname === `/events-prototype/public/${item.id}`}
+                >
+                  {item.label}
+                </HeaderMenuItem>
+              ))}
+            </HeaderNavigation>
+            <div className="evp-header-bar">
+              <span>Sample data · View as</span>
+              <PersonaSwitch />
+            </div>
+          </Header>
+        </Theme>
+        <main
+          className={isPublic ? 'evp-standalone-public' : 'app-main'}
+          style={isPublic ? { marginTop: '3rem' } : undefined}
+        >
+          <Outlet />
+        </main>
+      </ToastProvider>
+    </PrototypeProvider>
   );
 }
 

@@ -18,6 +18,20 @@ import { usePrototype } from './store';
 
 /** PROTOTYPE: the strip on every prototype page that says it is sample data and switches the viewer's role. */
 export function PrototypeBar() {
+  const { inlineBar } = usePrototype();
+  if (!inlineBar) return null;
+  return (
+    <div className="evp-bar" role="note">
+      <span>
+        <strong>Prototype</strong> · sample data, nothing is saved. View as
+      </span>
+      <PersonaSwitch />
+    </div>
+  );
+}
+
+/** The "View as" switch on its own, for the standalone header. */
+export function PersonaSwitch() {
   const { persona, setPersona } = usePrototype();
   const personas: { id: Persona; label: string }[] = [
     { id: 'supervisor', label: 'Supervisor' },
@@ -25,20 +39,15 @@ export function PrototypeBar() {
     { id: 'organizer', label: 'Organizer' },
   ];
   return (
-    <div className="evp-bar" role="note">
-      <span>
-        <strong>Prototype</strong> · sample data, nothing is saved. View as
-      </span>
-      <ContentSwitcher
-        size="sm"
-        selectedIndex={personas.findIndex((item) => item.id === persona)}
-        onChange={({ index }) => setPersona(personas[index ?? 0].id)}
-      >
-        {personas.map((item) => (
-          <Switch key={item.id} name={item.id} text={item.label} />
-        ))}
-      </ContentSwitcher>
-    </div>
+    <ContentSwitcher
+      size="sm"
+      selectedIndex={personas.findIndex((item) => item.id === persona)}
+      onChange={({ index }) => setPersona(personas[index ?? 0].id)}
+    >
+      {personas.map((item) => (
+        <Switch key={item.id} name={item.id} text={item.label} />
+      ))}
+    </ContentSwitcher>
   );
 }
 
