@@ -23375,7 +23375,7 @@ components:
       required: [since, runHours, runs]
       properties:
         since: {type: string, format: date-time, description: "When counting started: creation of the to-do, the previous one of the series being done, or a change of the machine."}
-        runHours: {type: number, format: double, minimum: 0, description: Operating hours of the machine since then, to one decimal.}
+        runHours: {type: number, format: double, minimum: 0, description: "Operating hours of the machine since then, to one decimal."}
         runs: {type: integer, format: int64, minimum: 0, description: Runs of the machine that started since then.}
         reached: {type: string, enum: [run_hours, runs], description: "The threshold that made the to-do due today; absent while none was reached."}
         estimatedOn: {type: string, format: date, description: "The day the first usage threshold is expected to be reached at the use so far; absent without enough use to tell or once reached."}

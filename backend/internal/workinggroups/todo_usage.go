@@ -106,7 +106,7 @@ func nextUsageDueDays(since, now time.Time, runSeconds, runs int64, hours, runCo
 	if !ok {
 		return usageFallbackDays
 	}
-	days := int(math.Ceil(span.Hours() / 24))
+	days := int(math.Round(span.Hours() / 24))
 	return min(max(days, 1), MaxRepeatDays)
 }
 
