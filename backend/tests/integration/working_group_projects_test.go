@@ -1191,3 +1191,67 @@ func TestWorkingGroupPurchaseInADraftWithoutAnItemBringsItsOwnPlanLine(t *testin
 		t.Fatalf("http link: %v", err)
 	}
 }
+
+func TestWorkingGroupPurchaseOutsideThePlanCanBePutIntoIt(t *testing.T) {
+	f := newProjectFixture(t, "wgp-toplan")
+	ctx := testContext(t)
+	p, err := f.service.CreateProject(ctx, f.lead, workinggroups.CreateProjectInput{
+		GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "Rack", Goal: "g", Benefit: "b", People: 1, PlannedIncome: "0"},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := "https://shop.example/filament"
+	bought, err := f.service.CreatePurchases(ctx, f.lead, workinggroups.CreatePurchasesInput{
+		GroupID: f.group.ID, How: workinggroups.HowCentral, ProjectID: &p.ID,
+		Items: []workinggroups.PurchaseItemInput{{Item: "Filament", Link: &link, Quantity: 5, UnitPrice: "16"}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A purchase planned before purchases brought their own line belongs to no item.
+	if _, err := f.pool.Exec(ctx, `UPDATE working_group_purchases SET project_item_id = NULL WHERE id = $1`, bought[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `DELETE FROM working_group_project_items WHERE project_id = $1`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.service.AddPurchaseToPlan(ctx, f.member, p.ID, bought[0].ID, nil)
+	is(t, err, apperror.PermissionDenied)
+	_, err = f.service.AddPurchaseToPlan(ctx, f.outsider, p.ID, bought[0].ID, nil)
+	is(t, err, apperror.NotFound)
+	// A declined purchase stays out of the plan, and no item is left behind.
+	if _, err := f.pool.Exec(ctx, `UPDATE working_group_purchases SET status = 'declined' WHERE id = $1`, bought[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.service.AddPurchaseToPlan(ctx, f.lead, p.ID, bought[0].ID, nil)
+	if !apperror.IsCode(err, "working_group_project_state") {
+		t.Fatalf("declined: %v", err)
+	}
+	assertCount(t, f.pool, `SELECT count(*) FROM working_group_project_items WHERE project_id = $1`, 0, p.ID)
+	if _, err := f.pool.Exec(ctx, `UPDATE working_group_purchases SET status = 'planned' WHERE id = $1`, bought[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	other, err := f.service.CreateProject(ctx, f.lead, workinggroups.CreateProjectInput{
+		GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "Other", People: 1, PlannedIncome: "0"},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.service.AddPurchaseToPlan(ctx, f.lead, other.ID, bought[0].ID, nil)
+	is(t, err, apperror.NotFound)
+
+	p, err = f.service.AddPurchaseToPlan(ctx, f.lead, p.ID, bought[0].ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Items) != 1 || p.Items[0].Text != "Filament" || p.Items[0].PlannedAmount != "80.00" ||
+		p.Items[0].Link == nil || *p.Items[0].Link != link || len(p.Items[0].Purchases) != 1 || len(p.Checklist.Open) != 0 {
+		t.Fatalf("project = %+v", p)
+	}
+	_, err = f.service.AddPurchaseToPlan(ctx, f.lead, p.ID, bought[0].ID, nil)
+	if !apperror.IsCode(err, "working_group_project_state") {
+		t.Fatalf("second time: %v", err)
+	}
+	assertCount(t, f.pool, `SELECT count(*) FROM audit_events WHERE action = 'working_group_purchase.planned' AND resource_id = $1`, 1, bought[0].ID)
+}

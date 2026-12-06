@@ -8988,6 +8988,28 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /working-group-projects/{projectId}/purchases/{purchaseId}/plan-item:
+    parameters:
+      - {name: projectId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+      - {name: purchaseId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Working groups]
+      operationId: addWorkingGroupProjectPurchaseToPlan
+      summary: Put a purchase of the project into the cost plan
+      description: >-
+        Adds a cost plan item from a purchase of the project that belongs to no item yet (its text, estimated total
+        and link) and links the purchase to it. Same rights and states as adding a cost plan item. A declined purchase
+        or one that already belongs to an item is refused with 409 `working_group_project_state`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "201": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProject"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /working-group-projects/{projectId}/items/order:
     parameters:
       - {name: projectId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}

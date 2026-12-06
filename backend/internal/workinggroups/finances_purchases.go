@@ -267,7 +267,7 @@ func (s *Service) CreatePurchases(
 						// A purchase planned without a cost plan line brings its own line, so the plan is never empty
 						// while purchases are planned and the hand-in checklist counts it.
 						total := c.price.Mul(decimal.NewFromInt(int64(c.qty)))
-						if itemID, err = addPlanItemForPurchase(ctx, tx, q, p, *input.ProjectID, c.item, total, requestID); err != nil {
+						if itemID, err = addPlanItemForPurchase(ctx, tx, q, p, *input.ProjectID, c.item, total, c.link, requestID); err != nil {
 							return err
 						}
 					}
@@ -311,7 +311,7 @@ func (s *Service) CreatePurchases(
 	return result, err
 }
 
-// addPlanItemForPurchase adds a cost plan line for a purchase planned in a draft project: its text and estimated total.
+// addPlanItemForPurchase adds a cost plan line for a purchase of the project: its text, estimated total and link.
 func addPlanItemForPurchase(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -320,6 +320,7 @@ func addPlanItemForPurchase(
 	projectID uuid.UUID,
 	text string,
 	amount decimal.Decimal,
+	link *string,
 	requestID *uuid.UUID,
 ) (*uuid.UUID, error) {
 	count, err := q.CountWorkingGroupProjectItems(ctx, projectID)
@@ -331,7 +332,7 @@ func addPlanItemForPurchase(
 	}
 	id := ids.New()
 	if err := q.CreateWorkingGroupProjectItem(ctx, workinggroupsdb.CreateWorkingGroupProjectItemParams{
-		ID: id, ProjectID: projectID, Text: text, PlannedAmount: moneyText(amount),
+		ID: id, ProjectID: projectID, Text: text, PlannedAmount: moneyText(amount), Link: link,
 	}); err != nil {
 		return nil, err
 	}
@@ -339,10 +340,62 @@ func addPlanItemForPurchase(
 		return nil, err
 	}
 	if err := writeTaskAudit(ctx, tx, p, "working_group_project_item.created", "working_group_project", projectID, requestID,
-		[]string{"itemId", "text", "plannedAmount"}); err != nil {
+		[]string{"itemId", "text", "plannedAmount", "link"}); err != nil {
 		return nil, err
 	}
 	return &id, nil
+}
+
+// AddPurchaseToPlan puts a purchase of the project that belongs to no cost plan item into the plan: a new item with
+// its text, estimated total and link, and the purchase linked to it. Same rights and states as adding an item.
+func (s *Service) AddPurchaseToPlan(
+	ctx context.Context,
+	p authorization.Principal,
+	projectID, purchaseID uuid.UUID,
+	requestID *uuid.UUID,
+) (Project, error) {
+	if err := requireRead(p); err != nil {
+		return Project{}, err
+	}
+	err := s.changeProject(ctx, p, projectID, projectChange{
+		role: rolePlan, state: planState,
+		change: func(tx pgx.Tx, pc *projectCtx) ([]*uuid.UUID, error) {
+			purchase, err := pc.q.GetWorkingGroupPurchaseForProject(ctx, purchaseID)
+			if err != nil {
+				return nil, noRows(err)
+			}
+			if purchase.ProjectID == nil || *purchase.ProjectID != projectID {
+				return nil, apperror.NotFound
+			}
+			total, err := decimal.NewFromString(purchase.Total)
+			if err != nil {
+				return nil, err
+			}
+			var link *string
+			if purchase.Link != "" {
+				link = &purchase.Link
+			}
+			itemID, err := addPlanItemForPurchase(ctx, tx, pc.q, p, projectID, purchase.Item, total, link, requestID)
+			if err != nil {
+				return nil, err
+			}
+			linked, err := pc.q.SetWorkingGroupPurchasePlanItem(ctx, workinggroupsdb.SetWorkingGroupPurchasePlanItemParams{
+				ID: purchaseID, ProjectID: &projectID, ProjectItemID: itemID,
+			})
+			if err != nil {
+				return nil, err
+			}
+			if linked == 0 {
+				return nil, projectStateConflict()
+			}
+			return nil, writeTaskAudit(ctx, tx, p, "working_group_purchase.planned", "working_group_purchase", purchaseID, requestID,
+				[]string{"projectItemId"})
+		},
+	})
+	if err != nil {
+		return Project{}, err
+	}
+	return s.reloaded(ctx, p, projectID)
 }
 
 // purchaseCtx is a purchase locked for a change, with what the caller is to it.

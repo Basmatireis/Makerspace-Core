@@ -332,6 +332,27 @@ describe('working group projects', () => {
     expect(await within(dialog).findByText(/"Until" must not be before "From"/)).toBeInTheDocument();
   });
 
+  it('puts a purchase that is not in the plan into the cost plan', async () => {
+    const user = userEvent.setup();
+    serve(member, {
+      projects: [project(1, { status: 'draft' })],
+      purchases: [purchase(11, { projectId: pid(1), status: 'planned', item: 'Filament' })],
+    });
+    let called = '';
+    server.use(
+      http.post('*/api/v1/working-group-projects/:projectId/purchases/:purchaseId/plan-item', ({ params }) => {
+        called = `${String(params.projectId)}/${String(params.purchaseId)}`;
+        return HttpResponse.json(project(1, { status: 'draft' }), { status: 201 });
+      }),
+    );
+    renderRoute(<App />, `/working-groups/projects/${pid(1)}`);
+
+    expect(await screen.findByText('Not in the plan')).toBeInTheDocument();
+    expect(screen.getByText(/belong to the project but to no line of the cost plan/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add “Filament” to the cost plan' }));
+    await waitFor(() => expect(called).toBe(`${pid(1)}/${pid(11)}`));
+  });
+
   it('does not offer purchases on a project to a finance manager outside the group', async () => {
     const user = userEvent.setup();
     serve(financeManager, {
