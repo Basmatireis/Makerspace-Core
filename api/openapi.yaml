@@ -9065,6 +9065,30 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /working-group-projects/{projectId}/items/{itemId}/offers-waiver:
+    parameters:
+      - {name: projectId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+      - {name: itemId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Working groups]
+      operationId: setWorkingGroupProjectItemOffersWaiver
+      summary: Exempt an item from the three-offers rule
+      description: >-
+        Requires `working_groups.read` and `working_group_finances.manage`; any state before `completed` or `declined`.
+        An exempt item does not need three offers, even when its planned amount reaches the offers threshold; like an
+        item below the threshold it needs a purchase with a link or a file before the hand-in. `waived: false` lifts
+        the exemption. Recorded in the history.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProjectOffersWaiverRequest"}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProject"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /working-group-projects/{projectId}/offers/{offerId}:
     parameters:
       - {name: projectId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
@@ -22617,6 +22641,14 @@ components:
         paidFrom: {$ref: "#/components/schemas/WorkingGroupProjectPaidFrom"}
         reason: {type: string, maxLength: 500}
 
+    WorkingGroupProjectOffersWaiverRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, waived]
+      properties:
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+        waived: {type: boolean}
+
     WorkingGroupProjectUnitKind:
       type: string
       enum: [stv, uv, referat]
@@ -22697,7 +22729,7 @@ components:
     WorkingGroupProjectItem:
       type: object
       additionalProperties: false
-      required: [id, position, text, plannedAmount, needsOffers, offers, purchases]
+      required: [id, position, text, plannedAmount, needsOffers, offersWaived, offers, purchases]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         position: {type: integer}
@@ -22705,7 +22737,8 @@ components:
         plannedAmount: {$ref: "#/components/schemas/Money"}
         link: {type: string}
         note: {type: string}
-        needsOffers: {type: boolean, description: "The planned amount reaches the offers threshold: three offers are needed."}
+        needsOffers: {type: boolean, description: "The planned amount reaches the offers threshold and the item is not exempt: three offers are needed."}
+        offersWaived: {type: boolean, description: "A finance manager exempted the item from the three-offers rule."}
         chosenOfferId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
         offers: {type: array, items: {$ref: "#/components/schemas/WorkingGroupProjectOffer"}}
         purchases: {type: array, items: {$ref: "#/components/schemas/WorkingGroupProjectPurchase"}}

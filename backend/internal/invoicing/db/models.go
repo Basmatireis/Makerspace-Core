@@ -2787,6 +2787,7 @@ type WorkingGroupProjectItem struct {
 	Note          *string
 	ChosenOfferID *uuid.UUID
 	CreatedAt     time.Time
+	OffersWaived  bool
 }
 
 type WorkingGroupProjectOffer struct {

@@ -8,6 +8,7 @@ import {
   deleteWorkingGroupProjectOffer,
   downloadWorkingGroupProjectOfferFile,
   getDownloadWorkingGroupProjectOfferFileUrl,
+  setWorkingGroupProjectItemOffersWaiver,
 } from '../../api/generated/working-groups/working-groups';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { DetailPanel, DetailPanelSection } from '../../app/components/DetailPanel';
@@ -221,6 +222,7 @@ export function ProjectItemPanel({
   purchases,
   canPlan,
   canBuy,
+  canWaive = false,
   onBuy,
   onGone,
 }: {
@@ -230,6 +232,8 @@ export function ProjectItemPanel({
   /** May add, edit and remove items and offers. */
   canPlan: boolean;
   canBuy: boolean;
+  /** May exempt the item from the three-offers rule (management). */
+  canWaive?: boolean;
   onBuy: (item: WorkingGroupProjectItem) => void;
   onGone: () => void;
 }) {
@@ -242,6 +246,9 @@ export function ProjectItemPanel({
   const offerLauncher = useRef<HTMLElement | null>(null);
   const removeOffer = useWgMutation((offerId: string) => deleteWorkingGroupProjectOffer(project.id, offerId));
   const remove = useWgMutation(() => deleteWorkingGroupProjectItem(project.id, item.id));
+  const waive = useWgMutation((waived: boolean) =>
+    setWorkingGroupProjectItemOffersWaiver(project.id, item.id, { expectedVersion: project.version, waived }),
+  );
   const inPurchases = purchases
     .filter((purchase) => purchase.status !== 'declined')
     .reduce((sum, purchase) => sum + amountCents(purchase), 0);
@@ -254,7 +261,8 @@ export function ProjectItemPanel({
       return '';
     }
   })();
-  const canOffer = canPlan && item.needsOffers;
+  const overThreshold = item.needsOffers || item.offersWaived;
+  const canOffer = canPlan && overThreshold;
 
   return (
     <div className="wg-inline">
@@ -299,9 +307,26 @@ export function ProjectItemPanel({
           )}
         </div>
       </div>
-      {(item.needsOffers || item.offers.length > 0) && (
+      {(overThreshold || item.offers.length > 0) && (
         <DetailPanelSection title="Offers">
-          <p className="wg-muted">{item.offers.length} of 3</p>
+          {item.offersWaived ? (
+            <p>
+              <Tag size="sm" type="purple">
+                Exception
+              </Tag>{' '}
+              Management made an exception: three offers are not needed. A purchase with a link or PDF is enough.
+            </p>
+          ) : (
+            item.needsOffers && <p className="wg-muted">{item.offers.length} of 3</p>
+          )}
+          {waive.isError && (
+            <InlineNotification
+              kind="error"
+              lowContrast
+              hideCloseButton
+              title={taskErrorText(waive.error, 'It could not be changed.')}
+            />
+          )}
           <ul className="wg-plist">
             {item.offers.map((offer) => (
               <li key={offer.id}>
@@ -352,10 +377,27 @@ export function ProjectItemPanel({
               </li>
             ))}
           </ul>
-          {canOffer && (
-            <Button kind="tertiary" size="sm" onClick={() => offerDialog.open(true)}>
-              Add an offer
-            </Button>
+          {(canOffer || (canWaive && overThreshold)) && (
+            <div className="wg-inline__actions">
+              {canOffer && (
+                <Button kind="tertiary" size="sm" onClick={() => offerDialog.open(true)}>
+                  Add an offer
+                </Button>
+              )}
+              {canWaive && overThreshold && (
+                <Button
+                  kind="ghost"
+                  size="sm"
+                  disabled={waive.isPending}
+                  onClick={() => {
+                    waive.reset();
+                    waive.mutate(!item.offersWaived);
+                  }}
+                >
+                  {item.offersWaived ? 'Require three offers again' : 'Make an exception to three offers'}
+                </Button>
+              )}
+            </div>
           )}
         </DetailPanelSection>
       )}

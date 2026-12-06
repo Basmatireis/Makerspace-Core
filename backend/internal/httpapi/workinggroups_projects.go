@@ -107,7 +107,7 @@ func projectDTO(v workinggroups.Project) openapi.WorkingGroupProject {
 	for _, item := range v.Items {
 		dto := openapi.WorkingGroupProjectItem{
 			Id: item.ID, Position: int(item.Position), Text: item.Text, PlannedAmount: item.PlannedAmount, Link: item.Link, Note: item.Note,
-			NeedsOffers: item.NeedsOffers, ChosenOfferId: nullableText(item.ChosenOfferID),
+			NeedsOffers: item.NeedsOffers, OffersWaived: item.OffersWaived, ChosenOfferId: nullableText(item.ChosenOfferID),
 			Offers:    make([]openapi.WorkingGroupProjectOffer, 0, len(item.Offers)),
 			Purchases: make([]openapi.WorkingGroupProjectPurchase, 0, len(item.Purchases)),
 		}
@@ -544,6 +544,26 @@ func (s *Server) SetWorkingGroupProjectPaidFrom(
 		return nil, err
 	}
 	return openapi.SetWorkingGroupProjectPaidFrom200JSONResponse(projectDTO(item)), nil
+}
+
+func (s *Server) SetWorkingGroupProjectItemOffersWaiver(
+	ctx context.Context,
+	r openapi.SetWorkingGroupProjectItemOffersWaiverRequestObject,
+) (openapi.SetWorkingGroupProjectItemOffersWaiverResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	item, err := s.workingGroups.SetProjectItemOffersWaiver(
+		ctx, p, r.ProjectId, r.ItemId, r.Body.ExpectedVersion, r.Body.Waived, requestIDPointer(ctx),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.SetWorkingGroupProjectItemOffersWaiver200JSONResponse(projectDTO(item)), nil
 }
 
 func (s *Server) SendWorkingGroupProjectToWiRef(
