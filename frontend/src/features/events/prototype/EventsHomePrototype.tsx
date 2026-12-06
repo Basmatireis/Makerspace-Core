@@ -154,13 +154,6 @@ function EventsHome() {
       title="Events"
       width="fluid"
       className="open-days-page evp-page"
-      actions={
-        organizer ? (
-          <Button renderIcon={Add} onClick={() => setCreating(true)}>
-            Create event
-          </Button>
-        ) : undefined
-      }
       tabs={<SectionTabs label="Event sections" sections={sections} selected={section} onChange={setSection} />}
     >
       <div className="od-page">
@@ -179,6 +172,11 @@ function EventsHome() {
                   value={search}
                   onChange={(_event, value) => setSearch(value ?? '')}
                 />
+                {organizer && (
+                  <Button kind="primary" size="lg" renderIcon={Add} onClick={() => setCreating(true)}>
+                    Create event
+                  </Button>
+                )}
               </TableToolbarContent>
             </TableToolbar>
             {list}
