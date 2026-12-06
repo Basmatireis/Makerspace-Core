@@ -283,6 +283,50 @@ describe('working group projects', () => {
     expect(await within(dialog).findByText(/Only members of this working group can do this/)).toBeInTheDocument();
   });
 
+  it('starts a project with 0 people taking part', async () => {
+    const user = userEvent.setup();
+    serve(member);
+    let sent: { people?: number } | undefined;
+    server.use(
+      http.post('*/api/v1/working-group-projects', async ({ request }) => {
+        sent = (await request.json()) as { people?: number };
+        return HttpResponse.json({ code: 'forbidden', message: 'no' }, { status: 403 });
+      }),
+    );
+    renderRoute(<App />, '/working-groups/projects');
+
+    await user.click(await screen.findByRole('button', { name: 'Start a project' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Title'), 'Laser');
+    const people = within(dialog).getByLabelText('People taking part');
+    await user.clear(people);
+    await user.type(people, '0');
+    await user.click(within(dialog).getByRole('button', { name: 'Start project' }));
+
+    await waitFor(() => expect(sent?.people).toBe(0));
+  });
+
+  it('names the field the server refused', async () => {
+    const user = userEvent.setup();
+    serve(member);
+    server.use(
+      http.post('*/api/v1/working-group-projects', () =>
+        HttpResponse.json(
+          { code: 'validation_failed', message: 'Request validation failed', details: { reason: 'endsOn' } },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderRoute(<App />, '/working-groups/projects');
+
+    await user.click(await screen.findByRole('button', { name: 'Start a project' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Title'), 'Laser');
+    await user.click(within(dialog).getByRole('button', { name: 'Start project' }));
+
+    expect(await within(dialog).findByText(/"Until" must not be before "From"/)).toBeInTheDocument();
+  });
+
   it('does not offer purchases on a project to a finance manager outside the group', async () => {
     const user = userEvent.setup();
     serve(financeManager, {

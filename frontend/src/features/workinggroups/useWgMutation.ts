@@ -38,10 +38,35 @@ const ERROR_TEXT: Record<string, string> = {
   working_group_project_request_exists: 'This project number exists already.',
 };
 
-/** The message for a failed action: known error codes (state conflicts, finance rules) have their own wording. */
+/** What to fix when the server refuses one field of a project or purchase. */
+const FIELD_TEXT: Record<string, string> = {
+  title: 'Enter a title of at most 120 characters.',
+  goal: '"What we want to do" is too long.',
+  benefit: '"What it improves" is too long.',
+  endsOn: '"Until" must not be before "From".',
+  people: 'Enter between 0 and 100000 people taking part.',
+  plannedIncome: 'Enter the planned income as an amount, for example 12,50.',
+  advanceAmount: 'Enter the advance as an amount, for example 12,50.',
+  maxExpenses: 'Enter the maximum expenses as an amount, for example 12,50.',
+  maxIncome: 'Enter the maximum income as an amount, for example 12,50.',
+};
+
+/** The field the server refused in a validation error, if it named one. */
+function invalidField(error: unknown): string | undefined {
+  if (!(error instanceof ApiError) || apiErrorCode(error) !== 'validation_failed') return undefined;
+  const details: unknown = error.data?.details;
+  if (typeof details === 'object' && details !== null && 'reason' in details && typeof details.reason === 'string')
+    return details.reason;
+  return undefined;
+}
+
+/** The message for a failed action: known error codes (state conflicts, finance rules) and refused fields have their
+ * own wording. */
 export function taskErrorText(error: unknown, fallback: string): string {
   const code = apiErrorCode(error);
-  return (code && ERROR_TEXT[code]) || fallback;
+  if (code && ERROR_TEXT[code]) return ERROR_TEXT[code];
+  const field = invalidField(error);
+  return (field && FIELD_TEXT[field]) || fallback;
 }
 
 /** The inline message for a failed save: a stale write has its own wording. */
@@ -57,8 +82,8 @@ export const NOT_A_MEMBER = 'Only members of this working group can do this. Ask
 
 /** The message for a failed create that only members of the group may do: a refusal (403 or 404) is no input mistake. */
 export function createErrorText(error: unknown, fallback: string): string {
-  const code = apiErrorCode(error);
-  if (code && ERROR_TEXT[code]) return ERROR_TEXT[code];
+  const text = taskErrorText(error, '');
+  if (text) return text;
   if (error instanceof ApiError && (error.status === 403 || error.status === 404)) return NOT_A_MEMBER;
   return fallback;
 }
