@@ -11,6 +11,7 @@ import type {
   WorkingGroupPurchase,
 } from '../../api/generated/models';
 import {
+  addWorkingGroupProjectPurchaseToPlan,
   downloadWorkingGroupProjectRequestPdf,
   getDownloadWorkingGroupProjectRequestPdfUrl,
   markWorkingGroupProjectAdvanceReceived,
@@ -125,6 +126,7 @@ function ProjectView({ project }: { project: WorkingGroupProject }) {
     (Boolean(group?.isMember) || canManageWorkingGroups(me)) &&
     (project.status === 'running' || (draftLike && project.canSubmit));
   const submit = useWgMutation(() => submitWorkingGroupProject(project.id, { expectedVersion: project.version }));
+  const toPlan = useWgMutation((purchaseId: string) => addWorkingGroupProjectPurchaseToPlan(project.id, purchaseId));
   const sendWiRef = useWgMutation(() =>
     sendWorkingGroupProjectToWiRef(project.id, { expectedVersion: project.version }),
   );
@@ -134,7 +136,7 @@ function ProjectView({ project }: { project: WorkingGroupProject }) {
   const paidFrom = useWgMutation((value: WorkingGroupProjectPaidFrom) =>
     setWorkingGroupProjectPaidFrom(project.id, { expectedVersion: project.version, paidFrom: value }),
   );
-  const actionError = saveErrorText(submit.error ?? sendWiRef.error ?? advance.error ?? paidFrom.error);
+  const actionError = saveErrorText(submit.error ?? toPlan.error ?? sendWiRef.error ?? advance.error ?? paidFrom.error);
 
   const rows = checklistRows(project);
   const checklist = project.checklist;
@@ -351,7 +353,27 @@ function ProjectView({ project }: { project: WorkingGroupProject }) {
                 {loose.length > 0 && (
                   <div>
                     <p className="wg-cplan__group">Not in the plan</p>
-                    {loose.map(subRow)}
+                    <p className="wg-muted wg-cplan__hint">
+                      {canPlan
+                        ? 'These purchases belong to the project but to no line of the cost plan, so they are not counted as planned. Put each into the plan to give it its own line.'
+                        : 'These purchases belong to the project but to no line of the cost plan, so they are not counted as planned.'}
+                    </p>
+                    {loose.map((purchase) => (
+                      <div key={purchase.id}>
+                        {subRow(purchase)}
+                        {canPlan && purchase.status !== 'declined' && (
+                          <Button
+                            kind="ghost"
+                            size="sm"
+                            renderIcon={Add}
+                            disabled={toPlan.isPending}
+                            onClick={() => toPlan.mutate(purchase.id)}
+                          >
+                            Add “{purchase.item}” to the cost plan
+                          </Button>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 )}
                 <div className="wg-cplan__row wg-cplan__row--total">

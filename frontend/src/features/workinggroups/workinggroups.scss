@@ -1349,6 +1349,11 @@
   @include type-style('label-01');
 }
 
+.wg-cplan__hint {
+  margin-block-end: $spacing-03;
+  @include type-style('helper-text-01');
+}
+
 .wg-pa-facts {
   display: grid;
   grid-template-columns: max-content 1fr;

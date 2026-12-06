@@ -1084,6 +1084,11 @@ VALUES (sqlc.arg(id), sqlc.arg(group_id), sqlc.arg(period_id), sqlc.arg(item), s
 UPDATE working_group_purchases SET status = 'planned', project_id = sqlc.arg(project_id), project_item_id = sqlc.arg(project_item_id),
     version = version + 1, updated_at = now() WHERE id = sqlc.arg(id);
 
+-- name: SetWorkingGroupPurchasePlanItem :execrows
+-- Links a purchase of the project that belongs to no cost plan item yet.
+UPDATE working_group_purchases SET project_item_id = sqlc.arg(project_item_id), version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id) AND project_id = sqlc.arg(project_id) AND project_item_id IS NULL AND status <> 'declined';
+
 -- name: GetWorkingGroupPurchaseForProject :one
 SELECT id, group_id, item, COALESCE(link, '')::text AS link, quantity, unit_price::text AS unit_price, (quantity * unit_price)::text AS total,
        status, requester_person_id, project_id, (attachment_file_id IS NOT NULL)::boolean AS has_attachment

@@ -271,6 +271,21 @@ func (s *Server) CreateWorkingGroupProjectItem(
 	return openapi.CreateWorkingGroupProjectItem201JSONResponse(projectDTO(item)), nil
 }
 
+func (s *Server) AddWorkingGroupProjectPurchaseToPlan(
+	ctx context.Context,
+	r openapi.AddWorkingGroupProjectPurchaseToPlanRequestObject,
+) (openapi.AddWorkingGroupProjectPurchaseToPlanResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	project, err := s.workingGroups.AddPurchaseToPlan(ctx, p, r.ProjectId, r.PurchaseId, requestIDPointer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return openapi.AddWorkingGroupProjectPurchaseToPlan201JSONResponse(projectDTO(project)), nil
+}
+
 func (s *Server) ReorderWorkingGroupProjectItems(
 	ctx context.Context,
 	r openapi.ReorderWorkingGroupProjectItemsRequestObject,

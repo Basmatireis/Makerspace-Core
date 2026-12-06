@@ -4973,6 +4973,26 @@ func (q *Queries) SetWorkingGroupPurchaseOrderInvoice(ctx context.Context, arg S
 	return err
 }
 
+const setWorkingGroupPurchasePlanItem = `-- name: SetWorkingGroupPurchasePlanItem :execrows
+UPDATE working_group_purchases SET project_item_id = $1, version = version + 1, updated_at = now()
+WHERE id = $2 AND project_id = $3 AND project_item_id IS NULL AND status <> 'declined'
+`
+
+type SetWorkingGroupPurchasePlanItemParams struct {
+	ProjectItemID *uuid.UUID
+	ID            uuid.UUID
+	ProjectID     *uuid.UUID
+}
+
+// Links a purchase of the project that belongs to no cost plan item yet.
+func (q *Queries) SetWorkingGroupPurchasePlanItem(ctx context.Context, arg SetWorkingGroupPurchasePlanItemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setWorkingGroupPurchasePlanItem, arg.ProjectItemID, arg.ID, arg.ProjectID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setWorkingGroupTicketLink = `-- name: SetWorkingGroupTicketLink :execrows
 UPDATE working_group_tickets
 SET purchase_id = $1, project_id = $2, version = version + 1, updated_at = now()
