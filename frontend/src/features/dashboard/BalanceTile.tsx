@@ -4,6 +4,7 @@ import type { PersonalBalance } from '../../api/generated/models';
 import { formatMoney } from '../orders/formatting';
 import { toCents } from '../orders/money';
 import { plural } from './format';
+import { Row } from './StatisticsSection';
 
 type Props = {
   balance: PersonalBalance;
@@ -16,41 +17,42 @@ type Props = {
   onPay: () => void;
 };
 
-/** What the person owes: unpaid orders and own jobs that are on no order yet. Shown at 0.00 as well. */
+/**
+ * What the person owes: unpaid orders and own jobs that are on no order yet. Shown at 0.00 as well. It is one of the
+ * small tiles of the statistics row, so it looks like them.
+ */
 export function BalanceTile({ balance, canPay, canPayJobs, hasPayable, onPay }: Props) {
   const total = toCents(balance.total);
   const orders = balance.unpaidOrders.length;
   const jobs = balance.unbilledJobs.length;
   const jobsBlocked = canPay && jobs > 0 && !canPayJobs;
   return (
-    <Tile className="db-tile" aria-labelledby="db-balance-title">
-      <span className="db-tile__eyebrow" id="db-balance-title">
-        <Currency size={16} aria-hidden />
+    <Tile className="db-stat db-stat--balance" aria-labelledby="db-balance-title">
+      <Currency size={20} className="db-stat__icon" aria-hidden />
+      <span className="db-stat__value">{formatMoney(balance.total)}</span>
+      <span className="db-stat__label" id="db-balance-title">
         Open balance
       </span>
-      <p className="db-value">{formatMoney(balance.total)}</p>
-      <dl className="db-balance__lines">
-        <div>
-          <dt>{orders === 0 ? 'Unpaid orders' : `Unpaid orders (${orders})`}</dt>
-          <dd>{formatMoney(balance.unpaidOrdersTotal)}</dd>
-        </div>
-        <div>
-          <dt>{jobs === 0 ? 'Jobs not on an order' : `${plural(jobs, 'job')} not on an order`}</dt>
-          <dd>{formatMoney(balance.unbilledJobsTotal)}</dd>
-        </div>
+      {total === 0 && <span className="db-stat__detail">Nothing to pay. Thanks!</span>}
+      <dl className="db-stat__more">
+        <Row
+          label={orders === 0 ? 'Unpaid orders' : `Unpaid orders (${orders})`}
+          value={formatMoney(balance.unpaidOrdersTotal)}
+        />
+        <Row
+          label={jobs === 0 ? 'Jobs not on an order' : `${plural(jobs, 'job')} not on an order`}
+          value={formatMoney(balance.unbilledJobsTotal)}
+        />
       </dl>
-      {total === 0 && <p className="db-tile__meta">Nothing to pay. Thanks!</p>}
       {jobsBlocked && (
-        <p className="db-tile__meta">
+        <span className="db-stat__detail">
           Jobs without an order can only be paid by someone who may create and finalize orders.
-        </p>
+        </span>
       )}
       {canPay && hasPayable && (
-        <div className="db-tile__actions">
-          <Button kind="primary" size="md" onClick={onPay}>
-            Pay now
-          </Button>
-        </div>
+        <Button kind="primary" size="sm" onClick={onPay}>
+          Pay now
+        </Button>
       )}
     </Tile>
   );

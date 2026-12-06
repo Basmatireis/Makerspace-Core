@@ -370,7 +370,7 @@ function PersonScreenOf({
   onCheckOut?: (visitId: string) => void;
   onUpload?: (visitId: string) => void;
   onBack: () => void;
-  /** Where a visit that ended goes; the start screen unless given. */
+  /** Where a visit that ended, or an upload screen nobody uses, goes; Back unless given. */
   onLeave?: () => void;
 }) {
   const visit = presence.find((item) => item.visitId === visitId);
@@ -382,7 +382,7 @@ function PersonScreenOf({
   if (upload)
     return (
       <Suspense fallback={<FullPageLoading label="Loading upload" />}>
-        <UploadScreen visit={visit} resetSeconds={resetSeconds} onBack={onBack} />
+        <UploadScreen visit={visit} resetSeconds={resetSeconds} onBack={onBack} onTimeout={leave} />
       </Suspense>
     );
   return (
