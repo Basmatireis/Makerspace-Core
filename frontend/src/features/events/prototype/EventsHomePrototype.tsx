@@ -1,0 +1,200 @@
+import '../styles.scss';
+import '../../opendays/opendays.scss';
+import './prototype.scss';
+import { Add } from '@carbon/icons-react';
+import { Button, TableToolbar, TableToolbarContent, TableToolbarSearch } from '@carbon/react';
+import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { PanelFrame } from '../../../app/components/PanelFrame';
+import { PageShell } from '../../../app/PageShell';
+import { EmptyState } from '../../../app/PageState';
+import { SectionTabs } from '../../opendays/components/SectionTabs';
+import { EventsTable } from './EventsTable';
+import {
+  allShifts,
+  ended,
+  isOrganizer,
+  joinState,
+  myShifts,
+  openForMe,
+  rangeOf,
+  scopeOf,
+  shortOf,
+  type ShiftRef,
+} from './model';
+import { PrototypeBar } from './parts';
+import { EventDetailsModal, ShiftEditHost } from './edit';
+import { ShiftList } from './ShiftList';
+import { ShiftPanel } from './ShiftPanel';
+import { PrototypeProvider, usePrototype } from './store';
+
+type Section = 'open' | 'mine' | 'short' | 'events' | 'past';
+
+export function EventsHomePrototype() {
+  return (
+    <PrototypeProvider>
+      <EventsHome />
+    </PrototypeProvider>
+  );
+}
+
+const matches = (ref: ShiftRef, search: string) =>
+  !search ||
+  `${ref.event.name} ${ref.shift.name} ${ref.shift.positions.map((item) => item.name).join(' ')}`
+    .toLowerCase()
+    .includes(search.toLowerCase());
+
+/**
+ * PROTOTYPE `/events/prototype`: the events area built around the Open Days shift list. Helpers land on "Open for me",
+ * where every free place they can take has its own Join button: signing up is one click from the navigation.
+ */
+function EventsHome() {
+  const { events, persona } = usePrototype();
+  const organizer = isOrganizer(persona);
+  const [params, setParams] = useSearchParams();
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  // Shifts joined since the tab was opened stay in "Open for me" until the tab changes, so rows do not jump away under
+  // the pointer right after a click (and Undo stays in reach).
+  const [baseline, setBaseline] = useState<ReadonlySet<string>>(
+    () => new Set(myShifts(events).map((ref) => ref.shift.id)),
+  );
+
+  const open = openForMe(events, persona);
+  const mine = myShifts(events).filter(({ shift }) => !ended(shift));
+  const short = allShifts(events).filter(
+    ({ event, shift }) => event.status === 'confirmed' && !ended(shift) && shortOf(shift) > 0,
+  );
+  const byScope = (scope: ReturnType<typeof scopeOf>) =>
+    events
+      .filter((event) => scopeOf(event) === scope)
+      .sort(
+        (a, b) =>
+          (rangeOf(a)?.startsAt ?? '9').localeCompare(rangeOf(b)?.startsAt ?? '9') * (scope === 'past' ? -1 : 1),
+      );
+
+  // Drafts sit in the same table as planned events, organizers only, after the dated ones; the Status column tells them apart.
+  const upcoming = [...byScope('upcoming'), ...(organizer ? byScope('drafts') : [])];
+
+  const sections: { id: Section; label: string; count?: number }[] = [
+    { id: 'open', label: 'Open for me', count: open.length },
+    { id: 'mine', label: 'My shifts', count: mine.length },
+    ...(organizer ? [{ id: 'short' as const, label: 'Short-staffed', count: short.length }] : []),
+    { id: 'events', label: 'Events', count: upcoming.length },
+    { id: 'past', label: 'Past' },
+  ];
+  const requested = params.get('tab') as Section | null;
+  const section: Section =
+    requested && sections.some((item) => item.id === requested) ? requested : organizer ? 'events' : 'open';
+  const setSection = (id: string) => {
+    setParams(id === (organizer ? 'events' : 'open') ? {} : { tab: id }, { replace: true });
+    setSelected(null);
+    setBaseline(new Set(myShifts(events).map((ref) => ref.shift.id)));
+  };
+
+  const listOf = (refs: ShiftRef[]) => refs.filter((ref) => matches(ref, search));
+  const openIds = new Set(open.map((ref) => ref.shift.id));
+  const stay = new Set(
+    myShifts(events)
+      .map((ref) => ref.shift.id)
+      .filter((id) => !baseline.has(id)),
+  );
+  const shown: ShiftRef[] =
+    section === 'open'
+      ? listOf(allShifts(events).filter((ref) => openIds.has(ref.shift.id) || stay.has(ref.shift.id)))
+      : section === 'mine'
+        ? listOf(mine)
+        : section === 'short'
+          ? listOf(short)
+          : [];
+  const selectedRef = allShifts(events).find((ref) => ref.shift.id === selected) ?? null;
+
+  const list =
+    section === 'events' || section === 'past' ? (
+      (() => {
+        const rows = (section === 'events' ? upcoming : byScope('past')).filter(
+          (event) => !search || event.name.toLowerCase().includes(search.toLowerCase()),
+        );
+        return rows.length ? <EventsTable events={rows} /> : <EmptyState title="No events here" />;
+      })()
+    ) : shown.length === 0 ? (
+      <EmptyState
+        title={
+          section === 'open'
+            ? 'No free places for you'
+            : section === 'mine'
+              ? 'You have no shifts yet'
+              : 'Every shift is staffed'
+        }
+        description={section === 'mine' ? 'Pick one under Open for me.' : undefined}
+      />
+    ) : (
+      <ShiftList
+        refs={shown}
+        group="week"
+        showEvent
+        positions={
+          section === 'open'
+            ? (ref, position) =>
+                stay.has(ref.shift.id) ||
+                ['joinable', 'mine'].includes(joinState(ref.event, ref.shift, position, persona).kind)
+            : section === 'mine'
+              ? (_ref, position) => position.helpers.some((helper) => helper.id === 'me')
+              : undefined
+        }
+        selectedId={selected}
+        onSelect={setSelected}
+      />
+    );
+
+  const isShiftSection = section === 'open' || section === 'mine' || section === 'short';
+  return (
+    <PageShell
+      title="Events"
+      width="fluid"
+      className="open-days-page evp-page"
+      actions={
+        organizer ? (
+          <Button renderIcon={Add} onClick={() => setCreating(true)}>
+            Create event
+          </Button>
+        ) : undefined
+      }
+      tabs={<SectionTabs label="Event sections" sections={sections} selected={section} onChange={setSection} />}
+    >
+      <div className="od-page">
+        <PrototypeBar />
+        <ShiftEditHost />
+        {creating && <EventDetailsModal event={null} onClose={() => setCreating(false)} />}
+        <div className={isShiftSection ? 'od-split' : undefined}>
+          <div className="od-main">
+            <TableToolbar aria-label="Events toolbar">
+              <TableToolbarContent>
+                <TableToolbarSearch
+                  id="evp-search"
+                  labelText="Search"
+                  placeholder={isShiftSection ? 'Search by event, shift or position' : 'Search events'}
+                  persistent
+                  value={search}
+                  onChange={(_event, value) => setSearch(value ?? '')}
+                />
+              </TableToolbarContent>
+            </TableToolbar>
+            {list}
+          </div>
+          {isShiftSection && (
+            <PanelFrame
+              label="Shift details"
+              open={Boolean(selectedRef)}
+              onClose={() => setSelected(null)}
+              placeholder={<p>Pick a shift to see who is there. Join right from the list, no need to open it.</p>}
+            >
+              {selectedRef && <ShiftPanel refOf={selectedRef} onClose={() => setSelected(null)} />}
+            </PanelFrame>
+          )}
+        </div>
+      </div>
+    </PageShell>
+  );
+}

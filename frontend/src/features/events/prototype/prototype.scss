@@ -1,0 +1,696 @@
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/type' as *;
+@use '@carbon/styles/scss/theme' as theme;
+
+// PROTOTYPE: layout glue for the events prototype. It builds on the Open Days list classes (.od-row, .od-date …) and
+// only adds the event column and the public page.
+
+.evp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03 $spacing-05;
+  padding: $spacing-03 $spacing-05;
+  border-inline-start: 3px solid theme.$support-warning;
+  background: theme.$layer-01;
+  @include type-style('body-compact-01');
+}
+.evp-bar .cds--content-switcher {
+  inline-size: 22rem;
+}
+
+.od-list .od-row.evp-row {
+  grid-template-columns: 4rem 7.5rem minmax(12rem, 2fr) minmax(13rem, 1.4fr) 11rem;
+}
+.od-list .od-row.evp-row.evp-row--session {
+  grid-template-columns: 4rem 7.5rem minmax(12rem, 2fr) minmax(8rem, 1fr) 11rem 12rem;
+  cursor: default;
+}
+.evp-what {
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+.evp-what b {
+  font-weight: 600;
+}
+.evp-what small {
+  color: theme.$text-secondary;
+  @include type-style('label-01');
+}
+.evp-what__event {
+  @include type-style('label-01');
+}
+.evp-pos {
+  font-weight: 400;
+}
+.evp-dot {
+  display: inline-block;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  margin-inline-end: $spacing-02;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.evp-slotname {
+  padding-inline-start: $spacing-04;
+}
+.evp-conflict,
+.evp-what .evp-conflict {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+  color: theme.$support-caution-major;
+}
+.od-list .od-row--head.evp-row > span {
+  display: block;
+}
+
+@container odlist (max-width: 62rem) {
+  .od-list .od-row.evp-row {
+    grid-template-columns: 3.5rem 6.5rem minmax(8rem, 1fr) minmax(10rem, 1fr) 11rem;
+  }
+}
+@container odlist (max-width: 46rem) {
+  .od-list .od-row.evp-row {
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    grid-template-areas: 'date when when' 'date what what' 'date places act';
+    gap: $spacing-03 $spacing-04;
+  }
+  .evp-row > .od-date {
+    grid-area: date;
+  }
+  .evp-row > .od-when,
+  .evp-row > span:nth-child(2) {
+    grid-area: when;
+  }
+  .evp-row > .evp-what,
+  .evp-row > .evp-slotname {
+    grid-area: what;
+  }
+  .evp-row > .od-col {
+    grid-area: places;
+  }
+  .evp-row > .od-state {
+    grid-area: state;
+    justify-self: end;
+  }
+  .evp-row > .od-act {
+    grid-area: act;
+  }
+  .od-list .od-row--slot.evp-row {
+    grid-template-areas: 'date what what' 'date places act';
+    padding-block: $spacing-03;
+  }
+  .od-row--slot.evp-row > span:nth-child(2) {
+    display: none;
+  }
+}
+
+// Panel
+.evp-panel-text {
+  margin: 0;
+  padding: 0 $spacing-05 $spacing-05;
+  @include type-style('body-01');
+}
+.evp-people {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.evp-people li {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+  min-block-size: 2.75rem;
+  border-block-end: 1px solid theme.$border-subtle-01;
+}
+.evp-people li > span:first-of-type {
+  flex: 1;
+}
+.evp-people__free > span:first-of-type {
+  color: theme.$text-secondary;
+}
+.evp-people__acts {
+  display: flex;
+  gap: $spacing-03;
+  flex: none !important;
+}
+.evp-people__assign {
+  display: block !important;
+  padding-block: $spacing-03;
+}
+.evp-person {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+// Tables
+.evp-table .evp-dot {
+  margin-inline-end: $spacing-03;
+}
+.evp-row-link {
+  cursor: pointer;
+}
+.evp-row-link__name {
+  color: theme.$text-primary;
+  font-weight: 600;
+  text-decoration: none;
+}
+.evp-row-link:hover .evp-row-link__name,
+.evp-row-link__name:focus-visible {
+  color: theme.$link-primary;
+  text-decoration: underline;
+}
+.evp-h3 {
+  margin-block-end: $spacing-03;
+  @include type-style('heading-compact-02');
+}
+.evp-public-tab {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: $spacing-05;
+}
+.evp-public-tab .cds--tile {
+  display: grid;
+  gap: $spacing-04;
+  align-content: start;
+  justify-items: start;
+}
+.evp-public-tab .evp-people {
+  justify-self: stretch;
+}
+
+// Public page
+.evp-public {
+  min-block-size: 100vh;
+  background: theme.$background;
+  color: theme.$text-primary;
+}
+.evp-public__inner {
+  max-inline-size: 60rem;
+  margin-inline: auto;
+  padding-inline: $spacing-07;
+}
+.evp-public__hero {
+  padding-block: $spacing-10 $spacing-09;
+  color: #fff;
+}
+.evp-public__hero h1 {
+  margin-block: $spacing-05;
+  @include type-style('fluid-display-01', true);
+}
+.evp-public__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03 $spacing-07;
+  @include type-style('body-02');
+}
+.evp-public__facts span {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+.evp-public__body {
+  display: grid;
+  gap: $spacing-08;
+  padding-block: $spacing-08 $spacing-10;
+}
+.evp-public__body h2 {
+  margin-block-end: $spacing-05;
+  @include type-style('heading-04');
+}
+.evp-public__lead {
+  @include type-style('body-02');
+  max-inline-size: 42rem;
+}
+.evp-timeline {
+  display: grid;
+  border-inline-start: 2px solid theme.$border-subtle-01;
+}
+.evp-timeline h3 {
+  padding-inline-start: $spacing-05;
+  @include type-style('heading-compact-02');
+}
+.evp-timeline__item {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: $spacing-05;
+  padding: $spacing-04 $spacing-05;
+}
+.evp-timeline__time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.evp-public__places {
+  display: grid;
+  gap: 1px;
+}
+.evp-public__place {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: $spacing-05;
+  align-items: center;
+}
+.evp-public__place--inline {
+  margin-block-start: $spacing-04;
+  padding-block: $spacing-03;
+  padding-inline: $spacing-05;
+}
+.evp-form {
+  display: grid;
+  gap: $spacing-05;
+}
+@media (max-width: 42rem) {
+  .evp-public__inner {
+    padding-inline: $spacing-05;
+  }
+  .evp-public__place {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .evp-public__place .cds--btn {
+    grid-column: 1 / -1;
+  }
+}
+
+// Registration and rules
+.evp-attend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+}
+.evp-policy {
+  display: grid;
+  gap: $spacing-05;
+}
+.evp-policy--compact {
+  gap: $spacing-03;
+  padding-block: $spacing-04;
+}
+.evp-policy-line {
+  padding-block: $spacing-03;
+  color: theme.$text-secondary;
+  @include type-style('label-01');
+}
+.evp-radio {
+  display: grid;
+  gap: 0.125rem;
+}
+.evp-radio small {
+  color: theme.$text-secondary;
+  @include type-style('helper-text-01');
+}
+.evp-kind {
+  color: theme.$text-secondary;
+  @include type-style('label-01');
+}
+.evp-attendees {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: $spacing-05;
+  align-items: start;
+}
+@media (min-width: 82rem) {
+  .evp-attendees {
+    grid-template-columns: minmax(0, 1fr) 24rem;
+  }
+}
+.evp-attendees__main {
+  display: grid;
+  gap: $spacing-05;
+  min-inline-size: 0;
+}
+.evp-attendees__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: $spacing-05;
+}
+.evp-attendees__settings {
+  display: grid;
+  gap: $spacing-06;
+}
+.evp-big {
+  @include type-style('productive-heading-04');
+}
+.evp-visibility li > .cds--form-item {
+  flex: none;
+  inline-size: auto;
+}
+
+// Standalone build: the prototype strip lives in the header.
+.evp-header-bar {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+  margin-inline-start: auto;
+  padding-inline: $spacing-05;
+  color: theme.$text-secondary;
+  white-space: nowrap;
+  @include type-style('label-01');
+}
+.evp-header-bar .cds--content-switcher {
+  inline-size: 21rem;
+}
+.cds--header .cds--header__menu-item {
+  white-space: nowrap;
+}
+@media (max-width: 80rem) {
+  .evp-header-bar > span {
+    display: none;
+  }
+}
+
+// Places as a fan: avatars overlap, each one lies on top of the one to its left. The initials sit in the visible
+// left part; hovering the row spreads the fan out.
+.od-places__dots.evp-fan {
+  gap: 0;
+}
+.evp-fan > .od-av {
+  position: relative;
+  box-shadow: 0 0 0 2px theme.$layer-01;
+}
+.evp-fan > .od-av:not(:last-child) {
+  padding-inline-end: 0.5rem;
+}
+.evp-fan > .od-av:not(:first-child) {
+  margin-inline-start: -0.5rem;
+}
+.evp-fan > .od-av--free {
+  background: theme.$layer-01;
+}
+.evp-fan > .od-av.od-av--more {
+  margin-inline-start: $spacing-03;
+  padding-inline-end: 0;
+  box-shadow: none;
+}
+@for $i from 1 through 11 {
+  .evp-fan > .od-av:nth-child(#{$i}) {
+    z-index: $i;
+  }
+}
+.evp-act-note {
+  color: theme.$text-secondary;
+  white-space: nowrap;
+  @include type-style('label-01');
+}
+
+// Edit dialogs
+// Like Carbon's table toolbar: a 3rem bar on the table's layer, full-height buttons flush at the right.
+.evp-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+  min-block-size: 3rem;
+  background: theme.$layer-01;
+}
+.evp-toolbar__note {
+  align-self: center;
+  margin-inline-end: auto;
+  padding-inline: $spacing-05;
+  @include type-style('body-compact-01');
+}
+.evp-toolbar > .cds--btn {
+  min-block-size: 3rem;
+}
+.evp-toolbar + * {
+  margin-block-start: 0;
+}
+.evp-form-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: $spacing-05;
+  align-items: start;
+}
+.evp-form-row--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 42rem) {
+  .evp-form-row,
+  .evp-form-row--2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.evp-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+.evp-swatches legend {
+  inline-size: 100%;
+}
+.evp-swatch {
+  inline-size: 2rem;
+  block-size: 2rem;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+  outline-offset: 2px;
+}
+.evp-swatch.is-selected {
+  box-shadow:
+    0 0 0 2px theme.$background,
+    0 0 0 4px theme.$border-inverse;
+}
+.evp-swatch:focus-visible {
+  outline: 2px solid theme.$focus;
+}
+.evp-positions {
+  display: grid;
+  gap: $spacing-04;
+}
+.evp-positions .evp-h3 {
+  margin: 0;
+}
+.evp-position-edit {
+  display: grid;
+  gap: $spacing-04;
+  padding: $spacing-05;
+  background: theme.$layer-02;
+}
+.evp-position-edit__head > .cds--btn {
+  margin-block-start: 1.5rem;
+}
+.evp-position-edit__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem auto;
+  gap: $spacing-04;
+  align-items: start;
+}
+.evp-position-edit .evp-policy--compact {
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+}
+.evp-danger-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-04;
+  align-items: center;
+}
+.evp-row-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+.evp-plain-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.evp-public-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: $spacing-02 $spacing-05;
+  margin-block: $spacing-05;
+}
+.evp-public-summary dt {
+  color: theme.$text-secondary;
+  @include type-style('label-01');
+}
+@container odlist (max-width: 46rem) {
+  .od-list .od-row.evp-row.evp-row--session {
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    grid-template-areas: 'date when act' 'date what what';
+  }
+  .evp-row--session > :nth-child(4),
+  .evp-row--session > :nth-child(5) {
+    display: none;
+  }
+}
+.evp-form-row .cds--form-item,
+.evp-form-row .cds--date-picker,
+.evp-form-row .cds--date-picker-container,
+.evp-form-row .cds--date-picker__input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: none;
+}
+.evp-form-row .cds--date-picker.cds--date-picker--single .cds--date-picker__input,
+.evp-form-row .cds--date-picker.cds--date-picker--single .cds--date-picker-container {
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: none;
+}
+
+// Schedule: programme items head the shifts linked to them
+.od-list .od-row.evp-row.evp-session {
+  border-inline-start-color: theme.$border-strong-01;
+  background: repeating-linear-gradient(135deg, theme.$layer-accent-01 0 1px, theme.$layer-01 1px 9px);
+  cursor: default;
+}
+.evp-session .od-when small {
+  color: theme.$text-secondary;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  @include type-style('label-01');
+}
+.evp-inline-tag {
+  margin-inline-start: $spacing-03;
+  vertical-align: middle;
+}
+.evp-in-session .evp-what,
+.evp-in-session + .od-row--slot .evp-slotname {
+  padding-inline-start: $spacing-05;
+}
+.evp-in-session .evp-what {
+  border-inline-start: 1px solid theme.$border-subtle-01;
+}
+.evp-row--attend .evp-slotname {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+.evp-event-attend {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: $spacing-05;
+  align-items: center;
+  margin-block-end: $spacing-05;
+  padding: $spacing-04 $spacing-05;
+  border-inline-start: 3px solid theme.$support-info;
+  background: theme.$layer-01;
+}
+@container odlist (max-width: 46rem) {
+  .evp-event-attend {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+// The open fan: over the row's text up to the button column, following the pointer
+.od-col:has(> .evp-fanbox) {
+  position: relative;
+  overflow: visible;
+}
+.evp-fanbox {
+  position: relative;
+  display: block;
+}
+.evp-fan-open {
+  position: absolute;
+  z-index: 20;
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+  padding-inline-start: 2.5rem;
+  background: var(--evp-row-bg, #{theme.$layer-01});
+  // A soft edge towards the text that stays visible.
+  mask-image: linear-gradient(to right, transparent, #000 2.5rem);
+  transition:
+    clip-path 160ms cubic-bezier(0.2, 0, 0.38, 0.9),
+    background-color 160ms linear;
+}
+.evp-fan-open__track {
+  position: relative;
+  flex: none;
+  block-size: 1.75rem;
+}
+.evp-fan-open__item {
+  position: absolute;
+  inset-block-start: 0;
+  transition:
+    left 160ms cubic-bezier(0.2, 0, 0.38, 0.9),
+    opacity 110ms linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  .evp-fan-open,
+  .evp-fan-open__item {
+    transition: none;
+  }
+}
+.evp-fan-open__item > .od-av {
+  box-shadow: 0 0 0 2px var(--evp-row-bg, #{theme.$layer-01});
+}
+.evp-fan-open__count {
+  flex: none;
+  box-sizing: content-box;
+  inline-size: 2.5rem;
+  padding-inline-start: $spacing-03;
+}
+.evp-fanbox[role='button'] {
+  cursor: pointer;
+}
+.evp-fanbox[role='button']:focus-visible {
+  outline: 2px solid theme.$focus;
+  outline-offset: 2px;
+}
+.evp-fanbox .od-places {
+  display: flex;
+  justify-content: flex-end;
+  max-inline-size: 100%;
+}
+// Right-aligned places: a fixed-width count keeps the avatars' right edges in one line.
+.evp-fanbox .od-places__n {
+  flex: none;
+  min-inline-size: 2.5rem;
+}
+.od-row--head.evp-row > .evp-places-head {
+  padding-inline-end: calc(2.5rem + #{$spacing-03});
+  text-align: end;
+}
+
+// Registration dialog: off is only the switch; on puts the settings above the list.
+.evp-reg {
+  display: grid;
+  gap: $spacing-06;
+}
+.evp-reg__settings {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  gap: $spacing-06;
+  align-items: start;
+  padding-block-end: $spacing-06;
+  border-block-end: 1px solid theme.$border-subtle-01;
+}
+.evp-reg__settings > .evp-policy--compact {
+  padding-block: 0;
+}
+.evp-reg__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+}
+.evp-reg__empty {
+  padding-block: $spacing-06;
+  color: theme.$text-secondary;
+  text-align: center;
+  border: 1px dashed theme.$border-subtle-01;
+}
+@media (max-width: 42rem) {
+  .evp-reg__settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+// The dropdown's inline-block label sits 2px lower than the number input's block label.
+.evp-reg__settings .cds--label,
+.evp-form-row .cds--label,
+.evp-position-edit .cds--label {
+  display: block;
+}
