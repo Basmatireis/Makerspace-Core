@@ -39,11 +39,14 @@ export function PolicyEditor({
   value,
   onChange,
   variant = 'radio',
+  size = 'sm',
 }: {
   id: string;
   value: Policy;
   onChange: (policy: Policy) => void;
   variant?: 'radio' | 'compact';
+  /** Field size in the compact variant, to line up with the fields next to it. */
+  size?: 'sm' | 'md';
 }) {
   const setWho = (who: Who) =>
     onChange({
@@ -64,7 +67,7 @@ export function PolicyEditor({
             ? `Only people trained on ${value.trainings.join(', ')}.`
             : 'Optional. From the trainings recorded in the app.'
         }
-        size={variant === 'compact' ? 'sm' : 'md'}
+        size={variant === 'compact' ? size : 'md'}
         items={[...TRAININGS]}
         itemToString={(item) => item ?? ''}
         initialSelectedItems={value.trainings ?? []}
@@ -92,7 +95,7 @@ export function PolicyEditor({
         titleText="Roles"
         placeholder="Pick roles"
         helperText={value.roles.length ? `Selected: ${value.roles.join(', ')}` : 'Pick at least one role.'}
-        size={variant === 'compact' ? 'sm' : 'md'}
+        size={variant === 'compact' ? size : 'md'}
         items={[...ROLES]}
         itemToString={(item) => item ?? ''}
         initialSelectedItems={value.roles}
@@ -106,7 +109,7 @@ export function PolicyEditor({
           id={`${id}-who`}
           titleText="Who can sign up"
           label="Who can sign up"
-          size="sm"
+          size={size}
           items={WHO}
           itemToString={(item) => item?.label ?? ''}
           selectedItem={WHO.find((item) => item.id === value.who)}

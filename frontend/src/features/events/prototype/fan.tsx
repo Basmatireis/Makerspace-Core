@@ -44,6 +44,19 @@ function layout(count: number, available: number, inColumn: number, pointer: num
   return out;
 }
 
+/** The row's background image (the hatching of programme items), lined up with the row behind the open fan. */
+function textureOf(row: HTMLElement, left: number): CSSProperties {
+  const style = getComputedStyle(row);
+  if (!style.backgroundImage || style.backgroundImage === 'none') return {};
+  const box = row.getBoundingClientRect();
+  return {
+    backgroundImage: style.backgroundImage,
+    backgroundSize: `${box.width}px ${box.height}px`,
+    backgroundPosition: `${box.left - left}px 0`,
+    backgroundRepeat: 'no-repeat',
+  };
+}
+
 /** The colour behind the row, so the open fan can cover the text under it. */
 function backgroundOf(element: HTMLElement | null): string {
   for (let node = element; node; node = node.parentElement) {
@@ -90,6 +103,7 @@ export function Fan({
     width: number;
     inColumn: number;
     background: string;
+    texture: CSSProperties;
     top: number;
     height: number;
     right: number;
@@ -122,6 +136,8 @@ export function Fan({
       width,
       inColumn: right - column.left,
       background: backgroundOf(row),
+      // The row's own texture (the hatching of programme items), lined up with the row behind it.
+      texture: textureOf(row, left),
       // The open fan fills the whole height of the row.
       top: rowBox.top - column.top,
       height: rowBox.height,
@@ -173,6 +189,8 @@ export function Fan({
               height: open.height,
               right: open.right,
               '--evp-row-bg': open.background,
+              backgroundColor: open.background,
+              ...open.texture,
             } as CSSProperties
           }
           onMouseMove={(event) => setPointer(event.clientX - event.currentTarget.getBoundingClientRect().left - PAD)}

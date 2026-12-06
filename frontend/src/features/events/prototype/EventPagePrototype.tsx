@@ -561,6 +561,7 @@ function AttendeesModal({ event, target, onClose }: { event: ProtoEvent; target:
             <PolicyEditor
               id={`att-policy-${id}`}
               variant="compact"
+              size="md"
               value={attendance.policy}
               onChange={(policy) => setAttendance(target, { ...attendance, policy })}
             />

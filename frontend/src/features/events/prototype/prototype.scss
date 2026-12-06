@@ -636,9 +636,8 @@
   padding-block-end: $spacing-06;
   border-block-end: 1px solid theme.$border-subtle-01;
 }
-.evp-reg__settings > :last-child {
-  display: grid;
-  gap: $spacing-05;
+.evp-reg__settings > .evp-policy--compact {
+  padding-block: 0;
 }
 .evp-reg__head {
   display: flex;
@@ -657,4 +656,10 @@
   .evp-reg__settings {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+// The dropdown's inline-block label sits 2px lower than the number input's block label.
+.evp-reg__settings .cds--label,
+.evp-form-row .cds--label,
+.evp-position-edit .cds--label {
+  display: block;
 }
