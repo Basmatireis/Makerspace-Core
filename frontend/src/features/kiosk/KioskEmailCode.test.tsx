@@ -105,7 +105,7 @@ describe('kiosk check-in with an emailed code', () => {
 
   it('says so when the code is wrong or expired and lets the person ask for a new one', async () => {
     const mails: unknown[] = [];
-    mockKiosk(['email_code']);
+    mockKiosk();
     server.use(
       http.post('*/api/v1/terminal/check-in/email-code', () =>
         HttpResponse.json({ code: 'invalid_credentials', message: 'Invalid' }, { status: 401 }),
@@ -126,7 +126,7 @@ describe('kiosk check-in with an emailed code', () => {
   it('resubmits the same code after the person confirmed the Lab Rules', async () => {
     const mails: unknown[] = [];
     const bodies: Record<string, unknown>[] = [];
-    mockKiosk(['email_code']);
+    mockKiosk();
     server.use(
       http.post('*/api/v1/terminal/check-in/email-code', async ({ request }) => {
         const body = (await request.json()) as Record<string, unknown>;
