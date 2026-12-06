@@ -17,7 +17,9 @@ type flakyAdapter struct {
 	running  chan struct{}
 }
 
-func (f *flakyAdapter) Descriptor() AdapterDescriptor { return AdapterDescriptor{Kind: AdapterSimulator} }
+func (f *flakyAdapter) Descriptor() AdapterDescriptor {
+	return AdapterDescriptor{Kind: AdapterSimulator}
+}
 
 func (f *flakyAdapter) Run(ctx context.Context, _ Sink) error {
 	f.mu.Lock()
