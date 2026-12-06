@@ -13,6 +13,7 @@ import { hasPermission, PermissionId } from '../auth/permissions';
 import { amountCents } from './financeModel';
 import { budgetOptions, purchasesOptions } from './financeQueries';
 import { projectsOptions } from './projectQueries';
+import { canManageWorkingGroups } from './queries';
 import { PurchasePanel } from './PurchasePanel';
 import { Tile } from './TaskSummary';
 import { PROJECT_STATUS_LABEL } from './projectModel';
@@ -114,7 +115,7 @@ export function ManagementOverview({
     <PurchasePanel
       key={selected.key}
       me={currentUser.person.id}
-      isLead={false}
+      isLead={canManageWorkingGroups(currentUser)}
       finance={finance}
       purchase={selected.purchase}
       onGone={() => setSelectedKey(null)}

@@ -184,7 +184,7 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
         task={task}
         link={ticket?.link ?? task.todo?.link}
         canEdit={inside}
-        canSeeTargets={Boolean(group?.isMember || group?.isLead) || finance}
+        canSeeTargets={Boolean(group?.isMember || group?.isLead) || manage || finance}
       />
 
       {ticket?.body && <p className="wg-panel-body">{ticket.body}</p>}

@@ -20,6 +20,7 @@ import { useState } from 'react';
 import { getTerminalPriceCatalogue } from '../../../api/generated/attendance/attendance';
 import { FuzzySelectField } from '../../../app/components/FuzzyComboBox';
 import { fuzzyScore } from '../../../app/fuzzy';
+import { IdleNotice } from '../components/IdleNotice';
 import { useIdleCountdown } from '../components/useIdleCountdown';
 import { AmountPad } from '../staff/AmountPad';
 import { amountValue, formatTotal, priceItems, rateRange, type PriceItem } from './priceItems';
@@ -33,7 +34,7 @@ type Kind = PriceItem['kind'];
  * total for every pricing group. Only the device credential is needed; it never shows stock or costs.
  */
 export default function PriceLookup({ onBack, resetSeconds }: { onBack: () => void; resetSeconds?: number }) {
-  useIdleCountdown(onBack, resetSeconds);
+  const idleLeft = useIdleCountdown(onBack, resetSeconds);
   const catalogue = useQuery({
     queryKey: ['kiosk', 'price-catalogue'],
     queryFn: ({ signal }) => getTerminalPriceCatalogue({ signal }),
@@ -253,6 +254,7 @@ export default function PriceLookup({ onBack, resetSeconds }: { onBack: () => vo
           )}
         </aside>
       </div>
+      <IdleNotice left={idleLeft} />
     </div>
   );
 }

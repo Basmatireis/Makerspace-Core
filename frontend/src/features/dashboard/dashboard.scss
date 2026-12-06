@@ -528,3 +528,14 @@
 .db-item__meta {
   overflow-wrap: anywhere;
 }
+
+// The open balance is a small tile of the statistics row with its pay button at the bottom.
+.db-stat--balance.cds--tile {
+  grid-template-rows: none;
+  min-block-size: 0;
+}
+
+.db-stat--balance .cds--btn {
+  justify-self: start;
+  margin-block-start: $spacing-03;
+}

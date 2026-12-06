@@ -7219,23 +7219,14 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
-  /visitor-enrollment/context:
-    post:
-      tags: [Visitor Enrollment]
-      operationId: beginVisitorEnrollment
-      summary: Begin enrollment on an enabled, approved ManagedDevice
-      security: []
-      responses:
-        "204": {description: Enrollment and CSRF cookies created., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}, Set-Cookie: {schema: {type: string}}}}
-        "400": {$ref: "#/components/responses/BadRequest"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
   /visitor-enrollment/state:
     get:
       tags: [Visitor Enrollment]
       operationId: getVisitorEnrollmentState
-      summary: Read enrollment methods and the pinned Lab Rules without creating records
+      summary: Read the registration state and the pinned Lab Rules without creating records
+      description: |
+        Needs the enrollment cookies set by the `202` answer of `POST /terminal/check-in/email-code` (a confirmed
+        registration code) on the same kiosk.
       security: []
       responses:
         "200": {description: Enrollment state., content: {application/json: {schema: {$ref: "#/components/schemas/VisitorEnrollmentState"}}}}
@@ -7247,61 +7238,12 @@ paths:
     get:
       tags: [Visitor Enrollment]
       operationId: getVisitorEnrollmentLabRulesPDF
-      summary: Read the exact Lab Rules PDF pinned when the enrollment context was created
+      summary: Read the exact Lab Rules PDF pinned when the registration code was confirmed
       security: []
       responses:
         "200": {description: Exact pinned PDF; later publications never replace this context's document., content: {application/pdf: {schema: {type: string, format: binary}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /visitor-enrollment/email-verification:
-    post:
-      tags: [Visitor Enrollment]
-      operationId: sendVisitorEnrollmentEmailCode
-      summary: Mail a code that verifies the visitor's email address
-      description: |
-        Binds the address to the enrollment context and mails it a six-digit code, valid for ten minutes and five
-        wrong entries. A new request replaces the previous code and address and clears an earlier verification.
-        Delivery is synchronous so the kiosk can ask for another address: a provider error answers
-        `422 email_delivery_failed`, disabled mail `503 mail_unavailable`. A syntactically invalid address answers
-        `422 email_invalid`; an address that is already an account's login email answers
-        `409 authentication_identifier_exists` (the visitor checks in instead). At most five send attempts, refused
-        ones included, are allowed per enrollment context, and five codes per address within fifteen minutes
-        (`429 verification_rate_limited`).
-      security: []
-      parameters:
-        - {name: X-Enrollment-CSRF-Token, in: header, required: true, schema: {type: string, minLength: 20, maxLength: 512}}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VisitorEnrollmentEmailRequest"}}}}
-      responses:
-        "202": {description: Code mailed to the address., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}}
-        "400": {$ref: "#/components/responses/BadRequest"}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "429": {$ref: "#/components/responses/TooManyRequests"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-        "503": {$ref: "#/components/responses/ServiceUnavailable"}
-
-  /visitor-enrollment/email-verification/confirm:
-    post:
-      tags: [Visitor Enrollment]
-      operationId: confirmVisitorEnrollmentEmail
-      summary: Verify the visitor's email address with the mailed code
-      description: |
-        A wrong, expired or exhausted code answers `422 challenge_invalid`; after five wrong codes a new one must be
-        requested. A correct code marks the context's address as verified; the submission uses that address.
-      security: []
-      parameters:
-        - {name: X-Enrollment-CSRF-Token, in: header, required: true, schema: {type: string, minLength: 20, maxLength: 512}}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VisitorEnrollmentEmailConfirmation"}}}}
-      responses:
-        "204": {description: Address verified., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}}
-        "400": {$ref: "#/components/responses/BadRequest"}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /visitor-enrollment/submissions:
@@ -7316,8 +7258,8 @@ paths:
         to the notification categories listed in the enrollment state (place `kiosk`); they are stored in the same
         transaction, and a category left out is asked at a later check-in. When that version is no longer the
         current one, the answer is 409 `lab_rules_changed` and the kiosk must start over with the new version.
-        The account's login email is the address verified on this context (`POST
-        /visitor-enrollment/email-verification` and `/confirm`); without a verified address the answer is
+        The account's login email is the address whose registration code was confirmed at `POST
+        /terminal/check-in/email-code`, which opened this enrollment context; without it the answer is
         `409 email_verification_required`. The account signs in with an emailed code only: no password, PIN or
         invitation is created. An address that became another account's login email meanwhile answers
         `409 authentication_identifier_exists`. Current device and enrollment configuration is still enforced.
@@ -14402,29 +14344,6 @@ paths:
         "200": {description: Exact PDF of the current version., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/pdf: {schema: {type: string, format: binary}}}}
         "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/InternalServerError"}
-  /terminal/check-in/password:
-    post:
-      tags: [Attendance]
-      operationId: terminalPasswordCheckIn
-      description: |
-        When the person must confirm the current Lab Rules, the terminal shows them and repeats the check-in with
-        `confirmLabRulesVersionId` (records the confirmation, method `kiosk`, and admits the person) or, for roles
-        that only warn, `deferLabRules` (admits the person with admission decision `warning`). Without either the
-        answer is 409 `lab_rules_confirmation_required` (the role blocks admission) or
-        `lab_rules_confirmation_suggested` (the role only warns, so the person may defer), and nothing is recorded.
-        A `confirmLabRulesVersionId` that is no longer the current version answers 409 `lab_rules_version_outdated`.
-        403 `attendance_method_not_allowed` when this kiosk's `checkInMethods` do not include this way of identifying;
-        the credentials are then not checked.
-      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalPasswordCheckInRequest"}}}}
-      responses:
-        "201": {description: Visitor checked in without a staff session., content: {application/json: {schema: {$ref: "#/components/schemas/Visit"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
   /terminal/check-in/pin:
     post:
       tags: [Attendance]
@@ -14452,20 +14371,33 @@ paths:
     post:
       tags: [Attendance]
       operationId: requestTerminalEmailCode
-      summary: Mail a one-time code for checking in or out at this kiosk
+      summary: Mail a one-time code for checking in or registering at this kiosk
       description: |
-        Same rules, budget and answer as `POST /auth/email-code`: the code goes only to an enabled account that signs
-        in with an emailed code, and the answer never tells whether the address belongs to one. The code works only
-        for `/terminal/check-in/email-code` and `/terminal/check-out/email-code`, not for the web login. 403
-        `attendance_method_not_allowed` when this kiosk accepts the emailed code neither for check-in nor for check-out.
+        The person types an email address and receives a six-digit code, valid for ten minutes and five wrong entries:
+        - The login email of an enabled account (also one that otherwise signs in with a password or PIN) gets a
+          check-in code. It works only for `/terminal/check-in/email-code`, never for the web login. A pending password reset or a used-up budget of wrong codes sends nothing.
+        - An address that is no account's login email gets a registration code, but only when this kiosk accepts
+          visitor registrations (visitor enrollment enabled for its device type).
+          Entering that code at `/terminal/check-in/email-code` on this kiosk starts the registration.
+        - Anything else sends nothing.
+        Address-independent problems are answered before anything is sent: `422 email_invalid` for a malformed
+        address (a dotted domain with a top-level domain of at least two letters is required), `503 mail_unavailable`
+        when mail delivery is disabled, `503 mail_server_unreachable` when the configured mail server cannot be
+        reached right now, and `422 email_domain_unreachable` when the address's domain receives no mail (no MX, A or
+        AAAA record, or a null MX); a DNS failure does not refuse. Otherwise the answer is always `202`, issued and
+        mailed after answering, so neither the answer nor its timing tells whether the address belongs to an account.
+        Five codes per address within fifteen minutes and two hundred per kiosk are sent at most; requests beyond
+        that are answered alike and send nothing. Every kiosk sends codes, since check-in takes only an emailed code.
       security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/RequestEmailLoginCodeRequest"}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalEmailCodeRequest"}}}}
       responses:
         "202": {description: Request accepted without disclosing account or delivery state., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}}
         "400": {$ref: "#/components/responses/BadRequest"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
   /terminal/check-in/email-code:
     post:
       tags: [Attendance]
@@ -14482,60 +14414,28 @@ paths:
         `lab_rules_confirmation_suggested` (the role only warns, so the person may defer), and nothing is recorded.
         A `confirmLabRulesVersionId` that is no longer the current version answers 409 `lab_rules_version_outdated`.
         The check-in has `normal` assurance.
-        403 `attendance_method_not_allowed` when this kiosk's `checkInMethods` do not include this way of identifying;
-        the credentials are then not checked.
+        A registration code (mailed to an address that is no account's login email) answers `202` instead, but only
+        on the kiosk that requested it: the address counts as verified, the enrollment cookie (HttpOnly) and the CSRF
+        cookie are set as for any enrollment context, and the kiosk continues with `GET /visitor-enrollment/state`,
+        `GET /visitor-enrollment/lab-rules.pdf` and `POST /visitor-enrollment/submissions` (CSRF cookie value in
+        `X-Enrollment-CSRF-Token`), which creates the visitor and checks them in. Lab Rules fields are ignored then.
+        Wrong registration codes count like wrong check-in codes (five per code) and answer `401 invalid_credentials`.
+        This is the only way to check in at a kiosk.
       security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalEmailCodeCheckInRequest"}}}}
       responses:
         "201": {description: Visitor checked in without a staff session., content: {application/json: {schema: {$ref: "#/components/schemas/Visit"}}}}
+        "202":
+          description: The code was a registration code of this kiosk; the registration starts and the enrollment cookies are set.
+          headers:
+            Cache-Control: {$ref: "#/components/headers/NoStore"}
+            Set-Cookie: {schema: {type: string}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/TerminalRegistrationStarted"}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "429": {$ref: "#/components/responses/TooManyRequests"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-  /terminal/check-out/password:
-    post:
-      tags: [Attendance]
-      operationId: terminalPasswordCheckOut
-      description: 403 `attendance_method_not_allowed` when this kiosk's `checkOutMethods` do not include this way of identifying; the credentials are then not checked.
-      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AttendancePasswordRequest"}}}}
-      responses:
-        "200": {description: Visitor checked out., content: {application/json: {schema: {$ref: "#/components/schemas/Visit"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-  /terminal/check-out/pin:
-    post:
-      tags: [Attendance]
-      operationId: terminalPinCheckOut
-      description: 403 `attendance_method_not_allowed` when this kiosk's `checkOutMethods` do not include this way of identifying; the credentials are then not checked.
-      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AttendancePinRequest"}}}}
-      responses:
-        "200": {description: Visitor checked out., content: {application/json: {schema: {$ref: "#/components/schemas/Visit"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-  /terminal/check-out/email-code:
-    post:
-      tags: [Attendance]
-      operationId: terminalEmailCodeCheckOut
-      description: Checks out with the code from `POST /terminal/email-code`; the code is consumed only by a successful check-out. 403 `attendance_method_not_allowed` when this kiosk's `checkOutMethods` do not include `email_code`.
-      security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AttendanceEmailCodeRequest"}}}}
-      responses:
-        "200": {description: Visitor checked out., content: {application/json: {schema: {$ref: "#/components/schemas/Visit"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
         "500": {$ref: "#/components/responses/InternalServerError"}
   /terminal/consents:
@@ -15057,7 +14957,7 @@ paths:
       tags: [Attendance]
       operationId: terminalPublicCheckOut
       description: |
-        403 unless the kiosk has `allowTapCheckout`. When the kiosk offers surveys, the answer may carry `surveyOffer`.
+        The only way to check out at a kiosk. When the kiosk offers surveys, the answer may carry `surveyOffer`.
         Anyone can tap any name, so that offer names nobody: it is bound only to this tablet, single use and valid for
         15 minutes, and its answers are stored without a person; e-mail and "never ask again" are not available.
       security: [{managedDeviceToken: []}, {managedDeviceCookie: []}]
@@ -20390,15 +20290,15 @@ components:
           minItems: 1
           maxItems: 3
           uniqueItems: true
-          description: How people may identify to check in at this kiosk.
+          description: How people may identify to check in at this kiosk. Always `[email_code]`; check-in takes only an emailed code.
           items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
         checkOutMethods:
           type: array
           maxItems: 3
           uniqueItems: true
-          description: How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
+          description: Always empty. Nobody identifies to check out; a person taps their name in the presence list.
           items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
-        allowTapCheckout: {type: boolean, description: "Also lets a person check out by tapping their name in the presence list. Required while `checkOutMethods` is empty."}
+        allowTapCheckout: {type: boolean, description: "Always true: a person checks out by tapping their name in the presence list, the only way to check out."}
         offerSurveysAtCheckout: {type: boolean, description: "Offer the check-out survey on this tablet after a check-out. After a tap in the presence list the answers are stored without a person."}
         kioskResetSeconds: {type: integer, minimum: 15, maximum: 600, description: "Seconds of inactivity after which the tablet returns to its start screen."}
         staffToolsEnabled: {type: boolean, description: "Whether the staff area of this kiosk can be unlocked with its staff PIN. Only on while a PIN is set."}
@@ -20424,7 +20324,7 @@ components:
     CreateManagedDeviceRequest:
       type: object
       additionalProperties: false
-      required: [name, deviceTypeId, expiresAt, credentialDelivery, sessionPolicyId, terminalEnabled, allowedApplicationModes, checkInMethods, checkOutMethods, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, capabilities]
+      required: [name, deviceTypeId, expiresAt, credentialDelivery, sessionPolicyId, terminalEnabled, allowedApplicationModes, offerSurveysAtCheckout, kioskResetSeconds, capabilities]
       properties:
         name: {type: string, minLength: 1, maxLength: 100}
         deviceTypeId: {$ref: "#/components/schemas/UUIDv7"}
@@ -20440,27 +20340,13 @@ components:
           maxItems: 2
           uniqueItems: true
           items: {$ref: "#/components/schemas/DeviceApplicationMode"}
-        checkInMethods:
-          type: array
-          minItems: 1
-          maxItems: 3
-          uniqueItems: true
-          description: How people may identify to check in at this kiosk.
-          items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
-        checkOutMethods:
-          type: array
-          maxItems: 3
-          uniqueItems: true
-          description: How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
-          items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
-        allowTapCheckout: {type: boolean, description: "Also lets a person check out by tapping their name in the presence list. Required while `checkOutMethods` is empty."}
         offerSurveysAtCheckout: {type: boolean, description: "Offer the check-out survey on this tablet after a check-out. After a tap in the presence list the answers are stored without a person."}
         kioskResetSeconds: {type: integer, minimum: 15, maximum: 600, description: "Seconds of inactivity after which the tablet returns to its start screen."}
         capabilities: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/DeviceCapability"}}
     UpdateManagedDeviceRequest:
       type: object
       additionalProperties: false
-      required: [name, deviceTypeId, expiresAt, sessionPolicyId, terminalEnabled, allowedApplicationModes, checkInMethods, checkOutMethods, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, capabilities, expectedVersion]
+      required: [name, deviceTypeId, expiresAt, sessionPolicyId, terminalEnabled, allowedApplicationModes, offerSurveysAtCheckout, kioskResetSeconds, capabilities, expectedVersion]
       properties:
         name: {type: string, minLength: 1, maxLength: 100}
         deviceTypeId: {$ref: "#/components/schemas/UUIDv7"}
@@ -20476,20 +20362,6 @@ components:
           maxItems: 2
           uniqueItems: true
           items: {$ref: "#/components/schemas/DeviceApplicationMode"}
-        checkInMethods:
-          type: array
-          minItems: 1
-          maxItems: 3
-          uniqueItems: true
-          description: How people may identify to check in at this kiosk.
-          items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
-        checkOutMethods:
-          type: array
-          maxItems: 3
-          uniqueItems: true
-          description: How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
-          items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
-        allowTapCheckout: {type: boolean, description: "Also lets a person check out by tapping their name in the presence list. Required while `checkOutMethods` is empty."}
         offerSurveysAtCheckout: {type: boolean, description: "Offer the check-out survey on this tablet after a check-out. After a tap in the presence list the answers are stored without a person."}
         kioskResetSeconds: {type: integer, minimum: 15, maximum: 600, description: "Seconds of inactivity after which the tablet returns to its start screen."}
         capabilities: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/DeviceCapability"}}
@@ -20542,7 +20414,7 @@ components:
       type: object
       additionalProperties: false
       description: The pairing code plus the fields of `CreateManagedDeviceRequest`; the kiosk chose the credential delivery when it requested the code.
-      required: [code, name, deviceTypeId, expiresAt, sessionPolicyId, terminalEnabled, allowedApplicationModes, checkInMethods, checkOutMethods, allowTapCheckout, offerSurveysAtCheckout, kioskResetSeconds, capabilities]
+      required: [code, name, deviceTypeId, expiresAt, sessionPolicyId, terminalEnabled, allowedApplicationModes, offerSurveysAtCheckout, kioskResetSeconds, capabilities]
       properties:
         code: {type: string, minLength: 1, maxLength: 20, description: "The six characters the kiosk shows; case, spaces and dashes are ignored."}
         name: {type: string, minLength: 1, maxLength: 100}
@@ -20558,20 +20430,6 @@ components:
           maxItems: 2
           uniqueItems: true
           items: {$ref: "#/components/schemas/DeviceApplicationMode"}
-        checkInMethods:
-          type: array
-          minItems: 1
-          maxItems: 3
-          uniqueItems: true
-          description: How people may identify to check in at this kiosk.
-          items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
-        checkOutMethods:
-          type: array
-          maxItems: 3
-          uniqueItems: true
-          description: How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
-          items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
-        allowTapCheckout: {type: boolean}
         offerSurveysAtCheckout: {type: boolean}
         kioskResetSeconds: {type: integer, minimum: 15, maximum: 600}
         capabilities: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/DeviceCapability"}}
@@ -21598,8 +21456,8 @@ components:
       additionalProperties: false
       required: [capabilities, currentLabRules, labRulesRequired, consentCategories, email, emailVerified, expiresAt]
       properties:
-        email: {type: string, nullable: true, maxLength: 254, description: "The address the last verification code was mailed to on this context, or null before one was sent."}
-        emailVerified: {type: boolean, description: "Whether that address was confirmed with its code; the submission needs it."}
+        email: {type: string, nullable: true, maxLength: 254, description: "The address whose registration code opened this context; it becomes the visitor's login email. Always set for a context opened at the kiosk."}
+        emailVerified: {type: boolean, description: "Whether that address was confirmed with its code; always true for a context opened at the kiosk."}
         consentCategories: {type: array, maxItems: 50, description: "Notification categories that need the visitor's consent, asked during enrollment. Nothing is preselected.", items: {$ref: "#/components/schemas/TerminalConsentCategory"}}
         capabilities: {type: array, uniqueItems: true, description: "Effective capabilities of the enrolling device. A profile photo is required exactly when this includes camera or file_upload.", items: {$ref: "#/components/schemas/DeviceCapability"}}
         currentLabRules: {allOf: [{$ref: "#/components/schemas/VisitorLabRulesVersion"}], nullable: true}
@@ -21619,20 +21477,6 @@ components:
         profileImageFilename: {type: string, minLength: 1, maxLength: 255, nullable: true}
         labRulesAccepted: {type: boolean, description: "The visitor read and accepts the pinned Lab Rules (\"I have read and accept the Lab Rules\"). Must be true when the visitor role asks for the Lab Rules."}
         consents: {type: array, maxItems: 50, description: "Answers to the enrollment state's consent categories; may be empty.", items: {$ref: "#/components/schemas/ConsentAnswer"}}
-
-    VisitorEnrollmentEmailRequest:
-      type: object
-      additionalProperties: false
-      required: [email]
-      properties:
-        email: {type: string, minLength: 1, maxLength: 320, description: "The visitor's address. Checked by the server, which answers 422 email_invalid for a malformed one."}
-
-    VisitorEnrollmentEmailConfirmation:
-      type: object
-      additionalProperties: false
-      required: [code]
-      properties:
-        code: {$ref: "#/components/schemas/EmailLoginCode"}
 
     VisitorEnrollmentResult:
       type: object
@@ -22579,8 +22423,9 @@ components:
 
     CreateWorkingGroupRequest:
       type: object
+      description: Leave out leadPersonId to create the group without lead or members; a given lead becomes the first member.
       additionalProperties: false
-      required: [name, description, leadPersonId]
+      required: [name, description]
       properties:
         name: {type: string, minLength: 1, maxLength: 80}
         description: {type: string, maxLength: 500}
@@ -28167,7 +28012,7 @@ components:
       properties:
         deviceId: {$ref: "#/components/schemas/UUIDv7"}
         deviceName: {type: string}
-        allowTapCheckout: {type: boolean, description: "Also lets a person check out by tapping their name in the presence list. Required while `checkOutMethods` is empty."}
+        allowTapCheckout: {type: boolean, description: "Always true: a person checks out by tapping their name in the presence list, the only way to check out."}
         offerSurveysAtCheckout: {type: boolean, description: "Offer the check-out survey on this tablet after a check-out. After a tap in the presence list the answers are stored without a person."}
         kioskResetSeconds: {type: integer, minimum: 15, maximum: 600, description: "Seconds of inactivity after which the tablet returns to its start screen."}
         checkInMethods:
@@ -28175,13 +28020,13 @@ components:
           minItems: 1
           maxItems: 3
           uniqueItems: true
-          description: How people may identify to check in at this kiosk.
+          description: How people may identify to check in at this kiosk. Always `[email_code]`; check-in takes only an emailed code.
           items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
         checkOutMethods:
           type: array
           maxItems: 3
           uniqueItems: true
-          description: How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
+          description: Always empty. Nobody identifies to check out; a person taps their name in the presence list.
           items: {$ref: "#/components/schemas/KioskAuthenticationMethod"}
         capabilities: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/DeviceCapability"}}
         staffDestination: {type: string, enum: [login]}
@@ -28359,27 +28204,18 @@ components:
         id: {$ref: "#/components/schemas/UUIDv7"}
         humanRevision: {type: string}
         effectiveAt: {type: string, format: date-time}
-    AttendancePasswordRequest:
+    TerminalEmailCodeRequest:
       type: object
       additionalProperties: false
-      required: [email, password]
+      required: [email]
       properties:
-        email: {$ref: "#/components/schemas/Email"}
-        password: {$ref: "#/components/schemas/ExistingPassword"}
-    AttendancePinRequest:
+        email: {type: string, minLength: 1, maxLength: 320, description: "The typed address. Checked by the server, which answers 422 email_invalid for a malformed one."}
+    TerminalRegistrationStarted:
       type: object
       additionalProperties: false
-      required: [loginName, pin]
+      required: [expiresAt]
       properties:
-        loginName: {type: string, minLength: 3, maxLength: 64}
-        pin: {type: string, format: password, minLength: 6, maxLength: 12, pattern: "^[0-9]{6,12}$", writeOnly: true}
-    AttendanceEmailCodeRequest:
-      type: object
-      additionalProperties: false
-      required: [email, code]
-      properties:
-        email: {$ref: "#/components/schemas/Email"}
-        code: {$ref: "#/components/schemas/EmailLoginCode"}
+        expiresAt: {type: string, format: date-time, description: When the enrollment context and its cookies expire.}
     TerminalEmailCodeCheckInRequest:
       type: object
       additionalProperties: false
@@ -28387,15 +28223,6 @@ components:
       properties:
         email: {$ref: "#/components/schemas/Email"}
         code: {$ref: "#/components/schemas/EmailLoginCode"}
-        confirmLabRulesVersionId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: The Lab Rules version the person read and confirms while checking in; it must be the current one.}
-        deferLabRules: {type: boolean, description: Check in without confirming; only allowed when the person's role merely warns.}
-    TerminalPasswordCheckInRequest:
-      type: object
-      additionalProperties: false
-      required: [email, password]
-      properties:
-        email: {$ref: "#/components/schemas/Email"}
-        password: {$ref: "#/components/schemas/ExistingPassword"}
         confirmLabRulesVersionId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: The Lab Rules version the person read and confirms while checking in; it must be the current one.}
         deferLabRules: {type: boolean, description: Check in without confirming; only allowed when the person's role merely warns.}
     TerminalPinCheckInRequest:

@@ -17,11 +17,11 @@ function mockKiosk() {
       HttpResponse.json({
         deviceId: '0192f6f8-743e-7c77-a349-cd07c3e8a940',
         deviceName: 'Entrance',
-        allowTapCheckout: false,
+        allowTapCheckout: true,
         offerSurveysAtCheckout: false,
         kioskResetSeconds: 60,
         checkInMethods: ['pin'],
-        checkOutMethods: ['pin'],
+        checkOutMethods: [],
         capabilities: [],
         staffDestination: 'login',
         staffToolsEnabled: false,

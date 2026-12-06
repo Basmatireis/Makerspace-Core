@@ -194,13 +194,12 @@ describe('linking a ticket', () => {
     await waitFor(() => expect(document.querySelector('.wg-linkline')).toHaveFocus());
   });
 
-  it('explains instead of listing when the caller cannot see purchases and projects', async () => {
+  it('lets management, acting as the lead of every group, pick purchases and projects without membership', async () => {
     serve({ member: false, permissions: [PermissionId.working_groupsread, PermissionId.working_groupsmanage] });
     renderRoute(<App />, taskUrl);
     await userEvent.click(await screen.findByRole('button', { name: 'Link' }));
     const dialog = await screen.findByRole('dialog', { name: /Link to a purchase/ });
-    expect(within(dialog).getByText(/cannot see the purchases and projects/)).toBeInTheDocument();
-    expect(within(dialog).queryByText('Nothing found.')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/cannot see the purchases and projects/)).not.toBeInTheDocument();
   });
 
   it('offers no Link button to somebody outside the group', async () => {

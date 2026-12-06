@@ -40,7 +40,7 @@ func newTaskFixture(t *testing.T, pool *pgxpool.Pool, tag string) taskFixture {
 	f.outsider, seeded = groupPrincipal(t, pool, tag+"-outsider", "working_groups.read")
 	f.outsiderID = seeded.personID
 
-	group, err := f.service.Create(ctx, f.manager, workinggroups.CreateInput{Name: "Laser " + tag, LeadPersonID: f.leadID}, nil)
+	group, err := f.service.Create(ctx, f.manager, workinggroups.CreateInput{Name: "Laser " + tag, LeadPersonID: &f.leadID}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func TestWorkingGroupTicketPlanningPatchCloseAndReopen(t *testing.T) {
 	// Planning needs a member as assignee and a column of this very group.
 	_, err := f.service.PlanTicket(ctx, f.member, id, workinggroups.PlanTicketInput{AssigneePersonID: &f.outsiderID, ColumnID: f.columnTodo}, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "assignee_not_in_group")
-	otherGroup, err := f.service.Create(ctx, f.manager, workinggroups.CreateInput{Name: "Other wgt-plan", LeadPersonID: f.leadID}, nil)
+	otherGroup, err := f.service.Create(ctx, f.manager, workinggroups.CreateInput{Name: "Other wgt-plan", LeadPersonID: &f.leadID}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -778,7 +778,7 @@ func (f taskFixture) otherGroup(t *testing.T, tag string) (workinggroups.Group, 
 	ctx := testContext(t)
 	leadB, leadSeed := groupPrincipal(t, f.pool, tag+"-leadb", "working_groups.read")
 	memberB, memberSeed := groupPrincipal(t, f.pool, tag+"-memberb", "working_groups.read")
-	group, err := f.service.Create(ctx, f.manager, workinggroups.CreateInput{Name: "Group B " + tag, LeadPersonID: leadSeed.personID}, nil)
+	group, err := f.service.Create(ctx, f.manager, workinggroups.CreateInput{Name: "Group B " + tag, LeadPersonID: &leadSeed.personID}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
