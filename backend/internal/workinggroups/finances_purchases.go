@@ -266,7 +266,8 @@ func (s *Service) CreatePurchases(
 					if itemID == nil {
 						// A purchase planned without a cost plan line brings its own line, so the plan is never empty
 						// while purchases are planned and the hand-in checklist counts it.
-						if itemID, err = addPlanItemForPurchase(ctx, tx, q, p, *input.ProjectID, c.item, c.price.Mul(decimal.NewFromInt(int64(c.qty))), requestID); err != nil {
+						total := c.price.Mul(decimal.NewFromInt(int64(c.qty)))
+						if itemID, err = addPlanItemForPurchase(ctx, tx, q, p, *input.ProjectID, c.item, total, requestID); err != nil {
 							return err
 						}
 					}
