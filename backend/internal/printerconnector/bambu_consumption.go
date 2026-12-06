@@ -140,10 +140,11 @@ func (s *Store) EnqueueArtifactConsumption(
 	if revision > bambuConsumptionRevision {
 		if _, err = tx.ExecContext(
 			ctx,
-			`UPDATE consumption_revisions SET last_revision=? WHERE assignment_id=? AND run_id=?`,
-			revision,
+			`INSERT INTO consumption_revisions(assignment_id,run_id,last_revision) VALUES(?,?,?)
+			ON CONFLICT(assignment_id,run_id) DO UPDATE SET last_revision=max(last_revision,excluded.last_revision)`,
 			transfer.AssignmentID.String(),
 			transfer.RunID.String(),
+			revision,
 		); err != nil {
 			return err
 		}

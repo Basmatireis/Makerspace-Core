@@ -834,3 +834,67 @@ func TestRunEndSchedulesTheLookupAndTrustsCoreWhenItHasTheFile(t *testing.T) {
 		t.Fatalf("retrieval scheduled at the end = %+v err=%v", retrieval, err)
 	}
 }
+
+func TestRefetchPrefersThePrintersArchiveOverAManualUpload(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openTestStore(t)
+	printed := synthetic3MF(t, "Holder", 0)
+	uploaded := synthetic3MF(t, "Holder (manual)", 0)
+	server := &fakeFTPS{files: map[string][]byte{}}
+	adapter := artifactAdapter(t, store, server)
+	adapter.kind = AdapterBambuX1C
+	runID := ids.New()
+	facts := bambuRunFacts{PrintName: "Holder", ArchiveCandidate: "Holder.gcode.3mf", Outcome: OutcomeCompleted}
+	scheduleLookup(t, adapter, runID, facts)
+	runEndedAgo(t, store, runID, time.Hour)
+	// The printer had nothing when the run ended, so the lookup gave up.
+	if row := retrieveUntilSettled(t, adapter, runID, 3); row.state != "quarantined" {
+		t.Fatalf("first lookup = %+v", row)
+	}
+	// Staff upload a 3MF; the recompute stages Core's copy and reports its consumption.
+	core := &coreArtifacts{store: store, archive: uploaded}
+	if _, err := core.StageCoreArtifact(ctx, adapter.assignmentID, runID, adapter.configurationVersion); err != nil {
+		t.Fatal(err)
+	}
+	// Staff then ask for the printer's file again, and this time the printer has it.
+	if err := store.RequeueArtifactRetrieval(ctx, adapter.assignmentID, runID, time.Now().UTC().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	server.mu.Lock()
+	server.files["/cache/Holder.gcode.3mf"] = printed
+	server.mu.Unlock()
+	if row := retrieveUntilSettled(t, adapter, runID, 3); row.state != "staged" {
+		t.Fatalf("re-fetch = %+v", row)
+	}
+	if server.lists == 0 {
+		t.Fatal("the printer was not asked although only Core's copy was staged")
+	}
+	found := false
+	for _, transfer := range transfersFor(t, store, runID) {
+		found = found || (transfer.RemotePath == "/cache/Holder.gcode.3mf" && transfer.SHA256 == sha256Hex(printed))
+	}
+	if !found {
+		t.Fatalf("printer archive not staged: %+v", transfersFor(t, store, runID))
+	}
+	// Both archives are calculated; the printer's comes with a newer revision so Core replaces the first report.
+	if err := adapter.processArtifactConsumptions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var revisions []int64
+	rows, err := store.db.Query(`SELECT report_revision FROM outbox WHERE run_id=? AND kind='consumption_report' ORDER BY sequence`, runID.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var revision int64
+		if err = rows.Scan(&revision); err != nil {
+			t.Fatal(err)
+		}
+		revisions = append(revisions, revision)
+	}
+	if len(revisions) != 2 || revisions[0] != 1 || revisions[1] != 2 {
+		t.Fatalf("report revisions = %v, want [1 2]", revisions)
+	}
+}
