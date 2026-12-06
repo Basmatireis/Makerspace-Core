@@ -8,10 +8,7 @@ import { useSearchParams } from 'react-router-dom';
 import { PanelFrame } from '../../../app/components/PanelFrame';
 import { PageShell } from '../../../app/PageShell';
 import { EmptyState } from '../../../app/PageState';
-import { GlanceTiles } from '../../opendays/components/GlanceTiles';
-import type { GlanceTile } from '../../opendays/components/glance';
 import { SectionTabs } from '../../opendays/components/SectionTabs';
-import { dateOf, relativeDay, shortDate } from '../../opendays/model/dates';
 import { EventsTable } from './EventsTable';
 import {
   allShifts,
@@ -25,7 +22,7 @@ import {
   shortOf,
   type ShiftRef,
 } from './model';
-import { JoinButton, PrototypeBar, shiftTime } from './parts';
+import { PrototypeBar } from './parts';
 import { ShiftList } from './ShiftList';
 import { ShiftPanel } from './ShiftPanel';
 import { PrototypeProvider, usePrototype } from './store';
@@ -91,45 +88,6 @@ function EventsHome() {
     setSelected(null);
     setBaseline(new Set(myShifts(events).map((ref) => ref.shift.id)));
   };
-
-  const next = mine[0];
-  const today = dateOf(new Date());
-  const tiles: GlanceTile[] = [
-    {
-      id: 'next',
-      label: 'Your next shift',
-      value: next ? next.shift.name : 'None planned',
-      helper: next
-        ? `${next.event.name} · ${relativeDay(dateOf(next.shift.startsAt), today) || shortDate(dateOf(next.shift.startsAt))}, ${shiftTime(next.shift)}`
-        : 'Pick a shift with a free place',
-      section: next ? 'mine' : 'open',
-    },
-    {
-      id: 'open',
-      label: 'Places for you',
-      value: open.length,
-      unit: open.length === 1 ? 'shift' : 'shifts',
-      helper: `In ${new Set(open.map((ref) => ref.event.id)).size} events`,
-      tone: open.length ? 'bad' : 'good',
-      section: 'open',
-    },
-    organizer
-      ? {
-          id: 'short',
-          label: 'Short-staffed',
-          value: short.length,
-          unit: 'shifts',
-          helper: `${short.reduce((sum, ref) => sum + shortOf(ref.shift), 0)} places still open`,
-          tone: short.length ? 'warn' : 'good',
-          section: 'short',
-        }
-      : {
-          id: 'quick',
-          label: 'Soonest free place',
-          value: open[0] ? open[0].shift.name : '—',
-          helper: open[0] ? <QuickJoin refOf={open[0]} /> : 'Nothing open right now',
-        },
-  ];
 
   const listOf = (refs: ShiftRef[]) => refs.filter((ref) => matches(ref, search));
   const openIds = new Set(open.map((ref) => ref.shift.id));
@@ -203,7 +161,6 @@ function EventsHome() {
     >
       <div className="od-page">
         <PrototypeBar />
-        <GlanceTiles tiles={tiles} onSection={setSection} />
         <div className={isShiftSection ? 'od-split' : undefined}>
           <div className="od-main">
             <TableToolbar aria-label="Events toolbar">
@@ -233,28 +190,5 @@ function EventsHome() {
         </div>
       </div>
     </PageShell>
-  );
-}
-
-function QuickJoin({ refOf }: { refOf: ShiftRef }) {
-  const { persona } = usePrototype();
-  const position = refOf.shift.positions.find(
-    (item) => joinState(refOf.event, refOf.shift, item, persona).kind === 'joinable',
-  );
-  return (
-    <span className="evp-quick">
-      <span>
-        {refOf.event.name} · {shortDate(dateOf(refOf.shift.startsAt))}, {shiftTime(refOf.shift)}
-      </span>
-      {position && (
-        <JoinButton
-          event={refOf.event}
-          shift={refOf.shift}
-          position={position}
-          label={`Join as ${position.name}`}
-          kind="primary"
-        />
-      )}
-    </span>
   );
 }

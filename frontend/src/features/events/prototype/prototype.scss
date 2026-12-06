@@ -175,11 +175,6 @@
   display: flex;
   gap: $spacing-03;
 }
-.evp-quick {
-  display: grid;
-  gap: $spacing-03;
-  justify-items: start;
-}
 .evp-h3 {
   margin-block-end: $spacing-03;
   @include type-style('heading-compact-02');
