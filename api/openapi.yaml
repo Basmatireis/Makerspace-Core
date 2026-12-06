@@ -10060,7 +10060,7 @@ paths:
       tags: [Working groups]
       operationId: createWorkingGroupTodo
       summary: Add a to-do
-      description: Requires being inside the group. Without a column the to-do goes to the group's first column.
+      description: "Requires being inside the group. Without a column the to-do goes to the group's first column. A machine must belong to the group (422 `machine_not_in_working_group`); usage thresholds need a machine (422 `machine_required`)."
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateWorkingGroupTodoRequest"}}}}
       responses:
@@ -10121,7 +10121,7 @@ paths:
       tags: [Working groups]
       operationId: markWorkingGroupTodoDone
       summary: Mark a to-do as done
-      description: Requires being inside the group (404 otherwise). A repeating to-do creates the next open one with a due date of today plus its interval in the same transaction; `nextTodoId` names it.
+      description: Requires being inside the group (404 otherwise). A repeating to-do (by days, operating hours or runs) creates the next open one in the same transaction; `nextTodoId` names it. Its due date is today plus the interval in days, or without one the day its usage threshold is expected at the use so far (a year without use to go by); counting starts again now.
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         "200": {description: To-do done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupTodoDetail"}}}}
@@ -23354,6 +23354,11 @@ components:
         dueOn: {type: string, format: date}
         columnId: {$ref: "#/components/schemas/UUIDv7"}
         repeatEveryDays: {type: integer, format: int32, minimum: 1, maximum: 730}
+        machineId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: "The machine of the group the to-do is about; absent without one or after the machine was deleted."}
+        machineName: {type: string, description: Absent without a machine.}
+        repeatEveryRunHours: {type: integer, format: int32, minimum: 1, maximum: 100000, description: "Falls due after this many operating hours of the machine, or earlier by its date."}
+        repeatEveryRuns: {type: integer, format: int32, minimum: 1, maximum: 100000, description: "Falls due after this many runs of the machine, or earlier by its date."}
+        usage: {allOf: [{$ref: "#/components/schemas/WorkingGroupTodoUsage"}], description: "How far the machine is towards the usage thresholds; only for an open to-do with a machine and a usage threshold."}
         done: {type: boolean}
         doneAt: {type: string, format: date-time}
         isMine: {type: boolean, description: The caller is the assignee.}
@@ -23363,6 +23368,17 @@ components:
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
         link: {allOf: [{$ref: "#/components/schemas/WorkingGroupTaskLink"}], description: The purchase or project the to-do is linked to; absent without a link and for a caller who may not see the target.}
+
+    WorkingGroupTodoUsage:
+      type: object
+      additionalProperties: false
+      required: [since, runHours, runs]
+      properties:
+        since: {type: string, format: date-time, description: "When counting started: creation of the to-do, the previous one of the series being done, or a change of the machine."}
+        runHours: {type: number, format: double, minimum: 0, description: Operating hours of the machine since then, to one decimal.}
+        runs: {type: integer, format: int64, minimum: 0, description: Runs of the machine that started since then.}
+        reached: {type: string, enum: [run_hours, runs], description: "The threshold that made the to-do due today; absent while none was reached."}
+        estimatedOn: {type: string, format: date, description: "The day the first usage threshold is expected to be reached at the use so far; absent without enough use to tell or once reached."}
 
     WorkingGroupTaskLink:
       type: object
@@ -23438,6 +23454,9 @@ components:
         dueOn: {type: string, format: date}
         columnId: {$ref: "#/components/schemas/UUIDv7"}
         repeatEveryDays: {type: integer, format: int32, minimum: 1, maximum: 730}
+        machineId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: A machine of the group; required for usage thresholds.}
+        repeatEveryRunHours: {type: integer, format: int32, minimum: 1, maximum: 100000}
+        repeatEveryRuns: {type: integer, format: int32, minimum: 1, maximum: 100000}
 
     UpdateWorkingGroupTodoRequest:
       type: object
@@ -23450,6 +23469,9 @@ components:
         dueOn: {type: string, format: date}
         columnId: {$ref: "#/components/schemas/UUIDv7"}
         repeatEveryDays: {type: integer, format: int32, minimum: 1, maximum: 730, nullable: true, description: "`null` stops the repetition."}
+        machineId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "`null` removes the machine and its usage thresholds. A different machine starts counting again."}
+        repeatEveryRunHours: {type: integer, format: int32, minimum: 1, maximum: 100000, nullable: true, description: "`null` removes the threshold."}
+        repeatEveryRuns: {type: integer, format: int32, minimum: 1, maximum: 100000, nullable: true, description: "`null` removes the threshold."}
 
     WorkingGroupPersonOption:
       type: object

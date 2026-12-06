@@ -12,6 +12,7 @@ import (
 	workinggroupsdb "github.com/Basmatireis/Makerspace-Core/backend/internal/workinggroups/db"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // ListTodos lists the open and done to-dos of the groups the caller is inside, optionally of one group. For everybody
@@ -73,6 +74,10 @@ func (s *Service) CreateTodo(
 		if err := validateRepeat(input.RepeatEveryDays); err != nil {
 			return err
 		}
+		rules := usageRules{machine: input.MachineID, hours: input.RepeatEveryRunHours, runs: input.RepeatEveryRuns}
+		if err := validateUsageRules(ctx, q, input.GroupID, rules, true); err != nil {
+			return err
+		}
 		if input.AssigneePersonID != nil {
 			if err := requireAssignee(ctx, q, input.GroupID, *input.AssigneePersonID); err != nil {
 				return err
@@ -99,12 +104,12 @@ func (s *Service) CreateTodo(
 		if err := q.CreateWorkingGroupTodo(ctx, workinggroupsdb.CreateWorkingGroupTodoParams{
 			ID: id, GroupID: input.GroupID, Title: title, AssigneePersonID: input.AssigneePersonID,
 			DueOn: dateParam(&input.DueOn), ColumnID: column, RepeatEveryDays: intPtr32(input.RepeatEveryDays),
-			CreatedByPersonID: &creator,
+			CreatedByPersonID: &creator, MachineID: input.MachineID, RepeatEveryRunHours: intPtr32(input.RepeatEveryRunHours),
+			RepeatEveryRuns: intPtr32(input.RepeatEveryRuns), UsageSince: usageSinceParam(rules.counts(), time.Now()),
 		}); err != nil {
 			return err
 		}
-		if err := writeTaskAudit(ctx, tx, p, "working_group_todo.created", "working_group_todo", id, requestID,
-			[]string{"groupId", "title", "assigneePersonId", "dueOn", "columnId", "repeatEveryDays"}); err != nil {
+		if err := writeTaskAudit(ctx, tx, p, "working_group_todo.created", "working_group_todo", id, requestID, createdTodoFields); err != nil {
 			return err
 		}
 		result, err = loadTodoDetail(ctx, q, p, id)
@@ -179,11 +184,42 @@ func (s *Service) UpdateTodo(
 				changed = append(changed, "repeatEveryDays")
 			}
 		}
+		rules := usageRules{machine: core.MachineID, hours: intValue(core.RepeatEveryRunHours), runs: intValue(core.RepeatEveryRuns)}
+		before := rules
+		if input.Machine.Set && !sameID(input.Machine.Value, rules.machine) {
+			rules.machine = input.Machine.Value
+			changed = append(changed, "machineId")
+		}
+		if input.RepeatEveryRunHours.Set && !sameInt(input.RepeatEveryRunHours.Value, rules.hours) {
+			rules.hours = input.RepeatEveryRunHours.Value
+			changed = append(changed, "repeatEveryRunHours")
+		}
+		if input.RepeatEveryRuns.Set && !sameInt(input.RepeatEveryRuns.Value, rules.runs) {
+			rules.runs = input.RepeatEveryRuns.Value
+			changed = append(changed, "repeatEveryRuns")
+		}
 		if len(changed) == 0 {
 			return nil
 		}
+		machineChanged := !sameID(rules.machine, before.machine)
+		if err := validateUsageRules(ctx, q, core.GroupID, rules, machineChanged); err != nil {
+			return err
+		}
+		// Counting starts again with a new machine or when thresholds come back; a changed threshold is compared
+		// again by the next usage pass.
+		usageSince, usageReached := core.UsageSince, core.UsageReached
+		switch {
+		case !rules.counts():
+			usageSince, usageReached = usageSinceParam(false, time.Time{}), nil
+		case machineChanged || !before.counts():
+			usageSince, usageReached = usageSinceParam(true, time.Now()), nil
+		case !sameInt(rules.hours, before.hours) || !sameInt(rules.runs, before.runs):
+			usageReached = nil
+		}
 		if _, err := q.UpdateWorkingGroupTodo(ctx, workinggroupsdb.UpdateWorkingGroupTodoParams{
 			ID: id, Title: title, AssigneePersonID: assignee, DueOn: dateParam(due), ColumnID: column, RepeatEveryDays: repeat,
+			MachineID: rules.machine, RepeatEveryRunHours: intPtr32(rules.hours), RepeatEveryRuns: intPtr32(rules.runs),
+			UsageSince: usageSince, UsageReached: usageReached,
 		}); err != nil {
 			return err
 		}
@@ -191,8 +227,10 @@ func (s *Service) UpdateTodo(
 	})
 }
 
-// MarkTodoDone marks a to-do as done. A repeating to-do creates the next open one with the same title, assignee,
-// column and repeat and a due date of today plus the repeat interval, in the same transaction.
+// MarkTodoDone marks a to-do as done. A repeating to-do (by days, operating hours or runs) creates the next open one
+// with the same title, assignee, column, machine and repeat rules in the same transaction. Its due date is today plus
+// the interval in days; without one, the day the usage threshold is expected at the pace of the cycle just done.
+// Counting the machine's use starts again now.
 func (s *Service) MarkTodoDone(
 	ctx context.Context,
 	p authorization.Principal,
@@ -204,21 +242,40 @@ func (s *Service) MarkTodoDone(
 		if core.DoneAt.Valid {
 			return stateConflict("The to-do is already done")
 		}
+		rules := usageRules{machine: core.MachineID, hours: intValue(core.RepeatEveryRunHours), runs: intValue(core.RepeatEveryRuns)}
+		if rules.machine == nil {
+			// The machine was deleted: the series goes on by days only.
+			rules.hours, rules.runs = nil, nil
+		}
+		var cycle workinggroupsdb.ListWorkingGroupTodosRow
+		if rules.counts() && core.RepeatEveryDays == nil {
+			rows, err := q.ListWorkingGroupTodos(ctx, workinggroupsdb.ListWorkingGroupTodosParams{
+				CallerPersonID: &p.PersonID, CallerManage: true, ID: &id, RowLimit: 1,
+			})
+			if err != nil {
+				return err
+			}
+			if len(rows) == 1 {
+				cycle = rows[0]
+			}
+		}
+		repeats := core.RepeatEveryDays != nil || rules.counts()
 		if _, err := q.SetWorkingGroupTodoDone(ctx, workinggroupsdb.SetWorkingGroupTodoDoneParams{ID: id, Done: true}); err != nil {
 			return err
 		}
 		fields := []string{"doneAt"}
 		successor := false
-		if core.RepeatEveryDays != nil {
+		if repeats {
 			exists, existsErr := q.OpenWorkingGroupTodoSuccessorExists(ctx, workinggroupsdb.OpenWorkingGroupTodoSuccessorExistsParams{
-				GroupID: core.GroupID, Title: core.Title, RepeatEveryDays: *core.RepeatEveryDays, ID: id,
+				GroupID: core.GroupID, Title: core.Title, RepeatEveryDays: core.RepeatEveryDays, MachineID: rules.machine,
+				RepeatEveryRunHours: intPtr32(rules.hours), RepeatEveryRuns: intPtr32(rules.runs), ID: id,
 			})
 			if existsErr != nil {
 				return existsErr
 			}
 			successor = exists
 		}
-		if core.RepeatEveryDays != nil && !successor {
+		if repeats && !successor {
 			assignee := core.AssigneePersonID
 			if assignee != nil {
 				member, err := q.IsWorkingGroupMember(ctx, workinggroupsdb.IsWorkingGroupMemberParams{
@@ -231,18 +288,26 @@ func (s *Service) MarkTodoDone(
 					assignee = nil
 				}
 			}
-			now := time.Now().In(s.location)
-			due := time.Date(now.Year(), now.Month(), now.Day()+int(*core.RepeatEveryDays), 0, 0, 0, 0, time.UTC)
+			moment := time.Now()
+			now := moment.In(s.location)
+			days := usageFallbackDays
+			if core.RepeatEveryDays != nil {
+				days = int(*core.RepeatEveryDays)
+			} else if cycle.UsageSince.Valid {
+				days = nextUsageDueDays(cycle.UsageSince.Time, moment, cycle.UsageRunSeconds, cycle.UsageRuns, rules.hours, rules.runs)
+			}
+			due := time.Date(now.Year(), now.Month(), now.Day()+days, 0, 0, 0, 0, time.UTC)
 			nextID := ids.New()
 			creator := p.PersonID
 			if err := q.CreateWorkingGroupTodo(ctx, workinggroupsdb.CreateWorkingGroupTodoParams{
 				ID: nextID, GroupID: core.GroupID, Title: core.Title, AssigneePersonID: assignee, DueOn: dateParam(&due),
 				ColumnID: core.ColumnID, RepeatEveryDays: core.RepeatEveryDays, CreatedByPersonID: &creator,
+				MachineID: core.MachineID, RepeatEveryRunHours: intPtr32(rules.hours), RepeatEveryRuns: intPtr32(rules.runs),
+				UsageSince: usageSinceParam(rules.counts(), moment),
 			}); err != nil {
 				return err
 			}
-			if err := writeTaskAudit(ctx, tx, p, "working_group_todo.created", "working_group_todo", nextID, requestID,
-				[]string{"groupId", "title", "assigneePersonId", "dueOn", "columnId", "repeatEveryDays"}); err != nil {
+			if err := writeTaskAudit(ctx, tx, p, "working_group_todo.created", "working_group_todo", nextID, requestID, createdTodoFields); err != nil {
 				return err
 			}
 			next = &nextID
@@ -404,8 +469,11 @@ func todoFromRow(row workinggroupsdb.ListWorkingGroupTodosRow) Todo {
 		value := int(*row.RepeatEveryDays)
 		repeat = &value
 	}
+	hours, runs := intValue(row.RepeatEveryRunHours), intValue(row.RepeatEveryRuns)
 	return Todo{
 		ID: row.ID, GroupID: row.GroupID, GroupName: row.GroupName, Title: row.Title,
+		MachineID: row.MachineID, MachineName: row.MachineName, RepeatEveryRunHours: hours, RepeatEveryRuns: runs,
+		Usage:    todoUsage(row, hours, runs, time.Now()),
 		Assignee: personRef(row.AssigneePersonID, row.AssigneeName), CreatedBy: personRef(row.CreatedByPersonID, row.CreatorName),
 		DueOn: *due, ColumnID: row.ColumnID, RepeatEveryDays: repeat, Done: row.DoneAt.Valid, DoneAt: timeValue(row.DoneAt),
 		IsMine: row.IsMine, CommentCount: row.CommentCount, Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
@@ -418,6 +486,26 @@ func validateRepeat(days *int) error {
 		return apperror.InvalidField("repeatEveryDays")
 	}
 	return nil
+}
+
+// createdTodoFields are the fields a new to-do sets, for its audit event.
+var createdTodoFields = []string{
+	"groupId", "title", "assigneePersonId", "dueOn", "columnId", "repeatEveryDays", "machineId", "repeatEveryRunHours", "repeatEveryRuns",
+}
+
+func intValue(value *int32) *int {
+	if value == nil {
+		return nil
+	}
+	result := int(*value)
+	return &result
+}
+
+func usageSinceParam(counts bool, at time.Time) pgtype.Timestamptz {
+	if !counts {
+		return pgtype.Timestamptz{}
+	}
+	return pgtype.Timestamptz{Time: at.UTC(), Valid: true}
 }
 
 func intPtr32(value *int) *int32 {

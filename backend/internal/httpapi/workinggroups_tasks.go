@@ -315,11 +315,11 @@ func (s *Server) CreateWorkingGroupTodo(
 		AssigneePersonID: r.Body.AssigneePersonId,
 		DueOn:            r.Body.DueOn.Time,
 		ColumnID:         r.Body.ColumnId,
+		MachineID:        r.Body.MachineId,
 	}
-	if r.Body.RepeatEveryDays != nil {
-		days := int(*r.Body.RepeatEveryDays)
-		input.RepeatEveryDays = &days
-	}
+	input.RepeatEveryDays = intFromInt32(r.Body.RepeatEveryDays)
+	input.RepeatEveryRunHours = intFromInt32(r.Body.RepeatEveryRunHours)
+	input.RepeatEveryRuns = intFromInt32(r.Body.RepeatEveryRuns)
 	detail, err := s.workingGroups.CreateTodo(ctx, p, input, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
@@ -358,18 +358,15 @@ func (s *Server) UpdateWorkingGroupTodo(
 		Title:           r.Body.Title,
 		Assignee:        optionalID(r.Body.AssigneePersonId),
 		ColumnID:        r.Body.ColumnId,
+		Machine:         optionalID(r.Body.MachineId),
 	}
 	if r.Body.DueOn != nil {
 		due := r.Body.DueOn.Time
 		input.DueOn = &due
 	}
-	if r.Body.RepeatEveryDays.IsSpecified() {
-		input.RepeatEveryDays.Set = true
-		if !r.Body.RepeatEveryDays.IsNull() {
-			days := int(r.Body.RepeatEveryDays.MustGet())
-			input.RepeatEveryDays.Value = &days
-		}
-	}
+	input.RepeatEveryDays = optionalInt(r.Body.RepeatEveryDays)
+	input.RepeatEveryRunHours = optionalInt(r.Body.RepeatEveryRunHours)
+	input.RepeatEveryRuns = optionalInt(r.Body.RepeatEveryRuns)
 	detail, err := s.workingGroups.UpdateTodo(ctx, p, r.TodoId, input, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
@@ -438,6 +435,33 @@ func (s *Server) AddWorkingGroupTodoComment(
 		return nil, err
 	}
 	return openapi.AddWorkingGroupTodoComment200JSONResponse(workingGroupTodoDetailDTO(detail)), nil
+}
+
+func optionalInt(value nullable.Nullable[int32]) workinggroups.OptionalInt {
+	if !value.IsSpecified() {
+		return workinggroups.OptionalInt{}
+	}
+	if value.IsNull() {
+		return workinggroups.OptionalInt{Set: true}
+	}
+	number := int(value.MustGet())
+	return workinggroups.OptionalInt{Set: true, Value: &number}
+}
+
+func intFromInt32(value *int32) *int {
+	if value == nil {
+		return nil
+	}
+	result := int(*value)
+	return &result
+}
+
+func int32FromInt(value *int) *int32 {
+	if value == nil {
+		return nil
+	}
+	result := int32(*value)
+	return &result
 }
 
 func optionalID(value nullable.Nullable[uuid.UUID]) workinggroups.OptionalID {
@@ -556,9 +580,24 @@ func workingGroupTodoDTO(item workinggroups.Todo) openapi.WorkingGroupTodo {
 		latest := workingGroupCommentsDTO(item.LatestComments)
 		result.LatestComments = &latest
 	}
-	if item.RepeatEveryDays != nil {
-		days := int32(*item.RepeatEveryDays)
-		result.RepeatEveryDays = &days
+	result.RepeatEveryDays = int32FromInt(item.RepeatEveryDays)
+	result.RepeatEveryRunHours = int32FromInt(item.RepeatEveryRunHours)
+	result.RepeatEveryRuns = int32FromInt(item.RepeatEveryRuns)
+	if item.MachineID != nil {
+		result.MachineId = item.MachineID
+		name := item.MachineName
+		result.MachineName = &name
+	}
+	if item.Usage != nil {
+		usage := openapi.WorkingGroupTodoUsage{Since: item.Usage.Since, RunHours: item.Usage.RunHours, Runs: item.Usage.Runs}
+		if item.Usage.Reached != "" {
+			reached := openapi.WorkingGroupTodoUsageReached(item.Usage.Reached)
+			usage.Reached = &reached
+		}
+		if item.Usage.EstimatedOn != nil {
+			usage.EstimatedOn = &openapi_types.Date{Time: *item.Usage.EstimatedOn}
+		}
+		result.Usage = &usage
 	}
 	return result
 }
