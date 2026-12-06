@@ -1074,11 +1074,6 @@
   margin-block-start: $spacing-04;
 }
 
-// The project header and "What happens next" share the first row and its height, so the tiles below start level.
-.wg-pj-grid > .wg-tile {
-  align-self: stretch;
-}
-
 .wg-pj-main,
 .wg-pj-side {
   display: grid;
@@ -1086,9 +1081,28 @@
   min-inline-size: 0;
 }
 
+// Each column stacks its own tiles, so the project header is only as tall as its content. In one column the tiles
+// of both columns join one stack, with "What happens next" right below the header.
 @media (max-width: 65.98rem) {
   .wg-pj-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wg-pj-main,
+  .wg-pj-side {
+    display: contents;
+  }
+
+  .wg-pj-grid .wg-tile {
+    order: 2;
+  }
+
+  .wg-pj-grid .wg-phead {
+    order: 0;
+  }
+
+  .wg-pj-grid .wg-pj-next {
+    order: 1;
   }
 }
 

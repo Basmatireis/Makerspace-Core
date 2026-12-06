@@ -22741,7 +22741,7 @@ components:
         benefit: {type: string, maxLength: 1000}
         startsOn: {type: string, format: date, nullable: true}
         endsOn: {type: string, format: date, nullable: true}
-        people: {type: integer, minimum: 1, maximum: 100000}
+        people: {type: integer, minimum: 0, maximum: 100000}
         plannedIncome: {$ref: "#/components/schemas/Money"}
         alcohol: {type: boolean}
         advanceRequested: {type: boolean}
@@ -22758,7 +22758,7 @@ components:
         benefit: {type: string, maxLength: 1000}
         startsOn: {type: string, format: date, nullable: true}
         endsOn: {type: string, format: date, nullable: true}
-        people: {type: integer, minimum: 1, maximum: 100000}
+        people: {type: integer, minimum: 0, maximum: 100000}
         plannedIncome: {$ref: "#/components/schemas/Money"}
         alcohol: {type: boolean}
         advanceRequested: {type: boolean}
@@ -22862,7 +22862,7 @@ components:
         alcohol: {type: boolean}
         startsOn: {type: string, format: date}
         endsOn: {type: string, format: date}
-        people: {type: integer, minimum: 1, maximum: 100000}
+        people: {type: integer, minimum: 0, maximum: 100000}
         advance: {type: boolean}
         description: {type: string, maxLength: 2000}
         maxExpenses: {$ref: "#/components/schemas/Money"}

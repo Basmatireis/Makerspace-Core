@@ -175,9 +175,9 @@ func TestWorkingGroupProjectsAreVisibleToMembersManagementAndFinanceManagersOnly
 	if err != nil || !seen.CanEdit || !seen.CanSubmit || seen.CanDecide {
 		t.Fatalf("manager project = %+v, %v", seen, err)
 	}
-	own, err := f.service.CreateProject(ctx, f.manager, workinggroups.CreateProjectInput{GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "By management", People: 1, PlannedIncome: "0"}}, nil)
-	if err != nil {
-		t.Fatal(err)
+	own, err := f.service.CreateProject(ctx, f.manager, workinggroups.CreateProjectInput{GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "By management", People: 0, PlannedIncome: "0"}}, nil)
+	if err != nil || own.People != 0 {
+		t.Fatalf("project with 0 people = %+v, %v", own, err)
 	}
 	if err := f.service.DeleteProject(ctx, f.manager, own.ID, nil); err != nil {
 		t.Fatal(err)

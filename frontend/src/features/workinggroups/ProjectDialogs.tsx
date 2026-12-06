@@ -135,8 +135,18 @@ export function ProjectDialog({
         <Controller
           control={control}
           name="endsOn"
-          render={({ field }) => (
-            <DateInput id="wg-pj-until" labelText="Until" value={field.value} onChange={field.onChange} />
+          rules={{
+            validate: (v, values) => !v || !values.startsOn || v >= values.startsOn || 'Until must not be before From.',
+          }}
+          render={({ field, fieldState }) => (
+            <DateInput
+              id="wg-pj-until"
+              labelText="Until"
+              value={field.value}
+              onChange={field.onChange}
+              invalid={Boolean(fieldState.error)}
+              invalidText={fieldState.error?.message}
+            />
           )}
         />
       </div>
@@ -148,7 +158,9 @@ export function ProjectDialog({
           invalid={Boolean(formState.errors.people)}
           invalidText={formState.errors.people?.message}
           {...register('people', {
-            validate: (v) => (Number.isInteger(Number(v)) && Number(v) > 0) || 'Enter a whole number.',
+            validate: (v) =>
+              (v.trim() !== '' && Number.isInteger(Number(v)) && Number(v) >= 0) ||
+              'Enter a whole number of 0 or more.',
           })}
         />
         <TextInput

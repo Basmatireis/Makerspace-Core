@@ -201,7 +201,7 @@ func validateProjectFields(in ProjectFields) (ProjectFields, error) {
 	if in.StartsOn != nil && in.EndsOn != nil && in.EndsOn.Before(*in.StartsOn) {
 		return out, apperror.InvalidField("endsOn")
 	}
-	if in.People < 1 || in.People > maxProjectPeople {
+	if in.People < 0 || in.People > maxProjectPeople {
 		return out, apperror.InvalidField("people")
 	}
 	income, err := parseMoney(in.PlannedIncome, "plannedIncome")
