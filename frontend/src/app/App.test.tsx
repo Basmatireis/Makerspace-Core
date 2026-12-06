@@ -106,7 +106,7 @@ describe('protected application routing', () => {
     expect(document.querySelector('.auth-card__logo')).toHaveAttribute('src', '/brand/htumkr-symbol.png');
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
     expect(screen.getByText('Need access?')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Reset password' })).toHaveAttribute('href', '/reset-password');
+    expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute('href', '/reset-password');
   });
 
   it('returns an expired entrance-kiosk staff session to the public kiosk', async () => {
@@ -128,7 +128,7 @@ describe('protected application routing', () => {
           allowTapCheckout: true,
           offerSurveysAtCheckout: false,
           kioskResetSeconds: 60,
-          checkInMethods: ['password', 'pin'],
+          checkInMethods: ['email_code'],
           checkOutMethods: [],
           capabilities: [],
           staffDestination: 'login',

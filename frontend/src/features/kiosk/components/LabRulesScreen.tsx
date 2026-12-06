@@ -11,13 +11,13 @@ import { isLabRulesVersionOutdated } from '../../laborordnung/confirm/useConfirm
 import { checkIn, type Credentials, type LabRulesChoice, type LabRulesNeed } from './checkIn';
 import { useIdleCountdown } from './useIdleCountdown';
 
-// Reading takes longer than typing a PIN; any touch still restarts the countdown.
+// Reading takes longer than typing a code; any touch still restarts the countdown.
 const idleSeconds = 120;
 
 const kioskLabRulesKey = ['kiosk', 'lab-rules'] as const;
 
 /**
- * Shown after PIN or password when the person has not confirmed the current Lab Rules. They read the rules, tick the
+ * Shown after the email code or password when the person has not confirmed the current Lab Rules. They read the rules, tick the
  * box and are checked in with the same entries (kept in memory only until this screen is left). A role that merely
  * warns may also choose "Later".
  */

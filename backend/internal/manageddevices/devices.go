@@ -175,11 +175,6 @@ func (s *Service) UpdateConfigured(
 	if version < 1 {
 		return Device{}, apperror.InvalidField("expectedVersion must be positive")
 	}
-	// The slow PIN hash is computed before the transaction takes the device lock.
-	newPINHash, err := s.hashStaffPIN(settings.StaffPIN)
-	if err != nil {
-		return Device{}, err
-	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return Device{}, err
@@ -195,11 +190,11 @@ func (s *Service) UpdateConfigured(
 	if current.Version != version {
 		return Device{}, apperror.StaleWrite
 	}
-	staff, err := nextStaffTools(current, settings, newPINHash)
+	staffEnabled, err := nextStaffTools(current, settings)
 	if err != nil {
 		return Device{}, err
 	}
-	if err = authorizeStaffToolsGrant(principal, current, settings, staff); err != nil {
+	if err = authorizeStaffToolsGrant(principal, current, staffEnabled); err != nil {
 		return Device{}, err
 	}
 	uploads, err := nextVisitorUploads(current, settings)
@@ -271,7 +266,7 @@ func (s *Service) UpdateConfigured(
 		}
 	}
 	if err = q.UpdateManagedDeviceStaffTools(ctx, manageddevicesdb.UpdateManagedDeviceStaffToolsParams{
-		ID: id, StaffToolsEnabled: staff.enabled, StaffPinHash: staff.pinHash,
+		ID: id, StaffToolsEnabled: staffEnabled,
 	}); err != nil {
 		return Device{}, databaseError(err)
 	}
@@ -281,8 +276,8 @@ func (s *Service) UpdateConfigured(
 	}); err != nil {
 		return Device{}, databaseError(err)
 	}
-	// A new or removed PIN, staff tools switched off or a device that stops being a kiosk ends every unlock.
-	if staff.pinChanged || !staff.enabled || !settings.KioskEnabled {
+	// Staff tools switched off or a device that stops being a kiosk ends every unlock.
+	if !staffEnabled || !settings.KioskEnabled {
 		if err = q.DeleteKioskStaffUnlocksForDevice(ctx, id); err != nil {
 			return Device{}, err
 		}
@@ -298,9 +293,6 @@ func (s *Service) UpdateConfigured(
 		"capabilities",
 		"staffToolsEnabled",
 		"visitorUploads",
-	}
-	if staff.pinChanged {
-		changedFields = append(changedFields, "staffPin")
 	}
 	actor := principal.AccountID
 	if err = audit.Write(
@@ -704,7 +696,7 @@ func deviceFromListRow(row manageddevicesdb.ListManagedDevicesRow) Device {
 		AllowedApplicationModes: optional.ConvertSlice[ApplicationMode](row.AllowedAppModes),
 		CheckOutMethods:         optional.ConvertSlice[KioskMethod](row.CheckOutMethods), AllowTapCheckout: row.AllowTapCheckout,
 		OfferSurveysAtCheckout: row.OfferSurveysAtCheckout, KioskResetSeconds: row.KioskResetSeconds,
-		StaffToolsEnabled: row.StaffToolsEnabled, StaffPINSet: row.StaffPinHash != nil,
+		StaffToolsEnabled: row.StaffToolsEnabled,
 		VisitorUploads: visitorUploadsFromRow(row.VisitorUploadsEnabled, row.UploadMaxFileBytes,
 			row.UploadMaxFilesPerVisit, row.UploadAllowedExtensions),
 		Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
@@ -720,7 +712,7 @@ func deviceFromGetRow(row manageddevicesdb.GetManagedDeviceRow) Device {
 		AllowedApplicationModes: optional.ConvertSlice[ApplicationMode](row.AllowedAppModes),
 		CheckOutMethods:         optional.ConvertSlice[KioskMethod](row.CheckOutMethods), AllowTapCheckout: row.AllowTapCheckout,
 		OfferSurveysAtCheckout: row.OfferSurveysAtCheckout, KioskResetSeconds: row.KioskResetSeconds,
-		StaffToolsEnabled: row.StaffToolsEnabled, StaffPINSet: row.StaffPinHash != nil,
+		StaffToolsEnabled: row.StaffToolsEnabled,
 		VisitorUploads: visitorUploadsFromRow(row.VisitorUploadsEnabled, row.UploadMaxFileBytes,
 			row.UploadMaxFilesPerVisit, row.UploadAllowedExtensions),
 		Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}

@@ -56,7 +56,7 @@ func TestValidateDeviceSettingsChecksInByEmailCodeAndOutByTap(t *testing.T) {
 	for _, settings := range []DeviceSettings{
 		{},
 		{CheckInMethods: AllKioskMethods, CheckOutMethods: AllKioskMethods},
-		{CheckInMethods: []KioskMethod{"oidc"}, CheckOutMethods: []KioskMethod{KioskMethodPIN, KioskMethodPIN}},
+		{CheckInMethods: []KioskMethod{"oidc"}, CheckOutMethods: []KioskMethod{KioskMethodPassword, KioskMethodPassword}},
 	} {
 		got, err := validateDeviceSettings(settings)
 		if err != nil {

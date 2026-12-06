@@ -104,12 +104,13 @@ func newKioskJobsEnv(t *testing.T) *kioskJobsEnv {
 
 	env.kiosk = env.createKiosk("Entrance tablet")
 	env.other = env.createKiosk("Workshop tablet")
-	env.enableStaffTools(env.kiosk.Device.ID, kioskStaffPIN)
-	env.enableStaffTools(env.other.Device.ID, "13579135")
+	env.enableStaffTools(env.kiosk.Device.ID)
+	env.enableStaffTools(env.other.Device.ID)
+	env.staffMember("kiosk-jobs-staff", kioskStaffPIN)
 	env.server = env.kioskStaffEnv.server()
 	t.Cleanup(env.server.Close)
 	env.kioskClient = env.unlocked(env.kiosk.Token, kioskStaffPIN)
-	env.otherCl = env.unlocked(env.other.Token, "13579135")
+	env.otherCl = env.unlocked(env.other.Token, kioskStaffPIN)
 	return env
 }
 

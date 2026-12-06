@@ -63,8 +63,9 @@ DELETE FROM sessions;
 -- name: DeletePasswordCredentials :exec
 DELETE FROM password_credentials;
 
--- name: DeletePINCredentials :exec
-DELETE FROM pin_credentials;
+-- name: DeleteKioskStaffPINs :exec
+-- Production's staff PINs do not travel to staging; staff set their own there.
+DELETE FROM kiosk_staff_pins;
 
 -- name: DeletePasswordResetTokens :exec
 DELETE FROM password_reset_tokens;
@@ -100,7 +101,7 @@ DELETE FROM mfa_recovery_codes;
 DELETE FROM oidc_flows;
 
 -- name: DeleteNonPasswordIdentities :exec
--- PIN identities go with their PINs; OIDC identities with production's identity provider.
+-- OIDC identities go with production's identity provider.
 DELETE FROM auth_identities WHERE kind <> 'password';
 
 -- name: DeleteSCIMUsers :exec
@@ -140,10 +141,6 @@ DELETE FROM signage_pairing_requests;
 
 -- name: DeleteKioskStaffUnlocks :exec
 DELETE FROM kiosk_staff_unlocks;
-
--- name: ClearKioskStaffPINs :exec
--- Production's kiosk staff PINs do not travel to staging: staff tools are switched off until a PIN is set again.
-UPDATE managed_devices SET staff_tools_enabled = false, staff_pin_hash = NULL WHERE staff_pin_hash IS NOT NULL;
 
 -- name: ReplaceManagedDeviceTokens :exec
 -- The digest column is required and unique; a digest of a fresh random value matches no token anywhere,

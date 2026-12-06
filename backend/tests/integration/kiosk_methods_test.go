@@ -13,7 +13,6 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/auth"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/manageddevices"
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -35,10 +34,6 @@ func (v methodVerifier) verified(method string) (auth.VerifiedIdentity, error) {
 
 func (v methodVerifier) VerifyPasswordForAttendance(context.Context, string, string, string) (auth.VerifiedIdentity, error) {
 	return v.verified("password")
-}
-
-func (v methodVerifier) VerifyPINForAttendance(context.Context, string, string, string) (auth.VerifiedIdentity, error) {
-	return v.verified("pin")
 }
 
 func (v methodVerifier) VerifyEmailCodeForAttendance(context.Context, string, string, string) (auth.VerifiedIdentity, error) {
@@ -66,12 +61,7 @@ func TestKioskChecksInOnlyByEmailCodeAndOutOnlyByTap(t *testing.T) {
 	}, f.labRules, nil)
 	none := attendance.LabRulesChoice{}
 
-	// Check-in with a PIN is refused before the PIN is checked; the emailed code checks in.
-	if _, err := service.PINCheckIn(ctx, f.device, "kiosk.visitor", "123456", "t", none, nil); !apperror.IsCode(
-		err, "attendance_method_not_allowed",
-	) || len(checked) != 0 {
-		t.Fatalf("PIN check-in: err=%v, checked=%v", err, checked)
-	}
+	// The emailed code checks in.
 	result, err := service.EmailCodeCheckIn(ctx, f.device, "kiosk-visitor@example.test", "123456", "t", none, nil)
 	if err != nil || result.Visit == nil {
 		t.Fatalf("email code check-in = %+v, %v", result, err)

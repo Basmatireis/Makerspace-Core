@@ -13,7 +13,7 @@ export function KioskHardwareStatus() {
         lowContrast
         hideCloseButton
         title="Card reader unavailable"
-        subtitle="Use your PIN or password."
+        subtitle="Use your email code or password."
       />
     );
   return (

@@ -112,10 +112,8 @@ function UserDetailContent({ person }: { person: Person }) {
     canAssignRole,
     canSetPassword,
     passwordIdentity,
-    pinIdentity,
     canIssuePasswordReset,
     canInvite,
-    canConfigurePIN,
     hasAccountActions,
     hasCredentialActions,
     hasPersonActions,
@@ -127,7 +125,6 @@ function UserDetailContent({ person }: { person: Person }) {
     setLoginEmailModalOpen,
     setAssignRoleOpen,
     setPasswordModalOpen,
-    setPINModalOpen,
     setCreateAccountOpen,
     setConfirmKind,
     resetSent,
@@ -365,12 +362,6 @@ function UserDetailContent({ person }: { person: Person }) {
                 <MenuItem label="Send reset code" onClick={() => setConfirmKind('reset-password')} />
               )}
               {canInvite && <MenuItem label="Send invitation" onClick={() => setConfirmKind('invite')} />}
-              {canConfigurePIN && (
-                <MenuItem
-                  label={pinIdentity ? 'Set new username and PIN' : 'Add username and PIN'}
-                  onClick={() => setPINModalOpen(true)}
-                />
-              )}
               {canMerge && (
                 <>
                   <MenuItemDivider />
@@ -466,7 +457,7 @@ function UserDetailContent({ person }: { person: Person }) {
           )}
         </div>
 
-        <AccountDialogs person={person} passwordIdentity={passwordIdentity} pinIdentity={pinIdentity} ctrl={ctrl} />
+        <AccountDialogs person={person} passwordIdentity={passwordIdentity} ctrl={ctrl} />
         <RoleAndConfirmationDialogs person={person} ctrl={ctrl} />
       </PageShell>
     </Tabs>

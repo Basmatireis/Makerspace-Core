@@ -1173,7 +1173,6 @@ SELECT a.id AS account_id,
     pw.id AS password_identity_id,
     pw.identifier_display AS login_email,
     EXISTS (SELECT 1 FROM password_credentials pc WHERE pc.auth_identity_id = pw.id) AS password_set,
-    EXISTS (SELECT 1 FROM auth_identities pin WHERE pin.account_id = a.id AND pin.kind = 'pin') AS has_pin,
     (SELECT count(*) FROM auth_identities o WHERE o.account_id = a.id AND o.kind = 'oidc') AS oidc_identities,
     EXISTS (
         SELECT 1 FROM mfa_totp_credentials t WHERE t.account_id = a.id AND t.confirmed_at IS NOT NULL
@@ -1190,7 +1189,6 @@ type ListMergeAccountMethodsRow struct {
 	PasswordIdentityID *uuid.UUID
 	LoginEmail         *string
 	PasswordSet        bool
-	HasPin             bool
 	OidcIdentities     int64
 	TotpEnrolled       bool
 	Passkeys           int64
@@ -1210,7 +1208,6 @@ func (q *Queries) ListMergeAccountMethods(ctx context.Context, accountIds []stri
 			&i.PasswordIdentityID,
 			&i.LoginEmail,
 			&i.PasswordSet,
-			&i.HasPin,
 			&i.OidcIdentities,
 			&i.TotpEnrolled,
 			&i.Passkeys,

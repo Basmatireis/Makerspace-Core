@@ -151,7 +151,6 @@ func peopleMergePreviewDTO(principal authorization.Principal, preview people.Mer
 					func(value string) openapi.Email { return openapi.Email(value) },
 				),
 				PasswordSet:       account.PasswordSet,
-				PinEnrolled:       account.PINEnrolled,
 				OidcIdentityCount: account.OIDCIdentities,
 				TotpEnrolled:      account.TOTPEnrolled,
 				PasskeyCount:      account.Passkeys,

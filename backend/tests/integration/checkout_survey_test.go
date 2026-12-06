@@ -40,10 +40,6 @@ func (v identityVerifier) VerifyPasswordForAttendance(_ context.Context, email, 
 	return v.verify(email)
 }
 
-func (v identityVerifier) VerifyPINForAttendance(_ context.Context, login, _, _ string) (auth.VerifiedIdentity, error) {
-	return v.verify(login)
-}
-
 type checkoutEnv struct {
 	*surveyEnv
 	ctx        context.Context

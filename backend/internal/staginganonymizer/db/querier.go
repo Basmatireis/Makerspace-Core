@@ -33,8 +33,6 @@ type Querier interface {
 	ClearCashMovementNotes(ctx context.Context) error
 	ClearEventTexts(ctx context.Context) error
 	ClearInventoryTransactionTexts(ctx context.Context) error
-	// Production's kiosk staff PINs do not travel to staging: staff tools are switched off until a PIN is set again.
-	ClearKioskStaffPINs(ctx context.Context) error
 	ClearMaterialNotes(ctx context.Context) error
 	ClearOpenDayNotes(ctx context.Context) error
 	ClearOrderAdjustmentReasons(ctx context.Context) error
@@ -64,8 +62,10 @@ type Querier interface {
 	DeleteFiles(ctx context.Context, ids []uuid.UUID) error
 	DeleteInboxNotifications(ctx context.Context) error
 	DeleteKioskRuleNotices(ctx context.Context) error
+	// Production's staff PINs do not travel to staging; staff set their own there.
+	DeleteKioskStaffPINs(ctx context.Context) error
 	DeleteKioskStaffUnlocks(ctx context.Context) error
-	// PIN identities go with their PINs; OIDC identities with production's identity provider.
+	// OIDC identities go with production's identity provider.
 	DeleteNonPasswordIdentities(ctx context.Context) error
 	DeleteNotificationFiringRecipients(ctx context.Context) error
 	DeleteNotificationFirings(ctx context.Context) error
@@ -78,7 +78,6 @@ type Querier interface {
 	// Client secrets are encrypted with production's keys and the provider would sign people in as production
 	// identities, so staging starts without providers.
 	DeleteOIDCProviders(ctx context.Context) error
-	DeletePINCredentials(ctx context.Context) error
 	DeletePINLoginThrottles(ctx context.Context) error
 	DeletePasswordCredentials(ctx context.Context) error
 	DeletePasswordResetTokens(ctx context.Context) error

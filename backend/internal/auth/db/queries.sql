@@ -49,20 +49,6 @@ VALUES (sqlc.arg(id), sqlc.arg(account_id), sqlc.arg(webauthn_credential_id)::uu
   sqlc.arg(session_policy_version), sqlc.arg(idle_timeout_seconds), sqlc.arg(post_session_destination))
 RETURNING id;
 
--- name: CreatePINSession :one
-INSERT INTO sessions (
-    id, account_id, auth_identity_id, token_digest, csrf_digest, auth_method,
-    base_assurance, current_assurance, authenticated_assurance, authenticated_at, idle_expires_at, absolute_expires_at,
-    managed_device_id, session_policy_id, session_policy_version, idle_timeout_seconds, post_session_destination
-)
-VALUES (
-    sqlc.arg(id), sqlc.arg(account_id), sqlc.arg(auth_identity_id)::uuid, sqlc.arg(token_digest),
-    sqlc.arg(csrf_digest), 'pin', 'low', 'low', 'low', now(), sqlc.arg(idle_expires_at), sqlc.arg(absolute_expires_at),
-    sqlc.narg(managed_device_id), sqlc.narg(session_policy_id), sqlc.arg(session_policy_version),
-    sqlc.arg(idle_timeout_seconds), sqlc.arg(post_session_destination)
-)
-RETURNING *;
-
 -- name: CreateOIDCSession :one
 INSERT INTO sessions (
     id, account_id, auth_identity_id, token_digest, csrf_digest, auth_method,
@@ -275,69 +261,16 @@ WITH deleted_challenges AS (
 )
 SELECT count(*) FROM deleted_challenges;
 
--- name: FindPINLogin :one
-SELECT a.id AS account_id, a.person_id, a.status, i.id AS auth_identity_id, i.identifier_display AS login_name,
-       pc.pin_hash, p.first_name, p.last_name
-FROM auth_identities i
-JOIN accounts a ON a.id = i.account_id
-JOIN people p ON p.id = a.person_id
-JOIN pin_credentials pc ON pc.auth_identity_id = i.id
-WHERE i.kind = 'pin' AND i.identifier_normalized = sqlc.arg(identifier_normalized)::text
-  AND i.disabled_at IS NULL;
+-- name: UpsertKioskStaffPIN :exec
+INSERT INTO kiosk_staff_pins (account_id, pin_digest, changed_at)
+VALUES (sqlc.arg(account_id), sqlc.arg(pin_digest), now())
+ON CONFLICT (account_id) DO UPDATE SET pin_digest = EXCLUDED.pin_digest, changed_at = now();
 
--- name: PINThrottleBlocked :one
-SELECT EXISTS (
-    SELECT 1 FROM pin_login_throttles
-    WHERE dimension = sqlc.arg(dimension) AND key_digest = sqlc.arg(key_digest)
-      AND blocked_until > now()
-);
+-- name: DeleteKioskStaffPIN :execrows
+DELETE FROM kiosk_staff_pins WHERE account_id = sqlc.arg(account_id);
 
--- name: RecordPINFailure :exec
--- A key that stayed quiet for 15 minutes starts over, so a shared source (a NAT, a
--- terminal) is not stuck at the maximum back-off after a few old failures.
-INSERT INTO pin_login_throttles (dimension, key_digest, failure_count, blocked_until)
-VALUES (sqlc.arg(dimension), sqlc.arg(key_digest), 1, now() + interval '1 second')
-ON CONFLICT (dimension, key_digest) DO UPDATE SET
-    failure_count = CASE
-        WHEN pin_login_throttles.updated_at < now() - interval '15 minutes' THEN 1
-        ELSE LEAST(pin_login_throttles.failure_count + 1, 20)
-    END,
-    blocked_until = now() + CASE
-        WHEN pin_login_throttles.updated_at < now() - interval '15 minutes' THEN interval '1 second'
-        ELSE make_interval(secs => LEAST(300, power(2, LEAST(pin_login_throttles.failure_count, 8))::integer))
-    END,
-    updated_at = now();
-
--- name: ClearPINThrottle :exec
-DELETE FROM pin_login_throttles
-WHERE dimension = sqlc.arg(dimension) AND key_digest = sqlc.arg(key_digest);
-
--- name: CreatePINIdentity :one
-INSERT INTO auth_identities (id, account_id, kind, identifier_display, identifier_normalized, verified_at)
-VALUES (sqlc.arg(id), sqlc.arg(account_id), 'pin', sqlc.arg(identifier_display), sqlc.arg(identifier_normalized), now())
-RETURNING *;
-
--- name: UpdatePINIdentity :one
-UPDATE auth_identities SET identifier_display = sqlc.arg(identifier_display),
-    identifier_normalized = sqlc.arg(identifier_normalized), verified_at = COALESCE(verified_at, now()),
-    disabled_at = NULL, updated_at = now()
-WHERE account_id = sqlc.arg(account_id) AND kind = 'pin'
-RETURNING *;
-
--- name: GetPINIdentityForAccount :one
-SELECT * FROM auth_identities WHERE account_id = sqlc.arg(account_id) AND kind = 'pin' FOR UPDATE;
-
--- name: UpsertPINCredential :exec
-INSERT INTO pin_credentials (auth_identity_id, pin_hash, changed_at)
-VALUES (sqlc.arg(auth_identity_id), sqlc.arg(pin_hash), now())
-ON CONFLICT (auth_identity_id) DO UPDATE SET pin_hash = EXCLUDED.pin_hash, changed_at = now();
-
--- name: DeletePINEnrollmentChallengeForAccount :exec
-DELETE FROM auth_challenges
-WHERE account_id = sqlc.arg(account_id) AND kind = 'pin_enrollment';
-
--- name: DeletePINIdentity :exec
-DELETE FROM auth_identities WHERE id = sqlc.arg(id) AND kind = 'pin';
+-- name: KioskStaffPINSet :one
+SELECT EXISTS (SELECT 1 FROM kiosk_staff_pins WHERE account_id = sqlc.arg(account_id))::boolean;
 
 -- name: DeletePasswordIdentity :exec
 DELETE FROM auth_identities WHERE id = sqlc.arg(id) AND kind = 'password';

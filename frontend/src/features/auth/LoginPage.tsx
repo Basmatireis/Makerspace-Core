@@ -9,12 +9,12 @@ import {
   TextInput,
   Tile,
 } from '@carbon/react';
-import { FingerprintRecognition, Login } from '@carbon/icons-react';
+import { ArrowRight, Email, FingerprintRecognition, Login, Password } from '@carbon/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { requestEmailLoginCode } from '../../api/generated/authentication/authentication';
 import { getStartOIDCLoginUrl, listOIDCLoginProviders } from '../../api/generated/oidc/oidc';
-import type { LoginRequest, PinLoginRequest, SecondFactorMethod } from '../../api/generated/models';
+import type { LoginRequest, SecondFactorMethod } from '../../api/generated/models';
 import { ApiError, apiErrorCode } from '../../api/http-client';
 import { BrandMark } from '../../app/BrandMark';
 import { FullPageLoading } from '../../app/PageState';
@@ -25,7 +25,6 @@ import {
   useCurrentUserQuery,
   useEmailCodeLogin,
   useLogin,
-  usePINLogin,
 } from './auth';
 import { useBranding, usePageTitle } from '../branding/branding';
 import { LegalLinks } from '../branding/LegalLinks';
@@ -55,7 +54,6 @@ export function LoginPage() {
   const [passkeyError, setPasskeyError] = useState<string | null>(null);
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const loginMutation = useLogin();
-  const pinLoginMutation = usePINLogin();
   const emailCodeMutation = useEmailCodeLogin();
   // The answer is the same for every address, so only a transport failure can show.
   const sendCodeMutation = useMutation({ mutationFn: (email: string) => requestEmailLoginCode({ email }) });
@@ -65,17 +63,13 @@ export function LoginPage() {
   });
   const fromKiosk = (location.state as LocationState)?.origin === 'kiosk';
   // The mailed notification link needs no web permission: a code sign-in then opens a restricted session for that page.
-  // The purpose is only sent on the email-code path; password, PIN and passkey sign-ins never open a restricted session.
+  // The purpose is only sent on the email-code path; password and passkey sign-ins never open a restricted session.
   const forNotificationSettings = safeReturnPath(location.state as LocationState) === notificationSettingsPath;
-  const [method, setMethod] = useState<'password' | 'pin' | 'email_code'>(
-    forNotificationSettings ? 'email_code' : 'password',
-  );
+  const [method, setMethod] = useState<'password' | 'email_code'>(forNotificationSettings ? 'email_code' : 'password');
   // Two small forms with local state: the sign-in page is part of the initial bundle, where a form library would cost
   // more than it saves. Errors appear on submit and clear as the field changes, as elsewhere in the app.
   const [credentials, setCredentials] = useState<LoginRequest>({ email: '', password: '' });
   const [credentialErrors, setCredentialErrors] = useState<Partial<Record<keyof LoginRequest, string>>>({});
-  const [pinCredentials, setPinCredentials] = useState<PinLoginRequest>({ loginName: '', pin: '' });
-  const [pinErrors, setPinErrors] = useState<Partial<Record<keyof PinLoginRequest, string>>>({});
   const emailRef = useRef<HTMLInputElement>(null);
   const [codeEmail, setCodeEmail] = useState('');
   const [codeEmailError, setCodeEmailError] = useState<string>();
@@ -114,22 +108,6 @@ export function LoginPage() {
       // The generic inline error below intentionally avoids account enumeration.
     }
   };
-  const submitPIN = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const errors: Partial<Record<keyof PinLoginRequest, string>> = {};
-    if (!pinCredentials.loginName.trim()) errors.loginName = 'Enter your login name.';
-    if (!pinCredentials.pin) errors.pin = 'Enter your PIN.';
-    else if (!/^[0-9]{6,12}$/.test(pinCredentials.pin)) errors.pin = 'Enter 6 to 12 digits.';
-    setPinErrors(errors);
-    if (Object.keys(errors).length > 0) return;
-    try {
-      await pinLoginMutation.mutateAsync(pinCredentials);
-      void navigate(safeReturnPath(location.state as LocationState), { replace: true });
-    } catch {
-      /* generic error below */
-    }
-  };
-
   const sendCode = async (event?: FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
     const address = codeEmail.trim();
@@ -196,13 +174,11 @@ export function LoginPage() {
 
   const rateLimited =
     (loginMutation.error instanceof ApiError && loginMutation.error.status === 429) ||
-    (pinLoginMutation.error instanceof ApiError && pinLoginMutation.error.status === 429) ||
     (emailCodeMutation.error instanceof ApiError && emailCodeMutation.error.status === 429);
-  const loginError = loginMutation.isError || pinLoginMutation.isError || emailCodeMutation.isError;
+  const loginError = loginMutation.isError || emailCodeMutation.isError;
   // The server only answers this after the credentials were right, so naming the reason leaks nothing.
   const notPermitted =
     apiErrorCode(loginMutation.error) === 'web_sign_in_not_permitted' ||
-    apiErrorCode(pinLoginMutation.error) === 'web_sign_in_not_permitted' ||
     apiErrorCode(emailCodeMutation.error) === 'web_sign_in_not_permitted';
 
   return (
@@ -218,9 +194,9 @@ export function LoginPage() {
                 <h1 id="login-title">{branding.identity.displayName}</h1>
               </div>
             </div>
-            <p className="auth-card__subtitle">
-              {forNotificationSettings ? 'Sign in to manage your notification settings.' : 'Sign in to continue.'}
-            </p>
+            {forNotificationSettings && (
+              <p className="auth-card__subtitle">Sign in to manage your notification settings.</p>
+            )}
           </div>
 
           {secondFactor ? (
@@ -251,26 +227,6 @@ export function LoginPage() {
                 />
               )}
 
-              <div className="button-cluster" aria-label="Authentication method">
-                <Button
-                  size="sm"
-                  kind={method === 'password' ? 'primary' : 'ghost'}
-                  onClick={() => setMethod('password')}
-                >
-                  Password
-                </Button>
-                <Button size="sm" kind={method === 'pin' ? 'primary' : 'ghost'} onClick={() => setMethod('pin')}>
-                  PIN
-                </Button>
-                <Button
-                  size="sm"
-                  kind={method === 'email_code' ? 'primary' : 'ghost'}
-                  onClick={() => setMethod('email_code')}
-                >
-                  Email code
-                </Button>
-              </div>
-
               {method === 'password' ? (
                 <Form onSubmit={(event) => void onSubmit(event)}>
                   <Stack gap={6}>
@@ -288,24 +244,34 @@ export function LoginPage() {
                         setCredentialErrors((current) => ({ ...current, email: undefined }));
                       }}
                     />
-                    <PasswordInput
-                      id="login-password"
-                      autoComplete="current-password"
-                      labelText="Password"
-                      value={credentials.password}
-                      invalid={Boolean(credentialErrors.password)}
-                      invalidText={credentialErrors.password}
-                      onChange={(event) => {
-                        setCredentials((current) => ({ ...current, password: event.target.value }));
-                        setCredentialErrors((current) => ({ ...current, password: undefined }));
-                      }}
-                    />
-                    <Button type="submit" renderIcon={Login} disabled={loginMutation.isPending}>
+                    <div className="auth-card__field-with-link">
+                      <PasswordInput
+                        id="login-password"
+                        autoComplete="current-password"
+                        labelText="Password"
+                        value={credentials.password}
+                        invalid={Boolean(credentialErrors.password)}
+                        invalidText={credentialErrors.password}
+                        onChange={(event) => {
+                          setCredentials((current) => ({ ...current, password: event.target.value }));
+                          setCredentialErrors((current) => ({ ...current, password: undefined }));
+                        }}
+                      />
+                      <CarbonLink as={Link} to="/reset-password" size="sm" className="auth-card__field-link">
+                        Forgot password?
+                      </CarbonLink>
+                    </div>
+                    <Button
+                      type="submit"
+                      className="auth-card__wide-button"
+                      renderIcon={ArrowRight}
+                      disabled={loginMutation.isPending}
+                    >
                       {loginMutation.isPending ? 'Signing in…' : 'Sign in'}
                     </Button>
                   </Stack>
                 </Form>
-              ) : method === 'email_code' ? (
+              ) : (
                 <Form noValidate onSubmit={(event) => void (codeSentTo ? submitCode(event) : sendCode(event))}>
                   <Stack gap={6}>
                     <TextInput
@@ -345,7 +311,12 @@ export function LoginPage() {
                             setCodeError(undefined);
                           }}
                         />
-                        <Button type="submit" renderIcon={Login} disabled={emailCodeMutation.isPending}>
+                        <Button
+                          type="submit"
+                          className="auth-card__wide-button"
+                          renderIcon={ArrowRight}
+                          disabled={emailCodeMutation.isPending}
+                        >
                           {emailCodeMutation.isPending ? 'Signing in…' : 'Sign in with code'}
                         </Button>
                         <div className="button-cluster">
@@ -373,94 +344,83 @@ export function LoginPage() {
                         </div>
                       </>
                     ) : (
-                      <Button type="submit" renderIcon={Login} disabled={sendCodeMutation.isPending}>
+                      <Button
+                        type="submit"
+                        className="auth-card__wide-button"
+                        renderIcon={ArrowRight}
+                        disabled={sendCodeMutation.isPending}
+                      >
                         {sendCodeMutation.isPending ? 'Sending…' : 'Email me a sign-in code'}
                       </Button>
                     )}
                   </Stack>
                 </Form>
-              ) : (
-                <Form onSubmit={(event) => void submitPIN(event)}>
-                  <Stack gap={6}>
-                    <TextInput
-                      id="pin-login-name"
-                      autoComplete="username"
-                      labelText="Login name"
-                      value={pinCredentials.loginName}
-                      invalid={Boolean(pinErrors.loginName)}
-                      invalidText={pinErrors.loginName}
-                      onChange={(event) => {
-                        setPinCredentials((current) => ({ ...current, loginName: event.target.value }));
-                        setPinErrors((current) => ({ ...current, loginName: undefined }));
-                      }}
-                    />
-                    <PasswordInput
-                      id="login-pin"
-                      autoComplete="current-password"
-                      labelText="PIN"
-                      value={pinCredentials.pin}
-                      invalid={Boolean(pinErrors.pin)}
-                      invalidText={pinErrors.pin}
-                      onChange={(event) => {
-                        setPinCredentials((current) => ({ ...current, pin: event.target.value }));
-                        setPinErrors((current) => ({ ...current, pin: undefined }));
-                      }}
-                    />
-                    <Button type="submit" renderIcon={Login} disabled={pinLoginMutation.isPending}>
-                      {pinLoginMutation.isPending ? 'Signing in…' : 'Sign in with PIN'}
-                    </Button>
-                  </Stack>
-                </Form>
               )}
 
-              {typeof window.PublicKeyCredential !== 'undefined' && (
-                <Stack gap={4}>
-                  {passkeyError && (
-                    <InlineNotification
-                      kind="error"
-                      lowContrast
-                      hideCloseButton
-                      title="Unable to sign in with a passkey"
-                      subtitle={passkeyError}
-                    />
-                  )}
+              <section className="auth-card__alternatives" aria-labelledby="login-alternatives">
+                <h2 id="login-alternatives" className="auth-card__section-label">
+                  Alternative logins
+                </h2>
+                {passkeyError && (
+                  <InlineNotification
+                    kind="error"
+                    lowContrast
+                    hideCloseButton
+                    title="Unable to sign in with a passkey"
+                    subtitle={passkeyError}
+                  />
+                )}
+                {method === 'password' ? (
                   <Button
                     kind="tertiary"
+                    className="auth-card__wide-button"
+                    renderIcon={Email}
+                    onClick={() => {
+                      setMethod('email_code');
+                      if (!codeEmail && credentials.email.trim()) setCodeEmail(credentials.email.trim());
+                    }}
+                  >
+                    Sign in with email code
+                  </Button>
+                ) : (
+                  <Button
+                    kind="tertiary"
+                    className="auth-card__wide-button"
+                    renderIcon={Password}
+                    onClick={() => setMethod('password')}
+                  >
+                    Sign in with password
+                  </Button>
+                )}
+                {typeof window.PublicKeyCredential !== 'undefined' && (
+                  <Button
+                    kind="tertiary"
+                    className="auth-card__wide-button"
                     renderIcon={FingerprintRecognition}
                     disabled={passkeyBusy}
                     onClick={() => void signInWithPasskey()}
                   >
                     Sign in with passkey
                   </Button>
-                </Stack>
-              )}
-
-              {oidcProviders.data && oidcProviders.data.items.length > 0 && (
-                <Stack gap={4}>
-                  <p className="auth-card__help">Or continue with your organization</p>
-                  {oidcProviders.data.items.map((provider) => (
-                    <Button
-                      key={provider.slug}
-                      kind="tertiary"
-                      onClick={() => window.location.assign(getStartOIDCLoginUrl(provider.slug))}
-                    >
-                      Continue with {provider.displayName}
-                    </Button>
-                  ))}
-                </Stack>
-              )}
+                )}
+                {oidcProviders.data?.items.map((provider) => (
+                  <Button
+                    key={provider.slug}
+                    kind="tertiary"
+                    className="auth-card__wide-button"
+                    renderIcon={Login}
+                    onClick={() => window.location.assign(getStartOIDCLoginUrl(provider.slug))}
+                  >
+                    Continue with {provider.displayName}
+                  </Button>
+                ))}
+              </section>
             </>
           )}
 
           <Tile className="auth-card__support">
             <p className="auth-card__support-title">Need access?</p>
-            <p className="auth-card__help">
-              Accounts are provided by the {branding.identity.displayName} team. If you already have one but cannot sign
-              in, request a one-time reset code.
-            </p>
-            <CarbonLink as={Link} to="/reset-password">
-              Reset password
-            </CarbonLink>
+            <p className="auth-card__help">Accounts are provided by the {branding.identity.displayName} team.</p>
           </Tile>
           <LegalLinks className="auth-card__legal" />
         </Stack>

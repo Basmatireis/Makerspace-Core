@@ -24,7 +24,6 @@ export type CurrentAuthenticationMethod = typeof CurrentAuthenticationMethod[key
 
 export const CurrentAuthenticationMethod = {
   password: 'password',
-  pin: 'pin',
   oidc: 'oidc',
   passkey: 'passkey',
   email_code: 'email_code',

@@ -159,7 +159,7 @@ describe('notification settings page', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, '/login');
-    await user.click(await screen.findByRole('button', { name: 'Email code' }));
+    await user.click(await screen.findByRole('button', { name: 'Sign in with email code' }));
     await user.type(screen.getByLabelText('Email'), 'visitor@example.test');
     await user.click(screen.getByRole('button', { name: 'Email me a sign-in code' }));
     await user.type(await screen.findByLabelText('Code'), '123456');

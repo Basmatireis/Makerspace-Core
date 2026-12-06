@@ -8,8 +8,8 @@ import {
   ModalHeader,
   PasswordInput,
   Stack,
-  TextInput,
 } from '@carbon/react';
+import { apiErrorCode } from '../../api/http-client';
 import { DestructiveActionDialog, DestructiveFateNote } from '../../app/DestructiveActionDialog';
 import { validatePasswordLength } from '../auth/password-validation';
 import type { ProfileAuthentication } from './useProfileAuthentication';
@@ -35,7 +35,7 @@ export function AuthenticationDialogs({ authentication }: { authentication: Prof
     removePINMutation,
     linkOIDCMutation,
     unlinkOIDCMutation,
-    pinIdentity,
+    kioskStaffPinSet,
     passwordIdentity,
     freshEnoughForMethods,
     submitPassword,
@@ -164,41 +164,38 @@ export function AuthenticationDialogs({ authentication }: { authentication: Prof
       </ComposedModal>
 
       <ComposedModal
-        aria-label={pinIdentity ? 'Set new username and PIN' : 'Add username and PIN'}
+        aria-label={kioskStaffPinSet ? 'Change staff PIN' : 'Set staff PIN'}
         open={pinModalOpen}
         onClose={closePINModal}
       >
-        <ModalHeader title={pinIdentity ? 'Set new username and PIN' : 'Add username and PIN'} />
+        <ModalHeader title={kioskStaffPinSet ? 'Change staff PIN' : 'Set staff PIN'} />
         <ModalBody>
           <Form id="set-own-pin-form" onSubmit={(event) => void submitPIN(event)}>
             <Stack gap={5}>
+              <p>
+                Enter this PIN on an entrance kiosk to open its staff area. It only shows that you may open it and does
+                not sign you in.
+              </p>
               {pinMutation.isError && (
                 <InlineNotification
                   kind="error"
                   lowContrast
                   hideCloseButton
-                  title="PIN not changed"
-                  subtitle="The username may be unavailable or the session may not be fresh enough."
+                  title="Staff PIN not saved"
+                  subtitle={
+                    apiErrorCode(pinMutation.error) === 'fresh_authentication_required'
+                      ? 'Sign in again with your password and try once more.'
+                      : apiErrorCode(pinMutation.error) === 'kiosk_staff_privilege_subset'
+                        ? 'Your roles do not include every permission of the kiosk staff area.'
+                        : pinMutation.error.message
+                  }
                 />
               )}
-              <TextInput
-                id="profile-pin-login-name"
-                labelText="Username"
-                autoComplete="username"
-                invalid={Boolean(pinForm.formState.errors.loginName)}
-                invalidText={pinForm.formState.errors.loginName?.message}
-                {...pinForm.register('loginName', {
-                  required: 'Enter a username.',
-                  pattern: {
-                    value: /^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/,
-                    message: 'Use 3 to 64 supported characters and start with a letter or number.',
-                  },
-                })}
-              />
               <PasswordInput
                 id="profile-pin"
-                labelText="PIN"
+                labelText="Staff PIN"
                 autoComplete="new-password"
+                inputMode="numeric"
                 helperText="Use 6 to 12 digits."
                 invalid={Boolean(pinForm.formState.errors.pin)}
                 invalidText={pinForm.formState.errors.pin?.message}
@@ -209,8 +206,9 @@ export function AuthenticationDialogs({ authentication }: { authentication: Prof
               />
               <PasswordInput
                 id="profile-pin-confirm"
-                labelText="Confirm PIN"
+                labelText="Confirm staff PIN"
                 autoComplete="new-password"
+                inputMode="numeric"
                 invalid={Boolean(pinForm.formState.errors.confirmPIN)}
                 invalidText={pinForm.formState.errors.confirmPIN?.message}
                 {...pinForm.register('confirmPIN', {
@@ -226,34 +224,30 @@ export function AuthenticationDialogs({ authentication }: { authentication: Prof
             Cancel
           </Button>
           <Button type="submit" form="set-own-pin-form" disabled={!freshEnoughForMethods || pinMutation.isPending}>
-            Set PIN login
+            {pinMutation.isPending ? 'Saving…' : 'Save staff PIN'}
           </Button>
         </ModalFooter>
       </ComposedModal>
 
       <ComposedModal
-        aria-label="Remove PIN method"
+        aria-label="Remove staff PIN"
         open={removePINModalOpen}
         danger
         selectorPrimaryFocus=".cds--btn--secondary"
         preventCloseOnClickOutside
         onClose={requestCloseRemovePIN}
       >
-        <ModalHeader title="Remove username and PIN?" />
+        <ModalHeader title="Remove your staff PIN?" />
         <ModalBody>
           <Stack gap={5}>
-            <p>
-              Your account remains active or inactive independently. You will need another authentication method to sign
-              in.
-            </p>
-            <DestructiveFateNote fate="permanent" />
+            <p>Your PIN no longer opens the staff area of the entrance kiosks. You can set a new one at any time.</p>
             {removePINMutation.isError && (
               <InlineNotification
                 kind="error"
                 lowContrast
                 hideCloseButton
-                title="PIN method not removed"
-                subtitle="Reauthenticate and try again."
+                title="Staff PIN not removed"
+                subtitle={removePINMutation.error.message}
               />
             )}
           </Stack>
@@ -262,12 +256,8 @@ export function AuthenticationDialogs({ authentication }: { authentication: Prof
           <Button kind="secondary" disabled={removePINMutation.isPending} onClick={() => setRemovePINModalOpen(false)}>
             Cancel
           </Button>
-          <Button
-            kind="danger"
-            disabled={!freshEnoughForMethods || removePINMutation.isPending}
-            onClick={() => removePINMutation.mutate()}
-          >
-            {removePINMutation.isPending ? 'Removing…' : 'Remove PIN'}
+          <Button kind="danger" disabled={removePINMutation.isPending} onClick={() => removePINMutation.mutate()}>
+            {removePINMutation.isPending ? 'Removing…' : 'Remove staff PIN'}
           </Button>
         </ModalFooter>
       </ComposedModal>

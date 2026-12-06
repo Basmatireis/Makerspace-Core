@@ -32,7 +32,6 @@ function authSummary(person: PeopleMergeCandidate): string {
   if (!account) return 'No account';
   const methods = [
     account.passwordSet && 'password',
-    account.pinEnrolled && 'PIN',
     account.oidcIdentityCount > 0 && `${account.oidcIdentityCount} single sign-on`,
     account.totpEnrolled && 'authenticator app',
     account.passkeyCount > 0 && `${account.passkeyCount} passkey${account.passkeyCount === 1 ? '' : 's'}`,

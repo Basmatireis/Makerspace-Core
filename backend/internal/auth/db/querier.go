@@ -13,7 +13,6 @@ import (
 
 type Querier interface {
 	BumpAccountVersionAfterCredentialChange(ctx context.Context, accountID uuid.UUID) error
-	ClearPINThrottle(ctx context.Context, arg ClearPINThrottleParams) error
 	ClearSecondFactorThrottle(ctx context.Context, accountID uuid.UUID) error
 	ConfirmTOTPCredential(ctx context.Context, arg ConfirmTOTPCredentialParams) error
 	ConsumeAuthRateLimit(ctx context.Context, arg ConsumeAuthRateLimitParams) (*bool, error)
@@ -24,8 +23,6 @@ type Querier interface {
 	CountEmailCodeFailures(ctx context.Context, arg CountEmailCodeFailuresParams) (int64, error)
 	CountSecondFactors(ctx context.Context, accountID uuid.UUID) (int64, error)
 	CreateOIDCSession(ctx context.Context, arg CreateOIDCSessionParams) (Session, error)
-	CreatePINIdentity(ctx context.Context, arg CreatePINIdentityParams) (AuthIdentity, error)
-	CreatePINSession(ctx context.Context, arg CreatePINSessionParams) (Session, error)
 	CreatePasskeySession(ctx context.Context, arg CreatePasskeySessionParams) (uuid.UUID, error)
 	CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) (PasswordResetToken, error)
 	CreatePendingLogin(ctx context.Context, arg CreatePendingLoginParams) error
@@ -38,8 +35,7 @@ type Querier interface {
 	DeleteExpiredPendingLogins(ctx context.Context, beforeTime time.Time) (int64, error)
 	DeleteExpiredSessions(ctx context.Context, beforeTime time.Time) (int64, error)
 	DeleteExpiredWebAuthnChallenges(ctx context.Context, beforeTime time.Time) (int64, error)
-	DeletePINEnrollmentChallengeForAccount(ctx context.Context, accountID uuid.UUID) error
-	DeletePINIdentity(ctx context.Context, id uuid.UUID) error
+	DeleteKioskStaffPIN(ctx context.Context, accountID uuid.UUID) (int64, error)
 	// Removes only the password of a login email identity that also signs in with an emailed code.
 	DeletePasswordCredential(ctx context.Context, authIdentityID uuid.UUID) error
 	DeletePasswordIdentity(ctx context.Context, id uuid.UUID) error
@@ -56,7 +52,6 @@ type Querier interface {
 	// be reset blocks the emailed code as it blocks the password.
 	FindEmailCodeTarget(ctx context.Context, identifierNormalized string) (FindEmailCodeTargetRow, error)
 	FindLoginAccountByEmail(ctx context.Context, identifierNormalized string) (uuid.UUID, error)
-	FindPINLogin(ctx context.Context, identifierNormalized string) (FindPINLoginRow, error)
 	FindPasswordIdentityTarget(ctx context.Context, identifierNormalized string) (FindPasswordIdentityTargetRow, error)
 	FindPasswordResetAccountByDigest(ctx context.Context, tokenDigest []byte) (uuid.UUID, error)
 	GetAccountForAuthentication(ctx context.Context, id uuid.UUID) (GetAccountForAuthenticationRow, error)
@@ -68,7 +63,6 @@ type Querier interface {
 	// The login email identity of an account, for an administrator who sends it a sign-in code.
 	GetEmailCodeTargetForAccount(ctx context.Context, accountID uuid.UUID) (GetEmailCodeTargetForAccountRow, error)
 	GetLoginByEmail(ctx context.Context, identifierNormalized string) (GetLoginByEmailRow, error)
-	GetPINIdentityForAccount(ctx context.Context, accountID uuid.UUID) (AuthIdentity, error)
 	GetPasswordCredentialForAccount(ctx context.Context, accountID uuid.UUID) (PasswordCredential, error)
 	GetPasswordIdentityTargetForAccount(ctx context.Context, accountID uuid.UUID) (GetPasswordIdentityTargetForAccountRow, error)
 	GetPasswordResetByDigest(ctx context.Context, tokenDigest []byte) (GetPasswordResetByDigestRow, error)
@@ -90,17 +84,14 @@ type Querier interface {
 	InsertWebAuthnChallenge(ctx context.Context, arg InsertWebAuthnChallengeParams) error
 	InsertWebAuthnCredential(ctx context.Context, arg InsertWebAuthnCredentialParams) (WebauthnCredential, error)
 	IsAccountMaster(ctx context.Context, accountID uuid.UUID) (bool, error)
+	KioskStaffPINSet(ctx context.Context, accountID uuid.UUID) (bool, error)
 	ListWebAuthnCredentials(ctx context.Context, accountID uuid.UUID) ([]WebauthnCredential, error)
 	MarkAuthenticationSucceeded(ctx context.Context, arg MarkAuthenticationSucceededParams) error
 	OIDCIdentityUsable(ctx context.Context, arg OIDCIdentityUsableParams) (bool, error)
-	PINThrottleBlocked(ctx context.Context, arg PINThrottleBlockedParams) (bool, error)
 	// The session proved a second factor (enrollment, second-factor reauthentication): it is now equivalent to a
 	// multi-factor login.
 	RaiseSessionToStrongMFA(ctx context.Context, arg RaiseSessionToStrongMFAParams) error
 	RecordEmailCodeFailure(ctx context.Context, arg RecordEmailCodeFailureParams) error
-	// A key that stayed quiet for 15 minutes starts over, so a shared source (a NAT, a
-	// terminal) is not stuck at the maximum back-off after a few old failures.
-	RecordPINFailure(ctx context.Context, arg RecordPINFailureParams) error
 	RecordPendingLoginFailure(ctx context.Context, id uuid.UUID) (int32, error)
 	// Same back-off as the PIN throttle: one second, then doubling up to five minutes; a quiet quarter hour resets it.
 	RecordSecondFactorFailure(ctx context.Context, accountID uuid.UUID) error
@@ -115,10 +106,9 @@ type Querier interface {
 	SetAuthChallengeDelivery(ctx context.Context, arg SetAuthChallengeDeliveryParams) error
 	SetEmailCodeEnabled(ctx context.Context, arg SetEmailCodeEnabledParams) (int64, error)
 	TouchSession(ctx context.Context, id uuid.UUID) (TouchSessionRow, error)
-	UpdatePINIdentity(ctx context.Context, arg UpdatePINIdentityParams) (AuthIdentity, error)
 	UpdateWebAuthnCredentialUse(ctx context.Context, arg UpdateWebAuthnCredentialUseParams) error
 	UpsertAuthChallenge(ctx context.Context, arg UpsertAuthChallengeParams) (AuthChallenge, error)
-	UpsertPINCredential(ctx context.Context, arg UpsertPINCredentialParams) error
+	UpsertKioskStaffPIN(ctx context.Context, arg UpsertKioskStaffPINParams) error
 	UpsertPasswordCredential(ctx context.Context, arg UpsertPasswordCredentialParams) error
 	UseAuthChallenge(ctx context.Context, id uuid.UUID) error
 	UseRecoveryCode(ctx context.Context, arg UseRecoveryCodeParams) (int64, error)

@@ -545,33 +545,6 @@ func TestStaffChangesRespectMastersRuleReachAndRuleVisibility(t *testing.T) {
 	}
 }
 
-func TestLowAssuranceStaffSessionsOnlyReadOtherPeoplesSettings(t *testing.T) {
-	h := newSettingsHTTP(t)
-	ctx := testContext(t)
-	target := h.person("ns-pin-target")
-	_, _, login := webSignInAccount(t, h.pool, "ns-pin-staff", h.membershipRole("supervisor").ID)
-	session, err := h.auth.LoginWithPIN(ctx, login, "246810", "203.0.113.91", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	authenticated, err := h.auth.Authenticate(ctx, session.Token)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pin := authenticated.Principal
-	if pin.Assurance != authorization.AssuranceLow {
-		t.Fatalf("PIN session assurance = %s", pin.Assurance)
-	}
-	if _, err := h.rules.PersonSettings(ctx, pin, target.PersonID); err != nil {
-		t.Fatalf("PIN session reading another person's settings: %v", err)
-	}
-	if err := h.rules.SetPersonRulePreference(ctx, pin, target.PersonID, ids.New(), notifyrules.Preference{InApp: true}, nil); !apperror.IsCode(
-		err, "permission_denied",
-	) {
-		t.Fatalf("PIN session changed another person's settings: %v", err)
-	}
-}
-
 func TestNotificationSettingsTriggerLimitsChannelsRecipientsAndSubscribers(t *testing.T) {
 	e := newTriggerEnv(t)
 	ctx := testContext(t)

@@ -36,7 +36,6 @@ import type {
   TerminalEmailCodeCheckInRequest,
   TerminalEmailCodeRequest,
   TerminalLabRules,
-  TerminalPinCheckInRequest,
   TerminalPriceCatalogue,
   TerminalRegistrationStarted,
   TerminalStaffSession,
@@ -161,36 +160,6 @@ export const getTerminalLabRulesPDF = async ( options?: Parameters<typeof apiFet
 );}
 
 
-export const getTerminalPinCheckInUrl = () => {
-
-
-
-
-  return `/api/v1/terminal/check-in/pin`
-}
-
-/**
- * When the person must confirm the current Lab Rules, the terminal shows them and repeats the check-in with
- * `confirmLabRulesVersionId` (records the confirmation, method `kiosk`, and admits the person) or, for roles
- * that only warn, `deferLabRules` (admits the person with admission decision `warning`). Without either the
- * answer is 409 `lab_rules_confirmation_required` (the role blocks admission) or
- * `lab_rules_confirmation_suggested` (the role only warns, so the person may defer), and nothing is recorded.
- * A `confirmLabRulesVersionId` that is no longer the current version answers 409 `lab_rules_version_outdated`.
- * 403 `attendance_method_not_allowed` when this kiosk's `checkInMethods` do not include this way of identifying;
- * the credentials are then not checked.
- */
-export const terminalPinCheckIn = async (terminalPinCheckInRequest: TerminalPinCheckInRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Visit> => {
-
-  return apiFetch<Visit>(getTerminalPinCheckInUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(terminalPinCheckInRequest)
-  }
-);}
-
-
 export const getRequestTerminalEmailCodeUrl = () => {
 
 
@@ -201,7 +170,7 @@ export const getRequestTerminalEmailCodeUrl = () => {
 
 /**
  * The person types an email address and receives a six-digit code, valid for ten minutes and five wrong entries:
- * - The login email of an enabled account (also one that otherwise signs in with a password or PIN) gets a
+ * - The login email of an enabled account (also one that otherwise signs in with a password) gets a
  *   check-in code. It works only for `/terminal/check-in/email-code`, never for the web login. A pending password reset or a used-up budget of wrong codes sends nothing.
  * - An address that is no account's login email gets a registration code, but only when this kiosk accepts
  *   visitor registrations (visitor enrollment enabled for its device type).
@@ -477,12 +446,15 @@ export const getUnlockTerminalStaffUrl = () => {
 }
 
 /**
- * Device credential only; no staff session. On the right PIN the answer sets the HttpOnly, SameSite=Strict
- * `kioskStaffCookie` and returns when the unlock expires. 401 `kiosk_staff_pin_invalid` for a wrong PIN; wrong
- * PINs back off per device like the PIN sign-in (429 `login_rate_limited` with `Retry-After`). 403
- * `kiosk_staff_disabled` when staff tools are off on this kiosk or no staff PIN is set; 403 `device_not_kiosk`
+ * Device credential only; no staff session. The PIN alone is checked against the staff PINs people set for
+ * themselves (`PUT /auth/kiosk-staff-pin`); it opens the staff area when it belongs to an enabled account that
+ * still holds `kiosk_staff.unlock` and every permission of the staff area (or the master role). The unlock
+ * names no person: it proves access, not identity, and its audit events name only the device. On the right PIN
+ * the answer sets the HttpOnly, SameSite=Strict `kioskStaffCookie` and returns when the unlock expires. 401
+ * `kiosk_staff_pin_invalid` for a wrong PIN; wrong PINs back off per device (429 `login_rate_limited` with
+ * `Retry-After`). 403 `kiosk_staff_disabled` when staff tools are off on this kiosk; 403 `device_not_kiosk`
  * when the device is not an entrance kiosk.
- * @summary Unlock the staff area of this kiosk with its staff PIN
+ * @summary Unlock the staff area of this kiosk with a personal staff PIN
  */
 export const unlockTerminalStaff = async (terminalStaffUnlockRequest: TerminalStaffUnlockRequest, options?: Parameters<typeof apiFetch>[1]): Promise<TerminalStaffSession> => {
 

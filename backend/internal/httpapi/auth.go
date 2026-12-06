@@ -101,82 +101,36 @@ func (s *Server) DisableOwnEmailCode(
 	return openapi.DisableOwnEmailCode204Response{}, nil
 }
 
-func (s *Server) LoginWithPin(
+func (s *Server) SetOwnKioskStaffPin(
 	ctx context.Context,
-	request openapi.LoginWithPinRequestObject,
-) (openapi.LoginWithPinResponseObject, error) {
-	if request.Body == nil || request.Body.Pin == nil {
-		return nil, invalidRequest("loginName and pin are required")
-	}
-	session, err := s.auth.LoginWithPIN(
-		ctx,
-		request.Body.LoginName,
-		*request.Body.Pin,
-		sourceAddress(ctx),
-		requestIDPointer(ctx),
-	)
-	if err != nil {
-		return nil, err
-	}
-	return cookieNoContentResponse{config: s.config, session: &session}, nil
-}
-
-func (s *Server) EnrollOwnPin(
-	ctx context.Context,
-	request openapi.EnrollOwnPinRequestObject,
-) (openapi.EnrollOwnPinResponseObject, error) {
+	request openapi.SetOwnKioskStaffPinRequestObject,
+) (openapi.SetOwnKioskStaffPinResponseObject, error) {
 	principal, err := requirePrincipal(ctx)
 	if err != nil {
 		return nil, err
 	}
+	// The PIN is writeOnly in the contract, so the generated field is optional; it is still required.
 	if request.Body == nil || request.Body.Pin == nil {
-		return nil, invalidRequest("loginName and pin are required")
+		return nil, invalidRequest("pin is required")
 	}
-	if err := s.auth.EnrollOwnPIN(
-		ctx,
-		principal,
-		request.Body.LoginName,
-		*request.Body.Pin,
-		requestIDPointer(ctx),
-	); err != nil {
+	if err := s.auth.SetOwnKioskStaffPIN(ctx, principal, *request.Body.Pin, requestIDPointer(ctx)); err != nil {
 		return nil, err
 	}
-	return openapi.EnrollOwnPin204Response{}, nil
+	return openapi.SetOwnKioskStaffPin204Response{}, nil
 }
 
-func (s *Server) CompletePinEnrollment(
+func (s *Server) RemoveOwnKioskStaffPin(
 	ctx context.Context,
-	request openapi.CompletePinEnrollmentRequestObject,
-) (openapi.CompletePinEnrollmentResponseObject, error) {
-	if request.Body == nil || request.Body.Pin == nil {
-		return nil, invalidRequest("accountId, code, loginName, and pin are required")
-	}
-	if err := s.auth.CompletePINEnrollment(
-		ctx,
-		request.Body.AccountId,
-		request.Body.Code,
-		request.Body.LoginName,
-		*request.Body.Pin,
-		sourceAddress(ctx),
-		requestIDPointer(ctx),
-	); err != nil {
-		return nil, err
-	}
-	return openapi.CompletePinEnrollment204Response{}, nil
-}
-
-func (s *Server) RemoveOwnPin(
-	ctx context.Context,
-	_ openapi.RemoveOwnPinRequestObject,
-) (openapi.RemoveOwnPinResponseObject, error) {
+	_ openapi.RemoveOwnKioskStaffPinRequestObject,
+) (openapi.RemoveOwnKioskStaffPinResponseObject, error) {
 	principal, err := requirePrincipal(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.auth.RemoveOwnPIN(ctx, principal, requestIDPointer(ctx)); err != nil {
+	if err := s.auth.RemoveOwnKioskStaffPIN(ctx, principal, requestIDPointer(ctx)); err != nil {
 		return nil, err
 	}
-	return openapi.RemoveOwnPin204Response{}, nil
+	return openapi.RemoveOwnKioskStaffPin204Response{}, nil
 }
 
 func (s *Server) Logout(ctx context.Context, _ openapi.LogoutRequestObject) (openapi.LogoutResponseObject, error) {
@@ -247,9 +201,15 @@ func (s *Server) GetCurrentUser(
 	if err != nil {
 		return nil, err
 	}
+	accountBody := accountDTO(account)
+	staffPINSet, err := s.auth.KioskStaffPINSet(ctx, account.ID)
+	if err != nil {
+		return nil, err
+	}
+	accountBody.KioskStaffPinSet = &staffPINSet
 	return openapi.GetCurrentUser200JSONResponse{
 		Body: openapi.CurrentUser{
-			Account: accountDTO(account), Person: personResponse, Permissions: permissionIDs,
+			Account: accountBody, Person: personResponse, Permissions: permissionIDs,
 			AuthenticationAssurance: openapi.AuthenticationAssurance(principal.Assurance),
 			Authentication:          authentication,
 			ManagedDevice:           device, DelegablePermissionGrants: delegable,
