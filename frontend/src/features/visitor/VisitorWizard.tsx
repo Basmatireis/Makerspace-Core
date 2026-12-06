@@ -12,10 +12,7 @@ import {
 import { ArrowLeft, ArrowRight } from '@carbon/icons-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
 import {
-  confirmVisitorEnrollmentEmail,
-  sendVisitorEnrollmentEmailCode,
   submitVisitorEnrollment,
   type getVisitorEnrollmentState,
 } from '../../api/generated/visitor-enrollment/visitor-enrollment';
@@ -24,65 +21,30 @@ import { useSecretMutation } from '../../api/use-secret-mutation';
 import { BrandMark } from '../../app/BrandMark';
 import { usePageTitle, useBranding } from '../branding/branding';
 import { LegalDocumentLink, LegalLinks } from '../branding/LegalLinks';
-import { EnrollmentDone, type EnrollmentOutcome } from './components/EnrollmentDone';
 import { LabRulesModal } from './components/LabRulesModal';
 import { ProfilePhotoPicker, type ProfileImage } from './components/ProfilePhotoPicker';
-import { CodeDigits } from '../kiosk/components/CodeDigits';
-import { PinKeypad } from '../kiosk/components/PinKeypad';
 import { useKeyboardAvoidance } from '../kiosk/useKeyboardAvoidance';
 import { useInactivityPrompt } from './useInactivityPrompt';
 import './visitor.scss';
 
 const idleSeconds = 30;
 const graceSeconds = 30;
-const codeLength = 6;
-type StepKey = 'about' | 'code' | 'photo' | 'messages' | 'rules';
+type StepKey = 'about' | 'photo' | 'messages' | 'rules';
 const stepTitles: Record<StepKey, string> = {
   about: 'About you',
-  code: 'Code',
   photo: 'Profile photo',
   messages: 'Messages',
   rules: 'Lab Rules',
 };
-const emailPattern = /^\S+@\S+\.\S+$/;
-
-type EmailProblem = 'invalid' | 'exists' | 'delivery' | 'unavailable' | 'limited' | 'other' | 'reverify';
-
-const emailProblemText: Record<EmailProblem, string> = {
-  invalid: "This doesn't look like a valid email address",
-  exists: 'This email already has an account — go back and check in instead',
-  delivery: "We couldn't send a code to this address. Check it or use another one.",
-  unavailable: 'Sending email is not available right now. Please ask a supervisor for help.',
-  limited: 'Too many codes were requested. Please wait a few minutes and try again.',
-  other: "We couldn't send the code. Please try again.",
-  reverify: 'Please confirm your email address again.',
-};
-
-function emailProblemOf(error: unknown): EmailProblem {
-  switch (apiErrorCode(error)) {
-    case 'email_invalid':
-      return 'invalid';
-    case 'authentication_identifier_exists':
-      return 'exists';
-    case 'email_delivery_failed':
-      return 'delivery';
-    case 'mail_unavailable':
-      return 'unavailable';
-    case 'verification_rate_limited':
-      return 'limited';
-    default:
-      return error instanceof ApiError && error.status === 429 ? 'limited' : 'other';
-  }
-}
-
 type EnrollmentState = Awaited<ReturnType<typeof getVisitorEnrollmentState>>;
 
-// Up to five steps that each fit one tablet screen. Names and email come first, and the email is verified with a mailed
-// code before anything is registered: the server creates the account with the address it verified, so the visitor
-// signs in with it later. The profile photo is a step of its own on a device that can take or upload one. Messages asks the notification consent of a tablet check-in, so a new visitor answers it right away; it is left out
-// when no category needs consent. The Lab Rules step appears only when the Visitor role asks for them, because only
-// then does enrollment record the confirmation. All entries live only in this component: leaving the page (back, Done
-// or inactivity) unmounts it, which releases the camera and discards everything.
+// Up to four steps that each fit one tablet screen. The visitor's email was verified with a mailed code at the check-in
+// screen, and the server holds it in the enrollment context: it is shown here read-only and becomes the login. Names
+// come first; the profile photo is a step of its own on a device that can take or upload one. Messages asks the
+// notification consent of a tablet check-in, so a new visitor answers it right away; it is left out when no category
+// needs consent. The Lab Rules step appears only when the Visitor role asks for them, because only then does
+// enrollment record the confirmation. All entries live only in this component: leaving it (Back, Done or inactivity)
+// unmounts it, which releases the camera and discards everything.
 function BrandLockup() {
   const branding = useBranding();
   return (
@@ -96,10 +58,18 @@ function BrandLockup() {
   );
 }
 
-export function VisitorWizard({ state }: { state: EnrollmentState }) {
-  usePageTitle('Visitor enrollment');
+export function VisitorWizard({
+  state,
+  onDone,
+  onCancel,
+}: {
+  state: EnrollmentState;
+  /** The visitor is registered and checked in. */
+  onDone: (displayName: string) => void;
+  onCancel: () => void;
+}) {
+  usePageTitle('Visitor registration');
   useKeyboardAvoidance();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const heading = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState(0);
@@ -109,7 +79,6 @@ export function VisitorWizard({ state }: { state: EnrollmentState }) {
   const photoRequired = sources.camera || sources.upload;
   const steps: StepKey[] = [
     'about',
-    'code',
     ...(photoRequired ? (['photo'] as const) : []),
     ...(state.consentCategories.length > 0 ? (['messages'] as const) : []),
     ...(state.labRulesRequired ? (['rules'] as const) : []),
@@ -119,15 +88,7 @@ export function VisitorWizard({ state }: { state: EnrollmentState }) {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [email, setEmail] = useState(state.email ?? '');
-  const [emailProblem, setEmailProblem] = useState<EmailProblem>();
-  // The address whose code the visitor entered (or that the server already verified for this enrollment).
-  const [verifiedEmail, setVerifiedEmail] = useState<string | null>(state.emailVerified ? state.email : null);
-  const [code, setCode] = useState('');
-  const [codeSentTo, setCodeSentTo] = useState('');
-  const [resent, setResent] = useState(false);
   const [rulesViewed, setRulesViewed] = useState(false);
-  const codeInput = useRef<HTMLInputElement>(null);
   const [image, setImage] = useState<ProfileImage>();
   // While a photo is positioned, its "Retake photo" and "Use photo" buttons take the footer's place of Next.
   const [footerSlot, setFooterSlot] = useState<HTMLDivElement | null>(null);
@@ -135,82 +96,31 @@ export function VisitorWizard({ state }: { state: EnrollmentState }) {
   const [granted, setGranted] = useState<Record<string, boolean>>({});
   const [ready, setReady] = useState(false);
   const [rulesChanged, setRulesChanged] = useState(false);
-  const [outcome, setOutcome] = useState<EnrollmentOutcome>();
+  const [expired, setExpired] = useState(false);
   const mutation = useSecretMutation(submitVisitorEnrollment, { gcTime: 0 });
-  const sendMutation = useSecretMutation(sendVisitorEnrollmentEmailCode, { gcTime: 0 });
-  const confirmMutation = useSecretMutation(confirmVisitorEnrollmentEmail, { gcTime: 0 });
+  const email = state.email ?? '';
 
-  const toKiosk = () => void navigate('/kiosk', { replace: true });
   const inactivity = useInactivityPrompt({
     idleSeconds,
     graceSeconds,
-    enabled: !outcome,
-    onTimeout: toKiosk,
+    enabled: !expired,
+    onTimeout: onCancel,
   });
 
   useEffect(() => {
-    // The code is typed straight away on the tablet; every other step starts at its heading.
-    if (current === 'code') codeInput.current?.focus();
-    else heading.current?.focus();
+    heading.current?.focus();
   }, [step, current]);
 
-  const emailIsVerified = verifiedEmail !== null && verifiedEmail === email.trim();
-  const pending = mutation.isPending || sendMutation.isPending || confirmMutation.isPending;
+  const pending = mutation.isPending;
   const names = { firstName: firstName.trim(), lastName: lastName.trim() };
 
   const valid: Record<StepKey, boolean> = {
-    about: names.firstName !== '' && names.lastName !== '' && email.trim() !== '',
-    code: code.length === codeLength,
+    about: names.firstName !== '' && names.lastName !== '',
     photo: Boolean(image),
     // Nothing is preselected and every answer may be "No".
     messages: true,
     rules: rulesViewed && ready && Boolean(state.currentLabRules),
   };
-
-  // Mails a code to the entered address; the visitor cannot proceed until the server accepted the request.
-  const sendCode = async (resend: boolean) => {
-    const address = email.trim();
-    if (!emailPattern.test(address)) {
-      setEmailProblem('invalid');
-      return;
-    }
-    setEmailProblem(undefined);
-    setResent(false);
-    try {
-      await sendMutation.mutateAsync({ email: address });
-    } catch (error) {
-      if (resend) setStep(steps.indexOf('about'));
-      setEmailProblem(emailProblemOf(error));
-      return;
-    }
-    setCodeSentTo(address);
-    setCode('');
-    confirmMutation.reset();
-    if (resend) setResent(true);
-    else setStep(steps.indexOf('code'));
-  };
-
-  const confirmCode = async () => {
-    try {
-      await confirmMutation.mutateAsync({ code });
-    } catch {
-      setCode('');
-      return;
-    }
-    setVerifiedEmail(codeSentTo);
-    setCode('');
-    if (step < lastStep) setStep(step + 1);
-    else await register();
-  };
-
-  const changeEmail = () => {
-    confirmMutation.reset();
-    setCode('');
-    setStep(steps.indexOf('about'));
-  };
-
-  // Back skips the code step once the address is verified: its code has been used up.
-  const goBack = () => setStep(steps[step - 1] === 'code' && verifiedEmail ? step - 2 : step - 1);
 
   const register = async () => {
     setRulesChanged(false);
@@ -226,12 +136,8 @@ export function VisitorWizard({ state }: { state: EnrollmentState }) {
           granted: granted[category.id] === true,
         })),
       });
-      setOutcome({
-        firstName: names.firstName,
-        email: verifiedEmail ?? codeSentTo,
-        labRulesConfirmed: state.labRulesRequired,
-      });
       setImage(undefined);
+      onDone(`${names.firstName} ${names.lastName}`);
     } catch (error) {
       if (apiErrorCode(error) === 'lab_rules_changed') {
         // A newer revision became effective while the visitor was filling in the form: load it, ask again.
@@ -240,13 +146,9 @@ export function VisitorWizard({ state }: { state: EnrollmentState }) {
         setRulesChanged(true);
         setStep(steps.indexOf('rules'));
         await queryClient.invalidateQueries({ queryKey: ['visitor-enrollment', 'state'] });
-      }
-      if (apiErrorCode(error) === 'email_verification_required') {
-        // The server lost or never had the verified address: confirm it again.
-        setVerifiedEmail(null);
-        setEmailProblem('reverify');
-        setStep(steps.indexOf('about'));
-        mutation.reset();
+      } else if (error instanceof ApiError && error.status === 401) {
+        // The enrollment context (15 minutes) ended or was cleared: the visitor starts again with their email.
+        setExpired(true);
       }
       /* Other failures are rendered by the notification below. */
     }
@@ -255,16 +157,6 @@ export function VisitorWizard({ state }: { state: EnrollmentState }) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!valid[current] || pending) return;
-    if (current === 'about') {
-      if (!emailIsVerified) await sendCode(false);
-      else if (steps.indexOf('code') < lastStep) setStep(steps.indexOf('code') + 1);
-      else await register();
-      return;
-    }
-    if (current === 'code') {
-      await confirmCode();
-      return;
-    }
     if (step < lastStep) {
       setStep(step + 1);
       return;
@@ -272,32 +164,25 @@ export function VisitorWizard({ state }: { state: EnrollmentState }) {
     await register();
   };
 
-  const registering =
-    step === lastStep || (current === 'about' && emailIsVerified && steps.indexOf('code') === lastStep);
-  const primaryLabel =
-    current === 'about' && !emailIsVerified
-      ? sendMutation.isPending
-        ? 'Sending…'
-        : 'Send code'
-      : current === 'code'
-        ? confirmMutation.isPending || mutation.isPending
-          ? 'Checking…'
-          : step === lastStep
-            ? 'Verify and register'
-            : 'Verify code'
-        : registering
-          ? mutation.isPending
-            ? 'Submitting…'
-            : 'Register and check in'
-          : 'Next';
+  const primaryLabel = step < lastStep ? 'Next' : mutation.isPending ? 'Submitting…' : 'Register and check in';
 
-  if (outcome)
+  if (expired)
     return (
       <main className="visitor-flow">
         <header className="visitor-flow__header visitor-flow__header--done">
           <BrandLockup />
         </header>
-        <EnrollmentDone outcome={outcome} onDone={toKiosk} />
+        <div className="visitor-flow__body">
+          <h1 className="visitor-flow__title" tabIndex={-1} ref={(node) => node?.focus()}>
+            Registration timed out
+          </h1>
+          <p className="visitor-flow__lead">Your registration timed out. Start again with your email.</p>
+          <div>
+            <Button size="xl" onClick={onCancel}>
+              Back to check-in
+            </Button>
+          </div>
+        </div>
       </main>
     );
 
@@ -305,13 +190,13 @@ export function VisitorWizard({ state }: { state: EnrollmentState }) {
     <main className="visitor-flow">
       <Form className="visitor-flow__form" noValidate onSubmit={(event) => void submit(event)}>
         <header className="visitor-flow__header">
-          <Button as={Link} to="/kiosk" kind="ghost" size="lg" renderIcon={ArrowLeft}>
+          <Button type="button" kind="ghost" size="lg" renderIcon={ArrowLeft} onClick={onCancel}>
             Back to check-in
           </Button>
           <BrandLockup />
         </header>
 
-        <ProgressIndicator currentIndex={step} spaceEqually aria-label="Enrollment progress">
+        <ProgressIndicator currentIndex={step} spaceEqually aria-label="Registration progress">
           {steps.map((key) => (
             <ProgressStep key={key} label={stepTitles[key]} />
           ))}
@@ -319,28 +204,27 @@ export function VisitorWizard({ state }: { state: EnrollmentState }) {
 
         <div className="visitor-flow__body">
           <p className="visitor-flow__eyebrow">
-            Visitor enrollment · Step {step + 1} of {steps.length}
+            Visitor registration · Step {step + 1} of {steps.length}
           </p>
           <h1 className="visitor-flow__title" tabIndex={-1} ref={heading}>
             {stepTitles[current]}
           </h1>
 
-          {mutation.isError && apiErrorCode(mutation.error) !== 'lab_rules_changed' && (
+          {mutation.isError && apiErrorCode(mutation.error) !== 'lab_rules_changed' && !expired && (
             <InlineNotification
               kind="error"
               lowContrast
               hideCloseButton
-              title="Enrollment not completed"
-              subtitle="If your email already belongs to an account, check in with it instead. Otherwise review your entries and try again."
+              title="Registration not completed"
+              subtitle="If your email already belongs to an account, go back and check in with it instead. Otherwise review your entries and try again."
             />
           )}
 
           {current === 'about' && (
             <div className="visitor-flow__email">
               <p className="visitor-flow__note">
-                All fields are required. We email you a six-digit code to confirm your address; next time you check in
-                with this email and a new code — no password or PIN to remember. How we use your data is explained in
-                the{' '}
+                Both names are required. You sign in with your confirmed email and a new emailed code next time, with no
+                password or PIN to remember. How we use your data is explained in the{' '}
                 <LegalDocumentLink kind="privacy" inline>
                   privacy policy
                 </LegalDocumentLink>
@@ -368,23 +252,10 @@ export function VisitorWizard({ state }: { state: EnrollmentState }) {
                 id="visitor-email"
                 type="email"
                 labelText="Email"
-                required
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                invalid={emailProblem !== undefined}
-                invalidText={emailProblem ? emailProblemText[emailProblem] : undefined}
+                helperText="Confirmed with your code"
+                readOnly
                 value={email}
-                onChange={(event) => {
-                  setEmail(event.target.value);
-                  setEmailProblem(undefined);
-                }}
               />
-              {emailProblem === 'exists' && (
-                <Button as={Link} to="/kiosk" kind="tertiary" size="lg" renderIcon={ArrowLeft}>
-                  Go to check-in
-                </Button>
-              )}
             </div>
           )}
 
@@ -405,56 +276,10 @@ export function VisitorWizard({ state }: { state: EnrollmentState }) {
             </div>
           )}
 
-          {current === 'code' && (
-            <div className="visitor-flow__email">
-              <p className="visitor-flow__lead">
-                We sent a six-digit code to <strong>{codeSentTo}</strong>. It is valid for ten minutes.
-              </p>
-              <CodeDigits
-                id="visitor-code"
-                inputRef={codeInput}
-                length={codeLength}
-                invalid={confirmMutation.isError}
-                invalidText={
-                  apiErrorCode(confirmMutation.error) === 'challenge_invalid'
-                    ? 'The code is not correct or has expired. Check it or send a new code.'
-                    : "We couldn't check the code. Please try again."
-                }
-                value={code}
-                onChange={(next) => {
-                  setCode(next);
-                  confirmMutation.reset();
-                }}
-              />
-              <PinKeypad
-                label="Code keypad"
-                onDigit={(digit) => {
-                  setCode((current) => (current.length < codeLength ? current + digit : current));
-                  confirmMutation.reset();
-                }}
-                onBackspace={() => setCode((current) => current.slice(0, -1))}
-                onClear={() => setCode('')}
-              />
-              <p className="visitor-flow__note">
-                No code? Check your spam folder. You can request up to five codes every 15 minutes.
-              </p>
-              {resent && <p className="visitor-flow__note">We sent you a new code.</p>}
-              <div className="visitor-flow__code-actions">
-                <Button type="button" kind="ghost" size="lg" disabled={pending} onClick={() => void sendCode(true)}>
-                  Resend code
-                </Button>
-                <Button type="button" kind="ghost" size="lg" onClick={changeEmail}>
-                  Change email
-                </Button>
-              </div>
-            </div>
-          )}
-
           {current === 'messages' && (
             <div className="visitor-flow__consent">
               <p className="visitor-flow__lead">
-                Which messages may we send to {verifiedEmail}? Nothing is preselected, and you can continue with
-                everything off.
+                Which messages may we send to {email}? Nothing is preselected, and you can continue with everything off.
               </p>
               <div className="visitor-flow__consent-list">
                 {state.consentCategories.map((category) => (
@@ -537,7 +362,7 @@ export function VisitorWizard({ state }: { state: EnrollmentState }) {
 
         <footer className="visitor-flow__footer">
           {step > 0 ? (
-            <Button type="button" kind="secondary" size="xl" renderIcon={ArrowLeft} onClick={goBack}>
+            <Button type="button" kind="secondary" size="xl" renderIcon={ArrowLeft} onClick={() => setStep(step - 1)}>
               Back
             </Button>
           ) : (
@@ -565,11 +390,11 @@ export function VisitorWizard({ state }: { state: EnrollmentState }) {
         secondaryButtonText="Leave"
         onRequestSubmit={inactivity.confirm}
         onRequestClose={inactivity.confirm}
-        onSecondarySubmit={toKiosk}
+        onSecondarySubmit={onCancel}
       >
         {inactivity.prompting && (
           <p role="timer">
-            Returning to check-in in {inactivity.secondsLeft} s. Everything you entered will be discarded.
+            Returning to the start screen in {inactivity.secondsLeft} s. Everything you entered will be discarded.
           </p>
         )}
       </Modal>

@@ -503,10 +503,8 @@ func TestSignageDeviceModeIsolation(t *testing.T) {
 			http.MethodGet,
 			"/managed-devices/self/hardware",
 		},
-		{http.MethodGet, "/visitor-enrollment/state"}, {
-			http.MethodPost,
-			"/visitor-enrollment/context",
-		}, {http.MethodGet, "/signage/scenes"},
+		{http.MethodGet, "/visitor-enrollment/state"}, {http.MethodGet, "/visitor-enrollment/lab-rules.pdf"},
+		{http.MethodGet, "/signage/scenes"},
 	} {
 		e.expectCode(e.do(player, "", request.method, request.path, nil), http.StatusForbidden, "device_mode_denied")
 	}
@@ -817,9 +815,6 @@ func TestSignagePlayerModeCannotBeCreatedThroughGenericManagedDeviceEndpoints(t 
 			"sessionPolicyId":         nil,
 			"terminalEnabled":         false,
 			"allowedApplicationModes": modes,
-			"checkInMethods":          []string{"password"},
-			"checkOutMethods":         []string{"password"},
-			"allowTapCheckout":        false,
 			"offerSurveysAtCheckout":  false,
 			"kioskResetSeconds":       60,
 			"capabilities":            []string{},
@@ -841,9 +836,6 @@ func TestSignagePlayerModeCannotBeCreatedThroughGenericManagedDeviceEndpoints(t 
 			"sessionPolicyId":         nil,
 			"terminalEnabled":         false,
 			"allowedApplicationModes": modes,
-			"checkInMethods":          []string{"password"},
-			"checkOutMethods":         []string{"password"},
-			"allowTapCheckout":        false,
 			"offerSurveysAtCheckout":  false,
 			"kioskResetSeconds":       60,
 			"capabilities":            []string{},

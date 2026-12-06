@@ -2,6 +2,7 @@ import { Button } from '@carbon/react';
 import { ArrowLeft, Logout, Upload } from '@carbon/icons-react';
 import type { PublicPresence } from '../../../api/generated/models';
 import { formatTime, initials } from './format';
+import { IdleNotice } from './IdleNotice';
 import { useIdleCountdown } from './useIdleCountdown';
 
 /**
@@ -25,7 +26,7 @@ export function PersonScreen({
   onUpload?: () => void;
   onBack: () => void;
 }) {
-  useIdleCountdown(onBack, resetSeconds);
+  const idleLeft = useIdleCountdown(onBack, resetSeconds);
   return (
     <div className="tablet-identify">
       <div className="tablet-identify__header">
@@ -67,6 +68,7 @@ export function PersonScreen({
           )}
         </div>
       )}
+      <IdleNotice left={idleLeft} />
     </div>
   );
 }

@@ -277,18 +277,34 @@ func (s *Service) SendEmailLoginCode(ctx context.Context, to, code string, expir
 	})
 }
 
-// SendEnrollmentEmailCode mails the code that confirms a visitor's address while they enroll at a kiosk.
-func (s *Service) SendEnrollmentEmailCode(ctx context.Context, to, code string, expiresAt time.Time) error {
+// SendKioskEmailCode mails the one-time code that checks a person in or out at a kiosk; it does not sign in on the web.
+func (s *Service) SendKioskEmailCode(ctx context.Context, to, code string, expiresAt time.Time) error {
 	name := s.applicationName(ctx)
-	return s.SendBranded(ctx, to, "Confirm your email address for "+name, Content{
-		Heading: "Confirm your email address",
+	return s.SendBranded(ctx, to, "Your "+name+" kiosk code", Content{
+		Heading:    "Your kiosk code",
+		Paragraphs: []string{fmt.Sprintf("Enter this code at the %s kiosk to check in or out.", name)},
+		Code:       code,
+		Footnote: fmt.Sprintf(
+			"The code is valid until %s. If you are not at the kiosk right now, ignore this message.",
+			formatDateTime(expiresAt),
+		),
+	})
+}
+
+// SendRegistrationEmailCode mails the code with which a person whose address is no account's login email registers as
+// a visitor at the kiosk where they typed it.
+func (s *Service) SendRegistrationEmailCode(ctx context.Context, to, code string, expiresAt time.Time) error {
+	name := s.applicationName(ctx)
+	return s.SendBranded(ctx, to, "Your registration code for "+name, Content{
+		Heading: "Your registration code",
 		Paragraphs: []string{
-			fmt.Sprintf("Enter this code at the kiosk to confirm your email address for %s.", name),
-			"Afterwards you sign in and check in with a code that we send to this address.",
+			fmt.Sprintf("Welcome! Enter this code at the kiosk to register as a visitor at %s.", name),
+			"Afterwards you check in and sign in with a code that we send to this address.",
 		},
 		Code: code,
 		Footnote: fmt.Sprintf(
-			"The code is valid until %s. If you are not registering right now, ignore this message.",
+			"The code is valid until %s and works only at the kiosk where you entered your address. "+
+				"If you are not registering right now, ignore this message.",
 			formatDateTime(expiresAt),
 		),
 	})

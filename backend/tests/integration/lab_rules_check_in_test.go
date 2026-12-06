@@ -20,7 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// fixedIdentityVerifier stands in for PIN/password verification so the tests exercise admission, not credentials.
+// fixedIdentityVerifier stands in for credential verification so the tests exercise admission, not credentials.
 type fixedIdentityVerifier struct {
 	noEmailCodes
 	identity auth.VerifiedIdentity
@@ -38,12 +38,21 @@ func (noEmailCodes) VerifyEmailCodeForAttendance(
 	return auth.VerifiedIdentity{}, apperror.InvalidCredentials
 }
 
-func (noEmailCodes) RequestCheckInEmailCode(context.Context, string, uuid.UUID, *uuid.UUID) error {
+func (noEmailCodes) RequestCheckInEmailCode(context.Context, string, auth.CheckInCodeRequest, *uuid.UUID) error {
 	return nil
 }
 
 func (noEmailCodes) ConsumeVerifiedTx(context.Context, pgx.Tx, auth.VerifiedIdentity) error {
 	return nil
+}
+
+func (v fixedIdentityVerifier) VerifyEmailCodeForAttendance(
+	context.Context,
+	string,
+	string,
+	string,
+) (auth.VerifiedIdentity, error) {
+	return v.identity, nil
 }
 
 func (v fixedIdentityVerifier) VerifyPasswordForAttendance(
@@ -64,7 +73,7 @@ func (v fixedIdentityVerifier) VerifyPINForAttendance(
 	return v.identity, nil
 }
 
-// rejectingVerifier refuses every credential, like a wrong PIN.
+// rejectingVerifier refuses every credential, like a wrong code.
 type rejectingVerifier struct{ noEmailCodes }
 
 func (rejectingVerifier) VerifyPasswordForAttendance(
@@ -147,7 +156,7 @@ func newCheckInFixture(t *testing.T, mode string) checkInFixture {
 	verifier := fixedIdentityVerifier{identity: auth.VerifiedIdentity{
 		AccountID: visitor.accountID,
 		PersonID:  visitor.personID,
-		Method:    "pin",
+		Method:    "email_code",
 		Assurance: authorization.AssuranceLow,
 	}}
 	return checkInFixture{
@@ -167,18 +176,25 @@ func newCheckInFixture(t *testing.T, mode string) checkInFixture {
 	}
 }
 
-func (f checkInFixture) pinCheckIn(t *testing.T, choice attendance.LabRulesChoice) (attendance.Visit, error) {
+// codeCheckIn checks the visitor in with an emailed code, the only way to check in at a kiosk.
+func (f checkInFixture) codeCheckIn(t *testing.T, choice attendance.LabRulesChoice) (attendance.Visit, error) {
 	t.Helper()
-	return f.attendance.PINCheckIn(testContext(t), f.device, "kiosk.visitor", "123456", "kiosk-test", choice, nil)
+	result, err := f.attendance.EmailCodeCheckIn(
+		testContext(t), f.device, "kiosk-visitor@example.test", "123456", "kiosk-test", choice, nil,
+	)
+	if err != nil || result.Visit == nil {
+		return attendance.Visit{}, err
+	}
+	return *result.Visit, nil
 }
 
 func TestBlockingLabRulesRefuseKioskCheckInWithoutConfirmation(t *testing.T) {
 	f := newCheckInFixture(t, "blocking")
-	if _, err := f.pinCheckIn(t, attendance.LabRulesChoice{}); !apperror.IsCode(err, "lab_rules_confirmation_required") {
+	if _, err := f.codeCheckIn(t, attendance.LabRulesChoice{}); !apperror.IsCode(err, "lab_rules_confirmation_required") {
 		t.Fatalf("check-in without confirmation error=%v, want lab_rules_confirmation_required", err)
 	}
 	// Deferring is only for roles that merely warn.
-	if _, err := f.pinCheckIn(t, attendance.LabRulesChoice{Defer: true}); !apperror.IsCode(
+	if _, err := f.codeCheckIn(t, attendance.LabRulesChoice{Defer: true}); !apperror.IsCode(
 		err,
 		"lab_rules_confirmation_required",
 	) {
@@ -192,7 +208,7 @@ func TestBlockingLabRulesRefuseKioskCheckInWithoutConfirmation(t *testing.T) {
 func TestKioskConfirmationRecordsConfirmationAndAdmits(t *testing.T) {
 	f := newCheckInFixture(t, "blocking")
 	outdated := ids.New()
-	if _, err := f.pinCheckIn(t, attendance.LabRulesChoice{ConfirmVersionID: &outdated}); !apperror.IsCode(
+	if _, err := f.codeCheckIn(t, attendance.LabRulesChoice{ConfirmVersionID: &outdated}); !apperror.IsCode(
 		err,
 		"lab_rules_version_outdated",
 	) {
@@ -200,11 +216,11 @@ func TestKioskConfirmationRecordsConfirmationAndAdmits(t *testing.T) {
 	}
 	assertCount(t, f.pool, `SELECT count(*) FROM laborordnung_confirmations`, 0)
 
-	visit, err := f.pinCheckIn(t, attendance.LabRulesChoice{ConfirmVersionID: &f.versionID})
+	visit, err := f.codeCheckIn(t, attendance.LabRulesChoice{ConfirmVersionID: &f.versionID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if visit.AdmissionDecision != attendance.AdmissionAdmitted || visit.CheckInMethod != "pin" {
+	if visit.AdmissionDecision != attendance.AdmissionAdmitted || visit.CheckInMethod != "email_code" {
 		t.Fatalf("visit=%#v, want an admitted PIN check-in", visit)
 	}
 	assertCount(t, f.pool, `
@@ -228,14 +244,14 @@ func TestKioskConfirmationIsNotWrittenWhenCheckInFails(t *testing.T) {
 	) {
 		t.Fatalf("supervised blocking check-in error=%v", err)
 	}
-	if _, err := f.pinCheckIn(t, attendance.LabRulesChoice{ConfirmVersionID: &f.versionID}); err != nil {
+	if _, err := f.codeCheckIn(t, attendance.LabRulesChoice{ConfirmVersionID: &f.versionID}); err != nil {
 		t.Fatal(err)
 	}
 	// Already checked in: the second attempt fails as a whole.
 	if _, err := f.pool.Exec(testContext(t), `DELETE FROM laborordnung_confirmations`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.pinCheckIn(t, attendance.LabRulesChoice{ConfirmVersionID: &f.versionID}); !apperror.IsCode(
+	if _, err := f.codeCheckIn(t, attendance.LabRulesChoice{ConfirmVersionID: &f.versionID}); !apperror.IsCode(
 		err,
 		"already_checked_in",
 	) {
@@ -247,12 +263,12 @@ func TestKioskConfirmationIsNotWrittenWhenCheckInFails(t *testing.T) {
 func TestKioskConfirmationNeedsVerifiedCredentials(t *testing.T) {
 	f := newCheckInFixture(t, "blocking")
 	service := attendance.NewService(f.pool, rejectingVerifier{}, f.labRules, nil)
-	_, err := service.PINCheckIn(
-		testContext(t), f.device, "kiosk.visitor", "000000", "kiosk-test",
+	_, err := service.EmailCodeCheckIn(
+		testContext(t), f.device, "kiosk-visitor@example.test", "000000", "kiosk-test",
 		attendance.LabRulesChoice{ConfirmVersionID: &f.versionID}, nil,
 	)
-	if !apperror.IsCode(err, "unauthenticated") {
-		t.Fatalf("check-in with a wrong PIN error=%v, want unauthenticated", err)
+	if !apperror.IsCode(err, "invalid_credentials") {
+		t.Fatalf("check-in with a wrong code error=%v, want invalid_credentials", err)
 	}
 	assertCount(t, f.pool, `SELECT count(*) FROM laborordnung_confirmations`, 0)
 	assertCount(t, f.pool, `SELECT count(*) FROM visits`, 0)
@@ -260,11 +276,11 @@ func TestKioskConfirmationNeedsVerifiedCredentials(t *testing.T) {
 
 func TestWarningLabRulesAtKioskSuggestConfirmationOrDefer(t *testing.T) {
 	f := newCheckInFixture(t, "warning")
-	if _, err := f.pinCheckIn(t, attendance.LabRulesChoice{}); !apperror.IsCode(err, "lab_rules_confirmation_suggested") {
+	if _, err := f.codeCheckIn(t, attendance.LabRulesChoice{}); !apperror.IsCode(err, "lab_rules_confirmation_suggested") {
 		t.Fatalf("warning check-in without a choice error=%v, want lab_rules_confirmation_suggested", err)
 	}
 	assertCount(t, f.pool, `SELECT count(*) FROM visits`, 0)
-	visit, err := f.pinCheckIn(t, attendance.LabRulesChoice{Defer: true})
+	visit, err := f.codeCheckIn(t, attendance.LabRulesChoice{Defer: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +322,7 @@ func TestTerminalServesOnlyTheCurrentLabRulesVersion(t *testing.T) {
 
 func TestKioskConfirmationAppearsInTheConfirmationHistory(t *testing.T) {
 	f := newCheckInFixture(t, "blocking")
-	if _, err := f.pinCheckIn(t, attendance.LabRulesChoice{ConfirmVersionID: &f.versionID}); err != nil {
+	if _, err := f.codeCheckIn(t, attendance.LabRulesChoice{ConfirmVersionID: &f.versionID}); err != nil {
 		t.Fatal(err)
 	}
 	items, total, err := f.labRules.ListConfirmations(testContext(t), f.master, laborordnung.ConfirmationFilters{
