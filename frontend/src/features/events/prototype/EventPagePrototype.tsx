@@ -189,25 +189,22 @@ function EventPage() {
             <div className="od-main">
               {organizer && (
                 <div className="evp-toolbar">
-                  {!event.attendance && (
-                    <Button
-                      kind="ghost"
-                      size="sm"
-                      renderIcon={UserMultiple}
-                      onClick={() => setAttendees({ eventId: event.id })}
-                    >
-                      Registration for the whole event
-                    </Button>
-                  )}
-                  <Button kind="tertiary" size="sm" renderIcon={Add} onClick={() => setEditing('session')}>
+                  <Button
+                    kind="ghost"
+                    size="lg"
+                    renderIcon={UserMultiple}
+                    onClick={() => setAttendees({ eventId: event.id })}
+                  >
+                    Registration
+                  </Button>
+                  <Button kind="secondary" size="lg" renderIcon={Add} onClick={() => setEditing('session')}>
                     Add programme item
                   </Button>
-                  <Button kind="tertiary" size="sm" renderIcon={Add} onClick={() => setEditing('shift')}>
+                  <Button kind="primary" size="lg" renderIcon={Add} onClick={() => setEditing('shift')}>
                     Add shift
                   </Button>
                 </div>
               )}
-              {event.attendance && <EventAttendance event={event} onOpen={() => setAttendees({ eventId: event.id })} />}
               {refs.length || event.sessions.length ? (
                 <ShiftList
                   refs={refs}
@@ -322,29 +319,6 @@ function SessionRow({
   );
 }
 
-/** Registration for the whole event, above the schedule. */
-function EventAttendance({ event, onOpen }: { event: ProtoEvent; onOpen: () => void }) {
-  const attendance = event.attendance;
-  if (!attendance) return null;
-  return (
-    <div className="evp-event-attend">
-      <span className="evp-what">
-        <b>Registration for the whole event</b>
-        <small>
-          Who can register: <PolicyTag policy={attendance.policy} />
-        </small>
-      </span>
-      <AttendDots attendance={attendance} />
-      <span className="evp-row-tools">
-        <AttendButton event={event} />
-        <Button kind="ghost" size="sm" onClick={onOpen}>
-          Attendees
-        </Button>
-      </span>
-    </div>
-  );
-}
-
 function Helpers({ event }: { event: ProtoEvent }) {
   const people = new Map<string, { name: string; rows: string[] }>();
   for (const shift of event.shifts)
@@ -410,7 +384,7 @@ function Tasks({ event }: { event: ProtoEvent }) {
   return (
     <div className="ev-stack">
       <div className="evp-toolbar">
-        <Button kind="tertiary" size="sm" renderIcon={Add} onClick={() => setEditing('new')}>
+        <Button kind="primary" size="lg" renderIcon={Add} onClick={() => setEditing('new')}>
           Add task
         </Button>
       </div>
@@ -551,115 +525,115 @@ function AttendeesModal({ event, target, onClose }: { event: ProtoEvent; target:
   const attendance = attendanceOf(event, target);
   const left = attendance ? placesLeft(attendance) : null;
   const id = target.sessionId ?? target.shiftId ?? event.id;
+  // Off, the dialog holds only the switch. On, the settings sit on top and the list below.
   return createPortal(
     <Modal
       open
       passiveModal
-      size="lg"
-      modalHeading={`Attendees · ${targetName(event, target)}`}
+      size={attendance ? 'lg' : 'sm'}
+      modalHeading={`Registration · ${targetName(event, target)}`}
       onRequestClose={onClose}
     >
-      <div className="evp-attendees">
-        <div className="evp-attendees__main">
-          {!attendance ? (
-            <EmptyState
-              title="No registrations"
-              description="Turn them on to let people say they are coming, for example to a workshop."
+      <div className="evp-reg">
+        {organizer && (
+          <Toggle
+            id={`att-on-${id}`}
+            labelText="Take registrations"
+            hideLabel
+            labelA="Registration off"
+            labelB="Registration on"
+            toggled={Boolean(attendance)}
+            onToggle={(on) => setAttendance(target, on ? { capacity: 20, policy: VERIFIED, attendees: [] } : null)}
+          />
+        )}
+        {attendance && organizer && (
+          <div className="evp-reg__settings">
+            <NumberInput
+              id={`att-cap-${id}`}
+              label="Places"
+              helperText="0 means no limit."
+              min={0}
+              value={attendance.capacity ?? 0}
+              onChange={(_change, { value }) =>
+                setAttendance(target, { ...attendance, capacity: Number(value) > 0 ? Number(value) : null })
+              }
             />
-          ) : (
-            <>
-              <div className="evp-attendees__head">
-                <div>
-                  <p className="evp-big">{attendanceLabel(event, attendance)}</p>
-                  <p className="ev-secondary">
-                    {left === null ? 'No limit' : left === 0 ? 'Fully booked' : `${left} places left`} · Who can
-                    register: <PolicyTag policy={attendance.policy} />
-                  </p>
-                </div>
-                <AttendButton event={event} target={target} size="md" />
+            <PolicyEditor
+              id={`att-policy-${id}`}
+              variant="compact"
+              value={attendance.policy}
+              onChange={(policy) => setAttendance(target, { ...attendance, policy })}
+            />
+          </div>
+        )}
+        {attendance && (
+          <section className="evp-reg__list" aria-label="Attendees">
+            <div className="evp-reg__head">
+              <div>
+                <h3 className="evp-h3">Attendees · {attendanceLabel(event, attendance)}</h3>
+                <p className="ev-secondary">
+                  {left === null ? 'No limit' : left === 0 ? 'Fully booked' : `${left} places left`}
+                  {!organizer && (
+                    <>
+                      {' · '}
+                      <PolicyTag policy={attendance.policy} />
+                    </>
+                  )}
+                </p>
               </div>
-              {organizer || attendance.policy.who !== 'anonymous' ? (
-                <Table aria-label="Attendees" size="md">
-                  <TableHead>
-                    <TableRow>
-                      <TableHeader>Name</TableHeader>
-                      <TableHeader>Signed up as</TableHeader>
-                      {organizer && <TableHeader>E-mail</TableHeader>}
+              <AttendButton event={event} target={target} size="md" />
+            </div>
+            {attendance.attendees.length === 0 ? (
+              <p className="evp-reg__empty">No one has registered yet.</p>
+            ) : organizer || attendance.policy.who !== 'anonymous' ? (
+              <Table aria-label="Attendees" size="md">
+                <TableHead>
+                  <TableRow>
+                    <TableHeader>Name</TableHeader>
+                    <TableHeader>Signed up as</TableHeader>
+                    {organizer && <TableHeader>E-mail</TableHeader>}
+                    {organizer && (
+                      <TableHeader className="ev-col-actions">
+                        <span className="cds--visually-hidden">Remove</span>
+                      </TableHeader>
+                    )}
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {attendance.attendees.map((person) => (
+                    <TableRow key={person.id}>
+                      <TableCell>
+                        <span className="evp-person">
+                          <i
+                            className={`od-av${person.id === ME.id ? ' is-me' : person.kind === 'anonymous' ? ' od-av--anon' : ''}`}
+                          >
+                            {person.kind === 'anonymous' ? '' : initials(person.name)}
+                          </i>
+                          {person.id === ME.id ? `${person.name} (you)` : person.name}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <Tag
+                          size="sm"
+                          type={person.kind === 'member' ? 'cool-gray' : person.kind === 'verified' ? 'teal' : 'gray'}
+                        >
+                          {KIND_LABEL[person.kind ?? 'member']}
+                        </Tag>
+                      </TableCell>
+                      {organizer && <TableCell>{person.email ?? <span className="ev-secondary">—</span>}</TableCell>}
                       {organizer && (
-                        <TableHeader className="ev-col-actions">
-                          <span className="cds--visually-hidden">Remove</span>
-                        </TableHeader>
+                        <TableCell className="ev-col-actions">
+                          <Button kind="ghost" size="sm" onClick={() => unattend(target, person.id)}>
+                            Remove
+                          </Button>
+                        </TableCell>
                       )}
                     </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {attendance.attendees.map((person) => (
-                      <TableRow key={person.id}>
-                        <TableCell>
-                          <span className="evp-person">
-                            <i
-                              className={`od-av${person.id === ME.id ? ' is-me' : person.kind === 'anonymous' ? ' od-av--anon' : ''}`}
-                            >
-                              {person.kind === 'anonymous' ? '' : initials(person.name)}
-                            </i>
-                            {person.id === ME.id ? `${person.name} (you)` : person.name}
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          <Tag
-                            size="sm"
-                            type={person.kind === 'member' ? 'cool-gray' : person.kind === 'verified' ? 'teal' : 'gray'}
-                          >
-                            {KIND_LABEL[person.kind ?? 'member']}
-                          </Tag>
-                        </TableCell>
-                        {organizer && <TableCell>{person.email ?? <span className="ev-secondary">—</span>}</TableCell>}
-                        {organizer && (
-                          <TableCell className="ev-col-actions">
-                            <Button kind="ghost" size="sm" onClick={() => unattend(target, person.id)}>
-                              Remove
-                            </Button>
-                          </TableCell>
-                        )}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              ) : null}
-            </>
-          )}
-        </div>
-        {organizer && (
-          <div className="evp-attendees__settings">
-            <h3 className="evp-h3">Registration</h3>
-            <Toggle
-              id={`att-on-${id}`}
-              labelText="Take registrations"
-              labelA="Off"
-              labelB="On"
-              toggled={Boolean(attendance)}
-              onToggle={(on) => setAttendance(target, on ? { capacity: 20, policy: VERIFIED, attendees: [] } : null)}
-            />
-            {attendance && (
-              <>
-                <NumberInput
-                  id={`att-cap-${id}`}
-                  label="Places"
-                  helperText="0 means no limit."
-                  min={0}
-                  value={attendance.capacity ?? 0}
-                  onChange={(_change, { value }) =>
-                    setAttendance(target, { ...attendance, capacity: Number(value) > 0 ? Number(value) : null })
-                  }
-                />
-                <PolicyEditor
-                  id={`att-policy-${id}`}
-                  value={attendance.policy}
-                  onChange={(policy) => setAttendance(target, { ...attendance, policy })}
-                />
-              </>
-            )}
-          </div>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : null}
+          </section>
         )}
       </div>
     </Modal>,

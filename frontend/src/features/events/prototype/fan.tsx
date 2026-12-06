@@ -86,7 +86,14 @@ export function Fan({
     observer.observe(element);
     return () => observer.disconnect();
   }, [max]);
-  const [open, setOpen] = useState<{ width: number; inColumn: number; background: string } | null>(null);
+  const [open, setOpen] = useState<{
+    width: number;
+    inColumn: number;
+    background: string;
+    top: number;
+    height: number;
+    right: number;
+  } | null>(null);
   const [pointer, setPointer] = useState<number | null>(null);
 
   const closed =
@@ -104,10 +111,22 @@ export function Fan({
     const row = element?.closest<HTMLElement>('.od-row, .evp-event-attend');
     if (!element || !row) return;
     const column = element.getBoundingClientRect();
+    const rowBox = row.getBoundingClientRect();
+    // Never over the buttons: stop a little before the action column.
+    const action = row.querySelector<HTMLElement>('.od-act, .evp-row-tools');
+    const right = Math.min(column.right, (action?.getBoundingClientRect().left ?? column.right + 8) - 8);
     const text = row.querySelector<HTMLElement>('.evp-what, .evp-slotname');
     const left = Math.min(column.left, text?.getBoundingClientRect().left ?? column.left);
-    const width = column.right - left;
-    setOpen({ width, inColumn: column.width, background: backgroundOf(row) });
+    const width = right - left;
+    setOpen({
+      width,
+      inColumn: right - column.left,
+      background: backgroundOf(row),
+      // The open fan fills the whole height of the row.
+      top: rowBox.top - column.top,
+      height: rowBox.height,
+      right: column.right - right,
+    });
     setPointer(event.clientX - left - PAD);
   };
 
@@ -147,7 +166,15 @@ export function Fan({
       {open && (
         <span
           className="evp-fan-open"
-          style={{ width: open.width, '--evp-row-bg': open.background } as CSSProperties}
+          style={
+            {
+              width: open.width,
+              top: open.top,
+              height: open.height,
+              right: open.right,
+              '--evp-row-bg': open.background,
+            } as CSSProperties
+          }
           onMouseMove={(event) => setPointer(event.clientX - event.currentTarget.getBoundingClientRect().left - PAD)}
         >
           <span className="evp-fan-open__track" style={{ width: available }}>

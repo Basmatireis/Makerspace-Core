@@ -20,7 +20,7 @@
 }
 
 .od-list .od-row.evp-row {
-  grid-template-columns: 4rem 7.5rem minmax(12rem, 2fr) minmax(13rem, 1.4fr) 7.5rem;
+  grid-template-columns: 4rem 7.5rem minmax(12rem, 2fr) minmax(13rem, 1.4fr) 11rem;
 }
 .od-list .od-row.evp-row.evp-row--session {
   grid-template-columns: 4rem 7.5rem minmax(12rem, 2fr) minmax(8rem, 1fr) 11rem 12rem;
@@ -68,7 +68,7 @@
 
 @container odlist (max-width: 62rem) {
   .od-list .od-row.evp-row {
-    grid-template-columns: 3.5rem 6.5rem minmax(8rem, 1fr) minmax(10rem, 1fr) 6.5rem;
+    grid-template-columns: 3.5rem 6.5rem minmax(8rem, 1fr) minmax(10rem, 1fr) 11rem;
   }
 }
 @container odlist (max-width: 46rem) {
@@ -400,11 +400,19 @@
 }
 
 // Edit dialogs
+// Like Carbon's table toolbar: a 3rem bar on the table's layer, full-height buttons flush at the right.
 .evp-toolbar {
   display: flex;
   justify-content: flex-end;
-  gap: $spacing-03;
-  margin-block-end: $spacing-05;
+  align-items: stretch;
+  min-block-size: 3rem;
+  background: theme.$layer-01;
+}
+.evp-toolbar > .cds--btn {
+  min-block-size: 3rem;
+}
+.evp-toolbar + * {
+  margin-block-start: 0;
 }
 .evp-form-row {
   display: grid;
@@ -580,14 +588,11 @@
 .evp-fan-open {
   position: absolute;
   z-index: 20;
-  inset-block-start: 50%;
   inset-inline-end: 0;
   display: flex;
   align-items: center;
-  block-size: 2.75rem;
   padding-inline-start: 1rem;
-  background: linear-gradient(to right, transparent, var(--evp-row-bg, #{theme.$layer-01}) 1rem);
-  transform: translateY(-50%);
+  background: var(--evp-row-bg, #{theme.$layer-01});
 }
 .evp-fan-open__track {
   position: relative;
@@ -616,4 +621,40 @@
 }
 .evp-fanbox .od-places {
   max-inline-size: 100%;
+}
+
+// Registration dialog: off is only the switch; on puts the settings above the list.
+.evp-reg {
+  display: grid;
+  gap: $spacing-06;
+}
+.evp-reg__settings {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  gap: $spacing-06;
+  align-items: start;
+  padding-block-end: $spacing-06;
+  border-block-end: 1px solid theme.$border-subtle-01;
+}
+.evp-reg__settings > :last-child {
+  display: grid;
+  gap: $spacing-05;
+}
+.evp-reg__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+}
+.evp-reg__empty {
+  padding-block: $spacing-06;
+  color: theme.$text-secondary;
+  text-align: center;
+  border: 1px dashed theme.$border-subtle-01;
+}
+@media (max-width: 42rem) {
+  .evp-reg__settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
