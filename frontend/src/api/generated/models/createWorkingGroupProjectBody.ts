@@ -37,7 +37,7 @@ export interface CreateWorkingGroupProjectBody {
   /** @nullable */
   endsOn?: string | null;
   /**
-     * @minimum 1
+     * @minimum 0
      * @maximum 100000
      */
   people: number;

@@ -454,13 +454,17 @@ func (r *Runtime) apply(parent context.Context, value Configuration) {
 					}
 				},
 			}
-			if runErr := adapter.Run(ctx, sink); runErr != nil && !errors.Is(runErr, context.Canceled) {
+			superviseAdapter(ctx, adapter, sink, adapterRestartBackoff, func(runErr error, retryIn time.Duration) {
 				r.logger.Warn(
-					"adapter stopped",
+					"adapter stopped; restarting",
 					"assignment_id",
 					assignmentID.String(),
 					"error_type",
 					fmt.Sprintf("%T", runErr),
+					"error",
+					runErr.Error(),
+					"retry_in",
+					retryIn.String(),
 				)
 				code := classifyAdapterError(runErr)
 				r.mu.Lock()
@@ -471,8 +475,50 @@ func (r *Runtime) apply(parent context.Context, value Configuration) {
 					ErrorCode:                   &code,
 				}
 				r.mu.Unlock()
-			}
+			})
 		}(id, raw.ConfigurationVersion, adapter)
+	}
+}
+
+// adapterBackoff is how long the supervisor waits before restarting an adapter that stopped with an error.
+type adapterBackoff struct {
+	initial, maximum time.Duration
+	// healthyAfter is how long a run must last for the next failure to start again at initial.
+	healthyAfter time.Duration
+}
+
+var adapterRestartBackoff = adapterBackoff{initial: 5 * time.Second, maximum: 5 * time.Minute, healthyAfter: 10 * time.Minute}
+
+// superviseAdapter runs the adapter until ctx ends or it returns without an error, and restarts it after an
+// error with backoff. An adapter that stopped for good would leave its assignment looking assigned while
+// nothing reads the printer any more: run endings, print files, consumption and staff commands would wait
+// until the connector restarts.
+func superviseAdapter(
+	ctx context.Context,
+	adapter Adapter,
+	sink Sink,
+	backoff adapterBackoff,
+	onFailure func(err error, retryIn time.Duration),
+) {
+	delay := backoff.initial
+	for {
+		started := time.Now()
+		err := adapter.Run(ctx, sink)
+		if err == nil || ctx.Err() != nil || errors.Is(err, context.Canceled) {
+			return
+		}
+		if time.Since(started) >= backoff.healthyAfter {
+			delay = backoff.initial
+		}
+		onFailure(err, delay)
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+		delay = min(delay*2, backoff.maximum)
 	}
 }
 

@@ -1357,6 +1357,32 @@ export const createWorkingGroupProjectItem = async (projectId: UUIDv7,
 );}
 
 
+export const getAddWorkingGroupProjectPurchaseToPlanUrl = (projectId: UUIDv7,
+    purchaseId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-projects/${projectId}/purchases/${purchaseId}/plan-item`
+}
+
+/**
+ * Adds a cost plan item from a purchase of the project that belongs to no item yet (its text, estimated total and link) and links the purchase to it. Same rights and states as adding a cost plan item. A declined purchase or one that already belongs to an item is refused with 409 `working_group_project_state`.
+ * @summary Put a purchase of the project into the cost plan
+ */
+export const addWorkingGroupProjectPurchaseToPlan = async (projectId: UUIDv7,
+    purchaseId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupProject> => {
+
+  return apiFetch<WorkingGroupProject>(getAddWorkingGroupProjectPurchaseToPlanUrl(projectId,purchaseId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
 export const getReorderWorkingGroupProjectItemsUrl = (projectId: UUIDv7,) => {
 
 

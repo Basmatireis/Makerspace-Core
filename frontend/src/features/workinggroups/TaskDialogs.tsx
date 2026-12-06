@@ -159,7 +159,7 @@ export function WriteTicketDialog({
       size="md"
       primary="Send"
       pending={create.isPending}
-      failed={create.isError ? CHECK_FIELDS : undefined}
+      failed={create.isError ? taskErrorText(create.error, CHECK_FIELDS) : undefined}
       failedTitle="Ticket not sent"
       onClose={onClose}
       onSubmit={() => void submit()}
@@ -329,7 +329,7 @@ export function NewTodoDialog({
       size="md"
       primary="Add"
       pending={create.isPending}
-      failed={create.isError ? CHECK_FIELDS : undefined}
+      failed={create.isError ? taskErrorText(create.error, CHECK_FIELDS) : undefined}
       failedTitle="To-do not added"
       onClose={onClose}
       onSubmit={() => void submit()}
@@ -684,7 +684,13 @@ function ColumnsForm({ group, onClose }: { group: WorkingGroup; onClose: () => v
       heading="Edit columns"
       primary="Save"
       pending={save.isPending}
-      failed={save.isError ? (nameTaken ? 'Two columns have the same name.' : CHECK_FIELDS) : undefined}
+      failed={
+        save.isError
+          ? nameTaken
+            ? 'Two columns have the same name.'
+            : taskErrorText(save.error, CHECK_FIELDS)
+          : undefined
+      }
       failedTitle="Columns not saved"
       onClose={onClose}
       onSubmit={() => void submit()}

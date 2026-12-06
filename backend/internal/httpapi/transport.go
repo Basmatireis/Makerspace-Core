@@ -1,10 +1,14 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/people"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
+	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/oapi-codegen/nullable"
 )
 
@@ -32,6 +36,20 @@ func nullablePointer[T any, S any](value *T, convert func(T) S) nullable.Nullabl
 		return nullable.NewNullNullable[S]()
 	}
 	return nullable.NewNullableWithValue(convert(*value))
+}
+
+// contractField names the request field that broke the API contract, as a dotted path such as "items.0.link" or the
+// parameter name, so clients can show the message next to it. It never carries the refused value.
+func contractField(err error) string {
+	var schemaErr *openapi3.SchemaError
+	if errors.As(err, &schemaErr) {
+		return strings.Join(schemaErr.JSONPointer(), ".")
+	}
+	var requestErr *openapi3filter.RequestError
+	if errors.As(err, &requestErr) && requestErr.Parameter != nil {
+		return requestErr.Parameter.Name
+	}
+	return ""
 }
 
 func invalidRequest(reason string) *apperror.Error {

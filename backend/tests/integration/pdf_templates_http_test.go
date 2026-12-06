@@ -1012,3 +1012,18 @@ func TestCashbookOrderSummaryIsRedactedWithoutOrdersRead(t *testing.T) {
 		}
 	}
 }
+
+// A request that breaks the API contract names the refused field, so the app can show the message next to it.
+func TestContractViolationNamesTheField(t *testing.T) {
+	h := newPDFTemplatesHTTP(t)
+	response := h.master.call(http.MethodPost, "/working-group-projects", map[string]any{
+		"groupId": "0190c1b2-7a3f-7c00-8000-000000000001", "title": "Rack", "goal": "", "benefit": "",
+		"people": -1, "plannedIncome": "0.00", "alcohol": false, "advanceRequested": false,
+	})
+	assertStatus(t, response, http.StatusBadRequest)
+	var refused openapi.Error
+	decodeResponse(t, response, &refused)
+	if refused.Code != "invalid_request" || refused.Details == nil || (*refused.Details)["field"] != "people" {
+		t.Fatalf("refused = %+v", refused)
+	}
+}

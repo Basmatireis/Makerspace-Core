@@ -221,6 +221,8 @@ type Querier interface {
 	SetWorkingGroupProjectWiRef(ctx context.Context, arg SetWorkingGroupProjectWiRefParams) error
 	SetWorkingGroupPurchaseAttachment(ctx context.Context, arg SetWorkingGroupPurchaseAttachmentParams) error
 	SetWorkingGroupPurchaseOrderInvoice(ctx context.Context, arg SetWorkingGroupPurchaseOrderInvoiceParams) error
+	// Links a purchase of the project that belongs to no cost plan item yet.
+	SetWorkingGroupPurchasePlanItem(ctx context.Context, arg SetWorkingGroupPurchasePlanItemParams) (int64, error)
 	SetWorkingGroupTicketLink(ctx context.Context, arg SetWorkingGroupTicketLinkParams) (int64, error)
 	SetWorkingGroupTicketState(ctx context.Context, arg SetWorkingGroupTicketStateParams) (int64, error)
 	SetWorkingGroupTodoDone(ctx context.Context, arg SetWorkingGroupTodoDoneParams) (int64, error)
