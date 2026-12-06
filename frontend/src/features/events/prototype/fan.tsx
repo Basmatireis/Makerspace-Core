@@ -94,7 +94,8 @@ export function Fan({
   onClick?: () => void;
 }) {
   const box = useRef<HTMLSpanElement>(null);
-  // Closed, the fan never runs into the button column: as many avatars as the column holds, then "+N".
+  // Closed, the fan never runs into the button column: as many avatars as the column holds, then "+N". The estimate
+  // from the width is checked against the real layout below, since "+N" and the count vary in width.
   const [room, setRoom] = useState(max);
   useEffect(() => {
     const element = box.current;
@@ -108,6 +109,12 @@ export function Fan({
     observer.observe(element);
     return () => observer.disconnect();
   }, [max]);
+  const places = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const element = box.current;
+    const row = places.current;
+    if (element && row && room > 2 && row.scrollWidth > element.clientWidth + 0.5) setRoom(room - 1);
+  }, [room, dots.length]);
   const [open, setOpen] = useState<{
     width: number;
     background: string;
@@ -206,7 +213,7 @@ export function Fan({
         leaving.current = window.setTimeout(() => setOpen(null), FOLD_MS);
       }}
     >
-      <span className="od-places" style={open ? { visibility: 'hidden' } : undefined}>
+      <span ref={places} className="od-places" style={open ? { visibility: 'hidden' } : undefined}>
         <span className="od-places__dots evp-fan">{closed}</span>
         <span className="od-places__n">{count}</span>
       </span>

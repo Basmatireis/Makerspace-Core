@@ -590,6 +590,10 @@
 .evp-fanbox {
   position: relative;
   display: block;
+  // Never wider than the places column: the closed fan measures this width to decide how many avatars fit.
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 .evp-fan-open {
   position: absolute;
@@ -643,6 +647,9 @@
   display: flex;
   justify-content: flex-end;
   max-inline-size: 100%;
+}
+.evp-fanbox .od-places__dots {
+  flex: none;
 }
 // Right-aligned places: a fixed-width count keeps the avatars' right edges in one line.
 .evp-fanbox .od-places__n {
