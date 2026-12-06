@@ -1,5 +1,6 @@
 import { InlineLoading, InlineNotification, Link } from '@carbon/react';
 import { useEffect, useRef, useState } from 'react';
+import { NotAPdfError } from './pdfBytes';
 import './pdf.scss';
 
 /** Shows a same-origin PDF as canvases; the pdf.js renderer is imported only when this mounts (when it is shown). */
@@ -11,7 +12,7 @@ export function PdfPages({
   /** Called once every page is rendered (true), or when the document could not be shown (false). */
   onDone?: (ok: boolean) => void;
 }) {
-  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed' | 'intercepted'>('loading');
   const host = useRef<HTMLDivElement>(null);
   const done = useRef(onDone);
   useEffect(() => {
@@ -28,9 +29,9 @@ export function PdfPages({
         setStatus('ready');
         if (!controller.signal.aborted) done.current?.(true);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        setStatus('failed');
+        setStatus(error instanceof NotAPdfError ? 'intercepted' : 'failed');
         done.current?.(false);
       });
     return () => controller.abort();
@@ -39,6 +40,15 @@ export function PdfPages({
   return (
     <div className="pdf-viewer">
       {status === 'loading' && <InlineLoading description="Loading Lab Rules…" />}
+      {status === 'intercepted' && (
+        <InlineNotification
+          kind="error"
+          lowContrast
+          hideCloseButton
+          title="The Lab Rules could not be displayed."
+          subtitle="This browser replaced the PDF with a page of its own. In Fully Kiosk, set View Remote PDF Files to Disabled."
+        />
+      )}
       {status === 'failed' && (
         <>
           {/* Carbon's InlineNotification throws on interactive children, so the link sits below it. */}

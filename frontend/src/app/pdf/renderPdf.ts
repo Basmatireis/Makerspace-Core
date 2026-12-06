@@ -1,4 +1,5 @@
 import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { assertPdfBytes } from './pdfBytes';
 
 // A Vite worker entry: it is emitted as a hashed .js file on our own origin (nginx serves .mjs as octet-stream).
 GlobalWorkerOptions.workerPort = new Worker(new URL('pdfjs-dist/legacy/build/pdf.worker.min.mjs', import.meta.url), {
@@ -16,6 +17,7 @@ export async function renderPdf(url: string, container: HTMLElement, signal: Abo
   const response = await fetch(url, { credentials: 'same-origin', signal });
   if (!response.ok) throw new Error('PDF request failed');
   const data = new Uint8Array(await response.arrayBuffer());
+  assertPdfBytes(data);
   const task = getDocument({ data });
   const onAbort = () => void task.destroy();
   signal.addEventListener('abort', onAbort);

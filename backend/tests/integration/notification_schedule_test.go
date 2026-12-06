@@ -194,6 +194,9 @@ func TestRunDryRunTestAndActivityEnforcePermissions(t *testing.T) {
 	e.unpaidOrder(owing, "finalized", 12)
 	reader := e.person("reader", e.grant(authorization.NotificationRulesRead))
 	rule := e.scheduleRule("Balance", func(in *notifyrules.RuleInput) {
+		// Daily, so the 30-day estimate below is never zero: a monthly rule on the 1st has no run in the next 30 days
+		// when the test runs after 09:00 on the 1st of a 31-day month.
+		in.Definition.Trigger.Schedule = &notifyrules.Schedule{Repeat: notifyrules.RepeatDaily, Time: "09:00"}
 		in.Definition.Loop = &notifyrules.Loop{Collection: "people", Mode: notifyrules.ModeEach, Filter: gtZero("i.unpaid")}
 	}, notifyrules.Action{
 		Channel: notifyrules.ChannelEmail, Recipients: []string{"item:item"}, Title: "Balance {person.unpaid}", Body: "Please pay.",
