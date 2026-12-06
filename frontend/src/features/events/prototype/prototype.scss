@@ -408,6 +408,12 @@
   min-block-size: 3rem;
   background: theme.$layer-01;
 }
+.evp-toolbar__note {
+  align-self: center;
+  margin-inline-end: auto;
+  padding-inline: $spacing-05;
+  @include type-style('body-compact-01');
+}
 .evp-toolbar > .cds--btn {
   min-block-size: 3rem;
 }
@@ -591,8 +597,10 @@
   inset-inline-end: 0;
   display: flex;
   align-items: center;
-  padding-inline-start: 1rem;
+  padding-inline-start: 2.5rem;
   background: var(--evp-row-bg, #{theme.$layer-01});
+  // A soft edge towards the text that stays visible.
+  mask-image: linear-gradient(to right, transparent, #000 2.5rem);
 }
 .evp-fan-open__track {
   position: relative;
@@ -620,7 +628,18 @@
   outline-offset: 2px;
 }
 .evp-fanbox .od-places {
+  display: flex;
+  justify-content: flex-end;
   max-inline-size: 100%;
+}
+// Right-aligned places: a fixed-width count keeps the avatars' right edges in one line.
+.evp-fanbox .od-places__n {
+  flex: none;
+  min-inline-size: 2.5rem;
+}
+.od-row--head.evp-row > .evp-places-head {
+  padding-inline-end: calc(2.5rem + #{$spacing-03});
+  text-align: end;
 }
 
 // Registration dialog: off is only the switch; on puts the settings above the list.

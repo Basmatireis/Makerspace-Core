@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type 
 const SIZE = 28; // avatar diameter in px (1.75rem)
 const GAP = 4;
 const COUNT = 56; // room for the "5/8" count at the right end
-const PAD = 16; // fade-in on the left edge of the open fan
+const PAD = 40; // the fade on the left edge of the open fan, over the text it covers
 const STEP = 20; // closed: each avatar shows 20 px before the next one covers it
 
 /**
@@ -13,12 +13,9 @@ const STEP = 20; // closed: each avatar shows 20 px before the next one covers i
  * - Too many: a magnifier like the macOS Dock. The avatars near the pointer are fully visible, the ones further out
  *   overlap more, and the whole fan always fills exactly the available width.
  */
-function layout(count: number, available: number, inColumn: number, pointer: number | null): number[] {
+function layout(count: number, available: number, pointer: number | null): number[] {
   const natural = count * SIZE + (count - 1) * GAP;
-  if (natural <= inColumn) {
-    const start = available - inColumn;
-    return Array.from({ length: count }, (_, index) => start + index * (SIZE + GAP));
-  }
+  // Fits in the column or the row: spread out from the right edge, like the closed fan.
   if (natural <= available) {
     const start = available - natural;
     return Array.from({ length: count }, (_, index) => start + index * (SIZE + GAP));
@@ -101,7 +98,6 @@ export function Fan({
   }, [max]);
   const [open, setOpen] = useState<{
     width: number;
-    inColumn: number;
     background: string;
     texture: CSSProperties;
     top: number;
@@ -130,11 +126,13 @@ export function Fan({
     const action = row.querySelector<HTMLElement>('.od-act, .evp-row-tools');
     const right = Math.min(column.right, (action?.getBoundingClientRect().left ?? column.right + 8) - 8);
     const text = row.querySelector<HTMLElement>('.evp-what, .evp-slotname');
-    const left = Math.min(column.left, text?.getBoundingClientRect().left ?? column.left);
-    const width = right - left;
+    const furthest = Math.min(column.left, text?.getBoundingClientRect().left ?? column.left);
+    // Cover only as much of the text as the avatars need, at most up to where the text starts.
+    const needed = dots.length * SIZE + (dots.length - 1) * GAP + COUNT + PAD;
+    const width = Math.min(right - furthest, Math.max(right - column.left, needed));
+    const left = right - width;
     setOpen({
       width,
-      inColumn: right - column.left,
       background: backgroundOf(row),
       // The row's own texture (the hatching of programme items), lined up with the row behind it.
       texture: textureOf(row, left),
@@ -147,7 +145,7 @@ export function Fan({
   };
 
   const available = open ? open.width - COUNT - PAD : 0;
-  const positions = open ? layout(dots.length, available, open.inColumn - COUNT, pointer) : [];
+  const positions = open ? layout(dots.length, available, pointer) : [];
   const focus = pointer ?? available;
 
   return (

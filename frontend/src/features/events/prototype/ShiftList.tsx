@@ -1,5 +1,5 @@
 import { WarningAlt } from '@carbon/icons-react';
-import { Link as CarbonLink } from '@carbon/react';
+import { Checkbox, Link as CarbonLink } from '@carbon/react';
 import { Fragment, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { addCalendarDays } from '../../../app/dateTime';
@@ -33,6 +33,7 @@ export function ShiftList({
   onSelect,
   sessions,
   onAttendees,
+  selection,
 }: {
   refs: ShiftRef[];
   group: 'week' | 'day';
@@ -45,6 +46,8 @@ export function ShiftList({
   sessions?: { list: Session[]; render: (session: Session, showDate: boolean) => ReactNode };
   /** Opens the attendee list of a shift that takes registrations. */
   onAttendees?: (target: AttendTarget) => void;
+  /** Select mode for changing several items at once, like Select on Open Days. Keys are `shift:<id>`. */
+  selection?: { checked: ReadonlySet<string>; toggle: (key: string) => void };
 }) {
   const { events, persona } = usePrototype();
   const today = dateOf(new Date());
@@ -71,12 +74,12 @@ export function ShiftList({
   const sortedGroups = [...groups].sort(([a], [b]) => a.localeCompare(b));
 
   return (
-    <div className="od-list evp-list" role="list">
+    <div className={`od-list evp-list${selection ? ' is-selecting' : ''}`} role="list">
       <div className="od-row od-row--head evp-row" aria-hidden="true">
         <span>Date</span>
         <span>Time</span>
         <span>{showEvent ? 'Event · shift' : sessions ? 'Programme and shifts' : 'Shift'}</span>
-        <span>Places</span>
+        <span className="evp-places-head">Places</span>
         <span />
       </div>
       {sortedGroups.map(([key, entries]) => (
@@ -127,10 +130,13 @@ export function ShiftList({
               : shown.some((item) => joinState(event, shift, item, persona).kind === 'joinable')
                 ? 'open'
                 : 'neutral';
-            const select = () => onSelect(shift.id);
-            const onKey = (key: KeyboardEvent) => {
-              if (key.target === key.currentTarget && (key.key === 'Enter' || key.key === ' ')) {
-                key.preventDefault();
+            const key = `shift:${shift.id}`;
+            const checked = Boolean(selection?.checked.has(key));
+            const select = () => (selection ? selection.toggle(key) : onSelect(shift.id));
+            const highlighted = selection ? checked : selectedId === shift.id;
+            const onKey = (press: KeyboardEvent) => {
+              if (press.target === press.currentTarget && (press.key === 'Enter' || press.key === ' ')) {
+                press.preventDefault();
                 select();
               }
             };
@@ -138,7 +144,7 @@ export function ShiftList({
               <Fragment key={shift.id}>
                 {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the row holds its own buttons; Enter and Space open it, like the click */}
                 <div
-                  className={`od-row evp-row state-${state}${selectedId === shift.id ? ' is-selected' : ''}${single && !shift.attendance ? '' : ' has-slots'}${underSession ? ' evp-in-session' : ''}`}
+                  className={`od-row evp-row state-${state}${highlighted ? ' is-selected' : ''}${single && !shift.attendance ? '' : ' has-slots'}${underSession ? ' evp-in-session' : ''}`}
                   role="listitem"
                   // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard entry to the row's click action
                   tabIndex={0}
@@ -147,6 +153,17 @@ export function ShiftList({
                   onClick={select}
                   onKeyDown={onKey}
                 >
+                  {selection && (
+                    <span className="od-check" role="presentation" onClick={(click) => click.stopPropagation()}>
+                      <Checkbox
+                        id={`evp-check-${shift.id}`}
+                        labelText={`Select ${shift.name} ${shiftTime(shift)}`}
+                        hideLabel
+                        checked={checked}
+                        onChange={() => selection.toggle(key)}
+                      />
+                    </span>
+                  )}
                   <DateBlock instant={sameDate ? undefined : shift.startsAt} />
                   <span className="od-when">
                     <b>{shiftTime(shift)}</b>
@@ -178,7 +195,7 @@ export function ShiftList({
                     {single && <PlaceDots event={event} shift={shift} position={single} fan />}
                   </span>
                   <span className="od-act">
-                    {single ? (
+                    {selection ? null : single ? (
                       <RowAction event={event} shift={shift} position={single} />
                     ) : (
                       <span className="evp-act-note">{shown.length} positions</span>
@@ -202,17 +219,17 @@ export function ShiftList({
                         <PlaceDots event={event} shift={shift} position={item} fan />
                       </span>
                       <span className="od-act">
-                        <RowAction event={event} shift={shift} position={item} />
+                        {!selection && <RowAction event={event} shift={shift} position={item} />}
                       </span>
                     </div>
                   ))}
                 {shift.attendance && (
                   // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the Attendees button is the keyboard path
                   <div
-                    className="od-row od-row--slot evp-row evp-row--attend state-neutral"
+                    className={`od-row od-row--slot evp-row evp-row--attend state-neutral${highlighted ? ' is-selected' : ''}`}
                     role="listitem"
                     aria-label={`${shift.name}: attendees`}
-                    onClick={() => onAttendees?.({ eventId: event.id, shiftId: shift.id })}
+                    onClick={() => (selection ? select() : onAttendees?.({ eventId: event.id, shiftId: shift.id }))}
                   >
                     <span className="od-date od-date--same" aria-hidden="true" />
                     <span />
@@ -223,7 +240,7 @@ export function ShiftList({
                       <AttendDots attendance={shift.attendance} />
                     </span>
                     <span className="od-act" onClick={(click) => click.stopPropagation()} role="presentation">
-                      <AttendButton event={event} target={{ eventId: event.id, shiftId: shift.id }} />
+                      {!selection && <AttendButton event={event} target={{ eventId: event.id, shiftId: shift.id }} />}
                     </span>
                   </div>
                 )}

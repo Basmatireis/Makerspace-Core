@@ -1,7 +1,7 @@
 import '../styles.scss';
 import '../../opendays/opendays.scss';
 import './prototype.scss';
-import { Add, Edit, Launch, UserMultiple } from '@carbon/icons-react';
+import { Add, CheckboxChecked, Edit, Launch, UserMultiple } from '@carbon/icons-react';
 import {
   Button,
   Checkbox,
@@ -24,6 +24,7 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { PanelFrame } from '../../../app/components/PanelFrame';
+import { PANEL_DOCK_QUERY, useMediaQuery } from '../../../app/components/useMediaQuery';
 import { PageShell } from '../../../app/PageShell';
 import { EmptyState } from '../../../app/PageState';
 import { SectionTabs } from '../../opendays/components/SectionTabs';
@@ -44,7 +45,6 @@ import {
   ME,
   rangeOf,
   requiredOf,
-  shortOf,
   attendanceOf,
   targetName,
   type AttendTarget,
@@ -55,11 +55,12 @@ import {
 import { AttendDots, DateBlock, PrototypeBar, shiftTime, StatusTag } from './parts';
 import { AttendButton, attendanceLabel, PolicyEditor, PolicyTag } from './policy';
 import { EventDetailsModal, PublicPageModal, SessionModal, ShiftEditHost, ShiftModal, TaskModal } from './edit';
+import { BulkPanel } from './bulk';
 import { ShiftList } from './ShiftList';
 import { ShiftPanel } from './ShiftPanel';
 import { PrototypeProvider, usePrototype } from './store';
 
-type Tab = 'schedule' | 'helpers' | 'tasks' | 'public';
+type Tab = 'schedule' | 'tasks' | 'public';
 
 export function EventPagePrototype() {
   return (
@@ -81,6 +82,20 @@ function EventPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<'details' | 'shift' | 'session' | Session | null>(null);
   const [attendees, setAttendees] = useState<AttendTarget | null>(null);
+  // Select mode, like Select on Open Days: tick programme items and shifts, then change them together.
+  const [selecting, setSelecting] = useState(false);
+  // Without the docked panel the change form is a sheet over the list, so it opens only on request.
+  const docked = useMediaQuery(PANEL_DOCK_QUERY);
+  const [bulkSheet, setBulkSheet] = useState(false);
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (key: string) =>
+    setChecked((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  const selection = selecting ? { checked, toggle } : undefined;
   const event = find(eventId);
   const organizer = isOrganizer(persona);
   const crumbs = [{ label: 'Events', to: '/events/prototype' }];
@@ -95,7 +110,6 @@ function EventPage() {
     { id: 'schedule', label: 'Schedule', count: event.sessions.length + event.shifts.length },
     ...(organizer
       ? [
-          { id: 'helpers' as const, label: 'Helpers' },
           { id: 'tasks' as const, label: 'Tasks', count: event.tasks.filter((task) => !task.done).length },
           { id: 'public' as const, label: 'Public page' },
         ]
@@ -137,6 +151,7 @@ function EventPage() {
           onChange={(id) => {
             setParams(id === 'schedule' ? {} : { tab: id }, { replace: true });
             setSelected(null);
+            setSelecting(false);
           }}
         />
       }
@@ -189,20 +204,47 @@ function EventPage() {
             <div className="od-main">
               {organizer && (
                 <div className="evp-toolbar">
+                  {selecting && (
+                    <span className="evp-toolbar__note">
+                      {checked.size ? `${checked.size} selected` : 'Pick programme items and shifts'}
+                    </span>
+                  )}
                   <Button
                     kind="ghost"
                     size="lg"
-                    renderIcon={UserMultiple}
-                    onClick={() => setAttendees({ eventId: event.id })}
+                    aria-pressed={selecting}
+                    renderIcon={selecting ? undefined : CheckboxChecked}
+                    onClick={() => {
+                      setSelecting((value) => !value);
+                      setChecked(new Set());
+                      setSelected(null);
+                    }}
                   >
-                    Registration
+                    {selecting ? 'Done' : 'Select'}
                   </Button>
-                  <Button kind="secondary" size="lg" renderIcon={Add} onClick={() => setEditing('session')}>
-                    Add programme item
-                  </Button>
-                  <Button kind="primary" size="lg" renderIcon={Add} onClick={() => setEditing('shift')}>
-                    Add shift
-                  </Button>
+                  {selecting && !docked && (
+                    <Button kind="primary" size="lg" disabled={!checked.size} onClick={() => setBulkSheet(true)}>
+                      Edit selected
+                    </Button>
+                  )}
+                  {!selecting && (
+                    <>
+                      <Button
+                        kind="ghost"
+                        size="lg"
+                        renderIcon={UserMultiple}
+                        onClick={() => setAttendees({ eventId: event.id })}
+                      >
+                        Registration
+                      </Button>
+                      <Button kind="secondary" size="lg" renderIcon={Add} onClick={() => setEditing('session')}>
+                        Add programme item
+                      </Button>
+                      <Button kind="primary" size="lg" renderIcon={Add} onClick={() => setEditing('shift')}>
+                        Add shift
+                      </Button>
+                    </>
+                  )}
                 </div>
               )}
               {refs.length || event.sessions.length ? (
@@ -213,6 +255,7 @@ function EventPage() {
                   selectedId={selected}
                   onSelect={setSelected}
                   onAttendees={setAttendees}
+                  selection={selection}
                   sessions={{
                     list: event.sessions,
                     render: (session, showDate) => (
@@ -223,6 +266,7 @@ function EventPage() {
                         organizer={organizer}
                         onEdit={() => setEditing(session)}
                         onAttendees={() => setAttendees({ eventId: event.id, sessionId: session.id })}
+                        selection={selection}
                       />
                     ),
                   }}
@@ -235,9 +279,9 @@ function EventPage() {
               )}
             </div>
             <PanelFrame
-              label="Shift details"
-              open={Boolean(selectedRef)}
-              onClose={() => setSelected(null)}
+              label={selecting ? 'Change selected' : 'Shift details'}
+              open={selecting ? docked || bulkSheet : Boolean(selectedRef)}
+              onClose={() => (selecting ? setBulkSheet(false) : setSelected(null))}
               placeholder={
                 <div className="evp-panel-text">
                   <p>{event.description}</p>
@@ -248,11 +292,32 @@ function EventPage() {
                 </div>
               }
             >
-              {selectedRef && <ShiftPanel refOf={selectedRef} onClose={() => setSelected(null)} />}
+              {selecting ? (
+                <BulkPanel
+                  event={event}
+                  checked={checked}
+                  onUnselect={toggle}
+                  onSelectAll={() =>
+                    setChecked(
+                      new Set([
+                        ...event.sessions.map((session) => `session:${session.id}`),
+                        ...event.shifts.map((shift) => `shift:${shift.id}`),
+                      ]),
+                    )
+                  }
+                  onClear={() => setChecked(new Set())}
+                  onDone={() => {
+                    setSelecting(false);
+                    setBulkSheet(false);
+                    setChecked(new Set());
+                  }}
+                />
+              ) : (
+                selectedRef && <ShiftPanel refOf={selectedRef} onClose={() => setSelected(null)} />
+              )}
             </PanelFrame>
           </div>
         )}
-        {tab === 'helpers' && <Helpers event={event} />}
         {tab === 'tasks' && <Tasks event={event} />}
         {tab === 'public' && <PublicTab event={event} />}
       </div>
@@ -268,6 +333,7 @@ function SessionRow({
   organizer,
   onEdit,
   onAttendees,
+  selection,
 }: {
   event: ProtoEvent;
   session: Session;
@@ -275,11 +341,31 @@ function SessionRow({
   organizer: boolean;
   onEdit: () => void;
   onAttendees: () => void;
+  selection?: { checked: ReadonlySet<string>; toggle: (key: string) => void };
 }) {
   const { setSessionPublic } = usePrototype();
   const target = { eventId: event.id, sessionId: session.id };
+  const key = `session:${session.id}`;
+  const checked = Boolean(selection?.checked.has(key));
   return (
-    <div className="od-row evp-row evp-session" role="listitem" aria-label={`Programme: ${session.name}`}>
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- in select mode the checkbox is the keyboard path
+    <div
+      className={`od-row evp-row evp-session${checked ? ' is-selected' : ''}`}
+      role="listitem"
+      aria-label={`Programme: ${session.name}`}
+      onClick={selection ? () => selection.toggle(key) : undefined}
+    >
+      {selection && (
+        <span className="od-check" role="presentation" onClick={(click) => click.stopPropagation()}>
+          <Checkbox
+            id={`evp-check-${session.id}`}
+            labelText={`Select ${session.name}`}
+            hideLabel
+            checked={checked}
+            onChange={() => selection.toggle(key)}
+          />
+        </span>
+      )}
       <DateBlock instant={showDate ? session.startsAt : undefined} />
       <span className="od-when">
         <b>{timeRange(session.startsAt, session.endsAt)}</b>
@@ -297,11 +383,13 @@ function SessionRow({
         <small>{[session.location, session.description].filter(Boolean).join(' · ')}</small>
       </span>
       <span className="od-col">
-        {session.attendance && <AttendDots attendance={session.attendance} onClick={onAttendees} />}
+        {session.attendance && (
+          <AttendDots attendance={session.attendance} onClick={selection ? undefined : onAttendees} />
+        )}
       </span>
       <span className="od-act evp-row-tools">
-        {session.attendance && <AttendButton event={event} target={target} />}
-        {organizer && (
+        {!selection && session.attendance && <AttendButton event={event} target={target} />}
+        {organizer && !selection && (
           <OverflowMenu size="sm" flipped iconDescription={`Actions for ${session.name}`}>
             <OverflowMenuItem itemText="Edit" onClick={onEdit} />
             <OverflowMenuItem
@@ -315,65 +403,6 @@ function SessionRow({
           </OverflowMenu>
         )}
       </span>
-    </div>
-  );
-}
-
-function Helpers({ event }: { event: ProtoEvent }) {
-  const people = new Map<string, { name: string; rows: string[] }>();
-  for (const shift of event.shifts)
-    for (const position of shift.positions)
-      for (const helper of position.helpers) {
-        const entry = people.get(helper.id) ?? {
-          name: helper.id === ME.id ? `${helper.name} (you)` : helper.name,
-          rows: [],
-        };
-        entry.rows.push(`${shift.name} · ${position.name} (${shiftTime(shift)})`);
-        people.set(helper.id, entry);
-      }
-  const missing = event.shifts.reduce((sum, shift) => sum + shortOf(shift), 0);
-  return (
-    <div className="ev-stack">
-      {missing > 0 && (
-        <InlineNotification
-          kind="warning"
-          lowContrast
-          hideCloseButton
-          title={`${missing} places still open`}
-          subtitle="Assign people from the shift panel under Shifts, or share the Open for me list."
-        />
-      )}
-      <Table aria-label="Helpers" size="md">
-        <TableHead>
-          <TableRow>
-            <TableHeader>Person</TableHeader>
-            <TableHeader>Shifts</TableHeader>
-            <TableHeader>Count</TableHeader>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {[...people.values()]
-            .sort((a, b) => a.name.localeCompare(b.name))
-            .map((person) => (
-              <TableRow key={person.name}>
-                <TableCell>
-                  <span className="evp-person">
-                    <i className="od-av">{initials(person.name)}</i>
-                    {person.name}
-                  </span>
-                </TableCell>
-                <TableCell>
-                  <div className="ev-cell-stack">
-                    {person.rows.map((row) => (
-                      <span key={row}>{row}</span>
-                    ))}
-                  </div>
-                </TableCell>
-                <TableCell>{person.rows.length}</TableCell>
-              </TableRow>
-            ))}
-        </TableBody>
-      </Table>
     </div>
   );
 }
