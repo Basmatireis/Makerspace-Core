@@ -217,9 +217,8 @@ func TestKioskStaffSettingsNeedPermissionAndAKiosk(t *testing.T) {
 	body := map[string]any{
 		"name": "Entrance tablet", "deviceTypeId": env.typeID, "expiresAt": nil, "expectedVersion": version,
 		"sessionPolicyId": env.policyID, "terminalEnabled": true, "allowedApplicationModes": []string{"visitor_terminal"},
-		"checkInMethods": []string{"password", "email_code"}, "checkOutMethods": []string{"password"},
-		"allowTapCheckout": false, "offerSurveysAtCheckout": false, "kioskResetSeconds": 60, "capabilities": []string{},
-		"staffToolsEnabled": true, "staffPin": "246810",
+		"offerSurveysAtCheckout": false, "kioskResetSeconds": 60, "capabilities": []string{},
+		"staffToolsEnabled": true, "staffPin": kioskStaffPIN,
 	}
 	response := doJSONWithDevice(t, client, http.MethodPatch, server.URL+"/api/v1/managed-devices/"+
 		kiosk.Device.ID.String(), testOrigin, csrfToken, "", body)

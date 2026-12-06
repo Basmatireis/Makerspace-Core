@@ -28,7 +28,6 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/database"
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ratelimit"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/security"
 	visitordb "github.com/Basmatireis/Makerspace-Core/backend/internal/visitor/db"
 	"github.com/google/uuid"
@@ -47,9 +46,9 @@ var errLabRulesChanged = apperror.New(
 	"The Lab Rules changed while enrolling; read and accept the current version",
 )
 
-// EnrollmentNotifier mails the code that verifies a visitor's address.
+// EnrollmentNotifier mails the registration code that verifies a visitor's address.
 type EnrollmentNotifier interface {
-	SendEnrollmentEmailCode(context.Context, string, string, time.Time) error
+	SendRegistrationEmailCode(context.Context, string, string, time.Time) error
 }
 
 type Configuration struct {
@@ -75,12 +74,6 @@ type Context struct {
 	EmailVerified bool
 }
 
-type ContextIssue struct {
-	ContextToken string
-	CSRFToken    string
-	ExpiresAt    time.Time
-}
-
 type LabRulesVersion struct {
 	ID            uuid.UUID
 	HumanRevision string
@@ -89,7 +82,7 @@ type LabRulesVersion struct {
 }
 
 type EnrollmentState struct {
-	// Email is the address the last verification code went to on this context; empty before one was sent.
+	// Email is the address whose registration code opened this context.
 	Email string
 	// EmailVerified is whether that address was confirmed with its code.
 	EmailVerified bool
@@ -155,8 +148,6 @@ type Service struct {
 	notifier   EnrollmentNotifier
 	attendance EnrollmentAttendance
 	consents   EnrollmentConsents
-	// emailSends bounds the verification mails one address receives across enrollment contexts.
-	emailSends *ratelimit.Limiter
 }
 
 // SetAttendance wires the attendance module, which itself depends on services built after this one.
@@ -172,10 +163,7 @@ func NewService(
 	labRules *laborordnung.Service,
 	notifier EnrollmentNotifier,
 ) *Service {
-	return &Service{
-		pool: pool, config: cfg, files: fileService, labRules: labRules, notifier: notifier,
-		emailSends: ratelimit.New(EmailCodesPerContext, emailCodeRateWindow),
-	}
+	return &Service{pool: pool, config: cfg, files: fileService, labRules: labRules, notifier: notifier}
 }
 
 func (s *Service) GetConfiguration(ctx context.Context, principal authorization.Principal) (Configuration, error) {
@@ -278,59 +266,6 @@ func (s *Service) UpdateConfigurationTx(
 		Version:       row.Version,
 		UpdatedAt:     row.UpdatedAt,
 	}, nil
-}
-
-func (s *Service) Begin(ctx context.Context, device manageddevices.DeviceContext) (ContextIssue, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return ContextIssue{}, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	queries := visitordb.New(tx)
-	allowed, err := queries.IsDeviceTypeAllowed(ctx, device.ID)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (allowed == nil || !*allowed)) {
-		return ContextIssue{}, apperror.NotFound
-	}
-	if err != nil {
-		return ContextIssue{}, err
-	}
-	raw, digest, err := security.NewOpaqueToken()
-	if err != nil {
-		return ContextIssue{}, err
-	}
-	csrf, csrfDigest, err := security.NewOpaqueToken()
-	if err != nil {
-		return ContextIssue{}, err
-	}
-	expiresAt := time.Now().UTC().Add(enrollmentTTL)
-	id := ids.New()
-	if _, err := queries.CreateEnrollmentContext(
-		ctx,
-		visitordb.CreateEnrollmentContextParams{
-			ID:              id,
-			ManagedDeviceID: device.ID,
-			TokenDigest:     digest,
-			CsrfDigest:      csrfDigest,
-			ExpiresAt:       expiresAt,
-		},
-	); err != nil {
-		return ContextIssue{}, err
-	}
-	if err := audit.Write(
-		ctx,
-		tx,
-		audit.Event{
-			Action:       "visitor_enrollment.context_created",
-			ResourceType: "visitor_enrollment_context",
-			ResourceID:   &id,
-		},
-	); err != nil {
-		return ContextIssue{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return ContextIssue{}, err
-	}
-	return ContextIssue{ContextToken: raw, CSRFToken: csrf, ExpiresAt: expiresAt}, nil
 }
 
 func (s *Service) AuthenticateContext(ctx context.Context, raw string) (Context, error) {

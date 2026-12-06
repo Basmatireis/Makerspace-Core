@@ -505,7 +505,7 @@ func TestVisitFilesGoWithEveryCheckOutAndVoid(t *testing.T) {
 	selfVisit := env.checkIn(self)
 	selfFile := env.uploaded(env.linkToken(selfVisit), "a.stl")
 	selfKey := keyOf(selfFile.Id)
-	if _, err := service.PasswordCheckOut(env.ctx, device, "upload-self@example.test", "secret", "test", nil); err != nil {
+	if _, err := service.PublicCheckOut(env.ctx, device, selfVisit, nil); err != nil {
 		t.Fatal(err)
 	}
 	expectGone(selfVisit, selfFile.Id, selfKey)

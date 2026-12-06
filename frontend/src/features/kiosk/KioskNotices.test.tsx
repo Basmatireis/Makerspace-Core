@@ -6,6 +6,7 @@ import { App } from '../../app/App';
 import { BrandingProvider, defaultPublicConfiguration } from '../branding/branding';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
+import { checkInWithEmailCode } from '../../test/kioskCheckIn';
 
 const notice = (patch: Record<string, unknown>) => ({
   id: '0192f6f8-743e-7c77-a349-cd07c3e8a950',
@@ -24,7 +25,7 @@ const visit = (notices: unknown[]) => ({
   checkedInAt: '2026-10-09T12:00:00Z',
   checkedOutAt: null,
   status: 'checked_in',
-  checkInMethod: 'pin',
+  checkInMethod: 'email_code',
   checkOutMethod: null,
   admissionDecision: 'admitted',
   correctionReason: null,
@@ -41,8 +42,8 @@ function mockKiosk(contextNotices: unknown[], checkInNotices: unknown[] = []) {
         allowTapCheckout: true,
         offerSurveysAtCheckout: false,
         kioskResetSeconds: 60,
-        checkInMethods: ['password'],
-        checkOutMethods: ['password'],
+        checkInMethods: ['email_code'],
+        checkOutMethods: [],
         capabilities: [],
         staffDestination: 'login',
         staffToolsEnabled: false,
@@ -50,16 +51,11 @@ function mockKiosk(contextNotices: unknown[], checkInNotices: unknown[] = []) {
       }),
     ),
     http.get('*/api/v1/terminal/presence', () => HttpResponse.json({ items: [], count: 0 })),
-    http.post('*/api/v1/terminal/check-in/password', () => HttpResponse.json(visit(checkInNotices), { status: 201 })),
+    http.post('*/api/v1/terminal/check-in/email-code', () => HttpResponse.json(visit(checkInNotices), { status: 201 })),
   );
 }
 
-async function checkIn(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole('button', { name: 'Check in' }));
-  await user.type(await screen.findByLabelText('Email'), 'grace@example.test');
-  await user.type(screen.getByLabelText('Password'), 'secret');
-  await user.click(screen.getAllByRole('button', { name: 'Check in' }).at(-1) as HTMLElement);
-}
+const checkIn = (user: ReturnType<typeof userEvent.setup>) => checkInWithEmailCode(user);
 
 describe('kiosk rule notices', () => {
   it('shows banner notices on the start screen but keeps the other kinds for the result screen', async () => {

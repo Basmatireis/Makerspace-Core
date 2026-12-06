@@ -9,7 +9,7 @@ import {
   TextInput,
   Tile,
 } from '@carbon/react';
-import { ArrowLeft, ArrowRight, Email, FingerprintRecognition, Login, Password } from '@carbon/icons-react';
+import { ArrowRight, Email, FingerprintRecognition, Login, Password } from '@carbon/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { requestEmailLoginCode } from '../../api/generated/authentication/authentication';
@@ -18,6 +18,7 @@ import type { LoginRequest, SecondFactorMethod } from '../../api/generated/model
 import { ApiError, apiErrorCode } from '../../api/http-client';
 import { BrandMark } from '../../app/BrandMark';
 import { FullPageLoading } from '../../app/PageState';
+import { isEmailAddress } from '../../app/email';
 import {
   currentUserQueryOptions,
   notificationSettingsPath,
@@ -27,6 +28,7 @@ import {
 } from './auth';
 import { useBranding, usePageTitle } from '../branding/branding';
 import { LegalLinks } from '../branding/LegalLinks';
+import { KioskReturn } from './KioskReturn';
 
 // Second-factor and passkey code (including the base64url helpers) loads only when someone needs it.
 const SecondFactorStep = lazy(() =>
@@ -109,7 +111,7 @@ export function LoginPage() {
   const sendCode = async (event?: FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
     const address = codeEmail.trim();
-    if (!/^\S+@\S+\.\S+$/.test(address)) {
+    if (!isEmailAddress(address)) {
       setCodeEmailError('Enter a valid email address.');
       return;
     }
@@ -183,13 +185,7 @@ export function LoginPage() {
     <main className="auth-page auth-page--login">
       <section className="auth-card" aria-labelledby="login-title">
         <Stack gap={6}>
-          {fromKiosk && (
-            <div>
-              <Button as={Link} to="/kiosk" kind="ghost" size="md" renderIcon={ArrowLeft}>
-                Back to kiosk
-              </Button>
-            </div>
-          )}
+          {fromKiosk && <KioskReturn />}
           <div className="auth-card__heading">
             <div className="auth-card__brand">
               <BrandMark kind="logo" className="auth-card__logo" />

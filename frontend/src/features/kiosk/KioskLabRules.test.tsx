@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { App } from '../../app/App';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
+import { checkInWithEmailCode } from '../../test/kioskCheckIn';
 
 vi.mock('../../app/pdf/renderPdf', () => ({
   renderPdf: async (url: string, container: HTMLElement, _signal: AbortSignal, onFirstPage: () => void) => {
@@ -22,7 +23,7 @@ const visit = {
   checkedInAt: '2026-10-09T12:00:00Z',
   checkedOutAt: null,
   status: 'checked_in',
-  checkInMethod: 'pin',
+  checkInMethod: 'email_code',
   checkOutMethod: null,
   admissionDecision: 'admitted',
   correctionReason: null,
@@ -39,8 +40,8 @@ function mockKiosk(rules = { id: versionId, humanRevision: '2026-09', effectiveA
         allowTapCheckout: true,
         offerSurveysAtCheckout: false,
         kioskResetSeconds: 60,
-        checkInMethods: ['password'],
-        checkOutMethods: ['password'],
+        checkInMethods: ['email_code'],
+        checkOutMethods: [],
         capabilities: ['nfc'],
         staffDestination: 'login',
         staffToolsEnabled: false,
@@ -56,12 +57,7 @@ function mockKiosk(rules = { id: versionId, humanRevision: '2026-09', effectiveA
   };
 }
 
-async function submitCredentials(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole('button', { name: 'Check in' }));
-  await user.type(await screen.findByLabelText('Email'), 'grace@example.test');
-  await user.type(screen.getByLabelText('Password'), 'secret');
-  await user.click(screen.getAllByRole('button', { name: 'Check in' }).at(-1) as HTMLElement);
-}
+const submitCode = (user: ReturnType<typeof userEvent.setup>) => checkInWithEmailCode(user);
 
 const refused = (code: string) =>
   HttpResponse.json({ code, message: 'Lab Rules confirmation needed' }, { status: 409 });
@@ -71,7 +67,7 @@ describe('kiosk Lab Rules confirmation', () => {
     const bodies: Record<string, unknown>[] = [];
     mockKiosk();
     server.use(
-      http.post('*/api/v1/terminal/check-in/password', async ({ request }) => {
+      http.post('*/api/v1/terminal/check-in/email-code', async ({ request }) => {
         const body = (await request.json()) as Record<string, unknown>;
         bodies.push(body);
         return 'confirmLabRulesVersionId' in body
@@ -81,7 +77,7 @@ describe('kiosk Lab Rules confirmation', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
-    await submitCredentials(user);
+    await submitCode(user);
 
     expect(await screen.findByRole('heading', { name: 'Lab Rules, revision 2026-09' })).toBeInTheDocument();
     expect(await screen.findByText('Mock PDF viewer /api/v1/terminal/lab-rules.pdf')).toBeInTheDocument();
@@ -96,8 +92,8 @@ describe('kiosk Lab Rules confirmation', () => {
 
     expect(await screen.findByRole('heading', { name: 'Welcome, Grace!' })).toBeInTheDocument();
     expect(bodies).toEqual([
-      { email: 'grace@example.test', password: 'secret' },
-      { email: 'grace@example.test', password: 'secret', confirmLabRulesVersionId: versionId },
+      { email: 'grace@example.test', code: '123456' },
+      { email: 'grace@example.test', code: '123456', confirmLabRulesVersionId: versionId },
     ]);
   });
 
@@ -105,7 +101,7 @@ describe('kiosk Lab Rules confirmation', () => {
     const bodies: Record<string, unknown>[] = [];
     mockKiosk();
     server.use(
-      http.post('*/api/v1/terminal/check-in/password', async ({ request }) => {
+      http.post('*/api/v1/terminal/check-in/email-code', async ({ request }) => {
         const body = (await request.json()) as Record<string, unknown>;
         bodies.push(body);
         return body.deferLabRules
@@ -115,18 +111,18 @@ describe('kiosk Lab Rules confirmation', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
-    await submitCredentials(user);
+    await submitCode(user);
 
     await user.click(await screen.findByRole('button', { name: 'Later' }));
 
     expect(await screen.findByRole('heading', { name: 'Welcome, Grace!' })).toBeInTheDocument();
-    expect(bodies.at(-1)).toEqual({ email: 'grace@example.test', password: 'secret', deferLabRules: true });
+    expect(bodies.at(-1)).toEqual({ email: 'grace@example.test', code: '123456', deferLabRules: true });
   });
 
   it('reloads the rules and asks again when a newer revision became effective while reading', async () => {
     const kiosk = mockKiosk();
     server.use(
-      http.post('*/api/v1/terminal/check-in/password', async ({ request }) => {
+      http.post('*/api/v1/terminal/check-in/email-code', async ({ request }) => {
         const body = (await request.json()) as Record<string, unknown>;
         if (body.confirmLabRulesVersionId === versionId) {
           kiosk.publishNewRevision();
@@ -138,7 +134,7 @@ describe('kiosk Lab Rules confirmation', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
-    await submitCredentials(user);
+    await submitCode(user);
 
     await user.click(await screen.findByRole('checkbox', { name: /revision 2026-09/ }));
     await user.click(screen.getByRole('button', { name: 'Confirm and check in' }));
@@ -155,14 +151,14 @@ describe('kiosk Lab Rules confirmation', () => {
 
   it('drops the entered credentials when the person leaves the rules screen', async () => {
     mockKiosk();
-    server.use(http.post('*/api/v1/terminal/check-in/password', () => refused('lab_rules_confirmation_required')));
+    server.use(http.post('*/api/v1/terminal/check-in/email-code', () => refused('lab_rules_confirmation_required')));
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
-    await submitCredentials(user);
+    await submitCode(user);
     await user.click(await screen.findByRole('button', { name: 'Back' }));
 
     await user.click(await screen.findByRole('button', { name: 'Check in' }));
     await waitFor(() => expect(screen.getByLabelText('Email')).toHaveValue(''));
-    expect(screen.getByLabelText('Password')).toHaveValue('');
+    expect(screen.queryByLabelText('Code')).not.toBeInTheDocument();
   });
 });

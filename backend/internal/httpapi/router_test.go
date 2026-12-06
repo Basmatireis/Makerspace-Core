@@ -17,13 +17,13 @@ import (
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/attendance"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/auth"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/manageddevices"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/visitor"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -185,14 +185,22 @@ func TestVisitorEnrollmentCookiesUseStrictOneReadableCSRFPattern(t *testing.T) {
 	cfg.SessionCookieSecure = true
 	cfg.EnrollmentCookieName = "__Host-makerspace_enrollment"
 	cfg.EnrollmentCSRFName = "__Host-makerspace_enrollment_csrf"
-	response := visitorContextCookieResponse{config: cfg, issue: visitor.ContextIssue{
+	expiresAt := time.Now().UTC().Add(15 * time.Minute)
+	response := registrationStartedResponse{config: cfg, registration: attendance.Registration{
 		ContextToken: "enrollment-context-token",
 		CSRFToken:    "enrollment-csrf-token",
-		ExpiresAt:    time.Now().UTC().Add(15 * time.Minute),
+		ExpiresAt:    expiresAt,
 	}}
 	recorder := httptest.NewRecorder()
-	if err := response.VisitBeginVisitorEnrollmentResponse(recorder); err != nil {
+	if err := response.VisitTerminalEmailCodeCheckInResponse(recorder); err != nil {
 		t.Fatal(err)
+	}
+	if recorder.Code != http.StatusAccepted || recorder.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("registration start status=%d cache=%q", recorder.Code, recorder.Header().Get("Cache-Control"))
+	}
+	var body openapi.TerminalRegistrationStarted
+	if err := json.NewDecoder(recorder.Body).Decode(&body); err != nil || !body.ExpiresAt.Equal(expiresAt) {
+		t.Fatalf("registration start body=%#v err=%v", body, err)
 	}
 	cookies := recorder.Result().Cookies()
 	if len(cookies) != 2 {
@@ -414,7 +422,7 @@ func TestHandlerValidatesContractAndProtectsRoutes(t *testing.T) {
 		"/api/v1/scim/connectors",
 		"/api/v1/accounts/0192f6f8-743e-7c77-a349-cd07c3e8a921/invitations",
 		"/api/v1/accounts/0192f6f8-743e-7c77-a349-cd07c3e8a921/pin-enrollment",
-		"/api/v1/visitor-enrollment/context",
+		"/api/v1/terminal/check-in/email-code",
 	} {
 		request = httptest.NewRequest(http.MethodPost, path, bytes.NewBufferString(`{}`))
 		request.Header.Set("Content-Type", "application/json")

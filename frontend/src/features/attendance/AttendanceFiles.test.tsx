@@ -15,7 +15,7 @@ const visit: Visit = {
   checkedInAt: '2026-10-11T08:00:00Z',
   checkedOutAt: null,
   status: 'checked_in',
-  checkInMethod: 'pin',
+  checkInMethod: 'email_code',
   checkOutMethod: null,
   admissionDecision: 'admitted',
   correctionReason: null,

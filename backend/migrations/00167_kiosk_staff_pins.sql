@@ -30,26 +30,8 @@ ALTER TABLE pin_login_throttles DROP CONSTRAINT pin_login_throttles_dimension_ch
 ALTER TABLE pin_login_throttles
     ADD CONSTRAINT pin_login_throttles_dimension_check CHECK (dimension = 'kiosk_staff_device');
 
--- Kiosks no longer accept a PIN to check in or out. A kiosk left without a way to check in gets the emailed code and
--- the password; one left without a way to check out gets them too, unless tapping a name in the presence list is on.
-ALTER TABLE managed_devices DROP CONSTRAINT managed_devices_check_in_methods_check;
-ALTER TABLE managed_devices DROP CONSTRAINT managed_devices_check_out_methods_check;
-UPDATE managed_devices SET
-    check_in_methods = array_remove(check_in_methods, 'pin'),
-    check_out_methods = array_remove(check_out_methods, 'pin')
-WHERE 'pin' = ANY (check_in_methods) OR 'pin' = ANY (check_out_methods);
-UPDATE managed_devices SET check_in_methods = ARRAY['email_code', 'password']::text[]
-WHERE cardinality(check_in_methods) = 0;
-UPDATE managed_devices SET check_out_methods = ARRAY['email_code', 'password']::text[]
-WHERE cardinality(check_out_methods) = 0 AND NOT allow_tap_checkout;
-ALTER TABLE managed_devices ALTER COLUMN check_in_methods SET DEFAULT ARRAY['email_code', 'password']::text[];
-ALTER TABLE managed_devices ALTER COLUMN check_out_methods SET DEFAULT ARRAY['email_code', 'password']::text[];
-ALTER TABLE managed_devices
-    ADD CONSTRAINT managed_devices_check_in_methods_check CHECK (
-        check_in_methods <@ ARRAY['email_code', 'password']::text[] AND cardinality(check_in_methods) >= 1),
-    ADD CONSTRAINT managed_devices_check_out_methods_check CHECK (
-        check_out_methods <@ ARRAY['email_code', 'password']::text[]
-        AND (cardinality(check_out_methods) >= 1 OR allow_tap_checkout));
+-- Kiosks already check in only by emailed code and out only by a tap (migration 00165), so no kiosk method
+-- names a PIN any more.
 
 -- The shared staff PIN of a kiosk is replaced by the staff PINs of people; the switch stays. Open unlocks end.
 DELETE FROM kiosk_staff_unlocks;
@@ -97,17 +79,6 @@ ALTER TABLE managed_devices ADD COLUMN staff_pin_hash text CHECK (staff_pin_hash
 UPDATE managed_devices SET staff_tools_enabled = false WHERE staff_tools_enabled;
 ALTER TABLE managed_devices
     ADD CONSTRAINT managed_devices_staff_tools_pin_check CHECK (NOT staff_tools_enabled OR staff_pin_hash IS NOT NULL);
-
-ALTER TABLE managed_devices DROP CONSTRAINT managed_devices_check_in_methods_check;
-ALTER TABLE managed_devices DROP CONSTRAINT managed_devices_check_out_methods_check;
-ALTER TABLE managed_devices ALTER COLUMN check_in_methods SET DEFAULT ARRAY['email_code', 'pin', 'password']::text[];
-ALTER TABLE managed_devices ALTER COLUMN check_out_methods SET DEFAULT ARRAY['email_code', 'pin', 'password']::text[];
-ALTER TABLE managed_devices
-    ADD CONSTRAINT managed_devices_check_in_methods_check CHECK (
-        check_in_methods <@ ARRAY['email_code', 'pin', 'password']::text[] AND cardinality(check_in_methods) >= 1),
-    ADD CONSTRAINT managed_devices_check_out_methods_check CHECK (
-        check_out_methods <@ ARRAY['email_code', 'pin', 'password']::text[]
-        AND (cardinality(check_out_methods) >= 1 OR allow_tap_checkout));
 
 ALTER TABLE pin_login_throttles DROP CONSTRAINT pin_login_throttles_dimension_check;
 ALTER TABLE pin_login_throttles

@@ -212,9 +212,10 @@ func TestOngoingOpenDayTimeslotsAreJudgedOneByOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	local := e.now.In(vienna)
-	if sinceMidnight := local.Sub(time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, vienna)); sinceMidnight < 10*time.Minute {
-		t.Skip("an ended and an upcoming timeslot on the same date need a few minutes after midnight")
+	// The timeslots start between five minutes ago and a few minutes from now; close to midnight on either side they
+	// would fall on two dates.
+	if before, after := e.now.Add(-10*time.Minute).In(vienna), e.now.Add(10*time.Minute).In(vienna); before.YearDay() != after.YearDay() {
+		t.Skip("an ended and an upcoming timeslot on the same date need a few minutes away from midnight")
 	}
 	first := e.now.Add(-5 * time.Minute).Truncate(time.Minute)
 	day := e.openDay(first, 2*time.Minute, 2, 0)

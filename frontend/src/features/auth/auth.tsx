@@ -250,7 +250,6 @@ export function SessionEventHandler() {
           '/reset-password',
           '/complete-invitation',
           '/verify-email',
-          '/visitor-enrollment',
           '/kiosk',
           '/terminal',
           '/events/signup/manage',

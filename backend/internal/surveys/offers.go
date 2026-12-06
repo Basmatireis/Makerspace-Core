@@ -35,28 +35,19 @@ type Offer struct {
 
 var errSurveyUnavailable = apperror.New(http.StatusGone, "survey_unavailable", "The survey is no longer published")
 
-// OfferAtCheckOut offers the first survey whose check-out trigger asks at the tablet, unless the person switched the
-// question off or the survey's cooldown applies. It runs inside the check-out transaction, after the automatic
-// invitations were created, and starts the person's cooldown for the offered survey. It returns nil when nothing is
-// offered.
-func (s *Service) OfferAtCheckOut(ctx context.Context, tx pgx.Tx, personID, visitID, deviceID uuid.UUID) (*Offer, error) {
-	return s.offer(ctx, tx, personID, visitID, deviceID, false)
-}
-
-// OfferAfterTapCheckOut offers the same survey after a tap in the presence list. Anyone can tap any name, so the
-// tablet cannot know who answers: the answers are stored without a person (whatever the survey's own setting), and the
-// offer cannot switch a person's question off. While it is open the offer names the tapped person and the check-out,
-// exactly like a self check-out offer, so that "Send by e-mail" reaches the tapped person's own address and an answer
-// on the tablet holds back the automatic e-mail; using the offer clears both, and it is deleted once it expires.
+// OfferAfterTapCheckOut offers the first survey whose check-out trigger asks at the tablet after a tap in the presence
+// list, the only way to check out at a kiosk, unless the survey's cooldown applies. It runs inside the check-out
+// transaction, after the automatic invitations were created, starts the person's cooldown for the offered survey and
+// returns nil when nothing is offered. Anyone can tap any name, so the tablet cannot know who answers: the answers are
+// stored without a person (whatever the survey's own setting), and the offer cannot switch a person's question off.
+// While it is open the offer names the tapped person and the check-out, so that "Send by e-mail" reaches the tapped
+// person's own address and an answer on the tablet holds back the automatic e-mail; using the offer clears both, and it
+// is deleted once it expires.
 func (s *Service) OfferAfterTapCheckOut(
 	ctx context.Context,
 	tx pgx.Tx,
 	personID, checkOutRef, deviceID uuid.UUID,
 ) (*Offer, error) {
-	return s.offer(ctx, tx, personID, checkOutRef, deviceID, true)
-}
-
-func (s *Service) offer(ctx context.Context, tx pgx.Tx, personID, checkOutRef, deviceID uuid.UUID, afterTap bool) (*Offer, error) {
 	q := surveysdb.New(tx)
 	candidate, err := offerableSurvey(ctx, q, personID, checkOutRef)
 	if err != nil || candidate == nil {
@@ -73,7 +64,7 @@ func (s *Service) offer(ctx context.Context, tx pgx.Tx, personID, checkOutRef, d
 	expires := time.Now().UTC().Add(OfferLifetime)
 	if err = q.CreateSurveyOffer(ctx, surveysdb.CreateSurveyOfferParams{
 		ID: ids.New(), TokenDigest: digest, VisitID: &checkOutRef, PersonID: &personID, DeviceID: deviceID,
-		SurveyID: candidate.SurveyID, SurveyVersionID: candidate.SurveyVersionID, ExpiresAt: expires, AfterTap: afterTap,
+		SurveyID: candidate.SurveyID, SurveyVersionID: candidate.SurveyVersionID, ExpiresAt: expires, AfterTap: true,
 	}); err != nil {
 		return nil, err
 	}
@@ -95,7 +86,7 @@ func (s *Service) offer(ctx context.Context, tx pgx.Tx, personID, checkOutRef, d
 	}
 	return &Offer{
 		Token: token, SurveyName: candidate.SurveyName, QuestionCount: int(candidate.QuestionCount),
-		Anonymous: candidate.Anonymous || afterTap, CanAnswerNow: true,
+		Anonymous: true, CanAnswerNow: true,
 		CanSendByEmail: person.Email != nil && *person.Email != "", MailConsent: mailed,
 		ExpiresAt: expires,
 	}, nil

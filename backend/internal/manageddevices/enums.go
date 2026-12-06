@@ -22,6 +22,9 @@ const (
 // AllKioskMethods lists every kiosk method in the order the kiosk offers them; stored sets keep this order.
 var AllKioskMethods = []KioskMethod{KioskMethodEmailCode, KioskMethodPassword}
 
+// CheckInKioskMethods is the only way to check in at a kiosk: an emailed code. Kiosks cannot offer another one.
+var CheckInKioskMethods = []KioskMethod{KioskMethodEmailCode}
+
 // Kiosk reset bounds in seconds: how long a tablet may sit idle before it returns to its start screen.
 const (
 	MinKioskResetSeconds     int32 = 15

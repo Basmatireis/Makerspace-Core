@@ -22,8 +22,6 @@ import type {
   UpdateVisitorEnrollmentConfigurationRequest,
   VisitorAdmissionResult,
   VisitorEnrollmentConfiguration,
-  VisitorEnrollmentEmailConfirmation,
-  VisitorEnrollmentEmailRequest,
   VisitorEnrollmentResult,
   VisitorEnrollmentState,
   VisitorEnrollmentSubmission
@@ -97,29 +95,6 @@ export const updateVisitorEnrollmentConfiguration = async (updateVisitorEnrollme
 );}
 
 
-export const getBeginVisitorEnrollmentUrl = () => {
-
-
-
-
-  return `/api/v1/visitor-enrollment/context`
-}
-
-/**
- * @summary Begin enrollment on an enabled, approved ManagedDevice
- */
-export const beginVisitorEnrollment = async ( options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
-
-  return apiFetch<void>(getBeginVisitorEnrollmentUrl(),
-  {
-    ...options,
-    method: 'POST'
-
-
-  }
-);}
-
-
 export const getGetVisitorEnrollmentStateUrl = () => {
 
 
@@ -129,7 +104,9 @@ export const getGetVisitorEnrollmentStateUrl = () => {
 }
 
 /**
- * @summary Read enrollment methods and the pinned Lab Rules without creating records
+ * Needs the enrollment cookies set by the `202` answer of `POST /terminal/check-in/email-code` (a confirmed
+ * registration code) on the same kiosk.
+ * @summary Read the registration state and the pinned Lab Rules without creating records
  */
 export const getVisitorEnrollmentState = async ( options?: Parameters<typeof apiFetch>[1]): Promise<VisitorEnrollmentState> => {
 
@@ -152,7 +129,7 @@ export const getGetVisitorEnrollmentLabRulesPDFUrl = () => {
 }
 
 /**
- * @summary Read the exact Lab Rules PDF pinned when the enrollment context was created
+ * @summary Read the exact Lab Rules PDF pinned when the registration code was confirmed
  */
 export const getVisitorEnrollmentLabRulesPDF = async ( options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
 
@@ -162,62 +139,6 @@ export const getVisitorEnrollmentLabRulesPDF = async ( options?: Parameters<type
     method: 'GET'
 
 
-  }
-);}
-
-
-export const getSendVisitorEnrollmentEmailCodeUrl = () => {
-
-
-
-
-  return `/api/v1/visitor-enrollment/email-verification`
-}
-
-/**
- * Binds the address to the enrollment context and mails it a six-digit code, valid for ten minutes and five
- * wrong entries. A new request replaces the previous code and address and clears an earlier verification.
- * Delivery is synchronous so the kiosk can ask for another address: a provider error answers
- * `422 email_delivery_failed`, disabled mail `503 mail_unavailable`. A syntactically invalid address answers
- * `422 email_invalid`; an address that is already an account's login email answers
- * `409 authentication_identifier_exists` (the visitor checks in instead). At most five send attempts, refused
- * ones included, are allowed per enrollment context, and five codes per address within fifteen minutes
- * (`429 verification_rate_limited`).
- * @summary Mail a code that verifies the visitor's email address
- */
-export const sendVisitorEnrollmentEmailCode = async (visitorEnrollmentEmailRequest: VisitorEnrollmentEmailRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
-
-  return apiFetch<void>(getSendVisitorEnrollmentEmailCodeUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(visitorEnrollmentEmailRequest)
-  }
-);}
-
-
-export const getConfirmVisitorEnrollmentEmailUrl = () => {
-
-
-
-
-  return `/api/v1/visitor-enrollment/email-verification/confirm`
-}
-
-/**
- * A wrong, expired or exhausted code answers `422 challenge_invalid`; after five wrong codes a new one must be
- * requested. A correct code marks the context's address as verified; the submission uses that address.
- * @summary Verify the visitor's email address with the mailed code
- */
-export const confirmVisitorEnrollmentEmail = async (visitorEnrollmentEmailConfirmation: VisitorEnrollmentEmailConfirmation, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
-
-  return apiFetch<void>(getConfirmVisitorEnrollmentEmailUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(visitorEnrollmentEmailConfirmation)
   }
 );}
 
@@ -237,8 +158,8 @@ export const getSubmitVisitorEnrollmentUrl = () => {
  * to the notification categories listed in the enrollment state (place `kiosk`); they are stored in the same
  * transaction, and a category left out is asked at a later check-in. When that version is no longer the
  * current one, the answer is 409 `lab_rules_changed` and the kiosk must start over with the new version.
- * The account's login email is the address verified on this context (`POST
- * /visitor-enrollment/email-verification` and `/confirm`); without a verified address the answer is
+ * The account's login email is the address whose registration code was confirmed at `POST
+ * /terminal/check-in/email-code`, which opened this enrollment context; without it the answer is
  * `409 email_verification_required`. The account signs in with an emailed code only: no password or
  * invitation is created. An address that became another account's login email meanwhile answers
  * `409 authentication_identifier_exists`. Current device and enrollment configuration is still enforced.

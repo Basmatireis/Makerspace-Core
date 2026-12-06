@@ -141,14 +141,17 @@ func (e *checkoutEnv) checkIn(account seededAccount, deviceID uuid.UUID) uuid.UU
 	return visitID
 }
 
-// selfCheckOut checks the person out with their password at the tablet.
+// selfCheckOut checks the person out the only way a kiosk offers: by tapping their name in the presence list.
 func (e *checkoutEnv) selfCheckOut(account seededAccount, device manageddevices.ProvisionedDevice) attendance.Visit {
 	e.t.Helper()
-	visit, err := e.attendance.PasswordCheckOut(
-		e.ctx, manageddevices.DeviceContext{ID: device.Device.ID}, e.logins[account.personID], "secret", "test", nil,
-	)
+	var visitID uuid.UUID
+	if err := e.pool.QueryRow(e.ctx, `SELECT id FROM visits WHERE person_id=$1 AND status='checked_in'`,
+		account.personID).Scan(&visitID); err != nil {
+		e.t.Fatalf("open visit: %v", err)
+	}
+	visit, err := e.attendance.PublicCheckOut(e.ctx, manageddevices.DeviceContext{ID: device.Device.ID}, visitID, nil)
 	if err != nil {
-		e.t.Fatalf("self check-out: %v", err)
+		e.t.Fatalf("tap check-out: %v", err)
 	}
 	return visit
 }
@@ -270,23 +273,6 @@ func TestOfferedAnonymousSurveyStoresNoPersonAndConsumesTheOffer(t *testing.T) {
 	}
 }
 
-func TestOfferedIdentifiedSurveyLinksTheResponseToThePerson(t *testing.T) {
-	e := newCheckoutEnv(t, false)
-	a, _ := e.person("ident", true, e.device.Device.ID)
-	visit := e.selfCheckOut(a, e.device)
-	survey, err := e.svc.OfferedSurvey(e.ctx, e.device.Device.ID, visit.SurveyOffer.Token)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = e.svc.SubmitOffered(e.ctx, e.device.Device.ID, visit.SurveyOffer.Token,
-		[]surveys.AnswerInput{answerChoice(survey.Questions[0], "No")}); err != nil {
-		t.Fatal(err)
-	}
-	if e.count(`SELECT count(*) FROM survey_responses WHERE identified_person_id = $1`, a.personID) != 1 {
-		t.Fatal("identified response is not linked to the person")
-	}
-}
-
 // mailConsent tells the tablet whether the survey reaches the person by e-mail anyway; an answer on the tablet then
 // keeps that e-mail from following, for anonymous and identified surveys alike.
 func TestAnsweringTheOfferAtTheTabletKeepsTheSurveyOutOfTheMailbox(t *testing.T) {
@@ -298,7 +284,8 @@ func TestAnsweringTheOfferAtTheTabletKeepsTheSurveyOutOfTheMailbox(t *testing.T)
 		}
 		a, _ := e.person("answers", true, e.device.Device.ID)
 		offer := e.selfCheckOut(a, e.device).SurveyOffer
-		if offer == nil || !offer.MailConsent || offer.Anonymous != anonymous {
+		// Anyone can tap any name, so the answers stay anonymous whatever the survey says.
+		if offer == nil || !offer.MailConsent || !offer.Anonymous {
 			t.Fatalf("offer with consent = %+v", offer)
 		}
 		survey, err := e.svc.OfferedSurvey(e.ctx, e.device.Device.ID, offer.Token)
@@ -382,9 +369,11 @@ func TestDecliningEndsTheOfferAndStartsTheCooldown(t *testing.T) {
 	if err := e.svc.DeclineOffered(e.ctx, e.device.Device.ID, visit.SurveyOffer.Token); err != nil {
 		t.Fatal(err)
 	}
-	if e.count(`SELECT count(*) FROM survey_invitations WHERE status = 'cancelled'`) != 1 ||
+	// Anyone can tap any name, so a decline leaves the tapped person's invitation alone; the offer itself started the
+	// cooldown.
+	if e.count(`SELECT count(*) FROM survey_invitations WHERE status = 'cancelled'`) != 0 ||
 		e.count(`SELECT count(*) FROM survey_ask_cooldowns WHERE person_id = $1`, a.personID) != 1 {
-		t.Fatal("decline did not cancel the invitation and start the cooldown")
+		t.Fatal("decline cancelled the invitation or no cooldown started")
 	}
 	if err := e.svc.DeclineOffered(e.ctx, e.device.Device.ID, visit.SurveyOffer.Token); !errors.Is(err, apperror.NotFound) {
 		t.Fatalf("second decline: %v", err)
@@ -463,31 +452,18 @@ func TestAutomaticInvitationNeedsTheSurveysConsent(t *testing.T) {
 	}
 }
 
-func TestTapCheckOutNeedsTheSwitchAndIdentifiedCheckOutAlwaysWorks(t *testing.T) {
+func TestEveryKioskChecksOutByTap(t *testing.T) {
 	e := newCheckoutEnv(t, true)
-	plain := e.newDevice("Identified only", false, false)
-	a, visitID := e.person("tap1", false, plain.Device.ID)
-	if _, err := e.attendance.PublicCheckOut(e.ctx, e.deviceContext(plain), visitID, nil); !errors.Is(err, apperror.PermissionDenied) {
-		t.Fatalf("tap check-out without the switch: %v", err)
+	// Even a kiosk created without the switch checks out by a tap: there is no other way.
+	plain := e.newDevice("No switch", false, false)
+	_, visitID := e.person("tap1", false, plain.Device.ID)
+	visit, err := e.attendance.PublicCheckOut(e.ctx, e.deviceContext(plain), visitID, nil)
+	if err != nil || visit.CheckOutMethod == nil || *visit.CheckOutMethod != "public_tap" {
+		t.Fatalf("tap check-out = %+v, %v", visit, err)
 	}
-	if visit := e.selfCheckOut(a, plain); visit.CheckOutMethod == nil || *visit.CheckOutMethod != "password" {
-		t.Fatalf("identified check-out: %+v", visit)
-	}
-	b, bVisit := e.person("tap2", false, plain.Device.ID)
-	if _, err := e.pool.Exec(e.ctx, `UPDATE managed_devices SET allow_tap_checkout = true WHERE id = $1`, plain.Device.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.attendance.PublicCheckOut(e.ctx, e.deviceContext(plain), bVisit, nil); err != nil {
-		t.Fatalf("tap check-out with the switch: %v", err)
-	}
-	c, _ := e.person("tap3", false, plain.Device.ID)
-	if visit := e.selfCheckOut(c, plain); visit.CheckOutMethod == nil {
-		t.Fatal("identified check-out refused on a tablet that allows tapping")
-	}
-	_ = b
-
 	kiosk, err := e.attendance.KioskContext(e.ctx, e.deviceContext(plain))
-	if err != nil || !kiosk.AllowTapCheckout || kiosk.OfferSurveysAtCheckout || kiosk.KioskResetSeconds != 60 {
+	if err != nil || !kiosk.AllowTapCheckout || len(kiosk.CheckOutMethods) != 0 || kiosk.OfferSurveysAtCheckout ||
+		kiosk.KioskResetSeconds != 60 {
 		t.Fatalf("kiosk context = %+v, %v", kiosk, err)
 	}
 }

@@ -1,7 +1,6 @@
 package integration_test
 
 import (
-	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -10,11 +9,9 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/attendance"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/auth"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
-	mailservice "github.com/Basmatireis/Makerspace-Core/backend/internal/mail"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/visitor"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -238,30 +235,27 @@ func TestTerminalEmailCodeCheckInSurvivesLabRulesRetry(t *testing.T) {
 	) {
 		t.Fatalf("first check-in error=%v", err)
 	}
-	visit, err := service.EmailCodeCheckIn(
+	result, err := service.EmailCodeCheckIn(
 		ctx, f.device, email, code, "kiosk-email", attendance.LabRulesChoice{ConfirmVersionID: &f.versionID}, nil,
 	)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || result.Visit == nil || result.Registration != nil {
+		t.Fatalf("check-in=%#v err=%v", result, err)
 	}
+	visit := *result.Visit
 	assertCount(t, f.pool, `
 		SELECT count(*) FROM visits WHERE id=$1 AND check_in_method='email_code' AND check_in_assurance='normal'`, 1, visit.ID)
 	assertCount(t, f.pool, `SELECT count(*) FROM laborordnung_confirmations WHERE person_id=$1 AND method='kiosk'`, 1,
 		f.visitor.personID)
 	// The successful check-in used the code up.
-	if _, err := service.EmailCodeCheckOut(ctx, f.device, email, code, "kiosk-email", nil); !apperror.IsCode(
+	assertCount(t, f.pool, `SELECT count(*) FROM auth_challenges WHERE kind='email_check_in' AND used_at IS NOT NULL`, 1)
+	if _, err := service.PublicCheckOut(ctx, f.device, visit.ID, nil); err != nil {
+		t.Fatalf("tap check-out: %v", err)
+	}
+	if _, err := service.EmailCodeCheckIn(ctx, f.device, email, code, "kiosk-email", attendance.LabRulesChoice{}, nil); !apperror.IsCode(
 		err, "invalid_credentials",
 	) {
-		t.Fatalf("check-out with a used code error=%v", err)
+		t.Fatalf("check-in with a used code error=%v", err)
 	}
-	notifier.forgetLoginCode(email)
-	if err := service.RequestEmailCode(ctx, f.device, email, nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.EmailCodeCheckOut(ctx, f.device, email, notifier.loginCode(t, email), "kiosk-email", nil); err != nil {
-		t.Fatalf("check-out with a fresh code: %v", err)
-	}
-	assertCount(t, f.pool, `SELECT count(*) FROM auth_challenges WHERE kind='email_check_in' AND used_at IS NOT NULL`, 1)
 }
 
 // principalWithFreshPermissions is principalWithPermissions with a normal sign-in that just happened.
@@ -390,82 +384,6 @@ func TestAccountEmailCodeNeedsAdministrativePermission(t *testing.T) {
 	}
 }
 
-func TestVisitorEnrollmentEmailVerification(t *testing.T) {
-	e := newConsentEnrollmentEnv(t)
-	ctx := testContext(t)
-
-	enrollment := e.begin(t)
-	for _, invalid := range []string{"", "  ", "not-an-address", "two@@example.test"} {
-		if err := e.service.SendEmailCode(ctx, enrollment, invalid, nil); !apperror.IsCode(err, "email_invalid") {
-			t.Fatalf("address %q error=%v, want email_invalid", invalid, err)
-		}
-	}
-
-	// A provider error stops the kiosk with a clear code and withdraws the code nobody received.
-	e.notifier.enrollmentFailure = errors.New("smtp: 550 mailbox unavailable")
-	if err := e.service.SendEmailCode(ctx, enrollment, "bounce@example.test", nil); !apperror.IsCode(
-		err, "email_delivery_failed",
-	) {
-		t.Fatalf("delivery failure error=%v", err)
-	}
-	assertCount(t, e.pool, `SELECT count(*) FROM visitor_enrollment_contexts WHERE id=$1 AND email_code_digest IS NULL`, 1,
-		enrollment.ID)
-	e.notifier.enrollmentFailure = mailservice.ErrDisabled
-	if err := e.service.SendEmailCode(ctx, enrollment, "bounce@example.test", nil); !apperror.IsCode(err, "mail_unavailable") {
-		t.Fatalf("disabled mail error=%v", err)
-	}
-	e.notifier.enrollmentFailure = nil
-
-	email := "verify-me@example.test"
-	if err := e.service.SendEmailCode(ctx, enrollment, email, nil); err != nil {
-		t.Fatal(err)
-	}
-	code := e.notifier.enrollmentCode(email)
-	wrong := "000000"
-	if code == wrong {
-		wrong = "000001"
-	}
-	for range 5 {
-		if err := e.service.ConfirmEmail(ctx, enrollment, wrong, nil); !apperror.IsCode(err, "challenge_invalid") {
-			t.Fatalf("wrong code error=%v", err)
-		}
-	}
-	if err := e.service.ConfirmEmail(ctx, enrollment, code, nil); !apperror.IsCode(err, "challenge_invalid") {
-		t.Fatalf("exhausted code error=%v", err)
-	}
-	if _, err := e.service.Submit(ctx, enrollment, submission("Unverified", "Visitor"), nil); !apperror.IsCode(
-		err, "email_verification_required",
-	) {
-		t.Fatalf("unverified submission error=%v", err)
-	}
-	// A new code replaces the exhausted one.
-	if err := e.service.SendEmailCode(ctx, enrollment, email, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.service.ConfirmEmail(ctx, enrollment, e.notifier.enrollmentCode(email), nil); err != nil {
-		t.Fatal(err)
-	}
-	assertCount(t, e.pool, `SELECT count(*) FROM audit_events WHERE action='visitor_enrollment.email_verified' AND resource_id=$1`,
-		1, enrollment.ID)
-	result, err := e.service.Submit(ctx, enrollment, submission("Verified", "Visitor"), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertCount(t, e.pool, `
-		SELECT count(*) FROM auth_identities WHERE account_id=$1 AND kind='password' AND identifier_normalized=$2
-		  AND email_code_enabled AND verified_at IS NOT NULL`, 1, result.AccountID, email)
-
-	// Each context sends at most a handful of codes.
-	limited := e.begin(t)
-	var err2 error
-	for index := range visitor.EmailCodesPerContext + 1 {
-		err2 = e.service.SendEmailCode(ctx, limited, "limit"+string(rune('a'+index))+"@example.test", nil)
-	}
-	if !apperror.IsCode(err2, "verification_rate_limited") {
-		t.Fatalf("sends beyond the limit error=%v", err2)
-	}
-}
-
 func TestEmailCodeOperationsOverHTTP(t *testing.T) {
 	e := newSignageEnv(t)
 	client := newCookieClient(t)
@@ -479,12 +397,9 @@ func TestEmailCodeOperationsOverHTTP(t *testing.T) {
 		e.do(client, "", http.MethodPost, "/auth/email-code/login", map[string]any{"email": "nobody@example.test", "code": "123456"}),
 		http.StatusUnauthorized, "invalid_credentials",
 	)
-	// Without a registered kiosk there is no enrollment context to verify an address in.
+	// Without a registered kiosk there is no enrollment context to continue a registration on.
 	e.expectCode(
-		e.do(
-			client, "", http.MethodPost, "/visitor-enrollment/email-verification", map[string]any{"email": "a@example.test"},
-			"X-Enrollment-CSRF-Token", "not-a-real-enrollment-csrf-token",
-		),
+		e.do(client, "", http.MethodGet, "/visitor-enrollment/state", nil),
 		http.StatusNotFound, "not_found",
 	)
 }

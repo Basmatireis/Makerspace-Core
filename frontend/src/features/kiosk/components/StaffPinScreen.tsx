@@ -5,6 +5,7 @@ import { unlockTerminalStaff } from '../../../api/generated/attendance/attendanc
 import { apiErrorCode } from '../../../api/http-client';
 import { useSecretMutation } from '../../../api/use-secret-mutation';
 import { PinKeypad } from './PinKeypad';
+import { IdleNotice } from './IdleNotice';
 import { useIdleCountdown } from './useIdleCountdown';
 
 const minDigits = 6;
@@ -16,7 +17,7 @@ export function StaffPinScreen({ onUnlocked, onBack }: { onUnlocked: () => void;
   const unlock = useSecretMutation((value: string) => unlockTerminalStaff({ pin: value }), {
     onSuccess: onUnlocked,
   });
-  useIdleCountdown(onBack);
+  const idleLeft = useIdleCountdown(onBack);
   const code = unlock.isError ? apiErrorCode(unlock.error) : undefined;
 
   function submit() {
@@ -98,6 +99,7 @@ export function StaffPinScreen({ onUnlocked, onBack }: { onUnlocked: () => void;
           />
         </div>
       )}
+      <IdleNotice left={idleLeft} />
     </div>
   );
 }

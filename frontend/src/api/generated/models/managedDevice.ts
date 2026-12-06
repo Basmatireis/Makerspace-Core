@@ -54,17 +54,17 @@ export interface ManagedDevice {
      */
   allowedApplicationModes: DeviceApplicationMode[];
   /**
-     * How people may identify to check in at this kiosk.
+     * How people may identify to check in at this kiosk. Always `[email_code]`; check-in takes only an emailed code.
      * @minItems 1
      * @maxItems 2
      */
   checkInMethods: KioskAuthenticationMethod[];
   /**
-     * How people may identify to check out at this kiosk. Empty only while `allowTapCheckout` is on.
+     * Always empty. Nobody identifies to check out; a person taps their name in the presence list.
      * @maxItems 2
      */
   checkOutMethods: KioskAuthenticationMethod[];
-  /** Also lets a person check out by tapping their name in the presence list. Required while `checkOutMethods` is empty. */
+  /** Always true: a person checks out by tapping their name in the presence list, the only way to check out. */
   allowTapCheckout: boolean;
   /** Offer the check-out survey on this tablet after a check-out. After a tap in the presence list the answers are stored without a person. */
   offerSurveysAtCheckout: boolean;

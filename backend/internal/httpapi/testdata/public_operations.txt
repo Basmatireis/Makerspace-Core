@@ -91,9 +91,6 @@ POST /public/visit-uploads/{token}/files UploadPublicVisitFile
 POST /scim/v2/Users CreateSCIMUser
 POST /signage/player/heartbeat PostSignagePlayerHeartbeat
 POST /terminal/check-in/email-code TerminalEmailCodeCheckIn
-POST /terminal/check-in/password TerminalPasswordCheckIn
-POST /terminal/check-out/email-code TerminalEmailCodeCheckOut
-POST /terminal/check-out/password TerminalPasswordCheckOut
 POST /terminal/consents TerminalAnswerConsents
 POST /terminal/email-code RequestTerminalEmailCode
 POST /terminal/presence/{visitId}/check-out TerminalPublicCheckOut
@@ -112,9 +109,6 @@ POST /terminal/survey-offers/{token}/answer-now TerminalSurveyOfferAnswerNow
 POST /terminal/survey-offers/{token}/decline TerminalSurveyOfferDecline
 POST /terminal/survey-offers/{token}/responses TerminalSurveyOfferSubmit
 POST /terminal/survey-offers/{token}/send-email TerminalSurveyOfferSendEmail
-POST /visitor-enrollment/context BeginVisitorEnrollment
-POST /visitor-enrollment/email-verification SendVisitorEnrollmentEmailCode
-POST /visitor-enrollment/email-verification/confirm ConfirmVisitorEnrollmentEmail
 POST /visitor-enrollment/submissions SubmitVisitorEnrollment
 PUT /managed-devices/self/hardware ReportOwnManagedDeviceHardware
 PUT /printer-connector/self/assignments/{assignmentId}/runs/{runId}/artifact UploadPrinterConnectorRunArtifact

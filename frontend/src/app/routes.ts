@@ -14,11 +14,6 @@ export const EmailVerificationPage = lazy(() =>
     default: EmailVerificationPage,
   })),
 );
-export const VisitorEnrollmentPage = lazy(() =>
-  import('../features/visitor/VisitorEnrollmentPage').then(({ VisitorEnrollmentPage }) => ({
-    default: VisitorEnrollmentPage,
-  })),
-);
 export const LegalPage = lazy(() =>
   import('../features/branding/LegalPage').then(({ LegalPage }) => ({ default: LegalPage })),
 );
