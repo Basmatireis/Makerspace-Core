@@ -157,10 +157,17 @@ type Todo struct {
 	DueOn           time.Time
 	ColumnID        uuid.UUID
 	RepeatEveryDays *int
-	Done            bool
-	DoneAt          *time.Time
-	IsMine          bool
-	CommentCount    int64
+	// MachineID is the machine of the group the to-do is about; MachineName is empty without one.
+	MachineID           *uuid.UUID
+	MachineName         string
+	RepeatEveryRunHours *int
+	RepeatEveryRuns     *int
+	// Usage is how far the machine is towards the usage thresholds; nil when done or without a threshold.
+	Usage        *TodoUsage
+	Done         bool
+	DoneAt       *time.Time
+	IsMine       bool
+	CommentCount int64
 	// LatestComments are the newest comments (at most three, newest first); set by the list only.
 	LatestComments []Comment
 	Version        int64
@@ -169,6 +176,24 @@ type Todo struct {
 	// Link is the purchase or project the to-do is linked to; nil without a link and when the caller may not see it.
 	Link *TaskLink
 }
+
+// TodoUsage is the use of a to-do's machine since counting started.
+type TodoUsage struct {
+	Since    time.Time
+	RunHours float64
+	Runs     int64
+	// Reached is UsageRunHours or UsageRuns once a threshold made the to-do due, otherwise empty.
+	Reached string
+	// EstimatedOn is the expected day the first threshold is reached at the use so far; nil without enough use or once
+	// reached.
+	EstimatedOn *time.Time
+}
+
+// The thresholds a to-do's usage can reach.
+const (
+	UsageRunHours = "run_hours"
+	UsageRuns     = "runs"
+)
 
 // TodoDetail is a to-do with its comments. NextTodoID names the to-do that marking a repeating one as done created.
 type TodoDetail struct {
@@ -185,6 +210,10 @@ type CreateTodoInput struct {
 	DueOn            time.Time
 	ColumnID         *uuid.UUID
 	RepeatEveryDays  *int
+	// MachineID must be a machine of the group; RepeatEveryRunHours and RepeatEveryRuns need it.
+	MachineID           *uuid.UUID
+	RepeatEveryRunHours *int
+	RepeatEveryRuns     *int
 }
 
 // UpdateTodoInput changes the fields that are set.
@@ -195,4 +224,8 @@ type UpdateTodoInput struct {
 	DueOn           *time.Time
 	ColumnID        *uuid.UUID
 	RepeatEveryDays OptionalInt
+	// Machine set to null removes the machine; the usage thresholds then have to go too.
+	Machine             OptionalID
+	RepeatEveryRunHours OptionalInt
+	RepeatEveryRuns     OptionalInt
 }

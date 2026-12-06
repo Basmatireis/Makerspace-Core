@@ -1526,6 +1526,8 @@ export * from './workingGroupTicketStatus';
 export * from './workingGroupTodo';
 export * from './workingGroupTodoDetail';
 export * from './workingGroupTodoList';
+export * from './workingGroupTodoUsage';
+export * from './workingGroupTodoUsageReached';
 export * from './workItem';
 export * from './workItemBilling';
 export * from './workItemConsumption';

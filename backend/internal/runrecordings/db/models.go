@@ -2888,18 +2888,23 @@ type WorkingGroupTicketFollower struct {
 }
 
 type WorkingGroupTodo struct {
-	ID                uuid.UUID
-	GroupID           uuid.UUID
-	Title             string
-	AssigneePersonID  *uuid.UUID
-	DueOn             pgtype.Date
-	ColumnID          uuid.UUID
-	RepeatEveryDays   *int32
-	DoneAt            pgtype.Timestamptz
-	CreatedByPersonID *uuid.UUID
-	Version           int64
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
-	PurchaseID        *uuid.UUID
-	ProjectID         *uuid.UUID
+	ID                  uuid.UUID
+	GroupID             uuid.UUID
+	Title               string
+	AssigneePersonID    *uuid.UUID
+	DueOn               pgtype.Date
+	ColumnID            uuid.UUID
+	RepeatEveryDays     *int32
+	DoneAt              pgtype.Timestamptz
+	CreatedByPersonID   *uuid.UUID
+	Version             int64
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	PurchaseID          *uuid.UUID
+	ProjectID           *uuid.UUID
+	MachineID           *uuid.UUID
+	RepeatEveryRunHours *int32
+	RepeatEveryRuns     *int32
+	UsageSince          pgtype.Timestamptz
+	UsageReached        *string
 }

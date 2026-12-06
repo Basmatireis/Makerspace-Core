@@ -276,12 +276,51 @@ DELETE FROM working_group_comments WHERE id = sqlc.arg(id) AND ticket_id = sqlc.
 DELETE FROM working_group_comments WHERE id = sqlc.arg(id) AND todo_id = sqlc.arg(todo_id);
 
 -- name: OpenWorkingGroupTodoSuccessorExists :one
--- Whether an open to-do with the same group, title and repeat interval exists besides the one just done.
+-- Whether an open to-do with the same group, title, machine and repeat rules exists besides the one just done.
 SELECT EXISTS (
     SELECT 1 FROM working_group_todos
-    WHERE group_id = sqlc.arg(group_id) AND title = sqlc.arg(title) AND repeat_every_days = sqlc.arg(repeat_every_days)::integer
+    WHERE group_id = sqlc.arg(group_id) AND title = sqlc.arg(title)
+      AND repeat_every_days IS NOT DISTINCT FROM sqlc.narg(repeat_every_days)::integer
+      AND machine_id IS NOT DISTINCT FROM sqlc.narg(machine_id)::uuid
+      AND repeat_every_run_hours IS NOT DISTINCT FROM sqlc.narg(repeat_every_run_hours)::integer
+      AND repeat_every_runs IS NOT DISTINCT FROM sqlc.narg(repeat_every_runs)::integer
       AND done_at IS NULL AND id <> sqlc.arg(id)
 );
+
+-- name: ReachedWorkingGroupTodoUsage :many
+-- Open to-dos whose machine reached one of their usage thresholds and whose due date was not pulled forward yet.
+-- Operating hours are checked first: they name the reason when both are reached.
+SELECT id, group_id,
+       (CASE WHEN t.repeat_every_run_hours IS NOT NULL AND u.run_seconds >= t.repeat_every_run_hours::bigint * 3600
+             THEN 'run_hours' ELSE 'runs' END)::text AS reached
+FROM working_group_todos t
+LEFT JOIN LATERAL (
+    -- Operating seconds of the machine since usage_since (runs that started before count from then on) and the runs
+    -- that started since. Replaced and deleted runs and cancelled manual runs never happened on the machine. A running
+    -- recorded run counts up to 15 minutes after the printer was last heard of, so a lost connector does not add hours.
+    SELECT COALESCE(sum(GREATEST(0, extract(epoch FROM (
+               LEAST(now(), CASE WHEN r.source = 'manual' THEN r.ended_at ELSE COALESCE(r.ended_at, CASE WHEN r.state = 'running' THEN LEAST(now(), r.last_observed_at + interval '15 minutes') ELSE r.last_observed_at END) END) - GREATEST(COALESCE(r.started_at, r.first_observed_at), t.usage_since)
+           )))), 0)::bigint AS run_seconds,
+           (count(*) FILTER (WHERE COALESCE(r.started_at, r.first_observed_at) >= t.usage_since))::bigint AS runs
+    FROM machine_runs r
+    WHERE t.done_at IS NULL AND t.usage_since IS NOT NULL
+      AND r.machine_id = t.machine_id AND r.deleted_at IS NULL
+      AND r.state IS DISTINCT FROM 'replaced' AND NOT (r.source = 'manual' AND r.state IS NOT DISTINCT FROM 'cancelled')
+      AND COALESCE(r.started_at, r.first_observed_at) >= t.usage_since - interval '30 days'
+      AND COALESCE(r.started_at, r.first_observed_at) <= now()
+) u ON true
+WHERE t.done_at IS NULL AND t.usage_reached IS NULL AND t.machine_id IS NOT NULL AND t.usage_since IS NOT NULL
+  AND (sqlc.narg(id)::uuid IS NULL OR t.id = sqlc.narg(id)::uuid)
+  AND ((t.repeat_every_run_hours IS NOT NULL AND u.run_seconds >= t.repeat_every_run_hours::bigint * 3600)
+       OR (t.repeat_every_runs IS NOT NULL AND u.runs >= t.repeat_every_runs::bigint))
+ORDER BY t.id
+LIMIT sqlc.arg(row_limit);
+
+-- name: MarkWorkingGroupTodoUsageReached :execrows
+-- The usage threshold was reached: the to-do is due today at the latest.
+UPDATE working_group_todos
+SET usage_reached = sqlc.arg(reached)::text, due_on = LEAST(due_on, sqlc.arg(today)::date), version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id) AND done_at IS NULL AND usage_reached IS NULL;
 
 -- name: ListWorkingGroupTicketFollowers :many
 SELECT f.person_id, COALESCE(btrim(p.first_name || ' ' || p.last_name), '')::text AS display_name
@@ -335,13 +374,16 @@ ORDER BY c.created_at, c.id;
 
 -- name: GetWorkingGroupTodoCore :one
 SELECT id, group_id, title, assignee_person_id, due_on, column_id, repeat_every_days, done_at, version,
-       purchase_id, project_id
+       purchase_id, project_id, machine_id, repeat_every_run_hours, repeat_every_runs, usage_since, usage_reached
 FROM working_group_todos WHERE id = sqlc.arg(id);
 
 -- name: CreateWorkingGroupTodo :exec
-INSERT INTO working_group_todos (id, group_id, title, assignee_person_id, due_on, column_id, repeat_every_days, created_by_person_id)
+INSERT INTO working_group_todos (id, group_id, title, assignee_person_id, due_on, column_id, repeat_every_days, created_by_person_id,
+                                 machine_id, repeat_every_run_hours, repeat_every_runs, usage_since)
 VALUES (sqlc.arg(id), sqlc.arg(group_id), sqlc.arg(title), sqlc.narg(assignee_person_id), sqlc.arg(due_on)::date,
-        sqlc.arg(column_id), sqlc.narg(repeat_every_days)::integer, sqlc.narg(created_by_person_id));
+        sqlc.arg(column_id), sqlc.narg(repeat_every_days)::integer, sqlc.narg(created_by_person_id),
+        sqlc.narg(machine_id)::uuid, sqlc.narg(repeat_every_run_hours)::integer, sqlc.narg(repeat_every_runs)::integer,
+        sqlc.narg(usage_since)::timestamptz);
 
 -- name: UpdateWorkingGroupTodo :execrows
 UPDATE working_group_todos
@@ -350,6 +392,11 @@ SET title = sqlc.arg(title),
     due_on = sqlc.arg(due_on)::date,
     column_id = sqlc.arg(column_id),
     repeat_every_days = sqlc.narg(repeat_every_days)::integer,
+    machine_id = sqlc.narg(machine_id)::uuid,
+    repeat_every_run_hours = sqlc.narg(repeat_every_run_hours)::integer,
+    repeat_every_runs = sqlc.narg(repeat_every_runs)::integer,
+    usage_since = sqlc.narg(usage_since)::timestamptz,
+    usage_reached = sqlc.narg(usage_reached)::text,
     version = version + 1,
     updated_at = now()
 WHERE id = sqlc.arg(id);
@@ -368,6 +415,9 @@ SELECT t.id, t.group_id, g.name AS group_name, t.title,
        t.assignee_person_id, COALESCE(btrim(assignee.first_name || ' ' || assignee.last_name), '')::text AS assignee_name,
        t.created_by_person_id, COALESCE(btrim(creator.first_name || ' ' || creator.last_name), '')::text AS creator_name,
        t.due_on, t.column_id, t.repeat_every_days, t.done_at,
+       t.machine_id, COALESCE(m.name, '')::text AS machine_name, t.repeat_every_run_hours, t.repeat_every_runs,
+       t.usage_since, COALESCE(t.usage_reached, '')::text AS usage_reached,
+       COALESCE(u.run_seconds, 0)::bigint AS usage_run_seconds, COALESCE(u.runs, 0)::bigint AS usage_runs,
        COALESCE(t.assignee_person_id = sqlc.arg(caller_person_id), false)::boolean AS is_mine,
        (SELECT count(*) FROM working_group_comments c WHERE c.todo_id = t.id)::bigint AS comment_count,
        t.version, t.created_at, t.updated_at,
@@ -384,6 +434,22 @@ LEFT JOIN working_group_purchases lpu ON lpu.id = t.purchase_id
 LEFT JOIN working_group_projects lpr ON lpr.id = t.project_id
 LEFT JOIN people assignee ON assignee.id = t.assignee_person_id
 LEFT JOIN people creator ON creator.id = t.created_by_person_id
+LEFT JOIN machines m ON m.id = t.machine_id
+LEFT JOIN LATERAL (
+    -- Operating seconds of the machine since usage_since (runs that started before count from then on) and the runs
+    -- that started since. Replaced and deleted runs and cancelled manual runs never happened on the machine. A running
+    -- recorded run counts up to 15 minutes after the printer was last heard of, so a lost connector does not add hours.
+    SELECT COALESCE(sum(GREATEST(0, extract(epoch FROM (
+               LEAST(now(), CASE WHEN r.source = 'manual' THEN r.ended_at ELSE COALESCE(r.ended_at, CASE WHEN r.state = 'running' THEN LEAST(now(), r.last_observed_at + interval '15 minutes') ELSE r.last_observed_at END) END) - GREATEST(COALESCE(r.started_at, r.first_observed_at), t.usage_since)
+           )))), 0)::bigint AS run_seconds,
+           (count(*) FILTER (WHERE COALESCE(r.started_at, r.first_observed_at) >= t.usage_since))::bigint AS runs
+    FROM machine_runs r
+    WHERE t.done_at IS NULL AND t.usage_since IS NOT NULL
+      AND r.machine_id = t.machine_id AND r.deleted_at IS NULL
+      AND r.state IS DISTINCT FROM 'replaced' AND NOT (r.source = 'manual' AND r.state IS NOT DISTINCT FROM 'cancelled')
+      AND COALESCE(r.started_at, r.first_observed_at) >= t.usage_since - interval '30 days'
+      AND COALESCE(r.started_at, r.first_observed_at) <= now()
+) u ON true
 WHERE (sqlc.arg(caller_manage)::boolean OR EXISTS (
           SELECT 1 FROM working_group_members me WHERE me.group_id = t.group_id AND me.person_id = sqlc.arg(caller_person_id)
       ))

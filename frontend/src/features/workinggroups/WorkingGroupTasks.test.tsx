@@ -206,6 +206,10 @@ function serve(
       record('deleteComment', params.commentId);
       return HttpResponse.json({ ticket: tickets[0], followers: [], comments: [] });
     }),
+    http.post('*/api/v1/working-group-todos', async ({ request }) => {
+      record('createTodo', await request.json());
+      return HttpResponse.json({ todo: todos[0], comments: [] }, { status: 201 });
+    }),
     http.put('*/api/v1/working-groups/:id/columns', async ({ request }) => {
       record('columns', await request.json());
       return HttpResponse.json(printGroup);
@@ -321,6 +325,70 @@ describe('working group tickets and to-dos', () => {
     await user.type(within(close).getByLabelText(/Answer for Grace/), 'Out of scope.');
     await user.click(within(close).getByRole('button', { name: 'Close the ticket' }));
     await waitFor(() => expect(served.bodies.close).toEqual([{ outcome: 'declined', answer: 'Out of scope.' }]));
+  });
+
+  it('adds a to-do that also falls due by the operating hours and runs of a machine', async () => {
+    const user = userEvent.setup();
+    const served = serve(readOnly);
+    renderRoute(<App />, '/working-groups/tasks');
+    await user.click(await screen.findByRole('button', { name: 'New to-do' }));
+    const dialog = await screen.findByRole('dialog', { name: /New to-do/ });
+    await user.type(within(dialog).getByLabelText('What needs doing'), 'Service the printer');
+    await user.selectOptions(within(dialog).getByLabelText('Repeats'), '180');
+    expect(within(dialog).queryByLabelText('After operating hours (optional)')).not.toBeInTheDocument();
+    await user.selectOptions(await within(dialog).findByLabelText('Machine'), '0192f6f8-743e-7c77-a349-cd07c3e8e101');
+    await user.type(within(dialog).getByLabelText('After operating hours (optional)'), '500');
+    await user.type(within(dialog).getByLabelText('After runs (optional)'), '0');
+    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+    expect(await within(dialog).findByText('Enter a whole number from 1 to 100,000.')).toBeInTheDocument();
+    expect(served.bodies.createTodo).toBeUndefined();
+
+    // Choosing no machine clears the thresholds, so the hidden invalid value does not block Add.
+    await user.selectOptions(within(dialog).getByLabelText('Machine'), '');
+    expect(within(dialog).queryByLabelText('After runs (optional)')).not.toBeInTheDocument();
+    await user.selectOptions(within(dialog).getByLabelText('Machine'), '0192f6f8-743e-7c77-a349-cd07c3e8e101');
+    expect(within(dialog).getByLabelText('After runs (optional)')).toHaveValue(null);
+    await user.type(within(dialog).getByLabelText('After operating hours (optional)'), '500');
+    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+    await waitFor(() =>
+      expect(served.bodies.createTodo).toEqual([
+        {
+          groupId: printId,
+          title: 'Service the printer',
+          dueOn: addDays(todayOn(), 7),
+          repeatEveryDays: 180,
+          machineId: '0192f6f8-743e-7c77-a349-cd07c3e8e101',
+          repeatEveryRunHours: 500,
+        },
+      ]),
+    );
+  });
+
+  it('shows how far the machine is towards the thresholds of a to-do', async () => {
+    const user = userEvent.setup();
+    const service = todo({
+      id: '0192f6f8-743e-7c77-a349-cd07c3e8f003',
+      title: 'Service the printer',
+      repeatEveryDays: 180,
+      machineId: '0192f6f8-743e-7c77-a349-cd07c3e8e101',
+      machineName: 'Prusa CORE One',
+      repeatEveryRunHours: 500,
+      repeatEveryRuns: 50,
+      usage: { since: '2026-11-01T10:00:00Z', runHours: 430.5, runs: 12, estimatedOn: '2027-01-12' },
+    });
+    serve(readOnly, { todos: [service] });
+    renderRoute(<App />, '/working-groups/tasks');
+    expect(
+      await screen.findByText('To-do · repeats every 180 days or 500 h or 50 runs of Prusa CORE One'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Service the printer/ }));
+    expect(
+      await screen.findByText('Every 6 months or after 500 operating hours or 50 runs of Prusa CORE One'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Use of Prusa CORE One')).toBeInTheDocument();
+    expect(screen.getByText('430.5 of 500 operating hours')).toBeInTheDocument();
+    expect(screen.getByText('12 of 50 runs')).toBeInTheDocument();
+    expect(screen.getByText(/due around/)).toBeInTheDocument();
   });
 
   it('sends the expected version with an inline assignee change', async () => {
