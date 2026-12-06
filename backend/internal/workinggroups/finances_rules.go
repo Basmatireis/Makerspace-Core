@@ -88,9 +88,9 @@ func auditNoResource(ctx context.Context, tx pgx.Tx, p authorization.Principal, 
 	})
 }
 
-// canSeeFinances says whether the caller is a finance manager or a member of at least one group.
+// canSeeFinances says whether the caller is a finance manager, management or a member of at least one group.
 func canSeeFinances(ctx context.Context, q *workinggroupsdb.Queries, p authorization.Principal) (bool, error) {
-	if isFinance(p) {
+	if seesEveryGroupsMoney(p) {
 		return true, nil
 	}
 	return q.IsMemberOfAnyWorkingGroup(ctx, p.PersonID)

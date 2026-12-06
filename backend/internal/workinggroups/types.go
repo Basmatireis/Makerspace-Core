@@ -78,11 +78,11 @@ type MachineOption struct {
 	GroupName *string
 }
 
-// CreateInput creates a group; the lead becomes its first member.
+// CreateInput creates a group; a lead, when given, becomes its first member.
 type CreateInput struct {
 	Name         string
 	Description  string
-	LeadPersonID uuid.UUID
+	LeadPersonID *uuid.UUID
 }
 
 // OptionalText distinguishes an omitted field (Set false) from an explicit null (Set true, Value nil).

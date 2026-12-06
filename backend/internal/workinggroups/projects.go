@@ -88,7 +88,7 @@ func lockProject(ctx context.Context, tx pgx.Tx, p authorization.Principal, id u
 	if err != nil {
 		return nil, noRows(err)
 	}
-	member, err := q.IsWorkingGroupMember(ctx, workinggroupsdb.IsWorkingGroupMemberParams{GroupID: groupID, PersonID: p.PersonID})
+	member, err := callerIsMember(ctx, q, p, groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +96,7 @@ func lockProject(ctx context.Context, tx pgx.Tx, p authorization.Principal, id u
 	if !member && !finance {
 		return nil, apperror.NotFound
 	}
-	lead, err := q.IsWorkingGroupLead(ctx, workinggroupsdb.IsWorkingGroupLeadParams{GroupID: groupID, PersonID: p.PersonID})
+	lead, err := callerIsLead(ctx, q, p, groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -310,7 +310,8 @@ func (s *Service) projectFromRow(
 	planned := dbMoney(row.PlannedTotal)
 	paidFrom := row.PaidFrom
 	needed := wirefNeeded(paidFrom, planned, dbMoney(rules.ProjectThreshold))
-	editFields := (row.CallerIsLead || requester) && (row.Status == ProjectDraft || row.Status == ProjectReturned)
+	lead := row.CallerIsLead || isManager(p)
+	editFields := (lead || requester) && (row.Status == ProjectDraft || row.Status == ProjectReturned)
 	project := Project{
 		ID: row.ID, GroupID: row.GroupID, GroupName: row.GroupName, Title: row.Title, Goal: row.Goal, Benefit: row.Benefit,
 		StartsOn: pgDate(row.StartsOn), EndsOn: pgDate(row.EndsOn), People: row.People, PlannedIncome: moneyText(dbMoney(row.PlannedIncome)),
@@ -321,7 +322,7 @@ func (s *Service) projectFromRow(
 		CanEdit:             editFields || (finance && row.Status != ProjectDeclined && row.Status != ProjectCompleted),
 		CanSubmit:           editFields,
 		CanDecide:           finance && (row.Status == ProjectSubmitted || row.Status == ProjectWiRef),
-		CanComplete:         (row.CallerIsLead || finance) && row.Status == ProjectRunning,
+		CanComplete:         (lead || finance) && row.Status == ProjectRunning,
 		Items:               []ProjectItem{}, History: []ProjectHistoryEntry{},
 		Totals: ProjectTotals{
 			Planned: moneyText(planned), InPurchases: moneyText(dbMoney(row.InPurchases)), Spent: moneyText(dbMoney(row.Spent)),
@@ -414,7 +415,7 @@ func (s *Service) queryProjects(
 		return nil, err
 	}
 	rows, err := q.ListWorkingGroupProjects(ctx, workinggroupsdb.ListWorkingGroupProjectsParams{
-		CallerFinance: isFinance(p), CallerPersonID: p.PersonID, ProjectID: id, GroupID: filter.GroupID, Status: filter.Status, RowLimit: limit,
+		CallerFinance: seesEveryGroupsMoney(p), CallerPersonID: p.PersonID, ProjectID: id, GroupID: filter.GroupID, Status: filter.Status, RowLimit: limit,
 	})
 	if err != nil {
 		return nil, err
@@ -491,8 +492,8 @@ func addProjectHistory(ctx context.Context, q *workinggroupsdb.Queries, p author
 	})
 }
 
-// CreateProject starts a draft. Only members of the group may; a finance manager who is not a member is refused
-// (403), anybody else does not see the group (404).
+// CreateProject starts a draft. Only members of the group and management may; a finance manager who is neither is
+// refused (403), anybody else does not see the group (404).
 func (s *Service) CreateProject(
 	ctx context.Context,
 	p authorization.Principal,
@@ -507,7 +508,7 @@ func (s *Service) CreateProject(
 		if _, err := q.LockWorkingGroup(ctx, input.GroupID); err != nil {
 			return noRows(err)
 		}
-		member, err := q.IsWorkingGroupMember(ctx, workinggroupsdb.IsWorkingGroupMemberParams{GroupID: input.GroupID, PersonID: p.PersonID})
+		member, err := callerIsMember(ctx, q, p, input.GroupID)
 		if err != nil {
 			return err
 		}
@@ -891,7 +892,7 @@ func offerOfProject(ctx context.Context, pc *projectCtx, projectID, offerID uuid
 func (s *Service) precheckProject(ctx context.Context, p authorization.Principal, id uuid.UUID, allowed func(pc *projectCtx) bool) error {
 	q := workinggroupsdb.New(s.pool)
 	rows, err := q.ListWorkingGroupProjects(ctx, workinggroupsdb.ListWorkingGroupProjectsParams{
-		CallerFinance: isFinance(p), CallerPersonID: p.PersonID, ProjectID: &id, RowLimit: 1,
+		CallerFinance: seesEveryGroupsMoney(p), CallerPersonID: p.PersonID, ProjectID: &id, RowLimit: 1,
 	})
 	if err != nil {
 		return err
@@ -900,7 +901,7 @@ func (s *Service) precheckProject(ctx context.Context, p authorization.Principal
 		return apperror.NotFound
 	}
 	pc := &projectCtx{
-		finance: isFinance(p), member: rows[0].CallerIsMember, lead: rows[0].CallerIsLead,
+		finance: isFinance(p), member: rows[0].CallerIsMember || isManager(p), lead: rows[0].CallerIsLead || isManager(p),
 		requester: rows[0].RequesterPersonID != nil && *rows[0].RequesterPersonID == p.PersonID,
 	}
 	if !allowed(pc) {
@@ -1009,7 +1010,7 @@ func projectForNewPurchases(ctx context.Context, q *workinggroupsdb.Queries, p a
 	switch core.Status {
 	case ProjectDraft, ProjectReturned:
 		// Planned purchases belong to the plan: only the lead or the requester add them.
-		lead, err := q.IsWorkingGroupLead(ctx, workinggroupsdb.IsWorkingGroupLeadParams{GroupID: groupID, PersonID: p.PersonID})
+		lead, err := callerIsLead(ctx, q, p, groupID)
 		if err != nil {
 			return false, err
 		}

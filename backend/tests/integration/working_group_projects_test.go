@@ -157,20 +157,30 @@ func (f projectFixture) approve(t *testing.T, p workinggroups.Project, paidFrom 
 	return p
 }
 
-func TestWorkingGroupProjectsAreVisibleToMembersAndFinanceManagersOnly(t *testing.T) {
+func TestWorkingGroupProjectsAreVisibleToMembersManagementAndFinanceManagersOnly(t *testing.T) {
 	f := newProjectFixture(t, "wgp-vis")
 	ctx := testContext(t)
 	p := f.project(t, "Visible", "50")
-	for name, who := range map[string]authorization.Principal{"outsider": f.outsider, "manager": f.manager} {
-		_, err := f.service.GetProject(ctx, who, p.ID)
-		is(t, err, apperror.NotFound)
-		list, _, err := f.service.ListProjects(ctx, who, workinggroups.ProjectFilter{})
-		if err != nil || len(list) != 0 {
-			t.Fatalf("%s sees %d projects (%v)", name, len(list), err)
-		}
-		is(t, f.service.DeleteProject(ctx, who, p.ID, nil), apperror.NotFound)
-		_, err = f.service.CreateProject(ctx, who, workinggroups.CreateProjectInput{GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "x", People: 1, PlannedIncome: "0"}}, nil)
-		is(t, err, apperror.NotFound)
+	_, err := f.service.GetProject(ctx, f.outsider, p.ID)
+	is(t, err, apperror.NotFound)
+	if list, _, err := f.service.ListProjects(ctx, f.outsider, workinggroups.ProjectFilter{}); err != nil || len(list) != 0 {
+		t.Fatalf("outsider sees %d projects (%v)", len(list), err)
+	}
+	is(t, f.service.DeleteProject(ctx, f.outsider, p.ID, nil), apperror.NotFound)
+	_, err = f.service.CreateProject(ctx, f.outsider, workinggroups.CreateProjectInput{GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "x", People: 1, PlannedIncome: "0"}}, nil)
+	is(t, err, apperror.NotFound)
+
+	// Management acts as the lead of every group: it sees, starts, edits, submits and deletes the group's projects.
+	seen, err := f.service.GetProject(ctx, f.manager, p.ID)
+	if err != nil || !seen.CanEdit || !seen.CanSubmit || seen.CanDecide {
+		t.Fatalf("manager project = %+v, %v", seen, err)
+	}
+	own, err := f.service.CreateProject(ctx, f.manager, workinggroups.CreateProjectInput{GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "By management", People: 1, PlannedIncome: "0"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.DeleteProject(ctx, f.manager, own.ID, nil); err != nil {
+		t.Fatal(err)
 	}
 	list, truncated, err := f.service.ListProjects(ctx, f.finance, workinggroups.ProjectFilter{GroupID: &f.group.ID})
 	if err != nil || len(list) != 1 || truncated || len(list[0].Items) != 0 {
@@ -434,7 +444,7 @@ func TestWorkingGroupProjectNeedingTheWiRefSendsOneMailAndRecordsTheDecision(t *
 		t.Fatal("the Projektantrag is not a PDF")
 	}
 	pages := pdfPageTexts(t, sent)
-	if len(pages) != 4 || !strings.Contains(pages[0], "Projektantrag") || !strings.Contains(pages[1], "Vorschussantrag") ||
+	if len(pages) != 4 || !strings.Contains(pages[0], "PROJEKTANTRAG") || !strings.Contains(pages[1], "Vorschussantrag") ||
 		!strings.Contains(pages[1], "900,00") || !strings.Contains(pages[2], "Kostenplan:Bigplan") || !strings.Contains(pages[2], "850,00") ||
 		!strings.Contains(pages[3], "KeinegeplantenEinkäufe") {
 		t.Fatalf("projektantrag pages %q", pages)
@@ -948,5 +958,111 @@ func TestSavedSignatureFilesAreDeletedWithMergeAndPersonDeletion(t *testing.T) {
 	}
 	if _, _, err := f.fileService.Open(ctx, doomedFile); err == nil {
 		t.Fatal("the deleted person's signature file must be deleted")
+	}
+}
+
+// Purchases of a project paid from an external source never count against the group budget: neither while they are
+// approved (reserved) nor once they are bought (spent). Purchases outside the project still count.
+func TestWorkingGroupExternallyPaidProjectLeavesTheGroupBudgetAlone(t *testing.T) {
+	f := newProjectFixture(t, "wgp-ext")
+	ctx := testContext(t)
+	p := f.project(t, "Sponsored", "60")
+	pu := f.planned(t, p, "60")
+	p = f.approve(t, f.submit(t, f.get(t, p.ID)), workinggroups.PaidFromGroup)
+	if g := f.groupFigures(t); g.Reserved != "60.00" || g.Spent != "0.00" {
+		t.Fatalf("group-paid figures = %+v", g)
+	}
+	p, err := f.service.SetProjectPaidFrom(ctx, f.finance, p.ID, p.Version, workinggroups.PaidFromExternal, "Sponsor pays", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := f.groupFigures(t); g.Reserved != "0.00" || g.Spent != "0.00" {
+		t.Fatalf("external figures while approved = %+v", g)
+	}
+	pu = f.getPurchase(t, pu.ID)
+	if _, err := f.service.HandInReceipt(ctx, f.lead, pu.ID, workinggroups.ReceiptInput{
+		ExpectedVersion: pu.Version, Amount: "58.00", File: pdfUpload("receipt.pdf"),
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if g := f.groupFigures(t); g.Reserved != "0.00" || g.Spent != "0.00" || g.Free != g.Given {
+		t.Fatalf("external figures once bought = %+v", g)
+	}
+	// A purchase of the group outside the project still counts.
+	plain := f.financeFixture.approve(t, f.buy(t, f.member, workinggroups.HowSelf, "Glue", 1, "5.00").ID)
+	if g := f.groupFigures(t); g.Reserved != "5.00" || plain.Status != workinggroups.PurchaseApproved {
+		t.Fatalf("figures with a plain purchase = %+v", g)
+	}
+}
+
+// Management acts as the lead: it hands in and completes projects and hands in receipts, but every decision stays
+// with finance managers and the request form is not shown to it.
+func TestWorkingGroupManagementActsAsLeadButDoesNotDecide(t *testing.T) {
+	f := newProjectFixture(t, "wgp-mgmt")
+	ctx := testContext(t)
+	p := f.project(t, "Managed", "40")
+	pu := f.planned(t, p, "40")
+	p, err := f.service.SubmitProject(ctx, f.manager, p.ID, f.get(t, p.ID).Version, nil)
+	if err != nil || p.Status != workinggroups.ProjectSubmitted {
+		t.Fatalf("manager hands in: %+v %v", p, err)
+	}
+	_, err = f.service.ReturnProject(ctx, f.manager, p.ID, p.Version, "No", nil)
+	is(t, err, apperror.PermissionDenied)
+	_, err = f.service.DeclineProject(ctx, f.manager, p.ID, p.Version, "No", nil)
+	is(t, err, apperror.PermissionDenied)
+	_, err = f.service.ApproveProject(ctx, f.manager, p.ID, workinggroups.ApproveProjectInput{
+		ExpectedVersion: p.Version, PaidFrom: workinggroups.PaidFromGroup, Form: workinggroups.RequestFormInput{Signature: f.signature},
+	}, nil)
+	is(t, err, apperror.PermissionDenied)
+	p = f.approve(t, p, workinggroups.PaidFromGroup)
+	_, err = f.service.SetProjectPaidFrom(ctx, f.manager, p.ID, p.Version, workinggroups.PaidFromExternal, "", nil)
+	is(t, err, apperror.PermissionDenied)
+	if seen := mustGet(t, f, f.manager, p.ID); seen.RequestForm != nil || !seen.CanComplete || seen.CanDecide {
+		t.Fatalf("manager view = %+v", seen)
+	}
+
+	pu = f.getPurchase(t, pu.ID)
+	_, err = f.service.DeclinePurchase(ctx, f.manager, pu.ID, pu.Version, nil, nil)
+	is(t, err, apperror.PermissionDenied)
+	pu, err = f.service.HandInReceipt(ctx, f.manager, pu.ID, workinggroups.ReceiptInput{
+		ExpectedVersion: pu.Version, Amount: "39.00", File: pdfUpload("receipt.pdf"),
+	}, nil)
+	if err != nil || pu.Status != workinggroups.PurchaseBought {
+		t.Fatalf("manager hands in the receipt: %+v %v", pu, err)
+	}
+	_, err = f.service.MarkPurchaseRefunded(ctx, f.manager, pu.ID, pu.Version, nil)
+	is(t, err, apperror.PermissionDenied)
+
+	if p, err = f.service.CompleteProject(ctx, f.manager, p.ID, f.get(t, p.ID).Version, "Done", nil); err != nil || p.Status != workinggroups.ProjectCompleted {
+		t.Fatalf("manager completes: %+v %v", p, err)
+	}
+	periods, err := f.service.ListPeriods(ctx, f.manager)
+	if err != nil || len(periods) == 0 {
+		t.Fatalf("periods = %+v, %v", periods, err)
+	}
+	for _, period := range periods {
+		if period.TotalAmount != "" {
+			t.Fatalf("manager sees the period total: %+v", period)
+		}
+	}
+}
+
+// Who pays a project cannot change once one of its counted purchases is in a closed period: the closed figures stay.
+func TestWorkingGroupPaidFromCannotChangeClosedPeriodFigures(t *testing.T) {
+	f := newProjectFixture(t, "wgp-closed")
+	ctx := testContext(t)
+	p := f.project(t, "Closed", "30")
+	f.planned(t, p, "30")
+	p = f.approve(t, f.submit(t, f.get(t, p.ID)), workinggroups.PaidFromGroup)
+	before := f.groupFigures(t)
+	if _, err := f.service.ClosePeriod(ctx, f.finance, f.period.ID, f.period.Version, nil); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.service.SetProjectPaidFrom(ctx, f.finance, p.ID, p.Version, workinggroups.PaidFromExternal, "", nil)
+	if !apperror.IsCode(err, "budget_period_closed") {
+		t.Fatalf("paid from after closing = %v", err)
+	}
+	if after := f.groupFigures(t); after != before {
+		t.Fatalf("closed figures changed: %+v -> %+v", before, after)
 	}
 }

@@ -29,7 +29,7 @@ import {
   type FinanceRow,
 } from './financeModel';
 import { bookingsOptions, budgetOptions, budgetPeriodsOptions, purchasesOptions } from './financeQueries';
-import { orderGroups, workingGroupsOptions } from './queries';
+import { actsAsGroupLead, canManageWorkingGroups, orderGroups, workingGroupsOptions } from './queries';
 import { Tile } from './TaskSummary';
 import { useDialogOpener } from './useDialogOpener';
 import './workinggroups.scss';
@@ -44,20 +44,24 @@ const CRUMBS = [{ label: 'Working groups', to: '/working-groups' }];
 export function PurchasesPage() {
   const currentUser = useCurrentUser();
   const finance = hasPermission(currentUser, PermissionId.working_group_financesmanage);
+  // Management acts as the lead of every group and sees all of them like a finance manager.
+  const manage = canManageWorkingGroups(currentUser);
+  const everyGroup = finance || manage;
   const [params, setParams] = useSearchParams();
   const groupsQuery = useQuery(workingGroupsOptions);
   const periodsQuery = useQuery(budgetPeriodsOptions);
   const groups = useMemo(() => orderGroups(groupsQuery.data?.items ?? []), [groupsQuery.data]);
   const own = groups.filter((group) => group.isMember || group.isLead);
-  const visibleGroups = finance ? groups : own;
+  const visibleGroups = everyGroup ? groups : own;
+  const leadable = manage ? groups : own;
 
   const requested = params.get('group');
   const scope =
-    finance && requested === ALL
+    everyGroup && requested === ALL
       ? ALL
       : visibleGroups.some((group) => group.id === requested)
         ? (requested as string)
-        : (own[0]?.id ?? (finance ? ALL : ''));
+        : (own[0]?.id ?? (everyGroup ? ALL : ''));
   const groupId = scope === ALL || scope === '' ? undefined : scope;
   const selectedGroup = groups.find((group) => group.id === groupId);
 
@@ -230,9 +234,10 @@ export function PurchasesPage() {
     },
   ];
 
-  // Booking a cost is for finance managers in any group; requesting purchases only for the groups the caller is in.
+  // Booking a cost is for finance managers in any group; requesting purchases only for the groups the caller is in
+  // (management: every group).
   const addGroups = selectedGroup ? [selectedGroup] : visibleGroups;
-  const requestGroups = selectedGroup ? own.filter((group) => group.id === selectedGroup.id) : own;
+  const requestGroups = selectedGroup ? leadable.filter((group) => group.id === selectedGroup.id) : leadable;
   const goneAfterDelete = () => {
     setSelectedId(null);
     listRef.current?.focus();
@@ -243,7 +248,10 @@ export function PurchasesPage() {
     <PurchasePanel
       key={selected.id}
       me={currentUser.person.id}
-      isLead={groups.find((group) => group.id === selected.groupId)?.isLead ?? false}
+      isLead={actsAsGroupLead(
+        currentUser,
+        groups.find((group) => group.id === selected.groupId),
+      )}
       finance={finance}
       purchase={selected}
       onGone={() => {

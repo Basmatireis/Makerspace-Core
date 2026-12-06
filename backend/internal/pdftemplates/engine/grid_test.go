@@ -201,8 +201,10 @@ func TestBuiltinsAreEditable(t *testing.T) {
 		KindWiRef:    "[]",
 		KindCashbook: "[sheets-all-payments]",
 		KindReceipt:  "[single-payment single-payment-note]",
-		// The sample requests an advance and has a planned purchase, so every part is drawn.
-		KindProjektantrag: "[]",
+		// The sample requests an advance and has a planned purchase, so every page is drawn; the PA number is left
+		// to the wiRef, the unit is a Referat and the description fits the form.
+		KindProjektantrag: "[pa-number unit-stv-name unit-stv-name-text description-more description-more-text " +
+			"description-full description-full-title description-full-text]",
 	}
 	for _, kind := range Kinds {
 		doc := Builtin(kind)
@@ -230,9 +232,27 @@ func TestBuiltinsAreEditable(t *testing.T) {
 				t.Errorf("%s: node %s (%s) is drawn without a box", kind, b.ID, b.Type)
 			}
 		}
+		// Layers draw on the whole sheet, like a printed form; everything else stays inside the page body.
+		inLayer := map[string]bool{}
+		for _, layer := range doc.Layers {
+			var visit func(blocks []Block)
+			visit = func(blocks []Block) {
+				for i := range blocks {
+					inLayer[blocks[i].ID] = true
+					for _, list := range blocks[i].children() {
+						visit(list)
+					}
+				}
+			}
+			visit(layer.Elements)
+		}
 		for _, box := range res.Boxes {
-			if box.W > bodyW+0.01 || box.H > bodyH+0.01 || box.W <= 0 || box.H <= 0 {
-				t.Errorf("%s: box %+v is empty or larger than the page body (%.2f × %.2f)", kind, box, bodyW, bodyH)
+			maxW, maxH, area := bodyW, bodyH, "page body"
+			if inLayer[box.NodeID] {
+				maxW, maxH, area = size.Width, size.Height, "page"
+			}
+			if box.W > maxW+0.01 || box.H > maxH+0.01 || box.W <= 0 || box.H <= 0 {
+				t.Errorf("%s: box %+v is empty or larger than the %s (%.2f × %.2f)", kind, box, area, maxW, maxH)
 			}
 		}
 		for _, layer := range doc.Layers {

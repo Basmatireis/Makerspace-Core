@@ -21,7 +21,7 @@ func (s *Service) ListTodos(ctx context.Context, p authorization.Principal, grou
 		return nil, err
 	}
 	rows, err := workinggroupsdb.New(s.pool).ListWorkingGroupTodos(ctx, workinggroupsdb.ListWorkingGroupTodosParams{
-		CallerPersonID: &p.PersonID, CallerManage: p.Has(authorization.WorkingGroupsManage), CallerFinance: isFinance(p), GroupID: groupID,
+		CallerPersonID: &p.PersonID, CallerManage: p.Has(authorization.WorkingGroupsManage), CallerFinance: seesEveryGroupsMoney(p), GroupID: groupID,
 		RowLimit: MaxTicketListRows,
 	})
 	if err != nil {
@@ -376,7 +376,7 @@ func (s *Service) changeTodo(
 
 func loadTodoDetail(ctx context.Context, q *workinggroupsdb.Queries, p authorization.Principal, id uuid.UUID) (TodoDetail, error) {
 	rows, err := q.ListWorkingGroupTodos(ctx, workinggroupsdb.ListWorkingGroupTodosParams{
-		CallerPersonID: &p.PersonID, CallerManage: p.Has(authorization.WorkingGroupsManage), CallerFinance: isFinance(p), ID: &id, RowLimit: 1,
+		CallerPersonID: &p.PersonID, CallerManage: p.Has(authorization.WorkingGroupsManage), CallerFinance: seesEveryGroupsMoney(p), ID: &id, RowLimit: 1,
 	})
 	if err != nil {
 		return TodoDetail{}, err
