@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
-import { Controller, useFieldArray, useForm } from 'react-hook-form';
+import { Controller, useFieldArray, useForm, type Control } from 'react-hook-form';
 import {
   Button,
   Checkbox,
   IconButton,
   InlineNotification,
   Modal,
+  NumberInput,
   RadioButton,
   RadioButtonGroup,
   Select,
@@ -257,7 +258,17 @@ interface TodoValues {
   assigneePersonId: string;
   dueOn: string;
   repeat: string;
+  machineId: string;
+  runHours: string;
+  runs: string;
 }
+
+/** A usage threshold field: empty, or a whole number from 1 to 100000. */
+const USAGE_MAX = 100_000;
+const validUsage = (value: string) =>
+  value === '' ||
+  (/^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= USAGE_MAX) ||
+  `Enter a whole number from 1 to ${USAGE_MAX.toLocaleString('en')}.`;
 
 export function NewTodoDialog({
   groups,
@@ -269,13 +280,16 @@ export function NewTodoDialog({
   onClose: () => void;
 }) {
   const notify = useNotify();
-  const { control, handleSubmit, register, setValue, watch } = useForm<TodoValues>({
+  const { clearErrors, control, handleSubmit, register, setValue, watch } = useForm<TodoValues>({
     defaultValues: {
       groupId: initialGroupId || groups[0]?.id || '',
       title: '',
       assigneePersonId: '',
       dueOn: addDays(todayOn(), 7),
       repeat: '',
+      machineId: '',
+      runHours: '',
+      runs: '',
     },
   });
   const groupId = watch('groupId');
@@ -287,8 +301,19 @@ export function NewTodoDialog({
       assigneePersonId: values.assigneePersonId || undefined,
       dueOn: values.dueOn,
       repeatEveryDays: values.repeat ? Number(values.repeat) : undefined,
+      machineId: values.machineId || undefined,
+      repeatEveryRunHours: values.machineId && values.runHours ? Number(values.runHours) : undefined,
+      repeatEveryRuns: values.machineId && values.runs ? Number(values.runs) : undefined,
     }),
   );
+  const machines = detail.data?.machines ?? [];
+  const machineId = watch('machineId');
+  // Thresholds only exist with a machine: without one they are cleared, so a hidden invalid value cannot block Add.
+  const clearUsage = () => {
+    setValue('runHours', '');
+    setValue('runs', '');
+    clearErrors(['runHours', 'runs']);
+  };
   const submit = handleSubmit((values) =>
     create.mutate(values, {
       onSuccess: () => {
@@ -313,7 +338,13 @@ export function NewTodoDialog({
         <Select
           id="wg-todo-group"
           labelText="Working group"
-          {...register('groupId', { onChange: () => setValue('assigneePersonId', '') })}
+          {...register('groupId', {
+            onChange: () => {
+              setValue('assigneePersonId', '');
+              setValue('machineId', '');
+              clearUsage();
+            },
+          })}
         >
           {groups.map((group) => (
             <SelectItem key={group.id} value={group.id} text={group.name} />
@@ -365,7 +396,68 @@ export function NewTodoDialog({
           <SelectItem key={choice.days} value={String(choice.days)} text={choice.label} />
         ))}
       </Select>
+      {machines.length > 0 && (
+        <>
+          <Select
+            id="wg-todo-machine"
+            labelText="Machine"
+            helperText="Optional. With a machine, the to-do can also fall due by its use."
+            {...register('machineId', { onChange: clearUsage })}
+          >
+            <SelectItem value="" text="No machine" />
+            {machines.map((machine) => (
+              <SelectItem key={machine.id} value={machine.id} text={machine.name} />
+            ))}
+          </Select>
+          {machineId !== '' && (
+            <>
+              <div className="wg-grid2">
+                <UsageField control={control} name="runHours" label="After operating hours (optional)" />
+                <UsageField control={control} name="runs" label="After runs (optional)" />
+              </div>
+              <p className="wg-muted">
+                Whichever comes first, the date or one of these, makes the to-do due. Counting starts now and again each
+                time it is done.
+              </p>
+            </>
+          )}
+        </>
+      )}
     </DialogShell>
+  );
+}
+
+function UsageField({
+  control,
+  name,
+  label,
+}: {
+  control: Control<TodoValues>;
+  name: 'runHours' | 'runs';
+  label: string;
+}) {
+  return (
+    <Controller
+      control={control}
+      name={name}
+      rules={{ validate: validUsage }}
+      render={({ field, fieldState }) => (
+        <NumberInput
+          id={`wg-todo-${name}`}
+          label={label}
+          min={1}
+          max={USAGE_MAX}
+          step={1}
+          allowEmpty
+          hideSteppers
+          value={field.value}
+          invalid={Boolean(fieldState.error)}
+          invalidText={fieldState.error?.message}
+          onChange={(_event, state) => field.onChange(String(state.value ?? ''))}
+          onBlur={field.onBlur}
+        />
+      )}
+    />
   );
 }
 

@@ -612,20 +612,27 @@ func (q *Queries) CreateWorkingGroupTicket(ctx context.Context, arg CreateWorkin
 }
 
 const createWorkingGroupTodo = `-- name: CreateWorkingGroupTodo :exec
-INSERT INTO working_group_todos (id, group_id, title, assignee_person_id, due_on, column_id, repeat_every_days, created_by_person_id)
+INSERT INTO working_group_todos (id, group_id, title, assignee_person_id, due_on, column_id, repeat_every_days, created_by_person_id,
+                                 machine_id, repeat_every_run_hours, repeat_every_runs, usage_since)
 VALUES ($1, $2, $3, $4, $5::date,
-        $6, $7::integer, $8)
+        $6, $7::integer, $8,
+        $9::uuid, $10::integer, $11::integer,
+        $12::timestamptz)
 `
 
 type CreateWorkingGroupTodoParams struct {
-	ID                uuid.UUID
-	GroupID           uuid.UUID
-	Title             string
-	AssigneePersonID  *uuid.UUID
-	DueOn             pgtype.Date
-	ColumnID          uuid.UUID
-	RepeatEveryDays   *int32
-	CreatedByPersonID *uuid.UUID
+	ID                  uuid.UUID
+	GroupID             uuid.UUID
+	Title               string
+	AssigneePersonID    *uuid.UUID
+	DueOn               pgtype.Date
+	ColumnID            uuid.UUID
+	RepeatEveryDays     *int32
+	CreatedByPersonID   *uuid.UUID
+	MachineID           *uuid.UUID
+	RepeatEveryRunHours *int32
+	RepeatEveryRuns     *int32
+	UsageSince          pgtype.Timestamptz
 }
 
 func (q *Queries) CreateWorkingGroupTodo(ctx context.Context, arg CreateWorkingGroupTodoParams) error {
@@ -638,6 +645,10 @@ func (q *Queries) CreateWorkingGroupTodo(ctx context.Context, arg CreateWorkingG
 		arg.ColumnID,
 		arg.RepeatEveryDays,
 		arg.CreatedByPersonID,
+		arg.MachineID,
+		arg.RepeatEveryRunHours,
+		arg.RepeatEveryRuns,
+		arg.UsageSince,
 	)
 	return err
 }
@@ -1603,22 +1614,27 @@ func (q *Queries) GetWorkingGroupTicketCore(ctx context.Context, id uuid.UUID) (
 
 const getWorkingGroupTodoCore = `-- name: GetWorkingGroupTodoCore :one
 SELECT id, group_id, title, assignee_person_id, due_on, column_id, repeat_every_days, done_at, version,
-       purchase_id, project_id
+       purchase_id, project_id, machine_id, repeat_every_run_hours, repeat_every_runs, usage_since, usage_reached
 FROM working_group_todos WHERE id = $1
 `
 
 type GetWorkingGroupTodoCoreRow struct {
-	ID               uuid.UUID
-	GroupID          uuid.UUID
-	Title            string
-	AssigneePersonID *uuid.UUID
-	DueOn            pgtype.Date
-	ColumnID         uuid.UUID
-	RepeatEveryDays  *int32
-	DoneAt           pgtype.Timestamptz
-	Version          int64
-	PurchaseID       *uuid.UUID
-	ProjectID        *uuid.UUID
+	ID                  uuid.UUID
+	GroupID             uuid.UUID
+	Title               string
+	AssigneePersonID    *uuid.UUID
+	DueOn               pgtype.Date
+	ColumnID            uuid.UUID
+	RepeatEveryDays     *int32
+	DoneAt              pgtype.Timestamptz
+	Version             int64
+	PurchaseID          *uuid.UUID
+	ProjectID           *uuid.UUID
+	MachineID           *uuid.UUID
+	RepeatEveryRunHours *int32
+	RepeatEveryRuns     *int32
+	UsageSince          pgtype.Timestamptz
+	UsageReached        *string
 }
 
 func (q *Queries) GetWorkingGroupTodoCore(ctx context.Context, id uuid.UUID) (GetWorkingGroupTodoCoreRow, error) {
@@ -1636,6 +1652,11 @@ func (q *Queries) GetWorkingGroupTodoCore(ctx context.Context, id uuid.UUID) (Ge
 		&i.Version,
 		&i.PurchaseID,
 		&i.ProjectID,
+		&i.MachineID,
+		&i.RepeatEveryRunHours,
+		&i.RepeatEveryRuns,
+		&i.UsageSince,
+		&i.UsageReached,
 	)
 	return i, err
 }
@@ -3847,6 +3868,9 @@ SELECT t.id, t.group_id, g.name AS group_name, t.title,
        t.assignee_person_id, COALESCE(btrim(assignee.first_name || ' ' || assignee.last_name), '')::text AS assignee_name,
        t.created_by_person_id, COALESCE(btrim(creator.first_name || ' ' || creator.last_name), '')::text AS creator_name,
        t.due_on, t.column_id, t.repeat_every_days, t.done_at,
+       t.machine_id, COALESCE(m.name, '')::text AS machine_name, t.repeat_every_run_hours, t.repeat_every_runs,
+       t.usage_since, COALESCE(t.usage_reached, '')::text AS usage_reached,
+       COALESCE(u.run_seconds, 0)::bigint AS usage_run_seconds, COALESCE(u.runs, 0)::bigint AS usage_runs,
        COALESCE(t.assignee_person_id = $1, false)::boolean AS is_mine,
        (SELECT count(*) FROM working_group_comments c WHERE c.todo_id = t.id)::bigint AS comment_count,
        t.version, t.created_at, t.updated_at,
@@ -3863,6 +3887,22 @@ LEFT JOIN working_group_purchases lpu ON lpu.id = t.purchase_id
 LEFT JOIN working_group_projects lpr ON lpr.id = t.project_id
 LEFT JOIN people assignee ON assignee.id = t.assignee_person_id
 LEFT JOIN people creator ON creator.id = t.created_by_person_id
+LEFT JOIN machines m ON m.id = t.machine_id
+LEFT JOIN LATERAL (
+    -- Operating seconds of the machine since usage_since (runs that started before count from then on) and the runs
+    -- that started since. Replaced and deleted runs and cancelled manual runs never happened on the machine. A running
+    -- recorded run counts up to 15 minutes after the printer was last heard of, so a lost connector does not add hours.
+    SELECT COALESCE(sum(GREATEST(0, extract(epoch FROM (
+               LEAST(now(), CASE WHEN r.source = 'manual' THEN r.ended_at ELSE COALESCE(r.ended_at, CASE WHEN r.state = 'running' THEN LEAST(now(), r.last_observed_at + interval '15 minutes') ELSE r.last_observed_at END) END) - GREATEST(COALESCE(r.started_at, r.first_observed_at), t.usage_since)
+           )))), 0)::bigint AS run_seconds,
+           (count(*) FILTER (WHERE COALESCE(r.started_at, r.first_observed_at) >= t.usage_since))::bigint AS runs
+    FROM machine_runs r
+    WHERE t.done_at IS NULL AND t.usage_since IS NOT NULL
+      AND r.machine_id = t.machine_id AND r.deleted_at IS NULL
+      AND r.state IS DISTINCT FROM 'replaced' AND NOT (r.source = 'manual' AND r.state IS NOT DISTINCT FROM 'cancelled')
+      AND COALESCE(r.started_at, r.first_observed_at) >= t.usage_since - interval '30 days'
+      AND COALESCE(r.started_at, r.first_observed_at) <= now()
+) u ON true
 WHERE ($3::boolean OR EXISTS (
           SELECT 1 FROM working_group_members me WHERE me.group_id = t.group_id AND me.person_id = $1
       ))
@@ -3882,27 +3922,35 @@ type ListWorkingGroupTodosParams struct {
 }
 
 type ListWorkingGroupTodosRow struct {
-	ID                uuid.UUID
-	GroupID           uuid.UUID
-	GroupName         string
-	Title             string
-	AssigneePersonID  *uuid.UUID
-	AssigneeName      string
-	CreatedByPersonID *uuid.UUID
-	CreatorName       string
-	DueOn             pgtype.Date
-	ColumnID          uuid.UUID
-	RepeatEveryDays   *int32
-	DoneAt            pgtype.Timestamptz
-	IsMine            bool
-	CommentCount      int64
-	Version           int64
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
-	LinkKind          string
-	LinkID            uuid.UUID
-	LinkTitle         string
-	LinkStatus        string
+	ID                  uuid.UUID
+	GroupID             uuid.UUID
+	GroupName           string
+	Title               string
+	AssigneePersonID    *uuid.UUID
+	AssigneeName        string
+	CreatedByPersonID   *uuid.UUID
+	CreatorName         string
+	DueOn               pgtype.Date
+	ColumnID            uuid.UUID
+	RepeatEveryDays     *int32
+	DoneAt              pgtype.Timestamptz
+	MachineID           *uuid.UUID
+	MachineName         string
+	RepeatEveryRunHours *int32
+	RepeatEveryRuns     *int32
+	UsageSince          pgtype.Timestamptz
+	UsageReached        string
+	UsageRunSeconds     int64
+	UsageRuns           int64
+	IsMine              bool
+	CommentCount        int64
+	Version             int64
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	LinkKind            string
+	LinkID              uuid.UUID
+	LinkTitle           string
+	LinkStatus          string
 }
 
 // To-dos exist only for people inside the group (a member or working_groups.manage); everybody else gets no rows.
@@ -3935,6 +3983,14 @@ func (q *Queries) ListWorkingGroupTodos(ctx context.Context, arg ListWorkingGrou
 			&i.ColumnID,
 			&i.RepeatEveryDays,
 			&i.DoneAt,
+			&i.MachineID,
+			&i.MachineName,
+			&i.RepeatEveryRunHours,
+			&i.RepeatEveryRuns,
+			&i.UsageSince,
+			&i.UsageReached,
+			&i.UsageRunSeconds,
+			&i.UsageRuns,
 			&i.IsMine,
 			&i.CommentCount,
 			&i.Version,
@@ -4356,6 +4412,27 @@ func (q *Queries) MarkWorkingGroupPurchasesOrdered(ctx context.Context, arg Mark
 	return result.RowsAffected(), nil
 }
 
+const markWorkingGroupTodoUsageReached = `-- name: MarkWorkingGroupTodoUsageReached :execrows
+UPDATE working_group_todos
+SET usage_reached = $1::text, due_on = LEAST(due_on, $2::date), version = version + 1, updated_at = now()
+WHERE id = $3 AND done_at IS NULL AND usage_reached IS NULL
+`
+
+type MarkWorkingGroupTodoUsageReachedParams struct {
+	Reached string
+	Today   pgtype.Date
+	ID      uuid.UUID
+}
+
+// The usage threshold was reached: the to-do is due today at the latest.
+func (q *Queries) MarkWorkingGroupTodoUsageReached(ctx context.Context, arg MarkWorkingGroupTodoUsageReachedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markWorkingGroupTodoUsageReached, arg.Reached, arg.Today, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const moveWorkingGroupIncomeToBank = `-- name: MoveWorkingGroupIncomeToBank :exec
 UPDATE working_group_income SET location = 'bank', cash_movement_id = $1::uuid, occurred_on = $2::date
 WHERE id = $3
@@ -4407,24 +4484,34 @@ func (q *Queries) MoveWorkingGroupTodosToColumn(ctx context.Context, arg MoveWor
 const openWorkingGroupTodoSuccessorExists = `-- name: OpenWorkingGroupTodoSuccessorExists :one
 SELECT EXISTS (
     SELECT 1 FROM working_group_todos
-    WHERE group_id = $1 AND title = $2 AND repeat_every_days = $3::integer
-      AND done_at IS NULL AND id <> $4
+    WHERE group_id = $1 AND title = $2
+      AND repeat_every_days IS NOT DISTINCT FROM $3::integer
+      AND machine_id IS NOT DISTINCT FROM $4::uuid
+      AND repeat_every_run_hours IS NOT DISTINCT FROM $5::integer
+      AND repeat_every_runs IS NOT DISTINCT FROM $6::integer
+      AND done_at IS NULL AND id <> $7
 )
 `
 
 type OpenWorkingGroupTodoSuccessorExistsParams struct {
-	GroupID         uuid.UUID
-	Title           string
-	RepeatEveryDays int32
-	ID              uuid.UUID
+	GroupID             uuid.UUID
+	Title               string
+	RepeatEveryDays     *int32
+	MachineID           *uuid.UUID
+	RepeatEveryRunHours *int32
+	RepeatEveryRuns     *int32
+	ID                  uuid.UUID
 }
 
-// Whether an open to-do with the same group, title and repeat interval exists besides the one just done.
+// Whether an open to-do with the same group, title, machine and repeat rules exists besides the one just done.
 func (q *Queries) OpenWorkingGroupTodoSuccessorExists(ctx context.Context, arg OpenWorkingGroupTodoSuccessorExistsParams) (bool, error) {
 	row := q.db.QueryRow(ctx, openWorkingGroupTodoSuccessorExists,
 		arg.GroupID,
 		arg.Title,
 		arg.RepeatEveryDays,
+		arg.MachineID,
+		arg.RepeatEveryRunHours,
+		arg.RepeatEveryRuns,
 		arg.ID,
 	)
 	var exists bool
@@ -4477,6 +4564,67 @@ func (q *Queries) PersonHoldsPermission(ctx context.Context, arg PersonHoldsPerm
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const reachedWorkingGroupTodoUsage = `-- name: ReachedWorkingGroupTodoUsage :many
+SELECT id, group_id,
+       (CASE WHEN t.repeat_every_run_hours IS NOT NULL AND u.run_seconds >= t.repeat_every_run_hours::bigint * 3600
+             THEN 'run_hours' ELSE 'runs' END)::text AS reached
+FROM working_group_todos t
+LEFT JOIN LATERAL (
+    -- Operating seconds of the machine since usage_since (runs that started before count from then on) and the runs
+    -- that started since. Replaced and deleted runs and cancelled manual runs never happened on the machine. A running
+    -- recorded run counts up to 15 minutes after the printer was last heard of, so a lost connector does not add hours.
+    SELECT COALESCE(sum(GREATEST(0, extract(epoch FROM (
+               LEAST(now(), CASE WHEN r.source = 'manual' THEN r.ended_at ELSE COALESCE(r.ended_at, CASE WHEN r.state = 'running' THEN LEAST(now(), r.last_observed_at + interval '15 minutes') ELSE r.last_observed_at END) END) - GREATEST(COALESCE(r.started_at, r.first_observed_at), t.usage_since)
+           )))), 0)::bigint AS run_seconds,
+           (count(*) FILTER (WHERE COALESCE(r.started_at, r.first_observed_at) >= t.usage_since))::bigint AS runs
+    FROM machine_runs r
+    WHERE t.done_at IS NULL AND t.usage_since IS NOT NULL
+      AND r.machine_id = t.machine_id AND r.deleted_at IS NULL
+      AND r.state IS DISTINCT FROM 'replaced' AND NOT (r.source = 'manual' AND r.state IS NOT DISTINCT FROM 'cancelled')
+      AND COALESCE(r.started_at, r.first_observed_at) >= t.usage_since - interval '30 days'
+      AND COALESCE(r.started_at, r.first_observed_at) <= now()
+) u ON true
+WHERE t.done_at IS NULL AND t.usage_reached IS NULL AND t.machine_id IS NOT NULL AND t.usage_since IS NOT NULL
+  AND ($1::uuid IS NULL OR t.id = $1::uuid)
+  AND ((t.repeat_every_run_hours IS NOT NULL AND u.run_seconds >= t.repeat_every_run_hours::bigint * 3600)
+       OR (t.repeat_every_runs IS NOT NULL AND u.runs >= t.repeat_every_runs::bigint))
+ORDER BY t.id
+LIMIT $2
+`
+
+type ReachedWorkingGroupTodoUsageParams struct {
+	ID       *uuid.UUID
+	RowLimit int32
+}
+
+type ReachedWorkingGroupTodoUsageRow struct {
+	ID      uuid.UUID
+	GroupID uuid.UUID
+	Reached string
+}
+
+// Open to-dos whose machine reached one of their usage thresholds and whose due date was not pulled forward yet.
+// Operating hours are checked first: they name the reason when both are reached.
+func (q *Queries) ReachedWorkingGroupTodoUsage(ctx context.Context, arg ReachedWorkingGroupTodoUsageParams) ([]ReachedWorkingGroupTodoUsageRow, error) {
+	rows, err := q.db.Query(ctx, reachedWorkingGroupTodoUsage, arg.ID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReachedWorkingGroupTodoUsageRow{}
+	for rows.Next() {
+		var i ReachedWorkingGroupTodoUsageRow
+		if err := rows.Scan(&i.ID, &i.GroupID, &i.Reached); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const receiveWorkingGroupOrderPurchases = `-- name: ReceiveWorkingGroupOrderPurchases :many
@@ -5202,18 +5350,28 @@ SET title = $1,
     due_on = $3::date,
     column_id = $4,
     repeat_every_days = $5::integer,
+    machine_id = $6::uuid,
+    repeat_every_run_hours = $7::integer,
+    repeat_every_runs = $8::integer,
+    usage_since = $9::timestamptz,
+    usage_reached = $10::text,
     version = version + 1,
     updated_at = now()
-WHERE id = $6
+WHERE id = $11
 `
 
 type UpdateWorkingGroupTodoParams struct {
-	Title            string
-	AssigneePersonID *uuid.UUID
-	DueOn            pgtype.Date
-	ColumnID         uuid.UUID
-	RepeatEveryDays  *int32
-	ID               uuid.UUID
+	Title               string
+	AssigneePersonID    *uuid.UUID
+	DueOn               pgtype.Date
+	ColumnID            uuid.UUID
+	RepeatEveryDays     *int32
+	MachineID           *uuid.UUID
+	RepeatEveryRunHours *int32
+	RepeatEveryRuns     *int32
+	UsageSince          pgtype.Timestamptz
+	UsageReached        *string
+	ID                  uuid.UUID
 }
 
 func (q *Queries) UpdateWorkingGroupTodo(ctx context.Context, arg UpdateWorkingGroupTodoParams) (int64, error) {
@@ -5223,6 +5381,11 @@ func (q *Queries) UpdateWorkingGroupTodo(ctx context.Context, arg UpdateWorkingG
 		arg.DueOn,
 		arg.ColumnID,
 		arg.RepeatEveryDays,
+		arg.MachineID,
+		arg.RepeatEveryRunHours,
+		arg.RepeatEveryRuns,
+		arg.UsageSince,
+		arg.UsageReached,
 		arg.ID,
 	)
 	if err != nil {

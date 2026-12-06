@@ -39,4 +39,20 @@ export interface UpdateWorkingGroupTodoRequest {
      * @nullable
      */
   repeatEveryDays?: number | null;
+  /** `null` removes the machine and its usage thresholds. A different machine starts counting again. */
+  machineId?: UUIDv7 | null;
+  /**
+     * `null` removes the threshold.
+     * @minimum 1
+     * @maximum 100000
+     * @nullable
+     */
+  repeatEveryRunHours?: number | null;
+  /**
+     * `null` removes the threshold.
+     * @minimum 1
+     * @maximum 100000
+     * @nullable
+     */
+  repeatEveryRuns?: number | null;
 }

@@ -39,6 +39,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/surveys"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/visitfiles"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/visitor"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/workinggroups"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -162,6 +163,13 @@ func NewApplicationWithRelay(
 				"expired_commands": result.ExpiredCommands, "deleted_blobs": result.DeletedBlobs,
 				"removed_timelapses": result.RemovedTimelapses, "removed_print_files": trimmed,
 			}, err
+		},
+	})
+	jobs.Add(scheduler.Job{
+		ID: "workinggroups.todo_usage", Interval: workinggroups.TodoUsageInterval, RunAtStart: true,
+		Run: func(ctx context.Context) (scheduler.Summary, error) {
+			due, err := server.workingGroups.MakeUsageDueTodos(ctx)
+			return scheduler.Summary{"todos_due": due}, err
 		},
 	})
 	jobs.Add(scheduler.Job{

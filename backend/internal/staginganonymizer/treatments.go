@@ -730,7 +730,7 @@ var Tables = []Table{
 	{Name: "working_group_tickets", Columns: map[string]Treatment{
 		"kind": System, "status": System, "subject": Neutral, "body": Neutral,
 	}},
-	{Name: "working_group_todos", Columns: map[string]Treatment{"title": Neutral}},
+	{Name: "working_group_todos", Columns: map[string]Treatment{"title": Neutral, "usage_reached": System}},
 	{Name: "working_group_places", Columns: map[string]Treatment{"name": Catalog, "status": System, "status_note": Neutral}},
 	{Name: "working_groups", Columns: map[string]Treatment{"name": Catalog, "description": Catalog, "chat_url": Cleared}},
 }

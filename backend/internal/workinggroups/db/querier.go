@@ -185,16 +185,21 @@ type Querier interface {
 	MarkWorkingGroupLead(ctx context.Context, arg MarkWorkingGroupLeadParams) error
 	MarkWorkingGroupPurchaseOrderArrived(ctx context.Context, id uuid.UUID) error
 	MarkWorkingGroupPurchasesOrdered(ctx context.Context, arg MarkWorkingGroupPurchasesOrderedParams) (int64, error)
+	// The usage threshold was reached: the to-do is due today at the latest.
+	MarkWorkingGroupTodoUsageReached(ctx context.Context, arg MarkWorkingGroupTodoUsageReachedParams) (int64, error)
 	MoveWorkingGroupIncomeToBank(ctx context.Context, arg MoveWorkingGroupIncomeToBankParams) error
 	MoveWorkingGroupTicketsToColumn(ctx context.Context, arg MoveWorkingGroupTicketsToColumnParams) error
 	MoveWorkingGroupTodosToColumn(ctx context.Context, arg MoveWorkingGroupTodosToColumnParams) error
-	// Whether an open to-do with the same group, title and repeat interval exists besides the one just done.
+	// Whether an open to-do with the same group, title, machine and repeat rules exists besides the one just done.
 	OpenWorkingGroupTodoSuccessorExists(ctx context.Context, arg OpenWorkingGroupTodoSuccessorExistsParams) (bool, error)
 	// Gives a column a name nobody else can want, so renames and swaps never meet the unique name index halfway.
 	ParkWorkingGroupColumnName(ctx context.Context, arg ParkWorkingGroupColumnNameParams) error
 	PersonExists(ctx context.Context, id uuid.UUID) (bool, error)
 	// Whether the person holds the permission through a role (master holds every permission).
 	PersonHoldsPermission(ctx context.Context, arg PersonHoldsPermissionParams) (bool, error)
+	// Open to-dos whose machine reached one of their usage thresholds and whose due date was not pulled forward yet.
+	// Operating hours are checked first: they name the reason when both are reached.
+	ReachedWorkingGroupTodoUsage(ctx context.Context, arg ReachedWorkingGroupTodoUsageParams) ([]ReachedWorkingGroupTodoUsageRow, error)
 	ReceiveWorkingGroupOrderPurchases(ctx context.Context, orderID *uuid.UUID) ([]uuid.UUID, error)
 	ReceiveWorkingGroupPurchase(ctx context.Context, id uuid.UUID) error
 	RedactWorkingGroupBooking(ctx context.Context, id uuid.UUID) (int64, error)

@@ -43,6 +43,8 @@ import {
   ticketTask,
   todayOn,
   todoTask,
+  isRepeating,
+  shortRepeatRule,
   type Task,
 } from './taskModel';
 import { Avatar } from './TaskList';
@@ -50,6 +52,9 @@ import { useDialogOpener } from './useDialogOpener';
 import { Lately } from './Lately';
 import { OpenButton, RowComments } from './RowComments';
 import { useNoteRemoval } from './useNoteRemoval';
+
+/** " · every 7 days" after a row's line, or nothing for a to-do that does not repeat. */
+const ruleSuffix = (rule: string, lead = '') => (rule ? ` · ${lead}${rule}` : '');
 
 function isHttps(url: string | undefined): url is string {
   try {
@@ -447,7 +452,7 @@ function NextTodos({ todos, today }: { todos: Task[]; today: string }) {
                   </CarbonLink>
                   <small>
                     {task.assignee ? personName(task.assignee) : 'Unassigned'}
-                    {task.repeatEveryDays ? ` · every ${plural(task.repeatEveryDays, 'day')}` : ''}
+                    {ruleSuffix(shortRepeatRule(task))}
                   </small>
                 </span>
                 <span className={`wg-when${tone}`}>
@@ -576,7 +581,7 @@ function InsideOverview({ summary, group }: { summary: WorkingGroupSummary; grou
       id: task.key,
       kind: 'todo',
       title: task.title,
-      line: `No one is assigned yet${task.repeatEveryDays ? ` · repeats every ${plural(task.repeatEveryDays, 'day')}` : ''}.`,
+      line: `No one is assigned yet${ruleSuffix(shortRepeatRule(task), 'repeats ')}.`,
       from: { name: 'Unassigned', sub: 'Nobody has it yet' },
       when: { date: task.dueOn ? shortDate(task.dueOn) : '', sub: 'Due' },
       task,
@@ -636,7 +641,7 @@ function InsideOverview({ summary, group }: { summary: WorkingGroupSummary; grou
           rows={[
             ['Yours', groupTodos.filter((task) => task.isMine).length],
             ['Overdue', overdueTodos.length],
-            ['Repeating', groupTodos.filter((task) => task.repeatEveryDays).length],
+            ['Repeating', groupTodos.filter(isRepeating).length],
           ]}
         />
         {share && (

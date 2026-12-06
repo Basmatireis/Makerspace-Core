@@ -2776,7 +2776,7 @@ export const getCreateWorkingGroupTodoUrl = () => {
 }
 
 /**
- * Requires being inside the group. Without a column the to-do goes to the group's first column.
+ * Requires being inside the group. Without a column the to-do goes to the group's first column. A machine must belong to the group (422 `machine_not_in_working_group`); usage thresholds need a machine (422 `machine_required`).
  * @summary Add a to-do
  */
 export const createWorkingGroupTodo = async (createWorkingGroupTodoRequest: CreateWorkingGroupTodoRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupTodoDetail> => {
@@ -2873,7 +2873,7 @@ export const getMarkWorkingGroupTodoDoneUrl = (todoId: string,) => {
 }
 
 /**
- * Requires being inside the group (404 otherwise). A repeating to-do creates the next open one with a due date of today plus its interval in the same transaction; `nextTodoId` names it.
+ * Requires being inside the group (404 otherwise). A repeating to-do (by days, operating hours or runs) creates the next open one in the same transaction; `nextTodoId` names it. Its due date is today plus the interval in days, or without one the day its usage threshold is expected at the use so far (a year without use to go by); counting starts again now.
  * @summary Mark a to-do as done
  */
 export const markWorkingGroupTodoDone = async (todoId: string, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupTodoDetail> => {
