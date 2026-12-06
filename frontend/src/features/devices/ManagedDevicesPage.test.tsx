@@ -42,7 +42,6 @@ const device = {
   offerSurveysAtCheckout: false,
   kioskResetSeconds: 60 as const,
   staffToolsEnabled: false,
-  staffPinSet: false,
   visitorUploads: {
     enabled: false,
     maxFileBytes: 100_000_000,

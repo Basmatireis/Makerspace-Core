@@ -24,6 +24,8 @@ export const actionLabels: Record<string, string> = {
   'account.pin_enrollment_issued': 'Issued PIN enrollment',
   'account.pin_set': 'Configured PIN login',
   'account.pin_removed': 'Removed PIN',
+  'account.kiosk_staff_pin_set': 'Set own kiosk staff PIN',
+  'account.kiosk_staff_pin_removed': 'Removed own kiosk staff PIN',
   'account.role_assigned': 'Assigned role',
   'account.role_removed': 'Removed role',
   'account.enabled': 'Activated account',

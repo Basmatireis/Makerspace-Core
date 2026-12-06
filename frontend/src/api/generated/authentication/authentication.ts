@@ -24,16 +24,13 @@ import type {
   CompleteInvitationRequest,
   CompletePasswordResetCodeRequest,
   CompletePasswordResetRequest,
-  CompletePinEnrollmentRequest,
   CurrentAuthentication,
   CurrentUser,
   EmailCodeLoginRequest,
-  EnrollPinRequest,
   LoginRequest,
   Passkey,
   PasskeyAssertionRequest,
   PasskeyRegistrationRequest,
-  PinLoginRequest,
   ReauthenticateRequest,
   RecoveryCodeList,
   RemoveOwnPasswordRequest,
@@ -45,6 +42,7 @@ import type {
   SecondFactorRequired,
   SecondFactorSummary,
   SessionContext,
+  SetKioskStaffPinRequest,
   TotpCodeRequest,
   TotpEnrollment,
   UUIDv7,
@@ -105,29 +103,6 @@ export const login = async (loginRequest: LoginRequest, options?: Parameters<typ
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(loginRequest)
-  }
-);}
-
-
-export const getLoginWithPinUrl = () => {
-
-
-
-
-  return `/api/v1/auth/pin/login`
-}
-
-/**
- * @summary Start a low-assurance login-name/PIN session
- */
-export const loginWithPin = async (pinLoginRequest: PinLoginRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
-
-  return apiFetch<void>(getLoginWithPinUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(pinLoginRequest)
   }
 );}
 
@@ -249,66 +224,50 @@ export const disableOwnEmailCode = async ( options?: Parameters<typeof apiFetch>
 );}
 
 
-export const getEnrollOwnPinUrl = () => {
+export const getSetOwnKioskStaffPinUrl = () => {
 
 
 
 
-  return `/api/v1/auth/methods/pin`
+  return `/api/v1/auth/kiosk-staff-pin`
 }
 
 /**
- * @summary Enroll or replace the current account's PIN method
+ * The staff PIN only opens the staff area of an entrance kiosk (`POST /terminal/staff/unlock`); it signs in
+ * nowhere and identifies nobody. Requires `kiosk_staff.unlock` (403 `permission_denied` otherwise) and every
+ * permission of the kiosk staff area (403 `kiosk_staff_privilege_subset` otherwise), or the master role, and a
+ * sign-in at `normal` assurance
+ * within the last ten minutes (`403 fresh_authentication_required`). The PIN is stored only as a peppered digest
+ * and never returned; setting and removing it are audited without the PIN.
+ * @summary Set or replace the current account's staff PIN for entrance kiosks
  */
-export const enrollOwnPin = async (enrollPinRequest: EnrollPinRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+export const setOwnKioskStaffPin = async (setKioskStaffPinRequest: SetKioskStaffPinRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
 
-  return apiFetch<void>(getEnrollOwnPinUrl(),
+  return apiFetch<void>(getSetOwnKioskStaffPinUrl(),
   {
     ...options,
     method: 'PUT',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(enrollPinRequest)
+    body: JSON.stringify(setKioskStaffPinRequest)
   }
 );}
 
 
-export const getCompletePinEnrollmentUrl = () => {
+export const getRemoveOwnKioskStaffPinUrl = () => {
 
 
 
 
-  return `/api/v1/auth/pin/enrollment/complete`
+  return `/api/v1/auth/kiosk-staff-pin`
 }
 
 /**
- * @summary Complete a one-time PIN enrollment challenge
+ * Needs only a session; removing the PIN takes authority away. Removing a PIN that is not set succeeds.
+ * @summary Remove the current account's staff PIN for entrance kiosks
  */
-export const completePinEnrollment = async (completePinEnrollmentRequest: CompletePinEnrollmentRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+export const removeOwnKioskStaffPin = async ( options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
 
-  return apiFetch<void>(getCompletePinEnrollmentUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(completePinEnrollmentRequest)
-  }
-);}
-
-
-export const getRemoveOwnPinUrl = () => {
-
-
-
-
-  return `/api/v1/auth/pin/enrollment/complete`
-}
-
-/**
- * @summary Remove the current account's PIN method
- */
-export const removeOwnPin = async ( options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
-
-  return apiFetch<void>(getRemoveOwnPinUrl(),
+  return apiFetch<void>(getRemoveOwnKioskStaffPinUrl(),
   {
     ...options,
     method: 'DELETE'

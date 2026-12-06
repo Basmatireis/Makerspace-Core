@@ -30,8 +30,10 @@ export interface WorkingGroupProjectItem {
   plannedAmount: Money;
   link?: string;
   note?: string;
-  /** The planned amount reaches the offers threshold: three offers are needed. */
+  /** The planned amount reaches the offers threshold and the item is not exempt: three offers are needed. */
   needsOffers: boolean;
+  /** A finance manager exempted the item from the three-offers rule. */
+  offersWaived: boolean;
   chosenOfferId?: UUIDv7 | null;
   offers: WorkingGroupProjectOffer[];
   purchases: WorkingGroupProjectPurchase[];

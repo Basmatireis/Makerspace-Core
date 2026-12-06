@@ -223,16 +223,6 @@ func (q *Queries) ClearInventoryTransactionTexts(ctx context.Context) error {
 	return err
 }
 
-const clearKioskStaffPINs = `-- name: ClearKioskStaffPINs :exec
-UPDATE managed_devices SET staff_tools_enabled = false, staff_pin_hash = NULL WHERE staff_pin_hash IS NOT NULL
-`
-
-// Production's kiosk staff PINs do not travel to staging: staff tools are switched off until a PIN is set again.
-func (q *Queries) ClearKioskStaffPINs(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, clearKioskStaffPINs)
-	return err
-}
-
 const clearMaterialNotes = `-- name: ClearMaterialNotes :exec
 UPDATE materials SET notes = NULL WHERE notes IS NOT NULL
 `
@@ -471,6 +461,16 @@ func (q *Queries) DeleteKioskRuleNotices(ctx context.Context) error {
 	return err
 }
 
+const deleteKioskStaffPINs = `-- name: DeleteKioskStaffPINs :exec
+DELETE FROM kiosk_staff_pins
+`
+
+// Production's staff PINs do not travel to staging; staff set their own there.
+func (q *Queries) DeleteKioskStaffPINs(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteKioskStaffPINs)
+	return err
+}
+
 const deleteKioskStaffUnlocks = `-- name: DeleteKioskStaffUnlocks :exec
 DELETE FROM kiosk_staff_unlocks
 `
@@ -484,7 +484,7 @@ const deleteNonPasswordIdentities = `-- name: DeleteNonPasswordIdentities :exec
 DELETE FROM auth_identities WHERE kind <> 'password'
 `
 
-// PIN identities go with their PINs; OIDC identities with production's identity provider.
+// OIDC identities go with production's identity provider.
 func (q *Queries) DeleteNonPasswordIdentities(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, deleteNonPasswordIdentities)
 	return err
@@ -570,15 +570,6 @@ DELETE FROM oidc_providers
 // identities, so staging starts without providers.
 func (q *Queries) DeleteOIDCProviders(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, deleteOIDCProviders)
-	return err
-}
-
-const deletePINCredentials = `-- name: DeletePINCredentials :exec
-DELETE FROM pin_credentials
-`
-
-func (q *Queries) DeletePINCredentials(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, deletePINCredentials)
 	return err
 }
 

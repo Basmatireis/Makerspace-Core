@@ -342,7 +342,7 @@ func TestAccountEmailCodeNeedsAdministrativePermission(t *testing.T) {
 	}
 
 	reader, _ := principalWithPermissions(t, pool, "code-admin-reader", string(authorization.AccountsRead),
-		string(authorization.AccountsPINEnrollAll))
+		string(authorization.AccountsPasswordEnrollAll))
 	if _, err := service.SetEmailCode(ctx, reader, target.accountID, true, version(target), nil); !apperror.IsCode(
 		err, "permission_denied",
 	) {

@@ -40,8 +40,8 @@ type Querier interface {
 	GetDeviceType(ctx context.Context, id uuid.UUID) (DeviceType, error)
 	GetDeviceTypeByName(ctx context.Context, name string) (DeviceType, error)
 	GetDeviceTypeForMutation(ctx context.Context, id uuid.UUID) (DeviceType, error)
-	GetKioskStaffSettings(ctx context.Context, id uuid.UUID) (GetKioskStaffSettingsRow, error)
-	// Locks the device row (devices before their unlocks) so a PIN change cannot interleave with an unlock.
+	GetKioskStaffSettings(ctx context.Context, id uuid.UUID) (bool, error)
+	// Locks the device row (devices before their unlocks) so switching staff tools off cannot interleave with an unlock.
 	GetKioskStaffSettingsForUpdate(ctx context.Context, id uuid.UUID) (GetKioskStaffSettingsForUpdateRow, error)
 	GetManagedDevice(ctx context.Context, id uuid.UUID) (GetManagedDeviceRow, error)
 	GetManagedDeviceCameraSettings(ctx context.Context, managedDeviceID uuid.UUID) (ManagedDeviceCameraSetting, error)
@@ -59,10 +59,13 @@ type Querier interface {
 	KioskStaffPINThrottleBlocked(ctx context.Context, keyDigest []byte) (bool, error)
 	ListDeviceCapabilities(ctx context.Context, managedDeviceID uuid.UUID) ([]string, error)
 	ListDeviceTypes(ctx context.Context) ([]DeviceType, error)
+	// The enabled accounts whose staff PIN has this digest. Two people may share a PIN; any one of them that may still
+	// unlock the staff area opens it.
+	ListKioskStaffPINHolders(ctx context.Context, pinDigest []byte) ([]uuid.UUID, error)
 	ListManagedDevices(ctx context.Context) ([]ListManagedDevicesRow, error)
 	ListReportedDeviceCapabilities(ctx context.Context, managedDeviceID uuid.UUID) ([]string, error)
 	ListSessionPolicies(ctx context.Context) ([]SessionPolicy, error)
-	// The persistent PIN back-off of the sign-in (auth RecordPINFailure) for the staff PIN of one device: each wrong
+	// The persistent back-off for staff PINs entered at one device: each wrong
 	// PIN doubles the wait up to five minutes; a device that stayed quiet for 15 minutes starts over.
 	RecordKioskStaffPINFailure(ctx context.Context, keyDigest []byte) error
 	RevokeManagedDevice(ctx context.Context, arg RevokeManagedDeviceParams) (ManagedDevice, error)

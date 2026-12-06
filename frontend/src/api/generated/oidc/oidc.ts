@@ -207,7 +207,7 @@ export const getStartOIDCLinkUrl = (providerSlug: string,) => {
 }
 
 /**
- * Requires identities.oidc.link.self and authentication within five minutes. An optional currentPassword refreshes that assurance. Otherwise reauthenticate through an already linked enabled OIDC provider. Low-assurance PIN alone is insufficient. The callback remains bound to the same active session and recent grant.
+ * Requires identities.oidc.link.self and authentication within five minutes. An optional currentPassword refreshes that assurance. Otherwise reauthenticate through an already linked enabled OIDC provider. The callback remains bound to the same active session and recent grant.
  * @summary Start identity linking with recent normal-or-higher authentication
  */
 export const startOIDCLink = async (providerSlug: string,

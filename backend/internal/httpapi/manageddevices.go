@@ -245,8 +245,8 @@ func (s *Server) UpdateManagedDevice(
 			AllowedApplicationModes: applicationModeStrings(r.Body.AllowedApplicationModes),
 			OfferSurveysAtCheckout:  r.Body.OfferSurveysAtCheckout,
 			KioskResetSeconds:       int32(r.Body.KioskResetSeconds), Capabilities: capabilities,
-			StaffToolsEnabled: r.Body.StaffToolsEnabled, StaffPIN: staffPINChange(r.Body.StaffPin),
-			VisitorUploads: visitorUploadSettingsFromDTO(r.Body.VisitorUploads),
+			StaffToolsEnabled: r.Body.StaffToolsEnabled,
+			VisitorUploads:    visitorUploadSettingsFromDTO(r.Body.VisitorUploads),
 		},
 		r.Body.ExpectedVersion,
 		requestIDPointer(ctx),
@@ -436,7 +436,6 @@ func managedDeviceDTO(v manageddevices.Device) openapi.ManagedDevice {
 		AllowTapCheckout:        v.AllowTapCheckout,
 		OfferSurveysAtCheckout:  v.OfferSurveysAtCheckout,
 		StaffToolsEnabled:       v.StaffToolsEnabled,
-		StaffPinSet:             v.StaffPINSet,
 		VisitorUploads:          visitorUploadSettingsDTO(v.VisitorUploads),
 		KioskResetSeconds:       int(v.KioskResetSeconds),
 		Capabilities:            capabilities,
@@ -657,17 +656,6 @@ func grantDomain(v openapi.PermissionGrant) authorization.PermissionGrant {
 		grant.ReauthWithinMinutes = &window
 	}
 	return grant
-}
-
-// staffPINChange keeps an omitted staffPin (no change) apart from null (remove the PIN).
-func staffPINChange(value nullable.Nullable[string]) *manageddevices.StaffPINChange {
-	if !value.IsSpecified() {
-		return nil
-	}
-	if value.IsNull() {
-		return &manageddevices.StaffPINChange{Clear: true}
-	}
-	return &manageddevices.StaffPINChange{PIN: value.MustGet()}
 }
 
 func visitorUploadSettingsDTO(v manageddevices.VisitorUploadSettings) openapi.VisitorUploadSettings {

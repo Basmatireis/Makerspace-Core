@@ -112,35 +112,6 @@ func (s *Server) ListTerminalPresence(
 	return openapi.ListTerminalPresence200JSONResponse{Items: result, Count: len(result)}, nil
 }
 
-func (s *Server) TerminalPinCheckIn(
-	ctx context.Context,
-	request openapi.TerminalPinCheckInRequestObject,
-) (openapi.TerminalPinCheckInResponseObject, error) {
-	device, err := kioskDevice(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if request.Body == nil || request.Body.Pin == nil {
-		return nil, invalidRequest("loginName and pin are required")
-	}
-	value, err := s.attendance.PINCheckIn(
-		ctx,
-		device,
-		request.Body.LoginName,
-		*request.Body.Pin,
-		sourceAddress(ctx),
-		attendance.LabRulesChoice{
-			ConfirmVersionID: request.Body.ConfirmLabRulesVersionId,
-			Defer:            request.Body.DeferLabRules != nil && *request.Body.DeferLabRules,
-		},
-		requestIDPointer(ctx),
-	)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.TerminalPinCheckIn201JSONResponse(s.checkInDTO(ctx, device.ID, value)), nil
-}
-
 func (s *Server) RequestTerminalEmailCode(
 	ctx context.Context,
 	request openapi.RequestTerminalEmailCodeRequestObject,

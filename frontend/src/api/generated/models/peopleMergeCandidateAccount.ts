@@ -32,7 +32,6 @@ export interface PeopleMergeCandidateAccount {
   /** The password identity's login email; null without one. */
   loginEmail: Email | null;
   passwordSet: boolean;
-  pinEnrolled: boolean;
   /** @minimum 0 */
   oidcIdentityCount: number;
   /** A confirmed authenticator app. */

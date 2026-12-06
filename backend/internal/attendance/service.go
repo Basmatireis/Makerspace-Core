@@ -29,7 +29,6 @@ import (
 )
 
 type CredentialVerifier interface {
-	VerifyPINForAttendance(context.Context, string, string, string) (auth.VerifiedIdentity, error)
 	VerifyEmailCodeForAttendance(context.Context, string, string, string) (auth.VerifiedIdentity, error)
 	RequestCheckInEmailCode(ctx context.Context, email string, request auth.CheckInCodeRequest, requestID *uuid.UUID) error
 	// ConsumeVerifiedTx uses up a one-time proof (an emailed code) inside the attendance transaction, so it is spent
@@ -304,23 +303,6 @@ func (s *Service) PublicPresence(ctx context.Context, device manageddevices.Devi
 		})
 	}
 	return result, nil
-}
-
-func (s *Service) PINCheckIn(
-	ctx context.Context,
-	device manageddevices.DeviceContext,
-	login, pin, source string,
-	choice LabRulesChoice,
-	requestID *uuid.UUID,
-) (Visit, error) {
-	if _, err := s.kioskFor(ctx, device, manageddevices.KioskMethodPIN); err != nil {
-		return Visit{}, err
-	}
-	verified, err := s.auth.VerifyPINForAttendance(ctx, login, pin, source)
-	if err != nil {
-		return Visit{}, err
-	}
-	return s.checkIn(ctx, device, verified, choice, requestID)
 }
 
 // ErrEmailInvalid answers a kiosk code request for an address that cannot receive mail on the internet.

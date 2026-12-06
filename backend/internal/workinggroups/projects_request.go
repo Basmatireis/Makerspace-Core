@@ -605,7 +605,7 @@ func (s *Service) requestAttachments(
 	}
 	needs := map[uuid.UUID]bool{}
 	for _, item := range project.Items {
-		needs[item.ID] = item.NeedsOffers
+		needs[item.ID] = item.NeedsOffers || item.OffersWaived
 	}
 	for _, o := range offerRows {
 		if needs[o.ItemID] {

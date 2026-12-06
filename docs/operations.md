@@ -183,7 +183,7 @@ Transactional email is configured in **Settings â†’ Communication & appearance â
 
 Mail settings are applied dynamically; changing them does not require restarting the API. SMTP settings are deliberately absent from `.env` and Compose. `APP_ENCRYPTION_KEYS` remains deployment configuration in production because a database must not contain both ciphertext and the key that decrypts it. Development and test instances use a fixed development-only key when none is supplied.
 
-When mail is disabled, an authorized administrator can still issue an invitation, password reset, or PIN setup from a member's Authentication actions. The UI displays the one-time setup link exactly in that response so it can be copied to the intended recipient through a trusted channel. Anonymous forgot-password requests remain enumeration-safe and never return a code or link. A configured provider that fails delivery reports an error instead of silently exposing the secret.
+When mail is disabled, an authorized administrator can still issue an invitation or password reset from a member's Authentication actions. The UI displays the one-time setup link exactly in that response so it can be copied to the intended recipient through a trusted channel. Anonymous forgot-password requests remain enumeration-safe and never return a code or link. A configured provider that fails delivery reports an error instead of silently exposing the secret.
 
 ## Branding and legal configuration
 
@@ -248,7 +248,7 @@ What happens:
 
 Every table and every column that can hold text is classified in `backend/internal/staginganonymizer/treatments.go`. `TestStagingAnonymizerCoversEverySchemaColumn` fails when a migration adds a table or a text column that is not classified there, and a unit test refuses to keep a column the privacy registry declares as personal unless the exception is listed with its reason.
 
-Afterwards nobody can sign in. The command prints the login emails of every master (a master who used only OIDC or a PIN gets a password identity); give one of them a password with the interactive `admin reset-password`. The infra repository's `refresh-staging-data` job runs the whole refresh on the VM.
+Afterwards nobody can sign in. The command prints the login emails of every master (a master who used only OIDC gets a password identity); give one of them a password with the interactive `admin reset-password`. The infra repository's `refresh-staging-data` job runs the whole refresh on the VM.
 
 ## Failure and rollback
 

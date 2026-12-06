@@ -42,6 +42,8 @@ export interface Account {
   authIdentities: AuthIdentitySummary[];
   /** The account's second factors (kinds, names, timestamps; never secrets). Present wherever the account is returned to the account itself or to a caller with `accounts.read`. */
   secondFactors?: SecondFactorSummary;
+  /** Whether the account has set a personal staff PIN for entrance kiosks (`PUT /auth/kiosk-staff-pin`). The PIN itself is never returned. Present in `GET /auth/me`. */
+  kioskStaffPinSet?: boolean;
   createdAt: string;
   updatedAt: string;
   version: Version;

@@ -190,6 +190,7 @@ var Tables = []Table{
 		"purchase_reference":    Cleared,
 	}},
 	{Name: "kiosk_rule_notices", Emptied: EmptiedHistory},
+	{Name: "kiosk_staff_pins", Emptied: EmptiedCredential},
 	{Name: "kiosk_staff_unlocks", Emptied: EmptiedSignInState},
 	{Name: "laborordnung_confirmations", Columns: map[string]Treatment{
 		"physical_document_reference": Neutral,
@@ -292,7 +293,6 @@ var Tables = []Table{
 	{Name: "managed_devices", Columns: map[string]Treatment{
 		"name":              Catalog,
 		"token_digest":      RandomToken,
-		"staff_pin_hash":    Cleared,
 		"check_in_methods":  System,
 		"check_out_methods": System,
 		"allowed_app_modes": System,
@@ -428,7 +428,6 @@ var Tables = []Table{
 		"profile_image_source": Cleared,
 	}},
 	{Name: "person_roles"},
-	{Name: "pin_credentials", Emptied: EmptiedCredential},
 	{Name: "pin_login_throttles", Emptied: EmptiedSignInState},
 	{Name: "pricing_groups", Columns: map[string]Treatment{"name": Catalog, "description": Catalog}},
 	{Name: "pricing_rules", Columns: map[string]Treatment{"kind": System, "material_unit": System, "measure": System}},

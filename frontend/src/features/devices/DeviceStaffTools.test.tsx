@@ -23,13 +23,12 @@ function serve(permissions: PermissionId[], overrides: Record<string, unknown> =
     sessionPolicyId: null,
     terminalEnabled: true,
     allowedApplicationModes: ['visitor_terminal'],
-    checkInMethods: ['pin'],
-    checkOutMethods: ['pin'],
+    checkInMethods: ['password'],
+    checkOutMethods: ['password'],
     allowTapCheckout: false,
     offerSurveysAtCheckout: false,
     kioskResetSeconds: 60,
     staffToolsEnabled: false,
-    staffPinSet: false,
     visitorUploads: {
       enabled: false,
       maxFileBytes: 100_000_000,
@@ -70,7 +69,6 @@ function serve(permissions: PermissionId[], overrides: Record<string, unknown> =
         ...device,
         version: (device.version as number) + 1,
         staffToolsEnabled: body.staffToolsEnabled ?? device.staffToolsEnabled,
-        staffPinSet: body.staffPin === undefined ? device.staffPinSet : body.staffPin !== null,
       };
       return HttpResponse.json(device);
     }),
@@ -79,60 +77,29 @@ function serve(permissions: PermissionId[], overrides: Record<string, unknown> =
 }
 
 describe('kiosk staff tools settings', () => {
-  it('sets a staff PIN before staff tools can be switched on', async () => {
+  it('switches staff tools on and off without a device PIN', async () => {
     const patches = serve([PermissionId.managed_devicesread, PermissionId.managed_devicesmanage]);
     const user = userEvent.setup();
     renderRoute(<App />, `/settings/devices-sessions/devices/${deviceId}`);
 
     const toggle = await screen.findByRole('switch', { name: /Staff tools on this kiosk/ });
-    expect(toggle).toBeDisabled();
-    expect(screen.getByText('Set a staff PIN first.')).toBeInTheDocument();
+    expect(toggle).toBeEnabled();
+    expect(screen.getByText(/personal staff PIN/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Set PIN' })).not.toBeInTheDocument();
 
-    // Cancelling returns focus to the button that opened the dialog.
-    await user.click(screen.getByRole('button', { name: 'Set PIN' }));
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Set PIN' })).toHaveFocus());
-
-    await user.click(screen.getByRole('button', { name: 'Set PIN' }));
-    await user.type(screen.getByLabelText('New staff PIN'), '12345');
-    await user.type(screen.getByLabelText('Repeat the PIN'), '12345');
-    await user.click(screen.getByRole('button', { name: 'Save PIN' }));
-    expect(screen.getByText('Use 6 to 12 digits.')).toBeInTheDocument();
-    expect(patches).toHaveLength(0);
-
-    await user.clear(screen.getByLabelText('New staff PIN'));
-    await user.type(screen.getByLabelText('New staff PIN'), '246810');
-    await user.clear(screen.getByLabelText('Repeat the PIN'));
-    await user.type(screen.getByLabelText('Repeat the PIN'), '246810');
-    await user.click(screen.getByRole('button', { name: 'Save PIN' }));
+    await user.click(toggle);
     await waitFor(() => expect(patches).toHaveLength(1));
-    expect(patches[0]).toMatchObject({ staffPin: '246810', expectedVersion: 3, terminalEnabled: true });
-    expect(patches[0]).not.toHaveProperty('staffToolsEnabled');
+    expect(patches[0]).toMatchObject({ staffToolsEnabled: true, expectedVersion: 3, terminalEnabled: true });
+    expect(patches[0]).not.toHaveProperty('staffPin');
 
-    await waitFor(() => expect(screen.getByRole('switch', { name: /Staff tools on this kiosk/ })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('switch', { name: /Staff tools on this kiosk/ })).toBeChecked());
     await user.click(screen.getByRole('switch', { name: /Staff tools on this kiosk/ }));
     await waitFor(() => expect(patches).toHaveLength(2));
-    expect(patches[1]).toMatchObject({ staffToolsEnabled: true });
-    expect(patches[1]).not.toHaveProperty('staffPin');
-  });
-
-  it('removes the PIN together with staff tools after confirmation', async () => {
-    const patches = serve([PermissionId.managed_devicesread, PermissionId.managed_devicesmanage], {
-      staffToolsEnabled: true,
-      staffPinSet: true,
-    });
-    const user = userEvent.setup();
-    renderRoute(<App />, `/settings/devices-sessions/devices/${deviceId}`);
-
-    await user.click(await screen.findByRole('button', { name: 'Remove PIN' }));
-    expect(await screen.findByText('Remove the staff PIN?')).toBeInTheDocument();
-    await user.click(screen.getAllByRole('button', { name: 'Remove PIN' }).at(-1) as HTMLElement);
-    await waitFor(() => expect(patches).toHaveLength(1));
-    expect(patches[0]).toMatchObject({ staffToolsEnabled: false, staffPin: null });
+    expect(patches[1]).toMatchObject({ staffToolsEnabled: false, expectedVersion: 4 });
   });
 
   it('shows the settings read-only without the manage permission', async () => {
-    serve([PermissionId.managed_devicesread], { staffToolsEnabled: true, staffPinSet: true });
+    serve([PermissionId.managed_devicesread], { staffToolsEnabled: true });
     renderRoute(<App />, `/settings/devices-sessions/devices/${deviceId}`);
     expect(await screen.findByRole('switch', { name: /Staff tools on this kiosk/ })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Change PIN' })).not.toBeInTheDocument();

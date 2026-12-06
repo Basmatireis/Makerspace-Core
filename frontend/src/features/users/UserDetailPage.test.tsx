@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { Account, CreateAccountRequest, SetAccountPinRequest } from '../../api/generated/models';
+import type { Account, CreateAccountRequest } from '../../api/generated/models';
 import { PermissionId } from '../../api/generated/models';
 import { App } from '../../app/App';
 import {
@@ -355,7 +355,7 @@ describe('User detail page', () => {
     expect(screen.queryByText(/local login email/i)).not.toBeInTheDocument();
   });
 
-  it('keeps activation available when a usable PIN method exists', async () => {
+  it('keeps activation available when a usable OIDC identity exists', async () => {
     const account = accountFixture({
       loginEmail: null,
       status: 'disabled',
@@ -363,8 +363,9 @@ describe('User detail page', () => {
       authIdentities: [
         {
           id: '0192f6f8-743e-7c77-a349-cd07c3e8a920',
-          kind: 'pin',
-          displayIdentifier: 'phone.only',
+          kind: 'oidc',
+          providerSlug: 'tugraz',
+          displayIdentifier: 'Phone Only · TU Graz',
           verifiedAt: '2026-01-01T00:00:00Z',
           disabledAt: null,
           usable: true,
@@ -382,7 +383,7 @@ describe('User detail page', () => {
     );
     renderRoute(<App />, `/people/${otherPersonId}?tab=account-access`);
 
-    expect(await screen.findByText('Username: phone.only')).toBeInTheDocument();
+    expect(await screen.findByText('Phone Only · TU Graz')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Activate account' })).toBeEnabled();
     expect(screen.queryByText('No login methods')).not.toBeInTheDocument();
   });
@@ -535,74 +536,6 @@ describe('User detail page', () => {
     });
   });
 
-  it('validates and submits direct PIN setup while preserving the setup-link alternative', async () => {
-    const account = accountFixture({
-      loginEmail: null,
-      status: 'disabled',
-      passwordStatus: 'not_set',
-      authIdentities: [],
-    });
-    let pinRequest: SetAccountPinRequest | undefined;
-    let setupLinkRequested = false;
-    server.use(
-      http.get('*/api/v1/auth/me', () =>
-        HttpResponse.json(
-          currentUserFixture([
-            PermissionId.peoplereadall,
-            PermissionId.accountsread,
-            PermissionId.accountspinenrollall,
-          ]),
-        ),
-      ),
-      http.get(`*/api/v1/people/${otherPersonId}`, () => HttpResponse.json(personFixture({ account }))),
-      http.put('*/api/v1/accounts/:accountId/pin', async ({ request }) => {
-        pinRequest = (await request.json()) as SetAccountPinRequest;
-        return new HttpResponse(null, { status: 204 });
-      }),
-      http.post('*/api/v1/accounts/:accountId/pin-enrollment', () => {
-        setupLinkRequested = true;
-        return HttpResponse.json(
-          {
-            account: { ...account, version: 2 },
-            expiresAt: '2026-01-01T00:30:00Z',
-            deliveryStatus: 'manual',
-            setupUrl: '/complete-pin-setup#account=example&code=secret',
-          },
-          { status: 201 },
-        );
-      }),
-    );
-    const user = userEvent.setup();
-    renderRoute(<App />, `/people/${otherPersonId}?tab=account-access`);
-
-    await user.click(await screen.findByRole('button', { name: 'Actions for Username and PIN' }));
-    const addPINOptions = await screen.findAllByText('Add username and PIN');
-    await user.click(addPINOptions.at(-1)!);
-    const pinDialog = screen.getByRole('dialog');
-    await user.type(within(pinDialog).getByLabelText('Username'), 'phone.only');
-    await user.type(within(pinDialog).getByLabelText('PIN'), '123456');
-    await user.type(within(pinDialog).getByLabelText('Confirm PIN'), '654321');
-    await user.click(within(pinDialog).getByRole('button', { name: 'Set PIN login' }));
-    expect(await within(pinDialog).findByText('The PINs do not match.')).toBeInTheDocument();
-    await user.clear(within(pinDialog).getByLabelText('Confirm PIN'));
-    await user.type(within(pinDialog).getByLabelText('Confirm PIN'), '123456');
-    await user.click(within(pinDialog).getByRole('button', { name: 'Set PIN login' }));
-    await waitFor(() => expect(pinRequest).toEqual({ loginName: 'phone.only', pin: '123456', expectedVersion: 1 }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-
-    await user.click(screen.getByRole('button', { name: 'Actions for Username and PIN' }));
-    await user.click(await screen.findByText('Create setup link instead'));
-    const setupDialog = screen.getByRole('dialog');
-    await user.click(within(setupDialog).getByRole('button', { name: 'Create PIN setup link' }));
-    await waitFor(() => expect(setupLinkRequested).toBe(true));
-    const manualLinkDialog = await screen.findByRole('dialog', { name: 'Manual setup link created' });
-    expect(within(manualLinkDialog).getByLabelText('One-time setup link')).toHaveValue(
-      `${window.location.origin}/complete-pin-setup#account=example&code=secret`,
-    );
-    await user.click(within(manualLinkDialog).getByRole('button', { name: 'Done' }));
-    await waitFor(() => expect(screen.queryByLabelText('One-time setup link')).not.toBeInTheDocument());
-  });
-
   it('separates account, authentication, personal, role, and Makerspace information', async () => {
     const account = accountFixture({
       authIdentities: [
@@ -610,15 +543,6 @@ describe('User detail page', () => {
           id: '0192f6f8-743e-7c77-a349-cd07c3e8a906',
           kind: 'password',
           displayIdentifier: 'grace.login@example.test',
-          verifiedAt: '2026-01-01T00:00:00Z',
-          disabledAt: null,
-          usable: true,
-          createdAt: '2026-01-01T00:00:00Z',
-        },
-        {
-          id: '0192f6f8-743e-7c77-a349-cd07c3e8a907',
-          kind: 'pin',
-          displayIdentifier: 'grace',
           verifiedAt: '2026-01-01T00:00:00Z',
           disabledAt: null,
           usable: true,
@@ -732,7 +656,6 @@ describe('User detail page', () => {
     expect(
       within(authenticationHeading.closest('.person-detail-card') as HTMLElement).getByText('grace.login@example.test'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Username: grace')).toBeInTheDocument();
     expect(screen.getByText('Grace Hopper · TU Graz')).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Makerspace status' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Lab Rules' })).toBeInTheDocument();
@@ -810,15 +733,6 @@ describe('User detail page', () => {
       authIdentities: [
         ...accountFixture().authIdentities,
         {
-          id: '0192f6f8-743e-7c77-a349-cd07c3e8a907',
-          kind: 'pin',
-          displayIdentifier: 'grace',
-          verifiedAt: '2026-01-01T00:00:00Z',
-          disabledAt: null,
-          usable: true,
-          createdAt: '2026-01-01T00:00:00Z',
-        },
-        {
           id: '0192f6f8-743e-7c77-a349-cd07c3e8a908',
           kind: 'oidc',
           providerSlug: 'tugraz',
@@ -838,8 +752,6 @@ describe('User detail page', () => {
             PermissionId.accountsread,
             PermissionId.accountspasswordreset,
             PermissionId.accountspasswordremoveall,
-            PermissionId.accountspinreset,
-            PermissionId.accountspinremoveall,
             PermissionId.identitiesoidcunlinkall,
           ]),
         ),
@@ -854,7 +766,7 @@ describe('User detail page', () => {
     expect(await navigator.clipboard.readText()).toBe(account.id);
 
     expect(screen.getByRole('button', { name: 'Actions for Local password' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Actions for Username and PIN' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Actions for Username and PIN' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Actions for Grace Hopper · TU Graz' })).toBeInTheDocument();
   });
 

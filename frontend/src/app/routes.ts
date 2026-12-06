@@ -9,9 +9,6 @@ export const ResetPasswordPage = lazy(() =>
 export const InvitationPage = lazy(() =>
   import('../features/auth/ResetPasswordPage').then(({ InvitationPage }) => ({ default: InvitationPage })),
 );
-export const PINEnrollmentPage = lazy(() =>
-  import('../features/auth/ResetPasswordPage').then(({ PINEnrollmentPage }) => ({ default: PINEnrollmentPage })),
-);
 export const EmailVerificationPage = lazy(() =>
   import('../features/auth/ResetPasswordPage').then(({ EmailVerificationPage }) => ({
     default: EmailVerificationPage,

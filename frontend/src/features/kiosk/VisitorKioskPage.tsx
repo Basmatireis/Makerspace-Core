@@ -64,7 +64,7 @@ type Screen =
   | { kind: 'lab-rules'; credentials: Credentials; need: LabRulesNeed }
   | { kind: 'consent'; visitId: string; categories: TerminalConsentCategory[]; result: ResultState }
   | { kind: 'survey-offer'; offer: TerminalSurveyOffer; result: ResultState }
-  /** The staff PIN of this tablet, and the staff area it unlocks. */
+  /** The staff PIN screen, and the staff area a personal staff PIN unlocks. */
   | { kind: 'staff-pin' }
   | { kind: 'staff' }
   /** An emailed check-in code belonged to nobody yet: the new visitor registers, then is checked in. */

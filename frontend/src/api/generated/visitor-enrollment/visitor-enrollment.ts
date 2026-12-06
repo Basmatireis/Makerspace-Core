@@ -160,7 +160,7 @@ export const getSubmitVisitorEnrollmentUrl = () => {
  * current one, the answer is 409 `lab_rules_changed` and the kiosk must start over with the new version.
  * The account's login email is the address whose registration code was confirmed at `POST
  * /terminal/check-in/email-code`, which opened this enrollment context; without it the answer is
- * `409 email_verification_required`. The account signs in with an emailed code only: no password, PIN or
+ * `409 email_verification_required`. The account signs in with an emailed code only: no password or
  * invitation is created. An address that became another account's login email meanwhile answers
  * `409 authentication_identifier_exists`. Current device and enrollment configuration is still enforced.
  * @summary Atomically create one visitor using the backend-configured Role

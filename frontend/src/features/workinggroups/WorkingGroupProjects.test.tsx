@@ -92,6 +92,7 @@ const project = (n: number, over: Partial<WorkingGroupProject> = {}): WorkingGro
       text: 'Laser tube',
       plannedAmount: '300.00',
       needsOffers: false,
+      offersWaived: false,
       offers: [],
       purchases: [],
     },
@@ -185,6 +186,10 @@ function serve(
     ),
     http.delete('*/api/v1/working-group-projects/:id/offers/:offerId', ({ params }) => {
       (served.bodies.deleteOffer ??= []).push(params.offerId);
+      return HttpResponse.json(projects[0] ?? project(1));
+    }),
+    http.post('*/api/v1/working-group-projects/:id/items/:itemId/offers-waiver', async ({ request }) => {
+      await record('offers-waiver', request);
       return HttpResponse.json(projects[0] ?? project(1));
     }),
     http.post('*/api/v1/working-group-purchases/:id/to-project', async ({ request }) => {
@@ -381,6 +386,7 @@ describe('working group projects', () => {
               text: 'Laser tube',
               plannedAmount: '300.00',
               needsOffers: true,
+              offersWaived: false,
               offers: [
                 { id: offerA, shop: 'Shop A', price: '290.00', hasFile: false },
                 { id: offerB, shop: 'Shop B', price: '310.00', hasFile: false },
@@ -513,6 +519,7 @@ const withOffers = (over: Partial<WorkingGroupProject> = {}) =>
         text: 'Laser tube',
         plannedAmount: '300.00',
         needsOffers: true,
+        offersWaived: false,
         offers: [
           { id: offerA, shop: 'Shop A', price: '290.00', hasFile: false },
           { id: offerB, shop: 'Shop B', price: '310.00', hasFile: false },
@@ -547,6 +554,41 @@ describe('removing an offer', () => {
     await user.click(await screen.findByText('Laser tube'));
     await screen.findByText('Shop A · €290.00', { exact: false });
     expect(screen.queryByRole('button', { name: 'Remove offer' })).not.toBeInTheDocument();
+  });
+});
+
+describe('exception to three offers', () => {
+  it('lets management make an exception for one item', async () => {
+    const user = userEvent.setup();
+    const served = serve(financeManager, { projects: [withOffers({ status: 'submitted', canEdit: true })] });
+    renderRoute(<App />, `/working-groups/projects/${pid(1)}`);
+
+    await user.click(await screen.findByText('Laser tube'));
+    await user.click(await screen.findByRole('button', { name: 'Make an exception to three offers' }));
+    await waitFor(() => expect(served.bodies['offers-waiver']).toEqual([{ expectedVersion: 4, waived: true }]));
+  });
+
+  it('shows the exception and lets management lift it', async () => {
+    const user = userEvent.setup();
+    const waived = withOffers();
+    waived.items[0] = { ...waived.items[0], needsOffers: false, offersWaived: true };
+    const served = serve(financeManager, { projects: [waived] });
+    renderRoute(<App />, `/working-groups/projects/${pid(1)}`);
+
+    await user.click(await screen.findByText('Laser tube'));
+    expect(await screen.findByText(/three offers are not needed/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Require three offers again' }));
+    await waitFor(() => expect(served.bodies['offers-waiver']).toEqual([{ expectedVersion: 4, waived: false }]));
+  });
+
+  it('is not offered to a group member', async () => {
+    const user = userEvent.setup();
+    serve(member, { projects: [withOffers()] });
+    renderRoute(<App />, `/working-groups/projects/${pid(1)}`);
+
+    await user.click(await screen.findByText('Laser tube'));
+    await screen.findByRole('button', { name: 'Add an offer' });
+    expect(screen.queryByRole('button', { name: 'Make an exception to three offers' })).not.toBeInTheDocument();
   });
 });
 

@@ -65,10 +65,6 @@ type NotificationService interface {
 	SendInvitation(context.Context, string, string, time.Time) error
 }
 
-type PINEnrollmentNotificationService interface {
-	SendPINEnrollment(context.Context, string, uuid.UUID, string, time.Time) error
-}
-
 type Service struct {
 	pool     *pgxpool.Pool
 	config   config.Config

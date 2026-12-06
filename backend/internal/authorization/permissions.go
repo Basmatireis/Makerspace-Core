@@ -54,11 +54,6 @@ const (
 	AccountsPasswordEnrollAll          Permission = Permission(openapi.AccountsPasswordEnrollAll)
 	AccountsPasswordRemoveSelf         Permission = Permission(openapi.AccountsPasswordRemoveSelf)
 	AccountsPasswordRemoveAll          Permission = Permission(openapi.AccountsPasswordRemoveAll)
-	AccountsPINEnrollSelf              Permission = Permission(openapi.AccountsPinEnrollSelf)
-	AccountsPINEnrollAll               Permission = Permission(openapi.AccountsPinEnrollAll)
-	AccountsPINRemoveSelf              Permission = Permission(openapi.AccountsPinRemoveSelf)
-	AccountsPINRemoveAll               Permission = Permission(openapi.AccountsPinRemoveAll)
-	AccountsPINReset                   Permission = Permission(openapi.AccountsPinReset)
 	AccountsEmailCodeManageSelf        Permission = Permission(openapi.AccountsEmailCodeManageSelf)
 	AccountsEmailCodeManageAll         Permission = Permission(openapi.AccountsEmailCodeManageAll)
 	AccountsMFAReset                   Permission = Permission(openapi.AccountsMfaReset)
@@ -81,6 +76,7 @@ const (
 	EventsReadAssignments              Permission = Permission(openapi.EventsReadAssignments)
 	ManagedDevicesRead                 Permission = Permission(openapi.ManagedDevicesRead)
 	ManagedDevicesManage               Permission = Permission(openapi.ManagedDevicesManage)
+	KioskStaffUnlock                   Permission = Permission(openapi.KioskStaffUnlock)
 	SessionPoliciesManage              Permission = Permission(openapi.SessionPoliciesManage)
 	AttendanceRead                     Permission = Permission(openapi.AttendanceRead)
 	AttendanceAssist                   Permission = Permission(openapi.AttendanceAssist)
@@ -185,7 +181,6 @@ var registry = []Permission{
 	AccountsRead, AccountsCreate, AccountsDelete, AccountsEnable, AccountsDisable,
 	AccountsLoginEmailUpdate, AccountsPasswordSet, AccountsPasswordReset,
 	AccountsPasswordEnrollSelf, AccountsPasswordEnrollAll, AccountsPasswordRemoveSelf, AccountsPasswordRemoveAll,
-	AccountsPINEnrollSelf, AccountsPINEnrollAll, AccountsPINRemoveSelf, AccountsPINRemoveAll, AccountsPINReset,
 	AccountsEmailCodeManageSelf, AccountsEmailCodeManageAll,
 	AccountsMFAReset,
 	WebSignIn,
@@ -193,7 +188,7 @@ var registry = []Permission{
 	RolesRead, RolesManage, AuditRead,
 	OpenDaysRead, OpenDaysReadAssignments, OpenDaysSignup, OpenDaysAssign, OpenDaysManage, OpenDaysEditPast,
 	EventsRead, EventsManage, EventsStaffingManage, EventsAssign, EventsSignup, EventsReadAssignments,
-	ManagedDevicesRead, ManagedDevicesManage, SessionPoliciesManage,
+	ManagedDevicesRead, ManagedDevicesManage, KioskStaffUnlock, SessionPoliciesManage,
 	AttendanceRead, AttendanceAssist, AttendanceCorrect, AttendanceStatisticsRead, VisitFilesRead,
 	SurveysRead, SurveysManage,
 	LaborordnungRead, LaborordnungManage, LaborordnungConfirmationsRead,
@@ -263,11 +258,6 @@ var descriptions = map[Permission]string{ //nolint:gosec // human-readable permi
 	AccountsPasswordEnrollAll:          "Invite or enroll password methods for any account.",
 	AccountsPasswordRemoveSelf:         "Remove the current account's password method.",
 	AccountsPasswordRemoveAll:          "Remove another account's password method and revoke its sessions.",
-	AccountsPINEnrollSelf:              "Enroll or replace the current account's PIN method.",
-	AccountsPINEnrollAll:               "Configure or issue PIN enrollment for any account.",
-	AccountsPINRemoveSelf:              "Remove the current account's PIN method.",
-	AccountsPINRemoveAll:               "Remove another account's PIN method and revoke its sessions.",
-	AccountsPINReset:                   "Replace or issue a one-time PIN setup challenge for another account.",
 	AccountsEmailCodeManageSelf:        "Turn sign-in with an emailed one-time code on or off for the current account.",
 	AccountsEmailCodeManageAll:         "Turn sign-in with an emailed one-time code on or off for any account and revoke its sessions.",
 	AccountsMFAReset:                   "Remove every second factor of another account (a master account's only by a master).",
@@ -290,6 +280,7 @@ var descriptions = map[Permission]string{ //nolint:gosec // human-readable permi
 	EventsReadAssignments:              "Read the names (not contact details) of the helpers in each Event shift.",
 	ManagedDevicesRead:                 "Read managed devices and device types.",
 	ManagedDevicesManage:               "Create, edit, revoke, rotate, and delete managed devices and device types.",
+	KioskStaffUnlock:                   "Set an own staff PIN that opens the staff area of entrance kiosks (needs every permission the staff area holds).",
 	SessionPoliciesManage:              "Create and change reusable server-enforced session policies.",
 	AttendanceRead:                     "Read identified visit and current-presence records.",
 	AttendanceAssist:                   "Check people in or out through a supervised attendance flow.",
@@ -467,6 +458,25 @@ func KioskStaffPermissions() []Permission {
 		// article management) that is mounted at once.
 		PrinterSlotsAssign, FilamentSpoolsManage, InventoryArticlesManage,
 	}
+}
+
+// MayUseKioskStaffPIN reports whether a person's staff PIN may open the staff area of a kiosk: they hold
+// kiosk_staff.unlock and every permission the staff area holds, so an unlock never hands the kiosk more than the
+// person has; or they hold the master role. Callers load the principal at the assurance and on the device the PIN
+// is used at.
+func MayUseKioskStaffPIN(p Principal) bool {
+	if p.HoldsMasterRole {
+		return true
+	}
+	if !p.Has(KioskStaffUnlock) {
+		return false
+	}
+	for _, permission := range KioskStaffPermissions() {
+		if !p.Has(permission) {
+			return false
+		}
+	}
+	return true
 }
 
 // KioskStaffPrincipal is the principal of the unlocked staff area of a kiosk: the device is the actor and holds

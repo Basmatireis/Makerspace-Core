@@ -142,7 +142,6 @@ SELECT count(*) FROM auth_identities i
 WHERE i.account_id=sqlc.arg(account_id) AND i.disabled_at IS NULL
   AND (sqlc.narg(excluded_provider_id)::uuid IS NULL OR i.provider_id IS DISTINCT FROM sqlc.narg(excluded_provider_id)::uuid)
   AND ((i.kind='password' AND EXISTS (SELECT 1 FROM password_credentials pc WHERE pc.auth_identity_id=i.id AND NOT pc.reset_required))
-    OR (i.kind='pin' AND EXISTS (SELECT 1 FROM pin_credentials pc WHERE pc.auth_identity_id=i.id))
     OR (i.kind='oidc' AND EXISTS (SELECT 1 FROM oidc_providers op WHERE op.id=i.provider_id AND op.enabled)));
 
 -- name: RevokeSessionsForAccount :exec
@@ -171,7 +170,7 @@ ORDER BY p.id FOR UPDATE OF p;
 -- A password identity without a credential (the login email of a provisioned account) carries nothing to transfer.
 SELECT count(*) FROM auth_identities i
 WHERE i.account_id=sqlc.arg(account_id)
-  AND (i.kind='pin' OR (i.kind='password' AND EXISTS (SELECT 1 FROM password_credentials pc WHERE pc.auth_identity_id=i.id)));
+  AND i.kind='password' AND EXISTS (SELECT 1 FROM password_credentials pc WHERE pc.auth_identity_id=i.id);
 
 -- name: CountSCIMMappingsForAccount :one
 SELECT count(*) FROM scim_users WHERE account_id=sqlc.arg(account_id);

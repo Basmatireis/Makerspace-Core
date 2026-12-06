@@ -74,7 +74,6 @@ const (
 	ConflictActorIsSource         MergeConflictCode = "actor_is_source"
 	ConflictOpenVisits            MergeConflictCode = "open_visit_conflict"
 	ConflictOpenDayAssignments    MergeConflictCode = "open_day_assignment_conflict"
-	ConflictPINs                  MergeConflictCode = "pin_conflict"
 	ConflictTOTP                  MergeConflictCode = "totp_conflict"
 	ConflictMasterMergeForbidden  MergeConflictCode = "master_merge_forbidden"
 	ConflictRoleAssignmentDenied  MergeConflictCode = "role_assignment_forbidden"
@@ -103,7 +102,6 @@ type MergeCandidateAccount struct {
 	ProvisioningSource string
 	LoginEmail         *string
 	PasswordSet        bool
-	PINEnrolled        bool
 	OIDCIdentities     int64
 	TOTPEnrolled       bool
 	Passkeys           int64
@@ -339,15 +337,12 @@ func analyzeMerge(
 				[]uuid.UUID{id})
 		}
 	}
-	var openVisits, pins, totps []uuid.UUID
+	var openVisits, totps []uuid.UUID
 	for _, id := range state.ordered() {
 		if state.facts[id].OpenVisit {
 			openVisits = append(openVisits, id)
 		}
 		if account, ok := state.accounts[id]; ok {
-			if state.methods[account.ID].HasPin {
-				pins = append(pins, id)
-			}
 			if state.methods[account.ID].TotpEnrolled {
 				totps = append(totps, id)
 			}
@@ -355,9 +350,6 @@ func analyzeMerge(
 	}
 	if len(openVisits) > 1 {
 		add(ConflictOpenVisits, "Several of these people are checked in; check them out first.", openVisits)
-	}
-	if len(pins) > 1 {
-		add(ConflictPINs, "Several of these accounts have a PIN; remove all but one first.", pins)
 	}
 	if len(totps) > 1 {
 		add(ConflictTOTP, "Several of these accounts have an authenticator app; remove all but one first.", totps)
@@ -492,7 +484,7 @@ func (s *Service) PreviewMerge(
 			candidate.Account = &MergeCandidateAccount{
 				ID: account.ID, Version: account.Version, Status: authorization.AccountStatus(account.Status),
 				ProvisioningSource: account.ProvisioningSource, LoginEmail: methods.LoginEmail,
-				PasswordSet: methods.PasswordSet, PINEnrolled: methods.HasPin, OIDCIdentities: methods.OidcIdentities,
+				PasswordSet: methods.PasswordSet, OIDCIdentities: methods.OidcIdentities,
 				TOTPEnrolled: methods.TotpEnrolled, Passkeys: methods.Passkeys,
 			}
 		}

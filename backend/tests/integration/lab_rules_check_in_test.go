@@ -26,7 +26,7 @@ type fixedIdentityVerifier struct {
 	identity auth.VerifiedIdentity
 }
 
-// noEmailCodes completes a test verifier that only knows passwords and PINs.
+// noEmailCodes completes a test verifier that only knows passwords.
 type noEmailCodes struct{}
 
 func (noEmailCodes) VerifyEmailCodeForAttendance(
@@ -77,15 +77,6 @@ func (v fixedIdentityVerifier) VerifyPINForAttendance(
 type rejectingVerifier struct{ noEmailCodes }
 
 func (rejectingVerifier) VerifyPasswordForAttendance(
-	context.Context,
-	string,
-	string,
-	string,
-) (auth.VerifiedIdentity, error) {
-	return auth.VerifiedIdentity{}, apperror.Unauthenticated
-}
-
-func (rejectingVerifier) VerifyPINForAttendance(
 	context.Context,
 	string,
 	string,

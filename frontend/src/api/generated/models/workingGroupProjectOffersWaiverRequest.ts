@@ -20,18 +20,7 @@
  */
 import type { Version } from './version';
 
-export interface SetAccountPinRequest {
-  /**
-     * @minLength 3
-     * @maxLength 64
-     * @pattern ^[A-Za-z0-9][A-Za-z0-9._-]*$
-     */
-  loginName: string;
-  /**
-     * @minLength 6
-     * @maxLength 12
-     * @pattern ^[0-9]{6,12}$
-     */
-  pin: string;
+export interface WorkingGroupProjectOffersWaiverRequest {
   expectedVersion: Version;
+  waived: boolean;
 }
