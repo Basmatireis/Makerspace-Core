@@ -15,6 +15,7 @@ import {
   type ProtoEvent,
   type Shift,
 } from './model';
+import { Fan } from './fan';
 import { usePrototype } from './store';
 
 /** PROTOTYPE: the strip on every prototype page that says it is sample data and switches the viewer's role. */
@@ -97,6 +98,15 @@ export function PlaceDots({
     <i key={`free-${index}`} className={`od-av od-av--free${forMe ? ' is-for-me' : ' is-needed'}`} />
   ));
   const all = [...taken, ...empty];
+  if (fan)
+    return (
+      <Fan
+        dots={all}
+        max={max}
+        count={`${position.helpers.length}/${position.required}`}
+        label={`${position.name}: ${position.helpers.length} of ${position.required}`}
+      />
+    );
   const shown =
     all.length > max
       ? [
@@ -118,7 +128,15 @@ export function PlaceDots({
 
 /** What the row says to the viewer about one position. */
 /** Attendees as a fan of avatars with the free places after them, like the helper places. */
-export function AttendDots({ attendance, max = 10 }: { attendance: Attendance; max?: number }) {
+export function AttendDots({
+  attendance,
+  max = 10,
+  onClick,
+}: {
+  attendance: Attendance;
+  max?: number;
+  onClick?: () => void;
+}) {
   const people = attendance.attendees.map((person) => (
     <i
       key={person.id}
@@ -130,25 +148,18 @@ export function AttendDots({ attendance, max = 10 }: { attendance: Attendance; m
   ));
   const left = attendance.capacity === null ? 0 : Math.max(0, attendance.capacity - attendance.attendees.length);
   const free = Array.from({ length: left }, (_, index) => <i key={`free-${index}`} className="od-av od-av--free" />);
-  const all = [...people, ...free];
-  const shown =
-    all.length > max
-      ? [
-          ...all.slice(0, max - 1),
-          <i key="more" className="od-av od-av--more">
-            +{all.length - max + 1}
-          </i>,
-        ]
-      : all;
   return (
-    <span className="od-places">
-      <span className="od-places__dots evp-fan">{shown}</span>
-      <span className="od-places__n">
-        {attendance.capacity === null
+    <Fan
+      dots={[...people, ...free]}
+      max={max}
+      onClick={onClick}
+      label={onClick ? 'Show attendees' : undefined}
+      count={
+        attendance.capacity === null
           ? `${attendance.attendees.length} coming`
-          : `${attendance.attendees.length}/${attendance.capacity}`}
-      </span>
-    </span>
+          : `${attendance.attendees.length}/${attendance.capacity}`
+      }
+    />
   );
 }
 

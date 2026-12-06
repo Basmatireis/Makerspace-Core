@@ -79,10 +79,14 @@ function PublicEvent() {
     attendance.policy.who === 'anonymous'
       ? confirm({ kind: 'attend', at, title }, { name: '', anonymous: true })
       : setTarget({ kind: 'attend', at, title });
-  const registerTile = (at: AttendTarget, title: string, attendance: Attendance, detail?: string) => (
-    <Tile key={at.sessionId ?? at.shiftId ?? at.eventId} className="evp-public__place">
+  // Inside a programme item the item already names it, so the registration shows no title of its own.
+  const registerTile = (at: AttendTarget, title: string, attendance: Attendance, detail?: string, inline = false) => (
+    <Tile
+      key={at.sessionId ?? at.shiftId ?? at.eventId}
+      className={inline ? 'evp-public__place evp-public__place--inline' : 'evp-public__place'}
+    >
       <div>
-        <strong>{title}</strong>
+        {!inline && <strong>{title}</strong>}
         {detail && <div className="ev-secondary">{detail}</div>}
         <div className="ev-secondary">{ruleText(attendance.policy)}</div>
       </div>
@@ -179,7 +183,13 @@ function PublicEvent() {
                         {session.description && <div>{session.description}</div>}
                         {session.attendance &&
                           listedPublicly(session.attendance.policy) &&
-                          registerTile({ eventId: event.id, sessionId: session.id }, session.name, session.attendance)}
+                          registerTile(
+                            { eventId: event.id, sessionId: session.id },
+                            session.name,
+                            session.attendance,
+                            undefined,
+                            true,
+                          )}
                       </div>
                     </div>
                   ))}

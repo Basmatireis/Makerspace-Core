@@ -336,7 +336,7 @@ function seed(): ProtoEvent[] {
       shifts: [
         shift('tour', 'Tour guides', tour, '12:00', '14:00', [position('Guide', 2, [p(3), p(6)])], {
           attendance: {
-            capacity: 15,
+            capacity: 40,
             policy: VERIFIED,
             attendees: [
               guest('Sara Novak', 'verified', 'sara.novak@example.org'),

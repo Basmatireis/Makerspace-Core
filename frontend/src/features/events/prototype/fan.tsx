@@ -1,0 +1,172 @@
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement } from 'react';
+
+const SIZE = 28; // avatar diameter in px (1.75rem)
+const GAP = 4;
+const COUNT = 56; // room for the "5/8" count at the right end
+const PAD = 16; // fade-in on the left edge of the open fan
+const STEP = 20; // closed: each avatar shows 20 px before the next one covers it
+
+/**
+ * Where each avatar sits in the open fan, as offsets from the left of the available width.
+ * - Fits in the places column: spread out in place.
+ * - Fits in the row: spread out, growing to the left over the text.
+ * - Too many: a magnifier like the macOS Dock. The avatars near the pointer are fully visible, the ones further out
+ *   overlap more, and the whole fan always fills exactly the available width.
+ */
+function layout(count: number, available: number, inColumn: number, pointer: number | null): number[] {
+  const natural = count * SIZE + (count - 1) * GAP;
+  if (natural <= inColumn) {
+    const start = available - inColumn;
+    return Array.from({ length: count }, (_, index) => start + index * (SIZE + GAP));
+  }
+  if (natural <= available) {
+    const start = available - natural;
+    return Array.from({ length: count }, (_, index) => start + index * (SIZE + GAP));
+  }
+  if (count < 2) return [Math.max(0, available - SIZE)];
+  const x = pointer ?? available;
+  const even = (available - SIZE) / (count - 1);
+  // Closeness of each gap (between avatar i and i + 1) to the pointer, from 1 (under it) to 0 (far away).
+  const near = Array.from({ length: count - 1 }, (_, index) => {
+    const middle = (index + 0.5) * even + SIZE / 2;
+    return Math.exp(-(((x - middle) / (SIZE * 3.5)) ** 2));
+  });
+  const full = SIZE + GAP;
+  const sumNear = near.reduce((sum, value) => sum + value, 0);
+  const rest = near.length - sumNear;
+  // The step for far gaps, chosen so the steps add up to the available width.
+  const far = rest > 0 ? Math.max(2, (available - SIZE - full * sumNear) / rest) : full;
+  const steps = near.map((value) => full * value + far * (1 - value));
+  const total = steps.reduce((sum, value) => sum + value, 0);
+  const scale = total > 0 ? Math.min(1, (available - SIZE) / total) : 1;
+  const out = [0];
+  for (const step of steps) out.push(out[out.length - 1] + step * scale);
+  return out;
+}
+
+/** The colour behind the row, so the open fan can cover the text under it. */
+function backgroundOf(element: HTMLElement | null): string {
+  for (let node = element; node; node = node.parentElement) {
+    const colour = getComputedStyle(node).backgroundColor;
+    if (colour && colour !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(colour)) return colour;
+  }
+  return 'white';
+}
+
+/**
+ * PROTOTYPE: avatars of a place or attendee list. Closed, they overlap in the places column (the leftmost at the
+ * bottom). Hovering opens them: they spread out to the left over the row's text, never over the button column, and
+ * follow the pointer when there are more than fit.
+ */
+export function Fan({
+  dots,
+  count,
+  max = 10,
+  label,
+  onClick,
+}: {
+  dots: ReactElement[];
+  count: string;
+  max?: number;
+  label?: string;
+  onClick?: () => void;
+}) {
+  const box = useRef<HTMLSpanElement>(null);
+  // Closed, the fan never runs into the button column: as many avatars as the column holds, then "+N".
+  const [room, setRoom] = useState(max);
+  useEffect(() => {
+    const element = box.current;
+    if (!element || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => {
+      const width = element.getBoundingClientRect().width;
+      setRoom(Math.max(2, Math.min(max, Math.floor((width - COUNT - SIZE) / STEP) + 1)));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [max]);
+  const [open, setOpen] = useState<{ width: number; inColumn: number; background: string } | null>(null);
+  const [pointer, setPointer] = useState<number | null>(null);
+
+  const closed =
+    dots.length > room
+      ? [
+          ...dots.slice(0, room - 1),
+          <i key="more" className="od-av od-av--more">
+            +{dots.length - room + 1}
+          </i>,
+        ]
+      : dots;
+
+  const enter = (event: MouseEvent) => {
+    const element = box.current;
+    const row = element?.closest<HTMLElement>('.od-row, .evp-event-attend');
+    if (!element || !row) return;
+    const column = element.getBoundingClientRect();
+    const text = row.querySelector<HTMLElement>('.evp-what, .evp-slotname');
+    const left = Math.min(column.left, text?.getBoundingClientRect().left ?? column.left);
+    const width = column.right - left;
+    setOpen({ width, inColumn: column.width, background: backgroundOf(row) });
+    setPointer(event.clientX - left - PAD);
+  };
+
+  const available = open ? open.width - COUNT - PAD : 0;
+  const positions = open ? layout(dots.length, available, open.inColumn - COUNT, pointer) : [];
+  const focus = pointer ?? available;
+
+  return (
+    <span
+      ref={box}
+      className="evp-fanbox"
+      title={label}
+      role={onClick ? 'button' : undefined}
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- role is button whenever tabIndex is set
+      tabIndex={onClick ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={
+        onClick
+          ? (key) => {
+              if (key.key === 'Enter' || key.key === ' ') {
+                key.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+      onMouseEnter={enter}
+      onMouseLeave={() => {
+        setOpen(null);
+        setPointer(null);
+      }}
+    >
+      <span className="od-places" style={open ? { visibility: 'hidden' } : undefined}>
+        <span className="od-places__dots evp-fan">{closed}</span>
+        <span className="od-places__n">{count}</span>
+      </span>
+      {open && (
+        <span
+          className="evp-fan-open"
+          style={{ width: open.width, '--evp-row-bg': open.background } as CSSProperties}
+          onMouseMove={(event) => setPointer(event.clientX - event.currentTarget.getBoundingClientRect().left - PAD)}
+        >
+          <span className="evp-fan-open__track" style={{ width: available }}>
+            {dots.map((dot, index) => (
+              <span
+                key={dot.key ?? index}
+                className="evp-fan-open__item"
+                style={{
+                  left: positions[index],
+                  zIndex: 1000 - Math.round(Math.abs(focus - (positions[index] + SIZE / 2))),
+                }}
+              >
+                {dot}
+              </span>
+            ))}
+          </span>
+          <span className="od-places__n evp-fan-open__count">{count}</span>
+        </span>
+      )}
+    </span>
+  );
+}

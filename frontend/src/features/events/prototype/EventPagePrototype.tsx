@@ -300,11 +300,7 @@ function SessionRow({
         <small>{[session.location, session.description].filter(Boolean).join(' · ')}</small>
       </span>
       <span className="od-col">
-        {session.attendance && (
-          <button type="button" className="evp-plain-button" onClick={onAttendees} aria-label="Show attendees">
-            <AttendDots attendance={session.attendance} />
-          </button>
-        )}
+        {session.attendance && <AttendDots attendance={session.attendance} onClick={onAttendees} />}
       </span>
       <span className="od-act evp-row-tools">
         {session.attendance && <AttendButton event={event} target={target} />}
