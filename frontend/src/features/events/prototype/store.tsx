@@ -1,6 +1,15 @@
 /* eslint-disable react-refresh/only-export-components -- PROTOTYPE: the provider and its hook belong together */
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { initialEvents, ME, type Attendance, type Helper, type Persona, type Policy, type ProtoEvent } from './model';
+import {
+  initialEvents,
+  ME,
+  type Attendance,
+  type AttendTarget,
+  type Helper,
+  type Persona,
+  type Policy,
+  type ProtoEvent,
+} from './model';
 
 /**
  * PROTOTYPE: in-memory state for the events prototype. Lives as long as the browser tab; nothing is saved. The
@@ -16,11 +25,11 @@ type Store = {
   leave: (positionId: string, helperId?: string) => void;
   assign: (positionId: string, helper: Helper) => void;
   find: (eventId: string) => ProtoEvent | undefined;
-  /** Registers an attendee; without a helper it registers the signed-in person. */
-  attend: (eventId: string, helper?: Helper) => void;
-  unattend: (eventId: string, helperId?: string) => void;
+  /** Registers an attendee; without a helper it registers the signed-in person. A string target is the whole event. */
+  attend: (target: string | AttendTarget, helper?: Helper) => void;
+  unattend: (target: string | AttendTarget, helperId?: string) => void;
   setPositionPolicy: (positionId: string, policy: Policy) => void;
-  setAttendance: (eventId: string, attendance: Attendance | null) => void;
+  setAttendance: (target: string | AttendTarget, attendance: Attendance | null) => void;
   setSessionPublic: (eventId: string, sessionId: string, isPublic: boolean) => void;
   /** The edit dialogs: replace an event with a changed copy, or add a new one. */
   updateEvent: (eventId: string, change: (event: ProtoEvent) => ProtoEvent) => void;
@@ -29,6 +38,35 @@ type Store = {
   editingShift: string | null;
   setEditingShift: (shiftId: string | null) => void;
 };
+
+const asTarget = (target: string | AttendTarget): AttendTarget =>
+  typeof target === 'string' ? { eventId: target } : target;
+
+/** Changes the attendance of the event, a session or a shift. */
+function mapAttendance(
+  events: ProtoEvent[],
+  raw: string | AttendTarget,
+  change: (attendance: Attendance | null) => Attendance | null,
+) {
+  const target = asTarget(raw);
+  return mapEvent(events, target.eventId, (event) => {
+    if (target.sessionId)
+      return {
+        ...event,
+        sessions: event.sessions.map((item) =>
+          item.id === target.sessionId ? { ...item, attendance: change(item.attendance ?? null) } : item,
+        ),
+      };
+    if (target.shiftId)
+      return {
+        ...event,
+        shifts: event.shifts.map((item) =>
+          item.id === target.shiftId ? { ...item, attendance: change(item.attendance ?? null) } : item,
+        ),
+      };
+    return { ...event, attendance: change(event.attendance) };
+  });
+}
 
 function mapEvent(events: ProtoEvent[], eventId: string, change: (event: ProtoEvent) => ProtoEvent) {
   return events.map((event) => (event.id === eventId ? change(event) : event));
@@ -92,28 +130,22 @@ export function PrototypeProvider({ children, inlineBar = true }: { children: Re
           ),
         })),
       find: (eventId) => state.events.find((event) => event.id === eventId),
-      attend: (eventId, helper = { ...ME, kind: 'member' }) =>
+      attend: (target, helper = { ...ME, kind: 'member' }) =>
         update((current) => ({
           ...current,
-          events: mapEvent(current.events, eventId, (event) =>
-            event.attendance && !event.attendance.attendees.some((item) => item.id === helper.id)
-              ? { ...event, attendance: { ...event.attendance, attendees: [...event.attendance.attendees, helper] } }
-              : event,
+          events: mapAttendance(current.events, target, (attendance) =>
+            attendance && !attendance.attendees.some((item) => item.id === helper.id)
+              ? { ...attendance, attendees: [...attendance.attendees, helper] }
+              : attendance,
           ),
         })),
-      unattend: (eventId, helperId = ME.id) =>
+      unattend: (target, helperId = ME.id) =>
         update((current) => ({
           ...current,
-          events: mapEvent(current.events, eventId, (event) =>
-            event.attendance
-              ? {
-                  ...event,
-                  attendance: {
-                    ...event.attendance,
-                    attendees: event.attendance.attendees.filter((item) => item.id !== helperId),
-                  },
-                }
-              : event,
+          events: mapAttendance(current.events, target, (attendance) =>
+            attendance
+              ? { ...attendance, attendees: attendance.attendees.filter((item) => item.id !== helperId) }
+              : null,
           ),
         })),
       setPositionPolicy: (positionId, policy) =>
@@ -138,11 +170,8 @@ export function PrototypeProvider({ children, inlineBar = true }: { children: Re
       updateEvent: (eventId, change) =>
         update((current) => ({ ...current, events: mapEvent(current.events, eventId, change) })),
       createEvent: (event) => update((current) => ({ ...current, events: [...current.events, event] })),
-      setAttendance: (eventId, attendance) =>
-        update((current) => ({
-          ...current,
-          events: mapEvent(current.events, eventId, (event) => ({ ...event, attendance })),
-        })),
+      setAttendance: (target, attendance) =>
+        update((current) => ({ ...current, events: mapAttendance(current.events, target, () => attendance) })),
     }),
     [state, update, inlineBar, editingShift],
   );

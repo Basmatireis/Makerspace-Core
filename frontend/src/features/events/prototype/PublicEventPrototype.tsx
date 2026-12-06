@@ -13,9 +13,10 @@ import {
   placesLeft,
   publicSessions,
   rangeOf,
+  type Attendance,
+  type AttendTarget,
   type Policy,
   type Position,
-  type ProtoEvent,
   type Shift,
 } from './model';
 import { shiftTime } from './parts';
@@ -30,7 +31,7 @@ export function PublicEventPrototype() {
 }
 
 /** What a visitor signs up for: the event itself (attendee) or a place in a shift (helper). */
-type Target = { kind: 'attend' } | { kind: 'help'; shift: Shift; position: Position };
+type Target = { kind: 'attend'; at: AttendTarget; title: string } | { kind: 'help'; shift: Shift; position: Position };
 
 /**
  * PROTOTYPE `/events-prototype/public/:id`: the page visitors see, without the app shell. Registering as attendee and
@@ -60,7 +61,45 @@ function PublicEvent() {
     .filter((shift) => !ended(shift))
     .map((shift) => ({ ...shift, positions: shift.positions.filter((position) => listedPublicly(position.policy)) }))
     .filter((shift) => shift.positions.length > 0);
-  const attendance = event.attendance && listedPublicly(event.attendance.policy) ? event.attendance : null;
+  // Registrations: the whole event and single shifts (a guided tour) under "Join us"; programme items in the programme.
+  const joinItems: { at: AttendTarget; title: string; detail?: string; attendance: Attendance }[] = [
+    ...(event.attendance && listedPublicly(event.attendance.policy)
+      ? [{ at: { eventId: event.id }, title: event.publicTitle, attendance: event.attendance }]
+      : []),
+    ...event.shifts
+      .filter((shift) => !ended(shift) && shift.attendance && listedPublicly(shift.attendance.policy))
+      .map((shift) => ({
+        at: { eventId: event.id, shiftId: shift.id },
+        title: shift.name,
+        detail: `${longDate(dateOf(shift.startsAt))}, ${shiftTime(shift)}`,
+        attendance: shift.attendance as Attendance,
+      })),
+  ];
+  const register = (at: AttendTarget, title: string, attendance: Attendance) =>
+    attendance.policy.who === 'anonymous'
+      ? confirm({ kind: 'attend', at, title }, { name: '', anonymous: true })
+      : setTarget({ kind: 'attend', at, title });
+  const registerTile = (at: AttendTarget, title: string, attendance: Attendance, detail?: string) => (
+    <Tile key={at.sessionId ?? at.shiftId ?? at.eventId} className="evp-public__place">
+      <div>
+        <strong>{title}</strong>
+        {detail && <div className="ev-secondary">{detail}</div>}
+        <div className="ev-secondary">{ruleText(attendance.policy)}</div>
+      </div>
+      <Tag size="sm" type={placesLeft(attendance) === 0 ? 'gray' : 'green'}>
+        {attendance.capacity === null
+          ? `${attendance.attendees.length} coming`
+          : `${placesLeft(attendance)} of ${attendance.capacity} left`}
+      </Tag>
+      <SignupAction
+        policy={attendance.policy}
+        full={placesLeft(attendance) === 0}
+        eventId={event.id}
+        label={attendance.policy.who === 'anonymous' ? "I'm coming" : 'Register'}
+        onStart={() => register(at, title, attendance)}
+      />
+    </Tile>
+  );
 
   const confirm = (item: Target, who: { name: string; email?: string; anonymous: boolean }) => {
     const helper = {
@@ -70,11 +109,11 @@ function PublicEvent() {
       external: true,
       kind: who.anonymous ? ('anonymous' as const) : ('verified' as const),
     };
-    if (item.kind === 'attend') attend(event.id, helper);
+    if (item.kind === 'attend') attend(item.at, helper);
     else assign(item.position.id, helper);
     const what =
       item.kind === 'attend'
-        ? `You're registered for ${event.publicTitle}.`
+        ? `You're registered for ${item.title}.`
         : `You help as ${item.position.name} (${item.shift.name}, ${shiftTime(item.shift)}).`;
     setDone((current) => [
       ...current,
@@ -114,31 +153,12 @@ function PublicEvent() {
           <InlineNotification key={text} kind="success" lowContrast hideCloseButton title="Thanks!" subtitle={text} />
         ))}
 
-        {attendance && (
+        {joinItems.length > 0 && (
           <section aria-labelledby="evp-register">
             <h2 id="evp-register">Join us</h2>
-            <Tile className="evp-public__place">
-              <div>
-                <strong>{event.publicTitle}</strong>
-                <div className="ev-secondary">{ruleText(attendance.policy)}</div>
-              </div>
-              <Tag size="sm" type={placesLeft(attendance) === 0 ? 'gray' : 'green'}>
-                {attendance.capacity === null
-                  ? `${attendance.attendees.length} coming`
-                  : `${placesLeft(attendance)} of ${attendance.capacity} left`}
-              </Tag>
-              <SignupAction
-                policy={attendance.policy}
-                full={placesLeft(attendance) === 0}
-                eventId={event.id}
-                label={attendance.policy.who === 'anonymous' ? "I'm coming" : 'Register'}
-                onStart={() =>
-                  attendance.policy.who === 'anonymous'
-                    ? confirm({ kind: 'attend' }, { name: '', anonymous: true })
-                    : setTarget({ kind: 'attend' })
-                }
-              />
-            </Tile>
+            <div className="evp-public__places">
+              {joinItems.map((item) => registerTile(item.at, item.title, item.attendance, item.detail))}
+            </div>
           </section>
         )}
 
@@ -157,6 +177,9 @@ function PublicEvent() {
                         <strong>{session.name}</strong>
                         {session.location && <div className="ev-secondary">{session.location}</div>}
                         {session.description && <div>{session.description}</div>}
+                        {session.attendance &&
+                          listedPublicly(session.attendance.policy) &&
+                          registerTile({ eventId: event.id, sessionId: session.id }, session.name, session.attendance)}
                       </div>
                     </div>
                   ))}
@@ -203,7 +226,6 @@ function PublicEvent() {
       </div>
       {target && (
         <VerifiedSignup
-          event={event}
           target={target}
           onClose={() => setTarget(null)}
           onDone={(name, email) => confirm(target, { name, email, anonymous: false })}
@@ -260,12 +282,10 @@ function SignupAction({
 
 /** Name and e-mail first, then the code from the e-mail: the address is confirmed before the place is taken. */
 function VerifiedSignup({
-  event,
   target,
   onClose,
   onDone,
 }: {
-  event: ProtoEvent;
   target: Target;
   onClose: () => void;
   onDone: (name: string, email: string) => void;
@@ -275,7 +295,7 @@ function VerifiedSignup({
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const heading =
-    target.kind === 'attend' ? `Register: ${event.publicTitle}` : `${target.position.name} · ${target.shift.name}`;
+    target.kind === 'attend' ? `Register: ${target.title}` : `${target.position.name} · ${target.shift.name}`;
   const validDetails = name.trim().length > 1 && /.+@.+\..+/.test(email);
   return (
     <Modal

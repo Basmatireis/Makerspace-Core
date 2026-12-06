@@ -525,3 +525,47 @@
   min-inline-size: 0;
   max-inline-size: none;
 }
+
+// Schedule: programme items head the shifts linked to them
+.od-list .od-row.evp-row.evp-session {
+  border-inline-start-color: theme.$border-strong-01;
+  background: repeating-linear-gradient(135deg, theme.$layer-accent-01 0 1px, theme.$layer-01 1px 9px);
+  cursor: default;
+}
+.evp-session .od-when small {
+  color: theme.$text-secondary;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  @include type-style('label-01');
+}
+.evp-inline-tag {
+  margin-inline-start: $spacing-03;
+  vertical-align: middle;
+}
+.evp-in-session .evp-what,
+.evp-in-session + .od-row--slot .evp-slotname {
+  padding-inline-start: $spacing-05;
+}
+.evp-in-session .evp-what {
+  border-inline-start: 1px solid theme.$border-subtle-01;
+}
+.evp-row--attend .evp-slotname {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+.evp-event-attend {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: $spacing-05;
+  align-items: center;
+  margin-block-end: $spacing-05;
+  padding: $spacing-04 $spacing-05;
+  border-inline-start: 3px solid theme.$support-info;
+  background: theme.$layer-01;
+}
+@container odlist (max-width: 46rem) {
+  .evp-event-attend {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}

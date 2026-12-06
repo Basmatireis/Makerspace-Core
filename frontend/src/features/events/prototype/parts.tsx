@@ -9,6 +9,7 @@ import {
   initials,
   isMine,
   joinState,
+  type Attendance,
   type Persona,
   type Position,
   type ProtoEvent,
@@ -116,6 +117,41 @@ export function PlaceDots({
 }
 
 /** What the row says to the viewer about one position. */
+/** Attendees as a fan of avatars with the free places after them, like the helper places. */
+export function AttendDots({ attendance, max = 10 }: { attendance: Attendance; max?: number }) {
+  const people = attendance.attendees.map((person) => (
+    <i
+      key={person.id}
+      className={`od-av${person.id === ME.id ? ' is-me' : person.kind === 'anonymous' ? ' od-av--anon' : ''}`}
+      title={person.id === ME.id ? 'You' : person.kind === 'anonymous' ? 'Anonymous' : person.name}
+    >
+      {person.kind === 'anonymous' ? '' : initials(person.name)}
+    </i>
+  ));
+  const left = attendance.capacity === null ? 0 : Math.max(0, attendance.capacity - attendance.attendees.length);
+  const free = Array.from({ length: left }, (_, index) => <i key={`free-${index}`} className="od-av od-av--free" />);
+  const all = [...people, ...free];
+  const shown =
+    all.length > max
+      ? [
+          ...all.slice(0, max - 1),
+          <i key="more" className="od-av od-av--more">
+            +{all.length - max + 1}
+          </i>,
+        ]
+      : all;
+  return (
+    <span className="od-places">
+      <span className="od-places__dots evp-fan">{shown}</span>
+      <span className="od-places__n">
+        {attendance.capacity === null
+          ? `${attendance.attendees.length} coming`
+          : `${attendance.attendees.length}/${attendance.capacity}`}
+      </span>
+    </span>
+  );
+}
+
 export function PositionState({ event, shift, position }: { event: ProtoEvent; shift: Shift; position: Position }) {
   const { persona } = usePrototype();
   const state = joinState(event, shift, position, persona);

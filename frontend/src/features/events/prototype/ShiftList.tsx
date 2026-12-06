@@ -1,11 +1,22 @@
 import { WarningAlt } from '@carbon/icons-react';
 import { Link as CarbonLink } from '@carbon/react';
-import { Fragment, type KeyboardEvent } from 'react';
+import { Fragment, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { addCalendarDays } from '../../../app/dateTime';
 import { dateOf, dayMonth, isoWeek, longDate, mondayOf, relativeDay } from '../../opendays/model/dates';
-import { conflictOf, inShift, joinState, type Position, type ProtoEvent, type Shift, type ShiftRef } from './model';
-import { DateBlock, JoinButton, PlaceDots, shiftTime } from './parts';
+import {
+  conflictOf,
+  inShift,
+  joinState,
+  type AttendTarget,
+  type Position,
+  type ProtoEvent,
+  type Session,
+  type Shift,
+  type ShiftRef,
+} from './model';
+import { AttendDots, DateBlock, JoinButton, PlaceDots, shiftTime } from './parts';
+import { AttendButton, PolicyTag } from './policy';
 import { usePrototype } from './store';
 
 /**
@@ -20,6 +31,8 @@ export function ShiftList({
   positions,
   selectedId,
   onSelect,
+  sessions,
+  onAttendees,
 }: {
   refs: ShiftRef[];
   group: 'week' | 'day';
@@ -28,26 +41,45 @@ export function ShiftList({
   positions?: (ref: ShiftRef, position: Position) => boolean;
   selectedId: string | null;
   onSelect: (shiftId: string) => void;
+  /** Programme items to interleave: each one heads the shifts linked to it, the rest sit by start time. */
+  sessions?: { list: Session[]; render: (session: Session, showDate: boolean) => ReactNode };
+  /** Opens the attendee list of a shift that takes registrations. */
+  onAttendees?: (target: AttendTarget) => void;
 }) {
   const { events, persona } = usePrototype();
   const today = dateOf(new Date());
-  const groups = new Map<string, ShiftRef[]>();
-  for (const ref of refs) {
-    const date = dateOf(ref.shift.startsAt);
+  type Entry = { kind: 'shift'; ref: ShiftRef; sort: string } | { kind: 'session'; session: Session; sort: string };
+  const groups = new Map<string, Entry[]>();
+  const add = (startsAt: string, entry: Entry) => {
+    const date = dateOf(startsAt);
     const key = group === 'week' ? mondayOf(date) : date;
-    groups.set(key, [...(groups.get(key) ?? []), ref]);
+    groups.set(key, [...(groups.get(key) ?? []), entry]);
+  };
+  const byId = new Map((sessions?.list ?? []).map((item) => [item.id, item]));
+  for (const session of sessions?.list ?? [])
+    add(session.startsAt, { kind: 'session', session, sort: `${session.startsAt}|0` });
+  for (const ref of refs) {
+    const head = ref.shift.sessionId ? byId.get(ref.shift.sessionId) : undefined;
+    // A shift linked to a programme item sits under it; others by their own start.
+    add(ref.shift.startsAt, {
+      kind: 'shift',
+      ref,
+      sort: head ? `${head.startsAt}|1|${ref.shift.startsAt}` : `${ref.shift.startsAt}|1`,
+    });
   }
+  for (const list of groups.values()) list.sort((a, b) => a.sort.localeCompare(b.sort));
+  const sortedGroups = [...groups].sort(([a], [b]) => a.localeCompare(b));
 
   return (
     <div className="od-list evp-list" role="list">
       <div className="od-row od-row--head evp-row" aria-hidden="true">
         <span>Date</span>
         <span>Time</span>
-        <span>{showEvent ? 'Event · shift' : 'Shift'}</span>
+        <span>{showEvent ? 'Event · shift' : sessions ? 'Programme and shifts' : 'Shift'}</span>
         <span>Places</span>
         <span />
       </div>
-      {[...groups].map(([key, list]) => (
+      {sortedGroups.map(([key, entries]) => (
         <Fragment key={key}>
           <div
             className={`od-week${key === (group === 'week' ? mondayOf(today) : today) ? ' is-now' : ''}`}
@@ -65,13 +97,27 @@ export function ShiftList({
               <span>{longDate(key)}</span>
             )}
           </div>
-          {list.map((ref, index) => {
+          {entries.map((entry, index) => {
+            const previous = entries[index - 1];
+            const previousDate =
+              previous && dateOf(previous.kind === 'shift' ? previous.ref.shift.startsAt : previous.session.startsAt);
+            if (entry.kind === 'session')
+              return (
+                <Fragment key={entry.session.id}>
+                  {sessions?.render(entry.session, previousDate !== dateOf(entry.session.startsAt))}
+                </Fragment>
+              );
+            const ref = entry.ref;
             const { event, shift } = ref;
             const shown = shift.positions
               .filter((item) => (positions ? positions(ref, item) : true))
               .sort((a, b) => rank(ref, a, persona) - rank(ref, b, persona));
             const single = shown.length === 1 ? shown[0] : null;
-            const sameDate = index > 0 && dateOf(list[index - 1].shift.startsAt) === dateOf(shift.startsAt);
+            const sameDate =
+              previous !== undefined &&
+              dateOf(previous.kind === 'shift' ? previous.ref.shift.startsAt : previous.session.startsAt) ===
+                dateOf(shift.startsAt);
+            const underSession = Boolean(shift.sessionId && byId.has(shift.sessionId));
             const date = dateOf(shift.startsAt);
             const relative = relativeDay(date, today);
             const conflict = inShift(shift) ? undefined : conflictOf(events, shift);
@@ -92,7 +138,7 @@ export function ShiftList({
               <Fragment key={shift.id}>
                 {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the row holds its own buttons; Enter and Space open it, like the click */}
                 <div
-                  className={`od-row evp-row state-${state}${selectedId === shift.id ? ' is-selected' : ''}${single ? '' : ' has-slots'}`}
+                  className={`od-row evp-row state-${state}${selectedId === shift.id ? ' is-selected' : ''}${single && !shift.attendance ? '' : ' has-slots'}${underSession ? ' evp-in-session' : ''}`}
                   role="listitem"
                   // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard entry to the row's click action
                   tabIndex={0}
@@ -160,6 +206,27 @@ export function ShiftList({
                       </span>
                     </div>
                   ))}
+                {shift.attendance && (
+                  // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the Attendees button is the keyboard path
+                  <div
+                    className="od-row od-row--slot evp-row evp-row--attend state-neutral"
+                    role="listitem"
+                    aria-label={`${shift.name}: attendees`}
+                    onClick={() => onAttendees?.({ eventId: event.id, shiftId: shift.id })}
+                  >
+                    <span className="od-date od-date--same" aria-hidden="true" />
+                    <span />
+                    <span className="od-when--slot evp-slotname">
+                      Attendees <PolicyTag policy={shift.attendance.policy} />
+                    </span>
+                    <span className="od-col">
+                      <AttendDots attendance={shift.attendance} />
+                    </span>
+                    <span className="od-act" onClick={(click) => click.stopPropagation()} role="presentation">
+                      <AttendButton event={event} target={{ eventId: event.id, shiftId: shift.id }} />
+                    </span>
+                  </div>
+                )}
               </Fragment>
             );
           })}

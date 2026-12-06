@@ -32,7 +32,9 @@ import {
   ASSIGNABLE,
   ME,
   MEMBERS,
+  VERIFIED,
   newId,
+  type Attendance,
   type EventStatus,
   type Position,
   type ProtoEvent,
@@ -107,6 +109,48 @@ function TimeFields({
     </div>
   );
 }
+
+/** Registrations for a programme item or a shift: on/off and places; who may register is set in its attendee list. */
+function RegistrationFields({
+  id,
+  what,
+  on,
+  capacity,
+  setOn,
+  setCapacity,
+}: {
+  id: string;
+  what: string;
+  on: boolean;
+  capacity: number;
+  setOn: (on: boolean) => void;
+  setCapacity: (capacity: number) => void;
+}) {
+  return (
+    <div className="evp-form-row evp-form-row--2">
+      <Checkbox
+        id={`${id}-reg`}
+        labelText={`People register for this ${what}`}
+        helperText="For example a workshop or a guided tour. Who may register is set in its attendee list."
+        checked={on}
+        onChange={(_change, { checked }) => setOn(checked)}
+      />
+      {on && (
+        <NumberInput
+          id={`${id}-cap`}
+          label="Places"
+          helperText="0 means no limit."
+          min={0}
+          value={capacity}
+          onChange={(_change, { value }) => setCapacity(Math.max(0, Number(value) || 0))}
+        />
+      )}
+    </div>
+  );
+}
+
+const withRegistration = (current: Attendance | null | undefined, on: boolean, capacity: number): Attendance | null =>
+  on ? { ...(current ?? { policy: VERIFIED, attendees: [] }), capacity: capacity > 0 ? capacity : null } : null;
 
 const timesValid = (day: string, from: string, to: string) =>
   Boolean(day) && TIME.test(from) && TIME.test(to) && to > from;
@@ -248,6 +292,8 @@ export function ShiftModal({ event, shift, onClose }: { event: ProtoEvent; shift
   );
   const [from, setFrom] = useState(shift ? timeInAppTimeZone(shift.startsAt) : '');
   const [to, setTo] = useState(shift ? timeInAppTimeZone(shift.endsAt) : '');
+  const [registers, setRegisters] = useState(Boolean(shift?.attendance));
+  const [capacity, setCapacity] = useState(shift?.attendance?.capacity ?? 15);
   const [positions, setPositions] = useState<PositionDraft[]>(
     shift?.positions ?? [{ id: newId('pos'), name: '', required: 1, helpers: [], policy: MEMBERS }],
   );
@@ -278,6 +324,7 @@ export function ShiftModal({ event, shift, onClose }: { event: ProtoEvent; shift
       startsAt: toInstant(day, from),
       endsAt: toInstant(day, to),
       positions: positions.map((item) => ({ ...item, name: item.name.trim() })),
+      attendance: withRegistration(shift?.attendance, registers, capacity),
     };
     updateEvent(event.id, (current) => ({
       ...current,
@@ -345,6 +392,14 @@ export function ShiftModal({ event, shift, onClose }: { event: ProtoEvent; shift
           rows={2}
           value={description}
           onChange={(change) => setDescription(change.target.value)}
+        />
+        <RegistrationFields
+          id="evp-sh"
+          what="shift"
+          on={registers}
+          capacity={capacity}
+          setOn={setRegisters}
+          setCapacity={setCapacity}
         />
         <section className="evp-positions" aria-label="Positions">
           <h3 className="evp-h3">Positions</h3>
@@ -435,6 +490,8 @@ export function SessionModal({
   const [description, setDescription] = useState(session?.description ?? '');
   const [location, setLocation] = useState(session?.location ?? event.location);
   const [isPublic, setIsPublic] = useState(session?.isPublic !== false);
+  const [registers, setRegisters] = useState(Boolean(session?.attendance));
+  const [capacity, setCapacity] = useState(session?.attendance?.capacity ?? 20);
   const [day, setDay] = useState(session ? dateOf(session.startsAt) : today());
   const [from, setFrom] = useState(session ? timeInAppTimeZone(session.startsAt) : '');
   const [to, setTo] = useState(session ? timeInAppTimeZone(session.endsAt) : '');
@@ -450,6 +507,7 @@ export function SessionModal({
       isPublic,
       startsAt: toInstant(day, from),
       endsAt: toInstant(day, to),
+      attendance: withRegistration(session?.attendance, registers, capacity),
     };
     updateEvent(event.id, (current) => ({
       ...current,
@@ -519,6 +577,14 @@ export function SessionModal({
           helperText={isPublic ? 'Visitors see it in the programme.' : 'Internal, for example setup or teardown.'}
           checked={isPublic}
           onChange={(_change, { checked }) => setIsPublic(checked)}
+        />
+        <RegistrationFields
+          id="evp-se"
+          what="programme item"
+          on={registers}
+          capacity={capacity}
+          setOn={setRegisters}
+          setCapacity={setCapacity}
         />
         {session && (
           <div className="evp-danger-row">

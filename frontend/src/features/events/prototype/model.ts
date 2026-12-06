@@ -86,6 +86,8 @@ export type Shift = {
   endsAt: string;
   description?: string;
   positions: Position[];
+  /** Participants of this shift (for example a guided tour), separate from its helper positions. */
+  attendance?: Attendance | null;
 };
 export type Session = {
   id: string;
@@ -96,6 +98,8 @@ export type Session = {
   description?: string;
   /** Off keeps the session internal (setup, teardown): members see it, the public page does not. */
   isPublic?: boolean;
+  /** Registrations for this programme item only (a workshop within the event). */
+  attendance?: Attendance | null;
 };
 export type Task = { id: string; title: string; dueOn: string; done: boolean; assignee?: string };
 export type ProtoEvent = {
@@ -211,6 +215,24 @@ function seed(): ProtoEvent[] {
           description: 'Demos at every machine, soldering corner in the seminar room.',
         },
         {
+          id: 'lnf-s4',
+          name: 'Soldering workshop for kids',
+          startsAt: at(lnf, '18:00'),
+          endsAt: at(lnf, '19:30'),
+          location: 'Seminar room',
+          description: 'Ages 8–14, a blinking badge to take home. Places are limited.',
+          attendance: {
+            capacity: 10,
+            policy: VERIFIED,
+            attendees: [
+              guest('Mia Berger', 'verified', 'mia.berger@example.org'),
+              guest('Jonas Wolf', 'verified', 'jonas.wolf@example.org'),
+              guest('Lena Huber', 'verified', 'lena.huber@example.org'),
+              guest('Paul Gruber', 'verified', 'paul.gruber@example.org'),
+            ],
+          },
+        },
+        {
           id: 'lnf-s3',
           name: 'Teardown',
           startsAt: at(lnf, '23:00'),
@@ -312,8 +334,19 @@ function seed(): ProtoEvent[] {
       accent: '#0f62fe',
       sessions: [],
       shifts: [
-        shift('tour', 'Tour guides', tour, '12:00', '14:00', [position('Guide', 2, [p(3), p(6)])]),
-        shift('tour', 'Tour guides', tour, '14:00', '16:00', [position('Guide', 2, [p(2)])]),
+        shift('tour', 'Tour guides', tour, '12:00', '14:00', [position('Guide', 2, [p(3), p(6)])], {
+          attendance: {
+            capacity: 15,
+            policy: VERIFIED,
+            attendees: [
+              guest('Sara Novak', 'verified', 'sara.novak@example.org'),
+              guest('Tim Bauer', 'verified', 'tim.bauer@example.org'),
+            ],
+          },
+        }),
+        shift('tour', 'Tour guides', tour, '14:00', '16:00', [position('Guide', 2, [p(2)])], {
+          attendance: { capacity: 15, policy: MEMBERS, attendees: [] },
+        }),
       ],
       tasks: [],
     },
@@ -491,9 +524,25 @@ export const roleOf = (persona: Persona): Role => (persona === 'trainee' ? 'Trai
 export const allows = (policy: Policy, persona: Persona) =>
   (policy.who !== 'roles' || policy.roles.includes(roleOf(persona))) && missingTrainings(policy, persona).length === 0;
 
+/** What people register for: the whole event, one programme item or one shift. */
+export type AttendTarget = { eventId: string; sessionId?: string; shiftId?: string };
+export function attendanceOf(event: ProtoEvent, target: AttendTarget): Attendance | null {
+  if (target.sessionId) return event.sessions.find((item) => item.id === target.sessionId)?.attendance ?? null;
+  if (target.shiftId) return event.shifts.find((item) => item.id === target.shiftId)?.attendance ?? null;
+  return event.attendance;
+}
+export function targetName(event: ProtoEvent, target: AttendTarget): string {
+  if (target.sessionId) return event.sessions.find((item) => item.id === target.sessionId)?.name ?? event.name;
+  if (target.shiftId) return event.shifts.find((item) => item.id === target.shiftId)?.name ?? event.name;
+  return event.name;
+}
+
 export type AttendState = 'registered' | 'open' | 'full' | 'role' | 'closed' | 'none';
-export function attendState(event: ProtoEvent, persona: Persona): AttendState {
-  const attendance = event.attendance;
+export function attendState(
+  event: ProtoEvent,
+  persona: Persona,
+  attendance: Attendance | null = event.attendance,
+): AttendState {
   if (!attendance) return 'none';
   if (attendance.attendees.some((item) => item.id === ME.id)) return 'registered';
   if (event.status !== 'confirmed' || scopeOf(event) !== 'upcoming') return 'closed';

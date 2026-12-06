@@ -1,11 +1,14 @@
 import '../styles.scss';
 import '../../opendays/opendays.scss';
 import './prototype.scss';
-import { Add, Edit, Launch } from '@carbon/icons-react';
+import { Add, Edit, Launch, UserMultiple } from '@carbon/icons-react';
 import {
   Button,
   Checkbox,
   InlineNotification,
+  Modal,
+  OverflowMenu,
+  OverflowMenuItem,
   Table,
   TableBody,
   TableCell,
@@ -18,6 +21,7 @@ import {
   Toggle,
 } from '@carbon/react';
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { PanelFrame } from '../../../app/components/PanelFrame';
 import { PageShell } from '../../../app/PageShell';
@@ -41,18 +45,21 @@ import {
   rangeOf,
   requiredOf,
   shortOf,
+  attendanceOf,
+  targetName,
+  type AttendTarget,
   type ProtoEvent,
   type Session,
   type Task,
 } from './model';
-import { PrototypeBar, shiftTime, StatusTag } from './parts';
+import { AttendDots, DateBlock, PrototypeBar, shiftTime, StatusTag } from './parts';
 import { AttendButton, attendanceLabel, PolicyEditor, PolicyTag } from './policy';
 import { EventDetailsModal, PublicPageModal, SessionModal, ShiftEditHost, ShiftModal, TaskModal } from './edit';
 import { ShiftList } from './ShiftList';
 import { ShiftPanel } from './ShiftPanel';
 import { PrototypeProvider, usePrototype } from './store';
 
-type Tab = 'shifts' | 'attendees' | 'programme' | 'helpers' | 'tasks' | 'public';
+type Tab = 'schedule' | 'helpers' | 'tasks' | 'public';
 
 export function EventPagePrototype() {
   return (
@@ -72,7 +79,8 @@ function EventPage() {
   const { find, persona } = usePrototype();
   const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState<string | null>(null);
-  const [editing, setEditing] = useState<'details' | 'shift' | null>(null);
+  const [editing, setEditing] = useState<'details' | 'shift' | 'session' | Session | null>(null);
+  const [attendees, setAttendees] = useState<AttendTarget | null>(null);
   const event = find(eventId);
   const organizer = isOrganizer(persona);
   const crumbs = [{ label: 'Events', to: '/events/prototype' }];
@@ -84,11 +92,7 @@ function EventPage() {
     );
 
   const tabs: { id: Tab; label: string; count?: number }[] = [
-    { id: 'shifts', label: 'Shifts', count: event.shifts.length },
-    ...(event.attendance || organizer
-      ? [{ id: 'attendees' as const, label: 'Attendees', count: event.attendance?.attendees.length }]
-      : []),
-    { id: 'programme', label: 'Programme', count: event.sessions.length },
+    { id: 'schedule', label: 'Schedule', count: event.sessions.length + event.shifts.length },
     ...(organizer
       ? [
           { id: 'helpers' as const, label: 'Helpers' },
@@ -98,7 +102,7 @@ function EventPage() {
       : []),
   ];
   const requested = params.get('tab') as Tab | null;
-  const tab: Tab = requested && tabs.some((item) => item.id === requested) ? requested : 'shifts';
+  const tab: Tab = requested && tabs.some((item) => item.id === requested) ? requested : 'schedule';
   const range = rangeOf(event);
   const refs = allShifts([event]);
   const selectedRef = refs.find((ref) => ref.shift.id === selected) ?? null;
@@ -131,7 +135,7 @@ function EventPage() {
           sections={tabs}
           selected={tab}
           onChange={(id) => {
-            setParams(id === 'shifts' ? {} : { tab: id }, { replace: true });
+            setParams(id === 'schedule' ? {} : { tab: id }, { replace: true });
             setSelected(null);
           }}
         />
@@ -175,20 +179,62 @@ function EventPage() {
         <ShiftEditHost />
         {editing === 'details' && <EventDetailsModal event={event} onClose={() => setEditing(null)} />}
         {editing === 'shift' && <ShiftModal event={event} shift={null} onClose={() => setEditing(null)} />}
-        {tab === 'shifts' && (
+        {editing === 'session' && <SessionModal event={event} session={null} onClose={() => setEditing(null)} />}
+        {editing && typeof editing === 'object' && (
+          <SessionModal event={event} session={editing} onClose={() => setEditing(null)} />
+        )}
+        {attendees && <AttendeesModal event={event} target={attendees} onClose={() => setAttendees(null)} />}
+        {tab === 'schedule' && (
           <div className="od-split">
             <div className="od-main">
               {organizer && (
                 <div className="evp-toolbar">
+                  {!event.attendance && (
+                    <Button
+                      kind="ghost"
+                      size="sm"
+                      renderIcon={UserMultiple}
+                      onClick={() => setAttendees({ eventId: event.id })}
+                    >
+                      Registration for the whole event
+                    </Button>
+                  )}
+                  <Button kind="tertiary" size="sm" renderIcon={Add} onClick={() => setEditing('session')}>
+                    Add programme item
+                  </Button>
                   <Button kind="tertiary" size="sm" renderIcon={Add} onClick={() => setEditing('shift')}>
                     Add shift
                   </Button>
                 </div>
               )}
-              {refs.length ? (
-                <ShiftList refs={refs} group="day" showEvent={false} selectedId={selected} onSelect={setSelected} />
+              {event.attendance && <EventAttendance event={event} onOpen={() => setAttendees({ eventId: event.id })} />}
+              {refs.length || event.sessions.length ? (
+                <ShiftList
+                  refs={refs}
+                  group="day"
+                  showEvent={false}
+                  selectedId={selected}
+                  onSelect={setSelected}
+                  onAttendees={setAttendees}
+                  sessions={{
+                    list: event.sessions,
+                    render: (session, showDate) => (
+                      <SessionRow
+                        event={event}
+                        session={session}
+                        showDate={showDate}
+                        organizer={organizer}
+                        onEdit={() => setEditing(session)}
+                        onAttendees={() => setAttendees({ eventId: event.id, sessionId: session.id })}
+                      />
+                    ),
+                  }}
+                />
               ) : (
-                <EmptyState title="No shifts yet" />
+                <EmptyState
+                  title="Nothing planned yet"
+                  description="Add programme items for visitors and shifts for helpers."
+                />
               )}
             </div>
             <PanelFrame
@@ -198,7 +244,10 @@ function EventPage() {
               placeholder={
                 <div className="evp-panel-text">
                   <p>{event.description}</p>
-                  <p className="ev-secondary">Pick a shift to see who is there.</p>
+                  <p className="ev-secondary">
+                    The schedule shows the programme with the shifts that belong to it. Pick a shift to see who is
+                    there.
+                  </p>
                 </div>
               }
             >
@@ -206,8 +255,6 @@ function EventPage() {
             </PanelFrame>
           </div>
         )}
-        {tab === 'attendees' && <Attendees event={event} organizer={organizer} />}
-        {tab === 'programme' && <Programme event={event} organizer={organizer} />}
         {tab === 'helpers' && <Helpers event={event} />}
         {tab === 'tasks' && <Tasks event={event} />}
         {tab === 'public' && <PublicTab event={event} />}
@@ -216,69 +263,88 @@ function EventPage() {
   );
 }
 
-function Programme({ event, organizer }: { event: ProtoEvent; organizer: boolean }) {
+/** A programme item heading the shifts linked to it; with registrations it shows its attendees like a position. */
+function SessionRow({
+  event,
+  session,
+  showDate,
+  organizer,
+  onEdit,
+  onAttendees,
+}: {
+  event: ProtoEvent;
+  session: Session;
+  showDate: boolean;
+  organizer: boolean;
+  onEdit: () => void;
+  onAttendees: () => void;
+}) {
   const { setSessionPublic } = usePrototype();
-  const [editing, setEditing] = useState<Session | 'new' | null>(null);
+  const target = { eventId: event.id, sessionId: session.id };
   return (
-    <div className="ev-stack">
-      {organizer && (
-        <div className="evp-toolbar">
-          <Button kind="tertiary" size="sm" renderIcon={Add} onClick={() => setEditing('new')}>
-            Add programme item
-          </Button>
-        </div>
-      )}
-      {editing && (
-        <SessionModal event={event} session={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
-      )}
-      {event.sessions.length === 0 ? (
-        <EmptyState title="No programme" description="This event has shifts only, no public programme." />
-      ) : (
-        <div className="od-list" role="list">
-          {event.sessions.map((session) => {
-            const shifts = event.shifts.filter((shift) => shift.sessionId === session.id);
-            return (
-              <div key={session.id} className="od-row evp-row evp-row--session" role="listitem">
-                <span className="od-date">
-                  <span className="od-date__d">{dateOf(session.startsAt).slice(8)}</span>
-                </span>
-                <span className="od-when">
-                  <b>{timeRange(session.startsAt, session.endsAt)}</b>
-                  <small>{shortDate(dateOf(session.startsAt))}</small>
-                </span>
-                <span className="evp-what">
-                  <b>{session.name}</b>
-                  {session.description && <small>{session.description}</small>}
-                </span>
-                <span>{session.location}</span>
-                <span className="ev-secondary">
-                  {shifts.length} {shifts.length === 1 ? 'shift' : 'shifts'} ·{' '}
-                  {shifts.reduce((sum, shift) => sum + shortOf(shift), 0)} places open
-                </span>
-                <span className="od-act">
-                  {organizer ? (
-                    <span className="evp-row-tools">
-                      <Checkbox
-                        id={`pub-${session.id}`}
-                        labelText="Public"
-                        checked={session.isPublic !== false}
-                        onChange={(_change, { checked }) => setSessionPublic(event.id, session.id, checked)}
-                      />
-                      <Button kind="ghost" size="sm" onClick={() => setEditing(session)}>
-                        Edit
-                      </Button>
-                    </span>
-                  ) : session.isPublic === false ? (
-                    <Tag size="sm" type="cool-gray">
-                      Internal
-                    </Tag>
-                  ) : null}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      )}
+    <div className="od-row evp-row evp-session" role="listitem" aria-label={`Programme: ${session.name}`}>
+      <DateBlock instant={showDate ? session.startsAt : undefined} />
+      <span className="od-when">
+        <b>{timeRange(session.startsAt, session.endsAt)}</b>
+        <small>Programme</small>
+      </span>
+      <span className="evp-what">
+        <b>
+          {session.name}
+          {session.isPublic === false && (
+            <Tag size="sm" type="cool-gray" className="evp-inline-tag">
+              Internal
+            </Tag>
+          )}
+        </b>
+        <small>{[session.location, session.description].filter(Boolean).join(' · ')}</small>
+      </span>
+      <span className="od-col">
+        {session.attendance && (
+          <button type="button" className="evp-plain-button" onClick={onAttendees} aria-label="Show attendees">
+            <AttendDots attendance={session.attendance} />
+          </button>
+        )}
+      </span>
+      <span className="od-act evp-row-tools">
+        {session.attendance && <AttendButton event={event} target={target} />}
+        {organizer && (
+          <OverflowMenu size="sm" flipped iconDescription={`Actions for ${session.name}`}>
+            <OverflowMenuItem itemText="Edit" onClick={onEdit} />
+            <OverflowMenuItem
+              itemText={session.attendance ? 'Attendees' : 'Take registrations'}
+              onClick={onAttendees}
+            />
+            <OverflowMenuItem
+              itemText={session.isPublic === false ? 'Show on public page' : 'Hide from public page'}
+              onClick={() => setSessionPublic(event.id, session.id, session.isPublic === false)}
+            />
+          </OverflowMenu>
+        )}
+      </span>
+    </div>
+  );
+}
+
+/** Registration for the whole event, above the schedule. */
+function EventAttendance({ event, onOpen }: { event: ProtoEvent; onOpen: () => void }) {
+  const attendance = event.attendance;
+  if (!attendance) return null;
+  return (
+    <div className="evp-event-attend">
+      <span className="evp-what">
+        <b>Registration for the whole event</b>
+        <small>
+          Who can register: <PolicyTag policy={attendance.policy} />
+        </small>
+      </span>
+      <AttendDots attendance={attendance} />
+      <span className="evp-row-tools">
+        <AttendButton event={event} />
+        <Button kind="ghost" size="sm" onClick={onOpen}>
+          Attendees
+        </Button>
+      </span>
     </div>
   );
 }
@@ -479,118 +545,128 @@ function PublicTab({ event }: { event: ProtoEvent }) {
 
 const KIND_LABEL = { member: 'Member', verified: 'E-mail confirmed', anonymous: 'Anonymous' } as const;
 
-/** PROTOTYPE: visitors and participants. Members register with one click; organizers set who may register. */
-function Attendees({ event, organizer }: { event: ProtoEvent; organizer: boolean }) {
-  const { setAttendance, unattend } = usePrototype();
-  const attendance = event.attendance;
+/**
+ * PROTOTYPE: who is coming to the event, a programme item or a shift. Members register with one click from the
+ * schedule; here everyone sees the list, organizers also e-mails, removal and who may register.
+ */
+function AttendeesModal({ event, target, onClose }: { event: ProtoEvent; target: AttendTarget; onClose: () => void }) {
+  const { persona, setAttendance, unattend } = usePrototype();
+  const organizer = isOrganizer(persona);
+  const attendance = attendanceOf(event, target);
   const left = attendance ? placesLeft(attendance) : null;
-  return (
-    <div className="evp-attendees">
-      <div className="evp-attendees__main">
-        {!attendance ? (
-          <EmptyState
-            title="This event takes no registrations"
-            description="Turn them on to let people say they are coming, for example to a workshop."
-          />
-        ) : (
-          <>
-            <Tile className="evp-attendees__head">
-              <div>
-                <p className="ev-secondary">Attendees</p>
-                <p className="evp-big">{attendanceLabel(event)}</p>
-                <p className="ev-secondary">
-                  {left === null ? 'No limit' : left === 0 ? 'Fully booked' : `${left} places left`} · Who can register:{' '}
-                  <PolicyTag policy={attendance.policy} />
-                </p>
+  const id = target.sessionId ?? target.shiftId ?? event.id;
+  return createPortal(
+    <Modal
+      open
+      passiveModal
+      size="lg"
+      modalHeading={`Attendees · ${targetName(event, target)}`}
+      onRequestClose={onClose}
+    >
+      <div className="evp-attendees">
+        <div className="evp-attendees__main">
+          {!attendance ? (
+            <EmptyState
+              title="No registrations"
+              description="Turn them on to let people say they are coming, for example to a workshop."
+            />
+          ) : (
+            <>
+              <div className="evp-attendees__head">
+                <div>
+                  <p className="evp-big">{attendanceLabel(event, attendance)}</p>
+                  <p className="ev-secondary">
+                    {left === null ? 'No limit' : left === 0 ? 'Fully booked' : `${left} places left`} · Who can
+                    register: <PolicyTag policy={attendance.policy} />
+                  </p>
+                </div>
+                <AttendButton event={event} target={target} size="md" />
               </div>
-              <AttendButton event={event} size="md" />
-            </Tile>
-            {organizer || attendance.policy.who !== 'anonymous' ? (
-              <Table aria-label="Attendees" size="md">
-                <TableHead>
-                  <TableRow>
-                    <TableHeader>Name</TableHeader>
-                    <TableHeader>Signed up as</TableHeader>
-                    {organizer && <TableHeader>E-mail</TableHeader>}
-                    {organizer && (
-                      <TableHeader className="ev-col-actions">
-                        <span className="cds--visually-hidden">Remove</span>
-                      </TableHeader>
-                    )}
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {attendance.attendees.map((person) => (
-                    <TableRow key={person.id}>
-                      <TableCell>
-                        <span className="evp-person">
-                          <i
-                            className={`od-av${person.id === ME.id ? ' is-me' : person.kind === 'anonymous' ? ' od-av--anon' : ''}`}
-                          >
-                            {person.kind === 'anonymous' ? '' : initials(person.name)}
-                          </i>
-                          {person.id === ME.id ? `${person.name} (you)` : person.name}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <Tag
-                          size="sm"
-                          type={person.kind === 'member' ? 'cool-gray' : person.kind === 'verified' ? 'teal' : 'gray'}
-                        >
-                          {KIND_LABEL[person.kind ?? 'member']}
-                        </Tag>
-                      </TableCell>
-                      {organizer && <TableCell>{person.email ?? <span className="ev-secondary">—</span>}</TableCell>}
+              {organizer || attendance.policy.who !== 'anonymous' ? (
+                <Table aria-label="Attendees" size="md">
+                  <TableHead>
+                    <TableRow>
+                      <TableHeader>Name</TableHeader>
+                      <TableHeader>Signed up as</TableHeader>
+                      {organizer && <TableHeader>E-mail</TableHeader>}
                       {organizer && (
-                        <TableCell className="ev-col-actions">
-                          <Button kind="ghost" size="sm" onClick={() => unattend(event.id, person.id)}>
-                            Remove
-                          </Button>
-                        </TableCell>
+                        <TableHeader className="ev-col-actions">
+                          <span className="cds--visually-hidden">Remove</span>
+                        </TableHeader>
                       )}
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            ) : null}
-          </>
-        )}
-      </div>
-      {organizer && (
-        <Tile className="evp-attendees__settings">
-          <h3 className="evp-h3">Registration</h3>
-          <Toggle
-            id={`att-on-${event.id}`}
-            labelText="Take registrations"
-            labelA="Off"
-            labelB="On"
-            toggled={Boolean(attendance)}
-            onToggle={(on) => setAttendance(event.id, on ? { capacity: 20, policy: VERIFIED, attendees: [] } : null)}
-          />
-          {attendance && (
-            <>
-              <NumberInput
-                id={`att-cap-${event.id}`}
-                label="Places"
-                helperText="0 means no limit."
-                min={0}
-                value={attendance.capacity ?? 0}
-                onChange={(_change, { value }) =>
-                  setAttendance(event.id, { ...attendance, capacity: Number(value) > 0 ? Number(value) : null })
-                }
-              />
-              <PolicyEditor
-                id={`att-policy-${event.id}`}
-                value={attendance.policy}
-                onChange={(policy) => setAttendance(event.id, { ...attendance, policy })}
-              />
-              <p className="ev-secondary">
-                Helper shifts have their own setting per position, in the shift panel under Shifts.
-              </p>
+                  </TableHead>
+                  <TableBody>
+                    {attendance.attendees.map((person) => (
+                      <TableRow key={person.id}>
+                        <TableCell>
+                          <span className="evp-person">
+                            <i
+                              className={`od-av${person.id === ME.id ? ' is-me' : person.kind === 'anonymous' ? ' od-av--anon' : ''}`}
+                            >
+                              {person.kind === 'anonymous' ? '' : initials(person.name)}
+                            </i>
+                            {person.id === ME.id ? `${person.name} (you)` : person.name}
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          <Tag
+                            size="sm"
+                            type={person.kind === 'member' ? 'cool-gray' : person.kind === 'verified' ? 'teal' : 'gray'}
+                          >
+                            {KIND_LABEL[person.kind ?? 'member']}
+                          </Tag>
+                        </TableCell>
+                        {organizer && <TableCell>{person.email ?? <span className="ev-secondary">—</span>}</TableCell>}
+                        {organizer && (
+                          <TableCell className="ev-col-actions">
+                            <Button kind="ghost" size="sm" onClick={() => unattend(target, person.id)}>
+                              Remove
+                            </Button>
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              ) : null}
             </>
           )}
-        </Tile>
-      )}
-    </div>
+        </div>
+        {organizer && (
+          <div className="evp-attendees__settings">
+            <h3 className="evp-h3">Registration</h3>
+            <Toggle
+              id={`att-on-${id}`}
+              labelText="Take registrations"
+              labelA="Off"
+              labelB="On"
+              toggled={Boolean(attendance)}
+              onToggle={(on) => setAttendance(target, on ? { capacity: 20, policy: VERIFIED, attendees: [] } : null)}
+            />
+            {attendance && (
+              <>
+                <NumberInput
+                  id={`att-cap-${id}`}
+                  label="Places"
+                  helperText="0 means no limit."
+                  min={0}
+                  value={attendance.capacity ?? 0}
+                  onChange={(_change, { value }) =>
+                    setAttendance(target, { ...attendance, capacity: Number(value) > 0 ? Number(value) : null })
+                  }
+                />
+                <PolicyEditor
+                  id={`att-policy-${id}`}
+                  value={attendance.policy}
+                  onChange={(policy) => setAttendance(target, { ...attendance, policy })}
+                />
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </Modal>,
+    document.body,
   );
 }

@@ -3,7 +3,11 @@ import { Checkmark } from '@carbon/icons-react';
 import { Button, Checkbox, Dropdown, FilterableMultiSelect, RadioButton, RadioButtonGroup, Tag } from '@carbon/react';
 import { useNotify } from '../../../app/toasts';
 import {
+  attendanceOf,
   attendState,
+  targetName,
+  type Attendance,
+  type AttendTarget,
   placesLeft,
   policyLabel,
   ROLES,
@@ -153,8 +157,7 @@ export function PolicyTag({ policy }: { policy: Policy }) {
 }
 
 /** Attendance at a glance: "7 of 12" (or "7 coming" without a limit). */
-export function attendanceLabel(event: ProtoEvent): string {
-  const attendance = event.attendance;
+export function attendanceLabel(event: ProtoEvent, attendance: Attendance | null = event.attendance): string {
   if (!attendance) return '—';
   return attendance.capacity === null
     ? `${attendance.attendees.length} coming`
@@ -162,10 +165,20 @@ export function attendanceLabel(event: ProtoEvent): string {
 }
 
 /** One click registers the signed-in member as an attendee; the toast offers Undo, like Join for shifts. */
-export function AttendButton({ event, size = 'sm' }: { event: ProtoEvent; size?: 'sm' | 'md' }) {
+export function AttendButton({
+  event,
+  target = { eventId: event.id },
+  size = 'sm',
+}: {
+  event: ProtoEvent;
+  target?: AttendTarget;
+  size?: 'sm' | 'md';
+}) {
   const { persona, attend, unattend } = usePrototype();
   const notify = useNotify();
-  const state = attendState(event, persona);
+  const attendance = attendanceOf(event, target);
+  const name = targetName(event, target);
+  const state = attendState(event, persona, attendance);
   if (state === 'none') return null;
   if (state === 'registered')
     return (
@@ -178,11 +191,11 @@ export function AttendButton({ event, size = 'sm' }: { event: ProtoEvent; size?:
           size={size}
           onClick={(click) => {
             click.stopPropagation();
-            unattend(event.id);
+            unattend(target);
             notify({
               kind: 'info',
-              title: `You cancelled: ${event.name}`,
-              action: { label: 'Undo', run: () => attend(event.id) },
+              title: `You cancelled: ${name}`,
+              action: { label: 'Undo', run: () => attend(target) },
             });
           }}
         >
@@ -197,19 +210,19 @@ export function AttendButton({ event, size = 'sm' }: { event: ProtoEvent; size?:
         size={size}
         onClick={(click) => {
           click.stopPropagation();
-          attend(event.id);
+          attend(target);
           notify({
             kind: 'success',
-            title: `You're coming: ${event.name}`,
-            subtitle: event.attendance && placesLeft(event.attendance) !== null ? 'Your place is reserved.' : undefined,
-            action: { label: 'Undo', run: () => event.attendance && unattend(event.id) },
+            title: `You're coming: ${name}`,
+            subtitle: attendance && placesLeft(attendance) !== null ? 'Your place is reserved.' : undefined,
+            action: { label: 'Undo', run: () => unattend(target) },
           });
         }}
       >
         Register
       </Button>
     );
-  if (state === 'role' && event.attendance) return <PolicyTag policy={event.attendance.policy} />;
+  if (state === 'role' && attendance) return <PolicyTag policy={attendance.policy} />;
   if (state === 'full')
     return (
       <Tag size="sm" type="gray">
