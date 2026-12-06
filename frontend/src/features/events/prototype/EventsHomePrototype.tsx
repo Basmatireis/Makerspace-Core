@@ -27,7 +27,7 @@ import { ShiftList } from './ShiftList';
 import { ShiftPanel } from './ShiftPanel';
 import { PrototypeProvider, usePrototype } from './store';
 
-type Section = 'open' | 'mine' | 'short' | 'events' | 'drafts' | 'past';
+type Section = 'open' | 'mine' | 'short' | 'events' | 'past';
 
 export function EventsHomePrototype() {
   return (
@@ -72,12 +72,14 @@ function EventsHome() {
           (rangeOf(a)?.startsAt ?? '9').localeCompare(rangeOf(b)?.startsAt ?? '9') * (scope === 'past' ? -1 : 1),
       );
 
+  // Drafts sit in the same table as planned events, organizers only, after the dated ones; the Status column tells them apart.
+  const upcoming = [...byScope('upcoming'), ...(organizer ? byScope('drafts') : [])];
+
   const sections: { id: Section; label: string; count?: number }[] = [
     { id: 'open', label: 'Open for me', count: open.length },
     { id: 'mine', label: 'My shifts', count: mine.length },
     ...(organizer ? [{ id: 'short' as const, label: 'Short-staffed', count: short.length }] : []),
-    { id: 'events', label: 'Events', count: byScope('upcoming').length },
-    ...(organizer ? [{ id: 'drafts' as const, label: 'Drafts', count: byScope('drafts').length }] : []),
+    { id: 'events', label: 'Events', count: upcoming.length },
     { id: 'past', label: 'Past' },
   ];
   const requested = params.get('tab') as Section | null;
@@ -107,9 +109,9 @@ function EventsHome() {
   const selectedRef = allShifts(events).find((ref) => ref.shift.id === selected) ?? null;
 
   const list =
-    section === 'events' || section === 'drafts' || section === 'past' ? (
+    section === 'events' || section === 'past' ? (
       (() => {
-        const rows = byScope(section === 'events' ? 'upcoming' : section).filter(
+        const rows = (section === 'events' ? upcoming : byScope('past')).filter(
           (event) => !search || event.name.toLowerCase().includes(search.toLowerCase()),
         );
         return rows.length ? <EventsTable events={rows} /> : <EmptyState title="No events here" />;

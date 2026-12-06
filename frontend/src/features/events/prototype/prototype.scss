@@ -150,30 +150,18 @@
 .evp-table .evp-dot {
   margin-inline-end: $spacing-03;
 }
-.evp-mini {
-  display: grid;
-  margin: 0;
-  padding: 0 0 $spacing-03;
-  list-style: none;
+.evp-row-link {
+  cursor: pointer;
 }
-.evp-mini li {
-  display: grid;
-  grid-template-columns: 11rem minmax(10rem, 1fr) 10rem 11rem 6rem;
-  gap: $spacing-04;
-  align-items: center;
-  min-block-size: 2.5rem;
+.evp-row-link__name {
+  color: theme.$text-primary;
+  font-weight: 600;
+  text-decoration: none;
 }
-.evp-mini li.is-first:not(:first-child) {
-  border-block-start: 1px solid theme.$border-subtle-01;
-}
-.evp-mini__when {
-  font-variant-numeric: tabular-nums;
-  color: theme.$text-secondary;
-  @include type-style('label-01');
-}
-.evp-mini__what {
-  display: flex;
-  gap: $spacing-03;
+.evp-row-link:hover .evp-row-link__name,
+.evp-row-link__name:focus-visible {
+  color: theme.$link-primary;
+  text-decoration: underline;
 }
 .evp-h3 {
   margin-block-end: $spacing-03;
@@ -282,8 +270,7 @@
 }
 
 // Registration and rules
-.evp-attend,
-.evp-attend-cell {
+.evp-attend {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
