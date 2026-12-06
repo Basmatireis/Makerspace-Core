@@ -1,8 +1,8 @@
 import '../styles.scss';
 import '../../opendays/opendays.scss';
 import './prototype.scss';
-import { Add } from '@carbon/icons-react';
-import { Button, TableToolbar, TableToolbarContent, TableToolbarSearch, Toggle } from '@carbon/react';
+import { Add, RecentlyViewed, UserFavorite } from '@carbon/icons-react';
+import { Button, IconButton, TableToolbar, TableToolbarContent, TableToolbarSearch } from '@carbon/react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PanelFrame } from '../../../app/components/PanelFrame';
@@ -125,7 +125,7 @@ function EventsHome() {
         title={
           mineOnly ? 'You have no shifts yet' : section === 'open' ? 'No free places for you' : 'Every shift is staffed'
         }
-        description={mineOnly ? 'Turn off My shifts to see where you can help.' : undefined}
+        description={mineOnly ? 'Turn off the my-shifts filter to see where you can help.' : undefined}
       />
     ) : (
       <ShiftList
@@ -171,32 +171,30 @@ function EventsHome() {
                   onChange={(_event, value) => setSearch(value ?? '')}
                 />
                 {section === 'open' && (
-                  <span className="evp-toolbar-toggle">
-                    <Toggle
-                      id="evp-only-mine"
-                      size="sm"
-                      labelText="My shifts"
-                      hideLabel
-                      labelA={`My shifts (${mine.length})`}
-                      labelB={`My shifts (${mine.length})`}
-                      toggled={onlyMine}
-                      onToggle={setOnlyMine}
-                    />
-                  </span>
+                  <IconButton
+                    kind="ghost"
+                    size="lg"
+                    align="bottom"
+                    label={onlyMine ? 'Show all upcoming shifts' : `Show only my shifts (${mine.length})`}
+                    isSelected={onlyMine}
+                    aria-pressed={onlyMine}
+                    onClick={() => setOnlyMine((value) => !value)}
+                  >
+                    <UserFavorite />
+                  </IconButton>
                 )}
                 {section === 'events' && (
-                  <span className="evp-toolbar-toggle">
-                    <Toggle
-                      id="evp-with-past"
-                      size="sm"
-                      labelText="Past events"
-                      hideLabel
-                      labelA="Past events"
-                      labelB="Past events"
-                      toggled={withPast}
-                      onToggle={setWithPast}
-                    />
-                  </span>
+                  <IconButton
+                    kind="ghost"
+                    size="lg"
+                    align="bottom"
+                    label={withPast ? 'Hide past events' : 'Show past events'}
+                    isSelected={withPast}
+                    aria-pressed={withPast}
+                    onClick={() => setWithPast((value) => !value)}
+                  >
+                    <RecentlyViewed />
+                  </IconButton>
                 )}
                 {organizer && (
                   <Button kind="primary" size="lg" renderIcon={Add} onClick={() => setCreating(true)}>

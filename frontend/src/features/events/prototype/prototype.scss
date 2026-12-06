@@ -701,12 +701,3 @@
 .evp-position-edit .cds--label {
   display: block;
 }
-
-// A filter switch in the table toolbar, between the search and the primary button.
-.evp-toolbar-toggle {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  padding-inline: $spacing-05;
-  white-space: nowrap;
-}
