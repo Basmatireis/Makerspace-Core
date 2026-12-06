@@ -637,6 +637,10 @@ func applyBambuPrintSource(facts *bambuRunFacts, patch, printState map[string]an
 		if facts.ArchivePath == "" && urlNamesThisPrint {
 			facts.ArchivePath = bambuFTPSArchivePath(sessionURL)
 		}
+		if len(facts.ArchivePath) > maxArtifactReportedPath {
+			// No retrieval can hold it; the archive name or print name is looked up instead.
+			facts.ArchivePath = ""
+		}
 		return
 	}
 	facts.Source = bambuSourceInternal

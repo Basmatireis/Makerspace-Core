@@ -466,20 +466,25 @@ func (s *Store) StagedArtifactForRun(ctx context.Context, assignmentID, runID uu
 	return &transfers[0], nil
 }
 
-// nextConsumptionRevision returns the report revision for the run's next calculation.
+// nextConsumptionRevision returns the report revision for the run's next calculation: one past the highest
+// revision the run had (forgotten by a recompute or still recorded for another archive, for example Core's copy
+// before the printer's own file arrived), so Core replaces the earlier report instead of ignoring the new one.
 func nextConsumptionRevision(ctx context.Context, tx *sql.Tx, assignmentID, runID uuid.UUID) (int64, error) {
 	var last int64
 	err := tx.QueryRowContext(
 		ctx,
-		`SELECT last_revision FROM consumption_revisions WHERE assignment_id=? AND run_id=?`,
+		`SELECT max(coalesce((SELECT last_revision FROM consumption_revisions WHERE assignment_id=? AND run_id=?),0),
+			coalesce((SELECT max(report_revision) FROM artifact_consumption_reports WHERE assignment_id=? AND run_id=?),0))`,
+		assignmentID.String(),
+		runID.String(),
 		assignmentID.String(),
 		runID.String(),
 	).Scan(&last)
-	if errors.Is(err, sql.ErrNoRows) {
-		return bambuConsumptionRevision, nil
-	}
 	if err != nil {
 		return 0, err
+	}
+	if last < 1 {
+		return bambuConsumptionRevision, nil
 	}
 	return last + 1, nil
 }
