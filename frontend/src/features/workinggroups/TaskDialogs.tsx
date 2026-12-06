@@ -280,7 +280,7 @@ export function NewTodoDialog({
   onClose: () => void;
 }) {
   const notify = useNotify();
-  const { control, handleSubmit, register, setValue, watch } = useForm<TodoValues>({
+  const { clearErrors, control, handleSubmit, register, setValue, watch } = useForm<TodoValues>({
     defaultValues: {
       groupId: initialGroupId || groups[0]?.id || '',
       title: '',
@@ -308,6 +308,12 @@ export function NewTodoDialog({
   );
   const machines = detail.data?.machines ?? [];
   const machineId = watch('machineId');
+  // Thresholds only exist with a machine: without one they are cleared, so a hidden invalid value cannot block Add.
+  const clearUsage = () => {
+    setValue('runHours', '');
+    setValue('runs', '');
+    clearErrors(['runHours', 'runs']);
+  };
   const submit = handleSubmit((values) =>
     create.mutate(values, {
       onSuccess: () => {
@@ -336,6 +342,7 @@ export function NewTodoDialog({
             onChange: () => {
               setValue('assigneePersonId', '');
               setValue('machineId', '');
+              clearUsage();
             },
           })}
         >
@@ -395,7 +402,7 @@ export function NewTodoDialog({
             id="wg-todo-machine"
             labelText="Machine"
             helperText="Optional. With a machine, the to-do can also fall due by its use."
-            {...register('machineId')}
+            {...register('machineId', { onChange: clearUsage })}
           >
             <SelectItem value="" text="No machine" />
             {machines.map((machine) => (
@@ -403,15 +410,16 @@ export function NewTodoDialog({
             ))}
           </Select>
           {machineId !== '' && (
-            <div className="wg-grid2">
-              <UsageField control={control} name="runHours" label="Or after operating hours" />
-              <UsageField control={control} name="runs" label="Or after runs" />
-            </div>
-          )}
-          {machineId !== '' && (
-            <p className="wg-muted">
-              Whichever comes first makes the to-do due. Counting starts now and again each time it is done.
-            </p>
+            <>
+              <div className="wg-grid2">
+                <UsageField control={control} name="runHours" label="After operating hours (optional)" />
+                <UsageField control={control} name="runs" label="After runs (optional)" />
+              </div>
+              <p className="wg-muted">
+                Whichever comes first, the date or one of these, makes the to-do due. Counting starts now and again each
+                time it is done.
+              </p>
+            </>
           )}
         </>
       )}

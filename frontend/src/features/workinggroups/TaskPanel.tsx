@@ -418,9 +418,14 @@ function UsageFact({ todo }: { todo: WorkingGroupTodo }) {
   const usage = todo.usage;
   if (!usage) return null;
   const machine = todo.machineName ?? 'the machine';
-  const reached = usage.reached === 'run_hours' ? 'operating hours' : usage.reached === 'runs' ? 'runs' : undefined;
+  const reached =
+    usage.reached === 'run_hours'
+      ? `${plural(todo.repeatEveryRunHours ?? 0, 'operating hour')}`
+      : usage.reached === 'runs'
+        ? `${plural(todo.repeatEveryRuns ?? 0, 'run')}`
+        : undefined;
   const helper = reached
-    ? `Due because the ${reached} were reached.`
+    ? `Due because ${machine} reached ${reached}.`
     : usage.estimatedOn
       ? `At the use so far, due around ${formatDateOnly(usage.estimatedOn)}.`
       : `Counting since ${formatDate(usage.since)}.`;
@@ -430,7 +435,7 @@ function UsageFact({ todo }: { todo: WorkingGroupTodo }) {
       key: 'hours',
       value: usage.runHours,
       max: todo.repeatEveryRunHours,
-      text: `${usage.runHours.toLocaleString('en', { maximumFractionDigits: 1 })} of ${todo.repeatEveryRunHours} h`,
+      text: `${usage.runHours.toLocaleString('en', { maximumFractionDigits: 1 })} of ${plural(todo.repeatEveryRunHours, 'operating hour')}`,
       label: `Operating hours of ${machine}`,
     });
   }

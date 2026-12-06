@@ -3888,9 +3888,10 @@ LEFT JOIN people creator ON creator.id = t.created_by_person_id
 LEFT JOIN machines m ON m.id = t.machine_id
 LEFT JOIN LATERAL (
     -- Operating seconds of the machine since usage_since (runs that started before count from then on) and the runs
-    -- that started since. Replaced and deleted runs and cancelled manual runs never happened on the machine.
+    -- that started since. Replaced and deleted runs and cancelled manual runs never happened on the machine. A running
+    -- recorded run counts up to 15 minutes after the printer was last heard of, so a lost connector does not add hours.
     SELECT COALESCE(sum(GREATEST(0, extract(epoch FROM (
-               LEAST(now(), CASE WHEN r.source = 'manual' THEN r.ended_at ELSE COALESCE(r.ended_at, CASE WHEN r.state = 'running' THEN now() ELSE r.last_observed_at END) END) - GREATEST(COALESCE(r.started_at, r.first_observed_at), t.usage_since)
+               LEAST(now(), CASE WHEN r.source = 'manual' THEN r.ended_at ELSE COALESCE(r.ended_at, CASE WHEN r.state = 'running' THEN LEAST(now(), r.last_observed_at + interval '15 minutes') ELSE r.last_observed_at END) END) - GREATEST(COALESCE(r.started_at, r.first_observed_at), t.usage_since)
            )))), 0)::bigint AS run_seconds,
            (count(*) FILTER (WHERE COALESCE(r.started_at, r.first_observed_at) >= t.usage_since))::bigint AS runs
     FROM machine_runs r
@@ -4565,9 +4566,10 @@ SELECT id, group_id,
 FROM working_group_todos t
 LEFT JOIN LATERAL (
     -- Operating seconds of the machine since usage_since (runs that started before count from then on) and the runs
-    -- that started since. Replaced and deleted runs and cancelled manual runs never happened on the machine.
+    -- that started since. Replaced and deleted runs and cancelled manual runs never happened on the machine. A running
+    -- recorded run counts up to 15 minutes after the printer was last heard of, so a lost connector does not add hours.
     SELECT COALESCE(sum(GREATEST(0, extract(epoch FROM (
-               LEAST(now(), CASE WHEN r.source = 'manual' THEN r.ended_at ELSE COALESCE(r.ended_at, CASE WHEN r.state = 'running' THEN now() ELSE r.last_observed_at END) END) - GREATEST(COALESCE(r.started_at, r.first_observed_at), t.usage_since)
+               LEAST(now(), CASE WHEN r.source = 'manual' THEN r.ended_at ELSE COALESCE(r.ended_at, CASE WHEN r.state = 'running' THEN LEAST(now(), r.last_observed_at + interval '15 minutes') ELSE r.last_observed_at END) END) - GREATEST(COALESCE(r.started_at, r.first_observed_at), t.usage_since)
            )))), 0)::bigint AS run_seconds,
            (count(*) FILTER (WHERE COALESCE(r.started_at, r.first_observed_at) >= t.usage_since))::bigint AS runs
     FROM machine_runs r

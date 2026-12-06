@@ -149,6 +149,7 @@ func (s *Service) MakeUsageDueTodos(ctx context.Context) (int, error) {
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	changed := 0
 	for _, candidate := range candidates {
+		marked := false
 		err := database.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 			q := workinggroupsdb.New(tx)
 			if _, err := q.LockWorkingGroup(ctx, candidate.GroupID); err != nil {
@@ -165,7 +166,7 @@ func (s *Service) MakeUsageDueTodos(ctx context.Context) (int, error) {
 			if err != nil || updated == 0 {
 				return err
 			}
-			changed++
+			marked = true
 			return audit.Write(ctx, tx, audit.Event{
 				ActorType: audit.ActorSystem, Action: "working_group_todo.usage_reached", ResourceType: "working_group_todo",
 				ResourceID: &id, ChangedFields: []string{"usageReached", "dueOn"},
@@ -176,6 +177,9 @@ func (s *Service) MakeUsageDueTodos(ctx context.Context) (int, error) {
 				continue
 			}
 			return changed, err
+		}
+		if marked {
+			changed++
 		}
 	}
 	return changed, nil

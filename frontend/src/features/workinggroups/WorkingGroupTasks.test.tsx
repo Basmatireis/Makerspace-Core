@@ -335,15 +335,20 @@ describe('working group tickets and to-dos', () => {
     const dialog = await screen.findByRole('dialog', { name: /New to-do/ });
     await user.type(within(dialog).getByLabelText('What needs doing'), 'Service the printer');
     await user.selectOptions(within(dialog).getByLabelText('Repeats'), '180');
-    expect(within(dialog).queryByLabelText('Or after operating hours')).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('After operating hours (optional)')).not.toBeInTheDocument();
     await user.selectOptions(await within(dialog).findByLabelText('Machine'), '0192f6f8-743e-7c77-a349-cd07c3e8e101');
-    await user.type(within(dialog).getByLabelText('Or after operating hours'), '500');
-    await user.type(within(dialog).getByLabelText('Or after runs'), '0');
+    await user.type(within(dialog).getByLabelText('After operating hours (optional)'), '500');
+    await user.type(within(dialog).getByLabelText('After runs (optional)'), '0');
     await user.click(within(dialog).getByRole('button', { name: 'Add' }));
     expect(await within(dialog).findByText('Enter a whole number from 1 to 100,000.')).toBeInTheDocument();
     expect(served.bodies.createTodo).toBeUndefined();
 
-    await user.clear(within(dialog).getByLabelText('Or after runs'));
+    // Choosing no machine clears the thresholds, so the hidden invalid value does not block Add.
+    await user.selectOptions(within(dialog).getByLabelText('Machine'), '');
+    expect(within(dialog).queryByLabelText('After runs (optional)')).not.toBeInTheDocument();
+    await user.selectOptions(within(dialog).getByLabelText('Machine'), '0192f6f8-743e-7c77-a349-cd07c3e8e101');
+    expect(within(dialog).getByLabelText('After runs (optional)')).toHaveValue(null);
+    await user.type(within(dialog).getByLabelText('After operating hours (optional)'), '500');
     await user.click(within(dialog).getByRole('button', { name: 'Add' }));
     await waitFor(() =>
       expect(served.bodies.createTodo).toEqual([
@@ -381,7 +386,7 @@ describe('working group tickets and to-dos', () => {
       await screen.findByText('Every 6 months or after 500 operating hours or 50 runs of Prusa CORE One'),
     ).toBeInTheDocument();
     expect(screen.getByText('Use of Prusa CORE One')).toBeInTheDocument();
-    expect(screen.getByText('430.5 of 500 h')).toBeInTheDocument();
+    expect(screen.getByText('430.5 of 500 operating hours')).toBeInTheDocument();
     expect(screen.getByText('12 of 50 runs')).toBeInTheDocument();
     expect(screen.getByText(/due around/)).toBeInTheDocument();
   });

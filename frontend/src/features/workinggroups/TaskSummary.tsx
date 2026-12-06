@@ -7,8 +7,8 @@ import {
   plural,
   statusOf,
   type StatusKey,
-  type Task,
   isRepeating,
+  type Task,
 } from './taskModel';
 
 export type ScopeFilter = 'unassigned' | 'mine' | null;

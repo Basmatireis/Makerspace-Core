@@ -30,7 +30,7 @@ func (s *Service) ListTodos(ctx context.Context, p authorization.Principal, grou
 	}
 	items := make([]Todo, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, todoFromRow(row))
+		items = append(items, todoForCaller(p, row))
 	}
 	if err := attachLatestComments(ctx, workinggroupsdb.New(s.pool), p, nil, items); err != nil {
 		return nil, err
@@ -202,7 +202,9 @@ func (s *Service) UpdateTodo(
 			return nil
 		}
 		machineChanged := !sameID(rules.machine, before.machine)
-		if err := validateUsageRules(ctx, q, core.GroupID, rules, machineChanged); err != nil {
+		// The machine must belong to the group whenever counting starts on it: a new machine, or thresholds coming
+		// back. A machine that left the group meanwhile keeps counting until the to-do is done.
+		if err := validateUsageRules(ctx, q, core.GroupID, rules, machineChanged || (rules.counts() && !before.counts())); err != nil {
 			return err
 		}
 		// Counting starts again with a new machine or when thresholds come back; a changed threshold is compared
@@ -243,8 +245,20 @@ func (s *Service) MarkTodoDone(
 			return stateConflict("The to-do is already done")
 		}
 		rules := usageRules{machine: core.MachineID, hours: intValue(core.RepeatEveryRunHours), runs: intValue(core.RepeatEveryRuns)}
+		if rules.machine != nil {
+			belongs, err := q.MachineBelongsToWorkingGroup(ctx, workinggroupsdb.MachineBelongsToWorkingGroupParams{
+				GroupID: core.GroupID, MachineID: *rules.machine,
+			})
+			if err != nil {
+				return err
+			}
+			if !belongs {
+				// The machine left the group: the next to-do of the series does not count it any more.
+				rules.machine = nil
+			}
+		}
 		if rules.machine == nil {
-			// The machine was deleted: the series goes on by days only.
+			// Without the machine (deleted or no longer the group's) the series goes on by days only.
 			rules.hours, rules.runs = nil, nil
 		}
 		var cycle workinggroupsdb.ListWorkingGroupTodosRow
@@ -302,7 +316,7 @@ func (s *Service) MarkTodoDone(
 			if err := q.CreateWorkingGroupTodo(ctx, workinggroupsdb.CreateWorkingGroupTodoParams{
 				ID: nextID, GroupID: core.GroupID, Title: core.Title, AssigneePersonID: assignee, DueOn: dateParam(&due),
 				ColumnID: core.ColumnID, RepeatEveryDays: core.RepeatEveryDays, CreatedByPersonID: &creator,
-				MachineID: core.MachineID, RepeatEveryRunHours: intPtr32(rules.hours), RepeatEveryRuns: intPtr32(rules.runs),
+				MachineID: rules.machine, RepeatEveryRunHours: intPtr32(rules.hours), RepeatEveryRuns: intPtr32(rules.runs),
 				UsageSince: usageSinceParam(rules.counts(), moment),
 			}); err != nil {
 				return err
@@ -453,13 +467,23 @@ func loadTodoDetail(ctx context.Context, q *workinggroupsdb.Queries, p authoriza
 	if err != nil {
 		return TodoDetail{}, err
 	}
-	detail := TodoDetail{Todo: todoFromRow(rows[0]), Comments: make([]Comment, 0, len(comments))}
+	detail := TodoDetail{Todo: todoForCaller(p, rows[0]), Comments: make([]Comment, 0, len(comments))}
 	for _, c := range comments {
 		detail.Comments = append(detail.Comments, Comment{
 			ID: c.ID, Author: personRef(c.AuthorPersonID, c.AuthorName), Text: c.Text, Internal: c.Internal, CreatedAt: c.CreatedAt,
 		})
 	}
 	return detail, nil
+}
+
+// todoForCaller is the to-do as the caller may see it: the use of the machine (its operating hours and runs) is a
+// machine metric and needs machines.read like everywhere else; the thresholds themselves stay visible.
+func todoForCaller(p authorization.Principal, row workinggroupsdb.ListWorkingGroupTodosRow) Todo {
+	todo := todoFromRow(row)
+	if !p.Has(authorization.MachinesRead) {
+		todo.Usage = nil
+	}
+	return todo
 }
 
 func todoFromRow(row workinggroupsdb.ListWorkingGroupTodosRow) Todo {

@@ -50,6 +50,11 @@ func TestWorkingGroupTodoFallsDueByMachineUse(t *testing.T) {
 	f := newTaskFixture(t, pool, "wgt-usage")
 	due := day(2030, 1, 10)
 	ten, three, zero := 10, 3, 0
+	// The use of the machine is a machine metric: only members who may read machines see it.
+	viewer, seeded := groupPrincipal(t, pool, "wgt-usage-viewer", "working_groups.read", "machines.read")
+	if _, err := f.service.AddMember(ctx, f.manager, f.group.ID, seeded.personID, nil); err != nil {
+		t.Fatal(err)
+	}
 
 	// Usage thresholds need a machine of the group and stay in range; outsiders cannot add to-dos at all.
 	_, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: f.group.ID, Title: "x", DueOn: due, RepeatEveryRunHours: &ten}, nil)
@@ -73,7 +78,7 @@ func TestWorkingGroupTodoFallsDueByMachineUse(t *testing.T) {
 	// A run before counting started never counts.
 	now := time.Now().UTC()
 	insertMachineRun(t, pool, f.machine, now.Add(-100*time.Hour), now.Add(-99*time.Hour))
-	todo, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{
+	todo, err := f.service.CreateTodo(ctx, viewer, workinggroups.CreateTodoInput{
 		GroupID: f.group.ID, Title: "Service the cutter", DueOn: due, MachineID: &machine, RepeatEveryRunHours: &ten, RepeatEveryRuns: &three,
 	}, nil)
 	if err != nil || todo.Todo.MachineID == nil || *todo.Todo.MachineID != f.machine || todo.Todo.MachineName == "" ||
@@ -87,7 +92,10 @@ func TestWorkingGroupTodoFallsDueByMachineUse(t *testing.T) {
 	}
 	insertMachineRun(t, pool, f.machine, now.Add(-50*time.Hour), now.Add(-47*time.Hour))
 	insertMachineRun(t, pool, f.machine, now.Add(-30*time.Hour), now.Add(-27*time.Hour))
-	got, err := f.service.GetTodo(ctx, f.member, todo.Todo.ID)
+	if hidden, err := f.service.GetTodo(ctx, f.member, todo.Todo.ID); err != nil || hidden.Todo.Usage != nil || hidden.Todo.RepeatEveryRuns == nil {
+		t.Fatalf("member without machines.read = %+v, %v", hidden.Todo, err)
+	}
+	got, err := f.service.GetTodo(ctx, viewer, todo.Todo.ID)
 	if err != nil || got.Todo.Usage == nil || got.Todo.Usage.Runs != 2 || got.Todo.Usage.RunHours != 6 ||
 		got.Todo.Usage.Reached != "" || got.Todo.Usage.EstimatedOn == nil {
 		t.Fatalf("usage = %+v, %v", got.Todo.Usage, err)
@@ -109,7 +117,7 @@ func TestWorkingGroupTodoFallsDueByMachineUse(t *testing.T) {
 	if changed, err := f.service.MakeUsageDueTodos(ctx); err != nil || changed != 0 {
 		t.Fatalf("second pass changed %d, %v", changed, err)
 	}
-	got, err = f.service.GetTodo(ctx, f.member, todo.Todo.ID)
+	got, err = f.service.GetTodo(ctx, viewer, todo.Todo.ID)
 	today := time.Now().UTC()
 	today = time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, time.UTC)
 	if err != nil || !got.Todo.DueOn.Equal(today) || got.Todo.Usage == nil || got.Todo.Usage.Reached != workinggroups.UsageRuns ||
@@ -123,7 +131,7 @@ func TestWorkingGroupTodoFallsDueByMachineUse(t *testing.T) {
 	if err != nil || done.NextTodoID == nil {
 		t.Fatalf("done = %+v, %v", done, err)
 	}
-	next, err := f.service.GetTodo(ctx, f.member, *done.NextTodoID)
+	next, err := f.service.GetTodo(ctx, viewer, *done.NextTodoID)
 	if err != nil || next.Todo.MachineID == nil || next.Todo.RepeatEveryRunHours == nil || *next.Todo.RepeatEveryRunHours != 10 ||
 		next.Todo.RepeatEveryRuns == nil || *next.Todo.RepeatEveryRuns != 3 || next.Todo.RepeatEveryDays != nil ||
 		next.Todo.Usage == nil || next.Todo.Usage.Runs != 0 || next.Todo.Usage.Reached != "" ||
@@ -144,4 +152,39 @@ func TestWorkingGroupTodoFallsDueByMachineUse(t *testing.T) {
 		t.Fatalf("cleared = %+v, %v", cleared.Todo, err)
 	}
 	assertCount(t, pool, `SELECT count(*) FROM working_group_todos WHERE id = '`+next.Todo.ID.String()+`' AND usage_since IS NULL`, 1)
+
+	// Counting only starts on a machine of the group.
+	_, err = f.service.UpdateTodo(ctx, f.lead, next.Todo.ID, workinggroups.UpdateTodoInput{
+		ExpectedVersion: cleared.Todo.Version, Machine: workinggroups.OptionalID{Set: true, Value: &foreign},
+		RepeatEveryRuns: workinggroups.OptionalInt{Set: true, Value: &three},
+	}, nil)
+	requireAppError(t, err, http.StatusUnprocessableEntity, "machine_not_in_working_group")
+}
+
+func TestWorkingGroupTodoSeriesStopsCountingAMachineThatLeftTheGroup(t *testing.T) {
+	pool := statementPool(t)
+	ctx := testContext(t)
+	f := newTaskFixture(t, pool, "wgt-usage-left")
+	machine, seven, fifty := f.machine, 7, 50
+	todo, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{
+		GroupID: f.group.ID, Title: "Lubricate the rods", DueOn: day(2030, 1, 10), RepeatEveryDays: &seven,
+		MachineID: &machine, RepeatEveryRuns: &fifty,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.SetMachines(ctx, f.manager, f.group.ID, []uuid.UUID{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	done, err := f.service.MarkTodoDone(ctx, f.member, todo.Todo.ID, nil)
+	if err != nil || done.NextTodoID == nil {
+		t.Fatalf("done = %+v, %v", done, err)
+	}
+	next, err := f.service.GetTodo(ctx, f.member, *done.NextTodoID)
+	if err != nil || next.Todo.MachineID != nil || next.Todo.RepeatEveryRuns != nil || next.Todo.RepeatEveryDays == nil || *next.Todo.RepeatEveryDays != 7 {
+		t.Fatalf("next = %+v, %v", next.Todo, err)
+	}
+	// An outsider never gets the to-do or its machine.
+	_, err = f.service.GetTodo(ctx, f.outsider, todo.Todo.ID)
+	requireAppError(t, err, http.StatusNotFound, "")
 }
