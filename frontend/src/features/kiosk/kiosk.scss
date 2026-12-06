@@ -336,26 +336,6 @@ body:has(.tablet) {
   max-inline-size: 52rem;
 }
 
-.tablet-register {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: $spacing-05;
-  padding: $spacing-05 $spacing-06;
-  background: $layer-accent-01;
-  border-inline-start: 4px solid $border-interactive;
-}
-
-.tablet-register__title {
-  @include type-style('heading-03');
-}
-
-.tablet-register__text {
-  @include type-style('body-02');
-  color: $text-secondary;
-}
-
 .tablet-identify__header {
   display: flex;
   align-items: center;

@@ -1,11 +1,16 @@
 package integration_test
 
 import (
+	"io"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/admin"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/auth"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/httpapi"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/laborordnung"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/manageddevices"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifyrules"
@@ -14,7 +19,7 @@ import (
 )
 
 // The confirmation a person gives at the tablet check-in must reach the confirmation history through the real HTTP
-// path (password check-in with a managed device), not only through the service.
+// path (emailed-code check-in with a managed device), not only through the service.
 func TestKioskCheckInOverHTTPRecordsConfirmationInHistory(t *testing.T) {
 	pool := migratedPool(t)
 	ctx := testContext(t)
@@ -59,17 +64,30 @@ func TestKioskCheckInOverHTTPRecordsConfirmationInHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	server := newManagedDeviceHTTPServer(t, pool, testOrigin)
+	cfg := integrationConfig(t)
+	cfg.SessionCookieName, cfg.CSRFCookieName = "makerspace_session", "makerspace_csrf"
+	cfg.ManagedDeviceCookieName = "makerspace_device"
+	handler, err := httpapi.NewHandler(pool, cfg, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
 	defer server.Close()
 	client := newCookieClient(t)
 	post := func(payload map[string]any) int {
 		response := doJSONWithDevice(
-			t, client, http.MethodPost, server.URL+"/api/v1/terminal/check-in/password", testOrigin, "", device.Token, payload,
+			t, client, http.MethodPost, server.URL+"/api/v1/terminal/check-in/email-code", testOrigin, "", device.Token, payload,
 		)
 		defer func() { _ = response.Body.Close() }()
 		return response.StatusCode
 	}
-	credentials := map[string]any{"email": "tablet-member@example.test", "password": bootstrapPassword}
+	// The kiosk code is issued through the auth service, which shares the server's database and HMAC key.
+	const email = "tablet-member@example.test"
+	authService, notifier := newEmailCodeAuth(t, pool)
+	if err = authService.RequestCheckInEmailCode(ctx, email, auth.CheckInCodeRequest{DeviceID: device.Device.ID}, nil); err != nil {
+		t.Fatal(err)
+	}
+	credentials := map[string]any{"email": email, "code": notifier.loginCode(t, email)}
 	if status := post(credentials); status != http.StatusConflict {
 		t.Fatalf("check-in without confirmation: %d, want 409", status)
 	}

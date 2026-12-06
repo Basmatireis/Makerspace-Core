@@ -27,7 +27,7 @@ import (
 type notificationRecorder struct {
 	mu    sync.Mutex
 	codes map[string]string
-	// enrollmentFailure, when set, is what enrollment verification mails fail with.
+	// enrollmentFailure, when set, is what registration code mails fail with.
 	enrollmentFailure error
 }
 
@@ -102,7 +102,12 @@ func (n *notificationRecorder) SendEmailLoginCode(_ context.Context, to, code st
 	return nil
 }
 
-func (n *notificationRecorder) SendEnrollmentEmailCode(_ context.Context, to, code string, _ time.Time) error {
+// SendKioskEmailCode records a kiosk check-in code where the tests read sign-in codes.
+func (n *notificationRecorder) SendKioskEmailCode(ctx context.Context, to, code string, expiresAt time.Time) error {
+	return n.SendEmailLoginCode(ctx, to, code, expiresAt)
+}
+
+func (n *notificationRecorder) SendRegistrationEmailCode(_ context.Context, to, code string, _ time.Time) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.enrollmentFailure != nil {

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { terminalAnswerConsents } from '../../../api/generated/attendance/attendance';
 import type { TerminalConsentCategory } from '../../../api/generated/models';
 import { firstName } from './format';
+import { IdleNotice } from './IdleNotice';
 import { useIdleCountdown } from './useIdleCountdown';
 
 /**
@@ -27,7 +28,7 @@ export function ConsentScreen({
   onIdle: () => void;
 }) {
   const [granted, setGranted] = useState<Record<string, boolean>>({});
-  useIdleCountdown(onIdle, resetSeconds);
+  const idleLeft = useIdleCountdown(onIdle, resetSeconds);
   const save = useMutation({
     mutationFn: () =>
       terminalAnswerConsents({
@@ -71,6 +72,7 @@ export function ConsentScreen({
       <Button size="2xl" className="tablet-submit" disabled={save.isPending} onClick={() => save.mutate()}>
         Continue
       </Button>
+      <IdleNotice left={idleLeft} />
     </div>
   );
 }

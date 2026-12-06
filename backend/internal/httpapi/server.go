@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"time"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/accountpreferences"
@@ -247,8 +248,10 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		SubjectRequests: subjectRequestService,
 	})
 	attendanceService := attendance.NewService(pool, authService, labRulesService, surveyService).
-		WithNotifications(notificationEmitter)
+		WithNotifications(notificationEmitter).
+		WithEmailPreflight(mailservice.NewPreflight(mailer, net.DefaultResolver))
 	visitorService.SetAttendance(attendanceService)
+	attendanceService.SetRegistrations(visitorService)
 	notifyRulesService := notifyrules.NewService(pool).WithDispatcher(notifyDispatcher, location)
 	visitorService.SetConsents(notifyRulesService)
 	runRecordingsService := runrecordings.NewService(pool, fileService, machineLogbook, timelapseMaxBytes(cfg)).

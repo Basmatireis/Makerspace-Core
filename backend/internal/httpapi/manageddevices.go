@@ -203,10 +203,8 @@ func (s *Server) CreateManagedDevice(
 		manageddevices.DeviceSettings{
 			SessionPolicyID: nullableUUID(r.Body.SessionPolicyId), KioskEnabled: r.Body.TerminalEnabled,
 			AllowedApplicationModes: applicationModeStrings(r.Body.AllowedApplicationModes),
-			CheckInMethods:          kioskMethodsFromDTO(r.Body.CheckInMethods),
-			CheckOutMethods:         kioskMethodsFromDTO(r.Body.CheckOutMethods),
-			AllowTapCheckout:        r.Body.AllowTapCheckout, OfferSurveysAtCheckout: r.Body.OfferSurveysAtCheckout,
-			KioskResetSeconds: int32(r.Body.KioskResetSeconds), Capabilities: capabilities,
+			OfferSurveysAtCheckout:  r.Body.OfferSurveysAtCheckout,
+			KioskResetSeconds:       int32(r.Body.KioskResetSeconds), Capabilities: capabilities,
 		},
 		requestIDPointer(ctx),
 	)
@@ -245,10 +243,8 @@ func (s *Server) UpdateManagedDevice(
 		manageddevices.DeviceSettings{
 			SessionPolicyID: nullableUUID(r.Body.SessionPolicyId), KioskEnabled: r.Body.TerminalEnabled,
 			AllowedApplicationModes: applicationModeStrings(r.Body.AllowedApplicationModes),
-			CheckInMethods:          kioskMethodsFromDTO(r.Body.CheckInMethods),
-			CheckOutMethods:         kioskMethodsFromDTO(r.Body.CheckOutMethods),
-			AllowTapCheckout:        r.Body.AllowTapCheckout, OfferSurveysAtCheckout: r.Body.OfferSurveysAtCheckout,
-			KioskResetSeconds: int32(r.Body.KioskResetSeconds), Capabilities: capabilities,
+			OfferSurveysAtCheckout:  r.Body.OfferSurveysAtCheckout,
+			KioskResetSeconds:       int32(r.Body.KioskResetSeconds), Capabilities: capabilities,
 			StaffToolsEnabled: r.Body.StaffToolsEnabled, StaffPIN: staffPINChange(r.Body.StaffPin),
 			VisitorUploads: visitorUploadSettingsFromDTO(r.Body.VisitorUploads),
 		},
@@ -450,15 +446,6 @@ func managedDeviceDTO(v manageddevices.Device) openapi.ManagedDevice {
 	}
 }
 
-func kioskMethodsFromDTO(values []openapi.KioskAuthenticationMethod) []manageddevices.KioskMethod {
-	result := make([]manageddevices.KioskMethod, len(values))
-	for i, value := range values {
-		result[i] = manageddevices.KioskMethod(value)
-	}
-	return result
-}
-
-// kioskMethodsDTO never returns nil: an empty check-out set is an empty list, not null.
 func kioskMethodsDTO(values []manageddevices.KioskMethod) []openapi.KioskAuthenticationMethod {
 	result := make([]openapi.KioskAuthenticationMethod, len(values))
 	for i, value := range values {
