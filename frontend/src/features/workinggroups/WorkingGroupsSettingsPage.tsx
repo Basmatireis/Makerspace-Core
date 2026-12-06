@@ -23,6 +23,7 @@ import {
   workingGroupOptions,
   workingGroupsOptions,
 } from './queries';
+import { taskErrorText } from './useWgMutation';
 import './workinggroups.scss';
 
 /** Settings → Working groups: leads maintain their own group, management also creates, renames and deletes groups. */
@@ -197,7 +198,7 @@ function CreateGroupModal({ onClose, onCreated }: { onClose: () => void; onCreat
               lowContrast
               hideCloseButton
               title="Group not created"
-              subtitle="Check the fields and your connection, then try again."
+              subtitle={taskErrorText(create.error, 'Check the fields and your connection, then try again.')}
             />
           )}
           <Controller
