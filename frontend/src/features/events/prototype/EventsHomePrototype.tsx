@@ -2,7 +2,7 @@ import '../styles.scss';
 import '../../opendays/opendays.scss';
 import './prototype.scss';
 import { Add } from '@carbon/icons-react';
-import { Button, TableToolbar, TableToolbarContent, TableToolbarSearch } from '@carbon/react';
+import { Button, TableToolbar, TableToolbarContent, TableToolbarSearch, Toggle } from '@carbon/react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PanelFrame } from '../../../app/components/PanelFrame';
@@ -28,7 +28,7 @@ import { ShiftList } from './ShiftList';
 import { ShiftPanel } from './ShiftPanel';
 import { PrototypeProvider, usePrototype } from './store';
 
-type Section = 'open' | 'mine' | 'short' | 'events' | 'past';
+type Section = 'open' | 'short' | 'events';
 
 export function EventsHomePrototype() {
   return (
@@ -45,7 +45,7 @@ const matches = (ref: ShiftRef, search: string) =>
     .includes(search.toLowerCase());
 
 /**
- * PROTOTYPE `/events/prototype`: the events area built around the Open Days shift list. Helpers land on "Open for me",
+ * PROTOTYPE `/events/prototype`: the events area built around the Open Days shift list. Helpers land on "Upcoming events",
  * where every free place they can take has its own Join button: signing up is one click from the navigation.
  */
 function EventsHome() {
@@ -55,7 +55,10 @@ function EventsHome() {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  // Shifts joined since the tab was opened stay in "Open for me" until the tab changes, so rows do not jump away under
+  // Filters in the table toolbar instead of extra tabs: only my shifts among the upcoming ones, past events in the table.
+  const [onlyMine, setOnlyMine] = useState(false);
+  const [withPast, setWithPast] = useState(false);
+  // Shifts joined since the tab was opened stay in "Upcoming events" until the tab changes, so rows do not jump away under
   // the pointer right after a click (and Undo stays in reach).
   const [baseline, setBaseline] = useState<ReadonlySet<string>>(
     () => new Set(myShifts(events).map((ref) => ref.shift.id)),
@@ -78,11 +81,9 @@ function EventsHome() {
   const upcoming = [...byScope('upcoming'), ...(organizer ? byScope('drafts') : [])];
 
   const sections: { id: Section; label: string; count?: number }[] = [
-    { id: 'open', label: 'Open for me', count: open.length },
-    { id: 'mine', label: 'My shifts', count: mine.length },
+    { id: 'open', label: 'Upcoming events', count: open.length },
     ...(organizer ? [{ id: 'short' as const, label: 'Short-staffed', count: short.length }] : []),
     { id: 'events', label: 'Events', count: upcoming.length },
-    { id: 'past', label: 'Past' },
   ];
   const requested = params.get('tab') as Section | null;
   const section: Section =
@@ -100,10 +101,11 @@ function EventsHome() {
       .map((ref) => ref.shift.id)
       .filter((id) => !baseline.has(id)),
   );
+  const mineOnly = section === 'open' && onlyMine;
   const shown: ShiftRef[] =
-    section === 'open'
+    section === 'open' && !onlyMine
       ? listOf(allShifts(events).filter((ref) => openIds.has(ref.shift.id) || stay.has(ref.shift.id)))
-      : section === 'mine'
+      : mineOnly
         ? listOf(mine)
         : section === 'short'
           ? listOf(short)
@@ -111,9 +113,9 @@ function EventsHome() {
   const selectedRef = allShifts(events).find((ref) => ref.shift.id === selected) ?? null;
 
   const list =
-    section === 'events' || section === 'past' ? (
+    section === 'events' ? (
       (() => {
-        const rows = (section === 'events' ? upcoming : byScope('past')).filter(
+        const rows = [...upcoming, ...(withPast ? byScope('past') : [])].filter(
           (event) => !search || event.name.toLowerCase().includes(search.toLowerCase()),
         );
         return rows.length ? <EventsTable events={rows} /> : <EmptyState title="No events here" />;
@@ -121,13 +123,9 @@ function EventsHome() {
     ) : shown.length === 0 ? (
       <EmptyState
         title={
-          section === 'open'
-            ? 'No free places for you'
-            : section === 'mine'
-              ? 'You have no shifts yet'
-              : 'Every shift is staffed'
+          mineOnly ? 'You have no shifts yet' : section === 'open' ? 'No free places for you' : 'Every shift is staffed'
         }
-        description={section === 'mine' ? 'Pick one under Open for me.' : undefined}
+        description={mineOnly ? 'Turn off My shifts to see where you can help.' : undefined}
       />
     ) : (
       <ShiftList
@@ -135,12 +133,12 @@ function EventsHome() {
         group="week"
         showEvent
         positions={
-          section === 'open'
-            ? (ref, position) =>
-                stay.has(ref.shift.id) ||
-                ['joinable', 'mine'].includes(joinState(ref.event, ref.shift, position, persona).kind)
-            : section === 'mine'
-              ? (_ref, position) => position.helpers.some((helper) => helper.id === 'me')
+          mineOnly
+            ? (_ref, position) => position.helpers.some((helper) => helper.id === 'me')
+            : section === 'open'
+              ? (ref, position) =>
+                  stay.has(ref.shift.id) ||
+                  ['joinable', 'mine'].includes(joinState(ref.event, ref.shift, position, persona).kind)
               : undefined
         }
         selectedId={selected}
@@ -148,7 +146,7 @@ function EventsHome() {
       />
     );
 
-  const isShiftSection = section === 'open' || section === 'mine' || section === 'short';
+  const isShiftSection = section === 'open' || section === 'short';
   return (
     <PageShell
       title="Events"
@@ -172,6 +170,34 @@ function EventsHome() {
                   value={search}
                   onChange={(_event, value) => setSearch(value ?? '')}
                 />
+                {section === 'open' && (
+                  <span className="evp-toolbar-toggle">
+                    <Toggle
+                      id="evp-only-mine"
+                      size="sm"
+                      labelText="My shifts"
+                      hideLabel
+                      labelA={`My shifts (${mine.length})`}
+                      labelB={`My shifts (${mine.length})`}
+                      toggled={onlyMine}
+                      onToggle={setOnlyMine}
+                    />
+                  </span>
+                )}
+                {section === 'events' && (
+                  <span className="evp-toolbar-toggle">
+                    <Toggle
+                      id="evp-with-past"
+                      size="sm"
+                      labelText="Past events"
+                      hideLabel
+                      labelA="Past events"
+                      labelB="Past events"
+                      toggled={withPast}
+                      onToggle={setWithPast}
+                    />
+                  </span>
+                )}
                 {organizer && (
                   <Button kind="primary" size="lg" renderIcon={Add} onClick={() => setCreating(true)}>
                     Create event
