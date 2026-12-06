@@ -70,13 +70,17 @@ export function PlaceDots({
   event,
   shift,
   position,
-  max = 4,
+  max,
+  fan = false,
 }: {
   event: ProtoEvent;
   shift: Shift;
   position: Position;
   max?: number;
+  /** Overlapping avatars, the leftmost at the bottom of the stack and the rightmost on top. */
+  fan?: boolean;
 }) {
+  max ??= fan ? 10 : 4;
   const { persona } = usePrototype();
   const forMe = joinState(event, shift, position, persona).kind === 'joinable';
   const taken = position.helpers.map((helper) => (
@@ -103,7 +107,7 @@ export function PlaceDots({
       : all;
   return (
     <span className="od-places" title={`${position.name}: ${position.helpers.length} of ${position.required}`}>
-      <span className="od-places__dots">{shown}</span>
+      <span className={`od-places__dots${fan ? ' evp-fan' : ''}`}>{shown}</span>
       <span className="od-places__n">
         {position.helpers.length}/{position.required}
       </span>

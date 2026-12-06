@@ -1,11 +1,11 @@
 import { WarningAlt } from '@carbon/icons-react';
-import { Link as CarbonLink, Tag } from '@carbon/react';
+import { Link as CarbonLink } from '@carbon/react';
 import { Fragment, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { addCalendarDays } from '../../../app/dateTime';
 import { dateOf, dayMonth, isoWeek, longDate, mondayOf, relativeDay } from '../../opendays/model/dates';
-import { conflictOf, inShift, joinState, type Position, type ShiftRef } from './model';
-import { DateBlock, JoinButton, PlaceDots, PositionState, shiftTime } from './parts';
+import { conflictOf, inShift, joinState, type Position, type ProtoEvent, type Shift, type ShiftRef } from './model';
+import { DateBlock, JoinButton, PlaceDots, shiftTime } from './parts';
 import { usePrototype } from './store';
 
 /**
@@ -45,7 +45,6 @@ export function ShiftList({
         <span>Time</span>
         <span>{showEvent ? 'Event · shift' : 'Shift'}</span>
         <span>Places</span>
-        <span>For you</span>
         <span />
       </div>
       {[...groups].map(([key, list]) => (
@@ -130,19 +129,14 @@ export function ShiftList({
                     )}
                   </span>
                   <span className="od-col">
-                    {single && <PlaceDots event={event} shift={shift} position={single} />}
-                  </span>
-                  <span className="od-state">
-                    {single ? (
-                      <PositionState event={event} shift={shift} position={single} />
-                    ) : (
-                      <Tag size="sm" type="gray">
-                        {shown.length} positions
-                      </Tag>
-                    )}
+                    {single && <PlaceDots event={event} shift={shift} position={single} fan />}
                   </span>
                   <span className="od-act">
-                    {single && <JoinButton event={event} shift={shift} position={single} />}
+                    {single ? (
+                      <RowAction event={event} shift={shift} position={single} />
+                    ) : (
+                      <span className="evp-act-note">{shown.length} positions</span>
+                    )}
                   </span>
                 </div>
                 {!single &&
@@ -159,13 +153,10 @@ export function ShiftList({
                       <span />
                       <span className="od-when--slot evp-slotname">{item.name}</span>
                       <span className="od-col">
-                        <PlaceDots event={event} shift={shift} position={item} />
-                      </span>
-                      <span className="od-state">
-                        <PositionState event={event} shift={shift} position={item} />
+                        <PlaceDots event={event} shift={shift} position={item} fan />
                       </span>
                       <span className="od-act">
-                        <JoinButton event={event} shift={shift} position={item} />
+                        <RowAction event={event} shift={shift} position={item} />
                       </span>
                     </div>
                   ))}
@@ -181,4 +172,21 @@ export function ShiftList({
 function rank(ref: ShiftRef, position: Position, persona: Parameters<typeof joinState>[3]) {
   const kind = joinState(ref.event, ref.shift, position, persona).kind;
   return kind === 'mine' ? 0 : kind === 'joinable' ? 1 : 2;
+}
+
+/** Join or Leave; where neither applies, a quiet note says why, so no separate "For you" column is needed. */
+function RowAction({ event, shift, position }: { event: ProtoEvent; shift: Shift; position: Position }) {
+  const { persona } = usePrototype();
+  const state = joinState(event, shift, position, persona);
+  if (state.kind === 'mine' || state.kind === 'joinable')
+    return <JoinButton event={event} shift={shift} position={position} />;
+  const note =
+    state.kind === 'full'
+      ? 'Full'
+      : state.kind === 'role'
+        ? `${state.roles.join(' or ')} only`
+        : state.kind === 'in-shift'
+          ? 'In this shift'
+          : null;
+  return note ? <span className="evp-act-note">{note}</span> : null;
 }

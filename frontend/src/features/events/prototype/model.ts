@@ -231,9 +231,17 @@ function seed(): ProtoEvent[] {
           ],
           { sessionId: 'lnf-s2' },
         ),
-        shift('lnf', 'Teardown crew', lnf, '23:00', '23:59', [position('Teardown', 4, [p(0)])], {
-          sessionId: 'lnf-s3',
-        }),
+        shift(
+          'lnf',
+          'Teardown crew',
+          lnf,
+          '23:00',
+          '23:59',
+          [position('Teardown', 8, [p(0), p(1), p(3), p(4), p(6)])],
+          {
+            sessionId: 'lnf-s3',
+          },
+        ),
       ],
       tasks: [
         { id: id('t'), title: 'Order solder kits', dueOn: dayOn(-1), done: false, assignee: 'Hedy Lamarr' },
@@ -337,6 +345,7 @@ function seed(): ProtoEvent[] {
           position('Helper', 2, [p(4), p(5)]),
         ]),
         shift('xmas', 'Bar', xmas, '18:00', '22:00', [position('Bar', 2, [p(2)])]),
+        shift('xmas', 'Clean-up crew', xmas, '22:00', '23:30', [position('Clean-up', 14, PEOPLE.slice())]),
       ],
       tasks: [],
       attendance: {
