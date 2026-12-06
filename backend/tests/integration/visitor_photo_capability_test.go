@@ -125,45 +125,29 @@ func TestVisitorEnrollmentPhotoFollowsDeviceCapabilities(t *testing.T) {
 				t.Fatalf("PhotoRequired(%v)=%v", effective, !tc.wantRequired)
 			}
 
-			begin := func() visitor.Context {
-				issue, err := service.Begin(ctx, manageddevices.DeviceContext{
-					ID: device.Device.ID, Name: device.Device.Name, DeviceTypeID: device.Device.DeviceTypeID,
-				})
-				if err != nil {
-					t.Fatal(err)
-				}
-				enrollment, err := service.AuthenticateContext(ctx, issue.ContextToken)
-				if err != nil {
-					t.Fatal(err)
-				}
-				return enrollment
+			begin := func(loginName string) visitor.Context {
+				return startRegistration(t, service, notifier, device.Device.ID, loginName+"@example.test")
 			}
-			submit := func(enrollment visitor.Context, loginName string, image []byte) error {
-				email := loginName + "@example.test"
-				if err := service.SendEmailCode(ctx, enrollment, email, nil); err != nil {
-					t.Fatal(err)
-				}
-				if err := service.ConfirmEmail(ctx, enrollment, notifier.enrollmentCode(email), nil); err != nil {
-					t.Fatal(err)
-				}
+			submit := func(enrollment visitor.Context, image []byte) error {
 				_, err := service.Submit(ctx, enrollment, visitor.SubmissionInput{
 					FirstName: "Photo", LastName: "Visitor", ProfileImage: image, LabRulesAccepted: true,
 				}, nil)
 				return err
 			}
 
-			state, err := service.State(ctx, begin())
+			nophoto := begin("nophoto.visitor" + string(rune('a'+index)))
+			state, err := service.State(ctx, nophoto)
 			if err != nil || len(state.Capabilities) != len(tc.wantEffect) {
 				t.Fatalf("state capabilities=%v err=%v", state.Capabilities, err)
 			}
-			err = submit(begin(), "nophoto.visitor"+string(rune('a'+index)), nil)
+			err = submit(nophoto, nil)
 			if tc.wantRequired && !apperror.IsCode(err, "validation_failed") {
 				t.Fatalf("photo-less enrollment must be rejected, error=%v", err)
 			}
 			if !tc.wantRequired && err != nil {
 				t.Fatalf("photo-less enrollment must be accepted: %v", err)
 			}
-			if err := submit(begin(), "withphoto.visitor"+string(rune('a'+index)), visitorTestJPEG(t)); err != nil {
+			if err := submit(begin("withphoto.visitor"+string(rune('a'+index))), visitorTestJPEG(t)); err != nil {
 				t.Fatalf("enrollment with a photo must be accepted: %v", err)
 			}
 		})

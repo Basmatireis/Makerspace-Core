@@ -3,7 +3,7 @@ import { ArrowLeft } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { getGetTerminalLabRulesPDFUrl, getTerminalLabRules } from '../../../api/generated/attendance/attendance';
-import type { Visit } from '../../../api/generated/models';
+import type { TerminalRegistrationStarted, Visit } from '../../../api/generated/models';
 import { useSecretMutation } from '../../../api/use-secret-mutation';
 import { ErrorState, InlineLoadingState } from '../../../app/PageState';
 import { LabRulesAgreement } from '../../laborordnung/confirm/LabRulesAgreement';
@@ -29,7 +29,7 @@ export function LabRulesScreen({
 }: {
   credentials: Credentials;
   need: LabRulesNeed;
-  onSuccess: (visit: Visit) => void;
+  onSuccess: (result: Visit | TerminalRegistrationStarted) => void;
   /** Leaves without checking in; the parent drops the credentials. */
   onCancel: () => void;
 }) {
@@ -43,7 +43,7 @@ export function LabRulesScreen({
   const [checked, setChecked] = useState(false);
   const [outdated, setOutdated] = useState(false);
   const idleLeft = useIdleCountdown(onCancel, idleSeconds);
-  const submit = useSecretMutation((choice: LabRulesChoice): Promise<Visit> => checkIn(credentials, choice));
+  const submit = useSecretMutation((choice: LabRulesChoice) => checkIn(credentials, choice));
 
   async function send(choice: LabRulesChoice) {
     setOutdated(false);

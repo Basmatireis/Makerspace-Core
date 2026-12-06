@@ -66,8 +66,8 @@ func CreateSignagePlayerDeviceTx(
 		), Name: name, DeviceTypeID: deviceType.ID, TokenDigest: security.DigestToken(string(unusable)),
 		AllowedAppModes: []string{
 			string(ModeSignagePlayer),
-		}, CheckInMethods: optional.ConvertSlice[string](AllKioskMethods),
-		CheckOutMethods:   optional.ConvertSlice[string](AllKioskMethods),
+		}, CheckInMethods: optional.ConvertSlice[string](CheckInKioskMethods),
+		CheckOutMethods: []string{}, AllowTapCheckout: true,
 		KioskResetSeconds: DefaultKioskResetSeconds,
 	})
 	if err != nil {

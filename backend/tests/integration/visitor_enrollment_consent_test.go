@@ -1,6 +1,7 @@
 package integration_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/attendance"
@@ -65,30 +66,38 @@ func newConsentEnrollmentEnv(t *testing.T) consentEnrollmentEnv {
 	}
 }
 
-// begin opens a fresh enrollment context without a verified address.
-func (e consentEnrollmentEnv) begin(t *testing.T) visitor.Context {
-	t.Helper()
-	ctx := testContext(t)
-	issue, err := e.service.Begin(ctx, e.context)
-	if err != nil {
-		t.Fatal(err)
-	}
-	enrollment, err := e.service.AuthenticateContext(ctx, issue.ContextToken)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return enrollment
-}
-
-// enrollment opens a context and verifies email on it with the mailed code.
+// enrollment prepares a registration for email at the env's kiosk and confirms it with the mailed code, as entering
+// the code at the kiosk does, and returns the enrollment context it opened.
 func (e consentEnrollmentEnv) enrollment(t *testing.T, email string) visitor.Context {
 	t.Helper()
+	return startRegistration(t, e.service, e.notifier, e.device, email)
+}
+
+// startRegistration prepares a registration at a kiosk, confirms it with the mailed code and authenticates the
+// enrollment context with the token the kiosk would receive as a cookie.
+func startRegistration(
+	t *testing.T,
+	service *visitor.Service,
+	notifier *notificationRecorder,
+	deviceID uuid.UUID,
+	email string,
+) visitor.Context {
+	t.Helper()
 	ctx := testContext(t)
-	enrollment := e.begin(t)
-	if err := e.service.SendEmailCode(ctx, enrollment, email, nil); err != nil {
+	normalized := strings.ToLower(email)
+	if err := service.PrepareRegistration(ctx, deviceID, email, normalized, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.service.ConfirmEmail(ctx, enrollment, e.notifier.enrollmentCode(email), nil); err != nil {
+	code := notifier.enrollmentCode(email)
+	if code == "" {
+		t.Fatalf("no registration code mailed to %s", email)
+	}
+	registration, err := service.StartRegistration(ctx, deviceID, email, code, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrollment, err := service.AuthenticateContext(ctx, registration.ContextToken)
+	if err != nil {
 		t.Fatal(err)
 	}
 	return enrollment

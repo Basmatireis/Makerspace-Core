@@ -19,9 +19,6 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
-  AttendanceEmailCodeRequest,
-  AttendancePasswordRequest,
-  AttendancePinRequest,
   AttendanceStatistics,
   DeleteTerminalVisitFileParams,
   GetAttendanceStatisticsParams,
@@ -32,16 +29,16 @@ import type {
   PublicVisitUpload,
   PublicVisitUploadFile,
   PublicVisitUploadFileList,
-  RequestEmailLoginCodeRequest,
   SubmitSurveyResponse,
   SupervisedCheckInRequest,
   TerminalConsentRequest,
   TerminalContext,
   TerminalEmailCodeCheckInRequest,
+  TerminalEmailCodeRequest,
   TerminalLabRules,
-  TerminalPasswordCheckInRequest,
   TerminalPinCheckInRequest,
   TerminalPriceCatalogue,
+  TerminalRegistrationStarted,
   TerminalStaffSession,
   TerminalStaffUnlockRequest,
   TerminalVisitFileList,
@@ -164,36 +161,6 @@ export const getTerminalLabRulesPDF = async ( options?: Parameters<typeof apiFet
 );}
 
 
-export const getTerminalPasswordCheckInUrl = () => {
-
-
-
-
-  return `/api/v1/terminal/check-in/password`
-}
-
-/**
- * When the person must confirm the current Lab Rules, the terminal shows them and repeats the check-in with
- * `confirmLabRulesVersionId` (records the confirmation, method `kiosk`, and admits the person) or, for roles
- * that only warn, `deferLabRules` (admits the person with admission decision `warning`). Without either the
- * answer is 409 `lab_rules_confirmation_required` (the role blocks admission) or
- * `lab_rules_confirmation_suggested` (the role only warns, so the person may defer), and nothing is recorded.
- * A `confirmLabRulesVersionId` that is no longer the current version answers 409 `lab_rules_version_outdated`.
- * 403 `attendance_method_not_allowed` when this kiosk's `checkInMethods` do not include this way of identifying;
- * the credentials are then not checked.
- */
-export const terminalPasswordCheckIn = async (terminalPasswordCheckInRequest: TerminalPasswordCheckInRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Visit> => {
-
-  return apiFetch<Visit>(getTerminalPasswordCheckInUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(terminalPasswordCheckInRequest)
-  }
-);}
-
-
 export const getTerminalPinCheckInUrl = () => {
 
 
@@ -233,20 +200,31 @@ export const getRequestTerminalEmailCodeUrl = () => {
 }
 
 /**
- * Same rules, budget and answer as `POST /auth/email-code`: the code goes only to an enabled account that signs
- * in with an emailed code, and the answer never tells whether the address belongs to one. The code works only
- * for `/terminal/check-in/email-code` and `/terminal/check-out/email-code`, not for the web login. 403
- * `attendance_method_not_allowed` when this kiosk accepts the emailed code neither for check-in nor for check-out.
- * @summary Mail a one-time code for checking in or out at this kiosk
+ * The person types an email address and receives a six-digit code, valid for ten minutes and five wrong entries:
+ * - The login email of an enabled account (also one that otherwise signs in with a password or PIN) gets a
+ *   check-in code. It works only for `/terminal/check-in/email-code`, never for the web login. A pending password reset or a used-up budget of wrong codes sends nothing.
+ * - An address that is no account's login email gets a registration code, but only when this kiosk accepts
+ *   visitor registrations (visitor enrollment enabled for its device type).
+ *   Entering that code at `/terminal/check-in/email-code` on this kiosk starts the registration.
+ * - Anything else sends nothing.
+ * Address-independent problems are answered before anything is sent: `422 email_invalid` for a malformed
+ * address (a dotted domain with a top-level domain of at least two letters is required), `503 mail_unavailable`
+ * when mail delivery is disabled, `503 mail_server_unreachable` when the configured mail server cannot be
+ * reached right now, and `422 email_domain_unreachable` when the address's domain receives no mail (no MX, A or
+ * AAAA record, or a null MX); a DNS failure does not refuse. Otherwise the answer is always `202`, issued and
+ * mailed after answering, so neither the answer nor its timing tells whether the address belongs to an account.
+ * Five codes per address within fifteen minutes and two hundred per kiosk are sent at most; requests beyond
+ * that are answered alike and send nothing. Every kiosk sends codes, since check-in takes only an emailed code.
+ * @summary Mail a one-time code for checking in or registering at this kiosk
  */
-export const requestTerminalEmailCode = async (requestEmailLoginCodeRequest: RequestEmailLoginCodeRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+export const requestTerminalEmailCode = async (terminalEmailCodeRequest: TerminalEmailCodeRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
 
   return apiFetch<void>(getRequestTerminalEmailCodeUrl(),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(requestEmailLoginCodeRequest)
+    body: JSON.stringify(terminalEmailCodeRequest)
   }
 );}
 
@@ -271,86 +249,22 @@ export const getTerminalEmailCodeCheckInUrl = () => {
  * `lab_rules_confirmation_suggested` (the role only warns, so the person may defer), and nothing is recorded.
  * A `confirmLabRulesVersionId` that is no longer the current version answers 409 `lab_rules_version_outdated`.
  * The check-in has `normal` assurance.
- * 403 `attendance_method_not_allowed` when this kiosk's `checkInMethods` do not include this way of identifying;
- * the credentials are then not checked.
+ * A registration code (mailed to an address that is no account's login email) answers `202` instead, but only
+ * on the kiosk that requested it: the address counts as verified, the enrollment cookie (HttpOnly) and the CSRF
+ * cookie are set as for any enrollment context, and the kiosk continues with `GET /visitor-enrollment/state`,
+ * `GET /visitor-enrollment/lab-rules.pdf` and `POST /visitor-enrollment/submissions` (CSRF cookie value in
+ * `X-Enrollment-CSRF-Token`), which creates the visitor and checks them in. Lab Rules fields are ignored then.
+ * Wrong registration codes count like wrong check-in codes (five per code) and answer `401 invalid_credentials`.
+ * This is the only way to check in at a kiosk.
  */
-export const terminalEmailCodeCheckIn = async (terminalEmailCodeCheckInRequest: TerminalEmailCodeCheckInRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Visit> => {
+export const terminalEmailCodeCheckIn = async (terminalEmailCodeCheckInRequest: TerminalEmailCodeCheckInRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Visit | TerminalRegistrationStarted> => {
 
-  return apiFetch<Visit>(getTerminalEmailCodeCheckInUrl(),
+  return apiFetch<Visit | TerminalRegistrationStarted>(getTerminalEmailCodeCheckInUrl(),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(terminalEmailCodeCheckInRequest)
-  }
-);}
-
-
-export const getTerminalPasswordCheckOutUrl = () => {
-
-
-
-
-  return `/api/v1/terminal/check-out/password`
-}
-
-/**
- * 403 `attendance_method_not_allowed` when this kiosk's `checkOutMethods` do not include this way of identifying; the credentials are then not checked.
- */
-export const terminalPasswordCheckOut = async (attendancePasswordRequest: AttendancePasswordRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Visit> => {
-
-  return apiFetch<Visit>(getTerminalPasswordCheckOutUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(attendancePasswordRequest)
-  }
-);}
-
-
-export const getTerminalPinCheckOutUrl = () => {
-
-
-
-
-  return `/api/v1/terminal/check-out/pin`
-}
-
-/**
- * 403 `attendance_method_not_allowed` when this kiosk's `checkOutMethods` do not include this way of identifying; the credentials are then not checked.
- */
-export const terminalPinCheckOut = async (attendancePinRequest: AttendancePinRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Visit> => {
-
-  return apiFetch<Visit>(getTerminalPinCheckOutUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(attendancePinRequest)
-  }
-);}
-
-
-export const getTerminalEmailCodeCheckOutUrl = () => {
-
-
-
-
-  return `/api/v1/terminal/check-out/email-code`
-}
-
-/**
- * Checks out with the code from `POST /terminal/email-code`; the code is consumed only by a successful check-out. 403 `attendance_method_not_allowed` when this kiosk's `checkOutMethods` do not include `email_code`.
- */
-export const terminalEmailCodeCheckOut = async (attendanceEmailCodeRequest: AttendanceEmailCodeRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Visit> => {
-
-  return apiFetch<Visit>(getTerminalEmailCodeCheckOutUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(attendanceEmailCodeRequest)
   }
 );}
 
@@ -641,7 +555,7 @@ export const getTerminalPublicCheckOutUrl = (visitId: UUIDv7,) => {
 }
 
 /**
- * 403 unless the kiosk has `allowTapCheckout`. When the kiosk offers surveys, the answer may carry `surveyOffer`.
+ * The only way to check out at a kiosk. When the kiosk offers surveys, the answer may carry `surveyOffer`.
  * Anyone can tap any name, so that offer names nobody: it is bound only to this tablet, single use and valid for
  * 15 minutes, and its answers are stored without a person; e-mail and "never ask again" are not available.
  */

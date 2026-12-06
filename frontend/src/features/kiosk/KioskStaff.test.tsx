@@ -19,7 +19,7 @@ function mockKiosk({ staffToolsEnabled = true } = {}) {
         offerSurveysAtCheckout: false,
         kioskResetSeconds: 60,
         checkInMethods: ['pin'],
-        checkOutMethods: ['pin'],
+        checkOutMethods: [],
         capabilities: [],
         staffDestination: 'login',
         staffToolsEnabled,

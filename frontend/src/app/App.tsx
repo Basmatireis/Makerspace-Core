@@ -96,7 +96,6 @@ import {
   UserCreatePage,
   UserDetailPage,
   UsersPage,
-  VisitorEnrollmentPage,
   VisitorKioskPage,
   MessagesPage,
   PeopleMergePage,
@@ -163,7 +162,6 @@ export function App() {
               </ColorSchemeRoot>
             }
           />
-          <Route path="/visitor-enrollment" element={<VisitorEnrollmentPage />} />
           <Route path="/kiosk" element={<VisitorKioskPage />} />
           {/* Devices registered before the rename still open the old path. */}
           <Route path="/terminal" element={<Navigate to="/kiosk" replace />} />
