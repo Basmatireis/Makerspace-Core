@@ -2,7 +2,7 @@ import '../styles.scss';
 import '../../opendays/opendays.scss';
 import './prototype.scss';
 import { Add, RecentlyViewed, UserFavorite } from '@carbon/icons-react';
-import { Button, IconButton, TableToolbar, TableToolbarContent, TableToolbarSearch } from '@carbon/react';
+import { Button, TableToolbar, TableToolbarContent, TableToolbarSearch } from '@carbon/react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PanelFrame } from '../../../app/components/PanelFrame';
@@ -171,30 +171,28 @@ function EventsHome() {
                   onChange={(_event, value) => setSearch(value ?? '')}
                 />
                 {section === 'open' && (
-                  <IconButton
+                  <Button
                     kind="ghost"
                     size="lg"
-                    align="bottom"
-                    label={onlyMine ? 'Show all upcoming shifts' : `Show only my shifts (${mine.length})`}
-                    isSelected={onlyMine}
+                    renderIcon={UserFavorite}
+                    className={onlyMine ? 'evp-filter is-on' : 'evp-filter'}
                     aria-pressed={onlyMine}
                     onClick={() => setOnlyMine((value) => !value)}
                   >
-                    <UserFavorite />
-                  </IconButton>
+                    My shifts ({mine.length})
+                  </Button>
                 )}
                 {section === 'events' && (
-                  <IconButton
+                  <Button
                     kind="ghost"
                     size="lg"
-                    align="bottom"
-                    label={withPast ? 'Hide past events' : 'Show past events'}
-                    isSelected={withPast}
+                    renderIcon={RecentlyViewed}
+                    className={withPast ? 'evp-filter is-on' : 'evp-filter'}
                     aria-pressed={withPast}
                     onClick={() => setWithPast((value) => !value)}
                   >
-                    <RecentlyViewed />
-                  </IconButton>
+                    Past events
+                  </Button>
                 )}
                 {organizer && (
                   <Button kind="primary" size="lg" renderIcon={Add} onClick={() => setCreating(true)}>

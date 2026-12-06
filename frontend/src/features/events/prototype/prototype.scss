@@ -701,3 +701,9 @@
 .evp-position-edit .cds--label {
   display: block;
 }
+
+// A filter button in the table toolbar; pressed, it keeps the selected layer colour.
+.cds--btn--ghost.evp-filter.is-on {
+  background: theme.$layer-selected-01;
+  color: theme.$text-primary;
+}
