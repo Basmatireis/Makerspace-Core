@@ -31,6 +31,7 @@ import { useNotify } from '../../app/toasts';
 import { SettingsSection } from '../settings/SettingsPageLayout';
 import { WorkingGroupPersonCombo, type PersonChoice } from './WorkingGroupPersonCombo';
 import { workingGroupKeys, workingGroupMachinesOptions } from './queries';
+import { fieldErrorText } from './useWgMutation';
 import './workinggroups.scss';
 
 const staleMessage = 'Someone else changed this group. The latest values are shown; make your change again.';
@@ -47,6 +48,8 @@ function failure(error: unknown, specific: Record<string, string> = {}): string 
   if (code && specific[code]) return specific[code];
   if (code === 'stale_write') return staleMessage;
   if (error instanceof ApiError && error.status === 403) return 'You may not change this group.';
+  const named = fieldErrorText(error);
+  if (named) return named;
   if (error instanceof ApiError && error.status === 422) return 'Check the fields and try again.';
   return genericMessage;
 }

@@ -5,8 +5,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/url"
-	"strings"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/files"
@@ -179,16 +177,9 @@ func validatePurchaseItem(in PurchaseItemInput) (string, *string, decimal.Decima
 	if err != nil {
 		return "", nil, decimal.Zero, err
 	}
-	var link *string
-	if in.Link != nil {
-		clean := strings.TrimSpace(*in.Link)
-		if clean != "" {
-			parsed, err := url.Parse(clean)
-			if err != nil || parsed.Scheme != "https" || parsed.Host == "" || len([]rune(clean)) > MaxPurchaseLinkRunes {
-				return "", nil, decimal.Zero, apperror.InvalidField("link")
-			}
-			link = &clean
-		}
+	link, err := validateLink(in.Link)
+	if err != nil {
+		return "", nil, decimal.Zero, err
 	}
 	if in.Quantity < 1 || in.Quantity > MaxPurchaseQuantity {
 		return "", nil, decimal.Zero, apperror.InvalidField("quantity")
@@ -271,10 +262,18 @@ func (s *Service) CreatePurchases(
 					UnitPrice: moneyText(c.price), How: input.How, RequesterPersonID: &requester,
 				}
 				if planned {
+					itemID := input.ProjectItemID
+					if itemID == nil {
+						// A purchase planned without a cost plan line brings its own line, so the plan is never empty
+						// while purchases are planned and the hand-in checklist counts it.
+						if itemID, err = addPlanItemForPurchase(ctx, tx, q, p, *input.ProjectID, c.item, c.price.Mul(decimal.NewFromInt(int64(c.qty))), requestID); err != nil {
+							return err
+						}
+					}
 					err = q.CreateWorkingGroupPlannedPurchase(ctx, workinggroupsdb.CreateWorkingGroupPlannedPurchaseParams{
 						ID: params.ID, GroupID: params.GroupID, PeriodID: params.PeriodID, Item: params.Item, Link: params.Link,
 						Quantity: params.Quantity, UnitPrice: params.UnitPrice, How: params.How, RequesterPersonID: params.RequesterPersonID,
-						ProjectID: input.ProjectID, ProjectItemID: input.ProjectItemID,
+						ProjectID: input.ProjectID, ProjectItemID: itemID,
 					})
 				} else {
 					err = q.CreateWorkingGroupPurchase(ctx, params)
@@ -309,6 +308,40 @@ func (s *Service) CreatePurchases(
 		return nil
 	})
 	return result, err
+}
+
+// addPlanItemForPurchase adds a cost plan line for a purchase planned in a draft project: its text and estimated total.
+func addPlanItemForPurchase(
+	ctx context.Context,
+	tx pgx.Tx,
+	q *workinggroupsdb.Queries,
+	p authorization.Principal,
+	projectID uuid.UUID,
+	text string,
+	amount decimal.Decimal,
+	requestID *uuid.UUID,
+) (*uuid.UUID, error) {
+	count, err := q.CountWorkingGroupProjectItems(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if count >= MaxProjectItems {
+		return nil, apperror.Invalid("a project has at most 100 items")
+	}
+	id := ids.New()
+	if err := q.CreateWorkingGroupProjectItem(ctx, workinggroupsdb.CreateWorkingGroupProjectItemParams{
+		ID: id, ProjectID: projectID, Text: text, PlannedAmount: moneyText(amount),
+	}); err != nil {
+		return nil, err
+	}
+	if err := q.TouchWorkingGroupProject(ctx, projectID); err != nil {
+		return nil, err
+	}
+	if err := writeTaskAudit(ctx, tx, p, "working_group_project_item.created", "working_group_project", projectID, requestID,
+		[]string{"itemId", "text", "plannedAmount"}); err != nil {
+		return nil, err
+	}
+	return &id, nil
 }
 
 // purchaseCtx is a purchase locked for a change, with what the caller is to it.

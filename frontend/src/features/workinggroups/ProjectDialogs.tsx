@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Checkbox, Select, SelectItem, TextArea, TextInput } from '@carbon/react';
 import { Attachment } from '@carbon/icons-react';
 import { Controller, useForm } from 'react-hook-form';
@@ -23,7 +23,11 @@ import { formatMoney } from '../orders/formatting';
 import { ACCEPTED_FILES, fileProblem } from './financeModel';
 import { Shell } from './PurchaseDialogs';
 import { SignatureField, type SignatureValue } from './SignatureField';
-import { SIGNATURE_REQUIRED, createErrorText, taskErrorText, useWgMutation } from './useWgMutation';
+import { SIGNATURE_REQUIRED, createErrorText, fieldErrorText, taskErrorText, useWgMutation } from './useWgMutation';
+import { ApiError } from '../../api/http-client';
+import { refusedFieldOf } from '../../api/refusedField';
+
+const MARKED_PROJECT_FIELDS = ['title', 'endsOn', 'people', 'plannedIncome', 'advanceAmount'] as const;
 
 const moneyRule = (value: string) => parseMoneyInput(value) !== null || 'Enter an amount.';
 
@@ -55,7 +59,7 @@ export function ProjectDialog({
   onClose: () => void;
   onSaved?: (project: WorkingGroupProject) => void;
 }) {
-  const { control, register, handleSubmit, watch, formState } = useForm<ProjectValues>({
+  const { control, register, handleSubmit, watch, formState, setError } = useForm<ProjectValues>({
     defaultValues: {
       groupId: project?.groupId ?? (initialGroupId || groups[0]?.id || ''),
       title: project?.title ?? '',
@@ -93,6 +97,15 @@ export function ProjectDialog({
     onSaved?.(saved);
   });
   const submit = handleSubmit((values) => save.mutate(values, { onSuccess: onClose }));
+  // A field the server refused is marked at the field, too.
+  useEffect(() => {
+    const field = save.error instanceof ApiError ? refusedFieldOf(save.error.data) : undefined;
+    const message = fieldErrorText(save.error);
+    if (field && message && (MARKED_PROJECT_FIELDS as readonly string[]).includes(field)) {
+      setError(field as (typeof MARKED_PROJECT_FIELDS)[number], { type: 'server', message });
+    }
+  }, [save.error, setError]);
+
   return (
     <Shell
       heading={project ? 'Edit project' : 'New project'}

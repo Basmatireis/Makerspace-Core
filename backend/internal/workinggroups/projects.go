@@ -229,6 +229,10 @@ func validateLink(in *string) (*string, error) {
 	if clean == "" {
 		return nil, nil
 	}
+	// A bare shop address such as "3djake.com/filament" is read as https.
+	if !strings.Contains(clean, "://") {
+		clean = "https://" + clean
+	}
 	parsed, err := url.Parse(clean)
 	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || utf8.RuneCountInString(clean) > MaxPurchaseLinkRunes {
 		return nil, apperror.InvalidField("link")
