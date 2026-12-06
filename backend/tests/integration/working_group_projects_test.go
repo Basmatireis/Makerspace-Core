@@ -444,7 +444,7 @@ func TestWorkingGroupProjectNeedingTheWiRefSendsOneMailAndRecordsTheDecision(t *
 		t.Fatal("the Projektantrag is not a PDF")
 	}
 	pages := pdfPageTexts(t, sent)
-	if len(pages) != 4 || !strings.Contains(pages[0], "Projektantrag") || !strings.Contains(pages[1], "Vorschussantrag") ||
+	if len(pages) != 4 || !strings.Contains(pages[0], "PROJEKTANTRAG") || !strings.Contains(pages[1], "Vorschussantrag") ||
 		!strings.Contains(pages[1], "900,00") || !strings.Contains(pages[2], "Kostenplan:Bigplan") || !strings.Contains(pages[2], "850,00") ||
 		!strings.Contains(pages[3], "KeinegeplantenEinkäufe") {
 		t.Fatalf("projektantrag pages %q", pages)

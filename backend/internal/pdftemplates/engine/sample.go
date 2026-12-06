@@ -210,7 +210,8 @@ func sampleProjektantrag() Data {
 			"endsOn": "2027-02-28", "people": 6, "advance": "Ja",
 			"description": "A six-axis robot arm that visitors can program on open days.\n" +
 				"Members learn kinematics and control; the arm stays in the lab for workshops.",
-			"maxExpenses": money("1240.00"), "maxIncome": money("0.00"), "responsibleFirstName": "Alex",
+			"descriptionLength": 138,
+			"maxExpenses":       money("1240.00"), "maxIncome": money("0.00"), "responsibleFirstName": "Alex",
 			"responsibleLastName": "Example", "responsibleName": "Alex Example", "place": "Graz",
 			"date": "2026-11-18",
 		},
