@@ -64,6 +64,10 @@ func (s *Store) migrateArtifactRetrievals(ctx context.Context) error {
 	return err
 }
 
+// maxArtifactReportedPath bounds the archive path a retrieval looks up; it matches the bound of the url the
+// printer reports.
+const maxArtifactReportedPath = 512
+
 func (s *Store) ScheduleArtifactRetrieval(
 	ctx context.Context,
 	assignmentID, runID uuid.UUID,
@@ -72,8 +76,9 @@ func (s *Store) ScheduleArtifactRetrieval(
 	expiresAt time.Time,
 ) error {
 	reportedPath = strings.TrimSpace(reportedPath)
+	// Paths are bounded like the printer's url (512): a long print name in a deep directory exceeds 255.
 	if assignmentID == uuid.Nil || runID == uuid.Nil || configurationVersion < 1 || reportedPath == "" ||
-		len(reportedPath) > 255 {
+		len(reportedPath) > maxArtifactReportedPath {
 		return errors.New("invalid artifact retrieval")
 	}
 	var pending int64
@@ -448,11 +453,12 @@ func (a *bambuH2DAdapter) retrieveOneArtifact(ctx context.Context) (bool, error)
 		// original archive and cannot pass the 3MF validation anyway.
 		return true, a.settleArtifactRetrieval(ctx, *retrieval, diagnosticArtifactNotArchive)
 	}
-	// A run whose archive is already staged (Core's copy was adopted, or an earlier
-	// lookup succeeded) needs no further lookup.
+	// A run whose archive the printer already delivered needs no further lookup. Core's own copy (a 3MF staff
+	// uploaded, staged for a recompute) does not settle it: the file the printer actually printed wins, and
+	// Core's copy is only adopted once the printer turns out to have none.
 	if staged, stagedErr := a.store.StagedArtifactForRun(ctx, a.assignmentID, retrieval.RunID); stagedErr != nil {
 		return false, stagedErr
-	} else if staged != nil {
+	} else if staged != nil && !isCoreArtifact(staged) {
 		return true, a.store.MarkArtifactRetrievalStaged(ctx, *retrieval)
 	}
 	facts, known, err := a.store.RunFactsFor(ctx, a.assignmentID, retrieval.RunID, a.kind)

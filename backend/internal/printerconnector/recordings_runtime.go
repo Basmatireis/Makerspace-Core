@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -252,7 +253,7 @@ func (r *Runtime) stageArtifactFromCore(
 		assignmentID,
 		runID,
 		configurationVersion,
-		"core:"+runID.String(),
+		coreArtifactRemotePath(runID),
 		runID.String()+".3mf",
 		reader,
 		time.Now().UTC().Add(24*time.Hour),
@@ -261,6 +262,19 @@ func (r *Runtime) stageArtifactFromCore(
 		return err
 	}
 	return r.store.MarkArtifactAcknowledged(ctx, transfer.ID)
+}
+
+// coreArtifactRemotePrefix marks a staged archive that was downloaded from Core
+// (typically a 3MF staff uploaded) rather than retrieved from the printer.
+const coreArtifactRemotePrefix = "core:"
+
+func coreArtifactRemotePath(runID uuid.UUID) string {
+	return coreArtifactRemotePrefix + runID.String()
+}
+
+// isCoreArtifact is true for a staged archive that is Core's own copy of the run's 3MF.
+func isCoreArtifact(transfer *ArtifactTransfer) bool {
+	return transfer != nil && strings.HasPrefix(transfer.RemotePath, coreArtifactRemotePrefix)
 }
 
 // StageCoreArtifact stages the 3MF Core stores for a run (for example one staff uploaded after a print from the

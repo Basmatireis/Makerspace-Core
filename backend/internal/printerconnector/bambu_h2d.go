@@ -254,8 +254,12 @@ func (a *bambuH2DAdapter) Run(ctx context.Context, sink Sink) error {
 	if source, ok := sink.(recordingFeatureSource); ok {
 		a.features = source
 	}
+	// The retrieval worker lives exactly as long as this run of the adapter: it reports to the loop below,
+	// and a restarted adapter starts its own.
+	workerCtx, stopWorker := context.WithCancel(ctx)
+	defer stopWorker()
 	retrievalResults := make(chan error, 1)
-	go a.runArtifactRetrievals(ctx, retrievalResults)
+	go a.runArtifactRetrievals(workerCtx, retrievalResults)
 	for {
 		select {
 		case <-ctx.Done():
