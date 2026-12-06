@@ -98,7 +98,7 @@ func (s *Service) Get(ctx context.Context, p authorization.Principal, id uuid.UU
 	return loadGroup(ctx, workinggroupsdb.New(s.pool), p, id)
 }
 
-// Create makes a group whose lead is its first member.
+// Create makes a group. A lead is optional; when given, the lead is its first member.
 func (s *Service) Create(
 	ctx context.Context,
 	p authorization.Principal,
@@ -121,8 +121,10 @@ func (s *Service) Create(
 	}
 	err = database.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := workinggroupsdb.New(tx)
-		if err := requirePerson(ctx, q, input.LeadPersonID); err != nil {
-			return err
+		if input.LeadPersonID != nil {
+			if err := requirePerson(ctx, q, *input.LeadPersonID); err != nil {
+				return err
+			}
 		}
 		id := ids.New()
 		if err := q.CreateWorkingGroup(ctx, workinggroupsdb.CreateWorkingGroupParams{
@@ -130,10 +132,12 @@ func (s *Service) Create(
 		}); err != nil {
 			return uniqueConflict(err, "working_group_exists", "A working group with this name already exists")
 		}
-		if err := q.AddWorkingGroupMember(ctx, workinggroupsdb.AddWorkingGroupMemberParams{
-			GroupID: id, PersonID: input.LeadPersonID, IsLead: true, JoinedAt: time.Now().UTC(),
-		}); err != nil {
-			return err
+		if input.LeadPersonID != nil {
+			if err := q.AddWorkingGroupMember(ctx, workinggroupsdb.AddWorkingGroupMemberParams{
+				GroupID: id, PersonID: *input.LeadPersonID, IsLead: true, JoinedAt: time.Now().UTC(),
+			}); err != nil {
+				return err
+			}
 		}
 		for position, name := range defaultColumns {
 			if err := q.InsertWorkingGroupColumn(ctx, workinggroupsdb.InsertWorkingGroupColumnParams{
@@ -142,8 +146,11 @@ func (s *Service) Create(
 				return err
 			}
 		}
-		if err := writeAudit(ctx, tx, p, "working_group.created", id, requestID,
-			[]string{"name", "description", "leadPersonId"}); err != nil {
+		fields := []string{"name", "description"}
+		if input.LeadPersonID != nil {
+			fields = append(fields, "leadPersonId")
+		}
+		if err := writeAudit(ctx, tx, p, "working_group.created", id, requestID, fields); err != nil {
 			return err
 		}
 		result, err = loadGroup(ctx, q, p, id)
@@ -601,6 +608,34 @@ func authorizeEdit(ctx context.Context, q *workinggroupsdb.Queries, p authorizat
 		return apperror.PermissionDenied
 	}
 	return nil
+}
+
+// isManager tells whether the caller holds working_groups.manage. Management acts as the lead of every group: it may
+// do in each group what the group's lead may, including the money side (purchases, projects, bookings, budget).
+func isManager(p authorization.Principal) bool {
+	return p.Has(authorization.WorkingGroupsManage)
+}
+
+// callerIsLead tells whether the caller leads the group or acts as its lead through working_groups.manage.
+func callerIsLead(ctx context.Context, q *workinggroupsdb.Queries, p authorization.Principal, groupID uuid.UUID) (bool, error) {
+	if isManager(p) {
+		return true, nil
+	}
+	return q.IsWorkingGroupLead(ctx, workinggroupsdb.IsWorkingGroupLeadParams{GroupID: groupID, PersonID: p.PersonID})
+}
+
+// callerIsMember tells whether the caller is a member of the group or acts as its lead through working_groups.manage.
+func callerIsMember(ctx context.Context, q *workinggroupsdb.Queries, p authorization.Principal, groupID uuid.UUID) (bool, error) {
+	if isManager(p) {
+		return true, nil
+	}
+	return q.IsWorkingGroupMember(ctx, workinggroupsdb.IsWorkingGroupMemberParams{GroupID: groupID, PersonID: p.PersonID})
+}
+
+// seesEveryGroupsMoney: finance managers and management see the purchases, projects, bookings and budget figures of
+// every group; everybody else only those of their own groups.
+func seesEveryGroupsMoney(p authorization.Principal) bool {
+	return isFinance(p) || isManager(p)
 }
 
 func requireManageOrLeadOfAny(ctx context.Context, q *workinggroupsdb.Queries, p authorization.Principal) error {

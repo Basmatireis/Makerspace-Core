@@ -20,6 +20,9 @@
  */
 import type { UUIDv7 } from './uUIDv7';
 
+/**
+ * Leave out leadPersonId to create the group without lead or members; a given lead becomes the first member.
+ */
 export interface CreateWorkingGroupRequest {
   /**
      * @minLength 1
@@ -28,5 +31,5 @@ export interface CreateWorkingGroupRequest {
   name: string;
   /** @maxLength 500 */
   description: string;
-  leadPersonId: UUIDv7;
+  leadPersonId?: UUIDv7;
 }

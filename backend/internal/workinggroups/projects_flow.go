@@ -313,7 +313,8 @@ func (s *Service) RecordWiRefDecision(
 	return s.reloaded(ctx, p, id)
 }
 
-// SetProjectPaidFrom changes who pays, at any time before the project is closed.
+// SetProjectPaidFrom changes who pays, at any time before the project is closed, as long as none of its counted
+// purchases is in a closed budget period.
 func (s *Service) SetProjectPaidFrom(
 	ctx context.Context,
 	p authorization.Principal,
@@ -338,6 +339,17 @@ func (s *Service) SetProjectPaidFrom(
 			clean, err := validateText(reason, "reason", MaxProjectReasonRunes, false)
 			if err != nil {
 				return nil, err
+			}
+			// Who pays decides whether the project's purchases count in the group budget; a closed period's figures
+			// must not change afterwards.
+			if paidFrom != pc.core.PaidFrom {
+				closed, err := pc.q.WorkingGroupProjectHasPurchasesInClosedPeriod(ctx, &id)
+				if err != nil {
+					return nil, err
+				}
+				if closed {
+					return nil, periodClosedError()
+				}
 			}
 			if err := pc.q.SetWorkingGroupProjectPaidFrom(ctx, workinggroupsdb.SetWorkingGroupProjectPaidFromParams{ID: id, PaidFrom: &paidFrom}); err != nil {
 				return nil, err

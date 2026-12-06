@@ -70,7 +70,9 @@ func purchaseFromRow(row workinggroupsdb.ListWorkingGroupPurchasesRow, p authori
 			status: row.Status, how: row.How, estimated: dbMoney(row.EstimatedTotal), closed: row.PeriodClosed,
 			planLocked: planLocked(row.Status, row.ProjectStatus),
 		},
-		purchaseAccess{finance: isFinance(p), member: row.CallerIsMember, lead: row.CallerIsLead, requester: requester},
+		purchaseAccess{
+			finance: isFinance(p), member: row.CallerIsMember || isManager(p), lead: row.CallerIsLead || isManager(p), requester: requester,
+		},
 		threshold,
 	)
 	result := Purchase{
@@ -107,7 +109,7 @@ func (s *Service) queryPurchases(
 	}
 	threshold := dbMoney(rules.ProjectThreshold)
 	rows, err := q.ListWorkingGroupPurchases(ctx, workinggroupsdb.ListWorkingGroupPurchasesParams{
-		CallerFinance: isFinance(p), CallerPersonID: p.PersonID, PurchaseID: id, GroupID: filter.GroupID,
+		CallerFinance: seesEveryGroupsMoney(p), CallerPersonID: p.PersonID, PurchaseID: id, GroupID: filter.GroupID,
 		PeriodID: filter.PeriodID, Status: filter.Status, RowLimit: limit,
 	})
 	if err != nil {
@@ -198,8 +200,8 @@ func validatePurchaseItem(in PurchaseItemInput) (string, *string, decimal.Decima
 	return item, link, price, nil
 }
 
-// CreatePurchases adds purchases to the open period that contains today. Only members of the group may; a finance
-// manager who is not a member is refused (403), anybody else does not see the group (404).
+// CreatePurchases adds purchases to the open period that contains today. Only members of the group and management may;
+// a finance manager who is neither is refused (403), anybody else does not see the group (404).
 func (s *Service) CreatePurchases(
 	ctx context.Context,
 	p authorization.Principal,
@@ -215,7 +217,7 @@ func (s *Service) CreatePurchases(
 		if _, err := q.LockWorkingGroup(ctx, input.GroupID); err != nil {
 			return noRows(err)
 		}
-		member, err := q.IsWorkingGroupMember(ctx, workinggroupsdb.IsWorkingGroupMemberParams{GroupID: input.GroupID, PersonID: p.PersonID})
+		member, err := callerIsMember(ctx, q, p, input.GroupID)
 		if err != nil {
 			return err
 		}
@@ -344,7 +346,7 @@ func lockPurchase(ctx context.Context, tx pgx.Tx, p authorization.Principal, id 
 	if err != nil {
 		return nil, err
 	}
-	member, err := q.IsWorkingGroupMember(ctx, workinggroupsdb.IsWorkingGroupMemberParams{GroupID: groupID, PersonID: p.PersonID})
+	member, err := callerIsMember(ctx, q, p, groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -352,7 +354,7 @@ func lockPurchase(ctx context.Context, tx pgx.Tx, p authorization.Principal, id 
 	if !member && !finance {
 		return nil, apperror.NotFound
 	}
-	lead, err := q.IsWorkingGroupLead(ctx, workinggroupsdb.IsWorkingGroupLeadParams{GroupID: groupID, PersonID: p.PersonID})
+	lead, err := callerIsLead(ctx, q, p, groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -568,7 +570,7 @@ func (st purchaseState) deletableBy(a purchaseAccess) bool {
 // for it (403). The real decision is taken again under the locks.
 func (s *Service) precheck(ctx context.Context, p authorization.Principal, id uuid.UUID, allowed func(a purchaseAccess) bool) error {
 	row, err := workinggroupsdb.New(s.pool).ListWorkingGroupPurchases(ctx, workinggroupsdb.ListWorkingGroupPurchasesParams{
-		CallerFinance: isFinance(p), CallerPersonID: p.PersonID, PurchaseID: &id, RowLimit: 1,
+		CallerFinance: seesEveryGroupsMoney(p), CallerPersonID: p.PersonID, PurchaseID: &id, RowLimit: 1,
 	})
 	if err != nil {
 		return err
@@ -577,7 +579,7 @@ func (s *Service) precheck(ctx context.Context, p authorization.Principal, id uu
 		return apperror.NotFound
 	}
 	access := purchaseAccess{
-		finance: isFinance(p), member: row[0].CallerIsMember, lead: row[0].CallerIsLead,
+		finance: isFinance(p), member: row[0].CallerIsMember || isManager(p), lead: row[0].CallerIsLead || isManager(p),
 		requester: row[0].RequesterPersonID != nil && *row[0].RequesterPersonID == p.PersonID,
 	}
 	if !allowed(access) {
