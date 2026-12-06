@@ -13,6 +13,7 @@ import { apiErrorCode } from '../../../api/http-client';
 import { toAnswerInputs } from '../../surveys/surveyAnswers';
 import { isAnswered, visibleQuestionIds, type AnswerValue } from '../../surveys/surveyModel';
 import { firstName } from './format';
+import { IdleNotice } from './IdleNotice';
 import { useIdleCountdown, useReturnCountdown } from './useIdleCountdown';
 
 const returnAfterSeconds = 8;
@@ -91,7 +92,7 @@ function OfferStep({
   onDeclined: () => void;
   onHome: () => void;
 }) {
-  useIdleCountdown(onHome, resetSeconds);
+  const idleLeft = useIdleCountdown(onHome, resetSeconds);
   const token = offer.offerToken;
   const answerNow = useMutation({ mutationFn: () => terminalSurveyOfferAnswerNow(token), onSuccess: onQuestions });
   const sendEmail = useMutation({ mutationFn: () => terminalSurveyOfferSendEmail(token), onSuccess: onMailed });
@@ -131,6 +132,7 @@ function OfferStep({
           </Button>
         )}
       </div>
+      <IdleNotice left={idleLeft} />
     </div>
   );
 }
@@ -154,7 +156,7 @@ function QuestionsStep({
   onSent: () => void;
   onHome: () => void;
 }) {
-  useIdleCountdown(onHome, resetSeconds);
+  const idleLeft = useIdleCountdown(onHome, resetSeconds);
   const [values, setValues] = useState<Record<string, AnswerValue>>({});
   const [index, setIndex] = useState(0);
   const questions = [...survey.questions].sort((a, b) => a.position - b.position);
@@ -209,6 +211,7 @@ function QuestionsStep({
           </Button>
         )}
       </div>
+      <IdleNotice left={idleLeft} />
     </div>
   );
 }

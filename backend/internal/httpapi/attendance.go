@@ -112,35 +112,6 @@ func (s *Server) ListTerminalPresence(
 	return openapi.ListTerminalPresence200JSONResponse{Items: result, Count: len(result)}, nil
 }
 
-func (s *Server) TerminalPasswordCheckIn(
-	ctx context.Context,
-	request openapi.TerminalPasswordCheckInRequestObject,
-) (openapi.TerminalPasswordCheckInResponseObject, error) {
-	device, err := kioskDevice(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if request.Body == nil || request.Body.Password == nil {
-		return nil, invalidRequest("email and password are required")
-	}
-	value, err := s.attendance.PasswordCheckIn(
-		ctx,
-		device,
-		string(request.Body.Email),
-		*request.Body.Password,
-		sourceAddress(ctx),
-		attendance.LabRulesChoice{
-			ConfirmVersionID: request.Body.ConfirmLabRulesVersionId,
-			Defer:            request.Body.DeferLabRules != nil && *request.Body.DeferLabRules,
-		},
-		requestIDPointer(ctx),
-	)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.TerminalPasswordCheckIn201JSONResponse(s.checkInDTO(ctx, device.ID, value)), nil
-}
-
 func (s *Server) TerminalPinCheckIn(
 	ctx context.Context,
 	request openapi.TerminalPinCheckInRequestObject,
@@ -181,9 +152,7 @@ func (s *Server) RequestTerminalEmailCode(
 	if request.Body == nil {
 		return nil, invalidRequest("email is required")
 	}
-	if err := s.attendance.RequestEmailCode(
-		ctx, device, string(request.Body.Email), requestIDPointer(ctx),
-	); err != nil {
+	if err := s.attendance.RequestEmailCode(ctx, device, request.Body.Email, requestIDPointer(ctx)); err != nil {
 		return nil, err
 	}
 	return openapi.RequestTerminalEmailCode202Response{
@@ -202,7 +171,7 @@ func (s *Server) TerminalEmailCodeCheckIn(
 	if request.Body == nil || request.Body.Code == nil {
 		return nil, invalidRequest("email and code are required")
 	}
-	value, err := s.attendance.EmailCodeCheckIn(
+	result, err := s.attendance.EmailCodeCheckIn(
 		ctx,
 		device,
 		string(request.Body.Email),
@@ -217,77 +186,11 @@ func (s *Server) TerminalEmailCodeCheckIn(
 	if err != nil {
 		return nil, err
 	}
-	return openapi.TerminalEmailCodeCheckIn201JSONResponse(s.checkInDTO(ctx, device.ID, value)), nil
-}
-
-func (s *Server) TerminalEmailCodeCheckOut(
-	ctx context.Context,
-	request openapi.TerminalEmailCodeCheckOutRequestObject,
-) (openapi.TerminalEmailCodeCheckOutResponseObject, error) {
-	device, err := kioskDevice(ctx)
-	if err != nil {
-		return nil, err
+	if result.Registration != nil {
+		// A registration code of this kiosk: the kiosk continues on the enrollment context it opened.
+		return registrationStartedResponse{config: s.config, registration: *result.Registration}, nil
 	}
-	if request.Body == nil || request.Body.Code == nil {
-		return nil, invalidRequest("email and code are required")
-	}
-	value, err := s.attendance.EmailCodeCheckOut(
-		ctx, device, string(request.Body.Email), *request.Body.Code, sourceAddress(ctx), requestIDPointer(ctx),
-	)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.TerminalEmailCodeCheckOut200JSONResponse(visitDTO(value)), nil
-}
-
-func (s *Server) TerminalPasswordCheckOut(
-	ctx context.Context,
-	request openapi.TerminalPasswordCheckOutRequestObject,
-) (openapi.TerminalPasswordCheckOutResponseObject, error) {
-	device, err := kioskDevice(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if request.Body == nil || request.Body.Password == nil {
-		return nil, invalidRequest("email and password are required")
-	}
-	value, err := s.attendance.PasswordCheckOut(
-		ctx,
-		device,
-		string(request.Body.Email),
-		*request.Body.Password,
-		sourceAddress(ctx),
-		requestIDPointer(ctx),
-	)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.TerminalPasswordCheckOut200JSONResponse(visitDTO(value)), nil
-}
-
-func (s *Server) TerminalPinCheckOut(
-	ctx context.Context,
-	request openapi.TerminalPinCheckOutRequestObject,
-) (openapi.TerminalPinCheckOutResponseObject, error) {
-	device, err := kioskDevice(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if request.Body == nil || request.Body.Pin == nil {
-		return nil, invalidRequest("loginName and pin are required")
-	}
-	value, err := s.attendance.PINCheckOut(
-		ctx,
-		device,
-		request.Body.LoginName,
-		*request.Body.Pin,
-		sourceAddress(ctx),
-		requestIDPointer(ctx),
-	)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.TerminalPinCheckOut200JSONResponse(visitDTO(value)), nil
+	return openapi.TerminalEmailCodeCheckIn201JSONResponse(s.checkInDTO(ctx, device.ID, *result.Visit)), nil
 }
 
 func (s *Server) TerminalPublicCheckOut(

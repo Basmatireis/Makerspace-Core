@@ -18,10 +18,8 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { Email } from './email';
-import type { EmailLoginCode } from './emailLoginCode';
 
-export interface AttendanceEmailCodeRequest {
-  email: Email;
-  code: EmailLoginCode;
+export interface TerminalRegistrationStarted {
+  /** When the enrollment context and its cookies expire. */
+  expiresAt: string;
 }

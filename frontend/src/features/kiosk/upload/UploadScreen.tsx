@@ -10,6 +10,7 @@ import {
 import type { PublicPresence, VisitUploadLimits } from '../../../api/generated/models';
 import { formatExtensions, formatFileSize } from '../../../app/fileSize';
 import { formatTime } from '../components/format';
+import { IdleNotice } from '../components/IdleNotice';
 import { useIdleCountdown } from '../components/useIdleCountdown';
 import './upload.scss';
 
@@ -98,12 +99,14 @@ export default function UploadScreen({
   visit,
   resetSeconds = 60,
   onBack,
+  onTimeout = onBack,
 }: {
   visit: PublicPresence;
   resetSeconds?: number;
   onBack: () => void;
+  /** Where the tablet goes when nobody uses it; Back unless given. */
+  onTimeout?: () => void;
 }) {
-  useIdleCountdown(onBack, Math.max(resetSeconds, minimumIdleSeconds));
   // The IDs of the codes shown on this screen, so a renewed code keeps listing what arrived through the earlier ones.
   const [linkIds, setLinkIds] = useState<string[]>([]);
   // Creating a link has no other effect than a new code, so it is fetched like data and renewed before it expires.
@@ -125,6 +128,8 @@ export default function UploadScreen({
   const files = useVisitFiles(visit.visitId, linkIds);
   const limits = files.data?.limits ?? link.data?.limits;
   const count = files.data?.items.length ?? 0;
+  // A file arriving from the phone shows the person is still busy, so it starts the countdown over.
+  const idleLeft = useIdleCountdown(onTimeout, Math.max(resetSeconds, minimumIdleSeconds), count);
 
   return (
     <div className="tablet-identify">
@@ -174,6 +179,7 @@ export default function UploadScreen({
           out. Supervisors can download them while you&apos;re here.
         </p>
       )}
+      <IdleNotice left={idleLeft}>The code stops working when you leave this screen.</IdleNotice>
     </div>
   );
 }

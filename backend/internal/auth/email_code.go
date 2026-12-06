@@ -46,17 +46,40 @@ func (s *Service) RequestEmailCode(ctx context.Context, email, sourceKey string,
 	return s.requestEmailCode(
 		ctx, ChallengeEmailLogin, email,
 		emailCodeSourceLimit{action: "email_code_request_source", key: sourceKey, maximum: emailCodeRequestsPerSource},
-		requestID,
+		nil, nil, requestID,
 	)
 }
 
-// RequestCheckInEmailCode mails a code for checking in or out at a kiosk; it does not work for the web login. The
-// source limit is shared by all visitors of the kiosk (its managed device) and higher than the web limit.
-func (s *Service) RequestCheckInEmailCode(ctx context.Context, email string, deviceID uuid.UUID, requestID *uuid.UUID) error {
+// UnknownAddress handles, after the request was answered, an address that is no active login email. It runs within
+// the same request budgets as the code it replaces.
+type UnknownAddress func(ctx context.Context, display, normalized string) error
+
+// CheckInCodeRequest is the kiosk side of a check-in code request.
+type CheckInCodeRequest struct {
+	DeviceID uuid.UUID
+	// Preflight, when not nil, runs right after the kiosk's budget was taken and before the address's: its error is
+	// the answer. It is meant for checks that do not depend on an account, such as whether mail can be delivered.
+	Preflight func(context.Context) error
+	// Unknown, when not nil, handles an address that is no active login email.
+	Unknown UnknownAddress
+}
+
+// RequestCheckInEmailCode mails a code for checking in or out at a kiosk; it does not work for the web login. Every
+// enabled account with a login email gets it, also one that does not sign in with emailed codes. The source limit is
+// shared by all visitors of the kiosk (its managed device) and higher than the web limit; a kiosk over its budget is
+// answered like any other request and nothing else runs, not even the preflight.
+func (s *Service) RequestCheckInEmailCode(
+	ctx context.Context,
+	email string,
+	request CheckInCodeRequest,
+	requestID *uuid.UUID,
+) error {
 	return s.requestEmailCode(
 		ctx, ChallengeEmailCheckIn, email,
-		emailCodeSourceLimit{action: "email_code_request_kiosk", key: deviceID.String(), maximum: emailCodeRequestsPerKiosk},
-		requestID,
+		emailCodeSourceLimit{
+			action: "email_code_request_kiosk", key: request.DeviceID.String(), maximum: emailCodeRequestsPerKiosk,
+		},
+		request.Preflight, request.Unknown, requestID,
 	)
 }
 
@@ -69,22 +92,32 @@ type emailCodeSourceLimit struct {
 }
 
 // requestEmailCode answers nil for every well-formed request: whether the address belongs to an enabled account that
-// signs in with an emailed code is decided, and the code issued and mailed, only after the answer, so neither the
-// answer nor its timing tells whether the address has an account.
+// may receive the code is decided, and the code issued and mailed, only after the answer, so neither the answer nor
+// its timing tells whether the address has an account.
 func (s *Service) requestEmailCode(
 	ctx context.Context,
 	kind ChallengeKind,
 	email string,
 	source emailCodeSourceLimit,
+	preflight func(context.Context) error,
+	unknown UnknownAddress,
 	requestID *uuid.UUID,
 ) error {
-	_, normalized, normalizeErr := security.NormalizeEmail(email)
+	display, normalized, normalizeErr := security.NormalizeEmail(email)
 	if normalizeErr != nil {
 		return nil //nolint:nilerr // a malformed address gets the same accepted answer as any other
 	}
 	sourceAllowed, err := s.consumeChallengeLimit(ctx, source.action, source.key, source.maximum)
 	if err != nil {
 		return err
+	}
+	if preflight != nil {
+		if !sourceAllowed {
+			return nil
+		}
+		if err := preflight(ctx); err != nil {
+			return err
+		}
 	}
 	addressAllowed, err := s.consumeChallengeLimit(
 		ctx, "email_code_request_identifier", normalized, emailCodeRequestsPerAddress,
@@ -98,7 +131,7 @@ func (s *Service) requestEmailCode(
 	go func() {
 		issueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), emailCodeIssueTimeout)
 		defer cancel()
-		if err := s.issueEmailCode(issueCtx, kind, normalized, requestID); err != nil {
+		if err := s.issueEmailCode(issueCtx, kind, display, normalized, unknown, requestID); err != nil {
 			attrs := []any{"kind", string(kind), "error", err}
 			if requestID != nil {
 				attrs = append(attrs, "request_id", requestID.String())
@@ -110,16 +143,26 @@ func (s *Service) requestEmailCode(
 }
 
 // issueEmailCode creates the code and its audit event in one transaction and mails it, for an enabled account whose
-// login email signs in with an emailed code and whose failure budget is not used up. Anything else issues nothing.
-func (s *Service) issueEmailCode(ctx context.Context, kind ChallengeKind, normalized string, requestID *uuid.UUID) error {
+// login email may receive codes of this kind and whose failure budget is not used up. An address that is no active
+// login email goes to unknown, if given. Anything else issues nothing.
+func (s *Service) issueEmailCode(
+	ctx context.Context,
+	kind ChallengeKind,
+	display, normalized string,
+	unknown UnknownAddress,
+	requestID *uuid.UUID,
+) error {
 	target, err := authdb.New(s.pool).FindEmailCodeTarget(ctx, normalized)
 	if errors.Is(err, pgx.ErrNoRows) {
+		if unknown != nil {
+			return unknown(ctx, display, normalized)
+		}
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if !emailCodeUsable(target) {
+	if !emailCodeUsable(target, kind) {
 		return nil
 	}
 	code, err := security.NewNumericCode()
@@ -154,7 +197,7 @@ func (s *Service) issueEmailCode(ctx context.Context, kind ChallengeKind, normal
 	if err != nil {
 		return err
 	}
-	if !emailCodeUsable(current) {
+	if !emailCodeUsable(current, kind) {
 		return nil
 	}
 	if exhausted, err := emailCodeBudgetExhausted(ctx, queries, current.AccountID); err != nil || exhausted {
@@ -177,7 +220,12 @@ func (s *Service) issueEmailCode(ctx context.Context, kind ChallengeKind, normal
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	deliveryErr := s.notifier.SendEmailLoginCode(ctx, *current.DeliveryAddress, code, expiresAt)
+	send := s.notifier.SendEmailLoginCode
+	if kind == ChallengeEmailCheckIn {
+		// A kiosk code also reaches members who do not sign in with emailed codes, so its mail speaks of the kiosk only.
+		send = s.notifier.SendKioskEmailCode
+	}
+	deliveryErr := send(ctx, *current.DeliveryAddress, code, expiresAt)
 	s.recordChallengeDelivery(ctx, challenge.ID, requestID, deliveryErr)
 	return nil
 }
@@ -293,9 +341,14 @@ func (s *Service) SendEmailCodeAsAdmin(
 	return result, nil
 }
 
-// emailCodeUsable is whether the identity may receive and use emailed codes right now.
-func emailCodeUsable(target authdb.FindEmailCodeTargetRow) bool {
-	return target.EmailCodeEnabled && !target.ResetRequired && target.DeliveryAddress != nil &&
+// emailCodeUsable is whether the identity may receive and use emailed codes of this kind right now. The web login
+// needs the method switched on; a kiosk check-in code goes to every enabled account's login email, since it only
+// proves presence at the kiosk and never yields a session.
+func emailCodeUsable(target authdb.FindEmailCodeTargetRow, kind ChallengeKind) bool {
+	if kind != ChallengeEmailCheckIn && !target.EmailCodeEnabled {
+		return false
+	}
+	return !target.ResetRequired && target.DeliveryAddress != nil &&
 		authorization.AccountStatus(target.Status) == authorization.AccountEnabled
 }
 
@@ -344,7 +397,7 @@ func (s *Service) checkEmailCode(
 	if err != nil {
 		return emailCodeProof{}, err
 	}
-	if target.AuthIdentityID != candidate.AuthIdentityID || !emailCodeUsable(target) {
+	if target.AuthIdentityID != candidate.AuthIdentityID || !emailCodeUsable(target, kind) {
 		return emailCodeProof{}, apperror.InvalidCredentials
 	}
 	if exhausted, err := emailCodeBudgetExhausted(ctx, queries, target.AccountID); err != nil {

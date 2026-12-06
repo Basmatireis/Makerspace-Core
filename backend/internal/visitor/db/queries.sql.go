@@ -63,59 +63,43 @@ func (q *Queries) ConsumeEnrollmentContext(ctx context.Context, id uuid.UUID) (i
 	return result.RowsAffected(), nil
 }
 
-const countEnrollmentEmailCodeSend = `-- name: CountEnrollmentEmailCodeSend :exec
-UPDATE visitor_enrollment_contexts SET email_codes_sent=email_codes_sent+1 WHERE id=$1
+const createPreparedRegistration = `-- name: CreatePreparedRegistration :exec
+INSERT INTO visitor_enrollment_contexts (
+    id, managed_device_id, token_digest, csrf_digest, expires_at, email_display, email_normalized, email_code_digest,
+    email_code_expires_at, email_codes_sent
+) VALUES (
+    $1, $2, $3, $4, $5,
+    $6, $7, $8, $9, 1
+)
 `
 
-// Every send attempt counts, also one refused because the address already has an account, so a kiosk cannot probe
-// addresses beyond the per-context limit.
-func (q *Queries) CountEnrollmentEmailCodeSend(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, countEnrollmentEmailCodeSend, id)
-	return err
+type CreatePreparedRegistrationParams struct {
+	ID                 uuid.UUID
+	ManagedDeviceID    uuid.UUID
+	TokenDigest        []byte
+	CsrfDigest         []byte
+	ExpiresAt          time.Time
+	EmailDisplay       *string
+	EmailNormalized    *string
+	EmailCodeDigest    []byte
+	EmailCodeExpiresAt pgtype.Timestamptz
 }
 
-const createEnrollmentContext = `-- name: CreateEnrollmentContext :one
-INSERT INTO visitor_enrollment_contexts (id, managed_device_id, token_digest, csrf_digest, expires_at, lab_rules_version_id)
-VALUES ($1, $2, $3, $4, $5,
-    (SELECT id FROM laborordnung_versions WHERE status='published' AND effective_at <= now() ORDER BY effective_at DESC, id DESC LIMIT 1))
-RETURNING id, managed_device_id, token_digest, csrf_digest, expires_at, used_at, created_at, lab_rules_version_id, email_display, email_normalized, email_code_digest, email_code_expires_at, email_code_attempts, email_codes_sent, email_verified_at
-`
-
-type CreateEnrollmentContextParams struct {
-	ID              uuid.UUID
-	ManagedDeviceID uuid.UUID
-	TokenDigest     []byte
-	CsrfDigest      []byte
-	ExpiresAt       time.Time
-}
-
-func (q *Queries) CreateEnrollmentContext(ctx context.Context, arg CreateEnrollmentContextParams) (VisitorEnrollmentContext, error) {
-	row := q.db.QueryRow(ctx, createEnrollmentContext,
+// The token and CSRF digests are of random values nobody holds: the context becomes usable only when the code is
+// confirmed, which replaces both.
+func (q *Queries) CreatePreparedRegistration(ctx context.Context, arg CreatePreparedRegistrationParams) error {
+	_, err := q.db.Exec(ctx, createPreparedRegistration,
 		arg.ID,
 		arg.ManagedDeviceID,
 		arg.TokenDigest,
 		arg.CsrfDigest,
 		arg.ExpiresAt,
+		arg.EmailDisplay,
+		arg.EmailNormalized,
+		arg.EmailCodeDigest,
+		arg.EmailCodeExpiresAt,
 	)
-	var i VisitorEnrollmentContext
-	err := row.Scan(
-		&i.ID,
-		&i.ManagedDeviceID,
-		&i.TokenDigest,
-		&i.CsrfDigest,
-		&i.ExpiresAt,
-		&i.UsedAt,
-		&i.CreatedAt,
-		&i.LabRulesVersionID,
-		&i.EmailDisplay,
-		&i.EmailNormalized,
-		&i.EmailCodeDigest,
-		&i.EmailCodeExpiresAt,
-		&i.EmailCodeAttempts,
-		&i.EmailCodesSent,
-		&i.EmailVerifiedAt,
-	)
-	return i, err
+	return err
 }
 
 const createVisitorAccount = `-- name: CreateVisitorAccount :one
@@ -268,11 +252,13 @@ SELECT ec.id, ec.managed_device_id, ec.token_digest, ec.csrf_digest, ec.expires_
 JOIN managed_devices md ON md.id=ec.managed_device_id
 JOIN visitor_enrollment_configuration c ON c.singleton=true
 WHERE ec.token_digest=$1 AND ec.used_at IS NULL AND ec.expires_at > now()
+  AND ec.email_verified_at IS NOT NULL
   AND c.enabled
   AND md.revoked_at IS NULL AND (md.expires_at IS NULL OR md.expires_at > now())
   AND EXISTS (SELECT 1 FROM visitor_enrollment_device_types t WHERE t.device_type_id=md.device_type_id)
 `
 
+// Only a context whose registration code was confirmed is usable; a prepared one has tokens nobody holds anyway.
 func (q *Queries) GetEnrollmentContext(ctx context.Context, tokenDigest []byte) (VisitorEnrollmentContext, error) {
 	row := q.db.QueryRow(ctx, getEnrollmentContext, tokenDigest)
 	var i VisitorEnrollmentContext
@@ -309,6 +295,49 @@ FOR UPDATE OF ec
 
 func (q *Queries) GetEnrollmentContextForUpdate(ctx context.Context, id uuid.UUID) (VisitorEnrollmentContext, error) {
 	row := q.db.QueryRow(ctx, getEnrollmentContextForUpdate, id)
+	var i VisitorEnrollmentContext
+	err := row.Scan(
+		&i.ID,
+		&i.ManagedDeviceID,
+		&i.TokenDigest,
+		&i.CsrfDigest,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.CreatedAt,
+		&i.LabRulesVersionID,
+		&i.EmailDisplay,
+		&i.EmailNormalized,
+		&i.EmailCodeDigest,
+		&i.EmailCodeExpiresAt,
+		&i.EmailCodeAttempts,
+		&i.EmailCodesSent,
+		&i.EmailVerifiedAt,
+	)
+	return i, err
+}
+
+const getPendingRegistrationForUpdate = `-- name: GetPendingRegistrationForUpdate :one
+SELECT ec.id, ec.managed_device_id, ec.token_digest, ec.csrf_digest, ec.expires_at, ec.used_at, ec.created_at, ec.lab_rules_version_id, ec.email_display, ec.email_normalized, ec.email_code_digest, ec.email_code_expires_at, ec.email_code_attempts, ec.email_codes_sent, ec.email_verified_at FROM visitor_enrollment_contexts ec
+JOIN managed_devices md ON md.id=ec.managed_device_id
+JOIN visitor_enrollment_configuration c ON c.singleton=true
+WHERE ec.managed_device_id=$1 AND ec.email_normalized=$2::text
+  AND ec.email_verified_at IS NULL AND ec.used_at IS NULL AND ec.expires_at > now()
+  AND c.enabled
+  AND md.revoked_at IS NULL AND (md.expires_at IS NULL OR md.expires_at > now())
+  AND EXISTS (SELECT 1 FROM visitor_enrollment_device_types t WHERE t.device_type_id=md.device_type_id)
+ORDER BY ec.created_at DESC, ec.id DESC
+LIMIT 1
+FOR UPDATE OF ec
+`
+
+type GetPendingRegistrationForUpdateParams struct {
+	ManagedDeviceID uuid.UUID
+	EmailNormalized string
+}
+
+// The prepared, not yet confirmed registration of an address at a kiosk that still takes visitor registrations.
+func (q *Queries) GetPendingRegistrationForUpdate(ctx context.Context, arg GetPendingRegistrationForUpdateParams) (VisitorEnrollmentContext, error) {
+	row := q.db.QueryRow(ctx, getPendingRegistrationForUpdate, arg.ManagedDeviceID, arg.EmailNormalized)
 	var i VisitorEnrollmentContext
 	err := row.Scan(
 		&i.ID,
@@ -461,6 +490,21 @@ func (q *Queries) ListAllowedDeviceTypes(ctx context.Context) ([]uuid.UUID, erro
 	return items, nil
 }
 
+const lockRegistrationAddress = `-- name: LockRegistrationAddress :exec
+SELECT pg_advisory_xact_lock(hashtextextended('visitor_registration:' || $1::text || ':' || $2::text, 0))
+`
+
+type LockRegistrationAddressParams struct {
+	ManagedDeviceID string
+	EmailNormalized string
+}
+
+// Serializes preparing registrations for one address at one kiosk, so there is at most one pending context per pair.
+func (q *Queries) LockRegistrationAddress(ctx context.Context, arg LockRegistrationAddressParams) error {
+	_, err := q.db.Exec(ctx, lockRegistrationAddress, arg.ManagedDeviceID, arg.EmailNormalized)
+	return err
+}
+
 const loginEmailTaken = `-- name: LoginEmailTaken :one
 SELECT EXISTS (
     SELECT 1 FROM auth_identities WHERE kind = 'password' AND identifier_normalized = $1::text
@@ -483,32 +527,102 @@ func (q *Queries) RecordEnrollmentEmailCodeFailure(ctx context.Context, id uuid.
 	return err
 }
 
-const setEnrollmentEmailCode = `-- name: SetEnrollmentEmailCode :exec
-UPDATE visitor_enrollment_contexts
-SET email_display=$1, email_normalized=$2,
-    email_code_digest=$3, email_code_expires_at=$4,
-    email_code_attempts=0, email_verified_at=NULL
-WHERE id=$5
+const recordRegistrationCodeFailure = `-- name: RecordRegistrationCodeFailure :exec
+INSERT INTO auth_rate_limits (action, key_digest, window_started_at, attempt_count)
+VALUES ($1, $2, now(), 1)
+ON CONFLICT (action, key_digest) DO UPDATE SET
+    window_started_at = CASE WHEN auth_rate_limits.window_started_at <= now() - interval '24 hours' THEN now() ELSE auth_rate_limits.window_started_at END,
+    attempt_count = CASE WHEN auth_rate_limits.window_started_at <= now() - interval '24 hours' THEN 1 ELSE auth_rate_limits.attempt_count + 1 END,
+    updated_at = now()
 `
 
-type SetEnrollmentEmailCodeParams struct {
+type RecordRegistrationCodeFailureParams struct {
+	Action    string
+	KeyDigest []byte
+}
+
+func (q *Queries) RecordRegistrationCodeFailure(ctx context.Context, arg RecordRegistrationCodeFailureParams) error {
+	_, err := q.db.Exec(ctx, recordRegistrationCodeFailure, arg.Action, arg.KeyDigest)
+	return err
+}
+
+const registrationCodeFailures = `-- name: RegistrationCodeFailures :one
+SELECT COALESCE((
+    SELECT attempt_count FROM auth_rate_limits
+    WHERE action=$1 AND key_digest=$2 AND window_started_at > now() - interval '24 hours'
+), 0)::integer AS failures
+`
+
+type RegistrationCodeFailuresParams struct {
+	Action    string
+	KeyDigest []byte
+}
+
+// Wrong registration codes for one address (keyed by digest) within the rolling day that started with the first one.
+func (q *Queries) RegistrationCodeFailures(ctx context.Context, arg RegistrationCodeFailuresParams) (int32, error) {
+	row := q.db.QueryRow(ctx, registrationCodeFailures, arg.Action, arg.KeyDigest)
+	var failures int32
+	err := row.Scan(&failures)
+	return failures, err
+}
+
+const replaceRegistrationCode = `-- name: ReplaceRegistrationCode :exec
+UPDATE visitor_enrollment_contexts
+SET email_display=$1, email_code_digest=$2,
+    email_code_expires_at=$3, email_code_attempts=0,
+    email_codes_sent=email_codes_sent+1, expires_at=GREATEST(expires_at, $3)
+WHERE id=$4 AND email_verified_at IS NULL AND used_at IS NULL
+`
+
+type ReplaceRegistrationCodeParams struct {
 	EmailDisplay       *string
-	EmailNormalized    *string
 	EmailCodeDigest    []byte
 	EmailCodeExpiresAt pgtype.Timestamptz
 	ID                 uuid.UUID
 }
 
-// A new code replaces the previous one and its address, and clears an earlier verification.
-func (q *Queries) SetEnrollmentEmailCode(ctx context.Context, arg SetEnrollmentEmailCodeParams) error {
-	_, err := q.db.Exec(ctx, setEnrollmentEmailCode,
+// A new code replaces the previous one and its wrong attempts; the context lives at least as long as the new code.
+func (q *Queries) ReplaceRegistrationCode(ctx context.Context, arg ReplaceRegistrationCodeParams) error {
+	_, err := q.db.Exec(ctx, replaceRegistrationCode,
 		arg.EmailDisplay,
-		arg.EmailNormalized,
 		arg.EmailCodeDigest,
 		arg.EmailCodeExpiresAt,
 		arg.ID,
 	)
 	return err
+}
+
+const startRegistration = `-- name: StartRegistration :execrows
+UPDATE visitor_enrollment_contexts
+SET email_verified_at=now(), email_code_digest=NULL, email_code_expires_at=NULL,
+    token_digest=$1, csrf_digest=$2, expires_at=$3,
+    lab_rules_version_id=(
+        SELECT v.id FROM laborordnung_versions v WHERE v.status='published' AND v.effective_at <= now()
+        ORDER BY v.effective_at DESC, v.id DESC LIMIT 1
+    )
+WHERE visitor_enrollment_contexts.id=$4 AND email_verified_at IS NULL AND used_at IS NULL
+`
+
+type StartRegistrationParams struct {
+	TokenDigest []byte
+	CsrfDigest  []byte
+	ExpiresAt   time.Time
+	ID          uuid.UUID
+}
+
+// Confirms the address, retires the code, hands out fresh context and CSRF tokens and pins the Lab Rules version in
+// effect now, the one the kiosk will show.
+func (q *Queries) StartRegistration(ctx context.Context, arg StartRegistrationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, startRegistration,
+		arg.TokenDigest,
+		arg.CsrfDigest,
+		arg.ExpiresAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateConfiguration = `-- name: UpdateConfiguration :one
@@ -537,15 +651,4 @@ func (q *Queries) UpdateConfiguration(ctx context.Context, arg UpdateConfigurati
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const verifyEnrollmentEmail = `-- name: VerifyEnrollmentEmail :exec
-UPDATE visitor_enrollment_contexts
-SET email_verified_at=now(), email_code_digest=NULL, email_code_expires_at=NULL
-WHERE id=$1
-`
-
-func (q *Queries) VerifyEnrollmentEmail(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, verifyEnrollmentEmail, id)
-	return err
 }

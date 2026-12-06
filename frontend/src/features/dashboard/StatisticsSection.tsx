@@ -1,6 +1,7 @@
+import { Tile } from '@carbon/react';
 import { Chip, Document, Renew, Tools, UserMultiple } from '@carbon/icons-react';
 import type { ComponentType, ReactNode } from 'react';
-import type { MaterialDimension, PersonalStatistics } from '../../api/generated/models';
+import type { MaterialDimension, PersonalJobStatistics, PersonalStatistics } from '../../api/generated/models';
 import { APP_LOCALE, APP_TIME_ZONE } from '../../app/dateTime';
 import { benchiesFor } from './balance';
 import { memberFor, plural } from './format';
@@ -53,7 +54,7 @@ function materialFun(grams: number, areaCm2: number): string {
   return parts.length > 0 ? `Used ${parts.join(' and ')} worth of material` : 'Not a single Benchy yet';
 }
 
-function Stat({
+export function Stat({
   icon: Icon,
   children,
   more,
@@ -73,7 +74,7 @@ function Stat({
   );
 }
 
-function Row({ label, value }: { label: string; value: ReactNode }) {
+export function Row({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="db-kv">
       <dt>{label}</dt>
@@ -82,12 +83,93 @@ function Row({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-/** All-time figures. Time spent in the space is not tracked, so nothing here relies on it. */
-export function StatisticsSection({ statistics, now }: { statistics: PersonalStatistics; now: number }) {
+/** The jobs as a small tile of the statistics row, where the person has no open balance to show there. */
+export function JobsStat({ jobs }: { jobs: PersonalJobStatistics }) {
+  const thisMonth = jobs.jobsPerMonth.at(-1)?.jobs ?? 0;
+  return (
+    <Stat
+      icon={Document}
+      more={
+        <>
+          {jobs.finishedJobs > 0 && (
+            <span
+              className="db-split"
+              role="img"
+              aria-label={`${jobs.successfulJobs} of ${plural(jobs.finishedJobs, 'finished job')} came out right`}
+            >
+              <i style={{ inlineSize: `${(jobs.successfulJobs / jobs.finishedJobs) * 100}%` }} />
+            </span>
+          )}
+          <Row label="Came out right" value={jobs.successfulJobs} />
+          <Row label="Failed" value={jobs.failedJobs} />
+          <Row label="This month" value={thisMonth} />
+        </>
+      }
+    >
+      <span className="db-stat__value">{jobs.jobs}</span>
+      <span className="db-stat__label">Jobs</span>
+      {jobs.jobs === 0 && <span className="db-stat__detail">Your first job is waiting</span>}
+    </Stat>
+  );
+}
+
+/**
+ * How many jobs the person ran, how many came out right, and how many this month. It sits in the side column beside
+ * the other tiles; the statistics row shows the open balance in its place.
+ */
+export function JobsTile({ jobs }: { jobs: PersonalJobStatistics }) {
+  const thisMonth = jobs.jobsPerMonth.at(-1)?.jobs ?? 0;
+  return (
+    <Tile className="db-tile" aria-labelledby="db-jobs-title">
+      <span className="db-tile__eyebrow" id="db-jobs-title">
+        <Document size={16} aria-hidden />
+        Jobs
+      </span>
+      <p className="db-value">{jobs.jobs}</p>
+      {jobs.jobs === 0 && <p className="db-tile__meta">Your first job is waiting</p>}
+      {jobs.finishedJobs > 0 && (
+        <span
+          className="db-split"
+          role="img"
+          aria-label={`${jobs.successfulJobs} of ${plural(jobs.finishedJobs, 'finished job')} came out right`}
+        >
+          <i style={{ inlineSize: `${(jobs.successfulJobs / jobs.finishedJobs) * 100}%` }} />
+        </span>
+      )}
+      <dl className="db-balance__lines">
+        <div>
+          <dt>Came out right</dt>
+          <dd>{jobs.successfulJobs}</dd>
+        </div>
+        <div>
+          <dt>Failed</dt>
+          <dd>{jobs.failedJobs}</dd>
+        </div>
+        <div>
+          <dt>This month</dt>
+          <dd>{thisMonth}</dd>
+        </div>
+      </dl>
+    </Tile>
+  );
+}
+
+/**
+ * All-time figures. Time spent in the space is not tracked, so nothing here relies on it. `fourth` is the last small
+ * tile of the row: the open balance where the person has one, otherwise their jobs.
+ */
+export function StatisticsSection({
+  statistics,
+  now,
+  fourth,
+}: {
+  statistics: PersonalStatistics;
+  now: number;
+  fourth?: ReactNode;
+}) {
   const jobs = statistics.jobs;
   const membership = statistics.membership;
   const staffedHours = statistics.openDayHours + statistics.eventShiftHours;
-  const thisMonth = jobs?.jobsPerMonth.at(-1)?.jobs ?? 0;
   const topJobs = Math.max(1, ...(jobs?.materials.map((material) => material.jobs) ?? []));
   const area = (jobs?.materials ?? [])
     .filter((material) => material.dimension === 'area')
@@ -154,31 +236,7 @@ export function StatisticsSection({ statistics, now }: { statistics: PersonalSta
               {jobs.machines.length === 0 && <span className="db-stat__detail">No machine time yet</span>}
             </Stat>
           )}
-          {jobs && (
-            <Stat
-              icon={Document}
-              more={
-                <>
-                  {jobs.finishedJobs > 0 && (
-                    <span
-                      className="db-split"
-                      role="img"
-                      aria-label={`${jobs.successfulJobs} of ${plural(jobs.finishedJobs, 'finished job')} came out right`}
-                    >
-                      <i style={{ inlineSize: `${(jobs.successfulJobs / jobs.finishedJobs) * 100}%` }} />
-                    </span>
-                  )}
-                  <Row label="Came out right" value={jobs.successfulJobs} />
-                  <Row label="Failed" value={jobs.failedJobs} />
-                  <Row label="This month" value={thisMonth} />
-                </>
-              }
-            >
-              <span className="db-stat__value">{jobs.jobs}</span>
-              <span className="db-stat__label">Jobs</span>
-              {jobs.jobs === 0 && <span className="db-stat__detail">Your first job is waiting</span>}
-            </Stat>
-          )}
+          {fourth}
         </div>
         {jobs && (
           <Stat icon={Tools} className="db-stat--material">

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { deflateSync } from 'node:zlib';
+import { defaultPublicBrandingConfiguration } from './branding-fixtures';
 
 // A real one-page PDF (pdf.js tolerates the missing xref, so offsets need not be exact).
 const labRulesPdf = Buffer.from(
@@ -47,39 +48,47 @@ function photoPng(): Buffer {
   ]);
 }
 
-test('clears a completed kiosk enrollment before the next visitor', async ({ page }, testInfo) => {
-  // Carbon button transitions would let the accessibility scan measure half-faded colours, and Carbon keeps its
-  // colour transitions under reduced motion, so they are switched off for the page.
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.addInitScript(() => {
-    document.addEventListener('DOMContentLoaded', () => {
-      const style = document.createElement('style');
-      style.textContent = '*, *::before, *::after { transition-duration: 0s !important; }';
-      document.head.append(style);
-    });
-  });
-  const errors: Error[] = [];
-  page.on('pageerror', (error) => errors.push(error));
-  let contexts = 0;
-  let pendingEmail: string | null = null;
-  let verifiedEmail: string | null = null;
+const rulesVersion = {
+  id: '0192f6f8-743e-7c77-a349-cd07c3e8ab01',
+  humanRevision: '2026-09',
+  effectiveAt: '2026-09-01T00:00:00Z',
+};
+
+// The kiosk context, the presence list and the registration endpoints a first-time visitor reaches after a check-in
+// code that belongs to nobody yet; the 202 of that check-in is what opens the registration.
+async function mockRegistration(page: Page, state: Record<string, unknown>, counters: { started: number }) {
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith('/visitor-enrollment/context')) {
-      contexts += 1;
-      await route.fulfill({ status: 204 });
+    if (path.endsWith('/terminal/context')) {
+      await route.fulfill({
+        json: {
+          deviceId: '0192f6f8-743e-7c77-a349-cd07c3e8a940',
+          deviceName: 'Entrance',
+          allowTapCheckout: true,
+          offerSurveysAtCheckout: false,
+          kioskResetSeconds: 60,
+          checkInMethods: ['email_code'],
+          checkOutMethods: [],
+          capabilities: ['camera', 'file_upload'],
+          staffDestination: 'login',
+          staffToolsEnabled: false,
+        },
+      });
+    } else if (path.endsWith('/terminal/presence')) {
+      await route.fulfill({ json: { items: [], count: 0 } });
+    } else if (path.endsWith('/terminal/email-code')) {
+      await route.fulfill({ status: 202 });
+    } else if (path.endsWith('/terminal/check-in/email-code')) {
+      counters.started += 1;
+      await route.fulfill({ status: 202, json: { expiresAt: '2030-01-01T00:00:00Z' } });
     } else if (path.endsWith('/visitor-enrollment/state')) {
       await route.fulfill({
         json: {
-          email: verifiedEmail,
-          emailVerified: verifiedEmail !== null,
+          email: 'local@example.test',
+          emailVerified: true,
           capabilities: ['camera', 'file_upload'],
           labRulesRequired: true,
-          currentLabRules: {
-            id: '0192f6f8-743e-7c77-a349-cd07c3e8ab01',
-            humanRevision: '2026-09',
-            effectiveAt: '2026-09-01T00:00:00Z',
-          },
+          currentLabRules: rulesVersion,
           consentCategories: [
             {
               id: '0192f6f8-743e-7c77-a349-cd07c3e8ab21',
@@ -89,21 +98,9 @@ test('clears a completed kiosk enrollment before the next visitor', async ({ pag
             },
           ],
           expiresAt: '2030-01-01T00:00:00Z',
+          ...state,
         },
       });
-    } else if (path.endsWith('/visitor-enrollment/email-verification')) {
-      pendingEmail = (route.request().postDataJSON() as { email: string }).email;
-      await route.fulfill({ status: 202 });
-    } else if (path.endsWith('/visitor-enrollment/email-verification/confirm')) {
-      if ((route.request().postDataJSON() as { code: string }).code !== '123456') {
-        await route.fulfill({
-          status: 422,
-          json: { code: 'challenge_invalid', message: 'The code is invalid or expired' },
-        });
-        return;
-      }
-      verifiedEmail = pendingEmail;
-      await route.fulfill({ status: 204 });
     } else if (path.endsWith('/visitor-enrollment/lab-rules.pdf')) {
       await route.fulfill({ contentType: 'application/pdf', body: labRulesPdf });
     } else if (path.endsWith('/visitor-enrollment/submissions')) {
@@ -121,30 +118,53 @@ test('clears a completed kiosk enrollment before the next visitor', async ({ pag
       await route.fulfill({ status: 401, json: { code: 'invalid_session', message: 'Sign in required' } });
     }
   });
-  await page.goto('/visitor-enrollment');
+}
+
+async function reachRegistration(page: Page) {
+  await page.goto('/kiosk');
+  await page.getByRole('button', { name: 'Check in' }).click();
+  await page.getByLabel('Email', { exact: true }).fill('local@example.test');
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await expect(page.getByLabel('Code', { exact: true })).toBeFocused();
+  await enterCode(page, '123456');
+  await page.getByRole('button', { name: 'Check in' }).last().click();
+}
+
+async function noMotion(page: Page) {
+  // Carbon button transitions would let the accessibility scan measure half-faded colours, and Carbon keeps its
+  // colour transitions under reduced motion, so they are switched off for the page.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent = '*, *::before, *::after { transition-duration: 0s !important; }';
+      document.head.append(style);
+    });
+  });
+}
+
+test('registers a new visitor after an emailed code and ends on the welcome screen', async ({ page }, testInfo) => {
+  await noMotion(page);
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  const counters = { started: 0 };
+  await mockRegistration(page, {}, counters);
+  await reachRegistration(page);
+
+  // Step 1: names only; the email that was confirmed with the code is shown read-only.
   await expect(page.getByRole('heading', { name: 'About you' })).toBeFocused();
+  await expect(page.getByLabel('Email', { exact: true })).toHaveValue('local@example.test');
+  await expect(page.getByLabel('Email', { exact: true })).toHaveAttribute('readonly', '');
+  await expect(page.getByRole('button', { name: 'Send code' })).toHaveCount(0);
   await page.getByLabel('First name', { exact: true }).fill('Local');
   await page.getByLabel('Last name', { exact: true }).fill('Visitor');
-  await page.getByLabel('Email', { exact: true }).fill('local@example.test');
-  await expect(page.getByRole('button', { name: 'Send code' })).toBeEnabled();
   await page.mouse.move(0, 0);
   // The whole step fits the viewport: the page itself never scrolls.
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath('visitor-step-1.png') });
-  await page.getByRole('button', { name: 'Send code' }).click();
-  await expect(page.getByRole('heading', { name: 'Code' })).toBeVisible();
-  await expect(page.getByLabel('Code', { exact: true })).toBeFocused();
-  // A wrong code stays on the step; the mock accepts 123456.
-  await enterCode(page, '000000');
-  await page.getByRole('button', { name: 'Verify code' }).click();
-  await expect(page.getByText(/The code is not correct or has expired/)).toBeVisible();
-  await page.getByRole('group', { name: 'Code keypad' }).getByRole('button', { name: 'Clear' }).click();
-  await enterCode(page, '123456');
-  await page.mouse.move(0, 0);
-  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([]);
-  await page.screenshot({ path: testInfo.outputPath('visitor-code.png') });
-  await page.getByRole('button', { name: 'Verify code' }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
+
   await expect(page.getByRole('heading', { name: 'Profile photo' })).toBeFocused();
   await page
     .getByLabel('or upload a profile photo', { exact: true })
@@ -157,8 +177,8 @@ test('clears a completed kiosk enrollment before the next visitor', async ({ pag
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath('visitor-photo.png') });
-  // "Use photo" keeps the photo and moves on.
   await page.getByRole('button', { name: 'Use photo' }).click();
+
   await expect(page.getByRole('heading', { name: 'Messages' })).toBeFocused();
   // Carbon draws the switch over its button; a visitor taps the drawn switch.
   await page
@@ -169,12 +189,12 @@ test('clears a completed kiosk enrollment before the next visitor', async ({ pag
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath('visitor-messages.png') });
   await page.getByRole('button', { name: 'Next' }).click();
+
   await expect(page.getByRole('heading', { name: 'Lab Rules' })).toBeFocused();
   await expect(page.getByLabel('I have read and accept the Lab Rules')).toBeDisabled();
   await page.getByRole('button', { name: 'View current Lab Rules PDF' }).click();
   const rules = page.getByRole('dialog', { name: 'Lab Rules, revision 2026-09' });
   await expect(rules.getByRole('img', { name: 'Page 1 of 1' })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath('visitor-lab-rules-pdf.png') });
   // The agreement unlocks only once the rules were scrolled to their end.
   // A person scrolls and then closes; the scroll event is dispatched here so the immediate Escape cannot outrun it.
   await rules.locator('.cds--modal-content').evaluate((box) => {
@@ -185,15 +205,15 @@ test('clears a completed kiosk enrollment before the next visitor', async ({ pag
   await expect(rules).toBeHidden();
   await expect(page.getByLabel('I have read and accept the Lab Rules')).toBeEnabled();
   await page.getByText(/I have read and accept the Lab Rules/).click();
-  await page.screenshot({ path: testInfo.outputPath('visitor-step-4.png') });
   await page.getByRole('button', { name: 'Register and check in' }).click();
-  await expect(page.getByRole('heading', { name: 'Local, your account is ready.' })).toBeVisible();
+
+  // The kiosk's own welcome screen, not a page of its own.
+  await expect(page.getByRole('heading', { name: 'Welcome, Local!' })).toBeVisible();
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath('visitor-submitted.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([]);
-  await page.screenshot({ path: testInfo.outputPath('visitor-submitted-mobile.png'), fullPage: true });
-  expect(contexts).toBe(1);
+  expect(counters.started).toBe(1);
   expect(errors).toEqual([]);
 });
 
@@ -203,35 +223,27 @@ test('opens an external privacy policy in a dialog instead of leaving the kiosk'
   await page.route(privacyUrl, (route) =>
     route.fulfill({ contentType: 'text/html', body: '<h1>Privacy at the example lab</h1>' }),
   );
-  await page.route('**/api/v1/**', async (route) => {
+  await mockRegistration(
+    page,
+    { capabilities: [], labRulesRequired: false, currentLabRules: null, consentCategories: [] },
+    { started: 0 },
+  );
+  // Registered after the generic handler, so it answers first for these two routes.
+  await page.route('**/api/v1/public/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('/public/config')) {
-      const response = await route.fetch();
-      const configuration = await response.json();
+      const configuration = defaultPublicBrandingConfiguration();
       configuration.legal.privacy = { mode: 'external', href: privacyUrl };
-      await route.fulfill({ response, json: configuration });
+      await route.fulfill({ json: configuration });
     } else if (path.endsWith('/public/legal/privacy')) {
       await route.fulfill({
         json: { kind: 'privacy', title: 'Privacy policy', mode: 'external', markdown: '', externalUrl: privacyUrl },
       });
-    } else if (path.endsWith('/visitor-enrollment/context')) {
-      await route.fulfill({ status: 204 });
-    } else if (path.endsWith('/visitor-enrollment/state')) {
-      await route.fulfill({
-        json: {
-          email: null,
-          emailVerified: false,
-          capabilities: [],
-          labRulesRequired: false,
-          consentCategories: [],
-          expiresAt: '2030-01-01T00:00:00Z',
-        },
-      });
     } else {
-      await route.fulfill({ status: 401, json: { code: 'invalid_session', message: 'Sign in required' } });
+      await route.fallback();
     }
   });
-  await page.goto('/visitor-enrollment');
+  await reachRegistration(page);
   await expect(page.getByRole('heading', { name: 'About you' })).toBeFocused();
   const link = page
     .getByRole('navigation', { name: 'Legal information' })
@@ -246,7 +258,7 @@ test('opens an external privacy policy in a dialog instead of leaving the kiosk'
   await page.screenshot({ path: testInfo.outputPath('kiosk-privacy-dialog.png') });
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(dialog).toBeHidden();
-  await expect(page).toHaveURL(/\/visitor-enrollment$/);
+  await expect(page).toHaveURL(/\/kiosk$/);
 });
 
 /** Types a code on the on-screen keypad, the way a visitor enters it at the kiosk. */
