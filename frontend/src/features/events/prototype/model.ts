@@ -4,7 +4,7 @@
  * without a backend.
  */
 import { addCalendarDays, dateInAppTimeZone } from '../../../app/dateTime';
-import { weekdayOf } from '../../opendays/model/dates';
+import { dateOf, shortDate, timeRange, weekdayOf } from '../../opendays/model/dates';
 import { toInstant } from '../format';
 
 export type Persona = 'supervisor' | 'trainee' | 'organizer';
@@ -644,3 +644,14 @@ export const initials = (name: string) =>
     .join('')
     .slice(0, 2)
     .toUpperCase();
+
+/** The event's dates for lists: one day with its times, or the first and last day. */
+export function rangeLabel(event: ProtoEvent) {
+  const range = rangeOf(event);
+  if (!range) return 'No date yet';
+  const start = dateOf(range.startsAt);
+  const end = dateOf(range.endsAt);
+  return start === end
+    ? `${shortDate(start)}, ${timeRange(range.startsAt, range.endsAt)}`
+    : `${shortDate(start)} – ${shortDate(end)}`;
+}

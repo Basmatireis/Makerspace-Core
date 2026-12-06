@@ -9,6 +9,7 @@ import { PanelFrame } from '../../../app/components/PanelFrame';
 import { PageShell } from '../../../app/PageShell';
 import { EmptyState } from '../../../app/PageState';
 import { SectionTabs } from '../../opendays/components/SectionTabs';
+import { EventPanel } from './EventPanel';
 import { EventsTable } from './EventsTable';
 import {
   allShifts,
@@ -54,6 +55,7 @@ function EventsHome() {
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
+  const [selectedEvent, setSelectedEvent] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   // Filters in the table toolbar instead of extra tabs: only my shifts among the upcoming ones, past events in the table.
   const [onlyMine, setOnlyMine] = useState(false);
@@ -82,8 +84,12 @@ function EventsHome() {
 
   const sections: { id: Section; label: string; count?: number }[] = [
     { id: 'open', label: 'Upcoming events', count: open.length },
-    ...(organizer ? [{ id: 'short' as const, label: 'Short-staffed', count: short.length }] : []),
-    { id: 'events', label: 'Events', count: upcoming.length },
+    ...(organizer
+      ? [
+          { id: 'short' as const, label: 'Short-staffed', count: short.length },
+          { id: 'events' as const, label: 'Events', count: upcoming.length },
+        ]
+      : []),
   ];
   const requested = params.get('tab') as Section | null;
   const section: Section =
@@ -118,7 +124,11 @@ function EventsHome() {
         const rows = [...upcoming, ...(withPast ? byScope('past') : [])].filter(
           (event) => !search || event.name.toLowerCase().includes(search.toLowerCase()),
         );
-        return rows.length ? <EventsTable events={rows} /> : <EmptyState title="No events here" />;
+        return rows.length ? (
+          <EventsTable events={rows} selectedId={selectedEvent} onSelect={setSelectedEvent} />
+        ) : (
+          <EmptyState title="No events here" />
+        );
       })()
     ) : shown.length === 0 ? (
       <EmptyState
@@ -147,18 +157,24 @@ function EventsHome() {
     );
 
   const isShiftSection = section === 'open' || section === 'short';
+  const focusEvent = events.find((event) => event.id === selectedEvent) ?? null;
   return (
     <PageShell
       title="Events"
       width="fluid"
       className="open-days-page evp-page"
-      tabs={<SectionTabs label="Event sections" sections={sections} selected={section} onChange={setSection} />}
+      // Helpers cannot edit events, so they only get the upcoming shifts: no table, no tabs.
+      tabs={
+        organizer ? (
+          <SectionTabs label="Event sections" sections={sections} selected={section} onChange={setSection} />
+        ) : undefined
+      }
     >
       <div className="od-page">
         <PrototypeBar />
         <ShiftEditHost />
         {creating && <EventDetailsModal event={null} onClose={() => setCreating(false)} />}
-        <div className={isShiftSection ? 'od-split' : undefined}>
+        <div className="od-split">
           <div className="od-main">
             <TableToolbar aria-label="Events toolbar">
               <TableToolbarContent>
@@ -203,6 +219,16 @@ function EventsHome() {
             </TableToolbar>
             {list}
           </div>
+          {section === 'events' && (
+            <PanelFrame
+              label="Event details"
+              open={Boolean(focusEvent)}
+              onClose={() => setSelectedEvent(null)}
+              placeholder={<p>Pick an event to see its staffing, registrations and open tasks.</p>}
+            >
+              {focusEvent && <EventPanel event={focusEvent} onClose={() => setSelectedEvent(null)} />}
+            </PanelFrame>
+          )}
           {isShiftSection && (
             <PanelFrame
               label="Shift details"

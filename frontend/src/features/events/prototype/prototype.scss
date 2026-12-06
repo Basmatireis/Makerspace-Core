@@ -707,3 +707,35 @@
   background: theme.$layer-selected-01;
   color: theme.$text-primary;
 }
+
+// Event detail beside the events table.
+.evp-table tr.evp-row-link.is-selected > td {
+  background: theme.$layer-selected-01;
+}
+.evp-panel-tags {
+  display: flex;
+  gap: $spacing-03;
+}
+.evp-panel-list {
+  display: grid;
+  margin-block-start: $spacing-04;
+}
+.evp-panel-list > li {
+  display: flex;
+  justify-content: space-between;
+  gap: $spacing-05;
+  padding-block: $spacing-03;
+  border-block-end: 1px solid theme.$border-subtle-01;
+  @include type-style('body-compact-01');
+}
+.evp-panel-list small {
+  display: block;
+  color: theme.$text-secondary;
+  @include type-style('label-01');
+}
+.evp-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+  margin-block-start: $spacing-05;
+}
