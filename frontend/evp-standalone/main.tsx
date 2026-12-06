@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- PROTOTYPE: a standalone entry point, never hot-reloaded as a module */
 // PROTOTYPE: standalone build of the events prototype, without the API or sign-in. The shell copies the look of
 // AppShell (header, side navigation, background art); entries outside the prototype only show a notice.
 import { StrictMode, useEffect, useState } from 'react';
