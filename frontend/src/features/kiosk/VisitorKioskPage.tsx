@@ -19,7 +19,7 @@ import { useBranding } from '../branding/branding';
 import { LegalLinks } from '../branding/LegalLinks';
 import { ConsentScreen } from './components/ConsentScreen';
 import { CheckOutScreen } from './components/CheckOutScreen';
-import type { Credentials, LabRulesNeed } from './components/checkIn';
+import { isRegistrationStarted, type Credentials, type LabRulesNeed } from './components/checkIn';
 import { CredentialsScreen } from './components/CredentialsScreen';
 import { LabRulesScreen } from './components/LabRulesScreen';
 import { HomeScreen } from './components/HomeScreen';
@@ -45,6 +45,8 @@ const CameraCalibrationScreen = lazy(() =>
 const PriceLookup = lazy(() => import('./price/PriceLookup'));
 // Visitor uploads load only on a tablet that takes them, when a person opens them.
 const UploadScreen = lazy(() => import('./upload/UploadScreen'));
+// The registration of a new visitor brings its own styles, camera and PDF viewer; it loads only when a code opens it.
+const VisitorRegistration = lazy(() => import('../visitor/VisitorRegistration'));
 
 type ResultState = {
   kind: 'result';
@@ -59,14 +61,14 @@ type Screen =
   | { kind: 'home' }
   | { kind: 'check-in' }
   | { kind: 'check-out'; preselected: string | null }
-  /** Check-out with credentials on a kiosk that also checks out by a tap. */
-  | { kind: 'check-out-credentials' }
   | { kind: 'lab-rules'; credentials: Credentials; need: LabRulesNeed }
   | { kind: 'consent'; visitId: string; categories: TerminalConsentCategory[]; result: ResultState }
   | { kind: 'survey-offer'; offer: TerminalSurveyOffer; result: ResultState }
   /** The staff PIN of this tablet, and the staff area it unlocks. */
   | { kind: 'staff-pin' }
   | { kind: 'staff' }
+  /** An emailed check-in code belonged to nobody yet: the new visitor registers, then is checked in. */
+  | { kind: 'register' }
   /** Price lookup for machine time and materials, open to everybody at the tablet. */
   | { kind: 'price' }
   /** A person tapped in the presence list. */
@@ -161,7 +163,6 @@ export function VisitorKioskPage() {
       </Suspense>
     );
   const contextNotices = context.notices ?? [];
-  const publicTap = context.allowTapCheckout;
   const uploads = context.visitorUploadsEnabled;
   const home = () => {
     publicCheckout.reset();
@@ -172,21 +173,38 @@ export function VisitorKioskPage() {
     setScreen({ kind: 'check-out', preselected });
   };
 
-  function credentialsDone(mode: 'check-in' | 'check-out', result: Visit) {
+  function checkedIn(result: Visit) {
     void queryClient.invalidateQueries({ queryKey: presenceKey });
-    const at = mode === 'check-in' ? result.checkedInAt : (result.checkedOutAt ?? new Date().toISOString());
     const forEveryone = contextNotices.filter((notice) => notice.mode === 'everyone_today');
-    const notices = mode === 'check-in' ? [...(result.notices ?? []), ...forEveryone] : [];
-    const next: ResultState = { kind: 'result', mode, displayName: result.displayName, at, notices };
-    if (mode === 'check-in' && result.consentRequired && result.consentCategories?.length) {
+    const notices = [...(result.notices ?? []), ...forEveryone];
+    const next: ResultState = {
+      kind: 'result',
+      mode: 'check-in',
+      displayName: result.displayName,
+      at: result.checkedInAt,
+      notices,
+    };
+    if (result.consentRequired && result.consentCategories?.length) {
       // Asked once, before the welcome: the person cannot skip it, but every answer may be "No".
       setScreen({ kind: 'consent', visitId: result.id, categories: result.consentCategories, result: next });
-    } else if (mode === 'check-out' && result.surveyOffer) {
-      setScreen({ kind: 'survey-offer', offer: result.surveyOffer, result: next });
     } else {
       setScreen(next);
     }
   }
+
+  function registrationDone(displayName: string) {
+    void queryClient.invalidateQueries({ queryKey: presenceKey });
+    const notices = contextNotices.filter((notice) => notice.mode === 'everyone_today');
+    setScreen({ kind: 'result', mode: 'check-in', displayName, at: new Date().toISOString(), notices });
+  }
+
+  // The registration is a full-screen flow of its own (header, steps, footer), like the staff area.
+  if (screen.kind === 'register')
+    return (
+      <Suspense fallback={<FullPageLoading label="Loading registration" />}>
+        <VisitorRegistration onDone={registrationDone} onCancel={home} />
+      </Suspense>
+    );
 
   // The unlocked staff area brings its own header and uses the whole width; the presence list is for visitors.
   if (screen.kind === 'staff')
@@ -236,7 +254,7 @@ export function VisitorKioskPage() {
             visitId={screen.visitId}
             presence={presence.data?.items ?? []}
             resetSeconds={context.kioskResetSeconds}
-            onCheckOut={publicTap ? (visitId) => openCheckOut(visitId) : undefined}
+            onCheckOut={(visitId) => openCheckOut(visitId)}
             onUpload={uploads ? (visitId) => setScreen({ kind: 'upload', visitId }) : undefined}
             onBack={home}
           />
@@ -261,40 +279,21 @@ export function VisitorKioskPage() {
         )}
         {screen.kind === 'check-in' && (
           <CredentialsScreen
-            mode="check-in"
-            methods={context.checkInMethods}
-            onSuccess={(result) => credentialsDone('check-in', result)}
+            onSuccess={checkedIn}
+            onRegistration={() => setScreen({ kind: 'register' })}
             onLabRulesNeeded={(credentials, need) => setScreen({ kind: 'lab-rules', credentials, need })}
             onCancel={home}
           />
         )}
-        {screen.kind === 'check-out' &&
-          (publicTap ? (
-            <CheckOutScreen
-              key={screen.preselected ?? ''}
-              presence={presence.data?.items ?? []}
-              preselected={screen.preselected}
-              pending={publicCheckout.isPending}
-              error={publicCheckout.isError ? publicCheckout.error.message : ''}
-              onCheckOut={(visit) => publicCheckout.mutate(visit.visitId)}
-              onUseCredentials={
-                context.checkOutMethods.length > 0 ? () => setScreen({ kind: 'check-out-credentials' }) : undefined
-              }
-              onCancel={home}
-            />
-          ) : (
-            <CredentialsScreen
-              mode="check-out"
-              methods={context.checkOutMethods}
-              onSuccess={(result) => credentialsDone('check-out', result)}
-              onCancel={home}
-            />
-          ))}
-        {screen.kind === 'check-out-credentials' && (
-          <CredentialsScreen
-            mode="check-out"
-            methods={context.checkOutMethods}
-            onSuccess={(result) => credentialsDone('check-out', result)}
+        {/* Checking out needs no sign-in: the person picks their name in the presence list. */}
+        {screen.kind === 'check-out' && (
+          <CheckOutScreen
+            key={screen.preselected ?? ''}
+            presence={presence.data?.items ?? []}
+            preselected={screen.preselected}
+            pending={publicCheckout.isPending}
+            error={publicCheckout.isError ? publicCheckout.error.message : ''}
+            onCheckOut={(visit) => publicCheckout.mutate(visit.visitId)}
             onCancel={home}
           />
         )}
@@ -302,7 +301,9 @@ export function VisitorKioskPage() {
           <LabRulesScreen
             credentials={screen.credentials}
             need={screen.need}
-            onSuccess={(result) => credentialsDone('check-in', result)}
+            onSuccess={(result) =>
+              isRegistrationStarted(result) ? setScreen({ kind: 'register' }) : checkedIn(result)
+            }
             onCancel={home}
           />
         )}
@@ -340,7 +341,7 @@ export function VisitorKioskPage() {
         <PresencePanel
           items={presence.data?.items ?? []}
           onSelect={(visit) => setScreen({ kind: 'person', visitId: visit.visitId })}
-          canCheckOut={publicTap}
+          canCheckOut
           canUpload={uploads}
         />
       )}

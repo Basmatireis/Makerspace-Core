@@ -20,6 +20,10 @@ func (failingMailer) SendEmailLoginCode(context.Context, string, string, time.Ti
 	return errors.New("provider down")
 }
 
+func (failingMailer) SendKioskEmailCode(context.Context, string, string, time.Time) error {
+	return errors.New("provider down")
+}
+
 func rateLimitRow(t *testing.T, f checkInFixture, action string) (attempts int, blocked bool) {
 	t.Helper()
 	err := f.pool.QueryRow(
@@ -38,7 +42,6 @@ func TestKioskCodeRequestsAreLimitedPerDeviceNotPerClient(t *testing.T) {
 	ctx := testContext(t)
 	authService, _ := newEmailCodeAuth(t, f.pool)
 	kiosk := attendance.NewService(f.pool, authService, f.labRules, nil)
-	setKioskMethods(t, f, []string{"email_code"}, []string{"email_code"}, false)
 
 	// Many visitors at one tablet exceed the web budget of twenty per client without being blocked.
 	for index := range 25 {
@@ -71,7 +74,6 @@ func TestKioskCodeRequestsKeepThePerAddressLimit(t *testing.T) {
 	enableEmailCode(t, f.pool, f.visitor)
 	authService, notifier := newEmailCodeAuth(t, f.pool)
 	kiosk := attendance.NewService(f.pool, authService, f.labRules, nil)
-	setKioskMethods(t, f, []string{"email_code"}, []string{"email_code"}, false)
 	email := "kiosk-visitor@example.test"
 	for range 5 {
 		if err := kiosk.RequestEmailCode(ctx, f.device, email, nil); err != nil {

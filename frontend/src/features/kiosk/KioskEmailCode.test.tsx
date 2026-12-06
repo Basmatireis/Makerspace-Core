@@ -28,7 +28,7 @@ const visit = {
   version: 1,
 };
 
-function mockKiosk(methods: string[] = ['pin', 'email_code']) {
+function mockKiosk() {
   server.use(
     http.get('*/api/v1/terminal/context', () =>
       HttpResponse.json({
@@ -37,8 +37,8 @@ function mockKiosk(methods: string[] = ['pin', 'email_code']) {
         allowTapCheckout: true,
         offerSurveysAtCheckout: false,
         kioskResetSeconds: 60,
-        checkInMethods: methods,
-        checkOutMethods: methods,
+        checkInMethods: ['email_code'],
+        checkOutMethods: [],
         capabilities: ['nfc'],
         staffDestination: 'login',
         staffToolsEnabled: false,
@@ -67,14 +67,13 @@ async function requestCode(user: ReturnType<typeof userEvent.setup>, requests: u
   expect(code).toHaveAttribute('inputmode', 'none');
   expect(screen.getByRole('group', { name: 'Code keypad' })).toBeInTheDocument();
   expect(screen.getByText(/No code\? Check your spam folder/)).toBeInTheDocument();
-  // The register callout and the method switcher make room for the code and its keypad.
-  expect(screen.queryByText('First time here?')).toBeNull();
+  // The method switcher makes room for the code and its keypad.
   expect(screen.queryByRole('tab', { name: 'Email code' })).toBeNull();
   return code;
 }
 
 describe('kiosk check-in with an emailed code', () => {
-  it('offers the email code first, mails a code and checks the person in with it', async () => {
+  it('checks in only with an emailed code: mails a code and checks the person in with it', async () => {
     const mails: unknown[] = [];
     const bodies: unknown[] = [];
     mockKiosk();
@@ -87,8 +86,9 @@ describe('kiosk check-in with an emailed code', () => {
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
     await user.click(await screen.findByRole('button', { name: 'Check in' }));
-    expect(await screen.findByRole('tab', { name: 'Email code' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Login name and PIN' })).toBeInTheDocument();
+    // Check-in takes only the emailed code: no switcher.
+    expect(await screen.findByLabelText('Email')).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back' }));
 
     const code = await requestCode(user, mails);
@@ -105,7 +105,7 @@ describe('kiosk check-in with an emailed code', () => {
 
   it('says so when the code is wrong or expired and lets the person ask for a new one', async () => {
     const mails: unknown[] = [];
-    mockKiosk(['email_code']);
+    mockKiosk();
     server.use(
       http.post('*/api/v1/terminal/check-in/email-code', () =>
         HttpResponse.json({ code: 'invalid_credentials', message: 'Invalid' }, { status: 401 }),
@@ -126,7 +126,7 @@ describe('kiosk check-in with an emailed code', () => {
   it('resubmits the same code after the person confirmed the Lab Rules', async () => {
     const mails: unknown[] = [];
     const bodies: Record<string, unknown>[] = [];
-    mockKiosk(['email_code']);
+    mockKiosk();
     server.use(
       http.post('*/api/v1/terminal/check-in/email-code', async ({ request }) => {
         const body = (await request.json()) as Record<string, unknown>;
