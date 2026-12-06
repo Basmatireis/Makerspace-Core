@@ -537,7 +537,10 @@ function InsideOverview({ summary, group }: { summary: WorkingGroupSummary; grou
   const budget = useQuery({
     ...budgetOptions({}),
     enabled:
-      summary.isMember || summary.isLead || hasPermission(currentUser, PermissionId.working_group_financesmanage),
+      summary.isMember ||
+      summary.isLead ||
+      canManageWorkingGroups(currentUser) ||
+      hasPermission(currentUser, PermissionId.working_group_financesmanage),
   });
   const pin = useDialogOpener();
   const change = useDialogOpener<StatusTarget>();

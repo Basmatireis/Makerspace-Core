@@ -122,6 +122,7 @@ type Querier interface {
 	ListWorkingGroupActivity(ctx context.Context, arg ListWorkingGroupActivityParams) ([]ListWorkingGroupActivityRow, error)
 	ListWorkingGroupBookings(ctx context.Context, arg ListWorkingGroupBookingsParams) ([]ListWorkingGroupBookingsRow, error)
 	// The figures of every group (all_groups) or of the groups the caller is a member of, optionally of one group.
+	// Purchases of a project paid from an external source never count against the group budget.
 	ListWorkingGroupBudgetFigures(ctx context.Context, arg ListWorkingGroupBudgetFiguresParams) ([]ListWorkingGroupBudgetFiguresRow, error)
 	ListWorkingGroupBudgetPeriods(ctx context.Context) ([]ListWorkingGroupBudgetPeriodsRow, error)
 	ListWorkingGroupColumns(ctx context.Context, groupID uuid.UUID) ([]ListWorkingGroupColumnsRow, error)
@@ -151,10 +152,10 @@ type Querier interface {
 	ListWorkingGroupProjectPurchaseFileIDs(ctx context.Context, projectID *uuid.UUID) ([]*uuid.UUID, error)
 	ListWorkingGroupProjectPurchases(ctx context.Context, projectID *uuid.UUID) ([]ListWorkingGroupProjectPurchasesRow, error)
 	ListWorkingGroupProjectRequests(ctx context.Context) ([]ListWorkingGroupProjectRequestsRow, error)
-	// Projects the caller may see: every one for a finance manager, otherwise those of the caller's groups.
+	// Projects the caller may see: every one for a finance manager or management (caller_finance), otherwise those of the caller's groups.
 	ListWorkingGroupProjects(ctx context.Context, arg ListWorkingGroupProjectsParams) ([]ListWorkingGroupProjectsRow, error)
 	ListWorkingGroupPurchaseOrders(ctx context.Context, arg ListWorkingGroupPurchaseOrdersParams) ([]ListWorkingGroupPurchaseOrdersRow, error)
-	// Purchases the caller may see: every one for a finance manager, otherwise those of the caller's groups.
+	// Purchases the caller may see: every one for a finance manager or management (caller_finance), otherwise those of the caller's groups.
 	ListWorkingGroupPurchases(ctx context.Context, arg ListWorkingGroupPurchasesParams) ([]ListWorkingGroupPurchasesRow, error)
 	// The last change before the window of every item: the status the window starts with.
 	ListWorkingGroupStatusBaselines(ctx context.Context, windowStart time.Time) ([]ListWorkingGroupStatusBaselinesRow, error)
@@ -240,6 +241,8 @@ type Querier interface {
 	WorkingGroupMovementHasIncome(ctx context.Context, cashMovementID *uuid.UUID) (bool, error)
 	WorkingGroupMovementsWithIncome(ctx context.Context, ids []string) ([]uuid.UUID, error)
 	WorkingGroupPeriodHasBookedAhead(ctx context.Context, periodID uuid.UUID) (bool, error)
+	// Whether a project has a purchase that counts in a closed period's figures; who pays may then no longer change.
+	WorkingGroupProjectHasPurchasesInClosedPeriod(ctx context.Context, projectID *uuid.UUID) (bool, error)
 }
 
 var _ Querier = (*Queries)(nil)

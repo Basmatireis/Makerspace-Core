@@ -1,7 +1,7 @@
 -- name: ListWorkingGroups :many
 SELECT g.id, g.name, g.description,
        lead.person_id AS lead_person_id,
-       btrim(lead_person.first_name || ' ' || lead_person.last_name)::text AS lead_display_name,
+       COALESCE(btrim(lead_person.first_name || ' ' || lead_person.last_name), '')::text AS lead_display_name,
        (SELECT count(*) FROM working_group_members m WHERE m.group_id = g.id)::bigint AS member_count,
        (SELECT count(*) FROM working_group_machines wm WHERE wm.group_id = g.id)::bigint AS machine_count,
        EXISTS (
@@ -21,7 +21,7 @@ ORDER BY lower(g.name), g.id;
 -- name: GetWorkingGroup :one
 SELECT g.id, g.name, g.description, g.chat_url, g.version,
        lead.person_id AS lead_person_id,
-       btrim(lead_person.first_name || ' ' || lead_person.last_name)::text AS lead_display_name,
+       COALESCE(btrim(lead_person.first_name || ' ' || lead_person.last_name), '')::text AS lead_display_name,
        (SELECT count(*) FROM working_group_members m WHERE m.group_id = g.id)::bigint AS member_count,
        (SELECT count(*) FROM working_group_machines wm WHERE wm.group_id = g.id)::bigint AS machine_count,
        EXISTS (
@@ -541,13 +541,16 @@ ON CONFLICT (period_id, group_id) DO UPDATE SET amount = EXCLUDED.amount, update
 
 -- name: ListWorkingGroupBudgetFigures :many
 -- The figures of every group (all_groups) or of the groups the caller is a member of, optionally of one group.
+-- Purchases of a project paid from an external source never count against the group budget.
 SELECT g.id AS group_id, g.name AS group_name,
        COALESCE(s.amount, 0)::text AS given,
        (COALESCE((SELECT sum(COALESCE(p.receipt_amount, p.quantity * p.unit_price)) FROM working_group_purchases p
-                  WHERE p.group_id = g.id AND p.period_id = sqlc.arg(period_id) AND p.status IN ('ordered', 'bought', 'received', 'refunded')), 0)
+                  WHERE p.group_id = g.id AND p.period_id = sqlc.arg(period_id) AND p.status IN ('ordered', 'bought', 'received', 'refunded')
+                    AND NOT EXISTS (SELECT 1 FROM working_group_projects xp WHERE xp.id = p.project_id AND xp.paid_from = 'external')), 0)
         + COALESCE((SELECT sum(b.amount) FROM working_group_bookings b WHERE b.group_id = g.id AND b.period_id = sqlc.arg(period_id)), 0))::text AS spent,
        (COALESCE((SELECT sum(p.quantity * p.unit_price) FROM working_group_purchases p
-                  WHERE p.group_id = g.id AND p.period_id = sqlc.arg(period_id) AND p.status = 'approved'), 0)
+                  WHERE p.group_id = g.id AND p.period_id = sqlc.arg(period_id) AND p.status = 'approved'
+                    AND NOT EXISTS (SELECT 1 FROM working_group_projects xp WHERE xp.id = p.project_id AND xp.paid_from = 'external')), 0)
         -- A running project paid from the group budget reserves what is still planned beyond its purchases; it counts
         -- in the period that is open today.
         + CASE WHEN EXISTS (SELECT 1 FROM working_group_budget_periods bp WHERE bp.id = sqlc.arg(period_id) AND bp.closed_at IS NULL
@@ -594,7 +597,7 @@ UPDATE working_group_project_requests SET number = sqlc.arg(number), label = sql
 DELETE FROM working_group_project_requests WHERE id = sqlc.arg(id);
 
 -- name: ListWorkingGroupPurchases :many
--- Purchases the caller may see: every one for a finance manager, otherwise those of the caller's groups.
+-- Purchases the caller may see: every one for a finance manager or management (caller_finance), otherwise those of the caller's groups.
 SELECT p.id, p.group_id, g.name AS group_name, p.period_id, per.name AS period_name,
        (per.closed_at IS NOT NULL)::boolean AS period_closed,
        p.item, p.link, p.quantity, p.unit_price::text AS unit_price, (p.quantity * p.unit_price)::text AS estimated_total,
@@ -807,7 +810,7 @@ SELECT EXISTS (
 SELECT name FROM working_groups WHERE id = sqlc.arg(id);
 
 -- name: ListWorkingGroupProjects :many
--- Projects the caller may see: every one for a finance manager, otherwise those of the caller's groups.
+-- Projects the caller may see: every one for a finance manager or management (caller_finance), otherwise those of the caller's groups.
 SELECT pr.id, pr.group_id, g.name AS group_name, pr.title, pr.goal, pr.benefit, pr.starts_on, pr.ends_on, pr.people,
        pr.planned_income::text AS planned_income, pr.alcohol, pr.advance_requested, COALESCE(pr.advance_amount::text, '')::text AS advance_amount,
        COALESCE(pr.advance_status, '')::text AS advance_status, COALESCE(pr.paid_from, '')::text AS paid_from,
@@ -835,6 +838,14 @@ WHERE (sqlc.arg(caller_finance)::boolean
   AND (sqlc.narg(status)::text IS NULL OR pr.status = sqlc.narg(status))
 ORDER BY pr.created_at DESC, pr.id DESC
 LIMIT sqlc.arg(row_limit);
+
+-- name: WorkingGroupProjectHasPurchasesInClosedPeriod :one
+-- Whether a project has a purchase that counts in a closed period's figures; who pays may then no longer change.
+SELECT EXISTS (
+    SELECT 1 FROM working_group_purchases pu JOIN working_group_budget_periods per ON per.id = pu.period_id
+    WHERE pu.project_id = sqlc.arg(project_id) AND per.closed_at IS NOT NULL
+      AND pu.status IN ('approved', 'ordered', 'received', 'bought', 'refunded')
+);
 
 -- name: GetWorkingGroupProjectGroup :one
 SELECT group_id FROM working_group_projects WHERE id = sqlc.arg(id);

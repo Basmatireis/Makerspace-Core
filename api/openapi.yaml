@@ -22447,8 +22447,9 @@ components:
 
     CreateWorkingGroupRequest:
       type: object
+      description: Leave out leadPersonId to create the group without lead or members; a given lead becomes the first member.
       additionalProperties: false
-      required: [name, description, leadPersonId]
+      required: [name, description]
       properties:
         name: {type: string, minLength: 1, maxLength: 80}
         description: {type: string, maxLength: 500}

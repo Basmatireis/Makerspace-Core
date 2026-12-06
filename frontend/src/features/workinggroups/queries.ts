@@ -86,6 +86,10 @@ export const workingGroupMachinesOptions = queryOptions({
 export const canManageWorkingGroups = (currentUser: CurrentUser) =>
   hasPermission(currentUser, PermissionId.working_groupsmanage);
 
+/** Management acts as the lead of every group. UX only; the API decides again. */
+export const actsAsGroupLead = (currentUser: CurrentUser, group: { isLead: boolean } | undefined) =>
+  canManageWorkingGroups(currentUser) || Boolean(group?.isLead);
+
 /** The groups the caller may edit: all with `working_groups.manage`, otherwise the ones they lead. The API enforces it again. */
 export function editableWorkingGroups(currentUser: CurrentUser, groups: readonly WorkingGroupSummary[]) {
   if (!hasPermission(currentUser, PermissionId.working_groupsread)) return [];

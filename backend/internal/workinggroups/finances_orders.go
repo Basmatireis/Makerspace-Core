@@ -330,8 +330,8 @@ func (s *Service) OpenOrderInvoice(ctx context.Context, p authorization.Principa
 	return s.openFile(ctx, fileID)
 }
 
-// ListBookings lists direct bookings, newest first: every booking for finance managers, those of the caller's groups
-// for members.
+// ListBookings lists direct bookings, newest first: every booking for finance managers and management, those of the
+// caller's groups for members.
 func (s *Service) ListBookings(ctx context.Context, p authorization.Principal, groupID, periodID *uuid.UUID) ([]Booking, bool, error) {
 	if err := requireRead(p); err != nil {
 		return nil, false, err
@@ -355,7 +355,7 @@ func (s *Service) queryBookings(
 	limit int32,
 ) ([]Booking, error) {
 	rows, err := q.ListWorkingGroupBookings(ctx, workinggroupsdb.ListWorkingGroupBookingsParams{
-		CallerFinance: isFinance(p), CallerPersonID: p.PersonID, BookingID: id, GroupID: groupID, PeriodID: periodID, RowLimit: limit,
+		CallerFinance: seesEveryGroupsMoney(p), CallerPersonID: p.PersonID, BookingID: id, GroupID: groupID, PeriodID: periodID, RowLimit: limit,
 	})
 	if err != nil {
 		return nil, err

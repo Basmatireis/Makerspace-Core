@@ -30,7 +30,7 @@ func newPinFixture(t *testing.T, tag string) pinboardFixture {
 	f := pinboardFixture{taskFixture: newTaskFixture(t, pool, tag)}
 	var seeded seededAccount
 	f.otherMember, seeded = groupPrincipal(t, pool, tag+"-other", "working_groups.read")
-	other, err := f.service.Create(ctx, f.manager, workinggroups.CreateInput{Name: "Wood " + tag, LeadPersonID: seeded.personID}, nil)
+	other, err := f.service.Create(ctx, f.manager, workinggroups.CreateInput{Name: "Wood " + tag, LeadPersonID: &seeded.personID}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

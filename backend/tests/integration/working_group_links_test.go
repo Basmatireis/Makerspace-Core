@@ -36,10 +36,11 @@ func TestWorkingGroupTicketAndTodoLinksFollowTheirPermissionsAndVisibility(t *te
 	if _, err := link(f.outsider, &purchase.ID, nil, version); !apperror.IsCode(err, "permission_denied") {
 		t.Fatalf("outsider linking = %v", err)
 	}
-	// A manager who is neither a member nor a finance manager may edit the ticket but not see the purchase.
-	if _, err := link(f.manager, &purchase.ID, nil, version); !apperror.IsCode(err, "not_found") {
-		t.Fatalf("manager linking an unseen purchase = %v", err)
+	// Management acts as the lead of every group and may link the group's purchase.
+	if _, err := link(f.manager, &purchase.ID, nil, version); err != nil {
+		t.Fatalf("manager linking the group's purchase = %v", err)
 	}
+	version++
 	if _, err := link(f.lead, &purchase.ID, nil, version+7); !apperror.IsCode(err, "stale_write") {
 		t.Fatalf("stale link = %v", err)
 	}
@@ -62,8 +63,9 @@ func TestWorkingGroupTicketAndTodoLinksFollowTheirPermissionsAndVisibility(t *te
 	}, nil); !apperror.IsCode(err, "permission_denied") {
 		t.Fatalf("finance manager outside the group linking = %v", err)
 	}
-	if _, err := link(f.manager, &foreign[0].ID, nil, version); !apperror.IsCode(err, "not_found") {
-		t.Fatalf("manager without finance linking a foreign purchase = %v", err)
+	// Management sees every group's purchases, so a purchase of another group is refused as such.
+	if _, err := link(f.manager, &foreign[0].ID, nil, version); !apperror.IsCode(err, "working_group_link_other_group") {
+		t.Fatalf("manager linking a foreign purchase = %v", err)
 	}
 	// Somebody inside the group who sees both groups (finance manager who is also a member) gets 422 for a foreign one.
 	both, _ := groupPrincipal(t, f.pool, "wglink-both", "working_groups.read", "working_group_finances.manage")
@@ -85,11 +87,11 @@ func TestWorkingGroupTicketAndTodoLinksFollowTheirPermissionsAndVisibility(t *te
 	}
 	assertCount(t, f.pool, `SELECT count(*) FROM audit_events WHERE action = 'working_group_ticket.linked' AND resource_id = $1`, 1, ticket.Ticket.ID)
 
-	// Visibility of the link: the group and finance managers see it, the author outside the group does not.
+	// Visibility of the link: the group, management and finance managers see it, the author outside the group does not.
 	for who, want := range map[string]struct {
 		p    authorization.Principal
 		seen bool
-	}{"member": {f.member, true}, "finance": {f.finance, true}, "outsider": {f.outsider, false}, "manager": {f.manager, false}} {
+	}{"member": {f.member, true}, "finance": {f.finance, true}, "outsider": {f.outsider, false}, "manager": {f.manager, true}} {
 		got, err := f.service.GetTicket(ctx, want.p, ticket.Ticket.ID)
 		if err != nil {
 			t.Fatal(err)
@@ -318,9 +320,9 @@ func TestWorkingGroupActivityFollowsTheVisibilityOfItsRecords(t *testing.T) {
 			t.Errorf("outsider sees the title %q", e.Title)
 		}
 	}
-	// working_groups.manage alone gives the group's tickets, to-dos and notes but no money.
+	// working_groups.manage acts as the lead: tickets, to-dos, notes and the money matters.
 	managed := feed(f.manager, nil)
-	none(has(managed, append(append([]string{}, ticketKinds...), todoKinds...)...), "manager", moneyKinds...)
+	has(managed, append(append(append([]string{}, ticketKinds...), todoKinds...), moneyKinds...)...)
 	// A finance manager who is no member sees tickets and the money matters, not to-dos and notes.
 	finance := feed(f.finance, nil)
 	none(has(finance, append(append([]string{}, ticketKinds...), moneyKinds...)...), "finance manager", todoKinds...)
@@ -446,20 +448,19 @@ func TestWorkingGroupLinksCheckTheTargetBeforeTheVersionAndHideLinksInLists(t *t
 	if a, b := linkOf(f.outsider); a || b {
 		t.Errorf("outsider sees ticket link %v, to-do link %v", a, b)
 	}
-	if a, b := linkOf(f.manager); a || b {
-		t.Errorf("manager without membership or finance sees ticket link %v, to-do link %v", a, b)
+	if a, b := linkOf(f.manager); !a || !b {
+		t.Errorf("management acting as lead sees ticket link %v, to-do link %v", a, b)
 	}
 
-	// linkedTasks in the purchase and project lists reach people inside the group only; management alone sees no
-	// purchase or project at all.
-	if got, _, err := f.service.ListPurchases(ctx, f.manager, workinggroups.PurchaseFilter{GroupID: &f.group.ID}); err != nil || len(got) != 0 {
+	// linkedTasks in the purchase and project lists reach people inside the group; management acts as the lead.
+	if got, _, err := f.service.ListPurchases(ctx, f.manager, workinggroups.PurchaseFilter{GroupID: &f.group.ID}); err != nil || len(got) != 1 || len(got[0].LinkedTasks) != 2 {
 		t.Fatalf("purchases for management = %v, %v", got, err)
 	}
 	project := f.project(t, "Laser upgrade", "100.00")
 	if _, err := f.service.SetTicketLink(ctx, f.lead, ticket.Ticket.ID, workinggroups.LinkInput{ExpectedVersion: ticket.Ticket.Version + 1, ProjectID: &project.ID}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got, _, err := f.service.ListProjects(ctx, f.manager, workinggroups.ProjectFilter{GroupID: &f.group.ID}); err != nil || len(got) != 0 {
+	if got, _, err := f.service.ListProjects(ctx, f.manager, workinggroups.ProjectFilter{GroupID: &f.group.ID}); err != nil || len(got) != 1 || len(got[0].LinkedTasks) != 1 {
 		t.Fatalf("projects for management = %v, %v", got, err)
 	}
 	purchases, _, err := f.service.ListPurchases(ctx, f.finance, workinggroups.PurchaseFilter{GroupID: &f.group.ID})
