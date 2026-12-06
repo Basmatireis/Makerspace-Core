@@ -106,8 +106,8 @@ func projektantragData(project Project, f RequestForm, signature []byte) engine.
 			}
 			offers = append(offers, map[string]any{
 				"shop": o.Shop, "price": o.Price, "chosen": yesNo(isChosen),
-				// The mail carries the offer files of the items that need offers.
-				"attached": yesNo(o.HasFile && item.NeedsOffers),
+				// The mail carries the offer files of the items that need offers or were exempted from them.
+				"attached": yesNo(o.HasFile && (item.NeedsOffers || item.OffersWaived)),
 			})
 		}
 		items = append(items, map[string]any{

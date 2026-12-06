@@ -1490,6 +1490,7 @@ export * from './workingGroupProjectItemUpdateRequest';
 export * from './workingGroupProjectList';
 export * from './workingGroupProjectOffer';
 export * from './workingGroupProjectOfferInput';
+export * from './workingGroupProjectOffersWaiverRequest';
 export * from './workingGroupProjectPaidFrom';
 export * from './workingGroupProjectPaidFromRequest';
 export * from './workingGroupProjectPurchase';

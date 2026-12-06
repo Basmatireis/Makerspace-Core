@@ -2879,7 +2879,7 @@ func (q *Queries) ListWorkingGroupProjectItemFileIDs(ctx context.Context, itemID
 }
 
 const listWorkingGroupProjectItems = `-- name: ListWorkingGroupProjectItems :many
-SELECT id, position, text, planned_amount::text AS planned_amount, COALESCE(link, '')::text AS link, COALESCE(note, '')::text AS note, chosen_offer_id
+SELECT id, position, text, planned_amount::text AS planned_amount, COALESCE(link, '')::text AS link, COALESCE(note, '')::text AS note, chosen_offer_id, offers_waived
 FROM working_group_project_items WHERE project_id = $1 ORDER BY position, id
 `
 
@@ -2891,6 +2891,7 @@ type ListWorkingGroupProjectItemsRow struct {
 	Link          string
 	Note          string
 	ChosenOfferID *uuid.UUID
+	OffersWaived  bool
 }
 
 func (q *Queries) ListWorkingGroupProjectItems(ctx context.Context, projectID uuid.UUID) ([]ListWorkingGroupProjectItemsRow, error) {
@@ -2910,6 +2911,7 @@ func (q *Queries) ListWorkingGroupProjectItems(ctx context.Context, projectID uu
 			&i.Link,
 			&i.Note,
 			&i.ChosenOfferID,
+			&i.OffersWaived,
 		); err != nil {
 			return nil, err
 		}
@@ -4151,15 +4153,18 @@ func (q *Queries) LockWorkingGroupProject(ctx context.Context, id uuid.UUID) (Lo
 }
 
 const lockWorkingGroupProjectItem = `-- name: LockWorkingGroupProjectItem :one
-SELECT id, project_id, position, planned_amount::text AS planned_amount, chosen_offer_id FROM working_group_project_items WHERE id = $1 FOR UPDATE
+SELECT id, project_id, position, text, planned_amount::text AS planned_amount, chosen_offer_id, offers_waived
+FROM working_group_project_items WHERE id = $1 FOR UPDATE
 `
 
 type LockWorkingGroupProjectItemRow struct {
 	ID            uuid.UUID
 	ProjectID     uuid.UUID
 	Position      int32
+	Text          string
 	PlannedAmount string
 	ChosenOfferID *uuid.UUID
+	OffersWaived  bool
 }
 
 func (q *Queries) LockWorkingGroupProjectItem(ctx context.Context, id uuid.UUID) (LockWorkingGroupProjectItemRow, error) {
@@ -4169,8 +4174,10 @@ func (q *Queries) LockWorkingGroupProjectItem(ctx context.Context, id uuid.UUID)
 		&i.ID,
 		&i.ProjectID,
 		&i.Position,
+		&i.Text,
 		&i.PlannedAmount,
 		&i.ChosenOfferID,
+		&i.OffersWaived,
 	)
 	return i, err
 }
@@ -4653,6 +4660,20 @@ WHERE id = $1 AND advance_requested AND advance_status IS NULL
 
 func (q *Queries) SetWorkingGroupProjectAdvanceAsked(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, setWorkingGroupProjectAdvanceAsked, id)
+	return err
+}
+
+const setWorkingGroupProjectItemOffersWaived = `-- name: SetWorkingGroupProjectItemOffersWaived :exec
+UPDATE working_group_project_items SET offers_waived = $1 WHERE id = $2
+`
+
+type SetWorkingGroupProjectItemOffersWaivedParams struct {
+	OffersWaived bool
+	ID           uuid.UUID
+}
+
+func (q *Queries) SetWorkingGroupProjectItemOffersWaived(ctx context.Context, arg SetWorkingGroupProjectItemOffersWaivedParams) error {
+	_, err := q.db.Exec(ctx, setWorkingGroupProjectItemOffersWaived, arg.OffersWaived, arg.ID)
 	return err
 }
 
