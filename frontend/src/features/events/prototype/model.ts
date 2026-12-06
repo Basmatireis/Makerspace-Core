@@ -29,7 +29,20 @@ export type Policy = {
   roles: Role[];
   /** For `roles` and `members`: also list the item on the public page (with Sign in). Off hides it there. */
   showPublicly?: boolean;
+  /** For `roles` and `members`: trainings (competences from the app's training records) a person must hold. */
+  trainings?: string[];
 };
+/** PROTOTYPE: stands in for the trainings configured under Settings › Trainings. */
+export const TRAININGS = ['Laser cutter', '3D printer', 'Soldering', 'CNC mill', 'Workshop safety'] as const;
+/** The trainings the "view as" person holds (trained or trainer). */
+export const TRAININGS_OF: Record<Persona, readonly string[]> = {
+  supervisor: ['Laser cutter', '3D printer', 'Workshop safety'],
+  trainee: ['3D printer', 'Soldering', 'Workshop safety'],
+  organizer: TRAININGS,
+};
+export const NEEDS = (policy: Policy, ...trainings: string[]): Policy => ({ ...policy, trainings });
+export const missingTrainings = (policy: Policy, persona: Persona) =>
+  (policy.trainings ?? []).filter((item) => !TRAININGS_OF[persona].includes(item));
 export const MEMBERS: Policy = { who: 'members', roles: [] };
 export const VERIFIED: Policy = { who: 'verified', roles: [] };
 export const ANONYMOUS: Policy = { who: 'anonymous', roles: [] };
@@ -40,6 +53,10 @@ export const listedPublicly = (policy: Policy) => isPublic(policy) || Boolean(po
 export const isPublic = (policy: Policy) => policy.who === 'verified' || policy.who === 'anonymous';
 
 export function policyLabel(policy: Policy): string {
+  const base = whoLabel(policy);
+  return policy.trainings?.length ? `${base} · ${policy.trainings.join(', ')} training` : base;
+}
+function whoLabel(policy: Policy): string {
   switch (policy.who) {
     case 'roles':
       return `${policy.roles.join(' or ') || 'No role'} only`;
@@ -125,6 +142,8 @@ function nextWeekday(weekday: number, min = 1, weeks = 0): number {
 
 let seq = 0;
 const id = (prefix: string) => `${prefix}-${++seq}`;
+/** A fresh id for things created in the prototype's edit dialogs. */
+export const newId = (prefix: string) => `${prefix}-new-${++seq}`;
 
 function position(name: string, required: number, helpers: Helper[] = [], policy: Policy = MEMBERS): Position {
   return { id: id('pos'), name, required, helpers, policy };
@@ -211,9 +230,9 @@ function seed(): ProtoEvent[] {
           '17:00',
           '20:00',
           [
-            position('Laser cutter demo', 1, [], ONLY('Supervisor')),
+            position('Laser cutter demo', 1, [], NEEDS(ONLY('Supervisor'), 'Laser cutter')),
             position('3D printing demo', 2, [p(1)], ONLY('Supervisor')),
-            position('Soldering corner', 2, [p(4)]),
+            position('Soldering corner', 2, [p(4)], NEEDS(MEMBERS, 'Soldering')),
             position('Welcome desk', 2, [], VERIFIED),
           ],
           { sessionId: 'lnf-s2', description: 'Machine demos need a supervisor who is trained on the machine.' },
@@ -226,8 +245,8 @@ function seed(): ProtoEvent[] {
           '23:00',
           [
             position('Laser cutter demo', 1, [p(2)], ONLY('Supervisor')),
-            position('3D printing demo', 2, [], ONLY('Supervisor')),
-            position('Soldering corner', 2, []),
+            position('3D printing demo', 2, [], NEEDS(MEMBERS, '3D printer')),
+            position('Soldering corner', 2, [], NEEDS(MEMBERS, 'Soldering')),
           ],
           { sessionId: 'lnf-s2' },
         ),
@@ -313,7 +332,7 @@ function seed(): ProtoEvent[] {
       sessions: [],
       shifts: [
         shift('school', 'Workshop', school, '09:00', '12:00', [
-          position('Printer supervisor', 2, [], ONLY('Supervisor')),
+          position('Printer supervisor', 2, [], NEEDS(ONLY('Supervisor'), '3D printer')),
           position('CAD helper', 2, [p(6)], ONLY('Trainee')),
         ]),
       ],
@@ -341,7 +360,7 @@ function seed(): ProtoEvent[] {
       sessions: [],
       shifts: [
         shift('xmas', 'Ornament workshop', xmas, '18:00', '20:00', [
-          position('Laser cutter', 1, [p(1)], ONLY('Supervisor')),
+          position('Laser cutter', 1, [p(1)], NEEDS(ONLY('Supervisor'), 'Laser cutter')),
           position('Helper', 2, [p(4), p(5)]),
         ]),
         shift('xmas', 'Bar', xmas, '18:00', '22:00', [position('Bar', 2, [p(2)])]),
@@ -470,7 +489,7 @@ export const initialEvents = seed;
 export const roleOf = (persona: Persona): Role => (persona === 'trainee' ? 'Trainee' : 'Supervisor');
 /** Whether a signed-in member with this persona passes the policy. */
 export const allows = (policy: Policy, persona: Persona) =>
-  policy.who !== 'roles' || policy.roles.includes(roleOf(persona));
+  (policy.who !== 'roles' || policy.roles.includes(roleOf(persona))) && missingTrainings(policy, persona).length === 0;
 
 export type AttendState = 'registered' | 'open' | 'full' | 'role' | 'closed' | 'none';
 export function attendState(event: ProtoEvent, persona: Persona): AttendState {
@@ -497,6 +516,7 @@ export type JoinState =
   | { kind: 'mine' }
   | { kind: 'full' }
   | { kind: 'role'; roles: string[] }
+  | { kind: 'training'; missing: string[] }
   | { kind: 'members' }
   | { kind: 'in-shift' }
   | { kind: 'closed' };
@@ -506,7 +526,10 @@ export function joinState(event: ProtoEvent, shift: Shift, position: Position, p
   if (isMine(position)) return { kind: 'mine' };
   if (event.status !== 'confirmed' || ended(shift)) return { kind: 'closed' };
   if (free(position) === 0) return { kind: 'full' };
-  if (!allows(position.policy, persona)) return { kind: 'role', roles: position.policy.roles };
+  if (position.policy.who === 'roles' && !position.policy.roles.includes(roleOf(persona)))
+    return { kind: 'role', roles: position.policy.roles };
+  const missing = missingTrainings(position.policy, persona);
+  if (missing.length) return { kind: 'training', missing };
   if (inShift(shift)) return { kind: 'in-shift' };
   return { kind: 'joinable' };
 }

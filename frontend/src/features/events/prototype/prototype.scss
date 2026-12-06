@@ -22,7 +22,8 @@
 .od-list .od-row.evp-row {
   grid-template-columns: 4rem 7.5rem minmax(12rem, 2fr) minmax(13rem, 1.4fr) 7.5rem;
 }
-.od-list .od-row.evp-row--session {
+.od-list .od-row.evp-row.evp-row--session {
+  grid-template-columns: 4rem 7.5rem minmax(12rem, 2fr) minmax(8rem, 1fr) 11rem 12rem;
   cursor: default;
 }
 .evp-what {
@@ -398,4 +399,129 @@
   color: theme.$text-secondary;
   white-space: nowrap;
   @include type-style('label-01');
+}
+
+// Edit dialogs
+.evp-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: $spacing-03;
+  margin-block-end: $spacing-05;
+}
+.evp-form-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: $spacing-05;
+  align-items: start;
+}
+.evp-form-row--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 42rem) {
+  .evp-form-row,
+  .evp-form-row--2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.evp-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+.evp-swatches legend {
+  inline-size: 100%;
+}
+.evp-swatch {
+  inline-size: 2rem;
+  block-size: 2rem;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+  outline-offset: 2px;
+}
+.evp-swatch.is-selected {
+  box-shadow:
+    0 0 0 2px theme.$background,
+    0 0 0 4px theme.$border-inverse;
+}
+.evp-swatch:focus-visible {
+  outline: 2px solid theme.$focus;
+}
+.evp-positions {
+  display: grid;
+  gap: $spacing-04;
+}
+.evp-positions .evp-h3 {
+  margin: 0;
+}
+.evp-position-edit {
+  display: grid;
+  gap: $spacing-04;
+  padding: $spacing-05;
+  background: theme.$layer-02;
+}
+.evp-position-edit__head > .cds--btn {
+  margin-block-start: 1.5rem;
+}
+.evp-position-edit__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem auto;
+  gap: $spacing-04;
+  align-items: start;
+}
+.evp-position-edit .evp-policy--compact {
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+}
+.evp-danger-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-04;
+  align-items: center;
+}
+.evp-row-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+.evp-plain-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.evp-public-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: $spacing-02 $spacing-05;
+  margin-block: $spacing-05;
+}
+.evp-public-summary dt {
+  color: theme.$text-secondary;
+  @include type-style('label-01');
+}
+@container odlist (max-width: 46rem) {
+  .od-list .od-row.evp-row.evp-row--session {
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    grid-template-areas: 'date when act' 'date what what';
+  }
+  .evp-row--session > :nth-child(4),
+  .evp-row--session > :nth-child(5) {
+    display: none;
+  }
+}
+.evp-form-row .cds--form-item,
+.evp-form-row .cds--date-picker,
+.evp-form-row .cds--date-picker-container,
+.evp-form-row .cds--date-picker__input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: none;
+}
+.evp-form-row .cds--date-picker.cds--date-picker--single .cds--date-picker__input,
+.evp-form-row .cds--date-picker.cds--date-picker--single .cds--date-picker-container {
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: none;
 }

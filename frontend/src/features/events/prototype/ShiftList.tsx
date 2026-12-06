@@ -185,8 +185,10 @@ function RowAction({ event, shift, position }: { event: ProtoEvent; shift: Shift
       ? 'Full'
       : state.kind === 'role'
         ? `${state.roles.join(' or ')} only`
-        : state.kind === 'in-shift'
-          ? 'In this shift'
-          : null;
+        : state.kind === 'training'
+          ? `Needs ${state.missing.join(', ')} training`
+          : state.kind === 'in-shift'
+            ? 'In this shift'
+            : null;
   return note ? <span className="evp-act-note">{note}</span> : null;
 }

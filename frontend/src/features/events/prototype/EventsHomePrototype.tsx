@@ -23,6 +23,7 @@ import {
   type ShiftRef,
 } from './model';
 import { PrototypeBar } from './parts';
+import { EventDetailsModal, ShiftEditHost } from './edit';
 import { ShiftList } from './ShiftList';
 import { ShiftPanel } from './ShiftPanel';
 import { PrototypeProvider, usePrototype } from './store';
@@ -53,6 +54,7 @@ function EventsHome() {
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   // Shifts joined since the tab was opened stay in "Open for me" until the tab changes, so rows do not jump away under
   // the pointer right after a click (and Undo stays in reach).
   const [baseline, setBaseline] = useState<ReadonlySet<string>>(
@@ -154,7 +156,7 @@ function EventsHome() {
       className="open-days-page evp-page"
       actions={
         organizer ? (
-          <Button renderIcon={Add} disabled title="Not part of the prototype">
+          <Button renderIcon={Add} onClick={() => setCreating(true)}>
             Create event
           </Button>
         ) : undefined
@@ -163,6 +165,8 @@ function EventsHome() {
     >
       <div className="od-page">
         <PrototypeBar />
+        <ShiftEditHost />
+        {creating && <EventDetailsModal event={null} onClose={() => setCreating(false)} />}
         <div className={isShiftSection ? 'od-split' : undefined}>
           <div className="od-main">
             <TableToolbar aria-label="Events toolbar">

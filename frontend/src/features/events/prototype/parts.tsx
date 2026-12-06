@@ -144,6 +144,12 @@ export function PositionState({ event, shift, position }: { event: ProtoEvent; s
           {state.roles.join(' or ')} only
         </Tag>
       );
+    case 'training':
+      return (
+        <Tag size="sm" type="purple">
+          Needs {state.missing.join(', ')}
+        </Tag>
+      );
     case 'in-shift':
       return (
         <Tag size="sm" type="cool-gray">

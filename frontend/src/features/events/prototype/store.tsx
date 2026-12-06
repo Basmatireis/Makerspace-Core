@@ -22,6 +22,12 @@ type Store = {
   setPositionPolicy: (positionId: string, policy: Policy) => void;
   setAttendance: (eventId: string, attendance: Attendance | null) => void;
   setSessionPublic: (eventId: string, sessionId: string, isPublic: boolean) => void;
+  /** The edit dialogs: replace an event with a changed copy, or add a new one. */
+  updateEvent: (eventId: string, change: (event: ProtoEvent) => ProtoEvent) => void;
+  createEvent: (event: ProtoEvent) => void;
+  /** The shift whose edit dialog is open; the page renders it, so it can close the side sheet first. */
+  editingShift: string | null;
+  setEditingShift: (shiftId: string | null) => void;
 };
 
 function mapEvent(events: ProtoEvent[], eventId: string, change: (event: ProtoEvent) => ProtoEvent) {
@@ -48,6 +54,7 @@ function mapPositions(events: ProtoEvent[], positionId: string, change: (helpers
 export function PrototypeProvider({ children, inlineBar = true }: { children: ReactNode; inlineBar?: boolean }) {
   const outer = useContext(StoreContext);
   const [state, setState] = useState(() => saved ?? { events: initialEvents(), persona: 'supervisor' as Persona });
+  const [editingShift, setEditingShift] = useState<string | null>(null);
   const update = useCallback((next: (current: typeof state) => typeof state) => {
     setState((current) => {
       const value = next(current);
@@ -58,6 +65,8 @@ export function PrototypeProvider({ children, inlineBar = true }: { children: Re
   const store = useMemo<Store>(
     () => ({
       inlineBar,
+      editingShift,
+      setEditingShift,
       events: state.events,
       persona: state.persona,
       setPersona: (persona) => update((current) => ({ ...current, persona })),
@@ -126,13 +135,16 @@ export function PrototypeProvider({ children, inlineBar = true }: { children: Re
             sessions: event.sessions.map((session) => (session.id === sessionId ? { ...session, isPublic } : session)),
           })),
         })),
+      updateEvent: (eventId, change) =>
+        update((current) => ({ ...current, events: mapEvent(current.events, eventId, change) })),
+      createEvent: (event) => update((current) => ({ ...current, events: [...current.events, event] })),
       setAttendance: (eventId, attendance) =>
         update((current) => ({
           ...current,
           events: mapEvent(current.events, eventId, (event) => ({ ...event, attendance })),
         })),
     }),
-    [state, update, inlineBar],
+    [state, update, inlineBar, editingShift],
   );
   // A page inside a shell that already provides the store shares its state.
   if (outer) return <>{children}</>;

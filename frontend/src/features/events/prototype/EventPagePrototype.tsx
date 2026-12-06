@@ -1,7 +1,7 @@
 import '../styles.scss';
 import '../../opendays/opendays.scss';
 import './prototype.scss';
-import { Edit, Launch } from '@carbon/icons-react';
+import { Add, Edit, Launch } from '@carbon/icons-react';
 import {
   Button,
   Checkbox,
@@ -42,9 +42,12 @@ import {
   requiredOf,
   shortOf,
   type ProtoEvent,
+  type Session,
+  type Task,
 } from './model';
 import { PrototypeBar, shiftTime, StatusTag } from './parts';
 import { AttendButton, attendanceLabel, PolicyEditor, PolicyTag } from './policy';
+import { EventDetailsModal, PublicPageModal, SessionModal, ShiftEditHost, ShiftModal, TaskModal } from './edit';
 import { ShiftList } from './ShiftList';
 import { ShiftPanel } from './ShiftPanel';
 import { PrototypeProvider, usePrototype } from './store';
@@ -69,6 +72,7 @@ function EventPage() {
   const { find, persona } = usePrototype();
   const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState<string | null>(null);
+  const [editing, setEditing] = useState<'details' | 'shift' | null>(null);
   const event = find(eventId);
   const organizer = isOrganizer(persona);
   const crumbs = [{ label: 'Events', to: '/events/prototype' }];
@@ -115,7 +119,7 @@ function EventPage() {
             </Button>
           )}
           {organizer && (
-            <Button renderIcon={Edit} disabled title="Not part of the prototype">
+            <Button renderIcon={Edit} onClick={() => setEditing('details')}>
               Edit details
             </Button>
           )}
@@ -168,9 +172,19 @@ function EventPage() {
             subtitle="Helpers cannot see this event or sign up yet."
           />
         )}
+        <ShiftEditHost />
+        {editing === 'details' && <EventDetailsModal event={event} onClose={() => setEditing(null)} />}
+        {editing === 'shift' && <ShiftModal event={event} shift={null} onClose={() => setEditing(null)} />}
         {tab === 'shifts' && (
           <div className="od-split">
             <div className="od-main">
+              {organizer && (
+                <div className="evp-toolbar">
+                  <Button kind="tertiary" size="sm" renderIcon={Add} onClick={() => setEditing('shift')}>
+                    Add shift
+                  </Button>
+                </div>
+              )}
               {refs.length ? (
                 <ShiftList refs={refs} group="day" showEvent={false} selectedId={selected} onSelect={setSelected} />
               ) : (
@@ -204,47 +218,67 @@ function EventPage() {
 
 function Programme({ event, organizer }: { event: ProtoEvent; organizer: boolean }) {
   const { setSessionPublic } = usePrototype();
-  if (!event.sessions.length)
-    return <EmptyState title="No programme" description="This event has shifts only, no public programme." />;
+  const [editing, setEditing] = useState<Session | 'new' | null>(null);
   return (
-    <div className="od-list" role="list">
-      {event.sessions.map((session) => {
-        const shifts = event.shifts.filter((shift) => shift.sessionId === session.id);
-        return (
-          <div key={session.id} className="od-row evp-row evp-row--session" role="listitem">
-            <span className="od-date">
-              <span className="od-date__d">{dateOf(session.startsAt).slice(8)}</span>
-            </span>
-            <span className="od-when">
-              <b>{timeRange(session.startsAt, session.endsAt)}</b>
-              <small>{shortDate(dateOf(session.startsAt))}</small>
-            </span>
-            <span className="evp-what">
-              <b>{session.name}</b>
-              {session.description && <small>{session.description}</small>}
-            </span>
-            <span>{session.location}</span>
-            <span className="ev-secondary">
-              {shifts.length} {shifts.length === 1 ? 'shift' : 'shifts'} ·{' '}
-              {shifts.reduce((sum, shift) => sum + shortOf(shift), 0)} places open
-            </span>
-            <span className="od-act">
-              {organizer ? (
-                <Checkbox
-                  id={`pub-${session.id}`}
-                  labelText="Public"
-                  checked={session.isPublic !== false}
-                  onChange={(_change, { checked }) => setSessionPublic(event.id, session.id, checked)}
-                />
-              ) : session.isPublic === false ? (
-                <Tag size="sm" type="cool-gray">
-                  Internal
-                </Tag>
-              ) : null}
-            </span>
-          </div>
-        );
-      })}
+    <div className="ev-stack">
+      {organizer && (
+        <div className="evp-toolbar">
+          <Button kind="tertiary" size="sm" renderIcon={Add} onClick={() => setEditing('new')}>
+            Add programme item
+          </Button>
+        </div>
+      )}
+      {editing && (
+        <SessionModal event={event} session={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
+      )}
+      {event.sessions.length === 0 ? (
+        <EmptyState title="No programme" description="This event has shifts only, no public programme." />
+      ) : (
+        <div className="od-list" role="list">
+          {event.sessions.map((session) => {
+            const shifts = event.shifts.filter((shift) => shift.sessionId === session.id);
+            return (
+              <div key={session.id} className="od-row evp-row evp-row--session" role="listitem">
+                <span className="od-date">
+                  <span className="od-date__d">{dateOf(session.startsAt).slice(8)}</span>
+                </span>
+                <span className="od-when">
+                  <b>{timeRange(session.startsAt, session.endsAt)}</b>
+                  <small>{shortDate(dateOf(session.startsAt))}</small>
+                </span>
+                <span className="evp-what">
+                  <b>{session.name}</b>
+                  {session.description && <small>{session.description}</small>}
+                </span>
+                <span>{session.location}</span>
+                <span className="ev-secondary">
+                  {shifts.length} {shifts.length === 1 ? 'shift' : 'shifts'} ·{' '}
+                  {shifts.reduce((sum, shift) => sum + shortOf(shift), 0)} places open
+                </span>
+                <span className="od-act">
+                  {organizer ? (
+                    <span className="evp-row-tools">
+                      <Checkbox
+                        id={`pub-${session.id}`}
+                        labelText="Public"
+                        checked={session.isPublic !== false}
+                        onChange={(_change, { checked }) => setSessionPublic(event.id, session.id, checked)}
+                      />
+                      <Button kind="ghost" size="sm" onClick={() => setEditing(session)}>
+                        Edit
+                      </Button>
+                    </span>
+                  ) : session.isPublic === false ? (
+                    <Tag size="sm" type="cool-gray">
+                      Internal
+                    </Tag>
+                  ) : null}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -310,49 +344,72 @@ function Helpers({ event }: { event: ProtoEvent }) {
 
 function Tasks({ event }: { event: ProtoEvent }) {
   const today = dateOf(new Date());
-  if (!event.tasks.length) return <EmptyState title="No tasks" />;
+  const [editing, setEditing] = useState<Task | 'new' | null>(null);
   return (
-    <Table aria-label="Tasks" size="md">
-      <TableHead>
-        <TableRow>
-          <TableHeader>Task</TableHeader>
-          <TableHeader>Due</TableHeader>
-          <TableHeader>Who</TableHeader>
-          <TableHeader>Status</TableHeader>
-        </TableRow>
-      </TableHead>
-      <TableBody>
-        {[...event.tasks]
-          .sort((a, b) => Number(a.done) - Number(b.done) || a.dueOn.localeCompare(b.dueOn))
-          .map((task) => (
-            <TableRow key={task.id}>
-              <TableCell>{task.title}</TableCell>
-              <TableCell>{shortDate(task.dueOn)}</TableCell>
-              <TableCell>{task.assignee ?? <span className="ev-overdue">Nobody</span>}</TableCell>
-              <TableCell>
-                {task.done ? (
-                  <Tag size="sm" type="green">
-                    Done
-                  </Tag>
-                ) : task.dueOn < today ? (
-                  <Tag size="sm" type="red">
-                    Overdue
-                  </Tag>
-                ) : (
-                  <Tag size="sm" type="gray">
-                    Open
-                  </Tag>
-                )}
-              </TableCell>
+    <div className="ev-stack">
+      <div className="evp-toolbar">
+        <Button kind="tertiary" size="sm" renderIcon={Add} onClick={() => setEditing('new')}>
+          Add task
+        </Button>
+      </div>
+      {editing && (
+        <TaskModal event={event} task={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
+      )}
+      {event.tasks.length === 0 ? (
+        <EmptyState title="No tasks" />
+      ) : (
+        <Table aria-label="Tasks" size="md">
+          <TableHead>
+            <TableRow>
+              <TableHeader>Task</TableHeader>
+              <TableHeader>Due</TableHeader>
+              <TableHeader>Who</TableHeader>
+              <TableHeader>Status</TableHeader>
             </TableRow>
-          ))}
-      </TableBody>
-    </Table>
+          </TableHead>
+          <TableBody>
+            {[...event.tasks]
+              .sort((a, b) => Number(a.done) - Number(b.done) || a.dueOn.localeCompare(b.dueOn))
+              .map((task) => (
+                <TableRow key={task.id} className="evp-row-link" onClick={() => setEditing(task)}>
+                  <TableCell>
+                    <button
+                      type="button"
+                      className="evp-row-link__name evp-plain-button"
+                      onClick={() => setEditing(task)}
+                    >
+                      {task.title}
+                    </button>
+                  </TableCell>
+                  <TableCell>{task.dueOn === '9999-12-31' ? '—' : shortDate(task.dueOn)}</TableCell>
+                  <TableCell>{task.assignee ?? <span className="ev-overdue">Nobody</span>}</TableCell>
+                  <TableCell>
+                    {task.done ? (
+                      <Tag size="sm" type="green">
+                        Done
+                      </Tag>
+                    ) : task.dueOn < today ? (
+                      <Tag size="sm" type="red">
+                        Overdue
+                      </Tag>
+                    ) : (
+                      <Tag size="sm" type="gray">
+                        Open
+                      </Tag>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+          </TableBody>
+        </Table>
+      )}
+    </div>
   );
 }
 
 function PublicTab({ event }: { event: ProtoEvent }) {
   const { setPositionPolicy } = usePrototype();
+  const [editing, setEditing] = useState(false);
   const allPlaces = event.shifts
     .filter((shift) => !ended(shift))
     .flatMap((shift) => shift.positions.map((position) => ({ shift, position })));
@@ -365,11 +422,25 @@ function PublicTab({ event }: { event: ProtoEvent }) {
             ? 'Visitors see the programme and can take the places marked for public signup.'
             : 'Add a public title and description, then put it live.'}
         </p>
-        {event.publicLive && (
-          <Button kind="tertiary" size="sm" renderIcon={Launch} as={Link} to={`/events-prototype/public/${event.id}`}>
-            Open public page
-          </Button>
+        {event.publicTitle && (
+          <dl className="evp-public-summary">
+            <dt>Title</dt>
+            <dd>{event.publicTitle}</dd>
+            <dt>Description</dt>
+            <dd>{event.publicDescription || '—'}</dd>
+          </dl>
         )}
+        <div className="ev-inline">
+          <Button kind="tertiary" size="sm" renderIcon={Edit} onClick={() => setEditing(true)}>
+            Edit public page
+          </Button>
+          {event.publicLive && (
+            <Button kind="ghost" size="sm" renderIcon={Launch} as={Link} to={`/events-prototype/public/${event.id}`}>
+              Open public page
+            </Button>
+          )}
+        </div>
+        {editing && <PublicPageModal event={event} onClose={() => setEditing(false)} />}
       </Tile>
       <Tile>
         <h3 className="evp-h3">What visitors see</h3>

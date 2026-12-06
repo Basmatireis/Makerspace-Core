@@ -1,4 +1,4 @@
-import { Close, UserFollow } from '@carbon/icons-react';
+import { Close, Edit, UserFollow } from '@carbon/icons-react';
 import { Button, ComboBox, IconButton, Link as CarbonLink } from '@carbon/react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -22,7 +22,7 @@ import { usePrototype } from './store';
 /** PROTOTYPE: the shift detail beside the list: who is there, free places with Join, and Assign for organizers. */
 export function ShiftPanel({ refOf, onClose }: { refOf: ShiftRef; onClose: () => void }) {
   const { event, shift } = refOf;
-  const { events, persona, setPositionPolicy } = usePrototype();
+  const { events, persona, setPositionPolicy, setEditingShift } = usePrototype();
   const session = event.sessions.find((item) => item.id === shift.sessionId);
   const conflict = conflictOf(events, shift);
   return (
@@ -37,9 +37,24 @@ export function ShiftPanel({ refOf, onClose }: { refOf: ShiftRef; onClose: () =>
         }
         helper={session ? `Session: ${session.name}${session.location ? ` · ${session.location}` : ''}` : undefined}
         actions={
-          <IconButton kind="ghost" size="sm" label="Close" onClick={onClose}>
-            <Close />
-          </IconButton>
+          <>
+            {isOrganizer(persona) && (
+              <IconButton
+                kind="ghost"
+                size="sm"
+                label="Edit shift"
+                onClick={() => {
+                  onClose();
+                  setEditingShift(shift.id);
+                }}
+              >
+                <Edit />
+              </IconButton>
+            )}
+            <IconButton kind="ghost" size="sm" label="Close" onClick={onClose}>
+              <Close />
+            </IconButton>
+          </>
         }
       />
       {shift.description && <p className="evp-panel-text">{shift.description}</p>}

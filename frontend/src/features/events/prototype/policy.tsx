@@ -7,6 +7,7 @@ import {
   placesLeft,
   policyLabel,
   ROLES,
+  TRAININGS,
   type Policy,
   type ProtoEvent,
   type Role,
@@ -45,7 +46,27 @@ export function PolicyEditor({
       who,
       roles: who === 'roles' ? (value.roles.length ? value.roles : ['Supervisor']) : [],
       showPublicly: value.showPublicly,
+      trainings: who === 'roles' || who === 'members' ? value.trainings : [],
     });
+  const trainings =
+    value.who === 'roles' || value.who === 'members' ? (
+      <FilterableMultiSelect<string>
+        key={`${id}-trainings`}
+        id={`${id}-trainings`}
+        titleText="Required trainings"
+        placeholder="None"
+        helperText={
+          value.trainings?.length
+            ? `Only people trained on ${value.trainings.join(', ')}.`
+            : 'Optional. From the trainings recorded in the app.'
+        }
+        size={variant === 'compact' ? 'sm' : 'md'}
+        items={[...TRAININGS]}
+        itemToString={(item) => item ?? ''}
+        initialSelectedItems={value.trainings ?? []}
+        onChange={({ selectedItems }) => onChange({ ...value, trainings: [...(selectedItems ?? [])] })}
+      />
+    ) : null;
   const visibility =
     value.who === 'roles' || value.who === 'members' ? (
       <Checkbox
@@ -88,6 +109,7 @@ export function PolicyEditor({
           onChange={({ selectedItem }) => selectedItem && setWho(selectedItem.id)}
         />
         {roles}
+        {trainings}
         {visibility}
       </div>
     );
@@ -115,6 +137,7 @@ export function PolicyEditor({
         ))}
       </RadioButtonGroup>
       {roles}
+      {trainings}
       {visibility}
     </div>
   );
