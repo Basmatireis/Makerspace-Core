@@ -18,7 +18,6 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { TerminalEmailCodeRequestPurpose } from './terminalEmailCodeRequestPurpose';
 
 export interface TerminalEmailCodeRequest {
   /**
@@ -27,6 +26,4 @@ export interface TerminalEmailCodeRequest {
      * @maxLength 320
      */
   email: string;
-  /** What the person is about to do. Only `check_in` can send a registration code to an unknown address. */
-  purpose?: TerminalEmailCodeRequestPurpose;
 }

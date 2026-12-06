@@ -28,7 +28,7 @@ const visit = {
   version: 1,
 };
 
-function mockKiosk(methods: string[] = ['pin', 'email_code']) {
+function mockKiosk() {
   server.use(
     http.get('*/api/v1/terminal/context', () =>
       HttpResponse.json({
@@ -37,8 +37,8 @@ function mockKiosk(methods: string[] = ['pin', 'email_code']) {
         allowTapCheckout: true,
         offerSurveysAtCheckout: false,
         kioskResetSeconds: 60,
-        checkInMethods: methods,
-        checkOutMethods: methods,
+        checkInMethods: ['email_code'],
+        checkOutMethods: [],
         capabilities: ['nfc'],
         staffDestination: 'login',
         staffToolsEnabled: false,
@@ -73,7 +73,7 @@ async function requestCode(user: ReturnType<typeof userEvent.setup>, requests: u
 }
 
 describe('kiosk check-in with an emailed code', () => {
-  it('offers the email code first, mails a code and checks the person in with it', async () => {
+  it('checks in only with an emailed code: mails a code and checks the person in with it', async () => {
     const mails: unknown[] = [];
     const bodies: unknown[] = [];
     mockKiosk();
@@ -86,12 +86,13 @@ describe('kiosk check-in with an emailed code', () => {
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
     await user.click(await screen.findByRole('button', { name: 'Check in' }));
-    expect(await screen.findByRole('tab', { name: 'Email code' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Login name and PIN' })).toBeInTheDocument();
+    // Check-in takes only the emailed code: no switcher.
+    expect(await screen.findByLabelText('Email')).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back' }));
 
     const code = await requestCode(user, mails);
-    expect(mails).toEqual([{ email: 'grace@example.test', purpose: 'check_in' }]);
+    expect(mails).toEqual([{ email: 'grace@example.test' }]);
     const submit = screen.getAllByRole('button', { name: 'Check in' }).at(-1) as HTMLElement;
     expect(submit).toBeDisabled();
     await user.type(code, '12345a6');

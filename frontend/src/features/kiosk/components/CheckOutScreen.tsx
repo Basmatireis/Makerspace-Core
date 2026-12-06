@@ -5,14 +5,13 @@ import type { PublicPresence } from '../../../api/generated/models';
 import { formatTime, initials } from './format';
 import { useIdleCountdown } from './useIdleCountdown';
 
-// Public-tap checkout needs no credentials: pick your name from the people who are here and confirm.
+// Checking out needs no sign-in, at every kiosk: pick your name from the people who are here and confirm.
 export function CheckOutScreen({
   presence,
   preselected,
   pending,
   error,
   onCheckOut,
-  onUseCredentials,
   onCancel,
 }: {
   presence: PublicPresence[];
@@ -20,8 +19,6 @@ export function CheckOutScreen({
   pending: boolean;
   error: string;
   onCheckOut: (visit: PublicPresence) => void;
-  /** Set when the kiosk also checks out with credentials. */
-  onUseCredentials?: () => void;
   onCancel: () => void;
 }) {
   const [selected, setSelected] = useState<string | null>(preselected);
@@ -76,11 +73,6 @@ export function CheckOutScreen({
       >
         {visit ? `Check out ${visit.displayName}` : 'Check out'}
       </Button>
-      {onUseCredentials && (
-        <Button kind="ghost" size="lg" onClick={onUseCredentials}>
-          Check out with your sign-in instead
-        </Button>
-      )}
     </div>
   );
 }

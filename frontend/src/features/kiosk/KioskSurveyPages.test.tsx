@@ -11,17 +11,17 @@ const visitId = '0192f6f8-743e-7c77-a349-cd07c3e8a941';
 
 const personId = '0192f6f8-743e-7c77-a349-cd07c3e8a942';
 
-function mockKiosk(mode: 'public_tap' | 'authenticated', presence: object) {
+function mockKiosk(presence: object) {
   server.use(
     http.get('*/api/v1/terminal/context', () =>
       HttpResponse.json({
         deviceId: '0192f6f8-743e-7c77-a349-cd07c3e8a940',
         deviceName: 'Entrance',
-        allowTapCheckout: mode === 'public_tap',
+        allowTapCheckout: true,
         offerSurveysAtCheckout: false,
         kioskResetSeconds: 60,
-        checkInMethods: ['password', 'pin'],
-        checkOutMethods: ['password', 'pin'],
+        checkInMethods: ['email_code'],
+        checkOutMethods: [],
         capabilities: ['nfc'],
         staffDestination: 'login',
         staffToolsEnabled: false,
@@ -54,7 +54,7 @@ describe('public kiosk and survey pages', () => {
           checkedInAt: '2026-10-09T12:00:00Z',
           checkedOutAt: '2026-10-09T13:00:00Z',
           status: 'checked_out',
-          checkInMethod: 'pin',
+          checkInMethod: 'email_code',
           checkOutMethod: 'public_tap',
           admissionDecision: 'admitted',
           correctionReason: null,
@@ -62,7 +62,7 @@ describe('public kiosk and survey pages', () => {
         });
       }),
     );
-    mockKiosk('public_tap', adaPresence);
+    mockKiosk(adaPresence);
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
 
@@ -85,22 +85,23 @@ describe('public kiosk and survey pages', () => {
     expect(await screen.findByRole('heading', { name: 'See you, Ada!' })).toBeInTheDocument();
   });
 
-  it('has no separate registration entry on the check-in screen and shows the PIN length as a counter', async () => {
-    mockKiosk('public_tap', adaPresence);
+  it('checks in only by email code and has no separate registration entry', async () => {
+    mockKiosk(adaPresence);
     const user = userEvent.setup();
     renderRoute(<App />, '/kiosk');
 
     await user.click(await screen.findByRole('button', { name: 'Check in' }));
-    expect(await screen.findByText('0 digits · 6–12')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Email')).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Login name')).not.toBeInTheDocument();
     expect(screen.queryByText('First time here?')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Register' })).not.toBeInTheDocument();
-    expect(screen.getByText('0 digits · 6–12')).toBeInTheDocument();
-    for (const digit of '1234') await user.click(screen.getByRole('button', { name: digit }));
-    expect(screen.getByText('4 digits · 6–12')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('4 digits entered');
 
     await user.click(screen.getByRole('button', { name: 'Back' }));
     await user.click(await screen.findByRole('button', { name: 'Check out' }));
+    // Checking out needs no sign-in: the list of who is here, nothing else.
+    expect(await screen.findByRole('radio', { name: /Ada L\./ })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Email')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Register' })).not.toBeInTheDocument();
   });
 
@@ -111,7 +112,7 @@ describe('public kiosk and survey pages', () => {
       ),
     );
     const user = userEvent.setup();
-    mockKiosk('public_tap', adaPresence);
+    mockKiosk(adaPresence);
     const first = renderRoute(<App />, '/kiosk');
     await user.click(await screen.findByRole('link', { name: 'Staff' }));
     expect(await screen.findByRole('link', { name: 'Back to kiosk' })).toHaveAttribute('href', '/kiosk');
@@ -120,25 +121,6 @@ describe('public kiosk and survey pages', () => {
     renderRoute(<App />, '/login');
     expect(await screen.findByRole('heading', { name: /Makerspace|Sign in/i })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Back to kiosk' })).not.toBeInTheDocument();
-  });
-
-  it('does not offer tap checkout when the kiosk requires credentials', async () => {
-    mockKiosk('authenticated', adaPresence);
-    const user = userEvent.setup();
-    renderRoute(<App />, '/kiosk');
-
-    expect(await screen.findByText('Ada L.')).toBeInTheDocument();
-    expect(screen.queryByText(/Tap your name/)).not.toBeInTheDocument();
-
-    // The person screen still opens, but offers neither check-out nor uploads.
-    await user.click(screen.getByText('Ada L.'));
-    expect(await screen.findByRole('heading', { name: 'Ada L.' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Check out' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Upload files' })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Back' }));
-    await user.click(await screen.findByRole('button', { name: 'Check out' }));
-    expect(await screen.findByLabelText('Login name')).toBeInTheDocument();
   });
 
   it('renders every supported survey question type and submits typed answers', async () => {

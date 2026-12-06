@@ -61,8 +61,6 @@ type Screen =
   | { kind: 'home' }
   | { kind: 'check-in' }
   | { kind: 'check-out'; preselected: string | null }
-  /** Check-out with credentials on a kiosk that also checks out by a tap. */
-  | { kind: 'check-out-credentials' }
   | { kind: 'lab-rules'; credentials: Credentials; need: LabRulesNeed }
   | { kind: 'consent'; visitId: string; categories: TerminalConsentCategory[]; result: ResultState }
   | { kind: 'survey-offer'; offer: TerminalSurveyOffer; result: ResultState }
@@ -165,7 +163,6 @@ export function VisitorKioskPage() {
       </Suspense>
     );
   const contextNotices = context.notices ?? [];
-  const publicTap = context.allowTapCheckout;
   const uploads = context.visitorUploadsEnabled;
   const home = () => {
     publicCheckout.reset();
@@ -176,17 +173,20 @@ export function VisitorKioskPage() {
     setScreen({ kind: 'check-out', preselected });
   };
 
-  function credentialsDone(mode: 'check-in' | 'check-out', result: Visit) {
+  function checkedIn(result: Visit) {
     void queryClient.invalidateQueries({ queryKey: presenceKey });
-    const at = mode === 'check-in' ? result.checkedInAt : (result.checkedOutAt ?? new Date().toISOString());
     const forEveryone = contextNotices.filter((notice) => notice.mode === 'everyone_today');
-    const notices = mode === 'check-in' ? [...(result.notices ?? []), ...forEveryone] : [];
-    const next: ResultState = { kind: 'result', mode, displayName: result.displayName, at, notices };
-    if (mode === 'check-in' && result.consentRequired && result.consentCategories?.length) {
+    const notices = [...(result.notices ?? []), ...forEveryone];
+    const next: ResultState = {
+      kind: 'result',
+      mode: 'check-in',
+      displayName: result.displayName,
+      at: result.checkedInAt,
+      notices,
+    };
+    if (result.consentRequired && result.consentCategories?.length) {
       // Asked once, before the welcome: the person cannot skip it, but every answer may be "No".
       setScreen({ kind: 'consent', visitId: result.id, categories: result.consentCategories, result: next });
-    } else if (mode === 'check-out' && result.surveyOffer) {
-      setScreen({ kind: 'survey-offer', offer: result.surveyOffer, result: next });
     } else {
       setScreen(next);
     }
@@ -254,7 +254,7 @@ export function VisitorKioskPage() {
             visitId={screen.visitId}
             presence={presence.data?.items ?? []}
             resetSeconds={context.kioskResetSeconds}
-            onCheckOut={publicTap ? (visitId) => openCheckOut(visitId) : undefined}
+            onCheckOut={(visitId) => openCheckOut(visitId)}
             onUpload={uploads ? (visitId) => setScreen({ kind: 'upload', visitId }) : undefined}
             onBack={home}
           />
@@ -279,41 +279,21 @@ export function VisitorKioskPage() {
         )}
         {screen.kind === 'check-in' && (
           <CredentialsScreen
-            mode="check-in"
-            methods={context.checkInMethods}
-            onSuccess={(result) => credentialsDone('check-in', result)}
+            onSuccess={checkedIn}
             onRegistration={() => setScreen({ kind: 'register' })}
             onLabRulesNeeded={(credentials, need) => setScreen({ kind: 'lab-rules', credentials, need })}
             onCancel={home}
           />
         )}
-        {screen.kind === 'check-out' &&
-          (publicTap ? (
-            <CheckOutScreen
-              key={screen.preselected ?? ''}
-              presence={presence.data?.items ?? []}
-              preselected={screen.preselected}
-              pending={publicCheckout.isPending}
-              error={publicCheckout.isError ? publicCheckout.error.message : ''}
-              onCheckOut={(visit) => publicCheckout.mutate(visit.visitId)}
-              onUseCredentials={
-                context.checkOutMethods.length > 0 ? () => setScreen({ kind: 'check-out-credentials' }) : undefined
-              }
-              onCancel={home}
-            />
-          ) : (
-            <CredentialsScreen
-              mode="check-out"
-              methods={context.checkOutMethods}
-              onSuccess={(result) => credentialsDone('check-out', result)}
-              onCancel={home}
-            />
-          ))}
-        {screen.kind === 'check-out-credentials' && (
-          <CredentialsScreen
-            mode="check-out"
-            methods={context.checkOutMethods}
-            onSuccess={(result) => credentialsDone('check-out', result)}
+        {/* Checking out needs no sign-in: the person picks their name in the presence list. */}
+        {screen.kind === 'check-out' && (
+          <CheckOutScreen
+            key={screen.preselected ?? ''}
+            presence={presence.data?.items ?? []}
+            preselected={screen.preselected}
+            pending={publicCheckout.isPending}
+            error={publicCheckout.isError ? publicCheckout.error.message : ''}
+            onCheckOut={(visit) => publicCheckout.mutate(visit.visitId)}
             onCancel={home}
           />
         )}
@@ -322,7 +302,7 @@ export function VisitorKioskPage() {
             credentials={screen.credentials}
             need={screen.need}
             onSuccess={(result) =>
-              isRegistrationStarted(result) ? setScreen({ kind: 'register' }) : credentialsDone('check-in', result)
+              isRegistrationStarted(result) ? setScreen({ kind: 'register' }) : checkedIn(result)
             }
             onCancel={home}
           />
@@ -361,7 +341,7 @@ export function VisitorKioskPage() {
         <PresencePanel
           items={presence.data?.items ?? []}
           onSelect={(visit) => setScreen({ kind: 'person', visitId: visit.visitId })}
-          canCheckOut={publicTap}
+          canCheckOut
           canUpload={uploads}
         />
       )}

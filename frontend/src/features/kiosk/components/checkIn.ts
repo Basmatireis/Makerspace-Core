@@ -1,23 +1,13 @@
-import {
-  requestTerminalEmailCode,
-  terminalEmailCodeCheckIn,
-  terminalEmailCodeCheckOut,
-  terminalPasswordCheckIn,
-  terminalPasswordCheckOut,
-  terminalPinCheckIn,
-  terminalPinCheckOut,
-} from '../../../api/generated/attendance/attendance';
+import { requestTerminalEmailCode, terminalEmailCodeCheckIn } from '../../../api/generated/attendance/attendance';
 import type { TerminalRegistrationStarted, Visit } from '../../../api/generated/models';
 import { ApiError, apiErrorCode } from '../../../api/http-client';
 
-export type KioskAuthMethod = 'email_code' | 'pin' | 'password';
-
 /**
- * What the person typed. It lives only in component state and is dropped when the flow ends or goes idle. For
- * `email_code` the identifier is the email address and the secret the emailed code, which stays valid until a
- * check-in succeeds, so the Lab Rules retry resubmits the same entries.
+ * What the person typed. It lives only in component state and is dropped when the flow ends or goes idle. The
+ * identifier is the email address and the secret the emailed code, which stays valid until a check-in succeeds, so the
+ * Lab Rules retry resubmits the same entries.
  */
-export type Credentials = { method: KioskAuthMethod; identifier: string; secret: string };
+export type Credentials = { method: 'email_code'; identifier: string; secret: string };
 
 /** How the person handles the Lab Rules in this check-in: confirm the given revision, or defer ("Later"). */
 export type LabRulesChoice = { confirmVersionId: string } | { defer: true };
@@ -32,6 +22,7 @@ export function isRegistrationStarted(
   return !('id' in result) && 'expiresAt' in result;
 }
 
+/** Checks in with an emailed code, the only way to check in at a kiosk. */
 export function checkIn(
   credentials: Credentials,
   labRules?: LabRulesChoice,
@@ -41,21 +32,7 @@ export function checkIn(
     : 'defer' in labRules
       ? { deferLabRules: true }
       : { confirmLabRulesVersionId: labRules.confirmVersionId };
-  if (credentials.method === 'email_code') {
-    return terminalEmailCodeCheckIn({ email: credentials.identifier, code: credentials.secret, ...extra });
-  }
-  return credentials.method === 'password'
-    ? terminalPasswordCheckIn({ email: credentials.identifier, password: credentials.secret, ...extra })
-    : terminalPinCheckIn({ loginName: credentials.identifier, pin: credentials.secret, ...extra });
-}
-
-export function checkOut(credentials: Credentials): Promise<Visit> {
-  if (credentials.method === 'email_code') {
-    return terminalEmailCodeCheckOut({ email: credentials.identifier, code: credentials.secret });
-  }
-  return credentials.method === 'password'
-    ? terminalPasswordCheckOut({ email: credentials.identifier, password: credentials.secret })
-    : terminalPinCheckOut({ loginName: credentials.identifier, pin: credentials.secret });
+  return terminalEmailCodeCheckIn({ email: credentials.identifier, code: credentials.secret, ...extra });
 }
 
 /** `blocking`: the person must confirm to be checked in; `warning`: they may also choose "Later". */
@@ -77,9 +54,9 @@ export function labRulesNeed(error: unknown): LabRulesNeed | null {
 export type EmailCodeProblem =
   'invalid' | 'domain' | 'mail_unavailable' | 'mail_unreachable' | 'rate_limited' | 'other';
 
-/** Mails a check-in or check-out code; the answer is the same for every reachable address. */
-export function requestEmailCode(email: string, purpose: 'check_in' | 'check_out'): Promise<void> {
-  return requestTerminalEmailCode({ email, purpose });
+/** Mails a check-in (or registration) code; the answer is the same for every reachable address. */
+export function requestEmailCode(email: string): Promise<void> {
+  return requestTerminalEmailCode({ email });
 }
 
 export function emailCodeProblem(error: unknown): EmailCodeProblem {

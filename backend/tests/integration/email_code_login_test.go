@@ -215,7 +215,7 @@ func TestTerminalEmailCodeCheckInSurvivesLabRulesRetry(t *testing.T) {
 	authService, notifier := newEmailCodeAuth(t, f.pool)
 	service := attendance.NewService(f.pool, authService, f.labRules, nil)
 	email := "kiosk-visitor@example.test"
-	if err := service.RequestEmailCode(ctx, f.device, email, attendance.PurposeCheckIn, nil); err != nil {
+	if err := service.RequestEmailCode(ctx, f.device, email, nil); err != nil {
 		t.Fatal(err)
 	}
 	code := notifier.loginCode(t, email)
@@ -247,19 +247,15 @@ func TestTerminalEmailCodeCheckInSurvivesLabRulesRetry(t *testing.T) {
 	assertCount(t, f.pool, `SELECT count(*) FROM laborordnung_confirmations WHERE person_id=$1 AND method='kiosk'`, 1,
 		f.visitor.personID)
 	// The successful check-in used the code up.
-	if _, err := service.EmailCodeCheckOut(ctx, f.device, email, code, "kiosk-email", nil); !apperror.IsCode(
+	assertCount(t, f.pool, `SELECT count(*) FROM auth_challenges WHERE kind='email_check_in' AND used_at IS NOT NULL`, 1)
+	if _, err := service.PublicCheckOut(ctx, f.device, visit.ID, nil); err != nil {
+		t.Fatalf("tap check-out: %v", err)
+	}
+	if _, err := service.EmailCodeCheckIn(ctx, f.device, email, code, "kiosk-email", attendance.LabRulesChoice{}, nil); !apperror.IsCode(
 		err, "invalid_credentials",
 	) {
-		t.Fatalf("check-out with a used code error=%v", err)
+		t.Fatalf("check-in with a used code error=%v", err)
 	}
-	notifier.forgetLoginCode(email)
-	if err := service.RequestEmailCode(ctx, f.device, email, attendance.PurposeCheckIn, nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.EmailCodeCheckOut(ctx, f.device, email, notifier.loginCode(t, email), "kiosk-email", nil); err != nil {
-		t.Fatalf("check-out with a fresh code: %v", err)
-	}
-	assertCount(t, f.pool, `SELECT count(*) FROM auth_challenges WHERE kind='email_check_in' AND used_at IS NOT NULL`, 1)
 }
 
 // principalWithFreshPermissions is principalWithPermissions with a normal sign-in that just happened.

@@ -112,9 +112,9 @@ func (env *registrationEnv) at(device manageddevices.ProvisionedDevice) managedd
 	return env.deviceContext(device.Token)
 }
 
-func (env *registrationEnv) request(device manageddevices.ProvisionedDevice, email string, purpose attendance.EmailCodePurpose) error {
+func (env *registrationEnv) request(device manageddevices.ProvisionedDevice, email string) error {
 	env.t.Helper()
-	return env.kiosk.RequestEmailCode(env.ctx, env.at(device), email, purpose, nil)
+	return env.kiosk.RequestEmailCode(env.ctx, env.at(device), email, nil)
 }
 
 func (env *registrationEnv) checkIn(
@@ -168,7 +168,7 @@ func TestKioskCheckInCodeReachesEveryEnabledAccountButNotTheWebLogin(t *testing.
 	member := seedAccount(t, env.pool, "kiosk-member", false)
 	assertCount(t, env.pool, `SELECT count(*) FROM auth_identities WHERE id=$1 AND NOT email_code_enabled`, 1, member.identity)
 	email := "kiosk-member@example.test"
-	if err := env.request(env.first, email, attendance.PurposeCheckIn); err != nil {
+	if err := env.request(env.first, email); err != nil {
 		t.Fatal(err)
 	}
 	code := env.notifier.loginCode(t, email)
@@ -202,7 +202,7 @@ func TestKioskCheckInCodeReachesEveryEnabledAccountButNotTheWebLogin(t *testing.
 		t.Fatal(err)
 	}
 	for _, blocked := range []string{"kiosk-disabled@example.test", "kiosk-resetting@example.test"} {
-		if err := env.request(env.first, blocked, attendance.PurposeCheckIn); err != nil {
+		if err := env.request(env.first, blocked); err != nil {
 			t.Fatalf("request for %s answered %v", blocked, err)
 		}
 	}
@@ -212,14 +212,14 @@ func TestKioskCheckInCodeReachesEveryEnabledAccountButNotTheWebLogin(t *testing.
 func TestUnknownAddressRegistersAtTheKioskThatRequestedTheCode(t *testing.T) {
 	env := newRegistrationEnv(t)
 	email, normalized := "New.Visitor@example.test", "new.visitor@example.test"
-	if err := env.request(env.first, email, attendance.PurposeCheckIn); err != nil {
+	if err := env.request(env.first, email); err != nil {
 		t.Fatal(err)
 	}
 	code := env.registrationCode(email)
 	assertCount(t, env.pool, `SELECT count(*) FROM auth_challenges`, 0)
 	// A second request replaces the code on the same pending registration.
 	env.forgetRegistrationCode(email)
-	if err := env.request(env.first, email, attendance.PurposeCheckIn); err != nil {
+	if err := env.request(env.first, email); err != nil {
 		t.Fatal(err)
 	}
 	if replaced := env.registrationCode(email); replaced != code {
@@ -257,7 +257,7 @@ func TestUnknownAddressRegistersAtTheKioskThatRequestedTheCode(t *testing.T) {
 	}
 	// A new code starts over; an expired one is refused.
 	env.forgetRegistrationCode(email)
-	if err := env.request(env.first, email, attendance.PurposeCheckIn); err != nil {
+	if err := env.request(env.first, email); err != nil {
 		t.Fatal(err)
 	}
 	code = env.registrationCode(email)
@@ -270,7 +270,7 @@ func TestUnknownAddressRegistersAtTheKioskThatRequestedTheCode(t *testing.T) {
 		t.Fatalf("expired code error=%v", err)
 	}
 	env.forgetRegistrationCode(email)
-	if err := env.request(env.first, email, attendance.PurposeCheckIn); err != nil {
+	if err := env.request(env.first, email); err != nil {
 		t.Fatal(err)
 	}
 	code = env.registrationCode(email)
@@ -317,7 +317,7 @@ func TestUnknownAddressRegistersAtTheKioskThatRequestedTheCode(t *testing.T) {
 
 	// Now an account, the address gets a check-in code next time and no registration.
 	env.forgetRegistrationCode(email)
-	if err := env.request(env.first, email, attendance.PurposeCheckOut); err != nil {
+	if err := env.request(env.first, email); err != nil {
 		t.Fatal(err)
 	}
 	if env.notifier.loginCode(t, email) == "" {
@@ -330,30 +330,17 @@ func TestUnknownAddressRegistersAtTheKioskThatRequestedTheCode(t *testing.T) {
 
 func TestKioskSendsNoRegistrationCodeWhereItCannotRegister(t *testing.T) {
 	env := newRegistrationEnv(t)
-	// Checking out never registers.
-	if err := env.request(env.first, "leaving@example.test", attendance.PurposeCheckOut); err != nil {
-		t.Fatal(err)
-	}
 	// A kiosk whose type does not take registrations.
-	if err := env.request(env.closed, "closed-kiosk@example.test", attendance.PurposeCheckIn); err != nil {
+	if err := env.request(env.closed, "closed-kiosk@example.test"); err != nil {
 		t.Fatal(err)
 	}
-	// A kiosk that takes the emailed code only for check-out.
-	if _, err := env.pool.Exec(env.ctx, `
-		UPDATE managed_devices SET check_in_methods=ARRAY['pin'], check_out_methods=ARRAY['email_code'] WHERE id=$1`,
-		env.second.Device.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := env.request(env.second, "no-code-check-in@example.test", attendance.PurposeCheckIn); err != nil {
-		t.Fatal(err)
-	}
-	env.assertNothingMailed("leaving@example.test", "closed-kiosk@example.test", "no-code-check-in@example.test")
+	env.assertNothingMailed("closed-kiosk@example.test")
 
 	// Visitor enrollment switched off.
 	if _, err := env.pool.Exec(env.ctx, `UPDATE visitor_enrollment_configuration SET enabled=false`); err != nil {
 		t.Fatal(err)
 	}
-	if err := env.request(env.first, "enrollment-off@example.test", attendance.PurposeCheckIn); err != nil {
+	if err := env.request(env.first, "enrollment-off@example.test"); err != nil {
 		t.Fatal(err)
 	}
 	env.assertNothingMailed("enrollment-off@example.test")
@@ -361,17 +348,8 @@ func TestKioskSendsNoRegistrationCodeWhereItCannotRegister(t *testing.T) {
 
 func TestKioskCodeRequestRefusesUndeliverableAddressesUpFront(t *testing.T) {
 	env := newRegistrationEnv(t)
-	// The method check comes first, before the address is looked at.
-	if _, err := env.pool.Exec(env.ctx, `
-		UPDATE managed_devices SET check_in_methods=ARRAY['pin'], check_out_methods=ARRAY['pin'] WHERE id=$1`,
-		env.second.Device.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := env.request(env.second, "name@host", attendance.PurposeCheckIn); !apperror.IsCode(err, "attendance_method_not_allowed") {
-		t.Fatalf("request at a kiosk without the method error=%v", err)
-	}
 	for _, invalid := range []string{"", "not an address", "name@host", "name@example.c", "name@example.123", "two@@example.test"} {
-		if err := env.request(env.first, invalid, attendance.PurposeCheckIn); !apperror.IsCode(err, "email_invalid") {
+		if err := env.request(env.first, invalid); !apperror.IsCode(err, "email_invalid") {
 			t.Fatalf("address %q error=%v, want email_invalid", invalid, err)
 		}
 	}
@@ -379,18 +357,18 @@ func TestKioskCodeRequestRefusesUndeliverableAddressesUpFront(t *testing.T) {
 		t.Fatalf("an invalid address reached the preflight: %v", calls)
 	}
 	env.preflight.ready = mailservice.MailUnavailable()
-	if err := env.request(env.first, "someone@example.test", attendance.PurposeCheckIn); !apperror.IsCode(err, "mail_unavailable") {
+	if err := env.request(env.first, "someone@example.test"); !apperror.IsCode(err, "mail_unavailable") {
 		t.Fatalf("disabled mail error=%v", err)
 	}
 	env.preflight.ready = mailservice.MailServerUnreachable()
-	if err := env.request(env.first, "someone@example.test", attendance.PurposeCheckOut); !apperror.IsCode(
+	if err := env.request(env.first, "someone@example.test"); !apperror.IsCode(
 		err, "mail_server_unreachable",
 	) {
 		t.Fatalf("unreachable mail server error=%v", err)
 	}
 	env.preflight.ready = nil
 	env.preflight.refused["nomail.example"] = true
-	if err := env.request(env.first, "Someone@NoMail.Example", attendance.PurposeCheckIn); !apperror.IsCode(
+	if err := env.request(env.first, "Someone@NoMail.Example"); !apperror.IsCode(
 		err, "email_domain_unreachable",
 	) {
 		t.Fatalf("domain without mail error=%v", err)
@@ -400,7 +378,7 @@ func TestKioskCodeRequestRefusesUndeliverableAddressesUpFront(t *testing.T) {
 	}
 	// An internationalized domain is looked up in its ASCII form.
 	env.preflight.refused["xn--bcher-kva.de"] = true
-	if err := env.request(env.first, "anna@Bücher.de", attendance.PurposeCheckIn); !apperror.IsCode(
+	if err := env.request(env.first, "anna@Bücher.de"); !apperror.IsCode(
 		err, "email_domain_unreachable",
 	) {
 		t.Fatalf("internationalized domain without mail error=%v", err)
@@ -408,7 +386,7 @@ func TestKioskCodeRequestRefusesUndeliverableAddressesUpFront(t *testing.T) {
 	if calls := env.preflight.calls(); calls[len(calls)-1] != "domain:xn--bcher-kva.de" {
 		t.Fatalf("preflight calls=%v", calls)
 	}
-	if err := env.request(env.first, "anna@xn--a.de", attendance.PurposeCheckIn); !apperror.IsCode(err, "email_invalid") {
+	if err := env.request(env.first, "anna@xn--a.de"); !apperror.IsCode(err, "email_invalid") {
 		t.Fatalf("domain that does not convert error=%v", err)
 	}
 	// Refused requests send nothing. The preflight runs within the kiosk's budget, so the four that reached it
@@ -424,7 +402,7 @@ func TestKioskCodeRequestRefusesUndeliverableAddressesUpFront(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := len(env.preflight.calls())
-	if err := env.request(env.first, "Someone@NoMail.Example", attendance.PurposeCheckIn); err != nil {
+	if err := env.request(env.first, "Someone@NoMail.Example"); err != nil {
 		t.Fatalf("request over the kiosk budget error=%v", err)
 	}
 	if calls := env.preflight.calls(); len(calls) != before {
@@ -436,7 +414,7 @@ func TestKioskCodeRequestRefusesUndeliverableAddressesUpFront(t *testing.T) {
 func TestRegistrationCodeIsRefusedWhenTheKioskCanNoLongerRegister(t *testing.T) {
 	env := newRegistrationEnv(t)
 	email := "late-visitor@example.test"
-	if err := env.request(env.first, email, attendance.PurposeCheckIn); err != nil {
+	if err := env.request(env.first, email); err != nil {
 		t.Fatal(err)
 	}
 	code := env.registrationCode(email)
@@ -476,7 +454,7 @@ func TestRegistrationCodeIsRefusedWhenTheKioskCanNoLongerRegister(t *testing.T) 
 func TestRegistrationCodeIsRefusedOnceTheAddressIsALoginEmail(t *testing.T) {
 	env := newRegistrationEnv(t)
 	email := "became-member@example.test"
-	if err := env.request(env.first, email, attendance.PurposeCheckIn); err != nil {
+	if err := env.request(env.first, email); err != nil {
 		t.Fatal(err)
 	}
 	code := env.registrationCode(email)
@@ -492,13 +470,13 @@ func TestUnknownAddressGetsAtMostFiveRegistrationCodesPerQuarterHour(t *testing.
 	email := "eager-visitor@example.test"
 	for attempt := 1; attempt <= 5; attempt++ {
 		env.forgetRegistrationCode(email)
-		if err := env.request(env.first, email, attendance.PurposeCheckIn); err != nil {
+		if err := env.request(env.first, email); err != nil {
 			t.Fatal(err)
 		}
 		env.registrationCode(email)
 	}
 	env.forgetRegistrationCode(email)
-	if err := env.request(env.first, email, attendance.PurposeCheckIn); err != nil {
+	if err := env.request(env.first, email); err != nil {
 		t.Fatalf("sixth request error=%v", err)
 	}
 	time.Sleep(300 * time.Millisecond)
@@ -523,12 +501,12 @@ func TestWrongRegistrationCodesHaveADailyBudgetPerAddress(t *testing.T) {
 		}
 	}
 	// Five wrong codes at each of two kiosks, each ending its own code.
-	if err := env.request(env.first, email, attendance.PurposeCheckIn); err != nil {
+	if err := env.request(env.first, email); err != nil {
 		t.Fatal(err)
 	}
 	wrong(env.first, env.registrationCode(email), 0)
 	env.forgetRegistrationCode(email)
-	if err := env.request(env.second, email, attendance.PurposeCheckIn); err != nil {
+	if err := env.request(env.second, email); err != nil {
 		t.Fatal(err)
 	}
 	wrong(env.second, env.registrationCode(email), 5)
@@ -539,7 +517,7 @@ func TestWrongRegistrationCodesHaveADailyBudgetPerAddress(t *testing.T) {
 		1, email)
 	// A fresh code with no wrong attempts of its own is refused now, the right one included.
 	env.forgetRegistrationCode(email)
-	if err := env.request(env.first, email, attendance.PurposeCheckIn); err != nil {
+	if err := env.request(env.first, email); err != nil {
 		t.Fatal(err)
 	}
 	code := env.registrationCode(email)
@@ -606,7 +584,7 @@ func TestKioskRegistrationOverHTTP(t *testing.T) {
 	expectResponse(t, call(http.MethodPost, "/terminal/email-code", map[string]any{"email": "someone@example.test"}),
 		http.StatusServiceUnavailable, "mail_unavailable")
 	expectResponse(t, call(http.MethodPost, "/terminal/email-code",
-		map[string]any{"email": "someone@example.test", "purpose": "leave"}), http.StatusBadRequest, "invalid_request")
+		map[string]any{"email": "someone@example.test", "purpose": "check_out"}), http.StatusBadRequest, "invalid_request")
 
 	// The code itself is prepared through the service, which shares the server's database and HMAC key.
 	email := "http-visitor@example.test"
