@@ -104,7 +104,9 @@ export function stageOf(purchase: WorkingGroupPurchase): PurchaseStage {
   const index = { planned: 0, wanted: 0, approved: 1, ordered: 2, bought: 2, received: 3, refunded: 3, declined: 0 }[
     purchase.status
   ];
-  return { steps, index, label: steps[index], declined: false };
+  // A purchase planned in a project waits for the project's approval; it is not requested yet.
+  const label = purchase.status === 'planned' ? 'Planned' : steps[index];
+  return { steps, index, label, declined: false };
 }
 
 export type FinanceRow =
@@ -139,3 +141,15 @@ export const fileHeaders = (file: File): Record<string, string> => ({
 /** Newest first. */
 export const sortPeriods = (periods: readonly WorkingGroupBudgetPeriod[]) =>
   [...periods].sort((a, b) => b.startsOn.localeCompare(a.startsOn));
+
+/** A shop link the server would refuse; a bare address such as "3djake.com" is fine and becomes https. */
+export function shopLinkProblem(value: string): true | string {
+  const clean = value.trim();
+  if (clean === '') return true;
+  if (/^http:\/\//i.test(clean)) return 'Use https:// instead of http://.';
+  if (clean.includes('://') && !/^https:\/\//i.test(clean))
+    return 'Enter a web address such as https://shop.example/item.';
+  if (/\s/.test(clean)) return 'A web address has no spaces.';
+  if (clean.length > 300) return 'The link is too long.';
+  return true;
+}

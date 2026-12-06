@@ -201,7 +201,7 @@ func validateProjectFields(in ProjectFields) (ProjectFields, error) {
 	if in.StartsOn != nil && in.EndsOn != nil && in.EndsOn.Before(*in.StartsOn) {
 		return out, apperror.InvalidField("endsOn")
 	}
-	if in.People < 1 || in.People > maxProjectPeople {
+	if in.People < 0 || in.People > maxProjectPeople {
 		return out, apperror.InvalidField("people")
 	}
 	income, err := parseMoney(in.PlannedIncome, "plannedIncome")
@@ -228,6 +228,10 @@ func validateLink(in *string) (*string, error) {
 	clean := strings.TrimSpace(*in)
 	if clean == "" {
 		return nil, nil
+	}
+	// A bare shop address such as "3djake.com/filament" is read as https.
+	if !strings.Contains(clean, "://") {
+		clean = "https://" + clean
 	}
 	parsed, err := url.Parse(clean)
 	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || utf8.RuneCountInString(clean) > MaxPurchaseLinkRunes {

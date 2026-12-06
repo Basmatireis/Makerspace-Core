@@ -9,13 +9,15 @@ import {
   updateTraining,
 } from '../../api/generated/trainings/trainings';
 import { ApiError } from '../../api/http-client';
+import { refusedFieldOf } from '../../api/refusedField';
 import { trainingKeys } from './queries';
 
 function saveError(error: unknown, exists: string): string {
   if (error instanceof ApiError) {
     if (error.data?.code === 'stale_write') return 'Someone else changed this entry. Close the dialog and try again.';
     if (error.data?.code?.endsWith('_exists')) return exists;
-    if (error.status === 422) return 'Check the fields and try again.';
+    if (error.status === 422 || error.status === 400)
+      return refusedFieldOf(error.data) ? error.message : 'Check the fields and try again.';
   }
   return 'Check your connection and try again.';
 }

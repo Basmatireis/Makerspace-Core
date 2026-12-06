@@ -329,7 +329,7 @@ func newHandler(server *Server, logger *slog.Logger) (http.Handler, error) {
 			},
 			ErrorHandlerWithOpts: func(
 				_ context.Context,
-				_ error,
+				validationErr error,
 				w http.ResponseWriter,
 				r *http.Request,
 				opts nethttpmiddleware.ErrorHandlerOpts,
@@ -342,7 +342,11 @@ func newHandler(server *Server, logger *slog.Logger) (http.Handler, error) {
 					writeAPIError(w, r, errors.New("OpenAPI request validation failed internally"), logger)
 					return
 				}
-				writeAPIError(w, r, invalidRequest("request does not match the API contract"), logger)
+				refused := invalidRequest("request does not match the API contract")
+				if field := contractField(validationErr); field != "" {
+					refused.Details["field"] = field
+				}
+				writeAPIError(w, r, refused, logger)
 			},
 		})
 	}

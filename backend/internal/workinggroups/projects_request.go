@@ -162,7 +162,7 @@ func (s *Service) buildRequestForm(
 		form.Advance = *in.Advance
 	}
 	if in.People != nil {
-		if *in.People < 1 || *in.People > maxProjectPeople {
+		if *in.People < 0 || *in.People > maxProjectPeople {
 			return form, nil, apperror.InvalidField("people")
 		}
 		form.People = *in.People

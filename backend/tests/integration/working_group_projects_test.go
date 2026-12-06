@@ -175,9 +175,9 @@ func TestWorkingGroupProjectsAreVisibleToMembersManagementAndFinanceManagersOnly
 	if err != nil || !seen.CanEdit || !seen.CanSubmit || seen.CanDecide {
 		t.Fatalf("manager project = %+v, %v", seen, err)
 	}
-	own, err := f.service.CreateProject(ctx, f.manager, workinggroups.CreateProjectInput{GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "By management", People: 1, PlannedIncome: "0"}}, nil)
-	if err != nil {
-		t.Fatal(err)
+	own, err := f.service.CreateProject(ctx, f.manager, workinggroups.CreateProjectInput{GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "By management", People: 0, PlannedIncome: "0"}}, nil)
+	if err != nil || own.People != 0 {
+		t.Fatalf("project with 0 people = %+v, %v", own, err)
 	}
 	if err := f.service.DeleteProject(ctx, f.manager, own.ID, nil); err != nil {
 		t.Fatal(err)
@@ -1151,5 +1151,43 @@ func TestWorkingGroupPaidFromCannotChangeClosedPeriodFigures(t *testing.T) {
 	}
 	if after := f.groupFigures(t); after != before {
 		t.Fatalf("closed figures changed: %+v -> %+v", before, after)
+	}
+}
+
+func TestWorkingGroupPurchaseInADraftWithoutAnItemBringsItsOwnPlanLine(t *testing.T) {
+	f := newProjectFixture(t, "wgp-ownline")
+	ctx := testContext(t)
+	p, err := f.service.CreateProject(ctx, f.lead, workinggroups.CreateProjectInput{
+		GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "Rack", Goal: "g", Benefit: "b", People: 0, PlannedIncome: "0"},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A bare shop address is read as https.
+	bare := "  3djake.com/filament "
+	bought, err := f.service.CreatePurchases(ctx, f.lead, workinggroups.CreatePurchasesInput{
+		GroupID: f.group.ID, How: workinggroups.HowCentral, ProjectID: &p.ID,
+		Items: []workinggroups.PurchaseItemInput{{Item: "Filament", Link: &bare, Quantity: 5, UnitPrice: "16"}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bought[0].Link == nil || *bought[0].Link != "https://3djake.com/filament" || bought[0].ProjectItemID == nil {
+		t.Fatalf("purchase = %+v", bought[0])
+	}
+	p = f.get(t, p.ID)
+	if len(p.Items) != 1 || p.Items[0].Text != "Filament" || p.Items[0].PlannedAmount != "80.00" || p.Items[0].ID != *bought[0].ProjectItemID {
+		t.Fatalf("items = %+v", p.Items)
+	}
+	if len(p.Checklist.Open) != 0 {
+		t.Fatalf("checklist = %+v", p.Checklist)
+	}
+	insecure := "http://shop.example"
+	_, err = f.service.CreatePurchases(ctx, f.lead, workinggroups.CreatePurchasesInput{
+		GroupID: f.group.ID, How: workinggroups.HowCentral, ProjectID: &p.ID,
+		Items: []workinggroups.PurchaseItemInput{{Item: "Nozzle", Link: &insecure, Quantity: 1, UnitPrice: "5"}},
+	}, nil)
+	if !apperror.IsCode(err, "validation_failed") {
+		t.Fatalf("http link: %v", err)
 	}
 }

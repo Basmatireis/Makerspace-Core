@@ -27,7 +27,7 @@ import {
 } from '../../api/generated/working-groups/working-groups';
 import { useNotify } from '../../app/toasts';
 import { formatCents, fromCents, moneyInputText, parseMoneyInput } from '../orders/money';
-import { ACCEPTED_FILES, fileHeaders, fileProblem, previewKind } from './financeModel';
+import { ACCEPTED_FILES, fileHeaders, fileProblem, previewKind, shopLinkProblem } from './financeModel';
 import { workingGroupKeys } from './queries';
 import { createErrorText, taskErrorText, useWgMutation } from './useWgMutation';
 
@@ -127,7 +127,7 @@ export function AddPurchasesDialog({
 }) {
   const notify = useNotify();
   const fileInputs = useRef(new Map<number, HTMLInputElement>());
-  const { control, handleSubmit, register, watch, setValue } = useForm<AddValues>({
+  const { control, handleSubmit, register, watch, setValue, formState } = useForm<AddValues>({
     defaultValues: {
       groupId: initialGroupId || groups[0]?.id || '',
       how: 'central',
@@ -220,17 +220,23 @@ export function AddPurchasesDialog({
               <TextInput
                 id={`wg-buy-item-${field.id}`}
                 labelText="Item"
+                invalid={Boolean(formState.errors.items?.[index]?.item)}
+                invalidText={formState.errors.items?.[index]?.item?.message}
                 {...register(`items.${index}.item`, { validate: (value) => value.trim() !== '' || 'Enter the item.' })}
               />
               <TextInput
                 id={`wg-buy-link-${field.id}`}
                 labelText="Link to the shop"
-                {...register(`items.${index}.link`)}
+                invalid={Boolean(formState.errors.items?.[index]?.link)}
+                invalidText={formState.errors.items?.[index]?.link?.message}
+                {...register(`items.${index}.link`, { validate: shopLinkProblem })}
               />
               <TextInput
                 id={`wg-buy-qty-${field.id}`}
                 labelText="Amount"
                 inputMode="numeric"
+                invalid={Boolean(formState.errors.items?.[index]?.quantity)}
+                invalidText={formState.errors.items?.[index]?.quantity?.message}
                 {...register(`items.${index}.quantity`, {
                   validate: (value) =>
                     (Number.isInteger(Number(value)) && Number(value) > 0) || 'Enter a whole number.',
@@ -240,6 +246,8 @@ export function AddPurchasesDialog({
                 id={`wg-buy-price-${field.id}`}
                 labelText="Price each"
                 inputMode="decimal"
+                invalid={Boolean(formState.errors.items?.[index]?.price)}
+                invalidText={formState.errors.items?.[index]?.price?.message}
                 {...register(`items.${index}.price`, {
                   validate: (value) => {
                     const cents = parseMoneyInput(value);

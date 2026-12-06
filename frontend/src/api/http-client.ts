@@ -1,3 +1,5 @@
+import { refusedFieldOf, refusedFieldText } from './refusedField';
+
 const CSRF_COOKIE_NAMES = ['__Host-makerspace_csrf', 'makerspace_csrf'] as const;
 const CSRF_HEADER_NAME = 'X-CSRF-Token';
 const ENROLLMENT_CSRF_COOKIE_NAMES = ['__Host-makerspace_enrollment_csrf', 'makerspace_enrollment_csrf'] as const;
@@ -17,7 +19,9 @@ export class ApiError<T = ErrorEnvelope> extends Error {
 
   constructor(status: number, data?: T, fallbackMessage?: string) {
     const envelope = data as ErrorEnvelope | undefined;
-    super(envelope?.message ?? fallbackMessage ?? `Request failed (${status})`);
+    // A refused field is named, so every page that shows the message tells which field to fix.
+    const field = refusedFieldOf(envelope);
+    super(field ? refusedFieldText(field) : (envelope?.message ?? fallbackMessage ?? `Request failed (${status})`));
     this.name = 'ApiError';
     this.status = status;
     this.data = data;
