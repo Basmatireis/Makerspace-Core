@@ -15,9 +15,9 @@ import { NextOpenDayTile, UpcomingOpenDaysList } from './GuestOpenDays';
 import { LabRulesNotice, LabRulesTile } from './LabRules';
 import PinboardSkeleton from '../workinggroups/PinboardSkeleton';
 import { NextUpTile } from './NextUpTile';
+import { JobsStat, JobsTile, StatisticsSection } from './StatisticsSection';
 import { PayDialog } from './PayDialog';
 import { RecentJobsPanel, RecentOrdersPanel } from './RecentPanels';
-import { StatisticsSection } from './StatisticsSection';
 import { jobItems, orderItems, payableOrders } from './balance';
 import { pickGreeting, replayRandom, upcomingOpenDays } from './format';
 import { ownLabRulesOptions, personalDashboardOptions, publicOpenDaysOptions } from './queries';
@@ -86,6 +86,17 @@ export function DashboardPage() {
   // The wide column holds the pinboard; without it the side tiles share the row.
   const wide = pinboard;
 
+  const balanceTile = balance && (
+    <BalanceTile
+      balance={balance}
+      canPay={canPay}
+      canPayJobs={canPayJobs}
+      hasPayable={payItems.length > 0}
+      onPay={() => setPaying(payItems.map((item) => item.id))}
+    />
+  );
+  const jobStatistics = data.statistics?.jobs;
+
   return (
     <PageShell
       title={pickGreeting({
@@ -109,7 +120,13 @@ export function DashboardPage() {
         </div>
       )}
       <div className="db-grid">
-        {data.statistics && <StatisticsSection statistics={data.statistics} now={now} />}
+        {data.statistics && (
+          <StatisticsSection
+            statistics={data.statistics}
+            now={now}
+            fourth={balanceTile ?? (data.statistics.jobs ? <JobsStat jobs={data.statistics.jobs} /> : undefined)}
+          />
+        )}
         <div className={`db-main${wide ? '' : ' db-main--single'}`}>
           {wide && (
             <div className="db-main__wide">
@@ -136,15 +153,8 @@ export function DashboardPage() {
                 <NextOpenDayTile next={upcoming[0]} now={now} />
               </>
             )}
-            {balance && (
-              <BalanceTile
-                balance={balance}
-                canPay={canPay}
-                canPayJobs={canPayJobs}
-                hasPayable={payItems.length > 0}
-                onPay={() => setPaying(payItems.map((item) => item.id))}
-              />
-            )}
+            {/* The balance takes the jobs' place in the statistics row; without statistics it stays here. */}
+            {data.statistics ? balanceTile && jobStatistics && <JobsTile jobs={jobStatistics} /> : balanceTile}
             {data.recentJobs && <RecentJobsPanel jobs={data.recentJobs} />}
             {data.recentOrders && (
               <RecentOrdersPanel

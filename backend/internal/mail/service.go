@@ -230,21 +230,35 @@ func (s *Service) UpdateConfigurationTx(
 	return configurationFromRow(row), nil
 }
 func (s *Service) Send(ctx context.Context, message Message) error {
-	row, err := maildb.New(s.pool).GetConfiguration(ctx)
+	provider, _, err := s.provider(ctx)
 	if err != nil {
 		return err
 	}
+	return provider.Send(ctx, message)
+}
+
+// errNotConfigured is a delivery configuration that cannot send: no encryption key for the stored password or SMTP
+// settings that do not validate.
+var errNotConfigured = errors.New("mail delivery is not configured")
+
+// provider builds the SMTP provider of the stored configuration and returns the configuration's version with it.
+// Disabled delivery answers ErrDisabled.
+func (s *Service) provider(ctx context.Context) (*SMTPProvider, int64, error) {
+	row, err := maildb.New(s.pool).GetConfiguration(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
 	if !row.Enabled {
-		return ErrDisabled
+		return nil, 0, ErrDisabled
 	}
 	if s.keyring == nil {
-		return fmt.Errorf("mail encryption unavailable")
+		return nil, 0, fmt.Errorf("mail encryption unavailable: %w", errNotConfigured)
 	}
 	password := ""
 	if len(row.EncryptedSmtpPassword) > 0 {
 		plain, err := s.keyring.Decrypt(row.EncryptedSmtpPassword, passwordPurpose)
 		if err != nil {
-			return err
+			return nil, 0, err
 		}
 		password = string(plain)
 	}
@@ -260,10 +274,11 @@ func (s *Service) Send(ctx context.Context, message Message) error {
 		},
 	)
 	if err != nil {
-		return err
+		return nil, 0, fmt.Errorf("%w: %w", errNotConfigured, err)
 	}
-	return provider.Send(ctx, message)
+	return provider, row.Version, nil
 }
+
 func (s *Service) BaseURL(ctx context.Context) string {
 	row, err := maildb.New(s.pool).GetConfiguration(ctx)
 	if err != nil {

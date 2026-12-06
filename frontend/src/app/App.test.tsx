@@ -129,7 +129,7 @@ describe('protected application routing', () => {
           offerSurveysAtCheckout: false,
           kioskResetSeconds: 60,
           checkInMethods: ['password', 'pin'],
-          checkOutMethods: ['password', 'pin'],
+          checkOutMethods: [],
           capabilities: [],
           staffDestination: 'login',
           staffToolsEnabled: false,
