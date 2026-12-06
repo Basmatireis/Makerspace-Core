@@ -27,7 +27,6 @@ export const PeopleMergeConflictCode = {
   actor_is_source: 'actor_is_source',
   open_visit_conflict: 'open_visit_conflict',
   open_day_assignment_conflict: 'open_day_assignment_conflict',
-  pin_conflict: 'pin_conflict',
   totp_conflict: 'totp_conflict',
   master_merge_forbidden: 'master_merge_forbidden',
   role_assignment_forbidden: 'role_assignment_forbidden',

@@ -103,7 +103,6 @@ export const conflictMessages: Record<PeopleMergeConflictCode, string> = {
   actor_is_source: 'You are one of the people to be deleted. Choose yourself as the person that stays.',
   open_visit_conflict: 'More than one of these people is currently checked in. Check them out first.',
   open_day_assignment_conflict: 'These people hold different positions on the same open day.',
-  pin_conflict: 'More than one of these accounts has a PIN. Remove all but one first.',
   totp_conflict: 'More than one of these accounts has a confirmed authenticator app. Reset all but one first.',
   master_merge_forbidden: 'Someone involved holds the master role. Only a master can merge them.',
   role_assignment_forbidden: 'You may not assign every role the merged person would hold.',

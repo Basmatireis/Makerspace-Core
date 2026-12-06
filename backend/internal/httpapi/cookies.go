@@ -27,10 +27,6 @@ func (response cookieNoContentResponse) VisitLoginWithEmailCodeResponse(w http.R
 	return response.write(w)
 }
 
-func (response cookieNoContentResponse) VisitLoginWithPinResponse(w http.ResponseWriter) error {
-	return response.write(w)
-}
-
 func (response cookieNoContentResponse) VisitLogoutResponse(w http.ResponseWriter) error {
 	return response.write(w)
 }

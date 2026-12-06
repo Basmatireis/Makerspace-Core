@@ -116,7 +116,7 @@ func declarations() []privacy.Definition {
 			ErasureOutcome: privacy.ErasureErased,
 			Fields: []string{
 				"auth_identities.identifier_display", "auth_identities.identifier_normalized", "auth_identities.subject",
-				"auth_identities.issuer", "password_credentials.password_hash", "pin_credentials.pin_hash",
+				"auth_identities.issuer", "password_credentials.password_hash", "kiosk_staff_pins.pin_digest",
 				"mfa_totp_credentials.secret_ciphertext", "mfa_recovery_codes.code_digest", "webauthn_credentials.*",
 			},
 			Triggers: []privacy.Trigger{privacy.TriggerAccountClosedAt},
@@ -553,7 +553,7 @@ func declarations() []privacy.Definition {
 			Description: "Token digests of managed devices, printer connectors and signage displays, kiosk staff PIN hashes and the token digests of unlocked kiosk staff areas.",
 			Contains:    "Token digests of kiosks, printer connectors and signage displays, kiosk staff PIN hashes",
 			Fields: []string{
-				"managed_devices.token_digest", "managed_devices.staff_pin_hash", "kiosk_staff_unlocks.*", "printer_connector_credentials.*", "printer_connector_enrollments.*",
+				"managed_devices.token_digest", "kiosk_staff_unlocks.*", "printer_connector_credentials.*", "printer_connector_enrollments.*",
 				"signage_pairing_requests.*", "signage_display_states.*",
 			},
 			Triggers: []privacy.Trigger{privacy.TriggerExpiredAt},

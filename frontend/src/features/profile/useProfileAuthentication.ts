@@ -5,9 +5,9 @@ import {
   changeOwnPassword,
   disableOwnEmailCode,
   enableOwnEmailCode,
-  enrollOwnPin,
+  removeOwnKioskStaffPin,
   removeOwnPassword,
-  removeOwnPin,
+  setOwnKioskStaffPin,
   requestOwnEmailVerification,
 } from '../../api/generated/authentication/authentication';
 import type { AuthIdentitySummary, OIDCLoginProvider } from '../../api/generated/models';
@@ -28,7 +28,7 @@ export type PasswordFormValues = {
   confirmPassword: string;
 };
 export type RemovePasswordFormValues = { currentPassword: string };
-export type PINFormValues = { loginName: string; pin: string; confirmPIN: string };
+export type PINFormValues = { pin: string; confirmPIN: string };
 export type OIDCLinkFormValues = { currentPassword: string };
 
 /** Forms, mutations and dialog state for the authentication methods of the signed-in user. */
@@ -52,7 +52,7 @@ export function useProfileAuthentication() {
     },
   });
   const removePasswordForm = useForm<RemovePasswordFormValues>({ defaultValues: { currentPassword: '' } });
-  const pinForm = useForm<PINFormValues>({ defaultValues: { loginName: '', pin: '', confirmPIN: '' } });
+  const pinForm = useForm<PINFormValues>({ defaultValues: { pin: '', confirmPIN: '' } });
   const oidcLinkForm = useForm<OIDCLinkFormValues>({ defaultValues: { currentPassword: '' } });
   const oidcProviders = useQuery({
     queryKey: ['oidc', 'login-providers'],
@@ -72,7 +72,7 @@ export function useProfileAuthentication() {
     (currentPassword: string) => removeOwnPassword({ currentPassword }),
     { onSuccess: () => window.location.assign('/login') },
   );
-  const pinMutation = useSecretMutation(({ loginName, pin }: PINFormValues) => enrollOwnPin({ loginName, pin }), {
+  const pinMutation = useSecretMutation(({ pin }: PINFormValues) => setOwnKioskStaffPin({ pin }), {
     onSuccess: async () => {
       pinForm.reset();
       setPINModalOpen(false);
@@ -80,7 +80,7 @@ export function useProfileAuthentication() {
     },
   });
   const removePINMutation = useMutation({
-    mutationFn: () => removeOwnPin(),
+    mutationFn: () => removeOwnKioskStaffPin(),
     onSuccess: async () => {
       setRemovePINModalOpen(false);
       await queryClient.invalidateQueries({ queryKey: authQueryKey });
@@ -113,13 +113,13 @@ export function useProfileAuthentication() {
       await queryClient.invalidateQueries({ queryKey: authQueryKey });
     },
   });
-  const mayEnrollPIN = hasPermission(currentUser, PermissionId.accountspinenrollself);
-  const mayRemovePIN = hasPermission(currentUser, PermissionId.accountspinremoveself);
+  // A staff PIN only opens the staff area of entrance kiosks; the server also checks the staff area's permissions.
+  const mayEnrollPIN = hasPermission(currentUser, PermissionId.kiosk_staffunlock);
+  const kioskStaffPinSet = currentUser.account.kioskStaffPinSet ?? false;
   const mayManageEmailCode = hasPermission(currentUser, PermissionId.accountsemail_codemanageself);
   const mayRemovePassword = hasPermission(currentUser, PermissionId.accountspasswordremoveself);
   const mayLinkOIDC = hasPermission(currentUser, PermissionId.identitiesoidclinkself);
   const mayUnlinkOIDC = hasPermission(currentUser, PermissionId.identitiesoidcunlinkself);
-  const pinIdentity = currentUser.account.authIdentities.find((identity) => identity.kind === 'pin');
   const passwordIdentity = currentUser.account.authIdentities.find((identity) => identity.kind === 'password');
   const oidcIdentities = currentUser.account.authIdentities.filter((identity) => identity.kind === 'oidc');
   const hasUsableAuthenticationMethod = currentUser.account.authIdentities.some((identity) => identity.usable);
@@ -166,7 +166,7 @@ export function useProfileAuthentication() {
     setRemovePasswordModalOpen(false);
   };
   const closePINModal = () => {
-    pinForm.reset({ loginName: pinIdentity?.displayIdentifier ?? '', pin: '', confirmPIN: '' });
+    pinForm.reset({ pin: '', confirmPIN: '' });
     pinMutation.reset();
     setPINModalOpen(false);
   };
@@ -198,7 +198,6 @@ export function useProfileAuthentication() {
     mayEnrollPIN,
     mayLinkOIDC,
     mayManageEmailCode,
-    mayRemovePIN,
     mayRemovePassword,
     mayUnlinkOIDC,
     oidcActionButtons,
@@ -213,7 +212,7 @@ export function useProfileAuthentication() {
     passwordModalOpen,
     passwordMutation,
     pinForm,
-    pinIdentity,
+    kioskStaffPinSet,
     pinModalOpen,
     pinMutation,
     reauthenticateOIDCMutation,

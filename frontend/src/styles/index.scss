@@ -1964,6 +1964,34 @@ body.panel-sheet-open .app-main > * {
   margin-top: $spacing-03;
 }
 
+// The sign-in card: full-width actions, the reset link beside the password label, alternatives below a rule.
+.auth-card__wide-button {
+  width: 100%;
+  max-width: none;
+}
+
+.auth-card__field-with-link {
+  position: relative;
+}
+
+.auth-card__field-link {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+}
+
+.auth-card__alternatives {
+  display: grid;
+  gap: $spacing-04;
+  padding-block-start: $spacing-06;
+  border-block-start: 1px solid var(--cds-border-subtle);
+}
+
+.auth-card__section-label {
+  color: var(--cds-text-secondary);
+  @include type-style('label-01');
+}
+
 .auth-card__support {
   display: grid;
   gap: $spacing-03;

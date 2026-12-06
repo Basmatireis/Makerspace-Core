@@ -16,12 +16,11 @@ type KioskMethod string
 
 const (
 	KioskMethodEmailCode KioskMethod = "email_code"
-	KioskMethodPIN       KioskMethod = "pin"
 	KioskMethodPassword  KioskMethod = "password"
 )
 
 // AllKioskMethods lists every kiosk method in the order the kiosk offers them; stored sets keep this order.
-var AllKioskMethods = []KioskMethod{KioskMethodEmailCode, KioskMethodPIN, KioskMethodPassword}
+var AllKioskMethods = []KioskMethod{KioskMethodEmailCode, KioskMethodPassword}
 
 // CheckInKioskMethods is the only way to check in at a kiosk: an emailed code. Kiosks cannot offer another one.
 var CheckInKioskMethods = []KioskMethod{KioskMethodEmailCode}

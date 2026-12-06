@@ -994,7 +994,7 @@ FROM working_group_project_history h LEFT JOIN people p ON p.id = h.actor_person
 WHERE h.project_id = sqlc.arg(project_id) ORDER BY h.created_at, h.id;
 
 -- name: ListWorkingGroupProjectItems :many
-SELECT id, position, text, planned_amount::text AS planned_amount, COALESCE(link, '')::text AS link, COALESCE(note, '')::text AS note, chosen_offer_id
+SELECT id, position, text, planned_amount::text AS planned_amount, COALESCE(link, '')::text AS link, COALESCE(note, '')::text AS note, chosen_offer_id, offers_waived
 FROM working_group_project_items WHERE project_id = sqlc.arg(project_id) ORDER BY position, id;
 
 -- name: ListWorkingGroupProjectOffers :many
@@ -1013,7 +1013,8 @@ SELECT id, project_item_id, item, COALESCE(link, '')::text AS link, quantity, un
 FROM working_group_purchases WHERE project_id = sqlc.arg(project_id) ORDER BY created_at, id;
 
 -- name: LockWorkingGroupProjectItem :one
-SELECT id, project_id, position, planned_amount::text AS planned_amount, chosen_offer_id FROM working_group_project_items WHERE id = sqlc.arg(id) FOR UPDATE;
+SELECT id, project_id, position, text, planned_amount::text AS planned_amount, chosen_offer_id, offers_waived
+FROM working_group_project_items WHERE id = sqlc.arg(id) FOR UPDATE;
 
 -- name: CountWorkingGroupProjectItems :one
 SELECT count(*)::bigint FROM working_group_project_items WHERE project_id = sqlc.arg(project_id);
@@ -1026,6 +1027,9 @@ VALUES (sqlc.arg(id), sqlc.arg(project_id), (SELECT COALESCE(max(position) + 1, 
 -- name: UpdateWorkingGroupProjectItem :exec
 UPDATE working_group_project_items SET text = sqlc.arg(text), planned_amount = sqlc.arg(planned_amount)::text::numeric,
     link = sqlc.narg(link), note = sqlc.narg(note) WHERE id = sqlc.arg(id);
+
+-- name: SetWorkingGroupProjectItemOffersWaived :exec
+UPDATE working_group_project_items SET offers_waived = sqlc.arg(offers_waived) WHERE id = sqlc.arg(id);
 
 -- name: SetWorkingGroupProjectItemPosition :exec
 UPDATE working_group_project_items SET position = sqlc.arg(position) WHERE id = sqlc.arg(id) AND project_id = sqlc.arg(project_id);

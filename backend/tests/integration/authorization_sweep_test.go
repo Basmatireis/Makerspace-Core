@@ -46,6 +46,7 @@ var selfServiceOperations = map[string]string{
 	"Reauthenticate":                    "re-authenticates the caller's own session with their password",
 	"RecordSessionActivity":             "keeps the caller's own session alive",
 	"RegisterPasskey":                   "finishes registering a passkey for the caller's own account",
+	"RemoveOwnKioskStaffPin":            "removes the caller's own kiosk staff PIN, also after the permission to use one was withdrawn",
 	"RequestOwnEmailVerification":       "sends a verification mail to the caller's own address",
 	"ResetMyGuideProgress":              "clears the caller's own guide progress",
 	"RevokeMyCalendarFeed":              "revokes the caller's own calendar feed link",

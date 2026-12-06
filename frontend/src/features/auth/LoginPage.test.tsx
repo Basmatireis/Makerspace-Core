@@ -151,7 +151,7 @@ describe('sign-in with an emailed code', () => {
     const user = userEvent.setup();
     renderRoute(<LoginPage />, '/login');
 
-    await user.click(await screen.findByRole('button', { name: 'Email code' }));
+    await user.click(await screen.findByRole('button', { name: 'Sign in with email code' }));
     await user.type(screen.getByLabelText('Email'), 'visitor@example.test');
     await user.click(screen.getByRole('button', { name: 'Email me a sign-in code' }));
     const code = await screen.findByLabelText('Code');
@@ -173,7 +173,7 @@ describe('sign-in with an emailed code', () => {
     const user = userEvent.setup();
     renderRoute(<LoginPage />, '/login');
 
-    await user.click(await screen.findByRole('button', { name: 'Email code' }));
+    await user.click(await screen.findByRole('button', { name: 'Sign in with email code' }));
     await user.type(screen.getByLabelText('Email'), 'visitor@example.test');
     await user.click(screen.getByRole('button', { name: 'Email me a sign-in code' }));
     await user.type(await screen.findByLabelText('Code'), '000000');
@@ -195,7 +195,7 @@ describe('sign-in with an emailed code', () => {
     const user = userEvent.setup();
     renderRoute(<LoginPage />, '/login');
 
-    await user.click(await screen.findByRole('button', { name: 'Email code' }));
+    await user.click(await screen.findByRole('button', { name: 'Sign in with email code' }));
     await user.type(screen.getByLabelText('Email'), 'ada@example.test');
     await user.click(screen.getByRole('button', { name: 'Email me a sign-in code' }));
     await user.type(await screen.findByLabelText('Code'), '123456');
@@ -215,7 +215,7 @@ describe('sign-in with an emailed code', () => {
     const user = userEvent.setup();
     renderRoute(<LoginPage />, '/login');
 
-    await user.click(await screen.findByRole('button', { name: 'Email code' }));
+    await user.click(await screen.findByRole('button', { name: 'Sign in with email code' }));
     await user.type(screen.getByLabelText('Email'), 'nope');
     await user.click(screen.getByRole('button', { name: 'Email me a sign-in code' }));
 

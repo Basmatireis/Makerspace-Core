@@ -228,16 +228,16 @@ RETURNING *;
 
 -- name: UpdateManagedDeviceStaffTools :exec
 -- Runs in the transaction of UpdateManagedDevice, which already holds the row lock and bumped the version.
-UPDATE managed_devices SET staff_tools_enabled = sqlc.arg(staff_tools_enabled), staff_pin_hash = sqlc.narg(staff_pin_hash)
+UPDATE managed_devices SET staff_tools_enabled = sqlc.arg(staff_tools_enabled)
 WHERE id = sqlc.arg(id);
 
 -- name: GetKioskStaffSettings :one
-SELECT staff_tools_enabled, staff_pin_hash FROM managed_devices
+SELECT staff_tools_enabled FROM managed_devices
 WHERE id = sqlc.arg(id) AND revoked_at IS NULL;
 
 -- name: GetKioskStaffSettingsForUpdate :one
--- Locks the device row (devices before their unlocks) so a PIN change cannot interleave with an unlock.
-SELECT staff_tools_enabled, staff_pin_hash, terminal_enabled FROM managed_devices
+-- Locks the device row (devices before their unlocks) so switching staff tools off cannot interleave with an unlock.
+SELECT staff_tools_enabled, terminal_enabled FROM managed_devices
 WHERE id = sqlc.arg(id) AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
 FOR UPDATE;
 
@@ -267,6 +267,14 @@ DELETE FROM kiosk_staff_unlocks WHERE managed_device_id = sqlc.arg(managed_devic
 -- name: DeleteExpiredKioskStaffUnlocks :execrows
 DELETE FROM kiosk_staff_unlocks WHERE expires_at <= sqlc.arg(now);
 
+-- name: ListKioskStaffPINHolders :many
+-- The enabled accounts whose staff PIN has this digest. Two people may share a PIN; any one of them that may still
+-- unlock the staff area opens it.
+SELECT k.account_id FROM kiosk_staff_pins k
+JOIN accounts a ON a.id = k.account_id
+WHERE k.pin_digest = sqlc.arg(pin_digest) AND a.status = 'enabled'
+ORDER BY k.account_id;
+
 -- name: KioskStaffPINThrottleBlocked :one
 SELECT EXISTS (
     SELECT 1 FROM pin_login_throttles
@@ -274,7 +282,7 @@ SELECT EXISTS (
 );
 
 -- name: RecordKioskStaffPINFailure :exec
--- The persistent PIN back-off of the sign-in (auth RecordPINFailure) for the staff PIN of one device: each wrong
+-- The persistent back-off for staff PINs entered at one device: each wrong
 -- PIN doubles the wait up to five minutes; a device that stayed quiet for 15 minutes starts over.
 INSERT INTO pin_login_throttles (dimension, key_digest, failure_count, blocked_until)
 VALUES ('kiosk_staff_device', sqlc.arg(key_digest), 1, now() + interval '1 second')

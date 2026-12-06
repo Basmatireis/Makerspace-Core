@@ -46,7 +46,6 @@ export function getPersonDetailAccess(
     Boolean(account) &&
     hasPermission(currentUser, PermissionId.accountspasswordset) &&
     (Boolean(passwordIdentity) || canEditLoginEmail);
-  const pinIdentity = account?.authIdentities.find((identity) => identity.kind === 'pin');
   const oidcIdentities = account?.authIdentities.filter((identity) => identity.kind === 'oidc') ?? [];
   const hasUsableAuthenticationMethod = account?.authIdentities.some((identity) => identity.usable) ?? false;
   // Accounts provisioned without an email (phone-only visitors, older accounts) need one set by an administrator.
@@ -59,20 +58,14 @@ export function getPersonDetailAccess(
     Boolean(passwordIdentity) &&
     account?.passwordStatus !== 'active' &&
     hasPermission(currentUser, PermissionId.accountspasswordenrollall);
-  const canConfigurePIN =
-    Boolean(account) &&
-    (pinIdentity
-      ? hasPermission(currentUser, PermissionId.accountspinreset)
-      : hasPermission(currentUser, PermissionId.accountspinenrollall));
   const canRemovePasswordIdentity =
     Boolean(passwordIdentity) && hasPermission(currentUser, PermissionId.accountspasswordremoveall);
-  const canRemovePINIdentity = Boolean(pinIdentity) && hasPermission(currentUser, PermissionId.accountspinremoveall);
   // Needs a login email to send the codes to; the backend answers 422 login_email_required otherwise.
   const canManageEmailCode =
     Boolean(account?.loginEmail) && hasPermission(currentUser, PermissionId.accountsemail_codemanageall);
   const canRemoveOIDCIdentity = hasPermission(currentUser, PermissionId.identitiesoidcunlinkall);
   const hasAccountActions = canEditLoginEmail || canCreateAccount || canAssignRole;
-  const hasCredentialActions = canSetPassword || canIssuePasswordReset || canInvite || canConfigurePIN;
+  const hasCredentialActions = canSetPassword || canIssuePasswordReset || canInvite;
   const hasPersonActions =
     canEditPerson ||
     canEditLoginEmail ||
@@ -81,7 +74,6 @@ export function getPersonDetailAccess(
     canSetPassword ||
     canIssuePasswordReset ||
     canInvite ||
-    canConfigurePIN ||
     canMerge;
   return {
     canEditPerson,
@@ -106,14 +98,11 @@ export function getPersonDetailAccess(
     canAssignRole,
     canSetPassword,
     passwordIdentity,
-    pinIdentity,
     oidcIdentities,
     hasUsableAuthenticationMethod,
     canIssuePasswordReset,
     canInvite,
-    canConfigurePIN,
     canRemovePasswordIdentity,
-    canRemovePINIdentity,
     canRemoveOIDCIdentity,
     canManageEmailCode,
     canEnableAccount: hasPermission(currentUser, PermissionId.accountsenable),

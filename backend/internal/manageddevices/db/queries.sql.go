@@ -186,7 +186,7 @@ INSERT INTO managed_devices (id, name, device_type_id, token_digest, expires_at,
 VALUES ($1, $2, $3, $4, $5,
   $6, $7, $8, $9,
   $10, $11, $12,
-  $13) RETURNING id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods, staff_tools_enabled, staff_pin_hash, visitor_uploads_enabled, upload_max_file_bytes, upload_max_files_per_visit, upload_allowed_extensions
+  $13) RETURNING id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods, staff_tools_enabled, visitor_uploads_enabled, upload_max_file_bytes, upload_max_files_per_visit, upload_allowed_extensions
 `
 
 type CreateManagedDeviceParams struct {
@@ -242,7 +242,6 @@ func (q *Queries) CreateManagedDevice(ctx context.Context, arg CreateManagedDevi
 		&i.CheckInMethods,
 		&i.CheckOutMethods,
 		&i.StaffToolsEnabled,
-		&i.StaffPinHash,
 		&i.VisitorUploadsEnabled,
 		&i.UploadMaxFileBytes,
 		&i.UploadMaxFilesPerVisit,
@@ -529,44 +528,38 @@ func (q *Queries) GetDeviceTypeForMutation(ctx context.Context, id uuid.UUID) (D
 }
 
 const getKioskStaffSettings = `-- name: GetKioskStaffSettings :one
-SELECT staff_tools_enabled, staff_pin_hash FROM managed_devices
+SELECT staff_tools_enabled FROM managed_devices
 WHERE id = $1 AND revoked_at IS NULL
 `
 
-type GetKioskStaffSettingsRow struct {
-	StaffToolsEnabled bool
-	StaffPinHash      *string
-}
-
-func (q *Queries) GetKioskStaffSettings(ctx context.Context, id uuid.UUID) (GetKioskStaffSettingsRow, error) {
+func (q *Queries) GetKioskStaffSettings(ctx context.Context, id uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, getKioskStaffSettings, id)
-	var i GetKioskStaffSettingsRow
-	err := row.Scan(&i.StaffToolsEnabled, &i.StaffPinHash)
-	return i, err
+	var staff_tools_enabled bool
+	err := row.Scan(&staff_tools_enabled)
+	return staff_tools_enabled, err
 }
 
 const getKioskStaffSettingsForUpdate = `-- name: GetKioskStaffSettingsForUpdate :one
-SELECT staff_tools_enabled, staff_pin_hash, terminal_enabled FROM managed_devices
+SELECT staff_tools_enabled, terminal_enabled FROM managed_devices
 WHERE id = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
 FOR UPDATE
 `
 
 type GetKioskStaffSettingsForUpdateRow struct {
 	StaffToolsEnabled bool
-	StaffPinHash      *string
 	TerminalEnabled   bool
 }
 
-// Locks the device row (devices before their unlocks) so a PIN change cannot interleave with an unlock.
+// Locks the device row (devices before their unlocks) so switching staff tools off cannot interleave with an unlock.
 func (q *Queries) GetKioskStaffSettingsForUpdate(ctx context.Context, id uuid.UUID) (GetKioskStaffSettingsForUpdateRow, error) {
 	row := q.db.QueryRow(ctx, getKioskStaffSettingsForUpdate, id)
 	var i GetKioskStaffSettingsForUpdateRow
-	err := row.Scan(&i.StaffToolsEnabled, &i.StaffPinHash, &i.TerminalEnabled)
+	err := row.Scan(&i.StaffToolsEnabled, &i.TerminalEnabled)
 	return i, err
 }
 
 const getManagedDevice = `-- name: GetManagedDevice :one
-SELECT md.id, md.name, md.device_type_id, md.token_digest, md.expires_at, md.revoked_at, md.last_seen_at, md.version, md.created_at, md.updated_at, md.session_policy_id, md.terminal_enabled, md.allowed_app_modes, md.allow_tap_checkout, md.offer_surveys_at_checkout, md.kiosk_reset_seconds, md.check_in_methods, md.check_out_methods, md.staff_tools_enabled, md.staff_pin_hash, md.visitor_uploads_enabled, md.upload_max_file_bytes, md.upload_max_files_per_visit, md.upload_allowed_extensions, dt.name AS device_type_name
+SELECT md.id, md.name, md.device_type_id, md.token_digest, md.expires_at, md.revoked_at, md.last_seen_at, md.version, md.created_at, md.updated_at, md.session_policy_id, md.terminal_enabled, md.allowed_app_modes, md.allow_tap_checkout, md.offer_surveys_at_checkout, md.kiosk_reset_seconds, md.check_in_methods, md.check_out_methods, md.staff_tools_enabled, md.visitor_uploads_enabled, md.upload_max_file_bytes, md.upload_max_files_per_visit, md.upload_allowed_extensions, dt.name AS device_type_name
 FROM managed_devices md JOIN device_types dt ON dt.id = md.device_type_id
 WHERE md.id = $1
 `
@@ -591,7 +584,6 @@ type GetManagedDeviceRow struct {
 	CheckInMethods          []string
 	CheckOutMethods         []string
 	StaffToolsEnabled       bool
-	StaffPinHash            *string
 	VisitorUploadsEnabled   bool
 	UploadMaxFileBytes      int64
 	UploadMaxFilesPerVisit  int32
@@ -622,7 +614,6 @@ func (q *Queries) GetManagedDevice(ctx context.Context, id uuid.UUID) (GetManage
 		&i.CheckInMethods,
 		&i.CheckOutMethods,
 		&i.StaffToolsEnabled,
-		&i.StaffPinHash,
 		&i.VisitorUploadsEnabled,
 		&i.UploadMaxFileBytes,
 		&i.UploadMaxFilesPerVisit,
@@ -675,7 +666,7 @@ func (q *Queries) GetManagedDeviceCameraSettingsForUpdate(ctx context.Context, m
 }
 
 const getManagedDeviceForMutation = `-- name: GetManagedDeviceForMutation :one
-SELECT id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods, staff_tools_enabled, staff_pin_hash, visitor_uploads_enabled, upload_max_file_bytes, upload_max_files_per_visit, upload_allowed_extensions FROM managed_devices WHERE id = $1 FOR UPDATE
+SELECT id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods, staff_tools_enabled, visitor_uploads_enabled, upload_max_file_bytes, upload_max_files_per_visit, upload_allowed_extensions FROM managed_devices WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetManagedDeviceForMutation(ctx context.Context, id uuid.UUID) (ManagedDevice, error) {
@@ -701,7 +692,6 @@ func (q *Queries) GetManagedDeviceForMutation(ctx context.Context, id uuid.UUID)
 		&i.CheckInMethods,
 		&i.CheckOutMethods,
 		&i.StaffToolsEnabled,
-		&i.StaffPinHash,
 		&i.VisitorUploadsEnabled,
 		&i.UploadMaxFileBytes,
 		&i.UploadMaxFilesPerVisit,
@@ -928,8 +918,37 @@ func (q *Queries) ListDeviceTypes(ctx context.Context) ([]DeviceType, error) {
 	return items, nil
 }
 
+const listKioskStaffPINHolders = `-- name: ListKioskStaffPINHolders :many
+SELECT k.account_id FROM kiosk_staff_pins k
+JOIN accounts a ON a.id = k.account_id
+WHERE k.pin_digest = $1 AND a.status = 'enabled'
+ORDER BY k.account_id
+`
+
+// The enabled accounts whose staff PIN has this digest. Two people may share a PIN; any one of them that may still
+// unlock the staff area opens it.
+func (q *Queries) ListKioskStaffPINHolders(ctx context.Context, pinDigest []byte) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listKioskStaffPINHolders, pinDigest)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var account_id uuid.UUID
+		if err := rows.Scan(&account_id); err != nil {
+			return nil, err
+		}
+		items = append(items, account_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listManagedDevices = `-- name: ListManagedDevices :many
-SELECT md.id, md.name, md.device_type_id, md.token_digest, md.expires_at, md.revoked_at, md.last_seen_at, md.version, md.created_at, md.updated_at, md.session_policy_id, md.terminal_enabled, md.allowed_app_modes, md.allow_tap_checkout, md.offer_surveys_at_checkout, md.kiosk_reset_seconds, md.check_in_methods, md.check_out_methods, md.staff_tools_enabled, md.staff_pin_hash, md.visitor_uploads_enabled, md.upload_max_file_bytes, md.upload_max_files_per_visit, md.upload_allowed_extensions, dt.name AS device_type_name
+SELECT md.id, md.name, md.device_type_id, md.token_digest, md.expires_at, md.revoked_at, md.last_seen_at, md.version, md.created_at, md.updated_at, md.session_policy_id, md.terminal_enabled, md.allowed_app_modes, md.allow_tap_checkout, md.offer_surveys_at_checkout, md.kiosk_reset_seconds, md.check_in_methods, md.check_out_methods, md.staff_tools_enabled, md.visitor_uploads_enabled, md.upload_max_file_bytes, md.upload_max_files_per_visit, md.upload_allowed_extensions, dt.name AS device_type_name
 FROM managed_devices md JOIN device_types dt ON dt.id = md.device_type_id
 ORDER BY lower(md.name), md.id
 `
@@ -954,7 +973,6 @@ type ListManagedDevicesRow struct {
 	CheckInMethods          []string
 	CheckOutMethods         []string
 	StaffToolsEnabled       bool
-	StaffPinHash            *string
 	VisitorUploadsEnabled   bool
 	UploadMaxFileBytes      int64
 	UploadMaxFilesPerVisit  int32
@@ -991,7 +1009,6 @@ func (q *Queries) ListManagedDevices(ctx context.Context) ([]ListManagedDevicesR
 			&i.CheckInMethods,
 			&i.CheckOutMethods,
 			&i.StaffToolsEnabled,
-			&i.StaffPinHash,
 			&i.VisitorUploadsEnabled,
 			&i.UploadMaxFileBytes,
 			&i.UploadMaxFilesPerVisit,
@@ -1084,7 +1101,7 @@ ON CONFLICT (dimension, key_digest) DO UPDATE SET
     updated_at = now()
 `
 
-// The persistent PIN back-off of the sign-in (auth RecordPINFailure) for the staff PIN of one device: each wrong
+// The persistent back-off for staff PINs entered at one device: each wrong
 // PIN doubles the wait up to five minutes; a device that stayed quiet for 15 minutes starts over.
 func (q *Queries) RecordKioskStaffPINFailure(ctx context.Context, keyDigest []byte) error {
 	_, err := q.db.Exec(ctx, recordKioskStaffPINFailure, keyDigest)
@@ -1093,7 +1110,7 @@ func (q *Queries) RecordKioskStaffPINFailure(ctx context.Context, keyDigest []by
 
 const revokeManagedDevice = `-- name: RevokeManagedDevice :one
 UPDATE managed_devices SET revoked_at = now(), version = version + 1, updated_at = now()
-WHERE id = $1 AND version = $2 AND revoked_at IS NULL RETURNING id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods, staff_tools_enabled, staff_pin_hash, visitor_uploads_enabled, upload_max_file_bytes, upload_max_files_per_visit, upload_allowed_extensions
+WHERE id = $1 AND version = $2 AND revoked_at IS NULL RETURNING id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods, staff_tools_enabled, visitor_uploads_enabled, upload_max_file_bytes, upload_max_files_per_visit, upload_allowed_extensions
 `
 
 type RevokeManagedDeviceParams struct {
@@ -1124,7 +1141,6 @@ func (q *Queries) RevokeManagedDevice(ctx context.Context, arg RevokeManagedDevi
 		&i.CheckInMethods,
 		&i.CheckOutMethods,
 		&i.StaffToolsEnabled,
-		&i.StaffPinHash,
 		&i.VisitorUploadsEnabled,
 		&i.UploadMaxFileBytes,
 		&i.UploadMaxFilesPerVisit,
@@ -1158,7 +1174,7 @@ func (q *Queries) RevokeSessionsForPolicy(ctx context.Context, sessionPolicyID *
 const rotateManagedDeviceToken = `-- name: RotateManagedDeviceToken :one
 UPDATE managed_devices SET token_digest = $1, expires_at = $2,
   version = version + 1, updated_at = now()
-WHERE id = $3 AND version = $4 AND revoked_at IS NULL RETURNING id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods, staff_tools_enabled, staff_pin_hash, visitor_uploads_enabled, upload_max_file_bytes, upload_max_files_per_visit, upload_allowed_extensions
+WHERE id = $3 AND version = $4 AND revoked_at IS NULL RETURNING id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods, staff_tools_enabled, visitor_uploads_enabled, upload_max_file_bytes, upload_max_files_per_visit, upload_allowed_extensions
 `
 
 type RotateManagedDeviceTokenParams struct {
@@ -1196,7 +1212,6 @@ func (q *Queries) RotateManagedDeviceToken(ctx context.Context, arg RotateManage
 		&i.CheckInMethods,
 		&i.CheckOutMethods,
 		&i.StaffToolsEnabled,
-		&i.StaffPinHash,
 		&i.VisitorUploadsEnabled,
 		&i.UploadMaxFileBytes,
 		&i.UploadMaxFilesPerVisit,
@@ -1305,7 +1320,7 @@ UPDATE managed_devices SET name = $1, device_type_id = $2,
   check_out_methods = $8, allow_tap_checkout = $9,
   offer_surveys_at_checkout = $10, kiosk_reset_seconds = $11,
   version = version + 1, updated_at = now()
-WHERE id = $12 AND version = $13 RETURNING id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods, staff_tools_enabled, staff_pin_hash, visitor_uploads_enabled, upload_max_file_bytes, upload_max_files_per_visit, upload_allowed_extensions
+WHERE id = $12 AND version = $13 RETURNING id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods, staff_tools_enabled, visitor_uploads_enabled, upload_max_file_bytes, upload_max_files_per_visit, upload_allowed_extensions
 `
 
 type UpdateManagedDeviceParams struct {
@@ -1361,7 +1376,6 @@ func (q *Queries) UpdateManagedDevice(ctx context.Context, arg UpdateManagedDevi
 		&i.CheckInMethods,
 		&i.CheckOutMethods,
 		&i.StaffToolsEnabled,
-		&i.StaffPinHash,
 		&i.VisitorUploadsEnabled,
 		&i.UploadMaxFileBytes,
 		&i.UploadMaxFilesPerVisit,
@@ -1371,19 +1385,18 @@ func (q *Queries) UpdateManagedDevice(ctx context.Context, arg UpdateManagedDevi
 }
 
 const updateManagedDeviceStaffTools = `-- name: UpdateManagedDeviceStaffTools :exec
-UPDATE managed_devices SET staff_tools_enabled = $1, staff_pin_hash = $2
-WHERE id = $3
+UPDATE managed_devices SET staff_tools_enabled = $1
+WHERE id = $2
 `
 
 type UpdateManagedDeviceStaffToolsParams struct {
 	StaffToolsEnabled bool
-	StaffPinHash      *string
 	ID                uuid.UUID
 }
 
 // Runs in the transaction of UpdateManagedDevice, which already holds the row lock and bumped the version.
 func (q *Queries) UpdateManagedDeviceStaffTools(ctx context.Context, arg UpdateManagedDeviceStaffToolsParams) error {
-	_, err := q.db.Exec(ctx, updateManagedDeviceStaffTools, arg.StaffToolsEnabled, arg.StaffPinHash, arg.ID)
+	_, err := q.db.Exec(ctx, updateManagedDeviceStaffTools, arg.StaffToolsEnabled, arg.ID)
 	return err
 }
 

@@ -7,7 +7,6 @@ const (
 	ChallengePasswordReset     ChallengeKind = "password_reset"
 	ChallengeInvitation        ChallengeKind = "invitation"
 	ChallengeEmailVerification ChallengeKind = "email_verification"
-	ChallengePINEnrollment     ChallengeKind = "pin_enrollment"
 	ChallengeEmailLogin        ChallengeKind = "email_login"
 	ChallengeEmailCheckIn      ChallengeKind = "email_check_in"
 )

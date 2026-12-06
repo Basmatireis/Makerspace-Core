@@ -76,7 +76,7 @@ function mockKiosk(list: TerminalStaffJobList) {
         allowTapCheckout: true,
         offerSurveysAtCheckout: false,
         kioskResetSeconds: 60,
-        checkInMethods: ['pin'],
+        checkInMethods: ['email_code'],
         checkOutMethods: [],
         capabilities: [],
         staffDestination: 'login',

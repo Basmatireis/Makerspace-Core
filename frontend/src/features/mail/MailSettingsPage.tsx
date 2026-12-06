@@ -168,7 +168,7 @@ export function MailSettingsPage() {
                   lowContrast
                   hideCloseButton
                   title="Manual-link mode"
-                  subtitle="Authorized administrators can generate one-time invitation, password-reset, and PIN-setup links from a person’s authentication actions."
+                  subtitle="Authorized administrators can generate one-time invitation and password-reset links from a person’s authentication actions."
                 />
               )}
               <Button type="submit" disabled={mutation.isPending}>

@@ -113,11 +113,13 @@ export function itemStatus(item: WorkingGroupProjectItem, purchases: readonly Wo
 }
 
 export const itemCaption = (item: WorkingGroupProjectItem, offersThreshold?: string) =>
-  item.needsOffers
-    ? offersThreshold
-      ? `${formatCents(toCents(offersThreshold))} or more: three offers`
-      : 'Three offers needed'
-    : '';
+  item.offersWaived
+    ? 'Exception: no three offers needed'
+    : item.needsOffers
+      ? offersThreshold
+        ? `${formatCents(toCents(offersThreshold))} or more: three offers`
+        : 'Three offers needed'
+      : '';
 
 export interface ChecklistRow {
   key: string;

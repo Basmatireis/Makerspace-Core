@@ -210,6 +210,7 @@ type Querier interface {
 	SetWorkingGroupPlaceStatus(ctx context.Context, arg SetWorkingGroupPlaceStatusParams) (int64, error)
 	SetWorkingGroupProjectAdvance(ctx context.Context, arg SetWorkingGroupProjectAdvanceParams) error
 	SetWorkingGroupProjectAdvanceAsked(ctx context.Context, id uuid.UUID) error
+	SetWorkingGroupProjectItemOffersWaived(ctx context.Context, arg SetWorkingGroupProjectItemOffersWaivedParams) error
 	SetWorkingGroupProjectItemPosition(ctx context.Context, arg SetWorkingGroupProjectItemPositionParams) error
 	SetWorkingGroupProjectOfferFile(ctx context.Context, arg SetWorkingGroupProjectOfferFileParams) error
 	SetWorkingGroupProjectPaidFrom(ctx context.Context, arg SetWorkingGroupProjectPaidFromParams) error

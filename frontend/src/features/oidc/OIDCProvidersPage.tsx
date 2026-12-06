@@ -83,7 +83,7 @@ export function OIDCProvidersPanel() {
       {query.data?.items.length === 0 && !creating && (
         <EmptyState
           title="No providers configured"
-          description="Local password and PIN authentication remain available."
+          description="Local password, passkey, and email code sign-in remain available."
         />
       )}
       {query.data?.items.map((provider) => (

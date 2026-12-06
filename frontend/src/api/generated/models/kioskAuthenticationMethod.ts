@@ -27,6 +27,5 @@ export type KioskAuthenticationMethod = typeof KioskAuthenticationMethod[keyof t
 
 export const KioskAuthenticationMethod = {
   email_code: 'email_code',
-  pin: 'pin',
   password: 'password',
 } as const;

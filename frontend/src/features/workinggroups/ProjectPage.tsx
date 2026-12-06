@@ -70,6 +70,8 @@ const HISTORY_LABEL: Record<string, string> = {
   paid_from: 'Paid from changed',
   advance_received: 'Advance arrived',
   wiref_request_sent: 'Request sent to the WiRef',
+  offers_waived: 'Exception to three offers',
+  offers_required: 'Three offers required again',
 };
 
 export function ProjectPage() {
@@ -196,6 +198,7 @@ function ProjectView({ project }: { project: WorkingGroupProject }) {
           purchases={byItem(selectedItem.id)}
           canPlan={canPlan}
           canBuy={canBuyItem}
+          canWaive={finance && !isEndState(project)}
           onBuy={makePurchase}
           onGone={() => setSelected(null)}
         />

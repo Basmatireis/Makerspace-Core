@@ -103,9 +103,6 @@ SELECT i.*, COALESCE(i.identifier_display, p.display_name) AS display_identifier
          WHEN i.kind = 'password' THEN i.email_code_enabled OR EXISTS (
            SELECT 1 FROM password_credentials pc WHERE pc.auth_identity_id = i.id AND NOT pc.reset_required
          )
-         WHEN i.kind = 'pin' THEN EXISTS (
-           SELECT 1 FROM pin_credentials pc WHERE pc.auth_identity_id = i.id
-         )
          WHEN i.kind = 'oidc' THEN COALESCE(p.enabled, false)
          ELSE false
        END AS usable
@@ -120,9 +117,6 @@ SELECT i.*, COALESCE(i.identifier_display, p.display_name) AS display_identifier
          WHEN i.disabled_at IS NOT NULL THEN false
          WHEN i.kind = 'password' THEN i.email_code_enabled OR EXISTS (
            SELECT 1 FROM password_credentials pc WHERE pc.auth_identity_id = i.id AND NOT pc.reset_required
-         )
-         WHEN i.kind = 'pin' THEN EXISTS (
-           SELECT 1 FROM pin_credentials pc WHERE pc.auth_identity_id = i.id
          )
          WHEN i.kind = 'oidc' THEN COALESCE(p.enabled, false)
          ELSE false
@@ -198,10 +192,6 @@ WHERE account_id = sqlc.arg(account_id) AND kind = 'password_reset';
 DELETE FROM auth_challenges
 WHERE account_id = sqlc.arg(account_id)
   AND kind IN ('invitation', 'email_verification', 'password_reset', 'email_login', 'email_check_in');
-
--- name: DeletePINEnrollmentChallengesForAccount :exec
-DELETE FROM auth_challenges
-WHERE account_id = sqlc.arg(account_id) AND kind = 'pin_enrollment';
 
 -- name: DeleteAuthIdentityForAccount :execrows
 DELETE FROM auth_identities

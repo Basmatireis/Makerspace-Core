@@ -100,6 +100,7 @@ type ProjectItem struct {
 	PlannedAmount string
 	Link, Note    *string
 	NeedsOffers   bool
+	OffersWaived  bool
 	ChosenOfferID *uuid.UUID
 	Offers        []ProjectOffer
 	Purchases     []ProjectPurchase

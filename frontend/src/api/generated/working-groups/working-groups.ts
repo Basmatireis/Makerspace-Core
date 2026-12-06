@@ -84,6 +84,7 @@ import type {
   WorkingGroupProjectItemUpdateRequest,
   WorkingGroupProjectList,
   WorkingGroupProjectOfferInput,
+  WorkingGroupProjectOffersWaiverRequest,
   WorkingGroupProjectPaidFromRequest,
   WorkingGroupProjectReasonRequest,
   WorkingGroupProjectRequest,
@@ -1457,6 +1458,33 @@ export const createWorkingGroupProjectOffer = async (projectId: UUIDv7,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(workingGroupProjectOfferInput)
+  }
+);}
+
+
+export const getSetWorkingGroupProjectItemOffersWaiverUrl = (projectId: UUIDv7,
+    itemId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-projects/${projectId}/items/${itemId}/offers-waiver`
+}
+
+/**
+ * Requires `working_groups.read` and `working_group_finances.manage`; any state before `completed` or `declined`. An exempt item does not need three offers, even when its planned amount reaches the offers threshold; like an item below the threshold it needs a purchase with a link or a file before the hand-in. `waived: false` lifts the exemption. Recorded in the history.
+ * @summary Exempt an item from the three-offers rule
+ */
+export const setWorkingGroupProjectItemOffersWaiver = async (projectId: UUIDv7,
+    itemId: UUIDv7,
+    workingGroupProjectOffersWaiverRequest: WorkingGroupProjectOffersWaiverRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupProject> => {
+
+  return apiFetch<WorkingGroupProject>(getSetWorkingGroupProjectItemOffersWaiverUrl(projectId,itemId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(workingGroupProjectOffersWaiverRequest)
   }
 );}
 

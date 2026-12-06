@@ -21,7 +21,6 @@ type Querier interface {
 	DeleteAccount(ctx context.Context, arg DeleteAccountParams) (uuid.UUID, error)
 	DeleteAuthIdentityForAccount(ctx context.Context, arg DeleteAuthIdentityForAccountParams) (int64, error)
 	DeleteEmailLoginChallengesForAccount(ctx context.Context, accountID uuid.UUID) error
-	DeletePINEnrollmentChallengesForAccount(ctx context.Context, accountID uuid.UUID) error
 	// Sessions signed in with one of these passkeys are deleted with it.
 	DeletePasskeysForAccount(ctx context.Context, accountID uuid.UUID) (int64, error)
 	DeletePasswordChallengesForAccount(ctx context.Context, accountID uuid.UUID) error

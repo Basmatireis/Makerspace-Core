@@ -292,27 +292,6 @@ func TestAdministrativeResetPasswordPreservesExistingAccountState(t *testing.T) 
 	).Scan(&passwordIdentityID); err != nil {
 		t.Fatal(err)
 	}
-	pinIdentityID := ids.New()
-	pinHash, err := security.HashPIN([]byte("integration-test-pin-pepper-key-32"), "654321")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(
-		ctx,
-		`INSERT INTO auth_identities (id, account_id, kind, identifier_display, identifier_normalized, verified_at) VALUES ($1,$2,'pin','CliMaster','climaster',now())`,
-		pinIdentityID,
-		accountID,
-	); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(
-		ctx,
-		`INSERT INTO pin_credentials (auth_identity_id, pin_hash) VALUES ($1,$2)`,
-		pinIdentityID,
-		pinHash,
-	); err != nil {
-		t.Fatal(err)
-	}
 	providerID, oidcIdentityID := ids.New(), ids.New()
 	if _, err := pool.Exec(
 		ctx,
@@ -389,11 +368,10 @@ func TestAdministrativeResetPasswordPreservesExistingAccountState(t *testing.T) 
 	assertCount(
 		t,
 		pool,
-		`SELECT count(*) FROM auth_identities WHERE account_id=$1 AND id IN ($2,$3,$4)`,
-		3,
+		`SELECT count(*) FROM auth_identities WHERE account_id=$1 AND id IN ($2,$3)`,
+		2,
 		accountID,
 		passwordIdentityID,
-		pinIdentityID,
 		oidcIdentityID,
 	)
 	assertCount(t, pool, `SELECT count(*) FROM sessions WHERE id=$1 AND revoked_at IS NOT NULL`, 1, oldSession.ID)
@@ -437,13 +415,13 @@ func TestAdministrativeResetPasswordPreservesExistingAccountState(t *testing.T) 
 	}
 }
 
-func TestAdministrativeResetPasswordRefusesPINAndContactOnlyMatches(t *testing.T) {
+func TestAdministrativeResetPasswordRefusesContactOnlyMatches(t *testing.T) {
 	pool := migratedPool(t)
 	ctx := testContext(t)
-	personID, accountID, pinIdentityID := ids.New(), ids.New(), ids.New()
+	personID, accountID := ids.New(), ids.New()
 	if _, err := pool.Exec(
 		ctx,
-		`INSERT INTO people (id,first_name,last_name,email) VALUES ($1,'PIN','Only','pin-contact@example.test')`,
+		`INSERT INTO people (id,first_name,last_name,email) VALUES ($1,'Contact','Only','contact-only@example.test')`,
 		personID,
 	); err != nil {
 		t.Fatal(err)
@@ -456,37 +434,13 @@ func TestAdministrativeResetPasswordRefusesPINAndContactOnlyMatches(t *testing.T
 	); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(
-		ctx,
-		`INSERT INTO auth_identities (id,account_id,kind,identifier_display,identifier_normalized,verified_at) VALUES ($1,$2,'pin','PinOnly','pinonly',now())`,
-		pinIdentityID,
-		accountID,
-	); err != nil {
-		t.Fatal(err)
-	}
-	pinHash, err := security.HashPIN([]byte("integration-test-pin-pepper-key-32"), "123456")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(
-		ctx,
-		`INSERT INTO pin_credentials (auth_identity_id,pin_hash) VALUES ($1,$2)`,
-		pinIdentityID,
-		pinHash,
-	); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := admin.NewService(pool).ResetPassword(ctx, "PINONLY", "created local password 2026"); err == nil {
-		t.Fatal("reset-password matched a PIN identifier")
-	}
 	if _, err := admin.NewService(pool).ResetPassword(
 		ctx,
-		"pin-contact@example.test",
+		"contact-only@example.test",
 		"created local password 2026",
 	); err == nil {
 		t.Fatal("reset-password matched a Person contact email")
 	}
-	assertCount(t, pool, `SELECT count(*) FROM people WHERE id=$1`, 1, personID)
 	assertCount(
 		t,
 		pool,
@@ -494,14 +448,6 @@ func TestAdministrativeResetPasswordRefusesPINAndContactOnlyMatches(t *testing.T
 		1,
 		accountID,
 		personID,
-	)
-	assertCount(
-		t,
-		pool,
-		`SELECT count(*) FROM auth_identities WHERE id=$1 AND account_id=$2 AND kind='pin'`,
-		1,
-		pinIdentityID,
-		accountID,
 	)
 	assertCount(t, pool, `SELECT count(*) FROM auth_identities WHERE account_id=$1 AND kind='password'`, 0, accountID)
 }

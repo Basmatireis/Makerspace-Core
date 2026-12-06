@@ -25,7 +25,6 @@ import type {
   PasswordResetIssue,
   SendAccountEmailCodeResult,
   SetAccountPasswordRequest,
-  SetAccountPinRequest,
   UUIDv7,
   UpdateLoginEmailRequest,
   VersionRequest
@@ -236,34 +235,6 @@ export const setAccountPassword = async (accountId: string,
 );}
 
 
-export const getSetAccountPinUrl = (accountId: string,) => {
-
-
-
-
-  return `/api/v1/accounts/${accountId}/pin`
-}
-
-/**
- * Requires `accounts.pin.enroll.all` when adding a PIN method and
- * `accounts.pin.reset` when replacing an existing PIN method. The PIN is
- * hashed before persistence, existing sessions are revoked, and this
- * operation does not enable the Account automatically.
- * @summary Administratively configure an account's username and PIN
- */
-export const setAccountPin = async (accountId: string,
-    setAccountPinRequest: SetAccountPinRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
-
-  return apiFetch<void>(getSetAccountPinUrl(accountId),
-  {
-    ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(setAccountPinRequest)
-  }
-);}
-
-
 export const getRemoveAccountAuthIdentityUrl = (accountId: string,
     identityId: UUIDv7,) => {
 
@@ -275,7 +246,7 @@ export const getRemoveAccountAuthIdentityUrl = (accountId: string,
 
 /**
  * Requires the method-specific administrative permission:
- * `accounts.password.remove.all`, `accounts.pin.remove.all`, or
+ * `accounts.password.remove.all` or
  * `identities.oidc.unlink.all`. The account lifecycle state is unchanged;
  * dependent credentials and challenges are deleted, and existing account
  * sessions are revoked. Removing the password identity of an account that
@@ -451,35 +422,6 @@ export const issueAccountInvitation = async (accountId: string,
     versionRequest: VersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PasswordResetIssue> => {
 
   return apiFetch<PasswordResetIssue>(getIssueAccountInvitationUrl(accountId),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(versionRequest)
-  }
-);}
-
-
-export const getIssueAccountPinEnrollmentUrl = (accountId: string,) => {
-
-
-
-
-  return `/api/v1/accounts/${accountId}/pin-enrollment`
-}
-
-/**
- * Requires `accounts.pin.enroll.all` when adding PIN login and
- * `accounts.pin.reset` when replacing an existing PIN method. A Person
- * contact email is used only as an optional delivery channel. When email
- * delivery is unavailable, the authorized administrator receives a
- * one-time setup URL instead.
- * @summary Send or safely resend a one-time PIN setup challenge
- */
-export const issueAccountPinEnrollment = async (accountId: string,
-    versionRequest: VersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PasswordResetIssue> => {
-
-  return apiFetch<PasswordResetIssue>(getIssueAccountPinEnrollmentUrl(accountId),
   {
     ...options,
     method: 'POST',
