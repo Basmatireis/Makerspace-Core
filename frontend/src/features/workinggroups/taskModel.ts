@@ -197,12 +197,41 @@ export function repeatLabel(days: number | undefined): string {
   return REPEAT_CHOICES.find((choice) => choice.days === days)?.label ?? `Every ${plural(days, 'day')}`;
 }
 
+/** "500 operating hours or 50 runs of H2D"; undefined for a to-do without usage thresholds. */
+export function usageRuleLabel(todo: WorkingGroupTodo | undefined, short = false): string | undefined {
+  if (!todo?.machineId) return undefined;
+  const parts: string[] = [];
+  if (todo.repeatEveryRunHours)
+    parts.push(short ? `${todo.repeatEveryRunHours} h` : plural(todo.repeatEveryRunHours, 'operating hour'));
+  if (todo.repeatEveryRuns) parts.push(plural(todo.repeatEveryRuns, 'run'));
+  if (parts.length === 0) return undefined;
+  return `${parts.join(' or ')} of ${todo.machineName ?? 'the machine'}`;
+}
+
+/** Whether marking the to-do as done creates the next one: by days, operating hours or runs. */
+export const isRepeating = (task: Task) => Boolean(task.repeatEveryDays || usageRuleLabel(task.todo));
+
+/** "Every 6 months", "Every 6 months or after 500 operating hours of H2D", "After 50 runs of H2D". */
+export function repeatRuleLabel(task: Task): string {
+  const usage = usageRuleLabel(task.todo);
+  if (!usage) return repeatLabel(task.repeatEveryDays);
+  return task.repeatEveryDays ? `${repeatLabel(task.repeatEveryDays)} or after ${usage}` : `After ${usage}`;
+}
+
 /** The second line of a row: "Ticket · Problem · Prusa CORE One" or "To-do · repeats every 7 days". */
 export function kindLine(task: Task): string {
   if (task.ticket) {
     return `Ticket · ${TICKET_KIND_LABEL[task.ticket.kind]} · ${task.ticket.machineName ?? 'General'}`;
   }
-  return task.repeatEveryDays ? `To-do · repeats every ${plural(task.repeatEveryDays, 'day')}` : 'To-do';
+  const rule = shortRepeatRule(task);
+  return rule ? `To-do · repeats ${rule}` : 'To-do';
+}
+
+/** "every 7 days", "every 7 days or 500 h of H2D", "every 50 runs of H2D"; empty for a to-do that does not repeat. */
+export function shortRepeatRule(task: Task): string {
+  const usage = usageRuleLabel(task.todo, true);
+  const days = task.repeatEveryDays ? `every ${plural(task.repeatEveryDays, 'day')}` : '';
+  return [days, usage && `${days ? 'or ' : 'every '}${usage}`].filter(Boolean).join(' ');
 }
 
 export interface Stage {

@@ -8,6 +8,7 @@ import {
   statusOf,
   type StatusKey,
   type Task,
+  isRepeating,
 } from './taskModel';
 
 export type ScopeFilter = 'unassigned' | 'mine' | null;
@@ -31,7 +32,7 @@ export function TaskSummary({ tasks, today, me, status, scope, onStatus, onScope
     if (key) counts[key] += 1;
   }
   const tickets = open.filter((task) => task.kind === 'ticket').length;
-  const repeating = open.filter((task) => task.repeatEveryDays).length;
+  const repeating = open.filter(isRepeating).length;
   const thisWeek = (task: Task) => statusOf(task, today) === 'week';
 
   const unassigned = open.filter((task) => !task.assignee);

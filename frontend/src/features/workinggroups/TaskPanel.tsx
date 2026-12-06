@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
 import { TrashCan } from '@carbon/icons-react';
-import { Button, Checkbox, InlineNotification, Select, SelectItem, Tag, TextArea } from '@carbon/react';
+import { Button, Checkbox, InlineNotification, ProgressBar, Select, SelectItem, Tag, TextArea } from '@carbon/react';
 import { useQuery } from '@tanstack/react-query';
-import type { WorkingGroup, WorkingGroupComment } from '../../api/generated/models';
+import type { WorkingGroup, WorkingGroupComment, WorkingGroupTodo } from '../../api/generated/models';
 import {
   addWorkingGroupTicketComment,
   addWorkingGroupTodoComment,
@@ -29,7 +29,7 @@ import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { canManageWorkingGroups, workingGroupTicketOptions, workingGroupTodoOptions } from './queries';
 import { formatDate } from '../../app/dateTime';
-import { firstName, formatDateOnly, kindLine, personName, repeatLabel, type Task } from './taskModel';
+import { firstName, formatDateOnly, kindLine, personName, plural, repeatRuleLabel, type Task } from './taskModel';
 import { saveErrorText, taskErrorText, useWgMutation } from './useWgMutation';
 
 interface Props {
@@ -271,7 +271,8 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
             </Fact>
           </>
         )}
-        {!isTicket && <Fact label="Repeats">{repeatLabel(task.repeatEveryDays)}</Fact>}
+        {!isTicket && <Fact label="Repeats">{repeatRuleLabel(task)}</Fact>}
+        {!isTicket && task.todo?.usage && <UsageFact todo={task.todo} />}
         {isTicket && !open && ticket?.closedAt && <Fact label="Closed">{formatDate(ticket.closedAt)}</Fact>}
       </FactsGrid>
 
@@ -409,5 +410,53 @@ function Comments({
         </Button>
       </div>
     </DetailPanelSection>
+  );
+}
+
+/** How far the to-do's machine is towards its operating hours and runs, and when the first is expected. */
+function UsageFact({ todo }: { todo: WorkingGroupTodo }) {
+  const usage = todo.usage;
+  if (!usage) return null;
+  const machine = todo.machineName ?? 'the machine';
+  const reached = usage.reached === 'run_hours' ? 'operating hours' : usage.reached === 'runs' ? 'runs' : undefined;
+  const helper = reached
+    ? `Due because the ${reached} were reached.`
+    : usage.estimatedOn
+      ? `At the use so far, due around ${formatDateOnly(usage.estimatedOn)}.`
+      : `Counting since ${formatDate(usage.since)}.`;
+  const bars: { key: string; value: number; max: number; text: string; label: string }[] = [];
+  if (todo.repeatEveryRunHours) {
+    bars.push({
+      key: 'hours',
+      value: usage.runHours,
+      max: todo.repeatEveryRunHours,
+      text: `${usage.runHours.toLocaleString('en', { maximumFractionDigits: 1 })} of ${todo.repeatEveryRunHours} h`,
+      label: `Operating hours of ${machine}`,
+    });
+  }
+  if (todo.repeatEveryRuns) {
+    bars.push({
+      key: 'runs',
+      value: usage.runs,
+      max: todo.repeatEveryRuns,
+      text: `${usage.runs} of ${plural(todo.repeatEveryRuns, 'run')}`,
+      label: `Runs of ${machine}`,
+    });
+  }
+  return (
+    <Fact label={`Use of ${machine}`} helper={helper}>
+      {bars.map((bar) => (
+        <ProgressBar
+          key={bar.key}
+          label={bar.label}
+          hideLabel
+          size="small"
+          value={Math.min(bar.value, bar.max)}
+          max={bar.max}
+          helperText={bar.text}
+          status={bar.value >= bar.max ? 'finished' : 'active'}
+        />
+      ))}
+    </Fact>
   );
 }

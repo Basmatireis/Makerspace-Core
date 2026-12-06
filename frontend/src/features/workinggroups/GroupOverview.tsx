@@ -44,6 +44,8 @@ import {
   todayOn,
   todoTask,
   type Task,
+  isRepeating,
+  shortRepeatRule,
 } from './taskModel';
 import { Avatar } from './TaskList';
 import { useDialogOpener } from './useDialogOpener';
@@ -447,7 +449,7 @@ function NextTodos({ todos, today }: { todos: Task[]; today: string }) {
                   </CarbonLink>
                   <small>
                     {task.assignee ? personName(task.assignee) : 'Unassigned'}
-                    {task.repeatEveryDays ? ` · every ${plural(task.repeatEveryDays, 'day')}` : ''}
+                    {shortRepeatRule(task) ? ` · ${shortRepeatRule(task)}` : ''}
                   </small>
                 </span>
                 <span className={`wg-when${tone}`}>
@@ -576,7 +578,7 @@ function InsideOverview({ summary, group }: { summary: WorkingGroupSummary; grou
       id: task.key,
       kind: 'todo',
       title: task.title,
-      line: `No one is assigned yet${task.repeatEveryDays ? ` · repeats every ${plural(task.repeatEveryDays, 'day')}` : ''}.`,
+      line: `No one is assigned yet${shortRepeatRule(task) ? ` · repeats ${shortRepeatRule(task)}` : ''}.`,
       from: { name: 'Unassigned', sub: 'Nobody has it yet' },
       when: { date: task.dueOn ? shortDate(task.dueOn) : '', sub: 'Due' },
       task,
@@ -636,7 +638,7 @@ function InsideOverview({ summary, group }: { summary: WorkingGroupSummary; grou
           rows={[
             ['Yours', groupTodos.filter((task) => task.isMine).length],
             ['Overdue', overdueTodos.length],
-            ['Repeating', groupTodos.filter((task) => task.repeatEveryDays).length],
+            ['Repeating', groupTodos.filter(isRepeating).length],
           ]}
         />
         {share && (
