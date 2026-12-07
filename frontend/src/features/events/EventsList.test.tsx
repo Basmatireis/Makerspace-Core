@@ -103,7 +103,7 @@ describe('Event list', () => {
     await waitFor(() => expect(joined).toBe(true));
   });
 
-  it('creates an event with its first session and lands in edit mode', async () => {
+  it('creates an event with its first session and opens it', async () => {
     server.use(
       http.get('*/api/v1/auth/me', () =>
         HttpResponse.json(currentUserFixture([PermissionId.eventsread, PermissionId.eventsmanage])),
@@ -126,7 +126,7 @@ describe('Event list', () => {
     await user.type(screen.getByLabelText('Internal name'), 'Repair Café');
     await user.type(screen.getByLabelText('Location'), 'Main workshop');
     await user.click(screen.getAllByRole('button', { name: 'Create event' }).at(-1)!);
-    await waitFor(() => expect(router.state.location.search).toBe('?mode=edit'));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/events/${eventId}`));
     expect(body).toMatchObject({
       name: 'Repair Café',
       location: 'Main workshop',

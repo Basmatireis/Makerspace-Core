@@ -797,3 +797,14 @@
     color: theme.$text-on-color;
   }
 }
+.evl-preview__page .ev-public {
+  min-block-size: 0;
+  zoom: 0.72;
+}
+.evl-closed-note {
+  margin-block-end: $spacing-05;
+}
+.evl-preview__bar .cds--content-switcher {
+  flex: none;
+  inline-size: 12rem;
+}

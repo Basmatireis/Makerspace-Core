@@ -250,7 +250,7 @@ export const EventCreatePage = lazy(() =>
   import('../features/events/EventCreatePage').then(({ EventCreatePage }) => ({ default: EventCreatePage })),
 );
 export const EventDetailPage = lazy(() =>
-  import('../features/events/EventDetailPage').then(({ EventDetailPage }) => ({ default: EventDetailPage })),
+  import('../features/events/EventPage').then(({ EventPage }) => ({ default: EventPage })),
 );
 export const PublicEventPage = lazy(() =>
   import('../features/events/PublicEventPage').then(({ PublicEventPage }) => ({ default: PublicEventPage })),

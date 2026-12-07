@@ -472,34 +472,45 @@ test('lists events for organizers with a detail panel', async ({ page }) => {
   await expectAccessible(page);
 });
 
-test('walks through the edit mode tabs at desktop and narrow widths', async ({ page }) => {
+test('walks through the event page tabs at desktop and narrow widths', async ({ page }) => {
   await mockApi(page, { permissions: ['events.read', 'events.manage', 'events.staffing.manage', 'events.assign'] });
-  await page.goto(`/events/${eventId}?mode=edit`);
+  await page.goto(`/events/${eventId}`);
   await expect(page.getByRole('heading', { name: 'Autumn exhibition' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Next steps' })).toBeVisible();
-  await expect(page.getByText('3 places still open')).toBeVisible();
+  await expect(page.getByRole('listitem', { name: 'Programme: Exhibition' })).toBeVisible();
+  await expect(page.getByRole('listitem', { name: /^Setup,/ })).toBeVisible();
   await expectAccessible(page);
-
-  await page.getByRole('tab', { name: 'Programme' }).click();
-  await expect(page.getByText('Exhibition', { exact: true })).toBeVisible();
-  await expect(page.getByText('Setup').first()).toBeVisible();
+  await page.getByRole('listitem', { name: /^Setup,/ }).click();
+  await expect(page.getByRole('heading', { name: 'Setup' })).toBeVisible();
   await expectAccessible(page);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
 
-  await page.getByRole('tab', { name: 'Helpers' }).click();
-  await expect(page.getByText('Grace Hopper').first()).toBeVisible();
-  await expect(page.getByText('Open place').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Select' }).click();
+  await page.getByRole('checkbox', { name: /^Select Setup/ }).check({ force: true });
+  await expect(page.getByText('1 selected')).toBeVisible();
   await expectAccessible(page);
+  await page.getByRole('button', { name: 'Done' }).click();
 
-  await page.getByRole('tab', { name: 'Tasks' }).click();
+  await page.getByRole('button', { name: 'Add' }).click();
+  await expect(page.getByRole('heading', { name: 'Add to schedule' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Shift' }).click();
+  await expect(page.getByRole('heading', { name: 'Add to schedule' })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  await page.getByRole('tab', { name: /Tasks/ }).click();
   await expect(page.getByText('Prepare exhibits', { exact: true }).first()).toBeVisible();
-  await expect(page.getByText(/Overdue/).first()).toBeVisible();
   await expectAccessible(page);
 
-  await page.getByRole('tab', { name: 'Public page' }).click();
-  await expect(page.getByRole('heading', { name: 'Live preview' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Help us' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Properties' }).click();
+  await expect(page.getByRole('heading', { name: 'Event', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Preview of the public page')).toBeVisible();
   await expectAccessible(page);
   await expectNoHorizontalOverflow(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('tab', { name: 'Schedule' }).click();
+  await expect(page.getByRole('listitem', { name: /^Setup,/ })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page);
 });
 
 test('opens the Go live panel with the server checklist', async ({ page }) => {
@@ -521,7 +532,7 @@ test('opens the Go live panel with the server checklist', async ({ page }) => {
       }),
     },
   });
-  await page.goto(`/events/${eventId}?mode=edit`);
+  await page.goto(`/events/${eventId}?tab=properties`);
   await page.getByRole('button', { name: 'Go live' }).click();
   await expect(page.getByRole('heading', { name: 'Go live' })).toBeVisible();
   await expect(page.getByText('An owner is assigned')).toBeVisible();
@@ -529,12 +540,12 @@ test('opens the Go live panel with the server checklist', async ({ page }) => {
   await expectAccessible(page);
 });
 
-test('lets a member join a place from the participant view', async ({ page }) => {
+test('lets a member join a place from the schedule', async ({ page }) => {
   let joined = false;
   await mockApi(page, { permissions: ['events.read', 'events.signup'], onJoin: () => (joined = true) });
   await page.goto(`/events/${eventId}`);
   await expect(page.getByRole('heading', { name: 'Autumn exhibition' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Members with role First aider only' })).toBeVisible();
+  await expect(page.getByText('Members with role First aider only')).toBeVisible();
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Join' }).click();
   await expect.poll(() => joined).toBe(true);
@@ -590,6 +601,7 @@ test('shows the public page without the app shell and signs a visitor up', async
 
 test('captures desktop and narrow screenshots for review', async ({ page }) => {
   test.skip(!process.env.EVENT_SCREENSHOTS, 'only for manual visual review');
+  test.setTimeout(180_000);
   await mockApi(page, {
     permissions: ['events.read', 'events.manage', 'events.staffing.manage', 'events.assign', 'events.signup'],
   });
@@ -600,12 +612,9 @@ test('captures desktop and narrow screenshots for review', async ({ page }) => {
     await page.setViewportSize({ width, height });
     for (const [label, url] of [
       ['list', '/events'],
-      ['participant', `/events/${eventId}`],
-      ['overview', `/events/${eventId}?mode=edit`],
-      ['programme', `/events/${eventId}?mode=edit&tab=programme`],
-      ['helpers', `/events/${eventId}?mode=edit&tab=helpers`],
-      ['tasks', `/events/${eventId}?mode=edit&tab=tasks`],
-      ['public-tab', `/events/${eventId}?mode=edit&tab=public`],
+      ['schedule', `/events/${eventId}`],
+      ['tasks', `/events/${eventId}?tab=tasks`],
+      ['properties', `/events/${eventId}?tab=properties`],
       ['public', `/events/public/${publicId}`],
     ]) {
       await page.goto(url);

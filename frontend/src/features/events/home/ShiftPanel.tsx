@@ -1,6 +1,6 @@
 import { Close, UserFollow } from '@carbon/icons-react';
 import { Button, IconButton, Link as CarbonLink, Tag } from '@carbon/react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { EventParticipation, EventParticipationPosition } from '../../../api/generated/models';
 import { DetailPanel, DetailPanelHead, DetailPanelSection } from '../../../app/components/DetailPanel';
@@ -16,11 +16,17 @@ export function ShiftPanel({
   events,
   canAssign,
   onClose,
+  actions,
+  menu,
 }: {
   refOf: ShiftRef;
   events: EventParticipation[];
   canAssign: boolean;
   onClose: () => void;
+  /** Extra header buttons, such as Edit shift. */
+  actions?: ReactNode;
+  /** The organizers' overflow menu of the shift. */
+  menu?: ReactNode;
 }) {
   const { event, shift } = refOf;
   const [assigning, setAssigning] = useState<string | null>(null);
@@ -39,9 +45,13 @@ export function ShiftPanel({
         }
         helper={session ? `Programme: ${session.name}${session.location ? ` · ${session.location}` : ''}` : undefined}
         actions={
-          <IconButton kind="ghost" size="sm" label="Close" onClick={onClose}>
-            <Close />
-          </IconButton>
+          <>
+            {actions}
+            {menu}
+            <IconButton kind="ghost" size="sm" label="Close" onClick={onClose}>
+              <Close />
+            </IconButton>
+          </>
         }
       />
       {shift.description && <p className="evl-panel-text">{shift.description}</p>}

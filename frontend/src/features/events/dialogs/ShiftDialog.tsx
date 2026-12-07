@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Add, TrashCan } from '@carbon/icons-react';
 import {
   Button,
@@ -73,6 +74,7 @@ export function ShiftDialog({
   session,
   sessions,
   onClose,
+  switcher,
 }: {
   event: Event;
   shift?: EventShift;
@@ -80,6 +82,8 @@ export function ShiftDialog({
   session?: EventSession;
   sessions: EventSession[];
   onClose: () => void;
+  /** The Programme item / Shift switch of "Add to schedule"; adding only. */
+  switcher?: ReactNode;
 }) {
   const client = useQueryClient();
   const linked = shift ? sessions.find((item) => item.id === shift.sessionId) : session;
@@ -168,8 +172,8 @@ export function ShiftDialog({
     <>
       <Modal
         open={!guard.dialogOpen}
-        size="lg"
-        modalHeading={shift ? 'Edit shift' : 'Add shift'}
+        size={switcher ? 'lg' : 'lg'}
+        modalHeading={shift ? 'Edit shift' : switcher ? 'Add to schedule' : 'Add shift'}
         modalLabel={event.name}
         primaryButtonText={save.isPending ? 'Saving…' : shift ? 'Save shift' : 'Add shift'}
         secondaryButtonText="Cancel"
@@ -179,6 +183,7 @@ export function ShiftDialog({
         onRequestSubmit={() => void submit()}
       >
         <FormSections>
+          {switcher}
           {save.isError && (
             <InlineNotification
               kind="error"

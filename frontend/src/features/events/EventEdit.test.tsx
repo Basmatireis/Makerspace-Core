@@ -8,7 +8,7 @@ import { App } from '../../app/App';
 import { currentUserFixture } from '../../test/fixtures';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
-import { eventFixture, eventId, helpersFixture, sessionFixture, shiftFixture, shiftId } from './testData';
+import { eventFixture, eventId, participationFixture, sessionFixture, shiftFixture, shiftId } from './testData';
 
 const organizer = [
   PermissionId.eventsread,
@@ -24,10 +24,9 @@ function mockEdit(permissions: PermissionId[], event: Event = eventFixture()) {
     http.get(`*/api/v1/events/${eventId}`, () => HttpResponse.json(event)),
     http.get(`*/api/v1/events/${eventId}/sessions`, () => HttpResponse.json({ items: [sessionFixture()] })),
     http.get(`*/api/v1/events/${eventId}/shifts`, () => HttpResponse.json({ items: [shiftFixture()] })),
-    http.get(`*/api/v1/events/${eventId}/helpers`, ({ request }) => {
-      requests.push(new URL(request.url));
-      return HttpResponse.json(helpersFixture());
-    }),
+    http.get(`*/api/v1/events/${eventId}/participation`, () => HttpResponse.json(participationFixture())),
+    http.get(`*/api/v1/events/${eventId}/attendance`, () => HttpResponse.json({ items: [] })),
+    http.get('*/api/v1/event-trainings', () => HttpResponse.json({ items: [] })),
     http.get(`*/api/v1/events/${eventId}/task-lists`, () =>
       HttpResponse.json({
         items: [
@@ -84,48 +83,34 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>, label: string)
   await user.click(screen.getByLabelText(label, { selector: 'button' }));
 }
 
-describe('Event edit mode', () => {
+/** Opens a shift in the side panel, where its actions are. */
+async function openShift(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(await screen.findByRole('listitem', { name: new RegExp(`^${name},`) }));
+}
+
+async function openAdd(user: ReturnType<typeof userEvent.setup>, what: 'Programme item' | 'Shift') {
+  await user.click(await screen.findByRole('button', { name: 'Add' }));
+  if (what === 'Shift') await user.click(await screen.findByRole('tab', { name: 'Shift' }));
+}
+
+describe('Event page', () => {
   it('shows the tabs a person may use and falls back for the rest', async () => {
     mockEdit(organizer);
-    const first = renderRoute(<App />, `/events/${eventId}?mode=edit`);
-    expect(await screen.findByRole('tab', { name: 'Overview' })).toBeInTheDocument();
-    for (const name of ['Programme', 'Helpers', 'Tasks', 'Public page', 'Files']) {
-      expect(screen.getByRole('tab', { name })).toBeInTheDocument();
-    }
+    const first = renderRoute(<App />, `/events/${eventId}`);
+    expect(await screen.findByRole('tab', { name: 'Schedule' })).toBeInTheDocument();
+    for (const name of [/Tasks/, 'Properties']) expect(screen.getByRole('tab', { name })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument();
     first.unmount();
 
+    // Assign-only coordinators and helpers get the schedule alone: no tabs, no planning toolbar.
     mockEdit([PermissionId.eventsread, PermissionId.eventsassign]);
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=tasks`);
-    expect(await screen.findByRole('tab', { name: 'Helpers' })).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'Tasks' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'Programme' })).not.toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    renderRoute(<App />, `/events/${eventId}?tab=tasks`);
+    expect(await screen.findByRole('listitem', { name: /^Bar,/ })).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
   });
 
-  it('keeps people without an organizer permission in the participant view', async () => {
-    server.use(
-      http.get('*/api/v1/auth/me', () =>
-        HttpResponse.json(currentUserFixture([PermissionId.eventsread, PermissionId.eventssignup])),
-      ),
-      http.get(`*/api/v1/events/${eventId}`, () => HttpResponse.json(eventFixture())),
-      http.get(`*/api/v1/events/${eventId}/participation`, () =>
-        HttpResponse.json({
-          eventId,
-          status: 'confirmed',
-          canSignup: true,
-          canSeeNames: false,
-          myAssignments: [],
-          sessions: [],
-          shifts: [],
-        }),
-      ),
-    );
-    renderRoute(<App />, `/events/${eventId}?mode=edit`);
-    expect(await screen.findByText('Your shifts')).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'Overview' })).not.toBeInTheDocument();
-  });
-
-  it('turns the server readiness into next steps and a Go live checklist', async () => {
+  it('turns the server readiness into a Go live checklist', async () => {
     const draft = eventFixture({
       status: 'draft',
       ownerPersonId: null,
@@ -146,10 +131,8 @@ describe('Event edit mode', () => {
     });
     mockEdit(organizer, draft);
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit`);
-    expect(await screen.findByText('Assign an owner')).toBeInTheDocument();
-    expect(screen.getByText('Add a public title')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Go live' }));
+    renderRoute(<App />, `/events/${eventId}?tab=properties`);
+    await user.click(await screen.findByRole('button', { name: 'Go live' }));
     const panel = await screen.findByRole('heading', { name: 'Go live' });
     expect(panel).toBeInTheDocument();
     expect(screen.getByText('An owner is assigned')).toBeInTheDocument();
@@ -168,7 +151,7 @@ describe('Event edit mode', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit`);
+    renderRoute(<App />, `/events/${eventId}?tab=properties`);
     await user.click(await screen.findByRole('button', { name: 'Public link & signup' }));
     const toggle = await screen.findByRole('switch', { name: 'Public page' });
     expect(toggle).toBeChecked();
@@ -187,7 +170,7 @@ describe('Event edit mode', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit`);
+    renderRoute(<App />, `/events/${eventId}?tab=properties`);
     await user.click((await screen.findAllByRole('button', { name: 'Confirm event' }))[0]);
     expect(
       await screen.findByText(/Before confirming: an owner is assigned and at least one session or shift exists/),
@@ -198,7 +181,7 @@ describe('Event edit mode', () => {
   it('explains why an event with history cannot be deleted', async () => {
     mockEdit(organizer, eventFixture({ status: 'draft', hasAssignmentHistory: true }));
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit`);
+    renderRoute(<App />, `/events/${eventId}?tab=properties`);
     await user.click(await screen.findByLabelText('Event actions', { selector: 'button' }));
     await user.click(await screen.findByText('Delete event'));
     expect(await screen.findByText(/assignment history/)).toBeInTheDocument();
@@ -214,8 +197,8 @@ describe('Event edit mode', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=programme`);
-    await user.click((await screen.findAllByRole('button', { name: 'Add shift' }))[0]);
+    renderRoute(<App />, `/events/${eventId}`);
+    await openAdd(user, 'Shift');
     await user.type(await screen.findByLabelText('Name', { exact: true }), 'Kitchen');
     await user.click(screen.getByRole('button', { name: 'Add position' }));
     await user.click(screen.getByRole('button', { name: 'Add position' }));
@@ -250,8 +233,8 @@ describe('Event edit mode', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=programme`);
-    await user.click((await screen.findAllByRole('button', { name: 'Add shift' }))[0]);
+    renderRoute(<App />, `/events/${eventId}`);
+    await openAdd(user, 'Shift');
     await user.type(await screen.findByLabelText('Name', { exact: true }), 'Cleanup');
     const start = screen.getByLabelText('Start (24-hour)');
     const end = screen.getByLabelText('End (24-hour)');
@@ -269,7 +252,8 @@ describe('Event edit mode', () => {
   it('keeps positions that already have helpers from being removed', async () => {
     mockEdit(organizer);
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=programme`);
+    renderRoute(<App />, `/events/${eventId}`);
+    await openShift(user, 'Bar');
     await openMenu(user, 'Actions for shift Bar');
     await user.click(await screen.findByText('Edit', { exact: true }));
     const remove = await screen.findAllByLabelText('Has helpers and cannot be removed', { selector: 'button' });
@@ -287,36 +271,27 @@ describe('Event edit mode', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=programme`);
+    renderRoute(<App />, `/events/${eventId}`);
+    await openShift(user, 'Bar');
     await openMenu(user, 'Actions for shift Bar');
     await user.click(await screen.findByText('Duplicate'));
     await waitFor(() => expect(duplicated).toBe(true));
   });
 
-  it('shows helpers by shift with open places, and counts only without a names permission', async () => {
-    const requests = mockEdit(organizer);
+  it('shows a shift in the side panel with its open places and Assign', async () => {
+    mockEdit(organizer);
     const user = userEvent.setup();
-    const first = renderRoute(<App />, `/events/${eventId}?mode=edit&tab=helpers`);
-    expect(await screen.findByText('Alan Turing')).toBeInTheDocument();
-    expect(screen.getAllByText('Open place').length).toBeGreaterThan(0);
+    renderRoute(<App />, `/events/${eventId}`);
+    await openShift(user, 'Bar');
+    expect(await screen.findByRole('heading', { name: 'Bar' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Assign' }).length).toBeGreaterThan(0);
-    await user.click(screen.getByRole('tab', { name: 'By helper' }));
-    expect(await screen.findByRole('table', { name: 'Helpers' })).toBeInTheDocument();
-    first.unmount();
-
-    requests.length = 0;
-    mockEdit([PermissionId.eventsread, PermissionId.eventsmanage]);
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=helpers`);
-    expect(await screen.findByText('Counts only')).toBeInTheDocument();
-    expect(screen.queryByText('Alan Turing')).not.toBeInTheDocument();
-    expect(requests.some((url) => url.pathname.endsWith('/helpers'))).toBe(false);
-    expect(screen.queryByRole('button', { name: 'Assign helper' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Who can sign up: Members with role First aider/)).toBeInTheDocument();
   });
 
   it('filters tasks on the server and marks overdue ones', async () => {
     const requests = mockEdit(organizer);
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=tasks`);
+    renderRoute(<App />, `/events/${eventId}?tab=tasks`);
     expect(await screen.findByText('Order posters')).toBeInTheDocument();
     expect(screen.getByText(/Overdue/, { selector: 'span.ev-overdue' })).toBeInTheDocument();
     expect(screen.getAllByText('Important').length).toBeGreaterThan(1);
@@ -359,7 +334,7 @@ describe('Event edit mode', () => {
         }),
       ),
     );
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=tasks`);
+    renderRoute(<App />, `/events/${eventId}?tab=tasks`);
     expect(await screen.findByText('Book the van')).toBeInTheDocument();
     expect(screen.getByText('Robin Example')).toBeInTheDocument();
   });
@@ -374,7 +349,7 @@ describe('Event edit mode', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=tasks`);
+    renderRoute(<App />, `/events/${eventId}?tab=tasks`);
     await user.click(await screen.findByLabelText('Done: Order posters'));
     await waitFor(() =>
       expect(body).toMatchObject({ status: 'done', title: 'Order posters', important: true, expectedVersion: 1 }),
@@ -384,14 +359,14 @@ describe('Event edit mode', () => {
   it('previews the public page with the typed title', async () => {
     mockEdit(organizer);
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=public`);
+    renderRoute(<App />, `/events/${eventId}?tab=properties`);
     const title = await screen.findByLabelText('Public title');
     await user.clear(title);
     await user.type(title, 'Autumn fair');
     expect(await screen.findByRole('heading', { name: 'Autumn fair' })).toBeInTheDocument();
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Help us' })).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: 'Signed-in member' }));
-    expect(screen.getByRole('tab', { name: 'Signed-in member' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('tab', { name: 'Member' }));
+    expect(screen.getByRole('tab', { name: 'Member' })).toHaveAttribute('aria-selected', 'true');
   });
 });

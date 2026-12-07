@@ -1,5 +1,5 @@
 import { Button } from '@carbon/react';
-import type { EventParticipationPosition } from '../../../api/generated/models';
+import type { EventAttendance, EventParticipationPosition } from '../../../api/generated/models';
 import { dateOf, dayOfMonth, monthShort, weekdayShort } from '../../opendays/model/dates';
 import { joinReasonLabel } from '../logic';
 import { Fan } from './fan';
@@ -97,4 +97,39 @@ export function RowAction({
     );
   const note = joinReasonLabel(position);
   return note ? <span className="evl-act-note">{note}</span> : null;
+}
+
+/** Attendees as a fan of avatars with the free places after them, like the helper places. */
+export function AttendDots({ attendance, onClick }: { attendance: EventAttendance; onClick?: () => void }) {
+  const people = (attendance.attendees ?? []).map((person) => {
+    const name = [person.firstName, person.lastName].filter(Boolean).join(' ');
+    const me = person.id === attendance.myAttendeeId;
+    return (
+      <i
+        key={person.id}
+        className={`od-av${me ? ' is-me' : person.isAnonymous || !name ? ' od-av--anon' : ''}`}
+        title={me ? 'You' : person.isAnonymous ? 'Anonymous' : name || 'Attendee'}
+      >
+        {!me && name ? initials(name) : ''}
+      </i>
+    );
+  });
+  // Without permission to see names the count alone fills the fan.
+  const hidden = Array.from({ length: Math.max(0, attendance.attendeeCount - people.length) }, (_, index) => (
+    <i key={`a-${index}`} className="od-av od-av--anon" />
+  ));
+  const left = attendance.capacity == null ? 0 : Math.max(0, attendance.capacity - attendance.attendeeCount);
+  const free = Array.from({ length: left }, (_, index) => <i key={`free-${index}`} className="od-av od-av--free" />);
+  return (
+    <Fan
+      dots={[...people, ...hidden, ...free]}
+      onClick={onClick}
+      label={onClick ? 'Show attendees' : undefined}
+      count={
+        attendance.capacity == null
+          ? `${attendance.attendeeCount} coming`
+          : `${attendance.attendeeCount}/${attendance.capacity}`
+      }
+    />
+  );
 }
