@@ -439,15 +439,19 @@ describe('Event page', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, `/events/${eventId}?tab=invitations`);
-    const list = await screen.findByRole('list', { name: 'Invited to Whole event' });
+    const list = await screen.findByRole('list', { name: 'Invited people' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(3);
     await user.click(screen.getByRole('button', { name: 'Declined (1)' }));
-    expect(within(screen.getByRole('list', { name: 'Invited to Whole event' })).getAllByRole('listitem')).toHaveLength(
-      1,
-    );
-    expect(screen.getByText('Kim Avery')).toBeInTheDocument();
+    const rows = within(screen.getByRole('list', { name: 'Invited people' })).getAllByRole('listitem');
+    expect(rows).toHaveLength(1);
+    await user.click(rows[0]);
+    expect(await screen.findByRole('heading', { name: 'Kim Avery' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Withdraw invitation' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Invite people' }));
-    const dialog = await screen.findByRole('dialog');
+    await screen.findByText('Send invitations');
+    const dialog = screen
+      .getAllByRole('dialog')
+      .find((element) => within(element).queryByRole('button', { name: 'Send invitations' }))!;
     await user.click(within(dialog).getAllByRole('combobox')[0]);
     await user.click(await within(dialog).findByRole('option', { name: /First aider/ }));
     await user.type(within(dialog).getByLabelText('Message (optional)'), 'Join us!');
