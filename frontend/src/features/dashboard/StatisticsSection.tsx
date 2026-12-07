@@ -1,4 +1,3 @@
-import { Tile } from '@carbon/react';
 import { Chip, Document, Renew, Tools, UserMultiple } from '@carbon/icons-react';
 import type { ComponentType, ReactNode } from 'react';
 import type { MaterialDimension, PersonalJobStatistics, PersonalStatistics } from '../../api/generated/models';
@@ -83,7 +82,7 @@ export function Row({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-/** The jobs as a small tile of the statistics row, where the person has no open balance to show there. */
+/** The jobs as a small tile of the statistics row. */
 export function JobsStat({ jobs }: { jobs: PersonalJobStatistics }) {
   const thisMonth = jobs.jobsPerMonth.at(-1)?.jobs ?? 0;
   return (
@@ -113,89 +112,59 @@ export function JobsStat({ jobs }: { jobs: PersonalJobStatistics }) {
   );
 }
 
-/**
- * How many jobs the person ran, how many came out right, and how many this month. It sits in the side column beside
- * the other tiles; the statistics row shows the open balance in its place.
- */
-export function JobsTile({ jobs }: { jobs: PersonalJobStatistics }) {
-  const thisMonth = jobs.jobsPerMonth.at(-1)?.jobs ?? 0;
+/** Which materials the person's jobs used, most used first, and how much of each. */
+export function MaterialStat({ jobs }: { jobs: PersonalJobStatistics }) {
+  const topJobs = Math.max(1, ...jobs.materials.map((material) => material.jobs));
+  const area = jobs.materials
+    .filter((material) => material.dimension === 'area')
+    .reduce((sum, material) => sum + material.amount, 0);
   return (
-    <Tile className="db-tile" aria-labelledby="db-jobs-title">
-      <span className="db-tile__eyebrow" id="db-jobs-title">
-        <Document size={16} aria-hidden />
-        Jobs
-      </span>
-      <p className="db-value">{jobs.jobs}</p>
-      {jobs.jobs === 0 && <p className="db-tile__meta">Your first job is waiting</p>}
-      {jobs.finishedJobs > 0 && (
-        <span
-          className="db-split"
-          role="img"
-          aria-label={`${jobs.successfulJobs} of ${plural(jobs.finishedJobs, 'finished job')} came out right`}
-        >
-          <i style={{ inlineSize: `${(jobs.successfulJobs / jobs.finishedJobs) * 100}%` }} />
-        </span>
+    <Stat icon={Tools} className="db-stat--material">
+      <span className="db-stat__label">Material used</span>
+      {jobs.materials.length > 0 ? (
+        <ol className="db-rank">
+          {jobs.materials.map((material, index) => (
+            <li key={material.name}>
+              <span className="db-rank__n">{index + 1}</span>
+              <span className="db-rank__name">{material.name}</span>
+              <span className="db-rank__bar" aria-hidden>
+                <i style={{ inlineSize: `${(material.jobs / topJobs) * 100}%` }} />
+              </span>
+              <span className="db-rank__value">{materialAmount(material.amount, material.dimension)}</span>
+              <span className="db-rank__jobs">{plural(material.jobs, 'job')}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <span className="db-stat__detail">No material recorded on your jobs yet.</span>
       )}
-      <dl className="db-balance__lines">
-        <div>
-          <dt>Came out right</dt>
-          <dd>{jobs.successfulJobs}</dd>
-        </div>
-        <div>
-          <dt>Failed</dt>
-          <dd>{jobs.failedJobs}</dd>
-        </div>
-        <div>
-          <dt>This month</dt>
-          <dd>{thisMonth}</dd>
-        </div>
-      </dl>
-    </Tile>
+      <span className="db-stat__detail">{materialFun(jobs.materialGrams, area)}</span>
+    </Stat>
   );
 }
 
 /**
- * All-time figures. Time spent in the space is not tracked, so nothing here relies on it. `fourth` is the last small
- * tile of the row: the open balance where the person has one, otherwise their jobs.
+ * All-time figures. Time spent in the space is not tracked, so nothing here relies on it. Four small tiles (open days
+ * and event shifts, member, jobs, machine time) and a wide one on the right: `wide` where given (the open balance),
+ * otherwise the material used.
  */
 export function StatisticsSection({
   statistics,
   now,
-  fourth,
+  wide,
 }: {
   statistics: PersonalStatistics;
   now: number;
-  fourth?: ReactNode;
+  wide?: ReactNode;
 }) {
   const jobs = statistics.jobs;
   const membership = statistics.membership;
   const staffedHours = statistics.openDayHours + statistics.eventShiftHours;
-  const topJobs = Math.max(1, ...(jobs?.materials.map((material) => material.jobs) ?? []));
-  const area = (jobs?.materials ?? [])
-    .filter((material) => material.dimension === 'area')
-    .reduce((sum, material) => sum + material.amount, 0);
 
   return (
     <section aria-label="Your makerspace so far" className="db-statsection">
-      <div className={`db-statrow${jobs ? '' : ' db-statrow--short'}`}>
+      <div className={`db-statrow${jobs || wide ? '' : ' db-statrow--short'}`}>
         <div className="db-stats">
-          <Stat
-            icon={Renew}
-            more={
-              <>
-                <Row label="Joined" value={monthFormat.format(new Date(statistics.memberSince))} />
-                {membership && (
-                  <Row
-                    label={`${ROLE_LABEL[membership.membership]} since`}
-                    value={monthFormat.format(new Date(membership.since))}
-                  />
-                )}
-              </>
-            }
-          >
-            <span className="db-stat__value">{memberFor(statistics.memberSince, now)}</span>
-            <span className="db-stat__label">Member</span>
-          </Stat>
           <Stat
             icon={UserMultiple}
             more={
@@ -221,6 +190,24 @@ export function StatisticsSection({
               </div>
             </div>
           </Stat>
+          <Stat
+            icon={Renew}
+            more={
+              <>
+                <Row label="Joined" value={monthFormat.format(new Date(statistics.memberSince))} />
+                {membership && (
+                  <Row
+                    label={`${ROLE_LABEL[membership.membership]} since`}
+                    value={monthFormat.format(new Date(membership.since))}
+                  />
+                )}
+              </>
+            }
+          >
+            <span className="db-stat__value">{memberFor(statistics.memberSince, now)}</span>
+            <span className="db-stat__label">Member</span>
+          </Stat>
+          {jobs && <JobsStat jobs={jobs} />}
           {jobs && (
             <Stat
               icon={Chip}
@@ -236,31 +223,8 @@ export function StatisticsSection({
               {jobs.machines.length === 0 && <span className="db-stat__detail">No machine time yet</span>}
             </Stat>
           )}
-          {fourth}
         </div>
-        {jobs && (
-          <Stat icon={Tools} className="db-stat--material">
-            <span className="db-stat__label">Material used</span>
-            {jobs.materials.length > 0 ? (
-              <ol className="db-rank">
-                {jobs.materials.map((material, index) => (
-                  <li key={material.name}>
-                    <span className="db-rank__n">{index + 1}</span>
-                    <span className="db-rank__name">{material.name}</span>
-                    <span className="db-rank__bar" aria-hidden>
-                      <i style={{ inlineSize: `${(material.jobs / topJobs) * 100}%` }} />
-                    </span>
-                    <span className="db-rank__value">{materialAmount(material.amount, material.dimension)}</span>
-                    <span className="db-rank__jobs">{plural(material.jobs, 'job')}</span>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <span className="db-stat__detail">No material recorded on your jobs yet.</span>
-            )}
-            <span className="db-stat__detail">{materialFun(jobs.materialGrams, area)}</span>
-          </Stat>
-        )}
+        {wide ?? (jobs && <MaterialStat jobs={jobs} />)}
       </div>
     </section>
   );
