@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Add, TrashCan } from '@carbon/icons-react';
 import {
   Button,
@@ -75,9 +75,15 @@ export function ShiftDialog({
   sessions,
   onClose,
   switcher,
+  template,
+  templates = [],
 }: {
   event: Event;
   shift?: EventShift;
+  /** A shift whose name, times, positions and rules prefill a new shift. */
+  template?: EventShift;
+  /** Shifts a new shift can start from ("Start from"); adding only. */
+  templates?: EventShift[];
   /** Preselected session when the shift is added from a session card. */
   session?: EventSession;
   sessions: EventSession[];
@@ -86,38 +92,56 @@ export function ShiftDialog({
   switcher?: ReactNode;
 }) {
   const client = useQueryClient();
-  const linked = shift ? sessions.find((item) => item.id === shift.sessionId) : session;
-  const anchor =
-    shift?.startsAt ?? linked?.startsAt ?? sessions[0]?.startsAt ?? new Date(Date.now() + 7 * 86_400_000).toISOString();
-  const startDate = dateInAppTimeZone(anchor);
   const cancelled = shift?.status === 'cancelled';
-  const form = useForm<Values>({
-    defaultValues: {
-      name: shift?.name ?? '',
-      description: shift?.description ?? '',
+  /**
+   * The form for a shift: the shift being edited, or a new shift. A new shift may copy a template: everything but its
+   * helpers, as a draft.
+   */
+  const valuesOf = (source: EventShift | undefined, copy: boolean): Values => {
+    const linked = source ? sessions.find((item) => item.id === source.sessionId) : session;
+    const anchor =
+      source?.startsAt ??
+      linked?.startsAt ??
+      sessions[0]?.startsAt ??
+      new Date(Date.now() + 7 * 86_400_000).toISOString();
+    const startDate = dateInAppTimeZone(anchor);
+    return {
+      name: source?.name ?? '',
+      description: source?.description ?? '',
       sessionId: linked?.id ?? '',
       date: startDate,
-      start: timeInAppTimeZone(shift?.startsAt ?? linked?.startsAt ?? anchor),
-      endDate: shift ? dateInAppTimeZone(shift.endsAt) : linked ? dateInAppTimeZone(linked.endsAt) : startDate,
-      end: shift
-        ? timeInAppTimeZone(shift.endsAt)
+      start: timeInAppTimeZone(source?.startsAt ?? linked?.startsAt ?? anchor),
+      endDate: source ? dateInAppTimeZone(source.endsAt) : linked ? dateInAppTimeZone(linked.endsAt) : startDate,
+      end: source
+        ? timeInAppTimeZone(source.endsAt)
         : linked
           ? timeInAppTimeZone(linked.endsAt)
           : timeInAppTimeZone(new Date(Date.parse(anchor) + 4 * 3_600_000)),
-      limited: Boolean(shift?.signupOpensAt || shift?.signupClosesAt),
-      opensAt: shift?.signupOpensAt ? instantToZonedDateTimeValue(shift.signupOpensAt) : '',
-      closesAt: shift?.signupClosesAt ? instantToZonedDateTimeValue(shift.signupClosesAt) : '',
-      status: shift && shift.status !== 'cancelled' ? shift.status : 'draft',
-      positions: (shift?.requirements ?? []).map((requirement) => ({
-        id: requirement.id,
+      limited: Boolean(source?.signupOpensAt || source?.signupClosesAt),
+      opensAt: source?.signupOpensAt ? instantToZonedDateTimeValue(source.signupOpensAt) : '',
+      closesAt: source?.signupClosesAt ? instantToZonedDateTimeValue(source.signupClosesAt) : '',
+      status: !copy && source && source.status !== 'cancelled' ? source.status : 'draft',
+      positions: (source?.requirements ?? []).map((requirement) => ({
+        id: copy ? null : requirement.id,
         name: requirement.name,
         description: requirement.description ?? null,
         requiredCount: requirement.requiredCount,
         rules: requirementRules(requirement),
-        filled: requirement.filledCount,
+        filled: copy ? 0 : requirement.filledCount,
       })),
-    },
+    };
+  };
+  const blank = valuesOf(undefined, true);
+  const form = useForm<Values>({
+    defaultValues: shift ? valuesOf(shift, false) : template ? valuesOf(template, true) : blank,
   });
+  const [templateId, setTemplateId] = useState(template?.id ?? '');
+  const startFrom = (id: string) => {
+    setTemplateId(id);
+    const chosen = templates.find((item) => item.id === id);
+    // Keeps the blank form as the baseline, so a copied template counts as a change.
+    form.reset(chosen ? valuesOf(chosen, true) : blank, { keepDefaultValues: true });
+  };
   const rows = useFieldArray({ control: form.control, name: 'positions' });
   const guard = useUnsavedChanges({ isDirty: form.formState.isDirty });
   const save = useMutation({
@@ -194,6 +218,24 @@ export function ShiftDialog({
             />
           )}
           <FormSection title="Basics">
+            {!shift && templates.length > 0 && (
+              <Select
+                id="ev-shift-template"
+                labelText="Start from"
+                helperText="Copies times, positions and who can help from an existing shift, without its helpers."
+                value={templateId}
+                onChange={(e) => startFrom(e.target.value)}
+              >
+                <SelectItem value="" text="Empty shift" />
+                {templates.map((item) => (
+                  <SelectItem
+                    key={item.id}
+                    value={item.id}
+                    text={`${item.name} · ${fmtDay(item.startsAt)} ${timeInAppTimeZone(item.startsAt)}`}
+                  />
+                ))}
+              </Select>
+            )}
             <TextInput
               id="ev-shift-name"
               labelText="Name"

@@ -290,12 +290,12 @@ describe('Event page', () => {
     expect(remove[0]).toBeDisabled();
   });
 
-  it('duplicates a shift through the shift menu', async () => {
+  it('creates a new shift from an existing one used as template', async () => {
     mockEdit(organizer);
-    let duplicated = false;
+    let body: Record<string, unknown> | undefined;
     server.use(
-      http.post(`*/api/v1/events/${eventId}/shifts/${shiftId}/duplicate`, () => {
-        duplicated = true;
+      http.post(`*/api/v1/events/${eventId}/shifts`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json(shiftFixture(), { status: 201 });
       }),
     );
@@ -303,8 +303,18 @@ describe('Event page', () => {
     renderRoute(<App />, `/events/${eventId}`);
     await openShift(user, 'Bar');
     await openMenu(user, 'Actions for shift Bar');
-    await user.click(await screen.findByText('Duplicate'));
-    await waitFor(() => expect(duplicated).toBe(true));
+    await user.click(await screen.findByText('Use as template'));
+    expect(await screen.findByRole('heading', { name: 'Add shift' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Name', { exact: true })).toHaveValue('Bar');
+    const start = screen.getByLabelText('Start time (24-hour)');
+    await user.clear(start);
+    await user.type(start, '09:00');
+    await user.click(screen.getAllByRole('button', { name: 'Add shift' }).at(-1)!);
+    await waitFor(() => expect(body).toBeDefined());
+    const requirements = body!.requirements as Array<{ id: string | null; name: string }>;
+    expect(requirements.length).toBeGreaterThan(0);
+    expect(requirements.every((requirement) => requirement.id === null)).toBe(true);
+    expect(body!.status).toBe('draft');
   });
 
   it('shows a shift in the side panel with its open places and Assign', async () => {

@@ -14,7 +14,6 @@ import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   deleteEventSession,
   deleteEventShift,
-  duplicateEventShift,
   updateEventSession,
   updateEventShift,
 } from '../../../api/generated/events/events';
@@ -57,7 +56,7 @@ import { scheduleShifts } from './scheduleModel';
 type Dialog =
   | { kind: 'add'; what: 'session' | 'shift' }
   | { kind: 'session'; session: EventSession }
-  | { kind: 'shift'; shift?: EventShift; session?: EventSession }
+  | { kind: 'shift'; shift?: EventShift; session?: EventSession; template?: EventShift }
   | { kind: 'cancel-session' | 'delete-session'; session: EventSession }
   | { kind: 'cancel-shift' | 'delete-shift'; shift: EventShift }
   | { kind: 'registration'; target: RegistrationTarget }
@@ -176,10 +175,7 @@ export function ScheduleTab({
           />
         )}
         {canShifts && (
-          <OverflowMenuItem
-            itemText="Duplicate"
-            onClick={() => run.mutate(() => duplicateEventShift(event.id, shift.id))}
-          />
+          <OverflowMenuItem itemText="Use as template" onClick={() => setDialog({ kind: 'shift', template: shift })} />
         )}
         {canShifts &&
           NEXT_STATUS[shift.status].map((next) => (
@@ -440,6 +436,7 @@ export function ScheduleTab({
           event={event}
           sessions={sessionsQuery.data?.items ?? []}
           switcher={canSessions ? addSwitcher('shift') : undefined}
+          templates={fullShifts}
           onClose={close}
         />
       )}
@@ -449,6 +446,8 @@ export function ScheduleTab({
           event={event}
           shift={dialog.shift}
           session={dialog.session}
+          template={dialog.template}
+          templates={dialog.shift ? undefined : fullShifts}
           sessions={sessionsQuery.data?.items ?? []}
           onClose={close}
         />
