@@ -3191,6 +3191,30 @@ func (q *Queries) ListEventSessions(ctx context.Context, eventID uuid.UUID) ([]E
 	return items, nil
 }
 
+const listEventShiftNames = `-- name: ListEventShiftNames :many
+SELECT name FROM event_shifts WHERE event_id = $1
+`
+
+func (q *Queries) ListEventShiftNames(ctx context.Context, eventID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listEventShiftNames, eventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEventShiftRequirementsForUpdate = `-- name: ListEventShiftRequirementsForUpdate :many
 SELECT id, event_id, shift_id, name, description, required_count, eligibility_mode, version, created_at, updated_at, public_signup, is_public FROM event_shift_requirements
 WHERE shift_id = $1 AND event_id = $2

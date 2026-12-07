@@ -846,3 +846,6 @@ RETURNING id, event_id;
 
 -- name: DeleteExpiredEventEmailCodes :execrows
 DELETE FROM event_email_codes WHERE expires_at < sqlc.arg(cutoff);
+
+-- name: ListEventShiftNames :many
+SELECT name FROM event_shifts WHERE event_id = sqlc.arg(event_id);

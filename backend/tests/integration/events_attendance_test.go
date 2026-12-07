@@ -395,3 +395,25 @@ func TestEventAttendancePublicRegistrationLimits(t *testing.T) {
 		t.Fatalf("code mailed for a closed event: %v", got)
 	}
 }
+
+// A shift saved without a name gets the next free "Shift N" of its event.
+func TestEventShiftDefaultNames(t *testing.T) {
+	e := newStaffingEnv(t)
+	ctx := testContext(t)
+	start := e.now.Add(48 * time.Hour).Truncate(time.Minute)
+	fixture := e.newEventFixture("Fair", start, 1)
+	names := make([]string, 0, 3)
+	for range 2 {
+		shift, err := e.events.CreateShift(ctx, e.master, fixture.event.ID, events.ShiftInput{
+			Name: "  ", StartsAt: start, EndsAt: start.Add(time.Hour), Status: "draft",
+			Requirements: []events.RequirementInput{{Name: "Helper", RequiredCount: 1}},
+		}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, shift.Name)
+	}
+	if names[0] != "Shift 1" || names[1] != "Shift 2" {
+		t.Fatalf("default names = %v", names)
+	}
+}

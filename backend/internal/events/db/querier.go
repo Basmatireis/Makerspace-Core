@@ -119,6 +119,7 @@ type Querier interface {
 	ListEventRequirementTrainings(ctx context.Context, arg ListEventRequirementTrainingsParams) ([]ListEventRequirementTrainingsRow, error)
 	ListEventRequirements(ctx context.Context, eventID uuid.UUID) ([]ListEventRequirementsRow, error)
 	ListEventSessions(ctx context.Context, eventID uuid.UUID) ([]EventSession, error)
+	ListEventShiftNames(ctx context.Context, eventID uuid.UUID) ([]string, error)
 	ListEventShiftRequirementsForUpdate(ctx context.Context, arg ListEventShiftRequirementsForUpdateParams) ([]EventShiftRequirement, error)
 	ListEventShifts(ctx context.Context, eventID uuid.UUID) ([]ListEventShiftsRow, error)
 	ListEventTaskLists(ctx context.Context, eventID uuid.UUID) ([]EventTaskList, error)

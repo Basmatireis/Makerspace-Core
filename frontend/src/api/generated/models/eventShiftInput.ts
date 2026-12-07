@@ -25,7 +25,7 @@ import type { UUIDv7 } from './uUIDv7';
 export interface EventShiftInput {
   sessionId?: UUIDv7 | null;
   /**
-     * @minLength 1
+     * Blank gets the next free default name of the event: "Shift 1", "Shift 2", …
      * @maxLength 200
      */
   name: string;

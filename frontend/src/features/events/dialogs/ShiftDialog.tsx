@@ -238,10 +238,11 @@ export function ShiftDialog({
             )}
             <TextInput
               id="ev-shift-name"
-              labelText="Name"
+              labelText="Name (optional)"
+              helperText="Without a name the shift is numbered: Shift 1, Shift 2, …"
               invalid={Boolean(errors.name)}
-              invalidText="Enter a name."
-              {...form.register('name', { validate: (value) => value.trim().length > 0 && value.length <= 200 })}
+              invalidText="Use at most 200 characters."
+              {...form.register('name', { validate: (value) => value.length <= 200 })}
             />
             <TextArea
               id="ev-shift-description"

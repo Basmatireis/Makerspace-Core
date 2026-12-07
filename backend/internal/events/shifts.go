@@ -125,6 +125,11 @@ func (s *Service) CreateShift(
 	if err = requireEventWritable(ctx, q, eventID, false); err != nil {
 		return Shift{}, err
 	}
+	if input.Name == "" {
+		if input.Name, err = defaultShiftName(ctx, q, eventID); err != nil {
+			return Shift{}, err
+		}
+	}
 	id := ids.New()
 	if err = insertShift(ctx, q, eventID, id, input); err != nil {
 		return Shift{}, err
@@ -186,6 +191,11 @@ func (s *Service) UpdateShift(
 	}
 	if int64(current.Version) != input.ExpectedVersion {
 		return Shift{}, apperror.StaleWrite
+	}
+	if input.Name == "" {
+		if input.Name, err = defaultShiftName(ctx, q, eventID); err != nil {
+			return Shift{}, err
+		}
 	}
 	if _, err = q.UpdateEventShift(ctx, eventsdb.UpdateEventShiftParams{
 		SessionID:       input.SessionID,

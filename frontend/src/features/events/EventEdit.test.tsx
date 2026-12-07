@@ -8,7 +8,7 @@ import { App } from '../../app/App';
 import { currentUserFixture } from '../../test/fixtures';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
-import { eventFixture, eventId, participationFixture, sessionFixture, shiftFixture, shiftId } from './testData';
+import { eventFixture, eventId, participationFixture, sessionFixture, shiftFixture } from './testData';
 
 const organizer = [
   PermissionId.eventsread,
@@ -199,7 +199,7 @@ describe('Event page', () => {
     const user = userEvent.setup();
     renderRoute(<App />, `/events/${eventId}`);
     await openAdd(user, 'Shift');
-    await user.type(await screen.findByLabelText('Name', { exact: true }), 'Kitchen');
+    await user.type(await screen.findByLabelText('Name (optional)'), 'Kitchen');
     await user.click(screen.getByRole('button', { name: 'Add position' }));
     await user.click(screen.getByRole('button', { name: 'Add position' }));
     const names = screen.getAllByLabelText(/Name of position/);
@@ -235,7 +235,7 @@ describe('Event page', () => {
     const user = userEvent.setup();
     renderRoute(<App />, `/events/${eventId}`);
     await openAdd(user, 'Shift');
-    await user.type(await screen.findByLabelText('Name', { exact: true }), 'Cleanup');
+    await user.type(await screen.findByLabelText('Name (optional)'), 'Cleanup');
     const start = screen.getByLabelText('Start time (24-hour)');
     const end = screen.getByLabelText('End time (24-hour)');
     await user.clear(start);
@@ -305,7 +305,7 @@ describe('Event page', () => {
     await openMenu(user, 'Actions for shift Bar');
     await user.click(await screen.findByText('Use as template'));
     expect(await screen.findByRole('heading', { name: 'Add shift' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Name', { exact: true })).toHaveValue('Bar');
+    expect(screen.getByLabelText('Name (optional)')).toHaveValue('Bar');
     const start = screen.getByLabelText('Start time (24-hour)');
     await user.clear(start);
     await user.type(start, '09:00');

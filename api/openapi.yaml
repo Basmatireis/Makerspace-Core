@@ -19855,7 +19855,7 @@ components:
       required: [name, startsAt, endsAt, isPublic, status, requirements]
       properties:
         sessionId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
-        name: {type: string, minLength: 1, maxLength: 200}
+        name: {type: string, maxLength: 200, description: 'Blank gets the next free default name of the event: "Shift 1", "Shift 2", …'}
         description: {type: string, maxLength: 10000, nullable: true}
         startsAt: {type: string, format: date-time}
         endsAt: {type: string, format: date-time}
