@@ -214,9 +214,9 @@ function serve(options: { group?: WorkingGroup; notes?: WorkingGroupNote[]; perm
       record('note', await request.json());
       return HttpResponse.json(groupNote, { status: 201 });
     }),
-    http.put(`*/api/v1/working-groups/${printId}/machines/${machineId}/status`, async ({ request }) => {
+    http.put(`*/api/v1/machines/${machineId}/condition`, async ({ request }) => {
       record('status', await request.json());
-      return HttpResponse.json(detail);
+      return new HttpResponse(null, { status: 204 });
     }),
   );
   return bodies;

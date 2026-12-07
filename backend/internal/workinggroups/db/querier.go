@@ -56,8 +56,6 @@ type Querier interface {
 	DeleteWorkingGroupFinanceSignature(ctx context.Context, personID uuid.UUID) (uuid.UUID, error)
 	DeleteWorkingGroupIncome(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWorkingGroupMachine(ctx context.Context, arg DeleteWorkingGroupMachineParams) error
-	// A machine that leaves its group starts again at ok, without history.
-	DeleteWorkingGroupMachineStatusChanges(ctx context.Context, arg DeleteWorkingGroupMachineStatusChangesParams) error
 	DeleteWorkingGroupMember(ctx context.Context, arg DeleteWorkingGroupMemberParams) (int64, error)
 	DeleteWorkingGroupNote(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWorkingGroupPlace(ctx context.Context, arg DeleteWorkingGroupPlaceParams) (int64, error)
@@ -79,7 +77,6 @@ type Querier interface {
 	GetWorkingGroupFinanceRules(ctx context.Context) (GetWorkingGroupFinanceRulesRow, error)
 	GetWorkingGroupFinanceSignature(ctx context.Context, personID uuid.UUID) (uuid.UUID, error)
 	GetWorkingGroupIncome(ctx context.Context, id uuid.UUID) (GetWorkingGroupIncomeRow, error)
-	GetWorkingGroupMachineStatus(ctx context.Context, arg GetWorkingGroupMachineStatusParams) (GetWorkingGroupMachineStatusRow, error)
 	GetWorkingGroupMember(ctx context.Context, arg GetWorkingGroupMemberParams) (GetWorkingGroupMemberRow, error)
 	GetWorkingGroupName(ctx context.Context, id uuid.UUID) (string, error)
 	GetWorkingGroupNote(ctx context.Context, arg GetWorkingGroupNoteParams) (GetWorkingGroupNoteRow, error)
@@ -130,7 +127,9 @@ type Querier interface {
 	ListWorkingGroupFileIDs(ctx context.Context, targetGroup uuid.UUID) ([]uuid.UUID, error)
 	ListWorkingGroupIncome(ctx context.Context, periodID uuid.UUID) ([]ListWorkingGroupIncomeRow, error)
 	ListWorkingGroupIncomeFigures(ctx context.Context) ([]ListWorkingGroupIncomeFiguresRow, error)
-	ListWorkingGroupItemStatuses(ctx context.Context) ([]ListWorkingGroupItemStatusesRow, error)
+	// Every machine that is not retired, with or without a working group, and every place. caller_is_member says whether
+	// the caller is a member of the item's group.
+	ListWorkingGroupItemStatuses(ctx context.Context, callerPersonID uuid.UUID) ([]ListWorkingGroupItemStatusesRow, error)
 	// The newest three comments of each listed ticket and to-do, with the visibility of the detail: internal ticket comments
 	// only for people inside the group; the to-do list only exists for people inside. One query for the whole list.
 	ListWorkingGroupLatestComments(ctx context.Context, arg ListWorkingGroupLatestCommentsParams) ([]ListWorkingGroupLatestCommentsRow, error)
@@ -170,6 +169,8 @@ type Querier interface {
 	// To-dos exist only for people inside the group (a member or working_groups.manage); everybody else gets no rows.
 	ListWorkingGroupTodos(ctx context.Context, arg ListWorkingGroupTodosParams) ([]ListWorkingGroupTodosRow, error)
 	ListWorkingGroups(ctx context.Context, callerPersonID uuid.UUID) ([]ListWorkingGroupsRow, error)
+	// The condition of a machine and the working group that looks after it, if any.
+	LockMachineCondition(ctx context.Context, machineID uuid.UUID) (LockMachineConditionRow, error)
 	// Locks the group row; every mutation takes it first so lead and membership changes of one group are serialized.
 	LockWorkingGroup(ctx context.Context, id uuid.UUID) (LockWorkingGroupRow, error)
 	// Exclusive lock for changes of the period itself (edit, close, shares).
@@ -206,7 +207,7 @@ type Querier interface {
 	RedactWorkingGroupPurchase(ctx context.Context, arg RedactWorkingGroupPurchaseParams) error
 	ReduceWorkingGroupIncome(ctx context.Context, arg ReduceWorkingGroupIncomeParams) error
 	RefundWorkingGroupPurchase(ctx context.Context, id uuid.UUID) error
-	SetWorkingGroupMachineStatus(ctx context.Context, arg SetWorkingGroupMachineStatusParams) (int64, error)
+	SetMachineCondition(ctx context.Context, arg SetMachineConditionParams) (int64, error)
 	SetWorkingGroupPlaceStatus(ctx context.Context, arg SetWorkingGroupPlaceStatusParams) (int64, error)
 	SetWorkingGroupProjectAdvance(ctx context.Context, arg SetWorkingGroupProjectAdvanceParams) error
 	SetWorkingGroupProjectAdvanceAsked(ctx context.Context, id uuid.UUID) error

@@ -347,7 +347,7 @@ SELECT ((SELECT count(*) FROM working_group_tickets
           WHERE assignee_person_id = $1::uuid OR created_by_person_id = $1::uuid)
     + (SELECT count(*) FROM working_group_comments WHERE author_person_id = $1::uuid)
     + (SELECT count(*) FROM working_group_notes WHERE author_person_id = $1::uuid)
-    + (SELECT count(*) FROM working_group_machines WHERE status_changed_by = $1::uuid AND status_note IS NOT NULL)
+    + (SELECT count(*) FROM machines WHERE condition_changed_by = $1::uuid AND condition_note IS NOT NULL)
     + (SELECT count(*) FROM working_group_places WHERE status_changed_by = $1::uuid AND status_note IS NOT NULL))::bigint AS total
 `
 
@@ -944,9 +944,12 @@ SELECT jsonb_build_object(
     'statusNotes', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
             'group', s.group_name, 'status', s.status, 'note', s.status_note, 'until', s.status_until, 'changedAt', s.status_changed_at)
             ORDER BY s.status_changed_at), '[]'::jsonb)
-        FROM (SELECT g.name AS group_name, m.status, m.status_note, m.status_until, m.status_changed_at
-              FROM working_group_machines m JOIN working_groups g ON g.id = m.group_id
-              WHERE m.status_changed_by = $1::uuid AND m.status_note IS NOT NULL
+        FROM (SELECT COALESCE(g.name, m.name) AS group_name, m.condition AS status, m.condition_note AS status_note,
+                     m.condition_until AS status_until, m.condition_changed_at AS status_changed_at
+              FROM machines m
+              LEFT JOIN working_group_machines wm ON wm.machine_id = m.id
+              LEFT JOIN working_groups g ON g.id = wm.group_id
+              WHERE m.condition_changed_by = $1::uuid AND m.condition_note IS NOT NULL
               UNION ALL
               SELECT g.name, pl.status, pl.status_note, pl.status_until, pl.status_changed_at
               FROM working_group_places pl JOIN working_groups g ON g.id = pl.group_id

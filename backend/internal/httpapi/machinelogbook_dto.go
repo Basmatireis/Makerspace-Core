@@ -56,12 +56,23 @@ func clampInt32(value int) int32 {
 	}
 	return int32(value)
 }
+func mlMachineConditionDTO(item machinelogbook.MachineCondition) openapi.MachineCondition {
+	out := openapi.MachineCondition{Status: openapi.WorkingGroupStatus(item.Status), Note: item.Note}
+	if out.Status == "" {
+		out.Status = openapi.WorkingGroupStatusOk
+	}
+	if item.Until != nil {
+		out.Until = &openapi_types.Date{Time: *item.Until}
+	}
+	return out
+}
 func mlMachineDTO(item machinelogbook.Machine) openapi.Machine {
 	return openapi.Machine{
 		Id:                         item.ID,
 		Process:                    mlProcessDTO(item.Process),
 		Name:                       item.Name,
 		Status:                     openapi.MachineStatus(item.Status),
+		Condition:                  mlMachineConditionDTO(item.Condition),
 		ExternalIdentifier:         nullableString(item.ExternalIdentifier),
 		AutomaticCollectionEnabled: item.AutomaticCollectionEnabled,
 		LastIngestedAt:             nullableValue(item.LastIngestedAt),

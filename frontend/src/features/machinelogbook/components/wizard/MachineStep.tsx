@@ -25,8 +25,7 @@ import { useCan } from '../../shared/useCan';
 import type { SetupForm, WizardMachine } from './wizardTypes';
 
 const statusOptions: { value: MachineStatus; label: string }[] = [
-  { value: 'active', label: 'Active' },
-  { value: 'maintenance', label: 'Maintenance' },
+  { value: 'active', label: 'In service' },
   { value: 'retired', label: 'Retired' },
 ];
 
@@ -181,11 +180,11 @@ export function MachineStep({
         name="status"
         render={({ field }) => (
           <RadioButtonGroup
-            legendText="Status"
+            legendText="In service"
             name="setup-status"
             orientation="vertical"
             valueSelected={field.value}
-            helperText="Status is administrative. Only Retired blocks new jobs and automatic ingest; Active and Maintenance both still accept them."
+            helperText="Retired blocks new jobs and automatic ingest. Whether the machine works right now (maintenance, out of order) is its status: set it with Change status on the machine page or on the dashboard."
             onChange={(value) => field.onChange(value)}
           >
             {statusOptions.map((option) => (

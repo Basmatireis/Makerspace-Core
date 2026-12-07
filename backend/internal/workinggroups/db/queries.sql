@@ -65,12 +65,12 @@ WHERE m.group_id = sqlc.arg(group_id)
 ORDER BY m.is_lead DESC, lower(p.last_name), lower(p.first_name), m.person_id;
 
 -- name: ListWorkingGroupMachines :many
-SELECT mc.id, mc.name, wm.status, wm.status_note, wm.status_until, wm.status_changed_at,
-       wm.status_changed_by AS changed_by_person_id,
+SELECT mc.id, mc.name, mc.condition AS status, mc.condition_note AS status_note, mc.condition_until AS status_until,
+       mc.condition_changed_at AS status_changed_at, mc.condition_changed_by AS changed_by_person_id,
        COALESCE(btrim(cp.first_name || ' ' || cp.last_name), '')::text AS changed_by_display_name
 FROM working_group_machines wm
 JOIN machines mc ON mc.id = wm.machine_id
-LEFT JOIN people cp ON cp.id = wm.status_changed_by
+LEFT JOIN people cp ON cp.id = mc.condition_changed_by
 WHERE wm.group_id = sqlc.arg(group_id)
 ORDER BY lower(mc.name), mc.id;
 
@@ -144,10 +144,6 @@ SELECT machine_id, group_id FROM working_group_machines WHERE machine_id = ANY(s
 
 -- name: DeleteWorkingGroupMachine :exec
 DELETE FROM working_group_machines WHERE group_id = sqlc.arg(group_id) AND machine_id = sqlc.arg(machine_id);
-
--- name: DeleteWorkingGroupMachineStatusChanges :exec
--- A machine that leaves its group starts again at ok, without history.
-DELETE FROM working_group_status_changes WHERE group_id = sqlc.arg(group_id) AND machine_id = sqlc.arg(machine_id);
 
 -- name: AddWorkingGroupMachine :exec
 INSERT INTO working_group_machines (group_id, machine_id) VALUES (sqlc.arg(group_id), sqlc.arg(machine_id));
@@ -496,19 +492,24 @@ VALUES (sqlc.arg(id), sqlc.narg(group_id), sqlc.arg(is_public), sqlc.arg(text), 
 -- name: DeleteWorkingGroupNote :execrows
 DELETE FROM working_group_notes WHERE id = sqlc.arg(id);
 
--- name: GetWorkingGroupMachineStatus :one
-SELECT status, status_note, status_until FROM working_group_machines
-WHERE group_id = sqlc.arg(group_id) AND machine_id = sqlc.arg(machine_id);
+-- name: LockMachineCondition :one
+-- The condition of a machine and the working group that looks after it, if any.
+SELECT mc.condition AS status, mc.condition_note AS status_note, mc.condition_until AS status_until, mc.status AS machine_status,
+       wm.group_id
+FROM machines mc
+LEFT JOIN working_group_machines wm ON wm.machine_id = mc.id
+WHERE mc.id = sqlc.arg(machine_id)
+FOR UPDATE OF mc;
 
 -- name: GetWorkingGroupPlaceStatus :one
 SELECT status, status_note, status_until FROM working_group_places
 WHERE group_id = sqlc.arg(group_id) AND id = sqlc.arg(place_id);
 
--- name: SetWorkingGroupMachineStatus :execrows
-UPDATE working_group_machines
-SET status = sqlc.arg(status), status_note = sqlc.narg(status_note), status_until = sqlc.narg(status_until),
-    status_changed_at = sqlc.arg(changed_at), status_changed_by = sqlc.arg(changed_by)
-WHERE group_id = sqlc.arg(group_id) AND machine_id = sqlc.arg(machine_id);
+-- name: SetMachineCondition :execrows
+UPDATE machines
+SET condition = sqlc.arg(status), condition_note = sqlc.narg(status_note), condition_until = sqlc.narg(status_until),
+    condition_changed_at = sqlc.arg(changed_at), condition_changed_by = sqlc.arg(changed_by)
+WHERE id = sqlc.arg(machine_id);
 
 -- name: SetWorkingGroupPlaceStatus :execrows
 UPDATE working_group_places
@@ -518,22 +519,28 @@ WHERE group_id = sqlc.arg(group_id) AND id = sqlc.arg(place_id);
 
 -- name: InsertWorkingGroupStatusChange :exec
 INSERT INTO working_group_status_changes (id, group_id, machine_id, place_id, status, changed_at)
-VALUES (sqlc.arg(id), sqlc.arg(group_id), sqlc.narg(machine_id), sqlc.narg(place_id), sqlc.arg(status), sqlc.arg(changed_at));
+VALUES (sqlc.arg(id), sqlc.narg(group_id), sqlc.narg(machine_id), sqlc.narg(place_id), sqlc.arg(status), sqlc.arg(changed_at));
 
 -- name: ListWorkingGroupItemStatuses :many
-SELECT 'machine'::text AS kind, mc.id AS item_id, mc.name AS item_name, g.id AS group_id, g.name AS group_name,
-       wm.status, wm.status_note, wm.status_until, wm.status_changed_at,
-       wm.status_changed_by AS changed_by_person_id,
-       COALESCE(btrim(cp.first_name || ' ' || cp.last_name), '')::text AS changed_by_display_name
-FROM working_group_machines wm
-JOIN machines mc ON mc.id = wm.machine_id
-JOIN working_groups g ON g.id = wm.group_id
-LEFT JOIN people cp ON cp.id = wm.status_changed_by
+-- Every machine that is not retired, with or without a working group, and every place. caller_is_member says whether
+-- the caller is a member of the item's group.
+SELECT 'machine'::text AS kind, mc.id AS item_id, mc.name AS item_name, g.id AS group_id,
+       COALESCE(g.name, '')::text AS group_name,
+       mc.condition AS status, mc.condition_note AS status_note, mc.condition_until AS status_until,
+       mc.condition_changed_at AS status_changed_at, mc.condition_changed_by AS changed_by_person_id,
+       COALESCE(btrim(cp.first_name || ' ' || cp.last_name), '')::text AS changed_by_display_name,
+       EXISTS (SELECT 1 FROM working_group_members m WHERE m.group_id = g.id AND m.person_id = sqlc.arg(caller_person_id)) AS caller_is_member
+FROM machines mc
+LEFT JOIN working_group_machines wm ON wm.machine_id = mc.id
+LEFT JOIN working_groups g ON g.id = wm.group_id
+LEFT JOIN people cp ON cp.id = mc.condition_changed_by
+WHERE mc.status <> 'retired'
 UNION ALL
 SELECT 'place'::text, pl.id, pl.name, g.id, g.name,
        pl.status, pl.status_note, pl.status_until, pl.status_changed_at,
        pl.status_changed_by,
-       COALESCE(btrim(cp.first_name || ' ' || cp.last_name), '')::text
+       COALESCE(btrim(cp.first_name || ' ' || cp.last_name), '')::text,
+       EXISTS (SELECT 1 FROM working_group_members m WHERE m.group_id = g.id AND m.person_id = sqlc.arg(caller_person_id))
 FROM working_group_places pl
 JOIN working_groups g ON g.id = pl.group_id
 LEFT JOIN people cp ON cp.id = pl.status_changed_by;

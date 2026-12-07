@@ -607,6 +607,11 @@ type Machine struct {
 	Version                    int64
 	CreatedAt                  time.Time
 	UpdatedAt                  time.Time
+	Condition                  string
+	ConditionNote              *string
+	ConditionUntil             pgtype.Date
+	ConditionChangedAt         pgtype.Timestamptz
+	ConditionChangedBy         *uuid.UUID
 }
 
 type MachineJob struct {
@@ -2702,13 +2707,8 @@ type WorkingGroupIncome struct {
 }
 
 type WorkingGroupMachine struct {
-	GroupID         uuid.UUID
-	MachineID       uuid.UUID
-	Status          string
-	StatusNote      *string
-	StatusUntil     pgtype.Date
-	StatusChangedAt pgtype.Timestamptz
-	StatusChangedBy *uuid.UUID
+	GroupID   uuid.UUID
+	MachineID uuid.UUID
 }
 
 type WorkingGroupMember struct {
@@ -2852,7 +2852,7 @@ type WorkingGroupPurchaseOrder struct {
 
 type WorkingGroupStatusChange struct {
 	ID        uuid.UUID
-	GroupID   uuid.UUID
+	GroupID   *uuid.UUID
 	MachineID *uuid.UUID
 	PlaceID   *uuid.UUID
 	Status    string

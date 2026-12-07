@@ -630,7 +630,7 @@ func TestMachineActivityAvailabilityAndConnector(t *testing.T) {
 		"active",
 	), extra(
 		"Maintenance",
-		"maintenance",
+		"active",
 	), extra(
 		"Future",
 		"active",
@@ -638,6 +638,10 @@ func TestMachineActivityAvailabilityAndConnector(t *testing.T) {
 		"Free",
 		"active",
 	)
+	// Maintenance is the machine's condition, which the working groups set; out of order counts the same.
+	if _, err := h.pool.Exec(ctx, `UPDATE machines SET condition = 'maintenance' WHERE id = $1`, maintenance.ID); err != nil {
+		t.Fatal(err)
+	}
 	// h.machine has a printing print, h.bareMachine a running manual job.
 	printID := h.insertRun(
 		t,

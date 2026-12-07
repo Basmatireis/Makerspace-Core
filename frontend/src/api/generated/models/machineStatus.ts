@@ -19,11 +19,13 @@
  * OpenAPI spec version: 0.1.0
  */
 
+/**
+ * The life cycle of a machine. Whether it can be used right now is its `condition`.
+ */
 export type MachineStatus = typeof MachineStatus[keyof typeof MachineStatus];
 
 
 export const MachineStatus = {
   active: 'active',
-  maintenance: 'maintenance',
   retired: 'retired',
 } as const;

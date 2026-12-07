@@ -673,7 +673,7 @@ JOIN open_day_staff_requirements r ON r.id = a.requirement_id
 WHERE a.open_day_id = ANY(sqlc.arg(open_day_ids)::text[]::uuid[]);
 
 -- name: LoadMachineItems :many
-SELECT m.id, m.name, m.status, m.process_id,
+SELECT m.id, m.name, m.status, m.condition, m.process_id,
        (SELECT count(*) FROM machine_runs r
         WHERE r.machine_id = m.id AND r.deleted_at IS NULL AND r.started_at >= sqlc.arg(day_start))::bigint AS runs_today,
        (SELECT count(*) FROM printer_error_occurrences e

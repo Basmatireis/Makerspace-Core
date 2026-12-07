@@ -240,8 +240,11 @@ func machineAttentionFrom(row machinelogbookdb.ListMachineAttentionFactsRow, now
 	if row.PrinterErrorOpen {
 		result = append(result, Attention{Code: AttentionPrinterErrorOpen, Message: "The printer reports an error."})
 	}
-	if MachineStatus(row.Status) == MachineStatusMaintenance {
+	switch row.Condition {
+	case "maintenance":
 		result = append(result, Attention{Code: AttentionOutOfOrder, Message: "The machine is in maintenance."})
+	case "out_of_order":
+		result = append(result, Attention{Code: AttentionOutOfOrder, Message: "The machine is out of order."})
 	}
 	if row.UnassignedRuns > 0 {
 		result = append(result, Attention{

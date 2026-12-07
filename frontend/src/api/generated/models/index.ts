@@ -440,6 +440,7 @@ export * from './machineActivityList';
 export * from './machineAttention';
 export * from './machineAttentionCode';
 export * from './machineAvailability';
+export * from './machineCondition';
 export * from './machineConnectorState';
 export * from './machineConnectorStateRuntimeState';
 export * from './machineCurrentItem';

@@ -413,10 +413,15 @@ func (d *Dispatcher) loadMachines(ctx context.Context, q *store, now time.Time) 
 	}
 	items := make([]Item, 0, len(rows))
 	for _, row := range rows {
+		// One status: retired, or else what the machine's condition says.
+		status := row.Condition
+		if row.Status == "retired" {
+			status = row.Status
+		}
 		items = append(items, Item{
 			Key: row.ID.String(), Name: row.Name,
 			Fields: map[string]any{
-				"name": row.Name, "process": row.ProcessID.String(), "status": row.Status,
+				"name": row.Name, "process": row.ProcessID.String(), "status": status,
 				"runsToday": float64(row.RunsToday), "errorsWeek": float64(row.ErrorsWeek), "online": row.Online,
 			},
 			Text: map[string]string{"process": processName[row.ProcessID]},

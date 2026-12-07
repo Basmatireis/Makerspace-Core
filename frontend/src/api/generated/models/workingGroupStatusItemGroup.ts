@@ -20,6 +20,9 @@
  */
 import type { UUIDv7 } from './uUIDv7';
 
+/**
+ * The working group that looks after the item. Absent for a machine without a group.
+ */
 export type WorkingGroupStatusItemGroup = {
   id: UUIDv7;
   name: string;

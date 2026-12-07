@@ -15,6 +15,8 @@ import { formatHours, formatQuantity, formatRelative, formatTime } from '../shar
 import { machineLogbookPaths } from '../shared/paths';
 import { QueryBoundary } from '../shared/QueryBoundary';
 import { availabilityLabel } from '../shared/status';
+import { machineConditionDetail } from '../shared/machineCondition';
+import { STATUS_LABEL } from '../../workinggroups/statusModel';
 import { useCan } from '../shared/useCan';
 import { MachineJobsTable } from './MachineJobsTable';
 import { MachinePreview } from './MachinePanel';
@@ -31,8 +33,6 @@ import {
 const LIVE_REFRESH_MS = 5000;
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 const RECENT_JOBS = 5;
-
-const statusLabel = { active: 'Active', maintenance: 'Maintenance', retired: 'Retired' } as const;
 
 function LiveCard({ row, profile }: { row: MachineRow; profile: PrinterProfile | undefined }) {
   const printer = isFdm(row.machine.process);
@@ -251,7 +251,20 @@ export function MachineOverview({
                 row.connectorState !== 'none'
                   ? { label: 'Connector', value: <ConnectorStateTag connector={row.connector} /> }
                   : null,
-                { label: 'Status', value: statusLabel[machine.status] },
+                {
+                  label: 'Status',
+                  value:
+                    machine.status === 'retired' ? (
+                      'Retired'
+                    ) : (
+                      <>
+                        {STATUS_LABEL[machine.condition.status]}
+                        {machineConditionDetail(machine.condition) && (
+                          <span className="mj-secondary"> · {machineConditionDetail(machine.condition)}</span>
+                        )}
+                      </>
+                    ),
+                },
                 machine.process.measures.length
                   ? { label: 'Measures', value: machine.process.measures.map((measure) => measure.label).join(', ') }
                   : null,

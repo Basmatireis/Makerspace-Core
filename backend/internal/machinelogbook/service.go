@@ -76,6 +76,7 @@ type Machine struct {
 	Process                           Process
 	Name                              string
 	Status                            MachineStatus
+	Condition                         MachineCondition
 	ExternalIdentifier                *string
 	AutomaticCollectionEnabled        bool
 	LastIngestedAt                    *time.Time

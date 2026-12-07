@@ -775,21 +775,6 @@ func (q *Queries) DeleteWorkingGroupMachine(ctx context.Context, arg DeleteWorki
 	return err
 }
 
-const deleteWorkingGroupMachineStatusChanges = `-- name: DeleteWorkingGroupMachineStatusChanges :exec
-DELETE FROM working_group_status_changes WHERE group_id = $1 AND machine_id = $2
-`
-
-type DeleteWorkingGroupMachineStatusChangesParams struct {
-	GroupID   uuid.UUID
-	MachineID *uuid.UUID
-}
-
-// A machine that leaves its group starts again at ok, without history.
-func (q *Queries) DeleteWorkingGroupMachineStatusChanges(ctx context.Context, arg DeleteWorkingGroupMachineStatusChangesParams) error {
-	_, err := q.db.Exec(ctx, deleteWorkingGroupMachineStatusChanges, arg.GroupID, arg.MachineID)
-	return err
-}
-
 const deleteWorkingGroupMember = `-- name: DeleteWorkingGroupMember :execrows
 DELETE FROM working_group_members WHERE group_id = $1 AND person_id = $2
 `
@@ -1188,29 +1173,6 @@ func (q *Queries) GetWorkingGroupIncome(ctx context.Context, id uuid.UUID) (GetW
 		&i.HasCreator,
 		&i.CreatedAt,
 	)
-	return i, err
-}
-
-const getWorkingGroupMachineStatus = `-- name: GetWorkingGroupMachineStatus :one
-SELECT status, status_note, status_until FROM working_group_machines
-WHERE group_id = $1 AND machine_id = $2
-`
-
-type GetWorkingGroupMachineStatusParams struct {
-	GroupID   uuid.UUID
-	MachineID uuid.UUID
-}
-
-type GetWorkingGroupMachineStatusRow struct {
-	Status      string
-	StatusNote  *string
-	StatusUntil pgtype.Date
-}
-
-func (q *Queries) GetWorkingGroupMachineStatus(ctx context.Context, arg GetWorkingGroupMachineStatusParams) (GetWorkingGroupMachineStatusRow, error) {
-	row := q.db.QueryRow(ctx, getWorkingGroupMachineStatus, arg.GroupID, arg.MachineID)
-	var i GetWorkingGroupMachineStatusRow
-	err := row.Scan(&i.Status, &i.StatusNote, &i.StatusUntil)
 	return i, err
 }
 
@@ -1739,7 +1701,7 @@ VALUES ($1, $2, $3, $4, $5, $6)
 
 type InsertWorkingGroupStatusChangeParams struct {
 	ID        uuid.UUID
-	GroupID   uuid.UUID
+	GroupID   *uuid.UUID
 	MachineID *uuid.UUID
 	PlaceID   *uuid.UUID
 	Status    string
@@ -2354,19 +2316,23 @@ func (q *Queries) ListWorkingGroupIncomeFigures(ctx context.Context) ([]ListWork
 }
 
 const listWorkingGroupItemStatuses = `-- name: ListWorkingGroupItemStatuses :many
-SELECT 'machine'::text AS kind, mc.id AS item_id, mc.name AS item_name, g.id AS group_id, g.name AS group_name,
-       wm.status, wm.status_note, wm.status_until, wm.status_changed_at,
-       wm.status_changed_by AS changed_by_person_id,
-       COALESCE(btrim(cp.first_name || ' ' || cp.last_name), '')::text AS changed_by_display_name
-FROM working_group_machines wm
-JOIN machines mc ON mc.id = wm.machine_id
-JOIN working_groups g ON g.id = wm.group_id
-LEFT JOIN people cp ON cp.id = wm.status_changed_by
+SELECT 'machine'::text AS kind, mc.id AS item_id, mc.name AS item_name, g.id AS group_id,
+       COALESCE(g.name, '')::text AS group_name,
+       mc.condition AS status, mc.condition_note AS status_note, mc.condition_until AS status_until,
+       mc.condition_changed_at AS status_changed_at, mc.condition_changed_by AS changed_by_person_id,
+       COALESCE(btrim(cp.first_name || ' ' || cp.last_name), '')::text AS changed_by_display_name,
+       EXISTS (SELECT 1 FROM working_group_members m WHERE m.group_id = g.id AND m.person_id = $1) AS caller_is_member
+FROM machines mc
+LEFT JOIN working_group_machines wm ON wm.machine_id = mc.id
+LEFT JOIN working_groups g ON g.id = wm.group_id
+LEFT JOIN people cp ON cp.id = mc.condition_changed_by
+WHERE mc.status <> 'retired'
 UNION ALL
 SELECT 'place'::text, pl.id, pl.name, g.id, g.name,
        pl.status, pl.status_note, pl.status_until, pl.status_changed_at,
        pl.status_changed_by,
-       COALESCE(btrim(cp.first_name || ' ' || cp.last_name), '')::text
+       COALESCE(btrim(cp.first_name || ' ' || cp.last_name), '')::text,
+       EXISTS (SELECT 1 FROM working_group_members m WHERE m.group_id = g.id AND m.person_id = $1)
 FROM working_group_places pl
 JOIN working_groups g ON g.id = pl.group_id
 LEFT JOIN people cp ON cp.id = pl.status_changed_by
@@ -2376,7 +2342,7 @@ type ListWorkingGroupItemStatusesRow struct {
 	Kind                 string
 	ItemID               uuid.UUID
 	ItemName             string
-	GroupID              uuid.UUID
+	GroupID              *uuid.UUID
 	GroupName            string
 	Status               string
 	StatusNote           *string
@@ -2384,10 +2350,13 @@ type ListWorkingGroupItemStatusesRow struct {
 	StatusChangedAt      pgtype.Timestamptz
 	ChangedByPersonID    *uuid.UUID
 	ChangedByDisplayName string
+	CallerIsMember       bool
 }
 
-func (q *Queries) ListWorkingGroupItemStatuses(ctx context.Context) ([]ListWorkingGroupItemStatusesRow, error) {
-	rows, err := q.db.Query(ctx, listWorkingGroupItemStatuses)
+// Every machine that is not retired, with or without a working group, and every place. caller_is_member says whether
+// the caller is a member of the item's group.
+func (q *Queries) ListWorkingGroupItemStatuses(ctx context.Context, callerPersonID uuid.UUID) ([]ListWorkingGroupItemStatusesRow, error) {
+	rows, err := q.db.Query(ctx, listWorkingGroupItemStatuses, callerPersonID)
 	if err != nil {
 		return nil, err
 	}
@@ -2407,6 +2376,7 @@ func (q *Queries) ListWorkingGroupItemStatuses(ctx context.Context) ([]ListWorki
 			&i.StatusChangedAt,
 			&i.ChangedByPersonID,
 			&i.ChangedByDisplayName,
+			&i.CallerIsMember,
 		); err != nil {
 			return nil, err
 		}
@@ -2593,12 +2563,12 @@ func (q *Queries) ListWorkingGroupMachineOptions(ctx context.Context) ([]ListWor
 }
 
 const listWorkingGroupMachines = `-- name: ListWorkingGroupMachines :many
-SELECT mc.id, mc.name, wm.status, wm.status_note, wm.status_until, wm.status_changed_at,
-       wm.status_changed_by AS changed_by_person_id,
+SELECT mc.id, mc.name, mc.condition AS status, mc.condition_note AS status_note, mc.condition_until AS status_until,
+       mc.condition_changed_at AS status_changed_at, mc.condition_changed_by AS changed_by_person_id,
        COALESCE(btrim(cp.first_name || ' ' || cp.last_name), '')::text AS changed_by_display_name
 FROM working_group_machines wm
 JOIN machines mc ON mc.id = wm.machine_id
-LEFT JOIN people cp ON cp.id = wm.status_changed_by
+LEFT JOIN people cp ON cp.id = mc.condition_changed_by
 WHERE wm.group_id = $1
 ORDER BY lower(mc.name), mc.id
 `
@@ -4078,6 +4048,37 @@ func (q *Queries) ListWorkingGroups(ctx context.Context, callerPersonID uuid.UUI
 	return items, nil
 }
 
+const lockMachineCondition = `-- name: LockMachineCondition :one
+SELECT mc.condition AS status, mc.condition_note AS status_note, mc.condition_until AS status_until, mc.status AS machine_status,
+       wm.group_id
+FROM machines mc
+LEFT JOIN working_group_machines wm ON wm.machine_id = mc.id
+WHERE mc.id = $1
+FOR UPDATE OF mc
+`
+
+type LockMachineConditionRow struct {
+	Status        string
+	StatusNote    *string
+	StatusUntil   pgtype.Date
+	MachineStatus string
+	GroupID       *uuid.UUID
+}
+
+// The condition of a machine and the working group that looks after it, if any.
+func (q *Queries) LockMachineCondition(ctx context.Context, machineID uuid.UUID) (LockMachineConditionRow, error) {
+	row := q.db.QueryRow(ctx, lockMachineCondition, machineID)
+	var i LockMachineConditionRow
+	err := row.Scan(
+		&i.Status,
+		&i.StatusNote,
+		&i.StatusUntil,
+		&i.MachineStatus,
+		&i.GroupID,
+	)
+	return i, err
+}
+
 const lockWorkingGroup = `-- name: LockWorkingGroup :one
 SELECT id, name, description, chat_url, version FROM working_groups WHERE id = $1 FOR UPDATE
 `
@@ -4721,31 +4722,29 @@ func (q *Queries) RefundWorkingGroupPurchase(ctx context.Context, id uuid.UUID) 
 	return err
 }
 
-const setWorkingGroupMachineStatus = `-- name: SetWorkingGroupMachineStatus :execrows
-UPDATE working_group_machines
-SET status = $1, status_note = $2, status_until = $3,
-    status_changed_at = $4, status_changed_by = $5
-WHERE group_id = $6 AND machine_id = $7
+const setMachineCondition = `-- name: SetMachineCondition :execrows
+UPDATE machines
+SET condition = $1, condition_note = $2, condition_until = $3,
+    condition_changed_at = $4, condition_changed_by = $5
+WHERE id = $6
 `
 
-type SetWorkingGroupMachineStatusParams struct {
+type SetMachineConditionParams struct {
 	Status      string
 	StatusNote  *string
 	StatusUntil pgtype.Date
 	ChangedAt   pgtype.Timestamptz
 	ChangedBy   *uuid.UUID
-	GroupID     uuid.UUID
 	MachineID   uuid.UUID
 }
 
-func (q *Queries) SetWorkingGroupMachineStatus(ctx context.Context, arg SetWorkingGroupMachineStatusParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setWorkingGroupMachineStatus,
+func (q *Queries) SetMachineCondition(ctx context.Context, arg SetMachineConditionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setMachineCondition,
 		arg.Status,
 		arg.StatusNote,
 		arg.StatusUntil,
 		arg.ChangedAt,
 		arg.ChangedBy,
-		arg.GroupID,
 		arg.MachineID,
 	)
 	if err != nil {

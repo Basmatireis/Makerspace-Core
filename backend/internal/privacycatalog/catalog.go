@@ -297,7 +297,7 @@ func declarations() []privacy.Definition {
 				"working_group_todos.title",
 				"working_group_comments.author_person_id", "working_group_comments.text",
 				"working_group_notes.author_person_id", "working_group_notes.text",
-				"working_group_machines.status_note", "working_group_machines.status_changed_by",
+				"machines.condition_note", "machines.condition_changed_by",
 				"working_group_places.status_note", "working_group_places.status_changed_by",
 			},
 			Triggers: []privacy.Trigger{privacy.TriggerCompletedAt},

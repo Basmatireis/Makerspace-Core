@@ -119,7 +119,7 @@ func TestMachinesCarryWhatNeedsAttention(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = h.pool.Exec(context.Background(), `DELETE FROM printer_error_occurrences WHERE machine_id = $1`, h.machine.ID)
 	})
-	if _, err = h.pool.Exec(ctx, `UPDATE machines SET status = 'maintenance' WHERE id = $1`, h.machine.ID); err != nil {
+	if _, err = h.pool.Exec(ctx, `UPDATE machines SET condition = 'out_of_order' WHERE id = $1`, h.machine.ID); err != nil {
 		t.Fatal(err)
 	}
 	h.insertRun(t, runSpec{machine: h.machine.ID, state: "finished", started: at(h.now, -2*time.Hour), ended: at(h.now, -time.Hour)})

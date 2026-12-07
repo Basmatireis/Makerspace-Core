@@ -160,6 +160,7 @@ const machine = (
   name,
   process: type,
   status: 'active',
+  condition: { status: 'ok' },
   externalIdentifier: null,
   automaticCollectionEnabled: false,
   lastIngestedAt: null,

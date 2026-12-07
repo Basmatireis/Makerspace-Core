@@ -255,7 +255,7 @@ SELECT
             WHERE assignee_person_id = ANY(($1::text[])::uuid[]) OR created_by_person_id = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_comments WHERE author_person_id = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_notes WHERE author_person_id = ANY(($1::text[])::uuid[]))
-        + (SELECT count(*) FROM working_group_machines WHERE status_changed_by = ANY(($1::text[])::uuid[]))
+        + (SELECT count(*) FROM machines WHERE condition_changed_by = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_places WHERE status_changed_by = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_purchases WHERE requester_person_id = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_projects WHERE requester_person_id = ANY(($1::text[])::uuid[]))
@@ -1987,8 +1987,8 @@ WITH tickets_moved AS (
     UPDATE working_group_notes AS n SET author_person_id = $2::uuid
     WHERE n.author_person_id = $1 RETURNING 1
 ), machine_status_moved AS (
-    UPDATE working_group_machines AS m SET status_changed_by = $2::uuid
-    WHERE m.status_changed_by = $1 RETURNING 1
+    UPDATE machines AS m SET condition_changed_by = $2::uuid
+    WHERE m.condition_changed_by = $1 RETURNING 1
 ), place_status_moved AS (
     UPDATE working_group_places AS pl SET status_changed_by = $2::uuid
     WHERE pl.status_changed_by = $1 RETURNING 1

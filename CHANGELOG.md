@@ -4,6 +4,10 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ## [Unreleased]
 
+### Changed
+
+- **One status per machine.** A machine no longer has two statuses (the machine status "maintenance" in the machine logbook and the working-group status on the dashboard). Its one status (Working, Limited, Maintenance, Out of order, with note and back-around date) now belongs to the machine, also without a working group, and keeps its history when the machine changes group. It is set on the dashboard (a Change status button on each not-working machine, and a click on any machine's name in "All machines and places"), on the working group page and with the new Change status button on the machine page, by machine managers, working-group management and the members of the machine's group. Maintenance and Out of order take the machine out of the kiosk and the job form. The dashboard lists machines without a group under "No working group". The machine form only asks whether the machine is in service or retired. API: new `PUT /machines/{machineId}/condition` replaces `PUT /working-groups/{groupId}/machines/{machineId}/status`; `MachineStatus` is `active` or `retired`; `Machine.condition` is new; `WorkingGroupStatusItem.group` is optional and `canChange` is new; notification rules on machines filter the one status (`ok`, `limited`, `maintenance`, `out_of_order`, `retired`). Migration 00170 moves the statuses onto the machines and turns the logbook status maintenance into the status Maintenance. See [docs/working-groups.md](docs/working-groups.md#status-of-machines-and-places).
+
 ## [0.22.0] - 2026-12-07
 
 ### Added

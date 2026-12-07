@@ -751,6 +751,11 @@ func applyMachines(r *run, items *[]machineEntry) (func() error, error) {
 			continue
 		}
 		status := machinelogbook.MachineStatus(item.Status)
+		// Exports before 0.23 could carry the machine status maintenance; the machine status is now only its life
+		// cycle, and whether it can be used is set on the dashboard.
+		if status == "maintenance" {
+			status = machinelogbook.MachineStatusActive
+		}
 		if !found {
 			_, err = r.attempt(item.Name, ActionCreate, "", func(tx pgx.Tx) error {
 				created, err := r.svc.MachineLogbook.CreateMachineTx(

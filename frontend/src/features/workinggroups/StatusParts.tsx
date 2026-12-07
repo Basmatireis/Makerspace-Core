@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import {
   InlineNotification,
@@ -11,12 +12,10 @@ import {
   TextInput,
 } from '@carbon/react';
 import type { WorkingGroupStatus } from '../../api/generated/models';
-import {
-  createWorkingGroupNote,
-  setWorkingGroupMachineStatus,
-  setWorkingGroupPlaceStatus,
-} from '../../api/generated/working-groups/working-groups';
+import { setMachineCondition } from '../../api/generated/machines/machines';
+import { createWorkingGroupNote, setWorkingGroupPlaceStatus } from '../../api/generated/working-groups/working-groups';
 import { DateInput } from '../../app/DateInput';
+import { machineLogbookKeys } from '../machinelogbook/queries';
 import { useNotify } from '../../app/toasts';
 import { STATUS_CHOICES, STATUS_LABEL, STATUS_TAG, type StatusTarget } from './statusModel';
 import { saveErrorText, useWgMutation } from './useWgMutation';
@@ -157,9 +156,13 @@ interface StatusValues {
   until: string;
 }
 
-/** Sets the status of a machine or place; "Working" clears the note and the date. */
+/**
+ * Sets the status of a machine or place; "Working" clears the note and the date. A machine has one status, which the
+ * dashboard, the working groups and the machine pages all show, so the machine pages are read again too.
+ */
 export function ChangeStatusDialog({ target, onClose }: { target: StatusTarget; onClose: () => void }) {
   const notify = useNotify();
+  const client = useQueryClient();
   const { control, handleSubmit, watch } = useForm<StatusValues>({
     defaultValues: { status: target.status, note: target.note ?? '', until: target.until?.slice(0, 10) ?? '' },
   });
@@ -169,9 +172,12 @@ export function ChangeStatusDialog({ target, onClose }: { target: StatusTarget; 
       values.status === 'ok'
         ? { status: values.status }
         : { status: values.status, note: values.note.trim() || undefined, until: values.until || undefined };
-    return target.kind === 'machine'
-      ? setWorkingGroupMachineStatus(target.groupId, target.id, body)
-      : setWorkingGroupPlaceStatus(target.groupId, target.id, body);
+    if (target.kind === 'machine') {
+      return setMachineCondition(target.id, body).finally(
+        () => void client.invalidateQueries({ queryKey: machineLogbookKeys.all }),
+      );
+    }
+    return setWorkingGroupPlaceStatus(target.groupId, target.id, body);
   });
   const submit = handleSubmit((values) =>
     save.mutate(values, {

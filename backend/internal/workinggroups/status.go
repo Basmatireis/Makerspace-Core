@@ -21,87 +21,75 @@ import (
 // statusWindowDays is the number of calendar days, today included, that daysNotOkLast90 looks at.
 const statusWindowDays = 90
 
-// SetMachineStatus sets the status of a machine of the group. Inside people only; a machine that does not belong to
-// this group answers 404. Setting ok clears note and date.
-func (s *Service) SetMachineStatus(
+// SetMachineCondition sets the one status of a machine, with or without a working group. Allowed with machines.manage,
+// working_groups.manage, or working_groups.read and membership in the machine's group. A retired machine answers 409.
+// Setting ok clears note and date.
+func (s *Service) SetMachineCondition(
 	ctx context.Context,
 	p authorization.Principal,
-	groupID, machineID uuid.UUID,
+	machineID uuid.UUID,
 	input StatusInput,
 	requestID *uuid.UUID,
-) (Group, error) {
-	return s.setItemStatus(ctx, p, groupID, input, requestID, "working_group_machine", machineID,
-		func(q *workinggroupsdb.Queries) (current, error) {
-			row, err := q.GetWorkingGroupMachineStatus(ctx, workinggroupsdb.GetWorkingGroupMachineStatusParams{
-				GroupID: groupID, MachineID: machineID,
+) error {
+	// Nobody without any of the three permissions learns whether the machine exists.
+	if !p.Has(authorization.MachinesManage) && !p.Has(authorization.WorkingGroupsManage) && !p.Has(authorization.WorkingGroupsRead) {
+		return apperror.PermissionDenied
+	}
+	return database.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := workinggroupsdb.New(tx)
+		row, err := q.LockMachineCondition(ctx, machineID)
+		if err != nil {
+			return noRows(err)
+		}
+		allowed, err := mayChangeMachine(ctx, q, p, row.GroupID)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return apperror.PermissionDenied
+		}
+		if row.MachineStatus == "retired" {
+			return apperror.Conflicting("machine_retired", "A retired machine has no status to set")
+		}
+		before := current{row.Status, row.StatusNote, dateValue(row.StatusUntil)}
+		return applyStatus(ctx, tx, p, input, requestID, "machine", machineID, before,
+			func(next current, at time.Time, by uuid.UUID) error {
+				changed, err := q.SetMachineCondition(ctx, workinggroupsdb.SetMachineConditionParams{
+					Status: next.status, StatusNote: next.note, StatusUntil: dateParam(next.until),
+					ChangedAt: pgtype.Timestamptz{Time: at, Valid: true}, ChangedBy: &by, MachineID: machineID,
+				})
+				if err != nil {
+					return err
+				}
+				if changed == 0 {
+					return apperror.NotFound
+				}
+				return q.InsertWorkingGroupStatusChange(ctx, workinggroupsdb.InsertWorkingGroupStatusChangeParams{
+					ID: ids.New(), MachineID: &machineID, Status: next.status, ChangedAt: at,
+				})
 			})
-			return current{row.Status, row.StatusNote, dateValue(row.StatusUntil)}, err
-		},
-		func(q *workinggroupsdb.Queries, next current, at time.Time, by uuid.UUID) error {
-			changed, err := q.SetWorkingGroupMachineStatus(ctx, workinggroupsdb.SetWorkingGroupMachineStatusParams{
-				Status: next.status, StatusNote: next.note, StatusUntil: dateParam(next.until),
-				ChangedAt: pgtype.Timestamptz{Time: at, Valid: true}, ChangedBy: &by, GroupID: groupID, MachineID: machineID,
-			})
-			if err != nil {
-				return err
-			}
-			if changed == 0 {
-				return apperror.NotFound
-			}
-			return q.InsertWorkingGroupStatusChange(ctx, workinggroupsdb.InsertWorkingGroupStatusChangeParams{
-				ID: ids.New(), GroupID: groupID, MachineID: &machineID, Status: next.status, ChangedAt: at,
-			})
-		})
+	})
 }
 
-// SetPlaceStatus sets the status of a place of the group, like SetMachineStatus.
+// mayChangeMachine says whether the caller may set the status of a machine looked after by groupID (nil: no group).
+func mayChangeMachine(ctx context.Context, q *workinggroupsdb.Queries, p authorization.Principal, groupID *uuid.UUID) (bool, error) {
+	if p.Has(authorization.MachinesManage) || p.Has(authorization.WorkingGroupsManage) {
+		return true, nil
+	}
+	if groupID == nil || !p.Has(authorization.WorkingGroupsRead) {
+		return false, nil
+	}
+	return q.IsWorkingGroupMember(ctx, workinggroupsdb.IsWorkingGroupMemberParams{GroupID: *groupID, PersonID: p.PersonID})
+}
+
+// SetPlaceStatus sets the status of a place of the group. Inside people only; a place of another group answers 404.
+// Setting ok clears note and date.
 func (s *Service) SetPlaceStatus(
 	ctx context.Context,
 	p authorization.Principal,
 	groupID, placeID uuid.UUID,
 	input StatusInput,
 	requestID *uuid.UUID,
-) (Group, error) {
-	return s.setItemStatus(ctx, p, groupID, input, requestID, "working_group_place", placeID,
-		func(q *workinggroupsdb.Queries) (current, error) {
-			row, err := q.GetWorkingGroupPlaceStatus(ctx, workinggroupsdb.GetWorkingGroupPlaceStatusParams{
-				GroupID: groupID, PlaceID: placeID,
-			})
-			return current{row.Status, row.StatusNote, dateValue(row.StatusUntil)}, err
-		},
-		func(q *workinggroupsdb.Queries, next current, at time.Time, by uuid.UUID) error {
-			changed, err := q.SetWorkingGroupPlaceStatus(ctx, workinggroupsdb.SetWorkingGroupPlaceStatusParams{
-				Status: next.status, StatusNote: next.note, StatusUntil: dateParam(next.until),
-				ChangedAt: pgtype.Timestamptz{Time: at, Valid: true}, ChangedBy: &by, GroupID: groupID, PlaceID: placeID,
-			})
-			if err != nil {
-				return err
-			}
-			if changed == 0 {
-				return apperror.NotFound
-			}
-			return q.InsertWorkingGroupStatusChange(ctx, workinggroupsdb.InsertWorkingGroupStatusChangeParams{
-				ID: ids.New(), GroupID: groupID, PlaceID: &placeID, Status: next.status, ChangedAt: at,
-			})
-		})
-}
-
-type current struct {
-	status string
-	note   *string
-	until  *time.Time
-}
-
-func (s *Service) setItemStatus(
-	ctx context.Context,
-	p authorization.Principal,
-	groupID uuid.UUID,
-	input StatusInput,
-	requestID *uuid.UUID,
-	resourceType string,
-	itemID uuid.UUID,
-	load func(q *workinggroupsdb.Queries) (current, error),
-	store func(q *workinggroupsdb.Queries, next current, at time.Time, by uuid.UUID) error,
 ) (result Group, err error) {
 	if err := requireRead(p); err != nil {
 		return Group{}, err
@@ -114,41 +102,82 @@ func (s *Service) setItemStatus(
 		if err := requireInside(ctx, q, p, groupID); err != nil {
 			return err
 		}
-		before, err := load(q)
+		row, err := q.GetWorkingGroupPlaceStatus(ctx, workinggroupsdb.GetWorkingGroupPlaceStatusParams{
+			GroupID: groupID, PlaceID: placeID,
+		})
 		if err != nil {
 			return noRows(err)
 		}
-		next, err := validateStatus(input)
-		if err != nil {
-			return err
-		}
-		if before.status != next.status || !sameText(before.note, next.note) || !sameDate(before.until, next.until) {
-			var fields []string
-			if before.status != next.status {
-				fields = append(fields, "status")
-			}
-			if !sameText(before.note, next.note) {
-				fields = append(fields, "note")
-			}
-			if !sameDate(before.until, next.until) {
-				fields = append(fields, "until")
-			}
-			if err := store(q, next, time.Now().UTC(), p.PersonID); err != nil {
-				// The machine or place disappeared between the check and the history row.
-				var pgErr *pgconn.PgError
-				if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+		before := current{row.Status, row.StatusNote, dateValue(row.StatusUntil)}
+		err = applyStatus(ctx, tx, p, input, requestID, "working_group_place", placeID, before,
+			func(next current, at time.Time, by uuid.UUID) error {
+				changed, err := q.SetWorkingGroupPlaceStatus(ctx, workinggroupsdb.SetWorkingGroupPlaceStatusParams{
+					Status: next.status, StatusNote: next.note, StatusUntil: dateParam(next.until),
+					ChangedAt: pgtype.Timestamptz{Time: at, Valid: true}, ChangedBy: &by, GroupID: groupID, PlaceID: placeID,
+				})
+				if err != nil {
+					return err
+				}
+				if changed == 0 {
 					return apperror.NotFound
 				}
-				return err
-			}
-			if err := writeTaskAudit(ctx, tx, p, resourceType+".status_changed", resourceType, itemID, requestID, fields); err != nil {
-				return err
-			}
+				return q.InsertWorkingGroupStatusChange(ctx, workinggroupsdb.InsertWorkingGroupStatusChangeParams{
+					ID: ids.New(), GroupID: &groupID, PlaceID: &placeID, Status: next.status, ChangedAt: at,
+				})
+			})
+		if err != nil {
+			return err
 		}
 		result, err = loadGroup(ctx, q, p, groupID)
 		return err
 	})
 	return result, err
+}
+
+type current struct {
+	status string
+	note   *string
+	until  *time.Time
+}
+
+// applyStatus validates the new status and, when it differs from before, stores it and writes the audit event.
+func applyStatus(
+	ctx context.Context,
+	tx pgx.Tx,
+	p authorization.Principal,
+	input StatusInput,
+	requestID *uuid.UUID,
+	resourceType string,
+	itemID uuid.UUID,
+	before current,
+	store func(next current, at time.Time, by uuid.UUID) error,
+) error {
+	next, err := validateStatus(input)
+	if err != nil {
+		return err
+	}
+	var fields []string
+	if before.status != next.status {
+		fields = append(fields, "status")
+	}
+	if !sameText(before.note, next.note) {
+		fields = append(fields, "note")
+	}
+	if !sameDate(before.until, next.until) {
+		fields = append(fields, "until")
+	}
+	if len(fields) == 0 {
+		return nil
+	}
+	if err := store(next, time.Now().UTC(), p.PersonID); err != nil {
+		// The machine or place disappeared between the check and the history row.
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return apperror.NotFound
+		}
+		return err
+	}
+	return writeTaskAudit(ctx, tx, p, resourceType+".status_changed", resourceType, itemID, requestID, fields)
 }
 
 // validateStatus checks the new status. ok carries neither note nor date.
@@ -176,13 +205,13 @@ func validateStatus(input StatusInput) (current, error) {
 	return next, nil
 }
 
-// ListStatus lists the status of every machine and place of every group, items that are not ok first, then by name.
+// ListStatus lists the status of every machine that is not retired and of every place, items that are not ok first, then by name.
 func (s *Service) ListStatus(ctx context.Context, p authorization.Principal) ([]StatusItem, error) {
 	if err := requireRead(p); err != nil {
 		return nil, err
 	}
 	q := workinggroupsdb.New(s.pool)
-	rows, err := q.ListWorkingGroupItemStatuses(ctx)
+	rows, err := q.ListWorkingGroupItemStatuses(ctx, p.PersonID)
 	if err != nil {
 		return nil, err
 	}
@@ -207,6 +236,7 @@ func (s *Service) ListStatus(ctx context.Context, p authorization.Principal) ([]
 	for _, row := range rows {
 		items = append(items, StatusItem{
 			Kind: row.Kind, ID: row.ItemID, Name: row.ItemName, GroupID: row.GroupID, GroupName: row.GroupName,
+			CanChange: canChangeItem(p, row.Kind, row.GroupID, row.CallerIsMember),
 			State: ItemState{
 				Usage: Usage(row.Status), Note: row.StatusNote, Until: dateValue(row.StatusUntil),
 				ChangedAt: timeValue(row.StatusChangedAt), ChangedBy: personRef(row.ChangedByPersonID, row.ChangedByDisplayName),
@@ -227,6 +257,14 @@ func (s *Service) ListStatus(ctx context.Context, p authorization.Principal) ([]
 		return strings.Compare(a.ID.String(), b.ID.String())
 	})
 	return items, nil
+}
+
+// canChangeItem mirrors the checks of SetMachineCondition and SetPlaceStatus for one listed item.
+func canChangeItem(p authorization.Principal, kind string, groupID *uuid.UUID, member bool) bool {
+	if p.Has(authorization.WorkingGroupsManage) || (kind == "machine" && p.Has(authorization.MachinesManage)) {
+		return true
+	}
+	return groupID != nil && member
 }
 
 type statusPoint struct {
