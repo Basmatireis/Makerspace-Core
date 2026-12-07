@@ -32,13 +32,11 @@ import { PageShell } from '../../../app/PageShell';
 import { EmptyState } from '../../../app/PageState';
 import { SectionTabs } from '../../opendays/components/SectionTabs';
 import { dateOf, longDate, shortDate, timeRange } from '../../opendays/model/dates';
-import { SummaryStrip } from '../components/Layout';
 import { FillMeter } from '../components/FillMeter';
 import {
   allShifts,
   ended,
   filledOf,
-  inShift,
   initials,
   isPublic,
   policyLabel,
@@ -54,7 +52,7 @@ import {
   type ProtoEvent,
   type Session,
 } from './model';
-import { AttendDots, DateBlock, PrototypeBar, shiftTime, StatusTag } from './parts';
+import { AttendDots, DateBlock, PrototypeBar, StatusTag } from './parts';
 import { AttendButton, attendanceLabel, PolicyEditor, PolicyTag } from './policy';
 import { AddScheduleModal, EventDetailsModal, SessionModal, ShiftEditHost } from './edit';
 import { BulkPanel } from './bulk';
@@ -100,6 +98,12 @@ function EventPage() {
       return next;
     });
   const selection = selecting ? { checked, toggle } : undefined;
+  // Registration and Add stay in the toolbar while selecting; using them ends Select like Done does.
+  const endSelect = () => {
+    setSelecting(false);
+    setChecked(new Set());
+    setBulkSheet(false);
+  };
   const event = find(eventId);
   const organizer = isOrganizer(persona);
   const crumbs = [{ label: 'Events', to: '/events/prototype' }];
@@ -115,7 +119,7 @@ function EventPage() {
     ...(organizer
       ? [
           { id: 'tasks' as const, label: 'Tasks', count: event.tasks.filter((task) => !task.done).length },
-          { id: 'public' as const, label: 'Public page' },
+          { id: 'public' as const, label: 'Properties' },
         ]
       : []),
   ];
@@ -124,6 +128,12 @@ function EventPage() {
   const range = rangeOf(event);
   const refs = allShifts([event]);
   const selectedRef = refs.find((ref) => ref.shift.id === selected) ?? null;
+  // The key facts sit in the page header on every tab; Properties lists them all.
+  const facts = [
+    { label: 'Date', value: dateLabel(range) },
+    { label: 'Location', value: event.location },
+    { label: 'Staffing', value: <FillMeter filled={filledOf(event)} required={requiredOf(event)} /> },
+  ];
 
   return (
     <PageShell
@@ -133,18 +143,16 @@ function EventPage() {
       breadcrumbs={crumbs}
       titleAdornment={<StatusTag event={event} />}
       actions={
-        <div className="ev-inline">
+        <div className="evp-head-facts">
+          <dl aria-label="Event summary">
+            {facts.map((item) => (
+              <div key={item.label}>
+                <dt>{item.label}</dt>
+                <dd>{item.value}</dd>
+              </div>
+            ))}
+          </dl>
           <AttendButton event={event} size="md" />
-          {event.publicLive && (
-            <Button kind="tertiary" renderIcon={Launch} as={Link} to={`/events-prototype/public/${event.id}`}>
-              Public page
-            </Button>
-          )}
-          {organizer && (
-            <Button renderIcon={Edit} onClick={() => setEditing('details')}>
-              Edit details
-            </Button>
-          )}
         </div>
       }
       tabs={
@@ -162,30 +170,6 @@ function EventPage() {
     >
       <div className="od-page">
         <PrototypeBar />
-        <SummaryStrip
-          label="Event summary"
-          items={[
-            {
-              label: 'Date',
-              value: range
-                ? dateOf(range.startsAt) === dateOf(range.endsAt)
-                  ? `${longDate(dateOf(range.startsAt))}, ${timeRange(range.startsAt, range.endsAt)}`
-                  : `${shortDate(dateOf(range.startsAt))} – ${shortDate(dateOf(range.endsAt))}`
-                : 'Not set',
-            },
-            { label: 'Location', value: event.location },
-            ...(event.attendance ? [{ label: 'Attendees', value: attendanceLabel(event) }] : []),
-            { label: 'Staffing', value: <FillMeter filled={filledOf(event)} required={requiredOf(event)} /> },
-            {
-              label: 'Your shifts',
-              value:
-                event.shifts
-                  .filter(inShift)
-                  .map((shift) => `${shift.name} ${shiftTime(shift)}`)
-                  .join(', ') || '—',
-            },
-          ]}
-        />
         {event.status === 'draft' && (
           <InlineNotification
             kind="info"
@@ -207,44 +191,53 @@ function EventPage() {
             <div className="od-main">
               {organizer && (
                 <div className="evp-toolbar">
-                  {selecting && (
-                    <span className="evp-toolbar__note">
-                      {checked.size ? `${checked.size} selected` : 'Pick programme items and shifts'}
-                    </span>
+                  <div className="evp-toolbar__start">
+                    <Button
+                      kind="ghost"
+                      size="lg"
+                      aria-pressed={selecting}
+                      renderIcon={selecting ? undefined : CheckboxChecked}
+                      onClick={() => {
+                        setSelecting((value) => !value);
+                        setChecked(new Set());
+                        setSelected(null);
+                      }}
+                    >
+                      {selecting ? 'Done' : 'Select'}
+                    </Button>
+                    {selecting && (
+                      <span className="evp-toolbar__note">
+                        {checked.size ? `${checked.size} selected` : 'Pick programme items and shifts'}
+                      </span>
+                    )}
+                  </div>
+                  {selecting && !docked && (
+                    <Button kind="secondary" size="lg" disabled={!checked.size} onClick={() => setBulkSheet(true)}>
+                      Edit selected
+                    </Button>
                   )}
                   <Button
                     kind="ghost"
                     size="lg"
-                    aria-pressed={selecting}
-                    renderIcon={selecting ? undefined : CheckboxChecked}
+                    renderIcon={UserMultiple}
                     onClick={() => {
-                      setSelecting((value) => !value);
-                      setChecked(new Set());
-                      setSelected(null);
+                      endSelect();
+                      setAttendees({ eventId: event.id });
                     }}
                   >
-                    {selecting ? 'Done' : 'Select'}
+                    Registration
                   </Button>
-                  {selecting && !docked && (
-                    <Button kind="primary" size="lg" disabled={!checked.size} onClick={() => setBulkSheet(true)}>
-                      Edit selected
-                    </Button>
-                  )}
-                  {!selecting && (
-                    <>
-                      <Button
-                        kind="ghost"
-                        size="lg"
-                        renderIcon={UserMultiple}
-                        onClick={() => setAttendees({ eventId: event.id })}
-                      >
-                        Registration
-                      </Button>
-                      <Button kind="primary" size="lg" renderIcon={Add} onClick={() => setEditing('add')}>
-                        Add
-                      </Button>
-                    </>
-                  )}
+                  <Button
+                    kind="primary"
+                    size="lg"
+                    renderIcon={Add}
+                    onClick={() => {
+                      endSelect();
+                      setEditing('add');
+                    }}
+                  >
+                    Add
+                  </Button>
                 </div>
               )}
               {refs.length || event.sessions.length ? (
@@ -319,7 +312,7 @@ function EventPage() {
           </div>
         )}
         {tab === 'tasks' && <TasksTab event={event} />}
-        {tab === 'public' && <PublicTab event={event} />}
+        {tab === 'public' && <PropertiesTab event={event} onEditDetails={() => setEditing('details')} />}
       </div>
     </PageShell>
   );
@@ -407,8 +400,18 @@ function SessionRow({
   );
 }
 
-/** The public page as organizers see it: a smaller preview of what visitors get, with its settings beside it. */
-function PublicTab({ event }: { event: ProtoEvent }) {
+function dateLabel(range: ReturnType<typeof rangeOf>) {
+  if (!range) return 'Not set';
+  return dateOf(range.startsAt) === dateOf(range.endsAt)
+    ? `${longDate(dateOf(range.startsAt))}, ${timeRange(range.startsAt, range.endsAt)}`
+    : `${shortDate(dateOf(range.startsAt))} – ${shortDate(dateOf(range.endsAt))}`;
+}
+
+/**
+ * Organizers' Properties tab: the event's details with Edit details, and the public page as a smaller preview of
+ * what visitors get, with its settings beside it.
+ */
+function PropertiesTab({ event, onEditDetails }: { event: ProtoEvent; onEditDetails: () => void }) {
   const { setPositionPolicy, updateEvent } = usePrototype();
   const patch = (change: Partial<ProtoEvent>) => updateEvent(event.id, (current) => ({ ...current, ...change }));
   const allPlaces = event.shifts
@@ -436,6 +439,54 @@ function PublicTab({ event }: { event: ProtoEvent }) {
         </div>
       </figure>
       <div className="evp-public-tab__side">
+        <Tile>
+          <div className="evp-tile-head">
+            <h3 className="evp-h3">Event</h3>
+            <Button kind="tertiary" size="sm" renderIcon={Edit} onClick={onEditDetails}>
+              Edit details
+            </Button>
+          </div>
+          <dl className="evp-props">
+            <div>
+              <dt>Name</dt>
+              <dd>{event.name}</dd>
+            </div>
+            <div>
+              <dt>Status</dt>
+              <dd>
+                <StatusTag event={event} />
+              </dd>
+            </div>
+            <div>
+              <dt>Date</dt>
+              <dd>{dateLabel(rangeOf(event))}</dd>
+            </div>
+            <div>
+              <dt>Location</dt>
+              <dd>{event.location}</dd>
+            </div>
+            <div>
+              <dt>Owner</dt>
+              <dd>{event.owner}</dd>
+            </div>
+            <div>
+              <dt>Staffing</dt>
+              <dd>
+                <FillMeter filled={filledOf(event)} required={requiredOf(event)} />
+              </dd>
+            </div>
+            {event.attendance && (
+              <div>
+                <dt>Attendees</dt>
+                <dd>{attendanceLabel(event)}</dd>
+              </div>
+            )}
+            <div className="evp-props__wide">
+              <dt>Internal note</dt>
+              <dd>{event.description || '—'}</dd>
+            </div>
+          </dl>
+        </Tile>
         <Tile>
           <h3 className="evp-h3">Public page</h3>
           <div className="evp-public-attrs">

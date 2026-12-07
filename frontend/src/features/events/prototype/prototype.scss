@@ -462,9 +462,13 @@
   min-block-size: 3rem;
   background: theme.$layer-01;
 }
+.evp-toolbar__start {
+  display: flex;
+  align-items: stretch;
+  margin-inline-end: auto;
+}
 .evp-toolbar__note {
   align-self: center;
-  margin-inline-end: auto;
   padding-inline: $spacing-05;
   @include type-style('body-compact-01');
 }
@@ -831,4 +835,56 @@
   aspect-ratio: 16 / 6;
   object-fit: cover;
   display: block;
+}
+
+.evp-head-facts {
+  display: flex;
+  align-items: center;
+  gap: $spacing-07;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.evp-head-facts dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03 $spacing-07;
+  margin: 0;
+}
+.evp-head-facts dt {
+  @include type-style('label-01');
+  color: theme.$text-secondary;
+}
+.evp-head-facts dd {
+  @include type-style('body-compact-01');
+  margin: 0;
+  min-inline-size: 6rem;
+}
+.evp-tile-head {
+  display: flex;
+  inline-size: 100%;
+  justify-self: stretch;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+}
+.evp-tile-head .evp-h3 {
+  margin: 0;
+}
+.evp-props {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: $spacing-05 $spacing-06;
+  margin: 0;
+}
+.evp-props dt {
+  @include type-style('label-01');
+  color: theme.$text-secondary;
+}
+.evp-props dd {
+  @include type-style('body-compact-01');
+  margin: $spacing-02 0 0;
+}
+.evp-props__wide {
+  grid-column: 1 / -1;
 }
