@@ -20,6 +20,9 @@
  */
 import type { UUIDv7 } from './uUIDv7';
 
+/**
+ * A new spool, mounted in slotId. Without slotId the spool is only registered (for example for storage); withDetectedTag and replace must then be false.
+ */
 export interface TerminalStaffSpoolCreate {
   materialId: UUIDv7;
   /**
@@ -28,7 +31,7 @@ export interface TerminalStaffSpoolCreate {
      * @maximum 100000
      */
   netWeightG: number;
-  slotId: UUIDv7;
+  slotId?: UUIDv7;
   withDetectedTag: boolean;
   /** End what the slot holds first (the printer reports this new spool instead). */
   replace: boolean;

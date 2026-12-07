@@ -259,4 +259,29 @@ describe('kiosk machines and spools', () => {
     );
     expect(await screen.findByText('S-0150 is registered and mounted.')).toBeInTheDocument();
   });
+
+  it('keeps the number pad in view before a filament is chosen and saves a spool without a slot', async () => {
+    const calls = mockKiosk();
+    const user = userEvent.setup();
+    await openMachinesAndSpools(user);
+    await user.click(await screen.findByRole('button', { name: 'New spool' }));
+
+    expect(await screen.findByRole('heading', { name: 'New spool' })).toBeInTheDocument();
+    expect(screen.getByText('Choose a filament first')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '7' })).toBeDisabled();
+    await user.click(await screen.findByText('PLA Basic Jade White'));
+    expect(screen.queryByText('Choose a filament first')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '7' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    expect(screen.getByLabelText('Slot')).toHaveValue('');
+    expect(screen.queryByRole('button', { name: 'Save without tag' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save spool' }));
+    await waitFor(() =>
+      expect(calls.created).toEqual([
+        { materialId: ids.material, netWeightG: 1000, withDetectedTag: false, replace: false },
+      ]),
+    );
+    expect(await screen.findByText('S-0150 is registered.')).toBeInTheDocument();
+  });
 });

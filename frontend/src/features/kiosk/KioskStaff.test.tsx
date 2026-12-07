@@ -90,7 +90,8 @@ describe('kiosk staff area', () => {
     expect(calls.unlockBodies).toEqual([{ pin: staffPin }]);
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Lock' })).toBeInTheDocument();
-    // On the menu itself there is no way back to the menu.
+    // On the menu Lock is the last entry of the list, and there is no way back to the menu.
+    expect(screen.getAllByRole('button', { name: 'Lock' })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Staff menu' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Jobs & runs' })).toBeInTheDocument();
     expect(screen.queryByText('Ada L.')).not.toBeInTheDocument();

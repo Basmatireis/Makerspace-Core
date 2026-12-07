@@ -150,7 +150,8 @@
 
 .kiosk-spools-detail__slots {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  // At most four cards in a row; more slots wrap into further rows.
+  grid-template-columns: repeat(auto-fill, minmax(max(13rem, calc((100% - 3 * #{$spacing-05}) / 4)), 1fr));
   gap: $spacing-05;
 }
 
@@ -394,7 +395,8 @@
   white-space: nowrap;
 }
 
-.kiosk-spools-new__form {
+// Step 2 is a narrow form, centred like the other staff pages.
+.kiosk-staff-page.kiosk-spools-new-details {
   max-inline-size: 48rem;
 }
 

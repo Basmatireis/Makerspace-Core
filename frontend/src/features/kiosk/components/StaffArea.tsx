@@ -50,7 +50,12 @@ export function StaffArea({ now, onLocked }: { now: Date; onLocked: () => void }
 
   return (
     <>
-      <StaffHeader now={now} onLock={locked} onMenu={view === 'menu' ? undefined : () => setView('menu')} />
+      {/* On the menu Lock is the last entry of the list; on the other screens it sits in the header. */}
+      <StaffHeader
+        now={now}
+        onLock={view === 'menu' ? undefined : locked}
+        onMenu={view === 'menu' ? undefined : () => setView('menu')}
+      />
       <Modal
         open={inactivity.prompting}
         size="sm"
@@ -100,6 +105,9 @@ export function StaffArea({ now, onLocked }: { now: Date; onLocked: () => void }
             >
               Sign in
             </Button>
+            <Button className="tablet-staff-menu__button" kind="danger" size="2xl" renderIcon={Locked} onClick={locked}>
+              Lock
+            </Button>
           </div>
         )}
       </section>
@@ -108,21 +116,23 @@ export function StaffArea({ now, onLocked }: { now: Date; onLocked: () => void }
 }
 
 /**
- * The top bar of the staff area in place of the kiosk header: Staff menu (only away from the menu) and Lock on the
- * left, "Staff area" in the middle, date and time on the right as on the kiosk.
+ * The top bar of the staff area in place of the kiosk header: Staff menu and Lock (both only away from the menu) on
+ * the left, "Staff area" in the middle, date and time on the right as on the kiosk. Lock is red everywhere.
  */
-export function StaffHeader({ now, onLock, onMenu }: { now: Date; onLock: () => void; onMenu?: () => void }) {
+export function StaffHeader({ now, onLock, onMenu }: { now: Date; onLock?: () => void; onMenu?: () => void }) {
   return (
     <header className="tablet-header tablet-staff-header">
       <div className="tablet-staff-header__actions">
         {onMenu && (
-          <Button kind="ghost" size="lg" renderIcon={ArrowLeft} onClick={onMenu}>
+          <Button className="tablet-staff-header__menu" size="xl" renderIcon={ArrowLeft} onClick={onMenu}>
             Staff menu
           </Button>
         )}
-        <Button kind="tertiary" size="lg" renderIcon={Locked} onClick={onLock}>
-          Lock
-        </Button>
+        {onLock && (
+          <Button kind="danger" size="xl" renderIcon={Locked} onClick={onLock}>
+            Lock
+          </Button>
+        )}
       </div>
       <p className="tablet-staff-header__title">Staff area</p>
       <div className="tablet-header__time">

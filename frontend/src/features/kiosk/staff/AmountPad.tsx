@@ -11,6 +11,7 @@ export function AmountPad({
   decimal,
   helper,
   startsFresh = false,
+  disabled = false,
   onChange,
 }: {
   label: string;
@@ -21,6 +22,8 @@ export function AmountPad({
   helper?: string;
   /** The shown value is a suggestion: the first key replaces it instead of adding to it. */
   startsFresh?: boolean;
+  /** The keys are inactive until the value has something to belong to. */
+  disabled?: boolean;
   onChange: (digits: string) => void;
 }) {
   const [fresh, setFresh] = useState(startsFresh);
@@ -36,6 +39,7 @@ export function AmountPad({
       <PinKeypad
         label={`Number pad for ${label}`}
         decimal={decimal}
+        disabled={disabled}
         onDigit={(key) => {
           onChange(typeAmount(fresh ? '' : digits, key));
           setFresh(false);
