@@ -632,12 +632,12 @@ WHERE rt.requirement_id = sqlc.arg(requirement_id)
   );
 
 -- name: CountExistingTrainings :one
-SELECT count(*) FROM trainings WHERE id = ANY(sqlc.arg(ids)::uuid[]);
+SELECT count(*) FROM trainings WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]);
 
 -- name: SyncEventShiftPublic :exec
--- A shift is on the public page when any of its positions is.
+-- A shift is on the public page when it was marked public or any of its positions is listed.
 UPDATE event_shifts s
-SET is_public = EXISTS (SELECT 1 FROM event_shift_requirements r WHERE r.shift_id = s.id AND r.is_public)
+SET is_public = s.is_public OR EXISTS (SELECT 1 FROM event_shift_requirements r WHERE r.shift_id = s.id AND r.is_public)
 WHERE s.id = sqlc.arg(id);
 
 -- name: CreateAnonymousEventAssignment :one
@@ -673,6 +673,9 @@ SELECT at.*,
 FROM event_attendance at
 WHERE at.event_id = sqlc.arg(event_id)
 ORDER BY at.session_id NULLS FIRST, at.shift_id NULLS FIRST, at.id;
+
+-- name: GetEventAttendance :one
+SELECT * FROM event_attendance WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id);
 
 -- name: GetEventAttendanceForUpdate :one
 SELECT * FROM event_attendance WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) FOR UPDATE;

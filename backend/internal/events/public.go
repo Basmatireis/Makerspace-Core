@@ -244,6 +244,17 @@ func (s *Service) SignupAnonymous(
 	if emailNormalized == nil {
 		return SignupResult{}, apperror.Invalid("email is required")
 	}
+	// A position that takes no signups right now says so before the code is checked.
+	shift, err := eventsdb.New(s.pool).GetEventShift(ctx, eventsdb.GetEventShiftParams{ID: input.ShiftID, EventID: event.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return SignupResult{}, signupUnavailable()
+	}
+	if err != nil {
+		return SignupResult{}, err
+	}
+	if !requirement.IsPublic || ShiftStatus(shift.Status) == ShiftStatusCancelled || !isEffectivePublicSignup(event, shift) {
+		return SignupResult{}, signupUnavailable()
+	}
 	codeID, err := s.checkEmailCode(ctx, event.ID, *emailNormalized, input.EmailCode)
 	if err != nil {
 		return SignupResult{}, err
@@ -301,7 +312,7 @@ func (s *Service) createAnonymousAssignment(
 		return Assignment{}, databaseError(err)
 	}
 	if err = eventAudit(ctx, tx, nil, "event_assignment.created", "event_assignment", row.ID, requestID, nil,
-		map[string]any{"eventId": eventID.String(), "source": string(SourcePublicSignup), "anonymous": true}); err != nil {
+		map[string]any{"eventId": eventID.String(), "shiftId": input.ShiftID.String()}); err != nil {
 		return Assignment{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {

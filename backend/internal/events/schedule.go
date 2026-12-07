@@ -297,10 +297,31 @@ func validateShiftInput(input ShiftInput) (ShiftInput, error) {
 	if input.SignupOpensAt != nil && input.SignupClosesAt != nil && !input.SignupClosesAt.After(*input.SignupOpensAt) {
 		return input, apperror.Invalid("signupClosesAt must be after signupOpensAt")
 	}
+	inheritShiftPublic(&input)
 	if input.Requirements, err = validateShiftPositions(input.Requirements); err != nil {
 		return input, err
 	}
 	return input, nil
+}
+
+// inheritShiftPublic keeps the meaning of a shift marked public whose positions say nothing about the public page:
+// every position is listed, and those open to any member take signups with a confirmed e-mail address. A shift is
+// public whenever one of its positions is.
+func inheritShiftPublic(input *ShiftInput) {
+	if !input.IsPublic {
+		return
+	}
+	for _, position := range input.Requirements {
+		if position.IsPublic || (position.PublicSignup != "" && position.PublicSignup != PublicSignupNone) {
+			return
+		}
+	}
+	for i := range input.Requirements {
+		input.Requirements[i].IsPublic = true
+		if input.Requirements[i].EligibilityMode != EligibilityRoles {
+			input.Requirements[i].PublicSignup = PublicSignupVerified
+		}
+	}
 }
 
 func sessionFromRow(row eventsdb.EventSession) Session {

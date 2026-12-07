@@ -696,7 +696,7 @@ func replaceRequirementTrainings(ctx context.Context, q *eventsdb.Queries, id uu
 	if len(trainingIDs) == 0 {
 		return nil
 	}
-	count, err := q.CountExistingTrainings(ctx, trainingIDs)
+	count, err := q.CountExistingTrainings(ctx, uuidStrings(trainingIDs))
 	if err != nil {
 		return err
 	}

@@ -27,7 +27,7 @@ type Querier interface {
 	CountEventAssignmentHistory(ctx context.Context, eventID uuid.UUID) (int64, error)
 	CountEventRequirementAssignmentHistory(ctx context.Context, requirementID uuid.UUID) (int64, error)
 	CountEventRequirementRoles(ctx context.Context, requirementID uuid.UUID) (int64, error)
-	CountExistingTrainings(ctx context.Context, ids []uuid.UUID) (int64, error)
+	CountExistingTrainings(ctx context.Context, ids []string) (int64, error)
 	// Zero when the registration is open to any member or the person holds one of its roles.
 	CountMissingAttendanceRoles(ctx context.Context, arg CountMissingAttendanceRolesParams) (int64, error)
 	CountMissingAttendanceTrainings(ctx context.Context, arg CountMissingAttendanceTrainingsParams) (int64, error)
@@ -72,6 +72,7 @@ type Querier interface {
 	GetEventAssignmentByTokenDigest(ctx context.Context, managementTokenDigest []byte) (EventShiftAssignment, error)
 	GetEventAssignmentByTokenDigestForUpdate(ctx context.Context, managementTokenDigest []byte) (EventShiftAssignment, error)
 	GetEventAssignmentForUpdate(ctx context.Context, arg GetEventAssignmentForUpdateParams) (EventShiftAssignment, error)
+	GetEventAttendance(ctx context.Context, arg GetEventAttendanceParams) (EventAttendance, error)
 	GetEventAttendanceForUpdate(ctx context.Context, arg GetEventAttendanceForUpdateParams) (EventAttendance, error)
 	GetEventAttendeeByTokenForUpdate(ctx context.Context, tokenDigest []byte) (GetEventAttendeeByTokenForUpdateRow, error)
 	GetEventAttendeeForUpdate(ctx context.Context, arg GetEventAttendeeForUpdateParams) (EventAttendee, error)
@@ -148,7 +149,7 @@ type Querier interface {
 	ScrubEventAssignmentsForPerson(ctx context.Context, personID *uuid.UUID) ([]ScrubEventAssignmentsForPersonRow, error)
 	ScrubEventAttendeesForPerson(ctx context.Context, personID *uuid.UUID) ([]ScrubEventAttendeesForPersonRow, error)
 	SetEventPublication(ctx context.Context, arg SetEventPublicationParams) (Event, error)
-	// A shift is on the public page when any of its positions is.
+	// A shift is on the public page when it was marked public or any of its positions is listed.
 	SyncEventShiftPublic(ctx context.Context, id uuid.UUID) error
 	TransitionEvent(ctx context.Context, arg TransitionEventParams) (Event, error)
 	UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event, error)

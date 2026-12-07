@@ -581,6 +581,23 @@ func (s *Service) RegisterPublic(
 		}
 		return PublicRegistrationResult{Attendee: attendee}, nil
 	}
+	// A registration that takes nobody right now says so before the code is checked.
+	attendance, err := q.GetEventAttendance(ctx, eventsdb.GetEventAttendanceParams{ID: attendanceID, EventID: event.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return PublicRegistrationResult{}, signupUnavailable()
+	}
+	if err != nil {
+		return PublicRegistrationResult{}, err
+	}
+	if !event.IsPublic || !event.PublicSignupEnabled || !attendance.IsPublic ||
+		PublicSignup(attendance.PublicSignup) == PublicSignupNone {
+		return PublicRegistrationResult{}, signupUnavailable()
+	}
+	if block, blockErr := attendanceBlock(ctx, q, event, attendance, time.Now().UTC()); blockErr != nil {
+		return PublicRegistrationResult{}, blockErr
+	} else if block != "" {
+		return PublicRegistrationResult{}, signupUnavailable()
+	}
 	codeID, err := s.checkEmailCode(ctx, event.ID, *emailNormalized, input.EmailCode)
 	if err != nil {
 		return PublicRegistrationResult{}, err
@@ -625,7 +642,7 @@ func (s *Service) CancelPublicRegistration(ctx context.Context, token string, re
 		return databaseError(err)
 	}
 	if err = eventAudit(ctx, tx, nil, "event_attendee.cancelled", "event_attendee", row.ID, requestID,
-		[]string{"status"}, map[string]any{"eventId": row.EventID.String(), "source": row.Source}); err != nil {
+		[]string{"status"}, map[string]any{"eventId": row.EventID.String(), "attendanceId": row.AttendanceID.String()}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -839,12 +856,7 @@ func (s *Service) createAttendee(
 		}
 		return Attendee{}, databaseError(err)
 	}
-	metadata := map[string]any{
-		"eventId": eventID.String(), "attendanceId": attendanceID.String(), "source": string(record.source),
-	}
-	if record.anonymous {
-		metadata["anonymous"] = true
-	}
+	metadata := map[string]any{"eventId": eventID.String(), "attendanceId": attendanceID.String()}
 	if err = eventAudit(ctx, tx, creator, "event_attendee.created", "event_attendee", row.ID, requestID,
 		[]string{"attendanceId", "personId", "source"}, metadata); err != nil {
 		return Attendee{}, err
@@ -994,7 +1006,7 @@ func replaceAttendanceRules(ctx context.Context, q *eventsdb.Queries, id uuid.UU
 	if len(input.TrainingIDs) == 0 {
 		return nil
 	}
-	count, err := q.CountExistingTrainings(ctx, input.TrainingIDs)
+	count, err := q.CountExistingTrainings(ctx, uuidStrings(input.TrainingIDs))
 	if err != nil {
 		return err
 	}
@@ -1057,4 +1069,12 @@ func (s *Service) ListTrainings(ctx context.Context, principal authorization.Pri
 		result = append(result, Training{ID: row.ID, Name: row.Name})
 	}
 	return result, nil
+}
+
+func uuidStrings(values []uuid.UUID) []string {
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		result = append(result, value.String())
+	}
+	return result
 }

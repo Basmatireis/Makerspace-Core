@@ -247,10 +247,10 @@ func (q *Queries) CountEventRequirementRoles(ctx context.Context, requirementID 
 }
 
 const countExistingTrainings = `-- name: CountExistingTrainings :one
-SELECT count(*) FROM trainings WHERE id = ANY($1::uuid[])
+SELECT count(*) FROM trainings WHERE id = ANY($1::text[]::uuid[])
 `
 
-func (q *Queries) CountExistingTrainings(ctx context.Context, ids []uuid.UUID) (int64, error) {
+func (q *Queries) CountExistingTrainings(ctx context.Context, ids []string) (int64, error) {
 	row := q.db.QueryRow(ctx, countExistingTrainings, ids)
 	var count int64
 	err := row.Scan(&count)
@@ -1688,6 +1688,34 @@ func (q *Queries) GetEventAssignmentForUpdate(ctx context.Context, arg GetEventA
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsAnonymous,
+	)
+	return i, err
+}
+
+const getEventAttendance = `-- name: GetEventAttendance :one
+SELECT id, event_id, session_id, shift_id, capacity, eligibility_mode, public_signup, is_public, version, created_at, updated_at FROM event_attendance WHERE id = $1 AND event_id = $2
+`
+
+type GetEventAttendanceParams struct {
+	ID      uuid.UUID
+	EventID uuid.UUID
+}
+
+func (q *Queries) GetEventAttendance(ctx context.Context, arg GetEventAttendanceParams) (EventAttendance, error) {
+	row := q.db.QueryRow(ctx, getEventAttendance, arg.ID, arg.EventID)
+	var i EventAttendance
+	err := row.Scan(
+		&i.ID,
+		&i.EventID,
+		&i.SessionID,
+		&i.ShiftID,
+		&i.Capacity,
+		&i.EligibilityMode,
+		&i.PublicSignup,
+		&i.IsPublic,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -4120,11 +4148,11 @@ func (q *Queries) SetEventPublication(ctx context.Context, arg SetEventPublicati
 
 const syncEventShiftPublic = `-- name: SyncEventShiftPublic :exec
 UPDATE event_shifts s
-SET is_public = EXISTS (SELECT 1 FROM event_shift_requirements r WHERE r.shift_id = s.id AND r.is_public)
+SET is_public = s.is_public OR EXISTS (SELECT 1 FROM event_shift_requirements r WHERE r.shift_id = s.id AND r.is_public)
 WHERE s.id = $1
 `
 
-// A shift is on the public page when any of its positions is.
+// A shift is on the public page when it was marked public or any of its positions is listed.
 func (q *Queries) SyncEventShiftPublic(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, syncEventShiftPublic, id)
 	return err

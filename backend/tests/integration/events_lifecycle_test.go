@@ -220,6 +220,7 @@ func TestEventLifecycleRulesAndReadiness(t *testing.T) {
 		fixture.event.GoLive.ShiftsTotal != 1 {
 		t.Fatalf("confirmed signup readiness = %#v", fixture.event.GoLive)
 	}
+	signup.EmailCode = emailCode(t, e.events, published.PublicID, signup.Email)
 	if _, err = e.events.SignupAnonymous(ctx, published.PublicID, "192.0.2.61", signup, nil); err != nil {
 		t.Fatalf("confirmed public signup: %v", err)
 	}

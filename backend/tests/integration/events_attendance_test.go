@@ -1,0 +1,317 @@
+package integration_test
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/events"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
+	"github.com/google/uuid"
+)
+
+func expectCode(t *testing.T, err error, code, what string) {
+	t.Helper()
+	if !apperror.IsCode(err, code) {
+		t.Fatalf("%s error = %v, want %s", what, err, code)
+	}
+}
+
+// publishFixture confirms the fixture's event and puts it on the public page with public signup switched on.
+func (e *staffingEnv) publishFixture(fixture *eventFixture) {
+	e.t.Helper()
+	ctx := testContext(e.t)
+	e.transition(fixture, events.EventStatusConfirmed)
+	title := fixture.event.Name
+	owner := e.master.PersonID
+	updated, err := e.events.Update(ctx, e.master, fixture.event.ID, events.EventInput{
+		Name: fixture.event.Name, OwnerPersonID: &owner, PublicTitle: &title, PublicSignupEnabled: true,
+		ExpectedVersion: fixture.event.Version,
+	}, nil)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if fixture.event, err = e.events.SetPublished(ctx, e.master, fixture.event.ID, updated.Version, true, nil); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// Members register for an event when they hold one of its roles and every required training; capacity and
+// duplicates are enforced, only organizers see who registered, and only staffing sees e-mail addresses.
+func TestEventAttendanceRulesAndMemberRegistration(t *testing.T) {
+	e := newStaffingEnv(t)
+	ctx := testContext(t)
+	fixture := e.newEventFixture("Soldering workshop", e.now.Add(48*time.Hour).Truncate(time.Minute), 1)
+	e.transition(&fixture, events.EventStatusConfirmed)
+
+	trainingID := ids.New()
+	e.exec(`INSERT INTO trainings(id,name) VALUES($1,'Soldering basics')`, trainingID)
+	participants := e.role("Workshop participants", nil, authorization.EventsRead, authorization.EventsSignup)
+	readers := e.role("Event readers", nil, authorization.EventsRead, authorization.EventsSignup)
+	names := e.role("Attendee names", nil, authorization.EventsRead, authorization.EventsReadAssignments)
+	staffing := e.person("attendance-staffing", e.role("Attendance staffing", nil, authorization.EventsRead,
+		authorization.EventsStaffingManage).ID)
+	nameReader := e.person("attendance-names", names.ID)
+
+	capacity := 2
+	input := events.AttendanceInput{
+		Capacity: &capacity, EligibilityMode: events.EligibilityRoles, RoleIDs: []uuid.UUID{participants.ID},
+		TrainingIDs: []uuid.UUID{trainingID},
+	}
+	// Only events.manage sets up a registration.
+	if _, err := e.events.CreateAttendance(ctx, staffing, fixture.event.ID, input, nil); !errors.Is(
+		err, apperror.PermissionDenied) {
+		t.Fatalf("staffing create error = %v", err)
+	}
+	attendance, err := e.events.CreateAttendance(ctx, e.master, fixture.event.ID, input, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = e.events.CreateAttendance(ctx, e.master, fixture.event.ID, input, nil); !apperror.IsCode(
+		err, "attendance_exists") {
+		t.Fatalf("second registration for the event error = %v", err)
+	}
+	// Signup without an account needs eligibility anyone and no trainings.
+	invalid := input
+	invalid.ShiftID = &fixture.shift.ID
+	invalid.PublicSignup = events.PublicSignupVerified
+	if _, err = e.events.CreateAttendance(ctx, e.master, fixture.event.ID, invalid, nil); err == nil {
+		t.Fatal("public signup with roles was accepted")
+	}
+
+	outsider := e.person("attendance-outsider", readers.ID)
+	_, err = e.events.Register(ctx, outsider, fixture.event.ID, attendance.ID, nil)
+	expectCode(t, err, "person_not_eligible", "register without role")
+
+	first := e.person("attendance-first", participants.ID)
+	_, err = e.events.Register(ctx, first, fixture.event.ID, attendance.ID, nil)
+	expectCode(t, err, "training_missing", "register without training")
+	list, err := e.events.ListAttendance(ctx, first, fixture.event.ID)
+	if err != nil || len(list) != 1 || list[0].MissingRoles || len(list[0].MissingTrainings) != 1 ||
+		list[0].AttendeesIncluded {
+		t.Fatalf("member view before training = %#v, err=%v", list, err)
+	}
+
+	e.exec(`INSERT INTO training_records(person_id,training_id,status) VALUES($1,$2,'trained')`, first.PersonID, trainingID)
+	own, err := e.events.Register(ctx, first, fixture.event.ID, attendance.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.events.Register(ctx, first, fixture.event.ID, attendance.ID, nil)
+	expectCode(t, err, "already_registered", "register twice")
+
+	second := e.person("attendance-second", participants.ID)
+	e.exec(`INSERT INTO training_records(person_id,training_id,status) VALUES($1,$2,'trained')`, second.PersonID, trainingID)
+	if _, err = e.events.Register(ctx, second, fixture.event.ID, attendance.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	third := e.person("attendance-third", participants.ID)
+	e.exec(`INSERT INTO training_records(person_id,training_id,status) VALUES($1,$2,'trained')`, third.PersonID, trainingID)
+	_, err = e.events.Register(ctx, third, fixture.event.ID, attendance.ID, nil)
+	expectCode(t, err, "registration_full", "register when full")
+
+	// What each viewer sees.
+	list, err = e.events.ListAttendance(ctx, first, fixture.event.ID)
+	if err != nil || list[0].OwnAttendeeID == nil || *list[0].OwnAttendeeID != own.ID || list[0].AttendeeCount != 2 ||
+		len(list[0].Attendees) != 0 {
+		t.Fatalf("member view = %#v, err=%v", list, err)
+	}
+	list, err = e.events.ListAttendance(ctx, nameReader, fixture.event.ID)
+	if err != nil || !list[0].AttendeesIncluded || len(list[0].Attendees) != 2 || list[0].Attendees[0].FirstName == nil ||
+		list[0].Attendees[0].Email != nil {
+		t.Fatalf("name reader view = %#v, err=%v", list, err)
+	}
+	list, err = e.events.ListAttendance(ctx, staffing, fixture.event.ID)
+	if err != nil || len(list[0].Attendees) != 2 || list[0].Attendees[0].Email == nil {
+		t.Fatalf("staffing view = %#v, err=%v", list, err)
+	}
+
+	// Members cancel only their own registration; others' answer not found.
+	expectNotFound(t, e.events.CancelAttendee(ctx, second, fixture.event.ID, own.ID, nil), "cancel someone else's")
+	if err = e.events.DeleteAttendance(ctx, e.master, fixture.event.ID, attendance.ID, attendance.Version, nil); !apperror.IsCode(
+		err, "attendance_has_attendees") {
+		t.Fatalf("delete with attendees error = %v", err)
+	}
+	if err = e.events.CancelAttendee(ctx, first, fixture.event.ID, own.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Organizers add someone by name and e-mail address and remove anyone; rules do not apply, capacity does.
+	added, err := e.events.AddAttendee(ctx, staffing, fixture.event.ID, attendance.ID, events.AttendeeInput{
+		FirstName: "Grace", LastName: "Guest", Email: stringPointer("grace.guest@example.test"),
+	}, nil)
+	if err != nil || added.Source != events.AttendeeSourceStaffEntry {
+		t.Fatalf("staff entry = %#v, err=%v", added, err)
+	}
+	if _, err = e.events.AddAttendee(ctx, first, fixture.event.ID, attendance.ID, events.AttendeeInput{
+		FirstName: "No", LastName: "Right", Email: stringPointer("no.right@example.test"),
+	}, nil); !errors.Is(err, apperror.PermissionDenied) {
+		t.Fatalf("member adds attendee error = %v", err)
+	}
+	if err = e.events.CancelAttendee(ctx, staffing, fixture.event.ID, added.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(t, e.pool, `SELECT count(*) FROM audit_events WHERE action LIKE 'event_attendee.%' AND metadata->>'eventId'=$1`,
+		5, fixture.event.ID.String())
+}
+
+// People without an account register on the public page anonymously or with a code-confirmed e-mail address, see
+// only listed registrations, and cancel with their management link.
+func TestEventAttendancePublicRegistration(t *testing.T) {
+	e := newStaffingEnv(t)
+	ctx := testContext(t)
+	fixture := e.newEventFixture("Open lab night", e.now.Add(48*time.Hour).Truncate(time.Minute), 1)
+	e.publishFixture(&fixture)
+
+	anonymous, err := e.events.CreateAttendance(ctx, e.master, fixture.event.ID, events.AttendanceInput{
+		PublicSignup: events.PublicSignupAnonymous,
+	}, nil)
+	if err != nil || !anonymous.IsPublic {
+		t.Fatalf("anonymous registration = %#v, err=%v", anonymous, err)
+	}
+	verified, err := e.events.CreateAttendance(ctx, e.master, fixture.event.ID, events.AttendanceInput{
+		ShiftID: &fixture.shift.ID, PublicSignup: events.PublicSignupVerified,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, err := e.events.GetPublic(ctx, fixture.event.PublicID)
+	if err != nil || len(public.Attendance) != 2 || !public.Attendance[0].Open {
+		t.Fatalf("public attendance = %#v, err=%v", public.Attendance, err)
+	}
+
+	result, err := e.events.RegisterPublic(ctx, fixture.event.PublicID, "203.0.113.10", anonymous.ID,
+		events.PublicRegistrationInput{Anonymous: true}, nil)
+	if err != nil || !result.Attendee.IsAnonymous || result.ManagementURL != nil {
+		t.Fatalf("anonymous registration = %#v, err=%v", result, err)
+	}
+	// An anonymous registration is refused where only confirmed addresses are taken.
+	_, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, "203.0.113.11", verified.ID,
+		events.PublicRegistrationInput{Anonymous: true}, nil)
+	expectCode(t, err, "signup_unavailable", "anonymous on verified")
+
+	email := "lab.visitor@example.test"
+	_, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, "203.0.113.12", verified.ID,
+		events.PublicRegistrationInput{FirstName: "Lab", LastName: "Visitor", Email: &email,
+			EmailCode: stringPointer("000000")}, nil)
+	expectCode(t, err, "email_code_invalid", "wrong code")
+	code := emailCode(t, e.events, fixture.event.PublicID, &email)
+	registered, err := e.events.RegisterPublic(ctx, fixture.event.PublicID, "203.0.113.12", verified.ID,
+		events.PublicRegistrationInput{FirstName: "Lab", LastName: "Visitor", Email: &email, EmailCode: code}, nil)
+	if err != nil || registered.ManagementURL == nil || registered.Attendee.Source != events.AttendeeSourcePublic {
+		t.Fatalf("verified registration = %#v, err=%v", registered, err)
+	}
+	// A code works once.
+	_, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, "203.0.113.13", verified.ID,
+		events.PublicRegistrationInput{FirstName: "Lab", LastName: "Visitor", Email: &email, EmailCode: code}, nil)
+	expectCode(t, err, "email_code_invalid", "reused code")
+	assertCount(t, e.pool, `SELECT count(*) FROM event_attendees WHERE management_token_digest IS NOT NULL`, 1)
+
+	token := strings.SplitN(*registered.ManagementURL, "#token=", 2)[1]
+	if err = e.events.CancelPublicRegistration(ctx, token, nil); err != nil {
+		t.Fatal(err)
+	}
+	expectNotFound(t, e.events.CancelPublicRegistration(ctx, token, nil), "cancel twice")
+
+	// An unlisted registration is neither shown nor open.
+	sessions, err := e.events.ListSessions(ctx, e.master, fixture.event.ID)
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("sessions = %#v, err=%v", sessions, err)
+	}
+	members, err := e.events.CreateAttendance(ctx, e.master, fixture.event.ID, events.AttendanceInput{
+		SessionID: &sessions[0].ID,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, "203.0.113.14", members.ID,
+		events.PublicRegistrationInput{Anonymous: true}, nil)
+	expectCode(t, err, "signup_unavailable", "unlisted registration")
+	public, err = e.events.GetPublic(ctx, fixture.event.PublicID)
+	if err != nil || len(public.Attendance) != 2 {
+		t.Fatalf("public attendance after unlisted = %#v, err=%v", public.Attendance, err)
+	}
+}
+
+// Positions carry their own public listing and signup mode, and may require trainings of members.
+func TestEventPositionSignupRules(t *testing.T) {
+	e := newStaffingEnv(t)
+	ctx := testContext(t)
+	start := e.now.Add(48 * time.Hour).Truncate(time.Minute)
+	fixture := e.newEventFixture("Maker fair", start, 1)
+	e.publishFixture(&fixture)
+	trainingID := ids.New()
+	e.exec(`INSERT INTO trainings(id,name) VALUES($1,'Laser cutter')`, trainingID)
+
+	shift, err := e.events.CreateShift(ctx, e.master, fixture.event.ID, events.ShiftInput{
+		Name: "Booth", StartsAt: start, EndsAt: start.Add(2 * time.Hour), Status: "open",
+		Requirements: []events.RequirementInput{
+			{Name: "Greeter", RequiredCount: 2, PublicSignup: events.PublicSignupAnonymous},
+			{Name: "Laser demo", RequiredCount: 1, TrainingIDs: []uuid.UUID{trainingID}},
+		},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !shift.IsPublic || !shift.Requirements[0].IsPublic || shift.Requirements[1].IsPublic ||
+		len(shift.Requirements[1].TrainingIDs) != 1 {
+		t.Fatalf("shift = %#v", shift)
+	}
+	greeter, laser := shift.Requirements[0].ID, shift.Requirements[1].ID
+	public, err := e.events.GetPublic(ctx, fixture.event.PublicID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range public.Shifts {
+		if item.ID == shift.ID && (len(item.Requirements) != 1 || item.Requirements[0].ID != greeter) {
+			t.Fatalf("public positions = %#v", item.Requirements)
+		}
+	}
+	anonymous, err := e.events.SignupAnonymous(ctx, fixture.event.PublicID, "203.0.113.30", events.AssignmentInput{
+		ShiftID: shift.ID, RequirementID: greeter, Anonymous: true,
+	}, nil)
+	if err != nil || !anonymous.Assignment.IsAnonymous || anonymous.ManagementURL != nil {
+		t.Fatalf("anonymous helper = %#v, err=%v", anonymous, err)
+	}
+	_, err = e.events.SignupAnonymous(ctx, fixture.event.PublicID, "203.0.113.31", events.AssignmentInput{
+		ShiftID: shift.ID, RequirementID: laser, Anonymous: true,
+	}, nil)
+	expectCode(t, err, "signup_unavailable", "anonymous on members-only position")
+
+	member := e.person("position-member", e.role("Position members", nil, authorization.EventsRead,
+		authorization.EventsSignup).ID)
+	_, err = e.events.Join(ctx, member, fixture.event.ID, shift.ID, laser, nil)
+	expectCode(t, err, "training_missing", "join without training")
+	participation, err := e.events.Participation(ctx, member, fixture.event.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range participation.Shifts {
+		for _, position := range item.Positions {
+			if position.ID == laser && (position.Joinable || position.Reason != events.JoinReasonTraining ||
+				len(position.MissingTrainings) != 1) {
+				t.Fatalf("laser position = %#v", position)
+			}
+		}
+	}
+	e.exec(`INSERT INTO training_records(person_id,training_id,status) VALUES($1,$2,'trained')`, member.PersonID, trainingID)
+	if _, err = e.events.Join(ctx, member, fixture.event.ID, shift.ID, laser, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Anonymous helpers count without names, also for people who see names.
+	helpers, err := e.events.Helpers(ctx, e.master, fixture.event.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, helper := range helpers.Helpers {
+		if helper.IsAnonymous {
+			found = helper.DisplayName == nil && helper.Email == nil
+		}
+	}
+	if !found {
+		t.Fatalf("helpers = %#v", helpers.Helpers)
+	}
+}
