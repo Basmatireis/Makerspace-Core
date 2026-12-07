@@ -1122,6 +1122,18 @@ func (q *Queries) DeleteEventTaskList(ctx context.Context, arg DeleteEventTaskLi
 	return id, err
 }
 
+const deleteExpiredEventEmailCodes = `-- name: DeleteExpiredEventEmailCodes :execrows
+DELETE FROM event_email_codes WHERE expires_at < $1
+`
+
+func (q *Queries) DeleteExpiredEventEmailCodes(ctx context.Context, cutoff time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredEventEmailCodes, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteStaleEventEmailCodes = `-- name: DeleteStaleEventEmailCodes :exec
 DELETE FROM event_email_codes WHERE expires_at < now() - interval '1 day'
 `
@@ -1189,6 +1201,26 @@ func (q *Queries) EraseEventAssignmentPersonalData(ctx context.Context, id uuid.
 		&i.UpdatedAt,
 		&i.IsAnonymous,
 	)
+	return i, err
+}
+
+const eraseEventAttendeePersonalData = `-- name: EraseEventAttendeePersonalData :one
+UPDATE event_attendees
+SET first_name_snapshot = NULL, last_name_snapshot = NULL, email_snapshot = NULL, email_normalized = NULL,
+    management_token_digest = NULL, personal_data_erased_at = now(), version = version + 1, updated_at = now()
+WHERE id = $1 AND personal_data_erased_at IS NULL AND NOT is_anonymous
+RETURNING id, event_id
+`
+
+type EraseEventAttendeePersonalDataRow struct {
+	ID      uuid.UUID
+	EventID uuid.UUID
+}
+
+func (q *Queries) EraseEventAttendeePersonalData(ctx context.Context, id uuid.UUID) (EraseEventAttendeePersonalDataRow, error) {
+	row := q.db.QueryRow(ctx, eraseEventAttendeePersonalData, id)
+	var i EraseEventAttendeePersonalDataRow
+	err := row.Scan(&i.ID, &i.EventID)
 	return i, err
 }
 
@@ -3385,7 +3417,7 @@ SELECT a.id, a.event_id
 FROM event_shift_assignments a
 JOIN events e ON e.id = a.event_id
 WHERE e.closed_at IS NOT NULL AND e.closed_at < $1
-  AND a.personal_data_erased_at IS NULL
+  AND a.personal_data_erased_at IS NULL AND NOT a.is_anonymous
 ORDER BY a.id
 FOR UPDATE OF a
 `
@@ -3404,6 +3436,41 @@ func (q *Queries) ListExpiredEventAssignmentsForUpdate(ctx context.Context, cuto
 	items := []ListExpiredEventAssignmentsForUpdateRow{}
 	for rows.Next() {
 		var i ListExpiredEventAssignmentsForUpdateRow
+		if err := rows.Scan(&i.ID, &i.EventID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExpiredEventAttendeesForUpdate = `-- name: ListExpiredEventAttendeesForUpdate :many
+SELECT ea.id, ea.event_id
+FROM event_attendees ea
+JOIN events e ON e.id = ea.event_id
+WHERE e.closed_at IS NOT NULL AND e.closed_at < $1
+  AND ea.personal_data_erased_at IS NULL AND NOT ea.is_anonymous
+ORDER BY ea.id
+FOR UPDATE OF ea
+`
+
+type ListExpiredEventAttendeesForUpdateRow struct {
+	ID      uuid.UUID
+	EventID uuid.UUID
+}
+
+func (q *Queries) ListExpiredEventAttendeesForUpdate(ctx context.Context, cutoff pgtype.Timestamptz) ([]ListExpiredEventAttendeesForUpdateRow, error) {
+	rows, err := q.db.Query(ctx, listExpiredEventAttendeesForUpdate, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListExpiredEventAttendeesForUpdateRow{}
+	for rows.Next() {
+		var i ListExpiredEventAttendeesForUpdateRow
 		if err := rows.Scan(&i.ID, &i.EventID); err != nil {
 			return nil, err
 		}
@@ -3967,6 +4034,40 @@ func (q *Queries) ScrubEventAssignmentsForPerson(ctx context.Context, personID *
 	items := []ScrubEventAssignmentsForPersonRow{}
 	for rows.Next() {
 		var i ScrubEventAssignmentsForPersonRow
+		if err := rows.Scan(&i.ID, &i.EventID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const scrubEventAttendeesForPerson = `-- name: ScrubEventAttendeesForPerson :many
+UPDATE event_attendees
+SET person_id = NULL, first_name_snapshot = NULL, last_name_snapshot = NULL, email_snapshot = NULL,
+    email_normalized = NULL, management_token_digest = NULL,
+    personal_data_erased_at = COALESCE(personal_data_erased_at, now()), version = version + 1, updated_at = now()
+WHERE person_id = $1
+RETURNING id, event_id
+`
+
+type ScrubEventAttendeesForPersonRow struct {
+	ID      uuid.UUID
+	EventID uuid.UUID
+}
+
+func (q *Queries) ScrubEventAttendeesForPerson(ctx context.Context, personID *uuid.UUID) ([]ScrubEventAttendeesForPersonRow, error) {
+	rows, err := q.db.Query(ctx, scrubEventAttendeesForPerson, personID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ScrubEventAttendeesForPersonRow{}
+	for rows.Next() {
+		var i ScrubEventAttendeesForPersonRow
 		if err := rows.Scan(&i.ID, &i.EventID); err != nil {
 			return nil, err
 		}

@@ -475,6 +475,15 @@ func moveMergePerson(
 				SourcePersonID: &source, TargetPersonID: &target,
 			})
 		}},
+		{MergedEventShiftAssignments, func() (int64, error) {
+			return queries.DeleteDuplicateMergeEventAttendees(ctx, peopledb.DeleteDuplicateMergeEventAttendeesParams{
+				SourcePersonID: &source, TargetPersonID: &target,
+			})
+		}, func() (int64, error) {
+			return queries.MoveMergeEventAttendees(ctx, peopledb.MoveMergeEventAttendeesParams{
+				SourcePersonID: &source, TargetPersonID: &target,
+			})
+		}},
 		{MergedOrganizationMemberships, func() (int64, error) {
 			return queries.DeleteDuplicateMergeOrganizationMembers(
 				ctx,

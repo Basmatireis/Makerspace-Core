@@ -457,7 +457,7 @@ SELECT a.id, a.event_id
 FROM event_shift_assignments a
 JOIN events e ON e.id = a.event_id
 WHERE e.closed_at IS NOT NULL AND e.closed_at < sqlc.arg(cutoff)
-  AND a.personal_data_erased_at IS NULL
+  AND a.personal_data_erased_at IS NULL AND NOT a.is_anonymous
 ORDER BY a.id
 FOR UPDATE OF a;
 
@@ -816,3 +816,30 @@ SELECT id, status, starts_at, ends_at FROM event_shifts WHERE id = sqlc.arg(id) 
 
 -- name: ListEventTrainings :many
 SELECT id, name FROM trainings WHERE active ORDER BY sort_order, lower(name), id;
+
+-- name: ListExpiredEventAttendeesForUpdate :many
+SELECT ea.id, ea.event_id
+FROM event_attendees ea
+JOIN events e ON e.id = ea.event_id
+WHERE e.closed_at IS NOT NULL AND e.closed_at < sqlc.arg(cutoff)
+  AND ea.personal_data_erased_at IS NULL AND NOT ea.is_anonymous
+ORDER BY ea.id
+FOR UPDATE OF ea;
+
+-- name: EraseEventAttendeePersonalData :one
+UPDATE event_attendees
+SET first_name_snapshot = NULL, last_name_snapshot = NULL, email_snapshot = NULL, email_normalized = NULL,
+    management_token_digest = NULL, personal_data_erased_at = now(), version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id) AND personal_data_erased_at IS NULL AND NOT is_anonymous
+RETURNING id, event_id;
+
+-- name: ScrubEventAttendeesForPerson :many
+UPDATE event_attendees
+SET person_id = NULL, first_name_snapshot = NULL, last_name_snapshot = NULL, email_snapshot = NULL,
+    email_normalized = NULL, management_token_digest = NULL,
+    personal_data_erased_at = COALESCE(personal_data_erased_at, now()), version = version + 1, updated_at = now()
+WHERE person_id = sqlc.arg(person_id)
+RETURNING id, event_id;
+
+-- name: DeleteExpiredEventEmailCodes :execrows
+DELETE FROM event_email_codes WHERE expires_at < sqlc.arg(cutoff);

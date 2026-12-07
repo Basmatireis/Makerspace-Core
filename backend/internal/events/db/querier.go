@@ -6,6 +6,7 @@ package eventsdb
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -54,9 +55,11 @@ type Querier interface {
 	DeleteEventShift(ctx context.Context, arg DeleteEventShiftParams) (uuid.UUID, error)
 	DeleteEventTask(ctx context.Context, arg DeleteEventTaskParams) (uuid.UUID, error)
 	DeleteEventTaskList(ctx context.Context, arg DeleteEventTaskListParams) (uuid.UUID, error)
+	DeleteExpiredEventEmailCodes(ctx context.Context, cutoff time.Time) (int64, error)
 	DeleteStaleEventEmailCodes(ctx context.Context) error
 	EmailHasActiveAttendee(ctx context.Context, arg EmailHasActiveAttendeeParams) (bool, error)
 	EraseEventAssignmentPersonalData(ctx context.Context, id uuid.UUID) (EventShiftAssignment, error)
+	EraseEventAttendeePersonalData(ctx context.Context, id uuid.UUID) (EraseEventAttendeePersonalDataRow, error)
 	EventBannerExists(ctx context.Context, eventID uuid.UUID) (bool, error)
 	EventPublicationFacts(ctx context.Context, eventID uuid.UUID) (EventPublicationFactsRow, error)
 	FindContactEventShiftConflicts(ctx context.Context, arg FindContactEventShiftConflictsParams) ([]FindContactEventShiftConflictsRow, error)
@@ -120,6 +123,7 @@ type Querier interface {
 	ListEventTasks(ctx context.Context, eventID uuid.UUID) ([]EventTask, error)
 	ListEventTrainings(ctx context.Context) ([]ListEventTrainingsRow, error)
 	ListExpiredEventAssignmentsForUpdate(ctx context.Context, cutoff pgtype.Timestamptz) ([]ListExpiredEventAssignmentsForUpdateRow, error)
+	ListExpiredEventAttendeesForUpdate(ctx context.Context, cutoff pgtype.Timestamptz) ([]ListExpiredEventAttendeesForUpdateRow, error)
 	// assignee_person_id narrows to one assignee, overdue_before to open tasks due before that time.
 	ListFilteredEventTasks(ctx context.Context, arg ListFilteredEventTasksParams) ([]EventTask, error)
 	// Active shift assignments of the person on shifts that have not ended, across confirmed and completed events (drafts
@@ -142,6 +146,7 @@ type Querier interface {
 	ReplaceEventRequirementRoles(ctx context.Context, requirementID uuid.UUID) error
 	RotateEventPublicID(ctx context.Context, arg RotateEventPublicIDParams) (Event, error)
 	ScrubEventAssignmentsForPerson(ctx context.Context, personID *uuid.UUID) ([]ScrubEventAssignmentsForPersonRow, error)
+	ScrubEventAttendeesForPerson(ctx context.Context, personID *uuid.UUID) ([]ScrubEventAttendeesForPersonRow, error)
 	SetEventPublication(ctx context.Context, arg SetEventPublicationParams) (Event, error)
 	// A shift is on the public page when any of its positions is.
 	SyncEventShiftPublic(ctx context.Context, id uuid.UUID) error

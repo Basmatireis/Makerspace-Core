@@ -14,6 +14,7 @@ type Querier interface {
 	AlignPasswordIdentitiesWithPeople(ctx context.Context) error
 	// A person customer may have been deleted since; the snapshot then still holds the real name.
 	AnonymizeCustomerSnapshots(ctx context.Context) error
+	AnonymizeEventAttendees(ctx context.Context) error
 	AnonymizeEventSignups(ctx context.Context) error
 	// Organization recipients keep their name; people and contacts take their fake name, or a neutral one when
 	// the person has been deleted since. The item summary repeats the order lines and follows AnonymizeOrderItems.
@@ -56,6 +57,7 @@ type Querier interface {
 	DeleteAuthChallenges(ctx context.Context) error
 	DeleteAuthRateLimits(ctx context.Context) error
 	DeleteCalendarFeeds(ctx context.Context) error
+	DeleteEventEmailCodes(ctx context.Context) error
 	DeleteEventFiles(ctx context.Context) error
 	// The queue names production storage keys; staging's file store does not hold them.
 	DeleteFileBlobDeletions(ctx context.Context) error

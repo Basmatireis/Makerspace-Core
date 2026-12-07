@@ -296,7 +296,21 @@ UPDATE event_shift_assignments SET
     phone_snapshot = NULL,
     phone_normalized = NULL,
     management_token_digest = NULL
-WHERE personal_data_erased_at IS NULL;
+WHERE personal_data_erased_at IS NULL AND NOT is_anonymous;
+
+-- name: AnonymizeEventAttendees :exec
+UPDATE event_attendees SET
+    first_name_snapshot = 'Guest',
+    last_name_snapshot = upper(substr(md5(id::text), 1, 6)),
+    email_snapshot = CASE WHEN email_snapshot IS NULL THEN NULL
+        ELSE 'attendee.' || substr(md5(id::text), 1, 10) || '@example.invalid' END,
+    email_normalized = CASE WHEN email_normalized IS NULL THEN NULL
+        ELSE 'attendee.' || substr(md5(id::text), 1, 10) || '@example.invalid' END,
+    management_token_digest = NULL
+WHERE personal_data_erased_at IS NULL AND NOT is_anonymous;
+
+-- name: DeleteEventEmailCodes :exec
+DELETE FROM event_email_codes;
 
 -- name: ClearEventTexts :exec
 UPDATE events SET internal_description = NULL WHERE internal_description IS NOT NULL;
