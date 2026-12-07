@@ -405,8 +405,14 @@ a.card-list__row:focus-visible {
     flex: 1;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
     text-align: center;
+  }
+
+  // The hint stays in view beside long lists instead of sitting in the middle of a panel taller than the window.
+  .panel-frame__empty > * {
+    position: sticky;
+    inset-block-start: 45vh;
+    margin-block: auto;
   }
 }
 

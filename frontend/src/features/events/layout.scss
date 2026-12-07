@@ -834,3 +834,10 @@
   font-family: monospace;
   color: theme.$text-secondary;
 }
+
+.evl-track {
+  inline-size: min(100%, 10rem);
+}
+.wg-track.evl-track--no .wg-track__bar i {
+  background: theme.$support-error;
+}

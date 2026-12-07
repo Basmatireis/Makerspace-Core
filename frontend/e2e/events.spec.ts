@@ -608,6 +608,57 @@ test('captures desktop and narrow screenshots for review', async ({ page }) => {
   await mockApi(page, {
     permissions: ['events.read', 'events.manage', 'events.staffing.manage', 'events.assign', 'events.signup'],
   });
+  // Sample invitations to the whole event, one per answer, for the Invitations tab.
+  const attendanceId = '0192f6f8-743e-7c77-a349-cd07c3e8b0aa';
+  await page.route(`**/api/v1/events/${eventId}/attendance`, (route) =>
+    json(route, {
+      items: [
+        {
+          id: attendanceId,
+          eventId,
+          sessionId: null,
+          shiftId: null,
+          capacity: null,
+          eligibilityMode: 'anyone',
+          roles: [],
+          trainings: [],
+          publicSignup: 'none',
+          isPublic: false,
+          attendeeCount: 1,
+          myAttendeeId: null,
+          missingRoles: false,
+          missingTrainings: [],
+          invitation: null,
+          attendees: null,
+          version: 1,
+          createdAt: '2026-10-04T12:00:00Z',
+          updatedAt: '2026-10-04T12:00:00Z',
+        },
+      ],
+    }),
+  );
+  await page.route(`**/api/v1/events/${eventId}/invitations`, (route) =>
+    json(route, {
+      items: (
+        [
+          ['Jo', 'accepted'],
+          ['Kim', 'declined'],
+          ['Lee', 'pending'],
+        ] as const
+      ).map(([firstName, response], index) => ({
+        id: `0192f6f8-743e-7c77-a349-cd07c3e8b0b${index}`,
+        attendanceId,
+        personId: `0192f6f8-743e-7c77-a349-cd07c3e8b0c${index}`,
+        firstName,
+        lastName: 'Avery',
+        roleId: null,
+        roleName: index ? 'Supervisor' : null,
+        response,
+        respondedAt: response === 'pending' ? null : '2026-10-05T12:00:00Z',
+        createdAt: '2026-10-04T12:00:00Z',
+      })),
+    }),
+  );
   for (const [name, width, height] of [
     ['desktop', 1440, 1000],
     ['mobile', 375, 812],
@@ -617,6 +668,7 @@ test('captures desktop and narrow screenshots for review', async ({ page }) => {
       ['list', '/events'],
       ['schedule', `/events/${eventId}`],
       ['tasks', `/events/${eventId}?tab=tasks`],
+      ['invitations', `/events/${eventId}?tab=invitations`],
       ['properties', `/events/${eventId}?tab=properties`],
       ['public', `/events/public/${publicId}`],
     ]) {

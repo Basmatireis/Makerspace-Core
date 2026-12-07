@@ -1,3 +1,4 @@
+import '../../workinggroups/workinggroups.scss';
 import { Add, Close, TrashCan } from '@carbon/icons-react';
 import { Button, IconButton, TableToolbar, TableToolbarContent, TableToolbarSearch, Tag } from '@carbon/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -129,9 +130,9 @@ export function InvitationsTab({ event }: { event: Event }) {
             <div className="od-list evl-list" role="list" aria-label="Invited people">
               <div className="od-row od-row--head evl-row" aria-hidden="true">
                 <span />
-                <span>Answered</span>
+                <span>Invited</span>
                 <span>Person</span>
-                <span className="evl-places-head">Answer</span>
+                <span>Answer</span>
                 <span />
               </div>
               {groups.map((group) => (
@@ -228,6 +229,27 @@ export function InvitationsTab({ event }: { event: Event }) {
   );
 }
 
+/**
+ * The answer as a two-step bar like the to-do stages: invited, then answered. No answer fills the first step, an
+ * acceptance turns both green and a refusal both red.
+ */
+function AnswerTrack({ item }: { item: EventInvitation }) {
+  const response = RESPONSES.find((entry) => entry.key === item.response)!;
+  const state = item.response === 'accepted' ? ' is-done' : item.response === 'declined' ? ' evl-track--no' : '';
+  return (
+    <span className={`wg-track evl-track${state}`} role="img" aria-label={`Answer: ${response.label}`}>
+      <span className="wg-track__bar" aria-hidden="true">
+        <i className={item.response === 'pending' ? 'is-now' : 'is-past'} />
+        <i className={item.response === 'pending' ? '' : 'is-now'} />
+      </span>
+      <span className="wg-track__l" aria-hidden="true">
+        {response.label}
+        {item.respondedAt ? ` · ${fmtDate(item.respondedAt)}` : ''}
+      </span>
+    </span>
+  );
+}
+
 function AnswerTag({ item }: { item: EventInvitation }) {
   const response = RESPONSES.find((entry) => entry.key === item.response)!;
   return (
@@ -251,7 +273,7 @@ function InvitationRow({
   onSelect: () => void;
 }) {
   const name = `${item.firstName} ${item.lastName}`;
-  const state = item.response === 'accepted' ? 'ok' : item.response === 'declined' ? 'cancelled' : 'neutral';
+  const state = item.response === 'accepted' ? 'ok' : item.response === 'declined' ? 'short' : 'neutral';
   const onKey = (press: KeyboardEvent) => {
     if (press.target === press.currentTarget && (press.key === 'Enter' || press.key === ' ')) {
       press.preventDefault();
@@ -275,14 +297,14 @@ function InvitationRow({
         <i className="od-av">{initials(name)}</i>
       </span>
       <span className="od-when">
-        <b>{item.respondedAt ? fmtDate(item.respondedAt) : '–'}</b>
+        <b>{fmtDate(item.createdAt)}</b>
       </span>
       <span className="evl-what">
         <b>{name}</b>
         <small>{item.roleName ? `via ${item.roleName}` : 'Invited by name'}</small>
       </span>
       <span className="od-col">
-        <AnswerTag item={item} />
+        <AnswerTrack item={item} />
       </span>
       <span className="od-act" />
     </div>
