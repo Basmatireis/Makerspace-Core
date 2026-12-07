@@ -50,13 +50,14 @@ import {
   type AttendTarget,
   type ProtoEvent,
   type Session,
-  type Task,
 } from './model';
 import { AttendDots, DateBlock, PrototypeBar, shiftTime, StatusTag } from './parts';
 import { AttendButton, attendanceLabel, PolicyEditor, PolicyTag } from './policy';
-import { EventDetailsModal, PublicPageModal, SessionModal, ShiftEditHost, ShiftModal, TaskModal } from './edit';
+import { EventDetailsModal, PublicPageModal, SessionModal, ShiftEditHost, ShiftModal } from './edit';
 import { BulkPanel } from './bulk';
 import { ShiftList } from './ShiftList';
+import { TasksTab } from './tasks';
+import { PublicEventView } from './PublicEventPrototype';
 import { ShiftPanel } from './ShiftPanel';
 import { PrototypeProvider, usePrototype } from './store';
 
@@ -318,7 +319,7 @@ function EventPage() {
             </PanelFrame>
           </div>
         )}
-        {tab === 'tasks' && <Tasks event={event} />}
+        {tab === 'tasks' && <TasksTab event={event} />}
         {tab === 'public' && <PublicTab event={event} />}
       </div>
     </PageShell>
@@ -407,137 +408,89 @@ function SessionRow({
   );
 }
 
-function Tasks({ event }: { event: ProtoEvent }) {
-  const today = dateOf(new Date());
-  const [editing, setEditing] = useState<Task | 'new' | null>(null);
-  return (
-    <div className="ev-stack">
-      <div className="evp-toolbar">
-        <Button kind="primary" size="lg" renderIcon={Add} onClick={() => setEditing('new')}>
-          Add task
-        </Button>
-      </div>
-      {editing && (
-        <TaskModal event={event} task={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
-      )}
-      {event.tasks.length === 0 ? (
-        <EmptyState title="No tasks" />
-      ) : (
-        <Table aria-label="Tasks" size="md">
-          <TableHead>
-            <TableRow>
-              <TableHeader>Task</TableHeader>
-              <TableHeader>Due</TableHeader>
-              <TableHeader>Who</TableHeader>
-              <TableHeader>Status</TableHeader>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {[...event.tasks]
-              .sort((a, b) => Number(a.done) - Number(b.done) || a.dueOn.localeCompare(b.dueOn))
-              .map((task) => (
-                <TableRow key={task.id} className="evp-row-link" onClick={() => setEditing(task)}>
-                  <TableCell>
-                    <button
-                      type="button"
-                      className="evp-row-link__name evp-plain-button"
-                      onClick={() => setEditing(task)}
-                    >
-                      {task.title}
-                    </button>
-                  </TableCell>
-                  <TableCell>{task.dueOn === '9999-12-31' ? '—' : shortDate(task.dueOn)}</TableCell>
-                  <TableCell>{task.assignee ?? <span className="ev-overdue">Nobody</span>}</TableCell>
-                  <TableCell>
-                    {task.done ? (
-                      <Tag size="sm" type="green">
-                        Done
-                      </Tag>
-                    ) : task.dueOn < today ? (
-                      <Tag size="sm" type="red">
-                        Overdue
-                      </Tag>
-                    ) : (
-                      <Tag size="sm" type="gray">
-                        Open
-                      </Tag>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-          </TableBody>
-        </Table>
-      )}
-    </div>
-  );
-}
-
+/** The public page as organizers see it: a smaller preview of what visitors get, with its settings beside it. */
 function PublicTab({ event }: { event: ProtoEvent }) {
-  const { setPositionPolicy } = usePrototype();
+  const { setPositionPolicy, updateEvent } = usePrototype();
   const [editing, setEditing] = useState(false);
   const allPlaces = event.shifts
     .filter((shift) => !ended(shift))
     .flatMap((shift) => shift.positions.map((position) => ({ shift, position })));
   return (
     <div className="evp-public-tab">
-      <Tile>
-        <h3 className="evp-h3">{event.publicLive ? 'The public page is live' : 'The public page is not live'}</h3>
-        <p className="ev-secondary">
-          {event.publicLive
-            ? 'Visitors see the programme and can take the places marked for public signup.'
-            : 'Add a public title and description, then put it live.'}
-        </p>
-        {event.publicTitle && (
-          <dl className="evp-public-summary">
-            <dt>Title</dt>
-            <dd>{event.publicTitle}</dd>
-            <dt>Description</dt>
-            <dd>{event.publicDescription || '—'}</dd>
-          </dl>
-        )}
-        <div className="ev-inline">
-          <Button kind="tertiary" size="sm" renderIcon={Edit} onClick={() => setEditing(true)}>
-            Edit public page
-          </Button>
-          {event.publicLive && (
-            <Button kind="ghost" size="sm" renderIcon={Launch} as={Link} to={`/events-prototype/public/${event.id}`}>
-              Open public page
-            </Button>
-          )}
+      <figure className="evp-preview" aria-label="Preview of the public page">
+        <div className="evp-preview__bar" aria-hidden="true">
+          <span className="evp-preview__dots">
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className="evp-preview__url">makerspace.htu.at/events/{event.id}</span>
+          <Tag size="sm" type={event.publicLive ? 'green' : 'gray'}>
+            {event.publicLive ? 'Live' : 'Not live'}
+          </Tag>
         </div>
-        {editing && <PublicPageModal event={event} onClose={() => setEditing(false)} />}
-      </Tile>
-      <Tile>
-        <h3 className="evp-h3">What visitors see</h3>
-        <p className="ev-secondary">
-          Places open to everyone are always listed. Member-only places stay hidden unless you tick Shown; visitors then
-          get a Sign in button. Programme items are shown or hidden under Programme.
-        </p>
-        <ul className="evp-people evp-visibility">
-          {allPlaces.map(({ shift, position }) => (
-            <li key={position.id}>
-              <span>
-                {shift.name} · {position.name}
-                <small className="evp-kind"> · {policyLabel(position.policy)}</small>
-              </span>
-              {isPublic(position.policy) ? (
-                <Tag size="sm" type="teal">
-                  Always shown
-                </Tag>
-              ) : (
-                <Checkbox
-                  id={`vis-${position.id}`}
-                  labelText="Shown"
-                  checked={Boolean(position.policy.showPublicly)}
-                  onChange={(_change, { checked }) =>
-                    setPositionPolicy(position.id, { ...position.policy, showPublicly: checked })
-                  }
-                />
-              )}
-            </li>
-          ))}
-        </ul>
-      </Tile>
+        <div className="evp-preview__page">
+          {/* The preview is a picture of the page: no focus, no clicks inside it. */}
+          <div inert>
+            <PublicEventView eventId={event.id} preview />
+          </div>
+        </div>
+      </figure>
+      <div className="evp-public-tab__side">
+        <Tile>
+          <h3 className="evp-h3">Public page</h3>
+          <Toggle
+            id="evp-public-live"
+            labelText="Visible to visitors"
+            labelA="Not live"
+            labelB="Live"
+            toggled={event.publicLive}
+            onToggle={(live) => updateEvent(event.id, (current) => ({ ...current, publicLive: live }))}
+          />
+          <div className="ev-inline">
+            <Button kind="tertiary" size="sm" renderIcon={Edit} onClick={() => setEditing(true)}>
+              Edit title and text
+            </Button>
+            {event.publicLive && (
+              <Button kind="ghost" size="sm" renderIcon={Launch} as={Link} to={`/events-prototype/public/${event.id}`}>
+                Open
+              </Button>
+            )}
+          </div>
+          {editing && <PublicPageModal event={event} onClose={() => setEditing(false)} />}
+        </Tile>
+        <Tile>
+          <h3 className="evp-h3">Helper places on the page</h3>
+          <p className="ev-secondary">
+            Places open to everyone are always listed. Member-only places appear with a Sign in button when you tick
+            them.
+          </p>
+          <ul className="evp-people evp-visibility">
+            {allPlaces.map(({ shift, position }) => (
+              <li key={position.id}>
+                <span>
+                  {shift.name} · {position.name}
+                  <small className="evp-kind"> · {policyLabel(position.policy)}</small>
+                </span>
+                {isPublic(position.policy) ? (
+                  <Tag size="sm" type="teal">
+                    Always
+                  </Tag>
+                ) : (
+                  <Checkbox
+                    id={`vis-${position.id}`}
+                    labelText="Shown"
+                    checked={Boolean(position.policy.showPublicly)}
+                    onChange={(_change, { checked }) =>
+                      setPositionPolicy(position.id, { ...position.policy, showPublicly: checked })
+                    }
+                  />
+                )}
+              </li>
+            ))}
+          </ul>
+        </Tile>
+      </div>
     </div>
   );
 }

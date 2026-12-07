@@ -288,6 +288,16 @@ function seed(): ProtoEvent[] {
         { id: id('t'), title: 'Order solder kits', dueOn: dayOn(-1), done: false, assignee: 'Hedy Lamarr' },
         { id: id('t'), title: 'Print signage', dueOn: dayOn(lnf - 2), done: false, assignee: 'Grace Hopper' },
         { id: id('t'), title: 'Book extra tables', dueOn: dayOn(-5), done: true, assignee: 'Alan Turing' },
+        { id: id('t'), title: 'Brief the welcome desk', dueOn: dayOn(lnf - 1), done: false },
+        { id: id('t'), title: 'Collect photo consent forms', dueOn: dayOn(lnf), done: false, assignee: 'Ada Lovelace' },
+        { id: id('t'), title: 'Send thank-you mail to helpers', dueOn: dayOn(lnf + 3), done: false },
+        {
+          id: id('t'),
+          title: 'Ask the city for a poster slot',
+          dueOn: dayOn(-9),
+          done: true,
+          assignee: 'Grace Hopper',
+        },
       ],
     },
     {

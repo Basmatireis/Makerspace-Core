@@ -25,7 +25,7 @@ import { PrototypeProvider, usePrototype } from './store';
 export function PublicEventPrototype() {
   return (
     <PrototypeProvider>
-      <PublicEvent />
+      <PublicEventView />
     </PrototypeProvider>
   );
 }
@@ -38,13 +38,15 @@ type Target = { kind: 'attend'; at: AttendTarget; title: string } | { kind: 'hel
  * taking a helper place follow the same rule per item: members only (sign in), name + confirmed e-mail (two steps,
  * the second one enters the code from the e-mail), or anonymous (one click, only counted).
  */
-function PublicEvent() {
-  const { eventId = '' } = useParams();
+export function PublicEventView({ eventId: given, preview = false }: { eventId?: string; preview?: boolean }) {
+  const { eventId: routeId = '' } = useParams();
+  const eventId = given ?? routeId;
   const { find, assign, attend } = usePrototype();
   const event = find(eventId);
   const [target, setTarget] = useState<Target | null>(null);
   const [done, setDone] = useState<string[]>([]);
-  if (!event || !event.publicLive)
+  // The organizers' preview shows the page before it goes live too.
+  if (!event || (!event.publicLive && !preview))
     return (
       <main className="evp-public">
         <div className="evp-public__inner evp-public__body">
@@ -133,7 +135,7 @@ function PublicEvent() {
       <div className="evp-public__hero" style={{ background: `linear-gradient(120deg, ${event.accent}, #161616)` }}>
         <div className="evp-public__inner">
           <Tag type="high-contrast" size="sm">
-            Prototype · sample data
+            {preview ? 'Preview' : 'Prototype · sample data'}
           </Tag>
           <h1>{event.publicTitle}</h1>
           <p className="evp-public__facts">
