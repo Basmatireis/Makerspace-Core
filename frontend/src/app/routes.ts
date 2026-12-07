@@ -260,6 +260,11 @@ export const EventSignupManagementPage = lazy(() =>
     default: EventSignupManagementPage,
   })),
 );
+export const EventRegistrationManagementPage = lazy(() =>
+  import('../features/events/EventRegistrationManagementPage').then(({ EventRegistrationManagementPage }) => ({
+    default: EventRegistrationManagementPage,
+  })),
+);
 export const NotificationSettingsPage = lazy(() => import('../features/notificationsettings/NotificationSettingsPage'));
 export const PrintPage = lazy(() => import('../features/printpage/PrintPage'));
 export const LabRulesConfirmPage = lazy(() => import('../features/laborordnung/confirm/LabRulesConfirmPage'));

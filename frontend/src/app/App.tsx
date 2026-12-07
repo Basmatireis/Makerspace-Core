@@ -20,6 +20,7 @@ import {
   EventCreatePage,
   EventDetailPage,
   EventSignupManagementPage,
+  EventRegistrationManagementPage,
   EventsPage,
   ExternalInvoiceRedirect,
   FilamentSpoolDetailPage,
@@ -174,6 +175,14 @@ export function App() {
             element={
               <WithPublicFooter>
                 <PublicEventPage />
+              </WithPublicFooter>
+            }
+          />
+          <Route
+            path="/events/registration/manage"
+            element={
+              <WithPublicFooter>
+                <EventRegistrationManagementPage />
               </WithPublicFooter>
             }
           />

@@ -64,7 +64,8 @@
 }
 .ev-public__session {
   display: grid;
-  grid-template-columns: 6.5rem minmax(0, 1fr);
+  grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+  align-items: start;
   gap: $spacing-04;
   padding-block: $spacing-03;
   border-block-end: 1px solid theme.$border-subtle-01;

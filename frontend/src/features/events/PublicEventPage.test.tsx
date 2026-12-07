@@ -202,6 +202,58 @@ describe('Public event page', () => {
     await waitFor(() => expect(cancelBody).toEqual({ expectedVersion: 4 }));
   });
 
+  it('registers a visitor as an attendee, anonymously where allowed', async () => {
+    const attendanceId = '0192f6f8-743e-7c77-a349-cd07c3e8b0a1';
+    let submitted: unknown;
+    server.use(
+      http.get(`*/api/v1/public/events/${publicId}`, () =>
+        HttpResponse.json({
+          ...publicEvent,
+          attendance: [
+            {
+              id: attendanceId,
+              sessionId: null,
+              shiftId: null,
+              capacity: 20,
+              freePlaces: 5,
+              publicSignup: 'anonymous',
+              open: true,
+            },
+            {
+              id: '0192f6f8-743e-7c77-a349-cd07c3e8b0a2',
+              sessionId: publicEvent.sessions[0].id,
+              shiftId: null,
+              capacity: null,
+              freePlaces: null,
+              publicSignup: 'none',
+              open: false,
+            },
+          ],
+        }),
+      ),
+      http.post(`*/api/v1/public/events/${publicId}/attendance/${attendanceId}/registrations`, async ({ request }) => {
+        submitted = await request.json();
+        return HttpResponse.json(
+          { id: '0192f6f8-743e-7c77-a349-cd07c3e8b0a3', attendanceId, isAnonymous: true, managementUrl: null },
+          { status: 201 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, `/events/public/${publicId}`);
+    expect(await screen.findByText('Attend this event')).toBeInTheDocument();
+    expect(screen.getByText('5 places left')).toBeInTheDocument();
+    // The programme item takes members only: visitors see that instead of a button.
+    expect(screen.getAllByText('Members only')).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: 'Register' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: 'Register' })).toBeDisabled();
+    await user.click(within(dialog).getByLabelText('Anonymously, without any details'));
+    await user.click(within(dialog).getByRole('button', { name: 'Register' }));
+    expect(await within(dialog).findByText('You are registered')).toBeInTheDocument();
+    expect(submitted).toEqual({ anonymous: true });
+  });
+
   it('says so when the page is not available', async () => {
     server.use(
       http.get(`*/api/v1/public/events/${publicId}`, () =>
@@ -245,5 +297,26 @@ describe('Signup management page', () => {
     expect(receivedToken).toBe(token);
     expect(window.location.hash).toBe('');
     expect(screen.queryByText(token)).not.toBeInTheDocument();
+  });
+});
+
+describe('Registration management page', () => {
+  it('cancels with the token from the link fragment and removes it from the address bar', async () => {
+    const token = 'private-registration-token';
+    let receivedToken: string | null = null;
+    server.use(
+      http.post('*/api/v1/public/event-registrations/current/cancel', ({ request }) => {
+        receivedToken = request.headers.get('X-Event-Signup-Token');
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    window.history.pushState(null, '', `/events/registration/manage#token=${token}`);
+    const user = userEvent.setup();
+    renderRoute(<App />, `/events/registration/manage#token=${token}`);
+    await user.click(await screen.findByRole('button', { name: 'Cancel registration' }));
+    await user.click(screen.getAllByRole('button', { name: 'Cancel registration' }).at(-1)!);
+    expect(await screen.findByText('Registration cancelled')).toBeInTheDocument();
+    expect(receivedToken).toBe(token);
+    expect(window.location.hash).toBe('');
   });
 });
