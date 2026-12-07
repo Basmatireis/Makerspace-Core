@@ -385,6 +385,19 @@ func (s *Service) Transition(
 		return Event{}, databaseError(err)
 	}
 	actor := principal.AccountID
+	if target == EventStatusConfirmed && EventStatus(current.Status) == EventStatusDraft {
+		// Confirming takes the shifts out of draft too: they open for signup.
+		opened, err := q.OpenDraftEventShifts(ctx, id)
+		if err != nil {
+			return Event{}, databaseError(err)
+		}
+		for _, shiftID := range opened {
+			if err := eventAudit(ctx, tx, &actor, "event_shift.updated", "event_shift", shiftID, requestID,
+				[]string{"status"}, map[string]any{"eventId": id.String()}); err != nil {
+				return Event{}, err
+			}
+		}
+	}
 	if err := eventAudit(
 		ctx,
 		tx,

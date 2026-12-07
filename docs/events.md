@@ -22,7 +22,7 @@ draft ⇄ confirmed → completed
   └──────┴──────→ cancelled
 ```
 
-- **Confirm** needs an owner and at least one scheduled session or shift that is not cancelled. Confirmed events can go back to draft.
+- **Confirm** needs an owner and at least one scheduled session or shift that is not cancelled. Confirming a draft event opens its draft shifts for signup (closed and cancelled shifts stay as they are); going back to draft leaves the shifts as they are. Confirmed events can go back to draft.
 - **Completed and cancelled** are final and set `closedAt`. Details, sessions, shifts, positions and assignments become read-only; tasks and files stay editable. Personal data of signups is erased by the admin cleanup command once the event has been closed for longer than `EVENT_SIGNUP_RETENTION`.
 - **Delete** works only for a draft that never had an assignment (also a cancelled one).
 - **Public page.** Publishing needs a draft or confirmed event with an owner, a public title and a public scheduled session or public shift. A completed or cancelled event stays public until someone unpublishes it; it cannot be published again. The public link can be rotated while the event is open.

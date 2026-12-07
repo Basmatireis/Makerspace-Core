@@ -367,8 +367,8 @@ export function EventPage() {
           onConfirm={() => run('confirm')}
         >
           <p>
-            A confirmed event is planned for sure and opens in-app signup for helpers. You can still change everything
-            and move it back to draft.
+            A confirmed event is planned for sure and opens in-app signup for helpers: shifts still in draft open for
+            signup. You can still change everything and move it back to draft.
           </p>
         </ConfirmDialog>
       )}

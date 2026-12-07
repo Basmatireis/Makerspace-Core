@@ -849,3 +849,9 @@ DELETE FROM event_email_codes WHERE expires_at < sqlc.arg(cutoff);
 
 -- name: ListEventShiftNames :many
 SELECT name FROM event_shifts WHERE event_id = sqlc.arg(event_id);
+
+-- name: OpenDraftEventShifts :many
+-- Confirming an event opens its draft shifts for signup.
+UPDATE event_shifts SET status = 'open', version = version + 1, updated_at = now()
+WHERE event_id = sqlc.arg(event_id) AND status = 'draft'
+RETURNING id;

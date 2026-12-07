@@ -417,3 +417,42 @@ func TestEventShiftDefaultNames(t *testing.T) {
 		t.Fatalf("default names = %v", names)
 	}
 }
+
+// Confirming a draft event opens its draft shifts; other shift states stay as they are.
+func TestEventConfirmOpensDraftShifts(t *testing.T) {
+	e := newStaffingEnv(t)
+	ctx := testContext(t)
+	start := e.now.Add(48 * time.Hour).Truncate(time.Minute)
+	fixture := e.newEventFixture("Market", start, 1)
+	draft, err := e.events.CreateShift(ctx, e.master, fixture.event.ID, events.ShiftInput{
+		Name: "Setup", StartsAt: start, EndsAt: start.Add(time.Hour), Status: "draft",
+		Requirements: []events.RequirementInput{{Name: "Helper", RequiredCount: 1}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed, err := e.events.CreateShift(ctx, e.master, fixture.event.ID, events.ShiftInput{
+		Name: "Backstage", StartsAt: start, EndsAt: start.Add(time.Hour), Status: "closed",
+		Requirements: []events.RequirementInput{{Name: "Helper", RequiredCount: 1}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.transition(&fixture, events.EventStatusConfirmed)
+	shifts, err := e.events.ListShifts(ctx, e.master, fixture.event.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, shift := range shifts {
+		switch shift.ID {
+		case draft.ID:
+			if shift.Status != events.ShiftStatusOpen {
+				t.Fatalf("draft shift after confirm = %s", shift.Status)
+			}
+		case closed.ID:
+			if shift.Status != events.ShiftStatusClosed {
+				t.Fatalf("closed shift after confirm = %s", shift.Status)
+			}
+		}
+	}
+}

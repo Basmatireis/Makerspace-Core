@@ -3914,6 +3914,33 @@ func (q *Queries) MoveEventAssignment(ctx context.Context, arg MoveEventAssignme
 	return i, err
 }
 
+const openDraftEventShifts = `-- name: OpenDraftEventShifts :many
+UPDATE event_shifts SET status = 'open', version = version + 1, updated_at = now()
+WHERE event_id = $1 AND status = 'draft'
+RETURNING id
+`
+
+// Confirming an event opens its draft shifts for signup.
+func (q *Queries) OpenDraftEventShifts(ctx context.Context, eventID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, openDraftEventShifts, eventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const personEligibleForEventRequirement = `-- name: PersonEligibleForEventRequirement :one
 SELECT r.eligibility_mode = 'anyone' OR EXISTS (
     SELECT 1 FROM event_shift_requirement_roles rr

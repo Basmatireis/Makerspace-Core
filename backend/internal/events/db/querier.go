@@ -143,6 +143,8 @@ type Querier interface {
 	LockEventRequirement(ctx context.Context, id uuid.UUID) (EventShiftRequirement, error)
 	LockPersonForEventAssignment(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	MoveEventAssignment(ctx context.Context, arg MoveEventAssignmentParams) (EventShiftAssignment, error)
+	// Confirming an event opens its draft shifts for signup.
+	OpenDraftEventShifts(ctx context.Context, eventID uuid.UUID) ([]uuid.UUID, error)
 	PersonEligibleForEventRequirement(ctx context.Context, arg PersonEligibleForEventRequirementParams) (*bool, error)
 	PersonHasActiveAttendee(ctx context.Context, arg PersonHasActiveAttendeeParams) (bool, error)
 	PersonHasActiveShiftAssignment(ctx context.Context, arg PersonHasActiveShiftAssignmentParams) (bool, error)
