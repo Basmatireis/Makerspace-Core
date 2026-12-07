@@ -372,9 +372,9 @@ describe('Event page', () => {
     const user = userEvent.setup();
     renderRoute(<App />, `/events/${eventId}?tab=properties`);
     await user.click(await screen.findByRole('button', { name: /Edit details/ }));
-    await user.click(await screen.findByRole('button', { name: 'Teal' }));
+    fireEvent.input(await screen.findByLabelText('Colour'), { target: { value: '#005d5d' } });
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(body?.color).toBe('teal'));
+    await waitFor(() => expect(body?.color).toBe('#005d5d'));
   });
 
   it('groups tasks by due date and searches them', async () => {

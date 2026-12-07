@@ -20,19 +20,7 @@
  */
 
 /**
- * Colour of an event in lists and the schedule. Without one the app derives a colour from the event id.
+ * Colour of an event in lists and the schedule, `#rrggbb` (case-insensitive; stored lower-case). Without one the app derives a colour from the event id.
+ * @pattern ^#[0-9A-Fa-f]{6}$
  */
-export type EventColor = typeof EventColor[keyof typeof EventColor];
-
-
-export const EventColor = {
-  purple: 'purple',
-  cyan: 'cyan',
-  teal: 'teal',
-  magenta: 'magenta',
-  green: 'green',
-  blue: 'blue',
-  pink: 'pink',
-  yellow: 'yellow',
-  red: 'red',
-} as const;
+export type EventColor = string;

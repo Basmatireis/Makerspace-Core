@@ -1,19 +1,10 @@
-import type { EventColor } from '../../../api/generated/models';
-import { EVENT_COLORS, accentOf } from '../home/model';
+import { Button } from '@carbon/react';
+import { useId } from 'react';
+import { accentOf } from '../home/model';
 
-const NAMES: Record<EventColor, string> = {
-  purple: 'Purple',
-  cyan: 'Cyan',
-  teal: 'Teal',
-  magenta: 'Magenta',
-  green: 'Green',
-  blue: 'Blue',
-  pink: 'Pink',
-  yellow: 'Yellow',
-  red: 'Red',
-};
+const FALLBACK = '#6929c4';
 
-/** Colour swatches for an event; "Automatic" keeps the colour derived from the event id. */
+/** The event colour: a free colour picker, or the automatic colour derived from the event id. */
 export function ColorPicker({
   eventId,
   value,
@@ -21,32 +12,25 @@ export function ColorPicker({
 }: {
   /** The event's id, for the automatic colour; absent while the event is being created. */
   eventId?: string;
-  value: EventColor | null;
-  onChange: (value: EventColor | null) => void;
+  value: string | null;
+  onChange: (value: string | null) => void;
 }) {
-  const options: { key: EventColor | null; label: string; color: string }[] = [
-    { key: null, label: 'Automatic', color: eventId ? accentOf(eventId) : 'transparent' },
-    ...(Object.keys(EVENT_COLORS) as EventColor[]).map((key) => ({
-      key,
-      label: NAMES[key],
-      color: EVENT_COLORS[key],
-    })),
-  ];
+  const id = useId();
+  const shown = value ?? (eventId ? accentOf(eventId) : FALLBACK);
   return (
-    <fieldset className="cds--fieldset evl-swatches">
-      <legend className="cds--label">Colour</legend>
-      {options.map((option) => (
-        <button
-          key={option.key ?? 'auto'}
-          type="button"
-          className={`evl-swatch${option.key === null ? ' evl-swatch--auto' : ''}${value === option.key ? ' is-selected' : ''}`}
-          style={{ background: option.color }}
-          aria-label={option.label}
-          aria-pressed={value === option.key}
-          title={option.label}
-          onClick={() => onChange(option.key)}
-        />
-      ))}
-    </fieldset>
+    <div className="cds--form-item evl-color">
+      <label htmlFor={id} className="cds--label">
+        Colour
+      </label>
+      <div className="evl-color__row">
+        <input id={id} type="color" value={shown} onChange={(change) => onChange(change.target.value.toLowerCase())} />
+        <span className="evl-color__value">{value ?? 'Automatic'}</span>
+        {value && (
+          <Button kind="ghost" size="sm" onClick={() => onChange(null)}>
+            Use automatic colour
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }

@@ -19527,8 +19527,8 @@ components:
         updatedAt: {type: string, format: date-time}
     EventColor:
       type: string
-      description: Colour of an event in lists and the schedule. Without one the app derives a colour from the event id.
-      enum: [purple, cyan, teal, magenta, green, blue, pink, yellow, red]
+      description: "Colour of an event in lists and the schedule, `#rrggbb` (case-insensitive; stored lower-case). Without one the app derives a colour from the event id."
+      pattern: "^#[0-9A-Fa-f]{6}$"
     EventReadinessCode:
       type: string
       description: |

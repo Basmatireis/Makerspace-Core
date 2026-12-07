@@ -1,5 +1,4 @@
 import type {
-  EventColor,
   EventMyAssignment,
   EventParticipation,
   EventParticipationPosition,
@@ -10,23 +9,12 @@ import type {
 export type ShiftRef = { event: EventParticipation; shift: EventParticipationShift };
 
 /** Carbon data-visualisation colours: each event gets one, picked from its ID, so lists that mix events tell them apart. */
-/** The event colour palette (Carbon categorical colours), in the order the API lists them. */
-export const EVENT_COLORS: Record<EventColor, string> = {
-  purple: '#6929c4',
-  cyan: '#1192e8',
-  teal: '#005d5d',
-  magenta: '#9f1853',
-  green: '#198038',
-  blue: '#002d9c',
-  pink: '#ee538b',
-  yellow: '#b28600',
-  red: '#fa4d56',
-};
-const ACCENTS = Object.values(EVENT_COLORS);
+// Colours an event gets when none is chosen (Carbon categorical colours).
+const ACCENTS = ['#6929c4', '#1192e8', '#005d5d', '#9f1853', '#198038', '#002d9c', '#ee538b', '#b28600', '#fa4d56'];
 
-/** The event's chosen colour, or one derived from its id when none is chosen. */
-export function accentOf(id: string, color?: EventColor | null): string {
-  if (color) return EVENT_COLORS[color];
+/** The event's chosen colour (#rrggbb), or one derived from its id when none is chosen. */
+export function accentOf(id: string, color?: string | null): string {
+  if (color) return color;
   let hash = 0;
   for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return ACCENTS[hash % ACCENTS.length];

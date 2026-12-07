@@ -516,23 +516,23 @@ func TestEventEligibleOnlyShiftVisibility(t *testing.T) {
 	}
 }
 
-// The event colour is one of the palette keys and can be removed again.
+// The event colour is a #rrggbb value, stored lower-case, and can be removed again.
 func TestEventColor(t *testing.T) {
 	e := newStaffingEnv(t)
 	ctx := testContext(t)
 	fixture := e.newEventFixture("Colourful", e.now.Add(48*time.Hour).Truncate(time.Minute), 1)
-	teal := "teal"
+	teal := "#005D5D"
 	updated, err := e.events.Update(ctx, e.master, fixture.event.ID, events.EventInput{
 		Name: fixture.event.Name, Color: &teal, ExpectedVersion: fixture.event.Version,
 	}, nil)
-	if err != nil || updated.Color == nil || *updated.Color != "teal" {
+	if err != nil || updated.Color == nil || *updated.Color != "#005d5d" {
 		t.Fatalf("updated = %#v, err=%v", updated.Color, err)
 	}
-	bad := "#ff0000"
+	bad := "red"
 	_, err = e.events.Update(ctx, e.master, fixture.event.ID, events.EventInput{
 		Name: fixture.event.Name, Color: &bad, ExpectedVersion: updated.Version,
 	}, nil)
-	expectCode(t, err, "validation_failed", "colour outside the palette")
+	expectCode(t, err, "validation_failed", "colour that is not #rrggbb")
 	cleared, err := e.events.Update(ctx, e.master, fixture.event.ID, events.EventInput{
 		Name: fixture.event.Name, ExpectedVersion: updated.Version,
 	}, nil)

@@ -2,7 +2,7 @@ import { InlineNotification, Modal, TextArea, TextInput } from '@carbon/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { updateEvent } from '../../../api/generated/events/events';
-import type { Event, EventColor } from '../../../api/generated/models';
+import type { Event } from '../../../api/generated/models';
 import { UnsavedChangesDialog } from '../../../app/UnsavedChangesDialog';
 import { useLatestCallback } from '../../../app/useLatestCallback';
 import { useUnsavedChanges } from '../../../app/useUnsavedChanges';
@@ -17,7 +17,7 @@ type Values = {
   name: string;
   location: string;
   description: string;
-  color: EventColor | null;
+  color: string | null;
   owner: PersonChoice | null;
 };
 

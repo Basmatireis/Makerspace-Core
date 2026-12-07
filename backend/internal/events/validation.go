@@ -1,12 +1,11 @@
 package events
 
 import (
-	"slices"
-
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -100,16 +99,16 @@ func lockKeys(values ...*string) []int64 {
 	return keys
 }
 
-// EventColors is the palette an event colour is chosen from (see the events_color_check constraint).
-var EventColors = []string{"purple", "cyan", "teal", "magenta", "green", "blue", "pink", "yellow", "red"}
+var eventColorPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 
+// validateEventColor accepts #rrggbb in any case and stores it lower-case (see the events_color_check constraint).
 func validateEventColor(color *string) (*string, error) {
 	if color == nil {
 		return nil, nil
 	}
-	if !slices.Contains(EventColors, *color) {
-		return nil, apperror.Invalid("color is not one of the event colours")
+	value := strings.ToLower(strings.TrimSpace(*color))
+	if !eventColorPattern.MatchString(value) {
+		return nil, apperror.Invalid("color must be #rrggbb")
 	}
-	value := *color
 	return &value, nil
 }

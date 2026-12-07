@@ -362,30 +362,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.evl-swatches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: $spacing-03;
-}
-.evl-swatches legend {
-  inline-size: 100%;
-}
-.evl-swatch {
-  inline-size: 2rem;
-  block-size: 2rem;
-  border: 2px solid transparent;
-  border-radius: 50%;
-  cursor: pointer;
-  outline-offset: 2px;
-}
-.evl-swatch.is-selected {
-  box-shadow:
-    0 0 0 2px theme.$background,
-    0 0 0 4px theme.$border-inverse;
-}
-.evl-swatch:focus-visible {
-  outline: 2px solid theme.$focus;
-}
 .evl-positions {
   display: grid;
   gap: $spacing-04;
@@ -469,7 +445,13 @@
 .od-list .od-row.evl-row.evl-session {
   border-inline-start-color: theme.$border-strong-01;
   background: repeating-linear-gradient(135deg, theme.$layer-accent-01 0 1px, theme.$layer-01 1px 9px);
-  cursor: default;
+}
+// Clickable like a shift row: the hatching stays, the hover and selection colours show through.
+.od-list .od-row.evl-row.evl-session:hover {
+  background: repeating-linear-gradient(135deg, theme.$layer-accent-01 0 1px, theme.$layer-hover-01 1px 9px);
+}
+.od-list .od-row.evl-row.evl-session.is-selected {
+  background: repeating-linear-gradient(135deg, theme.$layer-accent-01 0 1px, theme.$layer-selected-01 1px 9px);
 }
 .evl-session .od-when small {
   color: theme.$text-secondary;
@@ -809,6 +791,24 @@
   flex: none;
   inline-size: 12rem;
 }
-.evl-swatch--auto {
-  border: 2px dashed theme.$border-strong-01;
+.evl-color__row {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+.evl-color input[type='color'] {
+  inline-size: 3rem;
+  block-size: 2rem;
+  padding: 0;
+  border: 1px solid theme.$border-strong-01;
+  background: none;
+  cursor: pointer;
+}
+.evl-color input[type='color']:focus-visible {
+  outline: 2px solid theme.$focus;
+  outline-offset: 1px;
+}
+.evl-color__value {
+  font-family: monospace;
+  color: theme.$text-secondary;
 }

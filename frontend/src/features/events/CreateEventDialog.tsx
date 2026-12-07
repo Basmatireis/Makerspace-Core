@@ -8,7 +8,6 @@ import { dateInAppTimeZone } from '../../app/dateTime';
 import { UnsavedChangesDialog } from '../../app/UnsavedChangesDialog';
 import { useLatestCallback } from '../../app/useLatestCallback';
 import { useUnsavedChanges } from '../../app/useUnsavedChanges';
-import type { EventColor } from '../../api/generated/models';
 import { ColorPicker } from './components/ColorPicker';
 import { FieldRow, FormSection, FormSections, OvernightHint } from './components/FormSection';
 import { PersonCombo, type PersonChoice } from './components/PersonCombo';
@@ -22,7 +21,7 @@ type Values = {
   date: string;
   start: string;
   end: string;
-  color: EventColor | null;
+  color: string | null;
   owner: PersonChoice | null;
 };
 
