@@ -125,15 +125,10 @@ function EventPage() {
   ];
   const requested = params.get('tab') as Tab | null;
   const tab: Tab = requested && tabs.some((item) => item.id === requested) ? requested : 'schedule';
-  const range = rangeOf(event);
   const refs = allShifts([event]);
   const selectedRef = refs.find((ref) => ref.shift.id === selected) ?? null;
   // The key facts sit in the page header on every tab; Properties lists them all.
-  const facts = [
-    { label: 'Date', value: dateLabel(range) },
-    { label: 'Location', value: event.location },
-    { label: 'Staffing', value: <FillMeter filled={filledOf(event)} required={requiredOf(event)} /> },
-  ];
+  const facts = [{ label: 'Staffing', value: <FillMeter filled={filledOf(event)} required={requiredOf(event)} /> }];
 
   return (
     <PageShell
