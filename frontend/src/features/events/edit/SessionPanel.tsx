@@ -4,11 +4,14 @@ import type { ReactNode } from 'react';
 import type { EventAttendance, EventParticipationShift, EventSession } from '../../../api/generated/models';
 import { DetailPanel, DetailPanelHead, DetailPanelSection } from '../../../app/components/DetailPanel';
 import { dateOf, longDate } from '../../opendays/model/dates';
-import { AttendButton } from '../components/AttendButton';
+import { AttendeeSection } from '../components/AttendeeList';
+import { RegistrationSettings } from '../components/RegistrationForm';
 import { fmtRange } from '../format';
-import { AttendDots } from '../home/parts';
 
-/** A programme item beside the schedule: when and where, its registration and the shifts linked to it. */
+/**
+ * A programme item beside the schedule: when and where, its registration settings for organizers, who is coming and
+ * the shifts linked to it.
+ */
 export function SessionPanel({
   eventId,
   session,
@@ -17,6 +20,7 @@ export function SessionPanel({
   canSignup,
   closed,
   onAttendees,
+  editRegistration,
   onEdit,
   menu,
   onSelectShift,
@@ -29,7 +33,10 @@ export function SessionPanel({
   attendance?: EventAttendance;
   canSignup: boolean;
   closed: boolean;
-  onAttendees: () => void;
+  /** Opens the attendee dialog; absent without permission. */
+  onAttendees?: () => void;
+  /** Shows the registration settings to change them in place. */
+  editRegistration: boolean;
   /** Opens the edit dialog; absent without permission. */
   onEdit?: () => void;
   /** The organizers' actions. */
@@ -71,13 +78,17 @@ export function SessionPanel({
         }
       />
       {session.description && <p className="evl-panel-text">{session.description}</p>}
+      {editRegistration && (
+        <RegistrationSettings eventId={eventId} target={{ sessionId: session.id, name }} attendance={attendance} />
+      )}
       {attendance && (
-        <DetailPanelSection
-          title={`Attendees · ${attendance.attendeeCount}${attendance.capacity ? ` of ${attendance.capacity}` : ''}`}
-          action={<AttendButton eventId={eventId} attendance={attendance} canSignup={canSignup} disabled={closed} />}
-        >
-          <AttendDots attendance={attendance} onClick={onAttendees} />
-        </DetailPanelSection>
+        <AttendeeSection
+          eventId={eventId}
+          attendance={attendance}
+          canSignup={canSignup}
+          closed={closed}
+          onManage={onAttendees}
+        />
       )}
       <DetailPanelSection title="Shifts">
         {shifts.length === 0 ? (

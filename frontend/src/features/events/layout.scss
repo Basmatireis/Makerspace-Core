@@ -488,6 +488,24 @@
   border-inline-start: 3px solid theme.$support-info;
   background: theme.$layer-01;
 }
+.evl-event-attend {
+  cursor: pointer;
+}
+.evl-event-attend:hover {
+  background: theme.$layer-hover-01;
+}
+.evl-event-attend.is-selected {
+  background: theme.$layer-selected-01;
+}
+.evl-event-attend:focus-visible {
+  outline: 2px solid theme.$focus;
+  outline-offset: -2px;
+}
+.evl-event-attend > .od-col {
+  display: flex;
+  justify-content: flex-end;
+  min-inline-size: 8rem;
+}
 @container odlist (max-width: 46rem) {
   .evl-event-attend {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -547,6 +565,7 @@
   box-sizing: content-box;
   inline-size: 2.5rem;
   padding-inline-start: $spacing-03;
+  white-space: nowrap;
 }
 .evl-fanbox[role='button'] {
   cursor: pointer;
@@ -814,8 +833,4 @@
 .evl-color__value {
   font-family: monospace;
   color: theme.$text-secondary;
-}
-// A registration row in the shift list is not opened; its Register button is the action.
-.od-list .od-row.evl-row.evl-registration {
-  cursor: default;
 }

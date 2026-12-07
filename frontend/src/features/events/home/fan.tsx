@@ -122,6 +122,8 @@ export function Fan({
     top: number;
     height: number;
     right: number;
+    /** The count's width with its gap: "5/8" fits the default, "12 coming" needs more. */
+    count: number;
   } | null>(null);
   const [pointer, setPointer] = useState<number | null>(null);
   // Opening and closing animate between the closed and the open layout: mount closed, then spread out; on leave,
@@ -162,8 +164,10 @@ export function Fan({
     const right = Math.min(column.right, (action?.getBoundingClientRect().left ?? column.right + 8) - 8);
     const text = row.querySelector<HTMLElement>('.evl-what, .evl-slotname');
     const furthest = Math.min(column.left, text?.getBoundingClientRect().left ?? column.left);
+    const label = places.current?.querySelector<HTMLElement>('.od-places__n');
+    const count = Math.max(COUNT, Math.ceil(label?.getBoundingClientRect().width ?? 0) + 8);
     // Cover only as much of the text as the avatars need, at most up to where the text starts.
-    const needed = dots.length * SIZE + (dots.length - 1) * GAP + COUNT + PAD;
+    const needed = dots.length * SIZE + (dots.length - 1) * GAP + count + PAD;
     const width = Math.min(right - furthest, Math.max(right - column.left, needed));
     const left = right - width;
     setOpen({
@@ -175,15 +179,16 @@ export function Fan({
       top: rowBox.top + row.clientTop - column.top,
       height: row.clientHeight,
       right: column.right - right,
+      count,
     });
     setPointer(event.clientX - left - PAD);
   };
 
-  const available = open ? open.width - COUNT - PAD : 0;
+  const available = open ? open.width - open.count - PAD : 0;
   // Where each avatar sits in the closed fan, so the open one grows out of it and folds back into it.
   const shown = Math.min(closed.length, dots.length);
   const folded = dots.map((_dot, index) => available - SIZE - (shown - 1 - Math.min(index, shown - 1)) * STEP);
-  const closedWidth = (shown - 1) * STEP + SIZE + COUNT;
+  const closedWidth = (shown - 1) * STEP + SIZE + (open?.count ?? COUNT);
   const positions = open ? (expanded ? layout(dots.length, available, pointer) : folded) : [];
   const focus = pointer ?? available;
 
@@ -191,7 +196,6 @@ export function Fan({
     <span
       ref={box}
       className="evl-fanbox"
-      title={label}
       // Screen readers get the label (with the names where known) instead of the avatars.
       aria-label={label}
       role={onClick ? 'button' : label ? 'img' : undefined}
@@ -259,7 +263,9 @@ export function Fan({
               </span>
             ))}
           </span>
-          <span className="od-places__n evl-fan-open__count">{count}</span>
+          <span className="od-places__n evl-fan-open__count" style={{ inlineSize: open.count - 8 }}>
+            {count}
+          </span>
         </span>
       )}
     </span>

@@ -4,6 +4,7 @@ import './layout.scss';
 import { Add, RecentlyViewed, UserFavorite } from '@carbon/icons-react';
 import {
   Button,
+  Link as CarbonLink,
   Pagination,
   Table,
   TableBody,
@@ -18,6 +19,7 @@ import {
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { dateOf, longDate } from '../opendays/model/dates';
 import type { Event, EventListScope } from '../../api/generated/models';
 import { BatchFilter, type FilterValues } from '../../app/BatchFilter';
 import { PanelFrame } from '../../app/components/PanelFrame';
@@ -31,10 +33,11 @@ import { PersonCombo } from './components/PersonCombo';
 import { ScrollRegion } from './components/ScrollRegion';
 import { EventStatusTag } from './components/StatusTags';
 import { CreateEventDialog } from './CreateEventDialog';
-import { rangeLabel } from './format';
+import { fmtRange, rangeLabel } from './format';
 import { EventPanel } from './home/EventPanel';
 import { accentOf, endedAt, isMine, registrationsOf, shiftsOf, shortOf, type ShiftRef } from './home/model';
 import { ShiftList } from './home/ShiftList';
+import { RegistrationPanel } from './home/RegistrationPanel';
 import { ShiftPanel } from './home/ShiftPanel';
 import { eventListQueryOptions, upcomingParticipationQueryOptions } from './queries';
 import { useDebouncedValue } from './useDebouncedValue';
@@ -156,6 +159,8 @@ export function EventsPage({
         )
       : [];
   const selectedRef = refs.find((ref) => ref.shift.id === selectedShift) ?? null;
+  // A registration shares the selection with the shifts: its id is the registration's.
+  const selectedRegistration = registrations.find((item) => item.attendance.id === selectedShift) ?? null;
   const focusEvent = events.find((event) => event.id === selectedEvent) ?? null;
 
   const shiftList = upcoming.isPending ? (
@@ -179,6 +184,7 @@ export function EventsPage({
       positions={mineOnly ? (_ref, position) => isMine(position) : undefined}
       selectedId={selectedShift}
       onSelect={setSelectedShift}
+      onSelectRegistration={setSelectedShift}
     />
   );
 
@@ -322,11 +328,28 @@ export function EventsPage({
           )}
           {isShiftSection && (
             <PanelFrame
-              label="Shift details"
-              open={Boolean(selectedRef)}
+              label={selectedRegistration ? 'Registration details' : 'Shift details'}
+              open={Boolean(selectedRef || selectedRegistration)}
               onClose={() => setSelectedShift(null)}
               placeholder={<p>Select a shift to view details</p>}
             >
+              {selectedRegistration && (
+                <RegistrationPanel
+                  eventId={selectedRegistration.event.eventId}
+                  title={selectedRegistration.name ?? 'Attend the event'}
+                  meta={`${longDate(dateOf(selectedRegistration.startsAt))} · ${fmtRange(selectedRegistration.startsAt, selectedRegistration.endsAt)}`}
+                  secondary={
+                    <CarbonLink as={Link} to={`/events/${selectedRegistration.event.eventId}`}>
+                      {selectedRegistration.event.eventName}
+                    </CarbonLink>
+                  }
+                  target={{ sessionId: selectedRegistration.attendance.sessionId ?? undefined, name: '' }}
+                  attendance={selectedRegistration.attendance}
+                  canSignup={selectedRegistration.event.canSignup}
+                  closed={false}
+                  onClose={() => setSelectedShift(null)}
+                />
+              )}
               {selectedRef && upcoming.data && (
                 <ShiftPanel
                   refOf={selectedRef}

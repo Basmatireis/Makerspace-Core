@@ -8,7 +8,7 @@ import { dateOf, dayMonth, isoWeek, longDate, mondayOf, relativeDay } from '../.
 import { fmtRange } from '../format';
 import { AttendButton } from '../components/AttendButton';
 import { accentOf, conflictOf, isMine, type RegistrationRef, type ShiftRef } from './model';
-import { DateBlock, PlaceDots, RowAction } from './parts';
+import { AttendDots, DateBlock, PlaceDots, RowAction } from './parts';
 
 const rank = (position: EventParticipationPosition) => (isMine(position) ? 0 : position.joinable ? 1 : 2);
 
@@ -24,6 +24,7 @@ export function ShiftList({
   positions,
   selectedId,
   onSelect,
+  onSelectRegistration,
   onJoined,
 }: {
   refs: ShiftRef[];
@@ -34,7 +35,9 @@ export function ShiftList({
   /** Which positions of a shift to list (all by default). */
   positions?: (ref: ShiftRef, position: EventParticipationPosition) => boolean;
   selectedId: string | null;
+  /** Selects a shift; selectedId is the shift's or the registration's id. */
   onSelect: (shiftId: string) => void;
+  onSelectRegistration?: (attendanceId: string) => void;
   /** Called after a join, so the list can keep the row in place. */
   onJoined?: (shiftId: string) => void;
 }) {
@@ -76,6 +79,8 @@ export function ShiftList({
                   registration={entry.registration}
                   sameDate={sameDate}
                   today={today}
+                  selected={selectedId === entry.registration.attendance.id}
+                  onSelect={onSelectRegistration}
                 />
               );
             const ref = entry.ref!;
@@ -185,22 +190,37 @@ function RegistrationRow({
   registration,
   sameDate,
   today,
+  selected,
+  onSelect,
 }: {
   registration: RegistrationRef;
   sameDate: boolean;
   today: string;
+  selected: boolean;
+  onSelect?: (attendanceId: string) => void;
 }) {
   const { event, attendance, name, startsAt, endsAt } = registration;
   const relative = relativeDay(dateOf(startsAt), today);
   const tint = { '--evl-tint': accentOf(event.eventId, event.eventColor) } as CSSProperties;
   const title = name ?? 'Attend the event';
-  const count = `${attendance.attendeeCount}${attendance.capacity ? ` / ${attendance.capacity}` : ''} coming`;
+  const select = () => onSelect?.(attendance.id);
   return (
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the row holds its own buttons; Enter and Space open it, like the click
     <div
-      className={`od-row evl-row evl-tinted evl-registration state-${attendance.myAttendeeId ? 'mine' : 'neutral'}`}
+      className={`od-row evl-row evl-tinted evl-registration state-${attendance.myAttendeeId ? 'mine' : 'neutral'}${selected ? ' is-selected' : ''}`}
       style={tint}
       role="listitem"
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard entry to the row's click action
+      tabIndex={0}
+      aria-current={selected ? 'true' : undefined}
       aria-label={`${event.eventName}: ${title}, ${longDate(dateOf(startsAt))}, ${fmtRange(startsAt, endsAt)}`}
+      onClick={select}
+      onKeyDown={(press) => {
+        if (press.target === press.currentTarget && (press.key === 'Enter' || press.key === ' ')) {
+          press.preventDefault();
+          select();
+        }
+      }}
     >
       <DateBlock instant={sameDate ? undefined : startsAt} />
       <span className="od-when">
@@ -208,15 +228,22 @@ function RegistrationRow({
         {relative && !sameDate && <small>{relative}</small>}
       </span>
       <span className="evl-what">
-        <CarbonLink as={Link} to={`/events/${event.eventId}`} className="evl-what__event">
+        <CarbonLink
+          as={Link}
+          to={`/events/${event.eventId}`}
+          onClick={(click: React.MouseEvent) => click.stopPropagation()}
+          className="evl-what__event"
+        >
           <i className="evl-dot" style={{ background: accentOf(event.eventId, event.eventColor) }} aria-hidden="true" />
           {event.eventName}
         </CarbonLink>
         <b>{title}</b>
         <small>Registration</small>
       </span>
-      <span className="od-col evl-act-note">{count}</span>
-      <span className="od-act">
+      <span className="od-col">
+        <AttendDots attendance={attendance} />
+      </span>
+      <span className="od-act" onClick={(click) => click.stopPropagation()} role="presentation">
         <AttendButton eventId={event.eventId} attendance={attendance} canSignup={event.canSignup} />
       </span>
     </div>

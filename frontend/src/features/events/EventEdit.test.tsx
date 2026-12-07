@@ -360,6 +360,24 @@ describe('Event page', () => {
     expect(await screen.findByRole('heading', { name: 'Bar' })).toBeInTheDocument();
   });
 
+  it('changes the registration of a programme item in its side panel', async () => {
+    mockEdit(organizer);
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      http.post(`*/api/v1/events/${eventId}/attendance`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({}, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, `/events/${eventId}`);
+    await user.click(await screen.findByRole('listitem', { name: 'Programme: Exhibition' }));
+    await user.click(await screen.findByRole('switch', { name: 'Take registrations' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(body?.sessionId).toBeTruthy());
+    expect(body?.shiftId).toBeNull();
+  });
+
   it('saves the event colour from Edit details', async () => {
     mockEdit(organizer);
     let body: Record<string, unknown> | undefined;

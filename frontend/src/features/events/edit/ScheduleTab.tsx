@@ -40,6 +40,7 @@ import { ShiftDialog } from '../dialogs/ShiftDialog';
 import { eventMutationMessage } from '../errors';
 import { AttendDots, DateBlock, PlaceDots, RowAction } from '../home/parts';
 import { isMine, type ShiftRef } from '../home/model';
+import { RegistrationPanel } from '../home/RegistrationPanel';
 import { ShiftPanel } from '../home/ShiftPanel';
 import { closedNotice, isClosed } from '../logic';
 import {
@@ -79,6 +80,9 @@ const SHIFT_STATUS_TAG: Partial<Record<EventShiftStatus, { label: string; type: 
   closed: { label: 'Signup closed', type: 'cool-gray' },
   cancelled: { label: 'Cancelled', type: 'red' },
 };
+
+/** The selection key of the whole-event registration in the detail panel. */
+const EVENT_WIDE = 'event';
 
 const sameTarget = (attendance: EventAttendance, target: { sessionId?: string; shiftId?: string }) =>
   (attendance.sessionId ?? undefined) === target.sessionId && (attendance.shiftId ?? undefined) === target.shiftId;
@@ -172,6 +176,13 @@ export function ScheduleTab({
   const fullOf = (id: string) => fullShifts.find((shift) => shift.id === id);
   const focusSession = sessions.find((session) => session.id === selectedSession) ?? null;
   const eventWide = attendanceOf({});
+  const focusEventWide = selectedSession === EVENT_WIDE;
+  const editRegistration = editable && canSessions;
+  const selectEventWide = () => {
+    endSelect();
+    setSelected(null);
+    setSelectedSession(EVENT_WIDE);
+  };
 
   const registrationTarget = (target: RegistrationTarget) => setDialog({ kind: 'registration', target });
   const attendeesTarget = (target: RegistrationTarget) => setDialog({ kind: 'attendees', target });
@@ -212,10 +223,6 @@ export function ScheduleTab({
     canSessions && (
       <OverflowMenu flipped size="sm" iconDescription={`Actions for ${session.name || 'programme item'}`}>
         {canShifts && <OverflowMenuItem itemText="Add shift" onClick={() => setDialog({ kind: 'shift', session })} />}
-        <OverflowMenuItem
-          itemText={attendanceOf({ sessionId: session.id }) ? 'Attendee registration' : 'Take registrations'}
-          onClick={() => registrationTarget({ sessionId: session.id, name: session.name || 'Programme item' })}
-        />
         <OverflowMenuItem
           itemText={session.isPublic ? 'Hide from public page' : 'Show on public page'}
           onClick={() => setSession(session, { isPublic: !session.isPublic })}
@@ -307,10 +314,8 @@ export function ScheduleTab({
                 kind="ghost"
                 size="lg"
                 renderIcon={UserMultiple}
-                onClick={() => {
-                  endSelect();
-                  registrationTarget({ name: event.name });
-                }}
+                aria-pressed={focusEventWide}
+                onClick={() => (focusEventWide ? setSelectedSession(null) : selectEventWide())}
               >
                 Registration
               </Button>
@@ -330,15 +335,30 @@ export function ScheduleTab({
         )}
         {failure && !dialog && <p className="ev-error">{failure}</p>}
         {eventWide && (
-          <div className="evl-event-attend">
-            <div>
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the bar holds its own button; Enter and Space open it, like the click
+          <div
+            className={`evl-event-attend${focusEventWide ? ' is-selected' : ''}`}
+            role="group"
+            aria-label="Attendees of the whole event"
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard entry to the bar's click action
+            tabIndex={0}
+            onClick={selectEventWide}
+            onKeyDown={(press) => {
+              if (press.target === press.currentTarget && (press.key === 'Enter' || press.key === ' ')) {
+                press.preventDefault();
+                selectEventWide();
+              }
+            }}
+          >
+            <span className="evl-what">
               <strong>Attendees of the whole event</strong>
-            </div>
-            <AttendDots
-              attendance={eventWide}
-              onClick={canAttendees || organizer ? () => attendeesTarget({ name: event.name }) : undefined}
-            />
-            <AttendButton eventId={event.id} attendance={eventWide} canSignup={canSignup} disabled={closed} />
+            </span>
+            <span className="od-col">
+              <AttendDots attendance={eventWide} />
+            </span>
+            <span className="od-act" onClick={(click) => click.stopPropagation()} role="presentation">
+              <AttendButton eventId={event.id} attendance={eventWide} canSignup={canSignup} disabled={closed} />
+            </span>
           </div>
         )}
         {pending && <InlineLoadingState label="Loading schedule" />}
@@ -389,7 +409,6 @@ export function ScheduleTab({
                 eventId={event.id}
                 canSignup={canSignup}
                 closed={closed}
-                onAttendees={() => attendeesTarget({ sessionId: session.id, name: session.name || 'Programme item' })}
                 selected={selectedSession === session.id}
                 onSelect={() => {
                   setSelected(null);
@@ -401,8 +420,16 @@ export function ScheduleTab({
         )}
       </div>
       <PanelFrame
-        label={selecting ? 'Change selected' : focusSession ? 'Programme item details' : 'Shift details'}
-        open={selecting ? docked || bulkSheet : Boolean(selectedRef || focusSession)}
+        label={
+          selecting
+            ? 'Change selected'
+            : focusEventWide
+              ? 'Registration details'
+              : focusSession
+                ? 'Programme item details'
+                : 'Shift details'
+        }
+        open={selecting ? docked || bulkSheet : Boolean(selectedRef || focusSession || focusEventWide)}
         onClose={() => {
           if (selecting) setBulkSheet(false);
           else {
@@ -435,6 +462,21 @@ export function ScheduleTab({
             onClear={() => setChecked(new Set())}
             onDone={endSelect}
           />
+        ) : focusEventWide ? (
+          <RegistrationPanel
+            eventId={event.id}
+            title="Attendees of the whole event"
+            meta={event.name}
+            target={{ name: event.name }}
+            attendance={eventWide}
+            canSignup={canSignup}
+            closed={closed}
+            editRegistration={editRegistration}
+            onAttendees={
+              eventWide && (canAttendees || organizer) ? () => attendeesTarget({ name: event.name }) : undefined
+            }
+            onClose={() => setSelectedSession(null)}
+          />
         ) : focusSession ? (
           <SessionPanel
             eventId={event.id}
@@ -443,9 +485,12 @@ export function ScheduleTab({
             attendance={attendanceOf({ sessionId: focusSession.id })}
             canSignup={canSignup}
             closed={closed}
-            onAttendees={() =>
-              attendeesTarget({ sessionId: focusSession.id, name: focusSession.name || 'Programme item' })
+            onAttendees={
+              canAttendees || organizer
+                ? () => attendeesTarget({ sessionId: focusSession.id, name: focusSession.name || 'Programme item' })
+                : undefined
             }
+            editRegistration={editRegistration}
             onEdit={editable && canSessions ? () => setDialog({ kind: 'session', session: focusSession }) : undefined}
             menu={sessionMenu(focusSession)}
             onSelectShift={(id) => {
@@ -856,7 +901,6 @@ function SessionRow({
   eventId,
   canSignup,
   closed,
-  onAttendees,
   selected,
   onSelect,
 }: {
@@ -867,7 +911,6 @@ function SessionRow({
   eventId: string;
   canSignup: boolean;
   closed: boolean;
-  onAttendees: () => void;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -925,9 +968,7 @@ function SessionRow({
         </b>
         <small>{[session.location, session.description].filter(Boolean).join(' · ')}</small>
       </span>
-      <span className="od-col">
-        {attendance && <AttendDots attendance={attendance} onClick={selection ? undefined : onAttendees} />}
-      </span>
+      <span className="od-col">{attendance && <AttendDots attendance={attendance} />}</span>
       <span className="od-act evl-row-tools" onClick={(click) => click.stopPropagation()} role="presentation">
         {!selection && attendance && (
           <AttendButton eventId={eventId} attendance={attendance} canSignup={canSignup} disabled={closed} />

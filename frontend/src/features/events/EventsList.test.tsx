@@ -103,7 +103,7 @@ describe('Event list', () => {
     await waitFor(() => expect(joined).toBe(true));
   });
 
-  it('lists registrations of upcoming events with Register', async () => {
+  it('lists registrations of upcoming events with Register and shows attendees beside the list', async () => {
     let registered = false;
     const attendance = {
       id: '0192f6f8-743e-7c77-a349-cd07c3e8b0aa',
@@ -120,7 +120,18 @@ describe('Event list', () => {
       myAttendeeId: null,
       missingRoles: false,
       missingTrainings: [],
-      attendees: null,
+      attendees: [
+        {
+          id: '0192f6f8-743e-7c77-a349-cd07c3e8b0ab',
+          attendanceId: '0192f6f8-743e-7c77-a349-cd07c3e8b0aa',
+          firstName: 'Jo',
+          lastName: 'Avery',
+          isAnonymous: false,
+          source: 'member' as const,
+          version: 1,
+          createdAt: '2026-10-04T12:00:00Z',
+        },
+      ],
       version: 1,
       createdAt: '2026-10-04T12:00:00Z',
       updatedAt: '2026-10-04T12:00:00Z',
@@ -144,6 +155,10 @@ describe('Event list', () => {
     renderRoute(<App />, '/events');
     const row = await screen.findByRole('listitem', { name: /Repair café: Attend the event/ });
     expect(within(row).getByText('2 coming')).toBeInTheDocument();
+    // Selecting the row shows who is coming by name beside the list.
+    await user.click(row);
+    expect(await screen.findByRole('heading', { name: 'Attend the event' })).toBeInTheDocument();
+    expect(screen.getByText('Jo Avery')).toBeInTheDocument();
     await user.click(within(row).getByRole('button', { name: 'Register' }));
     await waitFor(() => expect(registered).toBe(true));
   });
