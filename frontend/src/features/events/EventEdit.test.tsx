@@ -288,22 +288,14 @@ describe('Event page', () => {
     expect(screen.getByText(/Who can sign up: Members with role First aider/)).toBeInTheDocument();
   });
 
-  it('filters tasks on the server and marks overdue ones', async () => {
-    const requests = mockEdit(organizer);
+  it('groups tasks by due date and searches them', async () => {
+    mockEdit(organizer);
     const user = userEvent.setup();
     renderRoute(<App />, `/events/${eventId}?tab=tasks`);
-    expect(await screen.findByText('Order posters')).toBeInTheDocument();
-    expect(screen.getByText(/Overdue/, { selector: 'span.ev-overdue' })).toBeInTheDocument();
-    expect(screen.getAllByText('Important').length).toBeGreaterThan(1);
-    await user.click(screen.getByLabelText('Mine'));
-    await user.click(screen.getByLabelText('Overdue'));
-    await user.click(screen.getByLabelText('Show done'));
-    await waitFor(() => {
-      const last = requests.filter((url) => url.pathname.endsWith('/tasks')).at(-1);
-      expect(last?.searchParams.get('mine')).toBe('true');
-      expect(last?.searchParams.get('overdue')).toBe('true');
-      expect(last?.searchParams.get('includeDone')).toBe('false');
-    });
+    expect(await screen.findByRole('heading', { name: /Overdue/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Order posters/ })).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Search tasks', { selector: 'input' }), 'van');
+    expect(await screen.findByText('Nothing matches.')).toBeInTheDocument();
   });
 
   it('shows the assignee name of a task', async () => {
@@ -350,7 +342,8 @@ describe('Event page', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, `/events/${eventId}?tab=tasks`);
-    await user.click(await screen.findByLabelText('Done: Order posters'));
+    await user.click(await screen.findByRole('button', { name: /Order posters/ }));
+    await user.click(await screen.findByRole('button', { name: 'Mark done' }));
     await waitFor(() =>
       expect(body).toMatchObject({ status: 'done', title: 'Order posters', important: true, expectedVersion: 1 }),
     );
