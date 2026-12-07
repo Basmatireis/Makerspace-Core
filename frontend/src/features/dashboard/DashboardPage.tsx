@@ -15,7 +15,7 @@ import { NextOpenDayTile, UpcomingOpenDaysList } from './GuestOpenDays';
 import { LabRulesNotice, LabRulesTile } from './LabRules';
 import PinboardSkeleton from '../workinggroups/PinboardSkeleton';
 import { NextUpTile } from './NextUpTile';
-import { JobsStat, JobsTile, StatisticsSection } from './StatisticsSection';
+import { MaterialStat, StatisticsSection } from './StatisticsSection';
 import { PayDialog } from './PayDialog';
 import { RecentJobsPanel, RecentOrdersPanel } from './RecentPanels';
 import { jobItems, orderItems, payableOrders } from './balance';
@@ -120,13 +120,7 @@ export function DashboardPage() {
         </div>
       )}
       <div className="db-grid">
-        {data.statistics && (
-          <StatisticsSection
-            statistics={data.statistics}
-            now={now}
-            fourth={balanceTile ?? (data.statistics.jobs ? <JobsStat jobs={data.statistics.jobs} /> : undefined)}
-          />
-        )}
+        {data.statistics && <StatisticsSection statistics={data.statistics} now={now} wide={balanceTile} />}
         <div className={`db-main${wide ? '' : ' db-main--single'}`}>
           {wide && (
             <div className="db-main__wide">
@@ -153,8 +147,8 @@ export function DashboardPage() {
                 <NextOpenDayTile next={upcoming[0]} now={now} />
               </>
             )}
-            {/* The balance takes the jobs' place in the statistics row; without statistics it stays here. */}
-            {data.statistics ? balanceTile && jobStatistics && <JobsTile jobs={jobStatistics} /> : balanceTile}
+            {/* The balance takes the material's place at the right of the statistics row; without statistics it stays here. */}
+            {data.statistics ? balanceTile && jobStatistics && <MaterialStat jobs={jobStatistics} /> : balanceTile}
             {data.recentJobs && <RecentJobsPanel jobs={data.recentJobs} />}
             {data.recentOrders && (
               <RecentOrdersPanel
