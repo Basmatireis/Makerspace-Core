@@ -604,7 +604,7 @@ func (q *Queries) GetConnectorArtifactUploadTarget(ctx context.Context, arg GetC
 }
 
 const getMachineForArtifactJob = `-- name: GetMachineForArtifactJob :one
-SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, p.machine_id AS profile_machine_id, p.enabled AS profile_enabled
+SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, m.condition, m.condition_note, m.condition_until, m.condition_changed_at, m.condition_changed_by, p.machine_id AS profile_machine_id, p.enabled AS profile_enabled
 FROM machines m JOIN printer_profiles p ON p.machine_id = m.id
 WHERE m.id = $1 FOR UPDATE OF m, p
 `
@@ -620,6 +620,11 @@ type GetMachineForArtifactJobRow struct {
 	Version                    int64
 	CreatedAt                  time.Time
 	UpdatedAt                  time.Time
+	Condition                  string
+	ConditionNote              *string
+	ConditionUntil             pgtype.Date
+	ConditionChangedAt         pgtype.Timestamptz
+	ConditionChangedBy         *uuid.UUID
 	ProfileMachineID           uuid.UUID
 	ProfileEnabled             bool
 }
@@ -638,6 +643,11 @@ func (q *Queries) GetMachineForArtifactJob(ctx context.Context, id uuid.UUID) (G
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Condition,
+		&i.ConditionNote,
+		&i.ConditionUntil,
+		&i.ConditionChangedAt,
+		&i.ConditionChangedBy,
 		&i.ProfileMachineID,
 		&i.ProfileEnabled,
 	)

@@ -46,10 +46,11 @@ type StatusItem struct {
 	Kind            string
 	ID              uuid.UUID
 	Name            string
-	GroupID         uuid.UUID
+	GroupID         *uuid.UUID // nil for a machine without a working group
 	GroupName       string
 	State           ItemState
 	DaysNotOkLast90 int
+	CanChange       bool
 }
 
 // Note is a pinboard note. GroupID is nil for a makerspace note; Author is nil once the author was deleted.

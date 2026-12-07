@@ -66,6 +66,7 @@ function machine(id: string, name: string, overrides: Partial<Machine> = {}): Ma
     name,
     process: types[0],
     status: 'active',
+    condition: { status: 'ok' },
     automaticCollectionEnabled: false,
     jobCount: 3,
     runtimeSeconds: 7200,
@@ -89,7 +90,7 @@ const bambu = machine('0192f6f8-743e-7c77-a349-cd07c3e8c002', 'Bambu H2D', {
   attention: [{ code: 'connector_error', message: 'Connector degraded · E42' }],
 });
 const saw = machine('0192f6f8-743e-7c77-a349-cd07c3e8c003', 'Old saw', { status: 'retired' });
-const mill = machine('0192f6f8-743e-7c77-a349-cd07c3e8c004', 'CNC mill', { status: 'maintenance' });
+const mill = machine('0192f6f8-743e-7c77-a349-cd07c3e8c004', 'CNC mill', { condition: { status: 'maintenance' } });
 const embroideryStitches = { key: 'stitches', label: 'Stitches', unit: 'stitch', blockSize: 1000 };
 const runId = '0192f6f8-743e-7c77-a349-cd07c3e8d001';
 
@@ -931,7 +932,7 @@ describe('Delete machine', () => {
     server.use(
       http.patch(`*/api/v1/machines/${laser.id}`, async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json({ ...laser, status: 'maintenance', version: laser.version + 1 });
+        return HttpResponse.json({ ...laser, status: 'retired', version: laser.version + 1 });
       }),
     );
     const user = userEvent.setup();
@@ -940,13 +941,13 @@ describe('Delete machine', () => {
     await user.click(iconButton('More machine actions'));
     await user.click(await screen.findByText('Edit machine'));
     const dialog = await screen.findByRole('dialog', { name: 'Edit machine' });
-    await user.click(within(dialog).getByRole('radio', { name: 'Maintenance' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Retired' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save machine' }));
     await waitFor(() =>
       expect(body).toEqual({
         name: 'Laser cutter',
         processId: laserTypeId,
-        status: 'maintenance',
+        status: 'retired',
         externalIdentifier: null,
         automaticCollectionEnabled: false,
         expectedVersion: laser.version,
@@ -954,6 +955,26 @@ describe('Delete machine', () => {
     );
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit machine' })).not.toBeInTheDocument());
     expect(screen.queryByText('Not saved')).not.toBeInTheDocument();
+  });
+
+  it('sets the machine status from the machine page', async () => {
+    setup([PermissionId.machinesread, PermissionId.machinesmanage]);
+    let body: unknown;
+    server.use(
+      http.put(`*/api/v1/machines/${laser.id}/condition`, async ({ request }) => {
+        body = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage(`/workshop/machines/${laser.id}`);
+    expect(await screen.findByRole('heading', { name: 'Laser cutter' }, { timeout: 5000 })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Change status' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change status of Laser cutter' });
+    await user.click(within(dialog).getByLabelText('Maintenance'));
+    await user.type(within(dialog).getByLabelText('Note'), 'New tube');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(body).toEqual({ status: 'maintenance', note: 'New tube' }));
   });
 
   it('is not offered without machines.manage', async () => {

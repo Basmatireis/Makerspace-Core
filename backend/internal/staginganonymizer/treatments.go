@@ -271,7 +271,9 @@ var Tables = []Table{
 		"source":                  System,
 		"outcome":                 System,
 	}},
-	{Name: "machines", Columns: map[string]Treatment{"name": Catalog, "status": System, "external_identifier": System}},
+	{Name: "machines", Columns: map[string]Treatment{
+		"name": Catalog, "status": System, "external_identifier": System, "condition": System, "condition_note": Neutral,
+	}},
 	{Name: "mail_configuration", Columns: map[string]Treatment{
 		"provider":                System,
 		"smtp_host":               Mailpit,
@@ -715,7 +717,7 @@ var Tables = []Table{
 		"title": Neutral, "goal": Neutral, "benefit": Neutral, "advance_status": System, "paid_from": System,
 		"wiref_number": Catalog, "status": System, "request_form": Cleared, "completion_report": Cleared,
 	}},
-	{Name: "working_group_machines", Columns: map[string]Treatment{"status": System, "status_note": Neutral}},
+	{Name: "working_group_machines"},
 	{Name: "working_group_members"},
 	{Name: "working_group_notes", Columns: map[string]Treatment{"text": Neutral}},
 	{Name: "working_group_project_requests", Columns: map[string]Treatment{"number": Catalog, "label": Catalog}},

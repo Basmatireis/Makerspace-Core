@@ -220,18 +220,35 @@ func TestMachineUpdateAndDeletionOverHTTP(t *testing.T) {
 	update := map[string]any{
 		"name":                       "Plain printer renamed",
 		"processId":                  process.ID,
-		"status":                     "maintenance",
+		"status":                     "retired",
 		"automaticCollectionEnabled": true,
 		"externalIdentifier":         "SN-1",
 		"expectedVersion":            plain.Version,
 	}
 	api(reader, http.MethodPatch, "/machines/"+plain.Id.String(), http.StatusForbidden, update, nil)
 	api(manager, http.MethodPatch, "/machines/"+plain.Id.String(), http.StatusOK, update, &plain)
-	if plain.Name != "Plain printer renamed" || plain.Status != "maintenance" ||
+	if plain.Name != "Plain printer renamed" || plain.Status != "retired" || plain.Condition.Status != "ok" ||
 		plain.ExternalIdentifier.MustGet() != "SN-1" {
 		t.Fatalf("updated machine: %+v", plain)
 	}
 	api(manager, http.MethodPatch, "/machines/"+plain.Id.String(), http.StatusConflict, update, nil)
+
+	// The machine status is only its life cycle; maintenance is now the machine's condition.
+	update["status"] = "maintenance"
+	update["expectedVersion"] = plain.Version
+	api(manager, http.MethodPatch, "/machines/"+plain.Id.String(), http.StatusBadRequest, update, nil)
+
+	// The condition is set on its own path: machines.manage may, a reader may not; the machine then asks for attention.
+	broken := newMachine("Broken printer")
+	condition := map[string]any{"status": "out_of_order", "note": "Nozzle clogged"}
+	api(reader, http.MethodPut, "/machines/"+broken.Id.String()+"/condition", http.StatusForbidden, condition, nil)
+	api(manager, http.MethodPut, "/machines/"+broken.Id.String()+"/condition", http.StatusNoContent, condition, nil)
+	api(manager, http.MethodPut, "/machines/"+ids.New().String()+"/condition", http.StatusNotFound, condition, nil)
+	api(reader, http.MethodGet, "/machines/"+broken.Id.String(), http.StatusOK, nil, &broken)
+	if broken.Condition.Status != "out_of_order" || broken.Condition.Note == nil || *broken.Condition.Note != "Nozzle clogged" ||
+		len(broken.Attention) != 1 || broken.Attention[0].Code != "out_of_order" {
+		t.Fatalf("broken machine: %+v", broken)
+	}
 
 	// A machine without history is deleted by machines.manage, with optimistic concurrency and an audit event.
 	api(reader, http.MethodDelete, "/machines/"+plain.Id.String(), http.StatusForbidden, version(plain), nil)

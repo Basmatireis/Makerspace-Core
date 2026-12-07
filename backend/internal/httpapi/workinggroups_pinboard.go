@@ -62,10 +62,10 @@ func (s *Server) DeleteWorkingGroupNote(
 	return openapi.DeleteWorkingGroupNote204Response{}, nil
 }
 
-func (s *Server) SetWorkingGroupMachineStatus(
+func (s *Server) SetMachineCondition(
 	ctx context.Context,
-	r openapi.SetWorkingGroupMachineStatusRequestObject,
-) (openapi.SetWorkingGroupMachineStatusResponseObject, error) {
+	r openapi.SetMachineConditionRequestObject,
+) (openapi.SetMachineConditionResponseObject, error) {
 	p, err := requirePrincipal(ctx)
 	if err != nil {
 		return nil, err
@@ -73,11 +73,10 @@ func (s *Server) SetWorkingGroupMachineStatus(
 	if r.Body == nil {
 		return nil, invalidRequest("request body is required")
 	}
-	group, err := s.workingGroups.SetMachineStatus(ctx, p, r.GroupId, r.MachineId, statusInput(*r.Body), requestIDPointer(ctx))
-	if err != nil {
+	if err := s.workingGroups.SetMachineCondition(ctx, p, r.MachineId, statusInput(*r.Body), requestIDPointer(ctx)); err != nil {
 		return nil, err
 	}
-	return openapi.SetWorkingGroupMachineStatus200JSONResponse(workingGroupDTO(group)), nil
+	return openapi.SetMachineCondition204Response{}, nil
 }
 
 func (s *Server) SetWorkingGroupPlaceStatus(
@@ -116,9 +115,14 @@ func (s *Server) ListWorkingGroupStatus(
 		dto := openapi.WorkingGroupStatusItem{
 			Kind: openapi.WorkingGroupStatusItemKind(item.Kind), Id: item.ID, Name: item.Name,
 			Status: state.status, Note: state.note, Until: state.until, ChangedAt: state.changedAt, ChangedBy: state.changedBy,
-			DaysNotOkLast90: item.DaysNotOkLast90,
+			DaysNotOkLast90: item.DaysNotOkLast90, CanChange: item.CanChange,
 		}
-		dto.Group.Id, dto.Group.Name = item.GroupID, item.GroupName
+		if item.GroupID != nil {
+			dto.Group = &struct {
+				Id   openapi.UUIDv7 `json:"id"`
+				Name string         `json:"name"`
+			}{Id: *item.GroupID, Name: item.GroupName}
+		}
 		out = append(out, dto)
 	}
 	return openapi.ListWorkingGroupStatus200JSONResponse{Items: out}, nil

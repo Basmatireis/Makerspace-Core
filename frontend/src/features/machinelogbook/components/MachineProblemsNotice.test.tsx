@@ -20,6 +20,7 @@ function machine(id: string, name: string, attention: Machine['attention']): Mac
     name,
     process: processes[0],
     status: 'active',
+    condition: { status: 'ok' },
     automaticCollectionEnabled: true,
     jobCount: 1,
     runtimeSeconds: 0,

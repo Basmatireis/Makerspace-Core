@@ -51,7 +51,7 @@ WHERE (sqlc.arg(search)::text = '' OR lower(m.name) LIKE '%' || lower(sqlc.arg(s
        OR lower(COALESCE(m.external_identifier, '')) LIKE '%' || lower(sqlc.arg(search)::text) || '%')
   AND (sqlc.narg(status)::text IS NULL OR m.status = sqlc.narg(status)::text)
 GROUP BY m.id, mt.id
-ORDER BY CASE m.status WHEN 'active' THEN 0 WHEN 'maintenance' THEN 1 ELSE 2 END, lower(m.name), m.id
+ORDER BY CASE m.status WHEN 'active' THEN 0 ELSE 1 END, lower(m.name), m.id
 LIMIT sqlc.arg(page_limit) OFFSET sqlc.arg(page_offset);
 
 -- name: CountMachines :one
@@ -1327,7 +1327,7 @@ SELECT DISTINCT name::text AS name FROM (
 ) running ORDER BY 1;
 
 -- name: ListMachineActivityMachines :many
-SELECT id, status FROM machines ORDER BY lower(name), id;
+SELECT id, status, condition FROM machines ORDER BY lower(name), id;
 
 -- name: ListMachineRunningRuns :many
 SELECT DISTINCT ON (r.machine_id) r.machine_id, r.id, r.display_id, r.file_name, j.id AS job_id, j.display_id AS job_display_id, j.title AS job_title,
@@ -2109,7 +2109,7 @@ WHERE j.id = ANY(sqlc.arg(job_ids)::uuid[]);
 
 -- name: ListMachineAttentionFacts :many
 -- The connector of each machine's active assignment, its open printer errors and its ended runs without a job.
-SELECT m.id AS machine_id, m.status,
+SELECT m.id AS machine_id, m.status, m.condition,
        (ca.id IS NOT NULL)::boolean AS has_connector, ca.runtime_state, ca.runtime_error_code, ca.health_state, ca.last_heartbeat_at,
        EXISTS (SELECT 1 FROM printer_error_occurrences e WHERE e.machine_id = m.id AND e.assignment_id = ca.id AND e.resolved_at IS NULL)::boolean AS printer_error_open,
        (SELECT count(*) FROM machine_runs r
@@ -2324,7 +2324,7 @@ ORDER BY checked_in DESC, lower(p.last_name), lower(p.first_name), p.id
 LIMIT sqlc.arg(page_limit);
 
 -- name: ListKioskMachines :many
-SELECT m.id, m.name, m.status, pr.id AS process_id, pr.name AS process_name
+SELECT m.id, m.name, m.status, m.condition, pr.id AS process_id, pr.name AS process_name
 FROM machines m JOIN processes pr ON pr.id = m.process_id
 WHERE m.status <> 'retired'
 ORDER BY lower(m.name), m.id;

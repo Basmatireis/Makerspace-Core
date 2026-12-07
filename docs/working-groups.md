@@ -92,7 +92,9 @@ A note is a short text (up to 500 characters) with an author. There are three ki
 
 ## Status of machines and places
 
-Every machine and place has a status: `ok` (shown as "Working"), `limited`, `maintenance` or `out_of_order`, with an optional note (up to 200 characters) and an optional "back around" date. People inside the owning group (members and management) change it; `ok` clears the note and the date. The change history feeds "days not ok in the last 90". A machine that leaves its group starts at `ok` again with no history.
+Every machine and place has a status: `ok` (shown as "Working"), `limited`, `maintenance` or `out_of_order`, with an optional note (up to 200 characters) and an optional "back around" date; `ok` clears the note and the date. The change history feeds "days not ok in the last 90".
+
+A machine has exactly one status, stored on the machine itself (`machines.condition`, migration 00170), so it also exists for a machine without a group and stays with the machine, history included, when it changes group. It is set with `PUT /machines/{machineId}/condition` by holders of `machines.manage` or `working_groups.manage` and by the members of the group that looks after the machine. People set it on the dashboard (the Change status button of a pinboard row, or a machine's name in "All machines and places", which lists every machine that is not retired, those without a group under "No working group"), on the working group page and on the machine page. `GET /working-group-status` says per item whether the caller may change it (`canChange`). A machine in `maintenance` or `out_of_order` is `maintenance` in the machine availability: kiosks and the job form do not offer it, and the machine shows the attention `out_of_order`. Places keep their status in their group; people inside the group change it.
 
 ## Budget
 
@@ -193,7 +195,7 @@ Tickets, to-dos and comments are one privacy category ("Working group tickets an
 | `listWorkingGroupNotes` | `GET /working-group-notes?groupId=` | read (group notes: inside) |
 | `createWorkingGroupNote` | `POST /working-group-notes` | inside; makerspace note: manage |
 | `deleteWorkingGroupNote` | `DELETE /working-group-notes/{noteId}` | author, group lead or manage |
-| `setWorkingGroupMachineStatus` | `PUT /working-groups/{groupId}/machines/{machineId}/status` | inside |
+| `setMachineCondition` | `PUT /machines/{machineId}/condition` | `machines.manage`, manage, or a member of the machine's group |
 | `setWorkingGroupPlaceStatus` | `PUT /working-groups/{groupId}/places/{placeId}/status` | inside |
 | `listWorkingGroupStatus` | `GET /working-group-status` | read |
 | `listWorkingGroupBudgetPeriods` | `GET /working-group-budget-periods` | read (members of a group and finance managers; others: empty list) |

@@ -8393,29 +8393,6 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
-  /working-groups/{groupId}/machines/{machineId}/status:
-    parameters:
-      - {$ref: "#/components/parameters/WorkingGroupId"}
-      - {name: machineId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
-    put:
-      tags: [Working groups]
-      operationId: setWorkingGroupMachineStatus
-      summary: Set the status of a machine
-      description: >-
-        Requires being inside the group (a member or `working_groups.manage`). A machine that does not belong to this
-        group answers 404. `ok` clears note and date (they are not allowed with it). Setting the values the machine
-        already has changes nothing and records nothing. A machine that leaves its group starts at `ok` again, without
-        history.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SetWorkingGroupStatusRequest"}}}}
-      responses:
-        "200": {description: Working group with the new status., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroup"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
   /working-groups/{groupId}/places/{placeId}/status:
     parameters:
       - {$ref: "#/components/parameters/WorkingGroupId"}
@@ -8443,8 +8420,8 @@ paths:
       operationId: listWorkingGroupStatus
       summary: List the status of every machine and place
       description: >-
-        Requires `working_groups.read`. Every machine and place of every group with its status, items that are not `ok`
-        first, then by name. `daysNotOkLast90` counts the calendar days (makerspace time zone) among the last 90,
+        Requires `working_groups.read`. Every machine that is not retired, with or without a working group, and every
+        place of every group with its status, items that are not `ok` first, then by name. `daysNotOkLast90` counts the calendar days (makerspace time zone) among the last 90,
         today included, on which the item was not `ok` at any time.
       security: [{sessionCookie: []}]
       responses:
@@ -11291,6 +11268,31 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /machines/{machineId}/condition:
+    parameters:
+      - {name: machineId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Machines]
+      operationId: setMachineCondition
+      summary: Set the status of a machine
+      description: >-
+        The one status of a machine that says whether it can be used: ok, limited, maintenance or out_of_order, with an
+        optional note and back-around date. Requires `machines.manage`, `working_groups.manage`, or `working_groups.read`
+        and being a member of the working group that looks after the machine. `ok` clears note and date. Setting the
+        values the machine already has changes nothing and records nothing. A machine in maintenance or out of order is
+        offered as `maintenance` in the machine availability, so kiosks do not offer it for new jobs. A retired machine
+        answers 409 machine_retired.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SetWorkingGroupStatusRequest"}}}}
+      responses:
+        "204": {description: Status saved.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /machines/{machineId}/printer:
@@ -22059,7 +22061,17 @@ components:
 
     MachineStatus:
       type: string
-      enum: [active, maintenance, retired]
+      description: The life cycle of a machine. Whether it can be used right now is its `condition`.
+      enum: [active, retired]
+
+    MachineCondition:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: {$ref: "#/components/schemas/WorkingGroupStatus"}
+        note: {type: string, maxLength: 200, description: "Why the status is not ok. Absent for ok."}
+        until: {type: string, format: date, description: "Back around. Absent for ok."}
 
     Process:
       type: object
@@ -22356,12 +22368,14 @@ components:
     WorkingGroupStatusItem:
       type: object
       additionalProperties: false
-      required: [kind, id, name, group, status, daysNotOkLast90]
+      required: [kind, id, name, status, daysNotOkLast90, canChange]
       properties:
         kind: {type: string, enum: [machine, place]}
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string}
+        canChange: {type: boolean, description: Whether the caller may set this status.}
         group:
+          description: The working group that looks after the item. Absent for a machine without a group.
           type: object
           additionalProperties: false
           required: [id, name]
@@ -23419,12 +23433,13 @@ components:
     Machine:
       type: object
       additionalProperties: false
-      required: [id, name, process, status, automaticCollectionEnabled, jobCount, runtimeSeconds, failureRate, attention, version, createdAt, updatedAt]
+      required: [id, name, process, status, condition, automaticCollectionEnabled, jobCount, runtimeSeconds, failureRate, attention, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string}
         process: {$ref: "#/components/schemas/Process"}
         status: {$ref: "#/components/schemas/MachineStatus"}
+        condition: {$ref: "#/components/schemas/MachineCondition"}
         externalIdentifier: {type: string, nullable: true}
         automaticCollectionEnabled: {type: boolean}
         lastIngestedAt: {type: string, format: date-time, nullable: true}
@@ -23448,8 +23463,8 @@ components:
             disconnected. connector_error: the connector reports the printer degraded or an error code.
             printer_storage_unavailable: the printer reports its status, but the connector cannot fetch print files
             and timelapses from its storage (for example ftps_timeout or storage_worker_stalled).
-            printer_error_open: the printer reports an error that has not cleared. out_of_order: the machine is in
-            maintenance. runs_unassigned: ended recorded runs of the machine wait for a job.
+            printer_error_open: the printer reports an error that has not cleared. out_of_order: the machine's status is
+            maintenance or out of order. runs_unassigned: ended recorded runs of the machine wait for a job.
           enum: [connector_offline, connector_error, printer_storage_unavailable, printer_error_open, out_of_order, runs_unassigned]
         message: {type: string, description: Short English sentence for people.}
 
@@ -25870,7 +25885,9 @@ components:
 
     MachineAvailability:
       type: string
-      description: retired and maintenance come from the machine status; in_use while a run is running on the machine.
+      description: >-
+        retired comes from the machine status; maintenance while the machine's condition is maintenance or
+        out_of_order; in_use while a run is running on the machine.
       enum: [in_use, available, maintenance, retired]
 
     MachineCurrentItem:

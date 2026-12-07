@@ -20,7 +20,7 @@
  */
 
 /**
- * retired and maintenance come from the machine status; in_use while a run is running on the machine.
+ * retired comes from the machine status; maintenance while the machine's condition is maintenance or out_of_order; in_use while a run is running on the machine.
  */
 export type MachineAvailability = typeof MachineAvailability[keyof typeof MachineAvailability];
 

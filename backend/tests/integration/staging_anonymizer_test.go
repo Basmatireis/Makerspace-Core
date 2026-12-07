@@ -155,8 +155,9 @@ func seedStagingPersonalData(t *testing.T, pool *pgxpool.Pool) (master, plain, o
 	exec(`INSERT INTO working_group_places (id, group_id, name, status, status_note, status_changed_by)
 		VALUES ($1, $2, 'Seed place', 'limited', 'Zebracanary status note', $3)`, placeID, groupID, plain.personID)
 	wgMachineID := insertWorkingGroupMachine(t, pool, "Seed machine")
-	exec(`INSERT INTO working_group_machines (group_id, machine_id, status, status_note, status_changed_by)
-		VALUES ($1, $2, 'maintenance', 'Zebracanary machine note', $3)`, groupID, wgMachineID, plain.personID)
+	exec(`INSERT INTO working_group_machines (group_id, machine_id) VALUES ($1, $2)`, groupID, wgMachineID)
+	exec(`UPDATE machines SET condition = 'maintenance', condition_note = 'Zebracanary machine note', condition_changed_by = $2
+		WHERE id = $1`, wgMachineID, plain.personID)
 	// Working group budget: item texts, links, reasons, shop names, booking texts and the receipt file.
 	periodID, orderID := ids.New(), ids.New()
 	exec(`INSERT INTO working_group_budget_periods (id, name, starts_on, ends_on, total_amount)

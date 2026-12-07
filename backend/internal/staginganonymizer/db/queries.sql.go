@@ -1208,7 +1208,7 @@ WITH tickets AS (
 ), notes AS (
     UPDATE working_group_notes SET text = 'Note' RETURNING 1
 ), machine_status AS (
-    UPDATE working_group_machines SET status_note = 'Status note' WHERE status_note IS NOT NULL RETURNING 1
+    UPDATE machines SET condition_note = 'Status note' WHERE condition_note IS NOT NULL RETURNING 1
 ), place_status AS (
     UPDATE working_group_places SET status_note = 'Status note' WHERE status_note IS NOT NULL RETURNING 1
 )

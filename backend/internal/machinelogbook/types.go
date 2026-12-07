@@ -6,14 +6,25 @@ import (
 	"github.com/google/uuid"
 )
 
-// MachineStatus is whether a machine can take work.
+// MachineStatus is the life cycle of a machine. Whether it can be used right now is its MachineCondition.
 type MachineStatus string
 
 const (
-	MachineStatusActive      MachineStatus = "active"
-	MachineStatusMaintenance MachineStatus = "maintenance"
-	MachineStatusRetired     MachineStatus = "retired"
+	MachineStatusActive  MachineStatus = "active"
+	MachineStatusRetired MachineStatus = "retired"
 )
+
+// MachineCondition is the one status of a machine that says whether it can be used. The working groups set it.
+type MachineCondition struct {
+	Status string // ok, limited, maintenance or out_of_order
+	Note   *string
+	Until  *time.Time
+}
+
+// conditionBlocks says whether a machine in this condition takes no new work: maintenance and out of order.
+func conditionBlocks(condition string) bool {
+	return condition == "maintenance" || condition == "out_of_order"
+}
 
 // MachineAvailability is what a machine can do right now.
 type MachineAvailability string
@@ -21,7 +32,7 @@ type MachineAvailability string
 const (
 	AvailabilityAvailable   MachineAvailability = "available"
 	AvailabilityInUse       MachineAvailability = "in_use"
-	AvailabilityMaintenance MachineAvailability = MachineAvailability(MachineStatusMaintenance)
+	AvailabilityMaintenance MachineAvailability = "maintenance"
 	AvailabilityRetired     MachineAvailability = MachineAvailability(MachineStatusRetired)
 )
 

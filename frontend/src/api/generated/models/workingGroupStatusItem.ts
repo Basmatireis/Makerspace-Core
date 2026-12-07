@@ -28,7 +28,10 @@ export interface WorkingGroupStatusItem {
   kind: WorkingGroupStatusItemKind;
   id: UUIDv7;
   name: string;
-  group: WorkingGroupStatusItemGroup;
+  /** Whether the caller may set this status. */
+  canChange: boolean;
+  /** The working group that looks after the item. Absent for a machine without a group. */
+  group?: WorkingGroupStatusItemGroup;
   status: WorkingGroupStatus;
   note?: string;
   until?: string;

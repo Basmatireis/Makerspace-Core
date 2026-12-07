@@ -35,15 +35,17 @@ export function backAround(until: string | undefined): string | null {
 }
 
 /** What a status dialog needs to know about the machine or place it changes. */
-export interface StatusTarget {
-  kind: 'machine' | 'place';
+interface StatusTargetBase {
   id: string;
-  groupId: string;
   name: string;
   status: WorkingGroupStatus;
   note?: string;
   until?: string;
 }
+
+/** A place always belongs to a group; a machine has its own status, with or without a group. */
+export type StatusTarget =
+  (StatusTargetBase & { kind: 'machine' }) | (StatusTargetBase & { kind: 'place'; groupId: string });
 
 /** The tasks page with one ticket or to-do selected. */
 export const taskLink = (task: Task) =>

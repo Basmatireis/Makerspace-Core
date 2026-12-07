@@ -84,8 +84,10 @@ func (s *Service) MachineActivity(ctx context.Context, p authorization.Principal
 		}
 		current, inUse := runByMachine[machine.ID]
 		switch {
-		case MachineStatus(machine.Status) == MachineStatusRetired || MachineStatus(machine.Status) == MachineStatusMaintenance:
-			item.Availability = MachineAvailability(machine.Status)
+		case MachineStatus(machine.Status) == MachineStatusRetired:
+			item.Availability = AvailabilityRetired
+		case conditionBlocks(machine.Condition):
+			item.Availability = AvailabilityMaintenance
 		case inUse:
 			item.Availability = AvailabilityInUse
 		}
