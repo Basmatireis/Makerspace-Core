@@ -284,10 +284,12 @@ func eventSignupInput(v openapi.EventSignupRequest) events.AssignmentInput {
 	return events.AssignmentInput{
 		ShiftID:       v.ShiftId,
 		RequirementID: v.RequirementId,
-		FirstName:     v.FirstName,
-		LastName:      v.LastName,
+		FirstName:     stringValue(v.FirstName),
+		LastName:      stringValue(v.LastName),
 		Email:         nullableStringPointer(v.Email),
 		Phone:         nullableStringPointer(v.Phone),
+		EmailCode:     nullableStringPointer(v.EmailCode),
+		Anonymous:     v.Anonymous != nil && *v.Anonymous,
 	}
 }
 func eventSignupUpdateInput(v openapi.UpdateEventSignupRequest) events.AssignmentUpdateInput {
@@ -369,6 +371,7 @@ func publicEventDTO(v events.PublicEvent) openapi.PublicEvent {
 					FilledCount:    req.FilledCount,
 					RemainingCount: remaining,
 					Availability:   openapi.PublicEventRequirementAvailability(req.Availability),
+					PublicSignup:   openapi.EventPublicSignup(req.PublicSignup),
 				},
 			)
 		}
@@ -413,5 +416,6 @@ func publicEventDTO(v events.PublicEvent) openapi.PublicEvent {
 		Sessions:            sessions,
 		Shifts:              shifts,
 		Files:               files,
+		Attendance:          publicAttendanceDTOs(v.Attendance),
 	}
 }

@@ -81,7 +81,10 @@ POST /printer-connector/enroll EnrollPrinterConnector
 POST /printer-connector/self/credential-rotation RotatePrinterConnectorCredential
 POST /printer-connector/self/events IngestPrinterConnectorEvents
 POST /printer-connector/self/heartbeat ReportPrinterConnectorHeartbeat
+POST /public/event-registrations/current/cancel CancelCurrentEventRegistration
 POST /public/event-signups/current/cancel CancelCurrentEventSignup
+POST /public/events/{publicId}/attendance/{eventAttendanceId}/registrations CreatePublicEventRegistration
+POST /public/events/{publicId}/email-codes RequestPublicEventEmailCode
 POST /public/events/{publicId}/signups CreatePublicEventSignup
 POST /public/managed-devices/pairing StartManagedDevicePairing
 POST /public/signage/pairing StartSignagePairing

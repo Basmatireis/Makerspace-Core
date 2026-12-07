@@ -813,3 +813,6 @@ SELECT id, status, starts_at, ends_at FROM event_sessions WHERE id = sqlc.arg(id
 
 -- name: GetEventShiftTiming :one
 SELECT id, status, starts_at, ends_at FROM event_shifts WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id);
+
+-- name: ListEventTrainings :many
+SELECT id, name FROM trainings WHERE active ORDER BY sort_order, lower(name), id;

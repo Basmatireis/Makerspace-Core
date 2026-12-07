@@ -102,9 +102,13 @@ func eventParticipationPositionDTO(v events.ParticipationPosition) openapi.Event
 			v.MyAssignmentID,
 			func(x uuid.UUID) openapi.UUIDv7 { return x },
 		),
-		Joinable:  v.Joinable,
-		OpensAt:   nullablePointer(v.OpensAt, func(x time.Time) time.Time { return x }),
-		RoleNames: v.RoleNames,
+		Joinable:         v.Joinable,
+		OpensAt:          nullablePointer(v.OpensAt, func(x time.Time) time.Time { return x }),
+		RoleNames:        v.RoleNames,
+		TrainingNames:    nonNilStrings(v.TrainingNames),
+		MissingTrainings: nonNilStrings(v.MissingTrainings),
+		PublicSignup:     openapi.EventPublicSignup(v.PublicSignup),
+		IsPublic:         v.IsPublic,
 	}
 	if v.Reason != "" {
 		reason := v.Reason
@@ -118,6 +122,7 @@ func eventParticipationPositionDTO(v events.ParticipationPosition) openapi.Event
 			helpers = append(helpers, openapi.EventParticipationHelper{
 				DisplayName: nullablePointer[string](helper.DisplayName, func(x string) string { return x }),
 				IsMe:        helper.IsMe,
+				IsAnonymous: helper.IsAnonymous,
 			})
 		}
 		result.Helpers = nullablePointer(&helpers, func(x []openapi.EventParticipationHelper) []openapi.EventParticipationHelper {

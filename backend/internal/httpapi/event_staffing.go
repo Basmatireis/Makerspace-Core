@@ -146,6 +146,7 @@ func (s *Server) GetEventHelpers(
 			Phone:              nullablePointer[string](helper.Phone, text),
 			Sources:            make([]openapi.EventAssignmentSource, 0, len(helper.Sources)),
 			ConflictOverridden: helper.ConflictOverridden,
+			IsAnonymous:        helper.IsAnonymous,
 			Shifts:             make([]openapi.EventHelperShift, 0, len(helper.Shifts)),
 		}
 		for _, source := range helper.Sources {
@@ -392,7 +393,18 @@ func eventPositionInputs(values []openapi.EventPositionInput) []events.Requireme
 	for _, v := range values {
 		roles := make([]uuid.UUID, len(v.EligibleRoleIds))
 		copy(roles, v.EligibleRoleIds)
+		var trainings []uuid.UUID
+		if v.TrainingIds != nil {
+			trainings = append(trainings, *v.TrainingIds...)
+		}
+		publicSignup := events.PublicSignupNone
+		if v.PublicSignup != nil {
+			publicSignup = events.PublicSignup(*v.PublicSignup)
+		}
 		result = append(result, events.RequirementInput{
+			TrainingIDs:     trainings,
+			PublicSignup:    publicSignup,
+			IsPublic:        v.IsPublic != nil && *v.IsPublic,
 			ID:              nullableUUID(v.Id),
 			Name:            v.Name,
 			Description:     nullableStringPointer(v.Description),
@@ -423,6 +435,9 @@ func eventRequirementDTO(v events.Requirement) openapi.EventRequirement {
 		FilledCount:     v.FilledCount,
 		EligibilityMode: openapi.EventEligibilityMode(v.EligibilityMode),
 		EligibleRoleIds: roles,
+		TrainingIds:     append([]openapi.UUIDv7{}, v.TrainingIDs...),
+		PublicSignup:    openapi.EventPublicSignup(v.PublicSignup),
+		IsPublic:        v.IsPublic,
 		Version:         v.Version,
 		CreatedAt:       v.CreatedAt,
 		UpdatedAt:       v.UpdatedAt,
@@ -457,12 +472,13 @@ func eventAssignmentDTO(v events.Assignment) openapi.EventAssignment {
 			v.PersonID,
 			func(x uuid.UUID) openapi.UUIDv7 { return x },
 		),
-		FirstName: nullablePointer[string](v.FirstName, func(x string) string { return x }),
-		LastName:  nullablePointer[string](v.LastName, func(x string) string { return x }),
-		Email:     nullablePointer[string](v.Email, func(x string) string { return x }),
-		Phone:     nullablePointer[string](v.Phone, func(x string) string { return x }),
-		Source:    openapi.EventAssignmentSource(v.Source),
-		Status:    openapi.EventAssignmentStatus(v.Status),
+		FirstName:   nullablePointer[string](v.FirstName, func(x string) string { return x }),
+		LastName:    nullablePointer[string](v.LastName, func(x string) string { return x }),
+		Email:       nullablePointer[string](v.Email, func(x string) string { return x }),
+		Phone:       nullablePointer[string](v.Phone, func(x string) string { return x }),
+		Source:      openapi.EventAssignmentSource(v.Source),
+		Status:      openapi.EventAssignmentStatus(v.Status),
+		IsAnonymous: v.IsAnonymous,
 		ConflictOverriddenByAccountId: nullablePointer[openapi.UUIDv7](
 			v.ConflictOverriddenByAccountID,
 			func(x uuid.UUID) openapi.UUIDv7 { return x },

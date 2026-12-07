@@ -4015,6 +4015,133 @@ paths:
     parameters: [{$ref: "#/components/parameters/EventId"}, {$ref: "#/components/parameters/EventAssignmentId"}]
     post: {tags: [Events], operationId: linkEventAssignmentPerson, security: [{sessionCookie: [], csrfHeader: []}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/LinkEventAssignmentPersonRequest"}}}}, responses: {"200": {description: Person linked., content: {application/json: {schema: {$ref: "#/components/schemas/EventAssignment"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "403": {$ref: "#/components/responses/Forbidden"}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "422": {$ref: "#/components/responses/UnprocessableEntity"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
 
+  /event-trainings:
+    get:
+      tags: [Events]
+      operationId: listEventTrainings
+      description: Active trainings a position or a registration can require. Requires `events.manage` or `events.staffing.manage`.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: Trainings., content: {application/json: {schema: {$ref: "#/components/schemas/EventTrainingList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /events/{eventId}/attendance:
+    parameters: [{$ref: "#/components/parameters/EventId"}]
+    get:
+      tags: [Events]
+      operationId: listEventAttendance
+      description: |
+        Attendee registrations of the event, its programme items and shifts, with the caller's own registration and
+        what the caller misses to register. Attendees are listed with `events.read_assignments`,
+        `events.staffing.manage` or `events.assign` (otherwise `attendees` is null); e-mail addresses only with
+        `events.staffing.manage` or `events.assign`.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: Registrations., content: {application/json: {schema: {$ref: "#/components/schemas/EventAttendanceList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    post:
+      tags: [Events]
+      operationId: createEventAttendance
+      description: |
+        Lets the event (no `sessionId` or `shiftId`), one programme item or one shift take attendee registrations.
+        Requires `events.manage`. 409 codes: `attendance_exists`, `event_read_only`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/EventAttendanceInput"}}}}
+      responses:
+        "201": {description: Registration created., content: {application/json: {schema: {$ref: "#/components/schemas/EventAttendance"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /events/{eventId}/attendance/{eventAttendanceId}:
+    parameters: [{$ref: "#/components/parameters/EventId"}, {$ref: "#/components/parameters/EventAttendanceId"}]
+    put:
+      tags: [Events]
+      operationId: updateEventAttendance
+      description: Changes the rules of a registration; registered attendees stay. Requires `events.manage`. The target cannot change.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateEventAttendanceRequest"}}}}
+      responses:
+        "200": {description: Registration updated., content: {application/json: {schema: {$ref: "#/components/schemas/EventAttendance"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    delete:
+      tags: [Events]
+      operationId: deleteEventAttendance
+      description: Stops a registration. Requires `events.manage`. 409 `attendance_has_attendees` while attendees are registered.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}
+      responses:
+        "204": {description: Registration deleted.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /events/{eventId}/attendance/{eventAttendanceId}/register:
+    parameters: [{$ref: "#/components/parameters/EventId"}, {$ref: "#/components/parameters/EventAttendanceId"}]
+    post:
+      tags: [Events]
+      operationId: registerForEventAttendance
+      description: |
+        Registers the caller's own Person as an attendee. Requires `events.signup`. 409 codes: `registration_closed`
+        (event not confirmed, target cancelled or ended), `event_read_only`, `person_not_eligible`,
+        `training_missing`, `registration_full`, `already_registered`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "201": {description: Registered., content: {application/json: {schema: {$ref: "#/components/schemas/EventAttendee"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /events/{eventId}/attendance/{eventAttendanceId}/attendees:
+    parameters: [{$ref: "#/components/parameters/EventId"}, {$ref: "#/components/parameters/EventAttendanceId"}]
+    post:
+      tags: [Events]
+      operationId: addEventAttendee
+      description: |
+        Registers someone else, a Person or a name with an e-mail address. Requires `events.staffing.manage` or
+        `events.assign`. Roles and trainings do not apply; capacity does. 409 codes as for registering.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/EventAttendeeInput"}}}}
+      responses:
+        "201": {description: Attendee added., content: {application/json: {schema: {$ref: "#/components/schemas/EventAttendee"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /events/{eventId}/attendees/{eventAttendeeId}/cancel:
+    parameters: [{$ref: "#/components/parameters/EventId"}, {$ref: "#/components/parameters/EventAttendeeId"}]
+    post:
+      tags: [Events]
+      operationId: cancelEventAttendee
+      description: |
+        Ends a registration: the caller's own with `events.signup`, anyone's with `events.staffing.manage` or
+        `events.assign`. Other people's registrations answer 404 otherwise. 409 codes: `conflict` (not active),
+        `event_read_only`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "204": {description: Registration cancelled.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /event-eligibility-roles:
     get: {tags: [Events], operationId: listEventEligibilityRoles, security: [{sessionCookie: []}], responses: {"200": {description: Roles usable for Event eligibility., content: {application/json: {schema: {$ref: "#/components/schemas/EventRoleList"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "403": {$ref: "#/components/responses/Forbidden"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
   /event-people:
@@ -4109,6 +4236,53 @@ paths:
   /public/event-signups/current/cancel:
     parameters: [{$ref: "#/components/parameters/EventSignupTokenHeader"}]
     post: {tags: [Public Events], operationId: cancelCurrentEventSignup, security: [{eventSignupToken: []}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}, responses: {"200": {description: Signup cancelled., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignup"}}}}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
+
+  /public/events/{publicId}/email-codes:
+    parameters: [{$ref: "#/components/parameters/PublicEventId"}]
+    post:
+      tags: [Public Events]
+      operationId: requestPublicEventEmailCode
+      description: |
+        Mails a six-digit code that confirms an e-mail address for a helper signup or a registration without an
+        account. The code is valid for 15 minutes and five attempts. 503 `mail_unavailable` without mail delivery.
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/EventEmailCodeRequest"}}}}
+      responses:
+        "204": {description: Code sent., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /public/events/{publicId}/attendance/{eventAttendanceId}/registrations:
+    parameters: [{$ref: "#/components/parameters/PublicEventId"}, {$ref: "#/components/parameters/EventAttendanceId"}]
+    post:
+      tags: [Public Events]
+      operationId: createPublicEventRegistration
+      description: |
+        Registers on the public page without an account: with a name and an e-mail address confirmed by `emailCode`
+        where the registration takes `verified` signups, or with `anonymous: true` where it takes `anonymous` ones.
+        Every refusal is 409 `signup_unavailable`; a wrong code is 422 `email_code_invalid`.
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/PublicEventRegistrationRequest"}}}}
+      responses:
+        "201": {description: Registered, with a one-time management URL for registrations with an e-mail address., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/PublicEventRegistrationResult"}}}}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /public/event-registrations/current/cancel:
+    parameters: [{$ref: "#/components/parameters/EventSignupTokenHeader"}]
+    post:
+      tags: [Public Events]
+      operationId: cancelCurrentEventRegistration
+      description: Cancels the registration the management token belongs to.
+      security: [{eventSignupToken: []}]
+      responses:
+        "204": {description: Registration cancelled., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
 
   /events/public/{publicId}/signups:
     parameters: [{$ref: "#/components/parameters/PublicEventId"}]
@@ -15592,6 +15766,16 @@ components:
       in: path
       required: true
       schema: {$ref: "#/components/schemas/UUIDv7"}
+    EventAttendanceId:
+      name: eventAttendanceId
+      in: path
+      required: true
+      schema: {$ref: "#/components/schemas/UUIDv7"}
+    EventAttendeeId:
+      name: eventAttendeeId
+      in: path
+      required: true
+      schema: {$ref: "#/components/schemas/UUIDv7"}
     EventFileId:
       name: eventFileId
       in: path
@@ -19418,19 +19602,21 @@ components:
         Why the caller cannot join a position. `no_permission`: no `events.signup`; `closed`: event closed, shift
         closed or cancelled, session cancelled, shift ended or signup window passed; `not_open`: event not confirmed or
         shift still a draft; `opens_at`: signup window starts at `opensAt`; `already_joined`: the caller has a place in
-        this shift; `full`; `roles_only`: only members with one of `roleNames`.
-      enum: [no_permission, closed, not_open, opens_at, already_joined, full, roles_only]
+        this shift; `full`; `roles_only`: only members with one of `roleNames`; `training_missing`: the caller lacks one
+        of `missingTrainings`.
+      enum: [no_permission, closed, not_open, opens_at, already_joined, full, roles_only, training_missing]
     EventParticipationHelper:
       type: object
       additionalProperties: false
-      required: [isMe]
+      required: [isMe, isAnonymous]
       properties:
-        displayName: {type: string, maxLength: 201, nullable: true, description: Null when the personal data was erased.}
+        displayName: {type: string, maxLength: 201, nullable: true, description: Null when the personal data was erased or the helper signed up anonymously.}
         isMe: {type: boolean}
+        isAnonymous: {type: boolean}
     EventParticipationPosition:
       type: object
       additionalProperties: false
-      required: [id, name, requiredCount, filledCount, joinable, roleNames]
+      required: [id, name, requiredCount, filledCount, joinable, roleNames, trainingNames, missingTrainings, publicSignup, isPublic]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string, maxLength: 200}
@@ -19442,6 +19628,10 @@ components:
         reason: {allOf: [{$ref: "#/components/schemas/EventJoinReason"}], nullable: true}
         opensAt: {type: string, format: date-time, nullable: true}
         roleNames: {type: array, description: Roles that may fill the position; empty when anyone may., items: {type: string, maxLength: 100}}
+        trainingNames: {type: array, description: Trainings the position requires., items: {type: string, maxLength: 150}}
+        missingTrainings: {type: array, description: Required trainings the caller does not hold., items: {type: string, maxLength: 150}}
+        publicSignup: {$ref: "#/components/schemas/EventPublicSignup"}
+        isPublic: {type: boolean, description: Listed on the public page.}
         helpers:
           type: array
           nullable: true
@@ -19714,11 +19904,14 @@ components:
         requiredCount: {type: integer, minimum: 1, maximum: 1000}
         eligibilityMode: {$ref: "#/components/schemas/EventEligibilityMode"}
         eligibleRoleIds: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/UUIDv7"}}
+        trainingIds: {type: array, uniqueItems: true, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}, description: Trainings a helper must hold; default none.}
+        publicSignup: {$ref: "#/components/schemas/EventPublicSignup"}
+        isPublic: {type: boolean, description: "Listed on the public page; default false. Forced true when `publicSignup` is not `none`."}
     EventRequirement:
       type: object
       additionalProperties: false
       description: A position of a shift. `eligibleRoleIds` is empty for callers without staffing permissions.
-      required: [id, eventId, shiftId, name, requiredCount, filledCount, eligibilityMode, eligibleRoleIds, version, createdAt, updatedAt]
+      required: [id, eventId, shiftId, name, requiredCount, filledCount, eligibilityMode, eligibleRoleIds, trainingIds, publicSignup, isPublic, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         eventId: {$ref: "#/components/schemas/UUIDv7"}
@@ -19729,6 +19922,9 @@ components:
         filledCount: {type: integer, minimum: 0}
         eligibilityMode: {$ref: "#/components/schemas/EventEligibilityMode"}
         eligibleRoleIds: {type: array, items: {$ref: "#/components/schemas/UUIDv7"}}
+        trainingIds: {type: array, items: {$ref: "#/components/schemas/UUIDv7"}}
+        publicSignup: {$ref: "#/components/schemas/EventPublicSignup"}
+        isPublic: {type: boolean}
         version: {$ref: "#/components/schemas/Version"}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
@@ -19749,9 +19945,10 @@ components:
     EventAssignment:
       type: object
       additionalProperties: false
-      required: [id, eventId, shiftId, requirementId, source, status, version, createdAt, updatedAt]
+      required: [id, eventId, shiftId, requirementId, source, status, isAnonymous, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
+        isAnonymous: {type: boolean, description: A helper counted without any details.}
         eventId: {$ref: "#/components/schemas/UUIDv7"}
         shiftId: {$ref: "#/components/schemas/UUIDv7"}
         requirementId: {$ref: "#/components/schemas/UUIDv7"}
@@ -19833,8 +20030,9 @@ components:
     EventHelper:
       type: object
       additionalProperties: false
-      required: [key, sources, conflictOverridden, shifts]
+      required: [key, sources, conflictOverridden, isAnonymous, shifts]
       properties:
+        isAnonymous: {type: boolean, description: Anonymous helpers are grouped per signup and have no name.}
         key: {type: string, maxLength: 300, description: Stable grouping key within this response.}
         personId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
         displayName: {type: string, maxLength: 201, nullable: true, description: Null when the personal data was erased.}
@@ -19896,17 +20094,120 @@ components:
         isBanner: {type: boolean}
         expectedVersion: {$ref: "#/components/schemas/Version"}
 
+    EventPublicSignup:
+      type: string
+      description: |
+        Who may sign up without an account on the public page: `none` (only with an account), `verified` (name and
+        an e-mail address confirmed by a code), `anonymous` (no details at all, also by code-confirmed address).
+      enum: [none, verified, anonymous]
+    EventTraining:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string, maxLength: 150}
+    EventTrainingList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties: {items: {type: array, items: {$ref: "#/components/schemas/EventTraining"}}}
+    EventAttendanceInput:
+      type: object
+      additionalProperties: false
+      required: [eligibilityMode, roleIds, trainingIds, publicSignup, isPublic]
+      properties:
+        sessionId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: The programme item; omit for the whole event.}
+        shiftId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: The shift; omit for the whole event.}
+        capacity: {type: integer, minimum: 1, maximum: 100000, nullable: true, description: Null for unlimited places.}
+        eligibilityMode: {$ref: "#/components/schemas/EventEligibilityMode"}
+        roleIds: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/UUIDv7"}}
+        trainingIds: {type: array, uniqueItems: true, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}}
+        publicSignup: {$ref: "#/components/schemas/EventPublicSignup"}
+        isPublic: {type: boolean}
+    UpdateEventAttendanceRequest:
+      type: object
+      additionalProperties: false
+      required: [eligibilityMode, roleIds, trainingIds, publicSignup, isPublic, expectedVersion]
+      properties:
+        capacity: {type: integer, minimum: 1, maximum: 100000, nullable: true}
+        eligibilityMode: {$ref: "#/components/schemas/EventEligibilityMode"}
+        roleIds: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/UUIDv7"}}
+        trainingIds: {type: array, uniqueItems: true, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}}
+        publicSignup: {$ref: "#/components/schemas/EventPublicSignup"}
+        isPublic: {type: boolean}
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+    EventAttendee:
+      type: object
+      additionalProperties: false
+      required: [id, attendanceId, isAnonymous, source, version, createdAt]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        attendanceId: {$ref: "#/components/schemas/UUIDv7"}
+        personId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        firstName: {type: string, maxLength: 100, nullable: true}
+        lastName: {type: string, maxLength: 100, nullable: true}
+        email: {type: string, maxLength: 254, nullable: true, description: Only with `events.staffing.manage` or `events.assign`.}
+        isAnonymous: {type: boolean}
+        source: {type: string, enum: [member, public, staff_entry]}
+        version: {$ref: "#/components/schemas/Version"}
+        createdAt: {type: string, format: date-time}
+    EventAttendeeInput:
+      type: object
+      additionalProperties: false
+      properties:
+        personId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        firstName: {type: string, maxLength: 100}
+        lastName: {type: string, maxLength: 100}
+        email: {type: string, format: email, maxLength: 254, nullable: true}
+    EventAttendance:
+      type: object
+      additionalProperties: false
+      required: [id, eventId, eligibilityMode, roles, trainings, publicSignup, isPublic, attendeeCount, missingRoles, missingTrainings, version, createdAt, updatedAt]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        eventId: {$ref: "#/components/schemas/UUIDv7"}
+        sessionId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        shiftId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        capacity: {type: integer, minimum: 1, nullable: true}
+        eligibilityMode: {$ref: "#/components/schemas/EventEligibilityMode"}
+        roles: {type: array, items: {$ref: "#/components/schemas/EventRole"}}
+        trainings: {type: array, items: {$ref: "#/components/schemas/EventTraining"}}
+        publicSignup: {$ref: "#/components/schemas/EventPublicSignup"}
+        isPublic: {type: boolean}
+        attendeeCount: {type: integer, minimum: 0}
+        myAttendeeId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        missingRoles: {type: boolean, description: The caller holds none of `roles`.}
+        missingTrainings: {type: array, items: {type: string, maxLength: 150}}
+        attendees:
+          type: array
+          nullable: true
+          description: Active attendees; null without permission to see names.
+          items: {$ref: "#/components/schemas/EventAttendee"}
+        version: {$ref: "#/components/schemas/Version"}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    EventAttendanceList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties: {items: {type: array, items: {$ref: "#/components/schemas/EventAttendance"}}}
     EventSignupRequest:
       type: object
       additionalProperties: false
-      required: [shiftId, requirementId, firstName, lastName]
+      description: |
+        A helper signup without an account. On a position with `publicSignup` `verified`, name, `email` and the
+        `emailCode` mailed to it are required; on one with `anonymous`, `anonymous: true` signs up without details.
+      required: [shiftId, requirementId]
       properties:
         shiftId: {$ref: "#/components/schemas/UUIDv7"}
         requirementId: {$ref: "#/components/schemas/UUIDv7"}
-        firstName: {type: string, minLength: 1, maxLength: 100}
-        lastName: {type: string, minLength: 1, maxLength: 100}
+        firstName: {type: string, maxLength: 100}
+        lastName: {type: string, maxLength: 100}
         email: {type: string, format: email, maxLength: 254, nullable: true}
         phone: {type: string, maxLength: 40, nullable: true}
+        emailCode: {type: string, pattern: "^[0-9]{6}$", nullable: true}
+        anonymous: {type: boolean}
     AuthenticatedEventSignupRequest:
       type: object
       additionalProperties: false
@@ -19966,7 +20267,7 @@ components:
     PublicEventRequirement:
       type: object
       additionalProperties: false
-      required: [id, name, requiredCount, filledCount, remainingCount, availability]
+      required: [id, name, requiredCount, filledCount, remainingCount, availability, publicSignup]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string, maxLength: 200}
@@ -19978,6 +20279,7 @@ components:
           type: string
           description: "`not_open`: signup has not started (or is switched off); `closed`: the shift has ended or stopped taking signups."
           enum: [available, full, not_open, closed, authenticated_only]
+        publicSignup: {$ref: "#/components/schemas/EventPublicSignup"}
     PublicEventSession:
       type: object
       additionalProperties: false
@@ -20014,7 +20316,7 @@ components:
     PublicEvent:
       type: object
       additionalProperties: false
-      required: [publicId, title, status, timeZone, publicSignupEnabled, hasBanner, sessions, shifts, files]
+      required: [publicId, title, status, timeZone, publicSignupEnabled, hasBanner, sessions, shifts, files, attendance]
       properties:
         publicId: {type: string, pattern: "^[A-Za-z0-9_-]{43}$"}
         title: {type: string, maxLength: 200}
@@ -20027,6 +20329,45 @@ components:
         sessions: {type: array, items: {$ref: "#/components/schemas/PublicEventSession"}}
         shifts: {type: array, items: {$ref: "#/components/schemas/PublicEventShift"}}
         files: {type: array, items: {$ref: "#/components/schemas/PublicEventFile"}}
+        attendance: {type: array, items: {$ref: "#/components/schemas/PublicEventAttendance"}}
+    PublicEventAttendance:
+      type: object
+      additionalProperties: false
+      description: A listed attendee registration for the event, a programme item (`sessionId`) or a shift (`shiftId`).
+      required: [id, publicSignup, open]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        sessionId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        shiftId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        capacity: {type: integer, minimum: 1, nullable: true}
+        freePlaces: {type: integer, minimum: 0, nullable: true}
+        publicSignup: {$ref: "#/components/schemas/EventPublicSignup"}
+        open: {type: boolean, description: Takes registrations without an account right now.}
+    EventEmailCodeRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email: {type: string, format: email, maxLength: 254}
+    PublicEventRegistrationRequest:
+      type: object
+      additionalProperties: false
+      required: [anonymous]
+      properties:
+        anonymous: {type: boolean}
+        firstName: {type: string, maxLength: 100}
+        lastName: {type: string, maxLength: 100}
+        email: {type: string, format: email, maxLength: 254, nullable: true}
+        emailCode: {type: string, pattern: "^[0-9]{6}$", nullable: true}
+    PublicEventRegistrationResult:
+      type: object
+      additionalProperties: false
+      required: [id, attendanceId, isAnonymous]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        attendanceId: {$ref: "#/components/schemas/UUIDv7"}
+        isAnonymous: {type: boolean}
+        managementUrl: {type: string, format: uri, nullable: true, writeOnly: true}
 
     BrandingAssetSlot:
       type: string

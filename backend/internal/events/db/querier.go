@@ -118,6 +118,7 @@ type Querier interface {
 	ListEventShifts(ctx context.Context, eventID uuid.UUID) ([]ListEventShiftsRow, error)
 	ListEventTaskLists(ctx context.Context, eventID uuid.UUID) ([]EventTaskList, error)
 	ListEventTasks(ctx context.Context, eventID uuid.UUID) ([]EventTask, error)
+	ListEventTrainings(ctx context.Context) ([]ListEventTrainingsRow, error)
 	ListExpiredEventAssignmentsForUpdate(ctx context.Context, cutoff pgtype.Timestamptz) ([]ListExpiredEventAssignmentsForUpdateRow, error)
 	// assignee_person_id narrows to one assignee, overdue_before to open tasks due before that time.
 	ListFilteredEventTasks(ctx context.Context, arg ListFilteredEventTasksParams) ([]EventTask, error)

@@ -3351,6 +3351,35 @@ func (q *Queries) ListEventTasks(ctx context.Context, eventID uuid.UUID) ([]Even
 	return items, nil
 }
 
+const listEventTrainings = `-- name: ListEventTrainings :many
+SELECT id, name FROM trainings WHERE active ORDER BY sort_order, lower(name), id
+`
+
+type ListEventTrainingsRow struct {
+	ID   uuid.UUID
+	Name string
+}
+
+func (q *Queries) ListEventTrainings(ctx context.Context) ([]ListEventTrainingsRow, error) {
+	rows, err := q.db.Query(ctx, listEventTrainings)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEventTrainingsRow{}
+	for rows.Next() {
+		var i ListEventTrainingsRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listExpiredEventAssignmentsForUpdate = `-- name: ListExpiredEventAssignmentsForUpdate :many
 SELECT a.id, a.event_id
 FROM event_shift_assignments a

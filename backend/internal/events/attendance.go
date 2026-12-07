@@ -1042,3 +1042,19 @@ func attendeeFromRow(row eventsdb.EventAttendee) Attendee {
 		CreatedAt: row.CreatedAt,
 	}
 }
+
+// ListTrainings lists the active trainings a position or a registration can require, for people who plan events.
+func (s *Service) ListTrainings(ctx context.Context, principal authorization.Principal) ([]Training, error) {
+	if !principal.Has(authorization.EventsManage) && !principal.Has(authorization.EventsStaffingManage) {
+		return nil, apperror.PermissionDenied
+	}
+	rows, err := eventsdb.New(s.pool).ListEventTrainings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]Training, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, Training{ID: row.ID, Name: row.Name})
+	}
+	return result, nil
+}
