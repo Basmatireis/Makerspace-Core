@@ -13,6 +13,7 @@ import (
 
 type Querier interface {
 	AddEventRequirementRole(ctx context.Context, arg AddEventRequirementRoleParams) error
+	AddEventRequirementTraining(ctx context.Context, arg AddEventRequirementTrainingParams) error
 	AdvisoryLockEventContact(ctx context.Context, lockKey int64) error
 	CancelEventAssignment(ctx context.Context, arg CancelEventAssignmentParams) (EventShiftAssignment, error)
 	ClearOtherEventBanners(ctx context.Context, arg ClearOtherEventBannersParams) error
@@ -20,6 +21,9 @@ type Querier interface {
 	CountEventAssignmentHistory(ctx context.Context, eventID uuid.UUID) (int64, error)
 	CountEventRequirementAssignmentHistory(ctx context.Context, requirementID uuid.UUID) (int64, error)
 	CountEventRequirementRoles(ctx context.Context, requirementID uuid.UUID) (int64, error)
+	CountExistingTrainings(ctx context.Context, ids []uuid.UUID) (int64, error)
+	CountMissingEventRequirementTrainings(ctx context.Context, arg CountMissingEventRequirementTrainingsParams) (int64, error)
+	CreateAnonymousEventAssignment(ctx context.Context, arg CreateAnonymousEventAssignmentParams) (EventShiftAssignment, error)
 	CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error)
 	CreateEventAssignment(ctx context.Context, arg CreateEventAssignmentParams) (EventShiftAssignment, error)
 	CreateEventFile(ctx context.Context, arg CreateEventFileParams) (EventFile, error)
@@ -31,6 +35,7 @@ type Querier interface {
 	DeleteDraftEvent(ctx context.Context, arg DeleteDraftEventParams) (uuid.UUID, error)
 	DeleteEventFile(ctx context.Context, arg DeleteEventFileParams) (uuid.UUID, error)
 	DeleteEventRequirement(ctx context.Context, arg DeleteEventRequirementParams) (uuid.UUID, error)
+	DeleteEventRequirementTrainings(ctx context.Context, requirementID uuid.UUID) error
 	DeleteEventSession(ctx context.Context, arg DeleteEventSessionParams) (uuid.UUID, error)
 	DeleteEventShift(ctx context.Context, arg DeleteEventShiftParams) (uuid.UUID, error)
 	DeleteEventTask(ctx context.Context, arg DeleteEventTaskParams) (uuid.UUID, error)
@@ -74,6 +79,10 @@ type Querier interface {
 	ListEventRequirementRoleIDs(ctx context.Context, requirementID uuid.UUID) ([]uuid.UUID, error)
 	// Eligibility roles of the event's positions and whether the person holds each of them.
 	ListEventRequirementRoles(ctx context.Context, arg ListEventRequirementRolesParams) ([]ListEventRequirementRolesRow, error)
+	ListEventRequirementTrainingIDs(ctx context.Context, requirementID uuid.UUID) ([]uuid.UUID, error)
+	// Required trainings of the event's positions and whether the person holds each of them (a training record, trained
+	// or trainer).
+	ListEventRequirementTrainings(ctx context.Context, arg ListEventRequirementTrainingsParams) ([]ListEventRequirementTrainingsRow, error)
 	ListEventRequirements(ctx context.Context, eventID uuid.UUID) ([]ListEventRequirementsRow, error)
 	ListEventSessions(ctx context.Context, eventID uuid.UUID) ([]EventSession, error)
 	ListEventShiftRequirementsForUpdate(ctx context.Context, arg ListEventShiftRequirementsForUpdateParams) ([]EventShiftRequirement, error)
@@ -103,6 +112,8 @@ type Querier interface {
 	RotateEventPublicID(ctx context.Context, arg RotateEventPublicIDParams) (Event, error)
 	ScrubEventAssignmentsForPerson(ctx context.Context, personID *uuid.UUID) ([]ScrubEventAssignmentsForPersonRow, error)
 	SetEventPublication(ctx context.Context, arg SetEventPublicationParams) (Event, error)
+	// A shift is on the public page when any of its positions is.
+	SyncEventShiftPublic(ctx context.Context, id uuid.UUID) error
 	TransitionEvent(ctx context.Context, arg TransitionEventParams) (Event, error)
 	UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event, error)
 	UpdateEventAssignmentContact(ctx context.Context, arg UpdateEventAssignmentContactParams) (EventShiftAssignment, error)

@@ -619,7 +619,82 @@ func validateRequirementInput(input RequirementInput) (RequirementInput, error) 
 	if input.EligibilityMode == EligibilityRoles && len(input.EligibleRoleIDs) == 0 {
 		return input, apperror.Invalid("role eligibility requires at least one Role")
 	}
+	if input.PublicSignup, input.IsPublic, err = validatePublicSignup(
+		input.PublicSignup,
+		input.IsPublic,
+		input.EligibilityMode,
+	); err != nil {
+		return input, err
+	}
+	input.TrainingIDs = uniqueIDs(input.TrainingIDs)
+	if len(input.TrainingIDs) > MaxRequiredTrainings {
+		return input, apperror.Invalid("at most 20 trainings can be required")
+	}
 	return input, nil
+}
+
+// MaxRequiredTrainings bounds the trainings a position or a registration may require.
+const MaxRequiredTrainings = 20
+
+// validatePublicSignup checks the public signup mode: people without an account can only sign up where any member
+// could, and such a position or registration is always listed on the public page.
+func validatePublicSignup(
+	mode PublicSignup,
+	isPublic bool,
+	eligibility EligibilityMode,
+) (PublicSignup, bool, error) {
+	if mode == "" {
+		mode = PublicSignupNone
+	}
+	switch mode {
+	case PublicSignupNone:
+		return mode, isPublic, nil
+	case PublicSignupVerified, PublicSignupAnonymous:
+		if eligibility != EligibilityAnyone {
+			return mode, isPublic, apperror.Invalid("signup without an account needs eligibility anyone")
+		}
+		return mode, true, nil
+	default:
+		return mode, isPublic, apperror.Invalid("publicSignup is invalid")
+	}
+}
+
+func uniqueIDs(values []uuid.UUID) []uuid.UUID {
+	seen := map[uuid.UUID]bool{}
+	result := make([]uuid.UUID, 0, len(values))
+	for _, value := range values {
+		if !seen[value] {
+			seen[value] = true
+			result = append(result, value)
+		}
+	}
+	return result
+}
+
+// replaceRequirementTrainings sets the trainings a position requires; every training must exist.
+func replaceRequirementTrainings(ctx context.Context, q *eventsdb.Queries, id uuid.UUID, trainingIDs []uuid.UUID) error {
+	if err := q.DeleteEventRequirementTrainings(ctx, id); err != nil {
+		return err
+	}
+	if len(trainingIDs) == 0 {
+		return nil
+	}
+	count, err := q.CountExistingTrainings(ctx, trainingIDs)
+	if err != nil {
+		return err
+	}
+	if count != int64(len(trainingIDs)) {
+		return apperror.Invalid("a required training does not exist")
+	}
+	for _, trainingID := range trainingIDs {
+		if err := q.AddEventRequirementTraining(
+			ctx,
+			eventsdb.AddEventRequirementTrainingParams{RequirementID: id, TrainingID: trainingID},
+		); err != nil {
+			return databaseError(err)
+		}
+	}
+	return nil
 }
 
 func replaceRequirementRoles(

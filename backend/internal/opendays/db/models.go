@@ -244,6 +244,63 @@ type Event struct {
 	UpdatedAt           time.Time
 }
 
+type EventAttendance struct {
+	ID              uuid.UUID
+	EventID         uuid.UUID
+	SessionID       *uuid.UUID
+	ShiftID         *uuid.UUID
+	Capacity        *int32
+	EligibilityMode string
+	PublicSignup    string
+	IsPublic        bool
+	Version         int32
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type EventAttendanceRole struct {
+	AttendanceID uuid.UUID
+	RoleID       uuid.UUID
+}
+
+type EventAttendanceTraining struct {
+	AttendanceID uuid.UUID
+	TrainingID   uuid.UUID
+}
+
+type EventAttendee struct {
+	ID                    uuid.UUID
+	EventID               uuid.UUID
+	AttendanceID          uuid.UUID
+	PersonID              *uuid.UUID
+	FirstNameSnapshot     *string
+	LastNameSnapshot      *string
+	EmailSnapshot         *string
+	EmailNormalized       *string
+	IsAnonymous           bool
+	Source                string
+	Status                string
+	ManagementTokenDigest []byte
+	CreatedByAccountID    *uuid.UUID
+	CancelledAt           pgtype.Timestamptz
+	CancelledByAccountID  *uuid.UUID
+	PersonalDataErasedAt  pgtype.Timestamptz
+	Version               int32
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+}
+
+type EventEmailCode struct {
+	ID              uuid.UUID
+	EventID         uuid.UUID
+	EmailNormalized string
+	CodeDigest      []byte
+	Attempts        int32
+	ExpiresAt       time.Time
+	ConsumedAt      pgtype.Timestamptz
+	CreatedAt       time.Time
+}
+
 type EventFile struct {
 	ID          uuid.UUID
 	EventID     uuid.UUID
@@ -311,6 +368,7 @@ type EventShiftAssignment struct {
 	Version                       int32
 	CreatedAt                     time.Time
 	UpdatedAt                     time.Time
+	IsAnonymous                   bool
 }
 
 type EventShiftRequirement struct {
@@ -324,11 +382,18 @@ type EventShiftRequirement struct {
 	Version         int32
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	PublicSignup    string
+	IsPublic        bool
 }
 
 type EventShiftRequirementRole struct {
 	RequirementID uuid.UUID
 	RoleID        uuid.UUID
+}
+
+type EventShiftRequirementTraining struct {
+	RequirementID uuid.UUID
+	TrainingID    uuid.UUID
 }
 
 type EventTask struct {

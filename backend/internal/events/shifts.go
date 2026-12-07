@@ -48,6 +48,10 @@ func listShifts(ctx context.Context, q *eventsdb.Queries, eventID uuid.UUID, sho
 				return nil, err
 			}
 		}
+		trainings, err := q.ListEventRequirementTrainingIDs(ctx, row.ID)
+		if err != nil {
+			return nil, err
+		}
 		byShift[row.ShiftID] = append(byShift[row.ShiftID], Requirement{
 			ID:              row.ID,
 			EventID:         row.EventID,
@@ -58,6 +62,9 @@ func listShifts(ctx context.Context, q *eventsdb.Queries, eventID uuid.UUID, sho
 			FilledCount:     int(row.FilledCount),
 			EligibilityMode: EligibilityMode(row.EligibilityMode),
 			EligibleRoleIDs: roles,
+			PublicSignup:    PublicSignup(row.PublicSignup),
+			IsPublic:        row.IsPublic,
+			TrainingIDs:     trainings,
 			Version:         int64(row.Version),
 			CreatedAt:       row.CreatedAt,
 			UpdatedAt:       row.UpdatedAt,
@@ -131,6 +138,9 @@ func (s *Service) CreateShift(
 		if err = createPosition(ctx, tx, q, &actor, eventID, id, requirement, requestID); err != nil {
 			return Shift{}, err
 		}
+	}
+	if err = q.SyncEventShiftPublic(ctx, id); err != nil {
+		return Shift{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return Shift{}, err
@@ -272,6 +282,8 @@ func (s *Service) UpdateShift(
 			Description:     requirement.Description,
 			RequiredCount:   int32(requirement.RequiredCount),
 			EligibilityMode: string(requirement.EligibilityMode),
+			PublicSignup:    string(requirement.PublicSignup),
+			IsPublic:        requirement.IsPublic,
 			ID:              row.ID,
 			ShiftID:         id,
 			EventID:         eventID,
@@ -282,10 +294,16 @@ func (s *Service) UpdateShift(
 		if err = replaceRequirementRoles(ctx, q, row.ID, requirement.EligibilityMode, requirement.EligibleRoleIDs); err != nil {
 			return Shift{}, err
 		}
+		if err = replaceRequirementTrainings(ctx, q, row.ID, requirement.TrainingIDs); err != nil {
+			return Shift{}, err
+		}
 		if err = eventAudit(ctx, tx, &actor, "event_requirement.updated", "event_requirement", row.ID, requestID,
 			requirementAuditFields, map[string]any{"eventId": eventID.String(), "shiftId": id.String()}); err != nil {
 			return Shift{}, err
 		}
+	}
+	if err = q.SyncEventShiftPublic(ctx, id); err != nil {
+		return Shift{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return Shift{}, err
@@ -352,15 +370,25 @@ func (s *Service) DuplicateShift(
 		if err != nil {
 			return Shift{}, err
 		}
+		trainings, err := q.ListEventRequirementTrainingIDs(ctx, position.ID)
+		if err != nil {
+			return Shift{}, err
+		}
 		if err = createPosition(ctx, tx, q, &actor, eventID, copyID, RequirementInput{
 			Name:            position.Name,
 			Description:     position.Description,
 			RequiredCount:   int(position.RequiredCount),
 			EligibilityMode: EligibilityMode(position.EligibilityMode),
 			EligibleRoleIDs: roles,
+			PublicSignup:    PublicSignup(position.PublicSignup),
+			IsPublic:        position.IsPublic,
+			TrainingIDs:     trainings,
 		}, requestID); err != nil {
 			return Shift{}, err
 		}
+	}
+	if err = q.SyncEventShiftPublic(ctx, copyID); err != nil {
+		return Shift{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return Shift{}, err
@@ -372,7 +400,10 @@ var (
 	shiftAuditFields = []string{
 		"sessionId", "name", "description", "startsAt", "endsAt", "signupWindow", "isPublic", "status", "requirements",
 	}
-	requirementAuditFields = []string{"name", "description", "requiredCount", "eligibilityMode", "eligibleRoleIds"}
+	requirementAuditFields = []string{
+		"name", "description", "requiredCount", "eligibilityMode", "eligibleRoleIds", "publicSignup", "isPublic",
+		"trainingIds",
+	}
 )
 
 func insertShift(ctx context.Context, q *eventsdb.Queries, eventID, id uuid.UUID, input ShiftInput) error {
@@ -410,10 +441,15 @@ func createPosition(
 		Description:     input.Description,
 		RequiredCount:   int32(input.RequiredCount),
 		EligibilityMode: string(input.EligibilityMode),
+		PublicSignup:    string(input.PublicSignup),
+		IsPublic:        input.IsPublic,
 	}); err != nil {
 		return databaseError(err)
 	}
 	if err := replaceRequirementRoles(ctx, q, id, input.EligibilityMode, input.EligibleRoleIDs); err != nil {
+		return err
+	}
+	if err := replaceRequirementTrainings(ctx, q, id, input.TrainingIDs); err != nil {
 		return err
 	}
 	return eventAudit(ctx, tx, actor, "event_requirement.created", "event_requirement", id, requestID,

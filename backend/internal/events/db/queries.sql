@@ -190,9 +190,12 @@ WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) AND version = sqlc.arg
 RETURNING id;
 
 -- name: CreateEventRequirement :one
-INSERT INTO event_shift_requirements (id, event_id, shift_id, name, description, required_count, eligibility_mode)
+INSERT INTO event_shift_requirements (
+    id, event_id, shift_id, name, description, required_count, eligibility_mode, public_signup, is_public
+)
 VALUES (sqlc.arg(id), sqlc.arg(event_id), sqlc.arg(shift_id), sqlc.arg(name), sqlc.narg(description),
-        sqlc.arg(required_count), sqlc.arg(eligibility_mode)) RETURNING *;
+        sqlc.arg(required_count), sqlc.arg(eligibility_mode), sqlc.arg(public_signup), sqlc.arg(is_public))
+RETURNING *;
 
 -- name: ListEventRequirements :many
 SELECT r.*,
@@ -215,7 +218,8 @@ FOR UPDATE;
 -- name: UpdateEventRequirement :one
 UPDATE event_shift_requirements
 SET name = sqlc.arg(name), description = sqlc.narg(description), required_count = sqlc.arg(required_count),
-    eligibility_mode = sqlc.arg(eligibility_mode), version = version + 1, updated_at = now()
+    eligibility_mode = sqlc.arg(eligibility_mode), public_signup = sqlc.arg(public_signup),
+    is_public = sqlc.arg(is_public), version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND shift_id = sqlc.arg(shift_id) AND event_id = sqlc.arg(event_id)
   AND version = sqlc.arg(expected_version)
 RETURNING *;
@@ -594,3 +598,49 @@ FOR UPDATE;
 
 -- name: CountEventRequirementAssignmentHistory :one
 SELECT count(*) FROM event_shift_assignments WHERE requirement_id = sqlc.arg(requirement_id);
+
+-- name: DeleteEventRequirementTrainings :exec
+DELETE FROM event_shift_requirement_trainings WHERE requirement_id = sqlc.arg(requirement_id);
+
+-- name: AddEventRequirementTraining :exec
+INSERT INTO event_shift_requirement_trainings (requirement_id, training_id)
+VALUES (sqlc.arg(requirement_id), sqlc.arg(training_id));
+
+-- name: ListEventRequirementTrainingIDs :many
+SELECT training_id FROM event_shift_requirement_trainings
+WHERE requirement_id = sqlc.arg(requirement_id)
+ORDER BY training_id;
+
+-- name: ListEventRequirementTrainings :many
+-- Required trainings of the event's positions and whether the person holds each of them (a training record, trained
+-- or trainer).
+SELECT rt.requirement_id, t.id AS training_id, t.name,
+       EXISTS (
+           SELECT 1 FROM training_records tr WHERE tr.training_id = t.id AND tr.person_id = sqlc.arg(person_id)
+       ) AS held
+FROM event_shift_requirement_trainings rt
+JOIN event_shift_requirements r ON r.id = rt.requirement_id
+JOIN trainings t ON t.id = rt.training_id
+WHERE r.event_id = sqlc.arg(event_id)
+ORDER BY lower(t.name), t.id;
+
+-- name: CountMissingEventRequirementTrainings :one
+SELECT count(*) FROM event_shift_requirement_trainings rt
+WHERE rt.requirement_id = sqlc.arg(requirement_id)
+  AND NOT EXISTS (
+      SELECT 1 FROM training_records tr WHERE tr.training_id = rt.training_id AND tr.person_id = sqlc.arg(person_id)
+  );
+
+-- name: CountExistingTrainings :one
+SELECT count(*) FROM trainings WHERE id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: SyncEventShiftPublic :exec
+-- A shift is on the public page when any of its positions is.
+UPDATE event_shifts s
+SET is_public = EXISTS (SELECT 1 FROM event_shift_requirements r WHERE r.shift_id = s.id AND r.is_public)
+WHERE s.id = sqlc.arg(id);
+
+-- name: CreateAnonymousEventAssignment :one
+INSERT INTO event_shift_assignments (id, event_id, shift_id, requirement_id, source, is_anonymous)
+VALUES (sqlc.arg(id), sqlc.arg(event_id), sqlc.arg(shift_id), sqlc.arg(requirement_id), 'public_signup', true)
+RETURNING *;

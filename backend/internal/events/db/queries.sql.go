@@ -28,6 +28,21 @@ func (q *Queries) AddEventRequirementRole(ctx context.Context, arg AddEventRequi
 	return err
 }
 
+const addEventRequirementTraining = `-- name: AddEventRequirementTraining :exec
+INSERT INTO event_shift_requirement_trainings (requirement_id, training_id)
+VALUES ($1, $2)
+`
+
+type AddEventRequirementTrainingParams struct {
+	RequirementID uuid.UUID
+	TrainingID    uuid.UUID
+}
+
+func (q *Queries) AddEventRequirementTraining(ctx context.Context, arg AddEventRequirementTrainingParams) error {
+	_, err := q.db.Exec(ctx, addEventRequirementTraining, arg.RequirementID, arg.TrainingID)
+	return err
+}
+
 const advisoryLockEventContact = `-- name: AdvisoryLockEventContact :exec
 SELECT pg_advisory_xact_lock($1)
 `
@@ -42,7 +57,7 @@ UPDATE event_shift_assignments
 SET status = 'cancelled', cancelled_at = now(), cancelled_by_account_id = $1,
     version = version + 1, updated_at = now()
 WHERE id = $2 AND version = $3 AND status = 'active'
-RETURNING id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at
+RETURNING id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at, is_anonymous
 `
 
 type CancelEventAssignmentParams struct {
@@ -77,6 +92,7 @@ func (q *Queries) CancelEventAssignment(ctx context.Context, arg CancelEventAssi
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsAnonymous,
 	)
 	return i, err
 }
@@ -141,6 +157,86 @@ func (q *Queries) CountEventRequirementRoles(ctx context.Context, requirementID 
 	return count, err
 }
 
+const countExistingTrainings = `-- name: CountExistingTrainings :one
+SELECT count(*) FROM trainings WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) CountExistingTrainings(ctx context.Context, ids []uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countExistingTrainings, ids)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countMissingEventRequirementTrainings = `-- name: CountMissingEventRequirementTrainings :one
+SELECT count(*) FROM event_shift_requirement_trainings rt
+WHERE rt.requirement_id = $1
+  AND NOT EXISTS (
+      SELECT 1 FROM training_records tr WHERE tr.training_id = rt.training_id AND tr.person_id = $2
+  )
+`
+
+type CountMissingEventRequirementTrainingsParams struct {
+	RequirementID uuid.UUID
+	PersonID      uuid.UUID
+}
+
+func (q *Queries) CountMissingEventRequirementTrainings(ctx context.Context, arg CountMissingEventRequirementTrainingsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countMissingEventRequirementTrainings, arg.RequirementID, arg.PersonID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const createAnonymousEventAssignment = `-- name: CreateAnonymousEventAssignment :one
+INSERT INTO event_shift_assignments (id, event_id, shift_id, requirement_id, source, is_anonymous)
+VALUES ($1, $2, $3, $4, 'public_signup', true)
+RETURNING id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at, is_anonymous
+`
+
+type CreateAnonymousEventAssignmentParams struct {
+	ID            uuid.UUID
+	EventID       uuid.UUID
+	ShiftID       uuid.UUID
+	RequirementID uuid.UUID
+}
+
+func (q *Queries) CreateAnonymousEventAssignment(ctx context.Context, arg CreateAnonymousEventAssignmentParams) (EventShiftAssignment, error) {
+	row := q.db.QueryRow(ctx, createAnonymousEventAssignment,
+		arg.ID,
+		arg.EventID,
+		arg.ShiftID,
+		arg.RequirementID,
+	)
+	var i EventShiftAssignment
+	err := row.Scan(
+		&i.ID,
+		&i.EventID,
+		&i.ShiftID,
+		&i.RequirementID,
+		&i.PersonID,
+		&i.FirstNameSnapshot,
+		&i.LastNameSnapshot,
+		&i.EmailSnapshot,
+		&i.EmailNormalized,
+		&i.PhoneSnapshot,
+		&i.PhoneNormalized,
+		&i.Source,
+		&i.Status,
+		&i.CreatedByAccountID,
+		&i.ManagementTokenDigest,
+		&i.ConflictOverriddenByAccountID,
+		&i.CancelledAt,
+		&i.CancelledByAccountID,
+		&i.PersonalDataErasedAt,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IsAnonymous,
+	)
+	return i, err
+}
+
 const createEvent = `-- name: CreateEvent :one
 INSERT INTO events (
     id, name, internal_description, location, owner_person_id, public_id, created_by_account_id
@@ -203,7 +299,7 @@ INSERT INTO event_shift_assignments (
     $6, $7, $8, $9,
     $10, $11, $12, $13,
     $14, $15
-) RETURNING id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at
+) RETURNING id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at, is_anonymous
 `
 
 type CreateEventAssignmentParams struct {
@@ -266,6 +362,7 @@ func (q *Queries) CreateEventAssignment(ctx context.Context, arg CreateEventAssi
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsAnonymous,
 	)
 	return i, err
 }
@@ -310,9 +407,12 @@ func (q *Queries) CreateEventFile(ctx context.Context, arg CreateEventFileParams
 }
 
 const createEventRequirement = `-- name: CreateEventRequirement :one
-INSERT INTO event_shift_requirements (id, event_id, shift_id, name, description, required_count, eligibility_mode)
+INSERT INTO event_shift_requirements (
+    id, event_id, shift_id, name, description, required_count, eligibility_mode, public_signup, is_public
+)
 VALUES ($1, $2, $3, $4, $5,
-        $6, $7) RETURNING id, event_id, shift_id, name, description, required_count, eligibility_mode, version, created_at, updated_at
+        $6, $7, $8, $9)
+RETURNING id, event_id, shift_id, name, description, required_count, eligibility_mode, version, created_at, updated_at, public_signup, is_public
 `
 
 type CreateEventRequirementParams struct {
@@ -323,6 +423,8 @@ type CreateEventRequirementParams struct {
 	Description     *string
 	RequiredCount   int32
 	EligibilityMode string
+	PublicSignup    string
+	IsPublic        bool
 }
 
 func (q *Queries) CreateEventRequirement(ctx context.Context, arg CreateEventRequirementParams) (EventShiftRequirement, error) {
@@ -334,6 +436,8 @@ func (q *Queries) CreateEventRequirement(ctx context.Context, arg CreateEventReq
 		arg.Description,
 		arg.RequiredCount,
 		arg.EligibilityMode,
+		arg.PublicSignup,
+		arg.IsPublic,
 	)
 	var i EventShiftRequirement
 	err := row.Scan(
@@ -347,6 +451,8 @@ func (q *Queries) CreateEventRequirement(ctx context.Context, arg CreateEventReq
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PublicSignup,
+		&i.IsPublic,
 	)
 	return i, err
 }
@@ -622,6 +728,15 @@ func (q *Queries) DeleteEventRequirement(ctx context.Context, arg DeleteEventReq
 	return id, err
 }
 
+const deleteEventRequirementTrainings = `-- name: DeleteEventRequirementTrainings :exec
+DELETE FROM event_shift_requirement_trainings WHERE requirement_id = $1
+`
+
+func (q *Queries) DeleteEventRequirementTrainings(ctx context.Context, requirementID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteEventRequirementTrainings, requirementID)
+	return err
+}
+
 const deleteEventSession = `-- name: DeleteEventSession :one
 DELETE FROM event_sessions
 WHERE id = $1 AND event_id = $2 AND version = $3
@@ -705,7 +820,7 @@ SET first_name_snapshot = NULL, last_name_snapshot = NULL,
     management_token_digest = NULL, personal_data_erased_at = now(),
     version = version + 1, updated_at = now()
 WHERE id = $1 AND personal_data_erased_at IS NULL
-RETURNING id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at
+RETURNING id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at, is_anonymous
 `
 
 func (q *Queries) EraseEventAssignmentPersonalData(ctx context.Context, id uuid.UUID) (EventShiftAssignment, error) {
@@ -734,6 +849,7 @@ func (q *Queries) EraseEventAssignmentPersonalData(ctx context.Context, id uuid.
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsAnonymous,
 	)
 	return i, err
 }
@@ -1024,7 +1140,7 @@ func (q *Queries) GetEvent(ctx context.Context, id uuid.UUID) (Event, error) {
 }
 
 const getEventAssignment = `-- name: GetEventAssignment :one
-SELECT id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at FROM event_shift_assignments WHERE id = $1 AND event_id = $2
+SELECT id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at, is_anonymous FROM event_shift_assignments WHERE id = $1 AND event_id = $2
 `
 
 type GetEventAssignmentParams struct {
@@ -1058,12 +1174,13 @@ func (q *Queries) GetEventAssignment(ctx context.Context, arg GetEventAssignment
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsAnonymous,
 	)
 	return i, err
 }
 
 const getEventAssignmentByTokenDigest = `-- name: GetEventAssignmentByTokenDigest :one
-SELECT id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at FROM event_shift_assignments WHERE management_token_digest = $1
+SELECT id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at, is_anonymous FROM event_shift_assignments WHERE management_token_digest = $1
 `
 
 func (q *Queries) GetEventAssignmentByTokenDigest(ctx context.Context, managementTokenDigest []byte) (EventShiftAssignment, error) {
@@ -1092,12 +1209,13 @@ func (q *Queries) GetEventAssignmentByTokenDigest(ctx context.Context, managemen
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsAnonymous,
 	)
 	return i, err
 }
 
 const getEventAssignmentByTokenDigestForUpdate = `-- name: GetEventAssignmentByTokenDigestForUpdate :one
-SELECT id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at FROM event_shift_assignments WHERE management_token_digest = $1 FOR UPDATE
+SELECT id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at, is_anonymous FROM event_shift_assignments WHERE management_token_digest = $1 FOR UPDATE
 `
 
 func (q *Queries) GetEventAssignmentByTokenDigestForUpdate(ctx context.Context, managementTokenDigest []byte) (EventShiftAssignment, error) {
@@ -1126,12 +1244,13 @@ func (q *Queries) GetEventAssignmentByTokenDigestForUpdate(ctx context.Context, 
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsAnonymous,
 	)
 	return i, err
 }
 
 const getEventAssignmentForUpdate = `-- name: GetEventAssignmentForUpdate :one
-SELECT id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at FROM event_shift_assignments WHERE id = $1 AND event_id = $2 FOR UPDATE
+SELECT id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at, is_anonymous FROM event_shift_assignments WHERE id = $1 AND event_id = $2 FOR UPDATE
 `
 
 type GetEventAssignmentForUpdateParams struct {
@@ -1165,6 +1284,7 @@ func (q *Queries) GetEventAssignmentForUpdate(ctx context.Context, arg GetEventA
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsAnonymous,
 	)
 	return i, err
 }
@@ -1344,7 +1464,7 @@ func (q *Queries) GetEventPerson(ctx context.Context, id uuid.UUID) (GetEventPer
 }
 
 const getEventRequirement = `-- name: GetEventRequirement :one
-SELECT id, event_id, shift_id, name, description, required_count, eligibility_mode, version, created_at, updated_at FROM event_shift_requirements
+SELECT id, event_id, shift_id, name, description, required_count, eligibility_mode, version, created_at, updated_at, public_signup, is_public FROM event_shift_requirements
 WHERE id = $1 AND shift_id = $2 AND event_id = $3
 `
 
@@ -1368,12 +1488,14 @@ func (q *Queries) GetEventRequirement(ctx context.Context, arg GetEventRequireme
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PublicSignup,
+		&i.IsPublic,
 	)
 	return i, err
 }
 
 const getEventRequirementForUpdate = `-- name: GetEventRequirementForUpdate :one
-SELECT id, event_id, shift_id, name, description, required_count, eligibility_mode, version, created_at, updated_at FROM event_shift_requirements
+SELECT id, event_id, shift_id, name, description, required_count, eligibility_mode, version, created_at, updated_at, public_signup, is_public FROM event_shift_requirements
 WHERE id = $1 AND shift_id = $2 AND event_id = $3
 FOR UPDATE
 `
@@ -1398,6 +1520,8 @@ func (q *Queries) GetEventRequirementForUpdate(ctx context.Context, arg GetEvent
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PublicSignup,
+		&i.IsPublic,
 	)
 	return i, err
 }
@@ -1665,7 +1789,7 @@ const linkEventAssignmentPerson = `-- name: LinkEventAssignmentPerson :one
 UPDATE event_shift_assignments
 SET person_id = $1, version = version + 1, updated_at = now()
 WHERE id = $2 AND version = $3 AND status = 'active' AND personal_data_erased_at IS NULL
-RETURNING id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at
+RETURNING id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at, is_anonymous
 `
 
 type LinkEventAssignmentPersonParams struct {
@@ -1700,12 +1824,13 @@ func (q *Queries) LinkEventAssignmentPerson(ctx context.Context, arg LinkEventAs
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsAnonymous,
 	)
 	return i, err
 }
 
 const listEventAssignments = `-- name: ListEventAssignments :many
-SELECT a.id, a.event_id, a.shift_id, a.requirement_id, a.person_id, a.first_name_snapshot, a.last_name_snapshot, a.email_snapshot, a.email_normalized, a.phone_snapshot, a.phone_normalized, a.source, a.status, a.created_by_account_id, a.management_token_digest, a.conflict_overridden_by_account_id, a.cancelled_at, a.cancelled_by_account_id, a.personal_data_erased_at, a.version, a.created_at, a.updated_at, p.first_name AS person_first_name, p.last_name AS person_last_name
+SELECT a.id, a.event_id, a.shift_id, a.requirement_id, a.person_id, a.first_name_snapshot, a.last_name_snapshot, a.email_snapshot, a.email_normalized, a.phone_snapshot, a.phone_normalized, a.source, a.status, a.created_by_account_id, a.management_token_digest, a.conflict_overridden_by_account_id, a.cancelled_at, a.cancelled_by_account_id, a.personal_data_erased_at, a.version, a.created_at, a.updated_at, a.is_anonymous, p.first_name AS person_first_name, p.last_name AS person_last_name
 FROM event_shift_assignments a
 LEFT JOIN people p ON p.id = a.person_id
 WHERE a.event_id = $1
@@ -1735,6 +1860,7 @@ type ListEventAssignmentsRow struct {
 	Version                       int32
 	CreatedAt                     time.Time
 	UpdatedAt                     time.Time
+	IsAnonymous                   bool
 	PersonFirstName               *string
 	PersonLastName                *string
 }
@@ -1771,6 +1897,7 @@ func (q *Queries) ListEventAssignments(ctx context.Context, eventID uuid.UUID) (
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IsAnonymous,
 			&i.PersonFirstName,
 			&i.PersonLastName,
 		); err != nil {
@@ -2052,8 +2179,85 @@ func (q *Queries) ListEventRequirementRoles(ctx context.Context, arg ListEventRe
 	return items, nil
 }
 
+const listEventRequirementTrainingIDs = `-- name: ListEventRequirementTrainingIDs :many
+SELECT training_id FROM event_shift_requirement_trainings
+WHERE requirement_id = $1
+ORDER BY training_id
+`
+
+func (q *Queries) ListEventRequirementTrainingIDs(ctx context.Context, requirementID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listEventRequirementTrainingIDs, requirementID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var training_id uuid.UUID
+		if err := rows.Scan(&training_id); err != nil {
+			return nil, err
+		}
+		items = append(items, training_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEventRequirementTrainings = `-- name: ListEventRequirementTrainings :many
+SELECT rt.requirement_id, t.id AS training_id, t.name,
+       EXISTS (
+           SELECT 1 FROM training_records tr WHERE tr.training_id = t.id AND tr.person_id = $1
+       ) AS held
+FROM event_shift_requirement_trainings rt
+JOIN event_shift_requirements r ON r.id = rt.requirement_id
+JOIN trainings t ON t.id = rt.training_id
+WHERE r.event_id = $2
+ORDER BY lower(t.name), t.id
+`
+
+type ListEventRequirementTrainingsParams struct {
+	PersonID uuid.UUID
+	EventID  uuid.UUID
+}
+
+type ListEventRequirementTrainingsRow struct {
+	RequirementID uuid.UUID
+	TrainingID    uuid.UUID
+	Name          string
+	Held          bool
+}
+
+// Required trainings of the event's positions and whether the person holds each of them (a training record, trained
+// or trainer).
+func (q *Queries) ListEventRequirementTrainings(ctx context.Context, arg ListEventRequirementTrainingsParams) ([]ListEventRequirementTrainingsRow, error) {
+	rows, err := q.db.Query(ctx, listEventRequirementTrainings, arg.PersonID, arg.EventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEventRequirementTrainingsRow{}
+	for rows.Next() {
+		var i ListEventRequirementTrainingsRow
+		if err := rows.Scan(
+			&i.RequirementID,
+			&i.TrainingID,
+			&i.Name,
+			&i.Held,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEventRequirements = `-- name: ListEventRequirements :many
-SELECT r.id, r.event_id, r.shift_id, r.name, r.description, r.required_count, r.eligibility_mode, r.version, r.created_at, r.updated_at,
+SELECT r.id, r.event_id, r.shift_id, r.name, r.description, r.required_count, r.eligibility_mode, r.version, r.created_at, r.updated_at, r.public_signup, r.is_public,
        count(a.id) FILTER (WHERE a.status = 'active')::bigint AS filled_count
 FROM event_shift_requirements r
 LEFT JOIN event_shift_assignments a ON a.requirement_id = r.id
@@ -2073,6 +2277,8 @@ type ListEventRequirementsRow struct {
 	Version         int32
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	PublicSignup    string
+	IsPublic        bool
 	FilledCount     int64
 }
 
@@ -2096,6 +2302,8 @@ func (q *Queries) ListEventRequirements(ctx context.Context, eventID uuid.UUID) 
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PublicSignup,
+			&i.IsPublic,
 			&i.FilledCount,
 		); err != nil {
 			return nil, err
@@ -2146,7 +2354,7 @@ func (q *Queries) ListEventSessions(ctx context.Context, eventID uuid.UUID) ([]E
 }
 
 const listEventShiftRequirementsForUpdate = `-- name: ListEventShiftRequirementsForUpdate :many
-SELECT id, event_id, shift_id, name, description, required_count, eligibility_mode, version, created_at, updated_at FROM event_shift_requirements
+SELECT id, event_id, shift_id, name, description, required_count, eligibility_mode, version, created_at, updated_at, public_signup, is_public FROM event_shift_requirements
 WHERE shift_id = $1 AND event_id = $2
 ORDER BY id
 FOR UPDATE
@@ -2177,6 +2385,8 @@ func (q *Queries) ListEventShiftRequirementsForUpdate(ctx context.Context, arg L
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PublicSignup,
+			&i.IsPublic,
 		); err != nil {
 			return nil, err
 		}
@@ -2476,7 +2686,7 @@ func (q *Queries) ListOwnComingUpShifts(ctx context.Context, arg ListOwnComingUp
 }
 
 const listOwnEventAssignments = `-- name: ListOwnEventAssignments :many
-SELECT a.id, a.event_id, a.shift_id, a.requirement_id, a.person_id, a.first_name_snapshot, a.last_name_snapshot, a.email_snapshot, a.email_normalized, a.phone_snapshot, a.phone_normalized, a.source, a.status, a.created_by_account_id, a.management_token_digest, a.conflict_overridden_by_account_id, a.cancelled_at, a.cancelled_by_account_id, a.personal_data_erased_at, a.version, a.created_at, a.updated_at FROM event_shift_assignments a
+SELECT a.id, a.event_id, a.shift_id, a.requirement_id, a.person_id, a.first_name_snapshot, a.last_name_snapshot, a.email_snapshot, a.email_normalized, a.phone_snapshot, a.phone_normalized, a.source, a.status, a.created_by_account_id, a.management_token_digest, a.conflict_overridden_by_account_id, a.cancelled_at, a.cancelled_by_account_id, a.personal_data_erased_at, a.version, a.created_at, a.updated_at, a.is_anonymous FROM event_shift_assignments a
 JOIN events e ON e.id = a.event_id
 WHERE e.public_id = $1 AND e.is_public AND a.person_id = $2
 ORDER BY a.created_at, a.id
@@ -2519,6 +2729,7 @@ func (q *Queries) ListOwnEventAssignments(ctx context.Context, arg ListOwnEventA
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IsAnonymous,
 		); err != nil {
 			return nil, err
 		}
@@ -2691,7 +2902,7 @@ func (q *Queries) ListUpcomingPublicEventSessions(ctx context.Context, arg ListU
 }
 
 const lockEventRequirement = `-- name: LockEventRequirement :one
-SELECT id, event_id, shift_id, name, description, required_count, eligibility_mode, version, created_at, updated_at FROM event_shift_requirements
+SELECT id, event_id, shift_id, name, description, required_count, eligibility_mode, version, created_at, updated_at, public_signup, is_public FROM event_shift_requirements
 WHERE id = $1
 FOR UPDATE
 `
@@ -2710,6 +2921,8 @@ func (q *Queries) LockEventRequirement(ctx context.Context, id uuid.UUID) (Event
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PublicSignup,
+		&i.IsPublic,
 	)
 	return i, err
 }
@@ -2731,7 +2944,7 @@ SET shift_id = $1, requirement_id = $2,
     conflict_overridden_by_account_id = $3,
     version = version + 1, updated_at = now()
 WHERE id = $4 AND version = $5 AND status = 'active' AND personal_data_erased_at IS NULL
-RETURNING id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at
+RETURNING id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at, is_anonymous
 `
 
 type MoveEventAssignmentParams struct {
@@ -2774,6 +2987,7 @@ func (q *Queries) MoveEventAssignment(ctx context.Context, arg MoveEventAssignme
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsAnonymous,
 	)
 	return i, err
 }
@@ -2938,6 +3152,18 @@ func (q *Queries) SetEventPublication(ctx context.Context, arg SetEventPublicati
 	return i, err
 }
 
+const syncEventShiftPublic = `-- name: SyncEventShiftPublic :exec
+UPDATE event_shifts s
+SET is_public = EXISTS (SELECT 1 FROM event_shift_requirements r WHERE r.shift_id = s.id AND r.is_public)
+WHERE s.id = $1
+`
+
+// A shift is on the public page when any of its positions is.
+func (q *Queries) SyncEventShiftPublic(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, syncEventShiftPublic, id)
+	return err
+}
+
 const transitionEvent = `-- name: TransitionEvent :one
 UPDATE events
 SET status = $1, closed_at = $2,
@@ -3050,7 +3276,7 @@ SET first_name_snapshot = $1, last_name_snapshot = $2,
     phone_snapshot = $5, phone_normalized = $6,
     version = version + 1, updated_at = now()
 WHERE id = $7 AND version = $8 AND status = 'active' AND personal_data_erased_at IS NULL
-RETURNING id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at
+RETURNING id, event_id, shift_id, requirement_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status, created_by_account_id, management_token_digest, conflict_overridden_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at, is_anonymous
 `
 
 type UpdateEventAssignmentContactParams struct {
@@ -3099,6 +3325,7 @@ func (q *Queries) UpdateEventAssignmentContact(ctx context.Context, arg UpdateEv
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsAnonymous,
 	)
 	return i, err
 }
@@ -3147,10 +3374,11 @@ func (q *Queries) UpdateEventFile(ctx context.Context, arg UpdateEventFileParams
 const updateEventRequirement = `-- name: UpdateEventRequirement :one
 UPDATE event_shift_requirements
 SET name = $1, description = $2, required_count = $3,
-    eligibility_mode = $4, version = version + 1, updated_at = now()
-WHERE id = $5 AND shift_id = $6 AND event_id = $7
-  AND version = $8
-RETURNING id, event_id, shift_id, name, description, required_count, eligibility_mode, version, created_at, updated_at
+    eligibility_mode = $4, public_signup = $5,
+    is_public = $6, version = version + 1, updated_at = now()
+WHERE id = $7 AND shift_id = $8 AND event_id = $9
+  AND version = $10
+RETURNING id, event_id, shift_id, name, description, required_count, eligibility_mode, version, created_at, updated_at, public_signup, is_public
 `
 
 type UpdateEventRequirementParams struct {
@@ -3158,6 +3386,8 @@ type UpdateEventRequirementParams struct {
 	Description     *string
 	RequiredCount   int32
 	EligibilityMode string
+	PublicSignup    string
+	IsPublic        bool
 	ID              uuid.UUID
 	ShiftID         uuid.UUID
 	EventID         uuid.UUID
@@ -3170,6 +3400,8 @@ func (q *Queries) UpdateEventRequirement(ctx context.Context, arg UpdateEventReq
 		arg.Description,
 		arg.RequiredCount,
 		arg.EligibilityMode,
+		arg.PublicSignup,
+		arg.IsPublic,
 		arg.ID,
 		arg.ShiftID,
 		arg.EventID,
@@ -3187,6 +3419,8 @@ func (q *Queries) UpdateEventRequirement(ctx context.Context, arg UpdateEventReq
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PublicSignup,
+		&i.IsPublic,
 	)
 	return i, err
 }

@@ -56,6 +56,16 @@ const (
 	EligibilityRoles  EligibilityMode = "roles"
 )
 
+// PublicSignup is whether people without an account may sign up for a position or register as attendees, and how:
+// not at all, with name and a confirmed e-mail address, or anonymously (only counted).
+type PublicSignup string
+
+const (
+	PublicSignupNone      PublicSignup = "none"
+	PublicSignupVerified  PublicSignup = "verified"
+	PublicSignupAnonymous PublicSignup = "anonymous"
+)
+
 // RequirementAvailability is whether the public can still sign up for a requirement.
 type RequirementAvailability string
 
@@ -302,6 +312,9 @@ type Requirement struct {
 	FilledCount          int
 	EligibilityMode      EligibilityMode
 	EligibleRoleIDs      []uuid.UUID
+	PublicSignup         PublicSignup
+	IsPublic             bool
+	TrainingIDs          []uuid.UUID
 	Availability         RequirementAvailability
 	Version              int64
 	CreatedAt, UpdatedAt time.Time
@@ -314,6 +327,10 @@ type RequirementInput struct {
 	RequiredCount   int
 	EligibilityMode EligibilityMode
 	EligibleRoleIDs []uuid.UUID
+	PublicSignup    PublicSignup
+	// IsPublic lists the position on the public page; always true when PublicSignup is not none.
+	IsPublic        bool
+	TrainingIDs     []uuid.UUID
 	ExpectedVersion int64
 }
 
@@ -460,6 +477,7 @@ const (
 	JoinReasonAlreadyJoined JoinReason = "already_joined"
 	JoinReasonFull          JoinReason = "full"
 	JoinReasonRolesOnly     JoinReason = "roles_only"
+	JoinReasonTraining      JoinReason = "training_missing"
 )
 
 // ParticipationHelper is a co-helper as members see them: a name only.
@@ -467,6 +485,8 @@ type ParticipationHelper struct {
 	// DisplayName is nil when the personal data was erased.
 	DisplayName *string
 	IsMe        bool
+	// IsAnonymous marks a helper who signed up without any details.
+	IsAnonymous bool
 }
 
 // ParticipationPosition is a position as the participant view shows it.
@@ -481,6 +501,10 @@ type ParticipationPosition struct {
 	Reason    JoinReason
 	OpensAt   *time.Time
 	RoleNames []string
+	// TrainingNames are the trainings the position requires; MissingTrainings the ones the person does not hold.
+	TrainingNames, MissingTrainings []string
+	PublicSignup                    PublicSignup
+	IsPublic                        bool
 	// Helpers is nil without permission to see names.
 	Helpers []ParticipationHelper
 }

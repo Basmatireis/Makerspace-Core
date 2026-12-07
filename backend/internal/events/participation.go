@@ -65,6 +65,21 @@ func (s *Service) Participation(
 	if err != nil {
 		return Participation{}, err
 	}
+	trainings, err := q.ListEventRequirementTrainings(
+		ctx,
+		eventsdb.ListEventRequirementTrainingsParams{EventID: eventID, PersonID: principal.PersonID},
+	)
+	if err != nil {
+		return Participation{}, err
+	}
+	trainingNames := map[uuid.UUID][]string{}
+	missingTrainings := map[uuid.UUID][]string{}
+	for _, training := range trainings {
+		trainingNames[training.RequirementID] = append(trainingNames[training.RequirementID], training.Name)
+		if !training.Held {
+			missingTrainings[training.RequirementID] = append(missingTrainings[training.RequirementID], training.Name)
+		}
+	}
 	roleNames := map[uuid.UUID][]string{}
 	eligible := map[uuid.UUID]bool{}
 	for _, role := range roles {
@@ -90,7 +105,8 @@ func (s *Service) Participation(
 			helpers[row.RequirementID] = append(helpers[row.RequirementID], ParticipationHelper{
 				DisplayName: helperName(row.PersonFirstName, row.PersonLastName, row.FirstNameSnapshot,
 					row.LastNameSnapshot),
-				IsMe: row.PersonID != nil && *row.PersonID == principal.PersonID,
+				IsMe:        row.PersonID != nil && *row.PersonID == principal.PersonID,
+				IsAnonymous: row.IsAnonymous,
 			})
 		}
 	}
@@ -120,10 +136,20 @@ func (s *Service) Participation(
 				Description:   requirement.Description,
 				RequiredCount: int(requirement.RequiredCount),
 				FilledCount:   int(requirement.FilledCount),
-				RoleNames:     roleNames[requirement.ID],
+				RoleNames:        roleNames[requirement.ID],
+				TrainingNames:    trainingNames[requirement.ID],
+				MissingTrainings: missingTrainings[requirement.ID],
+				PublicSignup:     PublicSignup(requirement.PublicSignup),
+				IsPublic:         requirement.IsPublic,
 			}
 			if position.RoleNames == nil {
 				position.RoleNames = []string{}
+			}
+			if position.TrainingNames == nil {
+				position.TrainingNames = []string{}
+			}
+			if position.MissingTrainings == nil {
+				position.MissingTrainings = []string{}
 			}
 			if id, ok := mine[requirement.ID]; ok {
 				position.MyAssignmentID = &id
@@ -150,6 +176,8 @@ func (s *Service) Participation(
 				position.Reason = JoinReasonFull
 			case EligibilityMode(requirement.EligibilityMode) == EligibilityRoles && !eligible[requirement.ID]:
 				position.Reason = JoinReasonRolesOnly
+			case len(position.MissingTrainings) > 0:
+				position.Reason = JoinReasonTraining
 			}
 			position.Joinable = position.Reason == ""
 			shift.Positions = append(shift.Positions, position)
@@ -259,6 +287,19 @@ func (s *Service) Join(
 	}
 	if eligible == nil || !*eligible {
 		return MyAssignment{}, apperror.Conflicting("person_not_eligible", "You do not have a role this position needs")
+	}
+	missing, err := q.CountMissingEventRequirementTrainings(
+		ctx,
+		eventsdb.CountMissingEventRequirementTrainingsParams{RequirementID: requirementID, PersonID: principal.PersonID},
+	)
+	if err != nil {
+		return MyAssignment{}, err
+	}
+	if missing > 0 {
+		return MyAssignment{}, apperror.Conflicting(
+			"training_missing",
+			"You do not hold a training this position needs",
+		)
 	}
 	count, err := q.CountActiveEventRequirementAssignments(ctx, requirementID)
 	if err != nil {
