@@ -12,21 +12,30 @@ import (
 )
 
 type Querier interface {
+	AddEventAttendanceRole(ctx context.Context, arg AddEventAttendanceRoleParams) error
+	AddEventAttendanceTraining(ctx context.Context, arg AddEventAttendanceTrainingParams) error
 	AddEventRequirementRole(ctx context.Context, arg AddEventRequirementRoleParams) error
 	AddEventRequirementTraining(ctx context.Context, arg AddEventRequirementTrainingParams) error
 	AdvisoryLockEventContact(ctx context.Context, lockKey int64) error
 	CancelEventAssignment(ctx context.Context, arg CancelEventAssignmentParams) (EventShiftAssignment, error)
+	CancelEventAttendee(ctx context.Context, arg CancelEventAttendeeParams) (EventAttendee, error)
 	ClearOtherEventBanners(ctx context.Context, arg ClearOtherEventBannersParams) error
 	ConsumeEventEmailCode(ctx context.Context, id uuid.UUID) error
+	CountActiveEventAttendees(ctx context.Context, attendanceID uuid.UUID) (int64, error)
 	CountActiveEventRequirementAssignments(ctx context.Context, requirementID uuid.UUID) (int64, error)
 	CountEventAssignmentHistory(ctx context.Context, eventID uuid.UUID) (int64, error)
 	CountEventRequirementAssignmentHistory(ctx context.Context, requirementID uuid.UUID) (int64, error)
 	CountEventRequirementRoles(ctx context.Context, requirementID uuid.UUID) (int64, error)
 	CountExistingTrainings(ctx context.Context, ids []uuid.UUID) (int64, error)
+	// Zero when the registration is open to any member or the person holds one of its roles.
+	CountMissingAttendanceRoles(ctx context.Context, arg CountMissingAttendanceRolesParams) (int64, error)
+	CountMissingAttendanceTrainings(ctx context.Context, arg CountMissingAttendanceTrainingsParams) (int64, error)
 	CountMissingEventRequirementTrainings(ctx context.Context, arg CountMissingEventRequirementTrainingsParams) (int64, error)
 	CreateAnonymousEventAssignment(ctx context.Context, arg CreateAnonymousEventAssignmentParams) (EventShiftAssignment, error)
 	CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error)
 	CreateEventAssignment(ctx context.Context, arg CreateEventAssignmentParams) (EventShiftAssignment, error)
+	CreateEventAttendance(ctx context.Context, arg CreateEventAttendanceParams) (EventAttendance, error)
+	CreateEventAttendee(ctx context.Context, arg CreateEventAttendeeParams) (EventAttendee, error)
 	CreateEventEmailCode(ctx context.Context, arg CreateEventEmailCodeParams) error
 	CreateEventFile(ctx context.Context, arg CreateEventFileParams) (EventFile, error)
 	CreateEventRequirement(ctx context.Context, arg CreateEventRequirementParams) (EventShiftRequirement, error)
@@ -35,6 +44,9 @@ type Querier interface {
 	CreateEventTask(ctx context.Context, arg CreateEventTaskParams) (EventTask, error)
 	CreateEventTaskList(ctx context.Context, arg CreateEventTaskListParams) (EventTaskList, error)
 	DeleteDraftEvent(ctx context.Context, arg DeleteDraftEventParams) (uuid.UUID, error)
+	DeleteEventAttendance(ctx context.Context, arg DeleteEventAttendanceParams) (uuid.UUID, error)
+	DeleteEventAttendanceRoles(ctx context.Context, attendanceID uuid.UUID) error
+	DeleteEventAttendanceTrainings(ctx context.Context, attendanceID uuid.UUID) error
 	DeleteEventFile(ctx context.Context, arg DeleteEventFileParams) (uuid.UUID, error)
 	DeleteEventRequirement(ctx context.Context, arg DeleteEventRequirementParams) (uuid.UUID, error)
 	DeleteEventRequirementTrainings(ctx context.Context, requirementID uuid.UUID) error
@@ -43,10 +55,12 @@ type Querier interface {
 	DeleteEventTask(ctx context.Context, arg DeleteEventTaskParams) (uuid.UUID, error)
 	DeleteEventTaskList(ctx context.Context, arg DeleteEventTaskListParams) (uuid.UUID, error)
 	DeleteStaleEventEmailCodes(ctx context.Context) error
+	EmailHasActiveAttendee(ctx context.Context, arg EmailHasActiveAttendeeParams) (bool, error)
 	EraseEventAssignmentPersonalData(ctx context.Context, id uuid.UUID) (EventShiftAssignment, error)
 	EventBannerExists(ctx context.Context, eventID uuid.UUID) (bool, error)
 	EventPublicationFacts(ctx context.Context, eventID uuid.UUID) (EventPublicationFactsRow, error)
 	FindContactEventShiftConflicts(ctx context.Context, arg FindContactEventShiftConflictsParams) ([]FindContactEventShiftConflictsRow, error)
+	FindEventAttendanceForTarget(ctx context.Context, arg FindEventAttendanceForTargetParams) (EventAttendance, error)
 	FindEventPeople(ctx context.Context, arg FindEventPeopleParams) ([]FindEventPeopleRow, error)
 	FindEventPeopleByExactContact(ctx context.Context, arg FindEventPeopleByExactContactParams) ([]FindEventPeopleByExactContactRow, error)
 	FindPersonEventShiftConflicts(ctx context.Context, arg FindPersonEventShiftConflictsParams) ([]FindPersonEventShiftConflictsRow, error)
@@ -55,6 +69,9 @@ type Querier interface {
 	GetEventAssignmentByTokenDigest(ctx context.Context, managementTokenDigest []byte) (EventShiftAssignment, error)
 	GetEventAssignmentByTokenDigestForUpdate(ctx context.Context, managementTokenDigest []byte) (EventShiftAssignment, error)
 	GetEventAssignmentForUpdate(ctx context.Context, arg GetEventAssignmentForUpdateParams) (EventShiftAssignment, error)
+	GetEventAttendanceForUpdate(ctx context.Context, arg GetEventAttendanceForUpdateParams) (EventAttendance, error)
+	GetEventAttendeeByTokenForUpdate(ctx context.Context, tokenDigest []byte) (GetEventAttendeeByTokenForUpdateRow, error)
+	GetEventAttendeeForUpdate(ctx context.Context, arg GetEventAttendeeForUpdateParams) (EventAttendee, error)
 	GetEventBanner(ctx context.Context, eventID uuid.UUID) (GetEventBannerRow, error)
 	GetEventByPublicID(ctx context.Context, publicID string) (Event, error)
 	GetEventFile(ctx context.Context, arg GetEventFileParams) (GetEventFileRow, error)
@@ -63,7 +80,9 @@ type Querier interface {
 	GetEventRequirement(ctx context.Context, arg GetEventRequirementParams) (EventShiftRequirement, error)
 	GetEventRequirementForUpdate(ctx context.Context, arg GetEventRequirementForUpdateParams) (EventShiftRequirement, error)
 	GetEventSession(ctx context.Context, arg GetEventSessionParams) (EventSession, error)
+	GetEventSessionTiming(ctx context.Context, arg GetEventSessionTimingParams) (GetEventSessionTimingRow, error)
 	GetEventShift(ctx context.Context, arg GetEventShiftParams) (GetEventShiftRow, error)
+	GetEventShiftTiming(ctx context.Context, arg GetEventShiftTimingParams) (GetEventShiftTimingRow, error)
 	GetEventTask(ctx context.Context, arg GetEventTaskParams) (EventTask, error)
 	GetEventTaskList(ctx context.Context, arg GetEventTaskListParams) (EventTaskList, error)
 	GetLatestEventEmailCodeForUpdate(ctx context.Context, arg GetLatestEventEmailCodeForUpdateParams) (EventEmailCode, error)
@@ -74,6 +93,11 @@ type Querier interface {
 	IncrementEventEmailCodeAttempts(ctx context.Context, id uuid.UUID) error
 	LinkEventAssignmentPerson(ctx context.Context, arg LinkEventAssignmentPersonParams) (EventShiftAssignment, error)
 	ListEventAssignments(ctx context.Context, eventID uuid.UUID) ([]ListEventAssignmentsRow, error)
+	ListEventAttendance(ctx context.Context, eventID uuid.UUID) ([]ListEventAttendanceRow, error)
+	// Roles of the event's registrations and whether the person holds each of them.
+	ListEventAttendanceRoles(ctx context.Context, arg ListEventAttendanceRolesParams) ([]ListEventAttendanceRolesRow, error)
+	ListEventAttendanceTrainings(ctx context.Context, arg ListEventAttendanceTrainingsParams) ([]ListEventAttendanceTrainingsRow, error)
+	ListEventAttendees(ctx context.Context, eventID uuid.UUID) ([]ListEventAttendeesRow, error)
 	ListEventEligibilityRoles(ctx context.Context) ([]ListEventEligibilityRolesRow, error)
 	ListEventFileIDsForDelete(ctx context.Context, eventID uuid.UUID) ([]uuid.UUID, error)
 	ListEventFiles(ctx context.Context, eventID uuid.UUID) ([]ListEventFilesRow, error)
@@ -112,6 +136,7 @@ type Querier interface {
 	LockPersonForEventAssignment(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	MoveEventAssignment(ctx context.Context, arg MoveEventAssignmentParams) (EventShiftAssignment, error)
 	PersonEligibleForEventRequirement(ctx context.Context, arg PersonEligibleForEventRequirementParams) (*bool, error)
+	PersonHasActiveAttendee(ctx context.Context, arg PersonHasActiveAttendeeParams) (bool, error)
 	PersonHasActiveShiftAssignment(ctx context.Context, arg PersonHasActiveShiftAssignmentParams) (bool, error)
 	ReplaceEventRequirementRoles(ctx context.Context, requirementID uuid.UUID) error
 	RotateEventPublicID(ctx context.Context, arg RotateEventPublicIDParams) (Event, error)
@@ -122,6 +147,7 @@ type Querier interface {
 	TransitionEvent(ctx context.Context, arg TransitionEventParams) (Event, error)
 	UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event, error)
 	UpdateEventAssignmentContact(ctx context.Context, arg UpdateEventAssignmentContactParams) (EventShiftAssignment, error)
+	UpdateEventAttendance(ctx context.Context, arg UpdateEventAttendanceParams) (EventAttendance, error)
 	UpdateEventFile(ctx context.Context, arg UpdateEventFileParams) (EventFile, error)
 	UpdateEventRequirement(ctx context.Context, arg UpdateEventRequirementParams) (EventShiftRequirement, error)
 	UpdateEventSession(ctx context.Context, arg UpdateEventSessionParams) (EventSession, error)

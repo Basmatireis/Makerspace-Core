@@ -131,11 +131,11 @@ func (s *Service) Participation(
 		)
 		for _, requirement := range byShift[row.ID] {
 			position := ParticipationPosition{
-				ID:            requirement.ID,
-				Name:          requirement.Name,
-				Description:   requirement.Description,
-				RequiredCount: int(requirement.RequiredCount),
-				FilledCount:   int(requirement.FilledCount),
+				ID:               requirement.ID,
+				Name:             requirement.Name,
+				Description:      requirement.Description,
+				RequiredCount:    int(requirement.RequiredCount),
+				FilledCount:      int(requirement.FilledCount),
 				RoleNames:        roleNames[requirement.ID],
 				TrainingNames:    trainingNames[requirement.ID],
 				MissingTrainings: missingTrainings[requirement.ID],

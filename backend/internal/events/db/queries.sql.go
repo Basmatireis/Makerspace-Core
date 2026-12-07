@@ -13,6 +13,35 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addEventAttendanceRole = `-- name: AddEventAttendanceRole :exec
+INSERT INTO event_attendance_roles (attendance_id, role_id) VALUES ($1, $2)
+`
+
+type AddEventAttendanceRoleParams struct {
+	AttendanceID uuid.UUID
+	RoleID       uuid.UUID
+}
+
+func (q *Queries) AddEventAttendanceRole(ctx context.Context, arg AddEventAttendanceRoleParams) error {
+	_, err := q.db.Exec(ctx, addEventAttendanceRole, arg.AttendanceID, arg.RoleID)
+	return err
+}
+
+const addEventAttendanceTraining = `-- name: AddEventAttendanceTraining :exec
+INSERT INTO event_attendance_trainings (attendance_id, training_id)
+VALUES ($1, $2)
+`
+
+type AddEventAttendanceTrainingParams struct {
+	AttendanceID uuid.UUID
+	TrainingID   uuid.UUID
+}
+
+func (q *Queries) AddEventAttendanceTraining(ctx context.Context, arg AddEventAttendanceTrainingParams) error {
+	_, err := q.db.Exec(ctx, addEventAttendanceTraining, arg.AttendanceID, arg.TrainingID)
+	return err
+}
+
 const addEventRequirementRole = `-- name: AddEventRequirementRole :exec
 INSERT INTO event_shift_requirement_roles (requirement_id, role_id)
 VALUES ($1, $2)
@@ -97,6 +126,46 @@ func (q *Queries) CancelEventAssignment(ctx context.Context, arg CancelEventAssi
 	return i, err
 }
 
+const cancelEventAttendee = `-- name: CancelEventAttendee :one
+UPDATE event_attendees
+SET status = 'cancelled', cancelled_at = now(), cancelled_by_account_id = $1,
+    management_token_digest = NULL, version = version + 1, updated_at = now()
+WHERE id = $2 AND status = 'active'
+RETURNING id, event_id, attendance_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, is_anonymous, source, status, management_token_digest, created_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at
+`
+
+type CancelEventAttendeeParams struct {
+	CancelledByAccountID *uuid.UUID
+	ID                   uuid.UUID
+}
+
+func (q *Queries) CancelEventAttendee(ctx context.Context, arg CancelEventAttendeeParams) (EventAttendee, error) {
+	row := q.db.QueryRow(ctx, cancelEventAttendee, arg.CancelledByAccountID, arg.ID)
+	var i EventAttendee
+	err := row.Scan(
+		&i.ID,
+		&i.EventID,
+		&i.AttendanceID,
+		&i.PersonID,
+		&i.FirstNameSnapshot,
+		&i.LastNameSnapshot,
+		&i.EmailSnapshot,
+		&i.EmailNormalized,
+		&i.IsAnonymous,
+		&i.Source,
+		&i.Status,
+		&i.ManagementTokenDigest,
+		&i.CreatedByAccountID,
+		&i.CancelledAt,
+		&i.CancelledByAccountID,
+		&i.PersonalDataErasedAt,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const clearOtherEventBanners = `-- name: ClearOtherEventBanners :exec
 UPDATE event_files
 SET is_banner = false, version = version + 1, updated_at = now()
@@ -120,6 +189,17 @@ UPDATE event_email_codes SET consumed_at = now() WHERE id = $1 AND consumed_at I
 func (q *Queries) ConsumeEventEmailCode(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, consumeEventEmailCode, id)
 	return err
+}
+
+const countActiveEventAttendees = `-- name: CountActiveEventAttendees :one
+SELECT count(*) FROM event_attendees WHERE attendance_id = $1 AND status = 'active'
+`
+
+func (q *Queries) CountActiveEventAttendees(ctx context.Context, attendanceID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countActiveEventAttendees, attendanceID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const countActiveEventRequirementAssignments = `-- name: CountActiveEventRequirementAssignments :one
@@ -172,6 +252,51 @@ SELECT count(*) FROM trainings WHERE id = ANY($1::uuid[])
 
 func (q *Queries) CountExistingTrainings(ctx context.Context, ids []uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countExistingTrainings, ids)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countMissingAttendanceRoles = `-- name: CountMissingAttendanceRoles :one
+SELECT CASE
+    WHEN at.eligibility_mode = 'anyone' THEN 0
+    WHEN EXISTS (
+        SELECT 1 FROM event_attendance_roles ar JOIN person_roles pr ON pr.role_id = ar.role_id
+        WHERE ar.attendance_id = at.id AND pr.person_id = $1
+    ) THEN 0
+    ELSE 1
+END::bigint AS missing
+FROM event_attendance at WHERE at.id = $2
+`
+
+type CountMissingAttendanceRolesParams struct {
+	PersonID     uuid.UUID
+	AttendanceID uuid.UUID
+}
+
+// Zero when the registration is open to any member or the person holds one of its roles.
+func (q *Queries) CountMissingAttendanceRoles(ctx context.Context, arg CountMissingAttendanceRolesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countMissingAttendanceRoles, arg.PersonID, arg.AttendanceID)
+	var missing int64
+	err := row.Scan(&missing)
+	return missing, err
+}
+
+const countMissingAttendanceTrainings = `-- name: CountMissingAttendanceTrainings :one
+SELECT count(*) FROM event_attendance_trainings atr
+WHERE atr.attendance_id = $1
+  AND NOT EXISTS (
+      SELECT 1 FROM training_records tr WHERE tr.training_id = atr.training_id AND tr.person_id = $2
+  )
+`
+
+type CountMissingAttendanceTrainingsParams struct {
+	AttendanceID uuid.UUID
+	PersonID     uuid.UUID
+}
+
+func (q *Queries) CountMissingAttendanceTrainings(ctx context.Context, arg CountMissingAttendanceTrainingsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countMissingAttendanceTrainings, arg.AttendanceID, arg.PersonID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -372,6 +497,120 @@ func (q *Queries) CreateEventAssignment(ctx context.Context, arg CreateEventAssi
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsAnonymous,
+	)
+	return i, err
+}
+
+const createEventAttendance = `-- name: CreateEventAttendance :one
+INSERT INTO event_attendance (
+    id, event_id, session_id, shift_id, capacity, eligibility_mode, public_signup, is_public
+) VALUES (
+    $1, $2, $3, $4, $5,
+    $6, $7, $8
+) RETURNING id, event_id, session_id, shift_id, capacity, eligibility_mode, public_signup, is_public, version, created_at, updated_at
+`
+
+type CreateEventAttendanceParams struct {
+	ID              uuid.UUID
+	EventID         uuid.UUID
+	SessionID       *uuid.UUID
+	ShiftID         *uuid.UUID
+	Capacity        *int32
+	EligibilityMode string
+	PublicSignup    string
+	IsPublic        bool
+}
+
+func (q *Queries) CreateEventAttendance(ctx context.Context, arg CreateEventAttendanceParams) (EventAttendance, error) {
+	row := q.db.QueryRow(ctx, createEventAttendance,
+		arg.ID,
+		arg.EventID,
+		arg.SessionID,
+		arg.ShiftID,
+		arg.Capacity,
+		arg.EligibilityMode,
+		arg.PublicSignup,
+		arg.IsPublic,
+	)
+	var i EventAttendance
+	err := row.Scan(
+		&i.ID,
+		&i.EventID,
+		&i.SessionID,
+		&i.ShiftID,
+		&i.Capacity,
+		&i.EligibilityMode,
+		&i.PublicSignup,
+		&i.IsPublic,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const createEventAttendee = `-- name: CreateEventAttendee :one
+INSERT INTO event_attendees (
+    id, event_id, attendance_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized,
+    is_anonymous, source, management_token_digest, created_by_account_id
+) VALUES (
+    $1, $2, $3, $4, $5,
+    $6, $7, $8, $9,
+    $10, $11, $12
+) RETURNING id, event_id, attendance_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, is_anonymous, source, status, management_token_digest, created_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at
+`
+
+type CreateEventAttendeeParams struct {
+	ID                    uuid.UUID
+	EventID               uuid.UUID
+	AttendanceID          uuid.UUID
+	PersonID              *uuid.UUID
+	FirstNameSnapshot     *string
+	LastNameSnapshot      *string
+	EmailSnapshot         *string
+	EmailNormalized       *string
+	IsAnonymous           bool
+	Source                string
+	ManagementTokenDigest []byte
+	CreatedByAccountID    *uuid.UUID
+}
+
+func (q *Queries) CreateEventAttendee(ctx context.Context, arg CreateEventAttendeeParams) (EventAttendee, error) {
+	row := q.db.QueryRow(ctx, createEventAttendee,
+		arg.ID,
+		arg.EventID,
+		arg.AttendanceID,
+		arg.PersonID,
+		arg.FirstNameSnapshot,
+		arg.LastNameSnapshot,
+		arg.EmailSnapshot,
+		arg.EmailNormalized,
+		arg.IsAnonymous,
+		arg.Source,
+		arg.ManagementTokenDigest,
+		arg.CreatedByAccountID,
+	)
+	var i EventAttendee
+	err := row.Scan(
+		&i.ID,
+		&i.EventID,
+		&i.AttendanceID,
+		&i.PersonID,
+		&i.FirstNameSnapshot,
+		&i.LastNameSnapshot,
+		&i.EmailSnapshot,
+		&i.EmailNormalized,
+		&i.IsAnonymous,
+		&i.Source,
+		&i.Status,
+		&i.ManagementTokenDigest,
+		&i.CreatedByAccountID,
+		&i.CancelledAt,
+		&i.CancelledByAccountID,
+		&i.PersonalDataErasedAt,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -716,6 +955,43 @@ func (q *Queries) DeleteDraftEvent(ctx context.Context, arg DeleteDraftEventPara
 	return id, err
 }
 
+const deleteEventAttendance = `-- name: DeleteEventAttendance :one
+DELETE FROM event_attendance
+WHERE id = $1 AND event_id = $2 AND version = $3
+RETURNING id
+`
+
+type DeleteEventAttendanceParams struct {
+	ID              uuid.UUID
+	EventID         uuid.UUID
+	ExpectedVersion int32
+}
+
+func (q *Queries) DeleteEventAttendance(ctx context.Context, arg DeleteEventAttendanceParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, deleteEventAttendance, arg.ID, arg.EventID, arg.ExpectedVersion)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const deleteEventAttendanceRoles = `-- name: DeleteEventAttendanceRoles :exec
+DELETE FROM event_attendance_roles WHERE attendance_id = $1
+`
+
+func (q *Queries) DeleteEventAttendanceRoles(ctx context.Context, attendanceID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteEventAttendanceRoles, attendanceID)
+	return err
+}
+
+const deleteEventAttendanceTrainings = `-- name: DeleteEventAttendanceTrainings :exec
+DELETE FROM event_attendance_trainings WHERE attendance_id = $1
+`
+
+func (q *Queries) DeleteEventAttendanceTrainings(ctx context.Context, attendanceID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteEventAttendanceTrainings, attendanceID)
+	return err
+}
+
 const deleteEventFile = `-- name: DeleteEventFile :one
 DELETE FROM event_files
 WHERE id = $1 AND event_id = $2 AND version = $3
@@ -853,6 +1129,26 @@ DELETE FROM event_email_codes WHERE expires_at < now() - interval '1 day'
 func (q *Queries) DeleteStaleEventEmailCodes(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, deleteStaleEventEmailCodes)
 	return err
+}
+
+const emailHasActiveAttendee = `-- name: EmailHasActiveAttendee :one
+SELECT EXISTS (
+    SELECT 1 FROM event_attendees
+    WHERE attendance_id = $1 AND email_normalized = $2
+      AND status = 'active'
+)
+`
+
+type EmailHasActiveAttendeeParams struct {
+	AttendanceID    uuid.UUID
+	EmailNormalized *string
+}
+
+func (q *Queries) EmailHasActiveAttendee(ctx context.Context, arg EmailHasActiveAttendeeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, emailHasActiveAttendee, arg.AttendanceID, arg.EmailNormalized)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const eraseEventAssignmentPersonalData = `-- name: EraseEventAssignmentPersonalData :one
@@ -993,6 +1289,39 @@ func (q *Queries) FindContactEventShiftConflicts(ctx context.Context, arg FindCo
 		return nil, err
 	}
 	return items, nil
+}
+
+const findEventAttendanceForTarget = `-- name: FindEventAttendanceForTarget :one
+SELECT id, event_id, session_id, shift_id, capacity, eligibility_mode, public_signup, is_public, version, created_at, updated_at FROM event_attendance
+WHERE event_id = $1
+  AND session_id IS NOT DISTINCT FROM $2::uuid
+  AND shift_id IS NOT DISTINCT FROM $3::uuid
+FOR UPDATE
+`
+
+type FindEventAttendanceForTargetParams struct {
+	EventID   uuid.UUID
+	SessionID *uuid.UUID
+	ShiftID   *uuid.UUID
+}
+
+func (q *Queries) FindEventAttendanceForTarget(ctx context.Context, arg FindEventAttendanceForTargetParams) (EventAttendance, error) {
+	row := q.db.QueryRow(ctx, findEventAttendanceForTarget, arg.EventID, arg.SessionID, arg.ShiftID)
+	var i EventAttendance
+	err := row.Scan(
+		&i.ID,
+		&i.EventID,
+		&i.SessionID,
+		&i.ShiftID,
+		&i.Capacity,
+		&i.EligibilityMode,
+		&i.PublicSignup,
+		&i.IsPublic,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const findEventPeople = `-- name: FindEventPeople :many
@@ -1331,6 +1660,129 @@ func (q *Queries) GetEventAssignmentForUpdate(ctx context.Context, arg GetEventA
 	return i, err
 }
 
+const getEventAttendanceForUpdate = `-- name: GetEventAttendanceForUpdate :one
+SELECT id, event_id, session_id, shift_id, capacity, eligibility_mode, public_signup, is_public, version, created_at, updated_at FROM event_attendance WHERE id = $1 AND event_id = $2 FOR UPDATE
+`
+
+type GetEventAttendanceForUpdateParams struct {
+	ID      uuid.UUID
+	EventID uuid.UUID
+}
+
+func (q *Queries) GetEventAttendanceForUpdate(ctx context.Context, arg GetEventAttendanceForUpdateParams) (EventAttendance, error) {
+	row := q.db.QueryRow(ctx, getEventAttendanceForUpdate, arg.ID, arg.EventID)
+	var i EventAttendance
+	err := row.Scan(
+		&i.ID,
+		&i.EventID,
+		&i.SessionID,
+		&i.ShiftID,
+		&i.Capacity,
+		&i.EligibilityMode,
+		&i.PublicSignup,
+		&i.IsPublic,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getEventAttendeeByTokenForUpdate = `-- name: GetEventAttendeeByTokenForUpdate :one
+SELECT ea.id, ea.event_id, ea.attendance_id, ea.person_id, ea.first_name_snapshot, ea.last_name_snapshot, ea.email_snapshot, ea.email_normalized, ea.is_anonymous, ea.source, ea.status, ea.management_token_digest, ea.created_by_account_id, ea.cancelled_at, ea.cancelled_by_account_id, ea.personal_data_erased_at, ea.version, ea.created_at, ea.updated_at, e.public_id
+FROM event_attendees ea
+JOIN events e ON e.id = ea.event_id
+WHERE ea.management_token_digest = $1 AND ea.status = 'active'
+FOR UPDATE OF ea
+`
+
+type GetEventAttendeeByTokenForUpdateRow struct {
+	ID                    uuid.UUID
+	EventID               uuid.UUID
+	AttendanceID          uuid.UUID
+	PersonID              *uuid.UUID
+	FirstNameSnapshot     *string
+	LastNameSnapshot      *string
+	EmailSnapshot         *string
+	EmailNormalized       *string
+	IsAnonymous           bool
+	Source                string
+	Status                string
+	ManagementTokenDigest []byte
+	CreatedByAccountID    *uuid.UUID
+	CancelledAt           pgtype.Timestamptz
+	CancelledByAccountID  *uuid.UUID
+	PersonalDataErasedAt  pgtype.Timestamptz
+	Version               int32
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	PublicID              string
+}
+
+func (q *Queries) GetEventAttendeeByTokenForUpdate(ctx context.Context, tokenDigest []byte) (GetEventAttendeeByTokenForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getEventAttendeeByTokenForUpdate, tokenDigest)
+	var i GetEventAttendeeByTokenForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.EventID,
+		&i.AttendanceID,
+		&i.PersonID,
+		&i.FirstNameSnapshot,
+		&i.LastNameSnapshot,
+		&i.EmailSnapshot,
+		&i.EmailNormalized,
+		&i.IsAnonymous,
+		&i.Source,
+		&i.Status,
+		&i.ManagementTokenDigest,
+		&i.CreatedByAccountID,
+		&i.CancelledAt,
+		&i.CancelledByAccountID,
+		&i.PersonalDataErasedAt,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PublicID,
+	)
+	return i, err
+}
+
+const getEventAttendeeForUpdate = `-- name: GetEventAttendeeForUpdate :one
+SELECT id, event_id, attendance_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, is_anonymous, source, status, management_token_digest, created_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at FROM event_attendees WHERE id = $1 AND event_id = $2 FOR UPDATE
+`
+
+type GetEventAttendeeForUpdateParams struct {
+	ID      uuid.UUID
+	EventID uuid.UUID
+}
+
+func (q *Queries) GetEventAttendeeForUpdate(ctx context.Context, arg GetEventAttendeeForUpdateParams) (EventAttendee, error) {
+	row := q.db.QueryRow(ctx, getEventAttendeeForUpdate, arg.ID, arg.EventID)
+	var i EventAttendee
+	err := row.Scan(
+		&i.ID,
+		&i.EventID,
+		&i.AttendanceID,
+		&i.PersonID,
+		&i.FirstNameSnapshot,
+		&i.LastNameSnapshot,
+		&i.EmailSnapshot,
+		&i.EmailNormalized,
+		&i.IsAnonymous,
+		&i.Source,
+		&i.Status,
+		&i.ManagementTokenDigest,
+		&i.CreatedByAccountID,
+		&i.CancelledAt,
+		&i.CancelledByAccountID,
+		&i.PersonalDataErasedAt,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getEventBanner = `-- name: GetEventBanner :one
 SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, f.original_filename, f.content_type, f.size_bytes, f.storage_key
 FROM event_files ef JOIN files f ON f.id = ef.file_id
@@ -1597,6 +2049,34 @@ func (q *Queries) GetEventSession(ctx context.Context, arg GetEventSessionParams
 	return i, err
 }
 
+const getEventSessionTiming = `-- name: GetEventSessionTiming :one
+SELECT id, status, starts_at, ends_at FROM event_sessions WHERE id = $1 AND event_id = $2
+`
+
+type GetEventSessionTimingParams struct {
+	ID      uuid.UUID
+	EventID uuid.UUID
+}
+
+type GetEventSessionTimingRow struct {
+	ID       uuid.UUID
+	Status   string
+	StartsAt time.Time
+	EndsAt   time.Time
+}
+
+func (q *Queries) GetEventSessionTiming(ctx context.Context, arg GetEventSessionTimingParams) (GetEventSessionTimingRow, error) {
+	row := q.db.QueryRow(ctx, getEventSessionTiming, arg.ID, arg.EventID)
+	var i GetEventSessionTimingRow
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.StartsAt,
+		&i.EndsAt,
+	)
+	return i, err
+}
+
 const getEventShift = `-- name: GetEventShift :one
 SELECT sh.id, sh.event_id, sh.session_id, sh.name, sh.description, sh.starts_at, sh.ends_at, sh.signup_opens_at, sh.signup_closes_at, sh.is_public, sh.status, sh.version, sh.created_at, sh.updated_at, s.status AS session_status
 FROM event_shifts sh
@@ -1646,6 +2126,34 @@ func (q *Queries) GetEventShift(ctx context.Context, arg GetEventShiftParams) (G
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SessionStatus,
+	)
+	return i, err
+}
+
+const getEventShiftTiming = `-- name: GetEventShiftTiming :one
+SELECT id, status, starts_at, ends_at FROM event_shifts WHERE id = $1 AND event_id = $2
+`
+
+type GetEventShiftTimingParams struct {
+	ID      uuid.UUID
+	EventID uuid.UUID
+}
+
+type GetEventShiftTimingRow struct {
+	ID       uuid.UUID
+	Status   string
+	StartsAt time.Time
+	EndsAt   time.Time
+}
+
+func (q *Queries) GetEventShiftTiming(ctx context.Context, arg GetEventShiftTimingParams) (GetEventShiftTimingRow, error) {
+	row := q.db.QueryRow(ctx, getEventShiftTiming, arg.ID, arg.EventID)
+	var i GetEventShiftTimingRow
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.StartsAt,
+		&i.EndsAt,
 	)
 	return i, err
 }
@@ -1979,6 +2487,234 @@ func (q *Queries) ListEventAssignments(ctx context.Context, eventID uuid.UUID) (
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.IsAnonymous,
+			&i.PersonFirstName,
+			&i.PersonLastName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEventAttendance = `-- name: ListEventAttendance :many
+SELECT at.id, at.event_id, at.session_id, at.shift_id, at.capacity, at.eligibility_mode, at.public_signup, at.is_public, at.version, at.created_at, at.updated_at,
+       (SELECT count(*) FROM event_attendees ea WHERE ea.attendance_id = at.id AND ea.status = 'active')::bigint
+           AS attendee_count
+FROM event_attendance at
+WHERE at.event_id = $1
+ORDER BY at.session_id NULLS FIRST, at.shift_id NULLS FIRST, at.id
+`
+
+type ListEventAttendanceRow struct {
+	ID              uuid.UUID
+	EventID         uuid.UUID
+	SessionID       *uuid.UUID
+	ShiftID         *uuid.UUID
+	Capacity        *int32
+	EligibilityMode string
+	PublicSignup    string
+	IsPublic        bool
+	Version         int32
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	AttendeeCount   int64
+}
+
+func (q *Queries) ListEventAttendance(ctx context.Context, eventID uuid.UUID) ([]ListEventAttendanceRow, error) {
+	rows, err := q.db.Query(ctx, listEventAttendance, eventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEventAttendanceRow{}
+	for rows.Next() {
+		var i ListEventAttendanceRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EventID,
+			&i.SessionID,
+			&i.ShiftID,
+			&i.Capacity,
+			&i.EligibilityMode,
+			&i.PublicSignup,
+			&i.IsPublic,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.AttendeeCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEventAttendanceRoles = `-- name: ListEventAttendanceRoles :many
+SELECT ar.attendance_id, ro.id AS role_id, ro.name,
+       EXISTS (SELECT 1 FROM person_roles pr WHERE pr.role_id = ro.id AND pr.person_id = $1) AS held
+FROM event_attendance_roles ar
+JOIN event_attendance at ON at.id = ar.attendance_id
+JOIN roles ro ON ro.id = ar.role_id
+WHERE at.event_id = $2
+ORDER BY lower(ro.name), ro.id
+`
+
+type ListEventAttendanceRolesParams struct {
+	PersonID uuid.UUID
+	EventID  uuid.UUID
+}
+
+type ListEventAttendanceRolesRow struct {
+	AttendanceID uuid.UUID
+	RoleID       uuid.UUID
+	Name         string
+	Held         bool
+}
+
+// Roles of the event's registrations and whether the person holds each of them.
+func (q *Queries) ListEventAttendanceRoles(ctx context.Context, arg ListEventAttendanceRolesParams) ([]ListEventAttendanceRolesRow, error) {
+	rows, err := q.db.Query(ctx, listEventAttendanceRoles, arg.PersonID, arg.EventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEventAttendanceRolesRow{}
+	for rows.Next() {
+		var i ListEventAttendanceRolesRow
+		if err := rows.Scan(
+			&i.AttendanceID,
+			&i.RoleID,
+			&i.Name,
+			&i.Held,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEventAttendanceTrainings = `-- name: ListEventAttendanceTrainings :many
+SELECT atr.attendance_id, t.id AS training_id, t.name,
+       EXISTS (
+           SELECT 1 FROM training_records tr WHERE tr.training_id = t.id AND tr.person_id = $1
+       ) AS held
+FROM event_attendance_trainings atr
+JOIN event_attendance at ON at.id = atr.attendance_id
+JOIN trainings t ON t.id = atr.training_id
+WHERE at.event_id = $2
+ORDER BY lower(t.name), t.id
+`
+
+type ListEventAttendanceTrainingsParams struct {
+	PersonID uuid.UUID
+	EventID  uuid.UUID
+}
+
+type ListEventAttendanceTrainingsRow struct {
+	AttendanceID uuid.UUID
+	TrainingID   uuid.UUID
+	Name         string
+	Held         bool
+}
+
+func (q *Queries) ListEventAttendanceTrainings(ctx context.Context, arg ListEventAttendanceTrainingsParams) ([]ListEventAttendanceTrainingsRow, error) {
+	rows, err := q.db.Query(ctx, listEventAttendanceTrainings, arg.PersonID, arg.EventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEventAttendanceTrainingsRow{}
+	for rows.Next() {
+		var i ListEventAttendanceTrainingsRow
+		if err := rows.Scan(
+			&i.AttendanceID,
+			&i.TrainingID,
+			&i.Name,
+			&i.Held,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEventAttendees = `-- name: ListEventAttendees :many
+SELECT ea.id, ea.event_id, ea.attendance_id, ea.person_id, ea.first_name_snapshot, ea.last_name_snapshot, ea.email_snapshot, ea.email_normalized, ea.is_anonymous, ea.source, ea.status, ea.management_token_digest, ea.created_by_account_id, ea.cancelled_at, ea.cancelled_by_account_id, ea.personal_data_erased_at, ea.version, ea.created_at, ea.updated_at, p.first_name AS person_first_name, p.last_name AS person_last_name
+FROM event_attendees ea
+LEFT JOIN people p ON p.id = ea.person_id
+WHERE ea.event_id = $1 AND ea.status = 'active'
+ORDER BY ea.created_at, ea.id
+`
+
+type ListEventAttendeesRow struct {
+	ID                    uuid.UUID
+	EventID               uuid.UUID
+	AttendanceID          uuid.UUID
+	PersonID              *uuid.UUID
+	FirstNameSnapshot     *string
+	LastNameSnapshot      *string
+	EmailSnapshot         *string
+	EmailNormalized       *string
+	IsAnonymous           bool
+	Source                string
+	Status                string
+	ManagementTokenDigest []byte
+	CreatedByAccountID    *uuid.UUID
+	CancelledAt           pgtype.Timestamptz
+	CancelledByAccountID  *uuid.UUID
+	PersonalDataErasedAt  pgtype.Timestamptz
+	Version               int32
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	PersonFirstName       *string
+	PersonLastName        *string
+}
+
+func (q *Queries) ListEventAttendees(ctx context.Context, eventID uuid.UUID) ([]ListEventAttendeesRow, error) {
+	rows, err := q.db.Query(ctx, listEventAttendees, eventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEventAttendeesRow{}
+	for rows.Next() {
+		var i ListEventAttendeesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EventID,
+			&i.AttendanceID,
+			&i.PersonID,
+			&i.FirstNameSnapshot,
+			&i.LastNameSnapshot,
+			&i.EmailSnapshot,
+			&i.EmailNormalized,
+			&i.IsAnonymous,
+			&i.Source,
+			&i.Status,
+			&i.ManagementTokenDigest,
+			&i.CreatedByAccountID,
+			&i.CancelledAt,
+			&i.CancelledByAccountID,
+			&i.PersonalDataErasedAt,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 			&i.PersonFirstName,
 			&i.PersonLastName,
 		); err != nil {
@@ -3094,6 +3830,25 @@ func (q *Queries) PersonEligibleForEventRequirement(ctx context.Context, arg Per
 	return eligible, err
 }
 
+const personHasActiveAttendee = `-- name: PersonHasActiveAttendee :one
+SELECT EXISTS (
+    SELECT 1 FROM event_attendees
+    WHERE attendance_id = $1 AND person_id = $2 AND status = 'active'
+)
+`
+
+type PersonHasActiveAttendeeParams struct {
+	AttendanceID uuid.UUID
+	PersonID     *uuid.UUID
+}
+
+func (q *Queries) PersonHasActiveAttendee(ctx context.Context, arg PersonHasActiveAttendeeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, personHasActiveAttendee, arg.AttendanceID, arg.PersonID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const personHasActiveShiftAssignment = `-- name: PersonHasActiveShiftAssignment :one
 SELECT EXISTS (
     SELECT 1 FROM event_shift_assignments
@@ -3407,6 +4162,52 @@ func (q *Queries) UpdateEventAssignmentContact(ctx context.Context, arg UpdateEv
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsAnonymous,
+	)
+	return i, err
+}
+
+const updateEventAttendance = `-- name: UpdateEventAttendance :one
+UPDATE event_attendance
+SET capacity = $1, eligibility_mode = $2,
+    public_signup = $3, is_public = $4,
+    version = version + 1, updated_at = now()
+WHERE id = $5 AND event_id = $6 AND version = $7
+RETURNING id, event_id, session_id, shift_id, capacity, eligibility_mode, public_signup, is_public, version, created_at, updated_at
+`
+
+type UpdateEventAttendanceParams struct {
+	Capacity        *int32
+	EligibilityMode string
+	PublicSignup    string
+	IsPublic        bool
+	ID              uuid.UUID
+	EventID         uuid.UUID
+	ExpectedVersion int32
+}
+
+func (q *Queries) UpdateEventAttendance(ctx context.Context, arg UpdateEventAttendanceParams) (EventAttendance, error) {
+	row := q.db.QueryRow(ctx, updateEventAttendance,
+		arg.Capacity,
+		arg.EligibilityMode,
+		arg.PublicSignup,
+		arg.IsPublic,
+		arg.ID,
+		arg.EventID,
+		arg.ExpectedVersion,
+	)
+	var i EventAttendance
+	err := row.Scan(
+		&i.ID,
+		&i.EventID,
+		&i.SessionID,
+		&i.ShiftID,
+		&i.Capacity,
+		&i.EligibilityMode,
+		&i.PublicSignup,
+		&i.IsPublic,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }

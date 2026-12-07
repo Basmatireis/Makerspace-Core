@@ -665,3 +665,151 @@ UPDATE event_email_codes SET attempts = attempts + 1 WHERE id = sqlc.arg(id);
 
 -- name: ConsumeEventEmailCode :exec
 UPDATE event_email_codes SET consumed_at = now() WHERE id = sqlc.arg(id) AND consumed_at IS NULL;
+
+-- name: ListEventAttendance :many
+SELECT at.*,
+       (SELECT count(*) FROM event_attendees ea WHERE ea.attendance_id = at.id AND ea.status = 'active')::bigint
+           AS attendee_count
+FROM event_attendance at
+WHERE at.event_id = sqlc.arg(event_id)
+ORDER BY at.session_id NULLS FIRST, at.shift_id NULLS FIRST, at.id;
+
+-- name: GetEventAttendanceForUpdate :one
+SELECT * FROM event_attendance WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) FOR UPDATE;
+
+-- name: FindEventAttendanceForTarget :one
+SELECT * FROM event_attendance
+WHERE event_id = sqlc.arg(event_id)
+  AND session_id IS NOT DISTINCT FROM sqlc.narg(session_id)::uuid
+  AND shift_id IS NOT DISTINCT FROM sqlc.narg(shift_id)::uuid
+FOR UPDATE;
+
+-- name: CreateEventAttendance :one
+INSERT INTO event_attendance (
+    id, event_id, session_id, shift_id, capacity, eligibility_mode, public_signup, is_public
+) VALUES (
+    sqlc.arg(id), sqlc.arg(event_id), sqlc.narg(session_id), sqlc.narg(shift_id), sqlc.narg(capacity),
+    sqlc.arg(eligibility_mode), sqlc.arg(public_signup), sqlc.arg(is_public)
+) RETURNING *;
+
+-- name: UpdateEventAttendance :one
+UPDATE event_attendance
+SET capacity = sqlc.narg(capacity), eligibility_mode = sqlc.arg(eligibility_mode),
+    public_signup = sqlc.arg(public_signup), is_public = sqlc.arg(is_public),
+    version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) AND version = sqlc.arg(expected_version)
+RETURNING *;
+
+-- name: DeleteEventAttendance :one
+DELETE FROM event_attendance
+WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) AND version = sqlc.arg(expected_version)
+RETURNING id;
+
+-- name: DeleteEventAttendanceRoles :exec
+DELETE FROM event_attendance_roles WHERE attendance_id = sqlc.arg(attendance_id);
+
+-- name: AddEventAttendanceRole :exec
+INSERT INTO event_attendance_roles (attendance_id, role_id) VALUES (sqlc.arg(attendance_id), sqlc.arg(role_id));
+
+-- name: DeleteEventAttendanceTrainings :exec
+DELETE FROM event_attendance_trainings WHERE attendance_id = sqlc.arg(attendance_id);
+
+-- name: AddEventAttendanceTraining :exec
+INSERT INTO event_attendance_trainings (attendance_id, training_id)
+VALUES (sqlc.arg(attendance_id), sqlc.arg(training_id));
+
+-- name: ListEventAttendanceRoles :many
+-- Roles of the event's registrations and whether the person holds each of them.
+SELECT ar.attendance_id, ro.id AS role_id, ro.name,
+       EXISTS (SELECT 1 FROM person_roles pr WHERE pr.role_id = ro.id AND pr.person_id = sqlc.arg(person_id)) AS held
+FROM event_attendance_roles ar
+JOIN event_attendance at ON at.id = ar.attendance_id
+JOIN roles ro ON ro.id = ar.role_id
+WHERE at.event_id = sqlc.arg(event_id)
+ORDER BY lower(ro.name), ro.id;
+
+-- name: ListEventAttendanceTrainings :many
+SELECT atr.attendance_id, t.id AS training_id, t.name,
+       EXISTS (
+           SELECT 1 FROM training_records tr WHERE tr.training_id = t.id AND tr.person_id = sqlc.arg(person_id)
+       ) AS held
+FROM event_attendance_trainings atr
+JOIN event_attendance at ON at.id = atr.attendance_id
+JOIN trainings t ON t.id = atr.training_id
+WHERE at.event_id = sqlc.arg(event_id)
+ORDER BY lower(t.name), t.id;
+
+-- name: ListEventAttendees :many
+SELECT ea.*, p.first_name AS person_first_name, p.last_name AS person_last_name
+FROM event_attendees ea
+LEFT JOIN people p ON p.id = ea.person_id
+WHERE ea.event_id = sqlc.arg(event_id) AND ea.status = 'active'
+ORDER BY ea.created_at, ea.id;
+
+-- name: CountActiveEventAttendees :one
+SELECT count(*) FROM event_attendees WHERE attendance_id = sqlc.arg(attendance_id) AND status = 'active';
+
+-- name: PersonHasActiveAttendee :one
+SELECT EXISTS (
+    SELECT 1 FROM event_attendees
+    WHERE attendance_id = sqlc.arg(attendance_id) AND person_id = sqlc.arg(person_id) AND status = 'active'
+);
+
+-- name: EmailHasActiveAttendee :one
+SELECT EXISTS (
+    SELECT 1 FROM event_attendees
+    WHERE attendance_id = sqlc.arg(attendance_id) AND email_normalized = sqlc.arg(email_normalized)
+      AND status = 'active'
+);
+
+-- name: CountMissingAttendanceRoles :one
+-- Zero when the registration is open to any member or the person holds one of its roles.
+SELECT CASE
+    WHEN at.eligibility_mode = 'anyone' THEN 0
+    WHEN EXISTS (
+        SELECT 1 FROM event_attendance_roles ar JOIN person_roles pr ON pr.role_id = ar.role_id
+        WHERE ar.attendance_id = at.id AND pr.person_id = sqlc.arg(person_id)
+    ) THEN 0
+    ELSE 1
+END::bigint AS missing
+FROM event_attendance at WHERE at.id = sqlc.arg(attendance_id);
+
+-- name: CountMissingAttendanceTrainings :one
+SELECT count(*) FROM event_attendance_trainings atr
+WHERE atr.attendance_id = sqlc.arg(attendance_id)
+  AND NOT EXISTS (
+      SELECT 1 FROM training_records tr WHERE tr.training_id = atr.training_id AND tr.person_id = sqlc.arg(person_id)
+  );
+
+-- name: CreateEventAttendee :one
+INSERT INTO event_attendees (
+    id, event_id, attendance_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized,
+    is_anonymous, source, management_token_digest, created_by_account_id
+) VALUES (
+    sqlc.arg(id), sqlc.arg(event_id), sqlc.arg(attendance_id), sqlc.narg(person_id), sqlc.narg(first_name_snapshot),
+    sqlc.narg(last_name_snapshot), sqlc.narg(email_snapshot), sqlc.narg(email_normalized), sqlc.arg(is_anonymous),
+    sqlc.arg(source), sqlc.narg(management_token_digest), sqlc.narg(created_by_account_id)
+) RETURNING *;
+
+-- name: GetEventAttendeeForUpdate :one
+SELECT * FROM event_attendees WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) FOR UPDATE;
+
+-- name: GetEventAttendeeByTokenForUpdate :one
+SELECT ea.*, e.public_id
+FROM event_attendees ea
+JOIN events e ON e.id = ea.event_id
+WHERE ea.management_token_digest = sqlc.arg(token_digest) AND ea.status = 'active'
+FOR UPDATE OF ea;
+
+-- name: CancelEventAttendee :one
+UPDATE event_attendees
+SET status = 'cancelled', cancelled_at = now(), cancelled_by_account_id = sqlc.narg(cancelled_by_account_id),
+    management_token_digest = NULL, version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id) AND status = 'active'
+RETURNING *;
+
+-- name: GetEventSessionTiming :one
+SELECT id, status, starts_at, ends_at FROM event_sessions WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id);
+
+-- name: GetEventShiftTiming :one
+SELECT id, status, starts_at, ends_at FROM event_shifts WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id);

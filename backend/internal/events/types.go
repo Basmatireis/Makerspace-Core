@@ -391,6 +391,7 @@ type PublicEvent struct {
 	Sessions            []Session
 	Shifts              []PublicShift
 	Files               []EventFile
+	Attendance          []PublicAttendance
 }
 
 type PublicShift struct {

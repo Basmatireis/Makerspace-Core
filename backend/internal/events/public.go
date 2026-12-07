@@ -164,6 +164,28 @@ func (s *Service) GetPublic(ctx context.Context, publicID string) (PublicEvent, 
 			)
 		}
 	}
+	attendance, err := publicAttendance(ctx, q, event, time.Now().UTC())
+	if err != nil {
+		return PublicEvent{}, err
+	}
+	listed := map[uuid.UUID]bool{}
+	for _, session := range result.Sessions {
+		listed[session.ID] = true
+	}
+	for _, shift := range result.Shifts {
+		listed[shift.ID] = true
+	}
+	result.Attendance = []PublicAttendance{}
+	for _, item := range attendance {
+		// A registration for a programme item or shift is shown only with that item.
+		if (item.SessionID != nil && !listed[*item.SessionID]) || (item.ShiftID != nil && !listed[*item.ShiftID]) {
+			continue
+		}
+		if !result.PublicSignupEnabled {
+			item.Open = false
+		}
+		result.Attendance = append(result.Attendance, item)
+	}
 	return result, nil
 }
 
