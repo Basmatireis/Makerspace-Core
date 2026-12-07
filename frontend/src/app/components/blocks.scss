@@ -364,31 +364,48 @@ a.card-list__row:focus-visible {
 // PanelFrame: the fixed detail panel docked beside a list from 92 rem, a bottom sheet below. The sheet sits above the
 // shell header (8000) and below Carbon modals (9000), so dialogs opened from it stay on top.
 .panel-frame--docked {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  min-inline-size: 0;
+  background: theme.$layer-01;
+  border-inline-start: 3px solid theme.$border-interactive;
+}
+
+// The panel's content sticks below the shell header while the list scrolls; the panel itself spans the list.
+.panel-frame__body {
   position: sticky;
   inset-block-start: 4rem;
-  align-self: start;
-  min-inline-size: 0;
+}
+
+// The docked panel draws the tile; the detail panel inside it adds no second edge.
+.panel-frame.panel-frame--docked .detail-panel {
+  border-inline-start: 0;
 }
 
 .panel-frame__empty {
   padding: $spacing-07 $spacing-05;
-  background: theme.$layer-01;
-  border-inline-start: 3px solid theme.$border-subtle-01;
   color: theme.$text-secondary;
   min-block-size: 12rem;
   @include type-style('body-compact-01');
 }
 
-// Nothing selected: the panel spans the list's full height with its short hint in the middle.
+// Nothing selected: a quiet edge and the short hint in the middle of the panel.
 .panel-frame--idle {
-  align-self: stretch;
+  border-inline-start-color: theme.$border-subtle-01;
+
+  .panel-frame__body {
+    position: static;
+    display: flex;
+    flex: 1;
+  }
 
   .panel-frame__empty {
     display: flex;
+    flex: 1;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    block-size: 100%;
     text-align: center;
   }
 }
