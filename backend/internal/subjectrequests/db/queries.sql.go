@@ -47,7 +47,8 @@ func (q *Queries) CountCalendarFeed(ctx context.Context, subjectPerson uuid.UUID
 
 const countEventContent = `-- name: CountEventContent :one
 SELECT ((SELECT count(*) FROM events e WHERE e.owner_person_id = $1::uuid)
-    + (SELECT count(*) FROM event_tasks et WHERE et.assignee_person_id = $1::uuid))::bigint AS total
+    + (SELECT count(*) FROM event_tasks et WHERE et.assignee_person_id = $1::uuid)
+    + (SELECT count(*) FROM event_invitations ei WHERE ei.person_id = $1::uuid))::bigint AS total
 `
 
 func (q *Queries) CountEventContent(ctx context.Context, subjectPerson uuid.UUID) (int64, error) {
@@ -498,7 +499,10 @@ SELECT jsonb_build_object(
     'ownedEvents', (SELECT COALESCE(jsonb_agg(jsonb_build_object('name', e.name, 'status', e.status, 'createdAt', e.created_at) ORDER BY e.created_at), '[]'::jsonb)
         FROM events e WHERE e.owner_person_id = $1::uuid),
     'assignedTasks', (SELECT COALESCE(jsonb_agg(jsonb_build_object('event', e.name, 'title', t.title, 'status', t.status, 'dueAt', t.due_at, 'completedAt', t.completed_at) ORDER BY t.created_at), '[]'::jsonb)
-        FROM event_tasks t JOIN events e ON e.id = t.event_id WHERE t.assignee_person_id = $1::uuid)
+        FROM event_tasks t JOIN events e ON e.id = t.event_id WHERE t.assignee_person_id = $1::uuid),
+    'invitations', (SELECT COALESCE(jsonb_agg(jsonb_build_object('event', e.name, 'role', r.name, 'invitedAt', i.created_at) ORDER BY i.created_at), '[]'::jsonb)
+        FROM event_invitations i JOIN events e ON e.id = i.event_id LEFT JOIN roles r ON r.id = i.role_id
+        WHERE i.person_id = $1::uuid)
 )::jsonb AS document
 `
 

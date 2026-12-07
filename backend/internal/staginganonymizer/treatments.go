@@ -95,6 +95,7 @@ var Tables = []Table{
 	{Name: "event_attendance", Columns: map[string]Treatment{"eligibility_mode": System, "public_signup": System}},
 	{Name: "event_attendance_roles"},
 	{Name: "event_attendance_trainings"},
+	{Name: "event_invitations"},
 	{Name: "event_attendees", Columns: map[string]Treatment{
 		"first_name_snapshot":     FakeName,
 		"last_name_snapshot":      FakeName,
@@ -105,7 +106,6 @@ var Tables = []Table{
 		"management_token_digest": Cleared,
 	}},
 	{Name: "event_email_codes", Emptied: EmptiedSignInState},
-	{Name: "event_invitations", Columns: map[string]Treatment{"message": Neutral}},
 	{Name: "event_sessions", Columns: map[string]Treatment{
 		"name":        Catalog,
 		"location":    Catalog,

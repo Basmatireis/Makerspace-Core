@@ -14,10 +14,13 @@ export function InvitationsPanel({
   eventId,
   eventName,
   closed,
+  draft,
 }: {
   eventId: string;
   eventName: string;
   closed: boolean;
+  /** Drafts take no invitations: invited people could not open them yet. */
+  draft: boolean;
 }) {
   const client = useQueryClient();
   const query = useQuery(eventInvitationsQueryOptions(eventId));
@@ -32,9 +35,13 @@ export function InvitationsPanel({
       <section className="event-panel-heading">
         <div>
           <h2>Invitations</h2>
-          <p>Invited people get a notification and see the event marked as invited in their list.</p>
+          <p>
+            {draft
+              ? 'Confirm the event to invite people.'
+              : 'Invited people get a notification and see the event marked as invited in their list.'}
+          </p>
         </div>
-        {!closed && (
+        {!closed && !draft && (
           <Button renderIcon={Add} size="sm" onClick={() => setInviting(true)}>
             Invite people
           </Button>

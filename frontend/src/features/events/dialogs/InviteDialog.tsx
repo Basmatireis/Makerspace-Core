@@ -47,7 +47,8 @@ export function InviteDialog({
       onClose();
     },
   });
-  const roleItems: EventRole[] = roles.data?.items ?? [];
+  // Inviting through the master role is refused: it would show who holds it.
+  const roleItems: EventRole[] = (roles.data?.items ?? []).filter((role) => role.name !== 'master');
   return (
     <Modal
       open

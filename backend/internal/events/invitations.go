@@ -87,8 +87,10 @@ func (s *Service) ListInvitations(
 	return result, nil
 }
 
-// Invite invites people by name and everyone who holds one of the roles now. People invited before are skipped and
-// not told again; each newly invited person raises event_invitation.
+// Invite invites people by name and everyone who holds one of the roles now, to a confirmed event. Only people with an
+// enabled account that may read events are invited: named people without one are refused, role holders without one
+// are left out. People invited before are skipped and not told again; each newly invited person raises
+// event_invitation. The message goes out with the notification only and is not stored.
 func (s *Service) Invite(
 	ctx context.Context,
 	principal authorization.Principal,
@@ -131,13 +133,16 @@ func (s *Service) Invite(
 	if EventStatus(event.Status).Closed() {
 		return InvitationResult{}, eventReadOnly()
 	}
+	if EventStatus(event.Status) != EventStatusConfirmed {
+		return InvitationResult{}, apperror.Invalid("Confirm the event before inviting people")
+	}
 	if len(people) > 0 {
-		found, err := q.ListActivePeopleByIDs(ctx, uuidStrings(people))
+		found, err := q.ListInvitablePeopleByIDs(ctx, uuidStrings(people))
 		if err != nil {
 			return InvitationResult{}, err
 		}
 		if len(found) != len(people) {
-			return InvitationResult{}, apperror.Invalid("A person to invite does not exist")
+			return InvitationResult{}, apperror.Invalid("Only people with an account that can see events can be invited")
 		}
 	}
 	// Who is reached through which role; a person also named directly counts as invited by name.
@@ -148,12 +153,12 @@ func (s *Service) Invite(
 		order = append(order, person)
 	}
 	if len(roles) > 0 {
-		count, err := q.CountRolesByIDs(ctx, uuidStrings(roles))
+		count, err := q.CountInvitableRolesByIDs(ctx, uuidStrings(roles))
 		if err != nil {
 			return InvitationResult{}, err
 		}
 		if int(count) != len(roles) {
-			return InvitationResult{}, apperror.Invalid("A role to invite does not exist")
+			return InvitationResult{}, apperror.Invalid("A role to invite does not exist or is the master role")
 		}
 		holders, err := q.ListPeopleWithRoles(ctx, uuidStrings(roles))
 		if err != nil {
@@ -174,7 +179,7 @@ func (s *Service) Invite(
 	for _, person := range order {
 		_, err := q.InsertEventInvitation(ctx, eventsdb.InsertEventInvitationParams{
 			ID: ids.New(), EventID: eventID, PersonID: person, RoleID: through[person],
-			InvitedByAccountID: &actor, Message: message,
+			InvitedByAccountID: &actor,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
@@ -233,8 +238,12 @@ func (s *Service) DeleteInvitation(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := eventsdb.New(tx)
-	if _, err = visibleEvent(ctx, q, principal, eventID); err != nil {
+	event, err := visibleEvent(ctx, q, principal, eventID)
+	if err != nil {
 		return err
+	}
+	if EventStatus(event.Status).Closed() {
+		return eventReadOnly()
 	}
 	if _, err = q.DeleteEventInvitation(
 		ctx, eventsdb.DeleteEventInvitationParams{ID: invitationID, EventID: eventID},

@@ -869,7 +869,7 @@ WHERE event_id = sqlc.arg(event_id) AND status = 'open'
 RETURNING id;
 
 -- name: ListEventInvitations :many
-SELECT ei.id, ei.event_id, ei.person_id, ei.role_id, ei.message, ei.created_at,
+SELECT ei.id, ei.event_id, ei.person_id, ei.role_id, ei.created_at,
        p.first_name, p.last_name, r.name AS role_name
 FROM event_invitations ei
 JOIN people p ON p.id = ei.person_id
@@ -879,25 +879,38 @@ ORDER BY lower(p.last_name), lower(p.first_name), ei.id;
 
 -- name: InsertEventInvitation :one
 -- Returns nothing (no rows) when the person is already invited.
-INSERT INTO event_invitations (id, event_id, person_id, role_id, invited_by_account_id, message)
-VALUES (sqlc.arg(id), sqlc.arg(event_id), sqlc.arg(person_id), sqlc.narg(role_id), sqlc.narg(invited_by_account_id),
-        sqlc.narg(message))
+INSERT INTO event_invitations (id, event_id, person_id, role_id, invited_by_account_id)
+VALUES (sqlc.arg(id), sqlc.arg(event_id), sqlc.arg(person_id), sqlc.narg(role_id), sqlc.narg(invited_by_account_id))
 ON CONFLICT (event_id, person_id) DO NOTHING
 RETURNING id;
 
--- name: ListActivePeopleByIDs :many
-SELECT p.id FROM people p
-WHERE p.id = ANY(sqlc.arg(ids)::text[]::uuid[]);
+-- name: ListInvitablePeopleByIDs :many
+-- Of the given people, those with an enabled account that may read events (master reads everything): only they can
+-- open an invitation.
+SELECT DISTINCT a.person_id
+FROM accounts a
+JOIN person_roles pr ON pr.person_id = a.person_id
+JOIN roles r ON r.id = pr.role_id
+WHERE a.person_id = ANY(sqlc.arg(ids)::text[]::uuid[]) AND a.status = 'enabled'
+  AND (r.system_key = 'master' OR EXISTS (
+      SELECT 1 FROM role_permission_grants g WHERE g.role_id = r.id AND g.permission_id = 'events.read'));
 
 -- name: ListPeopleWithRoles :many
--- People holding any of the roles, each with one of their matching roles.
+-- People holding any of the roles, each with one of their matching roles, who have an enabled account that may read
+-- events.
 SELECT DISTINCT ON (pr.person_id) pr.person_id, pr.role_id
 FROM person_roles pr
+JOIN accounts a ON a.person_id = pr.person_id AND a.status = 'enabled'
 WHERE pr.role_id = ANY(sqlc.arg(role_ids)::text[]::uuid[])
+  AND EXISTS (
+      SELECT 1 FROM person_roles held JOIN roles r ON r.id = held.role_id
+      WHERE held.person_id = pr.person_id AND (r.system_key = 'master' OR EXISTS (
+          SELECT 1 FROM role_permission_grants g WHERE g.role_id = r.id AND g.permission_id = 'events.read')))
 ORDER BY pr.person_id, pr.role_id;
 
--- name: CountRolesByIDs :one
-SELECT count(*) FROM roles WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]);
+-- name: CountInvitableRolesByIDs :one
+-- The master role is left out: inviting through it would show who holds it.
+SELECT count(*) FROM roles WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]) AND system_key IS NULL;
 
 -- name: DeleteEventInvitation :one
 DELETE FROM event_invitations WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) RETURNING person_id;

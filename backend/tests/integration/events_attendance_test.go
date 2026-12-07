@@ -637,7 +637,14 @@ func TestEventInvitations(t *testing.T) {
 	helpers := e.role("Party helpers", nil, authorization.EventsRead, authorization.EventsSignup)
 	byRole := e.person("invite-by-role", helpers.ID)
 	alsoByName := e.person("invite-both", helpers.ID)
-	outsider := e.person("invite-outsider", e.role("Party outsiders", nil, authorization.EventsRead).ID)
+	readers := e.role("Party outsiders", nil, authorization.EventsRead)
+	outsider := e.person("invite-outsider", readers.ID)
+	guest := e.person("invite-guest", readers.ID)
+	// Holds an invited role but cannot see events: left out of a role invitation, refused by name.
+	crew := e.role("Party crew", nil, authorization.EventsSignup)
+	blind := e.person("invite-blind", crew.ID)
+	staffer := e.person("invite-staffer", e.role("Party staffing", nil, authorization.EventsRead,
+		authorization.EventsStaffingManage).ID)
 
 	var category uuid.UUID
 	if err := e.pool.QueryRow(ctx, `SELECT id FROM notification_categories WHERE key = 'service'`).Scan(&category); err != nil {
@@ -668,14 +675,35 @@ func TestEventInvitations(t *testing.T) {
 	message := "Come along!"
 	_, err = service.Invite(ctx, byRole, fixture.event.ID, events.InvitationInput{RoleIDs: []uuid.UUID{helpers.ID}}, nil)
 	expectCode(t, err, "permission_denied", "a helper inviting")
+	draft := e.newEventFixture("Draft party", e.now.Add(96*time.Hour).Truncate(time.Minute), 1)
+	_, err = service.Invite(ctx, e.master, draft.event.ID, events.InvitationInput{RoleIDs: []uuid.UUID{helpers.ID}}, nil)
+	expectCode(t, err, "validation_failed", "inviting to a draft")
+	_, err = service.Invite(ctx, e.master, fixture.event.ID, events.InvitationInput{
+		PersonIDs: []uuid.UUID{blind.PersonID},
+	}, nil)
+	expectCode(t, err, "validation_failed", "inviting by name someone who cannot see events")
+	var masterRole uuid.UUID
+	if err := e.pool.QueryRow(ctx, `SELECT id FROM roles WHERE system_key = 'master'`).Scan(&masterRole); err != nil {
+		t.Fatal(err)
+	}
+	_, err = service.Invite(ctx, e.master, fixture.event.ID, events.InvitationInput{RoleIDs: []uuid.UUID{masterRole}}, nil)
+	expectCode(t, err, "validation_failed", "inviting the master role")
 	result, err := service.Invite(ctx, e.master, fixture.event.ID, events.InvitationInput{
-		PersonIDs: []uuid.UUID{alsoByName.PersonID}, RoleIDs: []uuid.UUID{helpers.ID}, Message: &message,
+		PersonIDs: []uuid.UUID{alsoByName.PersonID}, RoleIDs: []uuid.UUID{helpers.ID, crew.ID}, Message: &message,
 	}, nil)
 	if err != nil || result.Invited != 2 || result.AlreadyInvited != 0 {
 		t.Fatalf("result = %#v, err=%v", result, err)
 	}
-	if inbox(byRole) != 1 || inbox(alsoByName) != 1 || inbox(outsider) != 0 {
-		t.Fatalf("inbox: by role %d, by name %d, outsider %d", inbox(byRole), inbox(alsoByName), inbox(outsider))
+	if inbox(byRole) != 1 || inbox(alsoByName) != 1 || inbox(outsider) != 0 || inbox(blind) != 0 {
+		t.Fatalf("inbox: by role %d, by name %d, outsider %d, blind %d",
+			inbox(byRole), inbox(alsoByName), inbox(outsider), inbox(blind))
+	}
+	// Staffing alone is enough to invite.
+	staffed, err := service.Invite(ctx, staffer, fixture.event.ID, events.InvitationInput{
+		PersonIDs: []uuid.UUID{guest.PersonID},
+	}, nil)
+	if err != nil || staffed.Invited != 1 || inbox(guest) != 1 {
+		t.Fatalf("staffer invite = %#v, guest inbox %d, err=%v", staffed, inbox(guest), err)
 	}
 	// Inviting the role again tells nobody twice.
 	again, err := service.Invite(ctx, e.master, fixture.event.ID, events.InvitationInput{
@@ -685,11 +713,11 @@ func TestEventInvitations(t *testing.T) {
 		t.Fatalf("again = %#v, inbox %d, err=%v", again, inbox(byRole), err)
 	}
 	list, err := service.ListInvitations(ctx, e.master, fixture.event.ID)
-	if err != nil || len(list) != 2 {
+	if err != nil || len(list) != 3 {
 		t.Fatalf("list = %#v, err=%v", list, err)
 	}
 	for _, item := range list {
-		if (item.PersonID == alsoByName.PersonID) != (item.RoleID == nil) {
+		if item.PersonID != guest.PersonID && (item.PersonID == alsoByName.PersonID) != (item.RoleID == nil) {
 			t.Fatalf("invitation %#v: named person must have no role, role holder its role", item)
 		}
 	}
@@ -706,6 +734,8 @@ func TestEventInvitations(t *testing.T) {
 	}
 	for _, item := range list {
 		if item.PersonID == byRole.PersonID {
+			expectCode(t, service.DeleteInvitation(ctx, outsider, fixture.event.ID, item.ID, nil), "permission_denied",
+				"a reader withdrawing an invitation")
 			if err := service.DeleteInvitation(ctx, e.master, fixture.event.ID, item.ID, nil); err != nil {
 				t.Fatal(err)
 			}
@@ -713,5 +743,14 @@ func TestEventInvitations(t *testing.T) {
 	}
 	if participation, err = service.Participation(ctx, byRole, fixture.event.ID); err != nil || participation.Invited {
 		t.Fatalf("after withdrawing: invited = %v, err=%v", participation.Invited, err)
+	}
+	e.transition(&fixture, events.EventStatusCompleted)
+	for _, item := range list {
+		if item.PersonID == guest.PersonID {
+			err := service.DeleteInvitation(ctx, e.master, fixture.event.ID, item.ID, nil)
+			if err == nil {
+				t.Fatal("withdrawing an invitation of a completed event succeeded")
+			}
+		}
 	}
 }

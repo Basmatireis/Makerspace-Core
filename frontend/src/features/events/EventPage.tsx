@@ -347,7 +347,12 @@ export function EventPage() {
           <div className="ev-stack">
             <PublicPageTab event={event} now={now} canManage={access.manage} aside={eventCard} />
             {(access.manage || access.staffing) && (
-              <InvitationsPanel eventId={event.id} eventName={event.name} closed={closed} />
+              <InvitationsPanel
+                eventId={event.id}
+                eventName={event.name}
+                closed={closed}
+                draft={event.status === 'draft'}
+              />
             )}
             <EventFilesPanel eventId={event.id} canManage={access.manage} archived={false} />
           </div>

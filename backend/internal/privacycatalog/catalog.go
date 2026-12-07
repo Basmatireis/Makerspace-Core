@@ -240,13 +240,17 @@ func declarations() []privacy.Definition {
 		},
 		{
 			ID: EventContent, Owner: Events, Name: "Event planning content",
-			Description:    "Event owners, task assignees and free-text descriptions.",
-			Contains:       "Event owners, task assignees, internal descriptions",
+			Description:    "Event owners, task assignees, invited people and free-text descriptions.",
+			Contains:       "Event owners, task assignees, invitations, internal descriptions",
 			ErasureOutcome: privacy.ErasureUnlinked,
-			Fields:         []string{"events.owner_person_id", "events.internal_description", "event_tasks.assignee_person_id", "event_tasks.title", "event_tasks.description"},
-			Triggers:       []privacy.Trigger{privacy.TriggerCompletedAt},
-			Actions:        []privacy.Action{privacy.ActionRetainWithReview},
-			Subject:        privacy.SubjectPerson,
+			Fields: []string{
+				"events.owner_person_id", "events.internal_description", "event_tasks.assignee_person_id",
+				"event_tasks.title", "event_tasks.description", "event_invitations.person_id",
+				"event_invitations.invited_by_account_id",
+			},
+			Triggers: []privacy.Trigger{privacy.TriggerCompletedAt},
+			Actions:  []privacy.Action{privacy.ActionRetainWithReview},
+			Subject:  privacy.SubjectPerson,
 		},
 		{
 			ID: OpenDayAssignments, Owner: OpenDays, Name: "Open day assignments",

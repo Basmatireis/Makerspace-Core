@@ -321,7 +321,6 @@ type EventInvitation struct {
 	PersonID           uuid.UUID
 	RoleID             *uuid.UUID
 	InvitedByAccountID *uuid.UUID
-	Message            *string
 	CreatedAt          time.Time
 }
 

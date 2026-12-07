@@ -288,6 +288,18 @@ func (q *Queries) CountExistingTrainings(ctx context.Context, ids []string) (int
 	return count, err
 }
 
+const countInvitableRolesByIDs = `-- name: CountInvitableRolesByIDs :one
+SELECT count(*) FROM roles WHERE id = ANY($1::text[]::uuid[]) AND system_key IS NULL
+`
+
+// The master role is left out: inviting through it would show who holds it.
+func (q *Queries) CountInvitableRolesByIDs(ctx context.Context, ids []string) (int64, error) {
+	row := q.db.QueryRow(ctx, countInvitableRolesByIDs, ids)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countMissingAttendanceRoles = `-- name: CountMissingAttendanceRoles :one
 SELECT CASE
     WHEN at.eligibility_mode = 'anyone' THEN 0
@@ -348,17 +360,6 @@ type CountMissingEventRequirementTrainingsParams struct {
 
 func (q *Queries) CountMissingEventRequirementTrainings(ctx context.Context, arg CountMissingEventRequirementTrainingsParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countMissingEventRequirementTrainings, arg.RequirementID, arg.PersonID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countRolesByIDs = `-- name: CountRolesByIDs :one
-SELECT count(*) FROM roles WHERE id = ANY($1::text[]::uuid[])
-`
-
-func (q *Queries) CountRolesByIDs(ctx context.Context, ids []string) (int64, error) {
-	row := q.db.QueryRow(ctx, countRolesByIDs, ids)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -2489,9 +2490,8 @@ func (q *Queries) IncrementEventEmailCodeAttempts(ctx context.Context, id uuid.U
 }
 
 const insertEventInvitation = `-- name: InsertEventInvitation :one
-INSERT INTO event_invitations (id, event_id, person_id, role_id, invited_by_account_id, message)
-VALUES ($1, $2, $3, $4, $5,
-        $6)
+INSERT INTO event_invitations (id, event_id, person_id, role_id, invited_by_account_id)
+VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (event_id, person_id) DO NOTHING
 RETURNING id
 `
@@ -2502,7 +2502,6 @@ type InsertEventInvitationParams struct {
 	PersonID           uuid.UUID
 	RoleID             *uuid.UUID
 	InvitedByAccountID *uuid.UUID
-	Message            *string
 }
 
 // Returns nothing (no rows) when the person is already invited.
@@ -2513,7 +2512,6 @@ func (q *Queries) InsertEventInvitation(ctx context.Context, arg InsertEventInvi
 		arg.PersonID,
 		arg.RoleID,
 		arg.InvitedByAccountID,
-		arg.Message,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -2560,31 +2558,6 @@ func (q *Queries) LinkEventAssignmentPerson(ctx context.Context, arg LinkEventAs
 		&i.IsAnonymous,
 	)
 	return i, err
-}
-
-const listActivePeopleByIDs = `-- name: ListActivePeopleByIDs :many
-SELECT p.id FROM people p
-WHERE p.id = ANY($1::text[]::uuid[])
-`
-
-func (q *Queries) ListActivePeopleByIDs(ctx context.Context, ids []string) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listActivePeopleByIDs, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listEventAssignments = `-- name: ListEventAssignments :many
@@ -3006,7 +2979,7 @@ func (q *Queries) ListEventFiles(ctx context.Context, eventID uuid.UUID) ([]List
 }
 
 const listEventInvitations = `-- name: ListEventInvitations :many
-SELECT ei.id, ei.event_id, ei.person_id, ei.role_id, ei.message, ei.created_at,
+SELECT ei.id, ei.event_id, ei.person_id, ei.role_id, ei.created_at,
        p.first_name, p.last_name, r.name AS role_name
 FROM event_invitations ei
 JOIN people p ON p.id = ei.person_id
@@ -3020,7 +2993,6 @@ type ListEventInvitationsRow struct {
 	EventID   uuid.UUID
 	PersonID  uuid.UUID
 	RoleID    *uuid.UUID
-	Message   *string
 	CreatedAt time.Time
 	FirstName string
 	LastName  string
@@ -3041,7 +3013,6 @@ func (q *Queries) ListEventInvitations(ctx context.Context, eventID uuid.UUID) (
 			&i.EventID,
 			&i.PersonID,
 			&i.RoleID,
-			&i.Message,
 			&i.CreatedAt,
 			&i.FirstName,
 			&i.LastName,
@@ -3760,6 +3731,38 @@ func (q *Queries) ListFilteredEventTasks(ctx context.Context, arg ListFilteredEv
 	return items, nil
 }
 
+const listInvitablePeopleByIDs = `-- name: ListInvitablePeopleByIDs :many
+SELECT DISTINCT a.person_id
+FROM accounts a
+JOIN person_roles pr ON pr.person_id = a.person_id
+JOIN roles r ON r.id = pr.role_id
+WHERE a.person_id = ANY($1::text[]::uuid[]) AND a.status = 'enabled'
+  AND (r.system_key = 'master' OR EXISTS (
+      SELECT 1 FROM role_permission_grants g WHERE g.role_id = r.id AND g.permission_id = 'events.read'))
+`
+
+// Of the given people, those with an enabled account that may read events (master reads everything): only they can
+// open an invitation.
+func (q *Queries) ListInvitablePeopleByIDs(ctx context.Context, ids []string) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listInvitablePeopleByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var person_id uuid.UUID
+		if err := rows.Scan(&person_id); err != nil {
+			return nil, err
+		}
+		items = append(items, person_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOwnComingUpShifts = `-- name: ListOwnComingUpShifts :many
 SELECT a.id AS assignment_id, e.id AS event_id,
        COALESCE(CASE WHEN e.is_public THEN e.public_id END, '')::text AS public_id,
@@ -3930,7 +3933,12 @@ func (q *Queries) ListOwnEventShiftAssignments(ctx context.Context, arg ListOwnE
 const listPeopleWithRoles = `-- name: ListPeopleWithRoles :many
 SELECT DISTINCT ON (pr.person_id) pr.person_id, pr.role_id
 FROM person_roles pr
+JOIN accounts a ON a.person_id = pr.person_id AND a.status = 'enabled'
 WHERE pr.role_id = ANY($1::text[]::uuid[])
+  AND EXISTS (
+      SELECT 1 FROM person_roles held JOIN roles r ON r.id = held.role_id
+      WHERE held.person_id = pr.person_id AND (r.system_key = 'master' OR EXISTS (
+          SELECT 1 FROM role_permission_grants g WHERE g.role_id = r.id AND g.permission_id = 'events.read')))
 ORDER BY pr.person_id, pr.role_id
 `
 
@@ -3939,7 +3947,8 @@ type ListPeopleWithRolesRow struct {
 	RoleID   uuid.UUID
 }
 
-// People holding any of the roles, each with one of their matching roles.
+// People holding any of the roles, each with one of their matching roles, who have an enabled account that may read
+// events.
 func (q *Queries) ListPeopleWithRoles(ctx context.Context, roleIds []string) ([]ListPeopleWithRolesRow, error) {
 	rows, err := q.db.Query(ctx, listPeopleWithRoles, roleIds)
 	if err != nil {

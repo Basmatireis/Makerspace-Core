@@ -385,7 +385,9 @@ SELECT
         + (SELECT count(*) FROM event_attendees WHERE person_id = ANY((sqlc.arg(ids)::text[])::uuid[])))::bigint
         AS event_shift_assignments,
     ((SELECT count(*) FROM events WHERE owner_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))
-        + (SELECT count(*) FROM event_tasks WHERE assignee_person_id = ANY((sqlc.arg(ids)::text[])::uuid[])))::bigint AS event_planning,
+        + (SELECT count(*) FROM event_tasks WHERE assignee_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))
+        + (SELECT count(*) FROM event_invitations WHERE person_id = ANY((sqlc.arg(ids)::text[])::uuid[])))::bigint
+        AS event_planning,
     (SELECT count(*) FROM orders WHERE customer_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))::bigint AS orders,
     (SELECT count(*) FROM machine_jobs
         WHERE customer_person_id = ANY((sqlc.arg(ids)::text[])::uuid[])
@@ -485,6 +487,17 @@ WHERE source.person_id = sqlc.arg(source_person_id) AND target.person_id = sqlc.
 
 -- name: MoveMergeEventAttendees :execrows
 UPDATE event_attendees SET person_id = sqlc.arg(target_person_id), updated_at = now()
+WHERE person_id = sqlc.arg(source_person_id);
+
+-- name: DeleteDuplicateMergeEventInvitations :execrows
+-- One invitation per event and Person: the target's invitation wins.
+DELETE FROM event_invitations source
+USING event_invitations target
+WHERE source.person_id = sqlc.arg(source_person_id) AND target.person_id = sqlc.arg(target_person_id)
+  AND source.event_id = target.event_id;
+
+-- name: MoveMergeEventInvitations :execrows
+UPDATE event_invitations SET person_id = sqlc.arg(target_person_id)
 WHERE person_id = sqlc.arg(source_person_id);
 
 -- name: DeleteDuplicateMergeOrganizationMembers :execrows
@@ -875,6 +888,9 @@ WITH c01 AS (
             THEN sqlc.arg(target_account_id)::uuid ELSE cancelled_by_account_id END
     WHERE created_by_account_id = sqlc.arg(source_account_id)::uuid
        OR cancelled_by_account_id = sqlc.arg(source_account_id)::uuid RETURNING 1
+), c61 AS (
+    UPDATE event_invitations SET invited_by_account_id = sqlc.arg(target_account_id)::uuid
+    WHERE invited_by_account_id = sqlc.arg(source_account_id)::uuid RETURNING 1
 )
 SELECT (
     (SELECT count(*) FROM c01) + (SELECT count(*) FROM c02) + (SELECT count(*) FROM c03) + (SELECT count(*) FROM c04)
@@ -892,6 +908,7 @@ SELECT (
     + (SELECT count(*) FROM c49) + (SELECT count(*) FROM c50) + (SELECT count(*) FROM c51) + (SELECT count(*) FROM c52)
     + (SELECT count(*) FROM c53) + (SELECT count(*) FROM c54) + (SELECT count(*) FROM c55) + (SELECT count(*) FROM c56)
     + (SELECT count(*) FROM c57) + (SELECT count(*) FROM c58) + (SELECT count(*) FROM c59) + (SELECT count(*) FROM c60)
+    + (SELECT count(*) FROM c61)
 )::bigint AS moved;
 
 -- name: RepointMergeAuditEvents :execrows

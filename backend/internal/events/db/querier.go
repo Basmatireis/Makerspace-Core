@@ -30,11 +30,12 @@ type Querier interface {
 	CountEventRequirementAssignmentHistory(ctx context.Context, requirementID uuid.UUID) (int64, error)
 	CountEventRequirementRoles(ctx context.Context, requirementID uuid.UUID) (int64, error)
 	CountExistingTrainings(ctx context.Context, ids []string) (int64, error)
+	// The master role is left out: inviting through it would show who holds it.
+	CountInvitableRolesByIDs(ctx context.Context, ids []string) (int64, error)
 	// Zero when the registration is open to any member or the person holds one of its roles.
 	CountMissingAttendanceRoles(ctx context.Context, arg CountMissingAttendanceRolesParams) (int64, error)
 	CountMissingAttendanceTrainings(ctx context.Context, arg CountMissingAttendanceTrainingsParams) (int64, error)
 	CountMissingEventRequirementTrainings(ctx context.Context, arg CountMissingEventRequirementTrainingsParams) (int64, error)
-	CountRolesByIDs(ctx context.Context, ids []string) (int64, error)
 	CreateAnonymousEventAssignment(ctx context.Context, arg CreateAnonymousEventAssignmentParams) (EventShiftAssignment, error)
 	CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error)
 	CreateEventAssignment(ctx context.Context, arg CreateEventAssignmentParams) (EventShiftAssignment, error)
@@ -104,7 +105,6 @@ type Querier interface {
 	// Returns nothing (no rows) when the person is already invited.
 	InsertEventInvitation(ctx context.Context, arg InsertEventInvitationParams) (uuid.UUID, error)
 	LinkEventAssignmentPerson(ctx context.Context, arg LinkEventAssignmentPersonParams) (EventShiftAssignment, error)
-	ListActivePeopleByIDs(ctx context.Context, ids []string) ([]uuid.UUID, error)
 	ListEventAssignments(ctx context.Context, eventID uuid.UUID) ([]ListEventAssignmentsRow, error)
 	ListEventAttendance(ctx context.Context, eventID uuid.UUID) ([]ListEventAttendanceRow, error)
 	// Roles of the event's registrations and whether the person holds each of them.
@@ -139,12 +139,16 @@ type Querier interface {
 	ListExpiredEventAttendeesForUpdate(ctx context.Context, cutoff pgtype.Timestamptz) ([]ListExpiredEventAttendeesForUpdateRow, error)
 	// assignee_person_id narrows to one assignee, overdue_before to open tasks due before that time.
 	ListFilteredEventTasks(ctx context.Context, arg ListFilteredEventTasksParams) ([]EventTask, error)
+	// Of the given people, those with an enabled account that may read events (master reads everything): only they can
+	// open an invitation.
+	ListInvitablePeopleByIDs(ctx context.Context, ids []string) ([]uuid.UUID, error)
 	// Active shift assignments of the person on shifts that have not ended, across confirmed and completed events (drafts
 	// are invisible to helpers, cancelled events do not take place). public_id is returned only for public events.
 	ListOwnComingUpShifts(ctx context.Context, arg ListOwnComingUpShiftsParams) ([]ListOwnComingUpShiftsRow, error)
 	ListOwnEventAssignments(ctx context.Context, arg ListOwnEventAssignmentsParams) ([]EventShiftAssignment, error)
 	ListOwnEventShiftAssignments(ctx context.Context, arg ListOwnEventShiftAssignmentsParams) ([]ListOwnEventShiftAssignmentsRow, error)
-	// People holding any of the roles, each with one of their matching roles.
+	// People holding any of the roles, each with one of their matching roles, who have an enabled account that may read
+	// events.
 	ListPeopleWithRoles(ctx context.Context, roleIds []string) ([]ListPeopleWithRolesRow, error)
 	// Every public scheduled session of a publicly visible event that overlaps [range_start, range_end), past ones
 	// included; for calendar views. Returns nothing internal.
