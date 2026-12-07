@@ -103,8 +103,13 @@ describe('Public event page', () => {
 
   it('signs a visitor up and returns the one-time management link', async () => {
     let submitted: Record<string, unknown> | undefined;
+    let codeRequest: unknown;
     server.use(
       http.get(`*/api/v1/public/events/${publicId}`, () => HttpResponse.json(publicEvent)),
+      http.post(`*/api/v1/public/events/${publicId}/email-codes`, async ({ request }) => {
+        codeRequest = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
       http.post(`*/api/v1/public/events/${publicId}/signups`, async ({ request }) => {
         submitted = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json(
@@ -135,11 +140,14 @@ describe('Public event page', () => {
     renderRoute(<App />, `/events/public/${publicId}`);
     await user.click(await screen.findByRole('button', { name: 'Sign up' }));
     const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Confirm signup' }));
-    expect(await within(dialog).findByText('Enter a first name.')).toBeInTheDocument();
+    // Without an account the address is confirmed by a mailed code before the signup can be sent.
+    expect(within(dialog).getByRole('button', { name: 'Confirm signup' })).toBeDisabled();
     await user.type(within(dialog).getByLabelText('First name'), 'Grace');
     await user.type(within(dialog).getByLabelText('Last name'), 'Hopper');
-    await user.type(within(dialog).getByLabelText('Email'), 'grace@example.test');
+    await user.type(within(dialog).getByLabelText('E-mail'), 'grace@example.test');
+    await user.click(within(dialog).getByRole('button', { name: 'Send code' }));
+    await user.type(await within(dialog).findByLabelText('Code from the e-mail'), '123456');
+    expect(codeRequest).toEqual({ email: 'grace@example.test' });
     await user.click(within(dialog).getByRole('button', { name: 'Confirm signup' }));
     expect(await screen.findByDisplayValue(/#token=one-time-secret$/)).toBeInTheDocument();
     expect(screen.getByText(/shown only once/)).toBeInTheDocument();
@@ -149,6 +157,7 @@ describe('Public event page', () => {
       firstName: 'Grace',
       lastName: 'Hopper',
       email: 'grace@example.test',
+      emailCode: '123456',
     });
   });
 

@@ -29,11 +29,12 @@ import { useCurrentUser } from '../auth/auth';
 import { eventAccess } from './access';
 import { SectionHeading, SummaryStrip } from './components/Layout';
 import { EventStatusTag } from './components/StatusTags';
+import { AttendButton } from './components/AttendButton';
 import { AssignDialog } from './dialogs/AssignDialog';
 import { eventMutationMessage } from './errors';
 import { fmtDay, fmtRange, rangeLabel } from './format';
 import { isClosed, joinReasonLabel, programme } from './logic';
-import { eventParticipationQueryOptions, invalidateEvents } from './queries';
+import { eventAttendanceQueryOptions, eventParticipationQueryOptions, invalidateEvents } from './queries';
 import { ScrollRegion } from './components/ScrollRegion';
 
 /** What a helper sees: own shifts with Leave, then the programme by day with Join. Organizers see it before the edit mode. */
@@ -41,6 +42,24 @@ export function ParticipantView({ event }: { event: Event }) {
   const access = eventAccess(useCurrentUser());
   const client = useQueryClient();
   const query = useQuery(eventParticipationQueryOptions(event.id));
+  const attendanceQuery = useQuery(eventAttendanceQueryOptions(event.id));
+  const attendances = attendanceQuery.data?.items ?? [];
+  const attend = (target: { sessionId?: string; shiftId?: string }) => {
+    const attendance = attendances.find(
+      (item) => (item.sessionId ?? undefined) === target.sessionId && (item.shiftId ?? undefined) === target.shiftId,
+    );
+    if (!attendance) return null;
+    const places =
+      attendance.capacity == null
+        ? `${attendance.attendeeCount} attending`
+        : `${attendance.attendeeCount} of ${attendance.capacity} attending`;
+    return (
+      <span className="ev-inline ev-attend">
+        <span className="ev-secondary">{places}</span>
+        <AttendButton eventId={event.id} attendance={attendance} canSignup={access.signup} disabled={closed} />
+      </span>
+    );
+  };
   const [leaving, setLeaving] = useState<EventMyAssignment | null>(null);
   const [assigning, setAssigning] = useState<{ shiftId: string; requirementId: string } | null>(null);
   const join = useMutation({
@@ -104,7 +123,13 @@ export function ParticipantView({ event }: { event: Event }) {
             {!mine && !position.joinable && reason && (
               <Tag
                 size="sm"
-                type={position.reason === 'roles_only' ? 'purple' : position.reason === 'full' ? 'gray' : 'blue'}
+                type={
+                  position.reason === 'roles_only' || position.reason === 'training_missing'
+                    ? 'purple'
+                    : position.reason === 'full'
+                      ? 'gray'
+                      : 'blue'
+                }
               >
                 {reason}
               </Tag>
@@ -133,6 +158,7 @@ export function ParticipantView({ event }: { event: Event }) {
         title={shift.name}
         summary={`${fmtDay(shift.startsAt)}, ${fmtRange(shift.startsAt, shift.endsAt)}`}
       />
+      {attend({ shiftId: shift.id })}
       {shift.description && <p className="ev-secondary">{shift.description}</p>}
       {shift.positions.length === 0 ? (
         <p className="ev-secondary">No positions yet.</p>
@@ -173,6 +199,7 @@ export function ParticipantView({ event }: { event: Event }) {
             { label: 'Your shifts', value: mine.length },
           ]}
         />
+        {attend({})}
         {event.status === 'draft' && (
           <InlineNotification
             kind="info"
@@ -273,6 +300,7 @@ export function ParticipantView({ event }: { event: Event }) {
                       Cancelled
                     </Tag>
                   )}
+                  {attend({ sessionId: session.id })}
                 </div>
                 {session.description && <p className="ev-secondary">{session.description}</p>}
                 {shifts.map(shiftBlock)}

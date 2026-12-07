@@ -188,6 +188,10 @@ export function joinReasonLabel(position: EventParticipationPosition): string | 
       return position.roleNames.length > 0
         ? `Members with role ${position.roleNames.join(' or ')} only`
         : 'Members with a required role only';
+    case 'training_missing':
+      return position.missingTrainings.length > 0
+        ? `Needs training: ${position.missingTrainings.join(', ')}`
+        : 'Needs a training';
     default:
       return null;
   }

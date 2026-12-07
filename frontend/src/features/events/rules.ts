@@ -86,3 +86,18 @@ export function rulesLabel(rules: SignupRules, roleNames: (ids: string[]) => str
       return 'Anyone (anonymous)';
   }
 }
+
+/** Places left, or null without a limit. */
+export const placesLeft = (attendance: EventAttendance) =>
+  attendance.capacity == null ? null : Math.max(0, attendance.capacity - attendance.attendeeCount);
+
+/** Why the signed-in member cannot register, or null when they can. */
+export function attendBlock(attendance: EventAttendance): string | null {
+  if (attendance.missingRoles)
+    return attendance.roles.length
+      ? `Members with role ${attendance.roles.map((r) => r.name).join(' or ')} only`
+      : 'Members with a role only';
+  if (attendance.missingTrainings.length) return `Needs training: ${attendance.missingTrainings.join(', ')}`;
+  if (placesLeft(attendance) === 0) return 'Full';
+  return null;
+}
