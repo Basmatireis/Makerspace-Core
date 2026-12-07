@@ -899,3 +899,30 @@
 .od-list .od-row.evp-row.evp-tinted.is-selected {
   background-color: color-mix(in srgb, var(--evp-tint) 12%, theme.$layer-selected-01);
 }
+
+// Row actions fill the whole row height up to the row's right edge; no frame, the hover shows they are buttons.
+@container odlist (min-width: 46rem) {
+  .od-list .od-row.evp-row > .od-act:has(> .cds--btn) {
+    align-self: stretch;
+    margin-block: calc(-1 * #{$spacing-03});
+    margin-inline-end: calc(-1 * #{$spacing-05});
+  }
+  .od-list .od-row--slot.evp-row > .od-act:has(> .cds--btn) {
+    margin-block: calc(-1 * #{$spacing-02});
+  }
+  .od-list .od-row.evp-row > .od-act > .cds--btn {
+    inline-size: 100%;
+    max-inline-size: none;
+    min-block-size: 0;
+    align-items: center;
+    padding-block: 0;
+  }
+  .od-list .od-row.evp-row > .od-act > .cds--btn--tertiary {
+    border-color: transparent;
+    background: transparent;
+  }
+  .od-list .od-row.evp-row > .od-act > .cds--btn--tertiary:hover {
+    background: var(--cds-button-tertiary-hover, #{theme.$link-primary-hover});
+    color: theme.$text-on-color;
+  }
+}
