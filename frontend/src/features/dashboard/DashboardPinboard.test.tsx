@@ -198,9 +198,9 @@ describe('dashboard pinboard', () => {
     const all = (await screen.findByRole('heading', { name: /^All machines and places/ })).parentElement as HTMLElement;
     expect(all).toHaveTextContent('select a name to change its status');
     // Only Prusa CORE One is the caller's to change: a member of Printing, no machine or group management.
-    expect(within(all).queryByRole('button', { name: 'Laser engraver' })).not.toBeInTheDocument();
-    expect(within(all).queryByRole('button', { name: 'Table saw' })).not.toBeInTheDocument();
-    await user.click(within(all).getByRole('button', { name: 'Prusa CORE One' }));
+    expect(within(all).queryByRole('button', { name: /Laser engraver/ })).not.toBeInTheDocument();
+    expect(within(all).queryByRole('button', { name: /^Table saw: change/ })).not.toBeInTheDocument();
+    await user.click(within(all).getByRole('button', { name: 'Prusa CORE One: change status' }));
     const dialog = await screen.findByRole('dialog', { name: 'Change status of Prusa CORE One' });
     await user.click(within(dialog).getByLabelText('Out of order'));
     await user.type(within(dialog).getByLabelText('Note'), 'Heater fault');

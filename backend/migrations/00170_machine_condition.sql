@@ -44,8 +44,9 @@ ALTER TABLE working_group_machines DROP CONSTRAINT working_group_machines_status
 ALTER TABLE working_group_machines DROP COLUMN status_changed_by, DROP COLUMN status_changed_at, DROP COLUMN status_until, DROP COLUMN status_note, DROP COLUMN status;
 
 -- +goose Down
--- Lossy: the condition of a machine without a working group and its history are dropped; a machine in maintenance
--- or out of order goes back to the machine status maintenance.
+-- Lossy: the condition of a machine without a working group and its history are dropped; the history of a machine
+-- in a group is attributed to its current group, also for changes made while it was in another one; a machine in
+-- maintenance or out of order goes back to the machine status maintenance, also when that came from its group.
 ALTER TABLE working_group_machines
     ADD COLUMN status text NOT NULL DEFAULT 'ok' CHECK (status IN ('ok', 'limited', 'maintenance', 'out_of_order')),
     ADD COLUMN status_note text CHECK (status_note IS NULL OR (status_note = btrim(status_note) AND status_note <> '' AND length(status_note) <= 200)),

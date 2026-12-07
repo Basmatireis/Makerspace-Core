@@ -170,6 +170,7 @@ type Querier interface {
 	ListWorkingGroupTodos(ctx context.Context, arg ListWorkingGroupTodosParams) ([]ListWorkingGroupTodosRow, error)
 	ListWorkingGroups(ctx context.Context, callerPersonID uuid.UUID) ([]ListWorkingGroupsRow, error)
 	// The condition of a machine and the working group that looks after it, if any.
+	// NO KEY: the group's machine set (a foreign key to the machine) may be written while the row is held.
 	LockMachineCondition(ctx context.Context, machineID uuid.UUID) (LockMachineConditionRow, error)
 	// Locks the group row; every mutation takes it first so lead and membership changes of one group are serialized.
 	LockWorkingGroup(ctx context.Context, id uuid.UUID) (LockWorkingGroupRow, error)

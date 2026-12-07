@@ -377,7 +377,7 @@ export default function DashboardPinboard() {
                               kind="ghost"
                               size="sm"
                               className="db-pb__name db-pb__name--button"
-                              title={`Change status of ${item.name}`}
+                              aria-label={`${item.name}: change status`}
                               onClick={() => change.open(target(item))}
                             >
                               {item.name}

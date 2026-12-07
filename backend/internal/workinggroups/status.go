@@ -41,6 +41,12 @@ func (s *Service) SetMachineCondition(
 		if err != nil {
 			return noRows(err)
 		}
+		// The group lock serializes the membership check with members leaving and machines changing group.
+		if row.GroupID != nil {
+			if _, err := q.LockWorkingGroup(ctx, *row.GroupID); err != nil {
+				return noRows(err)
+			}
+		}
 		allowed, err := mayChangeMachine(ctx, q, p, row.GroupID)
 		if err != nil {
 			return err

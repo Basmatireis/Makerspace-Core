@@ -173,8 +173,9 @@ export function ChangeStatusDialog({ target, onClose }: { target: StatusTarget; 
         ? { status: values.status }
         : { status: values.status, note: values.note.trim() || undefined, until: values.until || undefined };
     if (target.kind === 'machine') {
-      return setMachineCondition(target.id, body).finally(
-        () => void client.invalidateQueries({ queryKey: machineLogbookKeys.all }),
+      // The dialog closes once the machine pages hold the new status too.
+      return setMachineCondition(target.id, body).finally(() =>
+        client.invalidateQueries({ queryKey: machineLogbookKeys.all }),
       );
     }
     return setWorkingGroupPlaceStatus(target.groupId, target.id, body);

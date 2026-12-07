@@ -942,16 +942,16 @@ SELECT jsonb_build_object(
         FROM working_group_notes n LEFT JOIN working_groups g ON g.id = n.group_id
         WHERE n.author_person_id = $1::uuid),
     'statusNotes', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
-            'group', s.group_name, 'status', s.status, 'note', s.status_note, 'until', s.status_until, 'changedAt', s.status_changed_at)
+            'group', s.group_name, 'item', s.item_name, 'status', s.status, 'note', s.status_note, 'until', s.status_until, 'changedAt', s.status_changed_at)
             ORDER BY s.status_changed_at), '[]'::jsonb)
-        FROM (SELECT COALESCE(g.name, m.name) AS group_name, m.condition AS status, m.condition_note AS status_note,
+        FROM (SELECT g.name AS group_name, m.name AS item_name, m.condition AS status, m.condition_note AS status_note,
                      m.condition_until AS status_until, m.condition_changed_at AS status_changed_at
               FROM machines m
               LEFT JOIN working_group_machines wm ON wm.machine_id = m.id
               LEFT JOIN working_groups g ON g.id = wm.group_id
               WHERE m.condition_changed_by = $1::uuid AND m.condition_note IS NOT NULL
               UNION ALL
-              SELECT g.name, pl.status, pl.status_note, pl.status_until, pl.status_changed_at
+              SELECT g.name, pl.name, pl.status, pl.status_note, pl.status_until, pl.status_changed_at
               FROM working_group_places pl JOIN working_groups g ON g.id = pl.group_id
               WHERE pl.status_changed_by = $1::uuid AND pl.status_note IS NOT NULL) s)
 )::jsonb AS document

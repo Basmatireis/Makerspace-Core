@@ -4054,7 +4054,7 @@ SELECT mc.condition AS status, mc.condition_note AS status_note, mc.condition_un
 FROM machines mc
 LEFT JOIN working_group_machines wm ON wm.machine_id = mc.id
 WHERE mc.id = $1
-FOR UPDATE OF mc
+FOR NO KEY UPDATE OF mc
 `
 
 type LockMachineConditionRow struct {
@@ -4066,6 +4066,7 @@ type LockMachineConditionRow struct {
 }
 
 // The condition of a machine and the working group that looks after it, if any.
+// NO KEY: the group's machine set (a foreign key to the machine) may be written while the row is held.
 func (q *Queries) LockMachineCondition(ctx context.Context, machineID uuid.UUID) (LockMachineConditionRow, error) {
 	row := q.db.QueryRow(ctx, lockMachineCondition, machineID)
 	var i LockMachineConditionRow

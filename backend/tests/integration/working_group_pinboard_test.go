@@ -324,6 +324,25 @@ func TestWorkingGroupStatusOfMachinesAndPlaces(t *testing.T) {
 			memberView[f.machine].CanChange, memberView[f.place].CanChange, memberView[other].CanChange)
 	}
 
+	// Management changes everything; machines.manage only machines, also those without a group.
+	managerView := listed(f.manager)
+	if !managerView[f.machine].CanChange || !managerView[f.place].CanChange || !managerView[other].CanChange {
+		t.Fatalf("manager view = %+v", managerView)
+	}
+	machineReader, _ := groupPrincipal(t, f.pool, "wgp-status-machines-read", "machines.manage", "working_groups.read")
+	machineView := listed(machineReader)
+	if !machineView[f.machine].CanChange || machineView[f.place].CanChange || !machineView[other].CanChange {
+		t.Fatalf("machine manager view = %+v", machineView)
+	}
+	// A non-member is refused before the retired check, so a retired machine answers 403 like any other.
+	if _, err := f.pool.Exec(ctx, `UPDATE machines SET status = 'retired' WHERE id = $1`, f.machine); err != nil {
+		t.Fatal(err)
+	}
+	requireAppError(t, f.service.SetMachineCondition(ctx, f.outsider, f.machine, limited, nil), http.StatusForbidden, "permission_denied")
+	if _, err := f.pool.Exec(ctx, `UPDATE machines SET status = 'active' WHERE id = $1`, f.machine); err != nil {
+		t.Fatal(err)
+	}
+
 	// The status belongs to the machine: it stays, with its history, when the machine leaves its group and returns.
 	if err := f.service.SetMachineCondition(ctx, f.member, f.machine, workinggroups.StatusInput{Usage: workinggroups.UsageOutOfOrder}, nil); err != nil {
 		t.Fatal(err)

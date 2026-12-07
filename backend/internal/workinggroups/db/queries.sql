@@ -499,7 +499,8 @@ SELECT mc.condition AS status, mc.condition_note AS status_note, mc.condition_un
 FROM machines mc
 LEFT JOIN working_group_machines wm ON wm.machine_id = mc.id
 WHERE mc.id = sqlc.arg(machine_id)
-FOR UPDATE OF mc;
+-- NO KEY: the group's machine set (a foreign key to the machine) may be written while the row is held.
+FOR NO KEY UPDATE OF mc;
 
 -- name: GetWorkingGroupPlaceStatus :one
 SELECT status, status_note, status_until FROM working_group_places
