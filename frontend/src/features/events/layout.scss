@@ -22,6 +22,9 @@
   @include type-style('label-01');
 }
 .evl-what__event {
+  // Only the event name is the link, not the rest of the column.
+  justify-self: start;
+  max-inline-size: 100%;
   @include type-style('label-01');
 }
 .evl-pos {
