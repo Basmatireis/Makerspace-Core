@@ -6,7 +6,8 @@ import type { EventParticipation, EventParticipationPosition } from '../../../ap
 import { addCalendarDays } from '../../../app/dateTime';
 import { dateOf, dayMonth, isoWeek, longDate, mondayOf, relativeDay } from '../../opendays/model/dates';
 import { fmtRange } from '../format';
-import { accentOf, conflictOf, isMine, type ShiftRef } from './model';
+import { AttendButton } from '../components/AttendButton';
+import { accentOf, conflictOf, isMine, type RegistrationRef, type ShiftRef } from './model';
 import { DateBlock, PlaceDots, RowAction } from './parts';
 
 const rank = (position: EventParticipationPosition) => (isMine(position) ? 0 : position.joinable ? 1 : 2);
@@ -18,6 +19,7 @@ const rank = (position: EventParticipationPosition) => (isMine(position) ? 0 : p
  */
 export function ShiftList({
   refs,
+  registrations = [],
   events,
   positions,
   selectedId,
@@ -25,6 +27,8 @@ export function ShiftList({
   onJoined,
 }: {
   refs: ShiftRef[];
+  /** Registrations listed between the shifts, by their time. */
+  registrations?: RegistrationRef[];
   /** All listed events, for overlap hints. */
   events: EventParticipation[];
   /** Which positions of a shift to list (all by default). */
@@ -35,10 +39,15 @@ export function ShiftList({
   onJoined?: (shiftId: string) => void;
 }) {
   const today = dateOf(new Date());
-  const groups = new Map<string, ShiftRef[]>();
-  for (const ref of [...refs].sort((a, b) => a.shift.startsAt.localeCompare(b.shift.startsAt))) {
-    const key = mondayOf(dateOf(ref.shift.startsAt));
-    groups.set(key, [...(groups.get(key) ?? []), ref]);
+  type Entry = { at: string; ref?: ShiftRef; registration?: RegistrationRef };
+  const all: Entry[] = [
+    ...refs.map((ref) => ({ at: ref.shift.startsAt, ref })),
+    ...registrations.map((registration) => ({ at: registration.startsAt, registration })),
+  ];
+  const groups = new Map<string, Entry[]>();
+  for (const entry of all.sort((a, b) => a.at.localeCompare(b.at))) {
+    const key = mondayOf(dateOf(entry.at));
+    groups.set(key, [...(groups.get(key) ?? []), entry]);
   }
   return (
     <div className="od-list evl-list" role="list">
@@ -58,14 +67,24 @@ export function ShiftList({
               {week === mondayOf(today) ? ' · this week' : ''}
             </small>
           </div>
-          {entries.map((ref, index) => {
+          {entries.map((entry, index) => {
+            const sameDate = index > 0 && dateOf(entries[index - 1].at) === dateOf(entry.at);
+            if (entry.registration)
+              return (
+                <RegistrationRow
+                  key={`registration-${entry.registration.attendance.id}`}
+                  registration={entry.registration}
+                  sameDate={sameDate}
+                  today={today}
+                />
+              );
+            const ref = entry.ref!;
             const { event, shift } = ref;
             const shown = shift.positions
               .filter((item) => (positions ? positions(ref, item) : true))
               .sort((a, b) => rank(a) - rank(b));
             const single = shown.length === 1 ? shown[0] : null;
             const date = dateOf(shift.startsAt);
-            const sameDate = index > 0 && dateOf(entries[index - 1].shift.startsAt) === date;
             const relative = relativeDay(date, today);
             const mine = shift.positions.some(isMine);
             const conflict = mine ? undefined : conflictOf(events, ref);
@@ -157,6 +176,49 @@ export function ShiftList({
           })}
         </Fragment>
       ))}
+    </div>
+  );
+}
+
+/** A registration in the shift list: whole event or programme item, with Register for the signed-in member. */
+function RegistrationRow({
+  registration,
+  sameDate,
+  today,
+}: {
+  registration: RegistrationRef;
+  sameDate: boolean;
+  today: string;
+}) {
+  const { event, attendance, name, startsAt, endsAt } = registration;
+  const relative = relativeDay(dateOf(startsAt), today);
+  const tint = { '--evl-tint': accentOf(event.eventId, event.eventColor) } as CSSProperties;
+  const title = name ?? 'Attend the event';
+  const count = `${attendance.attendeeCount}${attendance.capacity ? ` / ${attendance.capacity}` : ''} coming`;
+  return (
+    <div
+      className={`od-row evl-row evl-tinted evl-registration state-${attendance.myAttendeeId ? 'mine' : 'neutral'}`}
+      style={tint}
+      role="listitem"
+      aria-label={`${event.eventName}: ${title}, ${longDate(dateOf(startsAt))}, ${fmtRange(startsAt, endsAt)}`}
+    >
+      <DateBlock instant={sameDate ? undefined : startsAt} />
+      <span className="od-when">
+        <b>{fmtRange(startsAt, endsAt)}</b>
+        {relative && !sameDate && <small>{relative}</small>}
+      </span>
+      <span className="evl-what">
+        <CarbonLink as={Link} to={`/events/${event.eventId}`} className="evl-what__event">
+          <i className="evl-dot" style={{ background: accentOf(event.eventId, event.eventColor) }} aria-hidden="true" />
+          {event.eventName}
+        </CarbonLink>
+        <b>{title}</b>
+        <small>Registration</small>
+      </span>
+      <span className="od-col evl-act-note">{count}</span>
+      <span className="od-act">
+        <AttendButton eventId={event.eventId} attendance={attendance} canSignup={event.canSignup} />
+      </span>
     </div>
   );
 }

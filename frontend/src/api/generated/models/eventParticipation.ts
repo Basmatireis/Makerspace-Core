@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { EventAttendance } from './eventAttendance';
 import type { EventColor } from './eventColor';
 import type { EventMyAssignment } from './eventMyAssignment';
 import type { EventParticipationShift } from './eventParticipationShift';
@@ -45,6 +46,8 @@ export interface EventParticipation {
   canSeeNames: boolean;
   myAssignments: EventMyAssignment[];
   sessions: EventSession[];
+  /** The event's registrations as listEventAttendance returns them to the caller. */
+  attendance: EventAttendance[];
   /** Shifts with status open or closed, by start. */
   shifts: EventParticipationShift[];
 }

@@ -78,6 +78,9 @@ func (s *Service) Participation(
 	if result.MyAssignments, err = ownAssignments(ctx, q, event, principal.PersonID, now); err != nil {
 		return Participation{}, err
 	}
+	if result.Attendance, err = s.ListAttendance(ctx, principal, eventID); err != nil {
+		return Participation{}, err
+	}
 	sessions, err := q.ListEventSessions(ctx, eventID)
 	if err != nil {
 		return Participation{}, err

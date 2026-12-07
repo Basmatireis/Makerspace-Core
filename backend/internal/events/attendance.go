@@ -592,8 +592,8 @@ func (s *Service) RegisterPublic(
 	if err != nil {
 		return PublicRegistrationResult{}, err
 	}
-	if !event.IsPublic || !event.PublicSignupEnabled || !attendance.IsPublic ||
-		PublicSignup(attendance.PublicSignup) == PublicSignupNone {
+	// A registration's own public signup setting decides; the event's public signup switch is for helpers.
+	if !event.IsPublic || !attendance.IsPublic || PublicSignup(attendance.PublicSignup) == PublicSignupNone {
 		return PublicRegistrationResult{}, signupUnavailable()
 	}
 	if listed, listErr := attendanceTargetListed(ctx, q, attendance); listErr != nil {
@@ -717,7 +717,7 @@ func publicAttendance(
 			free := max(capacity-int(row.AttendeeCount), 0)
 			item.Capacity, item.FreePlaces = &capacity, &free
 		}
-		if item.PublicSignup != PublicSignupNone && event.IsPublic && event.PublicSignupEnabled {
+		if item.PublicSignup != PublicSignupNone && event.IsPublic {
 			block, err := attendanceBlock(ctx, q, event, eventsdb.EventAttendance{
 				ID: row.ID, EventID: row.EventID, SessionID: row.SessionID, ShiftID: row.ShiftID,
 			}, now)
@@ -808,7 +808,7 @@ func (s *Service) createAttendee(
 	}
 	if record.publicFlow {
 		mode := PublicSignup(attendance.PublicSignup)
-		if !event.IsPublic || !event.PublicSignupEnabled || !attendance.IsPublic || mode == PublicSignupNone ||
+		if !event.IsPublic || !attendance.IsPublic || mode == PublicSignupNone ||
 			(record.anonymous && mode != PublicSignupAnonymous) {
 			return Attendee{}, signupUnavailable()
 		}

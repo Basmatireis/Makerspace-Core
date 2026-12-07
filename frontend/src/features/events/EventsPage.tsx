@@ -33,7 +33,7 @@ import { EventStatusTag } from './components/StatusTags';
 import { CreateEventDialog } from './CreateEventDialog';
 import { rangeLabel } from './format';
 import { EventPanel } from './home/EventPanel';
-import { accentOf, endedAt, isMine, shiftsOf, shortOf, type ShiftRef } from './home/model';
+import { accentOf, endedAt, isMine, registrationsOf, shiftsOf, shortOf, type ShiftRef } from './home/model';
 import { ShiftList } from './home/ShiftList';
 import { ShiftPanel } from './home/ShiftPanel';
 import { eventListQueryOptions, upcomingParticipationQueryOptions } from './queries';
@@ -101,11 +101,16 @@ export function EventsPage({
     (ref) => ref.shift.status !== 'cancelled' && !endedAt(ref.shift, now),
   );
   const mine = refs.filter((ref) => ref.shift.positions.some(isMine));
+  const registrations = registrationsOf(upcoming.data?.items ?? [], now);
   const short = refs.filter((ref) => shortOf(ref.shift) > 0);
 
   const requested = params.get('tab') as Section | null;
   const sections: { id: Section; label: string; count?: number }[] = [
-    { id: 'open', label: 'Upcoming events', count: upcoming.isSuccess ? refs.length : undefined },
+    {
+      id: 'open',
+      label: 'Upcoming events',
+      count: upcoming.isSuccess ? refs.length + registrations.length : undefined,
+    },
     ...(organizer
       ? [
           { id: 'short' as const, label: 'Short-staffed', count: upcoming.isSuccess ? short.length : undefined },
@@ -141,6 +146,15 @@ export function EventsPage({
   const mineOnly = section === 'open' && onlyMine;
   // Every upcoming shift is listed with all its positions; the server leaves out shifts the viewer may not see.
   const shown = (section === 'short' ? short : mineOnly ? mine : refs).filter((ref) => matches(ref, search));
+  const query = search.trim().toLowerCase();
+  const shownRegistrations =
+    section === 'open'
+      ? registrations.filter(
+          (item) =>
+            (!mineOnly || Boolean(item.attendance.myAttendeeId)) &&
+            (!query || `${item.event.eventName} ${item.name ?? ''}`.toLowerCase().includes(query)),
+        )
+      : [];
   const selectedRef = refs.find((ref) => ref.shift.id === selectedShift) ?? null;
   const focusEvent = events.find((event) => event.id === selectedEvent) ?? null;
 
@@ -152,7 +166,7 @@ export function EventsPage({
       message="Check the connection and try again."
       onRetry={() => void upcoming.refetch()}
     />
-  ) : shown.length === 0 ? (
+  ) : shown.length + shownRegistrations.length === 0 ? (
     <EmptyState
       title={mineOnly ? 'You have no shifts yet' : section === 'open' ? 'No upcoming shifts' : 'Every shift is staffed'}
       description={mineOnly ? 'Turn off the my-shifts filter to see where you can help.' : undefined}
@@ -160,6 +174,7 @@ export function EventsPage({
   ) : (
     <ShiftList
       refs={shown}
+      registrations={shownRegistrations}
       events={upcoming.data.items}
       positions={mineOnly ? (_ref, position) => isMine(position) : undefined}
       selectedId={selectedShift}

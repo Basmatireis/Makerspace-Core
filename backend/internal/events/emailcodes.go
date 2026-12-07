@@ -59,9 +59,16 @@ func (s *Service) RequestEmailCode(ctx context.Context, publicID, clientIP, emai
 	if s.mailer == nil {
 		return apperror.New(http.StatusServiceUnavailable, "mail_unavailable", "E-mail delivery is not available")
 	}
-	// Codes are only mailed while the page takes signups at all; otherwise the answer is the same, but nothing is sent.
-	if !event.IsPublic || !event.PublicSignupEnabled || EventStatus(event.Status) != EventStatusConfirmed {
+	// Codes are only mailed while the page takes signups at all (helper signup switched on, or a registration open to
+	// people without an account); otherwise the answer is the same, but nothing is sent.
+	if !event.IsPublic || EventStatus(event.Status) != EventStatusConfirmed {
 		return nil
+	}
+	if !event.PublicSignupEnabled {
+		open, err := hasPublicRegistration(ctx, q, event.ID)
+		if err != nil || !open {
+			return err
+		}
 	}
 	code, err := security.NewNumericCode()
 	if err != nil {
@@ -146,4 +153,18 @@ func (s *Service) checkEmailCode(ctx context.Context, eventID uuid.UUID, normali
 // without a new mail. The code keeps its expiry and attempts.
 func (s *Service) releaseEmailCode(ctx context.Context, id uuid.UUID) {
 	_ = eventsdb.New(s.pool).ReleaseEventEmailCode(ctx, id)
+}
+
+// hasPublicRegistration reports whether the event has a listed registration that people without an account may use.
+func hasPublicRegistration(ctx context.Context, q *eventsdb.Queries, eventID uuid.UUID) (bool, error) {
+	rows, err := q.ListEventAttendance(ctx, eventID)
+	if err != nil {
+		return false, err
+	}
+	for _, row := range rows {
+		if row.IsPublic && PublicSignup(row.PublicSignup) != PublicSignupNone {
+			return true, nil
+		}
+	}
+	return false, nil
 }

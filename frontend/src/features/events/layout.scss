@@ -815,3 +815,7 @@
   font-family: monospace;
   color: theme.$text-secondary;
 }
+// A registration row in the shift list is not opened; its Register button is the action.
+.od-list .od-row.evl-row.evl-registration {
+  cursor: default;
+}

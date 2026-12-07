@@ -540,3 +540,42 @@ func TestEventColor(t *testing.T) {
 		t.Fatalf("cleared = %#v, err=%v", cleared.Color, err)
 	}
 }
+
+// A registration open to people without an account takes them although helper signup is off for the event, and a
+// member sees the registration in the participation view.
+func TestEventRegistrationWithoutHelperSignup(t *testing.T) {
+	e := newStaffingEnv(t)
+	ctx := testContext(t)
+	fixture := e.newEventFixture("Monthly meeting", e.now.Add(48*time.Hour).Truncate(time.Minute), 1)
+	e.transition(&fixture, events.EventStatusConfirmed)
+	title, owner := fixture.event.Name, e.master.PersonID
+	updated, err := e.events.Update(ctx, e.master, fixture.event.ID, events.EventInput{
+		Name: fixture.event.Name, OwnerPersonID: &owner, PublicTitle: &title, ExpectedVersion: fixture.event.Version,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fixture.event, err = e.events.SetPublished(ctx, e.master, fixture.event.ID, updated.Version, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	attendance, err := e.events.CreateAttendance(ctx, e.master, fixture.event.ID, events.AttendanceInput{
+		PublicSignup: events.PublicSignupAnonymous,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, err := e.events.GetPublic(ctx, fixture.event.PublicID)
+	if err != nil || public.PublicSignupEnabled || len(public.Attendance) != 1 || !public.Attendance[0].Open {
+		t.Fatalf("public = %#v, err=%v", public.Attendance, err)
+	}
+	if _, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, "203.0.113.40", attendance.ID,
+		events.PublicRegistrationInput{Anonymous: true}, nil); err != nil {
+		t.Fatal(err)
+	}
+	member := e.person("meeting-member", e.role("Meeting members", nil, authorization.EventsRead,
+		authorization.EventsSignup).ID)
+	participation, err := e.events.Participation(ctx, member, fixture.event.ID)
+	if err != nil || len(participation.Attendance) != 1 || participation.Attendance[0].ID != attendance.ID {
+		t.Fatalf("participation attendance = %#v, err=%v", participation.Attendance, err)
+	}
+}

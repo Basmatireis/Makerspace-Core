@@ -181,7 +181,8 @@ func (s *Service) GetPublic(ctx context.Context, publicID string) (PublicEvent, 
 		if (item.SessionID != nil && !listed[*item.SessionID]) || (item.ShiftID != nil && !listed[*item.ShiftID]) {
 			continue
 		}
-		if !result.PublicSignupEnabled {
+		// Registrations follow their own public signup setting, but only a confirmed event takes them.
+		if result.Status != EventStatusConfirmed {
 			item.Open = false
 		}
 		result.Attendance = append(result.Attendance, item)

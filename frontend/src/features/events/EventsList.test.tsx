@@ -7,7 +7,7 @@ import { App } from '../../app/App';
 import { currentUserFixture } from '../../test/fixtures';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
-import { eventFixture, eventId, participationFixture, positionId, shiftId } from './testData';
+import { eventFixture, eventId, participationFixture, sessionFixture, positionId, shiftId } from './testData';
 
 function page(items: ReturnType<typeof eventFixture>[]) {
   return { items, page: 1, pageSize: 25, total: items.length };
@@ -101,6 +101,51 @@ describe('Event list', () => {
     expect(screen.getAllByText(/First aid/).length).toBeGreaterThan(0);
     await user.click(screen.getByRole('button', { name: 'Join' }));
     await waitFor(() => expect(joined).toBe(true));
+  });
+
+  it('lists registrations of upcoming events with Register', async () => {
+    let registered = false;
+    const attendance = {
+      id: '0192f6f8-743e-7c77-a349-cd07c3e8b0aa',
+      eventId,
+      sessionId: null,
+      shiftId: null,
+      capacity: null,
+      eligibilityMode: 'anyone' as const,
+      roles: [],
+      trainings: [],
+      publicSignup: 'none' as const,
+      isPublic: false,
+      attendeeCount: 2,
+      myAttendeeId: null,
+      missingRoles: false,
+      missingTrainings: [],
+      attendees: null,
+      version: 1,
+      createdAt: '2026-10-04T12:00:00Z',
+      updatedAt: '2026-10-04T12:00:00Z',
+    };
+    const fixture = participationFixture({
+      shifts: [],
+      attendance: [attendance],
+      sessions: [sessionFixture({ startsAt: '2030-11-02T16:00:00Z', endsAt: '2030-11-02T20:00:00Z' })],
+    });
+    server.use(
+      http.get('*/api/v1/auth/me', () =>
+        HttpResponse.json(currentUserFixture([PermissionId.eventsread, PermissionId.eventssignup])),
+      ),
+      http.get('*/api/v1/event-participation', () => HttpResponse.json({ items: [fixture] })),
+      http.post(`*/api/v1/events/${eventId}/attendance/${attendance.id}/register`, () => {
+        registered = true;
+        return HttpResponse.json({}, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, '/events');
+    const row = await screen.findByRole('listitem', { name: /Repair café: Attend the event/ });
+    expect(within(row).getByText('2 coming')).toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: 'Register' }));
+    await waitFor(() => expect(registered).toBe(true));
   });
 
   it('creates an event with its first session and opens it', async () => {

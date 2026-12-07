@@ -1,4 +1,5 @@
 import type {
+  EventAttendance,
   EventMyAssignment,
   EventParticipation,
   EventParticipationPosition,
@@ -29,6 +30,39 @@ export const shortOf = (shift: EventParticipationShift) =>
 export const endedAt = (shift: EventParticipationShift, now: number) => new Date(shift.endsAt).getTime() < now;
 
 export const isMine = (position: EventParticipationPosition) => Boolean(position.myAssignmentId);
+
+/** A registration members can sign up for, with the time it is for, in lists that mix events. */
+export type RegistrationRef = {
+  event: EventParticipation;
+  attendance: EventAttendance;
+  /** The programme item's name, or null for the whole event. */
+  name: string | null;
+  startsAt: string;
+  endsAt: string;
+};
+
+/**
+ * The registrations for the whole event and for programme items that have not ended. A registration for the whole
+ * event takes the time of the event's programme; one for a shift is shown with the shift.
+ */
+export function registrationsOf(events: EventParticipation[], now: number): RegistrationRef[] {
+  return events.flatMap((event) => {
+    const sessions = event.sessions.filter((session) => session.status === 'scheduled');
+    return event.attendance.flatMap((attendance): RegistrationRef[] => {
+      if (attendance.shiftId) return [];
+      if (attendance.sessionId) {
+        const session = sessions.find((item) => item.id === attendance.sessionId);
+        if (!session || Date.parse(session.endsAt) < now) return [];
+        const name = session.name || 'Programme item';
+        return [{ event, attendance, name, startsAt: session.startsAt, endsAt: session.endsAt }];
+      }
+      if (sessions.length === 0) return [];
+      const startsAt = sessions.map((item) => item.startsAt).sort()[0];
+      const endsAt = sessions.map((item) => item.endsAt).sort()[sessions.length - 1];
+      return Date.parse(endsAt) < now ? [] : [{ event, attendance, name: null, startsAt, endsAt }];
+    });
+  });
+}
 
 export const shiftsOf = (events: EventParticipation[]): ShiftRef[] =>
   events.flatMap((event) => event.shifts.map((shift) => ({ event, shift })));

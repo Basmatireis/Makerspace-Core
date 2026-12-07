@@ -261,6 +261,7 @@ const participation = {
   canSignup: true,
   canSeeNames: false,
   myAssignments: [],
+  attendance: [],
   sessions: [session],
   shifts: [
     {

@@ -19676,7 +19676,7 @@ components:
     EventParticipation:
       type: object
       additionalProperties: false
-      required: [eventId, eventName, status, canSignup, canSeeNames, myAssignments, sessions, shifts]
+      required: [eventId, eventName, status, canSignup, canSeeNames, myAssignments, sessions, attendance, shifts]
       properties:
         eventId: {$ref: "#/components/schemas/UUIDv7"}
         eventName: {type: string, minLength: 1, maxLength: 200}
@@ -19687,6 +19687,7 @@ components:
         canSeeNames: {type: boolean, description: Co-helper names are included.}
         myAssignments: {type: array, items: {$ref: "#/components/schemas/EventMyAssignment"}}
         sessions: {type: array, items: {$ref: "#/components/schemas/EventSession"}}
+        attendance: {type: array, description: "The event's registrations as listEventAttendance returns them to the caller.", items: {$ref: "#/components/schemas/EventAttendance"}}
         shifts: {type: array, description: "Shifts with status open or closed, by start.", items: {$ref: "#/components/schemas/EventParticipationShift"}}
     EventParticipationList:
       type: object

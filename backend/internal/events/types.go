@@ -537,7 +537,9 @@ type Participation struct {
 	CanSeeNames   bool
 	MyAssignments []MyAssignment
 	Sessions      []Session
-	Shifts        []ParticipationShift
+	// Attendance lists the event's registrations as ListAttendance returns them to the caller.
+	Attendance []Attendance
+	Shifts     []ParticipationShift
 }
 
 // HelperShift is one active assignment of a helper in the helpers overview.

@@ -54,10 +54,14 @@ func eventParticipationDTO(item events.Participation) openapi.EventParticipation
 		CanSeeNames:   item.CanSeeNames,
 		MyAssignments: eventMyAssignmentDTOs(item.MyAssignments),
 		Sessions:      make([]openapi.EventSession, 0, len(item.Sessions)),
+		Attendance:    make([]openapi.EventAttendance, 0, len(item.Attendance)),
 		Shifts:        make([]openapi.EventParticipationShift, 0, len(item.Shifts)),
 	}
 	for _, session := range item.Sessions {
 		result.Sessions = append(result.Sessions, eventSessionDTO(session))
+	}
+	for _, attendance := range item.Attendance {
+		result.Attendance = append(result.Attendance, eventAttendanceDTO(attendance))
 	}
 	for _, shift := range item.Shifts {
 		dto := openapi.EventParticipationShift{

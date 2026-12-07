@@ -137,6 +137,7 @@ export function participationFixture(overrides: Partial<EventParticipation> = {}
     canSignup: true,
     canSeeNames: false,
     myAssignments: [],
+    attendance: [],
     sessions: [sessionFixture()],
     shifts: [
       {
