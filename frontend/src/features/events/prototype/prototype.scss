@@ -185,6 +185,7 @@
 }
 // A browser window around a scaled-down copy of the public page.
 .evp-preview {
+  align-self: start;
   margin: 0;
   overflow: hidden;
   border: 1px solid theme.$border-subtle-01;
@@ -220,8 +221,7 @@
   @include type-style('label-01');
 }
 .evp-preview__page {
-  max-block-size: 44rem;
-  overflow-y: auto;
+  overflow: hidden;
 }
 .evp-preview__page .evp-public {
   min-block-size: 0;
