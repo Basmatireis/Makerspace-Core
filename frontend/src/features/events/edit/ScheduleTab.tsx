@@ -30,7 +30,8 @@ import { PanelFrame } from '../../../app/components/PanelFrame';
 import { PANEL_DOCK_QUERY, useMediaQuery } from '../../../app/components/useMediaQuery';
 import { dateInAppTimeZone } from '../../../app/dateTime';
 import { EmptyState, ErrorState, InlineLoadingState } from '../../../app/PageState';
-import { dateOf, longDate, relativeDay, timeRange } from '../../opendays/model/dates';
+import { dateOf, longDate, relativeDay } from '../../opendays/model/dates';
+import { fmtRange } from '../format';
 import { AttendButton } from '../components/AttendButton';
 import { AttendeesDialog } from '../dialogs/AttendeesDialog';
 import { ConfirmDialog } from '../dialogs/ConfirmDialog';
@@ -675,7 +676,7 @@ function ShiftRows({
   const single = shift.positions.length === 1 ? shift.positions[0] : null;
   const date = dateOf(shift.startsAt);
   const relative = relativeDay(date, today);
-  const time = timeRange(shift.startsAt, shift.endsAt);
+  const time = fmtRange(shift.startsAt, shift.endsAt);
   const mine = shift.positions.some(isMine);
   const state = mine ? 'mine' : shift.positions.some((item) => item.joinable) ? 'open' : 'neutral';
   const key = `shift:${shift.id}`;
@@ -836,7 +837,7 @@ function SessionRow({
       )}
       <DateBlock instant={showDate ? session.startsAt : undefined} />
       <span className="od-when">
-        <b>{timeRange(session.startsAt, session.endsAt)}</b>
+        <b>{fmtRange(session.startsAt, session.endsAt)}</b>
         <small>Programme</small>
       </span>
       <span className="evl-what">

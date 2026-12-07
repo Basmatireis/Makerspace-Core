@@ -4,7 +4,8 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { EventParticipation, EventParticipationPosition } from '../../../api/generated/models';
 import { DetailPanel, DetailPanelHead, DetailPanelSection } from '../../../app/components/DetailPanel';
-import { dateOf, longDate, timeRange } from '../../opendays/model/dates';
+import { dateOf, longDate } from '../../opendays/model/dates';
+import { fmtRange } from '../format';
 import { AssignDialog } from '../dialogs/AssignDialog';
 import { joinReasonLabel } from '../logic';
 import { conflictOf, freeOf, initials, isMine, type ShiftRef } from './model';
@@ -37,7 +38,7 @@ export function ShiftPanel({
     <DetailPanel className="od-detail">
       <DetailPanelHead
         title={shift.name}
-        meta={`${longDate(dateOf(shift.startsAt))} · ${timeRange(shift.startsAt, shift.endsAt)}`}
+        meta={`${longDate(dateOf(shift.startsAt))} · ${fmtRange(shift.startsAt, shift.endsAt)}`}
         secondary={
           <CarbonLink as={Link} to={`/events/${event.eventId}`}>
             {event.eventName}

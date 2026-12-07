@@ -227,7 +227,7 @@ export function ShiftDialog({
                 />
               ))}
             </Select>
-            <FieldRow cols={3}>
+            <FieldRow>
               <Controller
                 name="date"
                 control={form.control}
@@ -235,7 +235,7 @@ export function ShiftDialog({
                 render={({ field, fieldState }) => (
                   <DateInput
                     id="ev-shift-date"
-                    labelText="Day"
+                    labelText="Start day"
                     value={field.value}
                     onChange={(next) => {
                       // The end day follows the start day until someone sets a different one.
@@ -250,16 +250,25 @@ export function ShiftDialog({
               />
               <TimePicker
                 id="ev-shift-start"
-                labelText="Start (24-hour)"
+                labelText="Start time (24-hour)"
                 placeholder="HH:MM"
                 pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
                 invalid={Boolean(errors.start)}
                 invalidText="Use HH:MM."
                 {...form.register('start', { required: true, pattern: CLOCK })}
               />
+            </FieldRow>
+            <FieldRow>
+              <Controller
+                name="endDate"
+                control={form.control}
+                render={({ field }) => (
+                  <DateInput id="ev-shift-end-date" labelText="End day" value={field.value} onChange={field.onChange} />
+                )}
+              />
               <TimePicker
                 id="ev-shift-end"
-                labelText="End (24-hour)"
+                labelText="End time (24-hour)"
                 placeholder="HH:MM"
                 pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
                 invalid={Boolean(errors.end)}
@@ -273,15 +282,6 @@ export function ShiftDialog({
               />
             </FieldRow>
             <OvernightHint text={overnightHint(values.date, values.start, values.end, values.endDate)} />
-            {values.endDate !== values.date && (
-              <Controller
-                name="endDate"
-                control={form.control}
-                render={({ field }) => (
-                  <DateInput id="ev-shift-end-date" labelText="Ends on" value={field.value} onChange={field.onChange} />
-                )}
-              />
-            )}
           </FormSection>
 
           <FormSection title="Positions" hint="What helpers do in this shift and how many places each position has.">

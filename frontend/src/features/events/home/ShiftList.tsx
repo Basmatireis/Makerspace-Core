@@ -4,7 +4,8 @@ import { Fragment, type CSSProperties, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { EventParticipation, EventParticipationPosition } from '../../../api/generated/models';
 import { addCalendarDays } from '../../../app/dateTime';
-import { dateOf, dayMonth, isoWeek, longDate, mondayOf, relativeDay, timeRange } from '../../opendays/model/dates';
+import { dateOf, dayMonth, isoWeek, longDate, mondayOf, relativeDay } from '../../opendays/model/dates';
+import { fmtRange } from '../format';
 import { accentOf, conflictOf, isMine, type ShiftRef } from './model';
 import { DateBlock, PlaceDots, RowAction } from './parts';
 
@@ -70,7 +71,7 @@ export function ShiftList({
             const conflict = mine ? undefined : conflictOf(events, ref);
             const state = mine ? 'mine' : shown.some((item) => item.joinable) ? 'open' : 'neutral';
             const tint = { '--evl-tint': accentOf(event.eventId) } as CSSProperties;
-            const time = timeRange(shift.startsAt, shift.endsAt);
+            const time = fmtRange(shift.startsAt, shift.endsAt);
             const onKey = (press: KeyboardEvent) => {
               if (press.target === press.currentTarget && (press.key === 'Enter' || press.key === ' ')) {
                 press.preventDefault();

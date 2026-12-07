@@ -1,10 +1,11 @@
+import { fmtRange } from '../format';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { joinEventPosition, leaveEventPosition } from '../../../api/generated/events/events';
 import type { EventMyAssignment, EventParticipationPosition } from '../../../api/generated/models';
 import { useNotify } from '../../../app/toasts';
 import { eventMutationMessage } from '../errors';
 import { invalidateEvents } from '../queries';
-import { timeRange } from '../../opendays/model/dates';
+
 import type { ShiftRef } from './model';
 
 /**
@@ -22,7 +23,7 @@ export function useJoinLeave() {
       notify({
         kind: 'success',
         title: `You're in: ${ref.shift.name}`,
-        subtitle: `${position.name} · ${ref.event.eventName}, ${timeRange(ref.shift.startsAt, ref.shift.endsAt)}`,
+        subtitle: `${position.name} · ${ref.event.eventName}, ${fmtRange(ref.shift.startsAt, ref.shift.endsAt)}`,
         action: { label: 'Undo', run: () => leave.mutate({ ref, assignment, undo: true }) },
       });
     },

@@ -5,10 +5,10 @@ import { Link } from 'react-router-dom';
 import type { Event } from '../../../api/generated/models';
 import { DetailPanel, DetailPanelHead, DetailPanelSection } from '../../../app/components/DetailPanel';
 import { InlineLoadingState } from '../../../app/PageState';
-import { dateOf, shortDate, timeRange } from '../../opendays/model/dates';
+import { dateOf, shortDate } from '../../opendays/model/dates';
 import { FillMeter } from '../components/FillMeter';
 import { EventStatusTag, PublicPageTag } from '../components/StatusTags';
-import { rangeLabel } from '../format';
+import { rangeLabel, fmtRange } from '../format';
 import { eventAttendanceQueryOptions, eventShiftsQueryOptions, eventTasksQueryOptions } from '../queries';
 
 /**
@@ -65,7 +65,7 @@ export function EventPanel({ event, onClose }: { event: Event; onClose: () => vo
                   <span>
                     {shift.name}
                     <small>
-                      {shortDate(dateOf(shift.startsAt))} · {timeRange(shift.startsAt, shift.endsAt)}
+                      {shortDate(dateOf(shift.startsAt))} · {fmtRange(shift.startsAt, shift.endsAt)}
                     </small>
                   </span>
                   <span className={missing > 0 ? 'ev-overdue' : 'ev-secondary'}>

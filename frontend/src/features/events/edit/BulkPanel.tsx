@@ -9,12 +9,12 @@ import {
 } from '../../../api/generated/events/events';
 import type { Event, EventSession, EventShift } from '../../../api/generated/models';
 import { useNotify } from '../../../app/toasts';
-import { clockOf, dateOf, timeRange } from '../../opendays/model/dates';
+import { clockOf, dateOf } from '../../opendays/model/dates';
 import { FormPanel } from '../../opendays/panels/FormPanel';
 import { SignupRulesEditor } from '../components/SignupRulesEditor';
 import { ConfirmDialog } from '../dialogs/ConfirmDialog';
 import { eventMutationMessage } from '../errors';
-import { endDayOf, plural, toInstant } from '../format';
+import { endDayOf, plural, toInstant, fmtRange } from '../format';
 import { invalidateEvents } from '../queries';
 import { positionInput, sessionBody, shiftBody } from '../requestBodies';
 import { DEFAULT_RULES, rulesInput, type SignupRules } from '../rules';
@@ -180,7 +180,7 @@ export function BulkPanel({
                 key={shift.id}
                 type="gray"
                 size="sm"
-                text={`${shift.name} ${timeRange(shift.startsAt, shift.endsAt)}`}
+                text={`${shift.name} ${fmtRange(shift.startsAt, shift.endsAt)}`}
                 title={`Unselect ${shift.name}`}
                 onClose={() => onUnselect(`shift:${shift.id}`)}
               />

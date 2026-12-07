@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
@@ -236,8 +236,8 @@ describe('Event page', () => {
     renderRoute(<App />, `/events/${eventId}`);
     await openAdd(user, 'Shift');
     await user.type(await screen.findByLabelText('Name', { exact: true }), 'Cleanup');
-    const start = screen.getByLabelText('Start (24-hour)');
-    const end = screen.getByLabelText('End (24-hour)');
+    const start = screen.getByLabelText('Start time (24-hour)');
+    const end = screen.getByLabelText('End time (24-hour)');
     await user.clear(start);
     await user.type(start, '23:00');
     await user.clear(end);
@@ -247,6 +247,35 @@ describe('Event page', () => {
     await waitFor(() => expect(body).toBeDefined());
     const length = Date.parse(body!.endsAt as string) - Date.parse(body!.startsAt as string);
     expect(length).toBe(2 * 3_600_000);
+  });
+
+  it('saves a programme item that runs over several days', async () => {
+    mockEdit(organizer);
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      http.post(`*/api/v1/events/${eventId}/sessions`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(body, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, `/events/${eventId}`);
+    await openAdd(user, 'Programme item');
+    const startDay = (await screen.findByLabelText('Start day')) as HTMLInputElement;
+    const [day, month, year] = startDay.value.split('.').map(Number);
+    const later = new Date(Date.UTC(year, month - 1, day + 2));
+    const endText = `${String(later.getUTCDate()).padStart(2, '0')}.${String(later.getUTCMonth() + 1).padStart(2, '0')}.${later.getUTCFullYear()}`;
+    fireEvent.change(screen.getByLabelText('End day'), { target: { value: endText } });
+    const start = screen.getByLabelText('Start time (24-hour)');
+    const end = screen.getByLabelText('End time (24-hour)');
+    await user.clear(start);
+    await user.type(start, '10:00');
+    await user.clear(end);
+    await user.type(end, '18:00');
+    await user.click(screen.getAllByRole('button', { name: 'Add programme item' }).at(-1)!);
+    await waitFor(() => expect(body).toBeDefined());
+    const length = Date.parse(body!.endsAt as string) - Date.parse(body!.startsAt as string);
+    expect(length).toBe(2 * 24 * 3_600_000 + 8 * 3_600_000);
   });
 
   it('keeps positions that already have helpers from being removed', async () => {
