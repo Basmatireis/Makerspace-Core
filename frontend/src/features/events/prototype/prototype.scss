@@ -803,3 +803,32 @@
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+
+.evp-public-attrs {
+  display: grid;
+  gap: $spacing-06;
+}
+.evp-public-attrs__live {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: $spacing-05;
+}
+.evp-public-attrs__image .cds--label {
+  display: block;
+}
+.evp-public-attrs__image .cds--file__drop-container {
+  inline-size: 100%;
+  max-inline-size: none;
+}
+.evp-public-attrs__thumb {
+  display: grid;
+  gap: $spacing-03;
+  justify-items: start;
+}
+.evp-public-attrs__thumb img {
+  inline-size: 100%;
+  aspect-ratio: 16 / 6;
+  object-fit: cover;
+  display: block;
+}

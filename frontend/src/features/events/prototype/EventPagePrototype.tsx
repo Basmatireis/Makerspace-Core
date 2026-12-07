@@ -1,10 +1,11 @@
 import '../styles.scss';
 import '../../opendays/opendays.scss';
 import './prototype.scss';
-import { Add, CheckboxChecked, Edit, Launch, UserMultiple } from '@carbon/icons-react';
+import { Add, CheckboxChecked, Edit, Launch, TrashCan, UserMultiple } from '@carbon/icons-react';
 import {
   Button,
   Checkbox,
+  FileUploaderDropContainer,
   InlineNotification,
   Modal,
   OverflowMenu,
@@ -17,6 +18,8 @@ import {
   TableRow,
   NumberInput,
   Tag,
+  TextArea,
+  TextInput,
   Tile,
   Toggle,
 } from '@carbon/react';
@@ -53,7 +56,7 @@ import {
 } from './model';
 import { AttendDots, DateBlock, PrototypeBar, shiftTime, StatusTag } from './parts';
 import { AttendButton, attendanceLabel, PolicyEditor, PolicyTag } from './policy';
-import { AddScheduleModal, EventDetailsModal, PublicPageModal, SessionModal, ShiftEditHost } from './edit';
+import { AddScheduleModal, EventDetailsModal, SessionModal, ShiftEditHost } from './edit';
 import { BulkPanel } from './bulk';
 import { ShiftList } from './ShiftList';
 import { TasksTab } from './tasks';
@@ -407,7 +410,7 @@ function SessionRow({
 /** The public page as organizers see it: a smaller preview of what visitors get, with its settings beside it. */
 function PublicTab({ event }: { event: ProtoEvent }) {
   const { setPositionPolicy, updateEvent } = usePrototype();
-  const [editing, setEditing] = useState(false);
+  const patch = (change: Partial<ProtoEvent>) => updateEvent(event.id, (current) => ({ ...current, ...change }));
   const allPlaces = event.shifts
     .filter((shift) => !ended(shift))
     .flatMap((shift) => shift.positions.map((position) => ({ shift, position })));
@@ -435,25 +438,83 @@ function PublicTab({ event }: { event: ProtoEvent }) {
       <div className="evp-public-tab__side">
         <Tile>
           <h3 className="evp-h3">Public page</h3>
-          <Toggle
-            id="evp-public-live"
-            labelText="Visible to visitors"
-            labelA="Not live"
-            labelB="Live"
-            toggled={event.publicLive}
-            onToggle={(live) => updateEvent(event.id, (current) => ({ ...current, publicLive: live }))}
-          />
-          <div className="ev-inline">
-            <Button kind="tertiary" size="sm" renderIcon={Edit} onClick={() => setEditing(true)}>
-              Edit title and text
-            </Button>
-            {event.publicLive && (
-              <Button kind="ghost" size="sm" renderIcon={Launch} as={Link} to={`/events-prototype/public/${event.id}`}>
-                Open
-              </Button>
+          <div className="evp-public-attrs">
+            <div className="evp-public-attrs__live">
+              <Toggle
+                id="evp-public-live"
+                labelText="Visible to visitors"
+                labelA="Not live"
+                labelB="Live"
+                toggled={event.publicLive}
+                onToggle={(live) => patch({ publicLive: live })}
+              />
+              {event.publicLive && (
+                <Button
+                  kind="ghost"
+                  size="sm"
+                  renderIcon={Launch}
+                  as={Link}
+                  to={`/events-prototype/public/${event.id}`}
+                >
+                  Open
+                </Button>
+              )}
+            </div>
+            <TextInput
+              id="evp-public-title"
+              labelText="Title"
+              value={event.publicTitle}
+              placeholder={event.name}
+              onChange={(change) => patch({ publicTitle: change.target.value })}
+              invalid={event.publicLive && !event.publicTitle.trim()}
+              invalidText="A live page needs a title."
+            />
+            <TextArea
+              id="evp-public-text"
+              labelText="Text"
+              helperText="What visitors read first: who it is for, what to bring, whether it costs anything."
+              rows={5}
+              value={event.publicDescription}
+              onChange={(change) => patch({ publicDescription: change.target.value })}
+              invalid={event.publicLive && !event.publicDescription.trim()}
+              invalidText="A live page needs a text."
+            />
+            <div className="evp-public-attrs__image">
+              <span className="cds--label">Banner image</span>
+              {event.publicImage ? (
+                <div className="evp-public-attrs__thumb">
+                  <img src={event.publicImage} alt="" />
+                  <Button
+                    kind="ghost"
+                    size="sm"
+                    renderIcon={TrashCan}
+                    onClick={() => patch({ publicImage: undefined })}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              ) : (
+                <FileUploaderDropContainer
+                  accept={['image/*']}
+                  labelText="Drop an image here or click to upload"
+                  onAddFiles={(_event, { addedFiles }) => {
+                    const file = addedFiles[0];
+                    if (file) patch({ publicImage: URL.createObjectURL(file) });
+                  }}
+                />
+              )}
+              <p className="cds--form__helper-text">Without an image the page uses the event colour.</p>
+            </div>
+            {event.publicLive && event.status !== 'confirmed' && (
+              <InlineNotification
+                kind="info"
+                lowContrast
+                hideCloseButton
+                title="Visible once the event is confirmed"
+                subtitle="Until then the link shows that the event is being planned."
+              />
             )}
           </div>
-          {editing && <PublicPageModal event={event} onClose={() => setEditing(false)} />}
         </Tile>
         <Tile>
           <h3 className="evp-h3">Helper places on the page</h3>

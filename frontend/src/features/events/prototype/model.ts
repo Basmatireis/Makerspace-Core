@@ -112,6 +112,8 @@ export type ProtoEvent = {
   publicLive: boolean;
   publicTitle: string;
   publicDescription: string;
+  /** Banner image of the public page (an object URL in the prototype). */
+  publicImage?: string;
   accent: string;
   sessions: Session[];
   shifts: Shift[];

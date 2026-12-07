@@ -132,7 +132,14 @@ export function PublicEventView({ eventId: given, preview = false }: { eventId?:
 
   return (
     <main className="evp-public">
-      <div className="evp-public__hero" style={{ background: `linear-gradient(120deg, ${event.accent}, #161616)` }}>
+      <div
+        className="evp-public__hero"
+        style={{
+          background: event.publicImage
+            ? `linear-gradient(120deg, ${event.accent}cc, #161616e6), center / cover no-repeat url(${event.publicImage})`
+            : `linear-gradient(120deg, ${event.accent}, #161616)`,
+        }}
+      >
         <div className="evp-public__inner">
           <Tag type="high-contrast" size="sm">
             {preview ? 'Preview' : 'Prototype · sample data'}
