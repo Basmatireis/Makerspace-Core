@@ -111,7 +111,13 @@ export function AppNavigation({ currentUser, legal, onNavigate }: AppNavigationP
     operations.push({
       label: 'Events',
       to: '/events',
-      active: pathname === '/events' || pathname.startsWith('/events/'),
+      active: pathname === '/events' || (pathname.startsWith('/events/') && !pathname.startsWith('/events/prototype')),
+    });
+    // PROTOTYPE: the events UI prototype with sample data.
+    operations.push({
+      label: 'Events (prototype)',
+      to: '/events/prototype',
+      active: pathname.startsWith('/events/prototype'),
     });
   }
   if (hasAnyPermission(currentUser, ['attendance.read', 'attendance.assist', 'attendance.statistics.read'])) {

@@ -318,3 +318,19 @@ export const SubscriptionPage = lazy(() =>
     default: SubscriptionPage,
   })),
 );
+// PROTOTYPE: events UI prototype with sample data (not for merging).
+export const EventsHomePrototype = lazy(() =>
+  import('../features/events/prototype/EventsHomePrototype').then(({ EventsHomePrototype }) => ({
+    default: EventsHomePrototype,
+  })),
+);
+export const EventPagePrototype = lazy(() =>
+  import('../features/events/prototype/EventPagePrototype').then(({ EventPagePrototype }) => ({
+    default: EventPagePrototype,
+  })),
+);
+export const PublicEventPrototype = lazy(() =>
+  import('../features/events/prototype/PublicEventPrototype').then(({ PublicEventPrototype }) => ({
+    default: PublicEventPrototype,
+  })),
+);
