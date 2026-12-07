@@ -348,10 +348,10 @@ func eventColorInput(value nullable.Nullable[openapi.EventColor]) *string {
 	if !value.IsSpecified() || value.IsNull() {
 		return nil
 	}
-	color := string(value.MustGet())
+	color := value.MustGet()
 	return &color
 }
 
 func eventColorDTO(value *string) nullable.Nullable[openapi.EventColor] {
-	return nullablePointer(value, func(v string) openapi.EventColor { return openapi.EventColor(v) })
+	return nullablePointer(value, func(v string) openapi.EventColor { return v })
 }
