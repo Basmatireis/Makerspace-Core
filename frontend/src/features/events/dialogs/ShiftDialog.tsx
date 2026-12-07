@@ -5,7 +5,6 @@ import {
   IconButton,
   InlineNotification,
   Modal,
-  MultiSelect,
   NumberInput,
   RadioButton,
   RadioButtonGroup,
@@ -15,28 +14,29 @@ import {
   TextInput,
   TimePicker,
 } from '@carbon/react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { createEventShift, updateEventShift } from '../../../api/generated/events/events';
-import type { Event, EventRole, EventSession, EventShift, EventShiftStatus } from '../../../api/generated/models';
+import type { Event, EventSession, EventShift, EventShiftStatus } from '../../../api/generated/models';
 import { DateInput, DateTimeInput } from '../../../app/DateInput';
 import { dateInAppTimeZone, instantToZonedDateTimeValue, timeInAppTimeZone } from '../../../app/dateTime';
 import { UnsavedChangesDialog } from '../../../app/UnsavedChangesDialog';
 import { useLatestCallback } from '../../../app/useLatestCallback';
 import { useUnsavedChanges } from '../../../app/useUnsavedChanges';
 import { FieldRow, FormSection, FormSections, OvernightHint } from '../components/FormSection';
+import { SignupRulesEditor } from '../components/SignupRulesEditor';
 import { eventMutationMessage } from '../errors';
 import { endDayOf, fmtDay, overnightHint, toInstant, toISO } from '../format';
-import { eventRolesQueryOptions, invalidateEvents } from '../queries';
+import { invalidateEvents } from '../queries';
 import { shiftBody } from '../requestBodies';
+import { DEFAULT_RULES, requirementRules, rulesInput, type SignupRules } from '../rules';
 
 type PositionValues = {
   id: string | null;
   name: string;
   description: string | null;
   requiredCount: number;
-  restricted: boolean;
-  roleIds: string[];
+  rules: SignupRules;
   /** Active helpers: the position cannot shrink below them or be removed. */
   filled: number;
 };
@@ -51,7 +51,6 @@ type Values = {
   limited: boolean;
   opensAt: string;
   closesAt: string;
-  isPublic: boolean;
   status: Exclude<EventShiftStatus, 'cancelled'>;
   positions: PositionValues[];
 };
@@ -83,8 +82,6 @@ export function ShiftDialog({
   onClose: () => void;
 }) {
   const client = useQueryClient();
-  const roles = useQuery(eventRolesQueryOptions());
-  const roleItems: EventRole[] = roles.data?.items ?? [];
   const linked = shift ? sessions.find((item) => item.id === shift.sessionId) : session;
   const anchor =
     shift?.startsAt ?? linked?.startsAt ?? sessions[0]?.startsAt ?? new Date(Date.now() + 7 * 86_400_000).toISOString();
@@ -106,15 +103,13 @@ export function ShiftDialog({
       limited: Boolean(shift?.signupOpensAt || shift?.signupClosesAt),
       opensAt: shift?.signupOpensAt ? instantToZonedDateTimeValue(shift.signupOpensAt) : '',
       closesAt: shift?.signupClosesAt ? instantToZonedDateTimeValue(shift.signupClosesAt) : '',
-      isPublic: shift?.isPublic ?? false,
       status: shift && shift.status !== 'cancelled' ? shift.status : 'draft',
       positions: (shift?.requirements ?? []).map((requirement) => ({
         id: requirement.id,
         name: requirement.name,
         description: requirement.description ?? null,
         requiredCount: requirement.requiredCount,
-        restricted: requirement.eligibilityMode === 'roles',
-        roleIds: requirement.eligibleRoleIds,
+        rules: requirementRules(requirement),
         filled: requirement.filledCount,
       })),
     },
@@ -131,15 +126,15 @@ export function ShiftDialog({
         endsAt: toInstant(endDayOf(value.date, value.start, value.end, value.endDate), value.end),
         signupOpensAt: value.limited && value.opensAt ? toISO(value.opensAt) : null,
         signupClosesAt: value.limited && value.closesAt ? toISO(value.closesAt) : null,
-        isPublic: value.isPublic,
+        // The shift is on the public page when one of its positions is.
+        isPublic: value.positions.some((position) => rulesInput(position.rules).isPublic),
         status: cancelled ? ('cancelled' as const) : value.status,
         requirements: value.positions.map((position) => ({
           id: position.id,
           name: position.name.trim(),
           description: position.description,
           requiredCount: position.requiredCount,
-          eligibilityMode: position.restricted ? ('roles' as const) : ('anyone' as const),
-          eligibleRoleIds: position.restricted ? position.roleIds : [],
+          ...(({ roleIds, ...rest }) => ({ ...rest, eligibleRoleIds: roleIds }))(rulesInput(position.rules)),
         })),
       };
       return shift ? updateEventShift(event.id, shift.id, shiftBody(shift, input)) : createEventShift(event.id, input);
@@ -294,7 +289,6 @@ export function ShiftDialog({
                 <div className="evf-pos evf-pos--head" aria-hidden="true">
                   <span>Position</span>
                   <span>Places</span>
-                  <span>Who can fill it</span>
                   <span />
                 </div>
                 {rows.fields.map((row, index) => {
@@ -334,20 +328,6 @@ export function ShiftDialog({
                           />
                         )}
                       />
-                      <Select
-                        id={`ev-pos-who-${row.id}`}
-                        labelText={`Who can fill position ${index + 1}`}
-                        hideLabel
-                        value={position?.restricted ? 'roles' : 'anyone'}
-                        onChange={(e) =>
-                          form.setValue(`positions.${index}.restricted`, e.target.value === 'roles', {
-                            shouldDirty: true,
-                          })
-                        }
-                      >
-                        <SelectItem value="anyone" text="Anyone" />
-                        <SelectItem value="roles" text="Members with roles" />
-                      </Select>
                       <IconButton
                         kind="ghost"
                         size="md"
@@ -357,32 +337,22 @@ export function ShiftDialog({
                       >
                         <TrashCan />
                       </IconButton>
-                      {position?.restricted && (
-                        <div className="evf-pos__roles">
-                          <Controller
-                            name={`positions.${index}.roleIds`}
-                            control={form.control}
-                            rules={{ validate: (ids, all) => !all.positions[index]?.restricted || ids.length > 0 }}
-                            render={({ field, fieldState }) => (
-                              <MultiSelect<EventRole>
-                                autoAlign
-                                id={`ev-pos-roles-${row.id}`}
-                                titleText={`Roles for position ${index + 1}`}
-                                hideLabel
-                                label="Choose roles"
-                                items={roleItems}
-                                itemToString={(item) => item?.name ?? ''}
-                                selectedItems={roleItems.filter((role) => field.value.includes(role.id))}
-                                invalid={Boolean(fieldState.error)}
-                                invalidText="Choose at least one role."
-                                onChange={({ selectedItems }) =>
-                                  field.onChange((selectedItems ?? []).map((item) => item.id))
-                                }
-                              />
-                            )}
-                          />
-                        </div>
-                      )}
+                      <div className="evf-pos__roles">
+                        <Controller
+                          name={`positions.${index}.rules`}
+                          control={form.control}
+                          rules={{ validate: (rules) => rules.who !== 'roles' || rules.roleIds.length > 0 }}
+                          render={({ field, fieldState }) => (
+                            <SignupRulesEditor
+                              id={`ev-pos-rules-${row.id}`}
+                              variant="compact"
+                              value={field.value}
+                              invalidRoles={Boolean(fieldState.error)}
+                              onChange={field.onChange}
+                            />
+                          )}
+                        />
+                      </div>
                     </div>
                   );
                 })}
@@ -399,8 +369,7 @@ export function ShiftDialog({
                     name: '',
                     description: null,
                     requiredCount: 1,
-                    restricted: false,
-                    roleIds: [],
+                    rules: DEFAULT_RULES,
                     filled: 0,
                   })
                 }
@@ -447,23 +416,6 @@ export function ShiftDialog({
                 />
               )}
             </RadioButtonGroup>
-            <Controller
-              name="isPublic"
-              control={form.control}
-              render={({ field }) => (
-                <Checkbox
-                  id="ev-shift-public"
-                  labelText="Show on the public page"
-                  helperText={
-                    field.value
-                      ? 'Public: visitors can see the shift.'
-                      : 'Internal: only the team and signed-in helpers see the shift.'
-                  }
-                  checked={field.value}
-                  onChange={(_, { checked }) => field.onChange(checked)}
-                />
-              )}
-            />
             <Controller
               name="limited"
               control={form.control}

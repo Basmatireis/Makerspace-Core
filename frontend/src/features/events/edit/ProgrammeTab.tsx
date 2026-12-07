@@ -21,19 +21,26 @@ import {
   updateEventSession,
   updateEventShift,
 } from '../../../api/generated/events/events';
-import type { Event, EventSession, EventShift, EventShiftStatus } from '../../../api/generated/models';
+import type { Event, EventAttendance, EventSession, EventShift, EventShiftStatus } from '../../../api/generated/models';
 import { dateInAppTimeZone } from '../../../app/dateTime';
 import { ErrorState, EmptyState, InlineLoadingState } from '../../../app/PageState';
 import { FillMeter } from '../components/FillMeter';
 import { SectionHeading, TabToolbar } from '../components/Layout';
 import { ShiftStatusTag, VisibilityTag } from '../components/StatusTags';
+import { AttendeesDialog } from '../dialogs/AttendeesDialog';
 import { ConfirmDialog } from '../dialogs/ConfirmDialog';
+import { RegistrationDialog, type RegistrationTarget } from '../dialogs/RegistrationDialog';
 import { SessionDialog } from '../dialogs/SessionDialog';
 import { ShiftDialog } from '../dialogs/ShiftDialog';
 import { eventMutationMessage } from '../errors';
 import { fmtDay, fmtRange, plural } from '../format';
 import { closedNotice, isClosed, programme } from '../logic';
-import { eventSessionsQueryOptions, eventShiftsQueryOptions, invalidateEvents } from '../queries';
+import {
+  eventAttendanceQueryOptions,
+  eventSessionsQueryOptions,
+  eventShiftsQueryOptions,
+  invalidateEvents,
+} from '../queries';
 import { sessionBody, shiftBody } from '../requestBodies';
 import { ScrollRegion } from '../components/ScrollRegion';
 
@@ -41,7 +48,17 @@ type Dialog =
   | { kind: 'session'; session?: EventSession }
   | { kind: 'shift'; shift?: EventShift; session?: EventSession }
   | { kind: 'cancel-session' | 'delete-session'; session: EventSession }
-  | { kind: 'cancel-shift' | 'delete-shift'; shift: EventShift };
+  | { kind: 'cancel-shift' | 'delete-shift'; shift: EventShift }
+  | { kind: 'registration'; target: RegistrationTarget }
+  | { kind: 'attendees'; target: RegistrationTarget };
+
+const sameTarget = (attendance: EventAttendance, target: RegistrationTarget) =>
+  (attendance.sessionId ?? undefined) === target.sessionId && (attendance.shiftId ?? undefined) === target.shiftId;
+
+const attendanceLabel = (attendance: EventAttendance) =>
+  attendance.capacity == null
+    ? `${attendance.attendeeCount} attending`
+    : `${attendance.attendeeCount} of ${attendance.capacity} attending`;
 
 const NEXT_STATUS: Record<EventShiftStatus, { label: string; to: EventShiftStatus }[]> = {
   draft: [{ label: 'Open for signup', to: 'open' }],
@@ -58,14 +75,20 @@ export function ProgrammeTab({
   event,
   canSessions,
   canShifts,
+  canAttendees = false,
 }: {
   event: Event;
   canSessions: boolean;
   canShifts: boolean;
+  /** May add and remove attendees (staffing or assign). */
+  canAttendees?: boolean;
 }) {
   const client = useQueryClient();
   const sessionsQuery = useQuery(eventSessionsQueryOptions(event.id));
   const shiftsQuery = useQuery(eventShiftsQueryOptions(event.id));
+  const attendanceQuery = useQuery(eventAttendanceQueryOptions(event.id));
+  const attendances = attendanceQuery.data?.items ?? [];
+  const attendanceOf = (target: RegistrationTarget) => attendances.find((item) => sameTarget(item, target));
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const closed = isClosed(event.status);
   const sessions = sessionsQuery.data?.items ?? [];
@@ -92,6 +115,24 @@ export function ProgrammeTab({
       ),
     );
 
+  /** The attendee count of a registration, opening its attendee list. */
+  const attendeesButton = (target: RegistrationTarget) => {
+    const attendance = attendanceOf(target);
+    if (!attendance) return null;
+    return (
+      <Button kind="ghost" size="sm" className="ev-attending" onClick={() => setDialog({ kind: 'attendees', target })}>
+        {attendanceLabel(attendance)}
+      </Button>
+    );
+  };
+  const registrationItem = (target: RegistrationTarget) =>
+    canSessions && (
+      <OverflowMenuItem
+        itemText={attendanceOf(target) ? 'Attendee registration' : 'Take attendee registrations'}
+        onClick={() => setDialog({ kind: 'registration', target })}
+      />
+    );
+
   const shiftTable = (rows: EventShift[]) => (
     <ScrollRegion label="Helper shifts">
       <Table size="md" aria-label="Helper shifts" className="ev-table ev-table--shifts">
@@ -113,6 +154,7 @@ export function ProgrammeTab({
               <TableCell className="ev-col-time">{fmtRange(shift.startsAt, shift.endsAt)}</TableCell>
               <TableCell>
                 <span className="ev-row__name">{shift.name}</span>
+                {attendeesButton({ shiftId: shift.id, name: shift.name })}
               </TableCell>
               <TableCell>
                 {shift.requirements.length === 0 ? (
@@ -137,32 +179,40 @@ export function ProgrammeTab({
                 <VisibilityTag isPublic={shift.isPublic} />
               </TableCell>
               <TableCell className="ev-col-actions">
-                {canShifts && !closed && (
+                {(canShifts || canSessions) && !closed && (
                   <OverflowMenu flipped size="sm" iconDescription={`Actions for shift ${shift.name}`}>
-                    <OverflowMenuItem itemText="Edit" onClick={() => setDialog({ kind: 'shift', shift })} />
-                    <OverflowMenuItem
-                      itemText="Duplicate"
-                      onClick={() => run.mutate(() => duplicateEventShift(event.id, shift.id))}
-                    />
-                    {NEXT_STATUS[shift.status].map((next) => (
+                    {canShifts && (
+                      <OverflowMenuItem itemText="Edit" onClick={() => setDialog({ kind: 'shift', shift })} />
+                    )}
+                    {registrationItem({ shiftId: shift.id, name: shift.name })}
+                    {canShifts && (
                       <OverflowMenuItem
-                        key={next.to}
-                        itemText={next.label}
-                        onClick={() => setShiftStatus(shift, next.to)}
+                        itemText="Duplicate"
+                        onClick={() => run.mutate(() => duplicateEventShift(event.id, shift.id))}
                       />
-                    ))}
-                    {shift.status !== 'cancelled' && (
+                    )}
+                    {canShifts &&
+                      NEXT_STATUS[shift.status].map((next) => (
+                        <OverflowMenuItem
+                          key={next.to}
+                          itemText={next.label}
+                          onClick={() => setShiftStatus(shift, next.to)}
+                        />
+                      ))}
+                    {canShifts && shift.status !== 'cancelled' && (
                       <OverflowMenuItem
                         itemText="Cancel shift"
                         onClick={() => setDialog({ kind: 'cancel-shift', shift })}
                       />
                     )}
-                    <OverflowMenuItem
-                      itemText="Delete"
-                      isDelete
-                      hasDivider
-                      onClick={() => setDialog({ kind: 'delete-shift', shift })}
-                    />
+                    {canShifts && (
+                      <OverflowMenuItem
+                        itemText="Delete"
+                        isDelete
+                        hasDivider
+                        onClick={() => setDialog({ kind: 'delete-shift', shift })}
+                      />
+                    )}
                   </OverflowMenu>
                 )}
               </TableCell>
@@ -186,6 +236,15 @@ export function ProgrammeTab({
         right={
           !closed && (
             <>
+              {canSessions && (
+                <Button
+                  kind="ghost"
+                  size="md"
+                  onClick={() => setDialog({ kind: 'registration', target: { name: event.name } })}
+                >
+                  Registration
+                </Button>
+              )}
               {canSessions && (
                 <Button kind="tertiary" size="md" renderIcon={Add} onClick={() => setDialog({ kind: 'session' })}>
                   Add session
@@ -212,6 +271,9 @@ export function ProgrammeTab({
         />
       )}
       {failure && !dialog && <p className="ev-error">{failure}</p>}
+      {attendanceOf({ name: event.name }) && (
+        <p className="ev-inline ev-secondary">Attendees for the whole event: {attendeesButton({ name: event.name })}</p>
+      )}
       {sessionsQuery.isSuccess && shiftsQuery.isSuccess && days.length === 0 && (
         <EmptyState
           title="The programme is empty"
@@ -244,10 +306,12 @@ export function ProgrammeTab({
                       Cancelled
                     </Tag>
                   )}
+                  {attendeesButton({ sessionId: session.id, name: sessionName(session) })}
                   <VisibilityTag isPublic={session.isPublic} />
                   {canSessions && !closed && (
                     <OverflowMenu flipped size="sm" iconDescription={`Actions for session ${sessionName(session)}`}>
                       <OverflowMenuItem itemText="Edit" onClick={() => setDialog({ kind: 'session', session })} />
+                      {registrationItem({ sessionId: session.id, name: sessionName(session) })}
                       <OverflowMenuItem
                         itemText={session.status === 'cancelled' ? 'Restore session' : 'Cancel session'}
                         onClick={() =>
@@ -300,6 +364,27 @@ export function ProgrammeTab({
       {dialog?.kind === 'shift' && (
         <ShiftDialog event={event} shift={dialog.shift} session={dialog.session} sessions={sessions} onClose={close} />
       )}
+      {dialog?.kind === 'registration' && (
+        <RegistrationDialog
+          event={event}
+          target={dialog.target}
+          attendance={attendanceOf(dialog.target)}
+          onClose={close}
+        />
+      )}
+      {dialog?.kind === 'attendees' &&
+        (() => {
+          const attendance = attendanceOf(dialog.target);
+          return attendance ? (
+            <AttendeesDialog
+              event={event}
+              name={dialog.target.name}
+              attendance={attendance}
+              canManage={canAttendees && !closed}
+              onClose={close}
+            />
+          ) : null;
+        })()}
       {dialog?.kind === 'cancel-session' && (
         <ConfirmDialog
           heading="Cancel session"

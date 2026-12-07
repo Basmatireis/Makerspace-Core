@@ -278,7 +278,12 @@ export function EventEditPage() {
                   />
                 )}
                 {tab === item && item === 'programme' && (
-                  <ProgrammeTab event={event} canSessions={access.manage} canShifts={access.staffing} />
+                  <ProgrammeTab
+                    event={event}
+                    canSessions={access.manage}
+                    canShifts={access.staffing}
+                    canAttendees={access.staffing || access.assign}
+                  />
                 )}
                 {tab === item && item === 'helpers' && (
                   <HelpersTab

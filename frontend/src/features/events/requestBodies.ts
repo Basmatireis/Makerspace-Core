@@ -36,6 +36,9 @@ export const positionInput = (requirement: EventRequirement): EventPositionInput
   requiredCount: requirement.requiredCount,
   eligibilityMode: requirement.eligibilityMode,
   eligibleRoleIds: requirement.eligibleRoleIds,
+  trainingIds: requirement.trainingIds,
+  publicSignup: requirement.publicSignup,
+  isPublic: requirement.isPublic,
 });
 
 export const shiftBody = (
