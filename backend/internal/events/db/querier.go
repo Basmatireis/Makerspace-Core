@@ -65,7 +65,7 @@ type Querier interface {
 	FindContactEventShiftConflicts(ctx context.Context, arg FindContactEventShiftConflictsParams) ([]FindContactEventShiftConflictsRow, error)
 	FindEventAttendanceForTarget(ctx context.Context, arg FindEventAttendanceForTargetParams) (EventAttendance, error)
 	FindEventPeople(ctx context.Context, arg FindEventPeopleParams) ([]FindEventPeopleRow, error)
-	FindEventPeopleByExactContact(ctx context.Context, arg FindEventPeopleByExactContactParams) ([]FindEventPeopleByExactContactRow, error)
+	FindEventPeopleByExactContact(ctx context.Context, emailNormalized string) ([]FindEventPeopleByExactContactRow, error)
 	FindPersonEventShiftConflicts(ctx context.Context, arg FindPersonEventShiftConflictsParams) ([]FindPersonEventShiftConflictsRow, error)
 	GetEvent(ctx context.Context, id uuid.UUID) (Event, error)
 	GetEventAssignment(ctx context.Context, arg GetEventAssignmentParams) (EventShiftAssignment, error)

@@ -60,7 +60,6 @@ func (s *Server) CreateAuthenticatedEventSignup(
 		FirstName:     r.Body.FirstName,
 		LastName:      r.Body.LastName,
 		Email:         nullableStringPointer(r.Body.Email),
-		Phone:         nullableStringPointer(r.Body.Phone),
 	}
 	result, err := s.events.SignupAuthenticated(
 		ctx,
@@ -287,7 +286,6 @@ func eventSignupInput(v openapi.EventSignupRequest) events.AssignmentInput {
 		FirstName:     stringValue(v.FirstName),
 		LastName:      stringValue(v.LastName),
 		Email:         nullableStringPointer(v.Email),
-		Phone:         nullableStringPointer(v.Phone),
 		EmailCode:     nullableStringPointer(v.EmailCode),
 		Anonymous:     v.Anonymous != nil && *v.Anonymous,
 	}
@@ -304,11 +302,9 @@ func eventSignupUpdateInput(v openapi.UpdateEventSignupRequest) events.Assignmen
 		FirstName:       first,
 		LastName:        last,
 		Email:           nullableStringPointer(v.Email),
-		Phone:           nullableStringPointer(v.Phone),
 		FirstNameSet:    v.FirstName != nil,
 		LastNameSet:     v.LastName != nil,
 		EmailSet:        v.Email.IsSpecified(),
-		PhoneSet:        v.Phone.IsSpecified(),
 		ShiftID:         nullableUUID(v.ShiftId),
 		RequirementID:   nullableUUID(v.RequirementId),
 		ExpectedVersion: v.ExpectedVersion,
@@ -323,7 +319,6 @@ func eventSignupDTO(v events.Assignment) openapi.EventSignup {
 		FirstName:     nullablePointer[string](v.FirstName, func(x string) string { return x }),
 		LastName:      nullablePointer[string](v.LastName, func(x string) string { return x }),
 		Email:         nullablePointer[string](v.Email, func(x string) string { return x }),
-		Phone:         nullablePointer[string](v.Phone, func(x string) string { return x }),
 		Source:        openapi.EventAssignmentSource(v.Source),
 		Status:        openapi.EventAssignmentStatus(v.Status),
 		CancelledAt:   nullablePointer(v.CancelledAt, func(x time.Time) time.Time { return x }),

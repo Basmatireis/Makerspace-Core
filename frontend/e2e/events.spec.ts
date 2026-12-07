@@ -48,7 +48,6 @@ function currentUser(permissions: string[]) {
       firstName: 'Ada',
       lastName: 'Lovelace',
       email: 'ada@example.test',
-      phone: null,
       roles: [],
       account,
       createdAt: timestamp,
@@ -232,7 +231,6 @@ const helpers = {
       personId,
       displayName: 'Grace Hopper',
       email: 'grace@example.test',
-      phone: null,
       sources: ['authenticated_self'],
       conflictOverridden: false,
       shifts: [
@@ -566,7 +564,6 @@ test('shows the public page without the app shell and signs a visitor up', async
           firstName: 'Grace',
           lastName: 'Hopper',
           email: 'grace@example.test',
-          phone: null,
           source: 'public_signup',
           status: 'active',
           cancelledAt: null,

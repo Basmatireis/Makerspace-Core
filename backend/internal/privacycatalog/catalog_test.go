@@ -32,7 +32,7 @@ var personalDataColumns = []string{
 	"visits.person_id", "visit_files.visit_id", "visit_upload_links.token_digest", "laborordnung_confirmations.person_id", "laborordnung_confirmations.physical_document_reference",
 	"laborordnung_confirmations.archive_note", "open_day_assignments.person_id", "events.owner_person_id",
 	"event_tasks.assignee_person_id", "event_shift_assignments.first_name_snapshot",
-	"event_shift_assignments.email_snapshot", "event_shift_assignments.phone_snapshot",
+	"event_shift_assignments.email_snapshot",
 	"event_shift_assignments.management_token_digest", "event_attendees.first_name_snapshot",
 	"event_attendees.email_snapshot", "event_attendees.management_token_digest", "event_attendees.person_id",
 	"event_email_codes.email_normalized", "event_email_codes.code_digest", "training_records.notes",

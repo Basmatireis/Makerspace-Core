@@ -24,8 +24,8 @@ import { eventMutationMessage } from '../errors';
 import { eventKeys } from '../queries';
 import { EmailCodeField } from './EmailCodeField';
 
-type Values = { firstName: string; lastName: string; email: string; phone: string };
-type Person = { firstName: string; lastName: string; email?: string | null; phone?: string | null };
+type Values = { firstName: string; lastName: string; email: string };
+type Person = { firstName: string; lastName: string; email?: string | null };
 
 /** Signup for one place. Signed-in members sign up themselves or someone else; visitors get a one-time management link. */
 export function SignupDialog({
@@ -57,7 +57,6 @@ export function SignupDialog({
       firstName: person?.firstName ?? '',
       lastName: person?.lastName ?? '',
       email: person?.email ?? '',
-      phone: person?.phone ?? '',
     },
   });
   const signup = useMutation({
@@ -68,7 +67,6 @@ export function SignupDialog({
         firstName: value.firstName.trim(),
         lastName: value.lastName.trim(),
         email: value.email.trim() || null,
-        phone: value.phone.trim() || null,
       };
       if (person) return createAuthenticatedEventSignup(event.publicId, { ...request, signupFor });
       if (anonymous)
@@ -97,9 +95,8 @@ export function SignupDialog({
             firstName: person.firstName,
             lastName: person.lastName,
             email: person.email ?? '',
-            phone: person.phone ?? '',
           }
-        : { firstName: '', lastName: '', email: '', phone: '' },
+        : { firstName: '', lastName: '', email: '' },
     );
   };
   const submit = anonymous
@@ -110,8 +107,7 @@ export function SignupDialog({
         if (!signup.isPending) signup.mutate(value);
       });
   const errors = form.formState.errors;
-  const contactRule = (_: string, values: Values) =>
-    visitor ? Boolean(values.email.trim()) : Boolean(values.email.trim() || values.phone.trim());
+  const contactRule = (_: string, values: Values) => Boolean(values.email.trim());
 
   return (
     <Modal
@@ -247,7 +243,6 @@ export function SignupDialog({
                       onEmail={(value) => form.setValue('email', value, { shouldDirty: true })}
                       onCode={setCode}
                     />
-                    <TextInput id="signup-phone" type="tel" labelText="Phone (optional)" {...form.register('phone')} />
                     <p className="ev-secondary">
                       We use your details only to organize this event. You receive a private link to change or cancel
                       the signup.
@@ -255,21 +250,15 @@ export function SignupDialog({
                   </>
                 ) : (
                   <>
-                    <FieldRow>
-                      <TextInput
-                        id="signup-email"
-                        type="email"
-                        labelText="Email"
-                        invalid={Boolean(errors.email)}
-                        invalidText="Enter an email address or a phone number."
-                        {...form.register('email', { validate: contactRule })}
-                      />
-                      <TextInput id="signup-phone" type="tel" labelText="Phone" {...form.register('phone')} />
-                    </FieldRow>
-                    <p className="ev-secondary">
-                      Provide at least one email address or phone number. We use your details only to organize this
-                      event.
-                    </p>
+                    <TextInput
+                      id="signup-email"
+                      type="email"
+                      labelText="Email"
+                      invalid={Boolean(errors.email)}
+                      invalidText="Enter an email address."
+                      {...form.register('email', { validate: contactRule })}
+                    />
+                    <p className="ev-secondary">We use your details only to organize this event.</p>
                   </>
                 )}
               </>

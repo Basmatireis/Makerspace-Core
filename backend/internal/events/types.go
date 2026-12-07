@@ -339,7 +339,7 @@ type Assignment struct {
 	PublicID                            string
 	PersonID                            *uuid.UUID
 	FirstName, LastName                 *string
-	Email, Phone                        *string
+	Email                               *string
 	Source                              AssignmentSource
 	Status                              AssignmentStatus
 	IsAnonymous                         bool
@@ -353,7 +353,7 @@ type AssignmentInput struct {
 	ShiftID, RequirementID uuid.UUID
 	PersonID               *uuid.UUID
 	FirstName, LastName    string
-	Email, Phone           *string
+	Email                  *string
 	OverrideConflict       bool
 	// EmailCode confirms Email for a signup without an account on a position that needs a confirmed address.
 	EmailCode *string
@@ -363,11 +363,10 @@ type AssignmentInput struct {
 
 type AssignmentUpdateInput struct {
 	FirstName, LastName string
-	Email, Phone        *string
+	Email               *string
 	FirstNameSet        bool
 	LastNameSet         bool
 	EmailSet            bool
-	PhoneSet            bool
 	ShiftID             *uuid.UUID
 	RequirementID       *uuid.UUID
 	ExpectedVersion     int64
@@ -418,7 +417,7 @@ type Role struct {
 type PersonOption struct {
 	ID                  uuid.UUID
 	FirstName, LastName string
-	Email, Phone        *string
+	Email               *string
 }
 
 // ListScope selects which events a list shows; see ListEvents.
@@ -553,8 +552,8 @@ type Helper struct {
 	DisplayName *string
 	// IsAnonymous marks a helper who signed up without any details; such a helper has no name.
 	IsAnonymous bool
-	// Email and Phone are set only for principals that may see helper contact details.
-	Email, Phone       *string
+	// Email is set only for principals that may see helper contact details.
+	Email              *string
 	Sources            []AssignmentSource
 	ConflictOverridden bool
 	Shifts             []HelperShift

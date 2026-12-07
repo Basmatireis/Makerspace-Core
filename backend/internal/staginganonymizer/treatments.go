@@ -116,8 +116,6 @@ var Tables = []Table{
 		"last_name_snapshot":      FakeName,
 		"email_snapshot":          FakeEmail,
 		"email_normalized":        FakeEmail,
-		"phone_snapshot":          Cleared,
-		"phone_normalized":        Cleared,
 		"source":                  System,
 		"status":                  System,
 		"management_token_digest": Cleared,

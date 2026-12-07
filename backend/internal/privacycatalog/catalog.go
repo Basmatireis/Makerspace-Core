@@ -218,12 +218,12 @@ func declarations() []privacy.Definition {
 		{
 			ID: EventExternalSignups, Owner: Events, Name: "External event sign-ups",
 			Description:    "Name and contact snapshots of people who signed up for an event shift or registered as attendees, with their management token and the codes that confirmed their e-mail address.",
-			Contains:       "Name, e-mail and phone snapshots of helpers and attendees, management token, e-mail confirmation codes",
+			Contains:       "Name and e-mail snapshots of helpers and attendees, management token, e-mail confirmation codes",
 			ErasureOutcome: privacy.ErasureErased,
 			Fields: []string{
 				"event_shift_assignments.first_name_snapshot", "event_shift_assignments.last_name_snapshot",
 				"event_shift_assignments.email_snapshot", "event_shift_assignments.email_normalized",
-				"event_shift_assignments.phone_snapshot", "event_shift_assignments.phone_normalized",
+
 				"event_shift_assignments.management_token_digest", "event_shift_assignments.person_id",
 				"event_attendees.first_name_snapshot", "event_attendees.last_name_snapshot",
 				"event_attendees.email_snapshot", "event_attendees.email_normalized",

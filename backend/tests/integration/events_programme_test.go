@@ -301,7 +301,7 @@ func TestEventHelpersOverviewByPermission(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, helper := range nameView.Helpers {
-		if helper.Email != nil || helper.Phone != nil || helper.DisplayName == nil {
+		if helper.Email != nil || helper.DisplayName == nil {
 			t.Fatalf("names-only helper = %#v", helper)
 		}
 	}

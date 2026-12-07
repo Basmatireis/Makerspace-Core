@@ -48,7 +48,6 @@ func (s *Service) ListAssignments(
 				FirstName:                     row.FirstNameSnapshot,
 				LastName:                      row.LastNameSnapshot,
 				Email:                         row.EmailSnapshot,
-				Phone:                         row.PhoneSnapshot,
 				Source:                        AssignmentSource(row.Source),
 				Status:                        AssignmentStatus(row.Status),
 				ConflictOverriddenByAccountID: row.ConflictOverriddenByAccountID,
@@ -268,7 +267,7 @@ func (s *Service) FindPeople(
 	for _, row := range rows {
 		item := PersonOption{ID: row.ID, FirstName: row.FirstName, LastName: row.LastName}
 		if principal.Has(authorization.EventsAssign) {
-			item.Email, item.Phone = row.Email, row.Phone
+			item.Email = row.Email
 		}
 		result = append(result, item)
 	}
@@ -291,14 +290,10 @@ func (s *Service) FindAssignmentPersonMatches(
 	if err != nil {
 		return nil, err
 	}
-	rows, err := eventsdb.New(s.pool).
-		FindEventPeopleByExactContact(
-			ctx,
-			eventsdb.FindEventPeopleByExactContactParams{
-				EmailNormalized: assignment.EmailNormalized,
-				PhoneNormalized: assignment.PhoneNormalized,
-			},
-		)
+	if assignment.EmailNormalized == nil {
+		return []PersonOption{}, nil
+	}
+	rows, err := eventsdb.New(s.pool).FindEventPeopleByExactContact(ctx, *assignment.EmailNormalized)
 	if err != nil {
 		return nil, err
 	}
@@ -311,7 +306,6 @@ func (s *Service) FindAssignmentPersonMatches(
 				FirstName: row.FirstName,
 				LastName:  row.LastName,
 				Email:     row.Email,
-				Phone:     row.Phone,
 			},
 		)
 	}
@@ -328,7 +322,7 @@ func (s *Service) createAssignment(
 	requestID *uuid.UUID,
 ) (Assignment, *string, error) {
 	firstName, lastName := input.FirstName, input.LastName
-	email, phone := input.Email, input.Phone
+	email := input.Email
 	if input.PersonID != nil && source != SourceAuthenticatedSelf {
 		person, err := eventsdb.New(s.pool).GetEventPerson(ctx, *input.PersonID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -337,7 +331,7 @@ func (s *Service) createAssignment(
 		if err != nil {
 			return Assignment{}, nil, err
 		}
-		firstName, lastName, email, phone = person.FirstName, person.LastName, person.Email, person.Phone
+		firstName, lastName, email = person.FirstName, person.LastName, person.Email
 	}
 	firstName, err := cleanRequired(firstName, "firstName", 100)
 	if err != nil {
@@ -347,7 +341,11 @@ func (s *Service) createAssignment(
 	if err != nil {
 		return Assignment{}, nil, err
 	}
-	emailDisplay, emailNormalized, phoneDisplay, phoneNormalized, err := normalizeContact(email, phone)
+	// Members are found by their person; helpers without an account must give an e-mail address.
+	emailDisplay, emailNormalized, err := normalizeEmailContact(email)
+	if err == nil && emailNormalized == nil && input.PersonID == nil {
+		err = apperror.Invalid("email is required")
+	}
 	if err != nil {
 		return Assignment{}, nil, err
 	}
@@ -452,7 +450,7 @@ func (s *Service) createAssignment(
 		}
 		conflict = len(rows) != 0
 	} else {
-		for _, key := range lockKeys(emailNormalized, phoneNormalized) {
+		for _, key := range lockKeys(emailNormalized) {
 			if err = q.AdvisoryLockEventContact(ctx, key); err != nil {
 				return Assignment{}, nil, err
 			}
@@ -462,7 +460,6 @@ func (s *Service) createAssignment(
 			eventsdb.FindContactEventShiftConflictsParams{
 				ExcludeAssignmentID: uuid.Nil,
 				EmailNormalized:     emailNormalized,
-				PhoneNormalized:     phoneNormalized,
 				EndsAt:              shift.EndsAt,
 				StartsAt:            shift.StartsAt,
 			},
@@ -514,8 +511,6 @@ func (s *Service) createAssignment(
 			LastNameSnapshot:              &lastName,
 			EmailSnapshot:                 emailDisplay,
 			EmailNormalized:               emailNormalized,
-			PhoneSnapshot:                 phoneDisplay,
-			PhoneNormalized:               phoneNormalized,
 			Source:                        string(source),
 			CreatedByAccountID:            creator,
 			ManagementTokenDigest:         digest,
@@ -753,7 +748,6 @@ func assignmentFromRow(row eventsdb.EventShiftAssignment) Assignment {
 		FirstName:                     row.FirstNameSnapshot,
 		LastName:                      row.LastNameSnapshot,
 		Email:                         row.EmailSnapshot,
-		Phone:                         row.PhoneSnapshot,
 		Source:                        AssignmentSource(row.Source),
 		Status:                        AssignmentStatus(row.Status),
 		ConflictOverriddenByAccountID: row.ConflictOverriddenByAccountID,

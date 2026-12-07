@@ -46,11 +46,6 @@ export interface EventAssignment {
      * @nullable
      */
   email?: string | null;
-  /**
-     * @maxLength 40
-     * @nullable
-     */
-  phone?: string | null;
   source: EventAssignmentSource;
   status: EventAssignmentStatus;
   conflictOverriddenByAccountId?: UUIDv7 | null;

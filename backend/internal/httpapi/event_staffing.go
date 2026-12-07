@@ -143,7 +143,6 @@ func (s *Server) GetEventHelpers(
 			PersonId:           nullablePointer[openapi.UUIDv7](helper.PersonID, func(x uuid.UUID) openapi.UUIDv7 { return x }),
 			DisplayName:        nullablePointer[string](helper.DisplayName, text),
 			Email:              nullablePointer[string](helper.Email, text),
-			Phone:              nullablePointer[string](helper.Phone, text),
 			Sources:            make([]openapi.EventAssignmentSource, 0, len(helper.Sources)),
 			ConflictOverridden: helper.ConflictOverridden,
 			IsAnonymous:        helper.IsAnonymous,
@@ -458,7 +457,6 @@ func eventAssignmentInput(v openapi.EventAssignmentInput) events.AssignmentInput
 		FirstName:        first,
 		LastName:         last,
 		Email:            nullableStringPointer(v.Email),
-		Phone:            nullableStringPointer(v.Phone),
 		OverrideConflict: v.OverrideConflict,
 	}
 }
@@ -475,7 +473,6 @@ func eventAssignmentDTO(v events.Assignment) openapi.EventAssignment {
 		FirstName:   nullablePointer[string](v.FirstName, func(x string) string { return x }),
 		LastName:    nullablePointer[string](v.LastName, func(x string) string { return x }),
 		Email:       nullablePointer[string](v.Email, func(x string) string { return x }),
-		Phone:       nullablePointer[string](v.Phone, func(x string) string { return x }),
 		Source:      openapi.EventAssignmentSource(v.Source),
 		Status:      openapi.EventAssignmentStatus(v.Status),
 		IsAnonymous: v.IsAnonymous,
@@ -510,7 +507,6 @@ func eventPersonDTOs(values []events.PersonOption) []openapi.EventPersonOption {
 				FirstName: v.FirstName,
 				LastName:  v.LastName,
 				Email:     nullablePointer[string](v.Email, func(x string) string { return x }),
-				Phone:     nullablePointer[string](v.Phone, func(x string) string { return x }),
 			},
 		)
 	}

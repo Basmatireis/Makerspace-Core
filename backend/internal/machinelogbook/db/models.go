@@ -355,8 +355,6 @@ type EventShiftAssignment struct {
 	LastNameSnapshot              *string
 	EmailSnapshot                 *string
 	EmailNormalized               *string
-	PhoneSnapshot                 *string
-	PhoneNormalized               *string
 	Source                        string
 	Status                        string
 	CreatedByAccountID            *uuid.UUID

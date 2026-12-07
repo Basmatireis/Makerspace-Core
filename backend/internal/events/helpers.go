@@ -71,7 +71,7 @@ func (s *Service) Helpers(ctx context.Context, principal authorization.Principal
 				IsAnonymous: assignment.IsAnonymous,
 			}
 			if showContact {
-				helper.Email, helper.Phone = assignment.EmailSnapshot, assignment.PhoneSnapshot
+				helper.Email = assignment.EmailSnapshot
 			}
 			byKey[identity] = helper
 			order = append(order, identity)
@@ -104,18 +104,14 @@ func (s *Service) Helpers(ctx context.Context, principal authorization.Principal
 				DisplayName:  name,
 				Suggestions:  []PersonOption{},
 			}
-			if principal.Has(authorization.EventsAssign) {
-				matches, err := q.FindEventPeopleByExactContact(ctx, eventsdb.FindEventPeopleByExactContactParams{
-					EmailNormalized: assignment.EmailNormalized,
-					PhoneNormalized: assignment.PhoneNormalized,
-				})
+			if principal.Has(authorization.EventsAssign) && assignment.EmailNormalized != nil {
+				matches, err := q.FindEventPeopleByExactContact(ctx, *assignment.EmailNormalized)
 				if err != nil {
 					return Helpers{}, err
 				}
 				for _, match := range matches {
 					unlinked.Suggestions = append(unlinked.Suggestions, PersonOption{
 						ID: match.ID, FirstName: match.FirstName, LastName: match.LastName, Email: match.Email,
-						Phone: match.Phone,
 					})
 				}
 			}
@@ -134,7 +130,7 @@ func (s *Service) Helpers(ctx context.Context, principal authorization.Principal
 	return result, nil
 }
 
-// helperIdentity groups assignments of one helper: by person, else by normalized e-mail or phone, else the
+// helperIdentity groups assignments of one helper: by person, else by normalized e-mail, else the
 // assignment stands alone (erased or free entries without contact).
 func helperIdentity(assignment eventsdb.ListEventAssignmentsRow) string {
 	switch {
@@ -142,8 +138,6 @@ func helperIdentity(assignment eventsdb.ListEventAssignmentsRow) string {
 		return "person:" + assignment.PersonID.String()
 	case assignment.EmailNormalized != nil:
 		return "email:" + *assignment.EmailNormalized
-	case assignment.PhoneNormalized != nil:
-		return "phone:" + *assignment.PhoneNormalized
 	}
 	return "assignment:" + assignment.ID.String()
 }

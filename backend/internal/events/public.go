@@ -195,15 +195,15 @@ func (s *Service) SignupAnonymous(
 	input AssignmentInput,
 	requestID *uuid.UUID,
 ) (SignupResult, error) {
-	var emailNormalized, phoneNormalized *string
+	var emailNormalized *string
 	if !input.Anonymous {
 		var err error
-		_, emailNormalized, _, phoneNormalized, err = normalizeContact(input.Email, input.Phone)
+		_, emailNormalized, err = requiredEmailContact(input.Email)
 		if err != nil {
 			return SignupResult{}, err
 		}
 	}
-	if !s.limiter.allow(clientIP, publicID, emailNormalized, phoneNormalized) {
+	if !s.limiter.allow(clientIP, publicID, emailNormalized) {
 		return SignupResult{}, apperror.RateLimited("signup_rate_limited", "Too many signup attempts", signupRateWindow)
 	}
 	event, err := eventsdb.New(s.pool).GetEventByPublicID(ctx, publicID)
@@ -336,11 +336,11 @@ func (s *Service) SignupAuthenticated(
 	}
 	switch signupFor {
 	case SignupForSelf:
-		_, emailNormalized, _, phoneNormalized, normalizationErr := normalizeContact(input.Email, input.Phone)
+		_, emailNormalized, normalizationErr := requiredEmailContact(input.Email)
 		if normalizationErr != nil {
 			return SignupResult{}, normalizationErr
 		}
-		if !s.limiter.allow(clientIP, publicID, emailNormalized, phoneNormalized) {
+		if !s.limiter.allow(clientIP, publicID, emailNormalized) {
 			return SignupResult{}, apperror.RateLimited(
 				"signup_rate_limited",
 				"Too many signup attempts",
@@ -361,11 +361,11 @@ func (s *Service) SignupAuthenticated(
 		assignment.PublicID = publicID
 		return SignupResult{Assignment: assignment}, err
 	case SignupForOther:
-		_, emailNormalized, _, phoneNormalized, normalizationErr := normalizeContact(input.Email, input.Phone)
+		_, emailNormalized, normalizationErr := requiredEmailContact(input.Email)
 		if normalizationErr != nil {
 			return SignupResult{}, normalizationErr
 		}
-		if !s.limiter.allow(clientIP, publicID, emailNormalized, phoneNormalized) {
+		if !s.limiter.allow(clientIP, publicID, emailNormalized) {
 			return SignupResult{}, apperror.RateLimited(
 				"signup_rate_limited",
 				"Too many signup attempts",
@@ -617,23 +617,19 @@ func (s *Service) updateAssignmentContact(
 		}
 		changedFields = append(changedFields, "lastName")
 	}
-	email, phone := current.EmailSnapshot, current.PhoneSnapshot
+	email := current.EmailSnapshot
 	if input.EmailSet || input.Email != nil {
 		email = input.Email
 		changedFields = append(changedFields, "email")
 	}
-	if input.PhoneSet || input.Phone != nil {
-		phone = input.Phone
-		changedFields = append(changedFields, "phone")
-	}
 	if len(changedFields) == 0 {
 		return Assignment{}, apperror.Invalid("at least one contact field must be provided")
 	}
-	emailDisplay, emailNormalized, phoneDisplay, phoneNormalized, err := normalizeContact(email, phone)
+	emailDisplay, emailNormalized, err := requiredEmailContact(email)
 	if err != nil {
 		return Assignment{}, err
 	}
-	for _, key := range lockKeys(emailNormalized, phoneNormalized) {
+	for _, key := range lockKeys(emailNormalized) {
 		if err = q.AdvisoryLockEventContact(ctx, key); err != nil {
 			return Assignment{}, err
 		}
@@ -647,7 +643,6 @@ func (s *Service) updateAssignmentContact(
 		eventsdb.FindContactEventShiftConflictsParams{
 			ExcludeAssignmentID: current.ID,
 			EmailNormalized:     emailNormalized,
-			PhoneNormalized:     phoneNormalized,
 			EndsAt:              shift.EndsAt,
 			StartsAt:            shift.StartsAt,
 		},
@@ -665,8 +660,6 @@ func (s *Service) updateAssignmentContact(
 			LastNameSnapshot:  &lastName,
 			EmailSnapshot:     emailDisplay,
 			EmailNormalized:   emailNormalized,
-			PhoneSnapshot:     phoneDisplay,
-			PhoneNormalized:   phoneNormalized,
 			ID:                current.ID,
 			ExpectedVersion:   int32(input.ExpectedVersion),
 		},
@@ -826,7 +819,7 @@ func (s *Service) moveAssignment(
 		}
 		conflict = len(rows) != 0
 	} else {
-		for _, key := range lockKeys(current.EmailNormalized, current.PhoneNormalized) {
+		for _, key := range lockKeys(current.EmailNormalized) {
 			if err = q.AdvisoryLockEventContact(ctx, key); err != nil {
 				return Assignment{}, err
 			}
@@ -836,7 +829,6 @@ func (s *Service) moveAssignment(
 			eventsdb.FindContactEventShiftConflictsParams{
 				ExcludeAssignmentID: current.ID,
 				EmailNormalized:     current.EmailNormalized,
-				PhoneNormalized:     current.PhoneNormalized,
 				EndsAt:              shift.EndsAt,
 				StartsAt:            shift.StartsAt,
 			},

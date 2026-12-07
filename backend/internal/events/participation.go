@@ -253,16 +253,10 @@ func (s *Service) Join(
 	if err != nil {
 		return MyAssignment{}, err
 	}
-	// A person record may hold a phone number in a format signups reject; the email then suffices.
-	email, phone := person.Email, person.Phone
-	if email != nil && phone != nil {
-		if _, _, err := normalizePhone(*phone); err != nil {
-			phone = nil
-		}
-	}
-	emailDisplay, emailNormalized, phoneDisplay, phoneNormalized, err := normalizeContact(email, phone)
+	// The member is found by their person; an e-mail address the signup rules reject is simply not copied.
+	emailDisplay, emailNormalized, err := normalizeEmailContact(person.Email)
 	if err != nil {
-		return MyAssignment{}, err
+		emailDisplay, emailNormalized = nil, nil
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -369,8 +363,6 @@ func (s *Service) Join(
 		LastNameSnapshot:   &lastName,
 		EmailSnapshot:      emailDisplay,
 		EmailNormalized:    emailNormalized,
-		PhoneSnapshot:      phoneDisplay,
-		PhoneNormalized:    phoneNormalized,
 		Source:             string(SourceAuthenticatedSelf),
 		CreatedByAccountID: &principal.AccountID,
 	})

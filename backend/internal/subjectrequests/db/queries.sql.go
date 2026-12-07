@@ -514,7 +514,7 @@ SELECT (
     (SELECT COALESCE(jsonb_agg(jsonb_build_object(
         'kind', 'helper', 'event', e.name, 'shift', s.name, 'startsAt', s.starts_at, 'endsAt', s.ends_at,
         'status', a.status, 'source', a.source, 'firstName', a.first_name_snapshot, 'lastName', a.last_name_snapshot,
-        'email', a.email_snapshot, 'phone', a.phone_snapshot, 'createdAt', a.created_at) ORDER BY s.starts_at), '[]'::jsonb)
+        'email', a.email_snapshot, 'createdAt', a.created_at) ORDER BY s.starts_at), '[]'::jsonb)
      FROM event_shift_assignments a JOIN event_shifts s ON s.id = a.shift_id JOIN events e ON e.id = a.event_id
      WHERE a.person_id = $1::uuid)
     ||

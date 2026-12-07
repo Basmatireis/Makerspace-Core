@@ -3999,7 +3999,7 @@ paths:
       tags: [Events]
       operationId: getEventHelpers
       description: |
-        Active helpers grouped by person (or, for unlinked signups, by e-mail, phone or name) with their shifts, plus
+        Active helpers grouped by person (or, for unlinked signups, by e-mail or name) with their shifts, plus
         staffing totals and items that need attention: unlinked public signups and overridden conflicts. Requires
         `events.read_assignments`, `events.staffing.manage` or `events.assign`. Contact details are included only
         with `events.staffing.manage` or `events.assign`; person-match suggestions only with `events.assign`.
@@ -19962,7 +19962,6 @@ components:
         firstName: {type: string, maxLength: 100}
         lastName: {type: string, maxLength: 100}
         email: {type: string, format: email, maxLength: 254, nullable: true}
-        phone: {type: string, maxLength: 40, nullable: true}
         overrideConflict: {type: boolean}
     EventAssignment:
       type: object
@@ -19978,7 +19977,6 @@ components:
         firstName: {type: string, maxLength: 100, nullable: true}
         lastName: {type: string, maxLength: 100, nullable: true}
         email: {type: string, maxLength: 254, nullable: true}
-        phone: {type: string, maxLength: 40, nullable: true}
         source: {$ref: "#/components/schemas/EventAssignmentSource"}
         status: {$ref: "#/components/schemas/EventAssignmentStatus"}
         conflictOverriddenByAccountId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
@@ -20028,7 +20026,6 @@ components:
         firstName: {type: string, maxLength: 100}
         lastName: {type: string, maxLength: 100}
         email: {type: string, maxLength: 254, nullable: true}
-        phone: {type: string, maxLength: 40, nullable: true}
     EventPersonOptionList:
       type: object
       additionalProperties: false
@@ -20059,7 +20056,6 @@ components:
         personId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
         displayName: {type: string, maxLength: 201, nullable: true, description: Null when the personal data was erased.}
         email: {type: string, maxLength: 254, nullable: true, description: Only with `events.staffing.manage` or `events.assign`.}
-        phone: {type: string, maxLength: 40, nullable: true, description: Only with `events.staffing.manage` or `events.assign`.}
         sources: {type: array, items: {$ref: "#/components/schemas/EventAssignmentSource"}}
         conflictOverridden: {type: boolean}
         shifts: {type: array, items: {$ref: "#/components/schemas/EventHelperShift"}}
@@ -20071,7 +20067,7 @@ components:
         assignmentId: {$ref: "#/components/schemas/UUIDv7"}
         version: {$ref: "#/components/schemas/Version"}
         displayName: {type: string, maxLength: 201, nullable: true}
-        suggestions: {type: array, description: People with the same e-mail or phone; empty without `events.assign`., items: {$ref: "#/components/schemas/EventPersonOption"}}
+        suggestions: {type: array, description: People with the same e-mail address; empty without `events.assign`., items: {$ref: "#/components/schemas/EventPersonOption"}}
     EventHelpers:
       type: object
       additionalProperties: false
@@ -20227,7 +20223,6 @@ components:
         firstName: {type: string, maxLength: 100}
         lastName: {type: string, maxLength: 100}
         email: {type: string, format: email, maxLength: 254, nullable: true}
-        phone: {type: string, maxLength: 40, nullable: true}
         emailCode: {type: string, pattern: "^[0-9]{6}$", nullable: true}
         anonymous: {type: boolean}
     AuthenticatedEventSignupRequest:
@@ -20240,7 +20235,6 @@ components:
         firstName: {type: string, minLength: 1, maxLength: 100}
         lastName: {type: string, minLength: 1, maxLength: 100}
         email: {type: string, format: email, maxLength: 254, nullable: true}
-        phone: {type: string, maxLength: 40, nullable: true}
         signupFor: {type: string, enum: [self, other]}
     UpdateEventSignupRequest:
       type: object
@@ -20250,7 +20244,6 @@ components:
         firstName: {type: string, maxLength: 100}
         lastName: {type: string, maxLength: 100}
         email: {type: string, format: email, maxLength: 254, nullable: true}
-        phone: {type: string, maxLength: 40, nullable: true}
         shiftId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
         requirementId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
         expectedVersion: {$ref: "#/components/schemas/Version"}
@@ -20266,7 +20259,6 @@ components:
         firstName: {type: string, maxLength: 100, nullable: true}
         lastName: {type: string, maxLength: 100, nullable: true}
         email: {type: string, maxLength: 254, nullable: true}
-        phone: {type: string, maxLength: 40, nullable: true}
         source: {$ref: "#/components/schemas/EventAssignmentSource"}
         status: {$ref: "#/components/schemas/EventAssignmentStatus"}
         cancelledAt: {type: string, format: date-time, nullable: true}

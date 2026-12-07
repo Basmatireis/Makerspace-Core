@@ -203,7 +203,6 @@ export function helpersFixture(overrides: Partial<EventHelpers> = {}): EventHelp
         personId: '0192f6f8-743e-7c77-a349-cd07c3e8b040',
         displayName: 'Alan Turing',
         email: 'alan@example.test',
-        phone: null,
         sources: ['authenticated_self'],
         conflictOverridden: false,
         isAnonymous: false,

@@ -257,12 +257,12 @@ SELECT count(*) FROM event_shift_requirement_roles WHERE requirement_id = sqlc.a
 -- name: CreateEventAssignment :one
 INSERT INTO event_shift_assignments (
     id, event_id, shift_id, requirement_id, person_id,
-    first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized,
+    first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized,
     source, created_by_account_id, management_token_digest, conflict_overridden_by_account_id
 ) VALUES (
     sqlc.arg(id), sqlc.arg(event_id), sqlc.arg(shift_id), sqlc.arg(requirement_id), sqlc.narg(person_id),
     sqlc.arg(first_name_snapshot), sqlc.arg(last_name_snapshot), sqlc.narg(email_snapshot), sqlc.narg(email_normalized),
-    sqlc.narg(phone_snapshot), sqlc.narg(phone_normalized), sqlc.arg(source), sqlc.narg(created_by_account_id),
+    sqlc.arg(source), sqlc.narg(created_by_account_id),
     sqlc.narg(management_token_digest), sqlc.narg(conflict_overridden_by_account_id)
 ) RETURNING *;
 
@@ -295,7 +295,6 @@ SELECT * FROM event_shift_assignments WHERE management_token_digest = sqlc.arg(m
 UPDATE event_shift_assignments
 SET first_name_snapshot = sqlc.arg(first_name_snapshot), last_name_snapshot = sqlc.arg(last_name_snapshot),
     email_snapshot = sqlc.narg(email_snapshot), email_normalized = sqlc.narg(email_normalized),
-    phone_snapshot = sqlc.narg(phone_snapshot), phone_normalized = sqlc.narg(phone_normalized),
     version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version) AND status = 'active' AND personal_data_erased_at IS NULL
 RETURNING *;
@@ -345,8 +344,7 @@ FROM event_shift_assignments a
 JOIN event_shifts sh ON sh.id = a.shift_id
 WHERE a.status = 'active' AND a.id <> sqlc.arg(exclude_assignment_id)
   AND sh.status <> 'cancelled'
-  AND ((sqlc.narg(email_normalized)::text IS NOT NULL AND a.email_normalized = sqlc.narg(email_normalized))
-       OR (sqlc.narg(phone_normalized)::text IS NOT NULL AND a.phone_normalized = sqlc.narg(phone_normalized)))
+  AND sqlc.narg(email_normalized)::text IS NOT NULL AND a.email_normalized = sqlc.narg(email_normalized)
   AND sh.starts_at < sqlc.arg(ends_at) AND sh.ends_at > sqlc.arg(starts_at)
 ORDER BY sh.starts_at, a.id;
 
@@ -357,33 +355,21 @@ SELECT pg_advisory_xact_lock(sqlc.arg(lock_key));
 SELECT id, name FROM roles ORDER BY system_key DESC NULLS LAST, lower(name), id;
 
 -- name: FindEventPeople :many
-SELECT p.id, p.first_name, p.last_name, p.email, p.phone
+SELECT p.id, p.first_name, p.last_name, p.email
 FROM people p
 WHERE sqlc.arg(search)::text = ''
    OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
    OR lower(COALESCE(p.email, '')) = lower(sqlc.arg(search)::text)
-   OR COALESCE(p.phone, '') = sqlc.arg(search)::text
 ORDER BY p.last_name, p.first_name, p.id
 LIMIT sqlc.arg(page_limit);
 
 -- name: GetEventPerson :one
-SELECT id, first_name, last_name, email, phone FROM people WHERE id = sqlc.arg(id);
+SELECT id, first_name, last_name, email FROM people WHERE id = sqlc.arg(id);
 
 -- name: FindEventPeopleByExactContact :many
-WITH normalized_people AS (
-    SELECT p.*,
-           lower(btrim(p.email)) AS normalized_email,
-           CASE
-               WHEN regexp_replace(p.phone, '[^0-9+]', '', 'g') LIKE '00%'
-                   THEN '+' || substr(regexp_replace(p.phone, '[^0-9+]', '', 'g'), 3)
-               ELSE regexp_replace(p.phone, '[^0-9+]', '', 'g')
-           END AS normalized_phone
-    FROM people p
-)
-SELECT p.id, p.first_name, p.last_name, p.email, p.phone
-FROM normalized_people p
-WHERE (sqlc.narg(email_normalized)::text IS NOT NULL AND p.normalized_email = sqlc.narg(email_normalized))
-   OR (sqlc.narg(phone_normalized)::text IS NOT NULL AND p.normalized_phone = sqlc.narg(phone_normalized))
+SELECT p.id, p.first_name, p.last_name, p.email
+FROM people p
+WHERE lower(btrim(p.email)) = sqlc.arg(email_normalized)::text
 ORDER BY p.last_name, p.first_name, p.id
 LIMIT 20;
 
@@ -446,7 +432,7 @@ SELECT file_id FROM event_files WHERE event_id = sqlc.arg(event_id) ORDER BY id;
 -- name: ScrubEventAssignmentsForPerson :many
 UPDATE event_shift_assignments
 SET person_id = NULL, first_name_snapshot = NULL, last_name_snapshot = NULL,
-    email_snapshot = NULL, email_normalized = NULL, phone_snapshot = NULL, phone_normalized = NULL,
+    email_snapshot = NULL, email_normalized = NULL,
     management_token_digest = NULL, personal_data_erased_at = COALESCE(personal_data_erased_at, now()),
     version = version + 1, updated_at = now()
 WHERE person_id = sqlc.arg(person_id)
@@ -464,7 +450,7 @@ FOR UPDATE OF a;
 -- name: EraseEventAssignmentPersonalData :one
 UPDATE event_shift_assignments
 SET first_name_snapshot = NULL, last_name_snapshot = NULL,
-    email_snapshot = NULL, email_normalized = NULL, phone_snapshot = NULL, phone_normalized = NULL,
+    email_snapshot = NULL, email_normalized = NULL,
     management_token_digest = NULL, personal_data_erased_at = now(),
     version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND personal_data_erased_at IS NULL

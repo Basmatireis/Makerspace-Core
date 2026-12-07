@@ -60,8 +60,6 @@ UPDATE event_shift_assignments SET
     last_name_snapshot = upper(substr(md5(id::text), 1, 6)),
     email_snapshot = 'signup.' || substr(md5(id::text), 1, 10) || '@example.invalid',
     email_normalized = 'signup.' || substr(md5(id::text), 1, 10) || '@example.invalid',
-    phone_snapshot = NULL,
-    phone_normalized = NULL,
     management_token_digest = NULL
 WHERE personal_data_erased_at IS NULL AND NOT is_anonymous
 `

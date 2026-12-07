@@ -37,11 +37,6 @@ export interface EventSignupRequest {
      */
   email?: string | null;
   /**
-     * @maxLength 40
-     * @nullable
-     */
-  phone?: string | null;
-  /**
      * @nullable
      * @pattern ^[0-9]{6}$
      */

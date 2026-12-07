@@ -43,12 +43,6 @@ export interface EventHelper {
      * @nullable
      */
   email?: string | null;
-  /**
-     * Only with `events.staffing.manage` or `events.assign`.
-     * @maxLength 40
-     * @nullable
-     */
-  phone?: string | null;
   sources: EventAssignmentSource[];
   conflictOverridden: boolean;
   shifts: EventHelperShift[];

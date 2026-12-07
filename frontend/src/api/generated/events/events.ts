@@ -881,7 +881,7 @@ export const getGetEventHelpersUrl = (eventId: string,) => {
 }
 
 /**
- * Active helpers grouped by person (or, for unlinked signups, by e-mail, phone or name) with their shifts, plus
+ * Active helpers grouped by person (or, for unlinked signups, by e-mail or name) with their shifts, plus
  * staffing totals and items that need attention: unlinked public signups and overridden conflicts. Requires
  * `events.read_assignments`, `events.staffing.manage` or `events.assign`. Contact details are included only
  * with `events.staffing.manage` or `events.assign`; person-match suggestions only with `events.assign`.
