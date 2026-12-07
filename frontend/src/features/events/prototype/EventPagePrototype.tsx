@@ -53,7 +53,7 @@ import {
 } from './model';
 import { AttendDots, DateBlock, PrototypeBar, shiftTime, StatusTag } from './parts';
 import { AttendButton, attendanceLabel, PolicyEditor, PolicyTag } from './policy';
-import { EventDetailsModal, PublicPageModal, SessionModal, ShiftEditHost, ShiftModal } from './edit';
+import { AddScheduleModal, EventDetailsModal, PublicPageModal, SessionModal, ShiftEditHost } from './edit';
 import { BulkPanel } from './bulk';
 import { ShiftList } from './ShiftList';
 import { TasksTab } from './tasks';
@@ -81,7 +81,7 @@ function EventPage() {
   const { find, persona } = usePrototype();
   const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState<string | null>(null);
-  const [editing, setEditing] = useState<'details' | 'shift' | 'session' | Session | null>(null);
+  const [editing, setEditing] = useState<'details' | 'add' | Session | null>(null);
   const [attendees, setAttendees] = useState<AttendTarget | null>(null);
   // Select mode, like Select on Open Days: tick programme items and shifts, then change them together.
   const [selecting, setSelecting] = useState(false);
@@ -194,8 +194,7 @@ function EventPage() {
         )}
         <ShiftEditHost />
         {editing === 'details' && <EventDetailsModal event={event} onClose={() => setEditing(null)} />}
-        {editing === 'shift' && <ShiftModal event={event} shift={null} onClose={() => setEditing(null)} />}
-        {editing === 'session' && <SessionModal event={event} session={null} onClose={() => setEditing(null)} />}
+        {editing === 'add' && <AddScheduleModal event={event} onClose={() => setEditing(null)} />}
         {editing && typeof editing === 'object' && (
           <SessionModal event={event} session={editing} onClose={() => setEditing(null)} />
         )}
@@ -238,11 +237,8 @@ function EventPage() {
                       >
                         Registration
                       </Button>
-                      <Button kind="secondary" size="lg" renderIcon={Add} onClick={() => setEditing('session')}>
-                        Add programme item
-                      </Button>
-                      <Button kind="primary" size="lg" renderIcon={Add} onClick={() => setEditing('shift')}>
-                        Add shift
+                      <Button kind="primary" size="lg" renderIcon={Add} onClick={() => setEditing('add')}>
+                        Add
                       </Button>
                     </>
                   )}

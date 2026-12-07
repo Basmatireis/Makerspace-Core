@@ -8,6 +8,7 @@ import {
   Button,
   Checkbox,
   ComboBox,
+  ContentSwitcher,
   Dropdown,
   IconButton,
   InlineNotification,
@@ -16,6 +17,7 @@ import {
   RadioButton,
   RadioButtonGroup,
   Stack,
+  Switch,
   TextArea,
   TextInput,
   Toggle,
@@ -281,7 +283,17 @@ export function EventDetailsModal({ event, onClose }: { event: ProtoEvent | null
 type PositionDraft = Position;
 
 /** Add or edit a shift with its positions: places, who can sign up and required trainings per position. */
-export function ShiftModal({ event, shift, onClose }: { event: ProtoEvent; shift: Shift | null; onClose: () => void }) {
+export function ShiftModal({
+  event,
+  shift,
+  onClose,
+  kindSwitch,
+}: {
+  event: ProtoEvent;
+  shift: Shift | null;
+  onClose: () => void;
+  kindSwitch?: ReactNode;
+}) {
   const { updateEvent } = usePrototype();
   const notify = useNotify();
   const [name, setName] = useState(shift?.name ?? '');
@@ -348,13 +360,14 @@ export function ShiftModal({ event, shift, onClose }: { event: ProtoEvent; shift
     <Modal
       open
       size="lg"
-      modalHeading={shift ? 'Edit shift' : 'Add shift'}
+      modalHeading={kindSwitch ? 'Add to schedule' : shift ? 'Edit shift' : 'Add shift'}
       primaryButtonText={shift ? 'Save shift' : 'Add shift'}
       secondaryButtonText="Cancel"
       onRequestClose={onClose}
       onRequestSubmit={save}
     >
       <Stack gap={6}>
+        {kindSwitch}
         <div className="evp-form-row evp-form-row--2">
           <TextInput
             id="evp-sh-name"
@@ -479,10 +492,12 @@ export function SessionModal({
   event,
   session,
   onClose,
+  kindSwitch,
 }: {
   event: ProtoEvent;
   session: Session | null;
   onClose: () => void;
+  kindSwitch?: ReactNode;
 }) {
   const { updateEvent } = usePrototype();
   const notify = useNotify();
@@ -492,7 +507,9 @@ export function SessionModal({
   const [isPublic, setIsPublic] = useState(session?.isPublic !== false);
   const [registers, setRegisters] = useState(Boolean(session?.attendance));
   const [capacity, setCapacity] = useState(session?.attendance?.capacity ?? 20);
-  const [day, setDay] = useState(session ? dateOf(session.startsAt) : today());
+  const [day, setDay] = useState(
+    session ? dateOf(session.startsAt) : (event.sessions[0] && dateOf(event.sessions[0].startsAt)) || today(),
+  );
   const [from, setFrom] = useState(session ? timeInAppTimeZone(session.startsAt) : '');
   const [to, setTo] = useState(session ? timeInAppTimeZone(session.endsAt) : '');
   const [tried, setTried] = useState(false);
@@ -533,14 +550,15 @@ export function SessionModal({
   return onTop(
     <Modal
       open
-      size="md"
-      modalHeading={session ? 'Edit programme item' : 'Add programme item'}
-      primaryButtonText={session ? 'Save' : 'Add'}
+      size={kindSwitch ? 'lg' : 'md'}
+      modalHeading={kindSwitch ? 'Add to schedule' : session ? 'Edit programme item' : 'Add programme item'}
+      primaryButtonText={session ? 'Save' : 'Add programme item'}
       secondaryButtonText="Cancel"
       onRequestClose={onClose}
       onRequestSubmit={save}
     >
       <Stack gap={6}>
+        {kindSwitch}
         <TextInput
           id="evp-se-name"
           labelText="Name (optional)"
@@ -765,4 +783,25 @@ export function ShiftEditHost() {
   const shift = event?.shifts.find((item) => item.id === editingShift);
   if (!event || !shift) return null;
   return <ShiftModal key={shift.id} event={event} shift={shift} onClose={() => setEditingShift(null)} />;
+}
+
+/** One "Add" dialog for the schedule: a switch at the top picks programme item or shift. */
+export function AddScheduleModal({ event, onClose }: { event: ProtoEvent; onClose: () => void }) {
+  const [kind, setKind] = useState<'session' | 'shift'>('session');
+  const kindSwitch = (
+    <ContentSwitcher
+      size="lg"
+      selectedIndex={kind === 'session' ? 0 : 1}
+      onChange={(change) => setKind(change.name === 'shift' ? 'shift' : 'session')}
+      aria-label="What to add"
+    >
+      <Switch name="session" text="Programme item" />
+      <Switch name="shift" text="Shift" />
+    </ContentSwitcher>
+  );
+  return kind === 'session' ? (
+    <SessionModal event={event} session={null} onClose={onClose} kindSwitch={kindSwitch} />
+  ) : (
+    <ShiftModal event={event} shift={null} onClose={onClose} kindSwitch={kindSwitch} />
+  );
 }
