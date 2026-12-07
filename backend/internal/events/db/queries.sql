@@ -21,6 +21,11 @@ SET name = sqlc.arg(name), internal_description = sqlc.narg(internal_description
     location = sqlc.narg(location), owner_person_id = sqlc.narg(owner_person_id), color = sqlc.narg(color),
     public_title = sqlc.narg(public_title), public_description = sqlc.narg(public_description),
     public_location = sqlc.narg(public_location), public_signup_enabled = sqlc.arg(public_signup_enabled),
+    -- Absent keeps the pin; pinning again keeps the original time.
+    pinned_at = CASE
+        WHEN sqlc.narg(pinned)::boolean IS NULL THEN pinned_at
+        WHEN sqlc.narg(pinned)::boolean THEN coalesce(pinned_at, now())
+    END,
     version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version) AND status NOT IN ('completed', 'cancelled')
 RETURNING *;

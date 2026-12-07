@@ -18,6 +18,7 @@ export function eventFixture(overrides: Partial<Event> = {}): Event {
     location: 'Main workshop',
     ownerPersonId: '0192f6f8-743e-7c77-a349-cd07c3e8b020',
     ownerName: 'Grace Hopper',
+    pinned: false,
     status: 'confirmed',
     publicTitle: 'Open workshop exhibition',
     publicDescription: 'Meet the makers.',
@@ -132,6 +133,7 @@ export function participationFixture(overrides: Partial<EventParticipation> = {}
   return {
     eventId,
     eventName: 'Repair café',
+    eventPinned: false,
     location: 'Main workshop',
     status: 'confirmed',
     canSignup: true,

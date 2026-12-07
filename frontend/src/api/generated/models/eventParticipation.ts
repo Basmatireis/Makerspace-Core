@@ -34,6 +34,8 @@ export interface EventParticipation {
      */
   eventName: string;
   eventColor?: EventColor | null;
+  /** Pinned to the top of the dashboard pinboard. */
+  eventPinned: boolean;
   /**
      * @maxLength 500
      * @nullable

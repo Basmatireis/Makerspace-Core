@@ -1,7 +1,7 @@
 import './styles.scss';
 import '../opendays/opendays.scss';
 import './layout.scss';
-import { Edit, Launch, Rocket } from '@carbon/icons-react';
+import { Edit, Launch, Pin, PinFilled, Rocket } from '@carbon/icons-react';
 import {
   Button,
   InlineNotification,
@@ -21,6 +21,7 @@ import {
   deleteEvent,
   returnEventToDraft,
   rotateEventPublicId,
+  updateEvent,
 } from '../../api/generated/events/events';
 import { useNow } from '../../app/useNow';
 import { PageShell } from '../../app/PageShell';
@@ -40,6 +41,7 @@ import { eventMutationMessage } from './errors';
 import { EventFilesPanel } from './EventFilesPanel';
 import { rangeLabel } from './format';
 import { isClosed, READINESS, type FixTarget } from './logic';
+import { eventBody } from './requestBodies';
 import { eventQueryOptions, eventShiftsQueryOptions, invalidateEvents } from './queries';
 
 type Tab = 'schedule' | 'tasks' | 'properties';
@@ -86,6 +88,10 @@ export function EventPage() {
       setDialog(null);
       if (kind === 'delete') void navigate('/events', { replace: true });
     },
+  });
+  const pin = useMutation({
+    mutationFn: (pinned: boolean) => updateEvent(eventId, eventBody(query.data!, { pinned })),
+    onSuccess: () => invalidateEvents(client),
   });
   const rotate = useMutation({
     mutationFn: () => rotateEventPublicId(eventId, { expectedVersion: query.data?.version ?? 0 }),
@@ -256,7 +262,23 @@ export function EventPage() {
               Mark completed
             </Button>
           )}
+          {!closed && (
+            <Button
+              size="sm"
+              kind="ghost"
+              renderIcon={event.pinned ? PinFilled : Pin}
+              aria-pressed={event.pinned}
+              disabled={pin.isPending}
+              onClick={() => pin.mutate(!event.pinned)}
+            >
+              {event.pinned ? 'Unpin from dashboard' : 'Pin to dashboard'}
+            </Button>
+          )}
         </div>
+      )}
+      {pin.isError && <p className="ev-error">{eventMutationMessage(pin.error)}</p>}
+      {event.pinned && event.status === 'draft' && (
+        <p className="ev-secondary">Pinned events show on the dashboard once the event is confirmed.</p>
       )}
     </Tile>
   );

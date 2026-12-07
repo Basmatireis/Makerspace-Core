@@ -126,6 +126,7 @@ function event(overrides: Record<string, unknown> = {}) {
     location: 'Main workshop',
     ownerPersonId: personId,
     ownerName: 'Ada Lovelace',
+    pinned: false,
     status: 'confirmed',
     publicTitle: 'Open workshop exhibition',
     publicDescription: 'Meet the makers.',
@@ -256,6 +257,7 @@ const helpers = {
 const participation = {
   eventId,
   eventName: 'Autumn exhibition',
+  eventPinned: false,
   location: 'Main workshop',
   status: 'confirmed',
   canSignup: true,

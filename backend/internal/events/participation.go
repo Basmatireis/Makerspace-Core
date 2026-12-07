@@ -68,6 +68,7 @@ func (s *Service) Participation(
 		EventID:     event.ID,
 		EventName:   event.Name,
 		EventColor:  event.Color,
+		EventPinned: event.PinnedAt.Valid,
 		Location:    event.Location,
 		Status:      EventStatus(event.Status),
 		CanSignup:   principal.Has(authorization.EventsSignup),

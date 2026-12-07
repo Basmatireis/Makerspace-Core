@@ -46,6 +46,8 @@ export interface Event {
      */
   ownerName?: string | null;
   color?: EventColor | null;
+  /** Shown at the top of the dashboard pinboard while it is upcoming and confirmed. */
+  pinned: boolean;
   status: EventStatus;
   /**
      * @maxLength 200

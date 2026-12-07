@@ -159,12 +159,14 @@ const (
 )
 
 type Event struct {
-	ID                   uuid.UUID
-	Name                 string
-	InternalDescription  *string
-	Location             *string
-	OwnerPersonID        *uuid.UUID
-	Color                *string
+	ID                  uuid.UUID
+	Name                string
+	InternalDescription *string
+	Location            *string
+	OwnerPersonID       *uuid.UUID
+	Color               *string
+	// Pinned events show at the top of the dashboard pinboard.
+	Pinned               bool
 	Status               EventStatus
 	PublicTitle          *string
 	PublicDescription    *string
@@ -204,6 +206,8 @@ type EventInput struct {
 	PublicDescription   *string
 	PublicLocation      *string
 	PublicSignupEnabled bool
+	// Pinned pins or unpins the event on the dashboard; nil leaves it as it is.
+	Pinned *bool
 	// FirstSession is created with a new event in the same transaction.
 	FirstSession    *SessionInput
 	ExpectedVersion int64
@@ -531,6 +535,7 @@ type Participation struct {
 	EventID       uuid.UUID
 	EventName     string
 	EventColor    *string
+	EventPinned   bool
 	Location      *string
 	Status        EventStatus
 	CanSignup     bool

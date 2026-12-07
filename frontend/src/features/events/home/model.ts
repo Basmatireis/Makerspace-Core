@@ -91,3 +91,55 @@ export const initials = (name: string) =>
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase())
     .join('');
+
+/** A free place for the viewer in the coming days: a position they can join or a registration they can take. */
+export type Offer =
+  | { kind: 'shift'; at: string; ref: ShiftRef; position: EventParticipationPosition }
+  | { kind: 'registration'; at: string; registration: RegistrationRef };
+
+/**
+ * The places the viewer can take that start within the next days, soonest first: one entry per joinable position of an
+ * open shift, and registrations they have not taken that still have room and let them in.
+ */
+export function offersOf(events: EventParticipation[], now: number, days: number): Offer[] {
+  const until = now + days * 86_400_000;
+  const inWindow = (startsAt: string) => {
+    const start = Date.parse(startsAt);
+    return start > now && start <= until;
+  };
+  const shifts = shiftsOf(events)
+    .filter(({ event, shift }) => event.canSignup && shift.status === 'open' && inWindow(shift.startsAt))
+    .flatMap((ref): Offer[] => {
+      if (ref.shift.positions.some(isMine)) return [];
+      return ref.shift.positions
+        .filter((position) => position.joinable && freeOf(position) > 0)
+        .map((position) => ({ kind: 'shift', at: ref.shift.startsAt, ref, position }));
+    });
+  const registrations = registrationsOf(events, now)
+    .filter(
+      ({ event, attendance, startsAt }) =>
+        event.canSignup &&
+        inWindow(startsAt) &&
+        !attendance.myAttendeeId &&
+        !attendance.missingRoles &&
+        attendance.missingTrainings.length === 0 &&
+        (attendance.capacity == null || attendance.attendeeCount < attendance.capacity),
+    )
+    .map((registration): Offer => ({ kind: 'registration', at: registration.startsAt, registration }));
+  return [...shifts, ...registrations].sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/** Free places in the event's open, upcoming shifts. */
+export function freePlacesOf(event: EventParticipation, now: number): number {
+  return event.shifts
+    .filter((shift) => shift.status === 'open' && !endedAt(shift, now))
+    .reduce((sum, shift) => sum + shortOf(shift), 0);
+}
+
+/** When the event next has something on: its next programme item or shift that has not ended. */
+export function nextStartOf(event: EventParticipation, now: number): { startsAt: string; endsAt: string } | null {
+  const items = [...event.sessions.filter((session) => session.status === 'scheduled'), ...event.shifts]
+    .filter((item) => Date.parse(item.endsAt) >= now)
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  return items[0] ? { startsAt: items[0].startsAt, endsAt: items[0].endsAt } : null;
+}

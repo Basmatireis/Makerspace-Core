@@ -284,6 +284,7 @@ func (s *Service) Update(
 			PublicDescription:   publicDescription,
 			PublicLocation:      publicLocation,
 			PublicSignupEnabled: input.PublicSignupEnabled,
+			Pinned:              input.Pinned,
 			ID:                  id,
 			ExpectedVersion:     int32(input.ExpectedVersion),
 		},
@@ -313,6 +314,7 @@ func (s *Service) Update(
 			"publicDescription",
 			"publicLocation",
 			"publicSignupEnabled",
+			"pinned",
 		},
 		nil,
 	); err != nil {
@@ -645,6 +647,7 @@ func eventFromRow(row eventsdb.Event) Event {
 		Location:            row.Location,
 		OwnerPersonID:       row.OwnerPersonID,
 		Color:               row.Color,
+		Pinned:              row.PinnedAt.Valid,
 		Status:              EventStatus(row.Status),
 		PublicTitle:         row.PublicTitle,
 		PublicDescription:   row.PublicDescription,

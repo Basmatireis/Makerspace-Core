@@ -48,6 +48,7 @@ func eventParticipationDTO(item events.Participation) openapi.EventParticipation
 		EventId:       item.EventID,
 		EventName:     item.EventName,
 		EventColor:    eventColorDTO(item.EventColor),
+		EventPinned:   item.EventPinned,
 		Location:      nullablePointer[string](item.Location, func(x string) string { return x }),
 		Status:        openapi.EventStatus(item.Status),
 		CanSignup:     item.CanSignup,

@@ -579,3 +579,41 @@ func TestEventRegistrationWithoutHelperSignup(t *testing.T) {
 		t.Fatalf("participation attendance = %#v, err=%v", participation.Attendance, err)
 	}
 }
+
+// Organizers pin an event to the dashboard; members see the pin in the participation view, and an update without
+// the field keeps it. Only events.manage may pin.
+func TestEventPinnedToDashboard(t *testing.T) {
+	e := newStaffingEnv(t)
+	ctx := testContext(t)
+	fixture := e.newEventFixture("Pinned party", e.now.Add(48*time.Hour).Truncate(time.Minute), 1)
+	e.transition(&fixture, events.EventStatusConfirmed)
+	on, off := true, false
+	pinned, err := e.events.Update(ctx, e.master, fixture.event.ID, events.EventInput{
+		Name: fixture.event.Name, Pinned: &on, ExpectedVersion: fixture.event.Version,
+	}, nil)
+	if err != nil || !pinned.Pinned {
+		t.Fatalf("pinned = %v, err=%v", pinned.Pinned, err)
+	}
+	kept, err := e.events.Update(ctx, e.master, fixture.event.ID, events.EventInput{
+		Name: "Pinned party 2", ExpectedVersion: pinned.Version,
+	}, nil)
+	if err != nil || !kept.Pinned {
+		t.Fatalf("kept = %v, err=%v", kept.Pinned, err)
+	}
+	member := e.person("pin-member", e.role("Pin members", nil, authorization.EventsRead,
+		authorization.EventsSignup).ID)
+	participation, err := e.events.Participation(ctx, member, fixture.event.ID)
+	if err != nil || !participation.EventPinned {
+		t.Fatalf("participation pinned = %v, err=%v", participation.EventPinned, err)
+	}
+	_, err = e.events.Update(ctx, member, fixture.event.ID, events.EventInput{
+		Name: kept.Name, Pinned: &off, ExpectedVersion: kept.Version,
+	}, nil)
+	expectCode(t, err, "permission_denied", "member unpinning")
+	unpinned, err := e.events.Update(ctx, e.master, fixture.event.ID, events.EventInput{
+		Name: kept.Name, Pinned: &off, ExpectedVersion: kept.Version,
+	}, nil)
+	if err != nil || unpinned.Pinned {
+		t.Fatalf("unpinned = %v, err=%v", unpinned.Pinned, err)
+	}
+}

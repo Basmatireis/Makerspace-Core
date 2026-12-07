@@ -57,5 +57,7 @@ export interface UpdateEventRequest {
      */
   publicLocation?: string | null;
   publicSignupEnabled: boolean;
+  /** Pins the event to the top of the dashboard pinboard or unpins it. Absent leaves it as it is. */
+  pinned?: boolean;
   expectedVersion: Version;
 }

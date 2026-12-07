@@ -243,6 +243,7 @@ type Event struct {
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
 	Color               *string
+	PinnedAt            pgtype.Timestamptz
 }
 
 type EventAttendance struct {

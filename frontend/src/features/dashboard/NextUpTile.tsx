@@ -1,7 +1,7 @@
 import { ActionableNotification, Button, InlineNotification, ProgressBar, Tile } from '@carbon/react';
 import { ArrowRight, Calendar, CheckmarkFilled, WarningAltFilled } from '@carbon/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { joinOpenDay } from '../../api/generated/open-days/open-days';
 import type { ComingUpItem, PersonalDashboardStaffing } from '../../api/generated/models';
@@ -22,6 +22,8 @@ type Props = {
   canFindOpenDays: boolean;
   /** Whether the person may open the internal event page (events.read and similar). */
   canOpenEvents?: boolean;
+  /** Free places in events, below the commitments. */
+  eventOffers?: ReactNode;
 };
 
 /**
@@ -29,7 +31,12 @@ type Props = {
  * with a free supervisor place. Trainees: the next free trainee place (empty trainee places never matter to
  * supervisors, so the API only reports shortage for supervisor places).
  */
-function NextUpHint({ next, staffing, now, canSignUp }: { next: ComingUpItem | undefined } & Omit<Props, 'items'>) {
+function NextUpHint({
+  next,
+  staffing,
+  now,
+  canSignUp,
+}: { next: ComingUpItem | undefined } & Omit<Props, 'items' | 'eventOffers'>) {
   const client = useQueryClient();
   const join = useMutation({
     mutationFn: (place: { openDayId: string; requirementId: string }) =>
@@ -211,7 +218,7 @@ function SemesterStatus({ staffing, canFindOpenDays }: Pick<Props, 'staffing' | 
  * semester progress at the bottom.
  */
 export function NextUpTile(props: Props) {
-  const { items, staffing, now, canSignUp, canFindOpenDays, canOpenEvents = false } = props;
+  const { items, staffing, now, canSignUp, canFindOpenDays, canOpenEvents = false, eventOffers } = props;
   const [leaving, setLeaving] = useState<ComingUpItem | null>(null);
   const [next, ...rest] = items;
   const after = rest.slice(0, AFTER_LIMIT);
@@ -245,8 +252,8 @@ export function NextUpTile(props: Props) {
           <div>
             <p className="db-tile__title">Nothing booked yet</p>
             <p className="db-tile__meta">
-              Open days need supervisors and trainees. Free places in the next{' '}
-              {plural(staffing.warningWindowDays, 'day')} are pointed out here.
+              Open days and events need helpers. Free places in the next {plural(staffing.warningWindowDays, 'day')} are
+              pointed out here.
             </p>
           </div>
         )}
@@ -278,6 +285,7 @@ export function NextUpTile(props: Props) {
             )}
           </div>
         )}
+        {eventOffers}
       </div>
       <NextUpHint next={next} staffing={staffing} now={now} canSignUp={canSignUp} canFindOpenDays={canFindOpenDays} />
       <SemesterStatus staffing={staffing} canFindOpenDays={canFindOpenDays} />
