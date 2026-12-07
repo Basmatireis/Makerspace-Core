@@ -524,6 +524,8 @@ type ParticipationShift struct {
 // Participation is the helper view of one event.
 type Participation struct {
 	EventID       uuid.UUID
+	EventName     string
+	Location      *string
 	Status        EventStatus
 	CanSignup     bool
 	CanSeeNames   bool

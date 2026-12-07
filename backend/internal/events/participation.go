@@ -21,6 +21,38 @@ import (
 // Participation is the helper view of an event: the person's own assignments and every shift that is open or
 // closed for signup, with its positions, fill counts and whether the person can join. Names of co-helpers need
 // canSeeHelperNames; contact details are never part of it.
+// UpcomingParticipationLimit caps how many upcoming events the cross-event shift list covers.
+const UpcomingParticipationLimit = 50
+
+// UpcomingParticipation is the helper view of every upcoming confirmed event the caller can see, by start, for the
+// shift list across events. It applies the same visibility as the event list and Participation.
+func (s *Service) UpcomingParticipation(
+	ctx context.Context,
+	principal authorization.Principal,
+) ([]Participation, error) {
+	if !canRead(principal) {
+		return nil, apperror.PermissionDenied
+	}
+	rows, err := eventsdb.New(s.pool).ListEventPage(ctx, eventsdb.ListEventPageParams{
+		Scope:          string(ListScopeUpcoming),
+		Now:            time.Now().UTC(),
+		HelperPersonID: &principal.PersonID,
+		PageLimit:      UpcomingParticipationLimit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	items := make([]Participation, 0, len(rows))
+	for _, row := range rows {
+		item, err := s.Participation(ctx, principal, row.ID)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, nil
+}
+
 func (s *Service) Participation(
 	ctx context.Context,
 	principal authorization.Principal,
@@ -34,6 +66,8 @@ func (s *Service) Participation(
 	now := time.Now().UTC()
 	result := Participation{
 		EventID:     event.ID,
+		EventName:   event.Name,
+		Location:    event.Location,
 		Status:      EventStatus(event.Status),
 		CanSignup:   principal.Has(authorization.EventsSignup),
 		CanSeeNames: canSeeHelperNames(principal),

@@ -259,6 +259,7 @@ export * from './eventMyAssignmentLeaveBlockedReason';
 export * from './eventPage';
 export * from './eventParticipation';
 export * from './eventParticipationHelper';
+export * from './eventParticipationList';
 export * from './eventParticipationPosition';
 export * from './eventParticipationShift';
 export * from './eventPersonOption';

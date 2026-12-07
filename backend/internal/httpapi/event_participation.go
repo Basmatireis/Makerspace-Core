@@ -21,8 +21,33 @@ func (s *Server) GetEventParticipation(
 	if err != nil {
 		return nil, err
 	}
+	return openapi.GetEventParticipation200JSONResponse(eventParticipationDTO(item)), nil
+}
+
+func (s *Server) ListUpcomingEventParticipation(
+	ctx context.Context,
+	_ openapi.ListUpcomingEventParticipationRequestObject,
+) (openapi.ListUpcomingEventParticipationResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items, err := s.events.UpcomingParticipation(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	result := openapi.EventParticipationList{Items: make([]openapi.EventParticipation, 0, len(items))}
+	for _, item := range items {
+		result.Items = append(result.Items, eventParticipationDTO(item))
+	}
+	return openapi.ListUpcomingEventParticipation200JSONResponse(result), nil
+}
+
+func eventParticipationDTO(item events.Participation) openapi.EventParticipation {
 	result := openapi.EventParticipation{
 		EventId:       item.EventID,
+		EventName:     item.EventName,
+		Location:      nullablePointer[string](item.Location, func(x string) string { return x }),
 		Status:        openapi.EventStatus(item.Status),
 		CanSignup:     item.CanSignup,
 		CanSeeNames:   item.CanSeeNames,
@@ -59,7 +84,7 @@ func (s *Server) GetEventParticipation(
 		}
 		result.Shifts = append(result.Shifts, dto)
 	}
-	return openapi.GetEventParticipation200JSONResponse(result), nil
+	return result
 }
 
 func (s *Server) JoinEventPosition(

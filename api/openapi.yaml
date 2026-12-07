@@ -3820,6 +3820,19 @@ paths:
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}
       responses: {"200": {description: Event updated., content: {application/json: {schema: {$ref: "#/components/schemas/Event"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "403": {$ref: "#/components/responses/Forbidden"}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "422": {$ref: "#/components/responses/UnprocessableEntity"}, "500": {$ref: "#/components/responses/InternalServerError"}}
 
+  /event-participation:
+    get:
+      tags: [Events]
+      operationId: listUpcomingEventParticipation
+      description: |
+        The helper view (as in `getEventParticipation`) of every upcoming confirmed event, by start, at most 50 events.
+        Feeds the shift list across events. Same visibility and name rules as the single-event view.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: Participant views of upcoming events., content: {application/json: {schema: {$ref: "#/components/schemas/EventParticipationList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
   /events/{eventId}/participation:
     parameters: [{$ref: "#/components/parameters/EventId"}]
     get:
@@ -19657,15 +19670,23 @@ components:
     EventParticipation:
       type: object
       additionalProperties: false
-      required: [eventId, status, canSignup, canSeeNames, myAssignments, sessions, shifts]
+      required: [eventId, eventName, status, canSignup, canSeeNames, myAssignments, sessions, shifts]
       properties:
         eventId: {$ref: "#/components/schemas/UUIDv7"}
+        eventName: {type: string, minLength: 1, maxLength: 200}
+        location: {type: string, maxLength: 500, nullable: true}
         status: {$ref: "#/components/schemas/EventStatus"}
         canSignup: {type: boolean, description: The caller has `events.signup`.}
         canSeeNames: {type: boolean, description: Co-helper names are included.}
         myAssignments: {type: array, items: {$ref: "#/components/schemas/EventMyAssignment"}}
         sessions: {type: array, items: {$ref: "#/components/schemas/EventSession"}}
         shifts: {type: array, description: "Shifts with status open or closed, by start.", items: {$ref: "#/components/schemas/EventParticipationShift"}}
+    EventParticipationList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/EventParticipation"}}
     CreateEventRequest:
       type: object
       additionalProperties: false

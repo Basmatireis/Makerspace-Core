@@ -35,6 +35,7 @@ import type {
   EventMyAssignment,
   EventPage,
   EventParticipation,
+  EventParticipationList,
   EventPersonOptionList,
   EventRoleList,
   EventSession,
@@ -370,6 +371,30 @@ export const rotateEventPublicId = async (eventId: string,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(versionRequest)
+  }
+);}
+
+
+export const getListUpcomingEventParticipationUrl = () => {
+
+
+
+
+  return `/api/v1/event-participation`
+}
+
+/**
+ * The helper view (as in `getEventParticipation`) of every upcoming confirmed event, by start, at most 50 events.
+ * Feeds the shift list across events. Same visibility and name rules as the single-event view.
+ */
+export const listUpcomingEventParticipation = async ( options?: Parameters<typeof apiFetch>[1]): Promise<EventParticipationList> => {
+
+  return apiFetch<EventParticipationList>(getListUpcomingEventParticipationUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

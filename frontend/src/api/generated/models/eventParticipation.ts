@@ -26,6 +26,16 @@ import type { UUIDv7 } from './uUIDv7';
 
 export interface EventParticipation {
   eventId: UUIDv7;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  eventName: string;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  location?: string | null;
   status: EventStatus;
   /** The caller has `events.signup`. */
   canSignup: boolean;
