@@ -21,6 +21,8 @@ type Querier interface {
 	CancelEventAssignment(ctx context.Context, arg CancelEventAssignmentParams) (EventShiftAssignment, error)
 	CancelEventAttendee(ctx context.Context, arg CancelEventAttendeeParams) (EventAttendee, error)
 	ClearOtherEventBanners(ctx context.Context, arg ClearOtherEventBannersParams) error
+	// Completing or cancelling an event closes signup on its open shifts.
+	CloseOpenEventShifts(ctx context.Context, eventID uuid.UUID) ([]uuid.UUID, error)
 	ConsumeEventEmailCode(ctx context.Context, id uuid.UUID) error
 	CountActiveEventAttendees(ctx context.Context, attendanceID uuid.UUID) (int64, error)
 	CountActiveEventRequirementAssignments(ctx context.Context, requirementID uuid.UUID) (int64, error)

@@ -150,6 +150,14 @@ export function ScheduleTab({
   const failure = run.isError ? eventMutationMessage(run.error) : undefined;
   const setShiftStatus = (shift: EventShift, status: EventShiftStatus) =>
     run.mutate(() => updateEventShift(event.id, shift.id, shiftBody(shift, { status })));
+  // Selected shifts whose signup a status button changes: draft and closed ones open, open ones close.
+  const checkedShifts = fullShifts.filter((shift) => checked.has(`shift:${shift.id}`));
+  const toOpen = checkedShifts.filter((shift) => shift.status === 'draft' || shift.status === 'closed');
+  const toClose = checkedShifts.filter((shift) => shift.status === 'open');
+  const setStatusOf = (targets: EventShift[], status: EventShiftStatus) =>
+    run.mutate(async () => {
+      for (const shift of targets) await updateEventShift(event.id, shift.id, shiftBody(shift, { status }));
+    });
   const setSession = (session: EventSession, patch: Parameters<typeof sessionBody>[1]) =>
     run.mutate(() => updateEventSession(event.id, session.id, sessionBody(session, patch)));
 
@@ -234,6 +242,26 @@ export function ScheduleTab({
                 </span>
               )}
             </div>
+            {selecting && canShifts && (
+              <>
+                <Button
+                  kind="ghost"
+                  size="lg"
+                  disabled={!toOpen.length || run.isPending}
+                  onClick={() => setStatusOf(toOpen, 'open')}
+                >
+                  {toOpen.length ? `Open signup (${toOpen.length})` : 'Open signup'}
+                </Button>
+                <Button
+                  kind="ghost"
+                  size="lg"
+                  disabled={!toClose.length || run.isPending}
+                  onClick={() => setStatusOf(toClose, 'closed')}
+                >
+                  {toClose.length ? `Close signup (${toClose.length})` : 'Close signup'}
+                </Button>
+              </>
+            )}
             {selecting && !docked && (
               <Button kind="secondary" size="lg" disabled={!checked.size} onClick={() => setBulkSheet(true)}>
                 Edit selected

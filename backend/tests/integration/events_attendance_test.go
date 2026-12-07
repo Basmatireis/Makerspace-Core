@@ -454,5 +454,15 @@ func TestEventConfirmOpensDraftShifts(t *testing.T) {
 				t.Fatalf("closed shift after confirm = %s", shift.Status)
 			}
 		}
+	} // Completing closes signup on the open shifts.
+	e.transition(&fixture, events.EventStatusCompleted)
+	shifts, err = e.events.ListShifts(ctx, e.master, fixture.event.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, shift := range shifts {
+		if shift.Status == events.ShiftStatusOpen {
+			t.Fatalf("shift %s still open after completing", shift.Name)
+		}
 	}
 }

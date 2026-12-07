@@ -317,6 +317,28 @@ describe('Event page', () => {
     expect(body!.status).toBe('draft');
   });
 
+  it('closes signup of the selected shifts from the schedule toolbar', async () => {
+    mockEdit(organizer);
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      http.put(`*/api/v1/events/${eventId}/shifts/:shiftId`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(shiftFixture());
+      }),
+      http.patch(`*/api/v1/events/${eventId}/shifts/:shiftId`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(shiftFixture());
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, `/events/${eventId}`);
+    await user.click(await screen.findByRole('button', { name: 'Select' }));
+    await user.click(await screen.findByLabelText(/^Select Bar /));
+    expect(screen.getByRole('button', { name: 'Open signup' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Close signup (1)' }));
+    await waitFor(() => expect(body?.status).toBe('closed'));
+  });
+
   it('shows a shift in the side panel with its open places and Assign', async () => {
     mockEdit(organizer);
     const user = userEvent.setup();

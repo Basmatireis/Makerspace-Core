@@ -855,3 +855,9 @@ SELECT name FROM event_shifts WHERE event_id = sqlc.arg(event_id);
 UPDATE event_shifts SET status = 'open', version = version + 1, updated_at = now()
 WHERE event_id = sqlc.arg(event_id) AND status = 'draft'
 RETURNING id;
+
+-- name: CloseOpenEventShifts :many
+-- Completing or cancelling an event closes signup on its open shifts.
+UPDATE event_shifts SET status = 'closed', version = version + 1, updated_at = now()
+WHERE event_id = sqlc.arg(event_id) AND status = 'open'
+RETURNING id;

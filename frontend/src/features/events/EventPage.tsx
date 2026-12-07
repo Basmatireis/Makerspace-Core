@@ -158,10 +158,6 @@ export function EventPage() {
 
   const lifecycleMenu = access.manage && (
     <OverflowMenu flipped aria-label="Event actions" iconDescription="Event actions">
-      {event.status === 'draft' && <OverflowMenuItem itemText="Confirm event" onClick={() => setDialog('confirm')} />}
-      {event.status === 'confirmed' && (
-        <OverflowMenuItem itemText="Mark completed" onClick={() => setDialog('complete')} />
-      )}
       {event.status === 'confirmed' && <OverflowMenuItem itemText="Back to draft" onClick={() => setDialog('draft')} />}
       {!closed && <OverflowMenuItem itemText="Cancel event" isDelete hasDivider onClick={() => setDialog('cancel')} />}
       <OverflowMenuItem itemText="Delete event" isDelete hasDivider={closed} onClick={() => setDialog('delete')} />
@@ -180,16 +176,6 @@ export function EventPage() {
           {lifecycleMenu}
         </div>
       </div>
-      {event.status === 'confirmed' && ended && (
-        <Button size="sm" onClick={() => setDialog('complete')}>
-          Mark completed
-        </Button>
-      )}
-      {event.status === 'draft' && (
-        <Button size="sm" onClick={() => setDialog('confirm')}>
-          Confirm event
-        </Button>
-      )}
       <dl className="evl-props">
         <div>
           <dt>Name</dt>
@@ -253,10 +239,24 @@ export function EventPage() {
           </div>
         )}
       </dl>
-      {access.manage && (!closed || live) && (
-        <Button kind="secondary" size="sm" renderIcon={Rocket} onClick={() => setDialog('golive')}>
-          {live ? 'Public link & signup' : 'Go live'}
-        </Button>
+      {access.manage && (
+        <div className="ev-inline">
+          {(!closed || live) && (
+            <Button kind="secondary" size="sm" renderIcon={Rocket} onClick={() => setDialog('golive')}>
+              {live ? 'Public link & signup' : 'Go live'}
+            </Button>
+          )}
+          {event.status === 'draft' && (
+            <Button size="sm" onClick={() => setDialog('confirm')}>
+              Confirm event
+            </Button>
+          )}
+          {event.status === 'confirmed' && (
+            <Button size="sm" kind={ended ? 'primary' : 'tertiary'} onClick={() => setDialog('complete')}>
+              Mark completed
+            </Button>
+          )}
+        </div>
       )}
     </Tile>
   );

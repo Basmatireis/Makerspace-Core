@@ -186,6 +186,33 @@ func (q *Queries) ClearOtherEventBanners(ctx context.Context, arg ClearOtherEven
 	return err
 }
 
+const closeOpenEventShifts = `-- name: CloseOpenEventShifts :many
+UPDATE event_shifts SET status = 'closed', version = version + 1, updated_at = now()
+WHERE event_id = $1 AND status = 'open'
+RETURNING id
+`
+
+// Completing or cancelling an event closes signup on its open shifts.
+func (q *Queries) CloseOpenEventShifts(ctx context.Context, eventID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, closeOpenEventShifts, eventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const consumeEventEmailCode = `-- name: ConsumeEventEmailCode :exec
 UPDATE event_email_codes SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL
 `
