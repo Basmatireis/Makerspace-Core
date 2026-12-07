@@ -19,9 +19,9 @@ DROP INDEX IF EXISTS event_shift_assignments_active_phone_unique_idx;
 DROP INDEX IF EXISTS event_shift_assignments_phone_idx;
 -- Deliberate: Noel decided that events take no phone numbers any more; the API no longer reads or writes them.
 -- squawk-ignore ban-drop-column
-ALTER TABLE event_shift_assignments
-    DROP COLUMN phone_snapshot,
-    DROP COLUMN phone_normalized;
+ALTER TABLE event_shift_assignments DROP COLUMN phone_snapshot;
+-- squawk-ignore ban-drop-column
+ALTER TABLE event_shift_assignments DROP COLUMN phone_normalized;
 
 -- +goose Down
 -- The phone numbers dropped on the way up cannot be restored. The earlier rule "e-mail or phone" is added back
