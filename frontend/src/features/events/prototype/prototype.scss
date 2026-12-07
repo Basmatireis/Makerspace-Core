@@ -888,3 +888,14 @@
 .evp-props__wide {
   grid-column: 1 / -1;
 }
+
+// Lists that mix events: a faint wash of the event colour behind each row, so its shifts read as one group.
+.od-list .od-row.evp-row.evp-tinted {
+  background-color: color-mix(in srgb, var(--evp-tint) 6%, theme.$layer-01);
+}
+.od-list .od-row.evp-row.evp-tinted:hover {
+  background-color: color-mix(in srgb, var(--evp-tint) 9%, theme.$layer-hover-01);
+}
+.od-list .od-row.evp-row.evp-tinted.is-selected {
+  background-color: color-mix(in srgb, var(--evp-tint) 12%, theme.$layer-selected-01);
+}

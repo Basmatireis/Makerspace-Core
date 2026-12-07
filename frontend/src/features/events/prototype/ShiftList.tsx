@@ -1,6 +1,6 @@
 import { WarningAlt } from '@carbon/icons-react';
 import { Checkbox, Link as CarbonLink } from '@carbon/react';
-import { Fragment, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { addCalendarDays } from '../../../app/dateTime';
 import { dateOf, dayMonth, isoWeek, longDate, mondayOf, relativeDay } from '../../opendays/model/dates';
@@ -144,7 +144,8 @@ export function ShiftList({
               <Fragment key={shift.id}>
                 {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the row holds its own buttons; Enter and Space open it, like the click */}
                 <div
-                  className={`od-row evp-row state-${state}${highlighted ? ' is-selected' : ''}${single && !shift.attendance ? '' : ' has-slots'}${underSession ? ' evp-in-session' : ''}`}
+                  className={`od-row evp-row state-${state}${highlighted ? ' is-selected' : ''}${single && !shift.attendance ? '' : ' has-slots'}${underSession ? ' evp-in-session' : ''}${showEvent ? ' evp-tinted' : ''}`}
+                  style={showEvent ? tintOf(event.accent) : undefined}
                   role="listitem"
                   // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard entry to the row's click action
                   tabIndex={0}
@@ -207,7 +208,8 @@ export function ShiftList({
                     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- mouse shortcut to the detail the shift row opens from the keyboard
                     <div
                       key={item.id}
-                      className={`od-row od-row--slot evp-row state-${joinState(event, shift, item, persona).kind === 'mine' ? 'mine' : joinState(event, shift, item, persona).kind === 'joinable' ? 'open' : 'neutral'}${selectedId === shift.id ? ' is-selected' : ''}`}
+                      className={`od-row od-row--slot evp-row state-${joinState(event, shift, item, persona).kind === 'mine' ? 'mine' : joinState(event, shift, item, persona).kind === 'joinable' ? 'open' : 'neutral'}${selectedId === shift.id ? ' is-selected' : ''}${showEvent ? ' evp-tinted' : ''}`}
+                      style={showEvent ? tintOf(event.accent) : undefined}
                       role="listitem"
                       aria-label={`${shift.name}: ${item.name}`}
                       onClick={select}
@@ -226,7 +228,8 @@ export function ShiftList({
                 {shift.attendance && (
                   // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the Attendees button is the keyboard path
                   <div
-                    className={`od-row od-row--slot evp-row evp-row--attend state-neutral${highlighted ? ' is-selected' : ''}`}
+                    className={`od-row od-row--slot evp-row evp-row--attend state-neutral${highlighted ? ' is-selected' : ''}${showEvent ? ' evp-tinted' : ''}`}
+                    style={showEvent ? tintOf(event.accent) : undefined}
                     role="listitem"
                     aria-label={`${shift.name}: attendees`}
                     onClick={() => (selection ? select() : onAttendees?.({ eventId: event.id, shiftId: shift.id }))}
@@ -275,4 +278,9 @@ function RowAction({ event, shift, position }: { event: ProtoEvent; shift: Shift
             ? 'In this shift'
             : null;
   return note ? <span className="evp-act-note">{note}</span> : null;
+}
+
+/** In lists that mix events, each row takes a faint wash of its event's colour. */
+function tintOf(accent: string): CSSProperties {
+  return { '--evp-tint': accent } as CSSProperties;
 }
