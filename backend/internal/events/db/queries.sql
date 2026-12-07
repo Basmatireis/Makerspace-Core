@@ -644,3 +644,24 @@ WHERE s.id = sqlc.arg(id);
 INSERT INTO event_shift_assignments (id, event_id, shift_id, requirement_id, source, is_anonymous)
 VALUES (sqlc.arg(id), sqlc.arg(event_id), sqlc.arg(shift_id), sqlc.arg(requirement_id), 'public_signup', true)
 RETURNING *;
+
+-- name: DeleteStaleEventEmailCodes :exec
+DELETE FROM event_email_codes WHERE expires_at < now() - interval '1 day';
+
+-- name: CreateEventEmailCode :exec
+INSERT INTO event_email_codes (id, event_id, email_normalized, code_digest, expires_at)
+VALUES (sqlc.arg(id), sqlc.arg(event_id), sqlc.arg(email_normalized), sqlc.arg(code_digest), sqlc.arg(expires_at));
+
+-- name: GetLatestEventEmailCodeForUpdate :one
+SELECT * FROM event_email_codes
+WHERE event_id = sqlc.arg(event_id) AND email_normalized = sqlc.arg(email_normalized)
+  AND consumed_at IS NULL AND expires_at > now()
+ORDER BY created_at DESC, id DESC
+LIMIT 1
+FOR UPDATE;
+
+-- name: IncrementEventEmailCodeAttempts :exec
+UPDATE event_email_codes SET attempts = attempts + 1 WHERE id = sqlc.arg(id);
+
+-- name: ConsumeEventEmailCode :exec
+UPDATE event_email_codes SET consumed_at = now() WHERE id = sqlc.arg(id) AND consumed_at IS NULL;

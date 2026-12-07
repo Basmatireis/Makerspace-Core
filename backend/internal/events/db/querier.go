@@ -17,6 +17,7 @@ type Querier interface {
 	AdvisoryLockEventContact(ctx context.Context, lockKey int64) error
 	CancelEventAssignment(ctx context.Context, arg CancelEventAssignmentParams) (EventShiftAssignment, error)
 	ClearOtherEventBanners(ctx context.Context, arg ClearOtherEventBannersParams) error
+	ConsumeEventEmailCode(ctx context.Context, id uuid.UUID) error
 	CountActiveEventRequirementAssignments(ctx context.Context, requirementID uuid.UUID) (int64, error)
 	CountEventAssignmentHistory(ctx context.Context, eventID uuid.UUID) (int64, error)
 	CountEventRequirementAssignmentHistory(ctx context.Context, requirementID uuid.UUID) (int64, error)
@@ -26,6 +27,7 @@ type Querier interface {
 	CreateAnonymousEventAssignment(ctx context.Context, arg CreateAnonymousEventAssignmentParams) (EventShiftAssignment, error)
 	CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error)
 	CreateEventAssignment(ctx context.Context, arg CreateEventAssignmentParams) (EventShiftAssignment, error)
+	CreateEventEmailCode(ctx context.Context, arg CreateEventEmailCodeParams) error
 	CreateEventFile(ctx context.Context, arg CreateEventFileParams) (EventFile, error)
 	CreateEventRequirement(ctx context.Context, arg CreateEventRequirementParams) (EventShiftRequirement, error)
 	CreateEventSession(ctx context.Context, arg CreateEventSessionParams) (EventSession, error)
@@ -40,6 +42,7 @@ type Querier interface {
 	DeleteEventShift(ctx context.Context, arg DeleteEventShiftParams) (uuid.UUID, error)
 	DeleteEventTask(ctx context.Context, arg DeleteEventTaskParams) (uuid.UUID, error)
 	DeleteEventTaskList(ctx context.Context, arg DeleteEventTaskListParams) (uuid.UUID, error)
+	DeleteStaleEventEmailCodes(ctx context.Context) error
 	EraseEventAssignmentPersonalData(ctx context.Context, id uuid.UUID) (EventShiftAssignment, error)
 	EventBannerExists(ctx context.Context, eventID uuid.UUID) (bool, error)
 	EventPublicationFacts(ctx context.Context, eventID uuid.UUID) (EventPublicationFactsRow, error)
@@ -63,10 +66,12 @@ type Querier interface {
 	GetEventShift(ctx context.Context, arg GetEventShiftParams) (GetEventShiftRow, error)
 	GetEventTask(ctx context.Context, arg GetEventTaskParams) (EventTask, error)
 	GetEventTaskList(ctx context.Context, arg GetEventTaskListParams) (EventTaskList, error)
+	GetLatestEventEmailCodeForUpdate(ctx context.Context, arg GetLatestEventEmailCodeForUpdateParams) (EventEmailCode, error)
 	// Ended shifts the person was actively assigned to, all time, with their scheduled duration in seconds.
 	GetOwnShiftStatistics(ctx context.Context, arg GetOwnShiftStatisticsParams) (GetOwnShiftStatisticsRow, error)
 	GetPublicEventBanner(ctx context.Context, publicID string) (GetPublicEventBannerRow, error)
 	GetPublicEventFile(ctx context.Context, arg GetPublicEventFileParams) (GetPublicEventFileRow, error)
+	IncrementEventEmailCodeAttempts(ctx context.Context, id uuid.UUID) error
 	LinkEventAssignmentPerson(ctx context.Context, arg LinkEventAssignmentPersonParams) (EventShiftAssignment, error)
 	ListEventAssignments(ctx context.Context, eventID uuid.UUID) ([]ListEventAssignmentsRow, error)
 	ListEventEligibilityRoles(ctx context.Context) ([]ListEventEligibilityRolesRow, error)

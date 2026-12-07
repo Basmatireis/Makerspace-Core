@@ -64,7 +64,12 @@ func (s *Service) Helpers(ctx context.Context, principal authorization.Principal
 		helper, ok := byKey[identity]
 		if !ok {
 			// The key is the first assignment's ID so no contact data leaves the server through it.
-			helper = &Helper{Key: assignment.ID.String(), PersonID: assignment.PersonID, DisplayName: name}
+			helper = &Helper{
+				Key:         assignment.ID.String(),
+				PersonID:    assignment.PersonID,
+				DisplayName: name,
+				IsAnonymous: assignment.IsAnonymous,
+			}
 			if showContact {
 				helper.Email, helper.Phone = assignment.EmailSnapshot, assignment.PhoneSnapshot
 			}
@@ -91,7 +96,7 @@ func (s *Service) Helpers(ctx context.Context, principal authorization.Principal
 		if overridden {
 			result.OverriddenAssignmentIDs = append(result.OverriddenAssignmentIDs, assignment.ID)
 		}
-		if assignment.PersonID == nil && !assignment.PersonalDataErasedAt.Valid &&
+		if assignment.PersonID == nil && !assignment.PersonalDataErasedAt.Valid && !assignment.IsAnonymous &&
 			(source == SourcePublicSignup || source == SourceAuthenticatedOnBehalf) {
 			unlinked := UnlinkedSignup{
 				AssignmentID: assignment.ID,

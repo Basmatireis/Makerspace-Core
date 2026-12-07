@@ -113,6 +113,15 @@ func (q *Queries) ClearOtherEventBanners(ctx context.Context, arg ClearOtherEven
 	return err
 }
 
+const consumeEventEmailCode = `-- name: ConsumeEventEmailCode :exec
+UPDATE event_email_codes SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL
+`
+
+func (q *Queries) ConsumeEventEmailCode(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, consumeEventEmailCode, id)
+	return err
+}
+
 const countActiveEventRequirementAssignments = `-- name: CountActiveEventRequirementAssignments :one
 SELECT count(*) FROM event_shift_assignments WHERE requirement_id = $1 AND status = 'active'
 `
@@ -365,6 +374,30 @@ func (q *Queries) CreateEventAssignment(ctx context.Context, arg CreateEventAssi
 		&i.IsAnonymous,
 	)
 	return i, err
+}
+
+const createEventEmailCode = `-- name: CreateEventEmailCode :exec
+INSERT INTO event_email_codes (id, event_id, email_normalized, code_digest, expires_at)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type CreateEventEmailCodeParams struct {
+	ID              uuid.UUID
+	EventID         uuid.UUID
+	EmailNormalized string
+	CodeDigest      []byte
+	ExpiresAt       time.Time
+}
+
+func (q *Queries) CreateEventEmailCode(ctx context.Context, arg CreateEventEmailCodeParams) error {
+	_, err := q.db.Exec(ctx, createEventEmailCode,
+		arg.ID,
+		arg.EventID,
+		arg.EmailNormalized,
+		arg.CodeDigest,
+		arg.ExpiresAt,
+	)
+	return err
 }
 
 const createEventFile = `-- name: CreateEventFile :one
@@ -811,6 +844,15 @@ func (q *Queries) DeleteEventTaskList(ctx context.Context, arg DeleteEventTaskLi
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const deleteStaleEventEmailCodes = `-- name: DeleteStaleEventEmailCodes :exec
+DELETE FROM event_email_codes WHERE expires_at < now() - interval '1 day'
+`
+
+func (q *Queries) DeleteStaleEventEmailCodes(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteStaleEventEmailCodes)
+	return err
 }
 
 const eraseEventAssignmentPersonalData = `-- name: EraseEventAssignmentPersonalData :one
@@ -1666,6 +1708,36 @@ func (q *Queries) GetEventTaskList(ctx context.Context, arg GetEventTaskListPara
 	return i, err
 }
 
+const getLatestEventEmailCodeForUpdate = `-- name: GetLatestEventEmailCodeForUpdate :one
+SELECT id, event_id, email_normalized, code_digest, attempts, expires_at, consumed_at, created_at FROM event_email_codes
+WHERE event_id = $1 AND email_normalized = $2
+  AND consumed_at IS NULL AND expires_at > now()
+ORDER BY created_at DESC, id DESC
+LIMIT 1
+FOR UPDATE
+`
+
+type GetLatestEventEmailCodeForUpdateParams struct {
+	EventID         uuid.UUID
+	EmailNormalized string
+}
+
+func (q *Queries) GetLatestEventEmailCodeForUpdate(ctx context.Context, arg GetLatestEventEmailCodeForUpdateParams) (EventEmailCode, error) {
+	row := q.db.QueryRow(ctx, getLatestEventEmailCodeForUpdate, arg.EventID, arg.EmailNormalized)
+	var i EventEmailCode
+	err := row.Scan(
+		&i.ID,
+		&i.EventID,
+		&i.EmailNormalized,
+		&i.CodeDigest,
+		&i.Attempts,
+		&i.ExpiresAt,
+		&i.ConsumedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getOwnShiftStatistics = `-- name: GetOwnShiftStatistics :one
 SELECT count(*)::bigint AS shifts,
        COALESCE(sum(extract(epoch FROM s.ends_at - s.starts_at)), 0)::float8 AS scheduled_seconds,
@@ -1783,6 +1855,15 @@ func (q *Queries) GetPublicEventFile(ctx context.Context, arg GetPublicEventFile
 		&i.StorageKey,
 	)
 	return i, err
+}
+
+const incrementEventEmailCodeAttempts = `-- name: IncrementEventEmailCodeAttempts :exec
+UPDATE event_email_codes SET attempts = attempts + 1 WHERE id = $1
+`
+
+func (q *Queries) IncrementEventEmailCodeAttempts(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, incrementEventEmailCodeAttempts, id)
+	return err
 }
 
 const linkEventAssignmentPerson = `-- name: LinkEventAssignmentPerson :one

@@ -342,6 +342,7 @@ type Assignment struct {
 	Email, Phone                        *string
 	Source                              AssignmentSource
 	Status                              AssignmentStatus
+	IsAnonymous                         bool
 	ConflictOverriddenByAccountID       *uuid.UUID
 	CancelledAt, PersonalDataErasedAt   *time.Time
 	Version                             int64
@@ -354,6 +355,10 @@ type AssignmentInput struct {
 	FirstName, LastName    string
 	Email, Phone           *string
 	OverrideConflict       bool
+	// EmailCode confirms Email for a signup without an account on a position that needs a confirmed address.
+	EmailCode *string
+	// Anonymous signs up without any details on a position that takes anonymous helpers.
+	Anonymous bool
 }
 
 type AssignmentUpdateInput struct {
@@ -542,6 +547,8 @@ type Helper struct {
 	Key         string
 	PersonID    *uuid.UUID
 	DisplayName *string
+	// IsAnonymous marks a helper who signed up without any details; such a helper has no name.
+	IsAnonymous bool
 	// Email and Phone are set only for principals that may see helper contact details.
 	Email, Phone       *string
 	Sources            []AssignmentSource

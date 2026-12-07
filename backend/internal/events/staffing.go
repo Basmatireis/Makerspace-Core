@@ -384,6 +384,23 @@ func (s *Service) createAssignment(
 	if publicFlow && !isEffectivePublicSignup(event, shift) {
 		return Assignment{}, nil, signupUnavailable()
 	}
+	// On the public page only listed positions take signups, and without an account only those open to people
+	// without one.
+	if publicFlow && (!req.IsPublic || (input.PersonID == nil && PublicSignup(req.PublicSignup) == PublicSignupNone)) {
+		return Assignment{}, nil, signupUnavailable()
+	}
+	if publicFlow && input.PersonID != nil {
+		missing, missingErr := q.CountMissingEventRequirementTrainings(
+			ctx,
+			eventsdb.CountMissingEventRequirementTrainingsParams{RequirementID: req.ID, PersonID: *input.PersonID},
+		)
+		if missingErr != nil {
+			return Assignment{}, nil, missingErr
+		}
+		if missing > 0 {
+			return Assignment{}, nil, signupUnavailable()
+		}
+	}
 	if EligibilityMode(req.EligibilityMode) == EligibilityRoles {
 		if input.PersonID == nil {
 			return Assignment{}, nil, signupUnavailable()
@@ -732,6 +749,7 @@ func assignmentFromRow(row eventsdb.EventShiftAssignment) Assignment {
 		ShiftID:                       row.ShiftID,
 		RequirementID:                 row.RequirementID,
 		PersonID:                      row.PersonID,
+		IsAnonymous:                   row.IsAnonymous,
 		FirstName:                     row.FirstNameSnapshot,
 		LastName:                      row.LastNameSnapshot,
 		Email:                         row.EmailSnapshot,
