@@ -12,6 +12,7 @@ export function PinKeypad({
   onClear,
   label = 'PIN keypad',
   decimal = false,
+  disabled = false,
 }: {
   /** A digit, or ',' with `decimal`. */
   onDigit: (digit: string) => void;
@@ -19,6 +20,8 @@ export function PinKeypad({
   onClear: () => void;
   label?: string;
   decimal?: boolean;
+  /** All keys inactive, for example until the value they type has something to belong to. */
+  disabled?: boolean;
 }) {
   const clear = (
     <Button
@@ -28,6 +31,7 @@ export function PinKeypad({
           ? 'tablet-keypad__key tablet-keypad__key--small tablet-keypad__key--wide'
           : 'tablet-keypad__key tablet-keypad__key--small'
       }
+      disabled={disabled}
       onClick={onClear}
     >
       Clear
@@ -36,18 +40,24 @@ export function PinKeypad({
   return (
     <div className="tablet-keypad" role="group" aria-label={label}>
       {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
-        <Button key={digit} kind="tertiary" className="tablet-keypad__key" onClick={() => onDigit(digit)}>
+        <Button
+          key={digit}
+          kind="tertiary"
+          className="tablet-keypad__key"
+          disabled={disabled}
+          onClick={() => onDigit(digit)}
+        >
           {digit}
         </Button>
       ))}
       {decimal ? (
-        <Button kind="tertiary" className="tablet-keypad__key" onClick={() => onDigit(',')}>
+        <Button kind="tertiary" className="tablet-keypad__key" disabled={disabled} onClick={() => onDigit(',')}>
           ,
         </Button>
       ) : (
         clear
       )}
-      <Button kind="tertiary" className="tablet-keypad__key" onClick={() => onDigit('0')}>
+      <Button kind="tertiary" className="tablet-keypad__key" disabled={disabled} onClick={() => onDigit('0')}>
         0
       </Button>
       <Button
@@ -57,6 +67,7 @@ export function PinKeypad({
         renderIcon={Erase}
         iconDescription={decimal ? 'Delete last character' : 'Delete last digit'}
         tooltipPosition="top"
+        disabled={disabled}
         onClick={onBackspace}
       />
       {decimal && clear}

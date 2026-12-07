@@ -83,7 +83,7 @@ func (s *Service) KioskKeepSlotSpool(
 }
 
 // KioskCreateSpool registers a spool and mounts it in an empty slot (with Replace in place of what the slot holds) in
-// one transaction. With WithDetectedTag the spool
+// one transaction; without a SlotID it only registers the spool. With WithDetectedTag the spool
 // gets the tag the printer reports in that slot right now (its tray UUID, otherwise the chip UID), so the kiosk never
 // types or chooses an identifier itself.
 func (s *Service) KioskCreateSpool(
@@ -102,29 +102,36 @@ func (s *Service) KioskCreateSpool(
 	); err != nil {
 		return machinelogbook.KioskSpool{}, err
 	}
-	view, err := s.kioskView(ctx, time.Now().UTC())
-	if err != nil {
-		return machinelogbook.KioskSpool{}, err
-	}
-	slot := view.slot(input.SlotID)
-	if slot == nil {
-		return machinelogbook.KioskSpool{}, apperror.NotFound
-	}
-	if slot.assignmentID != nil && !input.Replace {
-		return machinelogbook.KioskSpool{}, apperror.Conflicting(
-			"slot_occupied",
-			"Unmount the current spool before mounting another",
-		)
-	}
 	var identifier *machinelogbook.NewSpoolIdentifier
-	if input.WithDetectedTag {
-		if slot.Report == nil || slot.Report.identifier == nil || slot.Report.Spool != nil {
+	if input.SlotID == nil {
+		// Registered only, for example for storage: there is no slot to read a tag from or to empty.
+		if input.WithDetectedTag || input.Replace {
+			return machinelogbook.KioskSpool{}, apperror.Invalid("withDetectedTag and replace need a slotId")
+		}
+	} else {
+		view, err := s.kioskView(ctx, time.Now().UTC())
+		if err != nil {
+			return machinelogbook.KioskSpool{}, err
+		}
+		slot := view.slot(*input.SlotID)
+		if slot == nil {
+			return machinelogbook.KioskSpool{}, apperror.NotFound
+		}
+		if slot.assignmentID != nil && !input.Replace {
 			return machinelogbook.KioskSpool{}, apperror.Conflicting(
-				"tag_not_detected",
-				"The printer reports no new tag in this slot",
+				"slot_occupied",
+				"Unmount the current spool before mounting another",
 			)
 		}
-		identifier = slot.Report.identifier
+		if input.WithDetectedTag {
+			if slot.Report == nil || slot.Report.identifier == nil || slot.Report.Spool != nil {
+				return machinelogbook.KioskSpool{}, apperror.Conflicting(
+					"tag_not_detected",
+					"The printer reports no new tag in this slot",
+				)
+			}
+			identifier = slot.Report.identifier
+		}
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -139,8 +146,10 @@ func (s *Service) KioskCreateSpool(
 	if err != nil {
 		return machinelogbook.KioskSpool{}, err
 	}
-	if err = s.printing.MountSpoolTx(ctx, tx, p, input.SlotID, spool.ID, input.Replace, requestID); err != nil {
-		return machinelogbook.KioskSpool{}, err
+	if input.SlotID != nil {
+		if err = s.printing.MountSpoolTx(ctx, tx, p, *input.SlotID, spool.ID, input.Replace, requestID); err != nil {
+			return machinelogbook.KioskSpool{}, err
+		}
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return machinelogbook.KioskSpool{}, err

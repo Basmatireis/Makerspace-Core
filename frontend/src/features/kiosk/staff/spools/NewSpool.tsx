@@ -41,7 +41,8 @@ export function NewSpool({
   printers: TerminalStaffPrinter[];
   prefill: SpoolPrefill;
   onCancel: () => void;
-  onCreated: (displayId: string) => void;
+  /** `mounted` is false for a spool registered without a slot. */
+  onCreated: (displayId: string, mounted: boolean) => void;
 }) {
   const queryClient = useQueryClient();
   const catalog = useQuery(kioskFilamentArticlesQuery());
@@ -64,7 +65,8 @@ export function NewSpool({
   );
   const chosenTag = tags.find(({ slot }) => slot.id === tagSlotId) ?? null;
   const targetSlot = chosenTag ? chosenTag.slot.id : slotId;
-  const valid = Boolean(article) && netG > 0 && Boolean(targetSlot);
+  // The slot is optional: without one the spool is only registered, for example for storage.
+  const valid = Boolean(article) && netG > 0;
 
   const create = useMutation({
     mutationKey: kioskStaffKeys.all,
@@ -73,14 +75,14 @@ export function NewSpool({
       return createTerminalStaffSpool({
         materialId: article.id,
         netWeightG: netG,
-        slotId: targetSlot,
+        slotId: targetSlot || undefined,
         withDetectedTag: withTag,
-        replace: Boolean(prefill.replace && targetSlot === prefill.slotId),
+        replace: Boolean(targetSlot && prefill.replace && targetSlot === prefill.slotId),
       });
     },
     onSuccess: async (spool) => {
       await queryClient.invalidateQueries({ queryKey: kioskStaffKeys.printers() });
-      onCreated(spool.displayId);
+      onCreated(spool.displayId, Boolean(targetSlot));
     },
   });
 
@@ -116,32 +118,38 @@ export function NewSpool({
               }}
             />
           </div>
+          {/* The number pad is always there; until a filament is chosen its keys rest and a hint says why. */}
           <aside className="kiosk-spools-new__side">
             {article ? (
-              <>
-                <div>
-                  <p className="kiosk-spools-slot__label">{article.materialTypeName}</p>
-                  <p className="kiosk-spools-new__name">
-                    {article.colorHex && (
-                      <span className="mj-swatch" style={{ backgroundColor: article.colorHex }} aria-hidden="true" />
-                    )}
-                    {article.name}
-                  </p>
-                </div>
-                <AmountPad
-                  key={article.id}
-                  startsFresh
-                  label="Net weight"
-                  digits={netDigits}
-                  unit="g"
-                  decimal={false}
-                  helper="Filament on a full spool, without the spool itself."
-                  onChange={setNetDigits}
-                />
-              </>
+              <div>
+                <p className="kiosk-spools-slot__label">{article.materialTypeName}</p>
+                <p className="kiosk-spools-new__name">
+                  {article.colorHex && (
+                    <span className="mj-swatch" style={{ backgroundColor: article.colorHex }} aria-hidden="true" />
+                  )}
+                  {article.name}
+                </p>
+              </div>
             ) : (
-              <p className="tablet-home__lead kiosk-spools-new__empty">Choose the filament on the left.</p>
+              <InlineNotification
+                kind="info"
+                lowContrast
+                hideCloseButton
+                title="Choose a filament first"
+                subtitle="Then type the net weight here."
+              />
             )}
+            <AmountPad
+              key={article?.id ?? 'none'}
+              startsFresh
+              disabled={!article}
+              label="Net weight"
+              digits={netDigits}
+              unit="g"
+              decimal={false}
+              helper="Filament on a full spool, without the spool itself."
+              onChange={setNetDigits}
+            />
           </aside>
         </div>
         <div className="kiosk-staff-wizard__nav">
@@ -157,9 +165,9 @@ export function NewSpool({
   }
 
   return (
-    <div className="kiosk-staff-page kiosk-staff-wizard">
+    <div className="kiosk-staff-page kiosk-staff-wizard kiosk-spools-new-details">
       <h1 className="tablet-identify__title">New spool</h1>
-      <div className="kiosk-staff-form kiosk-spools-new__form">
+      <div className="kiosk-staff-form">
         <div>
           <p className="cds--label">Filament</p>
           <SelectedMaterial picked={{ kind: 'stock', material: article }} onChange={() => setPicking(true)} />
@@ -189,10 +197,16 @@ export function NewSpool({
           size="lg"
           value={targetSlot}
           disabled={Boolean(chosenTag)}
-          helperText={chosenTag ? 'The slot where the printer detected this tag.' : undefined}
+          helperText={
+            chosenTag
+              ? 'The slot where the printer detected this tag.'
+              : targetSlot
+                ? undefined
+                : 'Optional. Without a slot the spool is only registered, for example for storage.'
+          }
           onChange={(event) => setSlotId(event.target.value)}
         >
-          <SelectItem value="" text="Choose a slot" />
+          <SelectItem value="" text="No slot" />
           {slots.map(({ slot, label }) => (
             <SelectItem key={slot.id} value={slot.id} text={label} />
           ))}
@@ -206,11 +220,14 @@ export function NewSpool({
             subtitle={kioskSpoolErrorText(create.error)}
           />
         )}
+        {/* With a detected tag chosen, saving takes it; "Save without tag" leaves it off on purpose. */}
         <div className="kiosk-spools-new__actions">
-          <Button kind="danger" size="xl" disabled={!valid || create.isPending} onClick={() => create.mutate(false)}>
-            Save without tag
-          </Button>
-          <Button size="xl" disabled={!valid || !chosenTag || create.isPending} onClick={() => create.mutate(true)}>
+          {chosenTag && (
+            <Button kind="danger" size="xl" disabled={!valid || create.isPending} onClick={() => create.mutate(false)}>
+              Save without tag
+            </Button>
+          )}
+          <Button size="xl" disabled={!valid || create.isPending} onClick={() => create.mutate(Boolean(chosenTag))}>
             Save spool
           </Button>
         </div>

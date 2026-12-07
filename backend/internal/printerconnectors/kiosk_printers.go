@@ -116,9 +116,11 @@ type KioskFreeSpool struct {
 
 // KioskNewSpool registers a spool on the kiosk and mounts it in an empty slot.
 type KioskNewSpool struct {
-	MaterialID, SlotID uuid.UUID
-	NetWeightG         int
-	WithDetectedTag    bool
+	MaterialID uuid.UUID
+	// SlotID is the slot to mount the new spool in; nil registers the spool without mounting it.
+	SlotID          *uuid.UUID
+	NetWeightG      int
+	WithDetectedTag bool
 	// Replace ends what the slot holds first: the printer reports the new spool there instead.
 	Replace bool
 }
