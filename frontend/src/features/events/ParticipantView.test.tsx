@@ -88,8 +88,8 @@ describe('Event participant view', () => {
   it('shows helper names only when the server sent them', async () => {
     const participation = participationFixture({ canSeeNames: true });
     participation.shifts[0].positions[0].helpers = [
-      { displayName: 'Alan Turing', isMe: false },
-      { displayName: 'Ada Lovelace', isMe: true },
+      { displayName: 'Alan Turing', isMe: false, isAnonymous: false },
+      { displayName: 'Ada Lovelace', isMe: true, isAnonymous: false },
     ];
     mockEvent([...member, PermissionId.eventsread_assignments], participation);
     renderRoute(<App />, `/events/${eventId}`);

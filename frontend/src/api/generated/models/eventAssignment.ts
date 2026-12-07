@@ -25,6 +25,8 @@ import type { Version } from './version';
 
 export interface EventAssignment {
   id: UUIDv7;
+  /** A helper counted without any details. */
+  isAnonymous: boolean;
   eventId: UUIDv7;
   shiftId: UUIDv7;
   requirementId: UUIDv7;

@@ -233,6 +233,7 @@ export function previewPublicEvent(
       })),
     shifts: shifts
       .filter((shift) => shift.isPublic && shift.status !== 'cancelled')
+      .map((shift) => ({ ...shift, requirements: shift.requirements.filter((requirement) => requirement.isPublic) }))
       .map((shift) => {
         const over =
           shift.status === 'closed' ||
@@ -254,7 +255,7 @@ export function previewPublicEvent(
           requirements: shift.requirements.map((requirement) => {
             const remaining = requirement.requiredCount - requirement.filledCount;
             let availability: PublicEventRequirementAvailability = remaining <= 0 ? 'full' : 'available';
-            if (remaining > 0 && requirement.eligibilityMode === 'roles') availability = 'authenticated_only';
+            if (remaining > 0 && requirement.publicSignup === 'none') availability = 'authenticated_only';
             if (!effective) availability = signupEnabled && over ? 'closed' : 'not_open';
             return {
               id: requirement.id,
@@ -264,6 +265,7 @@ export function previewPublicEvent(
               filledCount: requirement.filledCount,
               remainingCount: Math.max(0, remaining),
               availability,
+              publicSignup: requirement.publicSignup,
             };
           }),
         };
@@ -277,6 +279,7 @@ export function previewPublicEvent(
         contentType: file.contentType,
         sizeBytes: file.sizeBytes,
       })),
+    attendance: [],
   };
 }
 

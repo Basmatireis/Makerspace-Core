@@ -24,6 +24,11 @@ import type {
   EventAssignment,
   EventAssignmentInput,
   EventAssignmentList,
+  EventAttendance,
+  EventAttendanceInput,
+  EventAttendanceList,
+  EventAttendee,
+  EventAttendeeInput,
   EventFile,
   EventFileList,
   EventHelpers,
@@ -44,11 +49,13 @@ import type {
   EventTaskList,
   EventTaskListInput,
   EventTaskListList,
+  EventTrainingList,
   LinkEventAssignmentPersonRequest,
   ListEventPeopleParams,
   ListEventTasksParams,
   ListEventsParams,
   MoveEventAssignmentRequest,
+  UpdateEventAttendanceRequest,
   UpdateEventFileRequest,
   UpdateEventRequest,
   UpdateEventSessionRequest,
@@ -994,6 +1001,213 @@ export const linkEventAssignmentPerson = async (eventId: string,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(linkEventAssignmentPersonRequest)
+  }
+);}
+
+
+export const getListEventTrainingsUrl = () => {
+
+
+
+
+  return `/api/v1/event-trainings`
+}
+
+/**
+ * Active trainings a position or a registration can require. Requires `events.manage` or `events.staffing.manage`.
+ */
+export const listEventTrainings = async ( options?: Parameters<typeof apiFetch>[1]): Promise<EventTrainingList> => {
+
+  return apiFetch<EventTrainingList>(getListEventTrainingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getListEventAttendanceUrl = (eventId: string,) => {
+
+
+
+
+  return `/api/v1/events/${eventId}/attendance`
+}
+
+/**
+ * Attendee registrations of the event, its programme items and shifts, with the caller's own registration and
+ * what the caller misses to register. Attendees are listed with `events.read_assignments`,
+ * `events.staffing.manage` or `events.assign` (otherwise `attendees` is null); e-mail addresses only with
+ * `events.staffing.manage` or `events.assign`.
+ */
+export const listEventAttendance = async (eventId: string, options?: Parameters<typeof apiFetch>[1]): Promise<EventAttendanceList> => {
+
+  return apiFetch<EventAttendanceList>(getListEventAttendanceUrl(eventId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getCreateEventAttendanceUrl = (eventId: string,) => {
+
+
+
+
+  return `/api/v1/events/${eventId}/attendance`
+}
+
+/**
+ * Lets the event (no `sessionId` or `shiftId`), one programme item or one shift take attendee registrations.
+ * Requires `events.manage`. 409 codes: `attendance_exists`, `event_read_only`.
+ */
+export const createEventAttendance = async (eventId: string,
+    eventAttendanceInput: EventAttendanceInput, options?: Parameters<typeof apiFetch>[1]): Promise<EventAttendance> => {
+
+  return apiFetch<EventAttendance>(getCreateEventAttendanceUrl(eventId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(eventAttendanceInput)
+  }
+);}
+
+
+export const getUpdateEventAttendanceUrl = (eventId: string,
+    eventAttendanceId: string,) => {
+
+
+
+
+  return `/api/v1/events/${eventId}/attendance/${eventAttendanceId}`
+}
+
+/**
+ * Changes the rules of a registration; registered attendees stay. Requires `events.manage`. The target cannot change.
+ */
+export const updateEventAttendance = async (eventId: string,
+    eventAttendanceId: string,
+    updateEventAttendanceRequest: UpdateEventAttendanceRequest, options?: Parameters<typeof apiFetch>[1]): Promise<EventAttendance> => {
+
+  return apiFetch<EventAttendance>(getUpdateEventAttendanceUrl(eventId,eventAttendanceId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateEventAttendanceRequest)
+  }
+);}
+
+
+export const getDeleteEventAttendanceUrl = (eventId: string,
+    eventAttendanceId: string,) => {
+
+
+
+
+  return `/api/v1/events/${eventId}/attendance/${eventAttendanceId}`
+}
+
+/**
+ * Stops a registration. Requires `events.manage`. 409 `attendance_has_attendees` while attendees are registered.
+ */
+export const deleteEventAttendance = async (eventId: string,
+    eventAttendanceId: string,
+    versionRequest: VersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDeleteEventAttendanceUrl(eventId,eventAttendanceId),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(versionRequest)
+  }
+);}
+
+
+export const getRegisterForEventAttendanceUrl = (eventId: string,
+    eventAttendanceId: string,) => {
+
+
+
+
+  return `/api/v1/events/${eventId}/attendance/${eventAttendanceId}/register`
+}
+
+/**
+ * Registers the caller's own Person as an attendee. Requires `events.signup`. 409 codes: `registration_closed`
+ * (event not confirmed, target cancelled or ended), `event_read_only`, `person_not_eligible`,
+ * `training_missing`, `registration_full`, `already_registered`.
+ */
+export const registerForEventAttendance = async (eventId: string,
+    eventAttendanceId: string, options?: Parameters<typeof apiFetch>[1]): Promise<EventAttendee> => {
+
+  return apiFetch<EventAttendee>(getRegisterForEventAttendanceUrl(eventId,eventAttendanceId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+export const getAddEventAttendeeUrl = (eventId: string,
+    eventAttendanceId: string,) => {
+
+
+
+
+  return `/api/v1/events/${eventId}/attendance/${eventAttendanceId}/attendees`
+}
+
+/**
+ * Registers someone else, a Person or a name with an e-mail address. Requires `events.staffing.manage` or
+ * `events.assign`. Roles and trainings do not apply; capacity does. 409 codes as for registering.
+ */
+export const addEventAttendee = async (eventId: string,
+    eventAttendanceId: string,
+    eventAttendeeInput: EventAttendeeInput, options?: Parameters<typeof apiFetch>[1]): Promise<EventAttendee> => {
+
+  return apiFetch<EventAttendee>(getAddEventAttendeeUrl(eventId,eventAttendanceId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(eventAttendeeInput)
+  }
+);}
+
+
+export const getCancelEventAttendeeUrl = (eventId: string,
+    eventAttendeeId: string,) => {
+
+
+
+
+  return `/api/v1/events/${eventId}/attendees/${eventAttendeeId}/cancel`
+}
+
+/**
+ * Ends a registration: the caller's own with `events.signup`, anyone's with `events.staffing.manage` or
+ * `events.assign`. Other people's registrations answer 404 otherwise. 409 codes: `conflict` (not active),
+ * `event_read_only`.
+ */
+export const cancelEventAttendee = async (eventId: string,
+    eventAttendeeId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getCancelEventAttendeeUrl(eventId,eventAttendeeId),
+  {
+    ...options,
+    method: 'POST'
+
+
   }
 );}
 

@@ -21,10 +21,11 @@
 
 export interface EventParticipationHelper {
   /**
-     * Null when the personal data was erased.
+     * Null when the personal data was erased or the helper signed up anonymously.
      * @maxLength 201
      * @nullable
      */
   displayName?: string | null;
   isMe: boolean;
+  isAnonymous: boolean;
 }

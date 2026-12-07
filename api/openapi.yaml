@@ -4266,7 +4266,7 @@ paths:
       security: []
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/PublicEventRegistrationRequest"}}}}
       responses:
-        "201": {description: Registered, with a one-time management URL for registrations with an e-mail address., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/PublicEventRegistrationResult"}}}}
+        "201": {description: "Registered; registrations with an e-mail address get a one-time management URL.", headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/PublicEventRegistrationResult"}}}}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
