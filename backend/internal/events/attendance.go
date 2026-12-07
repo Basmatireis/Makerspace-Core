@@ -207,6 +207,9 @@ func (s *Service) ListAttendance(
 			}
 			if showEmail {
 				attendee.Email = row.EmailSnapshot
+				if row.PersonID != nil {
+					attendee.Email = row.PersonEmail
+				}
 			}
 		}
 		item.Attendees = append(item.Attendees, attendee)
@@ -593,6 +596,11 @@ func (s *Service) RegisterPublic(
 		PublicSignup(attendance.PublicSignup) == PublicSignupNone {
 		return PublicRegistrationResult{}, signupUnavailable()
 	}
+	if listed, listErr := attendanceTargetListed(ctx, q, attendance); listErr != nil {
+		return PublicRegistrationResult{}, listErr
+	} else if !listed {
+		return PublicRegistrationResult{}, signupUnavailable()
+	}
 	if block, blockErr := attendanceBlock(ctx, q, event, attendance, time.Now().UTC()); blockErr != nil {
 		return PublicRegistrationResult{}, blockErr
 	} else if block != "" {
@@ -605,14 +613,13 @@ func (s *Service) RegisterPublic(
 	record.firstName, record.lastName, record.email = input.FirstName, input.LastName, input.Email
 	rawToken, digest, err := security.NewOpaqueToken()
 	if err != nil {
+		s.releaseEmailCode(ctx, codeID)
 		return PublicRegistrationResult{}, err
 	}
 	record.tokenDigest = digest
 	attendee, err := s.createAttendee(ctx, nil, event.ID, attendanceID, record, requestID)
 	if err != nil {
-		return PublicRegistrationResult{}, err
-	}
-	if err = s.consumeEmailCode(ctx, codeID); err != nil {
+		s.releaseEmailCode(ctx, codeID)
 		return PublicRegistrationResult{}, err
 	}
 	url := strings.TrimRight(s.cfg.PublicBaseURL.String(), "/") + "/events/registration/manage#token=" + rawToken
@@ -638,6 +645,13 @@ func (s *Service) CancelPublicRegistration(ctx context.Context, token string, re
 	if err != nil {
 		return err
 	}
+	event, err := q.GetEventForUpdate(ctx, row.EventID)
+	if err != nil {
+		return err
+	}
+	if EventStatus(event.Status).Closed() {
+		return eventReadOnly()
+	}
 	if _, err = q.CancelEventAttendee(ctx, eventsdb.CancelEventAttendeeParams{ID: row.ID}); err != nil {
 		return databaseError(err)
 	}
@@ -646,6 +660,37 @@ func (s *Service) CancelPublicRegistration(ctx context.Context, token string, re
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// attendanceTargetListed says whether the programme item or shift a registration belongs to is on the public page
+// (the event itself always is): a public programme item that is not cancelled, or a public shift that is not
+// cancelled.
+func attendanceTargetListed(ctx context.Context, q *eventsdb.Queries, attendance eventsdb.EventAttendance) (bool, error) {
+	switch {
+	case attendance.SessionID != nil:
+		session, err := q.GetEventSession(
+			ctx,
+			eventsdb.GetEventSessionParams{ID: *attendance.SessionID, EventID: attendance.EventID},
+		)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return session.IsPublic && SessionStatus(session.Status) != SessionStatusCancelled, nil
+	case attendance.ShiftID != nil:
+		shift, err := q.GetEventShift(ctx, eventsdb.GetEventShiftParams{ID: *attendance.ShiftID, EventID: attendance.EventID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return shift.IsPublic && ShiftStatus(shift.Status) != ShiftStatusCancelled, nil
+	default:
+		return true, nil
+	}
 }
 
 // publicAttendance lists the registrations shown on the public page with their free places.
@@ -767,6 +812,13 @@ func (s *Service) createAttendee(
 			(record.anonymous && mode != PublicSignupAnonymous) {
 			return Attendee{}, signupUnavailable()
 		}
+		listed, err := attendanceTargetListed(ctx, q, attendance)
+		if err != nil {
+			return Attendee{}, err
+		}
+		if !listed {
+			return Attendee{}, signupUnavailable()
+		}
 	}
 	if EventStatus(event.Status).Closed() {
 		return Attendee{}, refuse("event_read_only", "Event is read-only")
@@ -840,8 +892,8 @@ func (s *Service) createAttendee(
 		creator = &principal.AccountID
 	}
 	if record.personID != nil {
-		// Members are found by their person; the e-mail column only deduplicates registrations without an account.
-		emailNormalized = nil
+		// Members are found by their person and their e-mail address is read from it when listed, so no copy is kept.
+		emailNormalized, emailDisplay = nil, nil
 	}
 	row, err := q.CreateEventAttendee(ctx, eventsdb.CreateEventAttendeeParams{
 		ID: ids.New(), EventID: eventID, AttendanceID: attendanceID, PersonID: record.personID,

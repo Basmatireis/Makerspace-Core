@@ -28,6 +28,7 @@ export function RegisterDialog({
 }) {
   const client = useQueryClient();
   const canAnonymous = attendance.publicSignup === 'anonymous';
+  const [copied, setCopied] = useState(false);
   const [anonymous, setAnonymous] = useState(false);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -56,7 +57,8 @@ export function RegisterDialog({
       await client.invalidateQueries({ queryKey: eventKeys.public(event.publicId) });
     },
   });
-  const ready = anonymous || (firstName.trim() && lastName.trim() && code.length === 6);
+  const ready =
+    anonymous || (firstName.trim() && lastName.trim() && /^[^\s@]+@[^\s@]+$/.test(email.trim()) && code.length === 6);
 
   return (
     <Modal
@@ -103,9 +105,14 @@ export function RegisterDialog({
                   type="button"
                   kind="secondary"
                   renderIcon={Copy}
-                  onClick={() => void navigator.clipboard.writeText(managementUrl)}
+                  onClick={() => {
+                    navigator.clipboard.writeText(managementUrl).then(
+                      () => setCopied(true),
+                      () => setCopied(false),
+                    );
+                  }}
                 >
-                  Copy link
+                  {copied ? 'Copied' : 'Copy link'}
                 </Button>
               </>
             )}

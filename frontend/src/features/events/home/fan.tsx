@@ -192,7 +192,9 @@ export function Fan({
       ref={box}
       className="evl-fanbox"
       title={label}
-      role={onClick ? 'button' : undefined}
+      // Screen readers get the label (with the names where known) instead of the avatars.
+      aria-label={label}
+      role={onClick ? 'button' : label ? 'img' : undefined}
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- role is button whenever tabIndex is set
       tabIndex={onClick ? 0 : undefined}
       onClick={onClick}
@@ -213,12 +215,18 @@ export function Fan({
         leaving.current = window.setTimeout(() => setOpen(null), FOLD_MS);
       }}
     >
-      <span ref={places} className="od-places" style={open ? { visibility: 'hidden' } : undefined}>
+      <span
+        ref={places}
+        className="od-places"
+        aria-hidden={label ? true : undefined}
+        style={open ? { visibility: 'hidden' } : undefined}
+      >
         <span className="od-places__dots evl-fan">{closed}</span>
         <span className="od-places__n">{count}</span>
       </span>
       {open && (
         <span
+          aria-hidden
           className="evl-fan-open"
           style={
             {

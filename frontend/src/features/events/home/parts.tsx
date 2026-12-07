@@ -47,7 +47,11 @@ export function PlaceDots({ position }: { position: EventParticipationPosition }
     <Fan
       dots={[...taken, ...free]}
       count={`${position.filledCount}/${position.requiredCount}`}
-      label={`${position.name}: ${position.filledCount} of ${position.requiredCount}`}
+      label={`${position.name}: ${position.filledCount} of ${position.requiredCount} filled${
+        helpers?.length
+          ? ` (${helpers.map((helper) => (helper.isMe ? 'you' : (helper.displayName ?? 'anonymous'))).join(', ')})`
+          : ''
+      }`}
     />
   );
 }
@@ -124,7 +128,9 @@ export function AttendDots({ attendance, onClick }: { attendance: EventAttendanc
     <Fan
       dots={[...people, ...hidden, ...free]}
       onClick={onClick}
-      label={onClick ? 'Show attendees' : undefined}
+      label={`${attendance.attendeeCount} ${attendance.attendeeCount === 1 ? 'attendee' : 'attendees'}${
+        attendance.capacity == null ? '' : ` of ${attendance.capacity}`
+      }${onClick ? ', show attendees' : ''}`}
       count={
         attendance.capacity == null
           ? `${attendance.attendeeCount} coming`

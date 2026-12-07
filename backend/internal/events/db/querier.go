@@ -145,6 +145,7 @@ type Querier interface {
 	PersonEligibleForEventRequirement(ctx context.Context, arg PersonEligibleForEventRequirementParams) (*bool, error)
 	PersonHasActiveAttendee(ctx context.Context, arg PersonHasActiveAttendeeParams) (bool, error)
 	PersonHasActiveShiftAssignment(ctx context.Context, arg PersonHasActiveShiftAssignmentParams) (bool, error)
+	ReleaseEventEmailCode(ctx context.Context, id uuid.UUID) error
 	ReplaceEventRequirementRoles(ctx context.Context, requirementID uuid.UUID) error
 	RotateEventPublicID(ctx context.Context, arg RotateEventPublicIDParams) (Event, error)
 	ScrubEventAssignmentsForPerson(ctx context.Context, personID *uuid.UUID) ([]ScrubEventAssignmentsForPersonRow, error)

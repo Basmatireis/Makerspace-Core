@@ -214,6 +214,9 @@ func TestEventAttendancePublicRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectNotFound(t, e.events.CancelPublicRegistration(ctx, token, nil), "cancel twice")
+	// A cancelled registration without an account keeps no personal data.
+	assertCount(t, e.pool, `SELECT count(*) FROM event_attendees WHERE id = '`+registered.Attendee.ID.String()+
+		`' AND personal_data_erased_at IS NOT NULL AND first_name_snapshot IS NULL AND email_normalized IS NULL`, 1)
 
 	// An unlisted registration is neither shown nor open.
 	sessions, err := e.events.ListSessions(ctx, e.master, fixture.event.ID)
@@ -260,6 +263,14 @@ func TestEventPositionSignupRules(t *testing.T) {
 		t.Fatalf("shift = %#v", shift)
 	}
 	greeter, laser := shift.Requirements[0].ID, shift.Requirements[1].ID
+	// A public shift whose positions say explicitly that they are not public keeps them so.
+	hidden, err := e.events.CreateShift(ctx, e.master, fixture.event.ID, events.ShiftInput{
+		Name: "Backstage", StartsAt: start, EndsAt: start.Add(time.Hour), Status: "open", IsPublic: true,
+		Requirements: []events.RequirementInput{{Name: "Stage crew", RequiredCount: 1, PublicSignup: events.PublicSignupNone}},
+	}, nil)
+	if err != nil || hidden.Requirements[0].IsPublic || hidden.Requirements[0].PublicSignup != events.PublicSignupNone {
+		t.Fatalf("hidden shift = %#v, err=%v", hidden, err)
+	}
 	public, err := e.events.GetPublic(ctx, fixture.event.PublicID)
 	if err != nil {
 		t.Fatal(err)
@@ -313,5 +324,74 @@ func TestEventPositionSignupRules(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("helpers = %#v", helpers.Helpers)
+	}
+}
+
+// Public registration only works for registrations whose programme item or shift is on the public page, a code
+// confirms one signup only, and a closed event refuses cancelling by link and mails no codes.
+func TestEventAttendancePublicRegistrationLimits(t *testing.T) {
+	e := newStaffingEnv(t)
+	ctx := testContext(t)
+	fixture := e.newEventFixture("Repair cafe", e.now.Add(48*time.Hour).Truncate(time.Minute), 1)
+	e.publishFixture(&fixture)
+	sessions, err := e.events.ListSessions(ctx, e.master, fixture.event.ID)
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("sessions = %#v, err=%v", sessions, err)
+	}
+	onSession, err := e.events.CreateAttendance(ctx, e.master, fixture.event.ID, events.AttendanceInput{
+		SessionID: &sessions[0].ID, PublicSignup: events.PublicSignupAnonymous,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(`UPDATE event_sessions SET is_public = false WHERE id = $1`, sessions[0].ID)
+	_, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, "203.0.113.40", onSession.ID,
+		events.PublicRegistrationInput{Anonymous: true}, nil)
+	expectCode(t, err, "signup_unavailable", "registration on an internal programme item")
+
+	whole, err := e.events.CreateAttendance(ctx, e.master, fixture.event.ID, events.AttendanceInput{
+		PublicSignup: events.PublicSignupVerified,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	email := "repair.visitor@example.test"
+	code := emailCode(t, e.events, fixture.event.PublicID, &email)
+	input := events.PublicRegistrationInput{FirstName: "Repair", LastName: "Visitor", Email: &email, EmailCode: code}
+	// The same code races for two registrations; exactly one gets through.
+	results := make(chan error, 2)
+	for _, ip := range []string{"203.0.113.41", "203.0.113.42"} {
+		go func(ip string) {
+			_, raceErr := e.events.RegisterPublic(ctx, fixture.event.PublicID, ip, whole.ID, input, nil)
+			results <- raceErr
+		}(ip)
+	}
+	succeeded := 0
+	for range 2 {
+		if raceErr := <-results; raceErr == nil {
+			succeeded++
+		}
+	}
+	if succeeded != 1 {
+		t.Fatalf("registrations with one code = %d, want 1", succeeded)
+	}
+	assertCount(t, e.pool, `SELECT count(*) FROM event_attendees WHERE attendance_id = '`+whole.ID.String()+`'`, 1)
+	var managementToken string
+	{
+		other := "repair.second@example.test"
+		registered, regErr := e.events.RegisterPublic(ctx, fixture.event.PublicID, "203.0.113.43", whole.ID,
+			events.PublicRegistrationInput{FirstName: "Second", LastName: "Visitor", Email: &other,
+				EmailCode: emailCode(t, e.events, fixture.event.PublicID, &other)}, nil)
+		if regErr != nil {
+			t.Fatal(regErr)
+		}
+		managementToken = strings.SplitN(*registered.ManagementURL, "#token=", 2)[1]
+	}
+
+	e.transition(&fixture, events.EventStatusCancelled)
+	expectCode(t, e.events.CancelPublicRegistration(ctx, managementToken, nil), "event_read_only", "cancel on a closed event")
+	late := "repair.late@example.test"
+	if got := emailCode(t, e.events, fixture.event.PublicID, &late); got == nil || *got != "" {
+		t.Fatalf("code mailed for a closed event: %v", got)
 	}
 }

@@ -304,15 +304,15 @@ func validateShiftInput(input ShiftInput) (ShiftInput, error) {
 	return input, nil
 }
 
-// inheritShiftPublic keeps the meaning of a shift marked public whose positions say nothing about the public page:
-// every position is listed, and those open to any member take signups with a confirmed e-mail address. A shift is
-// public whenever one of its positions is.
+// inheritShiftPublic keeps the meaning of a shift marked public for clients that send no public settings of its
+// positions at all: every position is listed, and those open to any member take signups with a confirmed e-mail
+// address. A position that states its publicSignup, even none, keeps what it says.
 func inheritShiftPublic(input *ShiftInput) {
 	if !input.IsPublic {
 		return
 	}
 	for _, position := range input.Requirements {
-		if position.IsPublic || (position.PublicSignup != "" && position.PublicSignup != PublicSignupNone) {
+		if position.IsPublic || position.PublicSignup != "" {
 			return
 		}
 	}

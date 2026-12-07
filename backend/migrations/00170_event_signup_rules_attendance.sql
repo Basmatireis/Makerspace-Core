@@ -76,6 +76,8 @@ CREATE UNIQUE INDEX event_attendance_event_unique_idx ON event_attendance (event
 CREATE UNIQUE INDEX event_attendance_session_unique_idx ON event_attendance (session_id) WHERE session_id IS NOT NULL;
 CREATE UNIQUE INDEX event_attendance_shift_unique_idx ON event_attendance (shift_id) WHERE shift_id IS NOT NULL;
 
+CREATE INDEX event_attendance_event_idx ON event_attendance (event_id, id);
+
 CREATE TABLE event_attendance_roles (
     attendance_id uuid NOT NULL REFERENCES event_attendance(id) ON DELETE CASCADE,
     role_id uuid NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
@@ -162,6 +164,8 @@ CREATE INDEX event_email_codes_lookup_idx ON event_email_codes (event_id, email_
 CREATE INDEX event_email_codes_expiry_idx ON event_email_codes (expires_at);
 
 -- +goose Down
+-- A rollback intentionally discards attendee registrations, pending e-mail codes and anonymous helper counts: none of
+-- them can be represented in the earlier schema.
 DROP TABLE event_email_codes;
 DROP TABLE event_attendees;
 DROP TABLE event_attendance_trainings;

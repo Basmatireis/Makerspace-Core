@@ -129,7 +129,13 @@ func (q *Queries) CancelEventAssignment(ctx context.Context, arg CancelEventAssi
 const cancelEventAttendee = `-- name: CancelEventAttendee :one
 UPDATE event_attendees
 SET status = 'cancelled', cancelled_at = now(), cancelled_by_account_id = $1,
-    management_token_digest = NULL, version = version + 1, updated_at = now()
+    management_token_digest = NULL, version = version + 1, updated_at = now(),
+    -- Without an account nothing links back to the person, so a cancelled registration keeps no personal data.
+    personal_data_erased_at = CASE WHEN person_id IS NULL AND NOT is_anonymous THEN now() END,
+    first_name_snapshot = CASE WHEN person_id IS NULL THEN NULL ELSE first_name_snapshot END,
+    last_name_snapshot = CASE WHEN person_id IS NULL THEN NULL ELSE last_name_snapshot END,
+    email_snapshot = CASE WHEN person_id IS NULL THEN NULL ELSE email_snapshot END,
+    email_normalized = NULL
 WHERE id = $2 AND status = 'active'
 RETURNING id, event_id, attendance_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, is_anonymous, source, status, management_token_digest, created_by_account_id, cancelled_at, cancelled_by_account_id, personal_data_erased_at, version, created_at, updated_at
 `
@@ -2715,7 +2721,7 @@ func (q *Queries) ListEventAttendanceTrainings(ctx context.Context, arg ListEven
 }
 
 const listEventAttendees = `-- name: ListEventAttendees :many
-SELECT ea.id, ea.event_id, ea.attendance_id, ea.person_id, ea.first_name_snapshot, ea.last_name_snapshot, ea.email_snapshot, ea.email_normalized, ea.is_anonymous, ea.source, ea.status, ea.management_token_digest, ea.created_by_account_id, ea.cancelled_at, ea.cancelled_by_account_id, ea.personal_data_erased_at, ea.version, ea.created_at, ea.updated_at, p.first_name AS person_first_name, p.last_name AS person_last_name
+SELECT ea.id, ea.event_id, ea.attendance_id, ea.person_id, ea.first_name_snapshot, ea.last_name_snapshot, ea.email_snapshot, ea.email_normalized, ea.is_anonymous, ea.source, ea.status, ea.management_token_digest, ea.created_by_account_id, ea.cancelled_at, ea.cancelled_by_account_id, ea.personal_data_erased_at, ea.version, ea.created_at, ea.updated_at, p.first_name AS person_first_name, p.last_name AS person_last_name, p.email AS person_email
 FROM event_attendees ea
 LEFT JOIN people p ON p.id = ea.person_id
 WHERE ea.event_id = $1 AND ea.status = 'active'
@@ -2744,6 +2750,7 @@ type ListEventAttendeesRow struct {
 	UpdatedAt             time.Time
 	PersonFirstName       *string
 	PersonLastName        *string
+	PersonEmail           *string
 }
 
 func (q *Queries) ListEventAttendees(ctx context.Context, eventID uuid.UUID) ([]ListEventAttendeesRow, error) {
@@ -2777,6 +2784,7 @@ func (q *Queries) ListEventAttendees(ctx context.Context, eventID uuid.UUID) ([]
 			&i.UpdatedAt,
 			&i.PersonFirstName,
 			&i.PersonLastName,
+			&i.PersonEmail,
 		); err != nil {
 			return nil, err
 		}
@@ -3995,6 +4003,15 @@ func (q *Queries) PersonHasActiveShiftAssignment(ctx context.Context, arg Person
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const releaseEventEmailCode = `-- name: ReleaseEventEmailCode :exec
+UPDATE event_email_codes SET consumed_at = NULL WHERE id = $1 AND expires_at > now()
+`
+
+func (q *Queries) ReleaseEventEmailCode(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, releaseEventEmailCode, id)
+	return err
 }
 
 const replaceEventRequirementRoles = `-- name: ReplaceEventRequirementRoles :exec

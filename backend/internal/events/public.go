@@ -261,9 +261,7 @@ func (s *Service) SignupAnonymous(
 	}
 	assignment, url, err := s.createAssignment(ctx, nil, event.ID, input, SourcePublicSignup, true, true, requestID)
 	if err != nil {
-		return SignupResult{}, err
-	}
-	if err = s.consumeEmailCode(ctx, codeID); err != nil {
+		s.releaseEmailCode(ctx, codeID)
 		return SignupResult{}, err
 	}
 	assignment.PublicID = publicID

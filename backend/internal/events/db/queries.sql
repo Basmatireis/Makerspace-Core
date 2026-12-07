@@ -671,6 +671,9 @@ UPDATE event_email_codes SET attempts = attempts + 1 WHERE id = sqlc.arg(id);
 -- name: ConsumeEventEmailCode :exec
 UPDATE event_email_codes SET consumed_at = now() WHERE id = sqlc.arg(id) AND consumed_at IS NULL;
 
+-- name: ReleaseEventEmailCode :exec
+UPDATE event_email_codes SET consumed_at = NULL WHERE id = sqlc.arg(id) AND expires_at > now();
+
 -- name: ListEventAttendance :many
 SELECT at.*,
        (SELECT count(*) FROM event_attendees ea WHERE ea.attendance_id = at.id AND ea.status = 'active')::bigint
@@ -748,7 +751,7 @@ WHERE at.event_id = sqlc.arg(event_id)
 ORDER BY lower(t.name), t.id;
 
 -- name: ListEventAttendees :many
-SELECT ea.*, p.first_name AS person_first_name, p.last_name AS person_last_name
+SELECT ea.*, p.first_name AS person_first_name, p.last_name AS person_last_name, p.email AS person_email
 FROM event_attendees ea
 LEFT JOIN people p ON p.id = ea.person_id
 WHERE ea.event_id = sqlc.arg(event_id) AND ea.status = 'active'
@@ -812,7 +815,13 @@ FOR UPDATE OF ea;
 -- name: CancelEventAttendee :one
 UPDATE event_attendees
 SET status = 'cancelled', cancelled_at = now(), cancelled_by_account_id = sqlc.narg(cancelled_by_account_id),
-    management_token_digest = NULL, version = version + 1, updated_at = now()
+    management_token_digest = NULL, version = version + 1, updated_at = now(),
+    -- Without an account nothing links back to the person, so a cancelled registration keeps no personal data.
+    personal_data_erased_at = CASE WHEN person_id IS NULL AND NOT is_anonymous THEN now() END,
+    first_name_snapshot = CASE WHEN person_id IS NULL THEN NULL ELSE first_name_snapshot END,
+    last_name_snapshot = CASE WHEN person_id IS NULL THEN NULL ELSE last_name_snapshot END,
+    email_snapshot = CASE WHEN person_id IS NULL THEN NULL ELSE email_snapshot END,
+    email_normalized = NULL
 WHERE id = sqlc.arg(id) AND status = 'active'
 RETURNING *;
 

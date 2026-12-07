@@ -59,6 +59,10 @@ func (s *Service) RequestEmailCode(ctx context.Context, publicID, clientIP, emai
 	if s.mailer == nil {
 		return apperror.New(http.StatusServiceUnavailable, "mail_unavailable", "E-mail delivery is not available")
 	}
+	// Codes are only mailed while the page takes signups at all; otherwise the answer is the same, but nothing is sent.
+	if !event.IsPublic || !event.PublicSignupEnabled || EventStatus(event.Status) != EventStatusConfirmed {
+		return nil
+	}
 	code, err := security.NewNumericCode()
 	if err != nil {
 		return err
@@ -94,9 +98,10 @@ func (s *Service) emailCodeDigest(eventID uuid.UUID, normalized, code string) []
 	return security.ChallengeDigest(s.cfg.ChallengeHMACKey, emailCodeKind+"\x00"+normalized, eventID, code)
 }
 
-// checkEmailCode confirms that the code is the latest valid one mailed to the address for the event. A wrong code
-// counts against the code in its own transaction, so the count survives the failed request. It returns the code's ID
-// for consumeEmailCode once the signup succeeded.
+// checkEmailCode confirms that the code is the latest valid one mailed to the address for the event and uses it up in
+// the same transaction, so one code never confirms two signups. A wrong code counts against the code in its own
+// transaction, so the count survives the failed request. It returns the code's ID for releaseEmailCode when the
+// signup it confirmed fails after all.
 func (s *Service) checkEmailCode(ctx context.Context, eventID uuid.UUID, normalized string, code *string) (uuid.UUID, error) {
 	invalid := apperror.New(http.StatusUnprocessableEntity, "email_code_invalid", "The code is wrong or has expired")
 	if code == nil || !security.IsNumericCode(strings.TrimSpace(*code)) {
@@ -131,10 +136,14 @@ func (s *Service) checkEmailCode(ctx context.Context, eventID uuid.UUID, normali
 		}
 		return uuid.Nil, invalid
 	}
+	if err = q.ConsumeEventEmailCode(ctx, row.ID); err != nil {
+		return uuid.Nil, err
+	}
 	return row.ID, tx.Commit(ctx)
 }
 
-// consumeEmailCode ends a code after the signup it confirmed went through.
-func (s *Service) consumeEmailCode(ctx context.Context, id uuid.UUID) error {
-	return eventsdb.New(s.pool).ConsumeEventEmailCode(ctx, id)
+// releaseEmailCode makes a code usable again when the signup it confirmed was refused, so the person can retry
+// without a new mail. The code keeps its expiry and attempts.
+func (s *Service) releaseEmailCode(ctx context.Context, id uuid.UUID) {
+	_ = eventsdb.New(s.pool).ReleaseEventEmailCode(ctx, id)
 }

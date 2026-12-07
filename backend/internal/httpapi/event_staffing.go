@@ -397,7 +397,7 @@ func eventPositionInputs(values []openapi.EventPositionInput) []events.Requireme
 		if v.TrainingIds != nil {
 			trainings = append(trainings, *v.TrainingIds...)
 		}
-		publicSignup := events.PublicSignupNone
+		var publicSignup events.PublicSignup // empty: not given, see inheritShiftPublic
 		if v.PublicSignup != nil {
 			publicSignup = events.PublicSignup(*v.PublicSignup)
 		}
