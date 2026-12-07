@@ -915,7 +915,10 @@
     max-inline-size: none;
     min-block-size: 0;
     align-items: center;
+    justify-content: flex-end;
     padding-block: 0;
+    padding-inline: $spacing-05;
+    text-align: end;
   }
   .od-list .od-row.evp-row > .od-act > .cds--btn--tertiary {
     border-color: transparent;
