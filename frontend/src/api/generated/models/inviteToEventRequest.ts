@@ -21,6 +21,8 @@
 import type { UUIDv7 } from './uUIDv7';
 
 export interface InviteToEventRequest {
+  /** The registration (whole event, programme item or shift) the people are invited to attend. */
+  attendanceId: UUIDv7;
   /** @maxItems 200 */
   personIds?: UUIDv7[];
   /** @maxItems 200 */

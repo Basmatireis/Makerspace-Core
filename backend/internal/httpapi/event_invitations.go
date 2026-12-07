@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"time"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/events"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
@@ -23,10 +24,13 @@ func (s *Server) ListEventInvitations(
 	result := make([]openapi.EventInvitation, 0, len(items))
 	for _, item := range items {
 		result = append(result, openapi.EventInvitation{
-			Id: item.ID, PersonId: item.PersonID, FirstName: item.FirstName, LastName: item.LastName,
-			RoleId:    nullablePointer(item.RoleID, func(v uuid.UUID) openapi.UUIDv7 { return v }),
-			RoleName:  nullableString(item.RoleName),
-			CreatedAt: item.CreatedAt,
+			Id: item.ID, AttendanceId: item.AttendanceID, PersonId: item.PersonID, FirstName: item.FirstName,
+			LastName:    item.LastName,
+			RoleId:      nullablePointer(item.RoleID, func(v uuid.UUID) openapi.UUIDv7 { return v }),
+			RoleName:    nullableString(item.RoleName),
+			Response:    openapi.EventInvitationResponse(item.Response),
+			RespondedAt: nullablePointer(item.RespondedAt, func(v time.Time) time.Time { return v }),
+			CreatedAt:   item.CreatedAt,
 		})
 	}
 	return openapi.ListEventInvitations200JSONResponse{Items: result}, nil
@@ -43,7 +47,7 @@ func (s *Server) InviteToEvent(
 	if r.Body == nil {
 		return nil, invalidRequest("request body is required")
 	}
-	input := events.InvitationInput{Message: nullableStringPointer(r.Body.Message)}
+	input := events.InvitationInput{AttendanceID: r.Body.AttendanceId, Message: nullableStringPointer(r.Body.Message)}
 	if r.Body.PersonIds != nil {
 		input.PersonIDs = *r.Body.PersonIds
 	}
@@ -54,7 +58,9 @@ func (s *Server) InviteToEvent(
 	if err != nil {
 		return nil, err
 	}
-	return openapi.InviteToEvent200JSONResponse{Invited: result.Invited, AlreadyInvited: result.AlreadyInvited}, nil
+	return openapi.InviteToEvent200JSONResponse{
+		Invited: result.Invited, AlreadyInvited: result.AlreadyInvited, WithoutAccess: result.WithoutAccess,
+	}, nil
 }
 
 func (s *Server) DeleteEventInvitation(
@@ -69,4 +75,18 @@ func (s *Server) DeleteEventInvitation(
 		return nil, err
 	}
 	return openapi.DeleteEventInvitation204Response{}, nil
+}
+
+func (s *Server) DeclineEventInvitation(
+	ctx context.Context,
+	r openapi.DeclineEventInvitationRequestObject,
+) (openapi.DeclineEventInvitationResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.events.DeclineInvitation(ctx, p, r.EventId, r.EventAttendanceId, requestIDPointer(ctx)); err != nil {
+		return nil, err
+	}
+	return openapi.DeclineEventInvitation204Response{}, nil
 }

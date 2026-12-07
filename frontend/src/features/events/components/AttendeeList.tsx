@@ -1,10 +1,13 @@
-import { UserMultiple } from '@carbon/icons-react';
+import { Email, UserMultiple } from '@carbon/icons-react';
 import { Button, Tag } from '@carbon/react';
+import { lazy, Suspense, useState } from 'react';
 import type { EventAttendance } from '../../../api/generated/models';
 import { DetailPanelSection } from '../../../app/components/DetailPanel';
 import { initials } from '../home/model';
 import { attendanceRules, placesLeft, rulesLabel } from '../rules';
 import { AttendButton } from './AttendButton';
+
+const InviteDialog = lazy(() => import('../dialogs/InviteDialog').then((m) => ({ default: m.InviteDialog })));
 
 /**
  * The people coming to one registration, by name where the viewer may see names, with Register or Cancel for the
@@ -16,6 +19,7 @@ export function AttendeeSection({
   canSignup,
   closed,
   onManage,
+  inviteLabel,
 }: {
   eventId: string;
   attendance: EventAttendance;
@@ -23,9 +27,12 @@ export function AttendeeSection({
   closed: boolean;
   /** Opens the attendee dialog; absent without permission. */
   onManage?: () => void;
+  /** What people are invited to; absent where the viewer may not invite or the event takes no invitations. */
+  inviteLabel?: string;
 }) {
   const people = attendance.attendees;
   const left = placesLeft(attendance);
+  const [inviting, setInviting] = useState(false);
   return (
     <DetailPanelSection
       title={`Attendees · ${attendance.attendeeCount}${attendance.capacity ? ` of ${attendance.capacity}` : ''}`}
@@ -33,6 +40,14 @@ export function AttendeeSection({
         attendance.myAttendeeId ? (
           <Tag size="sm" type="green">
             You&apos;re coming
+          </Tag>
+        ) : attendance.invitation === 'pending' ? (
+          <Tag size="sm" type="purple">
+            You&apos;re invited
+          </Tag>
+        ) : attendance.invitation === 'declined' ? (
+          <Tag size="sm" type="gray">
+            You declined
           </Tag>
         ) : left === 0 ? (
           <Tag size="sm" type="gray">
@@ -71,7 +86,7 @@ export function AttendeeSection({
             <i className="od-av od-av--free is-needed" />
             <span>{left == null ? 'Open registration' : left === 1 ? '1 place free' : `${left} places free`}</span>
             <span className="evl-people__acts">
-              <AttendButton eventId={eventId} attendance={attendance} canSignup={canSignup} disabled={closed} />
+              <AttendButton eventId={eventId} attendance={attendance} canSignup={canSignup} disabled={closed} decline />
             </span>
           </li>
         )}
@@ -79,10 +94,32 @@ export function AttendeeSection({
       <p className="evl-policy-line">
         Who can register: {rulesLabel(attendanceRules(attendance), () => attendance.roles.map((role) => role.name))}
       </p>
-      {onManage && (
-        <Button kind="ghost" size="sm" renderIcon={UserMultiple} onClick={onManage}>
-          Manage attendees
-        </Button>
+      {attendance.invitation && !attendance.myAttendeeId && (
+        <p className="evl-policy-line">You were invited, so you can register even if the rules above leave you out.</p>
+      )}
+      {(onManage || inviteLabel) && (
+        <div className="ev-inline">
+          {onManage && (
+            <Button kind="ghost" size="sm" renderIcon={UserMultiple} onClick={onManage}>
+              Manage attendees
+            </Button>
+          )}
+          {inviteLabel && (
+            <Button kind="ghost" size="sm" renderIcon={Email} onClick={() => setInviting(true)}>
+              Invite people
+            </Button>
+          )}
+        </div>
+      )}
+      {inviting && inviteLabel && (
+        <Suspense fallback={null}>
+          <InviteDialog
+            eventId={eventId}
+            attendanceId={attendance.id}
+            label={inviteLabel}
+            onClose={() => setInviting(false)}
+          />
+        </Suspense>
       )}
     </DetailPanelSection>
   );

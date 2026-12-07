@@ -105,6 +105,7 @@ describe('Event list', () => {
 
   it('lists registrations of upcoming events with Register and shows attendees beside the list', async () => {
     let registered = false;
+    let declined = false;
     const attendance = {
       id: '0192f6f8-743e-7c77-a349-cd07c3e8b0aa',
       eventId,
@@ -120,6 +121,7 @@ describe('Event list', () => {
       myAttendeeId: null,
       missingRoles: false,
       missingTrainings: [],
+      invitation: 'pending' as const,
       attendees: [
         {
           id: '0192f6f8-743e-7c77-a349-cd07c3e8b0ab',
@@ -151,6 +153,10 @@ describe('Event list', () => {
         registered = true;
         return HttpResponse.json({}, { status: 201 });
       }),
+      http.post(`*/api/v1/events/${eventId}/attendance/${attendance.id}/decline`, () => {
+        declined = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
     );
     const user = userEvent.setup();
     renderRoute(<App />, '/events');
@@ -161,6 +167,9 @@ describe('Event list', () => {
     await user.click(row);
     expect(await screen.findByRole('heading', { name: 'Attend the event' })).toBeInTheDocument();
     expect(screen.getByText('Jo Avery')).toBeInTheDocument();
+    expect(screen.getByText(/You're invited/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Decline' }));
+    await waitFor(() => expect(declined).toBe(true));
     await user.click(within(row).getByRole('button', { name: 'Register' }));
     await waitFor(() => expect(registered).toBe(true));
   });

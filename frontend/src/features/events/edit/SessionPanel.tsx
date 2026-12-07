@@ -20,6 +20,7 @@ export function SessionPanel({
   canSignup,
   closed,
   onAttendees,
+  inviteLabel,
   editRegistration,
   onEdit,
   menu,
@@ -35,6 +36,8 @@ export function SessionPanel({
   closed: boolean;
   /** Opens the attendee dialog; absent without permission. */
   onAttendees?: () => void;
+  /** What people are invited to; absent where the viewer may not invite. */
+  inviteLabel?: string;
   /** Shows the registration settings to change them in place. */
   editRegistration: boolean;
   /** Opens the edit dialog; absent without permission. */
@@ -88,6 +91,7 @@ export function SessionPanel({
           canSignup={canSignup}
           closed={closed}
           onManage={onAttendees}
+          inviteLabel={inviteLabel}
         />
       )}
       <DetailPanelSection title="Shifts">

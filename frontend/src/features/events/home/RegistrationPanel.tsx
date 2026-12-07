@@ -22,6 +22,7 @@ export function RegistrationPanel({
   closed,
   editRegistration = false,
   onAttendees,
+  inviteLabel,
   onClose,
 }: {
   eventId: string;
@@ -34,6 +35,8 @@ export function RegistrationPanel({
   closed: boolean;
   editRegistration?: boolean;
   onAttendees?: () => void;
+  /** What people are invited to; absent where the viewer may not invite. */
+  inviteLabel?: string;
   onClose: () => void;
 }) {
   return (
@@ -56,6 +59,7 @@ export function RegistrationPanel({
           canSignup={canSignup}
           closed={closed}
           onManage={onAttendees}
+          inviteLabel={inviteLabel}
         />
       )}
     </DetailPanel>

@@ -4077,7 +4077,7 @@ paths:
     get:
       tags: [Events]
       operationId: listEventInvitations
-      description: Who is invited to the event, by name. Requires `events.manage` or `events.staffing.manage`.
+      description: Who is invited to the event's registrations, with each person's answer. Requires `events.manage` or `events.staffing.manage`.
       security: [{sessionCookie: []}]
       responses:
         "200": {description: Invitations., content: {application/json: {schema: {$ref: "#/components/schemas/EventInvitationList"}}}}
@@ -4089,10 +4089,13 @@ paths:
       tags: [Events]
       operationId: inviteToEvent
       description: |
-        Invites people by name and everyone who holds one of the roles now; people who join a role later are not
-        invited. People invited before are skipped and not told again. Each newly invited person raises the
-        notification trigger `event_invitation`. Requires `events.manage` or `events.staffing.manage`. 409
-        `event_read_only` for completed and cancelled events.
+        Invites people to attend one registration (`attendanceId`) of a confirmed event: by name and everyone who
+        holds one of the roles now; people who join a role later are not invited. Only people with an enabled
+        account that may read events are invited (named people without one are refused with 422, role holders
+        without one are counted in `withoutAccess`); the master role cannot be invited. People invited to the
+        registration before are skipped and not told again. Each newly invited person raises the notification
+        trigger `event_invitation`. Requires `events.manage` or `events.staffing.manage`. 409 `event_read_only` for
+        completed and cancelled events.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/InviteToEventRequest"}}}}
       responses:
@@ -4152,12 +4155,30 @@ paths:
       tags: [Events]
       operationId: registerForEventAttendance
       description: |
-        Registers the caller's own Person as an attendee. Requires `events.signup`. 409 codes: `registration_closed`
+        Registers the caller's own Person as an attendee. Requires `events.signup`. An invitation to the registration
+        stands in for its role and training rules and is answered with yes. 409 codes: `registration_closed`
         (event not confirmed, target cancelled or ended), `event_read_only`, `person_not_eligible`,
         `training_missing`, `registration_full`, `already_registered`.
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         "201": {description: Registered., content: {application/json: {schema: {$ref: "#/components/schemas/EventAttendee"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /events/{eventId}/attendance/{eventAttendanceId}/decline:
+    parameters: [{$ref: "#/components/parameters/EventId"}, {$ref: "#/components/parameters/EventAttendanceId"}]
+    post:
+      tags: [Events]
+      operationId: declineEventInvitation
+      description: |
+        Declines the caller's invitation to this registration. Needs only `events.read` and an invitation; 404 without
+        one. 409 `already_registered` when the caller is registered (cancel the registration instead, which also
+        counts as declining), `event_read_only` for closed events. Registering later answers yes after all.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "204": {description: Declined.}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
@@ -20260,8 +20281,12 @@ components:
         isPublic: {type: boolean}
         attendeeCount: {type: integer, minimum: 0}
         myAttendeeId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
-        missingRoles: {type: boolean, description: The caller holds none of `roles`.}
-        missingTrainings: {type: array, items: {type: string, maxLength: 150}}
+        missingRoles: {type: boolean, description: The caller holds none of `roles`. False when the caller is invited.}
+        missingTrainings: {type: array, items: {type: string, maxLength: 150}, description: Empty when the caller is invited.}
+        invitation:
+          allOf: [{$ref: "#/components/schemas/EventInvitationResponse"}]
+          nullable: true
+          description: The caller's answer to an invitation to this registration; null when not invited. An invitation stands in for the role and training rules.
         attendees:
           type: array
           nullable: true
@@ -20270,17 +20295,24 @@ components:
         version: {$ref: "#/components/schemas/Version"}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
+    EventInvitationResponse:
+      type: string
+      enum: [pending, accepted, declined]
+      description: "accepted while the person is registered, declined after declining or cancelling, otherwise pending (no answer yet)."
     EventInvitation:
       type: object
       additionalProperties: false
-      required: [id, personId, firstName, lastName, createdAt]
+      required: [id, attendanceId, personId, firstName, lastName, response, createdAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
+        attendanceId: {$ref: "#/components/schemas/UUIDv7"}
         personId: {$ref: "#/components/schemas/UUIDv7"}
         firstName: {type: string, maxLength: 100}
         lastName: {type: string, maxLength: 100}
         roleId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: The role the person was invited through; null when invited by name.}
         roleName: {type: string, nullable: true, maxLength: 200}
+        response: {$ref: "#/components/schemas/EventInvitationResponse"}
+        respondedAt: {type: string, format: date-time, nullable: true, description: When the person registered or declined.}
         createdAt: {type: string, format: date-time}
     EventInvitationList:
       type: object
@@ -20291,17 +20323,20 @@ components:
     InviteToEventRequest:
       type: object
       additionalProperties: false
+      required: [attendanceId]
       properties:
+        attendanceId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: "The registration (whole event, programme item or shift) the people are invited to attend."}
         personIds: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/UUIDv7"}}
         roleIds: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/UUIDv7"}}
         message: {type: string, maxLength: 500, nullable: true, description: "Shown to the invited people as {message} in the notification."}
     InviteToEventResult:
       type: object
       additionalProperties: false
-      required: [invited, alreadyInvited]
+      required: [invited, alreadyInvited, withoutAccess]
       properties:
         invited: {type: integer, minimum: 0, description: People invited now.}
         alreadyInvited: {type: integer, minimum: 0, description: People who were invited before and were not told again.}
+        withoutAccess: {type: integer, minimum: 0, description: Holders of the roles left out because they have no account that may read events.}
     EventAttendanceList:
       type: object
       additionalProperties: false

@@ -138,7 +138,6 @@ export function ShiftList({
                     <b>
                       {shift.name}
                       {single && single.name !== shift.name && <span className="evl-pos"> · {single.name}</span>}
-                      {event.invited && <InvitedTag />}
                     </b>
                     {conflict && (
                       <small className="evl-conflict">
@@ -240,7 +239,7 @@ function RegistrationRow({
         </CarbonLink>
         <b>
           {title}
-          {event.invited && <InvitedTag />}
+          {attendance.invitation === 'pending' && <InvitedTag />}
         </b>
         <small>Registration</small>
       </span>
@@ -254,7 +253,7 @@ function RegistrationRow({
   );
 }
 
-/** Marks rows of events the viewer was invited to. */
+/** Marks registrations the viewer was invited to and has not answered yet. */
 function InvitedTag() {
   return (
     <Tag size="sm" type="purple" className="evl-inline-tag">

@@ -143,6 +143,8 @@ export function ScheduleTab({
 
   const closed = isClosed(event.status);
   const editable = organizer && !closed;
+  // Invitations go out for confirmed events only; drafts are not visible to the invited people yet.
+  const canInvite = organizer && event.status === 'confirmed';
   const sessions = organizer ? (sessionsQuery.data?.items ?? []) : (participation.data?.sessions ?? []);
   const fullShifts = shiftsQuery.data?.items ?? [];
   const shifts = scheduleShifts(participation.data, organizer ? shiftsQuery.data?.items : undefined);
@@ -475,6 +477,7 @@ export function ScheduleTab({
             onAttendees={
               eventWide && (canAttendees || organizer) ? () => attendeesTarget({ name: event.name }) : undefined
             }
+            inviteLabel={canInvite ? event.name : undefined}
             onClose={() => setSelectedSession(null)}
           />
         ) : focusSession ? (
@@ -490,6 +493,7 @@ export function ScheduleTab({
                 ? () => attendeesTarget({ sessionId: focusSession.id, name: focusSession.name || 'Programme item' })
                 : undefined
             }
+            inviteLabel={canInvite ? `${event.name} · ${focusSession.name || 'Programme item'}` : undefined}
             editRegistration={editRegistration}
             onEdit={editable && canSessions ? () => setDialog({ kind: 'session', session: focusSession }) : undefined}
             menu={sessionMenu(focusSession)}

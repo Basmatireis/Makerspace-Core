@@ -289,7 +289,7 @@ func (q *Queries) CountExistingTrainings(ctx context.Context, ids []string) (int
 }
 
 const countInvitableRolesByIDs = `-- name: CountInvitableRolesByIDs :one
-SELECT count(*) FROM roles WHERE id = ANY($1::text[]::uuid[]) AND system_key IS NULL
+SELECT count(*) FROM roles WHERE id = ANY($1::text[]::uuid[]) AND system_key IS DISTINCT FROM 'master'
 `
 
 // The master role is left out: inviting through it would show who holds it.
@@ -360,6 +360,17 @@ type CountMissingEventRequirementTrainingsParams struct {
 
 func (q *Queries) CountMissingEventRequirementTrainings(ctx context.Context, arg CountMissingEventRequirementTrainingsParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countMissingEventRequirementTrainings, arg.RequirementID, arg.PersonID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countPeopleWithRoles = `-- name: CountPeopleWithRoles :one
+SELECT count(DISTINCT person_id) FROM person_roles WHERE role_id = ANY($1::text[]::uuid[])
+`
+
+func (q *Queries) CountPeopleWithRoles(ctx context.Context, roleIds []string) (int64, error) {
+	row := q.db.QueryRow(ctx, countPeopleWithRoles, roleIds)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -1570,6 +1581,44 @@ func (q *Queries) FindPersonEventShiftConflicts(ctx context.Context, arg FindPer
 	return items, nil
 }
 
+const getAttendanceTarget = `-- name: GetAttendanceTarget :one
+SELECT se.name AS session_name, se.starts_at AS session_starts_at, se.ends_at AS session_ends_at,
+       sh.name AS shift_name, sh.starts_at AS shift_starts_at, sh.ends_at AS shift_ends_at
+FROM event_attendance at
+LEFT JOIN event_sessions se ON se.id = at.session_id
+LEFT JOIN event_shifts sh ON sh.id = at.shift_id
+WHERE at.id = $1 AND at.event_id = $2
+`
+
+type GetAttendanceTargetParams struct {
+	ID      uuid.UUID
+	EventID uuid.UUID
+}
+
+type GetAttendanceTargetRow struct {
+	SessionName     *string
+	SessionStartsAt pgtype.Timestamptz
+	SessionEndsAt   pgtype.Timestamptz
+	ShiftName       *string
+	ShiftStartsAt   pgtype.Timestamptz
+	ShiftEndsAt     pgtype.Timestamptz
+}
+
+// The programme item or shift a registration belongs to, for invitation messages; all null for the whole event.
+func (q *Queries) GetAttendanceTarget(ctx context.Context, arg GetAttendanceTargetParams) (GetAttendanceTargetRow, error) {
+	row := q.db.QueryRow(ctx, getAttendanceTarget, arg.ID, arg.EventID)
+	var i GetAttendanceTargetRow
+	err := row.Scan(
+		&i.SessionName,
+		&i.SessionStartsAt,
+		&i.SessionEndsAt,
+		&i.ShiftName,
+		&i.ShiftStartsAt,
+		&i.ShiftEndsAt,
+	)
+	return i, err
+}
+
 const getEvent = `-- name: GetEvent :one
 SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at FROM events WHERE id = $1
 `
@@ -2490,25 +2539,28 @@ func (q *Queries) IncrementEventEmailCodeAttempts(ctx context.Context, id uuid.U
 }
 
 const insertEventInvitation = `-- name: InsertEventInvitation :one
-INSERT INTO event_invitations (id, event_id, person_id, role_id, invited_by_account_id)
-VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (event_id, person_id) DO NOTHING
+INSERT INTO event_invitations (id, event_id, attendance_id, person_id, role_id, invited_by_account_id)
+VALUES ($1, $2, $3, $4, $5,
+        $6)
+ON CONFLICT (attendance_id, person_id) DO NOTHING
 RETURNING id
 `
 
 type InsertEventInvitationParams struct {
 	ID                 uuid.UUID
 	EventID            uuid.UUID
+	AttendanceID       uuid.UUID
 	PersonID           uuid.UUID
 	RoleID             *uuid.UUID
 	InvitedByAccountID *uuid.UUID
 }
 
-// Returns nothing (no rows) when the person is already invited.
+// Returns nothing (no rows) when the person is already invited to the registration.
 func (q *Queries) InsertEventInvitation(ctx context.Context, arg InsertEventInvitationParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, insertEventInvitation,
 		arg.ID,
 		arg.EventID,
+		arg.AttendanceID,
 		arg.PersonID,
 		arg.RoleID,
 		arg.InvitedByAccountID,
@@ -2979,26 +3031,33 @@ func (q *Queries) ListEventFiles(ctx context.Context, eventID uuid.UUID) ([]List
 }
 
 const listEventInvitations = `-- name: ListEventInvitations :many
-SELECT ei.id, ei.event_id, ei.person_id, ei.role_id, ei.created_at,
-       p.first_name, p.last_name, r.name AS role_name
+SELECT ei.id, ei.event_id, ei.attendance_id, ei.person_id, ei.role_id, ei.declined_at, ei.created_at,
+       p.first_name, p.last_name, r.name AS role_name, accepted.created_at AS accepted_at
 FROM event_invitations ei
 JOIN people p ON p.id = ei.person_id
 LEFT JOIN roles r ON r.id = ei.role_id
+LEFT JOIN event_attendees accepted ON accepted.attendance_id = ei.attendance_id AND accepted.person_id = ei.person_id
+    AND accepted.status = 'active'
 WHERE ei.event_id = $1
 ORDER BY lower(p.last_name), lower(p.first_name), ei.id
 `
 
 type ListEventInvitationsRow struct {
-	ID        uuid.UUID
-	EventID   uuid.UUID
-	PersonID  uuid.UUID
-	RoleID    *uuid.UUID
-	CreatedAt time.Time
-	FirstName string
-	LastName  string
-	RoleName  *string
+	ID           uuid.UUID
+	EventID      uuid.UUID
+	AttendanceID uuid.UUID
+	PersonID     uuid.UUID
+	RoleID       *uuid.UUID
+	DeclinedAt   pgtype.Timestamptz
+	CreatedAt    time.Time
+	FirstName    string
+	LastName     string
+	RoleName     *string
+	AcceptedAt   pgtype.Timestamptz
 }
 
+// Each invitation with its answer: accepted while the person holds an active registration for it, declined when they
+// refused (or cancelled), otherwise no answer yet.
 func (q *Queries) ListEventInvitations(ctx context.Context, eventID uuid.UUID) ([]ListEventInvitationsRow, error) {
 	rows, err := q.db.Query(ctx, listEventInvitations, eventID)
 	if err != nil {
@@ -3011,12 +3070,15 @@ func (q *Queries) ListEventInvitations(ctx context.Context, eventID uuid.UUID) (
 		if err := rows.Scan(
 			&i.ID,
 			&i.EventID,
+			&i.AttendanceID,
 			&i.PersonID,
 			&i.RoleID,
+			&i.DeclinedAt,
 			&i.CreatedAt,
 			&i.FirstName,
 			&i.LastName,
 			&i.RoleName,
+			&i.AcceptedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -3969,6 +4031,42 @@ func (q *Queries) ListPeopleWithRoles(ctx context.Context, roleIds []string) ([]
 	return items, nil
 }
 
+const listPersonEventInvitations = `-- name: ListPersonEventInvitations :many
+SELECT attendance_id, declined_at FROM event_invitations
+WHERE event_id = $1 AND person_id = $2
+`
+
+type ListPersonEventInvitationsParams struct {
+	EventID  uuid.UUID
+	PersonID uuid.UUID
+}
+
+type ListPersonEventInvitationsRow struct {
+	AttendanceID uuid.UUID
+	DeclinedAt   pgtype.Timestamptz
+}
+
+// The caller's invitations to the registrations of an event.
+func (q *Queries) ListPersonEventInvitations(ctx context.Context, arg ListPersonEventInvitationsParams) ([]ListPersonEventInvitationsRow, error) {
+	rows, err := q.db.Query(ctx, listPersonEventInvitations, arg.EventID, arg.PersonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPersonEventInvitationsRow{}
+	for rows.Next() {
+		var i ListPersonEventInvitationsRow
+		if err := rows.Scan(&i.AttendanceID, &i.DeclinedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPublicEventSessionsBetween = `-- name: ListPublicEventSessionsBetween :many
 SELECT e.public_title::text AS title, es.starts_at, es.ends_at,
        COALESCE(NULLIF(btrim(es.location), ''), e.public_location, '')::text AS location
@@ -4247,19 +4345,20 @@ func (q *Queries) PersonHasActiveShiftAssignment(ctx context.Context, arg Person
 	return exists, err
 }
 
-const personInvitedToEvent = `-- name: PersonInvitedToEvent :one
+const personInvitedToAttendance = `-- name: PersonInvitedToAttendance :one
 SELECT EXISTS (
-    SELECT 1 FROM event_invitations WHERE event_id = $1 AND person_id = $2
+    SELECT 1 FROM event_invitations
+    WHERE attendance_id = $1 AND person_id = $2
 )
 `
 
-type PersonInvitedToEventParams struct {
-	EventID  uuid.UUID
-	PersonID uuid.UUID
+type PersonInvitedToAttendanceParams struct {
+	AttendanceID uuid.UUID
+	PersonID     uuid.UUID
 }
 
-func (q *Queries) PersonInvitedToEvent(ctx context.Context, arg PersonInvitedToEventParams) (bool, error) {
-	row := q.db.QueryRow(ctx, personInvitedToEvent, arg.EventID, arg.PersonID)
+func (q *Queries) PersonInvitedToAttendance(ctx context.Context, arg PersonInvitedToAttendanceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, personInvitedToAttendance, arg.AttendanceID, arg.PersonID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -4389,6 +4488,27 @@ func (q *Queries) ScrubEventAttendeesForPerson(ctx context.Context, personID *uu
 		return nil, err
 	}
 	return items, nil
+}
+
+const setEventInvitationDeclined = `-- name: SetEventInvitationDeclined :execrows
+UPDATE event_invitations
+SET declined_at = CASE WHEN $1::boolean THEN coalesce(declined_at, now()) END
+WHERE attendance_id = $2 AND person_id = $3
+`
+
+type SetEventInvitationDeclinedParams struct {
+	Declined     bool
+	AttendanceID uuid.UUID
+	PersonID     uuid.UUID
+}
+
+// declined = true records a refusal, false clears it when the person registers after all.
+func (q *Queries) SetEventInvitationDeclined(ctx context.Context, arg SetEventInvitationDeclinedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setEventInvitationDeclined, arg.Declined, arg.AttendanceID, arg.PersonID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setEventPublication = `-- name: SetEventPublication :one

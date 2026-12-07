@@ -18,10 +18,12 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { EventInvitationResponse } from './eventInvitationResponse';
 import type { UUIDv7 } from './uUIDv7';
 
 export interface EventInvitation {
   id: UUIDv7;
+  attendanceId: UUIDv7;
   personId: UUIDv7;
   /** @maxLength 100 */
   firstName: string;
@@ -34,5 +36,11 @@ export interface EventInvitation {
      * @nullable
      */
   roleName?: string | null;
+  response: EventInvitationResponse;
+  /**
+     * When the person registered or declined.
+     * @nullable
+     */
+  respondedAt?: string | null;
   createdAt: string;
 }

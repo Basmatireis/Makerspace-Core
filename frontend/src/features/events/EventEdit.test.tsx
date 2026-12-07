@@ -379,24 +379,81 @@ describe('Event page', () => {
     expect(body?.shiftId).toBeNull();
   });
 
-  it('invites everyone with a role from the Properties tab', async () => {
+  it('invites everyone with a role to a registration and shows the answers in the Invitations tab', async () => {
     mockEdit(organizer);
+    const attendanceId = '0192f6f8-743e-7c77-a349-cd07c3e8b0aa';
+    const invitation = (id: string, firstName: string, response: 'pending' | 'accepted' | 'declined') => ({
+      id,
+      attendanceId,
+      personId: id,
+      firstName,
+      lastName: 'Avery',
+      roleId: null,
+      roleName: 'First aider',
+      response,
+      respondedAt: response === 'pending' ? null : '2026-10-05T12:00:00Z',
+      createdAt: '2026-10-04T12:00:00Z',
+    });
     let body: Record<string, unknown> | undefined;
     server.use(
+      http.get(`*/api/v1/events/${eventId}/attendance`, () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: attendanceId,
+              eventId,
+              sessionId: null,
+              shiftId: null,
+              capacity: null,
+              eligibilityMode: 'anyone',
+              roles: [],
+              trainings: [],
+              publicSignup: 'none',
+              isPublic: false,
+              attendeeCount: 1,
+              myAttendeeId: null,
+              missingRoles: false,
+              missingTrainings: [],
+              invitation: null,
+              attendees: null,
+              version: 1,
+              createdAt: '2026-10-04T12:00:00Z',
+              updatedAt: '2026-10-04T12:00:00Z',
+            },
+          ],
+        }),
+      ),
+      http.get(`*/api/v1/events/${eventId}/invitations`, () =>
+        HttpResponse.json({
+          items: [
+            invitation('0192f6f8-743e-7c77-a349-cd07c3e8b0b1', 'Jo', 'accepted'),
+            invitation('0192f6f8-743e-7c77-a349-cd07c3e8b0b2', 'Kim', 'declined'),
+            invitation('0192f6f8-743e-7c77-a349-cd07c3e8b0b3', 'Lee', 'pending'),
+          ],
+        }),
+      ),
       http.post(`*/api/v1/events/${eventId}/invitations`, async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json({ invited: 3, alreadyInvited: 0 });
+        return HttpResponse.json({ invited: 3, alreadyInvited: 0, withoutAccess: 0 });
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?tab=properties`);
-    await user.click(await screen.findByRole('button', { name: 'Invite people' }));
+    renderRoute(<App />, `/events/${eventId}?tab=invitations`);
+    const list = await screen.findByRole('list', { name: 'Invited to Whole event' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+    await user.click(screen.getByRole('button', { name: 'Declined (1)' }));
+    expect(within(screen.getByRole('list', { name: 'Invited to Whole event' })).getAllByRole('listitem')).toHaveLength(
+      1,
+    );
+    expect(screen.getByText('Kim Avery')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Invite people' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getAllByRole('combobox')[0]);
     await user.click(await within(dialog).findByRole('option', { name: /First aider/ }));
     await user.type(within(dialog).getByLabelText('Message (optional)'), 'Join us!');
     await user.click(within(dialog).getByRole('button', { name: 'Send invitations' }));
     await waitFor(() => expect(body?.roleIds).toHaveLength(1));
+    expect(body?.attendanceId).toBe(attendanceId);
     expect(body?.message).toBe('Join us!');
     expect(body?.personIds).toEqual([]);
   });

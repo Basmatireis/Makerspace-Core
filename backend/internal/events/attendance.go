@@ -58,6 +58,9 @@ type Attendance struct {
 	MissingTrainings  []string
 	Attendees         []Attendee
 	AttendeesIncluded bool
+	// Invitation is the principal's answer to an invitation to this registration; nil without one. An invitation
+	// stands in for the role and training rules, so MissingRoles and MissingTrainings are empty then.
+	Invitation *InvitationResponse
 }
 
 type AttendanceInput struct {
@@ -181,6 +184,25 @@ func (s *Service) ListAttendance(
 	for i := range result {
 		result[i].MissingRoles = result[i].EligibilityMode == EligibilityRoles && !heldRole[result[i].ID]
 	}
+	invitations, err := q.ListPersonEventInvitations(ctx, eventsdb.ListPersonEventInvitationsParams{
+		EventID: eventID, PersonID: principal.PersonID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, invitation := range invitations {
+		position, ok := index[invitation.AttendanceID]
+		if !ok {
+			continue
+		}
+		item := &result[position]
+		response := InvitationPending
+		if invitation.DeclinedAt.Valid {
+			response = InvitationDeclined
+		}
+		item.Invitation = &response
+		item.MissingRoles, item.MissingTrainings = false, nil
+	}
 	for _, row := range attendees {
 		position, ok := index[row.AttendanceID]
 		if !ok {
@@ -191,6 +213,10 @@ func (s *Service) ListAttendance(
 			id := row.ID
 			item.OwnAttendeeID = &id
 			item.OwnAttendeeVer = int64(row.Version)
+			if item.Invitation != nil {
+				accepted := InvitationAccepted
+				item.Invitation = &accepted
+			}
 		}
 		if !showNames {
 			continue
@@ -532,6 +558,12 @@ func (s *Service) CancelAttendee(
 	action := "event_attendee.removed"
 	if own {
 		action = "event_attendee.cancelled"
+		// Cancelling one's own registration answers an invitation to it with no.
+		if _, err = q.SetEventInvitationDeclined(ctx, eventsdb.SetEventInvitationDeclinedParams{
+			Declined: true, AttendanceID: row.AttendanceID, PersonID: principal.PersonID,
+		}); err != nil {
+			return err
+		}
 	}
 	if err = eventAudit(ctx, tx, &actor, action, "event_attendee", attendeeID, requestID, []string{"status"},
 		map[string]any{"eventId": eventID.String(), "attendanceId": row.AttendanceID.String()}); err != nil {
@@ -834,6 +866,16 @@ func (s *Service) createAttendee(
 		return Attendee{}, refuse("registration_closed", "Registration is not open")
 	}
 	if record.checkRules && record.personID != nil {
+		// An invitation to this registration stands in for its role and training rules.
+		invited, err := q.PersonInvitedToAttendance(ctx, eventsdb.PersonInvitedToAttendanceParams{
+			AttendanceID: attendanceID, PersonID: *record.personID,
+		})
+		if err != nil {
+			return Attendee{}, err
+		}
+		record.checkRules = !invited
+	}
+	if record.checkRules && record.personID != nil {
 		missingRoles, err := q.CountMissingAttendanceRoles(
 			ctx,
 			eventsdb.CountMissingAttendanceRolesParams{PersonID: *record.personID, AttendanceID: attendanceID},
@@ -907,6 +949,14 @@ func (s *Service) createAttendee(
 			return Attendee{}, refuse("already_registered", "Already registered")
 		}
 		return Attendee{}, databaseError(err)
+	}
+	if record.personID != nil {
+		// Registering answers an invitation with yes, also after declining it first.
+		if _, err = q.SetEventInvitationDeclined(ctx, eventsdb.SetEventInvitationDeclinedParams{
+			Declined: false, AttendanceID: attendanceID, PersonID: *record.personID,
+		}); err != nil {
+			return Attendee{}, err
+		}
 	}
 	metadata := map[string]any{"eventId": eventID.String(), "attendanceId": attendanceID.String()}
 	if err = eventAudit(ctx, tx, creator, "event_attendee.created", "event_attendee", row.ID, requestID,

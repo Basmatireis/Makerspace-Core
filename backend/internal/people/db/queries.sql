@@ -490,11 +490,11 @@ UPDATE event_attendees SET person_id = sqlc.arg(target_person_id), updated_at = 
 WHERE person_id = sqlc.arg(source_person_id);
 
 -- name: DeleteDuplicateMergeEventInvitations :execrows
--- One invitation per event and Person: the target's invitation wins.
+-- One invitation per registration and Person: the target's invitation wins.
 DELETE FROM event_invitations source
 USING event_invitations target
 WHERE source.person_id = sqlc.arg(source_person_id) AND target.person_id = sqlc.arg(target_person_id)
-  AND source.event_id = target.event_id;
+  AND source.attendance_id = target.attendance_id;
 
 -- name: MoveMergeEventInvitations :execrows
 UPDATE event_invitations SET person_id = sqlc.arg(target_person_id)

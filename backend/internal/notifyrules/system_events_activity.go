@@ -633,7 +633,9 @@ func (e *SystemEvents) WorkingGroupTicketUpdated(ctx context.Context, tx pgx.Tx,
 type EventInvitation struct {
 	EventID   uuid.UUID
 	EventName string
-	// StartsAt and EndsAt are the first programme item or shift; nil without one.
+	// Item names the programme item or shift the invitation is for; empty for the whole event.
+	Item string
+	// StartsAt and EndsAt are the invited programme item or shift, or the event's first one; nil without one.
 	StartsAt, EndsAt *time.Time
 	InviterID        uuid.UUID
 	Message          string
@@ -674,8 +676,8 @@ func (e *SystemEvents) EventInvited(ctx context.Context, tx pgx.Tx, invitation E
 				"daysUntil": until, "byRole": invitation.ByRole[person], "hasMessage": invitation.Message != "",
 			},
 			Placeholders: map[string]string{
-				"person": name, "event": invitation.EventName, "day": day, "time": clock, "by": inviter,
-				"message": invitation.Message,
+				"person": name, "event": invitation.EventName, "item": invitation.Item, "day": day, "time": clock,
+				"by": inviter, "message": invitation.Message,
 			},
 			Recipients: map[string][]uuid.UUID{"self": {person}},
 			Subjects:   map[string]string{"event": invitation.EventID.String()},

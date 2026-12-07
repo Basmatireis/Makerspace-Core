@@ -82,10 +82,10 @@ func (s *Service) Participation(
 	if result.Attendance, err = s.ListAttendance(ctx, principal, eventID); err != nil {
 		return Participation{}, err
 	}
-	if result.Invited, err = q.PersonInvitedToEvent(
-		ctx, eventsdb.PersonInvitedToEventParams{EventID: eventID, PersonID: principal.PersonID},
-	); err != nil {
-		return Participation{}, err
+	for _, item := range result.Attendance {
+		if item.Invitation != nil && *item.Invitation == InvitationPending {
+			result.Invited = true
+		}
 	}
 	sessions, err := q.ListEventSessions(ctx, eventID)
 	if err != nil {

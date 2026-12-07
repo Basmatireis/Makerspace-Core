@@ -20,6 +20,7 @@
  */
 import type { EventAttendee } from './eventAttendee';
 import type { EventEligibilityMode } from './eventEligibilityMode';
+import type { EventInvitationResponse } from './eventInvitationResponse';
 import type { EventPublicSignup } from './eventPublicSignup';
 import type { EventRole } from './eventRole';
 import type { EventTraining } from './eventTraining';
@@ -44,10 +45,15 @@ export interface EventAttendance {
   /** @minimum 0 */
   attendeeCount: number;
   myAttendeeId?: UUIDv7 | null;
-  /** The caller holds none of `roles`. */
+  /** The caller holds none of `roles`. False when the caller is invited. */
   missingRoles: boolean;
-  /** @items.maxLength 150 */
+  /**
+     * Empty when the caller is invited.
+     * @items.maxLength 150
+     */
   missingTrainings: string[];
+  /** The caller's answer to an invitation to this registration; null when not invited. An invitation stands in for the role and training rules. */
+  invitation?: EventInvitationResponse | null;
   /**
      * Active attendees; null without permission to see names.
      * @nullable

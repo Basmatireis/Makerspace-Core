@@ -36,6 +36,7 @@ type Querier interface {
 	CountMissingAttendanceRoles(ctx context.Context, arg CountMissingAttendanceRolesParams) (int64, error)
 	CountMissingAttendanceTrainings(ctx context.Context, arg CountMissingAttendanceTrainingsParams) (int64, error)
 	CountMissingEventRequirementTrainings(ctx context.Context, arg CountMissingEventRequirementTrainingsParams) (int64, error)
+	CountPeopleWithRoles(ctx context.Context, roleIds []string) (int64, error)
 	CreateAnonymousEventAssignment(ctx context.Context, arg CreateAnonymousEventAssignmentParams) (EventShiftAssignment, error)
 	CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error)
 	CreateEventAssignment(ctx context.Context, arg CreateEventAssignmentParams) (EventShiftAssignment, error)
@@ -74,6 +75,8 @@ type Querier interface {
 	FindEventPeople(ctx context.Context, arg FindEventPeopleParams) ([]FindEventPeopleRow, error)
 	FindEventPeopleByExactContact(ctx context.Context, emailNormalized string) ([]FindEventPeopleByExactContactRow, error)
 	FindPersonEventShiftConflicts(ctx context.Context, arg FindPersonEventShiftConflictsParams) ([]FindPersonEventShiftConflictsRow, error)
+	// The programme item or shift a registration belongs to, for invitation messages; all null for the whole event.
+	GetAttendanceTarget(ctx context.Context, arg GetAttendanceTargetParams) (GetAttendanceTargetRow, error)
 	GetEvent(ctx context.Context, id uuid.UUID) (Event, error)
 	GetEventAssignment(ctx context.Context, arg GetEventAssignmentParams) (EventShiftAssignment, error)
 	GetEventAssignmentByTokenDigest(ctx context.Context, managementTokenDigest []byte) (EventShiftAssignment, error)
@@ -102,7 +105,7 @@ type Querier interface {
 	GetPublicEventBanner(ctx context.Context, publicID string) (GetPublicEventBannerRow, error)
 	GetPublicEventFile(ctx context.Context, arg GetPublicEventFileParams) (GetPublicEventFileRow, error)
 	IncrementEventEmailCodeAttempts(ctx context.Context, id uuid.UUID) error
-	// Returns nothing (no rows) when the person is already invited.
+	// Returns nothing (no rows) when the person is already invited to the registration.
 	InsertEventInvitation(ctx context.Context, arg InsertEventInvitationParams) (uuid.UUID, error)
 	LinkEventAssignmentPerson(ctx context.Context, arg LinkEventAssignmentPersonParams) (EventShiftAssignment, error)
 	ListEventAssignments(ctx context.Context, eventID uuid.UUID) ([]ListEventAssignmentsRow, error)
@@ -114,6 +117,8 @@ type Querier interface {
 	ListEventEligibilityRoles(ctx context.Context) ([]ListEventEligibilityRolesRow, error)
 	ListEventFileIDsForDelete(ctx context.Context, eventID uuid.UUID) ([]uuid.UUID, error)
 	ListEventFiles(ctx context.Context, eventID uuid.UUID) ([]ListEventFilesRow, error)
+	// Each invitation with its answer: accepted while the person holds an active registration for it, declined when they
+	// refused (or cancelled), otherwise no answer yet.
 	ListEventInvitations(ctx context.Context, eventID uuid.UUID) ([]ListEventInvitationsRow, error)
 	// Events of one list scope with their date range, filtered, sorted by start and paged. The range spans scheduled
 	// sessions and shifts that are not cancelled, or the whole programme when all of it was cancelled. Without
@@ -150,6 +155,8 @@ type Querier interface {
 	// People holding any of the roles, each with one of their matching roles, who have an enabled account that may read
 	// events.
 	ListPeopleWithRoles(ctx context.Context, roleIds []string) ([]ListPeopleWithRolesRow, error)
+	// The caller's invitations to the registrations of an event.
+	ListPersonEventInvitations(ctx context.Context, arg ListPersonEventInvitationsParams) ([]ListPersonEventInvitationsRow, error)
 	// Every public scheduled session of a publicly visible event that overlaps [range_start, range_end), past ones
 	// included; for calendar views. Returns nothing internal.
 	ListPublicEventSessionsBetween(ctx context.Context, arg ListPublicEventSessionsBetweenParams) ([]ListPublicEventSessionsBetweenRow, error)
@@ -164,12 +171,14 @@ type Querier interface {
 	PersonEligibleForEventRequirement(ctx context.Context, arg PersonEligibleForEventRequirementParams) (*bool, error)
 	PersonHasActiveAttendee(ctx context.Context, arg PersonHasActiveAttendeeParams) (bool, error)
 	PersonHasActiveShiftAssignment(ctx context.Context, arg PersonHasActiveShiftAssignmentParams) (bool, error)
-	PersonInvitedToEvent(ctx context.Context, arg PersonInvitedToEventParams) (bool, error)
+	PersonInvitedToAttendance(ctx context.Context, arg PersonInvitedToAttendanceParams) (bool, error)
 	ReleaseEventEmailCode(ctx context.Context, id uuid.UUID) error
 	ReplaceEventRequirementRoles(ctx context.Context, requirementID uuid.UUID) error
 	RotateEventPublicID(ctx context.Context, arg RotateEventPublicIDParams) (Event, error)
 	ScrubEventAssignmentsForPerson(ctx context.Context, personID *uuid.UUID) ([]ScrubEventAssignmentsForPersonRow, error)
 	ScrubEventAttendeesForPerson(ctx context.Context, personID *uuid.UUID) ([]ScrubEventAttendeesForPersonRow, error)
+	// declined = true records a refusal, false clears it when the person registers after all.
+	SetEventInvitationDeclined(ctx context.Context, arg SetEventInvitationDeclinedParams) (int64, error)
 	SetEventPublication(ctx context.Context, arg SetEventPublicationParams) (Event, error)
 	// A shift is on the public page when it was marked public or any of its positions is listed.
 	SyncEventShiftPublic(ctx context.Context, id uuid.UUID) error

@@ -30,28 +30,44 @@ func (s *Service) WithNotifications(notifier InvitationNotifier) *Service {
 	return s
 }
 
-// Invitation is one invited person; RoleID and RoleName are set when the person was reached through a role.
+// InvitationResponse is an invited person's answer.
+type InvitationResponse string
+
+const (
+	InvitationPending  InvitationResponse = "pending"
+	InvitationAccepted InvitationResponse = "accepted"
+	InvitationDeclined InvitationResponse = "declined"
+)
+
+// Invitation is one person invited to one registration; RoleID and RoleName are set when the person was reached
+// through a role. RespondedAt is when they registered or declined.
 type Invitation struct {
-	ID        uuid.UUID
-	PersonID  uuid.UUID
-	FirstName string
-	LastName  string
-	RoleID    *uuid.UUID
-	RoleName  *string
-	CreatedAt time.Time
+	ID           uuid.UUID
+	AttendanceID uuid.UUID
+	PersonID     uuid.UUID
+	FirstName    string
+	LastName     string
+	RoleID       *uuid.UUID
+	RoleName     *string
+	Response     InvitationResponse
+	RespondedAt  *time.Time
+	CreatedAt    time.Time
 }
 
-// InvitationInput names the people and the roles to invite and an optional message for them.
+// InvitationInput names the registration, the people and the roles to invite and an optional message for them.
 type InvitationInput struct {
-	PersonIDs []uuid.UUID
-	RoleIDs   []uuid.UUID
-	Message   *string
+	AttendanceID uuid.UUID
+	PersonIDs    []uuid.UUID
+	RoleIDs      []uuid.UUID
+	Message      *string
 }
 
-// InvitationResult counts the people newly invited and those who already were.
+// InvitationResult counts the people newly invited, those who already were, and the role holders left out because
+// they cannot see events.
 type InvitationResult struct {
 	Invited        int
 	AlreadyInvited int
+	WithoutAccess  int
 }
 
 // canInvite reports whether the principal plans or staffs events and may therefore invite people and see who is
@@ -79,15 +95,24 @@ func (s *Service) ListInvitations(
 	}
 	result := make([]Invitation, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, Invitation{
-			ID: row.ID, PersonID: row.PersonID, FirstName: row.FirstName, LastName: row.LastName,
-			RoleID: row.RoleID, RoleName: row.RoleName, CreatedAt: row.CreatedAt,
-		})
+		item := Invitation{
+			ID: row.ID, AttendanceID: row.AttendanceID, PersonID: row.PersonID, FirstName: row.FirstName,
+			LastName: row.LastName, RoleID: row.RoleID, RoleName: row.RoleName, Response: InvitationPending,
+			CreatedAt: row.CreatedAt,
+		}
+		switch {
+		case row.AcceptedAt.Valid:
+			item.Response, item.RespondedAt = InvitationAccepted, &row.AcceptedAt.Time
+		case row.DeclinedAt.Valid:
+			item.Response, item.RespondedAt = InvitationDeclined, &row.DeclinedAt.Time
+		}
+		result = append(result, item)
 	}
 	return result, nil
 }
 
-// Invite invites people by name and everyone who holds one of the roles now, to a confirmed event. Only people with an
+// Invite invites people to attend: to one registration (the whole event, a programme item or a shift) of a confirmed
+// event, by name and everyone who holds one of the roles now. Only people with an
 // enabled account that may read events are invited: named people without one are refused, role holders without one
 // are left out. People invited before are skipped and not told again; each newly invited person raises
 // event_invitation. The message goes out with the notification only and is not stored.
@@ -136,6 +161,13 @@ func (s *Service) Invite(
 	if EventStatus(event.Status) != EventStatusConfirmed {
 		return InvitationResult{}, apperror.Invalid("Confirm the event before inviting people")
 	}
+	if _, err = q.GetEventAttendanceForUpdate(ctx, eventsdb.GetEventAttendanceForUpdateParams{
+		ID: input.AttendanceID, EventID: eventID,
+	}); errors.Is(err, pgx.ErrNoRows) {
+		return InvitationResult{}, apperror.Invalid("Pick a registration of this event to invite people to")
+	} else if err != nil {
+		return InvitationResult{}, err
+	}
 	if len(people) > 0 {
 		found, err := q.ListInvitablePeopleByIDs(ctx, uuidStrings(people))
 		if err != nil {
@@ -146,6 +178,7 @@ func (s *Service) Invite(
 		}
 	}
 	// Who is reached through which role; a person also named directly counts as invited by name.
+	withoutAccess := 0
 	through := map[uuid.UUID]*uuid.UUID{}
 	order := make([]uuid.UUID, 0, len(people))
 	for _, person := range people {
@@ -164,6 +197,11 @@ func (s *Service) Invite(
 		if err != nil {
 			return InvitationResult{}, err
 		}
+		everyone, err := q.CountPeopleWithRoles(ctx, uuidStrings(roles))
+		if err != nil {
+			return InvitationResult{}, err
+		}
+		withoutAccess = int(everyone) - len(holders)
 		for _, holder := range holders {
 			if _, seen := through[holder.PersonID]; seen {
 				continue
@@ -178,7 +216,7 @@ func (s *Service) Invite(
 	byRole := map[uuid.UUID]bool{}
 	for _, person := range order {
 		_, err := q.InsertEventInvitation(ctx, eventsdb.InsertEventInvitationParams{
-			ID: ids.New(), EventID: eventID, PersonID: person, RoleID: through[person],
+			ID: ids.New(), EventID: eventID, AttendanceID: input.AttendanceID, PersonID: person, RoleID: through[person],
 			InvitedByAccountID: &actor,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -190,9 +228,12 @@ func (s *Service) Invite(
 		invited = append(invited, person)
 		byRole[person] = through[person] != nil
 	}
-	result := InvitationResult{Invited: len(invited), AlreadyInvited: len(order) - len(invited)}
+	result := InvitationResult{
+		Invited: len(invited), AlreadyInvited: len(order) - len(invited), WithoutAccess: withoutAccess,
+	}
 	if err = eventAudit(ctx, tx, &actor, "event_invitations.sent", "event", eventID, requestID, []string{"invitations"},
 		map[string]any{
+			"attendanceId": input.AttendanceID.String(),
 			"countInvited": strconv.Itoa(result.Invited), "countAlreadyInvited": strconv.Itoa(result.AlreadyInvited),
 			"countRoles": strconv.Itoa(len(roles)),
 		}); err != nil {
@@ -206,11 +247,26 @@ func (s *Service) Invite(
 		if message != nil {
 			invitation.Message = *message
 		}
-		first, err := q.EventFirstStart(ctx, eventID)
-		if err == nil {
-			invitation.StartsAt, invitation.EndsAt = &first.StartsAt, &first.EndsAt
-		} else if !errors.Is(err, pgx.ErrNoRows) {
+		target, err := q.GetAttendanceTarget(ctx, eventsdb.GetAttendanceTargetParams{
+			ID: input.AttendanceID, EventID: eventID,
+		})
+		if err != nil {
 			return InvitationResult{}, err
+		}
+		switch {
+		case target.SessionName != nil:
+			invitation.Item = *target.SessionName
+			invitation.StartsAt, invitation.EndsAt = &target.SessionStartsAt.Time, &target.SessionEndsAt.Time
+		case target.ShiftName != nil:
+			invitation.Item = *target.ShiftName
+			invitation.StartsAt, invitation.EndsAt = &target.ShiftStartsAt.Time, &target.ShiftEndsAt.Time
+		default:
+			first, err := q.EventFirstStart(ctx, eventID)
+			if err == nil {
+				invitation.StartsAt, invitation.EndsAt = &first.StartsAt, &first.EndsAt
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return InvitationResult{}, err
+			}
 		}
 		if err = s.notifier.EventInvited(ctx, tx, invitation); err != nil {
 			return InvitationResult{}, err
@@ -255,6 +311,53 @@ func (s *Service) DeleteInvitation(
 	actor := principal.AccountID
 	if err = eventAudit(ctx, tx, &actor, "event_invitation.deleted", "event_invitation", invitationID, requestID,
 		nil, map[string]any{"eventId": eventID.String()}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// DeclineInvitation records that the principal will not attend the registration they were invited to. Someone who is
+// registered cancels the registration instead, which counts as declining too.
+func (s *Service) DeclineInvitation(
+	ctx context.Context,
+	principal authorization.Principal,
+	eventID, attendanceID uuid.UUID,
+	requestID *uuid.UUID,
+) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := eventsdb.New(tx)
+	event, err := visibleEvent(ctx, q, principal, eventID)
+	if err != nil {
+		return err
+	}
+	if EventStatus(event.Status).Closed() {
+		return eventReadOnly()
+	}
+	registered, err := q.PersonHasActiveAttendee(ctx, eventsdb.PersonHasActiveAttendeeParams{
+		AttendanceID: attendanceID, PersonID: &principal.PersonID,
+	})
+	if err != nil {
+		return err
+	}
+	if registered {
+		return apperror.Conflicting("already_registered", "Cancel your registration instead")
+	}
+	updated, err := q.SetEventInvitationDeclined(ctx, eventsdb.SetEventInvitationDeclinedParams{
+		Declined: true, AttendanceID: attendanceID, PersonID: principal.PersonID,
+	})
+	if err != nil {
+		return err
+	}
+	if updated == 0 {
+		return apperror.NotFound
+	}
+	actor := principal.AccountID
+	if err = eventAudit(ctx, tx, &actor, "event_invitation.declined", "event", eventID, requestID, nil,
+		map[string]any{"attendanceId": attendanceID.String()}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

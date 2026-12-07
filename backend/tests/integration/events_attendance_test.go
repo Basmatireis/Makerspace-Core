@@ -633,11 +633,21 @@ func TestEventInvitations(t *testing.T) {
 	service.WithNotifications(emitter)
 	fixture := e.newEventFixture("Christmas party", e.now.Add(72*time.Hour).Truncate(time.Minute), 1)
 	e.transition(&fixture, events.EventStatusConfirmed)
+	// The registration is for a role nobody invited holds: the invitation stands in for it.
+	vip := e.role("Party VIPs", nil, authorization.EventsRead)
+	shiftID := fixture.shift.ID
+	attendance, err := service.CreateAttendance(ctx, e.master, fixture.event.ID, events.AttendanceInput{
+		ShiftID: &shiftID, EligibilityMode: events.EligibilityRoles, RoleIDs: []uuid.UUID{vip.ID},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := attendance.ID
 
 	helpers := e.role("Party helpers", nil, authorization.EventsRead, authorization.EventsSignup)
 	byRole := e.person("invite-by-role", helpers.ID)
 	alsoByName := e.person("invite-both", helpers.ID)
-	readers := e.role("Party outsiders", nil, authorization.EventsRead)
+	readers := e.role("Party outsiders", nil, authorization.EventsRead, authorization.EventsSignup)
 	outsider := e.person("invite-outsider", readers.ID)
 	guest := e.person("invite-guest", readers.ID)
 	// Holds an invited role but cannot see events: left out of a role invitation, refused by name.
@@ -657,7 +667,7 @@ func TestEventInvitations(t *testing.T) {
 			Conditions: notifyrules.ConditionSet{Mode: notifyrules.ModeAll},
 			Actions: []notifyrules.Action{{
 				Channel: notifyrules.ChannelInApp, Recipients: []string{"self"},
-				Title: "You're invited to {event}", Body: "{by}: {message}",
+				Title: "You're invited to {event} {item}", Body: "{by}: {message}",
 			}},
 		},
 	}, nil); err != nil {
@@ -671,27 +681,50 @@ func TestEventInvitations(t *testing.T) {
 		}
 		return n
 	}
+	invite := func(p authorization.Principal, eventID uuid.UUID, input events.InvitationInput) (
+		events.InvitationResult, error,
+	) {
+		if input.AttendanceID == uuid.Nil {
+			input.AttendanceID = target
+		}
+		return service.Invite(ctx, p, eventID, input, nil)
+	}
+
+	// Not eligible before the invitation.
+	_, err = service.Register(ctx, byRole, fixture.event.ID, target, nil)
+	expectCode(t, err, "person_not_eligible", "registering uninvited")
 
 	message := "Come along!"
-	_, err = service.Invite(ctx, byRole, fixture.event.ID, events.InvitationInput{RoleIDs: []uuid.UUID{helpers.ID}}, nil)
+	_, err = invite(byRole, fixture.event.ID, events.InvitationInput{RoleIDs: []uuid.UUID{helpers.ID}})
 	expectCode(t, err, "permission_denied", "a helper inviting")
 	draft := e.newEventFixture("Draft party", e.now.Add(96*time.Hour).Truncate(time.Minute), 1)
-	_, err = service.Invite(ctx, e.master, draft.event.ID, events.InvitationInput{RoleIDs: []uuid.UUID{helpers.ID}}, nil)
+	_, err = invite(e.master, draft.event.ID, events.InvitationInput{RoleIDs: []uuid.UUID{helpers.ID}})
 	expectCode(t, err, "validation_failed", "inviting to a draft")
-	_, err = service.Invite(ctx, e.master, fixture.event.ID, events.InvitationInput{
-		PersonIDs: []uuid.UUID{blind.PersonID},
-	}, nil)
+	_, err = invite(e.master, fixture.event.ID, events.InvitationInput{
+		AttendanceID: ids.New(), RoleIDs: []uuid.UUID{helpers.ID},
+	})
+	expectCode(t, err, "validation_failed", "inviting to a registration of another event")
+	_, err = invite(e.master, fixture.event.ID, events.InvitationInput{PersonIDs: []uuid.UUID{blind.PersonID}})
 	expectCode(t, err, "validation_failed", "inviting by name someone who cannot see events")
 	var masterRole uuid.UUID
 	if err := e.pool.QueryRow(ctx, `SELECT id FROM roles WHERE system_key = 'master'`).Scan(&masterRole); err != nil {
 		t.Fatal(err)
 	}
-	_, err = service.Invite(ctx, e.master, fixture.event.ID, events.InvitationInput{RoleIDs: []uuid.UUID{masterRole}}, nil)
+	_, err = invite(e.master, fixture.event.ID, events.InvitationInput{RoleIDs: []uuid.UUID{masterRole}})
 	expectCode(t, err, "validation_failed", "inviting the master role")
-	result, err := service.Invite(ctx, e.master, fixture.event.ID, events.InvitationInput{
+	// Membership roles carry a system key too and can be invited.
+	var trainee uuid.UUID
+	if err := e.pool.QueryRow(ctx, `SELECT id FROM roles WHERE system_key = 'trainee'`).Scan(&trainee); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = invite(e.master, fixture.event.ID, events.InvitationInput{RoleIDs: []uuid.UUID{trainee}}); err != nil {
+		t.Fatalf("inviting the trainee role: %v", err)
+	}
+
+	result, err := invite(e.master, fixture.event.ID, events.InvitationInput{
 		PersonIDs: []uuid.UUID{alsoByName.PersonID}, RoleIDs: []uuid.UUID{helpers.ID, crew.ID}, Message: &message,
-	}, nil)
-	if err != nil || result.Invited != 2 || result.AlreadyInvited != 0 {
+	})
+	if err != nil || result.Invited != 2 || result.AlreadyInvited != 0 || result.WithoutAccess != 1 {
 		t.Fatalf("result = %#v, err=%v", result, err)
 	}
 	if inbox(byRole) != 1 || inbox(alsoByName) != 1 || inbox(outsider) != 0 || inbox(blind) != 0 {
@@ -699,27 +732,14 @@ func TestEventInvitations(t *testing.T) {
 			inbox(byRole), inbox(alsoByName), inbox(outsider), inbox(blind))
 	}
 	// Staffing alone is enough to invite.
-	staffed, err := service.Invite(ctx, staffer, fixture.event.ID, events.InvitationInput{
-		PersonIDs: []uuid.UUID{guest.PersonID},
-	}, nil)
+	staffed, err := invite(staffer, fixture.event.ID, events.InvitationInput{PersonIDs: []uuid.UUID{guest.PersonID}})
 	if err != nil || staffed.Invited != 1 || inbox(guest) != 1 {
 		t.Fatalf("staffer invite = %#v, guest inbox %d, err=%v", staffed, inbox(guest), err)
 	}
 	// Inviting the role again tells nobody twice.
-	again, err := service.Invite(ctx, e.master, fixture.event.ID, events.InvitationInput{
-		RoleIDs: []uuid.UUID{helpers.ID},
-	}, nil)
+	again, err := invite(e.master, fixture.event.ID, events.InvitationInput{RoleIDs: []uuid.UUID{helpers.ID}})
 	if err != nil || again.Invited != 0 || again.AlreadyInvited != 2 || inbox(byRole) != 1 {
 		t.Fatalf("again = %#v, inbox %d, err=%v", again, inbox(byRole), err)
-	}
-	list, err := service.ListInvitations(ctx, e.master, fixture.event.ID)
-	if err != nil || len(list) != 3 {
-		t.Fatalf("list = %#v, err=%v", list, err)
-	}
-	for _, item := range list {
-		if item.PersonID != guest.PersonID && (item.PersonID == alsoByName.PersonID) != (item.RoleID == nil) {
-			t.Fatalf("invitation %#v: named person must have no role, role holder its role", item)
-		}
 	}
 	_, err = service.ListInvitations(ctx, byRole, fixture.event.ID)
 	expectCode(t, err, "permission_denied", "a helper listing invitations")
@@ -728,12 +748,76 @@ func TestEventInvitations(t *testing.T) {
 	if err != nil || !participation.Invited {
 		t.Fatalf("invited = %v, err=%v", participation.Invited, err)
 	}
+	for _, item := range participation.Attendance {
+		if item.ID == target && (item.Invitation == nil || *item.Invitation != events.InvitationPending ||
+			item.MissingRoles) {
+			t.Fatalf("invited registration = %#v", item)
+		}
+	}
 	other, err := service.Participation(ctx, outsider, fixture.event.ID)
 	if err != nil || other.Invited {
 		t.Fatalf("outsider invited = %v, err=%v", other.Invited, err)
 	}
+	_, err = service.Register(ctx, outsider, fixture.event.ID, target, nil)
+	expectCode(t, err, "person_not_eligible", "registering uninvited")
+
+	// Accepting is registering, past the role rule; declining is recorded, and cancelling counts as declining.
+	attendee, err := service.Register(ctx, byRole, fixture.event.ID, target, nil)
+	if err != nil {
+		t.Fatalf("invited registration: %v", err)
+	}
+	expectCode(t, service.DeclineInvitation(ctx, byRole, fixture.event.ID, target, nil), "already_registered",
+		"declining while registered")
+	if err := service.DeclineInvitation(ctx, guest, fixture.event.ID, target, nil); err != nil {
+		t.Fatal(err)
+	}
+	expectCode(t, service.DeclineInvitation(ctx, outsider, fixture.event.ID, target, nil), "not_found",
+		"declining without an invitation")
+	responses := func() map[uuid.UUID]events.InvitationResponse {
+		list, err := service.ListInvitations(ctx, e.master, fixture.event.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := map[uuid.UUID]events.InvitationResponse{}
+		for _, item := range list {
+			if item.AttendanceID != target {
+				t.Fatalf("invitation %#v for another registration", item)
+			}
+			if item.PersonID == byRole.PersonID && item.RoleID == nil {
+				t.Fatalf("role holder without role: %#v", item)
+			}
+			if item.PersonID == alsoByName.PersonID && item.RoleID != nil {
+				t.Fatalf("named person with role: %#v", item)
+			}
+			result[item.PersonID] = item.Response
+		}
+		return result
+	}
+	got := responses()
+	if got[byRole.PersonID] != events.InvitationAccepted || got[guest.PersonID] != events.InvitationDeclined ||
+		got[alsoByName.PersonID] != events.InvitationPending {
+		t.Fatalf("responses = %#v", got)
+	}
+	if err := service.CancelAttendee(ctx, byRole, fixture.event.ID, attendee.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got = responses(); got[byRole.PersonID] != events.InvitationDeclined {
+		t.Fatalf("after cancelling: %#v", got)
+	}
+	// Registering after declining answers yes after all.
+	if _, err := service.Register(ctx, guest, fixture.event.ID, target, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got = responses(); got[guest.PersonID] != events.InvitationAccepted {
+		t.Fatalf("after registering: %#v", got)
+	}
+
+	list, err := service.ListInvitations(ctx, e.master, fixture.event.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, item := range list {
-		if item.PersonID == byRole.PersonID {
+		if item.PersonID == alsoByName.PersonID {
 			expectCode(t, service.DeleteInvitation(ctx, outsider, fixture.event.ID, item.ID, nil), "permission_denied",
 				"a reader withdrawing an invitation")
 			if err := service.DeleteInvitation(ctx, e.master, fixture.event.ID, item.ID, nil); err != nil {
@@ -741,14 +825,14 @@ func TestEventInvitations(t *testing.T) {
 			}
 		}
 	}
-	if participation, err = service.Participation(ctx, byRole, fixture.event.ID); err != nil || participation.Invited {
+	if participation, err = service.Participation(ctx, alsoByName, fixture.event.ID); err != nil ||
+		participation.Invited {
 		t.Fatalf("after withdrawing: invited = %v, err=%v", participation.Invited, err)
 	}
 	e.transition(&fixture, events.EventStatusCompleted)
 	for _, item := range list {
 		if item.PersonID == guest.PersonID {
-			err := service.DeleteInvitation(ctx, e.master, fixture.event.ID, item.ID, nil)
-			if err == nil {
+			if err := service.DeleteInvitation(ctx, e.master, fixture.event.ID, item.ID, nil); err == nil {
 				t.Fatal("withdrawing an invitation of a completed event succeeded")
 			}
 		}

@@ -1,7 +1,11 @@
 import { Checkmark } from '@carbon/icons-react';
 import { Button, Tag } from '@carbon/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { cancelEventAttendee, registerForEventAttendance } from '../../../api/generated/events/events';
+import {
+  cancelEventAttendee,
+  declineEventInvitation,
+  registerForEventAttendance,
+} from '../../../api/generated/events/events';
 import type { EventAttendance } from '../../../api/generated/models';
 import { eventMutationMessage } from '../errors';
 import { invalidateEvents } from '../queries';
@@ -14,12 +18,15 @@ export function AttendButton({
   canSignup,
   disabled = false,
   size = 'sm',
+  decline = false,
 }: {
   eventId: string;
   attendance: EventAttendance;
   canSignup: boolean;
   disabled?: boolean;
   size?: 'sm' | 'md';
+  /** Offers Decline beside Register while an invitation waits for an answer. */
+  decline?: boolean;
 }) {
   const client = useQueryClient();
   const run = useMutation({
@@ -64,6 +71,16 @@ export function AttendButton({
       >
         Register
       </Button>
+      {decline && attendance.invitation === 'pending' && (
+        <Button
+          kind="ghost"
+          size={size}
+          disabled={run.isPending}
+          onClick={() => run.mutate(() => declineEventInvitation(eventId, attendance.id))}
+        >
+          Decline
+        </Button>
+      )}
       {error}
     </span>
   );

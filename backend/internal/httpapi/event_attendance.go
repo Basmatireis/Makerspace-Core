@@ -290,6 +290,9 @@ func eventAttendanceDTO(v events.Attendance) openapi.EventAttendance {
 		CreatedAt:        v.CreatedAt,
 		UpdatedAt:        v.UpdatedAt,
 		Attendees:        nullable.NewNullNullable[[]openapi.EventAttendee](),
+		Invitation: nullablePointer(v.Invitation, func(x events.InvitationResponse) openapi.EventInvitationResponse {
+			return openapi.EventInvitationResponse(x)
+		}),
 	}
 	if v.AttendeesIncluded {
 		attendees := make([]openapi.EventAttendee, 0, len(v.Attendees))

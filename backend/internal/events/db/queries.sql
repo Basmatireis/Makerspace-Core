@@ -869,19 +869,24 @@ WHERE event_id = sqlc.arg(event_id) AND status = 'open'
 RETURNING id;
 
 -- name: ListEventInvitations :many
-SELECT ei.id, ei.event_id, ei.person_id, ei.role_id, ei.created_at,
-       p.first_name, p.last_name, r.name AS role_name
+-- Each invitation with its answer: accepted while the person holds an active registration for it, declined when they
+-- refused (or cancelled), otherwise no answer yet.
+SELECT ei.id, ei.event_id, ei.attendance_id, ei.person_id, ei.role_id, ei.declined_at, ei.created_at,
+       p.first_name, p.last_name, r.name AS role_name, accepted.created_at AS accepted_at
 FROM event_invitations ei
 JOIN people p ON p.id = ei.person_id
 LEFT JOIN roles r ON r.id = ei.role_id
+LEFT JOIN event_attendees accepted ON accepted.attendance_id = ei.attendance_id AND accepted.person_id = ei.person_id
+    AND accepted.status = 'active'
 WHERE ei.event_id = sqlc.arg(event_id)
 ORDER BY lower(p.last_name), lower(p.first_name), ei.id;
 
 -- name: InsertEventInvitation :one
--- Returns nothing (no rows) when the person is already invited.
-INSERT INTO event_invitations (id, event_id, person_id, role_id, invited_by_account_id)
-VALUES (sqlc.arg(id), sqlc.arg(event_id), sqlc.arg(person_id), sqlc.narg(role_id), sqlc.narg(invited_by_account_id))
-ON CONFLICT (event_id, person_id) DO NOTHING
+-- Returns nothing (no rows) when the person is already invited to the registration.
+INSERT INTO event_invitations (id, event_id, attendance_id, person_id, role_id, invited_by_account_id)
+VALUES (sqlc.arg(id), sqlc.arg(event_id), sqlc.arg(attendance_id), sqlc.arg(person_id), sqlc.narg(role_id),
+        sqlc.narg(invited_by_account_id))
+ON CONFLICT (attendance_id, person_id) DO NOTHING
 RETURNING id;
 
 -- name: ListInvitablePeopleByIDs :many
@@ -908,17 +913,32 @@ WHERE pr.role_id = ANY(sqlc.arg(role_ids)::text[]::uuid[])
           SELECT 1 FROM role_permission_grants g WHERE g.role_id = r.id AND g.permission_id = 'events.read')))
 ORDER BY pr.person_id, pr.role_id;
 
+-- name: CountPeopleWithRoles :one
+SELECT count(DISTINCT person_id) FROM person_roles WHERE role_id = ANY(sqlc.arg(role_ids)::text[]::uuid[]);
+
 -- name: CountInvitableRolesByIDs :one
 -- The master role is left out: inviting through it would show who holds it.
-SELECT count(*) FROM roles WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]) AND system_key IS NULL;
+SELECT count(*) FROM roles WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]) AND system_key IS DISTINCT FROM 'master';
 
 -- name: DeleteEventInvitation :one
 DELETE FROM event_invitations WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) RETURNING person_id;
 
--- name: PersonInvitedToEvent :one
+-- name: ListPersonEventInvitations :many
+-- The caller's invitations to the registrations of an event.
+SELECT attendance_id, declined_at FROM event_invitations
+WHERE event_id = sqlc.arg(event_id) AND person_id = sqlc.arg(person_id);
+
+-- name: PersonInvitedToAttendance :one
 SELECT EXISTS (
-    SELECT 1 FROM event_invitations WHERE event_id = sqlc.arg(event_id) AND person_id = sqlc.arg(person_id)
+    SELECT 1 FROM event_invitations
+    WHERE attendance_id = sqlc.arg(attendance_id) AND person_id = sqlc.arg(person_id)
 );
+
+-- name: SetEventInvitationDeclined :execrows
+-- declined = true records a refusal, false clears it when the person registers after all.
+UPDATE event_invitations
+SET declined_at = CASE WHEN sqlc.arg(declined)::boolean THEN coalesce(declined_at, now()) END
+WHERE attendance_id = sqlc.arg(attendance_id) AND person_id = sqlc.arg(person_id);
 
 -- name: EventFirstStart :one
 -- The first programme item or shift of the event that is not cancelled, for invitation messages.
@@ -931,3 +951,12 @@ SELECT items.starts_at, items.ends_at FROM (
 ) items
 ORDER BY items.starts_at
 LIMIT 1;
+
+-- name: GetAttendanceTarget :one
+-- The programme item or shift a registration belongs to, for invitation messages; all null for the whole event.
+SELECT se.name AS session_name, se.starts_at AS session_starts_at, se.ends_at AS session_ends_at,
+       sh.name AS shift_name, sh.starts_at AS shift_starts_at, sh.ends_at AS shift_ends_at
+FROM event_attendance at
+LEFT JOIN event_sessions se ON se.id = at.session_id
+LEFT JOIN event_shifts sh ON sh.id = at.shift_id
+WHERE at.id = sqlc.arg(id) AND at.event_id = sqlc.arg(event_id);

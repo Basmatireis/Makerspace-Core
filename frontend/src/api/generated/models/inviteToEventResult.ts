@@ -30,4 +30,9 @@ export interface InviteToEventResult {
      * @minimum 0
      */
   alreadyInvited: number;
+  /**
+     * Holders of the roles left out because they have no account that may read events.
+     * @minimum 0
+     */
+  withoutAccess: number;
 }

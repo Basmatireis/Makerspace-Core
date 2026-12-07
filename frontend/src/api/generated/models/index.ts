@@ -255,6 +255,7 @@ export * from './eventHelpers';
 export * from './eventHelperShift';
 export * from './eventInvitation';
 export * from './eventInvitationList';
+export * from './eventInvitationResponse';
 export * from './eventJoinReason';
 export * from './eventListScope';
 export * from './eventMyAssignment';

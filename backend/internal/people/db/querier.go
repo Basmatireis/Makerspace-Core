@@ -28,7 +28,7 @@ type Querier interface {
 	CreatePerson(ctx context.Context, arg CreatePersonParams) (Person, error)
 	// One active registration per target and Person: the target's registration wins.
 	DeleteDuplicateMergeEventAttendees(ctx context.Context, arg DeleteDuplicateMergeEventAttendeesParams) (int64, error)
-	// One invitation per event and Person: the target's invitation wins.
+	// One invitation per registration and Person: the target's invitation wins.
 	DeleteDuplicateMergeEventInvitations(ctx context.Context, arg DeleteDuplicateMergeEventInvitationsParams) (int64, error)
 	// The target's own excusal for a period wins over a merged one.
 	DeleteDuplicateMergeExcusals(ctx context.Context, arg DeleteDuplicateMergeExcusalsParams) (int64, error)

@@ -477,7 +477,7 @@ const deleteDuplicateMergeEventInvitations = `-- name: DeleteDuplicateMergeEvent
 DELETE FROM event_invitations source
 USING event_invitations target
 WHERE source.person_id = $1 AND target.person_id = $2
-  AND source.event_id = target.event_id
+  AND source.attendance_id = target.attendance_id
 `
 
 type DeleteDuplicateMergeEventInvitationsParams struct {
@@ -485,7 +485,7 @@ type DeleteDuplicateMergeEventInvitationsParams struct {
 	TargetPersonID uuid.UUID
 }
 
-// One invitation per event and Person: the target's invitation wins.
+// One invitation per registration and Person: the target's invitation wins.
 func (q *Queries) DeleteDuplicateMergeEventInvitations(ctx context.Context, arg DeleteDuplicateMergeEventInvitationsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteDuplicateMergeEventInvitations, arg.SourcePersonID, arg.TargetPersonID)
 	if err != nil {

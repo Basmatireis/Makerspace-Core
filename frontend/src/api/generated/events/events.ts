@@ -1116,7 +1116,7 @@ export const getListEventInvitationsUrl = (eventId: string,) => {
 }
 
 /**
- * Who is invited to the event, by name. Requires `events.manage` or `events.staffing.manage`.
+ * Who is invited to the event's registrations, with each person's answer. Requires `events.manage` or `events.staffing.manage`.
  */
 export const listEventInvitations = async (eventId: string, options?: Parameters<typeof apiFetch>[1]): Promise<EventInvitationList> => {
 
@@ -1139,10 +1139,13 @@ export const getInviteToEventUrl = (eventId: string,) => {
 }
 
 /**
- * Invites people by name and everyone who holds one of the roles now; people who join a role later are not
- * invited. People invited before are skipped and not told again. Each newly invited person raises the
- * notification trigger `event_invitation`. Requires `events.manage` or `events.staffing.manage`. 409
- * `event_read_only` for completed and cancelled events.
+ * Invites people to attend one registration (`attendanceId`) of a confirmed event: by name and everyone who
+ * holds one of the roles now; people who join a role later are not invited. Only people with an enabled
+ * account that may read events are invited (named people without one are refused with 422, role holders
+ * without one are counted in `withoutAccess`); the master role cannot be invited. People invited to the
+ * registration before are skipped and not told again. Each newly invited person raises the notification
+ * trigger `event_invitation`. Requires `events.manage` or `events.staffing.manage`. 409 `event_read_only` for
+ * completed and cancelled events.
  */
 export const inviteToEvent = async (eventId: string,
     inviteToEventRequest: InviteToEventRequest, options?: Parameters<typeof apiFetch>[1]): Promise<InviteToEventResult> => {
@@ -1244,7 +1247,8 @@ export const getRegisterForEventAttendanceUrl = (eventId: string,
 }
 
 /**
- * Registers the caller's own Person as an attendee. Requires `events.signup`. 409 codes: `registration_closed`
+ * Registers the caller's own Person as an attendee. Requires `events.signup`. An invitation to the registration
+ * stands in for its role and training rules and is answered with yes. 409 codes: `registration_closed`
  * (event not confirmed, target cancelled or ended), `event_read_only`, `person_not_eligible`,
  * `training_missing`, `registration_full`, `already_registered`.
  */
@@ -1252,6 +1256,33 @@ export const registerForEventAttendance = async (eventId: string,
     eventAttendanceId: string, options?: Parameters<typeof apiFetch>[1]): Promise<EventAttendee> => {
 
   return apiFetch<EventAttendee>(getRegisterForEventAttendanceUrl(eventId,eventAttendanceId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+export const getDeclineEventInvitationUrl = (eventId: string,
+    eventAttendanceId: string,) => {
+
+
+
+
+  return `/api/v1/events/${eventId}/attendance/${eventAttendanceId}/decline`
+}
+
+/**
+ * Declines the caller's invitation to this registration. Needs only `events.read` and an invitation; 404 without
+ * one. 409 `already_registered` when the caller is registered (cancel the registration instead, which also
+ * counts as declining), `event_read_only` for closed events. Registering later answers yes after all.
+ */
+export const declineEventInvitation = async (eventId: string,
+    eventAttendanceId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDeclineEventInvitationUrl(eventId,eventAttendanceId),
   {
     ...options,
     method: 'POST'

@@ -36,16 +36,16 @@ import { EditDetailsDialog } from './dialogs/EditDetailsDialog';
 import { GoLivePanel } from './dialogs/GoLivePanel';
 import { PublicPageTab } from './edit/PublicPageTab';
 import { ScheduleTab } from './edit/ScheduleTab';
+import { InvitationsTab } from './edit/InvitationsTab';
 import { TasksTab } from './edit/TasksTab';
 import { eventMutationMessage } from './errors';
 import { EventFilesPanel } from './EventFilesPanel';
-import { InvitationsPanel } from './InvitationsPanel';
 import { rangeLabel } from './format';
 import { isClosed, READINESS, type FixTarget } from './logic';
 import { eventBody } from './requestBodies';
-import { eventQueryOptions, eventShiftsQueryOptions, invalidateEvents } from './queries';
+import { eventInvitationsQueryOptions, eventQueryOptions, eventShiftsQueryOptions, invalidateEvents } from './queries';
 
-type Tab = 'schedule' | 'tasks' | 'properties';
+type Tab = 'schedule' | 'tasks' | 'invitations' | 'properties';
 type Dialog = 'edit' | 'golive' | 'rotate' | 'confirm' | 'draft' | 'complete' | 'cancel' | 'delete';
 type Lifecycle = 'confirm' | 'draft' | 'complete' | 'cancel' | 'delete';
 
@@ -63,6 +63,7 @@ export function EventPage() {
   const now = useNow(30_000);
   const query = useQuery(eventQueryOptions(eventId));
   const shifts = useQuery(eventShiftsQueryOptions(eventId));
+  const invitations = useQuery(eventInvitationsQueryOptions(eventId, access.manage || access.staffing));
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const lifecycle = useMutation({
     mutationFn: async (kind: Lifecycle): Promise<void> => {
@@ -111,9 +112,12 @@ export function EventPage() {
             label: 'Tasks',
             count: query.data ? query.data.taskTotal - query.data.taskCompleted : undefined,
           },
-          { id: 'properties' as const, label: 'Properties' },
         ]
       : []),
+    ...(access.manage || access.staffing
+      ? [{ id: 'invitations' as const, label: 'Invitations', count: invitations.data?.items.length }]
+      : []),
+    ...(access.manage ? [{ id: 'properties' as const, label: 'Properties' }] : []),
   ];
   const requested = params.get('tab') as Tab | null;
   const tab: Tab = requested && tabs.some((item) => item.id === requested) ? requested : 'schedule';
@@ -343,17 +347,10 @@ export function EventPage() {
           />
         )}
         {tab === 'tasks' && <TasksTab event={event} now={now} canManage={access.manage} />}
+        {tab === 'invitations' && <InvitationsTab event={event} />}
         {tab === 'properties' && (
           <div className="ev-stack">
             <PublicPageTab event={event} now={now} canManage={access.manage} aside={eventCard} />
-            {(access.manage || access.staffing) && (
-              <InvitationsPanel
-                eventId={event.id}
-                eventName={event.name}
-                closed={closed}
-                draft={event.status === 'draft'}
-              />
-            )}
             <EventFilesPanel eventId={event.id} canManage={access.manage} archived={false} />
           </div>
         )}

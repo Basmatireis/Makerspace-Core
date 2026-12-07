@@ -318,9 +318,11 @@ type EventFile struct {
 type EventInvitation struct {
 	ID                 uuid.UUID
 	EventID            uuid.UUID
+	AttendanceID       uuid.UUID
 	PersonID           uuid.UUID
 	RoleID             *uuid.UUID
 	InvitedByAccountID *uuid.UUID
+	DeclinedAt         pgtype.Timestamptz
 	CreatedAt          time.Time
 }
 
