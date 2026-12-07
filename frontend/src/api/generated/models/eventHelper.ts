@@ -23,6 +23,8 @@ import type { EventHelperShift } from './eventHelperShift';
 import type { UUIDv7 } from './uUIDv7';
 
 export interface EventHelper {
+  /** Anonymous helpers are grouped per signup and have no name. */
+  isAnonymous: boolean;
   /**
      * Stable grouping key within this response.
      * @maxLength 300
@@ -41,12 +43,6 @@ export interface EventHelper {
      * @nullable
      */
   email?: string | null;
-  /**
-     * Only with `events.staffing.manage` or `events.assign`.
-     * @maxLength 40
-     * @nullable
-     */
-  phone?: string | null;
   sources: EventAssignmentSource[];
   conflictOverridden: boolean;
   shifts: EventHelperShift[];

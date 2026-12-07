@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from 'react';
 import { Add, TrashCan } from '@carbon/icons-react';
 import {
   Button,
@@ -5,7 +6,6 @@ import {
   IconButton,
   InlineNotification,
   Modal,
-  MultiSelect,
   NumberInput,
   RadioButton,
   RadioButtonGroup,
@@ -15,28 +15,29 @@ import {
   TextInput,
   TimePicker,
 } from '@carbon/react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { createEventShift, updateEventShift } from '../../../api/generated/events/events';
-import type { Event, EventRole, EventSession, EventShift, EventShiftStatus } from '../../../api/generated/models';
+import type { Event, EventSession, EventShift, EventShiftStatus } from '../../../api/generated/models';
 import { DateInput, DateTimeInput } from '../../../app/DateInput';
 import { dateInAppTimeZone, instantToZonedDateTimeValue, timeInAppTimeZone } from '../../../app/dateTime';
 import { UnsavedChangesDialog } from '../../../app/UnsavedChangesDialog';
 import { useLatestCallback } from '../../../app/useLatestCallback';
 import { useUnsavedChanges } from '../../../app/useUnsavedChanges';
 import { FieldRow, FormSection, FormSections, OvernightHint } from '../components/FormSection';
+import { SignupRulesEditor } from '../components/SignupRulesEditor';
 import { eventMutationMessage } from '../errors';
 import { endDayOf, fmtDay, overnightHint, toInstant, toISO } from '../format';
-import { eventRolesQueryOptions, invalidateEvents } from '../queries';
+import { invalidateEvents } from '../queries';
 import { shiftBody } from '../requestBodies';
+import { DEFAULT_RULES, requirementRules, rulesInput, type SignupRules } from '../rules';
 
 type PositionValues = {
   id: string | null;
   name: string;
   description: string | null;
   requiredCount: number;
-  restricted: boolean;
-  roleIds: string[];
+  rules: SignupRules;
   /** Active helpers: the position cannot shrink below them or be removed. */
   filled: number;
 };
@@ -49,9 +50,9 @@ type Values = {
   endDate: string;
   end: string;
   limited: boolean;
+  eligibleOnly: boolean;
   opensAt: string;
   closesAt: string;
-  isPublic: boolean;
   status: Exclude<EventShiftStatus, 'cancelled'>;
   positions: PositionValues[];
 };
@@ -74,51 +75,75 @@ export function ShiftDialog({
   session,
   sessions,
   onClose,
+  switcher,
+  template,
+  templates = [],
 }: {
   event: Event;
   shift?: EventShift;
+  /** A shift whose name, times, positions and rules prefill a new shift. */
+  template?: EventShift;
+  /** Shifts a new shift can start from ("Start from"); adding only. */
+  templates?: EventShift[];
   /** Preselected session when the shift is added from a session card. */
   session?: EventSession;
   sessions: EventSession[];
   onClose: () => void;
+  /** The Programme item / Shift switch of "Add to schedule"; adding only. */
+  switcher?: ReactNode;
 }) {
   const client = useQueryClient();
-  const roles = useQuery(eventRolesQueryOptions());
-  const roleItems: EventRole[] = roles.data?.items ?? [];
-  const linked = shift ? sessions.find((item) => item.id === shift.sessionId) : session;
-  const anchor =
-    shift?.startsAt ?? linked?.startsAt ?? sessions[0]?.startsAt ?? new Date(Date.now() + 7 * 86_400_000).toISOString();
-  const startDate = dateInAppTimeZone(anchor);
   const cancelled = shift?.status === 'cancelled';
-  const form = useForm<Values>({
-    defaultValues: {
-      name: shift?.name ?? '',
-      description: shift?.description ?? '',
+  /**
+   * The form for a shift: the shift being edited, or a new shift. A new shift may copy a template: everything but its
+   * helpers, as a draft.
+   */
+  const valuesOf = (source: EventShift | undefined, copy: boolean): Values => {
+    const linked = source ? sessions.find((item) => item.id === source.sessionId) : session;
+    const anchor =
+      source?.startsAt ??
+      linked?.startsAt ??
+      sessions[0]?.startsAt ??
+      new Date(Date.now() + 7 * 86_400_000).toISOString();
+    const startDate = dateInAppTimeZone(anchor);
+    return {
+      name: source?.name ?? '',
+      description: source?.description ?? '',
       sessionId: linked?.id ?? '',
       date: startDate,
-      start: timeInAppTimeZone(shift?.startsAt ?? linked?.startsAt ?? anchor),
-      endDate: shift ? dateInAppTimeZone(shift.endsAt) : linked ? dateInAppTimeZone(linked.endsAt) : startDate,
-      end: shift
-        ? timeInAppTimeZone(shift.endsAt)
+      start: timeInAppTimeZone(source?.startsAt ?? linked?.startsAt ?? anchor),
+      endDate: source ? dateInAppTimeZone(source.endsAt) : linked ? dateInAppTimeZone(linked.endsAt) : startDate,
+      end: source
+        ? timeInAppTimeZone(source.endsAt)
         : linked
           ? timeInAppTimeZone(linked.endsAt)
           : timeInAppTimeZone(new Date(Date.parse(anchor) + 4 * 3_600_000)),
-      limited: Boolean(shift?.signupOpensAt || shift?.signupClosesAt),
-      opensAt: shift?.signupOpensAt ? instantToZonedDateTimeValue(shift.signupOpensAt) : '',
-      closesAt: shift?.signupClosesAt ? instantToZonedDateTimeValue(shift.signupClosesAt) : '',
-      isPublic: shift?.isPublic ?? false,
-      status: shift && shift.status !== 'cancelled' ? shift.status : 'draft',
-      positions: (shift?.requirements ?? []).map((requirement) => ({
-        id: requirement.id,
+      limited: Boolean(source?.signupOpensAt || source?.signupClosesAt),
+      eligibleOnly: source?.eligibleOnly ?? false,
+      opensAt: source?.signupOpensAt ? instantToZonedDateTimeValue(source.signupOpensAt) : '',
+      closesAt: source?.signupClosesAt ? instantToZonedDateTimeValue(source.signupClosesAt) : '',
+      status: !copy && source && source.status !== 'cancelled' ? source.status : 'draft',
+      positions: (source?.requirements ?? []).map((requirement) => ({
+        id: copy ? null : requirement.id,
         name: requirement.name,
         description: requirement.description ?? null,
         requiredCount: requirement.requiredCount,
-        restricted: requirement.eligibilityMode === 'roles',
-        roleIds: requirement.eligibleRoleIds,
-        filled: requirement.filledCount,
+        rules: requirementRules(requirement),
+        filled: copy ? 0 : requirement.filledCount,
       })),
-    },
+    };
+  };
+  const blank = valuesOf(undefined, true);
+  const form = useForm<Values>({
+    defaultValues: shift ? valuesOf(shift, false) : template ? valuesOf(template, true) : blank,
   });
+  const [templateId, setTemplateId] = useState(template?.id ?? '');
+  const startFrom = (id: string) => {
+    setTemplateId(id);
+    const chosen = templates.find((item) => item.id === id);
+    // Keeps the blank form as the baseline, so a copied template counts as a change.
+    form.reset(chosen ? valuesOf(chosen, true) : blank, { keepDefaultValues: true });
+  };
   const rows = useFieldArray({ control: form.control, name: 'positions' });
   const guard = useUnsavedChanges({ isDirty: form.formState.isDirty });
   const save = useMutation({
@@ -131,15 +156,16 @@ export function ShiftDialog({
         endsAt: toInstant(endDayOf(value.date, value.start, value.end, value.endDate), value.end),
         signupOpensAt: value.limited && value.opensAt ? toISO(value.opensAt) : null,
         signupClosesAt: value.limited && value.closesAt ? toISO(value.closesAt) : null,
-        isPublic: value.isPublic,
+        // The shift is on the public page when one of its positions is.
+        isPublic: value.positions.some((position) => rulesInput(position.rules).isPublic),
+        eligibleOnly: value.eligibleOnly,
         status: cancelled ? ('cancelled' as const) : value.status,
         requirements: value.positions.map((position) => ({
           id: position.id,
           name: position.name.trim(),
           description: position.description,
           requiredCount: position.requiredCount,
-          eligibilityMode: position.restricted ? ('roles' as const) : ('anyone' as const),
-          eligibleRoleIds: position.restricted ? position.roleIds : [],
+          ...(({ roleIds, ...rest }) => ({ ...rest, eligibleRoleIds: roleIds }))(rulesInput(position.rules)),
         })),
       };
       return shift ? updateEventShift(event.id, shift.id, shiftBody(shift, input)) : createEventShift(event.id, input);
@@ -173,8 +199,8 @@ export function ShiftDialog({
     <>
       <Modal
         open={!guard.dialogOpen}
-        size="lg"
-        modalHeading={shift ? 'Edit shift' : 'Add shift'}
+        size={switcher ? 'lg' : 'lg'}
+        modalHeading={shift ? 'Edit shift' : switcher ? 'Add to schedule' : 'Add shift'}
         modalLabel={event.name}
         primaryButtonText={save.isPending ? 'Saving…' : shift ? 'Save shift' : 'Add shift'}
         secondaryButtonText="Cancel"
@@ -184,6 +210,7 @@ export function ShiftDialog({
         onRequestSubmit={() => void submit()}
       >
         <FormSections>
+          {switcher}
           {save.isError && (
             <InlineNotification
               kind="error"
@@ -194,12 +221,31 @@ export function ShiftDialog({
             />
           )}
           <FormSection title="Basics">
+            {!shift && templates.length > 0 && (
+              <Select
+                id="ev-shift-template"
+                labelText="Start from"
+                helperText="Copies times, positions and who can help from an existing shift, without its helpers."
+                value={templateId}
+                onChange={(e) => startFrom(e.target.value)}
+              >
+                <SelectItem value="" text="Empty shift" />
+                {templates.map((item) => (
+                  <SelectItem
+                    key={item.id}
+                    value={item.id}
+                    text={`${item.name} · ${fmtDay(item.startsAt)} ${timeInAppTimeZone(item.startsAt)}`}
+                  />
+                ))}
+              </Select>
+            )}
             <TextInput
               id="ev-shift-name"
-              labelText="Name"
+              labelText="Name (optional)"
+              helperText="Without a name the shift is numbered: Shift 1, Shift 2, …"
               invalid={Boolean(errors.name)}
-              invalidText="Enter a name."
-              {...form.register('name', { validate: (value) => value.trim().length > 0 && value.length <= 200 })}
+              invalidText="Use at most 200 characters."
+              {...form.register('name', { validate: (value) => value.length <= 200 })}
             />
             <TextArea
               id="ev-shift-description"
@@ -227,7 +273,7 @@ export function ShiftDialog({
                 />
               ))}
             </Select>
-            <FieldRow cols={3}>
+            <FieldRow>
               <Controller
                 name="date"
                 control={form.control}
@@ -235,7 +281,7 @@ export function ShiftDialog({
                 render={({ field, fieldState }) => (
                   <DateInput
                     id="ev-shift-date"
-                    labelText="Day"
+                    labelText="Start day"
                     value={field.value}
                     onChange={(next) => {
                       // The end day follows the start day until someone sets a different one.
@@ -250,16 +296,25 @@ export function ShiftDialog({
               />
               <TimePicker
                 id="ev-shift-start"
-                labelText="Start (24-hour)"
+                labelText="Start time (24-hour)"
                 placeholder="HH:MM"
                 pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
                 invalid={Boolean(errors.start)}
                 invalidText="Use HH:MM."
                 {...form.register('start', { required: true, pattern: CLOCK })}
               />
+            </FieldRow>
+            <FieldRow>
+              <Controller
+                name="endDate"
+                control={form.control}
+                render={({ field }) => (
+                  <DateInput id="ev-shift-end-date" labelText="End day" value={field.value} onChange={field.onChange} />
+                )}
+              />
               <TimePicker
                 id="ev-shift-end"
-                labelText="End (24-hour)"
+                labelText="End time (24-hour)"
                 placeholder="HH:MM"
                 pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
                 invalid={Boolean(errors.end)}
@@ -273,15 +328,6 @@ export function ShiftDialog({
               />
             </FieldRow>
             <OvernightHint text={overnightHint(values.date, values.start, values.end, values.endDate)} />
-            {values.endDate !== values.date && (
-              <Controller
-                name="endDate"
-                control={form.control}
-                render={({ field }) => (
-                  <DateInput id="ev-shift-end-date" labelText="Ends on" value={field.value} onChange={field.onChange} />
-                )}
-              />
-            )}
           </FormSection>
 
           <FormSection title="Positions" hint="What helpers do in this shift and how many places each position has.">
@@ -294,7 +340,6 @@ export function ShiftDialog({
                 <div className="evf-pos evf-pos--head" aria-hidden="true">
                   <span>Position</span>
                   <span>Places</span>
-                  <span>Who can fill it</span>
                   <span />
                 </div>
                 {rows.fields.map((row, index) => {
@@ -334,20 +379,6 @@ export function ShiftDialog({
                           />
                         )}
                       />
-                      <Select
-                        id={`ev-pos-who-${row.id}`}
-                        labelText={`Who can fill position ${index + 1}`}
-                        hideLabel
-                        value={position?.restricted ? 'roles' : 'anyone'}
-                        onChange={(e) =>
-                          form.setValue(`positions.${index}.restricted`, e.target.value === 'roles', {
-                            shouldDirty: true,
-                          })
-                        }
-                      >
-                        <SelectItem value="anyone" text="Anyone" />
-                        <SelectItem value="roles" text="Members with roles" />
-                      </Select>
                       <IconButton
                         kind="ghost"
                         size="md"
@@ -357,32 +388,22 @@ export function ShiftDialog({
                       >
                         <TrashCan />
                       </IconButton>
-                      {position?.restricted && (
-                        <div className="evf-pos__roles">
-                          <Controller
-                            name={`positions.${index}.roleIds`}
-                            control={form.control}
-                            rules={{ validate: (ids, all) => !all.positions[index]?.restricted || ids.length > 0 }}
-                            render={({ field, fieldState }) => (
-                              <MultiSelect<EventRole>
-                                autoAlign
-                                id={`ev-pos-roles-${row.id}`}
-                                titleText={`Roles for position ${index + 1}`}
-                                hideLabel
-                                label="Choose roles"
-                                items={roleItems}
-                                itemToString={(item) => item?.name ?? ''}
-                                selectedItems={roleItems.filter((role) => field.value.includes(role.id))}
-                                invalid={Boolean(fieldState.error)}
-                                invalidText="Choose at least one role."
-                                onChange={({ selectedItems }) =>
-                                  field.onChange((selectedItems ?? []).map((item) => item.id))
-                                }
-                              />
-                            )}
-                          />
-                        </div>
-                      )}
+                      <div className="evf-pos__roles">
+                        <Controller
+                          name={`positions.${index}.rules`}
+                          control={form.control}
+                          rules={{ validate: (rules) => rules.who !== 'roles' || rules.roleIds.length > 0 }}
+                          render={({ field, fieldState }) => (
+                            <SignupRulesEditor
+                              id={`ev-pos-rules-${row.id}`}
+                              variant="compact"
+                              value={field.value}
+                              invalidRoles={Boolean(fieldState.error)}
+                              onChange={field.onChange}
+                            />
+                          )}
+                        />
+                      </div>
                     </div>
                   );
                 })}
@@ -399,8 +420,7 @@ export function ShiftDialog({
                     name: '',
                     description: null,
                     requiredCount: 1,
-                    restricted: false,
-                    roleIds: [],
+                    rules: DEFAULT_RULES,
                     filled: 0,
                   })
                 }
@@ -448,17 +468,13 @@ export function ShiftDialog({
               )}
             </RadioButtonGroup>
             <Controller
-              name="isPublic"
+              name="eligibleOnly"
               control={form.control}
               render={({ field }) => (
                 <Checkbox
-                  id="ev-shift-public"
-                  labelText="Show on the public page"
-                  helperText={
-                    field.value
-                      ? 'Public: visitors can see the shift.'
-                      : 'Internal: only the team and signed-in helpers see the shift.'
-                  }
+                  id="ev-shift-eligible-only"
+                  labelText="Only visible to members who can join"
+                  helperText="Others do not see this shift in their list of upcoming shifts."
                   checked={field.value}
                   onChange={(_, { checked }) => field.onChange(checked)}
                 />

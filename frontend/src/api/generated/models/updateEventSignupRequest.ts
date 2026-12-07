@@ -31,11 +31,6 @@ export interface UpdateEventSignupRequest {
      * @nullable
      */
   email?: string | null;
-  /**
-     * @maxLength 40
-     * @nullable
-     */
-  phone?: string | null;
   shiftId?: UUIDv7 | null;
   requirementId?: UUIDv7 | null;
   expectedVersion: Version;

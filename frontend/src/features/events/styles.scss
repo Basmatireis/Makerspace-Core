@@ -547,7 +547,7 @@ h3.ev-heading__title {
 // Positions table: one header row, then input rows with visually hidden labels.
 .evf-pos {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) 7rem minmax(0, 1.5fr) 2.5rem;
+  grid-template-columns: minmax(0, 1fr) 7rem 2.5rem;
   gap: $spacing-03 $spacing-04;
   align-items: start;
 }
@@ -584,7 +584,7 @@ h3.ev-heading__title {
     grid-template-columns: minmax(0, 1fr);
   }
   .evf-pos {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2.5rem;
+    grid-template-columns: minmax(0, 1fr) 6rem 2.5rem;
   }
   .evf-pos--head {
     display: none;
@@ -661,4 +661,29 @@ h3.ev-heading__title {
     align-items: flex-start;
     flex-direction: column;
   }
+}
+
+// Who may sign up: the same rules for positions and attendee registrations ------------------------------------------------
+.ev-rules {
+  display: grid;
+  gap: $spacing-05;
+}
+.ev-rules--compact {
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: $spacing-03 $spacing-04;
+  align-items: start;
+  padding-block-end: $spacing-03;
+}
+.ev-rules--compact > .cds--checkbox-wrapper,
+.ev-rules--compact > .cds--form-item:has(.cds--checkbox) {
+  grid-column: 1 / -1;
+}
+
+.ev-attending {
+  margin-inline-start: $spacing-03;
+}
+.ev-attendees__guest {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: $spacing-04;
 }

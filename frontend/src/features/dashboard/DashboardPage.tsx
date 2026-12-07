@@ -25,6 +25,10 @@ import './dashboard.scss';
 
 // The working-groups part is its own chunk: the first paint of the dashboard does not wait for it.
 const DashboardPinboard = lazy(() => import('../workinggroups/DashboardPinboard'));
+const EventOffers = lazy(() => import('./EventOffers'));
+
+/** Free event places shown to people who do not staff open days: the same 14 days as the open-day warning. */
+const EVENT_OFFER_DAYS = 14;
 
 /**
  * The landing page. Sections follow what the API returns and what the person may do: a person with a staffing level
@@ -140,9 +144,21 @@ export function DashboardPage() {
                 canSignUp={canSignUp}
                 canFindOpenDays={canFindOpenDays}
                 canOpenEvents={canOpenEvents}
+                eventOffers={
+                  canOpenEvents && (
+                    <Suspense fallback={null}>
+                      <EventOffers now={now} days={data.staffing.warningWindowDays} />
+                    </Suspense>
+                  )
+                }
               />
             ) : (
               <>
+                {canOpenEvents && (
+                  <Suspense fallback={null}>
+                    <EventOffers now={now} days={EVENT_OFFER_DAYS} tile />
+                  </Suspense>
+                )}
                 {labRulesStatus && <LabRulesTile status={labRulesStatus} />}
                 <NextOpenDayTile next={upcoming[0]} now={now} />
               </>

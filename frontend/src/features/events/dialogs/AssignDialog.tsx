@@ -27,7 +27,6 @@ type Values = {
   firstName: string;
   lastName: string;
   email: string;
-  phone: string;
   override: boolean;
 };
 
@@ -66,7 +65,6 @@ export function AssignDialog({
       firstName: '',
       lastName: '',
       email: '',
-      phone: '',
       override: false,
     },
   });
@@ -93,7 +91,6 @@ export function AssignDialog({
             firstName: value.entry === 'free' ? value.firstName.trim() : undefined,
             lastName: value.entry === 'free' ? value.lastName.trim() : undefined,
             email: value.entry === 'free' ? value.email.trim() || null : null,
-            phone: value.entry === 'free' ? value.phone.trim() || null : null,
             overrideConflict: value.override,
           }),
     onSuccess: async () => {
@@ -110,7 +107,7 @@ export function AssignDialog({
     !move &&
     (values.entry === 'person'
       ? !values.person
-      : !values.firstName.trim() || !values.lastName.trim() || !(values.email.trim() || values.phone.trim()));
+      : !values.firstName.trim() || !values.lastName.trim() || !values.email.trim());
   const blocked = !activeShiftId || !activeRequirementId || unchanged || noWho || (conflict && !values.override);
   const submit = form.handleSubmit((value) => {
     if (!mutation.isPending) mutation.mutate(value);
@@ -233,13 +230,6 @@ export function AssignDialog({
                   </FieldRow>
                   <FieldRow>
                     <TextInput id="ev-assign-email" type="email" labelText="Email" {...form.register('email')} />
-                    <TextInput
-                      id="ev-assign-phone"
-                      type="tel"
-                      labelText="Phone"
-                      helperText="Email or phone is required."
-                      {...form.register('phone')}
-                    />
                   </FieldRow>
                 </Stack>
               )}

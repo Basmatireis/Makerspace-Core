@@ -44,11 +44,6 @@ export interface EventSignup {
      * @nullable
      */
   email?: string | null;
-  /**
-     * @maxLength 40
-     * @nullable
-     */
-  phone?: string | null;
   source: EventAssignmentSource;
   status: EventAssignmentStatus;
   /** @nullable */

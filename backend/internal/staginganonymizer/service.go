@@ -134,6 +134,8 @@ func (s *Service) Anonymize(ctx context.Context, baseURL string) (Result, error)
 		}},
 		{"align login emails", q.AlignPasswordIdentitiesWithPeople},
 		{"anonymize event sign-ups", q.AnonymizeEventSignups},
+		{"anonymize event attendees", q.AnonymizeEventAttendees},
+		{"delete event e-mail codes", q.DeleteEventEmailCodes},
 		{"clear event internal descriptions", q.ClearEventTexts},
 		{"neutralize event tasks", q.NeutralizeEventTasks},
 		{"neutralize working group tasks", q.NeutralizeWorkingGroupTasks},

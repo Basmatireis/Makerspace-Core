@@ -8,6 +8,7 @@ import { currentUserFixture, fixturePersonId, otherPersonId } from '../../test/f
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
 import { addDays, todayOn } from '../workinggroups/taskModel';
+import { participationFixture, sessionFixture } from '../events/testData';
 
 const printId = '0192f6f8-743e-7c77-a349-cd07c3e8e001';
 const woodId = '0192f6f8-743e-7c77-a349-cd07c3e8e002';
@@ -126,6 +127,35 @@ const removeButton = (label: HTMLElement) =>
   label.closest('.cds--popover-container')?.querySelector('button') as HTMLButtonElement;
 
 describe('dashboard pinboard', () => {
+  it('puts pinned events at the top for people who read events', async () => {
+    serve([PermissionId.working_groupsread, PermissionId.eventsread]);
+    const starts = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    const ends = new Date(Date.now() + 3 * 86_400_000 + 7_200_000).toISOString();
+    server.use(
+      http.get('*/api/v1/event-participation', () =>
+        HttpResponse.json({
+          items: [
+            participationFixture({
+              eventName: 'Christmas party',
+              eventPinned: true,
+              sessions: [sessionFixture({ startsAt: starts, endsAt: ends })],
+              shifts: [],
+            }),
+            participationFixture({ eventName: 'Not pinned', eventId: '0192f6f8-743e-7c77-a349-cd07c3e8b0ff' }),
+          ],
+        }),
+      ),
+    );
+    renderRoute(<App />, '/dashboard');
+    const table = await screen.findByRole('table', { name: 'Pinboard' });
+    await waitFor(() => expect(within(table).getAllByRole('row')[1].textContent).toContain('Christmas party'));
+    expect(within(table).getByRole('link', { name: 'Christmas party' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/events/'),
+    );
+    expect(within(table).queryByText('Not pinned')).not.toBeInTheDocument();
+  });
+
   it('lists what is yours, then what is not ok, then notes, and expands a machine row', async () => {
     const user = userEvent.setup();
     serve([PermissionId.working_groupsread]);

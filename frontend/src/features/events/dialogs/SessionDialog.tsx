@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Checkbox, InlineNotification, Modal, TextArea, TextInput, TimePicker } from '@carbon/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
@@ -33,12 +34,15 @@ export function SessionDialog({
   session,
   lastDate,
   onClose,
+  switcher,
 }: {
   event: Event;
   session?: EventSession;
   /** The day of the latest session, so the next one starts on the same day. */
   lastDate?: string;
   onClose: () => void;
+  /** The Programme item / Shift switch of "Add to schedule"; adding only. */
+  switcher?: ReactNode;
 }) {
   const client = useQueryClient();
   const initialDate = session
@@ -89,10 +93,10 @@ export function SessionDialog({
     <>
       <Modal
         open={!guard.dialogOpen}
-        size="md"
-        modalHeading={session ? 'Edit session' : 'Add session'}
+        size={switcher ? 'lg' : 'md'}
+        modalHeading={session ? 'Edit programme item' : switcher ? 'Add to schedule' : 'Add programme item'}
         modalLabel={event.name}
-        primaryButtonText={save.isPending ? 'Saving…' : session ? 'Save session' : 'Add session'}
+        primaryButtonText={save.isPending ? 'Saving…' : session ? 'Save' : 'Add programme item'}
         secondaryButtonText="Cancel"
         primaryButtonDisabled={save.isPending}
         preventCloseOnClickOutside
@@ -100,6 +104,7 @@ export function SessionDialog({
         onRequestSubmit={() => void submit()}
       >
         <FormSections>
+          {switcher}
           {save.isError && (
             <InlineNotification
               kind="error"
@@ -127,7 +132,7 @@ export function SessionDialog({
             />
           </FormSection>
           <FormSection title="When">
-            <FieldRow cols={3}>
+            <FieldRow>
               <Controller
                 name="date"
                 control={form.control}
@@ -135,7 +140,7 @@ export function SessionDialog({
                 render={({ field, fieldState }) => (
                   <DateInput
                     id="ev-session-date"
-                    labelText="Day"
+                    labelText="Start day"
                     value={field.value}
                     onChange={(next) => {
                       // The end day follows the start day until someone sets a different one.
@@ -150,16 +155,30 @@ export function SessionDialog({
               />
               <TimePicker
                 id="ev-session-start"
-                labelText="Start (24-hour)"
+                labelText="Start time (24-hour)"
                 placeholder="HH:MM"
                 pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
                 invalid={Boolean(form.formState.errors.start)}
                 invalidText="Use HH:MM."
                 {...form.register('start', { required: true, pattern: CLOCK })}
               />
+            </FieldRow>
+            <FieldRow>
+              <Controller
+                name="endDate"
+                control={form.control}
+                render={({ field }) => (
+                  <DateInput
+                    id="ev-session-end-date"
+                    labelText="End day"
+                    value={field.value}
+                    onChange={field.onChange}
+                  />
+                )}
+              />
               <TimePicker
                 id="ev-session-end"
-                labelText="End (24-hour)"
+                labelText="End time (24-hour)"
                 placeholder="HH:MM"
                 pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
                 invalid={Boolean(form.formState.errors.end)}
@@ -174,20 +193,6 @@ export function SessionDialog({
               />
             </FieldRow>
             <OvernightHint text={overnightHint(date, form.watch('start'), form.watch('end'), endDate)} />
-            {endDate !== date && (
-              <Controller
-                name="endDate"
-                control={form.control}
-                render={({ field }) => (
-                  <DateInput
-                    id="ev-session-end-date"
-                    labelText="Ends on"
-                    value={field.value}
-                    onChange={field.onChange}
-                  />
-                )}
-              />
-            )}
           </FormSection>
           <FormSection title="Visibility">
             <Controller

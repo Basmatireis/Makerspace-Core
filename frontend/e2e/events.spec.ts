@@ -48,7 +48,6 @@ function currentUser(permissions: string[]) {
       firstName: 'Ada',
       lastName: 'Lovelace',
       email: 'ada@example.test',
-      phone: null,
       roles: [],
       account,
       createdAt: timestamp,
@@ -127,6 +126,7 @@ function event(overrides: Record<string, unknown> = {}) {
     location: 'Main workshop',
     ownerPersonId: personId,
     ownerName: 'Ada Lovelace',
+    pinned: false,
     status: 'confirmed',
     publicTitle: 'Open workshop exhibition',
     publicDescription: 'Meet the makers.',
@@ -195,6 +195,7 @@ const shift = {
   signupOpensAt: null,
   signupClosesAt: null,
   isPublic: true,
+  eligibleOnly: false,
   status: 'open',
   linkedSessionStatus: 'scheduled',
   requirements: [
@@ -232,7 +233,6 @@ const helpers = {
       personId,
       displayName: 'Grace Hopper',
       email: 'grace@example.test',
-      phone: null,
       sources: ['authenticated_self'],
       conflictOverridden: false,
       shifts: [
@@ -256,10 +256,15 @@ const helpers = {
 };
 const participation = {
   eventId,
+  eventName: 'Autumn exhibition',
+  eventPinned: false,
+  invited: false,
+  location: 'Main workshop',
   status: 'confirmed',
   canSignup: true,
   canSeeNames: false,
   myAssignments: [],
+  attendance: [],
   sessions: [session],
   shifts: [
     {
@@ -286,6 +291,10 @@ const participation = {
           reason: null,
           opensAt: null,
           roleNames: [],
+          trainingNames: [],
+          missingTrainings: [],
+          publicSignup: 'none',
+          isPublic: false,
           helpers: null,
         },
         {
@@ -299,6 +308,10 @@ const participation = {
           reason: 'roles_only',
           opensAt: null,
           roleNames: ['First aider'],
+          trainingNames: [],
+          missingTrainings: [],
+          publicSignup: 'none',
+          isPublic: false,
           helpers: null,
         },
       ],
@@ -393,6 +406,12 @@ async function mockApi(page: Page, options: Mock = {}) {
       return json(route, { items: [event(options.event)], page: 1, pageSize: 25, total: 1 });
     if (path === `/api/v1/events/${eventId}`) return json(route, event(options.event));
     if (path === `/api/v1/events/${eventId}/participation`) return json(route, participation);
+    if (path === '/api/v1/event-participation') return json(route, { items: [participation] });
+    if (path === `/api/v1/events/${eventId}/attendance`) return json(route, { items: [] });
+    if (path === `/api/v1/events/${eventId}/invitations`) return json(route, { items: [] });
+    if (path === '/api/v1/event-trainings') return json(route, { items: [] });
+    if (path === `/api/v1/public/events/${publicId}/email-codes` && method === 'POST')
+      return route.fulfill({ status: 204 });
     if (
       path === `/api/v1/events/${eventId}/shifts/${shiftId}/requirements/${openRequirementId}/join` &&
       method === 'POST'
@@ -433,54 +452,69 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
 });
 
-test('lists events for organizers and opens them in edit mode', async ({ page }) => {
+test('lists events for organizers with a detail panel', async ({ page }) => {
   await mockApi(page, { permissions: ['events.read', 'events.manage'] });
   await page.goto('/events');
   await expect(page.getByRole('heading', { name: 'Events' })).toBeVisible();
   const toolbar = page.getByLabel('Events toolbar');
-  await expect(toolbar.getByRole('searchbox', { name: 'Search events' })).toBeVisible();
+  await expect(toolbar.getByRole('searchbox', { name: 'Search' })).toBeVisible();
   await expect(toolbar.getByRole('button', { name: 'Filters' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Drafts' })).toBeVisible();
-  await expect(page.getByRole('columnheader', { name: 'Places filled' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Autumn exhibition' })).toHaveAttribute(
-    'href',
-    `/events/${eventId}?mode=edit`,
-  );
+  await expect(toolbar.getByRole('button', { name: 'Create event' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /Short-staffed/ })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Staffing' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Autumn exhibition' })).toHaveAttribute('href', `/events/${eventId}`);
+  await page.getByRole('cell', { name: 'Ada Lovelace' }).click();
+  await expect(page.getByRole('link', { name: 'Open event' })).toBeVisible();
   await expectAccessible(page);
   await expectNoHorizontalOverflow(page);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('tab', { name: /Upcoming events/ }).click();
+  await expect(page.getByText('No upcoming shifts')).toBeVisible();
+  await expectAccessible(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole('link', { name: 'Autumn exhibition' }).last()).toBeVisible();
+  await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
 });
 
-test('walks through the edit mode tabs at desktop and narrow widths', async ({ page }) => {
+test('walks through the event page tabs at desktop and narrow widths', async ({ page }) => {
   await mockApi(page, { permissions: ['events.read', 'events.manage', 'events.staffing.manage', 'events.assign'] });
-  await page.goto(`/events/${eventId}?mode=edit`);
+  await page.goto(`/events/${eventId}`);
   await expect(page.getByRole('heading', { name: 'Autumn exhibition' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Next steps' })).toBeVisible();
-  await expect(page.getByText('3 places still open')).toBeVisible();
+  await expect(page.getByRole('listitem', { name: 'Programme: Exhibition' })).toBeVisible();
+  await expect(page.getByRole('listitem', { name: /^Setup,/ })).toBeVisible();
   await expectAccessible(page);
-
-  await page.getByRole('tab', { name: 'Programme' }).click();
-  await expect(page.getByText('Exhibition', { exact: true })).toBeVisible();
-  await expect(page.getByText('Setup').first()).toBeVisible();
+  await page.getByRole('listitem', { name: /^Setup,/ }).click();
+  await expect(page.getByRole('heading', { name: 'Setup' })).toBeVisible();
   await expectAccessible(page);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
 
-  await page.getByRole('tab', { name: 'Helpers' }).click();
-  await expect(page.getByText('Grace Hopper').first()).toBeVisible();
-  await expect(page.getByText('Open place').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Select' }).click();
+  await page.getByRole('checkbox', { name: /^Select Setup/ }).check({ force: true });
+  await expect(page.getByText('1 selected')).toBeVisible();
   await expectAccessible(page);
+  await page.getByRole('button', { name: 'Done' }).click();
 
-  await page.getByRole('tab', { name: 'Tasks' }).click();
+  await page.getByRole('button', { name: 'Add' }).click();
+  await expect(page.getByRole('heading', { name: 'Add to schedule' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Shift' }).click();
+  await expect(page.getByRole('heading', { name: 'Add to schedule' })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  await page.getByRole('tab', { name: /Tasks/ }).click();
   await expect(page.getByText('Prepare exhibits', { exact: true }).first()).toBeVisible();
-  await expect(page.getByText(/Overdue/).first()).toBeVisible();
   await expectAccessible(page);
 
-  await page.getByRole('tab', { name: 'Public page' }).click();
-  await expect(page.getByRole('heading', { name: 'Live preview' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Help us' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Properties' }).click();
+  await expect(page.getByRole('heading', { name: 'Event', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Preview of the public page')).toBeVisible();
   await expectAccessible(page);
   await expectNoHorizontalOverflow(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('tab', { name: 'Schedule' }).click();
+  await expect(page.getByRole('listitem', { name: /^Setup,/ })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page);
 });
 
 test('opens the Go live panel with the server checklist', async ({ page }) => {
@@ -502,7 +536,7 @@ test('opens the Go live panel with the server checklist', async ({ page }) => {
       }),
     },
   });
-  await page.goto(`/events/${eventId}?mode=edit`);
+  await page.goto(`/events/${eventId}?tab=properties`);
   await page.getByRole('button', { name: 'Go live' }).click();
   await expect(page.getByRole('heading', { name: 'Go live' })).toBeVisible();
   await expect(page.getByText('An owner is assigned')).toBeVisible();
@@ -510,12 +544,12 @@ test('opens the Go live panel with the server checklist', async ({ page }) => {
   await expectAccessible(page);
 });
 
-test('lets a member join a place from the participant view', async ({ page }) => {
+test('lets a member join a place from the schedule', async ({ page }) => {
   let joined = false;
   await mockApi(page, { permissions: ['events.read', 'events.signup'], onJoin: () => (joined = true) });
   await page.goto(`/events/${eventId}`);
   await expect(page.getByRole('heading', { name: 'Autumn exhibition' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Members with role First aider only' })).toBeVisible();
+  await expect(page.getByText('Members with role First aider only')).toBeVisible();
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Join' }).click();
   await expect.poll(() => joined).toBe(true);
@@ -536,7 +570,6 @@ test('shows the public page without the app shell and signs a visitor up', async
           firstName: 'Grace',
           lastName: 'Hopper',
           email: 'grace@example.test',
-          phone: null,
           source: 'public_signup',
           status: 'active',
           cancelledAt: null,
@@ -560,7 +593,9 @@ test('shows the public page without the app shell and signs a visitor up', async
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('First name').fill('Grace');
   await dialog.getByLabel('Last name').fill('Hopper');
-  await dialog.getByLabel('Email').fill('grace@example.test');
+  await dialog.getByLabel('E-mail').fill('grace@example.test');
+  await dialog.getByRole('button', { name: 'Send code' }).click();
+  await dialog.getByLabel('Code from the e-mail').fill('123456');
   await expectAccessible(page);
   await dialog.getByRole('button', { name: 'Confirm signup' }).click();
   await expect(dialog.getByLabel('One-time management link')).toHaveValue(/#token=one-time-secret$/);
@@ -569,9 +604,61 @@ test('shows the public page without the app shell and signs a visitor up', async
 
 test('captures desktop and narrow screenshots for review', async ({ page }) => {
   test.skip(!process.env.EVENT_SCREENSHOTS, 'only for manual visual review');
+  test.setTimeout(180_000);
   await mockApi(page, {
     permissions: ['events.read', 'events.manage', 'events.staffing.manage', 'events.assign', 'events.signup'],
   });
+  // Sample invitations to the whole event, one per answer, for the Invitations tab.
+  const attendanceId = '0192f6f8-743e-7c77-a349-cd07c3e8b0aa';
+  await page.route(`**/api/v1/events/${eventId}/attendance`, (route) =>
+    json(route, {
+      items: [
+        {
+          id: attendanceId,
+          eventId,
+          sessionId: null,
+          shiftId: null,
+          capacity: null,
+          eligibilityMode: 'anyone',
+          roles: [],
+          trainings: [],
+          publicSignup: 'none',
+          isPublic: false,
+          attendeeCount: 1,
+          myAttendeeId: null,
+          missingRoles: false,
+          missingTrainings: [],
+          invitation: null,
+          attendees: null,
+          version: 1,
+          createdAt: '2026-10-04T12:00:00Z',
+          updatedAt: '2026-10-04T12:00:00Z',
+        },
+      ],
+    }),
+  );
+  await page.route(`**/api/v1/events/${eventId}/invitations`, (route) =>
+    json(route, {
+      items: (
+        [
+          ['Jo', 'accepted'],
+          ['Kim', 'declined'],
+          ['Lee', 'pending'],
+        ] as const
+      ).map(([firstName, response], index) => ({
+        id: `0192f6f8-743e-7c77-a349-cd07c3e8b0b${index}`,
+        attendanceId,
+        personId: `0192f6f8-743e-7c77-a349-cd07c3e8b0c${index}`,
+        firstName,
+        lastName: 'Avery',
+        roleId: null,
+        roleName: index ? 'Supervisor' : null,
+        response,
+        respondedAt: response === 'pending' ? null : '2026-10-05T12:00:00Z',
+        createdAt: '2026-10-04T12:00:00Z',
+      })),
+    }),
+  );
   for (const [name, width, height] of [
     ['desktop', 1440, 1000],
     ['mobile', 375, 812],
@@ -579,12 +666,10 @@ test('captures desktop and narrow screenshots for review', async ({ page }) => {
     await page.setViewportSize({ width, height });
     for (const [label, url] of [
       ['list', '/events'],
-      ['participant', `/events/${eventId}`],
-      ['overview', `/events/${eventId}?mode=edit`],
-      ['programme', `/events/${eventId}?mode=edit&tab=programme`],
-      ['helpers', `/events/${eventId}?mode=edit&tab=helpers`],
-      ['tasks', `/events/${eventId}?mode=edit&tab=tasks`],
-      ['public-tab', `/events/${eventId}?mode=edit&tab=public`],
+      ['schedule', `/events/${eventId}`],
+      ['tasks', `/events/${eventId}?tab=tasks`],
+      ['invitations', `/events/${eventId}?tab=invitations`],
+      ['properties', `/events/${eventId}?tab=properties`],
       ['public', `/events/public/${publicId}`],
     ]) {
       await page.goto(url);

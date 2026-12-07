@@ -250,7 +250,7 @@ export const EventCreatePage = lazy(() =>
   import('../features/events/EventCreatePage').then(({ EventCreatePage }) => ({ default: EventCreatePage })),
 );
 export const EventDetailPage = lazy(() =>
-  import('../features/events/EventDetailPage').then(({ EventDetailPage }) => ({ default: EventDetailPage })),
+  import('../features/events/EventPage').then(({ EventPage }) => ({ default: EventPage })),
 );
 export const PublicEventPage = lazy(() =>
   import('../features/events/PublicEventPage').then(({ PublicEventPage }) => ({ default: PublicEventPage })),
@@ -258,6 +258,11 @@ export const PublicEventPage = lazy(() =>
 export const EventSignupManagementPage = lazy(() =>
   import('../features/events/EventSignupManagementPage').then(({ EventSignupManagementPage }) => ({
     default: EventSignupManagementPage,
+  })),
+);
+export const EventRegistrationManagementPage = lazy(() =>
+  import('../features/events/EventRegistrationManagementPage').then(({ EventRegistrationManagementPage }) => ({
+    default: EventRegistrationManagementPage,
   })),
 );
 export const NotificationSettingsPage = lazy(() => import('../features/notificationsettings/NotificationSettingsPage'));

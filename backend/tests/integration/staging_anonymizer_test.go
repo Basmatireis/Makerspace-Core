@@ -86,10 +86,10 @@ func seedStagingPersonalData(t *testing.T, pool *pgxpool.Pool) (master, plain, o
 	exec(`INSERT INTO event_shift_requirements (id, event_id, shift_id, name, required_count)
 		VALUES ($1, $2, $3, 'Host', 2)`, requirementID, eventID, shiftID)
 	exec(`INSERT INTO event_shift_assignments (id, event_id, shift_id, requirement_id, first_name_snapshot,
-			last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized, source, status,
+			last_name_snapshot, email_snapshot, email_normalized, source, status,
 			management_token_digest)
 		VALUES ($1, $2, $3, $4, 'Zebracanary', 'Guest', 'zebracanary.guest@real.example',
-			'zebracanary.guest@real.example', '+43 1 zebracanary', '+431zebracanary', 'public_signup', 'active',
+			'zebracanary.guest@real.example', 'public_signup', 'active',
 			decode(repeat('ef', 32), 'hex'))`, ids.New(), eventID, shiftID, requirementID)
 
 	// Survey with a free-text answer.

@@ -232,9 +232,13 @@ SELECT
     (SELECT count(*) FROM training_records WHERE person_id = ANY(($1::text[])::uuid[]))::bigint AS training_records,
     (SELECT count(*) FROM laborordnung_confirmations WHERE person_id = ANY(($1::text[])::uuid[]))::bigint AS lab_rules_confirmations,
     (SELECT count(*) FROM open_day_assignments WHERE person_id = ANY(($1::text[])::uuid[]))::bigint AS open_day_assignments,
-    (SELECT count(*) FROM event_shift_assignments WHERE person_id = ANY(($1::text[])::uuid[]))::bigint AS event_shift_assignments,
+    ((SELECT count(*) FROM event_shift_assignments WHERE person_id = ANY(($1::text[])::uuid[]))
+        + (SELECT count(*) FROM event_attendees WHERE person_id = ANY(($1::text[])::uuid[])))::bigint
+        AS event_shift_assignments,
     ((SELECT count(*) FROM events WHERE owner_person_id = ANY(($1::text[])::uuid[]))
-        + (SELECT count(*) FROM event_tasks WHERE assignee_person_id = ANY(($1::text[])::uuid[])))::bigint AS event_planning,
+        + (SELECT count(*) FROM event_tasks WHERE assignee_person_id = ANY(($1::text[])::uuid[]))
+        + (SELECT count(*) FROM event_invitations WHERE person_id = ANY(($1::text[])::uuid[])))::bigint
+        AS event_planning,
     (SELECT count(*) FROM orders WHERE customer_person_id = ANY(($1::text[])::uuid[]))::bigint AS orders,
     (SELECT count(*) FROM machine_jobs
         WHERE customer_person_id = ANY(($1::text[])::uuid[])
@@ -446,6 +450,48 @@ func (q *Queries) CreatePerson(ctx context.Context, arg CreatePersonParams) (Per
 		&i.LastVisitOn,
 	)
 	return i, err
+}
+
+const deleteDuplicateMergeEventAttendees = `-- name: DeleteDuplicateMergeEventAttendees :execrows
+DELETE FROM event_attendees source
+USING event_attendees target
+WHERE source.person_id = $1 AND target.person_id = $2
+  AND source.attendance_id = target.attendance_id AND source.status = 'active' AND target.status = 'active'
+`
+
+type DeleteDuplicateMergeEventAttendeesParams struct {
+	SourcePersonID *uuid.UUID
+	TargetPersonID *uuid.UUID
+}
+
+// One active registration per target and Person: the target's registration wins.
+func (q *Queries) DeleteDuplicateMergeEventAttendees(ctx context.Context, arg DeleteDuplicateMergeEventAttendeesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteDuplicateMergeEventAttendees, arg.SourcePersonID, arg.TargetPersonID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteDuplicateMergeEventInvitations = `-- name: DeleteDuplicateMergeEventInvitations :execrows
+DELETE FROM event_invitations source
+USING event_invitations target
+WHERE source.person_id = $1 AND target.person_id = $2
+  AND source.attendance_id = target.attendance_id
+`
+
+type DeleteDuplicateMergeEventInvitationsParams struct {
+	SourcePersonID uuid.UUID
+	TargetPersonID uuid.UUID
+}
+
+// One invitation per registration and Person: the target's invitation wins.
+func (q *Queries) DeleteDuplicateMergeEventInvitations(ctx context.Context, arg DeleteDuplicateMergeEventInvitationsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteDuplicateMergeEventInvitations, arg.SourcePersonID, arg.TargetPersonID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteDuplicateMergeExcusals = `-- name: DeleteDuplicateMergeExcusals :execrows
@@ -1800,6 +1846,42 @@ func (q *Queries) MoveMergeAuthIdentities(ctx context.Context, arg MoveMergeAuth
 	return result.RowsAffected(), nil
 }
 
+const moveMergeEventAttendees = `-- name: MoveMergeEventAttendees :execrows
+UPDATE event_attendees SET person_id = $1, updated_at = now()
+WHERE person_id = $2
+`
+
+type MoveMergeEventAttendeesParams struct {
+	TargetPersonID *uuid.UUID
+	SourcePersonID *uuid.UUID
+}
+
+func (q *Queries) MoveMergeEventAttendees(ctx context.Context, arg MoveMergeEventAttendeesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, moveMergeEventAttendees, arg.TargetPersonID, arg.SourcePersonID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const moveMergeEventInvitations = `-- name: MoveMergeEventInvitations :execrows
+UPDATE event_invitations SET person_id = $1
+WHERE person_id = $2
+`
+
+type MoveMergeEventInvitationsParams struct {
+	TargetPersonID uuid.UUID
+	SourcePersonID uuid.UUID
+}
+
+func (q *Queries) MoveMergeEventInvitations(ctx context.Context, arg MoveMergeEventInvitationsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, moveMergeEventInvitations, arg.TargetPersonID, arg.SourcePersonID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const moveMergeExcusals = `-- name: MoveMergeExcusals :execrows
 UPDATE staffing_excusals SET person_id = $1 WHERE person_id = $2
 `
@@ -2304,6 +2386,17 @@ WITH c01 AS (
 ), c59 AS (
     UPDATE staffing_excusals SET created_by_account_id = $1::uuid
     WHERE created_by_account_id = $2::uuid RETURNING 1
+), c60 AS (
+    UPDATE event_attendees SET
+        created_by_account_id = CASE WHEN created_by_account_id = $2::uuid
+            THEN $1::uuid ELSE created_by_account_id END,
+        cancelled_by_account_id = CASE WHEN cancelled_by_account_id = $2::uuid
+            THEN $1::uuid ELSE cancelled_by_account_id END
+    WHERE created_by_account_id = $2::uuid
+       OR cancelled_by_account_id = $2::uuid RETURNING 1
+), c61 AS (
+    UPDATE event_invitations SET invited_by_account_id = $1::uuid
+    WHERE invited_by_account_id = $2::uuid RETURNING 1
 )
 SELECT (
     (SELECT count(*) FROM c01) + (SELECT count(*) FROM c02) + (SELECT count(*) FROM c03) + (SELECT count(*) FROM c04)
@@ -2320,7 +2413,8 @@ SELECT (
     + (SELECT count(*) FROM c45) + (SELECT count(*) FROM c46) + (SELECT count(*) FROM c47) + (SELECT count(*) FROM c48)
     + (SELECT count(*) FROM c49) + (SELECT count(*) FROM c50) + (SELECT count(*) FROM c51) + (SELECT count(*) FROM c52)
     + (SELECT count(*) FROM c53) + (SELECT count(*) FROM c54) + (SELECT count(*) FROM c55) + (SELECT count(*) FROM c56)
-    + (SELECT count(*) FROM c57) + (SELECT count(*) FROM c58) + (SELECT count(*) FROM c59)
+    + (SELECT count(*) FROM c57) + (SELECT count(*) FROM c58) + (SELECT count(*) FROM c59) + (SELECT count(*) FROM c60)
+    + (SELECT count(*) FROM c61)
 )::bigint AS moved
 `
 

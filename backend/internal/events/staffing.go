@@ -48,7 +48,6 @@ func (s *Service) ListAssignments(
 				FirstName:                     row.FirstNameSnapshot,
 				LastName:                      row.LastNameSnapshot,
 				Email:                         row.EmailSnapshot,
-				Phone:                         row.PhoneSnapshot,
 				Source:                        AssignmentSource(row.Source),
 				Status:                        AssignmentStatus(row.Status),
 				ConflictOverriddenByAccountID: row.ConflictOverriddenByAccountID,
@@ -268,7 +267,7 @@ func (s *Service) FindPeople(
 	for _, row := range rows {
 		item := PersonOption{ID: row.ID, FirstName: row.FirstName, LastName: row.LastName}
 		if principal.Has(authorization.EventsAssign) {
-			item.Email, item.Phone = row.Email, row.Phone
+			item.Email = row.Email
 		}
 		result = append(result, item)
 	}
@@ -291,14 +290,10 @@ func (s *Service) FindAssignmentPersonMatches(
 	if err != nil {
 		return nil, err
 	}
-	rows, err := eventsdb.New(s.pool).
-		FindEventPeopleByExactContact(
-			ctx,
-			eventsdb.FindEventPeopleByExactContactParams{
-				EmailNormalized: assignment.EmailNormalized,
-				PhoneNormalized: assignment.PhoneNormalized,
-			},
-		)
+	if assignment.EmailNormalized == nil {
+		return []PersonOption{}, nil
+	}
+	rows, err := eventsdb.New(s.pool).FindEventPeopleByExactContact(ctx, *assignment.EmailNormalized)
 	if err != nil {
 		return nil, err
 	}
@@ -311,7 +306,6 @@ func (s *Service) FindAssignmentPersonMatches(
 				FirstName: row.FirstName,
 				LastName:  row.LastName,
 				Email:     row.Email,
-				Phone:     row.Phone,
 			},
 		)
 	}
@@ -328,7 +322,7 @@ func (s *Service) createAssignment(
 	requestID *uuid.UUID,
 ) (Assignment, *string, error) {
 	firstName, lastName := input.FirstName, input.LastName
-	email, phone := input.Email, input.Phone
+	email := input.Email
 	if input.PersonID != nil && source != SourceAuthenticatedSelf {
 		person, err := eventsdb.New(s.pool).GetEventPerson(ctx, *input.PersonID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -337,7 +331,7 @@ func (s *Service) createAssignment(
 		if err != nil {
 			return Assignment{}, nil, err
 		}
-		firstName, lastName, email, phone = person.FirstName, person.LastName, person.Email, person.Phone
+		firstName, lastName, email = person.FirstName, person.LastName, person.Email
 	}
 	firstName, err := cleanRequired(firstName, "firstName", 100)
 	if err != nil {
@@ -347,7 +341,11 @@ func (s *Service) createAssignment(
 	if err != nil {
 		return Assignment{}, nil, err
 	}
-	emailDisplay, emailNormalized, phoneDisplay, phoneNormalized, err := normalizeContact(email, phone)
+	// Members are found by their person; helpers without an account must give an e-mail address.
+	emailDisplay, emailNormalized, err := normalizeEmailContact(email)
+	if err == nil && emailNormalized == nil && input.PersonID == nil {
+		err = apperror.Invalid("email is required")
+	}
 	if err != nil {
 		return Assignment{}, nil, err
 	}
@@ -383,6 +381,23 @@ func (s *Service) createAssignment(
 	}
 	if publicFlow && !isEffectivePublicSignup(event, shift) {
 		return Assignment{}, nil, signupUnavailable()
+	}
+	// On the public page only listed positions take signups, and without an account only those open to people
+	// without one.
+	if publicFlow && (!req.IsPublic || (input.PersonID == nil && PublicSignup(req.PublicSignup) == PublicSignupNone)) {
+		return Assignment{}, nil, signupUnavailable()
+	}
+	if publicFlow && input.PersonID != nil {
+		missing, missingErr := q.CountMissingEventRequirementTrainings(
+			ctx,
+			eventsdb.CountMissingEventRequirementTrainingsParams{RequirementID: req.ID, PersonID: *input.PersonID},
+		)
+		if missingErr != nil {
+			return Assignment{}, nil, missingErr
+		}
+		if missing > 0 {
+			return Assignment{}, nil, signupUnavailable()
+		}
 	}
 	if EligibilityMode(req.EligibilityMode) == EligibilityRoles {
 		if input.PersonID == nil {
@@ -435,7 +450,7 @@ func (s *Service) createAssignment(
 		}
 		conflict = len(rows) != 0
 	} else {
-		for _, key := range lockKeys(emailNormalized, phoneNormalized) {
+		for _, key := range lockKeys(emailNormalized) {
 			if err = q.AdvisoryLockEventContact(ctx, key); err != nil {
 				return Assignment{}, nil, err
 			}
@@ -445,7 +460,6 @@ func (s *Service) createAssignment(
 			eventsdb.FindContactEventShiftConflictsParams{
 				ExcludeAssignmentID: uuid.Nil,
 				EmailNormalized:     emailNormalized,
-				PhoneNormalized:     phoneNormalized,
 				EndsAt:              shift.EndsAt,
 				StartsAt:            shift.StartsAt,
 			},
@@ -497,8 +511,6 @@ func (s *Service) createAssignment(
 			LastNameSnapshot:              &lastName,
 			EmailSnapshot:                 emailDisplay,
 			EmailNormalized:               emailNormalized,
-			PhoneSnapshot:                 phoneDisplay,
-			PhoneNormalized:               phoneNormalized,
 			Source:                        string(source),
 			CreatedByAccountID:            creator,
 			ManagementTokenDigest:         digest,
@@ -619,7 +631,82 @@ func validateRequirementInput(input RequirementInput) (RequirementInput, error) 
 	if input.EligibilityMode == EligibilityRoles && len(input.EligibleRoleIDs) == 0 {
 		return input, apperror.Invalid("role eligibility requires at least one Role")
 	}
+	if input.PublicSignup, input.IsPublic, err = validatePublicSignup(
+		input.PublicSignup,
+		input.IsPublic,
+		input.EligibilityMode,
+	); err != nil {
+		return input, err
+	}
+	input.TrainingIDs = uniqueIDs(input.TrainingIDs)
+	if len(input.TrainingIDs) > MaxRequiredTrainings {
+		return input, apperror.Invalid("at most 20 trainings can be required")
+	}
 	return input, nil
+}
+
+// MaxRequiredTrainings bounds the trainings a position or a registration may require.
+const MaxRequiredTrainings = 20
+
+// validatePublicSignup checks the public signup mode: people without an account can only sign up where any member
+// could, and such a position or registration is always listed on the public page.
+func validatePublicSignup(
+	mode PublicSignup,
+	isPublic bool,
+	eligibility EligibilityMode,
+) (PublicSignup, bool, error) {
+	if mode == "" {
+		mode = PublicSignupNone
+	}
+	switch mode {
+	case PublicSignupNone:
+		return mode, isPublic, nil
+	case PublicSignupVerified, PublicSignupAnonymous:
+		if eligibility != EligibilityAnyone {
+			return mode, isPublic, apperror.Invalid("signup without an account needs eligibility anyone")
+		}
+		return mode, true, nil
+	default:
+		return mode, isPublic, apperror.Invalid("publicSignup is invalid")
+	}
+}
+
+func uniqueIDs(values []uuid.UUID) []uuid.UUID {
+	seen := map[uuid.UUID]bool{}
+	result := make([]uuid.UUID, 0, len(values))
+	for _, value := range values {
+		if !seen[value] {
+			seen[value] = true
+			result = append(result, value)
+		}
+	}
+	return result
+}
+
+// replaceRequirementTrainings sets the trainings a position requires; every training must exist.
+func replaceRequirementTrainings(ctx context.Context, q *eventsdb.Queries, id uuid.UUID, trainingIDs []uuid.UUID) error {
+	if err := q.DeleteEventRequirementTrainings(ctx, id); err != nil {
+		return err
+	}
+	if len(trainingIDs) == 0 {
+		return nil
+	}
+	count, err := q.CountExistingTrainings(ctx, uuidStrings(trainingIDs))
+	if err != nil {
+		return err
+	}
+	if count != int64(len(trainingIDs)) {
+		return apperror.Invalid("a required training does not exist")
+	}
+	for _, trainingID := range trainingIDs {
+		if err := q.AddEventRequirementTraining(
+			ctx,
+			eventsdb.AddEventRequirementTrainingParams{RequirementID: id, TrainingID: trainingID},
+		); err != nil {
+			return databaseError(err)
+		}
+	}
+	return nil
 }
 
 func replaceRequirementRoles(
@@ -657,10 +744,10 @@ func assignmentFromRow(row eventsdb.EventShiftAssignment) Assignment {
 		ShiftID:                       row.ShiftID,
 		RequirementID:                 row.RequirementID,
 		PersonID:                      row.PersonID,
+		IsAnonymous:                   row.IsAnonymous,
 		FirstName:                     row.FirstNameSnapshot,
 		LastName:                      row.LastNameSnapshot,
 		Email:                         row.EmailSnapshot,
-		Phone:                         row.PhoneSnapshot,
 		Source:                        AssignmentSource(row.Source),
 		Status:                        AssignmentStatus(row.Status),
 		ConflictOverriddenByAccountID: row.ConflictOverriddenByAccountID,

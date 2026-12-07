@@ -249,7 +249,7 @@ func TestEventHelpersOverviewByPermission(t *testing.T) {
 	e.exec(`INSERT INTO people(id,first_name,last_name,email) VALUES($1,'Known','Visitor',$2)`, ids.New(), matchEmail)
 	if _, err = e.events.SignupAnonymous(ctx, fixture.event.PublicID, "192.0.2.80", events.AssignmentInput{
 		ShiftID: fixture.shift.ID, RequirementID: fixture.requirement, FirstName: "Known", LastName: "Visitor",
-		Email: &matchEmail,
+		Email: &matchEmail, EmailCode: emailCode(t, e.events, fixture.event.PublicID, &matchEmail),
 	}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +301,7 @@ func TestEventHelpersOverviewByPermission(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, helper := range nameView.Helpers {
-		if helper.Email != nil || helper.Phone != nil || helper.DisplayName == nil {
+		if helper.Email != nil || helper.DisplayName == nil {
 			t.Fatalf("names-only helper = %#v", helper)
 		}
 	}

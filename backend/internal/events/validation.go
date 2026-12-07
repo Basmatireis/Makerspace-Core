@@ -3,7 +3,6 @@ package events
 import (
 	"crypto/sha256"
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -15,9 +14,6 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/security"
 )
-
-var internationalPhone = regexp.MustCompile(`^\+[0-9]{8,15}$`)
-var localPhone = regexp.MustCompile(`^[0-9]{6,15}$`)
 
 func cleanRequired(value, field string, max int) (string, error) {
 	value = strings.TrimSpace(value)
@@ -41,42 +37,25 @@ func cleanOptional(value *string, max int) (*string, error) {
 	return &clean, nil
 }
 
-func normalizePhone(raw string) (display, normalized string, err error) {
-	display = strings.TrimSpace(raw)
-	if display == "" {
-		return "", "", errors.New("phone is required")
+// normalizeEmailContact cleans an optional e-mail address of a helper; nil when none is given.
+func normalizeEmailContact(email *string) (display, normalized *string, err error) {
+	if email == nil || strings.TrimSpace(*email) == "" {
+		return nil, nil, nil
 	}
-	normalized = strings.NewReplacer(" ", "", "-", "", "(", "", ")", "", ".", "", "/", "").Replace(display)
-	if strings.HasPrefix(normalized, "00") {
-		normalized = "+" + strings.TrimPrefix(normalized, "00")
+	cleanDisplay, cleanNormalized, emailErr := security.NormalizeEmail(*email)
+	if emailErr != nil {
+		return nil, nil, apperror.Invalid("email is invalid")
 	}
-	if !internationalPhone.MatchString(normalized) && !localPhone.MatchString(normalized) {
-		return "", "", errors.New("phone is invalid")
-	}
-	return display, normalized, nil
+	return &cleanDisplay, &cleanNormalized, nil
 }
 
-func normalizeContact(
-	email, phone *string,
-) (emailDisplay, emailNormalized, phoneDisplay, phoneNormalized *string, err error) {
-	if email != nil && strings.TrimSpace(*email) != "" {
-		display, normalized, emailErr := security.NormalizeEmail(*email)
-		if emailErr != nil {
-			return nil, nil, nil, nil, apperror.Invalid("email is invalid")
-		}
-		emailDisplay, emailNormalized = &display, &normalized
+// requiredEmailContact is normalizeEmailContact for helpers without an account, who must give an address.
+func requiredEmailContact(email *string) (display, normalized *string, err error) {
+	display, normalized, err = normalizeEmailContact(email)
+	if err == nil && normalized == nil {
+		err = apperror.Invalid("email is required")
 	}
-	if phone != nil && strings.TrimSpace(*phone) != "" {
-		display, normalized, phoneErr := normalizePhone(*phone)
-		if phoneErr != nil {
-			return nil, nil, nil, nil, apperror.Invalid("phone is invalid")
-		}
-		phoneDisplay, phoneNormalized = &display, &normalized
-	}
-	if emailNormalized == nil && phoneNormalized == nil {
-		return nil, nil, nil, nil, apperror.Invalid("email or phone is required")
-	}
-	return
+	return display, normalized, err
 }
 
 func validateInterval(startsAt, endsAt time.Time) error {
@@ -118,4 +97,18 @@ func lockKeys(values ...*string) []int64 {
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
 	return keys
+}
+
+var eventColorPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
+
+// validateEventColor accepts #rrggbb in any case and stores it lower-case (see the events_color_check constraint).
+func validateEventColor(color *string) (*string, error) {
+	if color == nil {
+		return nil, nil
+	}
+	value := strings.ToLower(strings.TrimSpace(*color))
+	if !eventColorPattern.MatchString(value) {
+		return nil, apperror.Invalid("color must be #rrggbb")
+	}
+	return &value, nil
 }

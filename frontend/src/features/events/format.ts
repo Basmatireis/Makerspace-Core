@@ -11,7 +11,11 @@ export function formatLocalDate(value: string, timeZone = APP_TIME_ZONE) {
 }
 export function formatTimeRange(start: string, end: string, timeZone = APP_TIME_ZONE) {
   const formatter = new Intl.DateTimeFormat(APP_LOCALE, { timeStyle: 'short', timeZone });
-  return `${formatter.format(new Date(start))}–${formatter.format(new Date(end))}`;
+  const day = new Intl.DateTimeFormat(APP_LOCALE, { dateStyle: 'short', timeZone });
+  if (day.format(new Date(start)) === day.format(new Date(end)))
+    return `${formatter.format(new Date(start))}–${formatter.format(new Date(end))}`;
+  const endDay = new Intl.DateTimeFormat(APP_LOCALE, { weekday: 'short', day: 'numeric', month: 'short', timeZone });
+  return `${formatter.format(new Date(start))} – ${endDay.format(new Date(end)).replace(',', '')}, ${formatter.format(new Date(end))}`;
 }
 
 /** "Sun 2 Nov": weekday, day and month in the lab's time zone. */
@@ -31,7 +35,11 @@ export function fmtDate(value: string) {
     new Date(value),
   );
 }
-export const fmtRange = (start: string, end: string) => `${formatTime(start)}–${formatTime(end)}`;
+/** "10:00–18:00", or with the end day when the span runs into another day: "22:00 – Sat 19 Dec, 02:00". */
+export const fmtRange = (start: string, end: string) =>
+  dateInAppTimeZone(start) === dateInAppTimeZone(end)
+    ? `${formatTime(start)}–${formatTime(end)}`
+    : `${formatTime(start)} – ${fmtDay(end)}, ${formatTime(end)}`;
 export const fmtDateTime = (value: string) => `${fmtDate(value)}, ${formatTime(value)}`;
 export const dayKey = dateInAppTimeZone;
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;

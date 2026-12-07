@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { EventColor } from './eventColor';
 import type { EventFirstSessionInput } from './eventFirstSessionInput';
 import type { UUIDv7 } from './uUIDv7';
 
@@ -38,6 +39,7 @@ export interface CreateEventRequest {
      */
   location?: string | null;
   ownerPersonId?: UUIDv7 | null;
+  color?: EventColor | null;
   /** Creates the first programme session in the same transaction. */
   firstSession?: EventFirstSessionInput | null;
 }

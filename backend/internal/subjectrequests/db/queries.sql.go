@@ -47,7 +47,8 @@ func (q *Queries) CountCalendarFeed(ctx context.Context, subjectPerson uuid.UUID
 
 const countEventContent = `-- name: CountEventContent :one
 SELECT ((SELECT count(*) FROM events e WHERE e.owner_person_id = $1::uuid)
-    + (SELECT count(*) FROM event_tasks et WHERE et.assignee_person_id = $1::uuid))::bigint AS total
+    + (SELECT count(*) FROM event_tasks et WHERE et.assignee_person_id = $1::uuid)
+    + (SELECT count(*) FROM event_invitations ei WHERE ei.person_id = $1::uuid))::bigint AS total
 `
 
 func (q *Queries) CountEventContent(ctx context.Context, subjectPerson uuid.UUID) (int64, error) {
@@ -58,7 +59,8 @@ func (q *Queries) CountEventContent(ctx context.Context, subjectPerson uuid.UUID
 }
 
 const countEventSignups = `-- name: CountEventSignups :one
-SELECT count(*)::bigint FROM event_shift_assignments WHERE person_id = $1::uuid
+SELECT ((SELECT count(*) FROM event_shift_assignments WHERE person_id = $1::uuid)
+    + (SELECT count(*) FROM event_attendees WHERE person_id = $1::uuid))::bigint
 `
 
 func (q *Queries) CountEventSignups(ctx context.Context, subjectPerson uuid.UUID) (int64, error) {
@@ -497,7 +499,10 @@ SELECT jsonb_build_object(
     'ownedEvents', (SELECT COALESCE(jsonb_agg(jsonb_build_object('name', e.name, 'status', e.status, 'createdAt', e.created_at) ORDER BY e.created_at), '[]'::jsonb)
         FROM events e WHERE e.owner_person_id = $1::uuid),
     'assignedTasks', (SELECT COALESCE(jsonb_agg(jsonb_build_object('event', e.name, 'title', t.title, 'status', t.status, 'dueAt', t.due_at, 'completedAt', t.completed_at) ORDER BY t.created_at), '[]'::jsonb)
-        FROM event_tasks t JOIN events e ON e.id = t.event_id WHERE t.assignee_person_id = $1::uuid)
+        FROM event_tasks t JOIN events e ON e.id = t.event_id WHERE t.assignee_person_id = $1::uuid),
+    'invitations', (SELECT COALESCE(jsonb_agg(jsonb_build_object('event', e.name, 'role', r.name, 'invitedAt', i.created_at) ORDER BY i.created_at), '[]'::jsonb)
+        FROM event_invitations i JOIN events e ON e.id = i.event_id LEFT JOIN roles r ON r.id = i.role_id
+        WHERE i.person_id = $1::uuid)
 )::jsonb AS document
 `
 
@@ -509,14 +514,28 @@ func (q *Queries) ExportEventContent(ctx context.Context, subjectPerson uuid.UUI
 }
 
 const exportEventSignups = `-- name: ExportEventSignups :one
-SELECT COALESCE(jsonb_agg(jsonb_build_object(
-    'event', e.name, 'shift', s.name, 'startsAt', s.starts_at, 'endsAt', s.ends_at, 'status', a.status, 'source', a.source,
-    'firstName', a.first_name_snapshot, 'lastName', a.last_name_snapshot, 'email', a.email_snapshot, 'phone', a.phone_snapshot,
-    'createdAt', a.created_at) ORDER BY s.starts_at), '[]'::jsonb)::jsonb AS document
-FROM event_shift_assignments a JOIN event_shifts s ON s.id = a.shift_id JOIN events e ON e.id = a.event_id
-WHERE a.person_id = $1::uuid
+SELECT (
+    (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+        'kind', 'helper', 'event', e.name, 'shift', s.name, 'startsAt', s.starts_at, 'endsAt', s.ends_at,
+        'status', a.status, 'source', a.source, 'firstName', a.first_name_snapshot, 'lastName', a.last_name_snapshot,
+        'email', a.email_snapshot, 'createdAt', a.created_at) ORDER BY s.starts_at), '[]'::jsonb)
+     FROM event_shift_assignments a JOIN event_shifts s ON s.id = a.shift_id JOIN events e ON e.id = a.event_id
+     WHERE a.person_id = $1::uuid)
+    ||
+    (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+        'kind', 'attendee', 'event', e.name, 'session', se.name, 'shift', sh.name, 'status', ea.status,
+        'source', ea.source, 'firstName', ea.first_name_snapshot, 'lastName', ea.last_name_snapshot,
+        'email', ea.email_snapshot, 'createdAt', ea.created_at) ORDER BY ea.created_at), '[]'::jsonb)
+     FROM event_attendees ea
+     JOIN event_attendance at ON at.id = ea.attendance_id
+     JOIN events e ON e.id = ea.event_id
+     LEFT JOIN event_sessions se ON se.id = at.session_id
+     LEFT JOIN event_shifts sh ON sh.id = at.shift_id
+     WHERE ea.person_id = $1::uuid)
+)::jsonb AS document
 `
 
+// Helper signups and attendee registrations; registrations carry kind "attendee".
 func (q *Queries) ExportEventSignups(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error) {
 	row := q.db.QueryRow(ctx, exportEventSignups, subjectPerson)
 	var document []byte

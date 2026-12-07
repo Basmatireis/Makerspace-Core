@@ -13,11 +13,9 @@ import type {
   PublicEventRequirementAvailability,
 } from '../../api/generated/models';
 import { APP_TIME_ZONE } from '../../app/dateTime';
-import { dayKey, fmtDate, plural } from './format';
+import { dayKey, fmtDate } from './format';
 
 // Pure rules and derived values. The backend owns every rule; this only words its answers and groups data for display.
-
-export type EditTab = 'overview' | 'programme' | 'helpers' | 'tasks' | 'public' | 'files';
 
 export const STATUS_LABEL: Record<EventStatus, string> = {
   draft: 'Draft',
@@ -126,49 +124,6 @@ export function signupTag(goLive: EventGoLive): { label: string; type: 'green' |
   return { label: 'Off', type: 'gray' };
 }
 
-// Next steps ------------------------------------------------------------------------------------------------------
-
-export type NextStep = {
-  id: string;
-  label: string;
-  tab?: EditTab;
-  action?: 'edit-details' | 'go-live' | 'confirm' | 'complete';
-};
-
-export function nextSteps(event: Event, now: number, unlinkedSignups = 0): NextStep[] {
-  const steps: NextStep[] = [];
-  const pageUnmet = event.goLive.publicPage.unmet;
-  if (isClosed(event.status)) {
-    const open = event.taskTotal - event.taskCompleted;
-    if (open > 0) steps.push({ id: 'tasks', label: `${plural(open, 'follow-up task')} still open`, tab: 'tasks' });
-    return steps;
-  }
-  const confirmUnmet = event.goLive.confirmUnmet;
-  if (confirmUnmet.includes('owner_missing'))
-    steps.push({ id: 'owner', label: 'Assign an owner', action: 'edit-details' });
-  if (confirmUnmet.includes('programme_missing'))
-    steps.push({ id: 'programme', label: 'Add a session or a helper shift', tab: 'programme' });
-  if (pageUnmet.includes('public_title_missing'))
-    steps.push({ id: 'title', label: 'Add a public title', tab: 'public' });
-  if (event.openPlaces > 0)
-    steps.push({ id: 'open', label: `${plural(event.openPlaces, 'place')} still open`, tab: 'helpers' });
-  if (unlinkedSignups > 0)
-    steps.push({
-      id: 'unlinked',
-      label: `${plural(unlinkedSignups, 'public signup')} not linked to a person`,
-      tab: 'helpers',
-    });
-  if (event.tasksOverdue > 0)
-    steps.push({ id: 'overdue', label: `${plural(event.tasksOverdue, 'task')} overdue`, tab: 'tasks' });
-  if (event.status === 'draft' && confirmUnmet.length === 0)
-    steps.push({ id: 'confirm', label: 'Confirm the event', action: 'confirm' });
-  if (event.goLive.publicPage.state === 'off' && pageUnmet.length === 0)
-    steps.push({ id: 'live', label: 'Put the public page live', action: 'go-live' });
-  if (event.status === 'confirmed' && event.rangeEndsAt && Date.parse(event.rangeEndsAt) < now)
-    steps.push({ id: 'complete', label: 'The event is over: mark it completed', action: 'complete' });
-  return steps;
-}
-
 // Participation -----------------------------------------------------------------------------------------------------
 
 /** Short text for a position the caller cannot join; `null` when there is nothing to say. */
@@ -188,6 +143,10 @@ export function joinReasonLabel(position: EventParticipationPosition): string | 
       return position.roleNames.length > 0
         ? `Members with role ${position.roleNames.join(' or ')} only`
         : 'Members with a required role only';
+    case 'training_missing':
+      return position.missingTrainings.length > 0
+        ? `Needs training: ${position.missingTrainings.join(', ')}`
+        : 'Needs a training';
     default:
       return null;
   }
@@ -233,6 +192,7 @@ export function previewPublicEvent(
       })),
     shifts: shifts
       .filter((shift) => shift.isPublic && shift.status !== 'cancelled')
+      .map((shift) => ({ ...shift, requirements: shift.requirements.filter((requirement) => requirement.isPublic) }))
       .map((shift) => {
         const over =
           shift.status === 'closed' ||
@@ -254,7 +214,7 @@ export function previewPublicEvent(
           requirements: shift.requirements.map((requirement) => {
             const remaining = requirement.requiredCount - requirement.filledCount;
             let availability: PublicEventRequirementAvailability = remaining <= 0 ? 'full' : 'available';
-            if (remaining > 0 && requirement.eligibilityMode === 'roles') availability = 'authenticated_only';
+            if (remaining > 0 && requirement.publicSignup === 'none') availability = 'authenticated_only';
             if (!effective) availability = signupEnabled && over ? 'closed' : 'not_open';
             return {
               id: requirement.id,
@@ -264,6 +224,7 @@ export function previewPublicEvent(
               filledCount: requirement.filledCount,
               remainingCount: Math.max(0, remaining),
               availability,
+              publicSignup: requirement.publicSignup,
             };
           }),
         };
@@ -277,6 +238,7 @@ export function previewPublicEvent(
         contentType: file.contentType,
         sizeBytes: file.sizeBytes,
       })),
+    attendance: [],
   };
 }
 

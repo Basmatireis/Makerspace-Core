@@ -12,9 +12,13 @@ import {
 } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import type { WorkingGroupNote, WorkingGroupStatusItem } from '../../api/generated/models';
+import type { EventParticipation, WorkingGroupNote, WorkingGroupStatusItem } from '../../api/generated/models';
 import { formatDate } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
+import { hasAnyPermission } from '../auth/permissions';
+import { accentOf, freePlacesOf, nextStartOf } from '../events/home/model';
+import { upcomingParticipationQueryOptions } from '../events/queries';
+import { rangeLabel } from '../events/format';
 import { DirectoryTable, type Column } from '../machinelogbook/shared/DirectoryTable';
 import PinboardSkeleton from './PinboardSkeleton';
 import { OpenButton, RowComments } from './RowComments';
@@ -46,6 +50,7 @@ import './workinggroups.scss';
 import '../dashboard/pinboard.scss';
 
 type Row =
+  | { id: string; type: 'event'; event: EventParticipation; startsAt: string; endsAt: string }
   | { id: string; type: 'yours'; task: Task }
   | { id: string; type: 'status'; item: WorkingGroupStatusItem }
   | { id: string; type: 'note'; note: WorkingGroupNote };
@@ -82,6 +87,14 @@ export default function DashboardPinboard() {
   const notes = useQuery(workingGroupNotesOptions());
   const tickets = useQuery(workingGroupTicketsOptions);
   const todos = useQuery(workingGroupTodosOptions);
+  // Pinned events head the pinboard; the upcoming list carries only events the person may see.
+  const readsEvents = hasAnyPermission(currentUser, [
+    'events.read',
+    'events.manage',
+    'events.staffing.manage',
+    'events.assign',
+  ]);
+  const upcoming = useQuery({ ...upcomingParticipationQueryOptions(), enabled: readsEvents });
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const change = useDialogOpener<StatusTarget>();
   const pin = useDialogOpener();
@@ -92,7 +105,12 @@ export default function DashboardPinboard() {
   if (!groups.data || !status.data || !notes.data) return null;
   const today = todayOn();
   const items = [...status.data.items].sort(notOkFirst);
-  if (items.length === 0 && notes.data.items.length === 0) return null;
+  const now = Date.now();
+  const pinned = (upcoming.data?.items ?? []).flatMap((event): Row[] => {
+    const next = event.eventPinned ? nextStartOf(event, now) : null;
+    return next ? [{ id: `event:${event.eventId}`, type: 'event', event, ...next }] : [];
+  });
+  if (items.length === 0 && notes.data.items.length === 0 && pinned.length === 0) return null;
 
   const insideGroup = (id: string) =>
     manage || groups.data.items.some((group) => group.id === id && (group.isMember || group.isLead));
@@ -108,6 +126,7 @@ export default function DashboardPinboard() {
     .filter((task) => ['overdue', 'week'].includes(bucketOf(task, today)))
     .sort((a, b) => (a.dueOn ?? '').localeCompare(b.dueOn ?? ''));
   const rows: Row[] = [
+    ...pinned,
     ...yours.map((task): Row => ({ id: task.key, type: 'yours', task })),
     ...items
       .filter((item) => item.status !== 'ok')
@@ -137,7 +156,11 @@ export default function DashboardPinboard() {
       key: 'kind',
       header: 'Kind',
       render: (row) =>
-        row.type === 'yours' ? (
+        row.type === 'event' ? (
+          <Tag size="sm" type="purple">
+            Event
+          </Tag>
+        ) : row.type === 'yours' ? (
           <Tag size="sm" type="teal">
             For you
           </Tag>
@@ -151,6 +174,26 @@ export default function DashboardPinboard() {
       key: 'message',
       header: 'Message',
       render: (row) => {
+        if (row.type === 'event') {
+          const free = freePlacesOf(row.event, now);
+          return (
+            <div className="db-pb__msg">
+              <span className="db-pb__line">
+                <i
+                  className="db-pb__dot"
+                  style={{ background: accentOf(row.event.eventId, row.event.eventColor) }}
+                  aria-hidden="true"
+                />
+                <Link to={`/events/${row.event.eventId}`}>{row.event.eventName}</Link>
+              </span>
+              <span className="wg-muted">
+                {[row.event.location, free > 0 ? `${free} ${free === 1 ? 'place' : 'places'} free` : null]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </div>
+          );
+        }
         if (row.type === 'yours') {
           const hint = dueHint(row.task, today);
           return (
@@ -212,6 +255,7 @@ export default function DashboardPinboard() {
       header: 'From',
       narrow: true,
       render: (row) => {
+        if (row.type === 'event') return 'Events';
         if (row.type === 'yours') return row.task.groupName;
         if (row.type === 'status')
           return (
@@ -233,7 +277,9 @@ export default function DashboardPinboard() {
       header: 'When',
       narrow: true,
       render: (row) =>
-        row.type === 'yours' ? (
+        row.type === 'event' ? (
+          rangeLabel({ rangeStartsAt: row.startsAt, rangeEndsAt: row.endsAt })
+        ) : row.type === 'yours' ? (
           row.task.dueOn ? (
             formatDateOnly(row.task.dueOn)
           ) : (
@@ -273,6 +319,10 @@ export default function DashboardPinboard() {
           ) : null
         ) : row.type === 'yours' ? (
           <OpenButton task={row.task} />
+        ) : row.type === 'event' ? (
+          <Button as={Link} to={`/events/${row.event.eventId}`} kind="ghost" size="sm">
+            Open
+          </Button>
         ) : null,
     },
   ];
@@ -317,11 +367,13 @@ export default function DashboardPinboard() {
             rows={rows}
             totalCount={rows.length}
             searchText={(row) =>
-              row.type === 'yours'
-                ? `For you ${row.task.title} ${row.task.groupName}`
-                : row.type === 'status'
-                  ? `${STATUS_LABEL[row.item.status]} ${row.item.name} ${row.item.note ?? ''} ${row.item.group.name}`
-                  : `${row.note.text} ${personName(row.note.author)} ${row.note.groupName ?? ''}`
+              row.type === 'event'
+                ? `Event ${row.event.eventName} ${row.event.location ?? ''}`
+                : row.type === 'yours'
+                  ? `For you ${row.task.title} ${row.task.groupName}`
+                  : row.type === 'status'
+                    ? `${STATUS_LABEL[row.item.status]} ${row.item.name} ${row.item.note ?? ''} ${row.item.group.name}`
+                    : `${row.note.text} ${personName(row.note.author)} ${row.note.groupName ?? ''}`
             }
             defaultSort={{ key: '', direction: 'ASC' }}
             pageSizes={[10, 20, 50, 100]}

@@ -9,13 +9,19 @@ import {
   downloadPublicEventFile,
   getGetPublicEventBannerUrl,
 } from '../../api/generated/public-events/public-events';
-import type { EventSignup, PublicEventRequirement, PublicEventShift } from '../../api/generated/models';
+import type {
+  EventSignup,
+  PublicEventAttendance,
+  PublicEventRequirement,
+  PublicEventShift,
+} from '../../api/generated/models';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { currentUserQueryOptions } from '../auth/auth';
 import { useBranding, usePageTitle } from '../branding/branding';
 import { eventKeys, ownEventAssignmentsQueryOptions, publicEventQueryOptions } from './queries';
 import { MoveSignupDialog } from './public/MoveSignupDialog';
 import { PublicPageView } from './public/PublicPageView';
+import { RegisterDialog } from './public/RegisterDialog';
 import { SignupDialog } from './public/SignupDialog';
 
 /** Visitor page, rendered outside the app shell (no navigation): `/events/public/:publicId`. */
@@ -28,6 +34,7 @@ export function PublicEventPage() {
   const signedIn = currentUser.isSuccess;
   const own = useQuery(ownEventAssignmentsQueryOptions(publicId, signedIn));
   const [signup, setSignup] = useState<{ shift: PublicEventShift; requirement: PublicEventRequirement } | null>(null);
+  const [registering, setRegistering] = useState<{ attendance: PublicEventAttendance; title: string } | null>(null);
   const [moving, setMoving] = useState<EventSignup | null>(null);
   const [cancelling, setCancelling] = useState<EventSignup | null>(null);
   usePageTitle(event.data?.title ?? 'Event');
@@ -94,6 +101,7 @@ export function PublicEventPage() {
             bannerUrl={getGetPublicEventBannerUrl(publicId)}
             own={own.data?.items}
             onSignup={(shift, requirement) => setSignup({ shift, requirement })}
+            onRegister={(attendance, title) => setRegistering({ attendance, title })}
             onMove={setMoving}
             onCancel={setCancelling}
             onDownload={(file) => void download(file.id, file.originalFilename)}
@@ -107,6 +115,14 @@ export function PublicEventPage() {
           requirement={signup.requirement}
           person={currentUser.data?.person}
           onClose={() => setSignup(null)}
+        />
+      )}
+      {registering && event.data && (
+        <RegisterDialog
+          event={event.data}
+          attendance={registering.attendance}
+          title={registering.title}
+          onClose={() => setRegistering(null)}
         />
       )}
       {moving && event.data && (

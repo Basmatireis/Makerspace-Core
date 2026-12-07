@@ -20,10 +20,12 @@ import type { PublicEvent, PublicEventRequirement, PublicEventShift } from '../.
 import { LegalLinks } from '../../branding/LegalLinks';
 import { FieldRow } from '../components/FormSection';
 import { formatLocalDate, formatTimeRange } from '../format';
+import { eventMutationMessage } from '../errors';
 import { eventKeys } from '../queries';
+import { EmailCodeField } from './EmailCodeField';
 
-type Values = { firstName: string; lastName: string; email: string; phone: string };
-type Person = { firstName: string; lastName: string; email?: string | null; phone?: string | null };
+type Values = { firstName: string; lastName: string; email: string };
+type Person = { firstName: string; lastName: string; email?: string | null };
 
 /** Signup for one place. Signed-in members sign up themselves or someone else; visitors get a one-time management link. */
 export function SignupDialog({
@@ -44,13 +46,17 @@ export function SignupDialog({
   const [signupFor, setSignupFor] = useState<'self' | 'other'>('self');
   const [managementUrl, setManagementUrl] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  // Visitors without an account confirm their e-mail address with a code, or stay anonymous where allowed.
+  const [anonymous, setAnonymous] = useState(false);
+  const [code, setCode] = useState('');
+  const visitor = !person;
+  const canAnonymous = visitor && requirement.publicSignup === 'anonymous';
   const own = Boolean(person) && signupFor === 'self';
   const form = useForm<Values>({
     defaultValues: {
       firstName: person?.firstName ?? '',
       lastName: person?.lastName ?? '',
       email: person?.email ?? '',
-      phone: person?.phone ?? '',
     },
   });
   const signup = useMutation({
@@ -61,11 +67,15 @@ export function SignupDialog({
         firstName: value.firstName.trim(),
         lastName: value.lastName.trim(),
         email: value.email.trim() || null,
-        phone: value.phone.trim() || null,
       };
-      return person
-        ? createAuthenticatedEventSignup(event.publicId, { ...request, signupFor })
-        : createPublicEventSignup(event.publicId, request);
+      if (person) return createAuthenticatedEventSignup(event.publicId, { ...request, signupFor });
+      if (anonymous)
+        return createPublicEventSignup(event.publicId, {
+          shiftId: shift.id,
+          requirementId: requirement.id,
+          anonymous: true,
+        });
+      return createPublicEventSignup(event.publicId, { ...request, emailCode: code || null });
     },
     onSuccess: async (result) => {
       setManagementUrl(result.managementUrl ? new URL(result.managementUrl, window.location.origin).toString() : null);
@@ -85,16 +95,19 @@ export function SignupDialog({
             firstName: person.firstName,
             lastName: person.lastName,
             email: person.email ?? '',
-            phone: person.phone ?? '',
           }
-        : { firstName: '', lastName: '', email: '', phone: '' },
+        : { firstName: '', lastName: '', email: '' },
     );
   };
-  const submit = form.handleSubmit((value) => {
-    if (!signup.isPending) signup.mutate(value);
-  });
+  const submit = anonymous
+    ? () => {
+        if (!signup.isPending) signup.mutate(form.getValues());
+      }
+    : form.handleSubmit((value) => {
+        if (!signup.isPending) signup.mutate(value);
+      });
   const errors = form.formState.errors;
-  const contactRule = (_: string, values: Values) => Boolean(values.email.trim() || values.phone.trim());
+  const contactRule = (_: string, values: Values) => Boolean(values.email.trim());
 
   return (
     <Modal
@@ -105,7 +118,7 @@ export function SignupDialog({
       primaryButtonText={done ? 'Close' : signup.isPending ? 'Signing up…' : 'Confirm signup'}
       secondaryButtonText={done ? undefined : 'Cancel'}
       passiveModal={false}
-      primaryButtonDisabled={signup.isPending}
+      primaryButtonDisabled={signup.isPending || (visitor && !anonymous && !done && code.length !== 6)}
       preventCloseOnClickOutside
       onRequestClose={() => {
         if (!signup.isPending) onClose();
@@ -129,7 +142,13 @@ export function SignupDialog({
             lowContrast
             hideCloseButton
             title="Signup unavailable"
-            subtitle="This place may be full, closed, already taken by you, need a role you do not have, or overlap another event shift."
+            subtitle={
+              ['email_code_invalid', 'mail_unavailable', 'signup_rate_limited'].includes(
+                (signup.error as { data?: { code?: string } } | null)?.data?.code ?? '',
+              )
+                ? eventMutationMessage(signup.error)
+                : 'This place may be full, closed, already taken by you, need a role you do not have, or overlap another event shift.'
+            }
           />
         )}
         {done ? (
@@ -166,6 +185,22 @@ export function SignupDialog({
           </>
         ) : (
           <>
+            {canAnonymous && (
+              <RadioButtonGroup
+                legendText="How do you want to sign up?"
+                name="signup-mode"
+                valueSelected={anonymous ? 'anonymous' : 'details'}
+                onChange={(next) => setAnonymous(next === 'anonymous')}
+              >
+                <RadioButton id="signup-details" labelText="With name and e-mail" value="details" />
+                <RadioButton id="signup-anonymous" labelText="Anonymously, without any details" value="anonymous" />
+              </RadioButtonGroup>
+            )}
+            {anonymous && (
+              <p className="ev-secondary">
+                You are counted as a helper without any details. You cannot change or cancel the signup later.
+              </p>
+            )}
             {person && (
               <RadioButtonGroup
                 legendText="Who are you signing up?"
@@ -177,39 +212,57 @@ export function SignupDialog({
                 <RadioButton id="signup-other" labelText="Someone else" value="other" />
               </RadioButtonGroup>
             )}
-            <FieldRow>
-              <TextInput
-                id="signup-first-name"
-                labelText="First name"
-                disabled={own}
-                invalid={Boolean(errors.firstName)}
-                invalidText="Enter a first name."
-                {...form.register('firstName', { validate: (value) => value.trim().length > 0 })}
-              />
-              <TextInput
-                id="signup-last-name"
-                labelText="Last name"
-                disabled={own}
-                invalid={Boolean(errors.lastName)}
-                invalidText="Enter a last name."
-                {...form.register('lastName', { validate: (value) => value.trim().length > 0 })}
-              />
-            </FieldRow>
-            <FieldRow>
-              <TextInput
-                id="signup-email"
-                type="email"
-                labelText="Email"
-                invalid={Boolean(errors.email)}
-                invalidText="Enter an email address or a phone number."
-                {...form.register('email', { validate: contactRule })}
-              />
-              <TextInput id="signup-phone" type="tel" labelText="Phone" {...form.register('phone')} />
-            </FieldRow>
-            <p className="ev-secondary">
-              Provide at least one email address or phone number. We use your details only to organize this event.
-              External signups receive a private management link to change or cancel the signup.
-            </p>
+            {!anonymous && (
+              <>
+                <FieldRow>
+                  <TextInput
+                    id="signup-first-name"
+                    labelText="First name"
+                    disabled={own}
+                    invalid={Boolean(errors.firstName)}
+                    invalidText="Enter a first name."
+                    {...form.register('firstName', { validate: (value) => value.trim().length > 0 })}
+                  />
+                  <TextInput
+                    id="signup-last-name"
+                    labelText="Last name"
+                    disabled={own}
+                    invalid={Boolean(errors.lastName)}
+                    invalidText="Enter a last name."
+                    {...form.register('lastName', { validate: (value) => value.trim().length > 0 })}
+                  />
+                </FieldRow>
+                {visitor ? (
+                  <>
+                    <input type="hidden" {...form.register('email', { validate: contactRule })} />
+                    <EmailCodeField
+                      publicId={event.publicId}
+                      email={form.watch('email')}
+                      code={code}
+                      invalidEmail={Boolean(errors.email)}
+                      onEmail={(value) => form.setValue('email', value, { shouldDirty: true })}
+                      onCode={setCode}
+                    />
+                    <p className="ev-secondary">
+                      We use your details only to organize this event. You receive a private link to change or cancel
+                      the signup.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <TextInput
+                      id="signup-email"
+                      type="email"
+                      labelText="Email"
+                      invalid={Boolean(errors.email)}
+                      invalidText="Enter an email address."
+                      {...form.register('email', { validate: contactRule })}
+                    />
+                    <p className="ev-secondary">We use your details only to organize this event.</p>
+                  </>
+                )}
+              </>
+            )}
             <LegalLinks />
           </>
         )}

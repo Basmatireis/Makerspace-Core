@@ -8,6 +8,7 @@ import { dateInAppTimeZone } from '../../app/dateTime';
 import { UnsavedChangesDialog } from '../../app/UnsavedChangesDialog';
 import { useLatestCallback } from '../../app/useLatestCallback';
 import { useUnsavedChanges } from '../../app/useUnsavedChanges';
+import { ColorPicker } from './components/ColorPicker';
 import { FieldRow, FormSection, FormSections, OvernightHint } from './components/FormSection';
 import { PersonCombo, type PersonChoice } from './components/PersonCombo';
 import { eventMutationMessage } from './errors';
@@ -20,6 +21,7 @@ type Values = {
   date: string;
   start: string;
   end: string;
+  color: string | null;
   owner: PersonChoice | null;
 };
 
@@ -30,7 +32,15 @@ export function CreateEventDialog({ open, onClose }: { open: boolean; onClose: (
   const navigate = useNavigate();
   const client = useQueryClient();
   const form = useForm<Values>({
-    defaultValues: { name: '', location: '', date: inOneWeek(), start: '10:00', end: '14:00', owner: null },
+    defaultValues: {
+      name: '',
+      location: '',
+      date: inOneWeek(),
+      start: '10:00',
+      end: '14:00',
+      color: null,
+      owner: null,
+    },
   });
   const guard = useUnsavedChanges({ isDirty: form.formState.isDirty, onDiscard: () => form.reset() });
   const create = useMutation({
@@ -40,6 +50,7 @@ export function CreateEventDialog({ open, onClose }: { open: boolean; onClose: (
         name: value.name.trim(),
         location,
         ownerPersonId: value.owner?.id ?? null,
+        color: value.color,
         firstSession: {
           name: null,
           location,
@@ -51,7 +62,7 @@ export function CreateEventDialog({ open, onClose }: { open: boolean; onClose: (
     },
     onSuccess: async (event) => {
       await invalidateEvents(client);
-      guard.bypassAfterSubmit(() => void navigate(`/events/${event.id}?mode=edit`, { replace: true }));
+      guard.bypassAfterSubmit(() => void navigate(`/events/${event.id}`, { replace: true }));
     },
   });
   const requestClose = useLatestCallback(() => {
@@ -97,6 +108,11 @@ export function CreateEventDialog({ open, onClose }: { open: boolean; onClose: (
               {...form.register('name', { validate: (value) => value.trim().length > 0 && value.length <= 200 })}
             />
             <TextInput id="ev-new-location" labelText="Location" maxLength={500} {...form.register('location')} />
+            <Controller
+              name="color"
+              control={form.control}
+              render={({ field }) => <ColorPicker value={field.value} onChange={field.onChange} />}
+            />
           </FormSection>
           <FormSection
             title="First day"

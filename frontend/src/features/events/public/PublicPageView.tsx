@@ -1,7 +1,13 @@
 import '../public.scss';
 import { Download } from '@carbon/icons-react';
 import { Button, InlineNotification, Link as CarbonLink, Tag, Tile } from '@carbon/react';
-import type { EventSignup, PublicEvent, PublicEventRequirement, PublicEventShift } from '../../../api/generated/models';
+import type {
+  EventSignup,
+  PublicEvent,
+  PublicEventAttendance,
+  PublicEventRequirement,
+  PublicEventShift,
+} from '../../../api/generated/models';
 import { SummaryStrip } from '../components/Layout';
 import { dayKey, fmtDay, fmtRange, formatLocalDate } from '../format';
 import { availabilityOf, programme } from '../logic';
@@ -20,6 +26,7 @@ export function PublicPageView({
   bannerUrl,
   own = [],
   onSignup,
+  onRegister,
   onMove,
   onCancel,
   onDownload,
@@ -30,6 +37,7 @@ export function PublicPageView({
   bannerUrl?: string | null;
   own?: EventSignup[];
   onSignup?: (shift: PublicEventShift, requirement: PublicEventRequirement) => void;
+  onRegister?: (attendance: PublicEventAttendance, title: string) => void;
   onMove?: (assignment: EventSignup) => void;
   onCancel?: (assignment: EventSignup) => void;
   onDownload?: (file: PublicEvent['files'][number]) => void;
@@ -47,6 +55,19 @@ export function PublicPageView({
   const active = own.filter((assignment) => assignment.status === 'active');
   const shiftOf = (id: string) => event.shifts.find((shift) => shift.id === id);
   const idp = `ev-${mode}`;
+  const attendance = event.attendance ?? [];
+  const eventWide = attendance.find((item) => !item.sessionId && !item.shiftId);
+  const attendanceOf = (key: 'sessionId' | 'shiftId', id: string) => attendance.find((item) => item[key] === id);
+  const register = (item: PublicEventAttendance | undefined, what: string) =>
+    item && (
+      <RegisterAction
+        attendance={item}
+        closed={closed}
+        preview={preview}
+        signedIn={signedIn}
+        onRegister={() => onRegister?.(item, what)}
+      />
+    );
 
   return (
     <article className="ev-public">
@@ -80,6 +101,16 @@ export function PublicPageView({
           />
         )}
         {event.description?.trim() && <p className="ev-public__text">{event.description.trim()}</p>}
+        {eventWide && (
+          <Tile className="ev-public__row">
+            <div>
+              <strong>Attend this event</strong>
+              <br />
+              <span className="ev-secondary">Registration is required.</span>
+            </div>
+            {register(eventWide, title || 'This event')}
+          </Tile>
+        )}
 
         {active.length > 0 && (
           <section aria-labelledby={`${idp}-mine`}>
@@ -136,6 +167,7 @@ export function PublicPageView({
                       {session.location && <div className="ev-secondary">{session.location}</div>}
                       {session.description && <div>{session.description}</div>}
                     </div>
+                    {register(attendanceOf('sessionId', session.id), session.name || 'Session')}
                   </div>
                 ))}
               </div>
@@ -159,6 +191,12 @@ export function PublicPageView({
                     </div>
                     {shift.description && <div>{shift.description}</div>}
                   </div>
+                  {attendanceOf('shiftId', shift.id) && (
+                    <div className="ev-public__position">
+                      <span>Attend</span>
+                      {register(attendanceOf('shiftId', shift.id), shift.name)}
+                    </div>
+                  )}
                   {shift.requirements.length === 0 && <p className="ev-secondary">No places yet.</p>}
                   {shift.requirements.map((requirement) => {
                     const info = availabilityOf(requirement, signedIn, event.publicSignupEnabled);
@@ -224,5 +262,41 @@ export function PublicPageView({
         )}
       </div>
     </article>
+  );
+}
+
+/** Places left and the Register button of one attendee registration. Members-only registrations point to the app. */
+function RegisterAction({
+  attendance,
+  closed,
+  preview,
+  signedIn,
+  onRegister,
+}: {
+  attendance: PublicEventAttendance;
+  closed: boolean;
+  preview: boolean;
+  signedIn: boolean;
+  onRegister: () => void;
+}) {
+  const full = attendance.freePlaces === 0;
+  const places = attendance.freePlaces == null ? null : full ? 'Fully booked' : `${attendance.freePlaces} places left`;
+  return (
+    <div className="ev-inline">
+      {places && <span className="ev-secondary">{places}</span>}
+      {closed || full ? null : attendance.open ? (
+        <Button size="sm" disabled={preview} title={preview ? 'Preview only' : undefined} onClick={onRegister}>
+          Register
+        </Button>
+      ) : attendance.publicSignup === 'none' ? (
+        <Tag type="cool-gray" size="sm">
+          {signedIn ? 'Register in the app' : 'Members only'}
+        </Tag>
+      ) : (
+        <Tag type="gray" size="sm">
+          Registration closed
+        </Tag>
+      )}
+    </div>
   );
 }

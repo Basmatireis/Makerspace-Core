@@ -67,6 +67,7 @@ func (s *Server) CreateEvent(
 			InternalDescription: nullableStringPointer(r.Body.InternalDescription),
 			Location:            nullableStringPointer(r.Body.Location),
 			OwnerPersonID:       nullableUUID(r.Body.OwnerPersonId),
+			Color:               eventColorInput(r.Body.Color),
 			FirstSession:        eventFirstSessionInput(r.Body.FirstSession),
 		},
 		requestIDPointer(ctx),
@@ -112,10 +113,12 @@ func (s *Server) UpdateEvent(
 			InternalDescription: nullableStringPointer(r.Body.InternalDescription),
 			Location:            nullableStringPointer(r.Body.Location),
 			OwnerPersonID:       nullableUUID(r.Body.OwnerPersonId),
+			Color:               eventColorInput(r.Body.Color),
 			PublicTitle:         nullableStringPointer(r.Body.PublicTitle),
 			PublicDescription:   nullableStringPointer(r.Body.PublicDescription),
 			PublicLocation:      nullableStringPointer(r.Body.PublicLocation),
 			PublicSignupEnabled: r.Body.PublicSignupEnabled,
+			Pinned:              r.Body.Pinned,
 			ExpectedVersion:     r.Body.ExpectedVersion,
 		},
 		requestIDPointer(ctx),
@@ -279,6 +282,8 @@ func eventDTO(item events.Event) openapi.Event {
 			func(v uuid.UUID) openapi.UUIDv7 { return v },
 		),
 		OwnerName:            nullablePointer[string](item.OwnerName, func(v string) string { return v }),
+		Color:                eventColorDTO(item.Color),
+		Pinned:               item.Pinned,
 		Status:               openapi.EventStatus(item.Status),
 		PublicTitle:          nullablePointer[string](item.PublicTitle, func(v string) string { return v }),
 		PublicDescription:    nullablePointer[string](item.PublicDescription, func(v string) string { return v }),
@@ -339,4 +344,16 @@ func eventFirstSessionInput(value nullable.Nullable[openapi.EventFirstSessionInp
 		EndsAt:   session.EndsAt,
 		IsPublic: session.IsPublic != nil && *session.IsPublic,
 	}
+}
+
+func eventColorInput(value nullable.Nullable[openapi.EventColor]) *string {
+	if !value.IsSpecified() || value.IsNull() {
+		return nil
+	}
+	color := value.MustGet()
+	return &color
+}
+
+func eventColorDTO(value *string) nullable.Nullable[openapi.EventColor] {
+	return nullablePointer(value, func(v string) openapi.EventColor { return v })
 }

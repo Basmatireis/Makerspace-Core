@@ -142,3 +142,13 @@
 .db-pb__msg .db-pb__toggle .cds--btn__icon {
   inset-inline-end: 0;
 }
+
+// A pinned event: its colour as a dot before the name, like the events lists.
+.db-pb__dot {
+  display: inline-block;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  margin-inline-end: 0.5rem;
+  border-radius: 50%;
+  vertical-align: middle;
+}

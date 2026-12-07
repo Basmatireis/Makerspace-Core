@@ -37,16 +37,31 @@ func (q *Queries) AnonymizeCustomerSnapshots(ctx context.Context) error {
 	return err
 }
 
+const anonymizeEventAttendees = `-- name: AnonymizeEventAttendees :exec
+UPDATE event_attendees SET
+    first_name_snapshot = 'Guest',
+    last_name_snapshot = upper(substr(md5(id::text), 1, 6)),
+    email_snapshot = CASE WHEN email_snapshot IS NULL THEN NULL
+        ELSE 'attendee.' || substr(md5(id::text), 1, 10) || '@example.invalid' END,
+    email_normalized = CASE WHEN email_normalized IS NULL THEN NULL
+        ELSE 'attendee.' || substr(md5(id::text), 1, 10) || '@example.invalid' END,
+    management_token_digest = NULL
+WHERE personal_data_erased_at IS NULL AND NOT is_anonymous
+`
+
+func (q *Queries) AnonymizeEventAttendees(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, anonymizeEventAttendees)
+	return err
+}
+
 const anonymizeEventSignups = `-- name: AnonymizeEventSignups :exec
 UPDATE event_shift_assignments SET
     first_name_snapshot = 'Guest',
     last_name_snapshot = upper(substr(md5(id::text), 1, 6)),
     email_snapshot = 'signup.' || substr(md5(id::text), 1, 10) || '@example.invalid',
     email_normalized = 'signup.' || substr(md5(id::text), 1, 10) || '@example.invalid',
-    phone_snapshot = NULL,
-    phone_normalized = NULL,
     management_token_digest = NULL
-WHERE personal_data_erased_at IS NULL
+WHERE personal_data_erased_at IS NULL AND NOT is_anonymous
 `
 
 func (q *Queries) AnonymizeEventSignups(ctx context.Context) error {
@@ -412,6 +427,15 @@ DELETE FROM calendar_feeds
 
 func (q *Queries) DeleteCalendarFeeds(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, deleteCalendarFeeds)
+	return err
+}
+
+const deleteEventEmailCodes = `-- name: DeleteEventEmailCodes :exec
+DELETE FROM event_email_codes
+`
+
+func (q *Queries) DeleteEventEmailCodes(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteEventEmailCodes)
 	return err
 }
 

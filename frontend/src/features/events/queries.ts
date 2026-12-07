@@ -3,6 +3,8 @@ import {
   getEvent,
   getEventHelpers,
   getEventParticipation,
+  listEventAttendance,
+  listEventInvitations,
   listEventEligibilityRoles,
   listEventFiles,
   listEventPeople,
@@ -10,7 +12,9 @@ import {
   listEventShifts,
   listEventTaskLists,
   listEventTasks,
+  listEventTrainings,
   listEvents,
+  listUpcomingEventParticipation,
 } from '../../api/generated/events/events';
 import type { ListEventsParams, ListEventTasksParams } from '../../api/generated/models';
 import { getPublicEvent, listOwnPublicEventAssignments } from '../../api/generated/public-events/public-events';
@@ -27,7 +31,11 @@ export const eventKeys = {
   shifts: (id: string) => ['events', id, 'shifts'] as const,
   helpers: (id: string) => ['events', id, 'helpers'] as const,
   files: (id: string) => ['events', id, 'files'] as const,
+  attendance: (id: string) => ['events', id, 'attendance'] as const,
+  invitations: (id: string) => ['events', id, 'invitations'] as const,
+  upcoming: ['events', 'upcoming-participation'] as const,
   roles: ['events', 'roles'] as const,
+  trainings: ['events', 'trainings'] as const,
   people: (search: string) => ['events', 'people', search] as const,
   public: (publicId: string) => ['public-event', publicId] as const,
   own: (publicId: string) => ['public-event', publicId, 'own-assignments'] as const,
@@ -91,6 +99,19 @@ export const eventFilesQueryOptions = (id: string) =>
     queryFn: ({ signal }) => listEventFiles(id, { signal }),
     enabled: Boolean(id),
   });
+export const upcomingParticipationQueryOptions = () =>
+  queryOptions({
+    queryKey: eventKeys.upcoming,
+    queryFn: ({ signal }) => listUpcomingEventParticipation({ signal }),
+  });
+export const eventAttendanceQueryOptions = (id: string) =>
+  queryOptions({
+    queryKey: eventKeys.attendance(id),
+    queryFn: ({ signal }) => listEventAttendance(id, { signal }),
+    enabled: Boolean(id),
+  });
+export const eventTrainingsQueryOptions = (enabled = true) =>
+  queryOptions({ queryKey: eventKeys.trainings, queryFn: ({ signal }) => listEventTrainings({ signal }), enabled });
 export const eventRolesQueryOptions = () =>
   queryOptions({ queryKey: eventKeys.roles, queryFn: ({ signal }) => listEventEligibilityRoles({ signal }) });
 export const eventPeopleQueryOptions = (search: string) =>
@@ -111,4 +132,10 @@ export const ownEventAssignmentsQueryOptions = (publicId: string, enabled: boole
     queryFn: ({ signal }) => listOwnPublicEventAssignments(publicId, { signal }),
     enabled: Boolean(publicId) && enabled,
     retry: false,
+  });
+export const eventInvitationsQueryOptions = (id: string, enabled = true) =>
+  queryOptions({
+    queryKey: eventKeys.invitations(id),
+    queryFn: ({ signal }) => listEventInvitations(id, { signal }),
+    enabled: Boolean(id) && enabled,
   });

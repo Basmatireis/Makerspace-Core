@@ -26,6 +26,10 @@ type Querier interface {
 	CountMergeHistory(ctx context.Context, arg CountMergeHistoryParams) (CountMergeHistoryRow, error)
 	CountPeople(ctx context.Context, arg CountPeopleParams) (int64, error)
 	CreatePerson(ctx context.Context, arg CreatePersonParams) (Person, error)
+	// One active registration per target and Person: the target's registration wins.
+	DeleteDuplicateMergeEventAttendees(ctx context.Context, arg DeleteDuplicateMergeEventAttendeesParams) (int64, error)
+	// One invitation per registration and Person: the target's invitation wins.
+	DeleteDuplicateMergeEventInvitations(ctx context.Context, arg DeleteDuplicateMergeEventInvitationsParams) (int64, error)
 	// The target's own excusal for a period wins over a merged one.
 	DeleteDuplicateMergeExcusals(ctx context.Context, arg DeleteDuplicateMergeExcusalsParams) (int64, error)
 	DeleteDuplicateMergeInboxRecipients(ctx context.Context, arg DeleteDuplicateMergeInboxRecipientsParams) (int64, error)
@@ -98,6 +102,8 @@ type Querier interface {
 	// Locks every Person of a merge in id order. People are locked before the master invariant lock and accounts.
 	LockPeopleForMerge(ctx context.Context, ids []string) ([]Person, error)
 	MoveMergeAuthIdentities(ctx context.Context, arg MoveMergeAuthIdentitiesParams) (int64, error)
+	MoveMergeEventAttendees(ctx context.Context, arg MoveMergeEventAttendeesParams) (int64, error)
+	MoveMergeEventInvitations(ctx context.Context, arg MoveMergeEventInvitationsParams) (int64, error)
 	MoveMergeExcusals(ctx context.Context, arg MoveMergeExcusalsParams) (int64, error)
 	MoveMergeInboxRecipients(ctx context.Context, arg MoveMergeInboxRecipientsParams) (int64, error)
 	MoveMergeLabRulesConfirmations(ctx context.Context, arg MoveMergeLabRulesConfirmationsParams) (int64, error)

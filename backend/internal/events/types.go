@@ -56,6 +56,16 @@ const (
 	EligibilityRoles  EligibilityMode = "roles"
 )
 
+// PublicSignup is whether people without an account may sign up for a position or register as attendees, and how:
+// not at all, with name and a confirmed e-mail address, or anonymously (only counted).
+type PublicSignup string
+
+const (
+	PublicSignupNone      PublicSignup = "none"
+	PublicSignupVerified  PublicSignup = "verified"
+	PublicSignupAnonymous PublicSignup = "anonymous"
+)
+
 // RequirementAvailability is whether the public can still sign up for a requirement.
 type RequirementAvailability string
 
@@ -149,11 +159,14 @@ const (
 )
 
 type Event struct {
-	ID                   uuid.UUID
-	Name                 string
-	InternalDescription  *string
-	Location             *string
-	OwnerPersonID        *uuid.UUID
+	ID                  uuid.UUID
+	Name                string
+	InternalDescription *string
+	Location            *string
+	OwnerPersonID       *uuid.UUID
+	Color               *string
+	// Pinned events show at the top of the dashboard pinboard.
+	Pinned               bool
 	Status               EventStatus
 	PublicTitle          *string
 	PublicDescription    *string
@@ -188,10 +201,13 @@ type EventInput struct {
 	InternalDescription *string
 	Location            *string
 	OwnerPersonID       *uuid.UUID
+	Color               *string
 	PublicTitle         *string
 	PublicDescription   *string
 	PublicLocation      *string
 	PublicSignupEnabled bool
+	// Pinned pins or unpins the event on the dashboard; nil leaves it as it is.
+	Pinned *bool
 	// FirstSession is created with a new event in the same transaction.
 	FirstSession    *SessionInput
 	ExpectedVersion int64
@@ -273,11 +289,13 @@ type Shift struct {
 	StartsAt, EndsAt              time.Time
 	SignupOpensAt, SignupClosesAt *time.Time
 	IsPublic                      bool
-	Status                        ShiftStatus
-	LinkedSessionStatus           *SessionStatus
-	Requirements                  []Requirement
-	Version                       int64
-	CreatedAt, UpdatedAt          time.Time
+	// EligibleOnly hides the shift from members who could not join any of its positions.
+	EligibleOnly         bool
+	Status               ShiftStatus
+	LinkedSessionStatus  *SessionStatus
+	Requirements         []Requirement
+	Version              int64
+	CreatedAt, UpdatedAt time.Time
 }
 
 type ShiftInput struct {
@@ -287,6 +305,7 @@ type ShiftInput struct {
 	StartsAt, EndsAt              time.Time
 	SignupOpensAt, SignupClosesAt *time.Time
 	IsPublic                      bool
+	EligibleOnly                  bool
 	Status                        ShiftStatus
 	// Requirements is the complete list of positions; on update an entry with ID changes that position, one without
 	// creates a position and a position left out is deleted.
@@ -302,6 +321,9 @@ type Requirement struct {
 	FilledCount          int
 	EligibilityMode      EligibilityMode
 	EligibleRoleIDs      []uuid.UUID
+	PublicSignup         PublicSignup
+	IsPublic             bool
+	TrainingIDs          []uuid.UUID
 	Availability         RequirementAvailability
 	Version              int64
 	CreatedAt, UpdatedAt time.Time
@@ -314,6 +336,10 @@ type RequirementInput struct {
 	RequiredCount   int
 	EligibilityMode EligibilityMode
 	EligibleRoleIDs []uuid.UUID
+	PublicSignup    PublicSignup
+	// IsPublic lists the position on the public page; always true when PublicSignup is not none.
+	IsPublic        bool
+	TrainingIDs     []uuid.UUID
 	ExpectedVersion int64
 }
 
@@ -322,9 +348,10 @@ type Assignment struct {
 	PublicID                            string
 	PersonID                            *uuid.UUID
 	FirstName, LastName                 *string
-	Email, Phone                        *string
+	Email                               *string
 	Source                              AssignmentSource
 	Status                              AssignmentStatus
+	IsAnonymous                         bool
 	ConflictOverriddenByAccountID       *uuid.UUID
 	CancelledAt, PersonalDataErasedAt   *time.Time
 	Version                             int64
@@ -335,17 +362,20 @@ type AssignmentInput struct {
 	ShiftID, RequirementID uuid.UUID
 	PersonID               *uuid.UUID
 	FirstName, LastName    string
-	Email, Phone           *string
+	Email                  *string
 	OverrideConflict       bool
+	// EmailCode confirms Email for a signup without an account on a position that needs a confirmed address.
+	EmailCode *string
+	// Anonymous signs up without any details on a position that takes anonymous helpers.
+	Anonymous bool
 }
 
 type AssignmentUpdateInput struct {
 	FirstName, LastName string
-	Email, Phone        *string
+	Email               *string
 	FirstNameSet        bool
 	LastNameSet         bool
 	EmailSet            bool
-	PhoneSet            bool
 	ShiftID             *uuid.UUID
 	RequirementID       *uuid.UUID
 	ExpectedVersion     int64
@@ -369,6 +399,7 @@ type PublicEvent struct {
 	Sessions            []Session
 	Shifts              []PublicShift
 	Files               []EventFile
+	Attendance          []PublicAttendance
 }
 
 type PublicShift struct {
@@ -395,7 +426,7 @@ type Role struct {
 type PersonOption struct {
 	ID                  uuid.UUID
 	FirstName, LastName string
-	Email, Phone        *string
+	Email               *string
 }
 
 // ListScope selects which events a list shows; see ListEvents.
@@ -404,6 +435,7 @@ type ListScope string
 const (
 	ListScopeUpcoming ListScope = "upcoming"
 	ListScopeDrafts   ListScope = "drafts"
+	ListScopePlanned  ListScope = "planned"
 	ListScopePast     ListScope = "past"
 )
 
@@ -460,6 +492,7 @@ const (
 	JoinReasonAlreadyJoined JoinReason = "already_joined"
 	JoinReasonFull          JoinReason = "full"
 	JoinReasonRolesOnly     JoinReason = "roles_only"
+	JoinReasonTraining      JoinReason = "training_missing"
 )
 
 // ParticipationHelper is a co-helper as members see them: a name only.
@@ -467,6 +500,8 @@ type ParticipationHelper struct {
 	// DisplayName is nil when the personal data was erased.
 	DisplayName *string
 	IsMe        bool
+	// IsAnonymous marks a helper who signed up without any details.
+	IsAnonymous bool
 }
 
 // ParticipationPosition is a position as the participant view shows it.
@@ -481,6 +516,10 @@ type ParticipationPosition struct {
 	Reason    JoinReason
 	OpensAt   *time.Time
 	RoleNames []string
+	// TrainingNames are the trainings the position requires; MissingTrainings the ones the person does not hold.
+	TrainingNames, MissingTrainings []string
+	PublicSignup                    PublicSignup
+	IsPublic                        bool
 	// Helpers is nil without permission to see names.
 	Helpers []ParticipationHelper
 }
@@ -493,13 +532,21 @@ type ParticipationShift struct {
 
 // Participation is the helper view of one event.
 type Participation struct {
-	EventID       uuid.UUID
+	EventID     uuid.UUID
+	EventName   string
+	EventColor  *string
+	EventPinned bool
+	// Invited is true when the caller was invited to the event.
+	Invited       bool
+	Location      *string
 	Status        EventStatus
 	CanSignup     bool
 	CanSeeNames   bool
 	MyAssignments []MyAssignment
 	Sessions      []Session
-	Shifts        []ParticipationShift
+	// Attendance lists the event's registrations as ListAttendance returns them to the caller.
+	Attendance []Attendance
+	Shifts     []ParticipationShift
 }
 
 // HelperShift is one active assignment of a helper in the helpers overview.
@@ -518,8 +565,10 @@ type Helper struct {
 	Key         string
 	PersonID    *uuid.UUID
 	DisplayName *string
-	// Email and Phone are set only for principals that may see helper contact details.
-	Email, Phone       *string
+	// IsAnonymous marks a helper who signed up without any details; such a helper has no name.
+	IsAnonymous bool
+	// Email is set only for principals that may see helper contact details.
+	Email              *string
 	Sources            []AssignmentSource
 	ConflictOverridden bool
 	Shifts             []HelperShift

@@ -44,6 +44,16 @@ func ScrubAssignmentsForDeletedPerson(
 			return err
 		}
 	}
+	attendees, err := eventsdb.New(tx).ScrubEventAttendeesForPerson(ctx, &personID)
+	if err != nil {
+		return err
+	}
+	for _, row := range attendees {
+		if err := eventAudit(ctx, tx, &actor, "event_attendee.personal_data_erased", "event_attendee", row.ID,
+			requestID, []string{"personId", "personalData"}, map[string]any{"eventId": row.EventID.String()}); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -104,6 +114,37 @@ func EraseExpiredSignupDataTx(ctx context.Context, tx pgx.Tx, cutoff time.Time) 
 			return count, err
 		}
 		count++
+	}
+	attendees, err := q.ListExpiredEventAttendeesForUpdate(ctx, pgtype.Timestamptz{Time: cutoff.UTC(), Valid: true})
+	if err != nil {
+		return count, err
+	}
+	for _, candidate := range attendees {
+		row, err := q.EraseEventAttendeePersonalData(ctx, candidate.ID)
+		if err != nil {
+			return count, err
+		}
+		id := row.ID
+		if err = audit.Write(
+			ctx,
+			tx,
+			audit.Event{
+				ActorType:     "system",
+				Action:        "event_attendee.personal_data_erased",
+				ResourceType:  "event_attendee",
+				ResourceID:    &id,
+				ChangedFields: []string{"personalData"},
+				Metadata:      map[string]any{"eventId": candidate.EventID.String()},
+				Source:        "admin_cli",
+			},
+		); err != nil {
+			return count, err
+		}
+		count++
+	}
+	// Codes that confirm an address are only needed until they expire.
+	if _, err = q.DeleteExpiredEventEmailCodes(ctx, time.Now().UTC()); err != nil {
+		return count, err
 	}
 	return count, nil
 }

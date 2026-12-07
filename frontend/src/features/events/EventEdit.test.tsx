@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
@@ -8,7 +8,7 @@ import { App } from '../../app/App';
 import { currentUserFixture } from '../../test/fixtures';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
-import { eventFixture, eventId, helpersFixture, sessionFixture, shiftFixture, shiftId } from './testData';
+import { eventFixture, eventId, participationFixture, sessionFixture, shiftFixture } from './testData';
 
 const organizer = [
   PermissionId.eventsread,
@@ -24,10 +24,10 @@ function mockEdit(permissions: PermissionId[], event: Event = eventFixture()) {
     http.get(`*/api/v1/events/${eventId}`, () => HttpResponse.json(event)),
     http.get(`*/api/v1/events/${eventId}/sessions`, () => HttpResponse.json({ items: [sessionFixture()] })),
     http.get(`*/api/v1/events/${eventId}/shifts`, () => HttpResponse.json({ items: [shiftFixture()] })),
-    http.get(`*/api/v1/events/${eventId}/helpers`, ({ request }) => {
-      requests.push(new URL(request.url));
-      return HttpResponse.json(helpersFixture());
-    }),
+    http.get(`*/api/v1/events/${eventId}/participation`, () => HttpResponse.json(participationFixture())),
+    http.get(`*/api/v1/events/${eventId}/attendance`, () => HttpResponse.json({ items: [] })),
+    http.get(`*/api/v1/events/${eventId}/invitations`, () => HttpResponse.json({ items: [] })),
+    http.get('*/api/v1/event-trainings', () => HttpResponse.json({ items: [] })),
     http.get(`*/api/v1/events/${eventId}/task-lists`, () =>
       HttpResponse.json({
         items: [
@@ -84,48 +84,34 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>, label: string)
   await user.click(screen.getByLabelText(label, { selector: 'button' }));
 }
 
-describe('Event edit mode', () => {
+/** Opens a shift in the side panel, where its actions are. */
+async function openShift(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(await screen.findByRole('listitem', { name: new RegExp(`^${name},`) }));
+}
+
+async function openAdd(user: ReturnType<typeof userEvent.setup>, what: 'Programme item' | 'Shift') {
+  await user.click(await screen.findByRole('button', { name: 'Add' }));
+  if (what === 'Shift') await user.click(await screen.findByRole('tab', { name: 'Shift' }));
+}
+
+describe('Event page', () => {
   it('shows the tabs a person may use and falls back for the rest', async () => {
     mockEdit(organizer);
-    const first = renderRoute(<App />, `/events/${eventId}?mode=edit`);
-    expect(await screen.findByRole('tab', { name: 'Overview' })).toBeInTheDocument();
-    for (const name of ['Programme', 'Helpers', 'Tasks', 'Public page', 'Files']) {
-      expect(screen.getByRole('tab', { name })).toBeInTheDocument();
-    }
+    const first = renderRoute(<App />, `/events/${eventId}`);
+    expect(await screen.findByRole('tab', { name: 'Schedule' })).toBeInTheDocument();
+    for (const name of [/Tasks/, 'Properties']) expect(screen.getByRole('tab', { name })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument();
     first.unmount();
 
+    // Assign-only coordinators and helpers get the schedule alone: no tabs, no planning toolbar.
     mockEdit([PermissionId.eventsread, PermissionId.eventsassign]);
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=tasks`);
-    expect(await screen.findByRole('tab', { name: 'Helpers' })).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'Tasks' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'Programme' })).not.toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    renderRoute(<App />, `/events/${eventId}?tab=tasks`);
+    expect(await screen.findByRole('listitem', { name: /^Bar,/ })).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
   });
 
-  it('keeps people without an organizer permission in the participant view', async () => {
-    server.use(
-      http.get('*/api/v1/auth/me', () =>
-        HttpResponse.json(currentUserFixture([PermissionId.eventsread, PermissionId.eventssignup])),
-      ),
-      http.get(`*/api/v1/events/${eventId}`, () => HttpResponse.json(eventFixture())),
-      http.get(`*/api/v1/events/${eventId}/participation`, () =>
-        HttpResponse.json({
-          eventId,
-          status: 'confirmed',
-          canSignup: true,
-          canSeeNames: false,
-          myAssignments: [],
-          sessions: [],
-          shifts: [],
-        }),
-      ),
-    );
-    renderRoute(<App />, `/events/${eventId}?mode=edit`);
-    expect(await screen.findByText('Your shifts')).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'Overview' })).not.toBeInTheDocument();
-  });
-
-  it('turns the server readiness into next steps and a Go live checklist', async () => {
+  it('turns the server readiness into a Go live checklist', async () => {
     const draft = eventFixture({
       status: 'draft',
       ownerPersonId: null,
@@ -146,10 +132,8 @@ describe('Event edit mode', () => {
     });
     mockEdit(organizer, draft);
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit`);
-    expect(await screen.findByText('Assign an owner')).toBeInTheDocument();
-    expect(screen.getByText('Add a public title')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Go live' }));
+    renderRoute(<App />, `/events/${eventId}?tab=properties`);
+    await user.click(await screen.findByRole('button', { name: 'Go live' }));
     const panel = await screen.findByRole('heading', { name: 'Go live' });
     expect(panel).toBeInTheDocument();
     expect(screen.getByText('An owner is assigned')).toBeInTheDocument();
@@ -168,7 +152,7 @@ describe('Event edit mode', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit`);
+    renderRoute(<App />, `/events/${eventId}?tab=properties`);
     await user.click(await screen.findByRole('button', { name: 'Public link & signup' }));
     const toggle = await screen.findByRole('switch', { name: 'Public page' });
     expect(toggle).toBeChecked();
@@ -187,7 +171,7 @@ describe('Event edit mode', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit`);
+    renderRoute(<App />, `/events/${eventId}?tab=properties`);
     await user.click((await screen.findAllByRole('button', { name: 'Confirm event' }))[0]);
     expect(
       await screen.findByText(/Before confirming: an owner is assigned and at least one session or shift exists/),
@@ -198,7 +182,7 @@ describe('Event edit mode', () => {
   it('explains why an event with history cannot be deleted', async () => {
     mockEdit(organizer, eventFixture({ status: 'draft', hasAssignmentHistory: true }));
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit`);
+    renderRoute(<App />, `/events/${eventId}?tab=properties`);
     await user.click(await screen.findByLabelText('Event actions', { selector: 'button' }));
     await user.click(await screen.findByText('Delete event'));
     expect(await screen.findByText(/assignment history/)).toBeInTheDocument();
@@ -214,9 +198,9 @@ describe('Event edit mode', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=programme`);
-    await user.click((await screen.findAllByRole('button', { name: 'Add shift' }))[0]);
-    await user.type(await screen.findByLabelText('Name', { exact: true }), 'Kitchen');
+    renderRoute(<App />, `/events/${eventId}`);
+    await openAdd(user, 'Shift');
+    await user.type(await screen.findByLabelText('Name (optional)'), 'Kitchen');
     await user.click(screen.getByRole('button', { name: 'Add position' }));
     await user.click(screen.getByRole('button', { name: 'Add position' }));
     const names = screen.getAllByLabelText(/Name of position/);
@@ -250,11 +234,11 @@ describe('Event edit mode', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=programme`);
-    await user.click((await screen.findAllByRole('button', { name: 'Add shift' }))[0]);
-    await user.type(await screen.findByLabelText('Name', { exact: true }), 'Cleanup');
-    const start = screen.getByLabelText('Start (24-hour)');
-    const end = screen.getByLabelText('End (24-hour)');
+    renderRoute(<App />, `/events/${eventId}`);
+    await openAdd(user, 'Shift');
+    await user.type(await screen.findByLabelText('Name (optional)'), 'Cleanup');
+    const start = screen.getByLabelText('Start time (24-hour)');
+    const end = screen.getByLabelText('End time (24-hour)');
     await user.clear(start);
     await user.type(start, '23:00');
     await user.clear(end);
@@ -266,10 +250,40 @@ describe('Event edit mode', () => {
     expect(length).toBe(2 * 3_600_000);
   });
 
+  it('saves a programme item that runs over several days', async () => {
+    mockEdit(organizer);
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      http.post(`*/api/v1/events/${eventId}/sessions`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(body, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, `/events/${eventId}`);
+    await openAdd(user, 'Programme item');
+    const startDay = (await screen.findByLabelText('Start day')) as HTMLInputElement;
+    const [day, month, year] = startDay.value.split('.').map(Number);
+    const later = new Date(Date.UTC(year, month - 1, day + 2));
+    const endText = `${String(later.getUTCDate()).padStart(2, '0')}.${String(later.getUTCMonth() + 1).padStart(2, '0')}.${later.getUTCFullYear()}`;
+    fireEvent.change(screen.getByLabelText('End day'), { target: { value: endText } });
+    const start = screen.getByLabelText('Start time (24-hour)');
+    const end = screen.getByLabelText('End time (24-hour)');
+    await user.clear(start);
+    await user.type(start, '10:00');
+    await user.clear(end);
+    await user.type(end, '18:00');
+    await user.click(screen.getAllByRole('button', { name: 'Add programme item' }).at(-1)!);
+    await waitFor(() => expect(body).toBeDefined());
+    const length = Date.parse(body!.endsAt as string) - Date.parse(body!.startsAt as string);
+    expect(length).toBe(2 * 24 * 3_600_000 + 8 * 3_600_000);
+  });
+
   it('keeps positions that already have helpers from being removed', async () => {
     mockEdit(organizer);
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=programme`);
+    renderRoute(<App />, `/events/${eventId}`);
+    await openShift(user, 'Bar');
     await openMenu(user, 'Actions for shift Bar');
     await user.click(await screen.findByText('Edit', { exact: true }));
     const remove = await screen.findAllByLabelText('Has helpers and cannot be removed', { selector: 'button' });
@@ -277,58 +291,202 @@ describe('Event edit mode', () => {
     expect(remove[0]).toBeDisabled();
   });
 
-  it('duplicates a shift through the shift menu', async () => {
+  it('creates a new shift from an existing one used as template', async () => {
     mockEdit(organizer);
-    let duplicated = false;
+    let body: Record<string, unknown> | undefined;
     server.use(
-      http.post(`*/api/v1/events/${eventId}/shifts/${shiftId}/duplicate`, () => {
-        duplicated = true;
+      http.post(`*/api/v1/events/${eventId}/shifts`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json(shiftFixture(), { status: 201 });
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=programme`);
+    renderRoute(<App />, `/events/${eventId}`);
+    await openShift(user, 'Bar');
     await openMenu(user, 'Actions for shift Bar');
-    await user.click(await screen.findByText('Duplicate'));
-    await waitFor(() => expect(duplicated).toBe(true));
+    await user.click(await screen.findByText('Use as template'));
+    expect(await screen.findByRole('heading', { name: 'Add shift' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Name (optional)')).toHaveValue('Bar');
+    const start = screen.getByLabelText('Start time (24-hour)');
+    await user.clear(start);
+    await user.type(start, '09:00');
+    await user.click(screen.getAllByRole('button', { name: 'Add shift' }).at(-1)!);
+    await waitFor(() => expect(body).toBeDefined());
+    const requirements = body!.requirements as Array<{ id: string | null; name: string }>;
+    expect(requirements.length).toBeGreaterThan(0);
+    expect(requirements.every((requirement) => requirement.id === null)).toBe(true);
+    expect(body!.status).toBe('draft');
   });
 
-  it('shows helpers by shift with open places, and counts only without a names permission', async () => {
-    const requests = mockEdit(organizer);
+  it('closes signup of the selected shifts from the schedule toolbar', async () => {
+    mockEdit(organizer);
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      http.put(`*/api/v1/events/${eventId}/shifts/:shiftId`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(shiftFixture());
+      }),
+      http.patch(`*/api/v1/events/${eventId}/shifts/:shiftId`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(shiftFixture());
+      }),
+    );
     const user = userEvent.setup();
-    const first = renderRoute(<App />, `/events/${eventId}?mode=edit&tab=helpers`);
-    expect(await screen.findByText('Alan Turing')).toBeInTheDocument();
-    expect(screen.getAllByText('Open place').length).toBeGreaterThan(0);
+    renderRoute(<App />, `/events/${eventId}`);
+    await user.click(await screen.findByRole('button', { name: 'Select' }));
+    await user.click(await screen.findByLabelText(/^Select Bar /));
+    expect(screen.getByRole('button', { name: 'Open signup' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Close signup (1)' }));
+    await waitFor(() => expect(body?.status).toBe('closed'));
+  });
+
+  it('shows a shift in the side panel with its open places and Assign', async () => {
+    mockEdit(organizer);
+    const user = userEvent.setup();
+    renderRoute(<App />, `/events/${eventId}`);
+    await openShift(user, 'Bar');
+    expect(await screen.findByRole('heading', { name: 'Bar' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Assign' }).length).toBeGreaterThan(0);
-    await user.click(screen.getByRole('tab', { name: 'By helper' }));
-    expect(await screen.findByRole('table', { name: 'Helpers' })).toBeInTheDocument();
-    first.unmount();
-
-    requests.length = 0;
-    mockEdit([PermissionId.eventsread, PermissionId.eventsmanage]);
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=helpers`);
-    expect(await screen.findByText('Counts only')).toBeInTheDocument();
-    expect(screen.queryByText('Alan Turing')).not.toBeInTheDocument();
-    expect(requests.some((url) => url.pathname.endsWith('/helpers'))).toBe(false);
-    expect(screen.queryByRole('button', { name: 'Assign helper' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Who can sign up: Members with role First aider/)).toBeInTheDocument();
   });
 
-  it('filters tasks on the server and marks overdue ones', async () => {
-    const requests = mockEdit(organizer);
+  it('shows a programme item in the side panel with its linked shifts', async () => {
+    mockEdit(organizer);
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=tasks`);
-    expect(await screen.findByText('Order posters')).toBeInTheDocument();
-    expect(screen.getByText(/Overdue/, { selector: 'span.ev-overdue' })).toBeInTheDocument();
-    expect(screen.getAllByText('Important').length).toBeGreaterThan(1);
-    await user.click(screen.getByLabelText('Mine'));
-    await user.click(screen.getByLabelText('Overdue'));
-    await user.click(screen.getByLabelText('Show done'));
-    await waitFor(() => {
-      const last = requests.filter((url) => url.pathname.endsWith('/tasks')).at(-1);
-      expect(last?.searchParams.get('mine')).toBe('true');
-      expect(last?.searchParams.get('overdue')).toBe('true');
-      expect(last?.searchParams.get('includeDone')).toBe('false');
+    renderRoute(<App />, `/events/${eventId}`);
+    await user.click(await screen.findByRole('listitem', { name: 'Programme: Exhibition' }));
+    expect(await screen.findByRole('heading', { name: 'Exhibition' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Edit programme item', { selector: 'button' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Bar · / }));
+    expect(await screen.findByRole('heading', { name: 'Bar' })).toBeInTheDocument();
+  });
+
+  it('changes the registration of a programme item in its side panel', async () => {
+    mockEdit(organizer);
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      http.post(`*/api/v1/events/${eventId}/attendance`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({}, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, `/events/${eventId}`);
+    await user.click(await screen.findByRole('listitem', { name: 'Programme: Exhibition' }));
+    await user.click(await screen.findByRole('switch', { name: 'Take registrations' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(body?.sessionId).toBeTruthy());
+    expect(body?.shiftId).toBeNull();
+  });
+
+  it('invites everyone with a role to a registration and shows the answers in the Invitations tab', async () => {
+    mockEdit(organizer);
+    const attendanceId = '0192f6f8-743e-7c77-a349-cd07c3e8b0aa';
+    const invitation = (id: string, firstName: string, response: 'pending' | 'accepted' | 'declined') => ({
+      id,
+      attendanceId,
+      personId: id,
+      firstName,
+      lastName: 'Avery',
+      roleId: null,
+      roleName: 'First aider',
+      response,
+      respondedAt: response === 'pending' ? null : '2026-10-05T12:00:00Z',
+      createdAt: '2026-10-04T12:00:00Z',
     });
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      http.get(`*/api/v1/events/${eventId}/attendance`, () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: attendanceId,
+              eventId,
+              sessionId: null,
+              shiftId: null,
+              capacity: null,
+              eligibilityMode: 'anyone',
+              roles: [],
+              trainings: [],
+              publicSignup: 'none',
+              isPublic: false,
+              attendeeCount: 1,
+              myAttendeeId: null,
+              missingRoles: false,
+              missingTrainings: [],
+              invitation: null,
+              attendees: null,
+              version: 1,
+              createdAt: '2026-10-04T12:00:00Z',
+              updatedAt: '2026-10-04T12:00:00Z',
+            },
+          ],
+        }),
+      ),
+      http.get(`*/api/v1/events/${eventId}/invitations`, () =>
+        HttpResponse.json({
+          items: [
+            invitation('0192f6f8-743e-7c77-a349-cd07c3e8b0b1', 'Jo', 'accepted'),
+            invitation('0192f6f8-743e-7c77-a349-cd07c3e8b0b2', 'Kim', 'declined'),
+            invitation('0192f6f8-743e-7c77-a349-cd07c3e8b0b3', 'Lee', 'pending'),
+          ],
+        }),
+      ),
+      http.post(`*/api/v1/events/${eventId}/invitations`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ invited: 3, alreadyInvited: 0, withoutAccess: 0 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, `/events/${eventId}?tab=invitations`);
+    const list = await screen.findByRole('list', { name: 'Invited people' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+    await user.click(screen.getByRole('button', { name: 'Declined (1)' }));
+    const rows = within(screen.getByRole('list', { name: 'Invited people' })).getAllByRole('listitem');
+    expect(rows).toHaveLength(1);
+    await user.click(rows[0]);
+    expect(await screen.findByRole('heading', { name: 'Kim Avery' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Withdraw invitation' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Invite people' }));
+    await screen.findByText('Send invitations');
+    const dialog = screen
+      .getAllByRole('dialog')
+      .find((element) => within(element).queryByRole('button', { name: 'Send invitations' }))!;
+    await user.click(within(dialog).getAllByRole('combobox')[0]);
+    await user.click(await within(dialog).findByRole('option', { name: /First aider/ }));
+    await user.type(within(dialog).getByLabelText('Message (optional)'), 'Join us!');
+    await user.click(within(dialog).getByRole('button', { name: 'Send invitations' }));
+    await waitFor(() => expect(body?.roleIds).toHaveLength(1));
+    expect(body?.attendanceId).toBe(attendanceId);
+    expect(body?.message).toBe('Join us!');
+    expect(body?.personIds).toEqual([]);
+  });
+
+  it('saves the event colour from Edit details', async () => {
+    mockEdit(organizer);
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      http.patch(`*/api/v1/events/${eventId}`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(eventFixture());
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, `/events/${eventId}?tab=properties`);
+    await user.click(await screen.findByRole('button', { name: /Edit details/ }));
+    fireEvent.input(await screen.findByLabelText('Colour'), { target: { value: '#005d5d' } });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(body?.color).toBe('#005d5d'));
+  });
+
+  it('groups tasks by due date and searches them', async () => {
+    mockEdit(organizer);
+    const user = userEvent.setup();
+    renderRoute(<App />, `/events/${eventId}?tab=tasks`);
+    expect(await screen.findByRole('heading', { name: /Overdue/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Order posters/ })).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Search tasks', { selector: 'input' }), 'van');
+    expect(await screen.findByText('Nothing matches.')).toBeInTheDocument();
   });
 
   it('shows the assignee name of a task', async () => {
@@ -359,7 +517,7 @@ describe('Event edit mode', () => {
         }),
       ),
     );
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=tasks`);
+    renderRoute(<App />, `/events/${eventId}?tab=tasks`);
     expect(await screen.findByText('Book the van')).toBeInTheDocument();
     expect(screen.getByText('Robin Example')).toBeInTheDocument();
   });
@@ -374,8 +532,9 @@ describe('Event edit mode', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=tasks`);
-    await user.click(await screen.findByLabelText('Done: Order posters'));
+    renderRoute(<App />, `/events/${eventId}?tab=tasks`);
+    await user.click(await screen.findByRole('button', { name: /Order posters/ }));
+    await user.click(await screen.findByRole('button', { name: 'Mark done' }));
     await waitFor(() =>
       expect(body).toMatchObject({ status: 'done', title: 'Order posters', important: true, expectedVersion: 1 }),
     );
@@ -384,14 +543,14 @@ describe('Event edit mode', () => {
   it('previews the public page with the typed title', async () => {
     mockEdit(organizer);
     const user = userEvent.setup();
-    renderRoute(<App />, `/events/${eventId}?mode=edit&tab=public`);
+    renderRoute(<App />, `/events/${eventId}?tab=properties`);
     const title = await screen.findByLabelText('Public title');
     await user.clear(title);
     await user.type(title, 'Autumn fair');
     expect(await screen.findByRole('heading', { name: 'Autumn fair' })).toBeInTheDocument();
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Help us' })).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: 'Signed-in member' }));
-    expect(screen.getByRole('tab', { name: 'Signed-in member' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('tab', { name: 'Member' }));
+    expect(screen.getByRole('tab', { name: 'Member' })).toHaveAttribute('aria-selected', 'true');
   });
 });
