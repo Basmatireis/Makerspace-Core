@@ -87,3 +87,8 @@ Helper positions and registrations share one set of rules: **who** (any member, 
 - The personal dashboard's Coming up lists the person's shifts of confirmed and completed events.
 - The signage calendar shows the next public session of every published draft or confirmed event.
 - Every change writes its audit event in the same transaction and never records personal data.
+
+## Dashboard
+
+- **Next up** lists free places in events that start within the open-day warning window (14 days for people who do not staff open days): joinable positions of open shifts and registrations with room that the person may take, each with Join or Register. It uses the participation view, so the same visibility rules apply.
+- **Pinned events.** People with `events.manage` pin an event on the Properties tab ("Pin to dashboard"; `pinned` in `UpdateEventRequest`, stored as `events.pinned_at`). Pinned events that are confirmed and still upcoming head the dashboard pinboard for everyone who reads events, with their next date, free places and a link.
