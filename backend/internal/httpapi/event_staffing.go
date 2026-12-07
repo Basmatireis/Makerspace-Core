@@ -66,6 +66,7 @@ func (s *Server) UpdateEventShift(
 		SignupOpensAt:   nullableTime(r.Body.SignupOpensAt),
 		SignupClosesAt:  nullableTime(r.Body.SignupClosesAt),
 		IsPublic:        r.Body.IsPublic,
+		EligibleOnly:    r.Body.EligibleOnly != nil && *r.Body.EligibleOnly,
 		Status:          events.ShiftStatus(r.Body.Status),
 		Requirements:    eventPositionInputs(r.Body.Requirements),
 		ExpectedVersion: r.Body.ExpectedVersion,
@@ -356,6 +357,7 @@ func eventShiftInput(v openapi.EventShiftInput, version int64) events.ShiftInput
 		SignupOpensAt:   nullableTime(v.SignupOpensAt),
 		SignupClosesAt:  nullableTime(v.SignupClosesAt),
 		IsPublic:        v.IsPublic,
+		EligibleOnly:    v.EligibleOnly != nil && *v.EligibleOnly,
 		Status:          events.ShiftStatus(v.Status),
 		Requirements:    eventPositionInputs(v.Requirements),
 		ExpectedVersion: version,
@@ -376,6 +378,7 @@ func eventShiftDTO(v events.Shift) openapi.EventShift {
 		SignupOpensAt:  nullablePointer(v.SignupOpensAt, func(x time.Time) time.Time { return x }),
 		SignupClosesAt: nullablePointer(v.SignupClosesAt, func(x time.Time) time.Time { return x }),
 		IsPublic:       v.IsPublic,
+		EligibleOnly:   v.EligibleOnly,
 		Status:         openapi.EventShiftStatus(v.Status),
 		LinkedSessionStatus: nullablePointer(
 			v.LinkedSessionStatus,

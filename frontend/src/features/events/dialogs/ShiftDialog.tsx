@@ -50,6 +50,7 @@ type Values = {
   endDate: string;
   end: string;
   limited: boolean;
+  eligibleOnly: boolean;
   opensAt: string;
   closesAt: string;
   status: Exclude<EventShiftStatus, 'cancelled'>;
@@ -118,6 +119,7 @@ export function ShiftDialog({
           ? timeInAppTimeZone(linked.endsAt)
           : timeInAppTimeZone(new Date(Date.parse(anchor) + 4 * 3_600_000)),
       limited: Boolean(source?.signupOpensAt || source?.signupClosesAt),
+      eligibleOnly: source?.eligibleOnly ?? false,
       opensAt: source?.signupOpensAt ? instantToZonedDateTimeValue(source.signupOpensAt) : '',
       closesAt: source?.signupClosesAt ? instantToZonedDateTimeValue(source.signupClosesAt) : '',
       status: !copy && source && source.status !== 'cancelled' ? source.status : 'draft',
@@ -156,6 +158,7 @@ export function ShiftDialog({
         signupClosesAt: value.limited && value.closesAt ? toISO(value.closesAt) : null,
         // The shift is on the public page when one of its positions is.
         isPublic: value.positions.some((position) => rulesInput(position.rules).isPublic),
+        eligibleOnly: value.eligibleOnly,
         status: cancelled ? ('cancelled' as const) : value.status,
         requirements: value.positions.map((position) => ({
           id: position.id,
@@ -464,6 +467,19 @@ export function ShiftDialog({
                 />
               )}
             </RadioButtonGroup>
+            <Controller
+              name="eligibleOnly"
+              control={form.control}
+              render={({ field }) => (
+                <Checkbox
+                  id="ev-shift-eligible-only"
+                  labelText="Only visible to members who can join"
+                  helperText="Others do not see this shift in their list of upcoming shifts."
+                  checked={field.value}
+                  onChange={(_, { checked }) => field.onChange(checked)}
+                />
+              )}
+            />
             <Controller
               name="limited"
               control={form.control}

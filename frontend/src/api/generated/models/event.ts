@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { EventColor } from './eventColor';
 import type { EventGoLive } from './eventGoLive';
 import type { EventMyAssignment } from './eventMyAssignment';
 import type { EventStatus } from './eventStatus';
@@ -44,6 +45,7 @@ export interface Event {
      * @nullable
      */
   ownerName?: string | null;
+  color?: EventColor | null;
   status: EventStatus;
   /**
      * @maxLength 200

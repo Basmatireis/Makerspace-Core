@@ -379,6 +379,20 @@ a.card-list__row:focus-visible {
   @include type-style('body-compact-01');
 }
 
+// Nothing selected: the panel spans the list's full height with its short hint in the middle.
+.panel-frame--idle {
+  align-self: stretch;
+
+  .panel-frame__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    block-size: 100%;
+    text-align: center;
+  }
+}
+
 .panel-frame__layer {
   display: contents;
 }

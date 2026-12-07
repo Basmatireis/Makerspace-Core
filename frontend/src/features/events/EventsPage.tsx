@@ -94,22 +94,18 @@ export function EventsPage({
   const [owner, setOwner] = useState<FilterValues>({});
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
-  // Shifts joined since the tab was opened stay in "Upcoming events" until the tab changes, so rows do not jump away
-  // under the pointer right after a click (and Undo stays in reach).
-  const [stay, setStay] = useState<ReadonlySet<string>>(new Set());
 
   const upcoming = useQuery(upcomingParticipationQueryOptions());
   const now = Date.now();
   const refs = shiftsOf(upcoming.data?.items ?? []).filter(
     (ref) => ref.shift.status !== 'cancelled' && !endedAt(ref.shift, now),
   );
-  const open = refs.filter((ref) => ref.shift.positions.some((item) => item.joinable));
   const mine = refs.filter((ref) => ref.shift.positions.some(isMine));
   const short = refs.filter((ref) => shortOf(ref.shift) > 0);
 
   const requested = params.get('tab') as Section | null;
   const sections: { id: Section; label: string; count?: number }[] = [
-    { id: 'open', label: 'Upcoming events', count: upcoming.isSuccess ? open.length : undefined },
+    { id: 'open', label: 'Upcoming events', count: upcoming.isSuccess ? refs.length : undefined },
     ...(organizer
       ? [
           { id: 'short' as const, label: 'Short-staffed', count: upcoming.isSuccess ? short.length : undefined },
@@ -123,7 +119,6 @@ export function EventsPage({
     setParams(id === (organizer ? 'events' : 'open') ? {} : { tab: id }, { replace: true });
     setSelectedShift(null);
     setSelectedEvent(null);
-    setStay(new Set());
   };
 
   const debouncedSearch = useDebouncedValue(search.trim());
@@ -144,15 +139,8 @@ export function EventsPage({
 
   const isShiftSection = section === 'open' || section === 'short';
   const mineOnly = section === 'open' && onlyMine;
-  const openIds = new Set(open.map((ref) => ref.shift.id));
-  const shown = (
-    section === 'short'
-      ? short
-      : mineOnly
-        ? mine
-        : refs.filter((ref) => openIds.has(ref.shift.id) || stay.has(ref.shift.id))
-  ).filter((ref) => matches(ref, search));
-  const remember = (shiftId: string) => setStay((current) => new Set(current).add(shiftId));
+  // Every upcoming shift is listed with all its positions; the server leaves out shifts the viewer may not see.
+  const shown = (section === 'short' ? short : mineOnly ? mine : refs).filter((ref) => matches(ref, search));
   const selectedRef = refs.find((ref) => ref.shift.id === selectedShift) ?? null;
   const focusEvent = events.find((event) => event.id === selectedEvent) ?? null;
 
@@ -166,25 +154,16 @@ export function EventsPage({
     />
   ) : shown.length === 0 ? (
     <EmptyState
-      title={
-        mineOnly ? 'You have no shifts yet' : section === 'open' ? 'No free places for you' : 'Every shift is staffed'
-      }
+      title={mineOnly ? 'You have no shifts yet' : section === 'open' ? 'No upcoming shifts' : 'Every shift is staffed'}
       description={mineOnly ? 'Turn off the my-shifts filter to see where you can help.' : undefined}
     />
   ) : (
     <ShiftList
       refs={shown}
       events={upcoming.data.items}
-      positions={
-        mineOnly
-          ? (_ref, position) => isMine(position)
-          : section === 'open'
-            ? (ref, position) => stay.has(ref.shift.id) || position.joinable || isMine(position)
-            : undefined
-      }
+      positions={mineOnly ? (_ref, position) => isMine(position) : undefined}
       selectedId={selectedShift}
       onSelect={setSelectedShift}
-      onJoined={remember}
     />
   );
 
@@ -321,7 +300,7 @@ export function EventsPage({
               label="Event details"
               open={Boolean(focusEvent)}
               onClose={() => setSelectedEvent(null)}
-              placeholder={<p>Pick an event to see its staffing, registrations and open tasks.</p>}
+              placeholder={<p>Select an event to view details</p>}
             >
               {focusEvent && <EventPanel event={focusEvent} onClose={() => setSelectedEvent(null)} />}
             </PanelFrame>
@@ -331,7 +310,7 @@ export function EventsPage({
               label="Shift details"
               open={Boolean(selectedRef)}
               onClose={() => setSelectedShift(null)}
-              placeholder={<p>Pick a shift to see who is there. Join right from the list, no need to open it.</p>}
+              placeholder={<p>Select a shift to view details</p>}
             >
               {selectedRef && upcoming.data && (
                 <ShiftPanel
@@ -398,7 +377,7 @@ function EventsTable({
             <TableCell>
               <div className="ev-cell-stack">
                 <Link className="evl-row-link__name" to={`/events/${event.id}`}>
-                  <i className="evl-dot" style={{ background: accentOf(event.id) }} aria-hidden="true" />
+                  <i className="evl-dot" style={{ background: accentOf(event.id, event.color) }} aria-hidden="true" />
                   {event.name}
                 </Link>
                 <span className="ev-secondary">{event.location || 'No location'}</span>

@@ -236,6 +236,7 @@ export * from './eventAttendanceList';
 export * from './eventAttendee';
 export * from './eventAttendeeInput';
 export * from './eventAttendeeSource';
+export * from './eventColor';
 export * from './eventEligibilityMode';
 export * from './eventEmailCodeRequest';
 export * from './eventFile';

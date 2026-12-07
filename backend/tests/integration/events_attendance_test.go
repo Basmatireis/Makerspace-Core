@@ -466,3 +466,77 @@ func TestEventConfirmOpensDraftShifts(t *testing.T) {
 		}
 	}
 }
+
+// An eligible-only shift is listed only for members who could take one of its positions; planners always see it.
+func TestEventEligibleOnlyShiftVisibility(t *testing.T) {
+	e := newStaffingEnv(t)
+	ctx := testContext(t)
+	start := e.now.Add(48 * time.Hour).Truncate(time.Minute)
+	fixture := e.newEventFixture("Workshop night", start, 1)
+	e.transition(&fixture, events.EventStatusConfirmed)
+	trainingID := ids.New()
+	e.exec(`INSERT INTO trainings(id,name) VALUES($1,'Soldering')`, trainingID)
+	open, err := e.events.CreateShift(ctx, e.master, fixture.event.ID, events.ShiftInput{
+		Name: "Door", StartsAt: start, EndsAt: start.Add(time.Hour), Status: "open",
+		Requirements: []events.RequirementInput{{Name: "Helper", RequiredCount: 1}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	limited, err := e.events.CreateShift(ctx, e.master, fixture.event.ID, events.ShiftInput{
+		Name: "Soldering desk", StartsAt: start, EndsAt: start.Add(time.Hour), Status: "open", EligibleOnly: true,
+		Requirements: []events.RequirementInput{{Name: "Tutor", RequiredCount: 1, TrainingIDs: []uuid.UUID{trainingID}}},
+	}, nil)
+	if err != nil || !limited.EligibleOnly {
+		t.Fatalf("limited shift = %#v, err=%v", limited, err)
+	}
+	listed := func(principal authorization.Principal) map[uuid.UUID]bool {
+		t.Helper()
+		participation, err := e.events.Participation(ctx, principal, fixture.event.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := map[uuid.UUID]bool{}
+		for _, shift := range participation.Shifts {
+			result[shift.ID] = true
+		}
+		return result
+	}
+	member := e.person("eligible-only-member", e.role("Eligible-only members", nil, authorization.EventsRead,
+		authorization.EventsSignup).ID)
+	if got := listed(member); !got[open.ID] || got[limited.ID] {
+		t.Fatalf("member without training sees %v", got)
+	}
+	if got := listed(e.master); !got[limited.ID] {
+		t.Fatalf("planner sees %v", got)
+	}
+	e.exec(`INSERT INTO training_records(person_id, training_id, status) VALUES($1,$2,'trained')`, member.PersonID, trainingID)
+	if got := listed(member); !got[limited.ID] {
+		t.Fatalf("member with training sees %v", got)
+	}
+}
+
+// The event colour is one of the palette keys and can be removed again.
+func TestEventColor(t *testing.T) {
+	e := newStaffingEnv(t)
+	ctx := testContext(t)
+	fixture := e.newEventFixture("Colourful", e.now.Add(48*time.Hour).Truncate(time.Minute), 1)
+	teal := "teal"
+	updated, err := e.events.Update(ctx, e.master, fixture.event.ID, events.EventInput{
+		Name: fixture.event.Name, Color: &teal, ExpectedVersion: fixture.event.Version,
+	}, nil)
+	if err != nil || updated.Color == nil || *updated.Color != "teal" {
+		t.Fatalf("updated = %#v, err=%v", updated.Color, err)
+	}
+	bad := "#ff0000"
+	_, err = e.events.Update(ctx, e.master, fixture.event.ID, events.EventInput{
+		Name: fixture.event.Name, Color: &bad, ExpectedVersion: updated.Version,
+	}, nil)
+	expectCode(t, err, "validation_failed", "colour outside the palette")
+	cleared, err := e.events.Update(ctx, e.master, fixture.event.ID, events.EventInput{
+		Name: fixture.event.Name, ExpectedVersion: updated.Version,
+	}, nil)
+	if err != nil || cleared.Color != nil {
+		t.Fatalf("cleared = %#v, err=%v", cleared.Color, err)
+	}
+}

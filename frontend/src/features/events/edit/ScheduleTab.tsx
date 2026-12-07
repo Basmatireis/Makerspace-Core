@@ -51,6 +51,7 @@ import {
 } from '../queries';
 import { sessionBody, shiftBody } from '../requestBodies';
 import { BulkPanel } from './BulkPanel';
+import { SessionPanel } from './SessionPanel';
 import { scheduleShifts } from './scheduleModel';
 
 type Dialog =
@@ -114,6 +115,8 @@ export function ScheduleTab({
     attendances.find((item) => sameTarget(item, target));
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  // A programme item shown in the detail panel; a shift and a programme item are never selected together.
+  const [selectedSession, setSelectedSession] = useState<string | null>(null);
   // Select mode, like Select on Open Days: tick programme items and shifts, then change them together.
   const [selecting, setSelecting] = useState(false);
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
@@ -167,6 +170,7 @@ export function ScheduleTab({
   const selectedRef: ShiftRef | null =
     selectedShift && participation.data ? { event: participation.data, shift: selectedShift } : null;
   const fullOf = (id: string) => fullShifts.find((shift) => shift.id === id);
+  const focusSession = sessions.find((session) => session.id === selectedSession) ?? null;
   const eventWide = attendanceOf({});
 
   const registrationTarget = (target: RegistrationTarget) => setDialog({ kind: 'registration', target });
@@ -203,6 +207,36 @@ export function ScheduleTab({
       </OverflowMenu>
     );
 
+  const sessionMenu = (session: EventSession) =>
+    editable &&
+    canSessions && (
+      <OverflowMenu flipped size="sm" iconDescription={`Actions for ${session.name || 'programme item'}`}>
+        {canShifts && <OverflowMenuItem itemText="Add shift" onClick={() => setDialog({ kind: 'shift', session })} />}
+        <OverflowMenuItem
+          itemText={attendanceOf({ sessionId: session.id }) ? 'Attendee registration' : 'Take registrations'}
+          onClick={() => registrationTarget({ sessionId: session.id, name: session.name || 'Programme item' })}
+        />
+        <OverflowMenuItem
+          itemText={session.isPublic ? 'Hide from public page' : 'Show on public page'}
+          onClick={() => setSession(session, { isPublic: !session.isPublic })}
+        />
+        <OverflowMenuItem
+          itemText={session.status === 'cancelled' ? 'Restore' : 'Cancel'}
+          onClick={() =>
+            session.status === 'cancelled'
+              ? setSession(session, { status: 'scheduled' })
+              : setDialog({ kind: 'cancel-session', session })
+          }
+        />
+        <OverflowMenuItem
+          itemText="Delete"
+          isDelete
+          hasDivider
+          onClick={() => setDialog({ kind: 'delete-session', session })}
+        />
+      </OverflowMenu>
+    );
+
   const addSwitcher = (what: 'session' | 'shift') => (
     <ContentSwitcher
       size="md"
@@ -231,6 +265,7 @@ export function ScheduleTab({
                   else {
                     setSelecting(true);
                     setSelected(null);
+                    setSelectedSession(null);
                   }
                 }}
               >
@@ -336,7 +371,10 @@ export function ScheduleTab({
             sessions={sessions}
             shifts={shifts}
             selectedId={selected}
-            onSelect={setSelected}
+            onSelect={(id) => {
+              setSelectedSession(null);
+              setSelected(id);
+            }}
             selection={selection}
             attendanceOf={attendanceOf}
             onAttendees={attendeesTarget}
@@ -352,58 +390,30 @@ export function ScheduleTab({
                 canSignup={canSignup}
                 closed={closed}
                 onAttendees={() => attendeesTarget({ sessionId: session.id, name: session.name || 'Programme item' })}
-                menu={
-                  editable &&
-                  canSessions && (
-                    <OverflowMenu flipped size="sm" iconDescription={`Actions for ${session.name || 'programme item'}`}>
-                      <OverflowMenuItem itemText="Edit" onClick={() => setDialog({ kind: 'session', session })} />
-                      {canShifts && (
-                        <OverflowMenuItem itemText="Add shift" onClick={() => setDialog({ kind: 'shift', session })} />
-                      )}
-                      <OverflowMenuItem
-                        itemText={
-                          attendanceOf({ sessionId: session.id }) ? 'Attendee registration' : 'Take registrations'
-                        }
-                        onClick={() =>
-                          registrationTarget({ sessionId: session.id, name: session.name || 'Programme item' })
-                        }
-                      />
-                      <OverflowMenuItem
-                        itemText={session.isPublic ? 'Hide from public page' : 'Show on public page'}
-                        onClick={() => setSession(session, { isPublic: !session.isPublic })}
-                      />
-                      <OverflowMenuItem
-                        itemText={session.status === 'cancelled' ? 'Restore' : 'Cancel'}
-                        onClick={() =>
-                          session.status === 'cancelled'
-                            ? setSession(session, { status: 'scheduled' })
-                            : setDialog({ kind: 'cancel-session', session })
-                        }
-                      />
-                      <OverflowMenuItem
-                        itemText="Delete"
-                        isDelete
-                        hasDivider
-                        onClick={() => setDialog({ kind: 'delete-session', session })}
-                      />
-                    </OverflowMenu>
-                  )
-                }
+                selected={selectedSession === session.id}
+                onSelect={() => {
+                  setSelected(null);
+                  setSelectedSession(session.id);
+                }}
               />
             )}
           />
         )}
       </div>
       <PanelFrame
-        label={selecting ? 'Change selected' : 'Shift details'}
-        open={selecting ? docked || bulkSheet : Boolean(selectedRef)}
-        onClose={() => (selecting ? setBulkSheet(false) : setSelected(null))}
+        label={selecting ? 'Change selected' : focusSession ? 'Programme item details' : 'Shift details'}
+        open={selecting ? docked || bulkSheet : Boolean(selectedRef || focusSession)}
+        onClose={() => {
+          if (selecting) setBulkSheet(false);
+          else {
+            setSelected(null);
+            setSelectedSession(null);
+          }
+        }}
         placeholder={
           <div className="evl-panel-text">
             {event.internalDescription && <p>{event.internalDescription}</p>}
-            <p className="ev-secondary">
-              The schedule shows the programme with the shifts that belong to it. Pick a shift to see who is there.
-            </p>
+            <p className="ev-secondary">Select an item to view details</p>
           </div>
         }
       >
@@ -424,6 +434,25 @@ export function ScheduleTab({
             }
             onClear={() => setChecked(new Set())}
             onDone={endSelect}
+          />
+        ) : focusSession ? (
+          <SessionPanel
+            eventId={event.id}
+            session={focusSession}
+            shifts={shifts.filter((shift) => shift.sessionId === focusSession.id)}
+            attendance={attendanceOf({ sessionId: focusSession.id })}
+            canSignup={canSignup}
+            closed={closed}
+            onAttendees={() =>
+              attendeesTarget({ sessionId: focusSession.id, name: focusSession.name || 'Programme item' })
+            }
+            onEdit={editable && canSessions ? () => setDialog({ kind: 'session', session: focusSession }) : undefined}
+            menu={sessionMenu(focusSession)}
+            onSelectShift={(id) => {
+              setSelectedSession(null);
+              setSelected(id);
+            }}
+            onClose={() => setSelectedSession(null)}
           />
         ) : (
           selectedRef &&
@@ -828,7 +857,8 @@ function SessionRow({
   canSignup,
   closed,
   onAttendees,
-  menu,
+  selected,
+  onSelect,
 }: {
   session: EventSession;
   showDate: boolean;
@@ -838,18 +868,30 @@ function SessionRow({
   canSignup: boolean;
   closed: boolean;
   onAttendees: () => void;
-  menu: ReactNode;
+  selected: boolean;
+  onSelect: () => void;
 }) {
   const key = `session:${session.id}`;
   const checked = Boolean(selection?.checked.has(key));
   const name = session.name || 'Programme item';
+  const select = () => (selection ? selection.toggle(key) : onSelect());
+  const onKey = (press: KeyboardEvent) => {
+    if (press.target === press.currentTarget && (press.key === 'Enter' || press.key === ' ')) {
+      press.preventDefault();
+      select();
+    }
+  };
   return (
-    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- in select mode the checkbox is the keyboard path
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the row holds its own buttons; Enter and Space open it, like the click
     <div
-      className={`od-row evl-row evl-session${checked ? ' is-selected' : ''}`}
+      className={`od-row evl-row evl-session${(selection ? checked : selected) ? ' is-selected' : ''}`}
       role="listitem"
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard entry to the row's click action
+      tabIndex={0}
+      aria-current={selected ? 'true' : undefined}
       aria-label={`Programme: ${name}`}
-      onClick={selection ? () => selection.toggle(key) : undefined}
+      onClick={select}
+      onKeyDown={onKey}
     >
       {selection && (
         <span className="od-check" role="presentation" onClick={(click) => click.stopPropagation()}>
@@ -886,11 +928,10 @@ function SessionRow({
       <span className="od-col">
         {attendance && <AttendDots attendance={attendance} onClick={selection ? undefined : onAttendees} />}
       </span>
-      <span className="od-act evl-row-tools">
+      <span className="od-act evl-row-tools" onClick={(click) => click.stopPropagation()} role="presentation">
         {!selection && attendance && (
           <AttendButton eventId={eventId} attendance={attendance} canSignup={canSignup} disabled={closed} />
         )}
-        {!selection && menu}
       </span>
     </div>
   );

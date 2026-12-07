@@ -194,6 +194,7 @@ const shift = {
   signupOpensAt: null,
   signupClosesAt: null,
   isPublic: true,
+  eligibleOnly: false,
   status: 'open',
   linkedSessionStatus: 'scheduled',
   requirements: [
@@ -463,7 +464,7 @@ test('lists events for organizers with a detail panel', async ({ page }) => {
   await expectNoHorizontalOverflow(page);
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('tab', { name: /Upcoming events/ }).click();
-  await expect(page.getByText('No free places for you')).toBeVisible();
+  await expect(page.getByText('No upcoming shifts')).toBeVisible();
   await expectAccessible(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await expectNoHorizontalOverflow(page);

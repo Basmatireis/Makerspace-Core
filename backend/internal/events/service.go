@@ -136,6 +136,10 @@ func (s *Service) Create(
 	if err != nil {
 		return Event{}, err
 	}
+	color, err := validateEventColor(input.Color)
+	if err != nil {
+		return Event{}, err
+	}
 	var firstSession *SessionInput
 	if input.FirstSession != nil {
 		session, err := validateSessionInput(*input.FirstSession)
@@ -167,6 +171,7 @@ func (s *Service) Create(
 				OwnerPersonID:       input.OwnerPersonID,
 				PublicID:            publicID,
 				CreatedByAccountID:  &actor,
+				Color:               color,
 			},
 		)
 	if err != nil {
@@ -180,7 +185,7 @@ func (s *Service) Create(
 		"event",
 		id,
 		requestID,
-		[]string{"name", "internalDescription", "location", "ownerPersonId"},
+		[]string{"name", "internalDescription", "location", "ownerPersonId", "color"},
 		nil,
 	); err != nil {
 		return Event{}, err
@@ -218,6 +223,10 @@ func (s *Service) Update(
 		return Event{}, err
 	}
 	location, err := cleanOptional(input.Location, 500)
+	if err != nil {
+		return Event{}, err
+	}
+	color, err := validateEventColor(input.Color)
 	if err != nil {
 		return Event{}, err
 	}
@@ -270,6 +279,7 @@ func (s *Service) Update(
 			InternalDescription: description,
 			Location:            location,
 			OwnerPersonID:       input.OwnerPersonID,
+			Color:               color,
 			PublicTitle:         publicTitle,
 			PublicDescription:   publicDescription,
 			PublicLocation:      publicLocation,
@@ -298,6 +308,7 @@ func (s *Service) Update(
 			"internalDescription",
 			"location",
 			"ownerPersonId",
+			"color",
 			"publicTitle",
 			"publicDescription",
 			"publicLocation",
@@ -633,6 +644,7 @@ func eventFromRow(row eventsdb.Event) Event {
 		InternalDescription: row.InternalDescription,
 		Location:            row.Location,
 		OwnerPersonID:       row.OwnerPersonID,
+		Color:               row.Color,
 		Status:              EventStatus(row.Status),
 		PublicTitle:         row.PublicTitle,
 		PublicDescription:   row.PublicDescription,

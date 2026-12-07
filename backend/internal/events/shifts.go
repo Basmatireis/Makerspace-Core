@@ -206,6 +206,7 @@ func (s *Service) UpdateShift(
 		SignupOpensAt:   toPGTime(input.SignupOpensAt),
 		SignupClosesAt:  toPGTime(input.SignupClosesAt),
 		IsPublic:        input.IsPublic,
+		EligibleOnly:    input.EligibleOnly,
 		Status:          string(input.Status),
 		ID:              id,
 		EventID:         eventID,
@@ -363,6 +364,7 @@ func (s *Service) DuplicateShift(
 		SignupOpensAt:  pgTime(source.SignupOpensAt),
 		SignupClosesAt: pgTime(source.SignupClosesAt),
 		IsPublic:       source.IsPublic,
+		EligibleOnly:   source.EligibleOnly,
 		Status:         ShiftStatusDraft,
 	}
 	copyID := ids.New()
@@ -428,6 +430,7 @@ func insertShift(ctx context.Context, q *eventsdb.Queries, eventID, id uuid.UUID
 		SignupOpensAt:  toPGTime(input.SignupOpensAt),
 		SignupClosesAt: toPGTime(input.SignupClosesAt),
 		IsPublic:       input.IsPublic,
+		EligibleOnly:   input.EligibleOnly,
 		Status:         string(input.Status),
 	})
 	return databaseError(err)

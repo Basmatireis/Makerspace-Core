@@ -70,7 +70,7 @@ export function ShiftList({
             const mine = shift.positions.some(isMine);
             const conflict = mine ? undefined : conflictOf(events, ref);
             const state = mine ? 'mine' : shown.some((item) => item.joinable) ? 'open' : 'neutral';
-            const tint = { '--evl-tint': accentOf(event.eventId) } as CSSProperties;
+            const tint = { '--evl-tint': accentOf(event.eventId, event.eventColor) } as CSSProperties;
             const time = fmtRange(shift.startsAt, shift.endsAt);
             const onKey = (press: KeyboardEvent) => {
               if (press.target === press.currentTarget && (press.key === 'Enter' || press.key === ' ')) {
@@ -104,7 +104,11 @@ export function ShiftList({
                       onClick={(click: React.MouseEvent) => click.stopPropagation()}
                       className="evl-what__event"
                     >
-                      <i className="evl-dot" style={{ background: accentOf(event.eventId) }} aria-hidden="true" />
+                      <i
+                        className="evl-dot"
+                        style={{ background: accentOf(event.eventId, event.eventColor) }}
+                        aria-hidden="true"
+                      />
                       {event.eventName}
                     </CarbonLink>
                     <b>

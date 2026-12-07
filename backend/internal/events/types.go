@@ -164,6 +164,7 @@ type Event struct {
 	InternalDescription  *string
 	Location             *string
 	OwnerPersonID        *uuid.UUID
+	Color                *string
 	Status               EventStatus
 	PublicTitle          *string
 	PublicDescription    *string
@@ -198,6 +199,7 @@ type EventInput struct {
 	InternalDescription *string
 	Location            *string
 	OwnerPersonID       *uuid.UUID
+	Color               *string
 	PublicTitle         *string
 	PublicDescription   *string
 	PublicLocation      *string
@@ -283,11 +285,13 @@ type Shift struct {
 	StartsAt, EndsAt              time.Time
 	SignupOpensAt, SignupClosesAt *time.Time
 	IsPublic                      bool
-	Status                        ShiftStatus
-	LinkedSessionStatus           *SessionStatus
-	Requirements                  []Requirement
-	Version                       int64
-	CreatedAt, UpdatedAt          time.Time
+	// EligibleOnly hides the shift from members who could not join any of its positions.
+	EligibleOnly         bool
+	Status               ShiftStatus
+	LinkedSessionStatus  *SessionStatus
+	Requirements         []Requirement
+	Version              int64
+	CreatedAt, UpdatedAt time.Time
 }
 
 type ShiftInput struct {
@@ -297,6 +301,7 @@ type ShiftInput struct {
 	StartsAt, EndsAt              time.Time
 	SignupOpensAt, SignupClosesAt *time.Time
 	IsPublic                      bool
+	EligibleOnly                  bool
 	Status                        ShiftStatus
 	// Requirements is the complete list of positions; on update an entry with ID changes that position, one without
 	// creates a position and a position left out is deleted.
@@ -525,6 +530,7 @@ type ParticipationShift struct {
 type Participation struct {
 	EventID       uuid.UUID
 	EventName     string
+	EventColor    *string
 	Location      *string
 	Status        EventStatus
 	CanSignup     bool

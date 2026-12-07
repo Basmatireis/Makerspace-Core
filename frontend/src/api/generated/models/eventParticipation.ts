@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { EventColor } from './eventColor';
 import type { EventMyAssignment } from './eventMyAssignment';
 import type { EventParticipationShift } from './eventParticipationShift';
 import type { EventSession } from './eventSession';
@@ -31,6 +32,7 @@ export interface EventParticipation {
      * @maxLength 200
      */
   eventName: string;
+  eventColor?: EventColor | null;
   /**
      * @maxLength 500
      * @nullable

@@ -2,19 +2,26 @@ import { InlineNotification, Modal, TextArea, TextInput } from '@carbon/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { updateEvent } from '../../../api/generated/events/events';
-import type { Event } from '../../../api/generated/models';
+import type { Event, EventColor } from '../../../api/generated/models';
 import { UnsavedChangesDialog } from '../../../app/UnsavedChangesDialog';
 import { useLatestCallback } from '../../../app/useLatestCallback';
 import { useUnsavedChanges } from '../../../app/useUnsavedChanges';
+import { ColorPicker } from '../components/ColorPicker';
 import { FormSection, FormSections } from '../components/FormSection';
 import { PersonCombo, type PersonChoice } from '../components/PersonCombo';
 import { eventMutationMessage } from '../errors';
 import { invalidateEvents } from '../queries';
 import { eventBody } from '../requestBodies';
 
-type Values = { name: string; location: string; description: string; owner: PersonChoice | null };
+type Values = {
+  name: string;
+  location: string;
+  description: string;
+  color: EventColor | null;
+  owner: PersonChoice | null;
+};
 
-/** Edit of the internal fields: name, location, description and owner. */
+/** Edit of the internal fields: name, location, description, colour and owner. */
 export function EditDetailsDialog({ event, onClose }: { event: Event; onClose: () => void }) {
   const client = useQueryClient();
   const form = useForm<Values>({
@@ -22,6 +29,7 @@ export function EditDetailsDialog({ event, onClose }: { event: Event; onClose: (
       name: event.name,
       location: event.location ?? '',
       description: event.internalDescription ?? '',
+      color: event.color ?? null,
       owner: event.ownerPersonId ? { id: event.ownerPersonId, label: event.ownerName ?? 'Current owner' } : null,
     },
   });
@@ -35,6 +43,7 @@ export function EditDetailsDialog({ event, onClose }: { event: Event; onClose: (
           location: value.location.trim() || null,
           internalDescription: value.description.trim() || null,
           ownerPersonId: value.owner?.id ?? null,
+          color: value.color,
         }),
       ),
     onSuccess: async () => {
@@ -92,6 +101,11 @@ export function EditDetailsDialog({ event, onClose }: { event: Event; onClose: (
               rows={3}
               maxLength={10000}
               {...form.register('description')}
+            />
+            <Controller
+              name="color"
+              control={form.control}
+              render={({ field }) => <ColorPicker eventId={event.id} value={field.value} onChange={field.onChange} />}
             />
           </FormSection>
           <FormSection title="Responsibility">

@@ -63,7 +63,11 @@ export function PanelFrame({ label, open, placeholder, onClose, children }: Pane
 
   if (docked)
     return (
-      <aside ref={ref} className="panel-frame panel-frame--docked" aria-label={label}>
+      <aside
+        ref={ref}
+        className={`panel-frame panel-frame--docked${open ? '' : ' panel-frame--idle'}`}
+        aria-label={label}
+      >
         {open ? children : <div className="panel-frame__empty">{placeholder}</div>}
       </aside>
     );

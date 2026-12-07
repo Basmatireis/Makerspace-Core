@@ -94,11 +94,11 @@ describe('Event list', () => {
     const user = userEvent.setup();
     renderRoute(<App />, '/events');
     expect(await screen.findByRole('link', { name: 'Repair café' })).toHaveAttribute('href', `/events/${eventId}`);
-    // Helpers get no tabs and no events table, and only the positions they can take.
+    // Helpers get no tabs and no events table; every position is listed, also those they cannot take.
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Events' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Create event' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/First aid/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/First aid/).length).toBeGreaterThan(0);
     await user.click(screen.getByRole('button', { name: 'Join' }));
     await waitFor(() => expect(joined).toBe(true));
   });

@@ -216,7 +216,8 @@
   align-content: start;
   justify-items: start;
 }
-.evl-public-tab .evl-people {
+.evl-public-tab .evl-people,
+.evl-public-tab__side > .cds--tile > :is(form, .cds--stack-vertical) {
   justify-self: stretch;
 }
 
@@ -807,4 +808,7 @@
 .evl-preview__bar .cds--content-switcher {
   flex: none;
   inline-size: 12rem;
+}
+.evl-swatch--auto {
+  border: 2px dashed theme.$border-strong-01;
 }

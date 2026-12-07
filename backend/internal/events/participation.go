@@ -67,6 +67,7 @@ func (s *Service) Participation(
 	result := Participation{
 		EventID:     event.ID,
 		EventName:   event.Name,
+		EventColor:  event.Color,
 		Location:    event.Location,
 		Status:      EventStatus(event.Status),
 		CanSignup:   principal.Has(authorization.EventsSignup),
@@ -144,6 +145,7 @@ func (s *Service) Participation(
 			})
 		}
 	}
+	planner := principal.Has(authorization.EventsManage) || principal.Has(authorization.EventsStaffingManage)
 	byShift := map[uuid.UUID][]eventsdb.ListEventRequirementsRow{}
 	for _, row := range requirements {
 		byShift[row.ShiftID] = append(byShift[row.ShiftID], row)
@@ -163,6 +165,7 @@ func (s *Service) Participation(
 			pgTime(row.SignupClosesAt),
 			now,
 		)
+		qualified := false
 		for _, requirement := range byShift[row.ID] {
 			position := ParticipationPosition{
 				ID:               requirement.ID,
@@ -214,7 +217,16 @@ func (s *Service) Participation(
 				position.Reason = JoinReasonTraining
 			}
 			position.Joinable = position.Reason == ""
+			if (EligibilityMode(requirement.EligibilityMode) != EligibilityRoles || eligible[requirement.ID]) &&
+				len(position.MissingTrainings) == 0 {
+				qualified = true
+			}
 			shift.Positions = append(shift.Positions, position)
+		}
+		// A shift marked eligible-only is left out for members who could not take any of its positions; planners
+		// and the shift's own helpers still see it.
+		if row.EligibleOnly && !planner && !inShift[row.ID] && (!result.CanSignup || !qualified) {
+			continue
 		}
 		result.Shifts = append(result.Shifts, shift)
 	}
@@ -498,6 +510,7 @@ func shiftFromListRow(row eventsdb.ListEventShiftsRow) Shift {
 		SignupOpensAt:       pgTime(row.SignupOpensAt),
 		SignupClosesAt:      pgTime(row.SignupClosesAt),
 		IsPublic:            row.IsPublic,
+		EligibleOnly:        row.EligibleOnly,
 		Status:              ShiftStatus(row.Status),
 		LinkedSessionStatus: optional.Convert[SessionStatus](row.SessionStatus),
 		Version:             int64(row.Version),

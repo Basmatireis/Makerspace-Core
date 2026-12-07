@@ -1,6 +1,8 @@
 package events
 
 import (
+	"slices"
+
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
@@ -96,4 +98,18 @@ func lockKeys(values ...*string) []int64 {
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
 	return keys
+}
+
+// EventColors is the palette an event colour is chosen from (see the events_color_check constraint).
+var EventColors = []string{"purple", "cyan", "teal", "magenta", "green", "blue", "pink", "yellow", "red"}
+
+func validateEventColor(color *string) (*string, error) {
+	if color == nil {
+		return nil, nil
+	}
+	if !slices.Contains(EventColors, *color) {
+		return nil, apperror.Invalid("color is not one of the event colours")
+	}
+	value := *color
+	return &value, nil
 }

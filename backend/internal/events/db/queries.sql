@@ -1,9 +1,9 @@
 -- name: CreateEvent :one
 INSERT INTO events (
-    id, name, internal_description, location, owner_person_id, public_id, created_by_account_id
+    id, name, internal_description, location, owner_person_id, public_id, created_by_account_id, color
 ) VALUES (
     sqlc.arg(id), sqlc.arg(name), sqlc.narg(internal_description), sqlc.narg(location),
-    sqlc.narg(owner_person_id), sqlc.arg(public_id), sqlc.narg(created_by_account_id)
+    sqlc.narg(owner_person_id), sqlc.arg(public_id), sqlc.narg(created_by_account_id), sqlc.narg(color)
 ) RETURNING *;
 
 -- name: GetEvent :one
@@ -18,7 +18,7 @@ SELECT * FROM events WHERE public_id = sqlc.arg(public_id) AND is_public;
 -- name: UpdateEvent :one
 UPDATE events
 SET name = sqlc.arg(name), internal_description = sqlc.narg(internal_description),
-    location = sqlc.narg(location), owner_person_id = sqlc.narg(owner_person_id),
+    location = sqlc.narg(location), owner_person_id = sqlc.narg(owner_person_id), color = sqlc.narg(color),
     public_title = sqlc.narg(public_title), public_description = sqlc.narg(public_description),
     public_location = sqlc.narg(public_location), public_signup_enabled = sqlc.arg(public_signup_enabled),
     version = version + 1, updated_at = now()
@@ -155,11 +155,11 @@ RETURNING id;
 -- name: CreateEventShift :one
 INSERT INTO event_shifts (
     id, event_id, session_id, name, description, starts_at, ends_at,
-    signup_opens_at, signup_closes_at, is_public, status
+    signup_opens_at, signup_closes_at, is_public, status, eligible_only
 ) VALUES (
     sqlc.arg(id), sqlc.arg(event_id), sqlc.narg(session_id), sqlc.arg(name), sqlc.narg(description),
     sqlc.arg(starts_at), sqlc.arg(ends_at), sqlc.narg(signup_opens_at), sqlc.narg(signup_closes_at),
-    sqlc.arg(is_public), sqlc.arg(status)
+    sqlc.arg(is_public), sqlc.arg(status), sqlc.arg(eligible_only)
 ) RETURNING *;
 
 -- name: ListEventShifts :many
@@ -180,7 +180,8 @@ UPDATE event_shifts
 SET session_id = sqlc.narg(session_id), name = sqlc.arg(name), description = sqlc.narg(description),
     starts_at = sqlc.arg(starts_at), ends_at = sqlc.arg(ends_at),
     signup_opens_at = sqlc.narg(signup_opens_at), signup_closes_at = sqlc.narg(signup_closes_at),
-    is_public = sqlc.arg(is_public), status = sqlc.arg(status), version = version + 1, updated_at = now()
+    is_public = sqlc.arg(is_public), status = sqlc.arg(status), eligible_only = sqlc.arg(eligible_only),
+    version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) AND version = sqlc.arg(expected_version)
 RETURNING *;
 

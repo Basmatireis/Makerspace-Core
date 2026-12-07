@@ -402,11 +402,11 @@ func (q *Queries) CreateAnonymousEventAssignment(ctx context.Context, arg Create
 
 const createEvent = `-- name: CreateEvent :one
 INSERT INTO events (
-    id, name, internal_description, location, owner_person_id, public_id, created_by_account_id
+    id, name, internal_description, location, owner_person_id, public_id, created_by_account_id, color
 ) VALUES (
     $1, $2, $3, $4,
-    $5, $6, $7
-) RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at
+    $5, $6, $7, $8
+) RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color
 `
 
 type CreateEventParams struct {
@@ -417,6 +417,7 @@ type CreateEventParams struct {
 	OwnerPersonID       *uuid.UUID
 	PublicID            string
 	CreatedByAccountID  *uuid.UUID
+	Color               *string
 }
 
 func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error) {
@@ -428,6 +429,7 @@ func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (Event
 		arg.OwnerPersonID,
 		arg.PublicID,
 		arg.CreatedByAccountID,
+		arg.Color,
 	)
 	var i Event
 	err := row.Scan(
@@ -448,6 +450,7 @@ func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (Event
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Color,
 	)
 	return i, err
 }
@@ -804,12 +807,12 @@ func (q *Queries) CreateEventSession(ctx context.Context, arg CreateEventSession
 const createEventShift = `-- name: CreateEventShift :one
 INSERT INTO event_shifts (
     id, event_id, session_id, name, description, starts_at, ends_at,
-    signup_opens_at, signup_closes_at, is_public, status
+    signup_opens_at, signup_closes_at, is_public, status, eligible_only
 ) VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8, $9,
-    $10, $11
-) RETURNING id, event_id, session_id, name, description, starts_at, ends_at, signup_opens_at, signup_closes_at, is_public, status, version, created_at, updated_at
+    $10, $11, $12
+) RETURNING id, event_id, session_id, name, description, starts_at, ends_at, signup_opens_at, signup_closes_at, is_public, status, version, created_at, updated_at, eligible_only
 `
 
 type CreateEventShiftParams struct {
@@ -824,6 +827,7 @@ type CreateEventShiftParams struct {
 	SignupClosesAt pgtype.Timestamptz
 	IsPublic       bool
 	Status         string
+	EligibleOnly   bool
 }
 
 func (q *Queries) CreateEventShift(ctx context.Context, arg CreateEventShiftParams) (EventShift, error) {
@@ -839,6 +843,7 @@ func (q *Queries) CreateEventShift(ctx context.Context, arg CreateEventShiftPara
 		arg.SignupClosesAt,
 		arg.IsPublic,
 		arg.Status,
+		arg.EligibleOnly,
 	)
 	var i EventShift
 	err := row.Scan(
@@ -856,6 +861,7 @@ func (q *Queries) CreateEventShift(ctx context.Context, arg CreateEventShiftPara
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.EligibleOnly,
 	)
 	return i, err
 }
@@ -1511,7 +1517,7 @@ func (q *Queries) FindPersonEventShiftConflicts(ctx context.Context, arg FindPer
 }
 
 const getEvent = `-- name: GetEvent :one
-SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at FROM events WHERE id = $1
+SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color FROM events WHERE id = $1
 `
 
 func (q *Queries) GetEvent(ctx context.Context, id uuid.UUID) (Event, error) {
@@ -1535,6 +1541,7 @@ func (q *Queries) GetEvent(ctx context.Context, id uuid.UUID) (Event, error) {
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Color,
 	)
 	return i, err
 }
@@ -1876,7 +1883,7 @@ func (q *Queries) GetEventBanner(ctx context.Context, eventID uuid.UUID) (GetEve
 }
 
 const getEventByPublicID = `-- name: GetEventByPublicID :one
-SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at FROM events WHERE public_id = $1 AND is_public
+SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color FROM events WHERE public_id = $1 AND is_public
 `
 
 func (q *Queries) GetEventByPublicID(ctx context.Context, publicID string) (Event, error) {
@@ -1900,6 +1907,7 @@ func (q *Queries) GetEventByPublicID(ctx context.Context, publicID string) (Even
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Color,
 	)
 	return i, err
 }
@@ -1953,7 +1961,7 @@ func (q *Queries) GetEventFile(ctx context.Context, arg GetEventFileParams) (Get
 }
 
 const getEventForUpdate = `-- name: GetEventForUpdate :one
-SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at FROM events WHERE id = $1 FOR UPDATE
+SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color FROM events WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetEventForUpdate(ctx context.Context, id uuid.UUID) (Event, error) {
@@ -1977,6 +1985,7 @@ func (q *Queries) GetEventForUpdate(ctx context.Context, id uuid.UUID) (Event, e
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Color,
 	)
 	return i, err
 }
@@ -2125,7 +2134,7 @@ func (q *Queries) GetEventSessionTiming(ctx context.Context, arg GetEventSession
 }
 
 const getEventShift = `-- name: GetEventShift :one
-SELECT sh.id, sh.event_id, sh.session_id, sh.name, sh.description, sh.starts_at, sh.ends_at, sh.signup_opens_at, sh.signup_closes_at, sh.is_public, sh.status, sh.version, sh.created_at, sh.updated_at, s.status AS session_status
+SELECT sh.id, sh.event_id, sh.session_id, sh.name, sh.description, sh.starts_at, sh.ends_at, sh.signup_opens_at, sh.signup_closes_at, sh.is_public, sh.status, sh.version, sh.created_at, sh.updated_at, sh.eligible_only, s.status AS session_status
 FROM event_shifts sh
 LEFT JOIN event_sessions s ON s.id = sh.session_id
 WHERE sh.id = $1 AND sh.event_id = $2
@@ -2151,6 +2160,7 @@ type GetEventShiftRow struct {
 	Version        int32
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	EligibleOnly   bool
 	SessionStatus  *string
 }
 
@@ -2172,6 +2182,7 @@ func (q *Queries) GetEventShift(ctx context.Context, arg GetEventShiftParams) (G
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.EligibleOnly,
 		&i.SessionStatus,
 	)
 	return i, err
@@ -3288,7 +3299,7 @@ func (q *Queries) ListEventShiftRequirementsForUpdate(ctx context.Context, arg L
 }
 
 const listEventShifts = `-- name: ListEventShifts :many
-SELECT sh.id, sh.event_id, sh.session_id, sh.name, sh.description, sh.starts_at, sh.ends_at, sh.signup_opens_at, sh.signup_closes_at, sh.is_public, sh.status, sh.version, sh.created_at, sh.updated_at, s.status AS session_status
+SELECT sh.id, sh.event_id, sh.session_id, sh.name, sh.description, sh.starts_at, sh.ends_at, sh.signup_opens_at, sh.signup_closes_at, sh.is_public, sh.status, sh.version, sh.created_at, sh.updated_at, sh.eligible_only, s.status AS session_status
 FROM event_shifts sh
 LEFT JOIN event_sessions s ON s.id = sh.session_id
 WHERE sh.event_id = $1
@@ -3310,6 +3321,7 @@ type ListEventShiftsRow struct {
 	Version        int32
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	EligibleOnly   bool
 	SessionStatus  *string
 }
 
@@ -3337,6 +3349,7 @@ func (q *Queries) ListEventShifts(ctx context.Context, eventID uuid.UUID) ([]Lis
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.EligibleOnly,
 			&i.SessionStatus,
 		); err != nil {
 			return nil, err
@@ -4048,7 +4061,7 @@ func (q *Queries) ReplaceEventRequirementRoles(ctx context.Context, requirementI
 const rotateEventPublicID = `-- name: RotateEventPublicID :one
 UPDATE events SET public_id = $1, version = version + 1, updated_at = now()
 WHERE id = $2 AND version = $3 AND status NOT IN ('completed', 'cancelled')
-RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at
+RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color
 `
 
 type RotateEventPublicIDParams struct {
@@ -4078,6 +4091,7 @@ func (q *Queries) RotateEventPublicID(ctx context.Context, arg RotateEventPublic
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Color,
 	)
 	return i, err
 }
@@ -4156,7 +4170,7 @@ UPDATE events
 SET is_public = $1,
     version = version + 1, updated_at = now()
 WHERE id = $2 AND version = $3
-RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at
+RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color
 `
 
 type SetEventPublicationParams struct {
@@ -4186,6 +4200,7 @@ func (q *Queries) SetEventPublication(ctx context.Context, arg SetEventPublicati
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Color,
 	)
 	return i, err
 }
@@ -4207,7 +4222,7 @@ UPDATE events
 SET status = $1, closed_at = $2,
     version = version + 1, updated_at = now()
 WHERE id = $3 AND version = $4
-RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at
+RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color
 `
 
 type TransitionEventParams struct {
@@ -4243,6 +4258,7 @@ func (q *Queries) TransitionEvent(ctx context.Context, arg TransitionEventParams
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Color,
 	)
 	return i, err
 }
@@ -4250,12 +4266,12 @@ func (q *Queries) TransitionEvent(ctx context.Context, arg TransitionEventParams
 const updateEvent = `-- name: UpdateEvent :one
 UPDATE events
 SET name = $1, internal_description = $2,
-    location = $3, owner_person_id = $4,
-    public_title = $5, public_description = $6,
-    public_location = $7, public_signup_enabled = $8,
+    location = $3, owner_person_id = $4, color = $5,
+    public_title = $6, public_description = $7,
+    public_location = $8, public_signup_enabled = $9,
     version = version + 1, updated_at = now()
-WHERE id = $9 AND version = $10 AND status NOT IN ('completed', 'cancelled')
-RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at
+WHERE id = $10 AND version = $11 AND status NOT IN ('completed', 'cancelled')
+RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color
 `
 
 type UpdateEventParams struct {
@@ -4263,6 +4279,7 @@ type UpdateEventParams struct {
 	InternalDescription *string
 	Location            *string
 	OwnerPersonID       *uuid.UUID
+	Color               *string
 	PublicTitle         *string
 	PublicDescription   *string
 	PublicLocation      *string
@@ -4277,6 +4294,7 @@ func (q *Queries) UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event
 		arg.InternalDescription,
 		arg.Location,
 		arg.OwnerPersonID,
+		arg.Color,
 		arg.PublicTitle,
 		arg.PublicDescription,
 		arg.PublicLocation,
@@ -4303,6 +4321,7 @@ func (q *Queries) UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Color,
 	)
 	return i, err
 }
@@ -4560,9 +4579,10 @@ UPDATE event_shifts
 SET session_id = $1, name = $2, description = $3,
     starts_at = $4, ends_at = $5,
     signup_opens_at = $6, signup_closes_at = $7,
-    is_public = $8, status = $9, version = version + 1, updated_at = now()
-WHERE id = $10 AND event_id = $11 AND version = $12
-RETURNING id, event_id, session_id, name, description, starts_at, ends_at, signup_opens_at, signup_closes_at, is_public, status, version, created_at, updated_at
+    is_public = $8, status = $9, eligible_only = $10,
+    version = version + 1, updated_at = now()
+WHERE id = $11 AND event_id = $12 AND version = $13
+RETURNING id, event_id, session_id, name, description, starts_at, ends_at, signup_opens_at, signup_closes_at, is_public, status, version, created_at, updated_at, eligible_only
 `
 
 type UpdateEventShiftParams struct {
@@ -4575,6 +4595,7 @@ type UpdateEventShiftParams struct {
 	SignupClosesAt  pgtype.Timestamptz
 	IsPublic        bool
 	Status          string
+	EligibleOnly    bool
 	ID              uuid.UUID
 	EventID         uuid.UUID
 	ExpectedVersion int32
@@ -4591,6 +4612,7 @@ func (q *Queries) UpdateEventShift(ctx context.Context, arg UpdateEventShiftPara
 		arg.SignupClosesAt,
 		arg.IsPublic,
 		arg.Status,
+		arg.EligibleOnly,
 		arg.ID,
 		arg.EventID,
 		arg.ExpectedVersion,
@@ -4611,6 +4633,7 @@ func (q *Queries) UpdateEventShift(ctx context.Context, arg UpdateEventShiftPara
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.EligibleOnly,
 	)
 	return i, err
 }

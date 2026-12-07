@@ -163,7 +163,7 @@ export function TasksTab({ event, now, canManage }: { event: Event; now: number;
           label="Task details"
           open={Boolean(selected)}
           onClose={() => setSelectedId(null)}
-          placeholder={<p>Pick a task to see it here, mark it done or hand it to someone.</p>}
+          placeholder={<p>Select a task to view details</p>}
         >
           {selected && (
             <DetailPanel className="od-detail">

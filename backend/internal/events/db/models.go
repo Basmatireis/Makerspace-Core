@@ -242,6 +242,7 @@ type Event struct {
 	Version             int32
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
+	Color               *string
 }
 
 type EventAttendance struct {
@@ -343,6 +344,7 @@ type EventShift struct {
 	Version        int32
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	EligibleOnly   bool
 }
 
 type EventShiftAssignment struct {

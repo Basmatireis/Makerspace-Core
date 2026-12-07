@@ -349,6 +349,34 @@ describe('Event page', () => {
     expect(screen.getByText(/Who can sign up: Members with role First aider/)).toBeInTheDocument();
   });
 
+  it('shows a programme item in the side panel with its linked shifts', async () => {
+    mockEdit(organizer);
+    const user = userEvent.setup();
+    renderRoute(<App />, `/events/${eventId}`);
+    await user.click(await screen.findByRole('listitem', { name: 'Programme: Exhibition' }));
+    expect(await screen.findByRole('heading', { name: 'Exhibition' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Edit programme item', { selector: 'button' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Bar · / }));
+    expect(await screen.findByRole('heading', { name: 'Bar' })).toBeInTheDocument();
+  });
+
+  it('saves the event colour from Edit details', async () => {
+    mockEdit(organizer);
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      http.patch(`*/api/v1/events/${eventId}`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(eventFixture());
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, `/events/${eventId}?tab=properties`);
+    await user.click(await screen.findByRole('button', { name: /Edit details/ }));
+    await user.click(await screen.findByRole('button', { name: 'Teal' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(body?.color).toBe('teal'));
+  });
+
   it('groups tasks by due date and searches them', async () => {
     mockEdit(organizer);
     const user = userEvent.setup();

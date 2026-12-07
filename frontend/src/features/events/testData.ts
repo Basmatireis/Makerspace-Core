@@ -82,6 +82,7 @@ export function shiftFixture(overrides: Partial<EventShift> = {}): EventShift {
     signupOpensAt: null,
     signupClosesAt: null,
     isPublic: true,
+    eligibleOnly: false,
     status: 'open',
     linkedSessionStatus: 'scheduled',
     requirements: [
