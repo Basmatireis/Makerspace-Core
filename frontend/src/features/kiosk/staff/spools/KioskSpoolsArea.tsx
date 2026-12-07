@@ -27,7 +27,7 @@ type View =
 export default function KioskSpoolsArea({ onLocked }: { onLocked: () => void }) {
   useLockOnRefusal(onLocked);
   const [view, setView] = useState<View>({ kind: 'printers' });
-  const [created, setCreated] = useState<string | null>(null);
+  const [created, setCreated] = useState<{ displayId: string; mounted: boolean } | null>(null);
   const printers = useQuery(kioskPrintersQuery());
 
   if (printers.isPending) return <InlineLoading description="Loading printers…" />;
@@ -53,7 +53,9 @@ export default function KioskSpoolsArea({ onLocked }: { onLocked: () => void }) 
       kind="success"
       lowContrast
       title="Spool created"
-      subtitle={`${created} is registered and mounted.`}
+      subtitle={
+        created.mounted ? `${created.displayId} is registered and mounted.` : `${created.displayId} is registered.`
+      }
       onClose={() => setCreated(null)}
     />
   );
@@ -71,8 +73,8 @@ export default function KioskSpoolsArea({ onLocked }: { onLocked: () => void }) 
           printers={list}
           prefill={view.prefill}
           onCancel={() => back(view.printerId)}
-          onCreated={(displayId) => {
-            setCreated(displayId);
+          onCreated={(displayId, mounted) => {
+            setCreated({ displayId, mounted });
             back(view.printerId);
           }}
         />

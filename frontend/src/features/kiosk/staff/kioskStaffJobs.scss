@@ -198,7 +198,8 @@
     .kiosk-staff-run__body,
     .jobs-picker__body,
     .kiosk-staff-table,
-    .kiosk-staff-amount__left
+    .kiosk-staff-amount__left,
+    .kiosk-spools-new__list
   ):has(table) {
     display: flex;
     flex: 1 1 auto;
@@ -209,7 +210,8 @@
       flex-shrink: 0;
     }
 
-    > :has(table):not(.kiosk-staff-amount) {
+    // Side-by-side grids (a table with a number pad next to it) keep their columns.
+    > :has(table):not(.kiosk-staff-amount, .kiosk-spools-new__grid) {
       display: flex;
       flex: 1 1 auto;
       flex-direction: column;

@@ -27850,8 +27850,11 @@ components:
         reportKey: {type: string, minLength: 1, maxLength: 300}
     TerminalStaffSpoolCreate:
       type: object
+      description: >-
+        A new spool, mounted in slotId. Without slotId the spool is only registered (for example for storage);
+        withDetectedTag and replace must then be false.
       additionalProperties: false
-      required: [materialId, netWeightG, slotId, withDetectedTag, replace]
+      required: [materialId, netWeightG, withDetectedTag, replace]
       properties:
         materialId: {$ref: "#/components/schemas/UUIDv7"}
         netWeightG: {type: integer, minimum: 1, maximum: 100000, description: Filament on the full spool in grams.}

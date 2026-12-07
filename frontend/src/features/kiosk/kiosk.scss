@@ -303,6 +303,16 @@ body:has(.tablet) {
   gap: $spacing-03;
 }
 
+.tablet-staff-header__actions .cds--btn {
+  min-inline-size: 11rem;
+}
+
+// Back to the staff menu: the most used control of the header, so it is filled and larger.
+.tablet-staff-header__menu.cds--btn {
+  @include type-style('heading-03');
+  min-inline-size: 14rem;
+}
+
 .tablet-staff-header__title {
   @include type-style('heading-03');
   text-align: center;
