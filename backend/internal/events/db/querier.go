@@ -108,6 +108,7 @@ type Querier interface {
 	// Events of one list scope with their date range, filtered, sorted by start and paged. The range spans scheduled
 	// sessions and shifts that are not cancelled, or the whole programme when all of it was cancelled. Without
 	// organizer rights (helper_person_id set) drafts never match and past events need an active assignment of the person.
+	// "planned" is upcoming followed by drafts, for the organizers' events table.
 	ListEventPage(ctx context.Context, arg ListEventPageParams) ([]ListEventPageRow, error)
 	ListEventRequirementRoleIDs(ctx context.Context, requirementID uuid.UUID) ([]uuid.UUID, error)
 	// Eligibility roles of the event's positions and whether the person holds each of them.

@@ -2923,6 +2923,9 @@ SELECT r.id, count(*) OVER ()::bigint AS total
 FROM ranged r
 WHERE CASE $1::text
         WHEN 'drafts' THEN r.status = 'draft' AND $2::uuid IS NULL
+        WHEN 'planned' THEN (r.status = 'draft' AND $2::uuid IS NULL)
+                            OR (r.status = 'confirmed'
+                                AND (r.range_ends_at IS NULL OR r.range_ends_at >= $3::timestamptz))
         WHEN 'past' THEN (r.status IN ('completed', 'cancelled')
                           OR (r.status = 'confirmed' AND r.range_ends_at < $3::timestamptz))
                          AND ($2::uuid IS NULL OR EXISTS (
@@ -2938,7 +2941,8 @@ WHERE CASE $1::text
        OR lower(COALESCE(r.location, '')) LIKE '%' || lower($5::text) || '%'
        OR EXISTS (SELECT 1 FROM people op WHERE op.id = r.owner_person_id
                   AND lower(op.first_name || ' ' || op.last_name) LIKE '%' || lower($5::text) || '%'))
-ORDER BY CASE WHEN $1::text = 'past' THEN r.range_starts_at END DESC NULLS LAST,
+ORDER BY CASE WHEN $1::text = 'planned' THEN r.status = 'draft' END ASC,
+         CASE WHEN $1::text = 'past' THEN r.range_starts_at END DESC NULLS LAST,
          CASE WHEN $1::text <> 'past' THEN r.range_starts_at END ASC NULLS LAST,
          lower(r.name), r.id
 LIMIT $7::int OFFSET $6::int
@@ -2962,6 +2966,7 @@ type ListEventPageRow struct {
 // Events of one list scope with their date range, filtered, sorted by start and paged. The range spans scheduled
 // sessions and shifts that are not cancelled, or the whole programme when all of it was cancelled. Without
 // organizer rights (helper_person_id set) drafts never match and past events need an active assignment of the person.
+// "planned" is upcoming followed by drafts, for the organizers' events table.
 func (q *Queries) ListEventPage(ctx context.Context, arg ListEventPageParams) ([]ListEventPageRow, error) {
 	rows, err := q.db.Query(ctx, listEventPage,
 		arg.Scope,

@@ -56,9 +56,9 @@ func (s *Service) List(ctx context.Context, principal authorization.Principal, q
 	switch query.Scope {
 	case "":
 		query.Scope = ListScopeUpcoming
-	case ListScopeUpcoming, ListScopeDrafts, ListScopePast:
+	case ListScopeUpcoming, ListScopeDrafts, ListScopePlanned, ListScopePast:
 	default:
-		return EventPage{}, apperror.Invalid("scope must be upcoming, drafts, or past")
+		return EventPage{}, apperror.Invalid("scope must be upcoming, planned, drafts, or past")
 	}
 	if query.Page == 0 {
 		query.Page = 1

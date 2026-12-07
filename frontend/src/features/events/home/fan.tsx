@@ -13,7 +13,7 @@ const GAP = 4;
 const COUNT = 48; // the "5/8" count at the right end: 2.5rem wide after a 0.5rem gap, as in the closed fan
 const PAD = 40; // the fade on the left edge of the open fan, over the text it covers
 const STEP = 20;
-const FOLD_MS = 160; // keep in step with the transitions of .evp-fan-open in prototype.scss // closed: each avatar shows 20 px before the next one covers it
+const FOLD_MS = 160; // keep in step with the transitions of .evl-fan-open in layout.scss // closed: each avatar shows 20 px before the next one covers it
 
 /**
  * Where each avatar sits in the open fan, as offsets from the left of the available width.
@@ -153,14 +153,14 @@ export function Fan({
       return;
     }
     const element = box.current;
-    const row = element?.closest<HTMLElement>('.od-row, .evp-event-attend');
+    const row = element?.closest<HTMLElement>('.od-row, .evl-event-attend');
     if (!element || !row) return;
     const column = element.getBoundingClientRect();
     const rowBox = row.getBoundingClientRect();
     // Never over the buttons: stop a little before the action column.
-    const action = row.querySelector<HTMLElement>('.od-act, .evp-row-tools');
+    const action = row.querySelector<HTMLElement>('.od-act, .evl-row-tools');
     const right = Math.min(column.right, (action?.getBoundingClientRect().left ?? column.right + 8) - 8);
-    const text = row.querySelector<HTMLElement>('.evp-what, .evp-slotname');
+    const text = row.querySelector<HTMLElement>('.evl-what, .evl-slotname');
     const furthest = Math.min(column.left, text?.getBoundingClientRect().left ?? column.left);
     // Cover only as much of the text as the avatars need, at most up to where the text starts.
     const needed = dots.length * SIZE + (dots.length - 1) * GAP + COUNT + PAD;
@@ -190,7 +190,7 @@ export function Fan({
   return (
     <span
       ref={box}
-      className="evp-fanbox"
+      className="evl-fanbox"
       title={label}
       role={onClick ? 'button' : undefined}
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- role is button whenever tabIndex is set
@@ -214,19 +214,19 @@ export function Fan({
       }}
     >
       <span ref={places} className="od-places" style={open ? { visibility: 'hidden' } : undefined}>
-        <span className="od-places__dots evp-fan">{closed}</span>
+        <span className="od-places__dots evl-fan">{closed}</span>
         <span className="od-places__n">{count}</span>
       </span>
       {open && (
         <span
-          className="evp-fan-open"
+          className="evl-fan-open"
           style={
             {
               width: open.width,
               top: open.top,
               height: open.height,
               right: open.right,
-              '--evp-row-bg': open.background,
+              '--evl-row-bg': open.background,
               // Unfolds from the closed fan's width to the left.
               clipPath: expanded ? 'inset(0 0 0 0)' : `inset(0 0 0 ${Math.max(0, open.width - closedWidth)}px)`,
               // The row's colour fades in while the fan spreads out and fades away while it folds back.
@@ -236,11 +236,11 @@ export function Fan({
           }
           onMouseMove={(event) => setPointer(event.clientX - event.currentTarget.getBoundingClientRect().left - PAD)}
         >
-          <span className="evp-fan-open__track" style={{ width: available }}>
+          <span className="evl-fan-open__track" style={{ width: available }}>
             {dots.map((dot, index) => (
               <span
                 key={dot.key ?? index}
-                className="evp-fan-open__item"
+                className="evl-fan-open__item"
                 style={{
                   left: positions[index],
                   opacity: expanded || index < shown - 1 || index === dots.length - 1 ? 1 : 0,
@@ -251,7 +251,7 @@ export function Fan({
               </span>
             ))}
           </span>
-          <span className="od-places__n evp-fan-open__count">{count}</span>
+          <span className="od-places__n evl-fan-open__count">{count}</span>
         </span>
       )}
     </span>

@@ -130,6 +130,8 @@ export function shiftFixture(overrides: Partial<EventShift> = {}): EventShift {
 export function participationFixture(overrides: Partial<EventParticipation> = {}): EventParticipation {
   return {
     eventId,
+    eventName: 'Repair café',
+    location: 'Main workshop',
     status: 'confirmed',
     canSignup: true,
     canSeeNames: false,

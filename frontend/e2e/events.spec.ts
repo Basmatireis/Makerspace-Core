@@ -256,6 +256,8 @@ const helpers = {
 };
 const participation = {
   eventId,
+  eventName: 'Autumn exhibition',
+  location: 'Main workshop',
   status: 'confirmed',
   canSignup: true,
   canSeeNames: false,
@@ -286,6 +288,10 @@ const participation = {
           reason: null,
           opensAt: null,
           roleNames: [],
+          trainingNames: [],
+          missingTrainings: [],
+          publicSignup: 'none',
+          isPublic: false,
           helpers: null,
         },
         {
@@ -299,6 +305,10 @@ const participation = {
           reason: 'roles_only',
           opensAt: null,
           roleNames: ['First aider'],
+          trainingNames: [],
+          missingTrainings: [],
+          publicSignup: 'none',
+          isPublic: false,
           helpers: null,
         },
       ],
@@ -393,6 +403,11 @@ async function mockApi(page: Page, options: Mock = {}) {
       return json(route, { items: [event(options.event)], page: 1, pageSize: 25, total: 1 });
     if (path === `/api/v1/events/${eventId}`) return json(route, event(options.event));
     if (path === `/api/v1/events/${eventId}/participation`) return json(route, participation);
+    if (path === '/api/v1/event-participation') return json(route, { items: [participation] });
+    if (path === `/api/v1/events/${eventId}/attendance`) return json(route, { items: [] });
+    if (path === '/api/v1/event-trainings') return json(route, { items: [] });
+    if (path === `/api/v1/public/events/${publicId}/email-codes` && method === 'POST')
+      return route.fulfill({ status: 204 });
     if (
       path === `/api/v1/events/${eventId}/shifts/${shiftId}/requirements/${openRequirementId}/join` &&
       method === 'POST'
@@ -433,23 +448,27 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
 });
 
-test('lists events for organizers and opens them in edit mode', async ({ page }) => {
+test('lists events for organizers with a detail panel', async ({ page }) => {
   await mockApi(page, { permissions: ['events.read', 'events.manage'] });
   await page.goto('/events');
   await expect(page.getByRole('heading', { name: 'Events' })).toBeVisible();
   const toolbar = page.getByLabel('Events toolbar');
-  await expect(toolbar.getByRole('searchbox', { name: 'Search events' })).toBeVisible();
+  await expect(toolbar.getByRole('searchbox', { name: 'Search' })).toBeVisible();
   await expect(toolbar.getByRole('button', { name: 'Filters' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Drafts' })).toBeVisible();
-  await expect(page.getByRole('columnheader', { name: 'Places filled' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Autumn exhibition' })).toHaveAttribute(
-    'href',
-    `/events/${eventId}?mode=edit`,
-  );
+  await expect(toolbar.getByRole('button', { name: 'Create event' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /Short-staffed/ })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Staffing' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Autumn exhibition' })).toHaveAttribute('href', `/events/${eventId}`);
+  await page.getByRole('cell', { name: 'Ada Lovelace' }).click();
+  await expect(page.getByRole('link', { name: 'Open event' })).toBeVisible();
   await expectAccessible(page);
   await expectNoHorizontalOverflow(page);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('tab', { name: /Upcoming events/ }).click();
+  await expect(page.getByText('No free places for you')).toBeVisible();
+  await expectAccessible(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole('link', { name: 'Autumn exhibition' }).last()).toBeVisible();
+  await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
 });
 
@@ -560,7 +579,9 @@ test('shows the public page without the app shell and signs a visitor up', async
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('First name').fill('Grace');
   await dialog.getByLabel('Last name').fill('Hopper');
-  await dialog.getByLabel('Email').fill('grace@example.test');
+  await dialog.getByLabel('E-mail').fill('grace@example.test');
+  await dialog.getByRole('button', { name: 'Send code' }).click();
+  await dialog.getByLabel('Code from the e-mail').fill('123456');
   await expectAccessible(page);
   await dialog.getByRole('button', { name: 'Confirm signup' }).click();
   await expect(dialog.getByLabel('One-time management link')).toHaveValue(/#token=one-time-secret$/);

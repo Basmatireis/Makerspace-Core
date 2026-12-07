@@ -13,6 +13,7 @@ import {
   listEventTasks,
   listEventTrainings,
   listEvents,
+  listUpcomingEventParticipation,
 } from '../../api/generated/events/events';
 import type { ListEventsParams, ListEventTasksParams } from '../../api/generated/models';
 import { getPublicEvent, listOwnPublicEventAssignments } from '../../api/generated/public-events/public-events';
@@ -30,6 +31,7 @@ export const eventKeys = {
   helpers: (id: string) => ['events', id, 'helpers'] as const,
   files: (id: string) => ['events', id, 'files'] as const,
   attendance: (id: string) => ['events', id, 'attendance'] as const,
+  upcoming: ['events', 'upcoming-participation'] as const,
   roles: ['events', 'roles'] as const,
   trainings: ['events', 'trainings'] as const,
   people: (search: string) => ['events', 'people', search] as const,
@@ -94,6 +96,11 @@ export const eventFilesQueryOptions = (id: string) =>
     queryKey: eventKeys.files(id),
     queryFn: ({ signal }) => listEventFiles(id, { signal }),
     enabled: Boolean(id),
+  });
+export const upcomingParticipationQueryOptions = () =>
+  queryOptions({
+    queryKey: eventKeys.upcoming,
+    queryFn: ({ signal }) => listUpcomingEventParticipation({ signal }),
   });
 export const eventAttendanceQueryOptions = (id: string) =>
   queryOptions({

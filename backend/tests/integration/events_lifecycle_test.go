@@ -98,6 +98,10 @@ func TestEventDraftsAreInvisibleToReadersWithoutOrganizerPermissions(t *testing.
 		if err != nil || upcoming.Total != 1 || upcoming.Items[0].ID != confirmed.event.ID {
 			t.Fatalf("%s upcoming list = %#v, err=%v", name, upcoming, err)
 		}
+		planned, err := e.events.List(ctx, principal, events.ListQuery{Scope: events.ListScopePlanned})
+		if err != nil || planned.Total != 1 || planned.Items[0].ID != confirmed.event.ID {
+			t.Fatalf("%s planned list = %#v, err=%v", name, planned, err)
+		}
 		_, err = e.events.Get(ctx, principal, draft.event.ID)
 		expectNotFound(t, err, name+" get draft")
 		_, err = e.events.ListSessions(ctx, principal, draft.event.ID)
@@ -128,6 +132,12 @@ func TestEventDraftsAreInvisibleToReadersWithoutOrganizerPermissions(t *testing.
 		drafts, err := e.events.List(ctx, principal, events.ListQuery{Scope: events.ListScopeDrafts})
 		if err != nil || drafts.Total != 1 || drafts.Items[0].ID != draft.event.ID {
 			t.Fatalf("%s draft list = %#v, err=%v", name, drafts, err)
+		}
+		// Planned: the upcoming events first, then the drafts, although the draft starts earlier.
+		planned, err := e.events.List(ctx, principal, events.ListQuery{Scope: events.ListScopePlanned})
+		if err != nil || planned.Total != 2 || planned.Items[0].ID != confirmed.event.ID ||
+			planned.Items[1].ID != draft.event.ID {
+			t.Fatalf("%s planned list = %#v, err=%v", name, planned, err)
 		}
 	}
 	if _, err := e.events.Get(ctx, nobody, confirmed.event.ID); !errors.Is(err, apperror.PermissionDenied) {

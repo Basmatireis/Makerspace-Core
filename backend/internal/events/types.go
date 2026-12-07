@@ -427,6 +427,7 @@ type ListScope string
 const (
 	ListScopeUpcoming ListScope = "upcoming"
 	ListScopeDrafts   ListScope = "drafts"
+	ListScopePlanned  ListScope = "planned"
 	ListScopePast     ListScope = "past"
 )
 

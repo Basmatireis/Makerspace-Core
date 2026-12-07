@@ -19582,7 +19582,8 @@ components:
           items: {$ref: "#/components/schemas/EventReadinessCode"}
     EventListScope:
       type: string
-      enum: [upcoming, drafts, past]
+      description: "`planned` is `upcoming` followed by drafts (drafts only with the right to see them)."
+      enum: [upcoming, planned, drafts, past]
       default: upcoming
     EventPage:
       type: object
