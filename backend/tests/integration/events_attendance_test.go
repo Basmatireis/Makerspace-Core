@@ -8,7 +8,9 @@ import (
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/events"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifyrules"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/google/uuid"
 )
@@ -615,5 +617,101 @@ func TestEventPinnedToDashboard(t *testing.T) {
 	}, nil)
 	if err != nil || unpinned.Pinned {
 		t.Fatalf("unpinned = %v, err=%v", unpinned.Pinned, err)
+	}
+}
+
+// Inviting by name and by role notifies each person once through event_invitation, skips people invited before and
+// shows the invitation in their participation view. Only planners may invite and see who is invited.
+func TestEventInvitations(t *testing.T) {
+	e := newStaffingEnv(t)
+	ctx := testContext(t)
+	emitter := notifyrules.NewSystemEvents(notifyrules.NewDispatcher(e.pool, time.UTC))
+	service, err := events.NewService(e.pool, config.Config{MakerspaceTimeZone: "Europe/Vienna"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.WithNotifications(emitter)
+	fixture := e.newEventFixture("Christmas party", e.now.Add(72*time.Hour).Truncate(time.Minute), 1)
+	e.transition(&fixture, events.EventStatusConfirmed)
+
+	helpers := e.role("Party helpers", nil, authorization.EventsRead, authorization.EventsSignup)
+	byRole := e.person("invite-by-role", helpers.ID)
+	alsoByName := e.person("invite-both", helpers.ID)
+	outsider := e.person("invite-outsider", e.role("Party outsiders", nil, authorization.EventsRead).ID)
+
+	var category uuid.UUID
+	if err := e.pool.QueryRow(ctx, `SELECT id FROM notification_categories WHERE key = 'service'`).Scan(&category); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := notifyrules.NewService(e.pool).CreateRule(ctx, e.master, notifyrules.RuleInput{
+		Name: "Invitations", Enabled: true, CategoryID: &category,
+		Definition: notifyrules.Definition{
+			Trigger:    notifyrules.TriggerDef{Type: notifyrules.TriggerEvent, Event: "event_invitation"},
+			Conditions: notifyrules.ConditionSet{Mode: notifyrules.ModeAll},
+			Actions: []notifyrules.Action{{
+				Channel: notifyrules.ChannelInApp, Recipients: []string{"self"},
+				Title: "You're invited to {event}", Body: "{by}: {message}",
+			}},
+		},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	inbox := func(p authorization.Principal) int {
+		var n int
+		if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM inbox_recipients r JOIN inbox_notifications n
+			ON n.id = r.notification_id WHERE r.account_id = $1 AND n.kind = 'rule'`, p.AccountID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	message := "Come along!"
+	_, err = service.Invite(ctx, byRole, fixture.event.ID, events.InvitationInput{RoleIDs: []uuid.UUID{helpers.ID}}, nil)
+	expectCode(t, err, "permission_denied", "a helper inviting")
+	result, err := service.Invite(ctx, e.master, fixture.event.ID, events.InvitationInput{
+		PersonIDs: []uuid.UUID{alsoByName.PersonID}, RoleIDs: []uuid.UUID{helpers.ID}, Message: &message,
+	}, nil)
+	if err != nil || result.Invited != 2 || result.AlreadyInvited != 0 {
+		t.Fatalf("result = %#v, err=%v", result, err)
+	}
+	if inbox(byRole) != 1 || inbox(alsoByName) != 1 || inbox(outsider) != 0 {
+		t.Fatalf("inbox: by role %d, by name %d, outsider %d", inbox(byRole), inbox(alsoByName), inbox(outsider))
+	}
+	// Inviting the role again tells nobody twice.
+	again, err := service.Invite(ctx, e.master, fixture.event.ID, events.InvitationInput{
+		RoleIDs: []uuid.UUID{helpers.ID},
+	}, nil)
+	if err != nil || again.Invited != 0 || again.AlreadyInvited != 2 || inbox(byRole) != 1 {
+		t.Fatalf("again = %#v, inbox %d, err=%v", again, inbox(byRole), err)
+	}
+	list, err := service.ListInvitations(ctx, e.master, fixture.event.ID)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("list = %#v, err=%v", list, err)
+	}
+	for _, item := range list {
+		if (item.PersonID == alsoByName.PersonID) != (item.RoleID == nil) {
+			t.Fatalf("invitation %#v: named person must have no role, role holder its role", item)
+		}
+	}
+	_, err = service.ListInvitations(ctx, byRole, fixture.event.ID)
+	expectCode(t, err, "permission_denied", "a helper listing invitations")
+
+	participation, err := service.Participation(ctx, byRole, fixture.event.ID)
+	if err != nil || !participation.Invited {
+		t.Fatalf("invited = %v, err=%v", participation.Invited, err)
+	}
+	other, err := service.Participation(ctx, outsider, fixture.event.ID)
+	if err != nil || other.Invited {
+		t.Fatalf("outsider invited = %v, err=%v", other.Invited, err)
+	}
+	for _, item := range list {
+		if item.PersonID == byRole.PersonID {
+			if err := service.DeleteInvitation(ctx, e.master, fixture.event.ID, item.ID, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if participation, err = service.Participation(ctx, byRole, fixture.event.ID); err != nil || participation.Invited {
+		t.Fatalf("after withdrawing: invited = %v, err=%v", participation.Invited, err)
 	}
 }

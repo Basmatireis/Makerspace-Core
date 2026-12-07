@@ -138,6 +138,7 @@ describe('Event list', () => {
     };
     const fixture = participationFixture({
       shifts: [],
+      invited: true,
       attendance: [attendance],
       sessions: [sessionFixture({ startsAt: '2030-11-02T16:00:00Z', endsAt: '2030-11-02T20:00:00Z' })],
     });
@@ -154,6 +155,7 @@ describe('Event list', () => {
     const user = userEvent.setup();
     renderRoute(<App />, '/events');
     const row = await screen.findByRole('listitem', { name: /Repair café: Attend the event/ });
+    expect(within(row).getByText('Invited')).toBeInTheDocument();
     expect(within(row).getByText('2 coming')).toBeInTheDocument();
     // Selecting the row shows who is coming by name beside the list.
     await user.click(row);

@@ -258,6 +258,7 @@ const participation = {
   eventId,
   eventName: 'Autumn exhibition',
   eventPinned: false,
+  invited: false,
   location: 'Main workshop',
   status: 'confirmed',
   canSignup: true,
@@ -407,6 +408,7 @@ async function mockApi(page: Page, options: Mock = {}) {
     if (path === `/api/v1/events/${eventId}/participation`) return json(route, participation);
     if (path === '/api/v1/event-participation') return json(route, { items: [participation] });
     if (path === `/api/v1/events/${eventId}/attendance`) return json(route, { items: [] });
+    if (path === `/api/v1/events/${eventId}/invitations`) return json(route, { items: [] });
     if (path === '/api/v1/event-trainings') return json(route, { items: [] });
     if (path === `/api/v1/public/events/${publicId}/email-codes` && method === 'POST')
       return route.fulfill({ status: 204 });

@@ -92,3 +92,10 @@ Helper positions and registrations share one set of rules: **who** (any member, 
 
 - **Next up** lists free places in events that start within the open-day warning window (14 days for people who do not staff open days): joinable positions of open shifts and registrations with room that the person may take, each with Join or Register. It uses the participation view, so the same visibility rules apply.
 - **Pinned events.** People with `events.manage` pin an event on the Properties tab ("Pin to dashboard"; `pinned` in `UpdateEventRequest`, stored as `events.pinned_at`). Pinned events that are confirmed and still upcoming head the dashboard pinboard for everyone who reads events, with their next date, free places and a link.
+
+## Invitations
+
+- People with `events.manage` or `events.staffing.manage` invite people on the Properties tab (Invite people): by name, by role, or both, with an optional message (at most 500 characters). A role invites everyone who holds it when the invitation is sent; people who get the role later are not invited, and nobody is uninvited when a role is removed. Each invited person gets one row in `event_invitations` (with the role they were reached through), so inviting again skips them.
+- Every newly invited person raises the notification trigger `event_invitation` (recipient `self`; placeholders person, event, day, time, by, message). No rule is seeded: create one in the notification rules to send the invitation, for example in-app and by e-mail.
+- `GET/POST /events/{eventId}/invitations`, `DELETE /events/{eventId}/invitations/{eventInvitationId}` (withdrawing tells nobody). The participation view has `invited` for the caller, and the event's rows in Upcoming events carry an Invited tag.
+- Migration 00175. Invitations go with the event or the person (cascade); the message is free text and anonymized on staging.

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
@@ -26,6 +26,7 @@ function mockEdit(permissions: PermissionId[], event: Event = eventFixture()) {
     http.get(`*/api/v1/events/${eventId}/shifts`, () => HttpResponse.json({ items: [shiftFixture()] })),
     http.get(`*/api/v1/events/${eventId}/participation`, () => HttpResponse.json(participationFixture())),
     http.get(`*/api/v1/events/${eventId}/attendance`, () => HttpResponse.json({ items: [] })),
+    http.get(`*/api/v1/events/${eventId}/invitations`, () => HttpResponse.json({ items: [] })),
     http.get('*/api/v1/event-trainings', () => HttpResponse.json({ items: [] })),
     http.get(`*/api/v1/events/${eventId}/task-lists`, () =>
       HttpResponse.json({
@@ -376,6 +377,28 @@ describe('Event page', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(body?.sessionId).toBeTruthy());
     expect(body?.shiftId).toBeNull();
+  });
+
+  it('invites everyone with a role from the Properties tab', async () => {
+    mockEdit(organizer);
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      http.post(`*/api/v1/events/${eventId}/invitations`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ invited: 3, alreadyInvited: 0 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, `/events/${eventId}?tab=properties`);
+    await user.click(await screen.findByRole('button', { name: 'Invite people' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getAllByRole('combobox')[0]);
+    await user.click(await within(dialog).findByRole('option', { name: /First aider/ }));
+    await user.type(within(dialog).getByLabelText('Message (optional)'), 'Join us!');
+    await user.click(within(dialog).getByRole('button', { name: 'Send invitations' }));
+    await waitFor(() => expect(body?.roleIds).toHaveLength(1));
+    expect(body?.message).toBe('Join us!');
+    expect(body?.personIds).toEqual([]);
   });
 
   it('saves the event colour from Edit details', async () => {

@@ -39,6 +39,7 @@ import { ScheduleTab } from './edit/ScheduleTab';
 import { TasksTab } from './edit/TasksTab';
 import { eventMutationMessage } from './errors';
 import { EventFilesPanel } from './EventFilesPanel';
+import { InvitationsPanel } from './InvitationsPanel';
 import { rangeLabel } from './format';
 import { isClosed, READINESS, type FixTarget } from './logic';
 import { eventBody } from './requestBodies';
@@ -345,6 +346,9 @@ export function EventPage() {
         {tab === 'properties' && (
           <div className="ev-stack">
             <PublicPageTab event={event} now={now} canManage={access.manage} aside={eventCard} />
+            {(access.manage || access.staffing) && (
+              <InvitationsPanel eventId={event.id} eventName={event.name} closed={closed} />
+            )}
             <EventFilesPanel eventId={event.id} canManage={access.manage} archived={false} />
           </div>
         )}

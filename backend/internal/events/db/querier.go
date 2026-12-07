@@ -34,6 +34,7 @@ type Querier interface {
 	CountMissingAttendanceRoles(ctx context.Context, arg CountMissingAttendanceRolesParams) (int64, error)
 	CountMissingAttendanceTrainings(ctx context.Context, arg CountMissingAttendanceTrainingsParams) (int64, error)
 	CountMissingEventRequirementTrainings(ctx context.Context, arg CountMissingEventRequirementTrainingsParams) (int64, error)
+	CountRolesByIDs(ctx context.Context, ids []string) (int64, error)
 	CreateAnonymousEventAssignment(ctx context.Context, arg CreateAnonymousEventAssignmentParams) (EventShiftAssignment, error)
 	CreateEvent(ctx context.Context, arg CreateEventParams) (Event, error)
 	CreateEventAssignment(ctx context.Context, arg CreateEventAssignmentParams) (EventShiftAssignment, error)
@@ -51,6 +52,7 @@ type Querier interface {
 	DeleteEventAttendanceRoles(ctx context.Context, attendanceID uuid.UUID) error
 	DeleteEventAttendanceTrainings(ctx context.Context, attendanceID uuid.UUID) error
 	DeleteEventFile(ctx context.Context, arg DeleteEventFileParams) (uuid.UUID, error)
+	DeleteEventInvitation(ctx context.Context, arg DeleteEventInvitationParams) (uuid.UUID, error)
 	DeleteEventRequirement(ctx context.Context, arg DeleteEventRequirementParams) (uuid.UUID, error)
 	DeleteEventRequirementTrainings(ctx context.Context, requirementID uuid.UUID) error
 	DeleteEventSession(ctx context.Context, arg DeleteEventSessionParams) (uuid.UUID, error)
@@ -63,6 +65,8 @@ type Querier interface {
 	EraseEventAssignmentPersonalData(ctx context.Context, id uuid.UUID) (EventShiftAssignment, error)
 	EraseEventAttendeePersonalData(ctx context.Context, id uuid.UUID) (EraseEventAttendeePersonalDataRow, error)
 	EventBannerExists(ctx context.Context, eventID uuid.UUID) (bool, error)
+	// The first programme item or shift of the event that is not cancelled, for invitation messages.
+	EventFirstStart(ctx context.Context, eventID uuid.UUID) (EventFirstStartRow, error)
 	EventPublicationFacts(ctx context.Context, eventID uuid.UUID) (EventPublicationFactsRow, error)
 	FindContactEventShiftConflicts(ctx context.Context, arg FindContactEventShiftConflictsParams) ([]FindContactEventShiftConflictsRow, error)
 	FindEventAttendanceForTarget(ctx context.Context, arg FindEventAttendanceForTargetParams) (EventAttendance, error)
@@ -97,7 +101,10 @@ type Querier interface {
 	GetPublicEventBanner(ctx context.Context, publicID string) (GetPublicEventBannerRow, error)
 	GetPublicEventFile(ctx context.Context, arg GetPublicEventFileParams) (GetPublicEventFileRow, error)
 	IncrementEventEmailCodeAttempts(ctx context.Context, id uuid.UUID) error
+	// Returns nothing (no rows) when the person is already invited.
+	InsertEventInvitation(ctx context.Context, arg InsertEventInvitationParams) (uuid.UUID, error)
 	LinkEventAssignmentPerson(ctx context.Context, arg LinkEventAssignmentPersonParams) (EventShiftAssignment, error)
+	ListActivePeopleByIDs(ctx context.Context, ids []string) ([]uuid.UUID, error)
 	ListEventAssignments(ctx context.Context, eventID uuid.UUID) ([]ListEventAssignmentsRow, error)
 	ListEventAttendance(ctx context.Context, eventID uuid.UUID) ([]ListEventAttendanceRow, error)
 	// Roles of the event's registrations and whether the person holds each of them.
@@ -107,6 +114,7 @@ type Querier interface {
 	ListEventEligibilityRoles(ctx context.Context) ([]ListEventEligibilityRolesRow, error)
 	ListEventFileIDsForDelete(ctx context.Context, eventID uuid.UUID) ([]uuid.UUID, error)
 	ListEventFiles(ctx context.Context, eventID uuid.UUID) ([]ListEventFilesRow, error)
+	ListEventInvitations(ctx context.Context, eventID uuid.UUID) ([]ListEventInvitationsRow, error)
 	// Events of one list scope with their date range, filtered, sorted by start and paged. The range spans scheduled
 	// sessions and shifts that are not cancelled, or the whole programme when all of it was cancelled. Without
 	// organizer rights (helper_person_id set) drafts never match and past events need an active assignment of the person.
@@ -136,6 +144,8 @@ type Querier interface {
 	ListOwnComingUpShifts(ctx context.Context, arg ListOwnComingUpShiftsParams) ([]ListOwnComingUpShiftsRow, error)
 	ListOwnEventAssignments(ctx context.Context, arg ListOwnEventAssignmentsParams) ([]EventShiftAssignment, error)
 	ListOwnEventShiftAssignments(ctx context.Context, arg ListOwnEventShiftAssignmentsParams) ([]ListOwnEventShiftAssignmentsRow, error)
+	// People holding any of the roles, each with one of their matching roles.
+	ListPeopleWithRoles(ctx context.Context, roleIds []string) ([]ListPeopleWithRolesRow, error)
 	// Every public scheduled session of a publicly visible event that overlaps [range_start, range_end), past ones
 	// included; for calendar views. Returns nothing internal.
 	ListPublicEventSessionsBetween(ctx context.Context, arg ListPublicEventSessionsBetweenParams) ([]ListPublicEventSessionsBetweenRow, error)
@@ -150,6 +160,7 @@ type Querier interface {
 	PersonEligibleForEventRequirement(ctx context.Context, arg PersonEligibleForEventRequirementParams) (*bool, error)
 	PersonHasActiveAttendee(ctx context.Context, arg PersonHasActiveAttendeeParams) (bool, error)
 	PersonHasActiveShiftAssignment(ctx context.Context, arg PersonHasActiveShiftAssignmentParams) (bool, error)
+	PersonInvitedToEvent(ctx context.Context, arg PersonInvitedToEventParams) (bool, error)
 	ReleaseEventEmailCode(ctx context.Context, id uuid.UUID) error
 	ReplaceEventRequirementRoles(ctx context.Context, requirementID uuid.UUID) error
 	RotateEventPublicID(ctx context.Context, arg RotateEventPublicIDParams) (Event, error)

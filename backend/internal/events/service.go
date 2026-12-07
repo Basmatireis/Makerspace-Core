@@ -31,6 +31,7 @@ type Service struct {
 	location *time.Location
 	limiter  *signupLimiter
 	mailer   Mailer
+	notifier InvitationNotifier
 }
 
 func NewService(pool *pgxpool.Pool, cfg config.Config, fileService *files.Service) (*Service, error) {

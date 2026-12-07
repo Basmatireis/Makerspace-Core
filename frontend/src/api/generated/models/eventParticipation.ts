@@ -36,6 +36,8 @@ export interface EventParticipation {
   eventColor?: EventColor | null;
   /** Pinned to the top of the dashboard pinboard. */
   eventPinned: boolean;
+  /** The caller was invited to the event. */
+  invited: boolean;
   /**
      * @maxLength 500
      * @nullable

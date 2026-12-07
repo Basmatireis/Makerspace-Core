@@ -4072,6 +4072,50 @@ paths:
         "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
+  /events/{eventId}/invitations:
+    parameters: [{$ref: "#/components/parameters/EventId"}]
+    get:
+      tags: [Events]
+      operationId: listEventInvitations
+      description: Who is invited to the event, by name. Requires `events.manage` or `events.staffing.manage`.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: Invitations., content: {application/json: {schema: {$ref: "#/components/schemas/EventInvitationList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    post:
+      tags: [Events]
+      operationId: inviteToEvent
+      description: |
+        Invites people by name and everyone who holds one of the roles now; people who join a role later are not
+        invited. People invited before are skipped and not told again. Each newly invited person raises the
+        notification trigger `event_invitation`. Requires `events.manage` or `events.staffing.manage`. 409
+        `event_read_only` for completed and cancelled events.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/InviteToEventRequest"}}}}
+      responses:
+        "200": {description: Invitations sent., content: {application/json: {schema: {$ref: "#/components/schemas/InviteToEventResult"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /events/{eventId}/invitations/{eventInvitationId}:
+    parameters: [{$ref: "#/components/parameters/EventId"}, {$ref: "#/components/parameters/EventInvitationId"}]
+    delete:
+      tags: [Events]
+      operationId: deleteEventInvitation
+      description: Withdraws one invitation without telling the person. Requires `events.manage` or `events.staffing.manage`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "204": {description: Invitation withdrawn.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
   /events/{eventId}/attendance/{eventAttendanceId}:
     parameters: [{$ref: "#/components/parameters/EventId"}, {$ref: "#/components/parameters/EventAttendanceId"}]
     put:
@@ -15779,6 +15823,11 @@ components:
       in: path
       required: true
       schema: {$ref: "#/components/schemas/UUIDv7"}
+    EventInvitationId:
+      name: eventInvitationId
+      in: path
+      required: true
+      schema: {$ref: "#/components/schemas/UUIDv7"}
     EventAttendanceId:
       name: eventAttendanceId
       in: path
@@ -19677,12 +19726,13 @@ components:
     EventParticipation:
       type: object
       additionalProperties: false
-      required: [eventId, eventName, eventPinned, status, canSignup, canSeeNames, myAssignments, sessions, attendance, shifts]
+      required: [eventId, eventName, eventPinned, invited, status, canSignup, canSeeNames, myAssignments, sessions, attendance, shifts]
       properties:
         eventId: {$ref: "#/components/schemas/UUIDv7"}
         eventName: {type: string, minLength: 1, maxLength: 200}
         eventColor: {allOf: [{$ref: "#/components/schemas/EventColor"}], nullable: true}
         eventPinned: {type: boolean, description: Pinned to the top of the dashboard pinboard.}
+        invited: {type: boolean, description: The caller was invited to the event.}
         location: {type: string, maxLength: 500, nullable: true}
         status: {$ref: "#/components/schemas/EventStatus"}
         canSignup: {type: boolean, description: The caller has `events.signup`.}
@@ -20220,6 +20270,38 @@ components:
         version: {$ref: "#/components/schemas/Version"}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
+    EventInvitation:
+      type: object
+      additionalProperties: false
+      required: [id, personId, firstName, lastName, createdAt]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        personId: {$ref: "#/components/schemas/UUIDv7"}
+        firstName: {type: string, maxLength: 100}
+        lastName: {type: string, maxLength: 100}
+        roleId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: The role the person was invited through; null when invited by name.}
+        roleName: {type: string, nullable: true, maxLength: 200}
+        createdAt: {type: string, format: date-time}
+    EventInvitationList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/EventInvitation"}}
+    InviteToEventRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        personIds: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/UUIDv7"}}
+        roleIds: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/UUIDv7"}}
+        message: {type: string, maxLength: 500, nullable: true, description: "Shown to the invited people as {message} in the notification."}
+    InviteToEventResult:
+      type: object
+      additionalProperties: false
+      required: [invited, alreadyInvited]
+      properties:
+        invited: {type: integer, minimum: 0, description: People invited now.}
+        alreadyInvited: {type: integer, minimum: 0, description: People who were invited before and were not told again.}
     EventAttendanceList:
       type: object
       additionalProperties: false

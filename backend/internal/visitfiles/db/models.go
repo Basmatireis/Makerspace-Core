@@ -315,6 +315,16 @@ type EventFile struct {
 	IsBanner    bool
 }
 
+type EventInvitation struct {
+	ID                 uuid.UUID
+	EventID            uuid.UUID
+	PersonID           uuid.UUID
+	RoleID             *uuid.UUID
+	InvitedByAccountID *uuid.UUID
+	Message            *string
+	CreatedAt          time.Time
+}
+
 type EventSession struct {
 	ID          uuid.UUID
 	EventID     uuid.UUID

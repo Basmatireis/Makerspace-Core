@@ -627,3 +627,62 @@ func (e *SystemEvents) WorkingGroupTicketUpdated(ctx context.Context, tx pgx.Tx,
 		Link:           "/working-groups/tasks",
 	})
 }
+
+// EventInvitation is an invitation to an event for the people it reaches; the caller has already left out people who
+// were invited before.
+type EventInvitation struct {
+	EventID   uuid.UUID
+	EventName string
+	// StartsAt and EndsAt are the first programme item or shift; nil without one.
+	StartsAt, EndsAt *time.Time
+	InviterID        uuid.UUID
+	Message          string
+	// People maps each invited person to whether they were reached through a role.
+	People   []uuid.UUID
+	ByRole   map[uuid.UUID]bool
+	Location *time.Location
+}
+
+// EventInvited raises event_invitation once for each invited person.
+func (e *SystemEvents) EventInvited(ctx context.Context, tx pgx.Tx, invitation EventInvitation) error {
+	if len(invitation.People) == 0 {
+		return nil
+	}
+	q := notifyrulesdb.New(tx)
+	inviter, err := e.nameOf(ctx, q, &invitation.InviterID)
+	if err != nil {
+		return err
+	}
+	location := invitation.Location
+	if location == nil {
+		location = time.UTC
+	}
+	day, clock, until := "", "", 0.0
+	if invitation.StartsAt != nil && invitation.EndsAt != nil {
+		day = invitation.StartsAt.In(location).Format("Mon 2 Jan 2006")
+		clock = clockRange(*invitation.StartsAt, *invitation.EndsAt, location)
+		until = daysUntil(e.dispatcher.now(), *invitation.StartsAt)
+	}
+	for _, person := range invitation.People {
+		name, err := e.nameOf(ctx, q, &person)
+		if err != nil {
+			return err
+		}
+		if err := e.emit(ctx, tx, Event{
+			Trigger: "event_invitation",
+			Fields: map[string]any{
+				"daysUntil": until, "byRole": invitation.ByRole[person], "hasMessage": invitation.Message != "",
+			},
+			Placeholders: map[string]string{
+				"person": name, "event": invitation.EventName, "day": day, "time": clock, "by": inviter,
+				"message": invitation.Message,
+			},
+			Recipients: map[string][]uuid.UUID{"self": {person}},
+			Subjects:   map[string]string{"event": invitation.EventID.String()},
+			Link:       "/events/" + invitation.EventID.String(),
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}

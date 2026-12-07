@@ -32,6 +32,7 @@ import type {
   EventFile,
   EventFileList,
   EventHelpers,
+  EventInvitationList,
   EventMyAssignment,
   EventPage,
   EventParticipation,
@@ -51,6 +52,8 @@ import type {
   EventTaskListInput,
   EventTaskListList,
   EventTrainingList,
+  InviteToEventRequest,
+  InviteToEventResult,
   LinkEventAssignmentPersonRequest,
   ListEventPeopleParams,
   ListEventTasksParams,
@@ -1100,6 +1103,81 @@ export const createEventAttendance = async (eventId: string,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(eventAttendanceInput)
+  }
+);}
+
+
+export const getListEventInvitationsUrl = (eventId: string,) => {
+
+
+
+
+  return `/api/v1/events/${eventId}/invitations`
+}
+
+/**
+ * Who is invited to the event, by name. Requires `events.manage` or `events.staffing.manage`.
+ */
+export const listEventInvitations = async (eventId: string, options?: Parameters<typeof apiFetch>[1]): Promise<EventInvitationList> => {
+
+  return apiFetch<EventInvitationList>(getListEventInvitationsUrl(eventId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getInviteToEventUrl = (eventId: string,) => {
+
+
+
+
+  return `/api/v1/events/${eventId}/invitations`
+}
+
+/**
+ * Invites people by name and everyone who holds one of the roles now; people who join a role later are not
+ * invited. People invited before are skipped and not told again. Each newly invited person raises the
+ * notification trigger `event_invitation`. Requires `events.manage` or `events.staffing.manage`. 409
+ * `event_read_only` for completed and cancelled events.
+ */
+export const inviteToEvent = async (eventId: string,
+    inviteToEventRequest: InviteToEventRequest, options?: Parameters<typeof apiFetch>[1]): Promise<InviteToEventResult> => {
+
+  return apiFetch<InviteToEventResult>(getInviteToEventUrl(eventId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(inviteToEventRequest)
+  }
+);}
+
+
+export const getDeleteEventInvitationUrl = (eventId: string,
+    eventInvitationId: string,) => {
+
+
+
+
+  return `/api/v1/events/${eventId}/invitations/${eventInvitationId}`
+}
+
+/**
+ * Withdraws one invitation without telling the person. Requires `events.manage` or `events.staffing.manage`.
+ */
+export const deleteEventInvitation = async (eventId: string,
+    eventInvitationId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDeleteEventInvitationUrl(eventId,eventInvitationId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
   }
 );}
 

@@ -867,3 +867,54 @@ RETURNING id;
 UPDATE event_shifts SET status = 'closed', version = version + 1, updated_at = now()
 WHERE event_id = sqlc.arg(event_id) AND status = 'open'
 RETURNING id;
+
+-- name: ListEventInvitations :many
+SELECT ei.id, ei.event_id, ei.person_id, ei.role_id, ei.message, ei.created_at,
+       p.first_name, p.last_name, r.name AS role_name
+FROM event_invitations ei
+JOIN people p ON p.id = ei.person_id
+LEFT JOIN roles r ON r.id = ei.role_id
+WHERE ei.event_id = sqlc.arg(event_id)
+ORDER BY lower(p.last_name), lower(p.first_name), ei.id;
+
+-- name: InsertEventInvitation :one
+-- Returns nothing (no rows) when the person is already invited.
+INSERT INTO event_invitations (id, event_id, person_id, role_id, invited_by_account_id, message)
+VALUES (sqlc.arg(id), sqlc.arg(event_id), sqlc.arg(person_id), sqlc.narg(role_id), sqlc.narg(invited_by_account_id),
+        sqlc.narg(message))
+ON CONFLICT (event_id, person_id) DO NOTHING
+RETURNING id;
+
+-- name: ListActivePeopleByIDs :many
+SELECT p.id FROM people p
+WHERE p.id = ANY(sqlc.arg(ids)::text[]::uuid[]);
+
+-- name: ListPeopleWithRoles :many
+-- People holding any of the roles, each with one of their matching roles.
+SELECT DISTINCT ON (pr.person_id) pr.person_id, pr.role_id
+FROM person_roles pr
+WHERE pr.role_id = ANY(sqlc.arg(role_ids)::text[]::uuid[])
+ORDER BY pr.person_id, pr.role_id;
+
+-- name: CountRolesByIDs :one
+SELECT count(*) FROM roles WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]);
+
+-- name: DeleteEventInvitation :one
+DELETE FROM event_invitations WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) RETURNING person_id;
+
+-- name: PersonInvitedToEvent :one
+SELECT EXISTS (
+    SELECT 1 FROM event_invitations WHERE event_id = sqlc.arg(event_id) AND person_id = sqlc.arg(person_id)
+);
+
+-- name: EventFirstStart :one
+-- The first programme item or shift of the event that is not cancelled, for invitation messages.
+SELECT items.starts_at, items.ends_at FROM (
+    SELECT es.starts_at, es.ends_at FROM event_sessions es
+    WHERE es.event_id = sqlc.arg(event_id)::uuid AND es.status <> 'cancelled'
+    UNION ALL
+    SELECT sh.starts_at, sh.ends_at FROM event_shifts sh
+    WHERE sh.event_id = sqlc.arg(event_id)::uuid AND sh.status <> 'cancelled'
+) items
+ORDER BY items.starts_at
+LIMIT 1;

@@ -134,6 +134,7 @@ export function participationFixture(overrides: Partial<EventParticipation> = {}
     eventId,
     eventName: 'Repair café',
     eventPinned: false,
+    invited: false,
     location: 'Main workshop',
     status: 'confirmed',
     canSignup: true,

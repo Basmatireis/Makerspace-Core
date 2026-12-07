@@ -172,7 +172,7 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 	}
 	eventService, err := events.NewService(pool, cfg, fileService)
 	if err == nil {
-		eventService.WithMailer(mailer)
+		eventService.WithMailer(mailer).WithNotifications(notificationEmitter)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("initialize Events: %w", err)

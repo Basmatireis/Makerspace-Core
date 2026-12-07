@@ -1,5 +1,5 @@
 import { WarningAlt } from '@carbon/icons-react';
-import { Link as CarbonLink } from '@carbon/react';
+import { Link as CarbonLink, Tag } from '@carbon/react';
 import { Fragment, type CSSProperties, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { EventParticipation, EventParticipationPosition } from '../../../api/generated/models';
@@ -138,6 +138,7 @@ export function ShiftList({
                     <b>
                       {shift.name}
                       {single && single.name !== shift.name && <span className="evl-pos"> · {single.name}</span>}
+                      {event.invited && <InvitedTag />}
                     </b>
                     {conflict && (
                       <small className="evl-conflict">
@@ -237,7 +238,10 @@ function RegistrationRow({
           <i className="evl-dot" style={{ background: accentOf(event.eventId, event.eventColor) }} aria-hidden="true" />
           {event.eventName}
         </CarbonLink>
-        <b>{title}</b>
+        <b>
+          {title}
+          {event.invited && <InvitedTag />}
+        </b>
         <small>Registration</small>
       </span>
       <span className="od-col">
@@ -247,5 +251,14 @@ function RegistrationRow({
         <AttendButton eventId={event.eventId} attendance={attendance} canSignup={event.canSignup} />
       </span>
     </div>
+  );
+}
+
+/** Marks rows of events the viewer was invited to. */
+function InvitedTag() {
+  return (
+    <Tag size="sm" type="purple" className="evl-inline-tag">
+      Invited
+    </Tag>
   );
 }

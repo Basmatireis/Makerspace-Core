@@ -105,6 +105,7 @@ var Tables = []Table{
 		"management_token_digest": Cleared,
 	}},
 	{Name: "event_email_codes", Emptied: EmptiedSignInState},
+	{Name: "event_invitations", Columns: map[string]Treatment{"message": Neutral}},
 	{Name: "event_sessions", Columns: map[string]Treatment{
 		"name":        Catalog,
 		"location":    Catalog,

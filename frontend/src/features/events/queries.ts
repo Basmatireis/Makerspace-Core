@@ -4,6 +4,7 @@ import {
   getEventHelpers,
   getEventParticipation,
   listEventAttendance,
+  listEventInvitations,
   listEventEligibilityRoles,
   listEventFiles,
   listEventPeople,
@@ -31,6 +32,7 @@ export const eventKeys = {
   helpers: (id: string) => ['events', id, 'helpers'] as const,
   files: (id: string) => ['events', id, 'files'] as const,
   attendance: (id: string) => ['events', id, 'attendance'] as const,
+  invitations: (id: string) => ['events', id, 'invitations'] as const,
   upcoming: ['events', 'upcoming-participation'] as const,
   roles: ['events', 'roles'] as const,
   trainings: ['events', 'trainings'] as const,
@@ -130,4 +132,10 @@ export const ownEventAssignmentsQueryOptions = (publicId: string, enabled: boole
     queryFn: ({ signal }) => listOwnPublicEventAssignments(publicId, { signal }),
     enabled: Boolean(publicId) && enabled,
     retry: false,
+  });
+export const eventInvitationsQueryOptions = (id: string, enabled = true) =>
+  queryOptions({
+    queryKey: eventKeys.invitations(id),
+    queryFn: ({ signal }) => listEventInvitations(id, { signal }),
+    enabled: Boolean(id) && enabled,
   });

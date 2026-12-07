@@ -353,6 +353,17 @@ func (q *Queries) CountMissingEventRequirementTrainings(ctx context.Context, arg
 	return count, err
 }
 
+const countRolesByIDs = `-- name: CountRolesByIDs :one
+SELECT count(*) FROM roles WHERE id = ANY($1::text[]::uuid[])
+`
+
+func (q *Queries) CountRolesByIDs(ctx context.Context, ids []string) (int64, error) {
+	row := q.db.QueryRow(ctx, countRolesByIDs, ids)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createAnonymousEventAssignment = `-- name: CreateAnonymousEventAssignment :one
 INSERT INTO event_shift_assignments (id, event_id, shift_id, requirement_id, source, is_anonymous)
 VALUES ($1, $2, $3, $4, 'public_signup', true)
@@ -1041,6 +1052,22 @@ func (q *Queries) DeleteEventFile(ctx context.Context, arg DeleteEventFileParams
 	return file_id, err
 }
 
+const deleteEventInvitation = `-- name: DeleteEventInvitation :one
+DELETE FROM event_invitations WHERE id = $1 AND event_id = $2 RETURNING person_id
+`
+
+type DeleteEventInvitationParams struct {
+	ID      uuid.UUID
+	EventID uuid.UUID
+}
+
+func (q *Queries) DeleteEventInvitation(ctx context.Context, arg DeleteEventInvitationParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, deleteEventInvitation, arg.ID, arg.EventID)
+	var person_id uuid.UUID
+	err := row.Scan(&person_id)
+	return person_id, err
+}
+
 const deleteEventRequirement = `-- name: DeleteEventRequirement :one
 DELETE FROM event_shift_requirements
 WHERE id = $1 AND shift_id = $2 AND event_id = $3
@@ -1263,6 +1290,31 @@ func (q *Queries) EventBannerExists(ctx context.Context, eventID uuid.UUID) (boo
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const eventFirstStart = `-- name: EventFirstStart :one
+SELECT items.starts_at, items.ends_at FROM (
+    SELECT es.starts_at, es.ends_at FROM event_sessions es
+    WHERE es.event_id = $1::uuid AND es.status <> 'cancelled'
+    UNION ALL
+    SELECT sh.starts_at, sh.ends_at FROM event_shifts sh
+    WHERE sh.event_id = $1::uuid AND sh.status <> 'cancelled'
+) items
+ORDER BY items.starts_at
+LIMIT 1
+`
+
+type EventFirstStartRow struct {
+	StartsAt time.Time
+	EndsAt   time.Time
+}
+
+// The first programme item or shift of the event that is not cancelled, for invitation messages.
+func (q *Queries) EventFirstStart(ctx context.Context, eventID uuid.UUID) (EventFirstStartRow, error) {
+	row := q.db.QueryRow(ctx, eventFirstStart, eventID)
+	var i EventFirstStartRow
+	err := row.Scan(&i.StartsAt, &i.EndsAt)
+	return i, err
 }
 
 const eventPublicationFacts = `-- name: EventPublicationFacts :one
@@ -2436,6 +2488,38 @@ func (q *Queries) IncrementEventEmailCodeAttempts(ctx context.Context, id uuid.U
 	return err
 }
 
+const insertEventInvitation = `-- name: InsertEventInvitation :one
+INSERT INTO event_invitations (id, event_id, person_id, role_id, invited_by_account_id, message)
+VALUES ($1, $2, $3, $4, $5,
+        $6)
+ON CONFLICT (event_id, person_id) DO NOTHING
+RETURNING id
+`
+
+type InsertEventInvitationParams struct {
+	ID                 uuid.UUID
+	EventID            uuid.UUID
+	PersonID           uuid.UUID
+	RoleID             *uuid.UUID
+	InvitedByAccountID *uuid.UUID
+	Message            *string
+}
+
+// Returns nothing (no rows) when the person is already invited.
+func (q *Queries) InsertEventInvitation(ctx context.Context, arg InsertEventInvitationParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, insertEventInvitation,
+		arg.ID,
+		arg.EventID,
+		arg.PersonID,
+		arg.RoleID,
+		arg.InvitedByAccountID,
+		arg.Message,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const linkEventAssignmentPerson = `-- name: LinkEventAssignmentPerson :one
 UPDATE event_shift_assignments
 SET person_id = $1, version = version + 1, updated_at = now()
@@ -2476,6 +2560,31 @@ func (q *Queries) LinkEventAssignmentPerson(ctx context.Context, arg LinkEventAs
 		&i.IsAnonymous,
 	)
 	return i, err
+}
+
+const listActivePeopleByIDs = `-- name: ListActivePeopleByIDs :many
+SELECT p.id FROM people p
+WHERE p.id = ANY($1::text[]::uuid[])
+`
+
+func (q *Queries) ListActivePeopleByIDs(ctx context.Context, ids []string) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listActivePeopleByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listEventAssignments = `-- name: ListEventAssignments :many
@@ -2885,6 +2994,58 @@ func (q *Queries) ListEventFiles(ctx context.Context, eventID uuid.UUID) ([]List
 			&i.ContentType,
 			&i.SizeBytes,
 			&i.FileCreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEventInvitations = `-- name: ListEventInvitations :many
+SELECT ei.id, ei.event_id, ei.person_id, ei.role_id, ei.message, ei.created_at,
+       p.first_name, p.last_name, r.name AS role_name
+FROM event_invitations ei
+JOIN people p ON p.id = ei.person_id
+LEFT JOIN roles r ON r.id = ei.role_id
+WHERE ei.event_id = $1
+ORDER BY lower(p.last_name), lower(p.first_name), ei.id
+`
+
+type ListEventInvitationsRow struct {
+	ID        uuid.UUID
+	EventID   uuid.UUID
+	PersonID  uuid.UUID
+	RoleID    *uuid.UUID
+	Message   *string
+	CreatedAt time.Time
+	FirstName string
+	LastName  string
+	RoleName  *string
+}
+
+func (q *Queries) ListEventInvitations(ctx context.Context, eventID uuid.UUID) ([]ListEventInvitationsRow, error) {
+	rows, err := q.db.Query(ctx, listEventInvitations, eventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEventInvitationsRow{}
+	for rows.Next() {
+		var i ListEventInvitationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EventID,
+			&i.PersonID,
+			&i.RoleID,
+			&i.Message,
+			&i.CreatedAt,
+			&i.FirstName,
+			&i.LastName,
+			&i.RoleName,
 		); err != nil {
 			return nil, err
 		}
@@ -3766,6 +3927,39 @@ func (q *Queries) ListOwnEventShiftAssignments(ctx context.Context, arg ListOwnE
 	return items, nil
 }
 
+const listPeopleWithRoles = `-- name: ListPeopleWithRoles :many
+SELECT DISTINCT ON (pr.person_id) pr.person_id, pr.role_id
+FROM person_roles pr
+WHERE pr.role_id = ANY($1::text[]::uuid[])
+ORDER BY pr.person_id, pr.role_id
+`
+
+type ListPeopleWithRolesRow struct {
+	PersonID uuid.UUID
+	RoleID   uuid.UUID
+}
+
+// People holding any of the roles, each with one of their matching roles.
+func (q *Queries) ListPeopleWithRoles(ctx context.Context, roleIds []string) ([]ListPeopleWithRolesRow, error) {
+	rows, err := q.db.Query(ctx, listPeopleWithRoles, roleIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPeopleWithRolesRow{}
+	for rows.Next() {
+		var i ListPeopleWithRolesRow
+		if err := rows.Scan(&i.PersonID, &i.RoleID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPublicEventSessionsBetween = `-- name: ListPublicEventSessionsBetween :many
 SELECT e.public_title::text AS title, es.starts_at, es.ends_at,
        COALESCE(NULLIF(btrim(es.location), ''), e.public_location, '')::text AS location
@@ -4039,6 +4233,24 @@ type PersonHasActiveShiftAssignmentParams struct {
 
 func (q *Queries) PersonHasActiveShiftAssignment(ctx context.Context, arg PersonHasActiveShiftAssignmentParams) (bool, error) {
 	row := q.db.QueryRow(ctx, personHasActiveShiftAssignment, arg.ShiftID, arg.PersonID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const personInvitedToEvent = `-- name: PersonInvitedToEvent :one
+SELECT EXISTS (
+    SELECT 1 FROM event_invitations WHERE event_id = $1 AND person_id = $2
+)
+`
+
+type PersonInvitedToEventParams struct {
+	EventID  uuid.UUID
+	PersonID uuid.UUID
+}
+
+func (q *Queries) PersonInvitedToEvent(ctx context.Context, arg PersonInvitedToEventParams) (bool, error) {
+	row := q.db.QueryRow(ctx, personInvitedToEvent, arg.EventID, arg.PersonID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
