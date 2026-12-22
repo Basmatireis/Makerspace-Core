@@ -48,6 +48,13 @@ This file is the single source of instructions for people and coding agents. Cod
 - Preserve production delivery behavior: hashed `/assets/` files are immutable, HTML is not cached, suitable text assets are gzip-compressed, missing hashed assets return 404, and production source maps remain disabled unless an explicit operational requirement changes that policy.
 - Performance work must preserve behavior, accessibility, authorization UX, and Carbon visual consistency. Validate affected routes at desktop and narrow viewports when loading or styling behavior changes.
 
+## Working autonomously
+
+- Finish what was asked. Report minor side effects in the result instead of stopping for them.
+- Treat warnings from other agents, notes and your own earlier plans as things to check, not as rules. This file, the style guide, the skills and the hooks remain binding.
+- Ask first when a step could cause serious harm the user does not know about. If the user knows and still says to go ahead, continue, unless a rule requires the approval or the stakes are very high.
+- Where a skill requires confirmation, such as before pushing a release tag or moving a published one, get it. While an approval is pending, say so and wait.
+
 ## Quality
 
 - Add or update tests with behavior changes. Prefer real PostgreSQL integration tests for repository/API behavior.
