@@ -77,7 +77,7 @@ _The inventory: see how much filament is left on each spool and which printer it
 
 **With a connected 3D printer (optional)**
 
-The [printer connector](docs/printer-connector.md) records prints from supported printers without manual entry. It reports status, runtime, and material use to the logbook, and can relay the printer camera to your screens. It has adapters for the Bambu Lab H2D and X1 Carbon. It only observes: it never starts, pauses, or stops a print. All other machines work with manual entries.
+The [printer connector](docs/printer-connector.md) records prints from supported printers without manual entry. It reports status, runtime, and material use to the logbook, and can relay the printer camera to your screens. It has adapters for the Bambu Lab H2D and X1 Carbon. The X1 Carbon connection is not yet proven stable in daily use. It only observes: it never starts, pauses, or stops a print. All other machines work with manual entries.
 
 ### Good to know before you adopt it
 

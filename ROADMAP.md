@@ -18,7 +18,7 @@ Work with an open pull request:
 
 ### Reliable printer connections
 
-The connector has adapters for the Bambu Lab H2D and X1 Carbon. It reconnects by itself and keeps events while the network is down. Some X1 Carbon steps, including recovery after a disconnect, are [documented as not yet verified on hardware](docs/printer-connector.md#offline-artifact-and-fixture-diagnostics).
+The connector has adapters for the Bambu Lab H2D and X1 Carbon. It reconnects by itself and keeps events while the network is down. The X1 Carbon connection is not yet proven stable in daily use. Some of its steps, including recovery after a disconnect, are [documented as not yet verified on hardware](docs/printer-connector.md#offline-artifact-and-fixture-diagnostics).
 
 - **Open:** verify the documented hardware assumptions, test interrupted connections at every stage of a print, and support more printer models.
 - **Done when:** the docs list each supported model with what was verified on real hardware, and automated tests show that a connection lost before, during, or at the end of a print neither loses nor duplicates a run.
