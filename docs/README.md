@@ -1,6 +1,6 @@
 # Documentation
 
-- [Hosting: the four Compose stacks, development and production setup](hosting.md)
+- [Hosting: the two Compose stacks, development and production setup](hosting.md)
 - [Architecture and domain model](architecture.md)
 - [CI, releases, and container images](ci-cd.md)
 - [Authentication and sessions](authentication.md)
@@ -26,6 +26,8 @@
 - [Docker printer connector and camera streaming](printer-connector.md)
 - [Digital signage: displays, content, publishing, and live data](signage.md)
 - [Signage player: kiosk setup](signage-player.md)
+- [Contributing: from a fresh checkout to a pull request](../CONTRIBUTING.md)
+- [Roadmap](../ROADMAP.md)
 - [Development and generation workflow](development.md)
 - [Observability](observability.md)
 - [Style guide](styleguide.md)
