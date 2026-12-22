@@ -220,7 +220,7 @@ var descriptions = map[Permission]string{ //nolint:gosec // human-readable permi
 	OrdersRead:                     "Read internal orders and their charge snapshots.",
 	OrdersWrite:                    "Create and edit draft orders.",
 	OrdersFinalize:                 "Finalize internal charges.",
-	OrdersReverse:                  "Reverse charges and commit replacements.",
+	OrdersReverse:                  "Reverse charges, return unpaid orders to draft and commit replacements.",
 	PaymentsRead:                   "Read payments and reconciliation activity.",
 	PaymentsRecord:                 "Record receipts and carry them to authorized replacements.",
 	PaymentsReverse:                "Record full refunds and payment corrections.",

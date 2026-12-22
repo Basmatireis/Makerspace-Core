@@ -4,6 +4,10 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ## [Unreleased]
 
+### Added
+
+- **Return an order to draft.** A finalized order that nobody paid, billed, adjusted or replaced yet can go back to draft from the Orders list (`orders.reverse`, after a confirmation) instead of being reversed and replaced. Sold articles return to stock, its jobs are free again and the order keeps its reference, so no order number is used up. The database refuses the transition whenever one of the conditions does not hold (migration 00142, which also lets an order item be sold again after a return to draft).
+
 ## [0.19.1] - 2026-11-12
 
 ### Fixed

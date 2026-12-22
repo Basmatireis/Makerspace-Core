@@ -62,6 +62,32 @@ test.describe('sales and payments', () => {
     await expect(page.getByRole('button', { name: 'More order actions' })).toHaveCount(0);
   });
 
+  test('returns an unpaid finalized order to draft after confirmation', async ({ page, world }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto('/orders');
+    await page.getByRole('row').filter({ hasText: 'O-2026-000103' }).locator('.cds--overflow-menu').click();
+    await expect(page.getByRole('menuitem', { name: 'Return to draft…' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.getByRole('row').filter({ hasText: 'O-2026-000104' }).locator('.cds--overflow-menu').click();
+    await page.getByRole('menuitem', { name: 'Return to draft…' }).click();
+    const dialog = dialogTitled(page, 'Return this order to draft?');
+    await expect(dialog).toContainText('Sold articles return to stock');
+    await dialog.getByRole('button', { name: 'Return to draft' }).click();
+    await expect(page.getByText('Order returned to draft')).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    const sent = world.requests.find((entry) => entry.path === `/api/v1/orders/${salesIds.open}/return-to-draft`);
+    expect(sent?.body).toMatchObject({ expectedVersion: 1 });
+  });
+
+  test('without orders.reverse the row menu offers no Return to draft', async ({ page, world }) => {
+    world.permissions = world.permissions.filter((permission) => permission !== 'orders.reverse');
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto('/orders');
+    await page.getByRole('row').filter({ hasText: 'O-2026-000104' }).locator('.cds--overflow-menu').click();
+    await expect(page.getByRole('menuitem', { name: 'Create replacement draft' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Return to draft…' })).toHaveCount(0);
+  });
+
   test('a row opens the order in the panel with its flag, items and payments', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto('/orders');

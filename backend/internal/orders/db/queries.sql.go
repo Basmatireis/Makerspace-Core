@@ -552,6 +552,15 @@ func (q *Queries) DeleteCashMovement(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const deleteCustomerSnapshot = `-- name: DeleteCustomerSnapshot :exec
+DELETE FROM order_customer_snapshots WHERE order_id=$1
+`
+
+func (q *Queries) DeleteCustomerSnapshot(ctx context.Context, orderID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteCustomerSnapshot, orderID)
+	return err
+}
+
 const getActor = `-- name: GetActor :one
 SELECT pe.id,btrim(pe.first_name||' '||pe.last_name)::text AS display_name FROM accounts a JOIN people pe ON pe.id=a.person_id WHERE a.id=$1
 `
@@ -2677,6 +2686,26 @@ func (q *Queries) RequestHasReference(ctx context.Context, requestID uuid.UUID) 
 	var has_reference bool
 	err := row.Scan(&has_reference)
 	return has_reference, err
+}
+
+const returnOrderToDraft = `-- name: ReturnOrderToDraft :exec
+UPDATE orders SET status='draft',total_amount=0,finalized_at=NULL,version=version+1,updated_at=now() WHERE id=$1
+`
+
+func (q *Queries) ReturnOrderToDraft(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, returnOrderToDraft, id)
+	return err
+}
+
+const returnToDraftBlocker = `-- name: ReturnToDraftBlocker :one
+SELECT COALESCE(order_return_to_draft_blocker($1),'')::text AS blocker
+`
+
+func (q *Queries) ReturnToDraftBlocker(ctx context.Context, target uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, returnToDraftBlocker, target)
+	var blocker string
+	err := row.Scan(&blocker)
+	return blocker, err
 }
 
 const saveOperation = `-- name: SaveOperation :exec

@@ -39,6 +39,7 @@ type Querier interface {
 	CreateRequestDetails(ctx context.Context, arg CreateRequestDetailsParams) error
 	DeleteCashCount(ctx context.Context, id uuid.UUID) error
 	DeleteCashMovement(ctx context.Context, id uuid.UUID) error
+	DeleteCustomerSnapshot(ctx context.Context, orderID uuid.UUID) error
 	GetActor(ctx context.Context, id uuid.UUID) (GetActorRow, error)
 	GetCashCountByKey(ctx context.Context, operationKey uuid.UUID) (CashCount, error)
 	GetCashCountCorrection(ctx context.Context, cashCountID *uuid.UUID) (CashMovement, error)
@@ -122,6 +123,8 @@ type Querier interface {
 	RemoveItem(ctx context.Context, arg RemoveItemParams) error
 	RequestEvents(ctx context.Context, requestID uuid.UUID) ([]RequestEventsRow, error)
 	RequestHasReference(ctx context.Context, requestID uuid.UUID) (bool, error)
+	ReturnOrderToDraft(ctx context.Context, id uuid.UUID) error
+	ReturnToDraftBlocker(ctx context.Context, target uuid.UUID) (string, error)
 	SaveOperation(ctx context.Context, arg SaveOperationParams) error
 	SaveRequirements(ctx context.Context, arg SaveRequirementsParams) (OrganizationInvoicingRequirement, error)
 	SetRequestAlreadyPaid(ctx context.Context, arg SetRequestAlreadyPaidParams) error

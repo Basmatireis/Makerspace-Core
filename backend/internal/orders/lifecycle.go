@@ -150,6 +150,36 @@ func (s *Service) finalize(
 	return q.GetOrder(ctx, o.ID)
 }
 
+// restock returns the stock the order's active inventory items sold to loose stock.
+func (s *Service) restock(
+	ctx context.Context,
+	tx pgx.Tx,
+	p authorization.Principal,
+	items []db.ListItemsRow,
+	requestID *uuid.UUID,
+) error {
+	sold := []db.ListItemsRow{}
+	for _, i := range items {
+		if !i.RemovedAt.Valid && OrderItemKind(i.Kind) == ItemInventory {
+			sold = append(sold, i)
+		}
+	}
+	// Same lock order as finalization: ascending article id.
+	sort.SliceStable(sold, func(a, b int) bool {
+		x, y := sold[a].SourceMaterialID, sold[b].SourceMaterialID
+		if x == nil || y == nil {
+			return y == nil && x != nil
+		}
+		return x.String() < y.String()
+	})
+	for _, i := range sold {
+		if err := s.jobs.RestockOrderSale(ctx, tx, p, i.ID, requestID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Service) reverse(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -228,24 +258,8 @@ func (s *Service) reverse(
 			}
 		}
 	}
-	sold := []db.ListItemsRow{}
-	for _, i := range items {
-		if !i.RemovedAt.Valid && OrderItemKind(i.Kind) == ItemInventory {
-			sold = append(sold, i)
-		}
-	}
-	// Same lock order as finalization: ascending article id.
-	sort.SliceStable(sold, func(a, b int) bool {
-		x, y := sold[a].SourceMaterialID, sold[b].SourceMaterialID
-		if x == nil || y == nil {
-			return y == nil && x != nil
-		}
-		return x.String() < y.String()
-	})
-	for _, i := range sold {
-		if err = s.jobs.RestockOrderSale(ctx, tx, p, i.ID, requestID); err != nil {
-			return err
-		}
+	if err = s.restock(ctx, tx, p, items, requestID); err != nil {
+		return err
 	}
 	if err = q.ReleaseOrderClaims(ctx, o.ID); err != nil {
 		return err
@@ -257,6 +271,75 @@ func (s *Service) reverse(
 		return err
 	}
 	return writeAudit(ctx, tx, p, "order.reversed", "order", o.ID, requestID, "status", "adjustments")
+}
+
+// returnToDraft takes back a finalization nobody relied on yet: no money, no invoice request, no adjustment and no
+// replacement. The stock it sold goes back, its job claims and customer snapshot are released and the order keeps
+// its reference. The orders trigger checks the same conditions through order_return_to_draft_blocker.
+func (s *Service) returnToDraft(
+	ctx context.Context,
+	tx pgx.Tx,
+	p authorization.Principal,
+	o db.Order,
+	requestID *uuid.UUID,
+) error {
+	if err := require(p, authorization.OrdersReverse); err != nil {
+		return err
+	}
+	q := db.New(tx)
+	blocker, err := q.ReturnToDraftBlocker(ctx, o.ID)
+	if err != nil {
+		return err
+	}
+	switch blocker {
+	case "":
+	case "order_not_finalized":
+		return apperror.Conflicting(blocker, "Only finalized orders can return to draft")
+	case "payment_reconciliation_required":
+		return apperror.Conflicting(blocker, "Orders that carried a payment cannot return to draft")
+	case "order_adjusted":
+		return apperror.Conflicting(blocker, "Adjusted orders cannot return to draft")
+	case "external_reconciliation_required":
+		return apperror.Conflicting(blocker, "Cancel the external invoice request first")
+	case "replacement_chain":
+		return apperror.Conflicting(blocker, "Orders in a replacement chain cannot return to draft")
+	default:
+		return apperror.Conflicting(blocker, "This order cannot return to draft")
+	}
+	items, err := q.ListItems(ctx, o.ID)
+	if err != nil {
+		return err
+	}
+	if err = s.restock(ctx, tx, p, items, requestID); err != nil {
+		return err
+	}
+	if err = q.ReleaseOrderClaims(ctx, o.ID); err != nil {
+		return err
+	}
+	if err = q.DeleteCustomerSnapshot(ctx, o.ID); err != nil {
+		return err
+	}
+	if err = q.ReturnOrderToDraft(ctx, o.ID); err != nil {
+		return err
+	}
+	if err = writeAudit(
+		ctx,
+		tx,
+		p,
+		"order.returned_to_draft",
+		"order",
+		o.ID,
+		requestID,
+		"status",
+		"totalAmount",
+		"customerSnapshot",
+	); err != nil {
+		return err
+	}
+	if s.notices != nil {
+		return s.notices.OrderReturnedToDraft(ctx, tx, o.ID)
+	}
+	return nil
 }
 
 func (s *Service) Command(
@@ -271,11 +354,15 @@ func (s *Service) Command(
 	if action == OrderActionCancel || action == OrderActionReplacements {
 		perm = authorization.OrdersWrite
 	}
-	if action == OrderActionReverse || action == OrderActionReplace {
+	if action == OrderActionReverse || action == OrderActionReplace || action == OrderActionReturnDraft {
 		perm = authorization.OrdersReverse
 	}
 	if err := require(p, authorization.OrdersRead, perm); err != nil {
 		return Order{}, err
+	}
+	if action == OrderActionReturnDraft && (len(input.Payments) > 0 || len(input.Reversals) > 0 ||
+		input.Reason != "" || input.ReplacementOrderID != uuid.Nil) {
+		return Order{}, apperror.Invalid("Returning to draft takes no payments, reversals, reason or replacement")
 	}
 	if len(input.Reversals) > 0 {
 		if err := require(p, authorization.PaymentsRead, authorization.PaymentsReverse); err != nil {
@@ -376,6 +463,8 @@ func (s *Service) Command(
 		if err == nil {
 			err = s.reverse(ctx, tx, p, o, input.Reason, requestID)
 		}
+	case OrderActionReturnDraft:
+		err = s.returnToDraft(ctx, tx, p, o, requestID)
 	case OrderActionReplacements:
 		if OrderStatus(o.Status) != OrderFinalized && OrderStatus(o.Status) != OrderReversed {
 			return Order{}, apperror.Conflicting(

@@ -480,10 +480,14 @@ VALUES (sqlc.arg(id), sqlc.arg(material_id), sqlc.arg(kind), sqlc.arg(quantity_d
 RETURNING *;
 
 -- name: GetOrderItemSaleTransaction :one
-SELECT * FROM inventory_transactions WHERE order_item_id = sqlc.arg(order_item_id) AND kind = 'order_sale' AND deleted_at IS NULL;
+SELECT * FROM inventory_transactions WHERE order_item_id = sqlc.arg(order_item_id) AND kind = 'order_sale' AND deleted_at IS NULL
+ORDER BY id DESC LIMIT 1;
 
--- name: OrderItemHasSaleReversal :one
-SELECT EXISTS(SELECT 1 FROM inventory_transactions WHERE order_item_id = sqlc.arg(order_item_id) AND kind = 'order_sale_reversal')::boolean;
+-- name: OrderItemSaleRestocked :one
+-- An item sold again after a return to draft carries several sale/restock pairs; its latest sale is restocked once
+-- there are as many live restocks as live sales (a soft-deleted sale already gave its stock back).
+SELECT (count(*) FILTER (WHERE kind = 'order_sale_reversal') >= count(*) FILTER (WHERE kind = 'order_sale'))::boolean
+FROM inventory_transactions WHERE order_item_id = sqlc.arg(order_item_id) AND deleted_at IS NULL;
 
 -- name: ListInventoryTransactions :many
 SELECT t.*, j.id AS machine_job_id, j.display_id AS machine_job_display_id,

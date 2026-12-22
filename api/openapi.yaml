@@ -10835,6 +10835,48 @@ paths:
         required: true
         schema:
           $ref: "#/components/schemas/UUIDv7"
+  /orders/{orderId}/return-to-draft:
+    post:
+      tags:
+        - "Orders"
+      operationId: "returnOrderToDraft"
+      description: "Takes a finalized order back to draft while nobody paid, billed, adjusted or replaced it yet: the stock it sold is restocked, its job claims and customer snapshot are released and it keeps its reference. Requires orders.read and orders.reverse; 409 when the order no longer qualifies (see canReturnToDraft)."
+      security:
+        -
+          sessionCookie: []
+          csrfHeader: []
+      responses:
+        "201":
+          description: "Operation completed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderCommand"
+    parameters:
+      -
+        name: "orderId"
+        in: "path"
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUIDv7"
   /orders/{orderId}/replacements:
     post:
       tags:
@@ -22583,6 +22625,9 @@ components:
           items:
             $ref: "#/components/schemas/OrderAttention"
           description: "What needs someone's attention on this order; empty when nothing does."
+        canReturnToDraft:
+          type: "boolean"
+          description: "True while the finalized order has no payment allocations, no adjustment, no external invoice request that is not cancelled and is not part of a replacement chain, so it can go back to draft. Says nothing about the caller's permissions."
       required:
         - "id"
         - "reference"

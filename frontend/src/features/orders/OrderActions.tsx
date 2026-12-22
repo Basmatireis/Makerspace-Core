@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { OverflowMenu, OverflowMenuItem } from '@carbon/react';
 import { useNavigate } from 'react-router-dom';
-import { cancelOrder, createReplacementOrder } from '../../api/generated/orders/orders';
+import { cancelOrder, createReplacementOrder, returnOrderToDraft } from '../../api/generated/orders/orders';
 import type { Order } from '../../api/generated/models';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { useCurrentUser } from '../auth/auth';
@@ -13,13 +13,13 @@ import { useOperationKeys } from './operations';
 import { EditOrderModal } from './OrderDialogs';
 import { useFinanceMutation } from './queries';
 
-export type OrderActionId = 'edit' | 'replacement' | 'correct' | 'cancel';
+export type OrderActionId = 'edit' | 'replacement' | 'returnToDraft' | 'correct' | 'cancel';
 export type OrderAction = { id: OrderActionId; label: string; danger?: boolean };
 
 /**
  * The secondary order actions the Orders list offers in each row's overflow menu and in the detail panel: edit
- * customer, create a replacement draft, correct the order and cancel a draft. The caller renders
- * `dialogs` once, outside the table, so a dialog never sits inside a clickable row.
+ * customer, create a replacement draft, return an unpaid and unbilled order to draft, correct the order and cancel
+ * a draft. The caller renders `dialogs` once, outside the table, so a dialog never sits inside a clickable row.
  */
 export function useOrderActions() {
   const user = useCurrentUser();
@@ -48,6 +48,7 @@ export function useOrderActions() {
     const actions: (OrderAction | false)[] = [
       draft && canWrite && { id: 'edit', label: 'Edit customer' },
       charged && canWrite && { id: 'replacement', label: 'Create replacement draft' },
+      !!order.canReturnToDraft && canReverse && { id: 'returnToDraft', label: 'Return to draft…' },
       charged && canReverse && { id: 'correct', label: 'Correct order…' },
       draft && canWrite && { id: 'cancel', label: 'Cancel draft', danger: true },
     ];
@@ -83,6 +84,32 @@ export function useOrderActions() {
           onClose={close}
         />
       )}
+      <DestructiveActionDialog
+        open={open?.id === 'returnToDraft'}
+        title="Return this order to draft?"
+        fate="none"
+        confirmLabel="Return to draft"
+        cancelLabel="Keep finalized"
+        pending={mutation.isPending}
+        error={mutation.error?.message}
+        onClose={close}
+        onConfirm={() => {
+          const order = open!.order;
+          mutation.mutate(async () => {
+            await returnOrderToDraft(order.id, command(order, 'returnToDraft'));
+            notify({
+              kind: 'success',
+              title: 'Order returned to draft',
+              subtitle: `${order.reference} can be edited and finalized again.`,
+            });
+          });
+        }}
+      >
+        <p>
+          Nobody paid or billed {open?.order.reference} yet, so it can go back to draft and keep its reference. Sold
+          articles return to stock, its jobs are free again and the customer is taken over anew on finalization.
+        </p>
+      </DestructiveActionDialog>
       <DestructiveActionDialog
         open={open?.id === 'cancel'}
         title="Cancel this draft?"

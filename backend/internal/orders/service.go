@@ -41,6 +41,7 @@ type Service struct {
 // transaction, so a notification exists exactly when the order, payment, count or invoice change committed.
 type NotificationEmitter interface {
 	OrderCreated(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) error
+	OrderReturnedToDraft(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) error
 	PaymentRecorded(ctx context.Context, tx pgx.Tx, paymentID, orderID uuid.UUID) error
 	CashCountDifference(ctx context.Context, tx pgx.Tx, countID uuid.UUID) error
 	InvoiceRequestStatus(ctx context.Context, tx pgx.Tx, requestID uuid.UUID) error
@@ -540,6 +541,13 @@ func (s *Service) load(ctx context.Context, q *db.Queries, id uuid.UUID) (Order,
 		v.SettlementState = SettlementPartiallyPaid
 	}
 	v.Attention = orderAttention(v, timePointer(o.FinalizedAt), time.Now().UTC())
+	if v.Status == OrderFinalized {
+		blocker, e := q.ReturnToDraftBlocker(ctx, id)
+		if e != nil {
+			return v, e
+		}
+		v.CanReturnToDraft = blocker == ""
+	}
 	return v, nil
 }
 func (s *Service) Get(ctx context.Context, p authorization.Principal, id uuid.UUID) (Order, error) {

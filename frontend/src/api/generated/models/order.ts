@@ -76,4 +76,6 @@ export interface Order {
   createdBy: ActorReference | null;
   /** What needs someone's attention on this order; empty when nothing does. */
   attention: OrderAttention[];
+  /** True while the finalized order has no payment allocations, no adjustment, no external invoice request that is not cancelled and is not part of a replacement chain, so it can go back to draft. Says nothing about the caller's permissions. */
+  canReturnToDraft?: boolean;
 }

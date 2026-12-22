@@ -171,6 +171,7 @@ type Order struct {
 	UpdatedAt                      time.Time         `json:"updatedAt"`
 	CreatedBy                      *Actor            `json:"createdBy"`
 	Attention                      []OrderAttention  `json:"attention"`
+	CanReturnToDraft               bool              `json:"canReturnToDraft"`
 }
 
 type OrderPayment struct {

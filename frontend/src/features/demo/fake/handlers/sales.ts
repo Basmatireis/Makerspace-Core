@@ -338,6 +338,18 @@ export function registerSales(router: DemoRouter<DemoStore>): void {
     )
     .add(
       'POST',
+      '/orders/{orderId}/return-to-draft',
+      ({ store, params }) => {
+        const order = findOrder(store, params.orderId);
+        if (!order) return notFound('Order');
+        if (!order.canReturnToDraft) return fail(409, 'order_not_returnable', 'This order cannot return to draft.');
+        order.status = 'draft';
+        return created(recalculateOrder(store, order));
+      },
+      'orders.reverse',
+    )
+    .add(
+      'POST',
       '/orders/{orderId}/cancel',
       ({ store, params }) => {
         const order = findOrder(store, params.orderId);

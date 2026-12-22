@@ -309,6 +309,7 @@ export function createSalesWorld(permissions: string[] = salesPermissions) {
         { ...item(4, 'inventory_item', 'Stabilizer tear-away', '1', '0.90', '0.90'), sourceMaterialId: ids.insert },
       ],
       attention: [{ code: 'balance_overdue', message: 'The balance has been open for more than 14 days.' }],
+      canReturnToDraft: true,
       createdAt: at(10, 16),
       updatedAt: at(10, 16),
     }),
@@ -647,6 +648,13 @@ export async function installSalesApi(page: Page, world: SalesWorld = createSale
     if ((match = path.match(/^\/api\/v1\/orders\/([^/]+)$/))) {
       const found = world.orders.find((entry) => entry.id === match![1]);
       return found ? ok(route, found) : ok(route, { code: 'not_found', message: 'Not found' }, 404);
+    }
+    if ((match = path.match(/^\/api\/v1\/orders\/([^/]+)\/return-to-draft$/)) && method === 'POST') {
+      const found = world.orders.find((entry) => entry.id === match![1])!;
+      if (!found.canReturnToDraft)
+        return ok(route, { code: 'payment_reconciliation_required', message: 'Not returnable' }, 409);
+      Object.assign(found, { status: 'draft', canReturnToDraft: false, attention: [], version: found.version + 1 });
+      return ok(route, found, 201);
     }
     if ((match = path.match(/^\/api\/v1\/orders\/([^/]+)\/items$/)) && method === 'POST') {
       const found = world.orders.find((entry) => entry.id === match![1])!;

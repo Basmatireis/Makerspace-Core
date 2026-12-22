@@ -3022,6 +3022,7 @@ func (q *Queries) GetMaterialTypeVariantForUpdate(ctx context.Context, arg GetMa
 
 const getOrderItemSaleTransaction = `-- name: GetOrderItemSaleTransaction :one
 SELECT id, material_id, kind, quantity_delta, unit_acquisition_cost, inventory_value_delta, total_purchase_price, occurred_at, supplier, note, adjustment_reason, run_usage_id, actor_account_id, created_at, spool_id, from_spool_id, to_spool_id, transfer_quantity, spool_display_id, from_spool_display_id, to_spool_display_id, purchase_reference, order_item_id, deleted_at, deleted_by FROM inventory_transactions WHERE order_item_id = $1 AND kind = 'order_sale' AND deleted_at IS NULL
+ORDER BY id DESC LIMIT 1
 `
 
 func (q *Queries) GetOrderItemSaleTransaction(ctx context.Context, orderItemID *uuid.UUID) (InventoryTransaction, error) {
@@ -7691,12 +7692,15 @@ func (q *Queries) OperatorExists(ctx context.Context, personID uuid.UUID) (bool,
 	return exists, err
 }
 
-const orderItemHasSaleReversal = `-- name: OrderItemHasSaleReversal :one
-SELECT EXISTS(SELECT 1 FROM inventory_transactions WHERE order_item_id = $1 AND kind = 'order_sale_reversal')::boolean
+const orderItemSaleRestocked = `-- name: OrderItemSaleRestocked :one
+SELECT (count(*) FILTER (WHERE kind = 'order_sale_reversal') >= count(*) FILTER (WHERE kind = 'order_sale'))::boolean
+FROM inventory_transactions WHERE order_item_id = $1 AND deleted_at IS NULL
 `
 
-func (q *Queries) OrderItemHasSaleReversal(ctx context.Context, orderItemID *uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, orderItemHasSaleReversal, orderItemID)
+// An item sold again after a return to draft carries several sale/restock pairs; its latest sale is restocked once
+// there are as many live restocks as live sales (a soft-deleted sale already gave its stock back).
+func (q *Queries) OrderItemSaleRestocked(ctx context.Context, orderItemID *uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, orderItemSaleRestocked, orderItemID)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err

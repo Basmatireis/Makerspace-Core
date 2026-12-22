@@ -47,6 +47,7 @@ const (
 	OrderActionReverse      OrderAction = "reverse"
 	OrderActionReplacements OrderAction = "replacements"
 	OrderActionReplace      OrderAction = "replace"
+	OrderActionReturnDraft  OrderAction = "return_to_draft"
 )
 
 // PaymentMethod is how a payment was made.

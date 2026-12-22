@@ -434,6 +434,44 @@ return apiFetch<Order>(getReverseOrderUrl(orderId),
 );}
 
 
+export const getReturnOrderToDraftUrl = (orderId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/orders/${orderId}/return-to-draft`
+}
+
+/**
+ * Takes a finalized order back to draft while nobody paid, billed, adjusted or replaced it yet: the stock it sold is restocked, its job claims and customer snapshot are released and it keeps its reference. Requires orders.read and orders.reverse; 409 when the order no longer qualifies (see canReturnToDraft).
+ */
+export const returnOrderToDraft = async (orderId: UUIDv7,
+    orderCommand: OrderCommand, options?: Parameters<typeof apiFetch>[1]): Promise<Order> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<Order>(getReturnOrderToDraftUrl(orderId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(orderCommand)
+  }
+);}
+
+
 export const getCreateReplacementOrderUrl = (orderId: UUIDv7,) => {
 
 

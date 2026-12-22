@@ -329,6 +329,32 @@ func (s *Server) ReverseOrder(
 	return openapi.ReverseOrder201JSONResponse(dto), nil
 }
 
+func (s *Server) ReturnOrderToDraft(
+	ctx context.Context,
+	r openapi.ReturnOrderToDraftRequestObject,
+) (openapi.ReturnOrderToDraftResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	input, err := mapFinancialJSON[orders.OrderCommand](r.Body)
+	if err != nil {
+		return nil, err
+	}
+	result, err := s.orders.Command(ctx, p, r.OrderId, input, "return_to_draft", requestIDPointer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	dto, err := mapFinancialJSON[openapi.Order](result)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.ReturnOrderToDraft201JSONResponse(dto), nil
+}
+
 func (s *Server) CreateReplacementOrder(
 	ctx context.Context,
 	r openapi.CreateReplacementOrderRequestObject,

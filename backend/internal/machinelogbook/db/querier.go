@@ -301,7 +301,9 @@ type Querier interface {
 	NextMaterialSequence(ctx context.Context) (int64, error)
 	NextPricingSnapshotRevision(ctx context.Context, machineJobID uuid.UUID) (int32, error)
 	OperatorExists(ctx context.Context, personID uuid.UUID) (bool, error)
-	OrderItemHasSaleReversal(ctx context.Context, orderItemID *uuid.UUID) (bool, error)
+	// An item sold again after a return to draft carries several sale/restock pairs; its latest sale is restocked once
+	// there are as many live restocks as live sales (a soft-deleted sale already gave its stock back).
+	OrderItemSaleRestocked(ctx context.Context, orderItemID *uuid.UUID) (bool, error)
 	// True while any historical record points at the organization. Soft-deleted
 	// jobs count: their foreign key would otherwise be nulled out by the delete.
 	OrganizationIsReferenced(ctx context.Context, id uuid.UUID) (bool, error)

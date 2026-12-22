@@ -36,6 +36,14 @@ export function recalculateOrder(store: DemoStore, order: Order): Order {
           ? 'paid'
           : 'partially_paid';
   order.attention = [];
+  // Like the API: only a finalized order nobody paid, billed, adjusted or replaced may return to draft.
+  order.canReturnToDraft =
+    order.status === 'finalized' &&
+    order.allocations.length === 0 &&
+    order.adjustments.length === 0 &&
+    !order.activeExternalRequestId &&
+    !order.replacesOrderId &&
+    !order.replacedByOrderId;
   order.version += 1;
   order.updatedAt = store.now.toISOString();
   return order;

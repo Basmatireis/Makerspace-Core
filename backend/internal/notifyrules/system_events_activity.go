@@ -432,8 +432,17 @@ func (e *SystemEvents) OrderCreated(ctx context.Context, tx pgx.Tx, orderID uuid
 		},
 		Organizations: map[string][]uuid.UUID{"customer": uuidPtrList(order.CustomerOrganizationID)},
 		Link:          "/orders/" + orderID.String(),
+		ResolveToken:  orderCreatedToken(orderID),
 	})
 }
+
+// OrderReturnedToDraft ends the waiting notifications of the order's order_created firings: the order is a draft
+// again and raises order_created anew when it is finalized.
+func (e *SystemEvents) OrderReturnedToDraft(ctx context.Context, tx pgx.Tx, orderID uuid.UUID) error {
+	return e.dispatcher.Resolve(ctx, tx, orderCreatedToken(orderID), "returned_to_draft")
+}
+
+func orderCreatedToken(orderID uuid.UUID) string { return "order_created:" + orderID.String() }
 
 // PaymentRecorded raises payment_recorded for a payment that was just booked on an order.
 func (e *SystemEvents) PaymentRecorded(ctx context.Context, tx pgx.Tx, paymentID, orderID uuid.UUID) error {

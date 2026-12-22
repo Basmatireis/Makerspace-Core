@@ -176,7 +176,7 @@ func (s *Service) RestockOrderSale(
 		}
 		return err
 	}
-	done, err := q.OrderItemHasSaleReversal(ctx, &orderItemID)
+	done, err := q.OrderItemSaleRestocked(ctx, &orderItemID)
 	if err != nil || done {
 		return err
 	}

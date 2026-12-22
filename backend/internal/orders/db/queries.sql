@@ -29,6 +29,12 @@ UPDATE orders SET status=$2,total_amount=$3,version=version+1,updated_at=now(),
 finalized_at=CASE WHEN $2::text='finalized' THEN now() ELSE finalized_at END,
 cancelled_at=CASE WHEN $2::text='cancelled' THEN now() ELSE cancelled_at END,
 reversed_at=CASE WHEN $2::text='reversed' THEN now() ELSE reversed_at END WHERE id=$1;
+-- name: ReturnToDraftBlocker :one
+SELECT COALESCE(order_return_to_draft_blocker($1),'')::text AS blocker;
+-- name: DeleteCustomerSnapshot :exec
+DELETE FROM order_customer_snapshots WHERE order_id=$1;
+-- name: ReturnOrderToDraft :exec
+UPDATE orders SET status='draft',total_amount=0,finalized_at=NULL,version=version+1,updated_at=now() WHERE id=$1;
 -- name: ListOrders :many
 SELECT o.* FROM orders o LEFT JOIN order_customer_snapshots cs ON cs.order_id=o.id
 WHERE (sqlc.arg(search)::text='' OR o.reference ILIKE '%'||sqlc.arg(search)||'%' OR COALESCE(cs.display_name,'') ILIKE '%'||sqlc.arg(search)||'%' OR COALESCE(o.replaces_order_reference,'') ILIKE '%'||sqlc.arg(search)||'%') AND (sqlc.arg(status)::text='' OR o.status=sqlc.arg(status)) ORDER BY o.created_at DESC,o.id DESC LIMIT sqlc.arg(page_limit) OFFSET sqlc.arg(page_offset);
