@@ -20,6 +20,8 @@ var passiveResponsePattern = regexp.MustCompile(
 	`\(([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3})\)`,
 )
 
+var ftpReplyPattern = regexp.MustCompile(`^([1-5][0-9]{2})[ -](.*)`)
+
 type FTPEntry struct {
 	Name    string
 	Size    int64
@@ -216,14 +218,12 @@ func (r *prefixRecorder) reply() *textproto.Error {
 		}
 	}
 	line, _, _ := strings.Cut(string(r.prefix), "\n")
-	if len(line) < 4 || (line[3] != ' ' && line[3] != '-') {
+	match := ftpReplyPattern.FindStringSubmatch(line)
+	if match == nil {
 		return nil
 	}
-	code, err := strconv.Atoi(line[:3])
-	if err != nil || code < 100 {
-		return nil
-	}
-	return &textproto.Error{Code: code, Msg: strings.TrimSpace(line[4:])}
+	code, _ := strconv.Atoi(match[1])
+	return &textproto.Error{Code: code, Msg: strings.TrimSpace(match[2])}
 }
 
 func (c *BambuFTPSClient) login() error {
