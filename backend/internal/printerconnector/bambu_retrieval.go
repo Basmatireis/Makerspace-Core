@@ -385,10 +385,16 @@ func (a *bambuH2DAdapter) runArtifactRetrievals(ctx context.Context, results cha
 			consumptionFailed = false
 		}
 		// Timelapse problems are recorded per run; only a printer storage that
-		// cannot be reached degrades the assignment.
-		timelapseErr := a.processTimelapses(ctx)
+		// cannot be reached degrades the assignment. While the storage is paused,
+		// both lookups are skipped and the reported problem stays.
+		var timelapseErr error
+		timelapsesChecked := !a.storage.paused(time.Now())
+		if timelapsesChecked {
+			timelapseErr = a.processTimelapses(ctx)
+		}
 		var storageErr *timelapseStorageError
 		switch {
+		case !timelapsesChecked:
 		case errors.As(timelapseErr, &storageErr) && !errors.Is(timelapseErr, context.Canceled):
 			timelapseFailed = true
 			if !send(storageErr.err) {
@@ -397,7 +403,11 @@ func (a *bambuH2DAdapter) runArtifactRetrievals(ctx context.Context, results cha
 		case timelapseErr == nil:
 			timelapseFailed = false
 		}
-		succeeded, err := a.retrieveOneArtifact(ctx)
+		var succeeded bool
+		var err error
+		if !a.storage.paused(time.Now()) {
+			succeeded, err = a.retrieveOneArtifact(ctx)
+		}
 		if err != nil && !errors.Is(err, context.Canceled) {
 			retrievalFailed = true
 			if !send(err) {

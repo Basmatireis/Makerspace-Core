@@ -79,6 +79,8 @@ type BambuFTPSClient struct {
 	// the assignment's retrieval worker for good, and with it every later
 	// archive and timelapse lookup.
 	idleTimeout time.Duration
+	port        int
+	control     *idleDeadlineConn
 	conn        net.Conn
 	text        *textproto.Conn
 	stopOnDone  func() bool
@@ -87,6 +89,14 @@ type BambuFTPSClient struct {
 // bambuFTPSIdleTimeout is how long one read or write may wait for the printer.
 // Transfers of any size keep going as long as data keeps flowing.
 const bambuFTPSIdleTimeout = time.Minute
+
+// bambuFTPSCloseTimeout bounds the goodbye of a session and reading the rest of
+// a refusal; the connection is closed either way.
+const bambuFTPSCloseTimeout = 2 * time.Second
+
+// errFTPSConnectionLimit is a printer that refuses the session because it
+// considers too many connections open.
+var errFTPSConnectionLimit = errors.New("printer refuses the FTPS session: too many connections")
 
 // idleDeadlineConn renews its deadline before every read and write, so a
 // connection fails once it stalls for longer than timeout.
@@ -120,6 +130,7 @@ func NewBambuFTPSClient(settings BambuH2DSettings, secrets BambuH2DSecrets) (*Ba
 		tls:         tlsConfig,
 		dialer:      net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second},
 		idleTimeout: bambuFTPSIdleTimeout,
+		port:        bambuFTPPort,
 	}, nil
 }
 
@@ -130,29 +141,89 @@ func (c *BambuFTPSClient) Connect(ctx context.Context) error {
 	raw, err := c.dialer.DialContext(
 		ctx,
 		"tcp",
-		net.JoinHostPort(c.settings.IPAddress.String(), strconv.Itoa(bambuFTPPort)),
+		net.JoinHostPort(c.settings.IPAddress.String(), strconv.Itoa(c.port)),
 	)
 	if err != nil {
 		return fmt.Errorf("connect to Bambu FTPS: %w", err)
 	}
-	tlsConn := tls.Client(idleDeadlineConn{Conn: raw, timeout: c.idleTimeout}, c.tls.Clone())
+	control := &idleDeadlineConn{Conn: raw, timeout: c.idleTimeout}
+	greeting := &prefixRecorder{Conn: control}
+	tlsConn := tls.Client(greeting, c.tls.Clone())
 	if err = tlsConn.HandshakeContext(ctx); err != nil {
+		var plaintext tls.RecordHeaderError
+		if errors.As(err, &plaintext) {
+			// The printer refuses a session with a plain FTP reply instead of TLS.
+			control.timeout = bambuFTPSCloseTimeout
+			if reply := greeting.reply(); reply != nil {
+				err = reply
+			}
+		}
 		_ = raw.Close()
+		var reply *textproto.Error
+		if errors.As(err, &reply) {
+			return fmt.Errorf("read Bambu FTPS greeting: %w", connectionLimitError(err))
+		}
 		return fmt.Errorf("negotiate Bambu FTPS control TLS: %w", err)
 	}
+	c.control = control
 	c.conn = tlsConn
 	c.text = textproto.NewConn(tlsConn)
 	// Cancelling the caller's context ends the session even while a command waits.
 	c.stopOnDone = context.AfterFunc(ctx, func() { _ = raw.Close() })
 	if _, _, err = c.text.ReadResponse(220); err != nil {
 		_ = c.Close()
-		return fmt.Errorf("read Bambu FTPS greeting: %w", err)
+		return fmt.Errorf("read Bambu FTPS greeting: %w", connectionLimitError(err))
 	}
 	if err = c.login(); err != nil {
 		_ = c.Close()
-		return err
+		return connectionLimitError(err)
 	}
 	return nil
+}
+
+// connectionLimitError marks err as errFTPSConnectionLimit when the printer
+// answered 421 because of too many connections. FTP uses 421 for every closing
+// service, so the text decides.
+func connectionLimitError(err error) error {
+	var reply *textproto.Error
+	if errors.As(err, &reply) && reply.Code == 421 && strings.Contains(strings.ToLower(reply.Msg), "too many") {
+		return fmt.Errorf("%w: %w", errFTPSConnectionLimit, err)
+	}
+	return err
+}
+
+// prefixRecorder keeps the first bytes the printer sent, because a failed TLS
+// handshake has consumed them.
+type prefixRecorder struct {
+	net.Conn
+	prefix []byte
+}
+
+const maxFTPReplyPrefix = 512
+
+func (r *prefixRecorder) Read(p []byte) (int, error) {
+	n, err := r.Conn.Read(p)
+	r.prefix = append(r.prefix, p[:min(n, maxFTPReplyPrefix-len(r.prefix))]...)
+	return n, err
+}
+
+// reply parses what the printer sent as a one-line FTP reply, or returns nil.
+func (r *prefixRecorder) reply() *textproto.Error {
+	buffer := make([]byte, 128)
+	for len(r.prefix) < maxFTPReplyPrefix && !strings.Contains(string(r.prefix), "\n") {
+		if _, err := r.Read(buffer); err != nil {
+			break
+		}
+	}
+	line, _, _ := strings.Cut(string(r.prefix), "\n")
+	if len(line) < 4 || (line[3] != ' ' && line[3] != '-') {
+		return nil
+	}
+	code, err := strconv.Atoi(line[:3])
+	if err != nil || code < 100 {
+		return nil
+	}
+	return &textproto.Error{Code: code, Msg: strings.TrimSpace(line[4:])}
 }
 
 func (c *BambuFTPSClient) login() error {
@@ -178,7 +249,14 @@ func (c *BambuFTPSClient) login() error {
 	return nil
 }
 
+// Close says goodbye before closing, so the printer ends its session at once
+// instead of keeping it until its own timeout. A printer that does not answer
+// only delays this by bambuFTPSCloseTimeout.
 func (c *BambuFTPSClient) Close() error {
+	if c.text != nil {
+		c.control.timeout = bambuFTPSCloseTimeout
+		_, _, _ = c.command(221, "QUIT")
+	}
 	if c.stopOnDone != nil {
 		c.stopOnDone()
 		c.stopOnDone = nil

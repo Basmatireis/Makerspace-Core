@@ -144,7 +144,18 @@ func (a *bambuH2DAdapter) recordingFeatures() *RecordingFeatures {
 	return a.features.RecordingFeatures()
 }
 
+// openFTPS starts a session with the printer's storage and lets the storage
+// gate learn from its outcome.
 func (a *bambuH2DAdapter) openFTPS(ctx context.Context) (bambuFTPS, error) {
+	client, err := a.dialFTPS(ctx)
+	if err != nil {
+		a.storage.observe(time.Now(), err)
+		return nil, err
+	}
+	return gatedFTPS{bambuFTPS: client, gate: &a.storage}, nil
+}
+
+func (a *bambuH2DAdapter) dialFTPS(ctx context.Context) (bambuFTPS, error) {
 	if a.newFTPS != nil {
 		return a.newFTPS(ctx)
 	}
