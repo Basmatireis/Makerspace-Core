@@ -10,7 +10,7 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ### Security
 
-- Go 1.27.5 in all images and the toolchain, for standard library vulnerabilities including GO-2026-7037, GO-2026-7038 and GO-2026-7039.
+- Go 1.27.5 in all images and the toolchain and `golang.org/x/net` 0.64.0, for vulnerabilities including GO-2026-7037, GO-2026-7038 and GO-2026-7039.
 
 ## [0.22.0] - 2026-12-07
 
