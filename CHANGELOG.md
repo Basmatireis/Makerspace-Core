@@ -8,6 +8,10 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 - **A printer that refuses file access says why, and is left alone for longer.** When a Bambu printer rejects the connector because too many connections are open, Core now shows `ftps_connection_limit` and advises a restart instead of reporting a TLS problem (`ftps_control_tls_failed`). While a printer's storage does not respond, the connector pauses all file access for 1 minute, doubling up to 15 minutes, instead of opening a new session for every retry, and it now ends each session with `QUIT`.
 
+### Security
+
+- Go 1.27.5 in all images and the toolchain, for standard library vulnerabilities including GO-2026-7037, GO-2026-7038 and GO-2026-7039.
+
 ## [0.22.0] - 2026-12-07
 
 ### Added
