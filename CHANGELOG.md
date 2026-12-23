@@ -8,6 +8,10 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 - **Content for the public website.** A new area Website holds what the separate public website shows: posts (German, optionally English, Markdown; drafts, planned and published), notices (a banner with a short text for a period), device descriptions linked to machines, and which inventory material is shown in which group. Posts without a banner image get a random banner colour, posts without a cover the default image of their colour. Uploaded images lose their metadata (place, camera). New permissions `website.read`, `website.manage` (drafts and images) and `website.publish` (everything public), granted to no role except master. The website reads the documented, unauthenticated `/public/website/*` operations (news, posts, material, devices, live machine states, calendar, images), which never contain quantities, prices, manufacturers, storage places, jobs or people. Migration 00170. See [docs/website.md](docs/website.md).
 
+### Security
+
+- Go 1.27.5 in all images and the toolchain, for standard library vulnerabilities including GO-2026-7037, GO-2026-7038 and GO-2026-7039.
+
 ## [0.22.0] - 2026-12-07
 
 ### Added
