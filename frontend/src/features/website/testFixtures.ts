@@ -133,6 +133,7 @@ export const deviceFixture = (patch: Partial<WebsiteDevice> = {}): WebsiteDevice
   machineIds: [ids.machine],
   published: false,
   showLive: false,
+  onStartPage: false,
   position: 0,
   version: 2,
   ...patch,

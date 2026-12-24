@@ -2718,6 +2718,7 @@ type WebsiteDevice struct {
 	Version         int64
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	OnStartPage     bool
 }
 
 type WebsiteDeviceMachine struct {

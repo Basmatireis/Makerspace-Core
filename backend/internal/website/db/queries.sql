@@ -223,15 +223,17 @@ SELECT * FROM website_devices WHERE published OR NOT sqlc.arg(only_published)::b
 SELECT * FROM website_devices WHERE id = sqlc.arg(id) FOR UPDATE;
 
 -- name: CreateWebsiteDevice :one
-INSERT INTO website_devices (id, slug, name, category, kind, summary, specs, ideas, steps, image_id, scene_image_id, material_group_id, published, show_live, position)
+INSERT INTO website_devices (id, slug, name, category, kind, summary, specs, ideas, steps, image_id, scene_image_id, material_group_id, published, show_live, on_start_page, position)
 VALUES (sqlc.arg(id), sqlc.arg(slug), sqlc.arg(name), sqlc.arg(category), sqlc.arg(kind), sqlc.arg(summary), sqlc.arg(specs), sqlc.arg(ideas),
-        sqlc.arg(steps), sqlc.narg(image_id), sqlc.narg(scene_image_id), sqlc.narg(material_group_id), sqlc.arg(published), sqlc.arg(show_live), sqlc.arg(position))
+        sqlc.arg(steps), sqlc.narg(image_id), sqlc.narg(scene_image_id), sqlc.narg(material_group_id), sqlc.arg(published), sqlc.arg(show_live),
+        sqlc.arg(on_start_page), sqlc.arg(position))
 RETURNING *;
 
 -- name: UpdateWebsiteDevice :one
 UPDATE website_devices SET slug = sqlc.arg(slug), name = sqlc.arg(name), category = sqlc.arg(category), kind = sqlc.arg(kind), summary = sqlc.arg(summary),
     specs = sqlc.arg(specs), ideas = sqlc.arg(ideas), steps = sqlc.arg(steps), image_id = sqlc.narg(image_id), scene_image_id = sqlc.narg(scene_image_id),
-    material_group_id = sqlc.narg(material_group_id), published = sqlc.arg(published), show_live = sqlc.arg(show_live), position = sqlc.arg(position),
+    material_group_id = sqlc.narg(material_group_id), published = sqlc.arg(published), show_live = sqlc.arg(show_live),
+    on_start_page = sqlc.arg(on_start_page), position = sqlc.arg(position),
     version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) RETURNING *;
 
@@ -253,7 +255,7 @@ SELECT id, name FROM machines WHERE status <> 'retired' ORDER BY lower(name), id
 -- name: ListWebsiteLiveMachines :many
 -- Machines of published descriptions with show_live, with what decides whether a visitor can use them. The note of the
 -- machine's status is internal and not selected. A manual run is running until its planned end.
-SELECT l.machine_id, d.slug, m.condition, m.condition_until,
+SELECT l.machine_id, d.slug, d.on_start_page, m.condition, m.condition_until,
        EXISTS (SELECT 1 FROM machine_runs r WHERE r.machine_id = m.id AND r.deleted_at IS NULL
                AND ((r.source = 'manual' AND r.state IS NULL AND r.ended_at > sqlc.arg(now)::timestamptz)
                     OR (r.source = 'recorded' AND r.state = 'running')))::boolean AS running

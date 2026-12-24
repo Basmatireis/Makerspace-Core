@@ -48,6 +48,8 @@ export interface UpdateWebsiteDeviceRequest {
   published: boolean;
   /** Shows the live state and progress of the linked machines. */
   showLive: boolean;
+  /** As in WebsiteDevice; absent leaves it as it is. */
+  onStartPage?: boolean;
   /**
      * @minimum 0
      * @maximum 100000

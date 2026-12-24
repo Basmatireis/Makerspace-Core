@@ -71,10 +71,11 @@ func (q *Queries) CreateWebsiteColor(ctx context.Context, arg CreateWebsiteColor
 }
 
 const createWebsiteDevice = `-- name: CreateWebsiteDevice :one
-INSERT INTO website_devices (id, slug, name, category, kind, summary, specs, ideas, steps, image_id, scene_image_id, material_group_id, published, show_live, position)
+INSERT INTO website_devices (id, slug, name, category, kind, summary, specs, ideas, steps, image_id, scene_image_id, material_group_id, published, show_live, on_start_page, position)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-        $9, $10, $11, $12, $13, $14, $15)
-RETURNING id, slug, name, category, kind, summary, specs, ideas, steps, image_id, scene_image_id, material_group_id, published, show_live, position, version, created_at, updated_at
+        $9, $10, $11, $12, $13, $14,
+        $15, $16)
+RETURNING id, slug, name, category, kind, summary, specs, ideas, steps, image_id, scene_image_id, material_group_id, published, show_live, position, version, created_at, updated_at, on_start_page
 `
 
 type CreateWebsiteDeviceParams struct {
@@ -92,6 +93,7 @@ type CreateWebsiteDeviceParams struct {
 	MaterialGroupID *uuid.UUID
 	Published       bool
 	ShowLive        bool
+	OnStartPage     bool
 	Position        int32
 }
 
@@ -111,6 +113,7 @@ func (q *Queries) CreateWebsiteDevice(ctx context.Context, arg CreateWebsiteDevi
 		arg.MaterialGroupID,
 		arg.Published,
 		arg.ShowLive,
+		arg.OnStartPage,
 		arg.Position,
 	)
 	var i WebsiteDevice
@@ -133,6 +136,7 @@ func (q *Queries) CreateWebsiteDevice(ctx context.Context, arg CreateWebsiteDevi
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OnStartPage,
 	)
 	return i, err
 }
@@ -490,7 +494,7 @@ func (q *Queries) GetWebsiteConnection(ctx context.Context) (WebsiteConnection, 
 }
 
 const getWebsiteDeviceForUpdate = `-- name: GetWebsiteDeviceForUpdate :one
-SELECT id, slug, name, category, kind, summary, specs, ideas, steps, image_id, scene_image_id, material_group_id, published, show_live, position, version, created_at, updated_at FROM website_devices WHERE id = $1 FOR UPDATE
+SELECT id, slug, name, category, kind, summary, specs, ideas, steps, image_id, scene_image_id, material_group_id, published, show_live, position, version, created_at, updated_at, on_start_page FROM website_devices WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetWebsiteDeviceForUpdate(ctx context.Context, id uuid.UUID) (WebsiteDevice, error) {
@@ -515,6 +519,7 @@ func (q *Queries) GetWebsiteDeviceForUpdate(ctx context.Context, id uuid.UUID) (
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OnStartPage,
 	)
 	return i, err
 }
@@ -870,7 +875,7 @@ func (q *Queries) ListWebsiteDeviceMachines(ctx context.Context) ([]ListWebsiteD
 
 const listWebsiteDevices = `-- name: ListWebsiteDevices :many
 
-SELECT id, slug, name, category, kind, summary, specs, ideas, steps, image_id, scene_image_id, material_group_id, published, show_live, position, version, created_at, updated_at FROM website_devices WHERE published OR NOT $1::boolean ORDER BY position, created_at, id
+SELECT id, slug, name, category, kind, summary, specs, ideas, steps, image_id, scene_image_id, material_group_id, published, show_live, position, version, created_at, updated_at, on_start_page FROM website_devices WHERE published OR NOT $1::boolean ORDER BY position, created_at, id
 `
 
 // Devices -----------------------------------------------------------------------------------------------------
@@ -902,6 +907,7 @@ func (q *Queries) ListWebsiteDevices(ctx context.Context, onlyPublished bool) ([
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OnStartPage,
 		); err != nil {
 			return nil, err
 		}
@@ -1013,7 +1019,7 @@ func (q *Queries) ListWebsiteImages(ctx context.Context) ([]ListWebsiteImagesRow
 }
 
 const listWebsiteLiveMachines = `-- name: ListWebsiteLiveMachines :many
-SELECT l.machine_id, d.slug, m.condition, m.condition_until,
+SELECT l.machine_id, d.slug, d.on_start_page, m.condition, m.condition_until,
        EXISTS (SELECT 1 FROM machine_runs r WHERE r.machine_id = m.id AND r.deleted_at IS NULL
                AND ((r.source = 'manual' AND r.state IS NULL AND r.ended_at > $1::timestamptz)
                     OR (r.source = 'recorded' AND r.state = 'running')))::boolean AS running
@@ -1025,6 +1031,7 @@ ORDER BY d.position, d.created_at, lower(m.name), m.id
 type ListWebsiteLiveMachinesRow struct {
 	MachineID      uuid.UUID
 	Slug           string
+	OnStartPage    bool
 	Condition      string
 	ConditionUntil pgtype.Date
 	Running        bool
@@ -1044,6 +1051,7 @@ func (q *Queries) ListWebsiteLiveMachines(ctx context.Context, now time.Time) ([
 		if err := rows.Scan(
 			&i.MachineID,
 			&i.Slug,
+			&i.OnStartPage,
 			&i.Condition,
 			&i.ConditionUntil,
 			&i.Running,
@@ -1493,9 +1501,10 @@ func (q *Queries) UpdateWebsiteColor(ctx context.Context, arg UpdateWebsiteColor
 const updateWebsiteDevice = `-- name: UpdateWebsiteDevice :one
 UPDATE website_devices SET slug = $1, name = $2, category = $3, kind = $4, summary = $5,
     specs = $6, ideas = $7, steps = $8, image_id = $9, scene_image_id = $10,
-    material_group_id = $11, published = $12, show_live = $13, position = $14,
+    material_group_id = $11, published = $12, show_live = $13,
+    on_start_page = $14, position = $15,
     version = version + 1, updated_at = now()
-WHERE id = $15 RETURNING id, slug, name, category, kind, summary, specs, ideas, steps, image_id, scene_image_id, material_group_id, published, show_live, position, version, created_at, updated_at
+WHERE id = $16 RETURNING id, slug, name, category, kind, summary, specs, ideas, steps, image_id, scene_image_id, material_group_id, published, show_live, position, version, created_at, updated_at, on_start_page
 `
 
 type UpdateWebsiteDeviceParams struct {
@@ -1512,6 +1521,7 @@ type UpdateWebsiteDeviceParams struct {
 	MaterialGroupID *uuid.UUID
 	Published       bool
 	ShowLive        bool
+	OnStartPage     bool
 	Position        int32
 	ID              uuid.UUID
 }
@@ -1531,6 +1541,7 @@ func (q *Queries) UpdateWebsiteDevice(ctx context.Context, arg UpdateWebsiteDevi
 		arg.MaterialGroupID,
 		arg.Published,
 		arg.ShowLive,
+		arg.OnStartPage,
 		arg.Position,
 		arg.ID,
 	)
@@ -1554,6 +1565,7 @@ func (q *Queries) UpdateWebsiteDevice(ctx context.Context, arg UpdateWebsiteDevi
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OnStartPage,
 	)
 	return i, err
 }

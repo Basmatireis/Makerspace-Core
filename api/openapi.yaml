@@ -30220,7 +30220,7 @@ components:
     WebsiteDevice:
       type: object
       additionalProperties: false
-      required: [id, slug, name, category, kind, summary, specs, ideas, steps, imageId, sceneImageId, materialGroupId, machineIds, published, showLive, position, version]
+      required: [id, slug, name, category, kind, summary, specs, ideas, steps, imageId, sceneImageId, materialGroupId, machineIds, published, showLive, onStartPage, position, version]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         slug: {$ref: "#/components/schemas/WebsiteSlug"}
@@ -30237,6 +30237,7 @@ components:
         machineIds: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}}
         published: {type: boolean}
         showLive: {type: boolean, description: "Shows the live state and progress of the linked machines."}
+        onStartPage: {type: boolean, description: "Lists the linked machines among what is running on the home page; only counts with showLive."}
         position: {type: integer, minimum: 0, maximum: 100000}
         version: {type: integer, format: int64, minimum: 1}
     WebsiteMachineChoice:
@@ -30271,6 +30272,7 @@ components:
         machineIds: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}}
         published: {type: boolean}
         showLive: {type: boolean, description: "Shows the live state and progress of the linked machines."}
+        onStartPage: {type: boolean, description: "As in WebsiteDevice; false when absent."}
         position: {type: integer, minimum: 0, maximum: 100000}
         slug: {$ref: "#/components/schemas/WebsiteSlug"}
     UpdateWebsiteDeviceRequest:
@@ -30292,6 +30294,7 @@ components:
         machineIds: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}}
         published: {type: boolean}
         showLive: {type: boolean, description: "Shows the live state and progress of the linked machines."}
+        onStartPage: {type: boolean, description: "As in WebsiteDevice; absent leaves it as it is."}
         position: {type: integer, minimum: 0, maximum: 100000}
         slug: {$ref: "#/components/schemas/WebsiteSlug"}
     PublicWebsiteImage:
@@ -30413,10 +30416,11 @@ components:
     PublicWebsiteMachine:
       type: object
       additionalProperties: false
-      required: [name, device, status, availableFrom, state, progressPercent, remainingMinutes]
+      required: [name, device, onStartPage, status, availableFrom, state, progressPercent, remainingMinutes]
       properties:
         name: {type: string}
         device: {$ref: "#/components/schemas/WebsiteSlug"}
+        onStartPage: {type: boolean, description: "Whether the home page lists it among what is running; the switch of its device."}
         status: {$ref: "#/components/schemas/PublicWebsiteMachineStatus"}
         availableFrom: {type: string, format: date, nullable: true, description: "Expected day the machine works again; only with maintenance and out_of_order, null when unknown or already past."}
         state: {$ref: "#/components/schemas/SignagePlayerMachineState"}
