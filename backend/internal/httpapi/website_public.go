@@ -1,0 +1,258 @@
+package httpapi
+
+import (
+	"context"
+	"time"
+
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ratelimit"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/signage"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/website"
+	"github.com/google/uuid"
+	"github.com/oapi-codegen/nullable"
+	openapi_types "github.com/oapi-codegen/runtime/types"
+)
+
+// The public website API is limited per client address. A website that renders on its server fetches for all its visitors
+// from one address, so the limit is generous.
+const (
+	websiteRequestsPerWindow = 1200
+	websiteWindow            = time.Minute
+
+	// websiteCalendarMaxDays bounds the range of one calendar request, websiteCalendarMaxEvents its events.
+	websiteCalendarMaxDays   = 400
+	websiteCalendarMaxEvents = 200
+	websiteNewsPageSize      = 20
+)
+
+func (s *Server) allowWebsiteRequest(ctx context.Context) error {
+	if !s.websiteReads.Take(ratelimit.KeyForIP(sourceAddress(ctx)), time.Now().UTC()) {
+		return apperror.RateLimited("rate_limited", "Too many requests, try again shortly", websiteWindow)
+	}
+	return nil
+}
+
+func publicWebsiteImage(image *website.Image) nullable.Nullable[openapi.PublicWebsiteImage] {
+	if image == nil {
+		return nullable.NewNullNullable[openapi.PublicWebsiteImage]()
+	}
+	return nullable.NewNullableWithValue(openapi.PublicWebsiteImage{
+		Url:   apiBasePath + "/public/website/images/" + image.ID.String() + "/" + image.SHA256,
+		Width: image.Width, Height: image.Height, Alt: websiteTextNullable(image.Alt), Credit: nullableValue(image.Credit),
+		CreditUrl: nullableValue(image.CreditURL), License: nullableValue(image.License), LicenseUrl: nullableValue(image.LicenseURL),
+	})
+}
+
+func (s *Server) GetPublicWebsiteNews(
+	ctx context.Context,
+	r openapi.GetPublicWebsiteNewsRequestObject,
+) (openapi.GetPublicWebsiteNewsResponseObject, error) {
+	if err := s.allowWebsiteRequest(ctx); err != nil {
+		return nil, err
+	}
+	limit, offset := websiteNewsPageSize, 0
+	if r.Params.Limit != nil {
+		limit = *r.Params.Limit
+	}
+	if r.Params.Offset != nil {
+		offset = *r.Params.Offset
+	}
+	notice, posts, total, err := s.website.PublicNews(ctx, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	result := openapi.GetPublicWebsiteNews200JSONResponse{
+		Notice: nullable.NewNullNullable[openapi.PublicWebsiteNotice](), Total: total,
+		Posts: convertAll(posts, func(post website.PublicPost) openapi.PublicWebsitePostSummary {
+			return openapi.PublicWebsitePostSummary{
+				Slug: post.Slug, Title: websiteTextDTO(post.Title), Summary: websiteTextDTO(post.Summary), Color: post.Color,
+				CoverImage: publicWebsiteImage(post.Cover), PublishedAt: *post.PublishedAt,
+			}
+		}),
+	}
+	if notice != nil {
+		result.Notice = nullable.NewNullableWithValue(openapi.PublicWebsiteNotice{
+			Title: websiteTextDTO(notice.Title), Description: websiteTextDTO(notice.Description),
+			LinkLabel: websiteTextNullable(notice.LinkLabel), LinkUrl: nullableValue(notice.LinkURL), Color: notice.Color,
+			BannerImage: publicWebsiteImage(notice.Banner), StartsAt: notice.StartsAt, EndsAt: notice.EndsAt,
+		})
+	}
+	return result, nil
+}
+
+func (s *Server) GetPublicWebsitePost(
+	ctx context.Context,
+	r openapi.GetPublicWebsitePostRequestObject,
+) (openapi.GetPublicWebsitePostResponseObject, error) {
+	if err := s.allowWebsiteRequest(ctx); err != nil {
+		return nil, err
+	}
+	post, err := s.website.PublicPost(ctx, r.Slug)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.GetPublicWebsitePost200JSONResponse{
+		Slug: post.Slug, Title: websiteTextDTO(post.Title), Summary: websiteTextDTO(post.Summary), Body: websiteTextDTO(post.Body),
+		LinkLabel: websiteTextNullable(post.LinkLabel), LinkUrl: nullableValue(post.LinkURL), Color: post.Color,
+		BannerImage: publicWebsiteImage(post.Banner), CoverImage: publicWebsiteImage(post.Cover), PublishedAt: *post.PublishedAt,
+		UpdatedAt: post.UpdatedAt,
+	}, nil
+}
+
+func (s *Server) GetPublicWebsiteMaterial(
+	ctx context.Context,
+	_ openapi.GetPublicWebsiteMaterialRequestObject,
+) (openapi.GetPublicWebsiteMaterialResponseObject, error) {
+	if err := s.allowWebsiteRequest(ctx); err != nil {
+		return nil, err
+	}
+	groups, err := s.website.PublicMaterial(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.GetPublicWebsiteMaterial200JSONResponse{
+		Groups: convertAll(groups, func(group website.PublicMaterialGroup) openapi.PublicWebsiteMaterialGroup {
+			return openapi.PublicWebsiteMaterialGroup{
+				Slug: group.Slug, Name: websiteTextDTO(group.Name), Description: websiteTextNullable(group.Description),
+				Shape: openapi.WebsiteMaterialShape(group.Shape),
+				Items: convertAll(group.Items, func(item website.PublicMaterialItem) openapi.PublicWebsiteMaterialItem {
+					return openapi.PublicWebsiteMaterialItem{
+						Name: websiteTextDTO(item.Name), Type: item.Type, Variant: nullableValue(item.Variant),
+						ColorHex: nullableValue(item.ColorHex), Available: item.Available,
+					}
+				}),
+			}
+		}),
+	}, nil
+}
+
+func (s *Server) GetPublicWebsiteDevices(
+	ctx context.Context,
+	_ openapi.GetPublicWebsiteDevicesRequestObject,
+) (openapi.GetPublicWebsiteDevicesResponseObject, error) {
+	if err := s.allowWebsiteRequest(ctx); err != nil {
+		return nil, err
+	}
+	devices, err := s.website.PublicDevices(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.GetPublicWebsiteDevices200JSONResponse{
+		Items: convertAll(devices, func(device website.PublicDevice) openapi.PublicWebsiteDevice {
+			return openapi.PublicWebsiteDevice{
+				Slug: *device.Slug, Name: device.Name, Category: websiteTextDTO(device.Category), Kind: websiteTextDTO(device.Kind),
+				Summary: websiteTextDTO(device.Summary), Specs: convertAll(device.Specs, websiteSpecDTO),
+				Ideas: convertAll(device.Ideas, websiteTextDTO), Steps: convertAll(device.Steps, websiteTextDTO),
+				Image: publicWebsiteImage(device.Image), SceneImage: publicWebsiteImage(device.SceneImage),
+				MaterialGroup: nullableValue(device.MaterialGroup),
+			}
+		}),
+	}, nil
+}
+
+func (s *Server) GetPublicWebsiteMachines(
+	ctx context.Context,
+	_ openapi.GetPublicWebsiteMachinesRequestObject,
+) (openapi.GetPublicWebsiteMachinesResponseObject, error) {
+	if err := s.allowWebsiteRequest(ctx); err != nil {
+		return nil, err
+	}
+	shown, err := s.website.PublicLiveMachines(ctx)
+	if err != nil {
+		return nil, err
+	}
+	devices := make(map[uuid.UUID]string, len(shown))
+	for _, machine := range shown {
+		devices[machine.MachineID] = machine.Device
+	}
+	states, err := s.signage.PublicMachineStates(ctx, convertAll(shown, func(machine website.LiveMachine) uuid.UUID {
+		return machine.MachineID
+	}))
+	if err != nil {
+		return nil, err
+	}
+	return openapi.GetPublicWebsiteMachines200JSONResponse{
+		Items: convertAll(states, func(state signage.LiveMachine) openapi.PublicWebsiteMachine {
+			return openapi.PublicWebsiteMachine{
+				Name: state.Name, Device: devices[state.MachineID], State: openapi.SignagePlayerMachineState(state.State),
+				ProgressPercent: nullableValue(state.ProgressPercent), RemainingMinutes: nullableValue(state.RemainingMinutes),
+			}
+		}),
+	}, nil
+}
+
+func (s *Server) GetPublicWebsiteCalendar(
+	ctx context.Context,
+	r openapi.GetPublicWebsiteCalendarRequestObject,
+) (openapi.GetPublicWebsiteCalendarResponseObject, error) {
+	if err := s.allowWebsiteRequest(ctx); err != nil {
+		return nil, err
+	}
+	from, to := r.Params.From.Time, r.Params.To.Time
+	if to.Before(from) || to.After(from.AddDate(0, 0, websiteCalendarMaxDays)) {
+		return nil, apperror.Invalid("the range must end after it starts and cover at most 400 days")
+	}
+	calendar := publicCalendar{openDays: s.opendays, events: s.events}
+	breaks, err := calendar.BreaksBetween(ctx, from, to)
+	if err != nil {
+		return nil, err
+	}
+	holidays, err := calendar.HolidaysBetween(ctx, from, to)
+	if err != nil {
+		return nil, err
+	}
+	location, err := time.LoadLocation(s.config.MakerspaceTimeZone)
+	if err != nil {
+		return nil, err
+	}
+	start := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, location)
+	end := time.Date(to.Year(), to.Month(), to.Day()+1, 0, 0, 0, 0, location)
+	events, err := s.events.ListPublicBetween(ctx, start, end, websiteCalendarMaxEvents)
+	if err != nil {
+		return nil, err
+	}
+	result := openapi.GetPublicWebsiteCalendar200JSONResponse{
+		Breaks: convertAll(breaks, func(item signage.CalendarBreak) openapi.PublicWebsiteBreak {
+			return openapi.PublicWebsiteBreak{
+				Name: item.Name, StartsOn: openapi_types.Date{Time: item.StartsOn}, EndsOn: openapi_types.Date{Time: item.EndsOn},
+			}
+		}),
+		Holidays: convertAll(holidays, func(item signage.CalendarHoliday) openapi.PublicWebsiteHoliday {
+			return openapi.PublicWebsiteHoliday{Name: item.Name, Date: openapi_types.Date{Time: item.Date}}
+		}),
+		Events: make([]openapi.PublicWebsiteEvent, 0, len(events)),
+	}
+	for _, event := range events {
+		result.Events = append(result.Events, openapi.PublicWebsiteEvent{
+			Title: event.Title, StartsAt: event.StartsAt, EndsAt: event.EndsAt, Location: event.Location,
+		})
+	}
+	return result, nil
+}
+
+func (s *Server) GetPublicWebsiteImage(
+	ctx context.Context,
+	r openapi.GetPublicWebsiteImageRequestObject,
+) (openapi.GetPublicWebsiteImageResponseObject, error) {
+	if err := s.allowWebsiteRequest(ctx); err != nil {
+		return nil, err
+	}
+	opened, err := s.website.PublicImage(ctx, r.ImageId, r.Sha256)
+	if err != nil {
+		return nil, err
+	}
+	headers := openapi.GetPublicWebsiteImage200ResponseHeaders{
+		CacheControl: "public, max-age=31536000, immutable", XContentTypeOptions: "nosniff", ContentSecurityPolicy: signageAssetCSP,
+	}
+	switch opened.Image.ContentType {
+	case "image/png":
+		return openapi.GetPublicWebsiteImage200ImagepngResponse{Body: opened.Reader, ContentLength: opened.Image.SizeBytes, Headers: headers}, nil
+	case "image/jpeg":
+		return openapi.GetPublicWebsiteImage200ImagejpegResponse{Body: opened.Reader, ContentLength: opened.Image.SizeBytes, Headers: headers}, nil
+	case "image/webp":
+		return openapi.GetPublicWebsiteImage200ImagewebpResponse{Body: opened.Reader, ContentLength: opened.Image.SizeBytes, Headers: headers}, nil
+	}
+	_ = opened.Reader.Close()
+	return nil, errWebsiteImageType
+}

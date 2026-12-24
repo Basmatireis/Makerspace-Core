@@ -15,6 +15,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/printartifacts"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/signage"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/website"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/workinggroups"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/go-chi/chi/v5"
@@ -22,6 +23,7 @@ import (
 
 const (
 	maxJSONRequestBodyBytes             = 64 << 10
+	maxWebsitePostBodyBytes             = 256 << 10
 	maxPrinterConnectorEventsBodyBytes  = 512 << 10
 	maxVisitorEnrollmentSubmissionBytes = 12 << 20
 	// maxNotificationRuleBodyBytes fits the largest rule definition the database accepts (256 KiB) with its envelope.
@@ -37,6 +39,10 @@ const (
 // oversized upload from one that is exactly at the limit.
 var requestBodyLimits = map[string]int64{
 	routeKey(http.MethodPost, "/notification-rules"): maxNotificationRuleBodyBytes,
+	// A post has up to 20,000 characters in each of two languages; an image is checked against website.MaxImageBytes.
+	routeKey(http.MethodPost, "/website/posts"):         maxWebsitePostBodyBytes,
+	routeKey(http.MethodPut, "/website/posts/{postId}"): maxWebsitePostBodyBytes,
+	routeKey(http.MethodPost, "/website/images"):        website.MaxImageBytes + 1,
 	// 2 MiB asset plus one byte (pdftemplates.MaxAssetBytes in phase 2); the preview and draft documents are JSON up to 256 KiB.
 	routeKey(http.MethodPost, "/pdf-templates/assets"): 2<<20 + 1,
 	// 10 MiB file plus one byte (workinggroups.MaxFinanceFileBytes): offers, receipts and invoices of working group purchases.

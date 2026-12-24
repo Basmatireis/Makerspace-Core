@@ -35,6 +35,13 @@ GET /public/survey-links/{token} GetPublicSurveyByLink
 GET /public/surveys/{token} GetPublicSurvey
 GET /public/visit-uploads/{token} GetPublicVisitUpload
 GET /public/visit-uploads/{token}/files ListPublicVisitUploadFiles
+GET /public/website/calendar GetPublicWebsiteCalendar
+GET /public/website/devices GetPublicWebsiteDevices
+GET /public/website/images/{imageId}/{sha256} GetPublicWebsiteImage
+GET /public/website/machines GetPublicWebsiteMachines
+GET /public/website/material GetPublicWebsiteMaterial
+GET /public/website/news GetPublicWebsiteNews
+GET /public/website/posts/{slug} GetPublicWebsitePost
 GET /scim/v2/ResourceTypes ListSCIMResourceTypes
 GET /scim/v2/Schemas ListSCIMSchemas
 GET /scim/v2/ServiceProviderConfig GetSCIMServiceProviderConfig
