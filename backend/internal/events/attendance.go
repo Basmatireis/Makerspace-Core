@@ -545,7 +545,7 @@ func (s *Service) cancelAttendee(
 	if err != nil {
 		return err
 	}
-	if EventStatus(event.Status) == EventStatusDraft && !(accountOnly && event.IsPublic) && !canSeeDrafts(principal) {
+	if EventStatus(event.Status) == EventStatusDraft && (!accountOnly || !event.IsPublic) && !canSeeDrafts(principal) {
 		return apperror.NotFound
 	}
 	row, err := q.GetEventAttendeeForUpdate(ctx, eventsdb.GetEventAttendeeForUpdateParams{ID: attendeeID, EventID: eventID})

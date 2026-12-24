@@ -79,7 +79,9 @@ export function DevicesPage() {
                     <TableCell className="ws-hide-narrow">
                       {device.machineIds.map((id) => machineNames.get(id) ?? 'Retired machine').join(', ') || '—'}
                     </TableCell>
-                    <TableCell className="ws-hide-narrow">{device.showLive ? 'Shown' : 'Hidden'}</TableCell>
+                    <TableCell className="ws-hide-narrow">
+                      {device.showLive ? (device.onStartPage ? 'Shown, also on the home page' : 'Shown') : 'Hidden'}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

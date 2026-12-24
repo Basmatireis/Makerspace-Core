@@ -23,6 +23,7 @@ const (
 type LiveMachine struct {
 	MachineID     uuid.UUID
 	Device        string
+	OnStartPage   bool
 	Status        MachineStatus
 	Limited       bool
 	AvailableFrom *time.Time
@@ -47,7 +48,10 @@ func (s *Service) PublicLiveMachines(ctx context.Context) ([]LiveMachine, error)
 // liveMachineFrom derives what a visitor sees from the machine's status and its runs. today is the date in the makerspace
 // as midnight UTC, like the dates of the database.
 func liveMachineFrom(row websitedb.ListWebsiteLiveMachinesRow, today time.Time) LiveMachine {
-	machine := LiveMachine{MachineID: row.MachineID, Device: row.Slug, Status: MachineAvailable, Limited: row.Condition == "limited"}
+	machine := LiveMachine{
+		MachineID: row.MachineID, Device: row.Slug, OnStartPage: row.OnStartPage, Status: MachineAvailable,
+		Limited: row.Condition == "limited",
+	}
 	switch condition := MachineStatus(row.Condition); {
 	case condition == MachineOutOfOrder || condition == MachineMaintenance:
 		machine.Status = condition

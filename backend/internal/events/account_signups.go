@@ -90,7 +90,8 @@ func accountSignupFromRow(row eventsdb.ListOwnEventSignupsRow, now time.Time) Ac
 	event, status := row.Event, EventStatus(row.Event.Status)
 	signup := AccountSignup{
 		ID: row.ID, EventID: event.ID, AttendanceID: row.AttendanceID, ShiftID: row.ShiftID, RequirementID: row.RequirementID,
-		EventTitle: event.Name, Location: event.PublicLocation, LocationEn: event.PublicLocationEn, EventColor: displayColor(event.ID, event.Color), EventStatus: status,
+		EventTitle: event.Name, Location: event.PublicLocation, LocationEn: event.PublicLocationEn,
+		EventColor: displayColor(event.ID, event.Color), EventStatus: status,
 		Name: optional.Trimmed(&row.ItemName), NameEn: optional.Trimmed(&row.ItemNameEn),
 		Position:  optional.Trimmed(&row.PositionName),
 		Cancelled: row.ItemCancelled || status == EventStatusCancelled,

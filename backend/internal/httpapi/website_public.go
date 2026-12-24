@@ -182,8 +182,8 @@ func (s *Server) GetPublicWebsiteMachines(
 				status = machine.WhilePrinting()
 			}
 			return openapi.PublicWebsiteMachine{
-				Name: state.Name, Device: machine.Device, Status: openapi.PublicWebsiteMachineStatus(status),
-				Limited:       machine.Limited,
+				Name: state.Name, Device: machine.Device, OnStartPage: machine.OnStartPage,
+				Status: openapi.PublicWebsiteMachineStatus(status), Limited: machine.Limited,
 				AvailableFrom: dateNullable(machine.AvailableFrom), State: openapi.SignagePlayerMachineState(state.State),
 				ProgressPercent: nullableValue(state.ProgressPercent), RemainingMinutes: nullableValue(state.RemainingMinutes),
 			}
