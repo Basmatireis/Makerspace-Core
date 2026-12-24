@@ -4,7 +4,6 @@ import type {
   SignageDisplay,
   SignageDisplayGroup,
   SignageSceneListItems,
-  SignageWebEmbed,
 } from '../../api/generated/models';
 import {
   createSignageGroupRule,
@@ -21,14 +20,13 @@ import {
 import { signageKeys } from './queries';
 
 /**
- * Whatever owns an ordered rule list and a default scene list: a display, a group of displays or a web embed.
+ * Whatever owns an ordered rule list and a default scene list: a display or a group of displays.
  * `canManage` is the viewer's `signage.manage`; the playback components add the state-dependent limits themselves
  * (revoked display, display in a group).
  */
 export type PlaybackOwner =
   | { kind: 'display'; display: SignageDisplay; canManage: boolean }
-  | { kind: 'group'; group: SignageDisplayGroup; canManage: boolean }
-  | { kind: 'embed'; embed: SignageWebEmbed; canManage: boolean };
+  | { kind: 'group'; group: SignageDisplayGroup; canManage: boolean };
 
 export type OwnerKind = PlaybackOwner['kind'];
 
@@ -42,7 +40,7 @@ export type OwnerInfo = {
 };
 
 export function ownerInfo(owner: PlaybackOwner): OwnerInfo {
-  const entity = owner.kind === 'display' ? owner.display : owner.kind === 'embed' ? owner.embed : owner.group;
+  const entity = owner.kind === 'display' ? owner.display : owner.group;
   return {
     kind: owner.kind,
     id: entity.id,
@@ -62,7 +60,7 @@ type EnabledRequest = Parameters<typeof setSignageRuleEnabled>[2];
 type DeleteRequest = Parameters<typeof deleteSignageRule>[2];
 type ReorderRequest = Parameters<typeof reorderSignageRules>[1];
 
-/** The rule endpoints of an owner; the group ones mirror the display ones, and a web embed uses the display ones with its own id. */
+/** The rule endpoints of an owner; the group ones mirror the display ones. */
 export function ruleApi(owner: { kind: OwnerKind; id: string }) {
   const { id } = owner;
   return owner.kind === 'group'
@@ -92,7 +90,6 @@ export function ownerRefreshKeys(owner: { kind: OwnerKind; id: string }): (reado
       // The members' pending changes follow the group's drafts.
       signageKeys.displays(),
     ];
-  if (owner.kind === 'embed') return [signageKeys.embed(owner.id), signageKeys.embeds(), signageKeys.preview(owner.id)];
   return [signageKeys.display(owner.id), signageKeys.displays(), signageKeys.preview(owner.id)];
 }
 

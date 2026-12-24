@@ -37,9 +37,7 @@ export function PlaybackTab({ owner, activeRuleId }: { owner: PlaybackOwner; act
   const rulesResult = useQuery(ownerRulesQuery(key));
   const scenes = useQuery(scenesQuery()).data?.items;
   const names = useRuleNames();
-  const groupId =
-    owner.kind === 'display' ? owner.display.groupId : owner.kind === 'embed' ? owner.embed.groupId : null;
-  const noun = info.kind === 'embed' ? 'embed' : 'display';
+  const groupId = owner.kind === 'display' ? owner.display.groupId : null;
   const group = useQuery({ ...groupQuery(groupId ?? ''), enabled: groupId !== null });
   const [editing, setEditing] = useState<SignageRule | 'new' | null>(null);
   const [editingDefault, setEditingDefault] = useState(false);
@@ -79,8 +77,7 @@ export function PlaybackTab({ owner, activeRuleId }: { owner: PlaybackOwner; act
     <div className="sg-stack sg-tab">
       <div className="sg-tab__bar">
         <p className="sg-secondary">
-          The first matching rule wins. “Active” shows what the {info.kind === 'group' ? 'group' : noun} runs now, from
-          its last publication.
+          The first matching rule wins. “Active” shows what the {info.kind} runs now, from its last publication.
         </p>
         {editable && rules && (
           <Button kind="tertiary" size="md" renderIcon={Add} onClick={() => setEditing('new')}>
@@ -96,7 +93,7 @@ export function PlaybackTab({ owner, activeRuleId }: { owner: PlaybackOwner; act
           lowContrast
           hideCloseButton
           title="Playback is managed by the group"
-          subtitle={`Rules and default scenes of this ${noun} are those of its group. Change them there.`}
+          subtitle={`Rules and default scenes of this display are those of its group. Change them there.`}
           actionButtonLabel={group.data ? `Open ${group.data.name}` : 'Open group'}
           onActionButtonClick={() => void navigate(signagePaths.group(groupId))}
         />
@@ -226,7 +223,7 @@ export function PlaybackTab({ owner, activeRuleId }: { owner: PlaybackOwner; act
         </ContainedList>
         {rules?.items.length === 0 && (
           <p className="sg-secondary">
-            No rules yet. {info.kind === 'group' ? 'Its displays always show' : `The ${noun} always shows`} the default
+            No rules yet. {info.kind === 'group' ? 'Its displays always show' : 'The display always shows'} the default
             scenes.
           </p>
         )}
@@ -250,8 +247,8 @@ export function PlaybackTab({ owner, activeRuleId }: { owner: PlaybackOwner; act
           remove={() => api.remove(deleting.rule.id, { expectedVersion: rules.ownerVersion })}
         >
           <p>
-            “{describeCondition(toPlaybackRule(deleting.rule), names)}” stops applying once the{' '}
-            {info.kind === 'group' ? 'group' : noun} is published.
+            “{describeCondition(toPlaybackRule(deleting.rule), names)}” stops applying once the {info.kind} is
+            published.
           </p>
         </DeleteDialog>
       )}

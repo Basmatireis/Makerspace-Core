@@ -481,14 +481,10 @@ func (s *Server) signagePlayerDisplay(ctx context.Context) (signage.PlayerDispla
 }
 
 // signagePlayerBase is the path prefix of the player endpoints; manifests and live data point their asset, timelapse
-// and camera URLs below the prefix of whoever asks (a player or a web embed).
+// and camera URLs below it.
 const signagePlayerBase = apiBasePath + "/signage/player"
 
 func signagePlayerManifestDTO(manifest signage.Manifest) (openapi.SignagePlayerManifest, error) {
-	return signageManifestDTO(manifest, signagePlayerBase)
-}
-
-func signageManifestDTO(manifest signage.Manifest, base string) (openapi.SignagePlayerManifest, error) {
 	rules := make([]openapi.SignagePlayerRule, 0, len(manifest.Rules))
 	for _, rule := range manifest.Rules {
 		var match nullable.Nullable[openapi.SignageMachineMatch]
@@ -545,7 +541,7 @@ func signageManifestDTO(manifest signage.Manifest, base string) (openapi.Signage
 			Width: nullableValue(
 				asset.Width,
 			), Height: nullableValue(asset.Height), DurationMs: nullableValue(asset.DurationMs),
-			Url: base + "/assets/" + asset.ID.String() + "/" + asset.SHA256,
+			Url: signagePlayerBase + "/assets/" + asset.ID.String() + "/" + asset.SHA256,
 		})
 	}
 	return openapi.SignagePlayerManifest{
@@ -695,10 +691,6 @@ func signageCalendarBlockDTO(block *signage.CalendarBlock) nullable.Nullable[ope
 }
 
 func signagePlayerLiveDTO(live signage.LiveData) openapi.SignagePlayerLive {
-	return signageLiveDTO(live, signagePlayerBase)
-}
-
-func signageLiveDTO(live signage.LiveData, base string) openapi.SignagePlayerLive {
 	machines := make([]openapi.SignagePlayerLiveMachine, 0, len(live.Machines))
 	for _, machine := range live.Machines {
 		machines = append(machines, openapi.SignagePlayerLiveMachine{
@@ -724,7 +716,7 @@ func signageLiveDTO(live signage.LiveData, base string) openapi.SignagePlayerLiv
 			Color:      nullableValue(announcement.Color),
 			TextColor:  nullableValue(announcement.TextColor),
 			Image: signageImageDTO(announcement.Image, func(image signage.AnnouncementImage) string {
-				return base + "/assets/" + image.AssetID.String() + "/" + image.SHA256
+				return signagePlayerBase + "/assets/" + image.AssetID.String() + "/" + image.SHA256
 			}),
 			StartsAt: announcement.StartsAt,
 			EndsAt:   nullableTimeValue(announcement.EndsAt),
@@ -744,7 +736,7 @@ func signageLiveDTO(live signage.LiveData, base string) openapi.SignagePlayerLiv
 			streams,
 			openapi.SignagePlayerStream{
 				MachineId: stream.MachineID,
-				Path:      base + "/cameras/" + stream.MachineID.String() + "/stream",
+				Path:      signagePlayerBase + "/cameras/" + stream.MachineID.String() + "/stream",
 			},
 		)
 	}
@@ -755,14 +747,14 @@ func signageLiveDTO(live signage.LiveData, base string) openapi.SignagePlayerLiv
 		Announcements: announcements,
 		RuleNotices:   &ruleNotices,
 		OpenDays:      openDays, Events: events, Calendar: signageCalendarBlockDTO(live.Calendar), Streams: streams,
-		Timelapses: signageTimelapsesDTO(live.Timelapses, base),
+		Timelapses: signageTimelapsesDTO(live.Timelapses, signagePlayerBase),
 	}
 }
 
 // signageTimelapsesDTO is null while the publication has no timelapse widget.
 func signageTimelapsesDTO(
 	clips []signage.LiveTimelapse,
-	base string,
+	signagePlayerBase string,
 ) nullable.Nullable[[]openapi.SignagePlayerTimelapse] {
 	if clips == nil {
 		return nullable.NewNullNullable[[]openapi.SignagePlayerTimelapse]()
@@ -781,7 +773,7 @@ func signageTimelapsesDTO(
 			PrintSeconds: printSeconds,
 			Sha256:       clip.SHA256,
 			SizeBytes:    clip.SizeBytes,
-			Url:          base + "/timelapses/" + clip.RunID.String() + "/" + clip.SHA256,
+			Url:          signagePlayerBase + "/timelapses/" + clip.RunID.String() + "/" + clip.SHA256,
 		})
 	}
 	return nullable.NewNullableWithValue(items)
