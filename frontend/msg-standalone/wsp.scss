@@ -1,0 +1,94 @@
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/type' as *;
+@use '@carbon/styles/scss/theme' as theme;
+
+.wx-stack { display: grid; gap: $spacing-06; align-content: start; min-inline-size: 0; }
+.wx-quiet { color: theme.$text-secondary; }
+.wx-sample { align-self: center; margin-inline-end: $spacing-05; color: #c6c6c6; @include type-style('label-01'); }
+.wx-panel { display: grid; gap: $spacing-05; align-content: start; padding: $spacing-05; background: theme.$layer-01; min-inline-size: 0;
+  p { @include type-style('body-01'); max-inline-size: 60ch; } }
+.wx-panel__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: $spacing-03; min-block-size: 2rem;
+  h2 { @include type-style('heading-03'); } }
+.wx-panel .cds--text-input, .wx-panel .cds--text-area, .wx-panel .cds--select-input { background-color: theme.$field-02; }
+.wx-lang { display: flex; align-items: center; gap: $spacing-04; .cds--content-switcher { inline-size: 12rem; } }
+.wx-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 26rem); gap: $spacing-06; align-items: start; }
+.wx-between { display: flex; justify-content: space-between; align-items: center; gap: $spacing-05; small { display: block; color: theme.$text-secondary; } }
+.wx-names { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: $spacing-03 $spacing-05; align-items: center; .cds--label { margin: 0; } }
+.wx-facts { display: grid; grid-template-columns: 8rem minmax(0, 1fr); row-gap: $spacing-04; @include type-style('body-01');
+  dt { color: theme.$text-secondary; }
+  .cds--btn { min-block-size: 0; padding: 0 $spacing-03; } }
+
+// Lists
+.wx-toolbar.cds--toolbar-content > .cds--search { flex: 1; min-inline-size: 8rem; }
+.wx-toolbar.cds--toolbar-content > .cds--btn { flex: none; }
+.wx-row { cursor: pointer; }
+.wx-row td { vertical-align: middle !important; padding-block: $spacing-03 !important; }
+.wx-title { display: flex; align-items: center; gap: $spacing-04; small { display: block; color: theme.$text-secondary; @include type-style('helper-text-01'); } }
+.wx-title .cds--tag { margin-inline-start: $spacing-03; }
+.wx-name { padding: 0; border: 0; background: none; color: theme.$text-primary; text-align: start; cursor: pointer; @include type-style('heading-compact-01');
+  &:hover { text-decoration: underline; } &:focus-visible { outline: 2px solid theme.$focus; outline-offset: 2px; } }
+.wx-chip { flex: none; inline-size: 1.25rem; block-size: 1.25rem; border: 1px solid theme.$border-subtle-01; }
+.wx-top { display: grid; gap: $spacing-03; padding: $spacing-05; background: theme.$layer-01; }
+.wx-top__label { @include type-style('label-01'); color: theme.$text-secondary; }
+.wx-auto { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: $spacing-05 $spacing-07; padding-block-start: $spacing-04;
+  > div { display: grid; gap: $spacing-04; align-content: start; } ul { @include type-style('body-compact-01'); } p { @include type-style('body-compact-01'); }
+  li { display: flex; justify-content: space-between; gap: $spacing-05; padding-block: $spacing-03; border-block-start: 1px solid theme.$border-subtle-01; } small { margin-inline-start: $spacing-04; color: theme.$text-secondary; @include type-style('helper-text-01'); } }
+.site-banner { display: flex; flex-wrap: wrap; gap: $spacing-02 $spacing-06; inline-size: 100%; padding: $spacing-04 $spacing-05; border: 0; color: #171131; text-align: start; font: 400 1rem/1.4 'IBM Plex Sans', sans-serif; strong { font-weight: 600; } }
+
+// Inventory page
+.wx-audit { display: grid; gap: $spacing-06; }
+.wx-lead p { max-inline-size: 46rem; @include type-style('heading-04'); strong { font-weight: 600; } }
+.wx-places { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px;
+  a { display: grid; grid-template-rows: auto 1fr auto; gap: $spacing-04; padding: $spacing-05; background: var(--app-brand-primary); color: #fff; text-decoration: none; @include type-style('body-01'); &:hover { background: var(--cds-button-primary-hover); } &:focus-visible { outline: 2px solid theme.$focus; outline-offset: -4px; } }
+  h2 { @include type-style('heading-04'); } svg { justify-self: end; } }
+.wx-double { display: grid;
+  > * { display: grid; grid-template-columns: 9rem repeat(3, minmax(0, 1fr)); gap: $spacing-05; padding-block: $spacing-05; border-block-start: 1px solid theme.$border-subtle-01; @include type-style('body-01'); }
+  h3 { @include type-style('heading-compact-02'); } .cds--btn { margin-inline-start: -1rem; } }
+.wx-double__head { padding-block: $spacing-03; border: 0; color: theme.$text-secondary; }
+.wx-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: $spacing-06; align-items: start;
+  ul { display: grid; gap: $spacing-04; padding-inline-start: $spacing-05; list-style: disc; @include type-style('body-01'); } }
+
+@media (max-width: 82rem) {
+  .wx-editor, .wx-cols, .wx-settings { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 60rem) {
+  .wx-wide { display: none; }
+  .wx-double__head { display: none !important; }
+  .wx-double > article { grid-template-columns: minmax(0, 1fr); gap: $spacing-03; [data-label]::before { content: attr(data-label); display: block; color: theme.$text-secondary; @include type-style('label-01'); } }
+}
+@media (max-width: 42rem) {
+  .wx-sample { display: none; }
+  .wx-toolbar.cds--toolbar-content { flex-wrap: wrap; block-size: auto; > .cds--search { flex-basis: 100%; } > .cds--btn { flex: 1; } }
+  .wx-toolbar.cds--toolbar-content { inline-size: 100%; }
+  .cds--table-toolbar:has(.wx-toolbar) { block-size: auto; }
+}
+
+.page-shell .cds--data-table--xl thead tr { block-size: 3rem; }
+.page-shell .cds--data-table--xl th { padding-block: 0; vertical-align: middle; }
+
+@media (max-width: 82rem) { .wx-places { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 42rem) { .wx-date { display: none; } }
+
+.mx-today h3 small { display: block; color: theme.$text-secondary; @include type-style('helper-text-01'); }
+.mx-today > * { grid-template-columns: 11rem minmax(0, .8fr) minmax(0, 1.4fr) minmax(0, 1fr); }
+.mx-auto { font-weight: 600; }
+.mx-narrow { display: none !important; }
+@media (max-width: 60rem) { .mx-narrow { display: block !important; } }
+.mx-sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: $spacing-05 $spacing-07;
+  fieldset { border: 0; } legend { @include type-style('heading-compact-01'); margin-block-end: $spacing-03; span { font-weight: 400; } } fieldset > div { display: flex; flex-wrap: wrap; gap: $spacing-03 $spacing-06; } .cds--form-item { flex: none; } }
+.mx-editor { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: $spacing-07; align-items: start; }
+.mx-places { border: 0; display: grid; gap: $spacing-02; }
+.mx-sub { display: grid; gap: $spacing-03; padding: $spacing-02 0 $spacing-04 1.75rem; }
+.mx-options { display: flex; flex-wrap: wrap; gap: 0 $spacing-05; .cds--form-item { flex: none; } }
+.mx-error { color: theme.$text-error; @include type-style('label-01'); }
+.mx-times { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: $spacing-05; }
+.pv { display: grid; gap: $spacing-05; figure { margin: 0; } figcaption { @include type-style('label-01'); color: theme.$text-secondary; margin-block-end: $spacing-02; } }
+.pv-band { display: flex; flex-wrap: wrap; gap: 0 $spacing-04; inline-size: 100%; padding: $spacing-03 $spacing-04; background: #0043ce; color: #fff; @include type-style('body-compact-01'); strong { font-weight: 600; } overflow-wrap: anywhere; }
+.pv-band--important { background: #f1c21b; color: #161616; }
+.pv-site { background: #f7f7fb; color: #171131; border: 1px solid theme.$border-subtle-01; b { display: block; padding: 1rem; font: 800 1.5rem/1 'Sofia Sans Extra Condensed', sans-serif; text-transform: uppercase; } }
+.pv-screen { aspect-ratio: 16 / 7; background: #171131; color: #fff; display: flex; flex-direction: column; b { margin: auto; font: 300 2rem/1 'IBM Plex Sans', sans-serif; } }
+.pv-kiosk { display: grid; grid-template-columns: 1fr 1fr; gap: $spacing-03; padding: $spacing-03; background: theme.$background; border: 1px solid theme.$border-subtle-01; .pv-band { grid-column: 1 / -1; } }
+.pv-tile { padding: $spacing-04; background: var(--app-brand-primary); color: #fff; @include type-style('body-compact-01'); }
+.pv-app { display: grid; padding: $spacing-04; background: theme.$background; border: 1px solid theme.$border-subtle-01; @include type-style('body-compact-01'); strong { font-weight: 600; } small { color: theme.$text-secondary; } overflow-wrap: anywhere; }
+@media (max-width: 60rem) { .mx-editor { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 42rem) { .wx-toolbar.cds--toolbar-content > .cds--btn { flex: 1 0 100%; max-inline-size: none; } }
