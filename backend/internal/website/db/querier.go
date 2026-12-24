@@ -27,6 +27,8 @@ type Querier interface {
 	DeleteWebsiteMaterial(ctx context.Context, materialID uuid.UUID) error
 	DeleteWebsiteMaterialGroup(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWebsiteMaterialType(ctx context.Context, materialTypeID uuid.UUID) error
+	DeleteWebsiteMaterialTypeName(ctx context.Context, materialTypeID uuid.UUID) error
+	DeleteWebsiteMaterialVariantName(ctx context.Context, variantID uuid.UUID) error
 	DeleteWebsiteNotice(ctx context.Context, id uuid.UUID) error
 	DeleteWebsitePost(ctx context.Context, id uuid.UUID) error
 	GetCurrentWebsiteNotice(ctx context.Context, now time.Time) (WebsiteNotice, error)
@@ -62,6 +64,8 @@ type Querier interface {
 	ListWebsiteMaterialGroups(ctx context.Context) ([]WebsiteMaterialGroup, error)
 	// Active material types and those already in a group.
 	ListWebsiteMaterialTypes(ctx context.Context) ([]ListWebsiteMaterialTypesRow, error)
+	ListWebsiteMaterialVariantIDs(ctx context.Context, materialTypeID uuid.UUID) ([]uuid.UUID, error)
+	ListWebsiteMaterialVariants(ctx context.Context) ([]ListWebsiteMaterialVariantsRow, error)
 	// Active articles, without quantities: only whether there is any.
 	ListWebsiteMaterials(ctx context.Context) ([]ListWebsiteMaterialsRow, error)
 	// Notices -----------------------------------------------------------------------------------------------------
@@ -73,6 +77,8 @@ type Querier interface {
 	LockWebsiteImage(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	PutWebsiteMaterial(ctx context.Context, arg PutWebsiteMaterialParams) error
 	PutWebsiteMaterialType(ctx context.Context, arg PutWebsiteMaterialTypeParams) error
+	PutWebsiteMaterialTypeName(ctx context.Context, arg PutWebsiteMaterialTypeNameParams) error
+	PutWebsiteMaterialVariantName(ctx context.Context, arg PutWebsiteMaterialVariantNameParams) error
 	SetWebsiteAddress(ctx context.Context, arg SetWebsiteAddressParams) (WebsiteConnection, error)
 	SetWebsiteKey(ctx context.Context, keyDigest []byte) (WebsiteConnection, error)
 	SetWebsitePostPublication(ctx context.Context, arg SetWebsitePostPublicationParams) (WebsitePost, error)

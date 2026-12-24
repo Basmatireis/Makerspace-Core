@@ -734,7 +734,9 @@ var Tables = []Table{
 	{Name: "website_material_groups", Columns: map[string]Treatment{
 		"slug": Catalog, "name": Catalog, "description": Catalog, "shape": System,
 	}},
+	{Name: "website_material_type_names", Columns: map[string]Treatment{"name": Catalog}},
 	{Name: "website_material_types"},
+	{Name: "website_material_variant_names", Columns: map[string]Treatment{"name": Catalog}},
 	{Name: "website_materials", Columns: map[string]Treatment{"name": Catalog}},
 	{Name: "website_notices", Columns: map[string]Treatment{
 		"title": Catalog, "description": Catalog, "link_label": Catalog, "link_url": Catalog,

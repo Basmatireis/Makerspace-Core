@@ -447,6 +447,12 @@ func (s *Server) GetWebsiteMaterial(
 		Types: convertAll(material.Types, func(item website.MaterialType) openapi.WebsiteMaterialType {
 			return openapi.WebsiteMaterialType{
 				Id: item.ID, Name: item.Name, GroupId: nullableUUIDValue(item.GroupID), ShowAll: item.ShowAll,
+				PublicName: websiteTextNullable(item.PublicName),
+				Variants: convertAll(item.Variants, func(variant website.MaterialVariant) openapi.WebsiteMaterialVariant {
+					return openapi.WebsiteMaterialVariant{
+						Id: variant.ID, Name: variant.Name, PublicName: websiteTextNullable(variant.PublicName),
+					}
+				}),
 			}
 		}),
 		Articles: convertAll(material.Articles, func(item website.MaterialArticle) openapi.WebsiteMaterialArticle {
@@ -522,6 +528,26 @@ func (s *Server) SetWebsiteMaterialType(
 		return nil, err
 	}
 	return openapi.SetWebsiteMaterialType204Response{}, nil
+}
+
+func (s *Server) SetWebsiteMaterialTypeNames(
+	ctx context.Context,
+	r openapi.SetWebsiteMaterialTypeNamesRequestObject,
+) (openapi.SetWebsiteMaterialTypeNamesResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	variants := convertAll(r.Body.Variants, func(item openapi.WebsiteMaterialVariantName) website.VariantName {
+		return website.VariantName{ID: item.Id, Name: websiteTextPointer(item.PublicName)}
+	})
+	err = s.website.SetMaterialNames(
+		ctx, p, r.MaterialTypeId, websiteTextPointer(r.Body.PublicName), variants, requestIDPointer(ctx),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.SetWebsiteMaterialTypeNames204Response{}, nil
 }
 
 func (s *Server) SetWebsiteMaterialArticle(

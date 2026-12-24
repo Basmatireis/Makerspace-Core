@@ -19,6 +19,7 @@ export const ids = {
   image: '0192f6f8-743e-7c77-a349-cd07c3e8b131',
   notice: '0192f6f8-743e-7c77-a349-cd07c3e8b141',
   group: '0192f6f8-743e-7c77-a349-cd07c3e8b151',
+  variant: '0192f6f8-743e-7c77-a349-cd07c3e8b152',
   type: '0192f6f8-743e-7c77-a349-cd07c3e8b161',
   black: '0192f6f8-743e-7c77-a349-cd07c3e8b171',
   red: '0192f6f8-743e-7c77-a349-cd07c3e8b172',
@@ -109,7 +110,16 @@ export const materialFixture = (showAll: boolean): WebsiteMaterial => {
         version: 1,
       },
     ],
-    types: [{ id: ids.type, name: 'PLA', groupId: ids.group, showAll }],
+    types: [
+      {
+        id: ids.type,
+        name: 'PLA',
+        groupId: ids.group,
+        showAll,
+        publicName: null,
+        variants: [{ id: ids.variant, name: 'Matte', publicName: null }],
+      },
+    ],
     articles: [
       { ...article, id: ids.black, name: 'PLA Schwarz', colorName: 'Schwarz', available: true },
       { ...article, id: ids.red, name: 'PLA Rot', colorName: 'Rot', available: false },
