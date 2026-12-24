@@ -10,6 +10,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	eventsdb "github.com/Basmatireis/Makerspace-Core/backend/internal/events/db"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/optional"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/security"
 	"github.com/google/uuid"
@@ -62,6 +63,10 @@ func (s *Service) GetPublic(ctx context.Context, publicID string) (PublicEvent, 
 	}
 	byShift := map[uuid.UUID][]Requirement{}
 	for _, row := range requirements {
+		// Only listed positions appear; a position open to people without an account is always listed.
+		if !row.IsPublic {
+			continue
+		}
 		remaining := int(row.RequiredCount) - int(row.FilledCount)
 		availability := AvailabilityAvailable
 		if remaining <= 0 {
@@ -76,10 +81,12 @@ func (s *Service) GetPublic(ctx context.Context, publicID string) (PublicEvent, 
 			RequiredCount:   int(row.RequiredCount),
 			FilledCount:     int(row.FilledCount),
 			EligibilityMode: EligibilityMode(row.EligibilityMode),
+			PublicSignup:    PublicSignup(row.PublicSignup),
+			IsPublic:        true,
 			Availability:    availability,
 			Version:         int64(row.Version),
 		}
-		if EligibilityMode(row.EligibilityMode) == EligibilityRoles && remaining > 0 {
+		if PublicSignup(row.PublicSignup) == PublicSignupNone && remaining > 0 {
 			item.Availability = AvailabilityAuthenticatedOnly
 		}
 		byShift[row.ShiftID] = append(byShift[row.ShiftID], item)
@@ -157,6 +164,29 @@ func (s *Service) GetPublic(ctx context.Context, publicID string) (PublicEvent, 
 			)
 		}
 	}
+	attendance, err := publicAttendance(ctx, q, event, time.Now().UTC())
+	if err != nil {
+		return PublicEvent{}, err
+	}
+	listed := map[uuid.UUID]bool{}
+	for _, session := range result.Sessions {
+		listed[session.ID] = true
+	}
+	for _, shift := range result.Shifts {
+		listed[shift.ID] = true
+	}
+	result.Attendance = []PublicAttendance{}
+	for _, item := range attendance {
+		// A registration for a programme item or shift is shown only with that item.
+		if (item.SessionID != nil && !listed[*item.SessionID]) || (item.ShiftID != nil && !listed[*item.ShiftID]) {
+			continue
+		}
+		// Registrations follow their own public signup setting, but only a confirmed event takes them.
+		if result.Status != EventStatusConfirmed {
+			item.Open = false
+		}
+		result.Attendance = append(result.Attendance, item)
+	}
 	return result, nil
 }
 
@@ -166,11 +196,15 @@ func (s *Service) SignupAnonymous(
 	input AssignmentInput,
 	requestID *uuid.UUID,
 ) (SignupResult, error) {
-	_, emailNormalized, _, phoneNormalized, err := normalizeContact(input.Email, input.Phone)
-	if err != nil {
-		return SignupResult{}, err
+	var emailNormalized *string
+	if !input.Anonymous {
+		var err error
+		_, emailNormalized, err = requiredEmailContact(input.Email)
+		if err != nil {
+			return SignupResult{}, err
+		}
 	}
-	if !s.limiter.allow(clientIP, publicID, emailNormalized, phoneNormalized) {
+	if !s.limiter.allow(clientIP, publicID, emailNormalized) {
 		return SignupResult{}, apperror.RateLimited("signup_rate_limited", "Too many signup attempts", signupRateWindow)
 	}
 	event, err := eventsdb.New(s.pool).GetEventByPublicID(ctx, publicID)
@@ -181,12 +215,109 @@ func (s *Service) SignupAnonymous(
 		return SignupResult{}, err
 	}
 	input.PersonID = nil
+	requirement, err := eventsdb.New(s.pool).GetEventRequirement(ctx, eventsdb.GetEventRequirementParams{
+		ID: input.RequirementID, ShiftID: input.ShiftID, EventID: event.ID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return SignupResult{}, signupUnavailable()
+	}
+	if err != nil {
+		return SignupResult{}, err
+	}
+	switch PublicSignup(requirement.PublicSignup) {
+	case PublicSignupAnonymous:
+		if input.Anonymous {
+			assignment, anonymousErr := s.createAnonymousAssignment(ctx, event.ID, input, requestID)
+			if anonymousErr != nil {
+				return SignupResult{}, anonymousErr
+			}
+			assignment.PublicID = publicID
+			return SignupResult{Assignment: assignment}, nil
+		}
+	case PublicSignupVerified:
+		if input.Anonymous {
+			return SignupResult{}, signupUnavailable()
+		}
+	default:
+		return SignupResult{}, signupUnavailable()
+	}
+	// With details, the e-mail address must be confirmed by a code, also where anonymous signup would do.
+	if emailNormalized == nil {
+		return SignupResult{}, apperror.Invalid("email is required")
+	}
+	// A position that takes no signups right now says so before the code is checked.
+	shift, err := eventsdb.New(s.pool).GetEventShift(ctx, eventsdb.GetEventShiftParams{ID: input.ShiftID, EventID: event.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return SignupResult{}, signupUnavailable()
+	}
+	if err != nil {
+		return SignupResult{}, err
+	}
+	if !requirement.IsPublic || ShiftStatus(shift.Status) == ShiftStatusCancelled || !isEffectivePublicSignup(event, shift) {
+		return SignupResult{}, signupUnavailable()
+	}
+	codeID, err := s.checkEmailCode(ctx, event.ID, *emailNormalized, input.EmailCode)
+	if err != nil {
+		return SignupResult{}, err
+	}
 	assignment, url, err := s.createAssignment(ctx, nil, event.ID, input, SourcePublicSignup, true, true, requestID)
 	if err != nil {
+		s.releaseEmailCode(ctx, codeID)
 		return SignupResult{}, err
 	}
 	assignment.PublicID = publicID
 	return SignupResult{Assignment: assignment, ManagementURL: url}, nil
+}
+
+// createAnonymousAssignment counts one helper without any details on a position that takes anonymous signups.
+func (s *Service) createAnonymousAssignment(
+	ctx context.Context,
+	eventID uuid.UUID,
+	input AssignmentInput,
+	requestID *uuid.UUID,
+) (Assignment, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Assignment{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := eventsdb.New(tx)
+	event, err := q.GetEventForUpdate(ctx, eventID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Assignment{}, apperror.NotFound
+	}
+	if err != nil {
+		return Assignment{}, err
+	}
+	shift, req, err := lockAssignmentTarget(ctx, q, eventID, input.ShiftID, input.RequirementID)
+	if err != nil {
+		return Assignment{}, err
+	}
+	if ShiftStatus(shift.Status) == ShiftStatusCancelled || !isEffectivePublicSignup(event, shift) ||
+		PublicSignup(req.PublicSignup) != PublicSignupAnonymous {
+		return Assignment{}, signupUnavailable()
+	}
+	count, err := q.CountActiveEventRequirementAssignments(ctx, req.ID)
+	if err != nil {
+		return Assignment{}, err
+	}
+	if count >= int64(req.RequiredCount) {
+		return Assignment{}, signupUnavailable()
+	}
+	row, err := q.CreateAnonymousEventAssignment(ctx, eventsdb.CreateAnonymousEventAssignmentParams{
+		ID: ids.New(), EventID: eventID, ShiftID: input.ShiftID, RequirementID: input.RequirementID,
+	})
+	if err != nil {
+		return Assignment{}, databaseError(err)
+	}
+	if err = eventAudit(ctx, tx, nil, "event_assignment.created", "event_assignment", row.ID, requestID, nil,
+		map[string]any{"eventId": eventID.String(), "shiftId": input.ShiftID.String()}); err != nil {
+		return Assignment{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return Assignment{}, err
+	}
+	return assignmentFromRow(row), nil
 }
 
 func (s *Service) SignupAuthenticated(
@@ -206,11 +337,11 @@ func (s *Service) SignupAuthenticated(
 	}
 	switch signupFor {
 	case SignupForSelf:
-		_, emailNormalized, _, phoneNormalized, normalizationErr := normalizeContact(input.Email, input.Phone)
+		_, emailNormalized, normalizationErr := requiredEmailContact(input.Email)
 		if normalizationErr != nil {
 			return SignupResult{}, normalizationErr
 		}
-		if !s.limiter.allow(clientIP, publicID, emailNormalized, phoneNormalized) {
+		if !s.limiter.allow(clientIP, publicID, emailNormalized) {
 			return SignupResult{}, apperror.RateLimited(
 				"signup_rate_limited",
 				"Too many signup attempts",
@@ -231,11 +362,11 @@ func (s *Service) SignupAuthenticated(
 		assignment.PublicID = publicID
 		return SignupResult{Assignment: assignment}, err
 	case SignupForOther:
-		_, emailNormalized, _, phoneNormalized, normalizationErr := normalizeContact(input.Email, input.Phone)
+		_, emailNormalized, normalizationErr := requiredEmailContact(input.Email)
 		if normalizationErr != nil {
 			return SignupResult{}, normalizationErr
 		}
-		if !s.limiter.allow(clientIP, publicID, emailNormalized, phoneNormalized) {
+		if !s.limiter.allow(clientIP, publicID, emailNormalized) {
 			return SignupResult{}, apperror.RateLimited(
 				"signup_rate_limited",
 				"Too many signup attempts",
@@ -487,23 +618,19 @@ func (s *Service) updateAssignmentContact(
 		}
 		changedFields = append(changedFields, "lastName")
 	}
-	email, phone := current.EmailSnapshot, current.PhoneSnapshot
+	email := current.EmailSnapshot
 	if input.EmailSet || input.Email != nil {
 		email = input.Email
 		changedFields = append(changedFields, "email")
 	}
-	if input.PhoneSet || input.Phone != nil {
-		phone = input.Phone
-		changedFields = append(changedFields, "phone")
-	}
 	if len(changedFields) == 0 {
 		return Assignment{}, apperror.Invalid("at least one contact field must be provided")
 	}
-	emailDisplay, emailNormalized, phoneDisplay, phoneNormalized, err := normalizeContact(email, phone)
+	emailDisplay, emailNormalized, err := requiredEmailContact(email)
 	if err != nil {
 		return Assignment{}, err
 	}
-	for _, key := range lockKeys(emailNormalized, phoneNormalized) {
+	for _, key := range lockKeys(emailNormalized) {
 		if err = q.AdvisoryLockEventContact(ctx, key); err != nil {
 			return Assignment{}, err
 		}
@@ -517,7 +644,6 @@ func (s *Service) updateAssignmentContact(
 		eventsdb.FindContactEventShiftConflictsParams{
 			ExcludeAssignmentID: current.ID,
 			EmailNormalized:     emailNormalized,
-			PhoneNormalized:     phoneNormalized,
 			EndsAt:              shift.EndsAt,
 			StartsAt:            shift.StartsAt,
 		},
@@ -535,8 +661,6 @@ func (s *Service) updateAssignmentContact(
 			LastNameSnapshot:  &lastName,
 			EmailSnapshot:     emailDisplay,
 			EmailNormalized:   emailNormalized,
-			PhoneSnapshot:     phoneDisplay,
-			PhoneNormalized:   phoneNormalized,
 			ID:                current.ID,
 			ExpectedVersion:   int32(input.ExpectedVersion),
 		},
@@ -696,7 +820,7 @@ func (s *Service) moveAssignment(
 		}
 		conflict = len(rows) != 0
 	} else {
-		for _, key := range lockKeys(current.EmailNormalized, current.PhoneNormalized) {
+		for _, key := range lockKeys(current.EmailNormalized) {
 			if err = q.AdvisoryLockEventContact(ctx, key); err != nil {
 				return Assignment{}, err
 			}
@@ -706,7 +830,6 @@ func (s *Service) moveAssignment(
 			eventsdb.FindContactEventShiftConflictsParams{
 				ExcludeAssignmentID: current.ID,
 				EmailNormalized:     current.EmailNormalized,
-				PhoneNormalized:     current.PhoneNormalized,
 				EndsAt:              shift.EndsAt,
 				StartsAt:            shift.StartsAt,
 			},

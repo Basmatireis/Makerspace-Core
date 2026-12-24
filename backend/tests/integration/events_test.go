@@ -257,6 +257,7 @@ func TestEventsLifecyclePublicPrivacyAssignmentsAndRetention(t *testing.T) {
 			FirstName:     "External",
 			LastName:      "Helper",
 			Email:         &email,
+			EmailCode:     emailCode(t, service, event.PublicID, &email),
 		},
 		nil,
 	)
@@ -289,6 +290,7 @@ func TestEventsLifecyclePublicPrivacyAssignmentsAndRetention(t *testing.T) {
 			FirstName:     "Duplicate",
 			LastName:      "Helper",
 			Email:         &email,
+			EmailCode:     emailCode(t, service, event.PublicID, &email),
 		},
 		nil,
 	); !apperror.IsCode(
@@ -442,6 +444,7 @@ func TestEventsLifecyclePublicPrivacyAssignmentsAndRetention(t *testing.T) {
 			FirstName:     "External",
 			LastName:      "Helper",
 			Email:         &updatedEmail,
+			EmailCode:     emailCode(t, service, event.PublicID, &updatedEmail),
 		},
 		nil,
 	); !apperror.IsCode(
@@ -524,6 +527,7 @@ func TestEventsLifecyclePublicPrivacyAssignmentsAndRetention(t *testing.T) {
 			FirstName:     "Anonymous",
 			LastName:      "Specialist",
 			Email:         stringPointer("anonymous.specialist@example.test"),
+			EmailCode:     emailCode(t, service, event.PublicID, stringPointer("anonymous.specialist@example.test")),
 		},
 		nil,
 	); !apperror.IsCode(
@@ -667,6 +671,7 @@ func TestEventsLifecyclePublicPrivacyAssignmentsAndRetention(t *testing.T) {
 					FirstName:     "Capacity",
 					LastName:      "Helper",
 					Email:         &contact,
+					EmailCode:     emailCode(t, service, event.PublicID, &contact),
 				},
 				nil,
 			)
@@ -733,6 +738,7 @@ func TestEventsLifecyclePublicPrivacyAssignmentsAndRetention(t *testing.T) {
 			FirstName:     "Cancel",
 			LastName:      "Helper",
 			Email:         stringPointer("cancel-helper@example.test"),
+			EmailCode:     emailCode(t, service, event.PublicID, stringPointer("cancel-helper@example.test")),
 		},
 		nil,
 	)

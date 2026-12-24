@@ -3,6 +3,10 @@ package events
 import (
 	"context"
 	"errors"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 
@@ -278,9 +282,11 @@ func validateSessionInput(input SessionInput) (SessionInput, error) {
 
 func validateShiftInput(input ShiftInput) (ShiftInput, error) {
 	var err error
-	input.Name, err = cleanRequired(input.Name, "name", 200)
-	if err != nil {
-		return input, err
+	// A blank name gets a numbered default when the shift is saved (defaultShiftName).
+	if input.Name = strings.TrimSpace(input.Name); input.Name != "" {
+		if input.Name, err = cleanRequired(input.Name, "name", 200); err != nil {
+			return input, err
+		}
 	}
 	if err = validateInterval(input.StartsAt, input.EndsAt); err != nil {
 		return input, err
@@ -297,10 +303,31 @@ func validateShiftInput(input ShiftInput) (ShiftInput, error) {
 	if input.SignupOpensAt != nil && input.SignupClosesAt != nil && !input.SignupClosesAt.After(*input.SignupOpensAt) {
 		return input, apperror.Invalid("signupClosesAt must be after signupOpensAt")
 	}
+	inheritShiftPublic(&input)
 	if input.Requirements, err = validateShiftPositions(input.Requirements); err != nil {
 		return input, err
 	}
 	return input, nil
+}
+
+// inheritShiftPublic keeps the meaning of a shift marked public for clients that send no public settings of its
+// positions at all: every position is listed, and those open to any member take signups with a confirmed e-mail
+// address. A position that states its publicSignup, even none, keeps what it says.
+func inheritShiftPublic(input *ShiftInput) {
+	if !input.IsPublic {
+		return
+	}
+	for _, position := range input.Requirements {
+		if position.IsPublic || position.PublicSignup != "" {
+			return
+		}
+	}
+	for i := range input.Requirements {
+		input.Requirements[i].IsPublic = true
+		if input.Requirements[i].EligibilityMode != EligibilityRoles {
+			input.Requirements[i].PublicSignup = PublicSignupVerified
+		}
+	}
 }
 
 func sessionFromRow(row eventsdb.EventSession) Session {
@@ -318,6 +345,26 @@ func sessionFromRow(row eventsdb.EventSession) Session {
 		CreatedAt:   row.CreatedAt,
 		UpdatedAt:   row.UpdatedAt,
 	}
+}
+
+var defaultShiftNamePattern = regexp.MustCompile(`^Shift ([0-9]{1,9})$`)
+
+// defaultShiftName is "Shift N" with N one above the highest default-named shift of the event. The caller holds the
+// event's row lock, so two shifts saved at once do not get the same number.
+func defaultShiftName(ctx context.Context, q *eventsdb.Queries, eventID uuid.UUID) (string, error) {
+	names, err := q.ListEventShiftNames(ctx, eventID)
+	if err != nil {
+		return "", err
+	}
+	highest := 0
+	for _, name := range names {
+		if match := defaultShiftNamePattern.FindStringSubmatch(name); match != nil {
+			if number, convErr := strconv.Atoi(match[1]); convErr == nil && number > highest {
+				highest = number
+			}
+		}
+	}
+	return fmt.Sprintf("Shift %d", highest+1), nil
 }
 
 func requireEventWritable(ctx context.Context, q *eventsdb.Queries, eventID uuid.UUID, postEventWork bool) error {

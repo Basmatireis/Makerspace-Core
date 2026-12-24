@@ -38,14 +38,15 @@ export type PanelFrameProps = {
 };
 
 /**
- * The fixed detail panel of the list-and-panel pages (Open Days, Staffing). From 92 rem it sits beside the content and
- * follows the page scroll; below that it is a bottom sheet over a scrim, so the list keeps its width and scroll
+ * The fixed detail panel of the list-and-panel pages (Open Days, Staffing). From 92 rem it sits beside the content,
+ * always as tall as the list, and its content follows the page scroll; below that it is a bottom sheet over a scrim, so the list keeps its width and scroll
  * position. The page lays out the two columns; this frame only places the panel.
  */
 export function PanelFrame({ label, open, placeholder, onClose, children }: PanelFrameProps) {
   const docked = useMediaQuery(PANEL_DOCK_QUERY);
   const ref = useRef<HTMLElement>(null);
-  useStickyTop(ref, docked);
+  const body = useRef<HTMLDivElement>(null);
+  useStickyTop(body, docked && open);
   const sheetOpen = !docked && open;
 
   useEffect(() => {
@@ -63,8 +64,14 @@ export function PanelFrame({ label, open, placeholder, onClose, children }: Pane
 
   if (docked)
     return (
-      <aside ref={ref} className="panel-frame panel-frame--docked" aria-label={label}>
-        {open ? children : <div className="panel-frame__empty">{placeholder}</div>}
+      <aside
+        ref={ref}
+        className={`panel-frame panel-frame--docked${open ? '' : ' panel-frame--idle'}`}
+        aria-label={label}
+      >
+        <div ref={body} className="panel-frame__body">
+          {open ? children : <div className="panel-frame__empty">{placeholder}</div>}
+        </div>
       </aside>
     );
   if (!open) return null;

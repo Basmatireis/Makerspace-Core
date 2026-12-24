@@ -306,3 +306,38 @@ func TestEventJoinCapacityHoldsUnderConcurrency(t *testing.T) {
 	assertCount(t, e.pool, `SELECT count(*) FROM event_shift_assignments WHERE requirement_id=$1 AND status='active'`,
 		1, fixture.requirement)
 }
+
+// The shift list across events covers upcoming confirmed events only, never drafts, and needs events.read.
+func TestEventUpcomingParticipation(t *testing.T) {
+	e := newStaffingEnv(t)
+	ctx := testContext(t)
+	confirmed := e.newEventFixture("Open workshop", e.now.Add(48*time.Hour).Truncate(time.Minute), 2)
+	e.transition(&confirmed, events.EventStatusConfirmed)
+	draft := e.newEventFixture("Planned workshop", e.now.Add(72*time.Hour).Truncate(time.Minute), 2)
+
+	organizer := e.person("organizer", e.role("Organizers", nil, authorization.EventsManage, authorization.EventsSignup).ID)
+	member := e.person("member", e.role("Helpers", nil, authorization.EventsRead, authorization.EventsSignup).ID)
+	outsider := e.person("outsider")
+
+	for name, principal := range map[string]authorization.Principal{"organizer": organizer, "member": member} {
+		items, err := e.events.UpcomingParticipation(ctx, principal)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var ids []uuid.UUID
+		for _, item := range items {
+			ids = append(ids, item.EventID)
+			if item.EventID == draft.event.ID {
+				t.Fatalf("%s sees the draft in the upcoming shift list", name)
+			}
+		}
+		if len(items) != 1 || items[0].EventID != confirmed.event.ID || items[0].EventName != "Open workshop" ||
+			len(items[0].Shifts) != 1 {
+			t.Fatalf("%s upcoming = %v", name, ids)
+		}
+		findPosition(t, items[0], confirmed.requirement)
+	}
+	if _, err := e.events.UpcomingParticipation(ctx, outsider); !errors.Is(err, apperror.PermissionDenied) {
+		t.Fatalf("without events.read err = %v", err)
+	}
+}

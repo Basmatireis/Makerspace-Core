@@ -1,268 +1,265 @@
-import { Add } from '@carbon/icons-react';
+import '../../workinggroups/workinggroups.scss';
+import { Add, Checkmark, Close, Edit, Undo } from '@carbon/icons-react';
 import {
   Button,
-  Checkbox,
+  IconButton,
   OverflowMenu,
   OverflowMenuItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  TableToolbar,
+  TableToolbarContent,
+  TableToolbarSearch,
   Tag,
 } from '@carbon/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { deleteEventTask, deleteEventTaskList, updateEventTask } from '../../../api/generated/events/events';
-import type { Event, EventTask, EventTaskList } from '../../../api/generated/models';
-import { EmptyState, ErrorState, InlineLoadingState } from '../../../app/PageState';
-import { SectionHeading, TabToolbar } from '../components/Layout';
+import { deleteEventTask, updateEventTask } from '../../../api/generated/events/events';
+import type { Event, EventTask } from '../../../api/generated/models';
+import { DetailPanel, DetailPanelHead, DetailPanelSection } from '../../../app/components/DetailPanel';
+import { PanelFrame } from '../../../app/components/PanelFrame';
+import { dateInAppTimeZone } from '../../../app/dateTime';
+import { ErrorState, InlineLoadingState } from '../../../app/PageState';
+import { useCurrentUser } from '../../auth/auth';
+import { dateParts, formatDateOnly } from '../../workinggroups/taskModel';
 import { ConfirmDialog } from '../dialogs/ConfirmDialog';
-import { TaskDialog, TaskListDialog } from '../dialogs/TaskDialogs';
+import { TaskDialog } from '../dialogs/TaskDialogs';
 import { eventMutationMessage } from '../errors';
-import { fmtDate } from '../format';
-import { isOverdue } from '../logic';
+import { plural } from '../format';
+import { initials } from '../home/model';
 import { eventTaskListsQueryOptions, eventTasksQueryOptions, invalidateEvents } from '../queries';
 import { taskBody } from '../requestBodies';
-import { ScrollRegion } from '../components/ScrollRegion';
 
-type Dialog =
-  | { kind: 'task'; task?: EventTask; listId?: string | null }
-  | { kind: 'list'; list?: EventTaskList }
-  | { kind: 'delete-list'; list: EventTaskList }
-  | { kind: 'delete-task'; task: EventTask };
+type Bucket = 'overdue' | 'week' | 'later' | 'none' | 'done';
+const BUCKETS: { key: Bucket; label: string }[] = [
+  { key: 'overdue', label: 'Overdue' },
+  { key: 'week', label: 'This week' },
+  { key: 'later', label: 'Later' },
+  { key: 'none', label: 'No due date' },
+  { key: 'done', label: 'Done' },
+];
 
-/** Checklists per task list with the done checkbox, an Important flag and Mine / Overdue / Show done filters. */
+const days = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+const dueOf = (task: EventTask) => (task.dueAt ? dateInAppTimeZone(task.dueAt) : null);
+
+function bucketOf(task: EventTask, today: string): Bucket {
+  if (task.status === 'done') return 'done';
+  const due = dueOf(task);
+  if (!due) return 'none';
+  const left = days(today, due);
+  return left < 0 ? 'overdue' : left < 7 ? 'week' : 'later';
+}
+
+function dueHint(task: EventTask, today: string): { text: string; tone: 'error' | 'warning' | 'plain' } | null {
+  const due = dueOf(task);
+  if (task.status === 'done' || !due) return null;
+  const left = days(today, due);
+  if (left < 0) return { text: `${plural(-left, 'day')} late`, tone: 'error' };
+  if (left === 0) return { text: 'due today', tone: 'error' };
+  if (left < 7) return { text: `due in ${plural(left, 'day')}`, tone: 'warning' };
+  return { text: `in ${plural(left, 'day')}`, tone: 'plain' };
+}
+
+/** The event's tasks in the style of the working groups' to-dos: the list grouped by due date, the task beside it. */
 export function TasksTab({ event, now, canManage }: { event: Event; now: number; canManage: boolean }) {
   const client = useQueryClient();
-  const [mine, setMine] = useState(false);
-  const [overdueOnly, setOverdueOnly] = useState(false);
-  const [showDone, setShowDone] = useState(true);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const me = useCurrentUser().person;
+  const today = dateInAppTimeZone(new Date(now));
+  const [search, setSearch] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<EventTask | 'new' | null>(null);
+  const [deleting, setDeleting] = useState<EventTask | null>(null);
   const listsQuery = useQuery(eventTaskListsQueryOptions(event.id));
-  const tasksQuery = useQuery(
-    eventTasksQueryOptions(event.id, {
-      mine: mine || undefined,
-      overdue: overdueOnly || undefined,
-      includeDone: showDone,
-    }),
-  );
+  const tasksQuery = useQuery(eventTasksQueryOptions(event.id, { includeDone: true }));
   const lists = listsQuery.data?.items ?? [];
   const tasks = tasksQuery.data?.items ?? [];
-  const filtering = mine || overdueOnly || !showDone;
   const change = useMutation({
     mutationFn: (action: () => Promise<unknown>) => action(),
     onSuccess: async () => {
       await invalidateEvents(client);
-      setDialog(null);
+      setDeleting(null);
     },
   });
   const failure = change.isError ? eventMutationMessage(change.error) : undefined;
-  const close = () => {
-    change.reset();
-    setDialog(null);
-  };
-  const groups = [
-    ...lists.map((list) => ({ list, tasks: tasks.filter((t) => t.taskListId === list.id) })),
-    { list: null as EventTaskList | null, tasks: tasks.filter((t) => !lists.some((l) => l.id === t.taskListId)) },
-  ].filter((group) => group.list !== null || group.tasks.length > 0);
-  const visibleGroups = groups.filter((group) => !filtering || group.tasks.length > 0);
 
-  const row = (task: EventTask) => {
-    const overdue = isOverdue(task, now);
-    const done = task.status === 'done';
-    return (
-      <TableRow key={task.id} className={done ? 'ev-row--done' : undefined}>
-        <TableCell className="ev-col-check">
-          <Checkbox
-            id={`ev-task-${task.id}`}
-            labelText={`Done: ${task.title}`}
-            hideLabel
-            checked={done}
-            disabled={!canManage || change.isPending}
-            onChange={() =>
-              change.mutate(() =>
-                updateEventTask(event.id, task.id, taskBody(task, { status: done ? 'open' : 'done' })),
-              )
-            }
-          />
-        </TableCell>
-        <TableCell>
-          <div className="ev-cell-stack">
-            <span className="ev-row__name">{task.title}</span>
-            {task.description && <span className="ev-secondary">{task.description}</span>}
-          </div>
-        </TableCell>
-        <TableCell>
-          {task.assigneePersonId ? (
-            (task.assigneeName ?? 'Deleted person')
-          ) : (
-            <span className="ev-secondary">Unassigned</span>
-          )}
-        </TableCell>
-        <TableCell>
-          {task.dueAt ? (
-            <span className={overdue ? 'ev-overdue' : undefined}>
-              {fmtDate(task.dueAt)}
-              {overdue && ' · Overdue'}
-            </span>
-          ) : (
-            <span className="ev-secondary">—</span>
-          )}
-        </TableCell>
-        <TableCell>
-          {task.important ? (
-            <Tag size="sm" type="red">
-              Important
-            </Tag>
-          ) : (
-            <span className="ev-secondary">—</span>
-          )}
-        </TableCell>
-        <TableCell className="ev-col-actions">
-          {canManage && (
-            <OverflowMenu flipped size="sm" iconDescription={`Actions for task ${task.title}`}>
-              <OverflowMenuItem itemText="Edit" onClick={() => setDialog({ kind: 'task', task })} />
-              <OverflowMenuItem
-                itemText="Delete"
-                isDelete
-                hasDivider
-                onClick={() => setDialog({ kind: 'delete-task', task })}
-              />
-            </OverflowMenu>
-          )}
-        </TableCell>
-      </TableRow>
-    );
-  };
+  const needle = search.trim().toLowerCase();
+  const visible = tasks.filter(
+    (task) => !needle || `${task.title} ${task.assigneeName ?? ''}`.toLowerCase().includes(needle),
+  );
+  const sections = BUCKETS.map((bucket) => ({
+    ...bucket,
+    items: visible
+      .filter((task) => bucketOf(task, today) === bucket.key)
+      .sort((a, b) => (dueOf(a) ?? '9').localeCompare(dueOf(b) ?? '9') || a.title.localeCompare(b.title)),
+  })).filter((section) => section.items.length > 0);
+  const selected = tasks.find((task) => task.id === selectedId) ?? null;
+  const update = (task: EventTask, patch: Parameters<typeof taskBody>[1]) =>
+    change.mutate(() => updateEventTask(event.id, task.id, taskBody(task, patch)));
 
   return (
-    <div className="ev-stack ev-tab">
-      <TabToolbar
-        left={
-          <div className="ev-filters">
-            <Checkbox id="ev-f-mine" labelText="Mine" checked={mine} onChange={(_, { checked }) => setMine(checked)} />
-            <Checkbox
-              id="ev-f-overdue"
-              labelText="Overdue"
-              checked={overdueOnly}
-              onChange={(_, { checked }) => setOverdueOnly(checked)}
+    <>
+      <div className="od-split">
+        <div className="od-main">
+          <TableToolbar aria-label="Tasks toolbar">
+            <TableToolbarContent>
+              <TableToolbarSearch
+                id="ev-task-search"
+                labelText="Search tasks"
+                placeholder="Search tasks or people"
+                persistent
+                value={search}
+                onChange={(_change, value) => setSearch(value ?? '')}
+              />
+              {canManage && (
+                <Button kind="primary" size="lg" renderIcon={Add} onClick={() => setEditing('new')}>
+                  New task
+                </Button>
+              )}
+            </TableToolbarContent>
+          </TableToolbar>
+          {failure && !deleting && <p className="ev-error">{failure}</p>}
+          {(tasksQuery.isPending || listsQuery.isPending) && <InlineLoadingState label="Loading tasks" />}
+          {tasksQuery.isError && (
+            <ErrorState
+              title="Unable to load tasks"
+              message="Check the connection and try again."
+              onRetry={() => void tasksQuery.refetch()}
             />
-            <Checkbox
-              id="ev-f-done"
-              labelText="Show done"
-              checked={showDone}
-              onChange={(_, { checked }) => setShowDone(checked)}
-            />
-          </div>
-        }
-        right={
-          canManage && (
-            <>
-              <Button kind="tertiary" renderIcon={Add} onClick={() => setDialog({ kind: 'list' })}>
-                Add list
-              </Button>
-              <Button renderIcon={Add} onClick={() => setDialog({ kind: 'task' })}>
-                Add task
-              </Button>
-            </>
-          )
-        }
-      />
-      {(tasksQuery.isPending || listsQuery.isPending) && <InlineLoadingState label="Loading tasks" />}
-      {(tasksQuery.isError || listsQuery.isError) && (
-        <ErrorState
-          title="Unable to load tasks"
-          message="Check the connection and try again."
-          onRetry={() => {
-            void tasksQuery.refetch();
-            void listsQuery.refetch();
-          }}
-        />
-      )}
-      {failure && !dialog && <p className="ev-error">{failure}</p>}
-      {tasksQuery.isSuccess && listsQuery.isSuccess && visibleGroups.length === 0 && (
-        <EmptyState
-          title={filtering ? 'No tasks match' : 'No tasks yet'}
-          description={
-            filtering
-              ? 'Change the filters to see more.'
-              : 'Tasks keep the planning together: who does what until when.'
-          }
-        />
-      )}
-      {visibleGroups.map(({ list, tasks: groupTasks }) => (
-        <section key={list?.id ?? 'none'} className="ev-tasklist" aria-label={list ? list.name : 'Other tasks'}>
-          <SectionHeading
-            title={list ? list.name : 'Other tasks'}
-            summary={
-              showDone
-                ? `${groupTasks.filter((t) => t.status === 'done').length} of ${groupTasks.length} done`
-                : `${groupTasks.length} open`
-            }
-            actions={
-              canManage &&
-              list && (
-                <OverflowMenu flipped size="sm" iconDescription={`Actions for list ${list.name}`}>
-                  <OverflowMenuItem itemText="Add task" onClick={() => setDialog({ kind: 'task', listId: list.id })} />
-                  <OverflowMenuItem itemText="Rename" onClick={() => setDialog({ kind: 'list', list })} />
-                  <OverflowMenuItem
-                    itemText="Delete list"
-                    isDelete
-                    hasDivider
-                    onClick={() => setDialog({ kind: 'delete-list', list })}
-                  />
-                </OverflowMenu>
-              )
-            }
-          />
-          {groupTasks.length === 0 ? (
-            <p className="ev-secondary">No tasks in this list.</p>
-          ) : (
-            <ScrollRegion label="Tasks">
-              <Table size="md" aria-label={list ? list.name : 'Other tasks'} className="ev-table ev-table--tasks">
-                <TableHead>
-                  <TableRow>
-                    <TableHeader className="ev-col-check">Done</TableHeader>
-                    <TableHeader>Task</TableHeader>
-                    <TableHeader>Assignee</TableHeader>
-                    <TableHeader>Due</TableHeader>
-                    <TableHeader>Important</TableHeader>
-                    <TableHeader className="ev-col-actions">
-                      <span className="cds--visually-hidden">Actions</span>
-                    </TableHeader>
-                  </TableRow>
-                </TableHead>
-                <TableBody>{groupTasks.map(row)}</TableBody>
-              </Table>
-            </ScrollRegion>
           )}
-        </section>
-      ))}
-
-      {dialog?.kind === 'task' && (
-        <TaskDialog event={event} task={dialog.task} listId={dialog.listId} lists={lists} onClose={close} />
-      )}
-      {dialog?.kind === 'list' && <TaskListDialog event={event} list={dialog.list} onClose={close} />}
-      {dialog?.kind === 'delete-list' && (
-        <ConfirmDialog
-          heading="Delete list"
-          label={event.name}
-          confirmText="Delete list"
-          fate="permanent"
-          danger
-          pending={change.isPending}
-          error={failure}
-          onClose={close}
-          onConfirm={() =>
-            change.mutate(() => deleteEventTaskList(event.id, dialog.list.id, { expectedVersion: dialog.list.version }))
-          }
+          {tasksQuery.isSuccess &&
+            (sections.length === 0 ? (
+              <p className="wg-empty">{tasks.length ? 'Nothing matches.' : 'No tasks yet.'}</p>
+            ) : (
+              <div className="wg-list">
+                <div className="wg-lrow wg-lrow--head evl-task-row" aria-hidden="true">
+                  <span>Due</span>
+                  <span>What</span>
+                  <span>Who</span>
+                  <span />
+                </div>
+                {sections.map((section) => (
+                  <section key={section.key} aria-labelledby={`ev-tasks-${section.key}`}>
+                    <h3 id={`ev-tasks-${section.key}`} className={`wg-lweek wg-bk-${section.key}`}>
+                      {section.label} <small>{section.items.length}</small>
+                    </h3>
+                    <ul className="wg-llist">
+                      {section.items.map((task) => (
+                        <li key={task.id}>
+                          <TaskRow
+                            task={task}
+                            bucket={section.key}
+                            today={today}
+                            selected={task.id === selectedId}
+                            onSelect={() => setSelectedId(task.id)}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            ))}
+        </div>
+        <PanelFrame
+          label="Task details"
+          open={Boolean(selected)}
+          onClose={() => setSelectedId(null)}
+          placeholder={<p>Select a task to view details</p>}
         >
-          <p>&ldquo;{dialog.list.name}&rdquo; is deleted. Its tasks are kept and move to &ldquo;Other tasks&rdquo;.</p>
-        </ConfirmDialog>
+          {selected && (
+            <DetailPanel className="od-detail">
+              <DetailPanelHead
+                title={selected.title}
+                meta={dueOf(selected) ? `Due ${formatDateOnly(dueOf(selected)!)}` : 'No due date'}
+                secondary={dueHint(selected, today)?.text}
+                helper={lists.find((list) => list.id === selected.taskListId)?.name}
+                actions={
+                  <>
+                    {canManage && (
+                      <IconButton kind="ghost" size="sm" label="Edit task" onClick={() => setEditing(selected)}>
+                        <Edit />
+                      </IconButton>
+                    )}
+                    {canManage && (
+                      <OverflowMenu flipped size="sm" iconDescription={`Actions for task ${selected.title}`}>
+                        <OverflowMenuItem
+                          itemText={selected.important ? 'Not important' : 'Mark important'}
+                          onClick={() => update(selected, { important: !selected.important })}
+                        />
+                        <OverflowMenuItem itemText="Delete" isDelete hasDivider onClick={() => setDeleting(selected)} />
+                      </OverflowMenu>
+                    )}
+                    <IconButton kind="ghost" size="sm" label="Close" onClick={() => setSelectedId(null)}>
+                      <Close />
+                    </IconButton>
+                  </>
+                }
+              />
+              {selected.important && (
+                <div className="evl-panel-tags">
+                  <Tag size="sm" type="red">
+                    Important
+                  </Tag>
+                </div>
+              )}
+              {selected.description && <p className="evl-panel-text ev-pre">{selected.description}</p>}
+              <DetailPanelSection title="Who">
+                {selected.assigneePersonId ? (
+                  <span className="wg-lwho">
+                    <span className="wg-av" aria-hidden="true">
+                      {initials(selected.assigneeName ?? '?')}
+                    </span>
+                    {selected.assigneeName ?? 'Deleted person'}
+                    {selected.assigneePersonId === me.id && ' (you)'}
+                  </span>
+                ) : (
+                  <p className="wg-muted">Nobody yet.</p>
+                )}
+              </DetailPanelSection>
+              {canManage && (
+                <div className="evl-panel-actions">
+                  {!selected.assigneePersonId && selected.status !== 'done' && (
+                    <Button
+                      kind="secondary"
+                      disabled={change.isPending}
+                      onClick={() => update(selected, { assigneePersonId: me.id })}
+                    >
+                      I take it
+                    </Button>
+                  )}
+                  {selected.status === 'done' ? (
+                    <Button
+                      kind="secondary"
+                      renderIcon={Undo}
+                      disabled={change.isPending}
+                      onClick={() => update(selected, { status: 'open' })}
+                    >
+                      Open again
+                    </Button>
+                  ) : (
+                    <Button
+                      kind="primary"
+                      renderIcon={Checkmark}
+                      disabled={change.isPending}
+                      onClick={() => update(selected, { status: 'done' })}
+                    >
+                      Mark done
+                    </Button>
+                  )}
+                </div>
+              )}
+            </DetailPanel>
+          )}
+        </PanelFrame>
+      </div>
+      {editing && (
+        <TaskDialog
+          event={event}
+          task={editing === 'new' ? undefined : editing}
+          lists={lists}
+          onClose={() => setEditing(null)}
+        />
       )}
-      {dialog?.kind === 'delete-task' && (
+      {deleting && (
         <ConfirmDialog
           heading="Delete task"
           label={event.name}
@@ -271,14 +268,72 @@ export function TasksTab({ event, now, canManage }: { event: Event; now: number;
           danger
           pending={change.isPending}
           error={failure}
-          onClose={close}
+          onClose={() => {
+            change.reset();
+            setDeleting(null);
+          }}
           onConfirm={() =>
-            change.mutate(() => deleteEventTask(event.id, dialog.task.id, { expectedVersion: dialog.task.version }))
+            change.mutate(() => deleteEventTask(event.id, deleting.id, { expectedVersion: deleting.version }))
           }
         >
-          <p>&ldquo;{dialog.task.title}&rdquo; is deleted.</p>
+          <p>&ldquo;{deleting.title}&rdquo; is removed.</p>
         </ConfirmDialog>
       )}
-    </div>
+    </>
+  );
+}
+
+function TaskRow({
+  task,
+  bucket,
+  today,
+  selected,
+  onSelect,
+}: {
+  task: EventTask;
+  bucket: Bucket;
+  today: string;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const hint = dueHint(task, today);
+  const due = dueOf(task);
+  const date = due ? dateParts(due) : null;
+  return (
+    <button
+      type="button"
+      className={`wg-lrow evl-task-row wg-bk-${bucket}${selected ? ' is-selected' : ''}`}
+      aria-pressed={selected}
+      onClick={onSelect}
+    >
+      <span className="wg-ldate">
+        {date ? (
+          <>
+            <span className="wg-ldate__wd">{date.weekday}</span>
+            <span className="wg-ldate__d">{date.day}</span>
+            <span className="wg-ldate__m">{date.month}</span>
+          </>
+        ) : (
+          <span className="wg-ldate__none">–</span>
+        )}
+      </span>
+      <span className="wg-lwhat">
+        <span className="wg-lwhat__title">{task.title}</span>
+        {task.important && <span className="ev-overdue"> · Important</span>}
+      </span>
+      <span className="wg-lwho">
+        {task.assigneePersonId ? (
+          <>
+            <span className="wg-av" aria-hidden="true">
+              {initials(task.assigneeName ?? '?')}
+            </span>
+            {task.assigneeName ?? 'Deleted person'}
+          </>
+        ) : (
+          <span className="wg-muted">Unassigned</span>
+        )}
+      </span>
+      <span className={`wg-ldue${hint ? ` is-${hint.tone}` : ''}`}>{hint?.text}</span>
+    </button>
   );
 }

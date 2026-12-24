@@ -208,6 +208,29 @@ var activityTriggers = []Trigger{
 		ThrottleSubjects: triggerSubjects("open_day", "open day"),
 	},
 	{
+		Key: "event_invitation", Area: "Events", Label: "Someone is invited to an event",
+		Help: "Fires once for each person an organizer invites to attend an event or one of its programme items, by name " +
+			"or through a role they hold when the invitation is sent. People who join a role later are not invited. The " +
+			"invited person is the recipient.",
+		Subject: SubjectSelf, Permission: authorization.EventsRead,
+		Fields: []Field{
+			{Key: "daysUntil", Label: "Days until the event", Type: FieldNumber, Unit: "days"},
+			{Key: "byRole", Label: "Invited through a role", Type: FieldBool},
+			{Key: "hasMessage", Label: "The invitation has a message", Type: FieldBool},
+		},
+		Recipients: triggerSubjects("self", "The invited person"),
+		Placeholders: []Placeholder{
+			{"person", "Name of the invited person", "Mia Gruber"},
+			{"event", "Name of the event", "Christmas party"},
+			{"item", "Programme item or shift the invitation is for, empty for the whole event", "Workshop"},
+			{"day", "Date the invited item or the event starts, empty without a date", "Fri 18 Dec 2026"},
+			{"time", "Time of the first programme item or shift, empty without one", "18:00–23:00"},
+			{"by", "Who sent the invitation", "Jana Huber"},
+			{"message", "The organizer's message, empty without one", "We would love to see you there!"},
+		},
+		ThrottleSubjects: triggerSubjects("event", "event"),
+	},
+	{
 		Key: "order_created", Area: "Sales", Label: "An order is created",
 		Help:    "Fires when an order leaves draft and is finalized.",
 		Subject: SubjectLab, Permission: authorization.OrdersRead,

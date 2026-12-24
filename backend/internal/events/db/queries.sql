@@ -1,9 +1,9 @@
 -- name: CreateEvent :one
 INSERT INTO events (
-    id, name, internal_description, location, owner_person_id, public_id, created_by_account_id
+    id, name, internal_description, location, owner_person_id, public_id, created_by_account_id, color
 ) VALUES (
     sqlc.arg(id), sqlc.arg(name), sqlc.narg(internal_description), sqlc.narg(location),
-    sqlc.narg(owner_person_id), sqlc.arg(public_id), sqlc.narg(created_by_account_id)
+    sqlc.narg(owner_person_id), sqlc.arg(public_id), sqlc.narg(created_by_account_id), sqlc.narg(color)
 ) RETURNING *;
 
 -- name: GetEvent :one
@@ -18,9 +18,14 @@ SELECT * FROM events WHERE public_id = sqlc.arg(public_id) AND is_public;
 -- name: UpdateEvent :one
 UPDATE events
 SET name = sqlc.arg(name), internal_description = sqlc.narg(internal_description),
-    location = sqlc.narg(location), owner_person_id = sqlc.narg(owner_person_id),
+    location = sqlc.narg(location), owner_person_id = sqlc.narg(owner_person_id), color = sqlc.narg(color),
     public_title = sqlc.narg(public_title), public_description = sqlc.narg(public_description),
     public_location = sqlc.narg(public_location), public_signup_enabled = sqlc.arg(public_signup_enabled),
+    -- Absent keeps the pin; pinning again keeps the original time.
+    pinned_at = CASE
+        WHEN sqlc.narg(pinned)::boolean IS NULL THEN pinned_at
+        WHEN sqlc.narg(pinned)::boolean THEN coalesce(pinned_at, now())
+    END,
     version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version) AND status NOT IN ('completed', 'cancelled')
 RETURNING *;
@@ -155,11 +160,11 @@ RETURNING id;
 -- name: CreateEventShift :one
 INSERT INTO event_shifts (
     id, event_id, session_id, name, description, starts_at, ends_at,
-    signup_opens_at, signup_closes_at, is_public, status
+    signup_opens_at, signup_closes_at, is_public, status, eligible_only
 ) VALUES (
     sqlc.arg(id), sqlc.arg(event_id), sqlc.narg(session_id), sqlc.arg(name), sqlc.narg(description),
     sqlc.arg(starts_at), sqlc.arg(ends_at), sqlc.narg(signup_opens_at), sqlc.narg(signup_closes_at),
-    sqlc.arg(is_public), sqlc.arg(status)
+    sqlc.arg(is_public), sqlc.arg(status), sqlc.arg(eligible_only)
 ) RETURNING *;
 
 -- name: ListEventShifts :many
@@ -180,7 +185,8 @@ UPDATE event_shifts
 SET session_id = sqlc.narg(session_id), name = sqlc.arg(name), description = sqlc.narg(description),
     starts_at = sqlc.arg(starts_at), ends_at = sqlc.arg(ends_at),
     signup_opens_at = sqlc.narg(signup_opens_at), signup_closes_at = sqlc.narg(signup_closes_at),
-    is_public = sqlc.arg(is_public), status = sqlc.arg(status), version = version + 1, updated_at = now()
+    is_public = sqlc.arg(is_public), status = sqlc.arg(status), eligible_only = sqlc.arg(eligible_only),
+    version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) AND version = sqlc.arg(expected_version)
 RETURNING *;
 
@@ -190,9 +196,12 @@ WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) AND version = sqlc.arg
 RETURNING id;
 
 -- name: CreateEventRequirement :one
-INSERT INTO event_shift_requirements (id, event_id, shift_id, name, description, required_count, eligibility_mode)
+INSERT INTO event_shift_requirements (
+    id, event_id, shift_id, name, description, required_count, eligibility_mode, public_signup, is_public
+)
 VALUES (sqlc.arg(id), sqlc.arg(event_id), sqlc.arg(shift_id), sqlc.arg(name), sqlc.narg(description),
-        sqlc.arg(required_count), sqlc.arg(eligibility_mode)) RETURNING *;
+        sqlc.arg(required_count), sqlc.arg(eligibility_mode), sqlc.arg(public_signup), sqlc.arg(is_public))
+RETURNING *;
 
 -- name: ListEventRequirements :many
 SELECT r.*,
@@ -215,7 +224,8 @@ FOR UPDATE;
 -- name: UpdateEventRequirement :one
 UPDATE event_shift_requirements
 SET name = sqlc.arg(name), description = sqlc.narg(description), required_count = sqlc.arg(required_count),
-    eligibility_mode = sqlc.arg(eligibility_mode), version = version + 1, updated_at = now()
+    eligibility_mode = sqlc.arg(eligibility_mode), public_signup = sqlc.arg(public_signup),
+    is_public = sqlc.arg(is_public), version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND shift_id = sqlc.arg(shift_id) AND event_id = sqlc.arg(event_id)
   AND version = sqlc.arg(expected_version)
 RETURNING *;
@@ -253,12 +263,12 @@ SELECT count(*) FROM event_shift_requirement_roles WHERE requirement_id = sqlc.a
 -- name: CreateEventAssignment :one
 INSERT INTO event_shift_assignments (
     id, event_id, shift_id, requirement_id, person_id,
-    first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized, phone_snapshot, phone_normalized,
+    first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized,
     source, created_by_account_id, management_token_digest, conflict_overridden_by_account_id
 ) VALUES (
     sqlc.arg(id), sqlc.arg(event_id), sqlc.arg(shift_id), sqlc.arg(requirement_id), sqlc.narg(person_id),
     sqlc.arg(first_name_snapshot), sqlc.arg(last_name_snapshot), sqlc.narg(email_snapshot), sqlc.narg(email_normalized),
-    sqlc.narg(phone_snapshot), sqlc.narg(phone_normalized), sqlc.arg(source), sqlc.narg(created_by_account_id),
+    sqlc.arg(source), sqlc.narg(created_by_account_id),
     sqlc.narg(management_token_digest), sqlc.narg(conflict_overridden_by_account_id)
 ) RETURNING *;
 
@@ -291,7 +301,6 @@ SELECT * FROM event_shift_assignments WHERE management_token_digest = sqlc.arg(m
 UPDATE event_shift_assignments
 SET first_name_snapshot = sqlc.arg(first_name_snapshot), last_name_snapshot = sqlc.arg(last_name_snapshot),
     email_snapshot = sqlc.narg(email_snapshot), email_normalized = sqlc.narg(email_normalized),
-    phone_snapshot = sqlc.narg(phone_snapshot), phone_normalized = sqlc.narg(phone_normalized),
     version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version) AND status = 'active' AND personal_data_erased_at IS NULL
 RETURNING *;
@@ -341,8 +350,7 @@ FROM event_shift_assignments a
 JOIN event_shifts sh ON sh.id = a.shift_id
 WHERE a.status = 'active' AND a.id <> sqlc.arg(exclude_assignment_id)
   AND sh.status <> 'cancelled'
-  AND ((sqlc.narg(email_normalized)::text IS NOT NULL AND a.email_normalized = sqlc.narg(email_normalized))
-       OR (sqlc.narg(phone_normalized)::text IS NOT NULL AND a.phone_normalized = sqlc.narg(phone_normalized)))
+  AND sqlc.narg(email_normalized)::text IS NOT NULL AND a.email_normalized = sqlc.narg(email_normalized)
   AND sh.starts_at < sqlc.arg(ends_at) AND sh.ends_at > sqlc.arg(starts_at)
 ORDER BY sh.starts_at, a.id;
 
@@ -353,33 +361,21 @@ SELECT pg_advisory_xact_lock(sqlc.arg(lock_key));
 SELECT id, name FROM roles ORDER BY system_key DESC NULLS LAST, lower(name), id;
 
 -- name: FindEventPeople :many
-SELECT p.id, p.first_name, p.last_name, p.email, p.phone
+SELECT p.id, p.first_name, p.last_name, p.email
 FROM people p
 WHERE sqlc.arg(search)::text = ''
    OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
    OR lower(COALESCE(p.email, '')) = lower(sqlc.arg(search)::text)
-   OR COALESCE(p.phone, '') = sqlc.arg(search)::text
 ORDER BY p.last_name, p.first_name, p.id
 LIMIT sqlc.arg(page_limit);
 
 -- name: GetEventPerson :one
-SELECT id, first_name, last_name, email, phone FROM people WHERE id = sqlc.arg(id);
+SELECT id, first_name, last_name, email FROM people WHERE id = sqlc.arg(id);
 
 -- name: FindEventPeopleByExactContact :many
-WITH normalized_people AS (
-    SELECT p.*,
-           lower(btrim(p.email)) AS normalized_email,
-           CASE
-               WHEN regexp_replace(p.phone, '[^0-9+]', '', 'g') LIKE '00%'
-                   THEN '+' || substr(regexp_replace(p.phone, '[^0-9+]', '', 'g'), 3)
-               ELSE regexp_replace(p.phone, '[^0-9+]', '', 'g')
-           END AS normalized_phone
-    FROM people p
-)
-SELECT p.id, p.first_name, p.last_name, p.email, p.phone
-FROM normalized_people p
-WHERE (sqlc.narg(email_normalized)::text IS NOT NULL AND p.normalized_email = sqlc.narg(email_normalized))
-   OR (sqlc.narg(phone_normalized)::text IS NOT NULL AND p.normalized_phone = sqlc.narg(phone_normalized))
+SELECT p.id, p.first_name, p.last_name, p.email
+FROM people p
+WHERE lower(btrim(p.email)) = sqlc.arg(email_normalized)::text
 ORDER BY p.last_name, p.first_name, p.id
 LIMIT 20;
 
@@ -442,7 +438,7 @@ SELECT file_id FROM event_files WHERE event_id = sqlc.arg(event_id) ORDER BY id;
 -- name: ScrubEventAssignmentsForPerson :many
 UPDATE event_shift_assignments
 SET person_id = NULL, first_name_snapshot = NULL, last_name_snapshot = NULL,
-    email_snapshot = NULL, email_normalized = NULL, phone_snapshot = NULL, phone_normalized = NULL,
+    email_snapshot = NULL, email_normalized = NULL,
     management_token_digest = NULL, personal_data_erased_at = COALESCE(personal_data_erased_at, now()),
     version = version + 1, updated_at = now()
 WHERE person_id = sqlc.arg(person_id)
@@ -453,14 +449,14 @@ SELECT a.id, a.event_id
 FROM event_shift_assignments a
 JOIN events e ON e.id = a.event_id
 WHERE e.closed_at IS NOT NULL AND e.closed_at < sqlc.arg(cutoff)
-  AND a.personal_data_erased_at IS NULL
+  AND a.personal_data_erased_at IS NULL AND NOT a.is_anonymous
 ORDER BY a.id
 FOR UPDATE OF a;
 
 -- name: EraseEventAssignmentPersonalData :one
 UPDATE event_shift_assignments
 SET first_name_snapshot = NULL, last_name_snapshot = NULL,
-    email_snapshot = NULL, email_normalized = NULL, phone_snapshot = NULL, phone_normalized = NULL,
+    email_snapshot = NULL, email_normalized = NULL,
     management_token_digest = NULL, personal_data_erased_at = now(),
     version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND personal_data_erased_at IS NULL
@@ -517,6 +513,7 @@ WHERE a.person_id = sqlc.arg(person_id) AND a.status = 'active' AND s.ends_at <=
 -- Events of one list scope with their date range, filtered, sorted by start and paged. The range spans scheduled
 -- sessions and shifts that are not cancelled, or the whole programme when all of it was cancelled. Without
 -- organizer rights (helper_person_id set) drafts never match and past events need an active assignment of the person.
+-- "planned" is upcoming followed by drafts, for the organizers' events table.
 WITH ranged AS (
     SELECT e.id, e.name, e.status, e.owner_person_id, e.public_title, e.location,
            COALESCE(live.starts_at, total.starts_at) AS range_starts_at,
@@ -541,6 +538,9 @@ SELECT r.id, count(*) OVER ()::bigint AS total
 FROM ranged r
 WHERE CASE sqlc.arg(scope)::text
         WHEN 'drafts' THEN r.status = 'draft' AND sqlc.narg(helper_person_id)::uuid IS NULL
+        WHEN 'planned' THEN (r.status = 'draft' AND sqlc.narg(helper_person_id)::uuid IS NULL)
+                            OR (r.status = 'confirmed'
+                                AND (r.range_ends_at IS NULL OR r.range_ends_at >= sqlc.arg(now)::timestamptz))
         WHEN 'past' THEN (r.status IN ('completed', 'cancelled')
                           OR (r.status = 'confirmed' AND r.range_ends_at < sqlc.arg(now)::timestamptz))
                          AND (sqlc.narg(helper_person_id)::uuid IS NULL OR EXISTS (
@@ -556,7 +556,8 @@ WHERE CASE sqlc.arg(scope)::text
        OR lower(COALESCE(r.location, '')) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
        OR EXISTS (SELECT 1 FROM people op WHERE op.id = r.owner_person_id
                   AND lower(op.first_name || ' ' || op.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'))
-ORDER BY CASE WHEN sqlc.arg(scope)::text = 'past' THEN r.range_starts_at END DESC NULLS LAST,
+ORDER BY CASE WHEN sqlc.arg(scope)::text = 'planned' THEN r.status = 'draft' END ASC,
+         CASE WHEN sqlc.arg(scope)::text = 'past' THEN r.range_starts_at END DESC NULLS LAST,
          CASE WHEN sqlc.arg(scope)::text <> 'past' THEN r.range_starts_at END ASC NULLS LAST,
          lower(r.name), r.id
 LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::int;
@@ -594,3 +595,368 @@ FOR UPDATE;
 
 -- name: CountEventRequirementAssignmentHistory :one
 SELECT count(*) FROM event_shift_assignments WHERE requirement_id = sqlc.arg(requirement_id);
+
+-- name: DeleteEventRequirementTrainings :exec
+DELETE FROM event_shift_requirement_trainings WHERE requirement_id = sqlc.arg(requirement_id);
+
+-- name: AddEventRequirementTraining :exec
+INSERT INTO event_shift_requirement_trainings (requirement_id, training_id)
+VALUES (sqlc.arg(requirement_id), sqlc.arg(training_id));
+
+-- name: ListEventRequirementTrainingIDs :many
+SELECT training_id FROM event_shift_requirement_trainings
+WHERE requirement_id = sqlc.arg(requirement_id)
+ORDER BY training_id;
+
+-- name: ListEventRequirementTrainings :many
+-- Required trainings of the event's positions and whether the person holds each of them (a training record, trained
+-- or trainer).
+SELECT rt.requirement_id, t.id AS training_id, t.name,
+       EXISTS (
+           SELECT 1 FROM training_records tr WHERE tr.training_id = t.id AND tr.person_id = sqlc.arg(person_id)
+       ) AS held
+FROM event_shift_requirement_trainings rt
+JOIN event_shift_requirements r ON r.id = rt.requirement_id
+JOIN trainings t ON t.id = rt.training_id
+WHERE r.event_id = sqlc.arg(event_id)
+ORDER BY lower(t.name), t.id;
+
+-- name: CountMissingEventRequirementTrainings :one
+SELECT count(*) FROM event_shift_requirement_trainings rt
+WHERE rt.requirement_id = sqlc.arg(requirement_id)
+  AND NOT EXISTS (
+      SELECT 1 FROM training_records tr WHERE tr.training_id = rt.training_id AND tr.person_id = sqlc.arg(person_id)
+  );
+
+-- name: CountExistingTrainings :one
+SELECT count(*) FROM trainings WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]);
+
+-- name: SyncEventShiftPublic :exec
+-- A shift is on the public page when it was marked public or any of its positions is listed.
+UPDATE event_shifts s
+SET is_public = s.is_public OR EXISTS (SELECT 1 FROM event_shift_requirements r WHERE r.shift_id = s.id AND r.is_public)
+WHERE s.id = sqlc.arg(id);
+
+-- name: CreateAnonymousEventAssignment :one
+INSERT INTO event_shift_assignments (id, event_id, shift_id, requirement_id, source, is_anonymous)
+VALUES (sqlc.arg(id), sqlc.arg(event_id), sqlc.arg(shift_id), sqlc.arg(requirement_id), 'public_signup', true)
+RETURNING *;
+
+-- name: DeleteStaleEventEmailCodes :exec
+DELETE FROM event_email_codes WHERE expires_at < now() - interval '1 day';
+
+-- name: CreateEventEmailCode :exec
+INSERT INTO event_email_codes (id, event_id, email_normalized, code_digest, expires_at)
+VALUES (sqlc.arg(id), sqlc.arg(event_id), sqlc.arg(email_normalized), sqlc.arg(code_digest), sqlc.arg(expires_at));
+
+-- name: GetLatestEventEmailCodeForUpdate :one
+SELECT * FROM event_email_codes
+WHERE event_id = sqlc.arg(event_id) AND email_normalized = sqlc.arg(email_normalized)
+  AND consumed_at IS NULL AND expires_at > now()
+ORDER BY created_at DESC, id DESC
+LIMIT 1
+FOR UPDATE;
+
+-- name: IncrementEventEmailCodeAttempts :exec
+UPDATE event_email_codes SET attempts = attempts + 1 WHERE id = sqlc.arg(id);
+
+-- name: ConsumeEventEmailCode :exec
+UPDATE event_email_codes SET consumed_at = now() WHERE id = sqlc.arg(id) AND consumed_at IS NULL;
+
+-- name: ReleaseEventEmailCode :exec
+UPDATE event_email_codes SET consumed_at = NULL WHERE id = sqlc.arg(id) AND expires_at > now();
+
+-- name: ListEventAttendance :many
+SELECT at.*,
+       (SELECT count(*) FROM event_attendees ea WHERE ea.attendance_id = at.id AND ea.status = 'active')::bigint
+           AS attendee_count
+FROM event_attendance at
+WHERE at.event_id = sqlc.arg(event_id)
+ORDER BY at.session_id NULLS FIRST, at.shift_id NULLS FIRST, at.id;
+
+-- name: GetEventAttendance :one
+SELECT * FROM event_attendance WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id);
+
+-- name: GetEventAttendanceForUpdate :one
+SELECT * FROM event_attendance WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) FOR UPDATE;
+
+-- name: FindEventAttendanceForTarget :one
+SELECT * FROM event_attendance
+WHERE event_id = sqlc.arg(event_id)
+  AND session_id IS NOT DISTINCT FROM sqlc.narg(session_id)::uuid
+  AND shift_id IS NOT DISTINCT FROM sqlc.narg(shift_id)::uuid
+FOR UPDATE;
+
+-- name: CreateEventAttendance :one
+INSERT INTO event_attendance (
+    id, event_id, session_id, shift_id, capacity, eligibility_mode, public_signup, is_public
+) VALUES (
+    sqlc.arg(id), sqlc.arg(event_id), sqlc.narg(session_id), sqlc.narg(shift_id), sqlc.narg(capacity),
+    sqlc.arg(eligibility_mode), sqlc.arg(public_signup), sqlc.arg(is_public)
+) RETURNING *;
+
+-- name: UpdateEventAttendance :one
+UPDATE event_attendance
+SET capacity = sqlc.narg(capacity), eligibility_mode = sqlc.arg(eligibility_mode),
+    public_signup = sqlc.arg(public_signup), is_public = sqlc.arg(is_public),
+    version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) AND version = sqlc.arg(expected_version)
+RETURNING *;
+
+-- name: DeleteEventAttendance :one
+DELETE FROM event_attendance
+WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) AND version = sqlc.arg(expected_version)
+RETURNING id;
+
+-- name: DeleteEventAttendanceRoles :exec
+DELETE FROM event_attendance_roles WHERE attendance_id = sqlc.arg(attendance_id);
+
+-- name: AddEventAttendanceRole :exec
+INSERT INTO event_attendance_roles (attendance_id, role_id) VALUES (sqlc.arg(attendance_id), sqlc.arg(role_id));
+
+-- name: DeleteEventAttendanceTrainings :exec
+DELETE FROM event_attendance_trainings WHERE attendance_id = sqlc.arg(attendance_id);
+
+-- name: AddEventAttendanceTraining :exec
+INSERT INTO event_attendance_trainings (attendance_id, training_id)
+VALUES (sqlc.arg(attendance_id), sqlc.arg(training_id));
+
+-- name: ListEventAttendanceRoles :many
+-- Roles of the event's registrations and whether the person holds each of them.
+SELECT ar.attendance_id, ro.id AS role_id, ro.name,
+       EXISTS (SELECT 1 FROM person_roles pr WHERE pr.role_id = ro.id AND pr.person_id = sqlc.arg(person_id)) AS held
+FROM event_attendance_roles ar
+JOIN event_attendance at ON at.id = ar.attendance_id
+JOIN roles ro ON ro.id = ar.role_id
+WHERE at.event_id = sqlc.arg(event_id)
+ORDER BY lower(ro.name), ro.id;
+
+-- name: ListEventAttendanceTrainings :many
+SELECT atr.attendance_id, t.id AS training_id, t.name,
+       EXISTS (
+           SELECT 1 FROM training_records tr WHERE tr.training_id = t.id AND tr.person_id = sqlc.arg(person_id)
+       ) AS held
+FROM event_attendance_trainings atr
+JOIN event_attendance at ON at.id = atr.attendance_id
+JOIN trainings t ON t.id = atr.training_id
+WHERE at.event_id = sqlc.arg(event_id)
+ORDER BY lower(t.name), t.id;
+
+-- name: ListEventAttendees :many
+SELECT ea.*, p.first_name AS person_first_name, p.last_name AS person_last_name, p.email AS person_email
+FROM event_attendees ea
+LEFT JOIN people p ON p.id = ea.person_id
+WHERE ea.event_id = sqlc.arg(event_id) AND ea.status = 'active'
+ORDER BY ea.created_at, ea.id;
+
+-- name: CountActiveEventAttendees :one
+SELECT count(*) FROM event_attendees WHERE attendance_id = sqlc.arg(attendance_id) AND status = 'active';
+
+-- name: PersonHasActiveAttendee :one
+SELECT EXISTS (
+    SELECT 1 FROM event_attendees
+    WHERE attendance_id = sqlc.arg(attendance_id) AND person_id = sqlc.arg(person_id) AND status = 'active'
+);
+
+-- name: EmailHasActiveAttendee :one
+SELECT EXISTS (
+    SELECT 1 FROM event_attendees
+    WHERE attendance_id = sqlc.arg(attendance_id) AND email_normalized = sqlc.arg(email_normalized)
+      AND status = 'active'
+);
+
+-- name: CountMissingAttendanceRoles :one
+-- Zero when the registration is open to any member or the person holds one of its roles.
+SELECT CASE
+    WHEN at.eligibility_mode = 'anyone' THEN 0
+    WHEN EXISTS (
+        SELECT 1 FROM event_attendance_roles ar JOIN person_roles pr ON pr.role_id = ar.role_id
+        WHERE ar.attendance_id = at.id AND pr.person_id = sqlc.arg(person_id)
+    ) THEN 0
+    ELSE 1
+END::bigint AS missing
+FROM event_attendance at WHERE at.id = sqlc.arg(attendance_id);
+
+-- name: CountMissingAttendanceTrainings :one
+SELECT count(*) FROM event_attendance_trainings atr
+WHERE atr.attendance_id = sqlc.arg(attendance_id)
+  AND NOT EXISTS (
+      SELECT 1 FROM training_records tr WHERE tr.training_id = atr.training_id AND tr.person_id = sqlc.arg(person_id)
+  );
+
+-- name: CreateEventAttendee :one
+INSERT INTO event_attendees (
+    id, event_id, attendance_id, person_id, first_name_snapshot, last_name_snapshot, email_snapshot, email_normalized,
+    is_anonymous, source, management_token_digest, created_by_account_id
+) VALUES (
+    sqlc.arg(id), sqlc.arg(event_id), sqlc.arg(attendance_id), sqlc.narg(person_id), sqlc.narg(first_name_snapshot),
+    sqlc.narg(last_name_snapshot), sqlc.narg(email_snapshot), sqlc.narg(email_normalized), sqlc.arg(is_anonymous),
+    sqlc.arg(source), sqlc.narg(management_token_digest), sqlc.narg(created_by_account_id)
+) RETURNING *;
+
+-- name: GetEventAttendeeForUpdate :one
+SELECT * FROM event_attendees WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) FOR UPDATE;
+
+-- name: GetEventAttendeeByTokenForUpdate :one
+SELECT ea.*, e.public_id
+FROM event_attendees ea
+JOIN events e ON e.id = ea.event_id
+WHERE ea.management_token_digest = sqlc.arg(token_digest) AND ea.status = 'active'
+FOR UPDATE OF ea;
+
+-- name: CancelEventAttendee :one
+UPDATE event_attendees
+SET status = 'cancelled', cancelled_at = now(), cancelled_by_account_id = sqlc.narg(cancelled_by_account_id),
+    management_token_digest = NULL, version = version + 1, updated_at = now(),
+    -- Without an account nothing links back to the person, so a cancelled registration keeps no personal data.
+    personal_data_erased_at = CASE WHEN person_id IS NULL AND NOT is_anonymous THEN now() END,
+    first_name_snapshot = CASE WHEN person_id IS NULL THEN NULL ELSE first_name_snapshot END,
+    last_name_snapshot = CASE WHEN person_id IS NULL THEN NULL ELSE last_name_snapshot END,
+    email_snapshot = CASE WHEN person_id IS NULL THEN NULL ELSE email_snapshot END,
+    email_normalized = NULL
+WHERE id = sqlc.arg(id) AND status = 'active'
+RETURNING *;
+
+-- name: GetEventSessionTiming :one
+SELECT id, status, starts_at, ends_at FROM event_sessions WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id);
+
+-- name: GetEventShiftTiming :one
+SELECT id, status, starts_at, ends_at FROM event_shifts WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id);
+
+-- name: ListEventTrainings :many
+SELECT id, name FROM trainings WHERE active ORDER BY sort_order, lower(name), id;
+
+-- name: ListExpiredEventAttendeesForUpdate :many
+SELECT ea.id, ea.event_id
+FROM event_attendees ea
+JOIN events e ON e.id = ea.event_id
+WHERE e.closed_at IS NOT NULL AND e.closed_at < sqlc.arg(cutoff)
+  AND ea.personal_data_erased_at IS NULL AND NOT ea.is_anonymous
+ORDER BY ea.id
+FOR UPDATE OF ea;
+
+-- name: EraseEventAttendeePersonalData :one
+UPDATE event_attendees
+SET first_name_snapshot = NULL, last_name_snapshot = NULL, email_snapshot = NULL, email_normalized = NULL,
+    management_token_digest = NULL, personal_data_erased_at = now(), version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id) AND personal_data_erased_at IS NULL AND NOT is_anonymous
+RETURNING id, event_id;
+
+-- name: ScrubEventAttendeesForPerson :many
+UPDATE event_attendees
+SET person_id = NULL, first_name_snapshot = NULL, last_name_snapshot = NULL, email_snapshot = NULL,
+    email_normalized = NULL, management_token_digest = NULL,
+    personal_data_erased_at = COALESCE(personal_data_erased_at, now()), version = version + 1, updated_at = now()
+WHERE person_id = sqlc.arg(person_id)
+RETURNING id, event_id;
+
+-- name: DeleteExpiredEventEmailCodes :execrows
+DELETE FROM event_email_codes WHERE expires_at < sqlc.arg(cutoff);
+
+-- name: ListEventShiftNames :many
+SELECT name FROM event_shifts WHERE event_id = sqlc.arg(event_id);
+
+-- name: OpenDraftEventShifts :many
+-- Confirming an event opens its draft shifts for signup.
+UPDATE event_shifts SET status = 'open', version = version + 1, updated_at = now()
+WHERE event_id = sqlc.arg(event_id) AND status = 'draft'
+RETURNING id;
+
+-- name: CloseOpenEventShifts :many
+-- Completing or cancelling an event closes signup on its open shifts.
+UPDATE event_shifts SET status = 'closed', version = version + 1, updated_at = now()
+WHERE event_id = sqlc.arg(event_id) AND status = 'open'
+RETURNING id;
+
+-- name: ListEventInvitations :many
+-- Each invitation with its answer: accepted while the person holds an active registration for it, declined when they
+-- refused (or cancelled), otherwise no answer yet.
+SELECT ei.id, ei.event_id, ei.attendance_id, ei.person_id, ei.role_id, ei.declined_at, ei.created_at,
+       p.first_name, p.last_name, r.name AS role_name, accepted.created_at AS accepted_at
+FROM event_invitations ei
+JOIN people p ON p.id = ei.person_id
+LEFT JOIN roles r ON r.id = ei.role_id
+LEFT JOIN event_attendees accepted ON accepted.attendance_id = ei.attendance_id AND accepted.person_id = ei.person_id
+    AND accepted.status = 'active'
+WHERE ei.event_id = sqlc.arg(event_id)
+ORDER BY lower(p.last_name), lower(p.first_name), ei.id;
+
+-- name: InsertEventInvitation :one
+-- Returns nothing (no rows) when the person is already invited to the registration.
+INSERT INTO event_invitations (id, event_id, attendance_id, person_id, role_id, invited_by_account_id)
+VALUES (sqlc.arg(id), sqlc.arg(event_id), sqlc.arg(attendance_id), sqlc.arg(person_id), sqlc.narg(role_id),
+        sqlc.narg(invited_by_account_id))
+ON CONFLICT (attendance_id, person_id) DO NOTHING
+RETURNING id;
+
+-- name: ListInvitablePeopleByIDs :many
+-- Of the given people, those with an enabled account that may read events (master reads everything): only they can
+-- open an invitation.
+SELECT DISTINCT a.person_id
+FROM accounts a
+JOIN person_roles pr ON pr.person_id = a.person_id
+JOIN roles r ON r.id = pr.role_id
+WHERE a.person_id = ANY(sqlc.arg(ids)::text[]::uuid[]) AND a.status = 'enabled'
+  AND (r.system_key = 'master' OR EXISTS (
+      SELECT 1 FROM role_permission_grants g WHERE g.role_id = r.id AND g.permission_id = 'events.read'));
+
+-- name: ListPeopleWithRoles :many
+-- People holding any of the roles, each with one of their matching roles, who have an enabled account that may read
+-- events.
+SELECT DISTINCT ON (pr.person_id) pr.person_id, pr.role_id
+FROM person_roles pr
+JOIN accounts a ON a.person_id = pr.person_id AND a.status = 'enabled'
+WHERE pr.role_id = ANY(sqlc.arg(role_ids)::text[]::uuid[])
+  AND EXISTS (
+      SELECT 1 FROM person_roles held JOIN roles r ON r.id = held.role_id
+      WHERE held.person_id = pr.person_id AND (r.system_key = 'master' OR EXISTS (
+          SELECT 1 FROM role_permission_grants g WHERE g.role_id = r.id AND g.permission_id = 'events.read')))
+ORDER BY pr.person_id, pr.role_id;
+
+-- name: CountPeopleWithRoles :one
+SELECT count(DISTINCT person_id) FROM person_roles WHERE role_id = ANY(sqlc.arg(role_ids)::text[]::uuid[]);
+
+-- name: CountInvitableRolesByIDs :one
+-- The master role is left out: inviting through it would show who holds it.
+SELECT count(*) FROM roles WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]) AND system_key IS DISTINCT FROM 'master';
+
+-- name: DeleteEventInvitation :one
+DELETE FROM event_invitations WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) RETURNING person_id;
+
+-- name: ListPersonEventInvitations :many
+-- The caller's invitations to the registrations of an event.
+SELECT attendance_id, declined_at FROM event_invitations
+WHERE event_id = sqlc.arg(event_id) AND person_id = sqlc.arg(person_id);
+
+-- name: PersonInvitedToAttendance :one
+SELECT EXISTS (
+    SELECT 1 FROM event_invitations
+    WHERE attendance_id = sqlc.arg(attendance_id) AND person_id = sqlc.arg(person_id)
+);
+
+-- name: SetEventInvitationDeclined :execrows
+-- declined = true records a refusal, false clears it when the person registers after all.
+UPDATE event_invitations
+SET declined_at = CASE WHEN sqlc.arg(declined)::boolean THEN coalesce(declined_at, now()) END
+WHERE attendance_id = sqlc.arg(attendance_id) AND person_id = sqlc.arg(person_id);
+
+-- name: EventFirstStart :one
+-- The first programme item or shift of the event that is not cancelled, for invitation messages.
+SELECT items.starts_at, items.ends_at FROM (
+    SELECT es.starts_at, es.ends_at FROM event_sessions es
+    WHERE es.event_id = sqlc.arg(event_id)::uuid AND es.status <> 'cancelled'
+    UNION ALL
+    SELECT sh.starts_at, sh.ends_at FROM event_shifts sh
+    WHERE sh.event_id = sqlc.arg(event_id)::uuid AND sh.status <> 'cancelled'
+) items
+ORDER BY items.starts_at
+LIMIT 1;
+
+-- name: GetAttendanceTarget :one
+-- The programme item or shift a registration belongs to, for invitation messages; all null for the whole event.
+SELECT se.name AS session_name, se.starts_at AS session_starts_at, se.ends_at AS session_ends_at,
+       sh.name AS shift_name, sh.starts_at AS shift_starts_at, sh.ends_at AS shift_ends_at
+FROM event_attendance at
+LEFT JOIN event_sessions se ON se.id = at.session_id
+LEFT JOIN event_shifts sh ON sh.id = at.shift_id
+WHERE at.id = sqlc.arg(id) AND at.event_id = sqlc.arg(event_id);

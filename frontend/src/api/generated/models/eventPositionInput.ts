@@ -19,6 +19,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EventEligibilityMode } from './eventEligibilityMode';
+import type { EventPublicSignup } from './eventPublicSignup';
 import type { UUIDv7 } from './uUIDv7';
 
 export interface EventPositionInput {
@@ -41,4 +42,12 @@ export interface EventPositionInput {
   requiredCount: number;
   eligibilityMode: EventEligibilityMode;
   eligibleRoleIds: UUIDv7[];
+  /**
+     * Trainings a helper must hold; default none.
+     * @maxItems 20
+     */
+  trainingIds?: UUIDv7[];
+  publicSignup?: EventPublicSignup;
+  /** Listed on the public page; default false. Forced true when `publicSignup` is not `none`. */
+  isPublic?: boolean;
 }

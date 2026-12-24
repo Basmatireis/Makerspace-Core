@@ -30,6 +30,6 @@ export interface EventUnlinkedSignup {
      * @nullable
      */
   displayName?: string | null;
-  /** People with the same e-mail or phone; empty without `events.assign`. */
+  /** People with the same e-mail address; empty without `events.assign`. */
   suggestions: EventPersonOption[];
 }

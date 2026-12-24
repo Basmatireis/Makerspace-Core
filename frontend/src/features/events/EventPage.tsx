@@ -1,21 +1,19 @@
 import './styles.scss';
-import { Launch, Rocket, View } from '@carbon/icons-react';
+import '../opendays/opendays.scss';
+import './layout.scss';
+import { Edit, Launch, Pin, PinFilled, Rocket } from '@carbon/icons-react';
 import {
   Button,
   InlineNotification,
   Link as CarbonLink,
   OverflowMenu,
   OverflowMenuItem,
-  Tab,
-  TabList,
-  TabPanel,
-  TabPanels,
-  Tabs,
   Tag,
+  Tile,
 } from '@carbon/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   cancelEvent,
   completeEvent,
@@ -23,42 +21,40 @@ import {
   deleteEvent,
   returnEventToDraft,
   rotateEventPublicId,
+  updateEvent,
 } from '../../api/generated/events/events';
 import { useNow } from '../../app/useNow';
 import { PageShell } from '../../app/PageShell';
 import { ErrorState, InlineLoadingState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { eventAccess } from './access';
-import { SummaryStrip } from './components/Layout';
+import { SectionTabs } from '../opendays/components/SectionTabs';
+import { FillMeter } from './components/FillMeter';
 import { EventStatusTag, PublicPageTag, SignupStateTag } from './components/StatusTags';
 import { ConfirmDialog } from './dialogs/ConfirmDialog';
 import { EditDetailsDialog } from './dialogs/EditDetailsDialog';
 import { GoLivePanel } from './dialogs/GoLivePanel';
-import { HelpersTab } from './edit/HelpersTab';
-import { OverviewTab } from './edit/OverviewTab';
-import { ProgrammeTab } from './edit/ProgrammeTab';
 import { PublicPageTab } from './edit/PublicPageTab';
+import { ScheduleTab } from './edit/ScheduleTab';
+import { InvitationsTab } from './edit/InvitationsTab';
 import { TasksTab } from './edit/TasksTab';
 import { eventMutationMessage } from './errors';
 import { EventFilesPanel } from './EventFilesPanel';
 import { rangeLabel } from './format';
-import { closedNotice, isClosed, READINESS, type EditTab, type FixTarget } from './logic';
-import { eventQueryOptions, eventShiftsQueryOptions, invalidateEvents } from './queries';
+import { isClosed, READINESS, type FixTarget } from './logic';
+import { eventBody } from './requestBodies';
+import { eventInvitationsQueryOptions, eventQueryOptions, eventShiftsQueryOptions, invalidateEvents } from './queries';
 
-const TAB_LABEL: Record<EditTab, string> = {
-  overview: 'Overview',
-  programme: 'Programme',
-  helpers: 'Helpers',
-  tasks: 'Tasks',
-  public: 'Public page',
-  files: 'Files',
-};
-const ALL_TABS: EditTab[] = ['overview', 'programme', 'helpers', 'tasks', 'public', 'files'];
+type Tab = 'schedule' | 'tasks' | 'invitations' | 'properties';
 type Dialog = 'edit' | 'golive' | 'rotate' | 'confirm' | 'draft' | 'complete' | 'cancel' | 'delete';
 type Lifecycle = 'confirm' | 'draft' | 'complete' | 'cancel' | 'delete';
 
-/** The edit mode (`?mode=edit`): header with lifecycle actions, then Overview, Programme, Helpers, Tasks, Public page, Files. */
-export function EventEditPage() {
+/**
+ * One page for helpers and organizers. Everyone gets the schedule, where helpers join from the row; organizers who
+ * manage the event also get Tasks and Properties (details, lifecycle, public page and files) instead of a separate
+ * edit mode. The header carries only the key facts.
+ */
+export function EventPage() {
   const { eventId = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -67,6 +63,7 @@ export function EventEditPage() {
   const now = useNow(30_000);
   const query = useQuery(eventQueryOptions(eventId));
   const shifts = useQuery(eventShiftsQueryOptions(eventId));
+  const invitations = useQuery(eventInvitationsQueryOptions(eventId, access.manage || access.staffing));
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const lifecycle = useMutation({
     mutationFn: async (kind: Lifecycle): Promise<void> => {
@@ -94,6 +91,10 @@ export function EventEditPage() {
       if (kind === 'delete') void navigate('/events', { replace: true });
     },
   });
+  const pin = useMutation({
+    mutationFn: (pinned: boolean) => updateEvent(eventId, eventBody(query.data!, { pinned })),
+    onSuccess: () => invalidateEvents(client),
+  });
   const rotate = useMutation({
     mutationFn: () => rotateEventPublicId(eventId, { expectedVersion: query.data?.version ?? 0 }),
     onSuccess: async () => {
@@ -102,19 +103,25 @@ export function EventEditPage() {
     },
   });
 
-  const tabs = ALL_TABS.filter((tab) =>
-    tab === 'overview'
-      ? true
-      : tab === 'programme'
-        ? access.canEdit
-        : tab === 'helpers'
-          ? access.canEdit || access.assign
-          : access.manage,
-  );
-  const requested = params.get('tab') as EditTab | null;
-  const tab: EditTab = requested && tabs.includes(requested) ? requested : 'overview';
-  const setTab = (next: EditTab) =>
-    setParams(next === 'overview' ? { mode: 'edit' } : { mode: 'edit', tab: next }, { replace: true });
+  const tabs: { id: Tab; label: string; count?: number }[] = [
+    { id: 'schedule', label: 'Schedule' },
+    ...(access.manage
+      ? [
+          {
+            id: 'tasks' as const,
+            label: 'Tasks',
+            count: query.data ? query.data.taskTotal - query.data.taskCompleted : undefined,
+          },
+        ]
+      : []),
+    ...(access.manage || access.staffing
+      ? [{ id: 'invitations' as const, label: 'Invitations', count: invitations.data?.items.length }]
+      : []),
+    ...(access.manage ? [{ id: 'properties' as const, label: 'Properties' }] : []),
+  ];
+  const requested = params.get('tab') as Tab | null;
+  const tab: Tab = requested && tabs.some((item) => item.id === requested) ? requested : 'schedule';
+  const setTab = (next: Tab) => setParams(next === 'schedule' ? {} : { tab: next }, { replace: true });
 
   const crumbs = [{ label: 'Events', to: '/events' }];
   if (query.isPending)
@@ -134,7 +141,6 @@ export function EventEditPage() {
       </PageShell>
     );
   const event = query.data;
-  if (!access.organizer) return <Navigate to={`/events/${eventId}`} replace />;
 
   const closed = isClosed(event.status);
   const live = event.goLive.publicPage.state === 'live';
@@ -149,7 +155,7 @@ export function EventEditPage() {
     else if (target === 'confirm') setDialog('confirm');
     else if (target === 'programme' || target === 'public') {
       setDialog(null);
-      setTab(target);
+      setTab(target === 'programme' ? 'schedule' : 'properties');
     }
   };
   const failure = lifecycle.isError ? eventMutationMessage(lifecycle.error) : undefined;
@@ -161,146 +167,193 @@ export function EventEditPage() {
         ? 'This event has assignment history (including cancelled signups). Cancel it instead; history is kept for the audit trail.'
         : undefined;
 
-  const primary =
-    access.manage && !closed ? (
-      event.status === 'draft' ? (
-        <Button onClick={() => setDialog('confirm')}>Confirm event</Button>
-      ) : ended ? (
-        <Button onClick={() => setDialog('complete')}>Mark completed</Button>
-      ) : undefined
-    ) : undefined;
-  const actions = (
-    <>
-      <Button kind="tertiary" renderIcon={View} as={Link} to={`/events/${event.id}`}>
-        View as helper
-      </Button>
-      {access.manage && (!closed || live) && (
-        <Button kind="tertiary" renderIcon={Rocket} onClick={() => setDialog('golive')}>
-          {live ? 'Public link & signup' : 'Go live'}
-        </Button>
-      )}
-      {primary}
-      {access.manage && (
+  const lifecycleMenu = access.manage && (
+    <OverflowMenu flipped aria-label="Event actions" iconDescription="Event actions">
+      {event.status === 'confirmed' && <OverflowMenuItem itemText="Back to draft" onClick={() => setDialog('draft')} />}
+      {!closed && <OverflowMenuItem itemText="Cancel event" isDelete hasDivider onClick={() => setDialog('cancel')} />}
+      <OverflowMenuItem itemText="Delete event" isDelete hasDivider={closed} onClick={() => setDialog('delete')} />
+    </OverflowMenu>
+  );
+  const eventCard = (
+    <Tile>
+      <div className="evl-tile-head">
+        <h3 className="evl-h3">Event</h3>
+        <div className="ev-inline">
+          {!closed && (
+            <Button kind="tertiary" size="sm" renderIcon={Edit} onClick={() => setDialog('edit')}>
+              Edit details
+            </Button>
+          )}
+          {lifecycleMenu}
+        </div>
+      </div>
+      <dl className="evl-props">
         <div>
-          <OverflowMenu flipped aria-label="Event actions" iconDescription="Event actions">
-            {!closed && <OverflowMenuItem itemText="Edit details" onClick={() => setDialog('edit')} />}
-            {event.status === 'confirmed' && !ended && (
-              <OverflowMenuItem itemText="Mark completed" onClick={() => setDialog('complete')} />
+          <dt>Name</dt>
+          <dd>{event.name}</dd>
+        </div>
+        <div>
+          <dt>Status</dt>
+          <dd>
+            <EventStatusTag status={event.status} size="sm" />
+          </dd>
+        </div>
+        <div>
+          <dt>Date</dt>
+          <dd>{rangeLabel(event)}</dd>
+        </div>
+        <div>
+          <dt>Location</dt>
+          <dd>{event.location || <span className="ev-secondary">Not set</span>}</dd>
+        </div>
+        <div>
+          <dt>Owner</dt>
+          <dd>
+            {event.ownerName ?? (
+              <Tag type="red" size="sm">
+                No owner yet
+              </Tag>
             )}
-            {event.status === 'confirmed' && (
-              <OverflowMenuItem itemText="Back to draft" onClick={() => setDialog('draft')} />
+          </dd>
+        </div>
+        <div>
+          <dt>Staffing</dt>
+          <dd>
+            {event.requiredCount === 0 ? (
+              <span className="ev-secondary">No places</span>
+            ) : (
+              <FillMeter filled={event.filledCount} required={event.requiredCount} />
             )}
-            {!closed && (
-              <OverflowMenuItem itemText="Cancel event" isDelete hasDivider onClick={() => setDialog('cancel')} />
+          </dd>
+        </div>
+        <div>
+          <dt>Public page</dt>
+          <dd className="ev-inline">
+            <PublicPageTag event={event} size="sm" />
+            {live && (
+              <CarbonLink as={Link} to={`/events/public/${event.publicId}`} renderIcon={Launch}>
+                Open
+              </CarbonLink>
             )}
-            <OverflowMenuItem
-              itemText="Delete event"
-              isDelete
-              hasDivider={closed}
-              onClick={() => setDialog('delete')}
-            />
-          </OverflowMenu>
+          </dd>
+        </div>
+        <div>
+          <dt>Helper signup</dt>
+          <dd>
+            <SignupStateTag event={event} size="sm" />
+          </dd>
+        </div>
+        {event.internalDescription && (
+          <div className="evl-props__wide">
+            <dt>Internal note</dt>
+            <dd className="ev-pre">{event.internalDescription}</dd>
+          </div>
+        )}
+      </dl>
+      {access.manage && (
+        <div className="ev-inline">
+          {(!closed || live) && (
+            <Button kind="secondary" size="sm" renderIcon={Rocket} onClick={() => setDialog('golive')}>
+              {live ? 'Public link & signup' : 'Go live'}
+            </Button>
+          )}
+          {event.status === 'draft' && (
+            <Button size="sm" onClick={() => setDialog('confirm')}>
+              Confirm event
+            </Button>
+          )}
+          {event.status === 'confirmed' && (
+            <Button size="sm" kind={ended ? 'primary' : 'tertiary'} onClick={() => setDialog('complete')}>
+              Mark completed
+            </Button>
+          )}
+          {!closed && (
+            <Button
+              size="sm"
+              kind="ghost"
+              renderIcon={event.pinned ? PinFilled : Pin}
+              aria-pressed={event.pinned}
+              disabled={pin.isPending}
+              onClick={() => pin.mutate(!event.pinned)}
+            >
+              {event.pinned ? 'Unpin from dashboard' : 'Pin to dashboard'}
+            </Button>
+          )}
         </div>
       )}
-    </>
+      {pin.isError && <p className="ev-error">{eventMutationMessage(pin.error)}</p>}
+      {event.pinned && event.status === 'draft' && (
+        <p className="ev-secondary">Pinned events show on the dashboard once the event is confirmed.</p>
+      )}
+    </Tile>
   );
 
   return (
     <PageShell
       title={event.name}
-      width="wide"
-      className="event-detail-page"
+      width="fluid"
+      className="open-days-page events-page event-detail-page"
       breadcrumbs={crumbs}
-      actions={actions}
       titleAdornment={<EventStatusTag status={event.status} />}
+      actions={
+        <div className="evl-head-facts">
+          <dl aria-label="Event summary">
+            <div>
+              <dt>Staffing</dt>
+              <dd>
+                {event.requiredCount === 0 ? (
+                  <span className="ev-secondary">No places</span>
+                ) : (
+                  <FillMeter filled={event.filledCount} required={event.requiredCount} />
+                )}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      }
+      tabs={
+        tabs.length > 1 ? (
+          <SectionTabs label="Event sections" sections={tabs} selected={tab} onChange={(id) => setTab(id as Tab)} />
+        ) : undefined
+      }
     >
-      <div className="ev-stack">
-        <SummaryStrip
-          label="Event summary"
-          items={[
-            { label: 'Date', value: rangeLabel(event) },
-            { label: 'Location', value: event.location || <span className="ev-secondary">Not set</span> },
-            {
-              label: 'Owner',
-              value: event.ownerName ?? (
-                <Tag type="red" size="sm">
-                  No owner yet
-                </Tag>
-              ),
-            },
-            {
-              label: 'Public page',
-              value: (
-                <span className="ev-inline">
-                  <PublicPageTag event={event} />
-                  {live && (
-                    <CarbonLink as={Link} to={`/events/public/${event.publicId}`} renderIcon={Launch}>
-                      View public page
-                    </CarbonLink>
-                  )}
-                </span>
-              ),
-            },
-            { label: 'Helper signup', value: <SignupStateTag event={event} /> },
-          ]}
-        />
-        {closed && (
+      <div className="od-page">
+        {event.status === 'draft' && (
+          <InlineNotification
+            kind="info"
+            lowContrast
+            hideCloseButton
+            title="Draft"
+            subtitle="Helpers cannot see this event or sign up yet."
+          />
+        )}
+        {closed && live && (
           <InlineNotification
             kind="info"
             lowContrast
             hideCloseButton
             title={`This event is ${event.status}`}
-            subtitle={`${closedNotice(event.status)} Helper names and contact details are erased automatically some time after the event closed.${live ? ' The public page is still live; switch it off under "Public link & signup".' : ''}`}
+            subtitle='The public page is still live; switch it off under "Public link & signup" in Properties.'
           />
         )}
-        <Tabs selectedIndex={tabs.indexOf(tab)} onChange={({ selectedIndex }) => setTab(tabs[selectedIndex])}>
-          <TabList aria-label="Event sections" contained>
-            {tabs.map((item) => (
-              <Tab key={item}>{TAB_LABEL[item]}</Tab>
-            ))}
-          </TabList>
-          <TabPanels>
-            {tabs.map((item) => (
-              <TabPanel key={item}>
-                {tab === item && item === 'overview' && (
-                  <OverviewTab
-                    event={event}
-                    now={now}
-                    canManage={access.manage}
-                    canSeeHelpers={access.staffing || access.assign}
-                    setTab={setTab}
-                    actions={{
-                      editDetails: () => setDialog('edit'),
-                      goLive: () => setDialog('golive'),
-                      confirm: () => setDialog('confirm'),
-                      complete: () => setDialog('complete'),
-                    }}
-                  />
-                )}
-                {tab === item && item === 'programme' && (
-                  <ProgrammeTab event={event} canSessions={access.manage} canShifts={access.staffing} />
-                )}
-                {tab === item && item === 'helpers' && (
-                  <HelpersTab
-                    event={event}
-                    canAssign={access.assign}
-                    canSeeNames={access.canSeeNames}
-                    canSeeContacts={access.canSeeContacts}
-                  />
-                )}
-                {tab === item && item === 'tasks' && <TasksTab event={event} now={now} canManage={access.manage} />}
-                {tab === item && item === 'public' && (
-                  <PublicPageTab event={event} now={now} canManage={access.manage} />
-                )}
-                {tab === item && item === 'files' && (
-                  <div className="ev-tab">
-                    <EventFilesPanel eventId={event.id} canManage={access.manage} archived={false} />
-                  </div>
-                )}
-              </TabPanel>
-            ))}
-          </TabPanels>
-        </Tabs>
+        {tab === 'schedule' && (
+          <ScheduleTab
+            event={event}
+            canSessions={access.manage}
+            canShifts={access.staffing}
+            canAssign={access.assign}
+            canAttendees={access.staffing || access.assign}
+            canSignup={access.signup}
+          />
+        )}
+        {tab === 'tasks' && <TasksTab event={event} now={now} canManage={access.manage} />}
+        {tab === 'invitations' && <InvitationsTab event={event} />}
+        {tab === 'properties' && (
+          <div className="ev-stack">
+            <PublicPageTab event={event} now={now} canManage={access.manage} aside={eventCard} />
+            <EventFilesPanel eventId={event.id} canManage={access.manage} archived={false} />
+          </div>
+        )}
       </div>
 
       {dialog === 'edit' && <EditDetailsDialog event={event} onClose={close} />}
@@ -342,8 +395,8 @@ export function EventEditPage() {
           onConfirm={() => run('confirm')}
         >
           <p>
-            A confirmed event is planned for sure and opens in-app signup for helpers. You can still change everything
-            and move it back to draft.
+            A confirmed event is planned for sure and opens in-app signup for helpers: shifts still in draft open for
+            signup. You can still change everything and move it back to draft.
           </p>
         </ConfirmDialog>
       )}

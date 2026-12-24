@@ -21,6 +21,7 @@ export const eventBody = (event: Event, patch: Partial<UpdateEventRequest> = {})
   internalDescription: event.internalDescription ?? null,
   location: event.location ?? null,
   ownerPersonId: event.ownerPersonId ?? null,
+  color: event.color ?? null,
   publicTitle: event.publicTitle ?? null,
   publicDescription: event.publicDescription ?? null,
   publicLocation: event.publicLocation ?? null,
@@ -36,6 +37,9 @@ export const positionInput = (requirement: EventRequirement): EventPositionInput
   requiredCount: requirement.requiredCount,
   eligibilityMode: requirement.eligibilityMode,
   eligibleRoleIds: requirement.eligibleRoleIds,
+  trainingIds: requirement.trainingIds,
+  publicSignup: requirement.publicSignup,
+  isPublic: requirement.isPublic,
 });
 
 export const shiftBody = (
@@ -50,6 +54,7 @@ export const shiftBody = (
   signupOpensAt: shift.signupOpensAt ?? null,
   signupClosesAt: shift.signupClosesAt ?? null,
   isPublic: shift.isPublic,
+  eligibleOnly: shift.eligibleOnly,
   status: shift.status,
   requirements: shift.requirements.map(positionInput),
   expectedVersion: shift.version,

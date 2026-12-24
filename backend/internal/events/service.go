@@ -30,6 +30,8 @@ type Service struct {
 	files    *files.Service
 	location *time.Location
 	limiter  *signupLimiter
+	mailer   Mailer
+	notifier InvitationNotifier
 }
 
 func NewService(pool *pgxpool.Pool, cfg config.Config, fileService *files.Service) (*Service, error) {
@@ -55,9 +57,9 @@ func (s *Service) List(ctx context.Context, principal authorization.Principal, q
 	switch query.Scope {
 	case "":
 		query.Scope = ListScopeUpcoming
-	case ListScopeUpcoming, ListScopeDrafts, ListScopePast:
+	case ListScopeUpcoming, ListScopeDrafts, ListScopePlanned, ListScopePast:
 	default:
-		return EventPage{}, apperror.Invalid("scope must be upcoming, drafts, or past")
+		return EventPage{}, apperror.Invalid("scope must be upcoming, planned, drafts, or past")
 	}
 	if query.Page == 0 {
 		query.Page = 1
@@ -135,6 +137,10 @@ func (s *Service) Create(
 	if err != nil {
 		return Event{}, err
 	}
+	color, err := validateEventColor(input.Color)
+	if err != nil {
+		return Event{}, err
+	}
 	var firstSession *SessionInput
 	if input.FirstSession != nil {
 		session, err := validateSessionInput(*input.FirstSession)
@@ -166,6 +172,7 @@ func (s *Service) Create(
 				OwnerPersonID:       input.OwnerPersonID,
 				PublicID:            publicID,
 				CreatedByAccountID:  &actor,
+				Color:               color,
 			},
 		)
 	if err != nil {
@@ -179,7 +186,7 @@ func (s *Service) Create(
 		"event",
 		id,
 		requestID,
-		[]string{"name", "internalDescription", "location", "ownerPersonId"},
+		[]string{"name", "internalDescription", "location", "ownerPersonId", "color"},
 		nil,
 	); err != nil {
 		return Event{}, err
@@ -217,6 +224,10 @@ func (s *Service) Update(
 		return Event{}, err
 	}
 	location, err := cleanOptional(input.Location, 500)
+	if err != nil {
+		return Event{}, err
+	}
+	color, err := validateEventColor(input.Color)
 	if err != nil {
 		return Event{}, err
 	}
@@ -269,10 +280,12 @@ func (s *Service) Update(
 			InternalDescription: description,
 			Location:            location,
 			OwnerPersonID:       input.OwnerPersonID,
+			Color:               color,
 			PublicTitle:         publicTitle,
 			PublicDescription:   publicDescription,
 			PublicLocation:      publicLocation,
 			PublicSignupEnabled: input.PublicSignupEnabled,
+			Pinned:              input.Pinned,
 			ID:                  id,
 			ExpectedVersion:     int32(input.ExpectedVersion),
 		},
@@ -297,10 +310,12 @@ func (s *Service) Update(
 			"internalDescription",
 			"location",
 			"ownerPersonId",
+			"color",
 			"publicTitle",
 			"publicDescription",
 			"publicLocation",
 			"publicSignupEnabled",
+			"pinned",
 		},
 		nil,
 	); err != nil {
@@ -384,6 +399,24 @@ func (s *Service) Transition(
 		return Event{}, databaseError(err)
 	}
 	actor := principal.AccountID
+	var changedShifts []uuid.UUID
+	switch {
+	case target == EventStatusConfirmed && EventStatus(current.Status) == EventStatusDraft:
+		// Confirming takes the shifts out of draft too: they open for signup.
+		changedShifts, err = q.OpenDraftEventShifts(ctx, id)
+	case target.Closed():
+		// Completing or cancelling closes signup on the open shifts.
+		changedShifts, err = q.CloseOpenEventShifts(ctx, id)
+	}
+	if err != nil {
+		return Event{}, databaseError(err)
+	}
+	for _, shiftID := range changedShifts {
+		if err := eventAudit(ctx, tx, &actor, "event_shift.updated", "event_shift", shiftID, requestID,
+			[]string{"status"}, map[string]any{"eventId": id.String()}); err != nil {
+			return Event{}, err
+		}
+	}
 	if err := eventAudit(
 		ctx,
 		tx,
@@ -614,6 +647,8 @@ func eventFromRow(row eventsdb.Event) Event {
 		InternalDescription: row.InternalDescription,
 		Location:            row.Location,
 		OwnerPersonID:       row.OwnerPersonID,
+		Color:               row.Color,
+		Pinned:              row.PinnedAt.Valid,
 		Status:              EventStatus(row.Status),
 		PublicTitle:         row.PublicTitle,
 		PublicDescription:   row.PublicDescription,

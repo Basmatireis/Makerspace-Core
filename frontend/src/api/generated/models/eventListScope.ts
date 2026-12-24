@@ -19,11 +19,15 @@
  * OpenAPI spec version: 0.1.0
  */
 
+/**
+ * `planned` is `upcoming` followed by drafts (drafts only with the right to see them).
+ */
 export type EventListScope = typeof EventListScope[keyof typeof EventListScope];
 
 
 export const EventListScope = {
   upcoming: 'upcoming',
+  planned: 'planned',
   drafts: 'drafts',
   past: 'past',
 } as const;

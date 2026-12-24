@@ -253,6 +253,7 @@ export function SessionEventHandler() {
           '/kiosk',
           '/terminal',
           '/events/signup/manage',
+          '/events/registration/manage',
         ].includes(location.pathname) ||
         location.pathname.startsWith('/legal/') ||
         location.pathname.startsWith('/events/public/') ||

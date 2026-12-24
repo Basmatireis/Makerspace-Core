@@ -19,6 +19,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EventStatus } from './eventStatus';
+import type { PublicEventAttendance } from './publicEventAttendance';
 import type { PublicEventFile } from './publicEventFile';
 import type { PublicEventSession } from './publicEventSession';
 import type { PublicEventShift } from './publicEventShift';
@@ -46,4 +47,5 @@ export interface PublicEvent {
   sessions: PublicEventSession[];
   shifts: PublicEventShift[];
   files: PublicEventFile[];
+  attendance: PublicEventAttendance[];
 }
