@@ -31,6 +31,8 @@ export interface CompetencyCategory {
      */
   description?: string | null;
   active: boolean;
+  /** Whether the public website, `/public/open-days` and its calendar may name it. Signage and the app always do. */
+  showOnWebsite: boolean;
   sortOrder: number;
   /**
      * Trainings that feed this category.

@@ -288,7 +288,7 @@ func (e *env) seed() {
 		ReplyToEmail: "lab@example.test", ExpectedVersion: wiref.Version,
 	}, nil))
 	printingCompetency := must(e.s.Trainings.CreateCompetencyCategory(ctx, p, trainings.CompetencyCategoryInput{
-		Name: "3D printing", Description: ptr("FDM and resin"), Active: true, SortOrder: 10,
+		Name: "3D printing", Description: ptr("FDM and resin"), Active: true, ShowOnWebsite: ptr(false), SortOrder: 10,
 	}, nil))
 	electronics := must(e.s.Trainings.CreateCompetencyCategory(ctx, p, trainings.CompetencyCategoryInput{
 		Name: "Electronics", Active: false, SortOrder: 20,

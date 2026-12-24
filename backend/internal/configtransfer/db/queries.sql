@@ -208,7 +208,7 @@ SELECT enabled, recipient_email, cc_emails, reply_to_email, mail_subject, mail_i
 FROM wiref_delivery_settings WHERE singleton = true;
 
 -- name: ListCompetencyCategories :many
-SELECT c.id, c.name, c.description, c.active, c.sort_order, c.version,
+SELECT c.id, c.name, c.description, c.active, c.show_on_website, c.sort_order, c.version,
        (SELECT count(*) FROM training_competencies tc WHERE tc.competency_id = c.id)::bigint AS training_count
 FROM competency_categories c ORDER BY lower(c.name), c.id;
 

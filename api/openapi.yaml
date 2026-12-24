@@ -6790,7 +6790,7 @@ paths:
       operationId: getPublicWebsiteCalendar
       summary: Breaks, public holidays and public events in a date range
       description: >-
-        Open Days come from `/public/open-days`. The range covers at most 400 days.
+        Open Days come from `/public/open-days`. The range covers at most 400 days; the competencies do not depend on it.
       security: []
       parameters:
         - {name: from, in: query, required: true, schema: {type: string, format: date}}
@@ -22422,7 +22422,7 @@ components:
       type: object
       additionalProperties: false
       required: [id, label]
-      description: A competency category planned for an open day. Never names people, trainings or trainer rights.
+      description: A competency category, for example one planned for an open day. Never names people, trainings or trainer rights.
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         label: {type: string}
@@ -23340,12 +23340,13 @@ components:
     CompetencyCategory:
       type: object
       additionalProperties: false
-      required: [id, name, active, sortOrder, trainingCount, version, createdAt, updatedAt]
+      required: [id, name, active, showOnWebsite, sortOrder, trainingCount, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string, description: Public label shown for open days.}
         description: {type: string, nullable: true, description: Internal note for the people who maintain the categories.}
         active: {type: boolean}
+        showOnWebsite: {type: boolean, description: "Whether the public website, `/public/open-days` and its calendar may name it. Signage and the app always do."}
         sortOrder: {type: integer, format: int32}
         trainingCount: {type: integer, format: int64, minimum: 0, description: Trainings that feed this category.}
         version: {$ref: "#/components/schemas/Version"}
@@ -23367,6 +23368,7 @@ components:
         name: {type: string, minLength: 1, maxLength: 120}
         description: {type: string, maxLength: 2000, nullable: true}
         active: {type: boolean}
+        showOnWebsite: {type: boolean, description: "Absent means true."}
         sortOrder: {type: integer, format: int32, minimum: -10000, maximum: 10000}
 
     UpdateCompetencyCategoryRequest:
@@ -23378,6 +23380,7 @@ components:
         name: {type: string, minLength: 1, maxLength: 120}
         description: {type: string, maxLength: 2000, nullable: true}
         active: {type: boolean}
+        showOnWebsite: {type: boolean, description: "Absent keeps the current value."}
         sortOrder: {type: integer, format: int32, minimum: -10000, maximum: 10000}
 
     WorkingGroupPerson:
@@ -30407,11 +30410,15 @@ components:
     PublicWebsiteCalendar:
       type: object
       additionalProperties: false
-      required: [breaks, holidays, events]
+      required: [breaks, holidays, events, competencies]
       properties:
         breaks: {type: array, items: {$ref: "#/components/schemas/PublicWebsiteBreak"}}
         holidays: {type: array, items: {$ref: "#/components/schemas/PublicWebsiteHoliday"}}
         events: {type: array, items: {$ref: "#/components/schemas/PublicWebsiteEvent"}}
+        competencies:
+          type: array
+          items: {$ref: "#/components/schemas/OpenDayCompetency"}
+          description: Every active competency that may appear on the website, in order, whether or not an open day in the range offers it.
     SignageAsset:
       type: object
       additionalProperties: false

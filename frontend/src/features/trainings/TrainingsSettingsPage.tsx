@@ -208,6 +208,7 @@ function CategoriesPanel() {
   const headers = [
     { key: 'name', header: 'Public label' },
     { key: 'sortOrder', header: 'Sort order' },
+    { key: 'website', header: 'Website' },
     { key: 'trainings', header: 'Trainings' },
     { key: 'status', header: 'Status' },
     { key: 'actions', header: '' },
@@ -252,6 +253,7 @@ function CategoriesPanel() {
                     <TableRow {...getRowProps({ row })} key={row.id}>
                       <TableCell>{category.name}</TableCell>
                       <TableCell>{category.sortOrder}</TableCell>
+                      <TableCell>{category.showOnWebsite ? 'Shown' : 'Hidden'}</TableCell>
                       <TableCell>{category.trainingCount}</TableCell>
                       <TableCell>
                         <ActiveTag active={category.active} />
@@ -303,5 +305,14 @@ function CategoriesPanel() {
 
 /** DataTable needs one cell value per header; the cells render from the original object instead. */
 function headerless(item: { name: string }) {
-  return { name: item.name, competencies: '', records: '', status: '', actions: '', sortOrder: '', trainings: '' };
+  return {
+    name: item.name,
+    competencies: '',
+    records: '',
+    status: '',
+    actions: '',
+    sortOrder: '',
+    trainings: '',
+    website: '',
+  };
 }

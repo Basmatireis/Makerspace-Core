@@ -173,7 +173,7 @@ export const getGetPublicWebsiteCalendarUrl = (params: GetPublicWebsiteCalendarP
 }
 
 /**
- * Open Days come from `/public/open-days`. The range covers at most 400 days.
+ * Open Days come from `/public/open-days`. The range covers at most 400 days; the competencies do not depend on it.
  * @summary Breaks, public holidays and public events in a date range
  */
 export const getPublicWebsiteCalendar = async (params: GetPublicWebsiteCalendarParams, options?: Parameters<typeof apiFetch>[1]): Promise<PublicWebsiteCalendar> => {

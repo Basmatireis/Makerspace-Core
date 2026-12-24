@@ -218,7 +218,12 @@ func (s *Server) GetPublicWebsiteCalendar(
 	if err != nil {
 		return nil, err
 	}
+	competencies, err := s.trainings.WebsiteCompetencies(ctx)
+	if err != nil {
+		return nil, err
+	}
 	result := openapi.GetPublicWebsiteCalendar200JSONResponse{
+		Competencies: competencyDTOs(competencies),
 		Breaks: convertAll(breaks, func(item signage.CalendarBreak) openapi.PublicWebsiteBreak {
 			return openapi.PublicWebsiteBreak{
 				Name: item.Name, StartsOn: openapi_types.Date{Time: item.StartsOn}, EndsOn: openapi_types.Date{Time: item.EndsOn},

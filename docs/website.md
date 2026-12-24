@@ -37,7 +37,7 @@ A new post or notice without a chosen colour gets a random one that differs from
 | `GET /public/website/material`                  | The groups with what is in them; articles that look the same to a visitor are one entry              |
 | `GET /public/website/devices`                   | The published devices                                                                                |
 | `GET /public/website/machines`                  | Status, expected return and, for connected printers, state and progress of machines (see below)      |
-| `GET /public/website/calendar`                  | Breaks, public holidays and public events of up to 400 days                                          |
+| `GET /public/website/calendar`                  | Breaks, public holidays, public events of up to 400 days and all competencies to show                |
 | `GET /public/website/images/{imageId}/{sha256}` | The bytes of an image that something public uses; the address changes with the content, so it caches |
 
 Open days come from the existing `GET /public/open-days`.
