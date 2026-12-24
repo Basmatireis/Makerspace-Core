@@ -65,6 +65,7 @@ GET /terminal/staff/session GetTerminalStaffSession
 GET /visitor-enrollment/lab-rules.pdf GetVisitorEnrollmentLabRulesPDF
 GET /visitor-enrollment/state GetVisitorEnrollmentState
 GET /website-account/costs GetWebsiteAccountCosts
+GET /website-account/event-signups ListWebsiteAccountEventSignups
 GET /website-account/jobs ListWebsiteAccountJobs
 GET /website-account/jobs/{jobId} GetWebsiteAccountJob
 GET /website-account/profile GetWebsiteAccountProfile
@@ -119,6 +120,9 @@ POST /terminal/survey-offers/{token}/decline TerminalSurveyOfferDecline
 POST /terminal/survey-offers/{token}/responses TerminalSurveyOfferSubmit
 POST /terminal/survey-offers/{token}/send-email TerminalSurveyOfferSendEmail
 POST /visitor-enrollment/submissions SubmitVisitorEnrollment
+POST /website-account/event-signups/{signupId}/cancel CancelWebsiteAccountEventSignup
+POST /website-account/events/{publicId}/attendance/{eventAttendanceId}/registrations CreateWebsiteAccountEventRegistration
+POST /website-account/events/{publicId}/signups CreateWebsiteAccountEventSignup
 POST /website-account/sessions CreateWebsiteSession
 POST /website-account/sign-in-links RequestWebsiteSignInLink
 PUT /managed-devices/self/hardware ReportOwnManagedDeviceHardware
