@@ -11,7 +11,7 @@ on:
       - "**/*.md"
       - "docs/**"
   workflow_call:
-  # Lets a maintainer run the full pipeline on a branch without opening a pull request.
+  # Lets a maintainer run the full pipeline, including the macOS desktop job, on any branch.
   workflow_dispatch:
 
 permissions:
@@ -177,11 +177,11 @@ jobs:
       code: ${{ steps.filter.outputs.code }}
       desktop: ${{ steps.filter.outputs.desktop }}
     steps:
-      # The macOS desktop job is the slowest and most expensive one, so a pull request skips it when
-      # no file it can depend on changed (the Tauri app, the Go bridge it bundles from backend/, the
-      # API contract, or this workflow). Pushes to main and release validation always run it, and
-      # any failure to list the changed files runs it as well. A pull request that only changes
-      # Markdown or docs/ skips every job except this one and the `CI result` gate.
+      # The macOS desktop job often waits long for a runner and no deployment depends on the desktop
+      # app, so it runs only for a pull request that changes desktop-kiosk/ (or whose changed files
+      # cannot be listed) and for a manually started run. Pushes to main and release validation skip
+      # it. A pull request that only changes Markdown or docs/ skips every job except this one and
+      # the `CI result` gate.
       - name: Decide which jobs must run
         id: filter
         env:
@@ -191,13 +191,16 @@ jobs:
           PULL_REQUEST: ${{ github.event.pull_request.number }}
         run: |
           code=true
-          desktop=true
-          if [ "$EVENT" = pull_request ]; then
+          desktop=false
+          if [ "$EVENT" = workflow_dispatch ]; then
+            desktop=true
+          elif [ "$EVENT" = pull_request ]; then
+            desktop=true
             if files="$(gh api --paginate "repos/${REPOSITORY}/pulls/${PULL_REQUEST}/files" --jq '.[] | .filename, (.previous_filename // empty)')" && [ -n "$files" ]; then
               if ! printf '%s\n' "$files" | grep -Evq '(\.md$|^docs/)'; then
                 code=false
               fi
-              if ! printf '%s\n' "$files" | grep -Eq '^(desktop-kiosk/|backend/|api/|\.github/workflows/ci\.yml$|go\.work)'; then
+              if ! printf '%s\n' "$files" | grep -Eq '^desktop-kiosk/'; then
                 desktop=false
               fi
             fi
@@ -404,7 +407,7 @@ jobs:
         run: make test-printer-connector-compose
 
   # The single required check of the `main` ruleset. It fails when any job failed or was
-  # cancelled; a job skipped for a documentation-only pull request counts as passed.
+  # cancelled; a job skipped by `Changed areas` counts as passed.
   result:
     name: CI result
     needs:
