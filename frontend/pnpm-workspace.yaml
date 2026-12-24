@@ -56,3 +56,5 @@ overrides:
   minimatch@11: 11.0.10
   # eslint and other build tools still allow cross-spawn 7.0.x (GHSA-ghv9-86vm-4v8m).
   cross-spawn@7: 7.1.2
+  # @babel/core (through eslint-plugin-react-hooks) still allows semver 6.3.1 (GHSA-rfgr-cjwv-66j6).
+  semver@6: 6.3.2
