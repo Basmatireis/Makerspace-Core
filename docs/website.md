@@ -49,7 +49,9 @@ The API is stable for the website: fields are added, not renamed or removed. It 
 
 1. `out_of_order` or `maintenance`, the machine's status. `availableFrom` is its "back around" date, null without one or once the day has passed.
 2. `in_use` while a run is running, recorded or entered by hand (until its planned end), or while the printer itself reports a print. A recorded run whose estimated end passed more than 12 hours ago no longer counts while the connector is offline or disconnected from the printer, because nothing would report its end. The run itself stays open in the logbook.
-3. `available`. The status `limited` is not shown separately and counts as usable.
+3. `available`.
+
+`limited` is true while the machine has the status `limited`: it can be used, so `status` is `available` or `in_use`.
 
 `state`, `progressPercent` and `remainingMinutes` come from the printer connector; without one `state` is `unknown`, while `status` is still right. The note of a status is never returned.
 
@@ -88,10 +90,14 @@ Visitors sign in on the website with their account of the app and see their jobs
 | `GET /website-account/jobs`, `GET /website-account/jobs/{jobId}`                    | The visitor's jobs; one with material, prints and the order it is on       |
 | `GET /website-account/costs`                                                        | Jobs not on an order yet, open and finished orders                         |
 | `GET /print-pages/{runId}` and its timelapse, file and preview content              | A recorded print                                                           |
+| `GET /website-account/event-signups`, `POST …/{signupId}/cancel`                    | What the visitor signed up for at events, upcoming and past; cancels one   |
+| `POST /website-account/events/{publicId}/signups`, `…/registrations`                | Signs the visitor up as a helper or registers them, without a code         |
 | `GET /me/notifications/settings` and the `PUT` operations for consents and channels | The visitor's notification settings                                        |
 | `POST /auth/logout`                                                                 | Ends the session                                                           |
 
 Everything is limited to jobs and orders whose recipient is the visitor as a person; jobs for an organization are left out. Anything else answers 404. Mails link prints to `<address>/account/prints/{runId}` for people who cannot sign in to the app with a password. The website has to serve these two pages.
+
+**Events.** A visitor signs up with the name of their account, so without a code. A website session has no permissions, whatever the account's roles are: it takes only what people without an account can take on the public page, everything else is 409 `signup_unavailable`. Members register for the rest in the app. The app shows these signups like those of any member. Signups made with an emailed code belong to no account: they are not listed and are managed with their link.
 
 ## Data
 
