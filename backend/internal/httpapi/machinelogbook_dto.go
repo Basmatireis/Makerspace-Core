@@ -59,7 +59,7 @@ func clampInt32(value int) int32 {
 func mlMachineConditionDTO(item machinelogbook.MachineCondition) openapi.MachineCondition {
 	out := openapi.MachineCondition{Status: openapi.WorkingGroupStatus(item.Status), Note: item.Note}
 	if out.Status == "" {
-		out.Status = openapi.WorkingGroupStatusOk
+		out.Status = openapi.WorkingGroupStatus("ok") // by value: the generated constant names change with other enums
 	}
 	if item.Until != nil {
 		out.Until = &openapi_types.Date{Time: *item.Until}

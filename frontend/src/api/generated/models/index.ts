@@ -943,6 +943,7 @@ export * from './publicWebsiteHoliday';
 export * from './publicWebsiteImage';
 export * from './publicWebsiteMachine';
 export * from './publicWebsiteMachines';
+export * from './publicWebsiteMachineStatus';
 export * from './publicWebsiteMaterial';
 export * from './publicWebsiteMaterialGroup';
 export * from './publicWebsiteMaterialItem';

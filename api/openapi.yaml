@@ -6775,7 +6775,9 @@ paths:
       operationId: getPublicWebsiteMachines
       summary: Live state of the machines the website may show
       description: >-
-        A machine whose current run is hidden from signage is left out. Never names jobs, files or people.
+        `status` is known for every listed machine, `state`, `progressPercent` and `remainingMinutes` only for printers
+        with a connector. A machine whose current run is hidden from signage is left out. Never names jobs, files or
+        people, and never contains the note of a status.
       security: []
       responses:
         "200": {description: Live state of the machines the website may show., content: {application/json: {schema: {$ref: "#/components/schemas/PublicWebsiteMachines"}}}}
@@ -30353,13 +30355,21 @@ components:
       required: [items]
       properties:
         items: {type: array, items: {$ref: "#/components/schemas/PublicWebsiteDevice"}}
+    PublicWebsiteMachineStatus:
+      type: string
+      description: >-
+        Whether a visitor can use the machine. in_use while a run, also one entered by hand, is running on it.
+        maintenance and out_of_order come first. A machine that works with limits counts as usable.
+      enum: [available, in_use, maintenance, out_of_order]
     PublicWebsiteMachine:
       type: object
       additionalProperties: false
-      required: [name, device, state, progressPercent, remainingMinutes]
+      required: [name, device, status, availableFrom, state, progressPercent, remainingMinutes]
       properties:
         name: {type: string}
         device: {$ref: "#/components/schemas/WebsiteSlug"}
+        status: {$ref: "#/components/schemas/PublicWebsiteMachineStatus"}
+        availableFrom: {type: string, format: date, nullable: true, description: "Expected day the machine works again; only with maintenance and out_of_order, null when unknown or already past."}
         state: {$ref: "#/components/schemas/SignagePlayerMachineState"}
         progressPercent: {type: integer, nullable: true, minimum: 0, maximum: 100}
         remainingMinutes: {type: integer, nullable: true, minimum: 0}
