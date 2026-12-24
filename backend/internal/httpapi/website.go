@@ -583,7 +583,8 @@ func websiteDeviceDTO(device website.Device) openapi.WebsiteDevice {
 		Summary: websiteTextDTO(device.Summary), Specs: convertAll(device.Specs, websiteSpecDTO), Ideas: convertAll(device.Ideas, websiteTextDTO),
 		Steps: convertAll(device.Steps, websiteTextDTO), ImageId: nullableUUIDValue(device.ImageID),
 		SceneImageId: nullableUUIDValue(device.SceneImageID), MaterialGroupId: nullableUUIDValue(device.MaterialGroupID),
-		MachineIds: device.MachineIDs, Published: device.Published, ShowLive: device.ShowLive, Position: device.Position, Version: device.Version,
+		MachineIds: device.MachineIDs, Published: device.Published, ShowLive: device.ShowLive, OnStartPage: *device.OnStartPage,
+		Position: device.Position, Version: device.Version,
 	}
 }
 
@@ -592,7 +593,7 @@ func websiteDeviceInput(body openapi.WebsiteDeviceInput) website.DeviceInput {
 		Slug: body.Slug, Name: body.Name, Category: websiteText(body.Category), Kind: websiteText(body.Kind), Summary: websiteText(body.Summary),
 		Specs: convertAll(body.Specs, websiteSpec), Ideas: convertAll(body.Ideas, websiteText), Steps: convertAll(body.Steps, websiteText),
 		ImageID: uuidNullable(body.ImageId), SceneImageID: uuidNullable(body.SceneImageId), MaterialGroupID: uuidNullable(body.MaterialGroupId),
-		MachineIDs: body.MachineIds, Published: body.Published, ShowLive: body.ShowLive, Position: body.Position,
+		MachineIDs: body.MachineIds, Published: body.Published, ShowLive: body.ShowLive, OnStartPage: body.OnStartPage, Position: body.Position,
 	}
 }
 
@@ -643,7 +644,7 @@ func (s *Server) UpdateWebsiteDevice(
 	device, err := s.website.UpdateDevice(ctx, p, r.DeviceId, b.ExpectedVersion, websiteDeviceInput(openapi.WebsiteDeviceInput{
 		Slug: b.Slug, Name: b.Name, Category: b.Category, Kind: b.Kind, Summary: b.Summary, Specs: b.Specs, Ideas: b.Ideas, Steps: b.Steps,
 		ImageId: b.ImageId, SceneImageId: b.SceneImageId, MaterialGroupId: b.MaterialGroupId, MachineIds: b.MachineIds,
-		Published: b.Published, ShowLive: b.ShowLive, Position: b.Position,
+		Published: b.Published, ShowLive: b.ShowLive, OnStartPage: b.OnStartPage, Position: b.Position,
 	}), requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
