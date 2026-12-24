@@ -266,6 +266,18 @@ func (s *Service) Join(
 	if !principal.Has(authorization.EventsSignup) {
 		return MyAssignment{}, apperror.PermissionDenied
 	}
+	return s.join(ctx, principal, eventID, shiftID, requirementID, false, requestID)
+}
+
+// join is Join without its permission check. With publicOnly it takes only places that people without an account can
+// take on the public page.
+func (s *Service) join(
+	ctx context.Context,
+	principal authorization.Principal,
+	eventID, shiftID, requirementID uuid.UUID,
+	publicOnly bool,
+	requestID *uuid.UUID,
+) (MyAssignment, error) {
 	q := eventsdb.New(s.pool)
 	person, err := q.GetEventPerson(ctx, principal.PersonID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -293,12 +305,16 @@ func (s *Service) Join(
 		return MyAssignment{}, err
 	}
 	status := EventStatus(event.Status)
-	if status == EventStatusDraft && !canSeeDrafts(principal) {
+	if status == EventStatusDraft && !publicOnly && !canSeeDrafts(principal) {
 		return MyAssignment{}, apperror.NotFound
 	}
 	shift, requirement, err := lockAssignmentTarget(ctx, q, eventID, shiftID, requirementID)
 	if err != nil {
 		return MyAssignment{}, err
+	}
+	if publicOnly && (!event.IsPublic || !event.PublicSignupEnabled || !shift.IsPublic || !requirement.IsPublic ||
+		PublicSignup(requirement.PublicSignup) == PublicSignupNone) {
+		return MyAssignment{}, signupUnavailable()
 	}
 	switch shiftSignupBlock(
 		status,
@@ -438,6 +454,17 @@ func (s *Service) Leave(
 	if err := validateVersion(expectedVersion); err != nil {
 		return err
 	}
+	return s.leave(ctx, principal, eventID, assignmentID, &expectedVersion, requestID)
+}
+
+// leave is Leave without its permission check; without expectedVersion it ends the assignment as it is.
+func (s *Service) leave(
+	ctx context.Context,
+	principal authorization.Principal,
+	eventID, assignmentID uuid.UUID,
+	expectedVersion *int64,
+	requestID *uuid.UUID,
+) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -462,7 +489,7 @@ func (s *Service) Leave(
 	if err != nil {
 		return err
 	}
-	if int64(assignment.Version) != expectedVersion {
+	if expectedVersion != nil && int64(assignment.Version) != *expectedVersion {
 		return apperror.StaleWrite
 	}
 	if AssignmentStatus(assignment.Status) != AssignmentStatusActive {
@@ -482,7 +509,7 @@ func (s *Service) Leave(
 	if _, err = q.CancelEventAssignment(ctx, eventsdb.CancelEventAssignmentParams{
 		CancelledByAccountID: &actor,
 		ID:                   assignmentID,
-		ExpectedVersion:      int32(expectedVersion),
+		ExpectedVersion:      assignment.Version,
 	}); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return apperror.StaleWrite

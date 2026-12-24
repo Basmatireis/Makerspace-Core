@@ -6349,6 +6349,70 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /website-account/event-signups:
+    get:
+      tags: [Website account]
+      operationId: listWebsiteAccountEventSignups
+      summary: What the signed-in visitor signed up for
+      description: >-
+        Registrations and helpers' places of the visitor's account. `upcoming` is what is not over yet, earliest first, `past` the last 20 others, latest first. Cancelled signups are left out; when the event itself is cancelled they stay, with `cancelled` true and `canCancel` false. Signups made without an account are managed with the link they came with and are not listed.
+      security: [{websiteKey: [], websiteSession: []}]
+      responses:
+        "200": {description: Signups., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteAccountEventSignups"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website-account/event-signups/{signupId}/cancel:
+    parameters:
+      - {name: signupId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Website account]
+      operationId: cancelWebsiteAccountEventSignup
+      summary: Cancel a signup of the signed-in visitor
+      description: >-
+        409 `signup_closed` when `canCancel` is false. A signup that is not the visitor's own answers 404.
+      security: [{websiteKey: [], websiteSession: []}]
+      responses:
+        "204": {description: Cancelled.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website-account/events/{publicId}/signups:
+    parameters: [{$ref: "#/components/parameters/PublicEventId"}]
+    post:
+      tags: [Website account]
+      operationId: createWebsiteAccountEventSignup
+      summary: Sign the visitor up as a helper
+      description: >-
+        With the name and address of the account, so without a code. Takes the positions that people without an account can take; others answer 409 `signup_unavailable`. Further 409 codes: `signup_not_open`, `signup_closed`, `already_assigned`, `requirement_full`, `training_missing`, `assignment_conflict` (another shift at the same time).
+      security: [{websiteKey: [], websiteSession: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteAccountHelperSignupRequest"}}}}
+      responses:
+        "201": {description: Signed up., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteAccountEventSignup"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website-account/events/{publicId}/attendance/{eventAttendanceId}/registrations:
+    parameters: [{$ref: "#/components/parameters/PublicEventId"}, {$ref: "#/components/parameters/EventAttendanceId"}]
+    post:
+      tags: [Website account]
+      operationId: createWebsiteAccountEventRegistration
+      summary: Register the visitor for an event or programme item
+      description: >-
+        With the name of the account, so without a code. Takes the registrations that are open to people without an account; others answer 409 `signup_unavailable`. Further 409 codes: `registration_closed`, `registration_full`, `already_registered`, `event_read_only`.
+      security: [{websiteKey: [], websiteSession: []}]
+      responses:
+        "201": {description: Registered., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteAccountEventSignup"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /website/colors:
     get:
       tags: [Website]
@@ -30003,6 +30067,47 @@ components:
         openJobs: {type: array, items: {$ref: "#/components/schemas/WebsiteAccountJob"}, description: Jobs with a price that are on no order yet.}
         openOrders: {type: array, items: {$ref: "#/components/schemas/WebsiteAccountOrder"}}
         finishedOrders: {type: array, items: {$ref: "#/components/schemas/WebsiteAccountOrder"}}
+    WebsiteAccountHelperSignupRequest:
+      type: object
+      additionalProperties: false
+      required: [shiftId, requirementId]
+      properties:
+        shiftId: {$ref: "#/components/schemas/UUIDv7"}
+        requirementId: {$ref: "#/components/schemas/UUIDv7"}
+    WebsiteAccountSignupEvent:
+      type: object
+      additionalProperties: false
+      required: [publicId, title, color, status]
+      properties:
+        publicId: {type: string, nullable: true, description: Null while the event has no public page.}
+        title: {$ref: "#/components/schemas/WebsiteText"}
+        color: {$ref: "#/components/schemas/EventColor"}
+        status: {$ref: "#/components/schemas/EventStatus"}
+    WebsiteAccountEventSignup:
+      type: object
+      additionalProperties: false
+      required: [id, kind, event, eventAttendanceId, shiftId, requirementId, name, position, location, startsAt, endsAt, cancelled, canCancel]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        kind: {type: string, enum: [attendee, helper], x-enum-varnames: [WebsiteAccountSignupAttendee, WebsiteAccountSignupHelper]}
+        event: {$ref: "#/components/schemas/WebsiteAccountSignupEvent"}
+        eventAttendanceId: {type: string, format: uuid, nullable: true, description: Only for attendees.}
+        shiftId: {type: string, format: uuid, nullable: true, description: For helpers and for a registration of a shift.}
+        requirementId: {type: string, format: uuid, nullable: true, description: Only for helpers.}
+        name: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "Programme item or shift; null for the whole event."}
+        position: {type: string, nullable: true, description: Only for helpers.}
+        location: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
+        startsAt: {type: string, format: date-time, nullable: true, description: "Of the programme item or shift, else of the whole public programme, else of the public shifts; null when there are none any more."}
+        endsAt: {type: string, format: date-time, nullable: true}
+        cancelled: {type: boolean, description: "The event, programme item or shift does not take place."}
+        canCancel: {type: boolean}
+    WebsiteAccountEventSignups:
+      type: object
+      additionalProperties: false
+      required: [upcoming, past]
+      properties:
+        upcoming: {type: array, items: {$ref: "#/components/schemas/WebsiteAccountEventSignup"}}
+        past: {type: array, items: {$ref: "#/components/schemas/WebsiteAccountEventSignup"}}
     WebsiteColor:
       type: object
       additionalProperties: false
@@ -30461,12 +30566,13 @@ components:
     PublicWebsiteMachine:
       type: object
       additionalProperties: false
-      required: [name, device, onStartPage, status, availableFrom, state, progressPercent, remainingMinutes]
+      required: [name, device, onStartPage, status, limited, availableFrom, state, progressPercent, remainingMinutes]
       properties:
         name: {type: string}
         device: {$ref: "#/components/schemas/WebsiteSlug"}
         onStartPage: {type: boolean, description: "Whether the home page lists it among what is running; the switch of its device."}
         status: {$ref: "#/components/schemas/PublicWebsiteMachineStatus"}
+        limited: {type: boolean, description: "The machine works with limits; only with available and in_use."}
         availableFrom: {type: string, format: date, nullable: true, description: "Expected day the machine works again; only with maintenance and out_of_order, null when unknown or already past."}
         state: {$ref: "#/components/schemas/SignagePlayerMachineState"}
         progressPercent: {type: integer, nullable: true, minimum: 0, maximum: 100}

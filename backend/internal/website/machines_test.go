@@ -37,6 +37,9 @@ func TestLiveMachineStatus(t *testing.T) {
 			if got.Status != test.status || got.WhilePrinting() != test.printing {
 				t.Errorf("status = %s, while printing %s", got.Status, got.WhilePrinting())
 			}
+			if got.Limited != (test.condition == "limited") {
+				t.Errorf("limited = %t", got.Limited)
+			}
 			if (got.AvailableFrom == nil) != (test.from == nil) || (test.from != nil && !got.AvailableFrom.Equal(*test.from)) {
 				t.Errorf("available from = %v, want %v", got.AvailableFrom, test.from)
 			}
