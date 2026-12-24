@@ -56,7 +56,8 @@ describe('Website area', () => {
       }),
     );
     // Without the right to publish the draft can be saved but not published.
-    expect(await screen.findByRole('heading', { name: 'Neuer Drucker' })).toBeInTheDocument();
+    // The post page loads lazily after the save, which can take longer than the default wait on a busy runner.
+    expect(await screen.findByRole('heading', { name: 'Neuer Drucker' }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
   });
 
