@@ -4,6 +4,10 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ## [Unreleased]
 
+### Changed
+
+- **New sign-in page with the makerspace's machines.** The form stands directly on the page, without a card, and beside it (above it on phones) a 3D line drawing shows the laser cutter, the printers, the embroidery machine, the scanner, the drill press and the vinyl cutter at work, two at a time. The drawing is decoration and shows no machine status. It loads after the form, follows light and dark mode and the brand colours, can be paused, and starts paused for people who prefer reduced motion. It belongs to the bundled sign-in background: an installation with its own background image, or none, shows that instead. The outlined buttons for the other sign-in methods are readable in dark mode. All ways to sign in work as before.
+
 ## [0.22.0] - 2026-12-07
 
 ### Added

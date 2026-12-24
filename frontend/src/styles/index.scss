@@ -1984,23 +1984,94 @@ body.panel-sheet-open .app-main > * {
   display: grid;
   gap: $spacing-04;
   padding-block-start: $spacing-06;
-  border-block-start: 1px solid var(--cds-border-subtle);
+  border-block-start: 1px solid theme.$border-subtle;
 }
 
 .auth-card__section-label {
-  color: var(--cds-text-secondary);
+  color: theme.$text-secondary;
   @include type-style('label-01');
 }
 
-.auth-card__support {
+// The sign-in page: the form stands on the page itself, beside the scene with the makerspace's machines. The page
+// background is a hint of the brand colours and is the floor the machines stand on.
+.login-page {
+  --login-form-width: 24rem;
+  --login-page-gutter: #{$spacing-07};
+  --login-floor-start: color-mix(in srgb, var(--app-brand-primary) 10%, #{theme.$background});
+  --login-floor-end: color-mix(in srgb, var(--app-brand-accent) 15%, #{theme.$background});
+  // Fields, not opaque boxes: the floor's colour shows through.
+  --cds-field: color-mix(in srgb, #{theme.$text-primary} 5%, transparent);
+  --cds-field-hover: color-mix(in srgb, #{theme.$text-primary} 9%, transparent);
+
+  position: relative;
+  isolation: isolate;
   display: grid;
-  gap: $spacing-03;
-  padding: $spacing-05;
+  grid-template-columns: calc(var(--login-form-width) + var(--login-page-gutter)) minmax(0, 1fr);
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  background: linear-gradient(
+    160deg,
+    var(--login-floor-start) 0%,
+    color-mix(in srgb, var(--login-floor-start) 40%, #{theme.$background}) 38%,
+    color-mix(in srgb, var(--login-floor-end) 25%, #{theme.$background}) 66%,
+    var(--login-floor-end) 100%
+  );
 }
 
-.auth-card__support-title {
-  font-weight: 600;
-  @include type-style('heading-compact-01');
+:root.cds--g100 .login-page {
+  --login-floor-start: color-mix(in srgb, var(--app-brand-primary) 18%, #{theme.$background});
+  --login-floor-end: color-mix(in srgb, var(--app-brand-accent) 11%, #{theme.$background});
+  --cds-field: color-mix(in srgb, #{theme.$text-primary} 8%, transparent);
+  --cds-field-hover: color-mix(in srgb, #{theme.$text-primary} 13%, transparent);
+  // The brand colour is too dark for an outline and its label on the dark floor.
+  --cds-button-tertiary: #{theme.$text-primary};
+  --cds-button-tertiary-hover: #{theme.$text-primary};
+  --cds-button-tertiary-active: #{theme.$text-secondary};
+}
+
+// An installation's own background takes the place of the scene; on phones, where it would lie under the form, it is
+// left out.
+.login-page:not(.login-page--scene)::before {
+  @include background-art(var(--app-auth-background-image), -1);
+  inset-inline-start: calc(var(--login-form-width) + var(--login-page-gutter) + #{$spacing-07});
+}
+
+.login-page__form {
+  padding-block: clamp(#{$spacing-06}, 6vh, #{$spacing-10}) $spacing-07;
+  padding-inline-start: var(--login-page-gutter);
+}
+
+.login-page .auth-card__brand {
+  padding-block-start: $spacing-07;
+  margin-block-end: $spacing-03;
+  background: var(--app-brand-gradient) top / 100% 4px no-repeat;
+}
+
+// In the bottom corner of the scene; in the brand row where the scene is a band above the form.
+.login-page__scene-toggle {
+  position: absolute;
+  z-index: 1;
+  inset-block-end: $spacing-05;
+  inset-inline-end: $spacing-05;
+}
+
+.login-page__footer {
+  display: grid;
+  gap: $spacing-05;
+  padding-block-start: $spacing-06;
+  border-block-start: 1px solid theme.$border-subtle;
+}
+
+.login-page__scene {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(var(--login-form-width) + var(--login-page-gutter)) 0;
+}
+
+.login-page__canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
 }
 
 .legal-links {
@@ -2352,6 +2423,50 @@ body.panel-sheet-open .app-main > * {
   .branding-settings-grid,
   .branding-assets-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 74rem) {
+  .login-page {
+    --login-form-width: 26rem;
+    --login-page-gutter: #{$spacing-09};
+  }
+}
+
+@media (min-width: 106rem) {
+  .login-page {
+    --login-form-width: 27rem;
+    --login-page-gutter: #{$spacing-10};
+  }
+}
+
+@media (max-width: 56.25rem) {
+  .login-page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .login-page:not(.login-page--scene)::before {
+    display: none;
+  }
+
+  .login-page__scene {
+    position: relative;
+    grid-row: 1;
+    block-size: 15.625rem;
+    border-block-end: 1px solid theme.$border-subtle;
+    inset: auto;
+  }
+
+  .login-page__form {
+    inline-size: min(100%, 30rem);
+    padding: $spacing-06 $spacing-05 $spacing-07;
+    margin-inline: auto;
+  }
+
+  .login-page__scene-toggle {
+    position: static;
+    margin-inline-start: auto;
   }
 }
 
