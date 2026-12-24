@@ -25,6 +25,7 @@ import {
 import { DateTimeInput } from '../../app/DateInput';
 import { instantToZonedDateTimeValue, isZonedDateTimeValue, zonedDateTimeValueToISO } from '../../app/dateTime';
 import { PageShell } from '../../app/PageShell';
+import { InlineLoadingState } from '../../app/PageState';
 import { useNotify } from '../../app/toasts';
 import { UnsavedChangesDialog } from '../../app/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../../app/useUnsavedChanges';
@@ -36,6 +37,7 @@ import {
   postStatus,
   textDraft,
   textRequest,
+  useReturnFocus,
   useWebsiteRights,
   type TextDraft,
 } from './model';
@@ -94,7 +96,8 @@ const requestOf = (values: Values) => ({
 /** `/website/posts/new` and `/website/posts/:postId`. */
 export function PostEditorPage() {
   const { postId } = useParams();
-  const post = useQuery({ ...postQuery(postId ?? ''), enabled: postId !== undefined });
+  // The form starts from fresh data, not from what an earlier visit left in the cache.
+  const post = useQuery({ ...postQuery(postId ?? ''), enabled: postId !== undefined, refetchOnMount: 'always' });
   const colors = useQuery(colorsQuery());
   // Loading the current version after a conflict starts the editor again.
   const [round, setRound] = useState(0);
@@ -108,11 +111,11 @@ export function PostEditorPage() {
       />
     </QueryBoundary>
   );
-  if (postId === undefined || post.data) return page;
+  if (postId === undefined || (post.data && post.isFetchedAfterMount)) return page;
   return (
     <PageShell title="Post" breadcrumbs={[{ label: 'Website' }, { label: 'Posts', to: websitePaths.posts }]}>
       <QueryBoundary query={post} label="post">
-        {null}
+        <InlineLoadingState label="Loading post" />
       </QueryBoundary>
     </PageShell>
   );
@@ -133,6 +136,7 @@ function PostEditor({
   const { canManage, canPublish } = useWebsiteRights();
   // The version these edits started from; a refetch in the background must not replace it.
   const [post, setPost] = useState(loaded);
+  const [preview, setPreview] = useState(false);
   const [dialog, setDialog] = useState<'publish' | 'delete' | null>(null);
   const form = useForm<Values>({ defaultValues: valuesOf(post) });
   const { isDirty } = form.formState;
@@ -197,7 +201,13 @@ function PostEditor({
         <Button
           kind="primary"
           disabled={save.isPending || (Boolean(post) && !isDirty)}
-          onClick={() => void form.handleSubmit((values) => save.mutate(values))()}
+          onClick={() =>
+            void form.handleSubmit(
+              (values) => save.mutate(values),
+              // The message stands at the field, which the preview hides.
+              () => setPreview(false),
+            )()
+          }
         >
           {save.isPending ? 'Saving…' : post ? 'Save' : 'Create draft'}
         </Button>
@@ -237,7 +247,7 @@ function PostEditor({
               readOnly={readOnly}
               helperText="Shown in the overview"
             />
-            <BodyField form={form} readOnly={readOnly} />
+            <BodyField form={form} readOnly={readOnly} preview={preview} onPreview={setPreview} />
             <section>
               <h2 className="ws-section-title">Button</h2>
               <ButtonFields
@@ -388,8 +398,17 @@ function PostEditor({
   );
 }
 
-function BodyField({ form, readOnly }: { form: ReturnType<typeof useForm<Values>>; readOnly: boolean }) {
-  const [preview, setPreview] = useState(false);
+function BodyField({
+  form,
+  readOnly,
+  preview,
+  onPreview,
+}: {
+  form: ReturnType<typeof useForm<Values>>;
+  readOnly: boolean;
+  preview: boolean;
+  onPreview: (preview: boolean) => void;
+}) {
   const body = useWatch({ control: form.control, name: 'body' });
   return (
     <div className="ws-stack ws-stack--tight">
@@ -397,7 +416,7 @@ function BodyField({ form, readOnly }: { form: ReturnType<typeof useForm<Values>
         size="sm"
         aria-label="Text view"
         selectedIndex={preview ? 1 : 0}
-        onChange={({ name }) => setPreview(name === 'preview')}
+        onChange={({ name }) => onPreview(name === 'preview')}
       >
         <Switch name="write" text="Write" />
         <Switch name="preview" text="Preview" />
@@ -443,6 +462,7 @@ function PublishDialog({
   onClose: () => void;
   onPublish: (at: string) => void;
 }) {
+  useReturnFocus();
   const [mode, setMode] = useState<'now' | 'at'>(current ? 'at' : 'now');
   const [at, setAt] = useState(() => instantToZonedDateTimeValue(current ?? new Date()));
   const [problem, setProblem] = useState<string | null>(null);

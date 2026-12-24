@@ -26,6 +26,7 @@ import {
   isZonedDateTimeValue,
   zonedDateTimeValueToISO,
 } from '../../app/dateTime';
+import { useNow } from '../../app/useNow';
 import { PageShell } from '../../app/PageShell';
 import { EmptyState } from '../../app/PageState';
 import { RowActions } from '../../app/RowActions';
@@ -36,7 +37,7 @@ import {
   optionalTextRequest,
   textDraft,
   textRequest,
-  useOpenedAt,
+  useReturnFocus,
   useWebsiteRights,
   type TextDraft,
 } from './model';
@@ -54,7 +55,7 @@ import { colorsQuery, noticesQuery, websiteKeys } from './queries';
 
 export function NoticesPage() {
   const { canManage, canPublish } = useWebsiteRights();
-  const now = useOpenedAt();
+  const now = useNow(30_000);
   const notices = useQuery(noticesQuery());
   const colors = useQuery(colorsQuery());
   const [editing, setEditing] = useState<WebsiteNotice | 'new' | null>(null);
@@ -150,6 +151,8 @@ function DeleteNotice({ notice, onClose }: { notice: WebsiteNotice; onClose: () 
       await queryClient.invalidateQueries({ queryKey: websiteKeys.notices() });
       onClose();
     },
+    // An outdated version: the next try starts from the current one.
+    onError: () => queryClient.invalidateQueries({ queryKey: websiteKeys.notices() }),
   });
   return (
     <DeleteDialog title="Delete notice" mutation={remove} onClose={onClose}>
@@ -187,6 +190,7 @@ function NoticeModal({
   canPublish: boolean;
   onClose: () => void;
 }) {
+  useReturnFocus();
   const queryClient = useQueryClient();
   const form = useForm<Values>({
     defaultValues: {

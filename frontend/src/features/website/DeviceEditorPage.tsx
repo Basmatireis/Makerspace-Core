@@ -18,7 +18,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import type { WebsiteDevice, WebsiteDeviceList, WebsiteMachineChoice } from '../../api/generated/models';
 import { createWebsiteDevice, deleteWebsiteDevice, updateWebsiteDevice } from '../../api/generated/website/website';
 import { PageShell } from '../../app/PageShell';
-import { ErrorState } from '../../app/PageState';
+import { ErrorState, InlineLoadingState } from '../../app/PageState';
 import { useNotify } from '../../app/toasts';
 import { UnsavedChangesDialog } from '../../app/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../../app/useUnsavedChanges';
@@ -87,10 +87,11 @@ const requestOf = (values: Values) => ({
 /** `/website/devices/new` and `/website/devices/:deviceId`. */
 export function DeviceEditorPage() {
   const { deviceId } = useParams();
-  const devices = useQuery(devicesQuery());
+  // The form starts from fresh data, not from what an earlier visit left in the cache.
+  const devices = useQuery({ ...devicesQuery(), refetchOnMount: 'always' });
   const [round, setRound] = useState(0);
   const device = devices.data?.items.find((item) => item.id === deviceId);
-  if (devices.data && (deviceId === undefined || device))
+  if (devices.data && devices.isFetchedAfterMount && (deviceId === undefined || device))
     return (
       <DeviceEditor
         key={`${deviceId ?? 'new'}-${round}`}
@@ -102,7 +103,11 @@ export function DeviceEditorPage() {
   return (
     <PageShell title="Device" breadcrumbs={[{ label: 'Website' }, { label: 'Devices', to: websitePaths.devices }]}>
       <QueryBoundary query={devices} label="device">
-        <ErrorState title="Device not found" message="Somebody may have deleted it." />
+        {devices.isFetchedAfterMount ? (
+          <ErrorState title="Device not found" message="Somebody may have deleted it." />
+        ) : (
+          <InlineLoadingState label="Loading device" />
+        )}
       </QueryBoundary>
     </PageShell>
   );

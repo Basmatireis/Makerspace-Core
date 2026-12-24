@@ -162,7 +162,7 @@ func (s *Service) UploadImage(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	stored, cleanup, err := s.files.StoreReaderInTransaction(
-		ctx, tx, principal, name, contentType, bytes.NewReader(data),
+		ctx, tx, principal, "website-"+id.String()+"."+format, contentType, bytes.NewReader(data),
 		storage.Metadata{Size: int64(len(data)), SHA256: sha256.Sum256(data)}, requestID,
 	)
 	if err != nil {
@@ -236,7 +236,7 @@ func (s *Service) UpdateImage(
 	var result Image
 	err = s.change(ctx, principal, requestID, func(tx pgx.Tx) (audit.Event, error) {
 		q := websitedb.New(tx)
-		public, err := q.WebsiteImageIsPublic(ctx, websitedb.WebsiteImageIsPublicParams{ID: id, Now: s.now()})
+		public, err := q.WebsiteImageIsPublicOrPlanned(ctx, id)
 		if err != nil {
 			return audit.Event{}, err
 		}

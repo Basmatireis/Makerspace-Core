@@ -42,6 +42,15 @@ SELECT (EXISTS (SELECT 1 FROM website_posts p JOIN website_colors c ON c.id = p.
                 AND n.starts_at <= sqlc.arg(now)::timestamptz AND n.ends_at > sqlc.arg(now)::timestamptz)
      OR EXISTS (SELECT 1 FROM website_devices d WHERE d.published AND (d.image_id = sqlc.arg(id)::uuid OR d.scene_image_id = sqlc.arg(id)::uuid)))::boolean AS public;
 
+-- name: WebsiteImageIsPublicOrPlanned :one
+-- True while a published or planned post, a published notice (in any period) or a published device uses the image.
+SELECT (EXISTS (SELECT 1 FROM website_posts p JOIN website_colors c ON c.id = p.color_id
+                WHERE p.published_at IS NOT NULL
+                  AND (p.banner_image_id = sqlc.arg(id)::uuid OR p.cover_image_id = sqlc.arg(id)::uuid
+                       OR (p.cover_image_id IS NULL AND c.default_image_id = sqlc.arg(id)::uuid)))
+     OR EXISTS (SELECT 1 FROM website_notices n WHERE n.banner_image_id = sqlc.arg(id)::uuid AND n.published)
+     OR EXISTS (SELECT 1 FROM website_devices d WHERE d.published AND (d.image_id = sqlc.arg(id)::uuid OR d.scene_image_id = sqlc.arg(id)::uuid)))::boolean AS public;
+
 -- Colours -----------------------------------------------------------------------------------------------------
 
 -- name: ListWebsiteColors :many

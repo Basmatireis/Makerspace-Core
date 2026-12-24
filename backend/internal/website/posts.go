@@ -243,8 +243,8 @@ func (s *Service) SetPostPublication(
 	publishedAt *time.Time,
 	requestID *uuid.UUID,
 ) (Post, error) {
-	if !principal.Has(authorization.WebsitePublish) {
-		return Post{}, apperror.PermissionDenied
+	if err := requireManage(principal, true); err != nil {
+		return Post{}, err
 	}
 	var result Post
 	err := s.change(ctx, principal, requestID, func(tx pgx.Tx) (audit.Event, error) {

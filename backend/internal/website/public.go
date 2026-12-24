@@ -170,6 +170,21 @@ func (s *Service) PublicMaterial(ctx context.Context) ([]PublicMaterialGroup, er
 	return result, nil
 }
 
+// publicName is the name chosen for the website, else the colour, else the name in the inventory. The inventory puts the
+// manufacturer into names it makes itself; such a name is replaced by the material type.
+func publicName(article MaterialArticle) Text {
+	maker := strings.ToLower(optional.Value(article.Manufacturer))
+	switch {
+	case article.PublicName != nil:
+		return *article.PublicName
+	case article.ColorName != nil:
+		return Text{De: *article.ColorName}
+	case maker != "" && strings.Contains(strings.ToLower(article.Name), maker):
+		return Text{De: article.TypeName}
+	}
+	return Text{De: article.Name}
+}
+
 func publicItems(groupID uuid.UUID, articles []MaterialArticle) []PublicMaterialItem {
 	items := []PublicMaterialItem{}
 	seen := map[string]int{}
@@ -177,13 +192,7 @@ func publicItems(groupID uuid.UUID, articles []MaterialArticle) []PublicMaterial
 		if !article.Public || article.GroupID == nil || *article.GroupID != groupID {
 			continue
 		}
-		name := Text{De: article.Name}
-		switch {
-		case article.PublicName != nil:
-			name = *article.PublicName
-		case article.ColorName != nil:
-			name = Text{De: *article.ColorName}
-		}
+		name := publicName(article)
 		variant, hex := optional.Value(article.Variant), strings.ToLower(optional.Value(article.ColorHex))
 		key := strings.Join([]string{article.TypeName, strings.ToLower(name.De), strings.ToLower(variant), hex}, "\x00")
 		if index, found := seen[key]; found {

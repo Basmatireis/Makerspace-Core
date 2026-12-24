@@ -40,12 +40,13 @@ export function QueryBoundary({
   label,
   children,
 }: {
-  query: Pick<UseQueryResult, 'isPending' | 'isError' | 'error' | 'refetch'>;
+  query: Pick<UseQueryResult, 'data' | 'isPending' | 'error' | 'refetch'>;
   label: string;
   children: ReactNode;
 }) {
   if (query.isPending) return <InlineLoadingState label={`Loading ${label}`} />;
-  if (query.isError)
+  // A failed refetch keeps showing what is there; replacing an open form by an error would lose the edits.
+  if (query.data === undefined)
     return (
       <ErrorState
         message={errorMessage(query.error, `The ${label} could not be loaded.`)}

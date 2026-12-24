@@ -79,6 +79,8 @@ type Querier interface {
 	UpdateWebsitePost(ctx context.Context, arg UpdateWebsitePostParams) (WebsitePost, error)
 	// True while something the public website shows uses the image.
 	WebsiteImageIsPublic(ctx context.Context, arg WebsiteImageIsPublicParams) (bool, error)
+	// True while a published or planned post, a published notice (in any period) or a published device uses the image.
+	WebsiteImageIsPublicOrPlanned(ctx context.Context, id uuid.UUID) (bool, error)
 	WebsiteMaterialExists(ctx context.Context, id uuid.UUID) (bool, error)
 	WebsiteMaterialTypeExists(ctx context.Context, id uuid.UUID) (bool, error)
 }

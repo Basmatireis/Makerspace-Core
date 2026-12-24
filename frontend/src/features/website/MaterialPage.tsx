@@ -51,6 +51,7 @@ import {
   shownChoice,
   textDraft,
   textRequest,
+  useReturnFocus,
   useWebsiteRights,
   type TextDraft,
 } from './model';
@@ -202,18 +203,41 @@ function TypeList({
 }) {
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: websiteKeys.material() });
+  // The controls follow the click at once; the refetch afterwards brings what the server made of it.
+  const showAtOnce = async (change: (current: WebsiteMaterial) => WebsiteMaterial) => {
+    await queryClient.cancelQueries({ queryKey: websiteKeys.material() });
+    queryClient.setQueryData<WebsiteMaterial>(websiteKeys.material(), (current) => current && change(current));
+  };
   const setType = useMutation({
     mutationFn: ({ id, request }: { id: string; request: WebsiteMaterialTypeRequest }) =>
       setWebsiteMaterialType(id, request),
+    // One change after the other, in the order of the clicks.
+    scope: { id: 'website-material' },
+    onMutate: async ({ id, request }) => {
+      setArticle.reset();
+      await showAtOnce((current) => ({
+        ...current,
+        types: current.types.map((type) => (type.id === id ? { ...type, ...request } : type)),
+      }));
+    },
     onSettled: refresh,
   });
   const setArticle = useMutation({
-    mutationFn: ({ id, request }: { id: string; request: WebsiteMaterialArticleRequest }) =>
+    mutationFn: ({ id, request }: { id: string; request: WebsiteMaterialArticleRequest; checked: boolean }) =>
       setWebsiteMaterialArticle(id, request),
+    scope: { id: 'website-material' },
+    onMutate: async ({ id, request, checked }) => {
+      setType.reset();
+      await showAtOnce((current) => ({
+        ...current,
+        articles: current.articles.map((article) =>
+          article.id === id ? { ...article, shown: request.shown, public: checked } : article,
+        ),
+      }));
+    },
     onSettled: refresh,
   });
   const error = setType.error ?? setArticle.error;
-  const busy = setType.isPending || setArticle.isPending;
   const needle = search.trim().toLowerCase();
   const rows = material.types
     .map((type) => {
@@ -231,7 +255,7 @@ function TypeList({
         id={`type-group-${type.id}`}
         labelText="Group on the website"
         value={type.groupId ?? ''}
-        disabled={!editable || busy}
+        disabled={!editable}
         onChange={(event) =>
           setType.mutate({
             id: type.id,
@@ -252,7 +276,7 @@ function TypeList({
           labelA="Only the ticked ones"
           labelB="Yes, except the unticked ones"
           toggled={type.showAll}
-          disabled={!editable || busy}
+          disabled={!editable}
           onToggle={(showAll) => setType.mutate({ id: type.id, request: { groupId: type.groupId, showAll } })}
         />
       )}
@@ -297,10 +321,11 @@ function TypeList({
                       id={`article-${article.id}`}
                       labelText={articleLabel(article)}
                       checked={article.public}
-                      disabled={!editable || busy || !type.groupId}
+                      disabled={!editable || !type.groupId}
                       onChange={(_, { checked }) =>
                         setArticle.mutate({
                           id: article.id,
+                          checked,
                           request: { shown: shownChoice(checked, type.showAll), publicName: article.publicName },
                         })
                       }
@@ -369,6 +394,7 @@ function GroupModal({
   nextPosition: number;
   onClose: () => void;
 }) {
+  useReturnFocus();
   const queryClient = useQueryClient();
   const form = useForm<GroupValues>({
     defaultValues: {
@@ -477,6 +503,7 @@ function PositionField({ control, id }: { control: ReturnType<typeof useForm<Gro
 }
 
 function ArticleNameModal({ article, onClose }: { article: WebsiteMaterialArticle; onClose: () => void }) {
+  useReturnFocus();
   const queryClient = useQueryClient();
   const form = useForm<{ name: TextDraft }>({ defaultValues: { name: textDraft(article.publicName) } });
   const save = useMutation({
@@ -506,7 +533,7 @@ function ArticleNameModal({ article, onClose }: { article: WebsiteMaterialArticl
           id="article-name"
           label="Name"
           maxLength={100}
-          helperText={`Empty shows “${article.colorName ?? article.name}”`}
+          helperText="Empty shows the colour, or the article's name without the manufacturer"
         />
         <SaveError error={save.error} />
       </div>

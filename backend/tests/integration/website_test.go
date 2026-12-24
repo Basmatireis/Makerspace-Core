@@ -124,6 +124,19 @@ func TestWebsitePostsNeedThePublishRightForWhatIsPublic(t *testing.T) {
 	_, err = f.service.UpdatePost(ctx, f.editor, post.ID, planned.Version, websitePostInput("Heimlich"), nil)
 	wantWebsiteError(t, err, apperror.PermissionDenied)
 
+	banner := f.uploadImage(t, "geplant.jpg")
+	withBanner := websitePostInput("Geplant")
+	withBanner.BannerImageID = &banner.ID
+	planned, err = f.service.UpdatePost(ctx, f.publisher, post.ID, planned.Version, withBanner, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.service.UpdateImage(ctx, f.editor, banner.ID, banner.Version, website.ImageInput{Name: "x"}, nil)
+	wantWebsiteError(t, err, apperror.PermissionDenied)
+	publishOnly, _ := signageActor(t, f.pool, "website-publish-only", authorization.WebsitePublish)
+	_, err = f.service.SetPostPublication(ctx, publishOnly, post.ID, planned.Version, nil, nil)
+	wantWebsiteError(t, err, apperror.PermissionDenied)
+
 	earlier := now.Add(-time.Hour)
 	published, err := f.service.SetPostPublication(ctx, f.publisher, post.ID, planned.Version, &earlier, nil)
 	if err != nil {
@@ -148,7 +161,28 @@ func TestWebsitePostsNeedThePublishRightForWhatIsPublic(t *testing.T) {
 	if err := f.service.DeletePost(ctx, f.editor, post.ID, withdrawn.Version, nil); err != nil {
 		t.Fatal(err)
 	}
-	assertCount(t, f.pool, `SELECT count(*) FROM audit_events WHERE action LIKE 'website_post.%' AND resource_id = $1`, 5, post.ID)
+	assertCount(t, f.pool, `SELECT count(*) FROM audit_events WHERE action LIKE 'website_post.%' AND resource_id = $1`, 6, post.ID)
+}
+
+func TestWebsiteReadsNeedTheReadPermission(t *testing.T) {
+	f := newWebsiteFixture(t)
+	ctx := testContext(t)
+	image := f.uploadImage(t, "bild.jpg")
+	post, err := f.service.CreatePost(ctx, f.editor, websitePostInput("Entwurf"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, read := range map[string]func() error{
+		"post":       func() error { _, err := f.service.GetPost(ctx, f.nobody, post.ID); return err },
+		"notices":    func() error { _, err := f.service.ListNotices(ctx, f.nobody); return err },
+		"images":     func() error { _, err := f.service.ListImages(ctx, f.nobody); return err },
+		"image data": func() error { _, err := f.service.OpenImage(ctx, f.nobody, image.ID); return err },
+		"colours":    func() error { _, err := f.service.ListColors(ctx, f.nobody); return err },
+		"material":   func() error { _, err := f.service.ReadMaterial(ctx, f.nobody); return err },
+		"devices":    func() error { _, _, err := f.service.ListDevices(ctx, f.nobody); return err },
+	} {
+		t.Run(name, func(t *testing.T) { wantWebsiteError(t, read(), apperror.PermissionDenied) })
+	}
 }
 
 func TestWebsiteNoticeShowsOnlyInItsTime(t *testing.T) {
@@ -179,6 +213,8 @@ func TestWebsiteNoticeShowsOnlyInItsTime(t *testing.T) {
 	if err != nil || notice == nil || notice.ID != current.ID || notice.Color == "" {
 		t.Fatalf("notice = %+v, %v", notice, err)
 	}
+	_, err = f.service.UpdateNotice(ctx, f.editor, current.ID, current.Version, draft, nil)
+	wantWebsiteError(t, err, apperror.PermissionDenied)
 	wantWebsiteError(t, f.service.DeleteNotice(ctx, f.editor, current.ID, current.Version, nil), apperror.PermissionDenied)
 	if err := f.service.DeleteNotice(ctx, f.publisher, current.ID, current.Version, nil); err != nil {
 		t.Fatal(err)
@@ -237,6 +273,7 @@ func TestWebsiteImagesArePublicOnlyWhileUsed(t *testing.T) {
 
 	wantAppError(t, f.service.DeleteImage(ctx, f.publisher, image.ID, nil), http.StatusConflict, "website_in_use")
 	wantAppError(t, f.service.DeleteColor(ctx, f.publisher, colors[0].ID, nil), http.StatusConflict, "website_in_use")
+	wantWebsiteError(t, f.service.DeleteColor(ctx, f.editor, colors[1].ID, nil), apperror.PermissionDenied)
 	unused := f.uploadImage(t, "frei.jpg")
 	if err := f.service.DeleteImage(ctx, f.editor, unused.ID, nil); err != nil {
 		t.Fatal(err)
@@ -291,6 +328,8 @@ func TestWebsiteMaterialIsHiddenUntilChosen(t *testing.T) {
 		t.Fatalf("items = %+v", got)
 	}
 	hidden := false
+	wantWebsiteError(t, f.service.SetMaterialArticle(ctx, f.editor, red, &hidden, nil, nil), apperror.PermissionDenied)
+	wantWebsiteError(t, f.service.DeleteMaterialGroup(ctx, f.editor, group.ID, nil), apperror.PermissionDenied)
 	if err := f.service.SetMaterialArticle(ctx, f.publisher, red, &hidden, nil, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -340,6 +379,7 @@ func TestWebsiteDevicesAndLiveMachines(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(1)
+	wantWebsiteError(t, f.service.DeleteDevice(ctx, f.editor, device.ID, device.Version, nil), apperror.PermissionDenied)
 	// Withdrawing counts as changing something public.
 	input.Published = false
 	_, err = f.service.UpdateDevice(ctx, f.editor, device.ID, device.Version, input, nil)

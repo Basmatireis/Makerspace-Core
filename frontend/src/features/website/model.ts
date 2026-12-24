@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { WebsiteNotice, WebsitePost, WebsiteText } from '../../api/generated/models';
 import { ApiError } from '../../api/http-client';
 import { formatDateTime } from '../../app/dateTime';
@@ -89,7 +89,13 @@ const REFERENCES: Record<string, { label: string; href: (id: string) => string }
 export const referenceOf = (reference: WebsiteReference) =>
   REFERENCES[reference.kind] ?? { label: reference.kind, href: () => websitePaths.posts };
 
-/** Keeps "now" of the first render, so that a status does not flip while the page is open. */
-export function useOpenedAt(): number {
-  return useState(() => Date.now())[0];
+/** Gives the focus back to what opened a dialog that is unmounted to close it, which Carbon's Modal does not do. */
+export function useReturnFocus() {
+  const [launcher] = useState(() => document.activeElement);
+  useEffect(
+    () => () => {
+      if (launcher instanceof HTMLElement && launcher.isConnected) launcher.focus();
+    },
+    [launcher],
+  );
 }

@@ -175,3 +175,13 @@ func TestPublicItemsMergeWhatLooksTheSame(t *testing.T) {
 		t.Fatalf("items = %+v", items)
 	}
 }
+
+func TestPublicNameLeavesOutTheManufacturer(t *testing.T) {
+	article := MaterialArticle{TypeName: "PETG", Name: "PETG · Prusa", Manufacturer: pointer("Prusa")}
+	if name := publicName(article); name.De != "PETG" {
+		t.Errorf("name = %q", name.De)
+	}
+	if name := publicName(MaterialArticle{TypeName: "Bike parts", Name: "Brake cable"}); name.De != "Brake cable" {
+		t.Errorf("name = %q", name.De)
+	}
+}

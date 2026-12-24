@@ -13,9 +13,10 @@ import {
 import { Add } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
+import { useNow } from '../../app/useNow';
 import { PageShell } from '../../app/PageShell';
 import { EmptyState } from '../../app/PageState';
-import { postStatus, useOpenedAt, useWebsiteRights } from './model';
+import { postStatus, useWebsiteRights } from './model';
 import { QueryBoundary, StatusTag, Swatch } from './parts';
 import { websitePaths } from './paths';
 import { colorsQuery, postsQuery } from './queries';
@@ -23,7 +24,7 @@ import { colorsQuery, postsQuery } from './queries';
 export function PostsPage() {
   const navigate = useNavigate();
   const { canManage } = useWebsiteRights();
-  const now = useOpenedAt();
+  const now = useNow(30_000);
   const posts = useQuery(postsQuery());
   const colors = useQuery(colorsQuery()).data?.items;
   const items = posts.data?.items ?? [];

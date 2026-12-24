@@ -39,7 +39,15 @@ import { PageShell } from '../../app/PageShell';
 import { EmptyState } from '../../app/PageState';
 import { RowActions } from '../../app/RowActions';
 import { IMAGE_TYPES, imageUrl, uploadImageFile } from './imageUpload';
-import { errorMessage, optionalLine, optionalTextRequest, textDraft, useWebsiteRights, type TextDraft } from './model';
+import {
+  errorMessage,
+  optionalLine,
+  optionalTextRequest,
+  textDraft,
+  useReturnFocus,
+  useWebsiteRights,
+  type TextDraft,
+} from './model';
 import { DeleteDialog, ImagePicker, QueryBoundary, SaveError, Swatch, TextPair } from './parts';
 import { colorsQuery, imagesQuery, websiteKeys } from './queries';
 
@@ -162,6 +170,7 @@ const isWebAddress = (value: string) =>
   value.trim() === '' || /^https:\/\/[^\s/]+/.test(value.trim()) || 'Start with https://';
 
 function ImageModal({ image, canManage, onClose }: { image: WebsiteImage; canManage: boolean; onClose: () => void }) {
+  useReturnFocus();
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState(false);
   const form = useForm<ImageValues>({
@@ -201,7 +210,14 @@ function ImageModal({ image, canManage, onClose }: { image: WebsiteImage; canMan
   });
   if (deleting)
     return (
-      <DeleteDialog title="Delete image" mutation={remove} onClose={onClose}>
+      <DeleteDialog
+        title="Delete image"
+        mutation={remove}
+        onClose={() => {
+          remove.reset();
+          setDeleting(false);
+        }}
+      >
         <p>“{image.name}” is deleted.</p>
       </DeleteDialog>
     );
@@ -393,6 +409,7 @@ function DeleteColor({ color, onClose }: { color: WebsiteColor; onClose: () => v
 type ColorValues = { name: string; hex: string; defaultImageId: string | null };
 
 function ColorModal({ color, onClose }: { color?: WebsiteColor; onClose: () => void }) {
+  useReturnFocus();
   const queryClient = useQueryClient();
   const form = useForm<ColorValues>({
     defaultValues: { name: color?.name ?? '', hex: color?.hex ?? '', defaultImageId: color?.defaultImageId ?? null },

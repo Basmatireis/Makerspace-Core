@@ -43,6 +43,8 @@ Open days come from the existing `GET /public/open-days`.
 
 The API is stable for the website: fields are added, not renamed or removed. It never returns quantities, prices, manufacturers, storage places, jobs or names of people. Machines whose running job was hidden from signage are left out. Everything not public answers 404, like something that does not exist.
 
+An article is shown under its name for the website, else its colour, else its name in the inventory. Names the inventory builds itself contain the manufacturer; then the material type is shown. A manufacturer that staff typed into a colour or a website name is not recognised.
+
 ## Data
 
 Tables `website_*` (migration `00170_website.sql`). They name nobody; who changed what is in the audit log, with field names only. Image bytes are in the files module.

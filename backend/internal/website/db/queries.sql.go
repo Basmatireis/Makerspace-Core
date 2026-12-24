@@ -1679,6 +1679,23 @@ func (q *Queries) WebsiteImageIsPublic(ctx context.Context, arg WebsiteImageIsPu
 	return public, err
 }
 
+const websiteImageIsPublicOrPlanned = `-- name: WebsiteImageIsPublicOrPlanned :one
+SELECT (EXISTS (SELECT 1 FROM website_posts p JOIN website_colors c ON c.id = p.color_id
+                WHERE p.published_at IS NOT NULL
+                  AND (p.banner_image_id = $1::uuid OR p.cover_image_id = $1::uuid
+                       OR (p.cover_image_id IS NULL AND c.default_image_id = $1::uuid)))
+     OR EXISTS (SELECT 1 FROM website_notices n WHERE n.banner_image_id = $1::uuid AND n.published)
+     OR EXISTS (SELECT 1 FROM website_devices d WHERE d.published AND (d.image_id = $1::uuid OR d.scene_image_id = $1::uuid)))::boolean AS public
+`
+
+// True while a published or planned post, a published notice (in any period) or a published device uses the image.
+func (q *Queries) WebsiteImageIsPublicOrPlanned(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, websiteImageIsPublicOrPlanned, id)
+	var public bool
+	err := row.Scan(&public)
+	return public, err
+}
+
 const websiteMaterialExists = `-- name: WebsiteMaterialExists :one
 SELECT EXISTS (SELECT 1 FROM materials WHERE id = $1 AND deleted_at IS NULL)::boolean AS found
 `
