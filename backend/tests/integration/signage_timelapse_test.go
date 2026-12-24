@@ -31,7 +31,7 @@ func posterWidget(machine uuid.UUID, clips int) json.RawMessage {
 	text := `{"de":"Hallo","en":"Hello"}`
 	return json.RawMessage(fmt.Sprintf(
 		`{"type":"poster","name":"Makerspace","logoMediaId":null,
-		"colors":{"primary":"#534ea6","secondary":"#e87724","accent":"#ffbf00"},"languages":"both","appearance":"light",
+		"colors":{"primary":"#534ea6","secondary":"#e87724","accent":"#ffbf00"},"languages":"both","languageSeconds":30,"appearance":"light",
 		"darkFrom":"17:00","darkUntil":"08:00","scenes":[{"kind":"timelapse","seconds":15},{"kind":"calendar","seconds":12}],
 		"texts":{"closedHeadline":%[1]s,"openHeadline":%[1]s,"subline":%[1]s,"photosIntro":%[1]s,"timelapseTitle":%[1]s,"calendarTitle":%[1]s},
 		"photos":[],"drawings":[],"machineIds":[%[2]q],"timelapseCount":%[3]d,"timelapseMaxAgeDays":30,"qrUrl":""}`,

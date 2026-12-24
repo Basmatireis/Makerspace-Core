@@ -6,7 +6,7 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ### Added
 
-- **Signage: posters.** A new widget turns a portrait display into an advertising screen: a column with clock, name and logo, changing scenes (drawn machines, livestream of up to three printers, project photos, a four-week calendar and timelapses) and a fixed area with the next open day and a QR code, which switches to "open now" while an open day runs, also offline. Scenes without content are skipped. Order, duration, photos, texts, colours, languages (German, English or by turns) and dark hours are set in the screen editor; New screen offers it as "Poster (portrait)". Timelapse clips in the player's live data carry `printSeconds`. See [docs/signage.md](docs/signage.md#poster-widget).
+- **Signage: posters.** A new widget turns a portrait display into an advertising screen: a column with clock, name and logo, changing scenes (drawn machines, livestream of up to three printers, project photos, a four-week calendar and timelapses) and a fixed area with the next open day and a QR code, which switches to "open now" while an open day runs, also offline. Scenes without content are skipped. Order, duration, photos, texts, colours, languages (German, English or by turns, with an adjustable time per language) and dark hours are set in the screen editor; New screen offers it as "Poster (portrait)". Timelapse clips in the player's live data carry `printSeconds`. See [docs/signage.md](docs/signage.md#poster-widget).
 
 ### Security
 

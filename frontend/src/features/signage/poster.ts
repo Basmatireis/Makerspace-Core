@@ -15,6 +15,8 @@ export const POSTER_LIMITS = {
   scenes: 12,
   minSeconds: 5,
   maxSeconds: 300,
+  minLanguageSeconds: 10,
+  maxLanguageSeconds: 600,
   photos: 20,
   machines: 20,
   timelapseCount: 20,
@@ -78,6 +80,7 @@ export function defaultPoster(brand: PosterBrand = NEUTRAL_BRAND): SignagePoster
       accent: lower(brand.colors.accent),
     },
     languages: 'both',
+    languageSeconds: 30,
     appearance: 'schedule',
     darkFrom: '17:00',
     darkUntil: '08:00',
@@ -136,6 +139,8 @@ export function posterError(widget: SignagePosterWidget): string | null {
   if (widget.name.trim() === '' || [...widget.name].length > POSTER_LIMITS.name)
     return `The name in the column has 1 to ${POSTER_LIMITS.name} characters.`;
   if (Object.values(widget.colors).some((color) => !COLOR.test(color))) return 'Poster colours must be #rrggbb.';
+  if (!within(widget.languageSeconds, POSTER_LIMITS.minLanguageSeconds, POSTER_LIMITS.maxLanguageSeconds))
+    return `A language stays ${POSTER_LIMITS.minLanguageSeconds} to ${POSTER_LIMITS.maxLanguageSeconds} seconds.`;
   if (!CLOCK.test(widget.darkFrom) || !CLOCK.test(widget.darkUntil)) return 'Enter the dark hours as times.';
   if (widget.appearance === 'schedule' && widget.darkFrom === widget.darkUntil)
     return 'The dark hours must start and end at different times.';

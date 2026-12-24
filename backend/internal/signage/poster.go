@@ -9,13 +9,15 @@ import (
 )
 
 const (
-	maxPosterNameRunes  = 40
-	maxPosterTextRunes  = 80
-	maxPosterTitleLines = 3
-	maxPosterScenes     = 12
-	minPosterSeconds    = 5
-	maxPosterSeconds    = 300
-	maxPosterPhotos     = 20
+	maxPosterNameRunes       = 40
+	maxPosterTextRunes       = 80
+	maxPosterTitleLines      = 3
+	maxPosterScenes          = 12
+	minPosterSeconds         = 5
+	maxPosterSeconds         = 300
+	maxPosterPhotos          = 20
+	minPosterLanguageSeconds = 10
+	maxPosterLanguageSeconds = 600
 )
 
 // posterClockPattern matches the wall-clock times (HH:MM) between which a scheduled poster is dark.
@@ -27,9 +29,10 @@ type posterW struct {
 	Name        string        `json:"name"`
 	LogoMediaID *uuid.UUID    `json:"logoMediaId"`
 	Colors      *posterColors `json:"colors"`
-	// Languages both shows one full round of scenes in German, the next one in English.
-	Languages  PosterLanguages  `json:"languages"`
-	Appearance PosterAppearance `json:"appearance"`
+	// Languages both alternates German and English; each stays for at least LanguageSeconds and changes with a scene.
+	Languages       PosterLanguages  `json:"languages"`
+	LanguageSeconds int              `json:"languageSeconds"`
+	Appearance      PosterAppearance `json:"appearance"`
 	// DarkFrom and DarkUntil bound the dark hours of a scheduled poster in the display's local time; they may wrap midnight.
 	DarkFrom  string          `json:"darkFrom"`
 	DarkUntil string          `json:"darkUntil"`
@@ -101,6 +104,11 @@ func (w *posterW) validate(block string, refs *WidgetRefs) error {
 	if !inSet(w.Languages, PosterLanguagesDe, PosterLanguagesEn, PosterLanguagesBoth) ||
 		!inSet(w.Appearance, PosterAppearanceLight, PosterAppearanceDark, PosterAppearanceSchedule) {
 		return blockError(block, "poster languages or appearance is invalid")
+	}
+	if w.LanguageSeconds < minPosterLanguageSeconds || w.LanguageSeconds > maxPosterLanguageSeconds {
+		return blockError(
+			block, "languageSeconds must be between %d and %d", minPosterLanguageSeconds, maxPosterLanguageSeconds,
+		)
 	}
 	if !posterClockPattern.MatchString(w.DarkFrom) || !posterClockPattern.MatchString(w.DarkUntil) {
 		return blockError(block, "darkFrom and darkUntil must be times like 17:00")

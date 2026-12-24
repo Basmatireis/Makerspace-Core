@@ -50,8 +50,9 @@ afterEach(() => {
 });
 
 describe('Poster', () => {
-  it('plays the scenes with content by turns and changes the language after each round', () => {
+  it('plays the scenes with content by turns and changes the language once its time is over', () => {
     const widget = poster({
+      languageSeconds: 15,
       scenes: [
         { kind: 'machines', seconds: 10 },
         { kind: 'live', seconds: 10 },

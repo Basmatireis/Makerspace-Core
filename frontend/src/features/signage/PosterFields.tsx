@@ -278,6 +278,20 @@ function LookSection({ widget, onChange }: SectionProps) {
         <RadioButton id="wf-poster-de" value="de" labelText="German" />
         <RadioButton id="wf-poster-en" value="en" labelText="English" />
       </RadioButtonGroup>
+      {widget.languages === 'both' && (
+        <NumberInput
+          id="wf-poster-language-seconds"
+          label="Seconds per language"
+          helperText="The language changes with the next scene after this time, never within a scene."
+          min={POSTER_LIMITS.minLanguageSeconds}
+          max={POSTER_LIMITS.maxLanguageSeconds}
+          value={widget.languageSeconds}
+          onChange={(_, { value }) => {
+            const next = clampInt(value, POSTER_LIMITS.minLanguageSeconds, POSTER_LIMITS.maxLanguageSeconds);
+            if (next !== null) onChange({ ...widget, languageSeconds: next });
+          }}
+        />
+      )}
       <RadioButtonGroup
         legendText="Appearance"
         name="wf-poster-appearance"

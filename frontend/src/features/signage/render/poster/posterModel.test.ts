@@ -137,26 +137,56 @@ describe('the sequence', () => {
     { kind: 'machines' as const, seconds: 5 },
   ];
 
-  it('skips scenes without content and switches the language after a full round', () => {
+  it('skips scenes without content', () => {
     const available = { ...ALL, live: false };
-    const first = firstPosition(scenes, available);
-    const second = nextPosition(scenes, available, first);
-    const third = nextPosition(scenes, available, second);
+    const sequence = { scenes, languageSeconds: 30 };
+    const first = firstPosition(sequence, available);
+    const second = nextPosition(sequence, available, first);
+    const third = nextPosition(sequence, available, second);
     expect([first, second, third].map(({ index }) => index)).toEqual([0, 2, 0]);
     expect([first, second, third].map(({ turn }) => turn)).toEqual([0, 1, 2]);
-    expect([first, second, third].map(({ round }) => languageOf({ languages: 'both' }, round))).toEqual([
-      'de',
-      'de',
-      'en',
-    ]);
-    expect(languageOf({ languages: 'en' }, 0)).toBe('en');
   });
 
   it('has no scene while none has content and starts again when one gets some', () => {
     const nothing = { ...ALL, machines: false, live: false };
-    const empty = firstPosition(scenes, nothing);
+    const empty = firstPosition({ scenes, languageSeconds: 30 }, nothing);
     expect(empty.index).toBe(-1);
-    expect(nextPosition(scenes, { ...nothing, live: true }, empty).index).toBe(1);
+    expect(nextPosition({ scenes, languageSeconds: 30 }, { ...nothing, live: true }, empty).index).toBe(1);
+  });
+});
+
+describe('the language', () => {
+  /** The languages of the scenes in each round, such as `de de en`. */
+  const rounds = (seconds: number[], languageSeconds: number, count: number) => {
+    const sequence = { scenes: seconds.map((item) => ({ kind: 'machines' as const, seconds: item })), languageSeconds };
+    let position = firstPosition(sequence, ALL);
+    return Array.from({ length: count }, () =>
+      seconds
+        .map(() => {
+          const language = languageOf({ languages: 'both' }, position);
+          position = nextPosition(sequence, ALL, position);
+          return language;
+        })
+        .join(' '),
+    );
+  };
+
+  it('changes with the first scene after the set time', () => {
+    expect(rounds([20, 20, 20, 20], 30, 2)).toEqual(['de de en en', 'en en de de']);
+  });
+
+  it('shows every scene in the other language in the next round, also where the time alone would not', () => {
+    expect(rounds([30, 30], 30, 3)).toEqual(['de en', 'en de', 'de en']);
+    expect(rounds([30, 30, 30], 30, 3)).toEqual(['de en de', 'en de en', 'de en de']);
+  });
+
+  it('keeps one language for rounds shorter than the set time', () => {
+    expect(rounds([10, 10], 30, 5)).toEqual(['de de', 'de de', 'en en', 'en en', 'de de']);
+  });
+
+  it('stays the same when the poster has only one', () => {
+    const position = firstPosition({ scenes: [{ kind: 'machines', seconds: 5 }], languageSeconds: 10 }, ALL);
+    expect(languageOf({ languages: 'en' }, position)).toBe('en');
   });
 });
 

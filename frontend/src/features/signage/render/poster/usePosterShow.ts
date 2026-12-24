@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react';
-import type { SignagePosterScene, SignagePosterSceneKind } from '../../../../api/generated/models';
+import type { SignagePosterScene, SignagePosterSceneKind, SignagePosterWidget } from '../../../../api/generated/models';
 import { firstPosition, nextPosition, type Position } from './posterModel';
 
 /** Coloured stripes sweep over the stage; the content changes while they cover it. Matches the timing in poster.css. */
@@ -10,11 +10,12 @@ export type Wipe = { id: number; kind: SignagePosterSceneKind | null };
 
 /** Plays the scenes that have content one after the other. `still` freezes the first one. */
 export function usePosterShow(
-  scenes: readonly SignagePosterScene[],
+  widget: Pick<SignagePosterWidget, 'scenes' | 'languageSeconds'>,
   available: Record<SignagePosterSceneKind, boolean>,
   { still, reducedMotion, onChange }: { still: boolean; reducedMotion: boolean; onChange: () => void },
 ) {
-  const [position, setPosition] = useState<Position>(() => firstPosition([...scenes], available));
+  const { scenes } = widget;
+  const [position, setPosition] = useState<Position>(() => firstPosition(widget, available));
   const [wipe, setWipe] = useState<Wipe | null>(null);
   // The scenes can change while the poster is edited, and a scene can run out of content while it is on.
   const scene = scenes[position.index] as SignagePosterScene | undefined;
@@ -23,7 +24,7 @@ export function usePosterShow(
   const seconds = scene?.seconds ?? null;
 
   const land = () => {
-    setPosition(nextPosition([...scenes], available, position));
+    setPosition(nextPosition(widget, available, position));
     onChange();
   };
   const advance = () => {
@@ -32,7 +33,7 @@ export function usePosterShow(
       land();
       return;
     }
-    const next = nextPosition([...scenes], available, position);
+    const next = nextPosition(widget, available, position);
     setWipe({ id: next.visit, kind: scenes[next.index]?.kind ?? null });
   };
   const timeUp = useEffectEvent(advance);

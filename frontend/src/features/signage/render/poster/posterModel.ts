@@ -95,52 +95,88 @@ export function availableKinds(widget: SignagePosterWidget, data: RenderData): R
 }
 
 /**
- * Where the poster is in its sequence. `round` counts full rounds (the language follows it), `visit` every change and
- * `turns` how often each kind of scene was on, so the next drawing, clip or photos follow.
+ * Where the poster is in its sequence. `visit` counts every change and `turns` how often each kind of scene was on, so
+ * the next drawing, clip or photos follow.
  */
 export type Position = {
   /** Index in the widget's scenes; -1 while no scene has content. */
   index: number;
-  round: number;
   visit: number;
   turn: number;
   turns: Partial<Record<SignagePosterSceneKind, number>>;
+  tongue: Tongue;
+};
+
+/** The language of a poster that shows both, and what decides when it changes. */
+type Tongue = {
+  language: Language;
+  /** Seconds of scenes since the language changed. */
+  spoken: number;
+  /** The same, but only within the current round. */
+  spokenInRound: number;
+  /** The language this round began in, and whether it changed since. */
+  roundBegan: Language;
+  changedInRound: boolean;
 };
 
 type Scenes = SignagePosterWidget['scenes'];
 type Available = Record<SignagePosterSceneKind, boolean>;
+type Sequence = { scenes: Scenes; languageSeconds: number };
 
-function enter(scenes: Scenes, index: number, previous: Pick<Position, 'visit' | 'turns'>, round: number): Position {
-  const visit = previous.visit + 1;
-  if (index === -1) return { index, round, visit, turn: 0, turns: previous.turns };
-  const { kind } = scenes[index];
-  const turn = previous.turns[kind] ?? 0;
-  return { index, round, visit, turn, turns: { ...previous.turns, [kind]: turn + 1 } };
+const otherLanguage = (language: Language): Language => (language === 'de' ? 'en' : 'de');
+
+/**
+ * The language after a scene of `seconds`. It changes once it was on for `languageSeconds`. If it only did that, a
+ * fixed sequence could show a scene in the same language for ever. So a round in which the language changed is followed
+ * by one that begins in the other language than it did, and a round too short for a change stays in one language.
+ */
+function nextTongue(tongue: Tongue, seconds: number, languageSeconds: number, newRound: boolean): Tongue {
+  const { language, roundBegan, changedInRound } = tongue;
+  const spoken = tongue.spoken + seconds;
+  const spokenInRound = tongue.spokenInRound + seconds;
+  const due = changedInRound ? language === roundBegan : spoken >= languageSeconds;
+  if (newRound) {
+    const next = due ? otherLanguage(language) : language;
+    return { language: next, spoken: due ? 0 : spoken, spokenInRound: 0, roundBegan: next, changedInRound: false };
+  }
+  if (spokenInRound < languageSeconds) return { ...tongue, spoken, spokenInRound };
+  return { language: otherLanguage(language), spoken: 0, spokenInRound: 0, roundBegan, changedInRound: true };
 }
 
-export const firstPosition = (scenes: Scenes, available: Available): Position =>
+function enter(scenes: Scenes, index: number, previous: Pick<Position, 'visit' | 'turns'>, tongue: Tongue): Position {
+  const visit = previous.visit + 1;
+  if (index === -1) return { index, visit, turn: 0, turns: previous.turns, tongue };
+  const { kind } = scenes[index];
+  const turn = previous.turns[kind] ?? 0;
+  return { index, visit, turn, turns: { ...previous.turns, [kind]: turn + 1 }, tongue };
+}
+
+export const firstPosition = ({ scenes }: Sequence, available: Available): Position =>
   enter(
     scenes,
     scenes.findIndex((scene) => available[scene.kind]),
     { visit: -1, turns: {} },
-    0,
+    { language: 'de', spoken: 0, spokenInRound: 0, roundBegan: 'de', changedInRound: false },
   );
 
 /** The next scene with content after `position`, which may be the same one again. */
-export function nextPosition(scenes: Scenes, available: Available, position: Position): Position {
+export function nextPosition(
+  { scenes, languageSeconds }: Sequence,
+  available: Available,
+  position: Position,
+): Position {
+  const seconds = position.index >= 0 && position.index < scenes.length ? scenes[position.index].seconds : 0;
   for (let step = 1; step <= scenes.length; step += 1) {
     const at = position.index + step;
     const index = at % scenes.length;
     if (available[scenes[index].kind])
-      return enter(scenes, index, position, position.round + (at >= scenes.length ? 1 : 0));
+      return enter(scenes, index, position, nextTongue(position.tongue, seconds, languageSeconds, at >= scenes.length));
   }
-  return enter(scenes, -1, position, position.round);
+  return enter(scenes, -1, position, position.tongue);
 }
 
-export const languageOf = (widget: Pick<SignagePosterWidget, 'languages'>, round: number): Language => {
-  if (widget.languages !== 'both') return widget.languages;
-  return round % 2 === 0 ? 'de' : 'en';
-};
+export const languageOf = (widget: Pick<SignagePosterWidget, 'languages'>, position: Position): Language =>
+  widget.languages === 'both' ? position.tongue.language : widget.languages;
 
 export type PosterDay = {
   key: string;

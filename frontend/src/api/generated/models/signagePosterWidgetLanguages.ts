@@ -20,7 +20,7 @@
  */
 
 /**
- * `both` switches between German and English after every full round of scenes.
+ * `both` switches between German and English, see `languageSeconds`.
  */
 export type SignagePosterWidgetLanguages = typeof SignagePosterWidgetLanguages[keyof typeof SignagePosterWidgetLanguages];
 

@@ -18,7 +18,7 @@ func posterJSON(t *testing.T, change func(poster map[string]any)) string {
 	poster := map[string]any{
 		"type": "poster", "name": "Makerspace", "logoMediaId": nil,
 		"colors":    map[string]any{"primary": "#534ea6", "secondary": "#e87724", "accent": "#ffbf00"},
-		"languages": "both", "appearance": "schedule", "darkFrom": "17:00", "darkUntil": "08:00",
+		"languages": "both", "languageSeconds": 30, "appearance": "schedule", "darkFrom": "17:00", "darkUntil": "08:00",
 		"scenes": []any{map[string]any{"kind": "machines", "seconds": 14}},
 		"texts": map[string]any{
 			"closedHeadline": map[string]any{"de": "Einfach\nmal\nmachen.", "en": "Just\nstart\nmaking."},
@@ -98,6 +98,8 @@ func TestPosterRejectsInvalidSettings(t *testing.T) {
 		"missing texts":       func(poster map[string]any) { delete(poster, "texts") },
 		"bad colour":          set("colors", map[string]any{"primary": "red", "secondary": "#e87724", "accent": "#ffbf00"}),
 		"unknown language":    set("languages", "fr"),
+		"hasty languages":     set("languageSeconds", 9),
+		"slow languages":      set("languageSeconds", 601),
 		"unknown appearance":  set("appearance", "auto"),
 		"bad time":            set("darkFrom", "24:00"),
 		"empty dark hours":    set("darkUntil", "17:00"),

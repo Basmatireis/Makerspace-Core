@@ -64,7 +64,7 @@ export function PosterWidget({
   const maybeChangeColumn = () => {
     if (Math.random() < 0.5) setAlternate((value) => !value);
   };
-  const { position, scene, wipe, skip } = usePosterShow(widget.scenes, availableKinds(widget, data), {
+  const { position, scene, wipe, skip } = usePosterShow(widget, availableKinds(widget, data), {
     still,
     reducedMotion,
     onChange: maybeChangeColumn,
@@ -74,7 +74,7 @@ export function PosterWidget({
   const dark = isDark(widget, now);
   const palette = posterPalette(widget.colors, dark);
   const languages = languagesOf(widget);
-  const language = languageOf(widget, position.round);
+  const language = languageOf(widget, position);
   const logo = widget.logoMediaId ? data.assetUrl(widget.logoMediaId) : null;
   const scale = Math.min(width / WIDTH, height / HEIGHT);
 

@@ -52,6 +52,14 @@ describe('Poster fields', () => {
     expect(seen.current.texts.calendarTitle).toEqual({ de: 'Termine', en: 'Drop in.' });
   });
 
+  it('asks how long a language stays only when the poster shows both', async () => {
+    const seen = setup(defaultPoster(brand));
+    fireEvent.change(screen.getByLabelText('Seconds per language'), { target: { value: '60' } });
+    expect(seen.current.languageSeconds).toBe(60);
+    await userEvent.setup().click(screen.getByLabelText('English'));
+    expect(screen.queryByLabelText('Seconds per language')).not.toBeInTheDocument();
+  });
+
   it('edits the word of a photo and explains what is not saved', () => {
     const seen = setup({ ...defaultPoster(brand), photos: [photo('Nähen.')] });
     fireEvent.change(screen.getByLabelText('Word (English)'), { target: { value: 'Sew.' } });

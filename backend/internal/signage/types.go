@@ -205,7 +205,7 @@ const (
 	TimelapseSourceMachines TimelapseSource = "machines"
 )
 
-// PosterLanguages is which languages a poster shows; both switches after every full round of scenes.
+// PosterLanguages is which languages a poster shows; both alternates them.
 type PosterLanguages string
 
 const (

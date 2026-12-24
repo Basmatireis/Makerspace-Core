@@ -42,8 +42,14 @@ export interface SignagePosterWidget {
   /** Logo at the bottom of the column (light on a coloured ground); null shows none. */
   logoMediaId: UUIDv7 | null;
   colors: SignagePosterColors;
-  /** `both` switches between German and English after every full round of scenes. */
+  /** `both` switches between German and English, see `languageSeconds`. */
   languages: SignagePosterWidgetLanguages;
+  /**
+     * With `both`, a language stays at least this long and changes with the next scene, so that every scene appears in both languages over the rounds.
+     * @minimum 10
+     * @maximum 600
+     */
+  languageSeconds: number;
   /** `schedule` is dark from `darkFrom` until `darkUntil`. */
   appearance: SignagePosterWidgetAppearance;
   /** @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$ */
