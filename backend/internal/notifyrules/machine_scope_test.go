@@ -130,3 +130,19 @@ func TestMailTextsDropThePrintPageForPeopleWithoutAPassword(t *testing.T) {
 		t.Fatal("a mail without a print page was treated as one")
 	}
 }
+
+func TestMailTextsLeadVisitorsToTheWebsite(t *testing.T) {
+	d := NewDispatcher(nil, nil).WithPublicBaseURL("https://lab.example.test/").WithWebsite(nil, "/account/prints/")
+	run := uuid.New()
+	page := "https://www.example.test/account/prints/" + run.String()
+	inText := Action{Title: "Timelapse ready", Body: "Watch it: " + d.printPageAddress(run) + "\nThanks"}
+	_, body, link := d.newMailTexts(inText, PrintPageLink(run), "Rule").forWebsite(d, "https://www.example.test", inText)
+	if body != "Watch it: "+page+"\nThanks" || link != nil {
+		t.Fatalf("address in the text: %q %v", body, link)
+	}
+	onButton := Action{Title: "Timelapse ready", Body: "Have a look."}
+	_, body, link = d.newMailTexts(onButton, PrintPageLink(run), "Rule").forWebsite(d, "https://www.example.test", onButton)
+	if body != "Have a look.\n\n"+page || link != nil {
+		t.Fatalf("address on the button: %q %v", body, link)
+	}
+}

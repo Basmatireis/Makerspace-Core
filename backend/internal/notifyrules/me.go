@@ -128,7 +128,7 @@ func (s *Service) answerConsentsTx(
 	deviceID *uuid.UUID,
 	requestID *uuid.UUID,
 ) ([]string, error) {
-	if place != PlaceApp && place != PlaceKiosk && place != PlaceProfile {
+	if place != PlaceApp && place != PlaceKiosk && place != PlaceProfile && place != PlaceWebsite {
 		return nil, apperror.InvalidField("place: must be app, kiosk or profile")
 	}
 	if len(answers) > MaxCategories {

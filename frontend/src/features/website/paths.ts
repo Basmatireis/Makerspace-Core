@@ -8,4 +8,5 @@ export const websitePaths = {
   newDevice: '/website/devices/new',
   device: (id: string) => `/website/devices/${encodeURIComponent(id)}`,
   images: '/website/images',
+  connection: '/website/connection',
 } as const;

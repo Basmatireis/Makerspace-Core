@@ -32,6 +32,8 @@ type Querier interface {
 	GetCurrentWebsiteNotice(ctx context.Context, now time.Time) (WebsiteNotice, error)
 	GetPublicWebsitePost(ctx context.Context, arg GetPublicWebsitePostParams) (WebsitePost, error)
 	GetWebsiteColor(ctx context.Context, id uuid.UUID) (WebsiteColor, error)
+	// Connection --------------------------------------------------------------------------------------------------
+	GetWebsiteConnection(ctx context.Context) (WebsiteConnection, error)
 	GetWebsiteDeviceForUpdate(ctx context.Context, id uuid.UUID) (WebsiteDevice, error)
 	GetWebsiteImage(ctx context.Context, id uuid.UUID) (GetWebsiteImageRow, error)
 	GetWebsiteMaterialGroupForUpdate(ctx context.Context, id uuid.UUID) (WebsiteMaterialGroup, error)
@@ -70,6 +72,8 @@ type Querier interface {
 	LockWebsiteImage(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	PutWebsiteMaterial(ctx context.Context, arg PutWebsiteMaterialParams) error
 	PutWebsiteMaterialType(ctx context.Context, arg PutWebsiteMaterialTypeParams) error
+	SetWebsiteAddress(ctx context.Context, arg SetWebsiteAddressParams) (WebsiteConnection, error)
+	SetWebsiteKey(ctx context.Context, keyDigest []byte) (WebsiteConnection, error)
 	SetWebsitePostPublication(ctx context.Context, arg SetWebsitePostPublicationParams) (WebsitePost, error)
 	UpdateWebsiteColor(ctx context.Context, arg UpdateWebsiteColorParams) (WebsiteColor, error)
 	UpdateWebsiteDevice(ctx context.Context, arg UpdateWebsiteDeviceParams) (WebsiteDevice, error)

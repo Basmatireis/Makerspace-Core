@@ -210,6 +210,10 @@ export function AppNavigation({ currentUser, legal, onNavigate }: AppNavigationP
       website.push({ label, to, active: pathname.startsWith(to) });
     }
   }
+  if (hasPermission(currentUser, 'website.connection.manage')) {
+    const to = '/website/connection';
+    website.push({ label: 'Connection', to, active: pathname.startsWith(to) });
+  }
 
   const workingGroups: NavigationItem[] = [];
   if (hasPermission(currentUser, 'working_groups.read')) {

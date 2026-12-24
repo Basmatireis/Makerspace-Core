@@ -27,11 +27,16 @@ type Service struct {
 	pool  *pgxpool.Pool
 	files *files.Service
 	now   func() time.Time
+	// endSessions is set by WithSessionEnder.
+	endSessions SessionEnder
 }
 
 // NewService builds the service.
 func NewService(pool *pgxpool.Pool, fileService *files.Service) *Service {
-	return &Service{pool: pool, files: fileService, now: func() time.Time { return time.Now().UTC() }}
+	return &Service{
+		pool: pool, files: fileService, now: func() time.Time { return time.Now().UTC() },
+		endSessions: func(context.Context, pgx.Tx, string) error { return nil },
+	}
 }
 
 // Reference names one entity that blocks a deletion.

@@ -77,6 +77,16 @@ type Dispatcher struct {
 	// publicBaseURL is the installation's address without a trailing slash; placeholders that stand for an address
 	// (the print page) start with it.
 	publicBaseURL string
+	// website returns the address of the public website when visitors can sign in there, else ""; websitePrintPath is its
+	// page of one print.
+	website          func(context.Context) (string, error)
+	websitePrintPath string
+}
+
+// WithWebsite sets where people who cannot sign in to the app find their prints.
+func (d *Dispatcher) WithWebsite(address func(context.Context) (string, error), printPath string) *Dispatcher {
+	d.website, d.websitePrintPath = address, printPath
+	return d
 }
 
 // WithPublicBaseURL sets the installation's public address (PUBLIC_BASE_URL) that address placeholders start with.

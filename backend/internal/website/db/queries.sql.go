@@ -469,6 +469,26 @@ func (q *Queries) GetWebsiteColor(ctx context.Context, id uuid.UUID) (WebsiteCol
 	return i, err
 }
 
+const getWebsiteConnection = `-- name: GetWebsiteConnection :one
+
+SELECT singleton, address, key_digest, key_created_at, version, updated_at FROM website_connection WHERE singleton
+`
+
+// Connection --------------------------------------------------------------------------------------------------
+func (q *Queries) GetWebsiteConnection(ctx context.Context) (WebsiteConnection, error) {
+	row := q.db.QueryRow(ctx, getWebsiteConnection)
+	var i WebsiteConnection
+	err := row.Scan(
+		&i.Singleton,
+		&i.Address,
+		&i.KeyDigest,
+		&i.KeyCreatedAt,
+		&i.Version,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getWebsiteDeviceForUpdate = `-- name: GetWebsiteDeviceForUpdate :one
 SELECT id, slug, name, category, kind, summary, specs, ideas, steps, image_id, scene_image_id, material_group_id, published, show_live, position, version, created_at, updated_at FROM website_devices WHERE id = $1 FOR UPDATE
 `
@@ -1341,6 +1361,52 @@ type PutWebsiteMaterialTypeParams struct {
 func (q *Queries) PutWebsiteMaterialType(ctx context.Context, arg PutWebsiteMaterialTypeParams) error {
 	_, err := q.db.Exec(ctx, putWebsiteMaterialType, arg.MaterialTypeID, arg.GroupID, arg.ShowAll)
 	return err
+}
+
+const setWebsiteAddress = `-- name: SetWebsiteAddress :one
+UPDATE website_connection SET address = $1, version = version + 1, updated_at = now()
+WHERE singleton AND version = $2
+RETURNING singleton, address, key_digest, key_created_at, version, updated_at
+`
+
+type SetWebsiteAddressParams struct {
+	Address         *string
+	ExpectedVersion int64
+}
+
+func (q *Queries) SetWebsiteAddress(ctx context.Context, arg SetWebsiteAddressParams) (WebsiteConnection, error) {
+	row := q.db.QueryRow(ctx, setWebsiteAddress, arg.Address, arg.ExpectedVersion)
+	var i WebsiteConnection
+	err := row.Scan(
+		&i.Singleton,
+		&i.Address,
+		&i.KeyDigest,
+		&i.KeyCreatedAt,
+		&i.Version,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const setWebsiteKey = `-- name: SetWebsiteKey :one
+UPDATE website_connection SET key_digest = $1, version = version + 1, updated_at = now(),
+    key_created_at = CASE WHEN $1::bytea IS NULL THEN NULL ELSE now() END
+WHERE singleton
+RETURNING singleton, address, key_digest, key_created_at, version, updated_at
+`
+
+func (q *Queries) SetWebsiteKey(ctx context.Context, keyDigest []byte) (WebsiteConnection, error) {
+	row := q.db.QueryRow(ctx, setWebsiteKey, keyDigest)
+	var i WebsiteConnection
+	err := row.Scan(
+		&i.Singleton,
+		&i.Address,
+		&i.KeyDigest,
+		&i.KeyCreatedAt,
+		&i.Version,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const setWebsitePostPublication = `-- name: SetWebsitePostPublication :one

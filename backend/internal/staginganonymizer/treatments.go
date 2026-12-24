@@ -699,6 +699,7 @@ var Tables = []Table{
 		"reply_to_email":  Cleared,
 	}},
 	{Name: "website_colors", Columns: map[string]Treatment{"name": Catalog, "hex": System}},
+	{Name: "website_connection", Columns: map[string]Treatment{"address": Cleared, "key_digest": Cleared}},
 	{Name: "website_device_machines"},
 	{Name: "website_devices", Columns: map[string]Treatment{
 		"slug": Catalog, "name": Catalog, "category": Catalog, "kind": Catalog, "summary": Catalog, "specs": Catalog,

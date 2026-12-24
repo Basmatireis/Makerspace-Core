@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw';
 import type {
   PermissionId,
   WebsiteColor,
+  WebsiteConnection,
   WebsiteDevice,
   WebsiteImage,
   WebsiteMachineChoice,
@@ -133,6 +134,13 @@ export const deviceFixture = (patch: Partial<WebsiteDevice> = {}): WebsiteDevice
   published: false,
   showLive: false,
   position: 0,
+  version: 2,
+  ...patch,
+});
+
+export const connectionFixture = (patch: Partial<WebsiteConnection> = {}): WebsiteConnection => ({
+  address: 'https://www.example.org',
+  keyCreatedAt: stamp,
   version: 2,
   ...patch,
 });

@@ -27,7 +27,7 @@ export interface AnswerNotificationConsentsRequest {
      */
   answers: ConsentAnswer[];
   /**
-     * `app` or `profile`: where the person answered. The tablet answers through its own endpoint.
+     * `app` or `profile`: where the person answered. The tablet answers through its own endpoint, and answers of the website are always stored as given there.
      * @maxLength 40
      */
   place: string;

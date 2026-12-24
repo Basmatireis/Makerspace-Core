@@ -19,11 +19,12 @@ A new post or notice without a chosen colour gets a random one that differs from
 
 ## Permissions
 
-| Permission        | Allows                                                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `website.read`    | See the Website area, drafts included                                                                                                       |
-| `website.manage`  | Create, edit and delete drafts, upload and describe images                                                                                  |
-| `website.publish` | Together with `website.manage`: change anything that is or becomes public. A planned post counts as public. Colours and material always do. |
+| Permission                  | Allows                                                                                                                                      |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `website.read`              | See the Website area, drafts included                                                                                                       |
+| `website.manage`            | Create, edit and delete drafts, upload and describe images                                                                                  |
+| `website.publish`           | Together with `website.manage`: change anything that is or becomes public. A planned post counts as public. Colours and material always do. |
+| `website.connection.manage` | Set the address of the website and make or withdraw the key of its server                                                                   |
 
 ## Public API
 
@@ -45,6 +46,32 @@ The API is stable for the website: fields are added, not renamed or removed. It 
 
 An article is shown under its name for the website, else its colour, else its name in the inventory. Names the inventory builds itself contain the manufacturer; then the material type is shown. A manufacturer that staff typed into a colour or a website name is not recognised.
 
+## Visitor accounts
+
+Visitors sign in on the website with their account of the app and see their jobs, prints with timelapse, costs and notification settings. Costs are shown only; paying happens in the makerspace.
+
+**Connection.** Under Website › Connection an administrator enters the address of the website and makes a key. The server of the website sends the key as `X-Website-Key`; the app stores only its digest and shows it once. Without address and key nobody can sign in on the website. A new or withdrawn key, or another address, signs every visitor out. Changes need a sign-in within ten minutes.
+
+**What keeps a copy of the website out.** Sign-in links lead to the entered address and nowhere else, so a copy at another address never gets one. The account operations need the key, so a copy cannot ask for a link or use a session either. The key belongs only on the server of the website, never in the page.
+
+**Sign-in.**
+
+1. The visitor enters an email address; the server of the website calls `POST /website-account/sign-in-links`. The answer never tells whether the address has an account, and the page must not suggest it does. The app mails at most five links per address and 500 in all within 15 minutes and sees only the server, so the website has to limit requests per client itself.
+2. The mail links to `<address>/account/sign-in#token=<token>`. The token is in the fragment, so it reaches no server log. The page sends it to its own server only after the visitor pressed a button; mail scanners that open links would otherwise use it up.
+3. The server calls `POST /website-account/sessions` and keeps the session token to itself. The browser gets a cookie of the website (`HttpOnly`, `Secure`, `SameSite=Lax`) that stands for it.
+4. Further calls carry `X-Website-Key` and `Authorization: Bearer <session token>`. A 401 means the session ended: drop the cookie and ask for the email address again.
+
+| Operation                                                                           | Returns                                                                    |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `GET /website-account/profile`                                                      | Name, login email, member since, number of jobs, machine time, open amount |
+| `GET /website-account/jobs`, `GET /website-account/jobs/{jobId}`                    | The visitor's jobs; one with material, prints and the order it is on       |
+| `GET /website-account/costs`                                                        | Jobs not on an order yet, open and finished orders                         |
+| `GET /print-pages/{runId}` and its timelapse, file and preview content              | A recorded print                                                           |
+| `GET /me/notifications/settings` and the `PUT` operations for consents and channels | The visitor's notification settings                                        |
+| `POST /auth/logout`                                                                 | Ends the session                                                           |
+
+Everything is limited to jobs and orders whose recipient is the visitor as a person; jobs for an organization are left out. Anything else answers 404. Mails link prints to `<address>/account/prints/{runId}` for people who cannot sign in to the app with a password. The website has to serve these two pages.
+
 ## Data
 
-Tables `website_*` (migration `00170_website.sql`). They name nobody; who changed what is in the audit log, with field names only. Image bytes are in the files module.
+Tables `website_*` (migrations 00170 and 00171). They name nobody; who changed what is in the audit log, with field names only. Image bytes are in the files module.

@@ -138,6 +138,9 @@ export const WebsiteDeviceEditorPage = lazy(() =>
 export const WebsiteImagesPage = lazy(() =>
   import('../features/website/ImagesPage').then(({ ImagesPage }) => ({ default: ImagesPage })),
 );
+export const WebsiteConnectionPage = lazy(() =>
+  import('../features/website/ConnectionPage').then(({ ConnectionPage }) => ({ default: ConnectionPage })),
+);
 export const OpenDaysPage = lazy(() =>
   import('../features/opendays/OpenDaysPage').then(({ OpenDaysPage }) => ({ default: OpenDaysPage })),
 );

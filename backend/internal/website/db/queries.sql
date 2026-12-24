@@ -263,3 +263,19 @@ SELECT x.slug FROM (
     UNION ALL SELECT 'device'::text, d.id, d.slug FROM website_devices d
     UNION ALL SELECT 'group'::text, g.id, g.slug FROM website_material_groups g
 ) x WHERE x.kind = sqlc.arg(kind)::text AND (x.slug = sqlc.arg(slug)::text OR x.slug LIKE sqlc.arg(slug)::text || '-%');
+
+-- Connection --------------------------------------------------------------------------------------------------
+
+-- name: GetWebsiteConnection :one
+SELECT * FROM website_connection WHERE singleton;
+
+-- name: SetWebsiteAddress :one
+UPDATE website_connection SET address = sqlc.narg(address), version = version + 1, updated_at = now()
+WHERE singleton AND version = sqlc.arg(expected_version)
+RETURNING *;
+
+-- name: SetWebsiteKey :one
+UPDATE website_connection SET key_digest = sqlc.narg(key_digest), version = version + 1, updated_at = now(),
+    key_created_at = CASE WHEN sqlc.narg(key_digest)::bytea IS NULL THEN NULL ELSE now() END
+WHERE singleton
+RETURNING *;

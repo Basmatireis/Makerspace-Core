@@ -141,6 +141,7 @@ const (
 	WebsiteRead                        Permission = Permission(openapi.WebsiteRead)
 	WebsiteManage                      Permission = Permission(openapi.WebsiteManage)
 	WebsitePublish                     Permission = Permission(openapi.WebsitePublish)
+	WebsiteConnectionManage            Permission = Permission(openapi.WebsiteConnectionManage)
 	ConfigurationExport                Permission = Permission(openapi.ConfigurationExport)
 	ConfigurationImport                Permission = Permission(openapi.ConfigurationImport)
 	NotificationsSend                  Permission = Permission(openapi.NotificationsSend)
@@ -207,7 +208,7 @@ var registry = []Permission{
 	PrinterConnectorsRead, PrinterConnectorsManage, PrinterConnectorsCredentialsManage, PrintArtifactsRead,
 	OrganizationsRead, OrganizationsManage, PricingRead, PricingManage, StatisticsRead,
 	SignageRead, SignageManage, SignageContentManage, SignagePublish, SignageOverride,
-	WebsiteRead, WebsiteManage, WebsitePublish,
+	WebsiteRead, WebsiteManage, WebsitePublish, WebsiteConnectionManage,
 	ConfigurationExport, ConfigurationImport, NotificationsSend, NotificationRulesRead, NotificationRulesManage,
 	NotificationSettingsReadAll, NotificationSettingsManageAll,
 	PrivacyRead, PrivacySettingsManage, PrivacyPoliciesManage, PrivacyRetentionExecute,
@@ -349,6 +350,7 @@ var descriptions = map[Permission]string{ //nolint:gosec // human-readable permi
 	WebsiteRead:                        "Read the website area: posts including drafts, notices, images, colours, and what the website shows of material and devices.",
 	WebsiteManage:                      "Create, edit, and delete website drafts and images.",
 	WebsitePublish:                     "Publish and withdraw website content; with the right to edit also change what is public, material, and colours.",
+	WebsiteConnectionManage:            "Decide which website visitors can sign in to: its address and its key.",
 	ConfigurationExport:                "Download configuration sections as a file; each section also needs its own read permission.",
 	ConfigurationImport:                "Preview and import configuration files; each section also needs its own read and manage permissions.",
 	NotificationsSend:                  "Send in-app messages to roles and see sent messages.",

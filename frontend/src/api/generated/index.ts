@@ -51,4 +51,5 @@ export * from './surveys/surveys';
 export * from './trainings/trainings';
 export * from './visitor-enrollment/visitor-enrollment';
 export * from './website/website';
+export * from './website-account/website-account';
 export * from './working-groups/working-groups';

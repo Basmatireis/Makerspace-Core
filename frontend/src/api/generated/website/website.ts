@@ -24,6 +24,7 @@ import type {
   DeleteWebsitePostParams,
   UUIDv7,
   UpdateWebsiteColorRequest,
+  UpdateWebsiteConnectionRequest,
   UpdateWebsiteDeviceRequest,
   UpdateWebsiteImageRequest,
   UpdateWebsiteMaterialGroupRequest,
@@ -32,11 +33,13 @@ import type {
   WebsiteColor,
   WebsiteColorInput,
   WebsiteColorList,
+  WebsiteConnection,
   WebsiteDevice,
   WebsiteDeviceInput,
   WebsiteDeviceList,
   WebsiteImage,
   WebsiteImageList,
+  WebsiteKey,
   WebsiteMaterial,
   WebsiteMaterialArticleRequest,
   WebsiteMaterialGroup,
@@ -185,6 +188,102 @@ export const downloadWebsiteImage = async (imageId: UUIDv7, options?: Parameters
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+export const getGetWebsiteConnectionUrl = () => {
+
+
+
+
+  return `/api/v1/website/connection`
+}
+
+/**
+ * Needs `website.connection.manage`. The key itself is shown only once, when it is made.
+ * @summary The connected website
+ */
+export const getWebsiteConnection = async ( options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteConnection> => {
+
+  return apiFetch<WebsiteConnection>(getGetWebsiteConnectionUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getUpdateWebsiteConnectionUrl = () => {
+
+
+
+
+  return `/api/v1/website/connection`
+}
+
+/**
+ * Needs `website.connection.manage`. Links to sign in and to prints lead to this address and nowhere else. A change ends the sessions of the website; null turns sign-in there off. Needs a sign-in within ten minutes.
+ * @summary Change the address of the website
+ */
+export const updateWebsiteConnection = async (updateWebsiteConnectionRequest: UpdateWebsiteConnectionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteConnection> => {
+
+  return apiFetch<WebsiteConnection>(getUpdateWebsiteConnectionUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateWebsiteConnectionRequest)
+  }
+);}
+
+
+export const getCreateWebsiteKeyUrl = () => {
+
+
+
+
+  return `/api/v1/website/connection/key`
+}
+
+/**
+ * Needs `website.connection.manage`. The previous key stops working and every visitor is signed out of the website, because whoever held the old key also held their sessions. Needs a sign-in within ten minutes.
+ * @summary Make a new key for the server of the website
+ */
+export const createWebsiteKey = async ( options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteKey> => {
+
+  return apiFetch<WebsiteKey>(getCreateWebsiteKeyUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+export const getDeleteWebsiteKeyUrl = () => {
+
+
+
+
+  return `/api/v1/website/connection/key`
+}
+
+/**
+ * Needs `website.connection.manage`. Signs every visitor out of the website. Needs a sign-in within ten minutes.
+ * @summary Withdraw the key of the website
+ */
+export const deleteWebsiteKey = async ( options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDeleteWebsiteKeyUrl(),
+  {
+    ...options,
+    method: 'DELETE'
 
 
   }

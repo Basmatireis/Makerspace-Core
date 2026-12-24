@@ -161,6 +161,8 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 	if cfg.PublicBaseURL != nil {
 		notifyDispatcher.WithPublicBaseURL(cfg.PublicBaseURL.String())
 	}
+	websiteService := website.NewService(pool, fileService).WithSessionEnder(authService.EndWebsiteSessions)
+	notifyDispatcher.WithWebsite(websiteService.SignInAddress, website.PrintPath)
 	notificationEmitter := notifyrules.NewSystemEvents(notifyDispatcher)
 	openDaysService, err := opendays.NewService(pool, notificationEmitter, cfg)
 	if err != nil {
@@ -305,7 +307,7 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		visitor:            visitorService,
 		branding:           brandingService,
 		signage:            signageService,
-		website:            website.NewService(pool, fileService),
+		website:            websiteService,
 		surveys:            surveyService,
 		inbox:              inbox.NewService(pool).WithWaitingDelivery(notifyDispatcher),
 		notifyRules:        notifyRulesService,

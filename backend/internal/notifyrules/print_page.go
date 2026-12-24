@@ -3,6 +3,7 @@ package notifyrules
 import (
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -31,6 +32,27 @@ func (d *Dispatcher) printPageAddress(runID uuid.UUID) string {
 func (d *Dispatcher) printPagePattern() *regexp.Regexp {
 	return regexp.MustCompile(regexp.QuoteMeta(d.publicBaseURL+PrintPageLinkPrefix) +
 		`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`)
+}
+
+// forWebsite is the mail for somebody who signs in on the public website instead of the app: addresses of print pages
+// lead there. A mail whose link opens a print page gets the address in its text, because the button of a mail always
+// opens the app.
+func (m mailTexts) forWebsite(d *Dispatcher, website string, action Action) (string, string, *string) {
+	prefix := website + d.websitePrintPath
+	appPrefix := d.publicBaseURL + PrintPageLinkPrefix
+	body := d.printPagePattern().ReplaceAllStringFunc(action.Body, func(address string) string {
+		return prefix + strings.TrimPrefix(address, appPrefix)
+	})
+	if m.link != nil && isPrintPageLink(*m.link) {
+		if address := prefix + strings.TrimPrefix(*m.link, PrintPageLinkPrefix); !strings.Contains(body, address) {
+			body = strings.TrimSpace(body + "\n\n" + address)
+		}
+	}
+	if utf8.RuneCountInString(body) > MaxBodyLength {
+		// Cutting the text could cut an address.
+		return m.plainSubject, m.plainBody, m.plainLink
+	}
+	return m.plainSubject, body, m.plainLink
 }
 
 // mailWithoutPrintPage is the subject, body and link of a mail for somebody who cannot sign in with a password: a

@@ -2601,6 +2601,15 @@ type WebsiteColor struct {
 	UpdatedAt      time.Time
 }
 
+type WebsiteConnection struct {
+	Singleton    bool
+	Address      *string
+	KeyDigest    []byte
+	KeyCreatedAt pgtype.Timestamptz
+	Version      int64
+	UpdatedAt    time.Time
+}
+
 type WebsiteDevice struct {
 	ID              uuid.UUID
 	Slug            string

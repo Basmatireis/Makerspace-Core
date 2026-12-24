@@ -185,3 +185,22 @@ func TestPublicNameLeavesOutTheManufacturer(t *testing.T) {
 		t.Errorf("name = %q", name.De)
 	}
 }
+
+func TestCleanAddress(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://Makerspace.Example.org/": "https://makerspace.example.org", " https://a.example:8443 ": "https://a.example:8443",
+		"http://localhost:4321": "http://localhost:4321", "http://127.0.0.1": "http://127.0.0.1",
+	} {
+		if got, err := cleanAddress(raw); err != nil || got != want {
+			t.Errorf("cleanAddress(%q) = %q, %v", raw, got, err)
+		}
+	}
+	for _, raw := range []string{
+		"http://makerspace.example.org", "makerspace.example.org", "https://", "https://a.example/path", "https://a.example?x=1",
+		"https://a.example#x", "https://user@a.example", "javascript:alert(1)", "http://localhost.example.org",
+	} {
+		if got, err := cleanAddress(raw); err == nil {
+			t.Errorf("cleanAddress(%q) accepted %q", raw, got)
+		}
+	}
+}

@@ -147,6 +147,7 @@ export const PermissionId = {
   websiteread: 'website.read',
   websitemanage: 'website.manage',
   websitepublish: 'website.publish',
+  websiteconnectionmanage: 'website.connection.manage',
   configurationexport: 'configuration.export',
   configurationimport: 'configuration.import',
   notificationssend: 'notifications.send',

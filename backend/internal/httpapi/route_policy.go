@@ -139,18 +139,30 @@ type routePolicy struct {
 	// kioskStaff lists the operations of a kiosk's unlocked staff area: every security requirement names
 	// kioskStaffCookie, so they need the kiosk's device credential and its unlock, never a staff session.
 	kioskStaff map[string]bool
+	// website says how the website's server may call an operation (websiteKey and websiteSession in the contract).
+	website map[string]websiteAccess
+}
+
+// websiteAccess is what an operation asks of the website's server.
+type websiteAccess struct {
+	// key: the operation accepts the website's key; only: it accepts nothing else, no session of the app either.
+	key, only bool
+	// session: together with the key it needs a visitor's session.
+	session bool
 }
 
 const (
 	mfaSetupAllowedExtension   = "x-mfa-setup-allowed"
 	restrictedSessionExtension = "x-restricted-session"
 	kioskStaffScheme           = "kioskStaffCookie"
+	websiteKeyScheme           = "websiteKey"
+	websiteSessionScheme       = "websiteSession"
 )
 
 func newRoutePolicy(spec *openapi3.T) routePolicy {
 	policy := routePolicy{
 		sessionless: map[string]bool{}, rawBinary: map[string]bool{}, mfaSetupAllowed: map[string]bool{},
-		restrictedAllowed: map[string]string{}, kioskStaff: map[string]bool{},
+		restrictedAllowed: map[string]string{}, kioskStaff: map[string]bool{}, website: map[string]websiteAccess{},
 	}
 	for path, item := range spec.Paths.Map() {
 		for method, operation := range item.Operations() {
@@ -161,6 +173,7 @@ func newRoutePolicy(spec *openapi3.T) routePolicy {
 			}
 			policy.sessionless[key] = !requiresSession(requirements)
 			policy.kioskStaff[key] = requiresKioskStaffUnlock(requirements)
+			policy.website[key] = websiteAccessOf(requirements)
 			policy.rawBinary[key] = hasOnlyBinaryBody(operation)
 			allowed, _ := operation.Extensions[mfaSetupAllowedExtension].(bool)
 			policy.mfaSetupAllowed[key] = allowed
@@ -179,6 +192,17 @@ func requiresSession(requirements openapi3.SecurityRequirements) bool {
 		}
 	}
 	return false
+}
+
+func websiteAccessOf(requirements openapi3.SecurityRequirements) websiteAccess {
+	var access websiteAccess
+	for _, requirement := range requirements {
+		if _, ok := requirement[websiteKeyScheme]; ok {
+			_, session := requirement[websiteSessionScheme]
+			access = websiteAccess{key: true, only: len(requirements) == 1, session: session}
+		}
+	}
+	return access
 }
 
 // requiresKioskStaffUnlock reports whether every alternative requirement includes the kiosk staff unlock cookie.

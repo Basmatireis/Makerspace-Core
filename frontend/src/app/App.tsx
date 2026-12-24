@@ -89,6 +89,7 @@ import {
   SignageSceneEditorPage,
   SignageWebEmbedDetailPage,
   SignageWebEmbedsPage,
+  WebsiteConnectionPage,
   WebsiteDeviceEditorPage,
   WebsiteDevicesPage,
   WebsiteImagesPage,
@@ -498,6 +499,14 @@ export function App() {
               element={
                 <PermissionRoute allOf={['website.read']}>
                   <WebsiteImagesPage />
+                </PermissionRoute>
+              }
+            />
+            <Route
+              path="website/connection"
+              element={
+                <PermissionRoute allOf={['website.connection.manage']}>
+                  <WebsiteConnectionPage />
                 </PermissionRoute>
               }
             />

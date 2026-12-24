@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
 import {
+  getWebsiteConnection,
   getWebsiteMaterial,
   getWebsitePost,
   listWebsiteColors,
@@ -18,6 +19,7 @@ export const websiteKeys = {
   devices: () => [...websiteKeys.all, 'devices'] as const,
   images: () => [...websiteKeys.all, 'images'] as const,
   colors: () => [...websiteKeys.all, 'colors'] as const,
+  connection: () => [...websiteKeys.all, 'connection'] as const,
 };
 
 export const postsQuery = () =>
@@ -35,3 +37,5 @@ export const imagesQuery = () =>
   queryOptions({ queryKey: websiteKeys.images(), queryFn: ({ signal }) => listWebsiteImages({ signal }) });
 export const colorsQuery = () =>
   queryOptions({ queryKey: websiteKeys.colors(), queryFn: ({ signal }) => listWebsiteColors({ signal }) });
+export const connectionQuery = () =>
+  queryOptions({ queryKey: websiteKeys.connection(), queryFn: ({ signal }) => getWebsiteConnection({ signal }) });

@@ -163,6 +163,7 @@ const catalog: Catalog = {
     ['website.read', 'View website content'],
     ['website.manage', 'Write website drafts and upload images'],
     ['website.publish', 'Publish on the website'],
+    ['website.connection.manage', 'Connect the website and make its key'],
   ],
   Notifications: [
     ['notification_rules.read', 'View notification rules'],

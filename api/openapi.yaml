@@ -336,6 +336,8 @@ paths:
       security:
         - sessionCookie: []
           csrfHeader: []
+        - websiteKey: []
+          websiteSession: []
       responses:
         "204":
           description: Session revoked and authentication cookies cleared.
@@ -4819,7 +4821,7 @@ paths:
         Any staff session, including one restricted to notification settings. Lists the categories with the person's consent answers, whether any consent is still pending,
         and the central rules that reach the person: those whose actions name them
         directly, a role they hold, or a recipient such as "operator of the print" that can point to them.
-      security: [{sessionCookie: []}]
+      security: [{sessionCookie: []}, {websiteKey: [], websiteSession: []}]
       responses:
         "200": {description: Settings., content: {application/json: {schema: {$ref: "#/components/schemas/NotificationSettings"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
@@ -4836,7 +4838,7 @@ paths:
         (422 `category_needs_no_consent` otherwise). An answer equal to the stored one at the current text changes
         nothing. Each change is audited as `notification_consent.answered` without any text, and a call that changed
         something raises the `notification_settings_changed` trigger once.
-      security: [{sessionCookie: [], csrfHeader: []}]
+      security: [{sessionCookie: [], csrfHeader: []}, {websiteKey: [], websiteSession: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AnswerNotificationConsentsRequest"}}}}
       responses:
         "200": {description: Settings after the answers., content: {application/json: {schema: {$ref: "#/components/schemas/NotificationSettings"}}}}
@@ -4858,7 +4860,7 @@ paths:
         subscription or an unknown rule answers 404.
         A choice equal to the channels the person gets now changes nothing; a change is audited as
         `notification_preference.changed` and raises the `notification_settings_changed` trigger.
-      security: [{sessionCookie: [], csrfHeader: []}]
+      security: [{sessionCookie: [], csrfHeader: []}, {websiteKey: [], websiteSession: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SetNotificationRulePreferenceRequest"}}}}
       responses:
         "204": {description: Choice stored.}
@@ -5941,6 +5943,150 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website/connection:
+    get:
+      tags: [Website]
+      operationId: getWebsiteConnection
+      summary: The connected website
+      description: >-
+        Needs `website.connection.manage`. The key itself is shown only once, when it is made.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: Connection., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteConnection"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    put:
+      tags: [Website]
+      operationId: updateWebsiteConnection
+      summary: Change the address of the website
+      description: >-
+        Needs `website.connection.manage`. Links to sign in and to prints lead to this address and nowhere else. A change ends the sessions of the website; null turns sign-in there off. Needs a sign-in within ten minutes.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateWebsiteConnectionRequest"}}}}
+      responses:
+        "200": {description: Connection., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteConnection"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website/connection/key:
+    post:
+      tags: [Website]
+      operationId: createWebsiteKey
+      summary: Make a new key for the server of the website
+      description: >-
+        Needs `website.connection.manage`. The previous key stops working and every visitor is signed out of the website, because whoever held the old key also held their sessions. Needs a sign-in within ten minutes.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "201": {description: The key. It is not shown again., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteKey"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    delete:
+      tags: [Website]
+      operationId: deleteWebsiteKey
+      summary: Withdraw the key of the website
+      description: >-
+        Needs `website.connection.manage`. Signs every visitor out of the website. Needs a sign-in within ten minutes.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "204": {description: Done.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website-account/sign-in-links:
+    post:
+      tags: [Website account]
+      operationId: requestWebsiteSignInLink
+      summary: Mail a visitor a link to sign in on the website
+      description: >-
+        For the server of the website. Answers 202 for every address, known or not. An enabled account gets a mail with a link to `<address>/account/sign-in#token=<token>` at the registered address of the website. The link works once and for 15 minutes; a new one replaces it. At most five mails per address within 15 minutes.
+      security: [{websiteKey: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteSignInLinkRequest"}}}}
+      responses:
+        "202": {description: Accepted without telling whether the address has an account.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website-account/sessions:
+    post:
+      tags: [Website account]
+      operationId: createWebsiteSession
+      summary: Sign a visitor in with the token of the link
+      description: >-
+        For the server of the website. Every token that cannot be used answers 401 `invalid_credentials`. The session is only for the website and only reaches what is the visitor's own, whatever permissions the account has, and so asks for no second factor. The server keeps its token and never hands it to the browser.
+      security: [{websiteKey: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateWebsiteSessionRequest"}}}}
+      responses:
+        "201": {description: Session., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteSession"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website-account/profile:
+    get:
+      tags: [Website account]
+      operationId: getWebsiteAccountProfile
+      summary: The signed-in visitor
+      description: >-
+        Name, address and a few figures of the visitor.
+      security: [{websiteKey: [], websiteSession: []}]
+      responses:
+        "200": {description: Visitor., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteAccountProfile"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website-account/jobs:
+    get:
+      tags: [Website account]
+      operationId: listWebsiteAccountJobs
+      summary: Jobs of the signed-in visitor
+      description: >-
+        Jobs made for the visitor, newest first. Jobs for an organization are left out.
+      security: [{websiteKey: [], websiteSession: []}]
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+      responses:
+        "200": {description: Jobs., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteAccountJobList"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website-account/jobs/{jobId}:
+    parameters:
+      - {name: jobId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    get:
+      tags: [Website account]
+      operationId: getWebsiteAccountJob
+      summary: One job of the signed-in visitor
+      description: >-
+        With its material, its prints and its order. Files and timelapses come from `/print-pages/{runId}/…`. A job that is not the visitor's own answers 404 like one that does not exist.
+      security: [{websiteKey: [], websiteSession: []}]
+      responses:
+        "200": {description: Job., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteAccountJobDetail"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website-account/costs:
+    get:
+      tags: [Website account]
+      operationId: getWebsiteAccountCosts
+      summary: What the signed-in visitor owes and has paid
+      description: >-
+        Display only: visitors pay at the makerspace. Holds what is open and the last 50 finished orders.
+      security: [{websiteKey: [], websiteSession: []}]
+      responses:
+        "200": {description: Costs., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteAccountCosts"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /website/colors:
@@ -12702,7 +12848,7 @@ paths:
         Everybody else, and runs that are unknown, manual, without a job, or whose run or job is in the recycle bin, get the same 404, so the
         answer never reveals whether a run exists. The page names the print, the machine, its times and outcome, the timelapse and the 3MF with
         its previews; it never carries material, quantities, prices, the operator or the recipient.
-      security: [{sessionCookie: []}]
+      security: [{sessionCookie: []}, {websiteKey: [], websiteSession: []}]
       responses:
         "200": {description: Print page., content: {application/json: {schema: {$ref: "#/components/schemas/PrintPage"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
@@ -12720,7 +12866,7 @@ paths:
         Same access as getPrintPage. Served like downloadMachineRunTimelapse: HTTP Range requests (one range) are answered with 206 when the
         storage backend can seek, other backends answer the full body with `Accept-Ranges: none`; always `Cache-Control: no-store` and
         `Content-Disposition: attachment`. 404 when the run has no timelapse.
-      security: [{sessionCookie: []}]
+      security: [{sessionCookie: []}, {websiteKey: [], websiteSession: []}]
       responses:
         "200":
           description: Whole video.
@@ -12743,7 +12889,7 @@ paths:
       operationId: downloadPrintPageFile
       summary: Download the 3MF of a print page
       description: Same access as getPrintPage. The original 3MF as an attachment; 404 when the run has no stored 3MF.
-      security: [{sessionCookie: []}]
+      security: [{sessionCookie: []}, {websiteKey: [], websiteSession: []}]
       responses:
         "200":
           description: Original 3MF bytes as an attachment.
@@ -12762,7 +12908,7 @@ paths:
       operationId: getPrintPagePreview
       summary: Image of a preview of a print page's 3MF
       description: Same access as getPrintPage. 404 unless the preview belongs to the run's 3MF. Served inline for img elements.
-      security: [{sessionCookie: []}]
+      security: [{sessionCookie: []}, {websiteKey: [], websiteSession: []}]
       responses:
         "200":
           description: Validated PNG or JPEG bytes.
@@ -16041,6 +16187,16 @@ components:
         `Path=/api/v1/terminal/staff`. Only its digest is stored. It is valid only together with the managed-device
         credential of the kiosk that unlocked it, for 120 seconds after its last use and at most 30 minutes after the
         unlock. Secure production uses the `__Secure-makerspace_kiosk_staff` name (`__Host-` would require `Path=/`).
+    websiteKey:
+      type: apiKey
+      in: header
+      name: X-Website-Key
+      description: Key of the connected website's server. Only a digest is stored.
+    websiteSession:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: Session of a visitor who signed in on the website. It works only together with the website's key and only for the operations that name it.
     scimBearer:
       type: http
       scheme: bearer
@@ -16512,6 +16668,7 @@ components:
         - website.read
         - website.manage
         - website.publish
+        - website.connection.manage
         - configuration.export
         - configuration.import
         - notifications.send
@@ -17348,7 +17505,7 @@ components:
           minItems: 1
           maxItems: 50
           items: {$ref: "#/components/schemas/ConsentAnswer"}
-        place: {type: string, maxLength: 40, description: "`app` or `profile`: where the person answered. The tablet answers through its own endpoint."}
+        place: {type: string, maxLength: 40, description: "`app` or `profile`: where the person answered. The tablet answers through its own endpoint, and answers of the website are always stored as given there."}
 
     SetNotificationRulePreferenceRequest:
       type: object
@@ -29145,6 +29302,133 @@ components:
         creditUrl: {type: string, nullable: true, maxLength: 500}
         license: {type: string, nullable: true, maxLength: 100}
         licenseUrl: {type: string, nullable: true, maxLength: 500}
+    WebsiteConnection:
+      type: object
+      additionalProperties: false
+      required: [address, keyCreatedAt, version]
+      properties:
+        address: {type: string, nullable: true, description: "Scheme and host, for example https://makerspace.example.org."}
+        keyCreatedAt: {type: string, format: date-time, nullable: true}
+        version: {type: integer, format: int64, minimum: 1}
+    UpdateWebsiteConnectionRequest:
+      type: object
+      additionalProperties: false
+      required: [address, expectedVersion]
+      properties:
+        address: {type: string, nullable: true, minLength: 1, maxLength: 200}
+        expectedVersion: {type: integer, format: int64, minimum: 1}
+    WebsiteKey:
+      type: object
+      additionalProperties: false
+      required: [key, connection]
+      properties:
+        key: {type: string}
+        connection: {$ref: "#/components/schemas/WebsiteConnection"}
+    WebsiteSignInLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email: {type: string, minLength: 3, maxLength: 254}
+    CreateWebsiteSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: {type: string, minLength: 1, maxLength: 200}
+    WebsiteSession:
+      type: object
+      additionalProperties: false
+      required: [token, expiresAt]
+      properties:
+        token: {type: string}
+        expiresAt: {type: string, format: date-time, description: "The latest moment it can end. It ends earlier after 14 days without use."}
+    WebsiteAccountProfile:
+      type: object
+      additionalProperties: false
+      required: [firstName, lastName, email, memberSince, jobs, machineSeconds, openAmount]
+      properties:
+        firstName: {type: string}
+        lastName: {type: string}
+        email: {type: string, nullable: true}
+        memberSince: {type: string, format: date}
+        jobs: {type: integer, minimum: 0}
+        machineSeconds: {type: integer, format: int64, minimum: 0}
+        openAmount: {$ref: "#/components/schemas/Money"}
+    WebsiteAccountJobStatus:
+      type: string
+      description: "ended: over, but nobody has noted yet how it went."
+      enum: [planned, running, ended, successful, partial_failure, failed, cancelled]
+    WebsiteAccountJob:
+      type: object
+      additionalProperties: false
+      required: [id, displayId, title, machineName, process, startedAt, endedAt, status, price]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        displayId: {type: string}
+        title: {type: string}
+        machineName: {type: string}
+        process: {type: string, description: "What the machine does, for example 3D printing."}
+        startedAt: {type: string, format: date-time, nullable: true}
+        endedAt: {type: string, format: date-time, nullable: true}
+        status: {$ref: "#/components/schemas/WebsiteAccountJobStatus"}
+        price: {allOf: [{$ref: "#/components/schemas/Money"}], nullable: true, description: "null until it is known."}
+    WebsiteAccountJobList:
+      type: object
+      additionalProperties: false
+      required: [items, total]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/WebsiteAccountJob"}}
+        total: {type: integer, minimum: 0}
+    WebsiteAccountMaterial:
+      type: object
+      additionalProperties: false
+      required: [name, quantity, unit]
+      properties:
+        name: {type: string}
+        quantity: {type: string, description: Decimal number.}
+        unit: {type: string}
+    WebsiteAccountJobDetail:
+      type: object
+      additionalProperties: false
+      required: [job, expectedEndAt, durationSeconds, materials, prints, order]
+      properties:
+        job: {$ref: "#/components/schemas/WebsiteAccountJob"}
+        expectedEndAt: {type: string, format: date-time, nullable: true}
+        durationSeconds: {type: integer, format: int64, minimum: 0}
+        materials: {type: array, items: {$ref: "#/components/schemas/WebsiteAccountMaterial"}}
+        prints: {type: array, items: {$ref: "#/components/schemas/PrintPage"}, description: "Recorded prints with their timelapse, file and previews."}
+        order: {allOf: [{$ref: "#/components/schemas/WebsiteAccountOrder"}], nullable: true, description: The order the job is on.}
+    WebsiteAccountOrderItem:
+      type: object
+      additionalProperties: false
+      required: [description, quantity, unit, amount, jobId]
+      properties:
+        description: {type: string}
+        quantity: {type: string}
+        unit: {type: string}
+        amount: {$ref: "#/components/schemas/Money"}
+        jobId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+    WebsiteAccountOrder:
+      type: object
+      additionalProperties: false
+      required: [reference, createdAt, state, total, openAmount, items]
+      properties:
+        reference: {type: string}
+        createdAt: {type: string, format: date-time}
+        state: {type: string, enum: [open, invoiced, paid, reversed], description: "invoiced: an external invoice covers it."}
+        total: {$ref: "#/components/schemas/Money"}
+        openAmount: {$ref: "#/components/schemas/Money"}
+        items: {type: array, items: {$ref: "#/components/schemas/WebsiteAccountOrderItem"}}
+    WebsiteAccountCosts:
+      type: object
+      additionalProperties: false
+      required: [openAmount, openJobs, openOrders, finishedOrders]
+      properties:
+        openAmount: {$ref: "#/components/schemas/Money"}
+        openJobs: {type: array, items: {$ref: "#/components/schemas/WebsiteAccountJob"}, description: Jobs with a price that are on no order yet.}
+        openOrders: {type: array, items: {$ref: "#/components/schemas/WebsiteAccountOrder"}}
+        finishedOrders: {type: array, items: {$ref: "#/components/schemas/WebsiteAccountOrder"}}
     WebsiteColor:
       type: object
       additionalProperties: false
