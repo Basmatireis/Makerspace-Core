@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  availabilityOf,
-  checklist,
-  joinReasonLabel,
-  nextSteps,
-  previewPublicEvent,
-  programme,
-  signupTag,
-} from './logic';
+import { availabilityOf, checklist, joinReasonLabel, previewPublicEvent, programme, signupTag } from './logic';
 import { eventFixture, participationFixture, sessionFixture, shiftFixture } from './testData';
 
 describe('programme', () => {
@@ -41,48 +33,6 @@ describe('go live wording', () => {
     expect(
       signupTag({ ...goLive, helperSignup: { state: 'opens_at', opensAt: '2026-10-22T08:00:00Z', unmet: [] } }).label,
     ).toBe('Opens 22 Oct');
-  });
-});
-
-describe('next steps', () => {
-  const now = Date.parse('2026-10-20T10:00:00Z');
-  it('lists what the server says is missing, then what is open', () => {
-    const steps = nextSteps(
-      eventFixture({
-        status: 'draft',
-        openPlaces: 3,
-        tasksOverdue: 2,
-        goLive: {
-          ...eventFixture().goLive,
-          confirmUnmet: ['owner_missing'],
-          publicPage: { state: 'off', unmet: ['owner_missing', 'public_title_missing'] },
-        },
-      }),
-      now,
-      1,
-    );
-    expect(steps.map((step) => step.id)).toEqual(['owner', 'title', 'open', 'unlinked', 'overdue']);
-  });
-
-  it('offers confirming, going live and completing when nothing blocks them', () => {
-    const draft = nextSteps(
-      eventFixture({
-        status: 'draft',
-        openPlaces: 0,
-        tasksOverdue: 0,
-        goLive: { ...eventFixture().goLive, publicPage: { state: 'off', unmet: [] } },
-      }),
-      now,
-    );
-    expect(draft.map((step) => step.id)).toEqual(['confirm', 'live']);
-    const over = nextSteps(eventFixture({ openPlaces: 0, tasksOverdue: 0 }), Date.parse('2026-11-03T00:00:00Z'));
-    expect(over.map((step) => step.id)).toEqual(['complete']);
-  });
-
-  it('only lists follow-up tasks for closed events', () => {
-    expect(nextSteps(eventFixture({ status: 'completed', taskTotal: 3, taskCompleted: 1 }), now)).toEqual([
-      { id: 'tasks', label: '2 follow-up tasks still open', tab: 'tasks' },
-    ]);
   });
 });
 

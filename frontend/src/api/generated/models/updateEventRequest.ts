@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { EventColor } from './eventColor';
 import type { UUIDv7 } from './uUIDv7';
 import type { Version } from './version';
 
@@ -38,6 +39,8 @@ export interface UpdateEventRequest {
      */
   location?: string | null;
   ownerPersonId?: UUIDv7 | null;
+  /** Absent or null removes the chosen colour. */
+  color?: EventColor | null;
   /**
      * @maxLength 200
      * @nullable
@@ -54,5 +57,7 @@ export interface UpdateEventRequest {
      */
   publicLocation?: string | null;
   publicSignupEnabled: boolean;
+  /** Pins the event to the top of the dashboard pinboard or unpins it. Absent leaves it as it is. */
+  pinned?: boolean;
   expectedVersion: Version;
 }

@@ -17,6 +17,16 @@ const MESSAGES: Record<string, string> = {
   requirement_below_assignments: 'A position cannot have fewer places than helpers already assigned to it.',
   event_not_deletable: 'Only a draft event can be deleted.',
   event_has_assignment_history: 'This draft has assignment history and cannot be deleted. Cancel it instead.',
+  training_missing: 'A training this place needs is not recorded for you yet.',
+  attendance_exists: 'This already takes registrations. Edit the existing registration instead.',
+  attendance_has_attendees: 'Remove the attendees before you switch registration off.',
+  registration_closed: 'Registration for this is not open.',
+  registration_full: 'This is full.',
+  already_registered: 'Already registered.',
+  signup_unavailable: 'Signup is not available for this place right now.',
+  email_code_invalid: 'The code is wrong or has expired. Request a new one.',
+  mail_unavailable: 'E-mails cannot be sent right now. Try again later.',
+  signup_rate_limited: 'Too many attempts. Wait a few minutes and try again.',
 };
 
 export function errorCode(error: unknown): string | undefined {

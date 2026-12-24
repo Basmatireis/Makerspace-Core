@@ -33,10 +33,5 @@ export interface EventAssignmentInput {
      * @nullable
      */
   email?: string | null;
-  /**
-     * @maxLength 40
-     * @nullable
-     */
-  phone?: string | null;
   overrideConflict: boolean;
 }

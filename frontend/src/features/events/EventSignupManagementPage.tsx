@@ -107,7 +107,6 @@ function ManagementForm({
     firstName: assignment.firstName ?? '',
     lastName: assignment.lastName ?? '',
     email: assignment.email ?? '',
-    phone: assignment.phone ?? '',
   });
   const [destination, setDestination] = useState('');
   const [pending, setPending] = useState(false);
@@ -129,7 +128,6 @@ function ManagementForm({
             firstName: value.firstName,
             lastName: value.lastName,
             email: value.email || null,
-            phone: value.phone || null,
             expectedVersion: assignment.version,
           },
           header(token),
@@ -219,14 +217,6 @@ function ManagementForm({
             value={value.email}
             onChange={(e) => setValue({ ...value, email: e.target.value })}
           />
-          <TextInput
-            id="manage-signup-phone"
-            type="tel"
-            labelText="Phone"
-            disabled={assignment.status !== 'active'}
-            value={value.phone}
-            onChange={(e) => setValue({ ...value, phone: e.target.value })}
-          />
           {assignment.status === 'active' && destinations.length > 0 && (
             <div className="event-form-grid">
               <Select
@@ -255,12 +245,7 @@ function ManagementForm({
               <Button
                 type="submit"
                 renderIcon={Checkmark}
-                disabled={
-                  !value.firstName.trim() ||
-                  !value.lastName.trim() ||
-                  (!value.email.trim() && !value.phone.trim()) ||
-                  pending
-                }
+                disabled={!value.firstName.trim() || !value.lastName.trim() || !value.email.trim() || pending}
               >
                 Save
               </Button>

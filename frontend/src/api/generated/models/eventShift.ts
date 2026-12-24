@@ -45,6 +45,8 @@ export interface EventShift {
   /** @nullable */
   signupClosesAt?: string | null;
   isPublic: boolean;
+  /** Members see the shift among upcoming shifts only if they could take one of its positions. */
+  eligibleOnly: boolean;
   status: EventShiftStatus;
   linkedSessionStatus?: EventSessionStatus | null;
   /** Positions by name. */

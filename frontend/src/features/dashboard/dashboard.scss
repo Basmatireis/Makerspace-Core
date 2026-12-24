@@ -434,6 +434,10 @@
   color: inherit;
 }
 
+.db-offer__kind {
+  display: block;
+}
+
 .db-semester {
   display: grid;
   gap: $spacing-03;

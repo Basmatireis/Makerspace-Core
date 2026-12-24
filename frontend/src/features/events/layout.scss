@@ -1,0 +1,843 @@
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/type' as *;
+@use '@carbon/styles/scss/theme' as theme;
+
+.od-list .od-row.evl-row {
+  grid-template-columns: 4rem 7.5rem minmax(12rem, 2fr) minmax(13rem, 1.4fr) 11rem;
+}
+.od-list .od-row.evl-row.evl-row--session {
+  grid-template-columns: 4rem 7.5rem minmax(12rem, 2fr) minmax(8rem, 1fr) 11rem 12rem;
+  cursor: default;
+}
+.evl-what {
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+.evl-what b {
+  font-weight: 600;
+}
+.evl-what small {
+  color: theme.$text-secondary;
+  @include type-style('label-01');
+}
+.evl-what__event {
+  // Only the event name is the link, not the rest of the column.
+  justify-self: start;
+  max-inline-size: 100%;
+  @include type-style('label-01');
+}
+.evl-pos {
+  font-weight: 400;
+}
+.evl-dot {
+  display: inline-block;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  margin-inline-end: $spacing-02;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.evl-slotname {
+  padding-inline-start: $spacing-04;
+}
+.evl-conflict,
+.evl-what .evl-conflict {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+  color: theme.$support-caution-major;
+}
+.od-list .od-row--head.evl-row > span {
+  display: block;
+}
+
+@container odlist (max-width: 62rem) {
+  .od-list .od-row.evl-row {
+    grid-template-columns: 3.5rem 6.5rem minmax(8rem, 1fr) minmax(10rem, 1fr) 11rem;
+  }
+}
+@container odlist (max-width: 46rem) {
+  .od-list .od-row.evl-row {
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    grid-template-areas: 'date when when' 'date what what' 'date places act';
+    gap: $spacing-03 $spacing-04;
+  }
+  .evl-row > .od-date {
+    grid-area: date;
+  }
+  .evl-row > .od-when,
+  .evl-row > span:nth-child(2) {
+    grid-area: when;
+  }
+  .evl-row > .evl-what,
+  .evl-row > .evl-slotname {
+    grid-area: what;
+  }
+  .evl-row > .od-col {
+    grid-area: places;
+  }
+  .evl-row > .od-state {
+    grid-area: state;
+    justify-self: end;
+  }
+  .evl-row > .od-act {
+    grid-area: act;
+  }
+  .od-list .od-row--slot.evl-row {
+    grid-template-areas: 'date what what' 'date places act';
+    padding-block: $spacing-03;
+  }
+  .od-row--slot.evl-row > span:nth-child(2) {
+    display: none;
+  }
+}
+
+// Panel
+.evl-panel-text {
+  margin: 0;
+  padding: 0 $spacing-05 $spacing-05;
+  @include type-style('body-01');
+}
+.evl-people {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.evl-people li {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+  min-block-size: 2.75rem;
+  border-block-end: 1px solid theme.$border-subtle-01;
+}
+.evl-people li > span:first-of-type {
+  flex: 1;
+}
+.evl-people__free > span:first-of-type {
+  color: theme.$text-secondary;
+}
+.evl-people__acts {
+  display: flex;
+  gap: $spacing-03;
+  flex: none !important;
+}
+.evl-people__assign {
+  display: block !important;
+  padding-block: $spacing-03;
+}
+.evl-person {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+// Tables
+.evl-table .evl-dot {
+  margin-inline-end: $spacing-03;
+}
+.evl-row-link {
+  cursor: pointer;
+}
+.evl-row-link__name {
+  color: theme.$text-primary;
+  font-weight: 600;
+  text-decoration: none;
+}
+.evl-row-link:hover .evl-row-link__name,
+.evl-row-link__name:focus-visible {
+  color: theme.$link-primary;
+  text-decoration: underline;
+}
+.evl-h3 {
+  margin-block-end: $spacing-03;
+  @include type-style('heading-compact-02');
+}
+.evl-public-tab {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: $spacing-05;
+  align-items: start;
+}
+@media (min-width: 82rem) {
+  .evl-public-tab {
+    grid-template-columns: minmax(0, 2fr) minmax(20rem, 1fr);
+  }
+}
+.evl-public-tab__side {
+  display: grid;
+  gap: $spacing-05;
+}
+// A browser window around a scaled-down copy of the public page.
+.evl-preview {
+  align-self: start;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid theme.$border-subtle-01;
+  background: theme.$background;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 20%);
+}
+.evl-preview__bar {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+  padding: $spacing-03 $spacing-04;
+  border-block-end: 1px solid theme.$border-subtle-01;
+  background: theme.$layer-02;
+}
+.evl-preview__dots {
+  display: inline-flex;
+  gap: 0.375rem;
+}
+.evl-preview__dots > i {
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  border-radius: 50%;
+  background: theme.$border-strong-01;
+}
+.evl-preview__url {
+  flex: 1;
+  padding: $spacing-02 $spacing-04;
+  overflow: hidden;
+  color: theme.$text-secondary;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: theme.$field-01;
+  @include type-style('label-01');
+}
+.evl-preview__page {
+  overflow: hidden;
+}
+.evl-preview__page .evl-public {
+  min-block-size: 0;
+  zoom: 0.72;
+}
+.evl-public-tab .cds--tile {
+  display: grid;
+  gap: $spacing-04;
+  align-content: start;
+  justify-items: start;
+}
+.evl-public-tab .evl-people,
+.evl-public-tab__side > .cds--tile > :is(form, .cds--stack-vertical) {
+  justify-self: stretch;
+}
+
+// Registration and rules
+.evl-attend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+}
+.evl-policy {
+  display: grid;
+  gap: $spacing-05;
+}
+.evl-policy--compact {
+  gap: $spacing-03;
+  padding-block: $spacing-04;
+}
+.evl-policy-line {
+  padding-block: $spacing-03;
+  color: theme.$text-secondary;
+  @include type-style('label-01');
+}
+.evl-radio {
+  display: grid;
+  gap: 0.125rem;
+}
+.evl-radio small {
+  color: theme.$text-secondary;
+  @include type-style('helper-text-01');
+}
+.evl-kind {
+  color: theme.$text-secondary;
+  @include type-style('label-01');
+}
+.evl-attendees {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: $spacing-05;
+  align-items: start;
+}
+@media (min-width: 82rem) {
+  .evl-attendees {
+    grid-template-columns: minmax(0, 1fr) 24rem;
+  }
+}
+.evl-attendees__main {
+  display: grid;
+  gap: $spacing-05;
+  min-inline-size: 0;
+}
+.evl-attendees__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: $spacing-05;
+}
+.evl-attendees__settings {
+  display: grid;
+  gap: $spacing-06;
+}
+.evl-big {
+  @include type-style('productive-heading-04');
+}
+.evl-visibility li > .cds--form-item {
+  flex: none;
+  inline-size: auto;
+}
+
+// Places as a fan: avatars overlap, each one lies on top of the one to its left. The initials sit in the visible
+// left part; hovering the row spreads the fan out.
+.od-places__dots.evl-fan {
+  gap: 0;
+}
+.evl-fan > .od-av {
+  position: relative;
+  box-shadow: 0 0 0 2px theme.$layer-01;
+}
+.evl-fan > .od-av:not(:last-child) {
+  padding-inline-end: 0.5rem;
+}
+.evl-fan > .od-av:not(:first-child) {
+  margin-inline-start: -0.5rem;
+}
+.evl-fan > .od-av--free {
+  background: theme.$layer-01;
+}
+.evl-fan > .od-av.od-av--more {
+  margin-inline-start: $spacing-03;
+  padding-inline-end: 0;
+  box-shadow: none;
+}
+@for $i from 1 through 11 {
+  .evl-fan > .od-av:nth-child(#{$i}) {
+    z-index: $i;
+  }
+}
+.evl-act-note {
+  color: theme.$text-secondary;
+  white-space: nowrap;
+  @include type-style('label-01');
+}
+
+// Edit dialogs
+// Like Carbon's table toolbar: a 3rem bar on the table's layer, full-height buttons flush at the right.
+.evl-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+  min-block-size: 3rem;
+  background: theme.$layer-01;
+}
+.evl-toolbar__start {
+  display: flex;
+  align-items: stretch;
+  margin-inline-end: auto;
+}
+.evl-toolbar__note {
+  align-self: center;
+  padding-inline: $spacing-05;
+  @include type-style('body-compact-01');
+}
+.evl-toolbar > .cds--btn {
+  min-block-size: 3rem;
+}
+.evl-toolbar + * {
+  margin-block-start: 0;
+}
+.evl-form-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: $spacing-05;
+  align-items: start;
+}
+.evl-form-row--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 42rem) {
+  .evl-form-row,
+  .evl-form-row--2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.evl-positions {
+  display: grid;
+  gap: $spacing-04;
+}
+.evl-positions .evl-h3 {
+  margin: 0;
+}
+.evl-position-edit {
+  display: grid;
+  gap: $spacing-04;
+  padding: $spacing-05;
+  background: theme.$layer-02;
+}
+.evl-position-edit__head > .cds--btn {
+  margin-block-start: 1.5rem;
+}
+.evl-position-edit__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem auto;
+  gap: $spacing-04;
+  align-items: start;
+}
+.evl-position-edit .evl-policy--compact {
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+}
+.evl-danger-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-04;
+  align-items: center;
+}
+.evl-row-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+.evl-plain-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.evl-public-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: $spacing-02 $spacing-05;
+  margin-block: $spacing-05;
+}
+.evl-public-summary dt {
+  color: theme.$text-secondary;
+  @include type-style('label-01');
+}
+@container odlist (max-width: 46rem) {
+  .od-list .od-row.evl-row.evl-row--session {
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    grid-template-areas: 'date when act' 'date what what';
+  }
+  .evl-row--session > :nth-child(4),
+  .evl-row--session > :nth-child(5) {
+    display: none;
+  }
+}
+.evl-form-row .cds--form-item,
+.evl-form-row .cds--date-picker,
+.evl-form-row .cds--date-picker-container,
+.evl-form-row .cds--date-picker__input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: none;
+}
+.evl-form-row .cds--date-picker.cds--date-picker--single .cds--date-picker__input,
+.evl-form-row .cds--date-picker.cds--date-picker--single .cds--date-picker-container {
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: none;
+}
+
+// Schedule: programme items head the shifts linked to them
+.od-list .od-row.evl-row.evl-session {
+  border-inline-start-color: theme.$border-strong-01;
+  background: repeating-linear-gradient(135deg, theme.$layer-accent-01 0 1px, theme.$layer-01 1px 9px);
+}
+// Clickable like a shift row: the hatching stays, the hover and selection colours show through.
+.od-list .od-row.evl-row.evl-session:hover {
+  background: repeating-linear-gradient(135deg, theme.$layer-accent-01 0 1px, theme.$layer-hover-01 1px 9px);
+}
+.od-list .od-row.evl-row.evl-session.is-selected {
+  background: repeating-linear-gradient(135deg, theme.$layer-accent-01 0 1px, theme.$layer-selected-01 1px 9px);
+}
+.evl-session .od-when small {
+  color: theme.$text-secondary;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  @include type-style('label-01');
+}
+.evl-inline-tag {
+  margin-inline-start: $spacing-03;
+  vertical-align: middle;
+}
+.evl-in-session .evl-what,
+.evl-in-session + .od-row--slot .evl-slotname {
+  padding-inline-start: $spacing-05;
+}
+.evl-in-session .evl-what {
+  border-inline-start: 1px solid theme.$border-subtle-01;
+}
+.evl-row--attend .evl-slotname {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+.evl-event-attend {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: $spacing-05;
+  align-items: center;
+  margin-block-end: $spacing-05;
+  padding: $spacing-04 $spacing-05;
+  border-inline-start: 3px solid theme.$support-info;
+  background: theme.$layer-01;
+}
+.evl-event-attend {
+  cursor: pointer;
+}
+.evl-event-attend:hover {
+  background: theme.$layer-hover-01;
+}
+.evl-event-attend.is-selected {
+  background: theme.$layer-selected-01;
+}
+.evl-event-attend:focus-visible {
+  outline: 2px solid theme.$focus;
+  outline-offset: -2px;
+}
+.evl-event-attend > .od-col {
+  display: flex;
+  justify-content: flex-end;
+  min-inline-size: 8rem;
+}
+@container odlist (max-width: 46rem) {
+  .evl-event-attend {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+// The open fan: over the row's text up to the button column, following the pointer
+.od-col:has(> .evl-fanbox) {
+  position: relative;
+  overflow: visible;
+}
+.evl-fanbox {
+  position: relative;
+  display: block;
+  // Never wider than the places column: the closed fan measures this width to decide how many avatars fit.
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.evl-fan-open {
+  position: absolute;
+  z-index: 20;
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+  padding-inline-start: 2.5rem;
+  background: var(--evl-row-bg, #{theme.$layer-01});
+  // A soft edge towards the text that stays visible.
+  mask-image: linear-gradient(to right, transparent, #000 2.5rem);
+  transition:
+    clip-path 160ms cubic-bezier(0.2, 0, 0.38, 0.9),
+    background-color 160ms linear;
+}
+.evl-fan-open__track {
+  position: relative;
+  flex: none;
+  block-size: 1.75rem;
+}
+.evl-fan-open__item {
+  position: absolute;
+  inset-block-start: 0;
+  transition:
+    left 160ms cubic-bezier(0.2, 0, 0.38, 0.9),
+    opacity 110ms linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  .evl-fan-open,
+  .evl-fan-open__item {
+    transition: none;
+  }
+}
+.evl-fan-open__item > .od-av {
+  box-shadow: 0 0 0 2px var(--evl-row-bg, #{theme.$layer-01});
+}
+.evl-fan-open__count {
+  flex: none;
+  box-sizing: content-box;
+  inline-size: 2.5rem;
+  padding-inline-start: $spacing-03;
+  white-space: nowrap;
+}
+.evl-fanbox[role='button'] {
+  cursor: pointer;
+}
+.evl-fanbox[role='button']:focus-visible {
+  outline: 2px solid theme.$focus;
+  outline-offset: 2px;
+}
+.evl-fanbox .od-places {
+  display: flex;
+  justify-content: flex-end;
+  max-inline-size: 100%;
+}
+.evl-fanbox .od-places__dots {
+  flex: none;
+}
+// Right-aligned places: a fixed-width count keeps the avatars' right edges in one line.
+.evl-fanbox .od-places__n {
+  flex: none;
+  min-inline-size: 2.5rem;
+}
+.od-row--head.evl-row > .evl-places-head {
+  padding-inline-end: calc(2.5rem + #{$spacing-03});
+  text-align: end;
+}
+
+// Registration dialog: off is only the switch; on puts the settings above the list.
+.evl-reg {
+  display: grid;
+  gap: $spacing-06;
+}
+.evl-reg__settings {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  gap: $spacing-06;
+  align-items: start;
+  padding-block-end: $spacing-06;
+  border-block-end: 1px solid theme.$border-subtle-01;
+}
+.evl-reg__settings > .evl-policy--compact {
+  padding-block: 0;
+}
+.evl-reg__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+}
+.evl-reg__empty {
+  padding-block: $spacing-06;
+  color: theme.$text-secondary;
+  text-align: center;
+  border: 1px dashed theme.$border-subtle-01;
+}
+@media (max-width: 42rem) {
+  .evl-reg__settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+// The dropdown's inline-block label sits 2px lower than the number input's block label.
+.evl-reg__settings .cds--label,
+.evl-form-row .cds--label,
+.evl-position-edit .cds--label {
+  display: block;
+}
+
+// A filter button in the table toolbar; pressed, it keeps the selected layer colour.
+.cds--btn--ghost.evl-filter.is-on {
+  background: theme.$layer-selected-01;
+  color: theme.$text-primary;
+}
+
+// Event detail beside the events table.
+.evl-table tr.evl-row-link.is-selected > td {
+  background: theme.$layer-selected-01;
+}
+.evl-panel-tags {
+  display: flex;
+  gap: $spacing-03;
+}
+.evl-panel-list {
+  display: grid;
+  margin-block-start: $spacing-04;
+}
+.evl-panel-list > li {
+  display: flex;
+  justify-content: space-between;
+  gap: $spacing-05;
+  padding-block: $spacing-03;
+  border-block-end: 1px solid theme.$border-subtle-01;
+  @include type-style('body-compact-01');
+}
+.evl-panel-list small {
+  display: block;
+  color: theme.$text-secondary;
+  @include type-style('label-01');
+}
+.evl-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+  margin-block-start: $spacing-05;
+}
+
+// Event tasks in the working-group list style, with fewer columns.
+.wg-lrow.evl-task-row {
+  grid-template-columns: 3.5rem minmax(9rem, 2.2fr) minmax(8rem, 1fr) 7rem;
+}
+.evl-page .wg-summary {
+  @media (min-width: 66rem) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.evl-public-attrs {
+  display: grid;
+  gap: $spacing-06;
+}
+.evl-public-attrs__live {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: $spacing-05;
+}
+.evl-public-attrs__image .cds--label {
+  display: block;
+}
+.evl-public-attrs__image .cds--file__drop-container {
+  inline-size: 100%;
+  max-inline-size: none;
+}
+.evl-public-attrs__thumb {
+  display: grid;
+  gap: $spacing-03;
+  justify-items: start;
+}
+.evl-public-attrs__thumb img {
+  inline-size: 100%;
+  aspect-ratio: 16 / 6;
+  object-fit: cover;
+  display: block;
+}
+
+.evl-head-facts {
+  display: flex;
+  align-items: center;
+  gap: $spacing-07;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.evl-head-facts dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03 $spacing-07;
+  margin: 0;
+}
+.evl-head-facts dt {
+  @include type-style('label-01');
+  color: theme.$text-secondary;
+}
+.evl-head-facts dd {
+  @include type-style('body-compact-01');
+  margin: 0;
+  min-inline-size: 6rem;
+}
+.evl-tile-head {
+  display: flex;
+  inline-size: 100%;
+  justify-self: stretch;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+}
+.evl-tile-head .evl-h3 {
+  margin: 0;
+}
+.evl-props {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: $spacing-05 $spacing-06;
+  margin: 0;
+}
+.evl-props dt {
+  @include type-style('label-01');
+  color: theme.$text-secondary;
+}
+.evl-props dd {
+  @include type-style('body-compact-01');
+  margin: $spacing-02 0 0;
+}
+.evl-props__wide {
+  grid-column: 1 / -1;
+}
+
+// Lists that mix events: a faint wash of the event colour behind each row, so its shifts read as one group.
+.od-list .od-row.evl-row.evl-tinted {
+  background-color: color-mix(in srgb, var(--evl-tint) 6%, theme.$layer-01);
+}
+.od-list .od-row.evl-row.evl-tinted:hover {
+  background-color: color-mix(in srgb, var(--evl-tint) 9%, theme.$layer-hover-01);
+}
+.od-list .od-row.evl-row.evl-tinted.is-selected {
+  background-color: color-mix(in srgb, var(--evl-tint) 12%, theme.$layer-selected-01);
+}
+
+// Row actions fill the whole row height up to the row's right edge; no frame, the hover shows they are buttons.
+@container odlist (min-width: 46rem) {
+  .od-list .od-row.evl-row > .od-act:has(> .cds--btn) {
+    align-self: stretch;
+    margin-block: calc(-1 * #{$spacing-03});
+    margin-inline-end: calc(-1 * #{$spacing-05});
+  }
+  .od-list .od-row--slot.evl-row > .od-act:has(> .cds--btn) {
+    margin-block: calc(-1 * #{$spacing-02});
+  }
+  .od-list .od-row.evl-row > .od-act > .cds--btn {
+    inline-size: 100%;
+    max-inline-size: none;
+    min-block-size: 0;
+    align-items: center;
+    justify-content: flex-end;
+    padding-block: 0;
+    padding-inline: $spacing-05;
+    text-align: end;
+  }
+  .od-list .od-row.evl-row > .od-act > .cds--btn--tertiary {
+    border-color: transparent;
+    background: transparent;
+  }
+  .od-list .od-row.evl-row > .od-act > .cds--btn--tertiary:hover {
+    background: var(--cds-button-tertiary-hover, #{theme.$link-primary-hover});
+    color: theme.$text-on-color;
+  }
+}
+.evl-preview__page .ev-public {
+  min-block-size: 0;
+  zoom: 0.72;
+}
+.evl-closed-note {
+  margin-block-end: $spacing-05;
+}
+.evl-preview__bar .cds--content-switcher {
+  flex: none;
+  inline-size: 12rem;
+}
+.evl-color__row {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+.evl-color input[type='color'] {
+  inline-size: 3rem;
+  block-size: 2rem;
+  padding: 0;
+  border: 1px solid theme.$border-strong-01;
+  background: none;
+  cursor: pointer;
+}
+.evl-color input[type='color']:focus-visible {
+  outline: 2px solid theme.$focus;
+  outline-offset: 1px;
+}
+.evl-color__value {
+  font-family: monospace;
+  color: theme.$text-secondary;
+}
+
+.evl-track {
+  inline-size: min(100%, 10rem);
+}
+.wg-track.evl-track--no .wg-track__bar i {
+  background: theme.$support-error;
+}

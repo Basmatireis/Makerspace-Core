@@ -20,11 +20,14 @@
  */
 import type {
   AuthenticatedEventSignupRequest,
+  EventEmailCodeRequest,
   EventSignup,
   EventSignupList,
   EventSignupRequest,
   EventSignupResult,
   PublicEvent,
+  PublicEventRegistrationRequest,
+  PublicEventRegistrationResult,
   UpdateEventSignupRequest,
   VersionRequest
 } from '../models';
@@ -190,6 +193,82 @@ export const cancelCurrentEventSignup = async (versionRequest: VersionRequest, o
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(versionRequest)
+  }
+);}
+
+
+export const getRequestPublicEventEmailCodeUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/v1/public/events/${publicId}/email-codes`
+}
+
+/**
+ * Mails a six-digit code that confirms an e-mail address for a helper signup or a registration without an
+ * account. The code is valid for 15 minutes and five attempts. 503 `mail_unavailable` without mail delivery.
+ */
+export const requestPublicEventEmailCode = async (publicId: string,
+    eventEmailCodeRequest: EventEmailCodeRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getRequestPublicEventEmailCodeUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(eventEmailCodeRequest)
+  }
+);}
+
+
+export const getCreatePublicEventRegistrationUrl = (publicId: string,
+    eventAttendanceId: string,) => {
+
+
+
+
+  return `/api/v1/public/events/${publicId}/attendance/${eventAttendanceId}/registrations`
+}
+
+/**
+ * Registers on the public page without an account: with a name and an e-mail address confirmed by `emailCode`
+ * where the registration takes `verified` signups, or with `anonymous: true` where it takes `anonymous` ones.
+ * Every refusal is 409 `signup_unavailable`; a wrong code is 422 `email_code_invalid`.
+ */
+export const createPublicEventRegistration = async (publicId: string,
+    eventAttendanceId: string,
+    publicEventRegistrationRequest: PublicEventRegistrationRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PublicEventRegistrationResult> => {
+
+  return apiFetch<PublicEventRegistrationResult>(getCreatePublicEventRegistrationUrl(publicId,eventAttendanceId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(publicEventRegistrationRequest)
+  }
+);}
+
+
+export const getCancelCurrentEventRegistrationUrl = () => {
+
+
+
+
+  return `/api/v1/public/event-registrations/current/cancel`
+}
+
+/**
+ * Cancels the registration the management token belongs to.
+ */
+export const cancelCurrentEventRegistration = async ( options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getCancelCurrentEventRegistrationUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
   }
 );}
 

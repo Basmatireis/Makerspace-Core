@@ -21,6 +21,38 @@ import (
 // Participation is the helper view of an event: the person's own assignments and every shift that is open or
 // closed for signup, with its positions, fill counts and whether the person can join. Names of co-helpers need
 // canSeeHelperNames; contact details are never part of it.
+// UpcomingParticipationLimit caps how many upcoming events the cross-event shift list covers.
+const UpcomingParticipationLimit = 50
+
+// UpcomingParticipation is the helper view of every upcoming confirmed event the caller can see, by start, for the
+// shift list across events. It applies the same visibility as the event list and Participation.
+func (s *Service) UpcomingParticipation(
+	ctx context.Context,
+	principal authorization.Principal,
+) ([]Participation, error) {
+	if !canRead(principal) {
+		return nil, apperror.PermissionDenied
+	}
+	rows, err := eventsdb.New(s.pool).ListEventPage(ctx, eventsdb.ListEventPageParams{
+		Scope:          string(ListScopeUpcoming),
+		Now:            time.Now().UTC(),
+		HelperPersonID: &principal.PersonID,
+		PageLimit:      UpcomingParticipationLimit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	items := make([]Participation, 0, len(rows))
+	for _, row := range rows {
+		item, err := s.Participation(ctx, principal, row.ID)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, nil
+}
+
 func (s *Service) Participation(
 	ctx context.Context,
 	principal authorization.Principal,
@@ -34,6 +66,10 @@ func (s *Service) Participation(
 	now := time.Now().UTC()
 	result := Participation{
 		EventID:     event.ID,
+		EventName:   event.Name,
+		EventColor:  event.Color,
+		EventPinned: event.PinnedAt.Valid,
+		Location:    event.Location,
 		Status:      EventStatus(event.Status),
 		CanSignup:   principal.Has(authorization.EventsSignup),
 		CanSeeNames: canSeeHelperNames(principal),
@@ -42,6 +78,14 @@ func (s *Service) Participation(
 	}
 	if result.MyAssignments, err = ownAssignments(ctx, q, event, principal.PersonID, now); err != nil {
 		return Participation{}, err
+	}
+	if result.Attendance, err = s.ListAttendance(ctx, principal, eventID); err != nil {
+		return Participation{}, err
+	}
+	for _, item := range result.Attendance {
+		if item.Invitation != nil && *item.Invitation == InvitationPending {
+			result.Invited = true
+		}
 	}
 	sessions, err := q.ListEventSessions(ctx, eventID)
 	if err != nil {
@@ -64,6 +108,21 @@ func (s *Service) Participation(
 	)
 	if err != nil {
 		return Participation{}, err
+	}
+	trainings, err := q.ListEventRequirementTrainings(
+		ctx,
+		eventsdb.ListEventRequirementTrainingsParams{EventID: eventID, PersonID: principal.PersonID},
+	)
+	if err != nil {
+		return Participation{}, err
+	}
+	trainingNames := map[uuid.UUID][]string{}
+	missingTrainings := map[uuid.UUID][]string{}
+	for _, training := range trainings {
+		trainingNames[training.RequirementID] = append(trainingNames[training.RequirementID], training.Name)
+		if !training.Held {
+			missingTrainings[training.RequirementID] = append(missingTrainings[training.RequirementID], training.Name)
+		}
 	}
 	roleNames := map[uuid.UUID][]string{}
 	eligible := map[uuid.UUID]bool{}
@@ -90,10 +149,12 @@ func (s *Service) Participation(
 			helpers[row.RequirementID] = append(helpers[row.RequirementID], ParticipationHelper{
 				DisplayName: helperName(row.PersonFirstName, row.PersonLastName, row.FirstNameSnapshot,
 					row.LastNameSnapshot),
-				IsMe: row.PersonID != nil && *row.PersonID == principal.PersonID,
+				IsMe:        row.PersonID != nil && *row.PersonID == principal.PersonID,
+				IsAnonymous: row.IsAnonymous,
 			})
 		}
 	}
+	planner := principal.Has(authorization.EventsManage) || principal.Has(authorization.EventsStaffingManage)
 	byShift := map[uuid.UUID][]eventsdb.ListEventRequirementsRow{}
 	for _, row := range requirements {
 		byShift[row.ShiftID] = append(byShift[row.ShiftID], row)
@@ -113,17 +174,28 @@ func (s *Service) Participation(
 			pgTime(row.SignupClosesAt),
 			now,
 		)
+		qualified := false
 		for _, requirement := range byShift[row.ID] {
 			position := ParticipationPosition{
-				ID:            requirement.ID,
-				Name:          requirement.Name,
-				Description:   requirement.Description,
-				RequiredCount: int(requirement.RequiredCount),
-				FilledCount:   int(requirement.FilledCount),
-				RoleNames:     roleNames[requirement.ID],
+				ID:               requirement.ID,
+				Name:             requirement.Name,
+				Description:      requirement.Description,
+				RequiredCount:    int(requirement.RequiredCount),
+				FilledCount:      int(requirement.FilledCount),
+				RoleNames:        roleNames[requirement.ID],
+				TrainingNames:    trainingNames[requirement.ID],
+				MissingTrainings: missingTrainings[requirement.ID],
+				PublicSignup:     PublicSignup(requirement.PublicSignup),
+				IsPublic:         requirement.IsPublic,
 			}
 			if position.RoleNames == nil {
 				position.RoleNames = []string{}
+			}
+			if position.TrainingNames == nil {
+				position.TrainingNames = []string{}
+			}
+			if position.MissingTrainings == nil {
+				position.MissingTrainings = []string{}
 			}
 			if id, ok := mine[requirement.ID]; ok {
 				position.MyAssignmentID = &id
@@ -150,9 +222,20 @@ func (s *Service) Participation(
 				position.Reason = JoinReasonFull
 			case EligibilityMode(requirement.EligibilityMode) == EligibilityRoles && !eligible[requirement.ID]:
 				position.Reason = JoinReasonRolesOnly
+			case len(position.MissingTrainings) > 0:
+				position.Reason = JoinReasonTraining
 			}
 			position.Joinable = position.Reason == ""
+			if (EligibilityMode(requirement.EligibilityMode) != EligibilityRoles || eligible[requirement.ID]) &&
+				len(position.MissingTrainings) == 0 {
+				qualified = true
+			}
 			shift.Positions = append(shift.Positions, position)
+		}
+		// A shift marked eligible-only is left out for members who could not take any of its positions; planners
+		// and the shift's own helpers still see it.
+		if row.EligibleOnly && !planner && !inShift[row.ID] && (!result.CanSignup || !qualified) {
+			continue
 		}
 		result.Shifts = append(result.Shifts, shift)
 	}
@@ -191,16 +274,10 @@ func (s *Service) Join(
 	if err != nil {
 		return MyAssignment{}, err
 	}
-	// A person record may hold a phone number in a format signups reject; the email then suffices.
-	email, phone := person.Email, person.Phone
-	if email != nil && phone != nil {
-		if _, _, err := normalizePhone(*phone); err != nil {
-			phone = nil
-		}
-	}
-	emailDisplay, emailNormalized, phoneDisplay, phoneNormalized, err := normalizeContact(email, phone)
+	// The member is found by their person; an e-mail address the signup rules reject is simply not copied.
+	emailDisplay, emailNormalized, err := normalizeEmailContact(person.Email)
 	if err != nil {
-		return MyAssignment{}, err
+		emailDisplay, emailNormalized = nil, nil
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -260,6 +337,19 @@ func (s *Service) Join(
 	if eligible == nil || !*eligible {
 		return MyAssignment{}, apperror.Conflicting("person_not_eligible", "You do not have a role this position needs")
 	}
+	missing, err := q.CountMissingEventRequirementTrainings(
+		ctx,
+		eventsdb.CountMissingEventRequirementTrainingsParams{RequirementID: requirementID, PersonID: principal.PersonID},
+	)
+	if err != nil {
+		return MyAssignment{}, err
+	}
+	if missing > 0 {
+		return MyAssignment{}, apperror.Conflicting(
+			"training_missing",
+			"You do not hold a training this position needs",
+		)
+	}
 	count, err := q.CountActiveEventRequirementAssignments(ctx, requirementID)
 	if err != nil {
 		return MyAssignment{}, err
@@ -294,8 +384,6 @@ func (s *Service) Join(
 		LastNameSnapshot:   &lastName,
 		EmailSnapshot:      emailDisplay,
 		EmailNormalized:    emailNormalized,
-		PhoneSnapshot:      phoneDisplay,
-		PhoneNormalized:    phoneNormalized,
 		Source:             string(SourceAuthenticatedSelf),
 		CreatedByAccountID: &principal.AccountID,
 	})
@@ -431,6 +519,7 @@ func shiftFromListRow(row eventsdb.ListEventShiftsRow) Shift {
 		SignupOpensAt:       pgTime(row.SignupOpensAt),
 		SignupClosesAt:      pgTime(row.SignupClosesAt),
 		IsPublic:            row.IsPublic,
+		EligibleOnly:        row.EligibleOnly,
 		Status:              ShiftStatus(row.Status),
 		LinkedSessionStatus: optional.Convert[SessionStatus](row.SessionStatus),
 		Version:             int64(row.Version),

@@ -71,7 +71,7 @@ export function LinkPersonDialog({
         <FormSection title="Person" hint="Linking connects the signup to a person record.">
           {suggestions.length > 0 ? (
             <RadioButtonGroup
-              legendText="Suggested matches (same email address or phone number)"
+              legendText="Suggested matches (same email address)"
               name="ev-link-suggestion"
               orientation="vertical"
               valueSelected={person?.id ?? ''}
@@ -87,7 +87,7 @@ export function LinkPersonDialog({
               ))}
             </RadioButtonGroup>
           ) : (
-            <p className="ev-secondary">No person with the same email address or phone number was found.</p>
+            <p className="ev-secondary">No person with the same email address was found.</p>
           )}
           <PersonCombo
             id="ev-link-person"

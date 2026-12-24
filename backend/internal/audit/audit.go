@@ -161,6 +161,7 @@ func write(ctx context.Context, queries auditdb.Querier, event Event) error {
 			key != "detachedFromSeriesId" &&
 			key != "eventId" &&
 			key != "shiftId" &&
+			key != "attendanceId" &&
 			key != "connectorId" &&
 			key != "assignmentId" &&
 			key != "runId" &&

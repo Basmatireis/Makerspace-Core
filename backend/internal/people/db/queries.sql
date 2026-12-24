@@ -381,9 +381,13 @@ SELECT
     (SELECT count(*) FROM training_records WHERE person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))::bigint AS training_records,
     (SELECT count(*) FROM laborordnung_confirmations WHERE person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))::bigint AS lab_rules_confirmations,
     (SELECT count(*) FROM open_day_assignments WHERE person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))::bigint AS open_day_assignments,
-    (SELECT count(*) FROM event_shift_assignments WHERE person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))::bigint AS event_shift_assignments,
+    ((SELECT count(*) FROM event_shift_assignments WHERE person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))
+        + (SELECT count(*) FROM event_attendees WHERE person_id = ANY((sqlc.arg(ids)::text[])::uuid[])))::bigint
+        AS event_shift_assignments,
     ((SELECT count(*) FROM events WHERE owner_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))
-        + (SELECT count(*) FROM event_tasks WHERE assignee_person_id = ANY((sqlc.arg(ids)::text[])::uuid[])))::bigint AS event_planning,
+        + (SELECT count(*) FROM event_tasks WHERE assignee_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))
+        + (SELECT count(*) FROM event_invitations WHERE person_id = ANY((sqlc.arg(ids)::text[])::uuid[])))::bigint
+        AS event_planning,
     (SELECT count(*) FROM orders WHERE customer_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))::bigint AS orders,
     (SELECT count(*) FROM machine_jobs
         WHERE customer_person_id = ANY((sqlc.arg(ids)::text[])::uuid[])
@@ -472,6 +476,28 @@ WHERE source.person_id = sqlc.arg(source_person_id) AND target.person_id = sqlc.
 
 -- name: MoveMergeShiftAssignments :execrows
 UPDATE event_shift_assignments SET person_id = sqlc.arg(target_person_id), updated_at = now()
+WHERE person_id = sqlc.arg(source_person_id);
+
+-- name: DeleteDuplicateMergeEventAttendees :execrows
+-- One active registration per target and Person: the target's registration wins.
+DELETE FROM event_attendees source
+USING event_attendees target
+WHERE source.person_id = sqlc.arg(source_person_id) AND target.person_id = sqlc.arg(target_person_id)
+  AND source.attendance_id = target.attendance_id AND source.status = 'active' AND target.status = 'active';
+
+-- name: MoveMergeEventAttendees :execrows
+UPDATE event_attendees SET person_id = sqlc.arg(target_person_id), updated_at = now()
+WHERE person_id = sqlc.arg(source_person_id);
+
+-- name: DeleteDuplicateMergeEventInvitations :execrows
+-- One invitation per registration and Person: the target's invitation wins.
+DELETE FROM event_invitations source
+USING event_invitations target
+WHERE source.person_id = sqlc.arg(source_person_id) AND target.person_id = sqlc.arg(target_person_id)
+  AND source.attendance_id = target.attendance_id;
+
+-- name: MoveMergeEventInvitations :execrows
+UPDATE event_invitations SET person_id = sqlc.arg(target_person_id)
 WHERE person_id = sqlc.arg(source_person_id);
 
 -- name: DeleteDuplicateMergeOrganizationMembers :execrows
@@ -854,6 +880,17 @@ WITH c01 AS (
 ), c59 AS (
     UPDATE staffing_excusals SET created_by_account_id = sqlc.arg(target_account_id)::uuid
     WHERE created_by_account_id = sqlc.arg(source_account_id)::uuid RETURNING 1
+), c60 AS (
+    UPDATE event_attendees SET
+        created_by_account_id = CASE WHEN created_by_account_id = sqlc.arg(source_account_id)::uuid
+            THEN sqlc.arg(target_account_id)::uuid ELSE created_by_account_id END,
+        cancelled_by_account_id = CASE WHEN cancelled_by_account_id = sqlc.arg(source_account_id)::uuid
+            THEN sqlc.arg(target_account_id)::uuid ELSE cancelled_by_account_id END
+    WHERE created_by_account_id = sqlc.arg(source_account_id)::uuid
+       OR cancelled_by_account_id = sqlc.arg(source_account_id)::uuid RETURNING 1
+), c61 AS (
+    UPDATE event_invitations SET invited_by_account_id = sqlc.arg(target_account_id)::uuid
+    WHERE invited_by_account_id = sqlc.arg(source_account_id)::uuid RETURNING 1
 )
 SELECT (
     (SELECT count(*) FROM c01) + (SELECT count(*) FROM c02) + (SELECT count(*) FROM c03) + (SELECT count(*) FROM c04)
@@ -870,7 +907,8 @@ SELECT (
     + (SELECT count(*) FROM c45) + (SELECT count(*) FROM c46) + (SELECT count(*) FROM c47) + (SELECT count(*) FROM c48)
     + (SELECT count(*) FROM c49) + (SELECT count(*) FROM c50) + (SELECT count(*) FROM c51) + (SELECT count(*) FROM c52)
     + (SELECT count(*) FROM c53) + (SELECT count(*) FROM c54) + (SELECT count(*) FROM c55) + (SELECT count(*) FROM c56)
-    + (SELECT count(*) FROM c57) + (SELECT count(*) FROM c58) + (SELECT count(*) FROM c59)
+    + (SELECT count(*) FROM c57) + (SELECT count(*) FROM c58) + (SELECT count(*) FROM c59) + (SELECT count(*) FROM c60)
+    + (SELECT count(*) FROM c61)
 )::bigint AS moved;
 
 -- name: RepointMergeAuditEvents :execrows
