@@ -33,7 +33,10 @@ type DeviceInput struct {
 	ImageID, SceneImageID, MaterialGroupID *uuid.UUID
 	MachineIDs                             []uuid.UUID
 	Published, ShowLive                    bool
-	Position                               int
+	// OnStartPage lists the machines on the website's home page while ShowLive is on. Nil keeps the stored value, off for
+	// a new device.
+	OnStartPage *bool
+	Position    int
 }
 
 // Device is a stored description; Slug is always set.
@@ -59,7 +62,8 @@ func deviceFrom(row websitedb.WebsiteDevice) (Device, error) {
 	return Device{ID: row.ID, Version: row.Version, DeviceInput: DeviceInput{
 		Slug: &row.Slug, Name: row.Name, Category: category, Kind: kind, Summary: summary, Specs: specs, Ideas: ideas,
 		Steps: steps, ImageID: row.ImageID, SceneImageID: row.SceneImageID, MaterialGroupID: row.MaterialGroupID,
-		MachineIDs: []uuid.UUID{}, Published: row.Published, ShowLive: row.ShowLive, Position: int(row.Position),
+		MachineIDs: []uuid.UUID{}, Published: row.Published, ShowLive: row.ShowLive, OnStartPage: &row.OnStartPage,
+		Position: int(row.Position),
 	}}, errors.Join(categoryErr, kindErr, summaryErr, specsErr, ideasErr, stepsErr)
 }
 
@@ -207,7 +211,8 @@ func (s *Service) CreateDevice(
 			ID: id, Slug: slug, Name: input.Name, Category: encode(input.Category), Kind: encode(input.Kind),
 			Summary: encode(input.Summary), Specs: encode(input.Specs), Ideas: encode(input.Ideas), Steps: encode(input.Steps),
 			ImageID: input.ImageID, SceneImageID: input.SceneImageID, MaterialGroupID: input.MaterialGroupID,
-			Published: input.Published, ShowLive: input.ShowLive, Position: int32(input.Position),
+			Published: input.Published, ShowLive: input.ShowLive, OnStartPage: optional.Value(input.OnStartPage),
+			Position: int32(input.Position),
 		})
 		if err != nil {
 			return audit.Event{}, err
@@ -217,7 +222,7 @@ func (s *Service) CreateDevice(
 		}
 		result, err = deviceFrom(row)
 		result.MachineIDs = append(result.MachineIDs, input.MachineIDs...)
-		return auditEvent("website_device.created", "website_device", id, "name", "published", "showLive", "machineIds"), err
+		return auditEvent("website_device.created", "website_device", id, "name", "published", "showLive", "onStartPage", "machineIds"), err
 	})
 	return result, err
 }
@@ -268,11 +273,16 @@ func (s *Service) UpdateDevice(
 		if input.Slug != nil {
 			slug = *input.Slug
 		}
+		onStartPage := current.OnStartPage
+		if input.OnStartPage != nil {
+			onStartPage = *input.OnStartPage
+		}
 		row, err := q.UpdateWebsiteDevice(ctx, websitedb.UpdateWebsiteDeviceParams{
 			ID: id, Slug: slug, Name: input.Name, Category: encode(input.Category), Kind: encode(input.Kind),
 			Summary: encode(input.Summary), Specs: encode(input.Specs), Ideas: encode(input.Ideas), Steps: encode(input.Steps),
 			ImageID: input.ImageID, SceneImageID: input.SceneImageID, MaterialGroupID: input.MaterialGroupID,
-			Published: input.Published, ShowLive: input.ShowLive, Position: int32(input.Position),
+			Published: input.Published, ShowLive: input.ShowLive, OnStartPage: onStartPage,
+			Position: int32(input.Position),
 		})
 		if err != nil {
 			return audit.Event{}, err
@@ -283,7 +293,8 @@ func (s *Service) UpdateDevice(
 		result, err = deviceFrom(row)
 		result.MachineIDs = append(result.MachineIDs, input.MachineIDs...)
 		return auditEvent(
-			"website_device.updated", "website_device", id, "slug", "name", "content", "images", "published", "showLive", "machineIds",
+			"website_device.updated", "website_device", id, "slug", "name", "content", "images", "published", "showLive", "onStartPage",
+			"machineIds",
 		), err
 	})
 	return result, err

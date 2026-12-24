@@ -53,6 +53,8 @@ The API is stable for the website: fields are added, not renamed or removed. It 
 
 `state`, `progressPercent` and `remainingMinutes` come from the printer connector; without one `state` is `unknown`, while `status` is still right. The note of a status is never returned.
 
+`onStartPage` says whether the home page lists the machine under what is running. It is a second switch of the device and only counts together with the first one. It is off for a new device; migration 00181 switched it on for devices with 3D printers.
+
 An article is shown under its name for the website, else its colour, else its name in the inventory. Names the inventory builds itself contain the manufacturer; then the material type is shown. A manufacturer that staff typed into a colour or a website name is not recognised.
 
 ## Events

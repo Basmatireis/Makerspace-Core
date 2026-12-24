@@ -355,7 +355,7 @@ func TestWebsiteDevicesAndLiveMachines(t *testing.T) {
 	input := website.DeviceInput{
 		Name: "Bambu Lab P1S", Category: germanText("3D-Druck"), Kind: germanText("Drucker"), Summary: germanText("Druckt."),
 		Specs:      []website.Spec{{Label: germanText("Bauraum"), Value: germanText("256 mm")}},
-		MachineIDs: []uuid.UUID{machine}, ShowLive: true,
+		MachineIDs: []uuid.UUID{machine}, ShowLive: true, OnStartPage: new(true),
 	}
 	device, err := f.service.CreateDevice(ctx, f.editor, input, nil)
 	if err != nil {
@@ -373,7 +373,8 @@ func TestWebsiteDevicesAndLiveMachines(t *testing.T) {
 		}
 	}
 	check(0)
-	input.Published = true
+	// A change that does not name the home page keeps it as it is.
+	input.Published, input.OnStartPage = true, nil
 	_, err = f.service.UpdateDevice(ctx, f.editor, device.ID, device.Version, input, nil)
 	wantWebsiteError(t, err, apperror.PermissionDenied)
 	device, err = f.service.UpdateDevice(ctx, f.publisher, device.ID, device.Version, input, nil)
@@ -381,6 +382,9 @@ func TestWebsiteDevicesAndLiveMachines(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(1)
+	if live, err := f.service.PublicLiveMachines(ctx); err != nil || !live[0].OnStartPage || !*device.OnStartPage {
+		t.Fatalf("not on the home page any more: %+v, %v", live, err)
+	}
 	wantWebsiteError(t, f.service.DeleteDevice(ctx, f.editor, device.ID, device.Version, nil), apperror.PermissionDenied)
 	// Withdrawing counts as changing something public.
 	input.Published = false
@@ -416,7 +420,7 @@ func TestPublicWebsiteMachineStatus(t *testing.T) {
 	exec(`INSERT INTO working_groups (id, name) VALUES ($1, 'Website group')`, group)
 	exec(`INSERT INTO working_group_machines (group_id, machine_id) VALUES ($1, $2)`, group, machine)
 	for name, input := range map[string]website.DeviceInput{
-		"Shown": {MachineIDs: []uuid.UUID{machine}, ShowLive: true}, "Without status": {MachineIDs: []uuid.UUID{hidden}},
+		"Shown": {MachineIDs: []uuid.UUID{machine}, ShowLive: true, OnStartPage: new(true)}, "Without status": {MachineIDs: []uuid.UUID{hidden}},
 	} {
 		input.Name, input.Published = name, true
 		input.Category, input.Kind, input.Summary = germanText("Holz"), germanText("CNC"), germanText("Schneidet.")
@@ -441,7 +445,7 @@ func TestPublicWebsiteMachineStatus(t *testing.T) {
 		t.Helper()
 		body := read()
 		// The whole answer: nothing of the run, the note, the group or the other machine may appear in it.
-		want := `{"items":[{"availableFrom":` + availableFrom + `,"device":"shown","name":"Website printer",` +
+		want := `{"items":[{"availableFrom":` + availableFrom + `,"device":"shown","name":"Website printer","onStartPage":true,` +
 			`"progressPercent":null,"remainingMinutes":null,"state":"unknown","status":"` + status + `"}]}`
 		var got, expected any
 		if err := errors.Join(json.Unmarshal(body, &got), json.Unmarshal([]byte(want), &expected)); err != nil {
