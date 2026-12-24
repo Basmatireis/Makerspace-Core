@@ -717,6 +717,24 @@ test('signs in, renders the protected shell, and passes an accessibility scan', 
   await expectNoSeriousAccessibilityViolations(page);
 });
 
+for (const [colorScheme, width] of [
+  ['light', 1440],
+  ['dark', 390],
+] as const) {
+  test(`shows the sign-in page with its scene in ${colorScheme} mode at ${width}px`, async ({ page }) => {
+    await installApi(page, { authenticated: false, user: currentUser([]) });
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    await page.setViewportSize({ width, height: 844 });
+
+    await page.goto('/login');
+    await expect(page.locator('.login-page__canvas')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Play animation' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+    await expectNoHorizontalPageOverflow(page);
+    await expectNoSeriousAccessibilityViolations(page);
+  });
+}
+
 test('shows promoted Directory navigation and exposes self-service profile access', async ({ page }) => {
   await installApi(page, {
     authenticated: true,

@@ -1,15 +1,14 @@
-import { type FormEvent, lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { type ComponentType, type FormEvent, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Button, Form, InlineNotification, Link as CarbonLink, PasswordInput, Stack, TextInput } from '@carbon/react';
 import {
-  Button,
-  Form,
-  InlineNotification,
-  Link as CarbonLink,
-  PasswordInput,
-  Stack,
-  TextInput,
-  Tile,
-} from '@carbon/react';
-import { ArrowRight, Email, FingerprintRecognition, Login, Password } from '@carbon/icons-react';
+  ArrowRight,
+  Email,
+  FingerprintRecognition,
+  Login,
+  Password,
+  PauseFilled,
+  PlayFilledAlt,
+} from '@carbon/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { requestEmailLoginCode } from '../../api/generated/authentication/authentication';
@@ -17,6 +16,7 @@ import { getStartOIDCLoginUrl, listOIDCLoginProviders } from '../../api/generate
 import type { LoginRequest, SecondFactorMethod } from '../../api/generated/models';
 import { ApiError, apiErrorCode } from '../../api/http-client';
 import { BrandMark } from '../../app/BrandMark';
+import { useMediaQuery } from '../../app/components/useMediaQuery';
 import { FullPageLoading } from '../../app/PageState';
 import { isEmailAddress } from '../../app/email';
 import {
@@ -26,13 +26,22 @@ import {
   useEmailCodeLogin,
   useLogin,
 } from './auth';
-import { useBranding, usePageTitle } from '../branding/branding';
+import { defaultPublicConfiguration, useBranding, usePageTitle } from '../branding/branding';
 import { LegalLinks } from '../branding/LegalLinks';
 import { KioskReturn } from './KioskReturn';
+import type { MachineSceneProps } from './machine-scene/MachineScene';
 
 // Second-factor and passkey code (including the base64url helpers) loads only when someone needs it.
 const SecondFactorStep = lazy(() =>
   import('./mfa/SecondFactorStep').then(({ SecondFactorStep }) => ({ default: SecondFactorStep })),
+);
+
+// The scene is decoration: it loads after the form, and if it cannot load the form stays as it is.
+const MachineScene = lazy<ComponentType<MachineSceneProps>>(() =>
+  import('./machine-scene/MachineScene').then(
+    ({ MachineScene }) => ({ default: MachineScene }),
+    () => ({ default: () => null }),
+  ),
 );
 
 // `origin: 'kiosk'` is set by the entrance kiosk's staff link so this page can offer the way back.
@@ -77,6 +86,16 @@ export function LoginPage() {
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<string>();
   const codeRef = useRef<HTMLInputElement>(null);
+  const [sceneFailed, setSceneFailed] = useState(false);
+  const onSceneUnavailable = useCallback(() => setSceneFailed(true), []);
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const [playChoice, setPlayChoice] = useState<boolean | null>(null);
+  const scenePlaying = playChoice ?? !reducedMotion;
+  // An installation that chose its own sign-in background, or none, keeps it.
+  const showScene =
+    !sceneFailed &&
+    typeof WebGL2RenderingContext !== 'undefined' &&
+    branding.assets.authenticationBackgroundUrl === defaultPublicConfiguration.assets.authenticationBackgroundUrl;
 
   useEffect(() => {
     emailRef.current?.focus();
@@ -182,8 +201,8 @@ export function LoginPage() {
     apiErrorCode(emailCodeMutation.error) === 'web_sign_in_not_permitted';
 
   return (
-    <main className="auth-page auth-page--login">
-      <section className="auth-card" aria-labelledby="login-title">
+    <main className={showScene ? 'login-page login-page--scene' : 'login-page'}>
+      <section className="login-page__form" aria-labelledby="login-title">
         <Stack gap={6}>
           {fromKiosk && <KioskReturn />}
           <div className="auth-card__heading">
@@ -193,6 +212,18 @@ export function LoginPage() {
                 <span>{branding.identity.legalOrganizationName}</span>
                 <h1 id="login-title">{branding.identity.displayName}</h1>
               </div>
+              {showScene && (
+                <div className="login-page__scene-toggle">
+                  <Button
+                    kind="ghost"
+                    hasIconOnly
+                    renderIcon={scenePlaying ? PauseFilled : PlayFilledAlt}
+                    iconDescription={scenePlaying ? 'Pause animation' : 'Play animation'}
+                    tooltipPosition="left"
+                    onClick={() => setPlayChoice(!scenePlaying)}
+                  />
+                </div>
+              )}
             </div>
             {forNotificationSettings && (
               <p className="auth-card__subtitle">Sign in to manage your notification settings.</p>
@@ -418,13 +449,21 @@ export function LoginPage() {
             </>
           )}
 
-          <Tile className="auth-card__support">
-            <p className="auth-card__support-title">Need access?</p>
-            <p className="auth-card__help">Accounts are provided by the {branding.identity.displayName} team.</p>
-          </Tile>
-          <LegalLinks className="auth-card__legal" />
+          <div className="login-page__footer">
+            <p className="auth-card__help">
+              <strong>Need access?</strong> Accounts are provided by the {branding.identity.displayName} team.
+            </p>
+            <LegalLinks />
+          </div>
         </Stack>
       </section>
+      {showScene && (
+        <div className="login-page__scene">
+          <Suspense fallback={null}>
+            <MachineScene playing={scenePlaying} onUnavailable={onSceneUnavailable} />
+          </Suspense>
+        </div>
+      )}
     </main>
   );
 }
