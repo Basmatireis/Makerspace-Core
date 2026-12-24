@@ -57,6 +57,8 @@ const consumptionDetailText: Record<string, Record<string, string>> = {
   artifact_retrieval_failed: {
     ftps_timeout:
       'The printer’s file storage stopped answering, so the connector could not fetch the print file. Restart the printer; the connector fetches the file afterwards while the printer still has it.',
+    ftps_connection_limit:
+      'The printer refused access to its file storage because too many connections were open, so the connector could not fetch the print file. Restart the printer after the current print; the connector fetches the file afterwards while the printer still has it.',
     ftps_authentication_failed:
       'The printer rejected the access code, so the connector could not fetch the print file. Check the access code in the printer setup.',
     ftps_control_connect_failed:

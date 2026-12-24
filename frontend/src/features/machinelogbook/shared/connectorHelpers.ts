@@ -30,6 +30,8 @@ export function connectorDiagnostic(code: string): string {
     return 'The exact print file is not available in the printer root or cache. Check attached printer storage; the run remains recorded.';
   if (normalized.includes('ftps_timeout'))
     return 'The printer’s file storage stopped answering, so print files and timelapses are not fetched. Restart the printer; the connector retries on its own.';
+  if (normalized.includes('ftps_connection_limit'))
+    return 'The printer refuses access to its file storage because too many connections are open. Restart the printer after the current print; the connector retries on its own.';
   if (normalized.includes('storage_worker_stalled'))
     return 'The connector has been stuck fetching print files and timelapses for more than 20 minutes. Restart the printer, then the connector if it persists.';
   if (normalized.includes('ftps_control_connect'))

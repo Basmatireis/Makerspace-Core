@@ -14,6 +14,10 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 - **New sign-in page with the makerspace's machines.** The form stands directly on the page, without a card, and beside it (above it on phones) a 3D line drawing shows the laser cutter, the printers, the embroidery machine, the scanner, the drill press and the vinyl cutter at work, two at a time. The drawing is decoration and shows no machine status. It loads after the form, follows light and dark mode and the brand colours, can be paused, and starts paused for people who prefer reduced motion. It belongs to the bundled sign-in background: an installation with its own background image, or none, shows that instead. The outlined buttons for the other sign-in methods are readable in dark mode. All ways to sign in work as before.
 
+### Fixed
+
+- **A printer that refuses file access says why, and is left alone for longer.** When a Bambu printer rejects the connector because too many connections are open, Core now shows `ftps_connection_limit` and advises a restart instead of reporting a TLS problem (`ftps_control_tls_failed`). While a printer's storage does not respond, the connector pauses all file access for 1 minute, doubling up to 15 minutes, instead of opening a new session for every retry, and it now ends each session with `QUIT`.
+
 ### Security
 
 - Go 1.27.5 in all images and the toolchain and `golang.org/x/net` 0.64.0, for vulnerabilities including GO-2026-7037, GO-2026-7038 and GO-2026-7039.

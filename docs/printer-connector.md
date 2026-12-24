@@ -53,6 +53,10 @@ Stable diagnostic categories distinguish configuration, TLS trust/expiry/serial 
 
 A Core that supports them announces `recordings` (`timelapseEnabled`, `timelapseMaxBytes`) in every configuration response. A connector uses the endpoints below only while the latest configuration carries that field, so newer connectors work with older Core and older connectors with newer Core (protocol version stays 1; all additions are optional). The field is read on every 10-second configuration poll, also when the revision did not change.
 
+### When the printer's storage does not respond
+
+The connector opens one FTPS session at a time per printer and ends it with `QUIT`. After a timeout (`ftps_timeout`), or when the printer answers `421` because of too many connections (`ftps_connection_limit`), it pauses all archive and timelapse access to that printer for 1 minute, doubling per failed attempt up to 15 minutes. A hanging printer can keep sessions that the connector has already closed, so frequent retries would use up its connection limit. A successful listing or download ends the pauses; a new MQTT connection, for example after a printer restart, allows the next attempt at once.
+
 ### Run reports (why consumption is missing)
 
 `PUT /printer-connector/self/assignments/{assignmentId}/runs/{runId}/report` (`PrinterConnectorRunReport`) carries the connector's newest facts per run in two optional sections, each `{state, reason, detail}`, with codes matching `^[a-z][a-z0-9_]{0,79}$`:
