@@ -191,7 +191,7 @@ func (s *Server) RequestPublicEventEmailCode(
 	if r.Body == nil {
 		return nil, invalidRequest("request body is required")
 	}
-	if err := s.events.RequestEmailCode(ctx, r.PublicId, sourceAddress(ctx), string(r.Body.Email)); err != nil {
+	if err := s.events.RequestEmailCode(ctx, r.PublicId, eventCaller(ctx), string(r.Body.Email)); err != nil {
 		return nil, err
 	}
 	return openapi.RequestPublicEventEmailCode204Response{
@@ -206,7 +206,7 @@ func (s *Server) CreatePublicEventRegistration(
 	if r.Body == nil {
 		return nil, invalidRequest("request body is required")
 	}
-	result, err := s.events.RegisterPublic(ctx, r.PublicId, sourceAddress(ctx), r.EventAttendanceId,
+	result, err := s.events.RegisterPublic(ctx, r.PublicId, eventCaller(ctx), r.EventAttendanceId,
 		events.PublicRegistrationInput{
 			FirstName: stringValue(r.Body.FirstName),
 			LastName:  stringValue(r.Body.LastName),

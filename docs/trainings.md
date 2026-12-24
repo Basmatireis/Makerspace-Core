@@ -4,7 +4,7 @@ Training records say who completed which training. Open days derive from them wh
 
 ## Model
 
-- **Competency** (`competency_categories`): what may be shown publicly, for example "3D printing" or "Laser cutting". Its name is the public label. It has an internal description, a sort order and an active flag.
+- **Competency** (`competency_categories`): what may be shown publicly, for example "3D printing" or "Laser cutting". Its name is the public label. It has an internal description, a sort order, an active flag and `showOnWebsite` (migration 00180, on by default): when off, the public website, `GET /public/open-days` and its calendar leave it out, while the app and signage in the makerspace still show it.
 - **Training** (`trainings`): an internal course type, for example "Bambu Lab H2D – operation". It feeds one or more competencies (`training_competencies`) and may name the processes it covers (`training_processes`, `processIds`, informational only). It has a description, a sort order and an active flag.
 - **Training record** (`training_records`, one per person and training): `trained` or `trainer`, with an optional completion date and internal notes. **Not trained is the absence of a record**; the API reports it as `not_trained`. `trainer` includes `trained`: the person completed the training and may give it. Records hang on people, so people without accounts can hold them, and hard-deleting a person deletes their records.
 

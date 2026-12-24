@@ -99,7 +99,7 @@ func (c publicCalendar) EventsBetween(
 	}
 	result := make([]signage.PublicEvent, 0, len(sessions))
 	for _, session := range sessions {
-		result = append(result, publicEvent(session))
+		result = append(result, publicEvent(session.UpcomingPublicEvent))
 	}
 	return result, nil
 }

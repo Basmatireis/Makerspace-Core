@@ -11,12 +11,13 @@ FROM competency_categories c WHERE c.id = sqlc.arg(id);
 SELECT * FROM competency_categories WHERE id = sqlc.arg(id) FOR UPDATE;
 
 -- name: CreateCompetencyCategory :exec
-INSERT INTO competency_categories (id, name, description, active, sort_order)
-VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.narg(description), sqlc.arg(active), sqlc.arg(sort_order));
+INSERT INTO competency_categories (id, name, description, active, show_on_website, sort_order)
+VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.narg(description), sqlc.arg(active), sqlc.arg(show_on_website), sqlc.arg(sort_order));
 
 -- name: UpdateCompetencyCategory :execrows
 UPDATE competency_categories
 SET name = sqlc.arg(name), description = sqlc.narg(description), active = sqlc.arg(active),
+    show_on_website = sqlc.arg(show_on_website),
     sort_order = sqlc.arg(sort_order), version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version);
 
@@ -119,7 +120,7 @@ WHERE person_id = sqlc.arg(person_id) AND training_id = sqlc.arg(training_id) AN
 -- Trainee places,
 -- inactive trainings and inactive categories do not count; trained and trainer count alike. IDs are passed as text so
 -- the query also runs in pgx's simple protocol mode.
-SELECT DISTINCT a.open_day_id, c.id, c.name, c.sort_order, lower(c.name) AS sort_name
+SELECT DISTINCT a.open_day_id, c.id, c.name, c.show_on_website, c.sort_order, lower(c.name) AS sort_name
 FROM open_day_assignments a
 JOIN open_days d ON d.id = a.open_day_id AND d.status = 'scheduled'
 JOIN open_day_staff_requirements r ON r.id = a.requirement_id AND r.kind = 'supervisor'
@@ -129,6 +130,9 @@ JOIN training_competencies tc ON tc.training_id = t.id
 JOIN competency_categories c ON c.id = tc.competency_id AND c.active
 WHERE a.open_day_id = ANY(sqlc.arg(open_day_ids)::text[]::uuid[])
 ORDER BY a.open_day_id, c.sort_order, sort_name, c.id;
+
+-- name: ListWebsiteCompetencies :many
+SELECT id, name FROM competency_categories WHERE active AND show_on_website ORDER BY sort_order, lower(name), id;
 
 -- name: ListPersonCompetencies :many
 -- The active competency categories each of the given people is trained for or may train in. Inactive trainings and

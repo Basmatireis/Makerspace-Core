@@ -32,12 +32,16 @@ func (s *Service) GetPublic(ctx context.Context, publicID string) (PublicEvent, 
 	}
 	status := EventStatus(event.Status)
 	result := PublicEvent{
-		PublicID:    event.PublicID,
-		Title:       *event.PublicTitle,
-		Description: event.PublicDescription,
-		Location:    event.PublicLocation,
-		Status:      status,
-		TimeZone:    s.cfg.MakerspaceTimeZone,
+		PublicID:      event.PublicID,
+		Title:         *event.PublicTitle,
+		Description:   event.PublicDescription,
+		Location:      event.PublicLocation,
+		TitleEn:       event.PublicTitleEn,
+		DescriptionEn: event.PublicDescriptionEn,
+		LocationEn:    event.PublicLocationEn,
+		Color:         displayColor(event.ID, event.Color),
+		Status:        status,
+		TimeZone:      s.cfg.MakerspaceTimeZone,
 		// Signups open only for confirmed events; drafts and closed events show their shifts as information.
 		PublicSignupEnabled: event.PublicSignupEnabled && status == EventStatusConfirmed,
 	}
@@ -192,7 +196,8 @@ func (s *Service) GetPublic(ctx context.Context, publicID string) (PublicEvent, 
 
 func (s *Service) SignupAnonymous(
 	ctx context.Context,
-	publicID, clientIP string,
+	publicID string,
+	caller Caller,
 	input AssignmentInput,
 	requestID *uuid.UUID,
 ) (SignupResult, error) {
@@ -204,7 +209,7 @@ func (s *Service) SignupAnonymous(
 			return SignupResult{}, err
 		}
 	}
-	if !s.limiter.allow(clientIP, publicID, emailNormalized) {
+	if !s.limiter.allow(caller, publicID, emailNormalized) {
 		return SignupResult{}, apperror.RateLimited("signup_rate_limited", "Too many signup attempts", signupRateWindow)
 	}
 	event, err := eventsdb.New(s.pool).GetEventByPublicID(ctx, publicID)
@@ -215,6 +220,7 @@ func (s *Service) SignupAnonymous(
 		return SignupResult{}, err
 	}
 	input.PersonID = nil
+	input.websiteAddress = caller.WebsiteAddress
 	requirement, err := eventsdb.New(s.pool).GetEventRequirement(ctx, eventsdb.GetEventRequirementParams{
 		ID: input.RequirementID, ShiftID: input.ShiftID, EventID: event.ID,
 	})
@@ -341,7 +347,7 @@ func (s *Service) SignupAuthenticated(
 		if normalizationErr != nil {
 			return SignupResult{}, normalizationErr
 		}
-		if !s.limiter.allow(clientIP, publicID, emailNormalized) {
+		if !s.limiter.allow(Caller{IP: clientIP}, publicID, emailNormalized) {
 			return SignupResult{}, apperror.RateLimited(
 				"signup_rate_limited",
 				"Too many signup attempts",
@@ -366,7 +372,7 @@ func (s *Service) SignupAuthenticated(
 		if normalizationErr != nil {
 			return SignupResult{}, normalizationErr
 		}
-		if !s.limiter.allow(clientIP, publicID, emailNormalized) {
+		if !s.limiter.allow(Caller{IP: clientIP}, publicID, emailNormalized) {
 			return SignupResult{}, apperror.RateLimited(
 				"signup_rate_limited",
 				"Too many signup attempts",
@@ -1059,23 +1065,31 @@ func (s *Service) ListUpcomingPublic(ctx context.Context, now time.Time, limit i
 	return result, nil
 }
 
+// PublicOccurrence is one public session of a publicly visible event, for calendars.
+type PublicOccurrence struct {
+	UpcomingPublicEvent
+	PublicID            string
+	Color               string
+	TitleEn, LocationEn *string
+}
+
 // ListPublicBetween returns the public sessions of publicly visible events that overlap [from, to), past
-// ones included, soonest first. Like ListUpcomingPublic it exposes only title, times and location.
-func (s *Service) ListPublicBetween(ctx context.Context, from, to time.Time, limit int) ([]UpcomingPublicEvent, error) {
+// ones included, soonest first. It exposes only what the event's public page shows.
+func (s *Service) ListPublicBetween(ctx context.Context, from, to time.Time, limit int) ([]PublicOccurrence, error) {
 	rows, err := eventsdb.New(s.pool).ListPublicEventSessionsBetween(ctx, eventsdb.ListPublicEventSessionsBetweenParams{
 		RangeStart: from.UTC(), RangeEnd: to.UTC(), RowLimit: int32(limit),
 	})
 	if err != nil {
 		return nil, err
 	}
-	result := make([]UpcomingPublicEvent, 0, len(rows))
+	result := make([]PublicOccurrence, 0, len(rows))
 	for _, row := range rows {
-		result = append(
-			result,
-			UpcomingPublicEvent{
+		result = append(result, PublicOccurrence{
+			UpcomingPublicEvent: UpcomingPublicEvent{
 				Title: row.Title, StartsAt: row.StartsAt.UTC(), EndsAt: row.EndsAt.UTC(), Location: row.Location,
 			},
-		)
+			PublicID: row.PublicID, Color: displayColor(row.ID, row.Color), TitleEn: row.TitleEn, LocationEn: optional.Trimmed(&row.LocationEn),
+		})
 	}
 	return result, nil
 }

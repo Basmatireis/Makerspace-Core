@@ -22,7 +22,13 @@ function saveError(error: unknown, exists: string): string {
   return 'Check your connection and try again.';
 }
 
-type CategoryValues = { name: string; description: string; active: boolean; sortOrder: number };
+type CategoryValues = {
+  name: string;
+  description: string;
+  active: boolean;
+  showOnWebsite: boolean;
+  sortOrder: number;
+};
 
 /** Creates or edits a competency category: the label open days show publicly. */
 export function CategoryFormModal({ category, onClose }: { category?: CompetencyCategory; onClose: () => void }) {
@@ -32,6 +38,7 @@ export function CategoryFormModal({ category, onClose }: { category?: Competency
       name: category?.name ?? '',
       description: category?.description ?? '',
       active: category?.active ?? true,
+      showOnWebsite: category?.showOnWebsite ?? true,
       sortOrder: category?.sortOrder ?? 0,
     },
   });
@@ -41,6 +48,7 @@ export function CategoryFormModal({ category, onClose }: { category?: Competency
         name: values.name.trim(),
         description: values.description.trim() || null,
         active: values.active,
+        showOnWebsite: values.showOnWebsite,
         sortOrder: Number(values.sortOrder),
       };
       return category
@@ -98,7 +106,7 @@ export function CategoryFormModal({ category, onClose }: { category?: Competency
               <TextInput
                 id="competency-name"
                 labelText="Public label"
-                helperText="Shown on the public calendar and signage, for example “3D printing”."
+                helperText="Shown for open days, for example “3D printing”."
                 invalid={Boolean(fieldState.error)}
                 invalidText={fieldState.error?.message}
                 {...field}
@@ -137,6 +145,20 @@ export function CategoryFormModal({ category, onClose }: { category?: Competency
                 labelText="Active"
                 labelA="Inactive: open days no longer show it"
                 labelB="Active"
+                toggled={field.value}
+                onToggle={field.onChange}
+              />
+            )}
+          />
+          <Controller
+            control={control}
+            name="showOnWebsite"
+            render={({ field }) => (
+              <Toggle
+                id="competency-website"
+                labelText="Show on website"
+                labelA="Hidden on the website and in the public calendar"
+                labelB="Shown"
                 toggled={field.value}
                 onToggle={field.onChange}
               />

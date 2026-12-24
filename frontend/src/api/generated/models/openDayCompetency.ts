@@ -21,7 +21,7 @@
 import type { UUIDv7 } from './uUIDv7';
 
 /**
- * A competency category planned for an open day. Never names people, trainings or trainer rights.
+ * A competency category, for example one planned for an open day. Never names people, trainings or trainer rights.
  */
 export interface OpenDayCompetency {
   id: UUIDv7;

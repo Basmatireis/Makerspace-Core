@@ -56,6 +56,24 @@ export interface UpdateEventRequest {
      * @nullable
      */
   publicLocation?: string | null;
+  /**
+     * English version for the website; needs the German text.
+     * @maxLength 200
+     * @nullable
+     */
+  publicTitleEn?: string | null;
+  /**
+     * English version for the website; needs the German text.
+     * @maxLength 10000
+     * @nullable
+     */
+  publicDescriptionEn?: string | null;
+  /**
+     * English version for the website; needs the German text.
+     * @maxLength 500
+     * @nullable
+     */
+  publicLocationEn?: string | null;
   publicSignupEnabled: boolean;
   /** Pins the event to the top of the dashboard pinboard or unpins it. Absent leaves it as it is. */
   pinned?: boolean;

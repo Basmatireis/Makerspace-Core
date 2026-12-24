@@ -21,8 +21,10 @@
 import type {
   GetPublicWebsiteCalendarParams,
   GetPublicWebsiteNewsParams,
+  ListPublicWebsiteEventsParams,
   PublicWebsiteCalendar,
   PublicWebsiteDevices,
+  PublicWebsiteEvents,
   PublicWebsiteMachines,
   PublicWebsiteMaterial,
   PublicWebsiteNews,
@@ -173,12 +175,43 @@ export const getGetPublicWebsiteCalendarUrl = (params: GetPublicWebsiteCalendarP
 }
 
 /**
- * Open Days come from `/public/open-days`. The range covers at most 400 days.
+ * Open Days come from `/public/open-days`. The range covers at most 400 days; the competencies do not depend on it.
  * @summary Breaks, public holidays and public events in a date range
  */
 export const getPublicWebsiteCalendar = async (params: GetPublicWebsiteCalendarParams, options?: Parameters<typeof apiFetch>[1]): Promise<PublicWebsiteCalendar> => {
 
   return apiFetch<PublicWebsiteCalendar>(getGetPublicWebsiteCalendarUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getListPublicWebsiteEventsUrl = (params?: ListPublicWebsiteEventsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/public/website/events?${stringifiedParams}` : `/api/v1/public/website/events`
+}
+
+/**
+ * Events whose public page is on, with the time of their public programme. `upcoming` is everything that has not ended, cancelled events included, earliest first; `past` the events that took place, latest first. One event with its programme, files and places is at `/public/events/{publicId}`. Never names helpers or attendees.
+ * @summary The published events
+ */
+export const listPublicWebsiteEvents = async (params?: ListPublicWebsiteEventsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PublicWebsiteEvents> => {
+
+  return apiFetch<PublicWebsiteEvents>(getListPublicWebsiteEventsUrl(params),
   {
     ...options,
     method: 'GET'

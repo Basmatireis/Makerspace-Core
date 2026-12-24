@@ -544,7 +544,7 @@ describe('Event page', () => {
     mockEdit(organizer);
     const user = userEvent.setup();
     renderRoute(<App />, `/events/${eventId}?tab=properties`);
-    const title = await screen.findByLabelText('Public title');
+    const title = await screen.findByLabelText('Public title (German)');
     await user.clear(title);
     await user.type(title, 'Autumn fair');
     expect(await screen.findByRole('heading', { name: 'Autumn fair' })).toBeInTheDocument();
@@ -552,5 +552,34 @@ describe('Event page', () => {
     expect(screen.getByRole('heading', { name: 'Help us' })).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Member' }));
     expect(screen.getByRole('tab', { name: 'Member' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('saves the English public texts and asks for the German one first', async () => {
+    mockEdit(organizer);
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      http.patch(`*/api/v1/events/${eventId}`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(eventFixture());
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, `/events/${eventId}?tab=properties`);
+    await user.type(await screen.findByLabelText('Public title (English, optional)'), 'Open workshop');
+    const location = screen.getByLabelText('Public location (German)');
+    await user.clear(location);
+    await user.type(screen.getByLabelText('Public location (English, optional)'), 'Yard');
+    await user.click(screen.getByRole('button', { name: 'Save texts' }));
+    expect(await screen.findByText('Enter the German text too')).toBeInTheDocument();
+    expect(body).toBeUndefined();
+    await user.type(location, 'Hof');
+    await user.click(screen.getByRole('button', { name: 'Save texts' }));
+    await waitFor(() =>
+      expect(body).toMatchObject({
+        publicTitleEn: 'Open workshop',
+        publicLocationEn: 'Yard',
+        publicDescriptionEn: null,
+      }),
+    );
   });
 });

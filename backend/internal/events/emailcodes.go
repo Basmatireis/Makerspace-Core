@@ -40,12 +40,12 @@ func (s *Service) WithMailer(mailer Mailer) *Service {
 // RequestEmailCode mails a one-time code to an address, for a helper signup or a registration on the public page of
 // an event without an account. It answers the same whether or not anything on the page takes such signups, so it
 // tells nothing about the event beyond its public page.
-func (s *Service) RequestEmailCode(ctx context.Context, publicID, clientIP, email string) error {
+func (s *Service) RequestEmailCode(ctx context.Context, publicID string, caller Caller, email string) error {
 	display, normalized, err := security.NormalizeEmail(email)
 	if err != nil {
 		return apperror.Invalid("email is invalid")
 	}
-	if !s.limiter.allow(clientIP, publicID, &normalized) {
+	if !s.limiter.allow(caller, publicID, &normalized) {
 		return apperror.RateLimited("signup_rate_limited", "Too many signup attempts", signupRateWindow)
 	}
 	q := eventsdb.New(s.pool)

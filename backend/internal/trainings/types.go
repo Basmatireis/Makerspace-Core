@@ -12,6 +12,7 @@ type CompetencyCategory struct {
 	Name          string
 	Description   *string
 	Active        bool
+	ShowOnWebsite bool
 	SortOrder     int32
 	TrainingCount int64
 	Version       int64
@@ -24,7 +25,9 @@ type CompetencyCategoryInput struct {
 	Name        string
 	Description *string
 	Active      bool
-	SortOrder   int32
+	// ShowOnWebsite nil means shown for a new category and unchanged for an existing one.
+	ShowOnWebsite *bool
+	SortOrder     int32
 }
 
 // Training is an internal training type. It feeds competency categories and may name the machine types it covers.

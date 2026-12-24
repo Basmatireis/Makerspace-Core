@@ -1,6 +1,7 @@
 package integration_test
 
 import (
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/httpapi"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifyrules"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/opendays"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
@@ -224,6 +226,12 @@ func TestPublicOpenDayCompetenciesExposeNoPeopleOrTrainings(t *testing.T) {
 	f.exec(`UPDATE people SET first_name = 'Trainerfirst', last_name = 'Trainerlast' WHERE id = $1`, trainer)
 	f.record(trainer, h2d, "trainer")
 	f.exec(`UPDATE training_records SET notes = 'Internal note text' WHERE person_id = $1`, trainer)
+	// What must not appear on the website stays out of everything public; what nobody offers is still listed there.
+	welding := f.category("Kept off the website", 1)
+	f.exec(`UPDATE competency_categories SET show_on_website = false WHERE id = $1`, welding)
+	f.exec(`INSERT INTO training_competencies(training_id,competency_id) VALUES($1,$2)`, h2d, welding)
+	f.category("Laser cutting", 2)
+	f.exec(`UPDATE competency_categories SET active = false WHERE id = $1`, f.category("Retired", 3))
 	day := f.day(time.Date(2026, 10, 27, 15, 0, 0, 0, time.UTC))
 	f.assign(day, f.supervisors[day], trainer)
 	// An unpublished period never reaches the public calendar.
@@ -246,11 +254,28 @@ func TestPublicOpenDayCompetenciesExposeNoPeopleOrTrainings(t *testing.T) {
 		}
 		for _, forbidden := range []string{
 			trainer.String(), h2d.String(), "Secret training", "Trainerfirst", "Trainerlast", "trainer",
-			"Internal note", "trained", hiddenDay.String(), "public-trainer",
+			"Internal note", "trained", hiddenDay.String(), "public-trainer", "Kept off", welding.String(),
 		} {
 			if strings.Contains(body, forbidden) {
 				t.Fatalf("%s exposes %q: %s", path, forbidden, body)
 			}
 		}
+	}
+
+	response := doJSON(
+		t, http.DefaultClient, http.MethodGet, server.URL+"/api/v1/public/website/calendar?from=2026-10-01&to=2026-10-31", "", "", nil,
+	)
+	assertStatus(t, response, http.StatusOK)
+	var calendar openapi.PublicWebsiteCalendar
+	if err := json.Unmarshal(readResponse(t, response), &calendar); err != nil {
+		t.Fatal(err)
+	}
+	if len(calendar.Competencies) != 2 || calendar.Competencies[0].Id != printing || calendar.Competencies[1].Label != "Laser cutting" {
+		t.Fatalf("competencies of the website = %+v", calendar.Competencies)
+	}
+	// Signage and the app keep showing it.
+	all, err := trainings.OpenDayCompetencies(testContext(t), pool, []uuid.UUID{day})
+	if err != nil || labelsOf(all[day]) != "3D printing,Kept off the website" {
+		t.Fatalf("competencies inside = %+v, %v", all[day], err)
 	}
 }

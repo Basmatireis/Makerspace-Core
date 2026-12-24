@@ -44,6 +44,7 @@ type Querier interface {
 	ListTrainingCompetencies(ctx context.Context, trainingIds []uuid.UUID) ([]TrainingCompetency, error)
 	ListTrainingProcesses(ctx context.Context, trainingIds []uuid.UUID) ([]TrainingProcess, error)
 	ListTrainings(ctx context.Context) ([]ListTrainingsRow, error)
+	ListWebsiteCompetencies(ctx context.Context) ([]ListWebsiteCompetenciesRow, error)
 	LockPersonForShare(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	PersonExists(ctx context.Context, id uuid.UUID) (bool, error)
 	UpdateCompetencyCategory(ctx context.Context, arg UpdateCompetencyCategoryParams) (int64, error)

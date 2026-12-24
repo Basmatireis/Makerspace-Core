@@ -581,7 +581,8 @@ type PublicOpenDay struct {
 	Status           DayStatus
 	UpdatedAt        time.Time
 	Version          int64
-	// Competencies hold only category IDs and labels: no people, trainings or trainer rights.
+	// Competencies hold only category IDs and labels: no people, trainings or trainer rights. What the public web may
+	// name of them is trainings.ForWebsite; signage in the makerspace shows all.
 	Competencies []trainings.Competency
 }
 
@@ -690,7 +691,7 @@ func (s *Service) publicDescription(item PublicOpenDay) string {
 		}
 		lines = append(lines, "Timeslots: "+strings.Join(ranges, ", "))
 	}
-	if description := competencyDescription(item.Competencies); description != "" {
+	if description := competencyDescription(trainings.ForWebsite(item.Competencies)); description != "" {
 		lines = append(lines, description)
 	}
 	return strings.Join(lines, "\n")

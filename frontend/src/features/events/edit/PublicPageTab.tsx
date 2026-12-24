@@ -33,7 +33,14 @@ import {
 } from '../queries';
 import { eventBody } from '../requestBodies';
 
-type Values = { title: string; description: string; location: string };
+type Values = {
+  title: string;
+  description: string;
+  location: string;
+  titleEn: string;
+  descriptionEn: string;
+  locationEn: string;
+};
 
 /** Form on the left, the page as visitors see it on the right. Internal fields are not part of the preview data. */
 export function PublicPageTab({
@@ -58,6 +65,9 @@ export function PublicPageTab({
       title: event.publicTitle ?? '',
       description: event.publicDescription ?? '',
       location: event.publicLocation ?? '',
+      titleEn: event.publicTitleEn ?? '',
+      descriptionEn: event.publicDescriptionEn ?? '',
+      locationEn: event.publicLocationEn ?? '',
     },
   });
   const guard = useUnsavedChanges({ isDirty: form.formState.isDirty });
@@ -71,6 +81,9 @@ export function PublicPageTab({
           publicTitle: value.title.trim() || null,
           publicDescription: value.description.trim() || null,
           publicLocation: value.location.trim() || null,
+          publicTitleEn: value.titleEn.trim() || null,
+          publicDescriptionEn: value.descriptionEn.trim() || null,
+          publicLocationEn: value.locationEn.trim() || null,
         }),
       ),
     onSuccess: async (_, value) => {
@@ -110,6 +123,12 @@ export function PublicPageTab({
     now,
   );
   const titleMissing = live && values.title.trim() === '';
+  const needsGerman = (german: 'title' | 'description' | 'location') => (english: string, all: Values) =>
+    english.trim() === '' || all[german].trim() !== '' || 'Enter the German text too';
+  const englishError = (name: 'titleEn' | 'descriptionEn' | 'locationEn') => ({
+    invalid: Boolean(form.formState.errors[name]),
+    invalidText: form.formState.errors[name]?.message,
+  });
   const submit = form.handleSubmit((value) => {
     if (!save.isPending) save.mutate(value);
   });
@@ -152,6 +171,9 @@ export function PublicPageTab({
           <form onSubmit={(event) => void submit(event)}>
             <Stack gap={5}>
               <SectionHeading title="Public texts" />
+              <p className="section-description">
+                The website shows the German text to visitors who read English while the English one is empty.
+              </p>
               {!editable && (
                 <InlineNotification
                   kind="info"
@@ -172,7 +194,7 @@ export function PublicPageTab({
               )}
               <TextInput
                 id="ev-pub-title"
-                labelText="Public title"
+                labelText="Public title (German)"
                 helperText="Shown instead of the internal name."
                 disabled={!editable}
                 invalid={titleMissing}
@@ -180,20 +202,48 @@ export function PublicPageTab({
                 maxLength={200}
                 {...form.register('title')}
               />
+              <TextInput
+                id="ev-pub-title-en"
+                labelText="Public title (English, optional)"
+                lang="en"
+                disabled={!editable}
+                {...englishError('titleEn')}
+                maxLength={200}
+                {...form.register('titleEn', { validate: needsGerman('title') })}
+              />
               <TextArea
                 id="ev-pub-description"
-                labelText="Public description"
+                labelText="Public description (German)"
                 rows={5}
                 disabled={!editable}
                 maxLength={10000}
                 {...form.register('description')}
               />
+              <TextArea
+                id="ev-pub-description-en"
+                labelText="Public description (English, optional)"
+                lang="en"
+                rows={5}
+                disabled={!editable}
+                {...englishError('descriptionEn')}
+                maxLength={10000}
+                {...form.register('descriptionEn', { validate: needsGerman('description') })}
+              />
               <TextInput
                 id="ev-pub-location"
-                labelText="Public location"
+                labelText="Public location (German)"
                 disabled={!editable}
                 maxLength={500}
                 {...form.register('location')}
+              />
+              <TextInput
+                id="ev-pub-location-en"
+                labelText="Public location (English, optional)"
+                lang="en"
+                disabled={!editable}
+                {...englishError('locationEn')}
+                maxLength={500}
+                {...form.register('locationEn', { validate: needsGerman('location') })}
               />
               {editable && (
                 <div className="ev-inline">
