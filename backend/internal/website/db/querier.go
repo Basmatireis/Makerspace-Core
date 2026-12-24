@@ -54,8 +54,9 @@ type Querier interface {
 	ListWebsiteImageUses(ctx context.Context, id uuid.UUID) ([]ListWebsiteImageUsesRow, error)
 	// Images ------------------------------------------------------------------------------------------------------
 	ListWebsiteImages(ctx context.Context) ([]ListWebsiteImagesRow, error)
-	// Machines of published descriptions with show_live.
-	ListWebsiteLiveMachines(ctx context.Context) ([]ListWebsiteLiveMachinesRow, error)
+	// Machines of published descriptions with show_live, with what decides whether a visitor can use them. The note of a
+	// working group's status is internal and not selected. A manual run is running until its planned end.
+	ListWebsiteLiveMachines(ctx context.Context, now time.Time) ([]ListWebsiteLiveMachinesRow, error)
 	ListWebsiteMachineChoices(ctx context.Context) ([]ListWebsiteMachineChoicesRow, error)
 	// Material ----------------------------------------------------------------------------------------------------
 	ListWebsiteMaterialGroups(ctx context.Context) ([]WebsiteMaterialGroup, error)

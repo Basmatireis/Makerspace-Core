@@ -92,7 +92,7 @@ A note is a short text (up to 500 characters) with an author. There are three ki
 
 ## Status of machines and places
 
-Every machine and place has a status: `ok` (shown as "Working"), `limited`, `maintenance` or `out_of_order`, with an optional note (up to 200 characters) and an optional "back around" date. People inside the owning group (members and management) change it; `ok` clears the note and the date. The change history feeds "days not ok in the last 90". A machine that leaves its group starts at `ok` again with no history.
+Every machine and place has a status: `ok` (shown as "Working"), `limited`, `maintenance` or `out_of_order`, with an optional note (up to 200 characters) and an optional "back around" date. People inside the owning group (members and management) change it; `ok` clears the note and the date. The change history feeds "days not ok in the last 90". A machine that leaves its group starts at `ok` again with no history. If the public website shows the live state of a machine ([website.md](website.md#public-api)), `maintenance`, `out_of_order` and their "back around" date are public at once; the note never is.
 
 ## Budget
 

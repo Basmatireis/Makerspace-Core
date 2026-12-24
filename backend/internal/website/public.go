@@ -46,12 +46,6 @@ type PublicDevice struct {
 	MaterialGroup     *string
 }
 
-// LiveMachine names a machine whose live state the website may show, and the device it belongs to.
-type LiveMachine struct {
-	MachineID uuid.UUID
-	Device    string
-}
-
 type looks struct {
 	images map[uuid.UUID]*Image
 	colors map[uuid.UUID]Color
@@ -234,17 +228,4 @@ func (s *Service) PublicDevices(ctx context.Context) ([]PublicDevice, error) {
 		result = append(result, public)
 	}
 	return result, nil
-}
-
-// PublicLiveMachines lists the machines whose state the website may show, in the order of their devices.
-func (s *Service) PublicLiveMachines(ctx context.Context) ([]LiveMachine, error) {
-	rows, err := websitedb.New(s.pool).ListWebsiteLiveMachines(ctx)
-	if err != nil {
-		return nil, err
-	}
-	machines := make([]LiveMachine, 0, len(rows))
-	for _, row := range rows {
-		machines = append(machines, LiveMachine{MachineID: row.MachineID, Device: row.Slug})
-	}
-	return machines, nil
 }

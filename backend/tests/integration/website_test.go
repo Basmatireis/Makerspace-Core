@@ -3,11 +3,13 @@ package integration_test
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -388,6 +390,101 @@ func TestWebsiteDevicesAndLiveMachines(t *testing.T) {
 	other.Name = "Zweiter"
 	_, err = f.service.CreateDevice(ctx, f.editor, other, nil)
 	wantAppError(t, err, http.StatusUnprocessableEntity, "validation_failed")
+}
+
+func TestPublicWebsiteMachineStatus(t *testing.T) {
+	f := newWebsiteFixture(t)
+	ctx := testContext(t)
+	handler, err := httpapi.NewHandler(f.pool, config.Config{
+		PublicBaseURL: &url.URL{Scheme: "http", Host: "makerspace.example.test"}, SessionCookieName: "makerspace_session",
+		CSRFCookieName: "makerspace_csrf", SessionIdleTTL: time.Hour, SessionAbsoluteTTL: time.Hour, PasswordResetTTL: time.Hour,
+		MakerspaceTimeZone: "Europe/Vienna",
+	}, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	defer server.Close()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := f.pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	machine, hidden, group := f.addMachine(t), ids.New(), ids.New()
+	exec(`INSERT INTO machines (id, process_id, name) SELECT $1, process_id, 'Internal machine' FROM machines WHERE id = $2`, hidden, machine)
+	exec(`INSERT INTO working_groups (id, name) VALUES ($1, 'Website group')`, group)
+	exec(`INSERT INTO working_group_machines (group_id, machine_id) VALUES ($1, $2)`, group, machine)
+	for name, input := range map[string]website.DeviceInput{
+		"Shown": {MachineIDs: []uuid.UUID{machine}, ShowLive: true}, "Without status": {MachineIDs: []uuid.UUID{hidden}},
+	} {
+		input.Name, input.Published = name, true
+		input.Category, input.Kind, input.Summary = germanText("Holz"), germanText("CNC"), germanText("Schneidet.")
+		if _, err := f.service.CreateDevice(ctx, f.publisher, input, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	client := newCookieClient(t)
+	read := func() []byte {
+		t.Helper()
+		response := doJSON(t, client, http.MethodGet, server.URL+"/api/v1/public/website/machines", "", "", nil)
+		defer response.Body.Close()
+		assertStatus(t, response, http.StatusOK)
+		body, err := io.ReadAll(response.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return body
+	}
+	check := func(when, status, availableFrom string) {
+		t.Helper()
+		body := read()
+		// The whole answer: nothing of the run, the note, the group or the other machine may appear in it.
+		want := `{"items":[{"availableFrom":` + availableFrom + `,"device":"shown","name":"Website printer",` +
+			`"progressPercent":null,"remainingMinutes":null,"state":"unknown","status":"` + status + `"}]}`
+		var got, expected any
+		if err := errors.Join(json.Unmarshal(body, &got), json.Unmarshal([]byte(want), &expected)); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, expected) {
+			t.Fatalf("%s: got %s, want %s", when, body, want)
+		}
+	}
+	setGroupStatus := func(status, until string) {
+		t.Helper()
+		exec(`UPDATE working_group_machines SET status = $2, status_note = 'Secret note', status_until = NULLIF($3, '')::date
+			WHERE machine_id = $1`, machine, status, until)
+	}
+
+	check("no run", "available", "null")
+	person, job, run := ids.New(), ids.New(), ids.New()
+	exec(`INSERT INTO people (id, first_name, last_name, email) VALUES ($1, 'Secret', 'Person', 'secret@example.org')`, person)
+	exec(`INSERT INTO machine_jobs (id, display_id, machine_id, customer_person_id, title)
+		VALUES ($1, 'J-2026-999999', $2, $3, 'Secret job')`, job, machine, person)
+	exec(`INSERT INTO machine_runs (id, display_id, machine_id, source, job_id, started_at, ended_at, history_complete)
+		VALUES ($1, 'R-2026-999999', $2, 'manual', $3, now() - interval '1 hour', now() + interval '1 hour', true)`, run, machine, job)
+	check("run entered by hand", "in_use", "null")
+	// A run hidden from signage, by itself or through its job, does not show up here either.
+	for _, table := range []string{"machine_runs", "machine_jobs"} {
+		exec(`UPDATE ` + table + ` SET hidden_from_signage = true`)
+		if body := strings.TrimSpace(string(read())); body != `{"items":[]}` {
+			t.Fatalf("hidden by %s: %s", table, body)
+		}
+		exec(`UPDATE ` + table + ` SET hidden_from_signage = false`)
+	}
+	setGroupStatus("limited", "2999-01-20")
+	check("limited", "in_use", "null")
+	setGroupStatus("out_of_order", "2999-01-20")
+	check("broken", "out_of_order", `"2999-01-20"`)
+	setGroupStatus("maintenance", "2020-01-20")
+	check("overdue", "maintenance", "null")
+	exec(`UPDATE working_group_machines SET status = 'ok', status_note = NULL, status_until = NULL WHERE machine_id = $1`, machine)
+	exec(`UPDATE machines SET status = 'maintenance' WHERE id = $1`, machine)
+	check("maintenance in the logbook", "maintenance", "null")
+	exec(`UPDATE machines SET status = 'active' WHERE id = $1`, machine)
+	exec(`UPDATE machine_runs SET ended_at = now() - interval '1 minute' WHERE id = $1`, run)
+	check("run over", "available", "null")
 }
 
 func TestPublicWebsiteOverHTTP(t *testing.T) {
