@@ -50,9 +50,13 @@ export interface WebsiteAccountEventSignup {
      */
   position: string | null;
   location: WebsiteText | null;
-  /** Of the programme item or shift, else of the whole programme. */
-  startsAt: string;
-  endsAt: string;
+  /**
+     * Of the programme item or shift, else of the whole public programme, else of the public shifts; null when there are none any more.
+     * @nullable
+     */
+  startsAt: string | null;
+  /** @nullable */
+  endsAt: string | null;
   /** The event, programme item or shift does not take place. */
   cancelled: boolean;
   canCancel: boolean;

@@ -153,8 +153,8 @@ type Querier interface {
 	ListOwnEventAssignments(ctx context.Context, arg ListOwnEventAssignmentsParams) ([]EventShiftAssignment, error)
 	ListOwnEventShiftAssignments(ctx context.Context, arg ListOwnEventShiftAssignmentsParams) ([]ListOwnEventShiftAssignmentsRow, error)
 	// What the person signed up for, as an attendee or helper, latest first; one of them with signup_id. Drafts count only
-	// while their public page is on. The times are those of the shift or programme item,
-	// else of the event's programme.
+	// while their public page is on. The times are those of the shift or programme item, else of the public programme, else
+	// of the public shifts; without has_times there are none and starts_at and ends_at mean nothing.
 	ListOwnEventSignups(ctx context.Context, arg ListOwnEventSignupsParams) ([]ListOwnEventSignupsRow, error)
 	// People holding any of the roles, each with one of their matching roles, who have an enabled account that may read
 	// events.

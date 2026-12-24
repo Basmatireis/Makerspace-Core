@@ -539,8 +539,8 @@ ORDER BY s.starts_at, a.id;
 
 -- name: ListOwnEventSignups :many
 -- What the person signed up for, as an attendee or helper, latest first; one of them with signup_id. Drafts count only
--- while their public page is on. The times are those of the shift or programme item,
--- else of the event's programme.
+-- while their public page is on. The times are those of the shift or programme item, else of the public programme, else
+-- of the public shifts; without has_times there are none and starts_at and ends_at mean nothing.
 WITH own AS (
     SELECT ea.id, ea.event_id, ea.attendance_id, eat.shift_id, NULL::uuid AS requirement_id
     FROM event_attendees ea JOIN event_attendance eat ON eat.id = ea.attendance_id
@@ -555,8 +555,9 @@ SELECT own.id::uuid AS id, at.id AS attendance_id, own.shift_id, own.requirement
        COALESCE(es.location, '')::text AS item_location, COALESCE(es.location_en, '')::text AS item_location_en,
        COALESCE(r.name, '')::text AS position_name,
        COALESCE(es.status = 'cancelled' OR sh.status = 'cancelled', false)::boolean AS item_cancelled,
-       COALESCE(es.starts_at, sh.starts_at, programme.starts_at, e.created_at)::timestamptz AS starts_at,
-       COALESCE(es.ends_at, sh.ends_at, programme.ends_at, e.created_at)::timestamptz AS ends_at
+       COALESCE(es.starts_at, sh.starts_at, programme.starts_at, helping.starts_at, e.created_at)::timestamptz AS starts_at,
+       COALESCE(es.ends_at, sh.ends_at, programme.ends_at, helping.ends_at, e.created_at)::timestamptz AS ends_at,
+       (COALESCE(es.ends_at, sh.ends_at, programme.ends_at, helping.ends_at) IS NOT NULL)::boolean AS has_times
 FROM own
 JOIN events e ON e.id = own.event_id AND (e.status <> 'draft' OR e.is_public)
 LEFT JOIN event_attendance at ON at.id = own.attendance_id
@@ -564,13 +565,16 @@ LEFT JOIN event_sessions es ON es.id = at.session_id
 LEFT JOIN event_shifts sh ON sh.id = own.shift_id
 LEFT JOIN event_shift_requirements r ON r.id = own.requirement_id
 LEFT JOIN LATERAL (
-    -- A signup outlives a cancelled programme, so its times count when nothing else is left.
     SELECT COALESCE(min(p.starts_at) FILTER (WHERE p.status = 'scheduled'), min(p.starts_at)) AS starts_at,
            COALESCE(max(p.ends_at) FILTER (WHERE p.status = 'scheduled'), max(p.ends_at)) AS ends_at
-    FROM event_sessions p WHERE p.event_id = e.id
+    FROM event_sessions p WHERE p.event_id = e.id AND p.is_public
 ) programme ON true
+LEFT JOIN LATERAL (
+    SELECT min(p.starts_at) AS starts_at, max(p.ends_at) AS ends_at
+    FROM event_shifts p WHERE p.event_id = e.id AND p.is_public AND p.status <> 'cancelled'
+) helping ON true
 WHERE sqlc.narg(signup_id)::uuid IS NULL OR own.id = sqlc.narg(signup_id)
-ORDER BY COALESCE(es.starts_at, sh.starts_at, programme.starts_at, e.created_at) DESC, own.id
+ORDER BY COALESCE(es.starts_at, sh.starts_at, programme.starts_at, helping.starts_at) DESC NULLS FIRST, own.id
 LIMIT 200;
 
 -- name: GetOwnShiftStatistics :one

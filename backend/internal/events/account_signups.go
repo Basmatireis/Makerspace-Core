@@ -34,7 +34,8 @@ type AccountSignup struct {
 	EventStatus          EventStatus
 	// Name is that of the programme item or shift; nil for the whole event.
 	Name, NameEn, Position *string
-	StartsAt, EndsAt       time.Time
+	// StartsAt and EndsAt are nil while nothing public of the event has a time.
+	StartsAt, EndsAt *time.Time
 	// Cancelled: the event, programme item or shift does not take place.
 	Cancelled bool
 	CanCancel bool
@@ -57,7 +58,7 @@ func (s *Service) AccountSignups(
 	for _, row := range rows {
 		signup := accountSignupFromRow(row, now)
 		switch {
-		case signup.EndsAt.After(now) && signup.EventStatus != EventStatusCompleted:
+		case !signup.over(now):
 			upcoming = append(upcoming, signup)
 		case len(past) < maxPastAccountSignups:
 			past = append(past, signup)
@@ -89,22 +90,29 @@ func accountSignupFromRow(row eventsdb.ListOwnEventSignupsRow, now time.Time) Ac
 	event, status := row.Event, EventStatus(row.Event.Status)
 	signup := AccountSignup{
 		ID: row.ID, EventID: event.ID, AttendanceID: row.AttendanceID, ShiftID: row.ShiftID, RequirementID: row.RequirementID,
-		EventTitle: event.Name, Location: event.Location, EventColor: displayColor(event.ID, event.Color), EventStatus: status,
+		EventTitle: event.Name, Location: event.PublicLocation, LocationEn: event.PublicLocationEn, EventColor: displayColor(event.ID, event.Color), EventStatus: status,
 		Name: optional.Trimmed(&row.ItemName), NameEn: optional.Trimmed(&row.ItemNameEn),
-		Position: optional.Trimmed(&row.PositionName), StartsAt: row.StartsAt.UTC(), EndsAt: row.EndsAt.UTC(),
+		Position:  optional.Trimmed(&row.PositionName),
 		Cancelled: row.ItemCancelled || status == EventStatusCancelled,
+	}
+	if row.HasTimes {
+		signup.StartsAt, signup.EndsAt = optional.Of(row.StartsAt.UTC()), optional.Of(row.EndsAt.UTC())
 	}
 	if event.PublicTitle != nil {
 		signup.EventTitle, signup.EventTitleEn = *event.PublicTitle, event.PublicTitleEn
 	}
 	if event.IsPublic {
-		signup.PublicID, signup.Location, signup.LocationEn = &event.PublicID, event.PublicLocation, event.PublicLocationEn
+		signup.PublicID = &event.PublicID
 	}
 	if location := optional.Trimmed(&row.ItemLocation); location != nil {
 		signup.Location, signup.LocationEn = location, optional.Trimmed(&row.ItemLocationEn)
 	}
-	signup.CanCancel = !status.Closed() && !signup.Cancelled && signup.EndsAt.After(now)
+	signup.CanCancel = !status.Closed() && !signup.Cancelled && !signup.over(now)
 	return signup
+}
+
+func (a AccountSignup) over(now time.Time) bool {
+	return a.EventStatus == EventStatusCompleted || (a.EndsAt != nil && !a.EndsAt.After(now))
 }
 
 // AccountRegister registers the principal as an attendee with the name of their account.
@@ -173,12 +181,13 @@ func (s *Service) AccountCancel(
 	if signup.RequirementID != nil {
 		return s.leave(ctx, principal, signup.EventID, id, nil, requestID)
 	}
-	return s.cancelAttendee(ctx, principal, signup.EventID, id, false, requestID)
+	return s.cancelAttendee(ctx, principal, signup.EventID, id, true, requestID)
 }
 
+// publicEventRow is the event of a public page; like the page it needs a public title.
 func publicEventRow(ctx context.Context, q *eventsdb.Queries, publicID string) (eventsdb.Event, error) {
 	event, err := q.GetEventByPublicID(ctx, publicID)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && event.PublicTitle == nil) {
 		return eventsdb.Event{}, apperror.NotFound
 	}
 	return event, err

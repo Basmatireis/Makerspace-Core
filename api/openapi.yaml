@@ -30078,8 +30078,8 @@ components:
         name: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "Programme item or shift; null for the whole event."}
         position: {type: string, nullable: true, description: Only for helpers.}
         location: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
-        startsAt: {type: string, format: date-time, description: "Of the programme item or shift, else of the whole programme."}
-        endsAt: {type: string, format: date-time}
+        startsAt: {type: string, format: date-time, nullable: true, description: "Of the programme item or shift, else of the whole public programme, else of the public shifts; null when there are none any more."}
+        endsAt: {type: string, format: date-time, nullable: true}
         cancelled: {type: boolean, description: "The event, programme item or shift does not take place."}
         canCancel: {type: boolean}
     WebsiteAccountEventSignups:

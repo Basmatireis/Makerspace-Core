@@ -516,21 +516,22 @@ func (s *Service) CancelAttendee(
 	eventID, attendeeID uuid.UUID,
 	requestID *uuid.UUID,
 ) error {
-	manage := canManageAttendees(principal)
-	if !manage && !principal.Has(authorization.EventsSignup) {
+	if !canManageAttendees(principal) && !principal.Has(authorization.EventsSignup) {
 		return apperror.PermissionDenied
 	}
-	return s.cancelAttendee(ctx, principal, eventID, attendeeID, manage, requestID)
+	return s.cancelAttendee(ctx, principal, eventID, attendeeID, false, requestID)
 }
 
-// cancelAttendee is CancelAttendee without its permission check; without manage it ends only the principal's own.
+// cancelAttendee is CancelAttendee without its permission check. With accountOnly, for a visitor of the website, it ends
+// only the principal's own, also while the published event is a draft again.
 func (s *Service) cancelAttendee(
 	ctx context.Context,
 	principal authorization.Principal,
 	eventID, attendeeID uuid.UUID,
-	manage bool,
+	accountOnly bool,
 	requestID *uuid.UUID,
 ) error {
+	manage := !accountOnly && canManageAttendees(principal)
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -544,7 +545,7 @@ func (s *Service) cancelAttendee(
 	if err != nil {
 		return err
 	}
-	if EventStatus(event.Status) == EventStatusDraft && !event.IsPublic && !canSeeDrafts(principal) {
+	if EventStatus(event.Status) == EventStatusDraft && !(accountOnly && event.IsPublic) && !canSeeDrafts(principal) {
 		return apperror.NotFound
 	}
 	row, err := q.GetEventAttendeeForUpdate(ctx, eventsdb.GetEventAttendeeForUpdateParams{ID: attendeeID, EventID: eventID})

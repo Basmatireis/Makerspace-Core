@@ -55,6 +55,12 @@ func TestVisitorSignsUpForEventsOnTheWebsite(t *testing.T) {
 	if fixture.event, err = service.SetPublished(ctx, master, fixture.event.ID, fixture.event.Version, true, nil); err != nil {
 		t.Fatal(err)
 	}
+	// An internal programme item before the public one must not show in the visitor's times.
+	if _, err = service.CreateSession(ctx, master, fixture.event.ID, events.SessionInput{
+		Name: stringPointer("Internal setup"), StartsAt: start.Add(-6 * time.Hour), EndsAt: start.Add(-5 * time.Hour),
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
 	one := 1
 	attendance, err := service.CreateAttendance(ctx, master, fixture.event.ID, events.AttendanceInput{
 		Capacity: &one, PublicSignup: events.PublicSignupVerified,
@@ -67,7 +73,7 @@ func TestVisitorSignsUpForEventsOnTheWebsite(t *testing.T) {
 		t.Fatal(err)
 	}
 	memberAttendance, err := service.CreateAttendance(ctx, master, fixture.event.ID, events.AttendanceInput{
-		SessionID: &sessions[0].ID, IsPublic: true,
+		SessionID: &sessions[1].ID, IsPublic: true,
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -114,7 +120,7 @@ func TestVisitorSignsUpForEventsOnTheWebsite(t *testing.T) {
 
 	registered := signup(register(attendance.ID.String()), "")
 	if registered.Kind != openapi.WebsiteAccountSignupAttendee || registered.Event.Title.En.MustGet() != "Soldering night" ||
-		!registered.Name.IsNull() || !registered.StartsAt.Equal(start) || !registered.CanCancel {
+		!registered.Name.IsNull() || !registered.StartsAt.MustGet().Equal(start) || !registered.CanCancel {
 		t.Fatalf("registration = %+v", registered)
 	}
 	refused("already_registered", register(attendance.ID.String()), visitor, "")
@@ -143,6 +149,25 @@ func TestVisitorSignsUpForEventsOnTheWebsite(t *testing.T) {
 	e.want(http.StatusNotFound, http.MethodPost, cancel(helping.Id.String()), e.key, visitor, "")
 	e.want(http.StatusNoContent, http.MethodPost, cancel(registered.Id.String()), e.key, visitor, "")
 	registered = signup(register(attendance.ID.String()), "")
+
+	// Without its public page the event takes nobody, but those signed up still find and cancel their signup.
+	publish := func(on bool) {
+		t.Helper()
+		if fixture.event, err = service.Get(ctx, master, fixture.event.ID); err != nil {
+			t.Fatal(err)
+		}
+		if fixture.event, err = service.SetPublished(ctx, master, fixture.event.ID, fixture.event.Version, on, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	publish(false)
+	e.want(http.StatusNotFound, http.MethodPost, register(attendance.ID.String()), e.key, other, "")
+	e.want(http.StatusNotFound, http.MethodPost, base+"/signups", e.key, other, helper(open))
+	if got := signups(visitor); len(got.Upcoming) != 1 || !got.Upcoming[0].Event.PublicId.IsNull() || !got.Upcoming[0].Location.IsNull() ||
+		!got.Upcoming[0].CanCancel {
+		t.Fatalf("signups of an unpublished event = %+v", got)
+	}
+	publish(true)
 
 	// A cancelled event stays in the list, so the visitor learns of it, but there is nothing left to cancel.
 	staffing.transition(&fixture, events.EventStatusCancelled)

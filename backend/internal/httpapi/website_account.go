@@ -331,7 +331,7 @@ func websiteAccountSignupDTO(signup events.AccountSignup) openapi.WebsiteAccount
 		EventAttendanceId: optionalNullable(signup.AttendanceID), ShiftId: optionalNullable(signup.ShiftID),
 		RequirementId: optionalNullable(signup.RequirementID), Name: optionalWebsiteText(signup.Name, signup.NameEn),
 		Position: nullableValue(signup.Position), Location: optionalWebsiteText(signup.Location, signup.LocationEn),
-		StartsAt: signup.StartsAt, EndsAt: signup.EndsAt, Cancelled: signup.Cancelled, CanCancel: signup.CanCancel,
+		StartsAt: optionalNullable(signup.StartsAt), EndsAt: optionalNullable(signup.EndsAt), Cancelled: signup.Cancelled, CanCancel: signup.CanCancel,
 	}
 }
 
