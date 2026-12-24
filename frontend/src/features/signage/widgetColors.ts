@@ -70,6 +70,19 @@ function slots(draft: Draft): { get: () => string | null | undefined; set: (draf
         });
       }
     }
+    if (widget.type === 'poster') {
+      for (const key of ['primary', 'secondary', 'accent'] as const) {
+        list.push({
+          get: () => widget.colors[key],
+          set: (d, color) =>
+            updateBlock(d, block.id, (b) =>
+              b.widget.type === 'poster'
+                ? { ...b, widget: { ...b.widget, colors: { ...b.widget.colors, [key]: color } } }
+                : b,
+            ),
+        });
+      }
+    }
     for (const spec of widgetColorSpecs(widget.type) ?? []) {
       list.push({
         get: () => (widget as unknown as Record<string, string | undefined>)[spec.key],

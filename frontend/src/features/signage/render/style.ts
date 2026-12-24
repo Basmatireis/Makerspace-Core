@@ -21,7 +21,14 @@ export const cssUrl = (url: string) => `url("${url.replace(/["\\\n]/g, encodeURI
 type WidgetType = SignageWidget['type'];
 
 /** Widgets that fill their block with a picture; their blocks have no background image (the server enforces it). */
-export const MEDIA_WIDGET_TYPES: readonly WidgetType[] = ['image', 'video', 'slideshow', 'camera', 'timelapse'];
+export const MEDIA_WIDGET_TYPES: readonly WidgetType[] = [
+  'image',
+  'video',
+  'slideshow',
+  'camera',
+  'timelapse',
+  'poster',
+];
 export const isMediaWidget = (type: WidgetType) => MEDIA_WIDGET_TYPES.includes(type);
 
 /** For text and announcement blocks `textSize` is a font size; every other widget scales its sizes with it. */

@@ -60,6 +60,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '~@ibm/plex': fileURLToPath(new URL('./node_modules/@ibm/plex', import.meta.url)),
+      '~@fontsource': fileURLToPath(new URL('./node_modules/@fontsource', import.meta.url)),
     },
   },
   build: {

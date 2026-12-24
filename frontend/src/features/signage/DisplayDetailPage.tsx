@@ -40,7 +40,7 @@ import { signagePaths } from './paths';
 import { displayQuery, groupQuery, rulesQuery, signageKeys } from './queries';
 import { toPlaybackRule, type PublishedView } from './publishedView';
 import { describeCondition, sceneListPosition } from './engine/playback';
-import { visibleWidgets } from './widgets';
+import { usesCameraContent, visibleWidgets } from './widgets';
 
 export function DisplayDetailPage() {
   const { displayId = '' } = useParams();
@@ -155,10 +155,7 @@ function Detail({ display, crumbs }: { display: SignageDisplay; crumbs: { label:
     !revoked &&
     display.visibleFromOutside &&
     !display.allowCameraOutside &&
-    (view?.manifest.scenes.some((scene) =>
-      visibleWidgets(scene.blocks).some((widget) => widget.type === 'camera' || widget.type === 'timelapse'),
-    ) ??
-      false);
+    (view?.manifest.scenes.some((scene) => visibleWidgets(scene.blocks).some(usesCameraContent)) ?? false);
 
   const actions = (
     <>
@@ -256,7 +253,7 @@ function Detail({ display, crumbs }: { display: SignageDisplay; crumbs: { label:
             lowContrast
             hideCloseButton
             title="Live cameras and timelapses are not shown"
-            subtitle="This display is visible from outside and does not allow live cameras, so its camera and timelapse widgets show their fallback. To change this, turn on live cameras and timelapses in the Settings tab."
+            subtitle="This display is visible from outside and does not allow live cameras, so its camera and timelapse widgets show their fallback and a poster skips those scenes. To change this, turn on live cameras and timelapses in the Settings tab."
           />
         )}
         {activeAnnouncements.length > 0 && (

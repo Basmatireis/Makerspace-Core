@@ -62,7 +62,7 @@ export type RenderEvent = { title: string; startsAt: string; endsAt?: string | n
 /** A timelapse clip of a finished print, as the live data lists it (newest first). */
 export type RenderTimelapse = Pick<
   SignagePlayerTimelapse,
-  'runId' | 'machineId' | 'machineName' | 'endedAt' | 'sha256' | 'url'
+  'runId' | 'machineId' | 'machineName' | 'endedAt' | 'printSeconds' | 'sha256' | 'url'
 >;
 
 export type RenderData = {

@@ -25,6 +25,15 @@ software is licensed under the SIL Open Font License, Version 1.1. The full
 license and this copyright notice are published with the browser build at
 frontend/public/THIRD_PARTY_NOTICES.txt.
 
+Sofia Sans and JetBrains Mono
+Copyright 2019 The Sofia Sans Project Authors (https://github.com/lettersoup/Sofia-Sans)
+Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+
+The signage poster uses one font file of each family through
+@fontsource/sofia-sans-extra-condensed and @fontsource/jetbrains-mono. The font
+software is licensed under the SIL Open Font License, Version 1.1, published at
+frontend/public/THIRD_PARTY_NOTICES.txt.
+
 SecLists common-password data
 Copyright (c) 2012-2025 Daniel Miessler and SecLists contributors
 

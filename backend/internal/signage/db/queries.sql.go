@@ -3240,6 +3240,7 @@ func (q *Queries) ListSignageTemplates(ctx context.Context) ([]SignageAnnounceme
 
 const listSignageTimelapses = `-- name: ListSignageTimelapses :many
 SELECT r.id AS run_id, r.machine_id, m.name AS machine_name, r.ended_at::timestamptz AS ended_at,
+       GREATEST(COALESCE(EXTRACT(EPOCH FROM r.ended_at - r.started_at), 0), 0)::bigint AS print_seconds,
        t.sha256, t.size_bytes, t.file_id
 FROM machine_runs r
 JOIN machine_run_timelapses t ON t.run_id = r.id
@@ -3262,17 +3263,19 @@ type ListSignageTimelapsesParams struct {
 }
 
 type ListSignageTimelapsesRow struct {
-	RunID       uuid.UUID
-	MachineID   uuid.UUID
-	MachineName string
-	EndedAt     time.Time
-	Sha256      []byte
-	SizeBytes   int64
-	FileID      uuid.UUID
+	RunID        uuid.UUID
+	MachineID    uuid.UUID
+	MachineName  string
+	EndedAt      time.Time
+	PrintSeconds int64
+	Sha256       []byte
+	SizeBytes    int64
+	FileID       uuid.UUID
 }
 
 // Finished recorded runs with a stored timelapse that were not opted out of signage (by the run or its job),
-// newest first. Without all_machines only the given machines; ended_after NULL means any age.
+// newest first. Without all_machines only the given machines; ended_after NULL means any age. print_seconds is 0
+// while the start of the run is unknown.
 func (q *Queries) ListSignageTimelapses(ctx context.Context, arg ListSignageTimelapsesParams) ([]ListSignageTimelapsesRow, error) {
 	rows, err := q.db.Query(ctx, listSignageTimelapses,
 		arg.AllMachines,
@@ -3292,6 +3295,7 @@ func (q *Queries) ListSignageTimelapses(ctx context.Context, arg ListSignageTime
 			&i.MachineID,
 			&i.MachineName,
 			&i.EndedAt,
+			&i.PrintSeconds,
 			&i.Sha256,
 			&i.SizeBytes,
 			&i.FileID,

@@ -177,6 +177,7 @@ const (
 	WidgetAgenda       WidgetType = "agenda"
 	WidgetCalendar     WidgetType = "calendar"
 	WidgetTimelapse    WidgetType = "timelapse"
+	WidgetPoster       WidgetType = "poster"
 )
 
 // ClockMode is what a clock widget shows.
@@ -202,6 +203,47 @@ type TimelapseSource string
 const (
 	TimelapseSourceAll      TimelapseSource = "all"
 	TimelapseSourceMachines TimelapseSource = "machines"
+)
+
+// PosterLanguages is which languages a poster shows; both switches after every full round of scenes.
+type PosterLanguages string
+
+const (
+	PosterLanguagesDe   PosterLanguages = "de"
+	PosterLanguagesEn   PosterLanguages = "en"
+	PosterLanguagesBoth PosterLanguages = "both"
+)
+
+// PosterAppearance is when a poster is dark: never, always or between two times of day.
+type PosterAppearance string
+
+const (
+	PosterAppearanceLight    PosterAppearance = "light"
+	PosterAppearanceDark     PosterAppearance = "dark"
+	PosterAppearanceSchedule PosterAppearance = "schedule"
+)
+
+// PosterSceneKind is one of the scenes a poster rotates through.
+type PosterSceneKind string
+
+const (
+	PosterSceneMachines  PosterSceneKind = "machines"
+	PosterSceneLive      PosterSceneKind = "live"
+	PosterScenePhotos    PosterSceneKind = "photos"
+	PosterSceneCalendar  PosterSceneKind = "calendar"
+	PosterSceneTimelapse PosterSceneKind = "timelapse"
+)
+
+// PosterDrawing is one of the animated machine drawings of a poster.
+type PosterDrawing string
+
+const (
+	PosterDrawingPrinter     PosterDrawing = "printer"
+	PosterDrawingEmbroidery  PosterDrawing = "embroidery"
+	PosterDrawingLaser       PosterDrawing = "laser"
+	PosterDrawingScanner     PosterDrawing = "scanner"
+	PosterDrawingMill        PosterDrawing = "mill"
+	PosterDrawingRepairStand PosterDrawing = "repair_stand"
 )
 
 // CameraFallback is what a camera widget shows without a picture.

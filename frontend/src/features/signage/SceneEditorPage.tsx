@@ -17,7 +17,7 @@ import { hasPermission, PermissionId } from '../auth/permissions';
 import { canRedo, canUndo, createHistory, pushEdit, redo, undo, type History } from './editorHistory';
 import { errorMessage } from './helpers';
 import { signagePaths } from './paths';
-import { useNow, usePreviewData } from './preview';
+import { useNow, usePosterBrand, usePreviewData } from './preview';
 import { sceneQuery } from './queries';
 import { aspectLabel, sameRatio, sceneGridSize } from './render/aspect';
 import { toDraft, type Draft } from './sceneDraft';
@@ -146,12 +146,13 @@ function Editor({ scene }: { scene: SignageScene }) {
 
   const { targets, loading: targetsLoading } = usePublishTargets(scene.id);
   const now = useNow(1000);
+  const brand = usePosterBrand();
   const data = usePreviewData('first', { now, referencedMachineIds: sceneMachineIds(blocks) });
 
   const add = (type: WidgetType, at?: { x: number; y: number } | { intoBlockId: string }) => {
     const into =
       at ?? (single && single.widget.type === 'empty' && !single.locked ? { intoBlockId: single.id } : undefined);
-    const result = addBlock(blocks, type, grid, into);
+    const result = addBlock(blocks, type, grid, into, undefined, brand);
     if (!result.id) {
       notify({ kind: 'warning', title: `A screen holds at most ${LIMITS.blocks} blocks.` });
       return;
