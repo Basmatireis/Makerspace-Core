@@ -592,6 +592,17 @@ func (q *Queries) ConvertStockArticleRulesUnit(ctx context.Context, arg ConvertS
 	return err
 }
 
+const countAccountJobs = `-- name: CountAccountJobs :one
+SELECT count(*)::bigint FROM machine_jobs WHERE deleted_at IS NULL AND customer_person_id = $1::uuid
+`
+
+func (q *Queries) CountAccountJobs(ctx context.Context, personID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countAccountJobs, personID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countActivePricingRulesOfMaterialType = `-- name: CountActivePricingRulesOfMaterialType :one
 SELECT count(*) FROM pricing_rules WHERE material_type_id = $1 AND active
 `
@@ -4072,6 +4083,80 @@ func (q *Queries) JobIsOnOrder(ctx context.Context, jobID uuid.UUID) (bool, erro
 	var on_order bool
 	err := row.Scan(&on_order)
 	return on_order, err
+}
+
+const listAccountJobs = `-- name: ListAccountJobs :many
+SELECT j.id, j.display_id,
+       COALESCE(j.title, (SELECT r.file_name FROM machine_runs r WHERE r.job_id = j.id AND r.file_name IS NOT NULL
+                          ORDER BY COALESCE(r.started_at, r.first_observed_at) DESC, r.id DESC LIMIT 1), j.display_id)::text AS title,
+       m.name AS machine_name, p.name AS process_name, s.started_at, s.ended_at,
+       (CASE WHEN s.job_id IS NULL THEN 'planned'
+             WHEN s.running THEN 'running'
+             ELSE COALESCE(j.outcome_override, NULLIF(s.derived_outcome, 'unknown'), 'ended') END)::text AS status,
+       j.effective_price
+FROM machine_jobs j
+JOIN machines m ON m.id = j.machine_id
+JOIN processes p ON p.id = m.process_id
+LEFT JOIN machine_job_run_summaries s ON s.job_id = j.id
+WHERE j.deleted_at IS NULL AND j.customer_person_id = $1::uuid
+  AND ($2::uuid[] IS NULL OR j.id = ANY($2::uuid[]))
+ORDER BY COALESCE(s.started_at, j.created_at) DESC, j.id DESC
+LIMIT $4 OFFSET $3
+`
+
+type ListAccountJobsParams struct {
+	PersonID   uuid.UUID
+	JobIds     []uuid.UUID
+	PageOffset int32
+	PageLimit  int32
+}
+
+type ListAccountJobsRow struct {
+	ID             uuid.UUID
+	DisplayID      string
+	Title          string
+	MachineName    string
+	ProcessName    string
+	StartedAt      interface{}
+	EndedAt        interface{}
+	Status         string
+	EffectivePrice pgtype.Numeric
+}
+
+// The jobs made for the person, for their account on the website, or one of them.
+func (q *Queries) ListAccountJobs(ctx context.Context, arg ListAccountJobsParams) ([]ListAccountJobsRow, error) {
+	rows, err := q.db.Query(ctx, listAccountJobs,
+		arg.PersonID,
+		arg.JobIds,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAccountJobsRow{}
+	for rows.Next() {
+		var i ListAccountJobsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DisplayID,
+			&i.Title,
+			&i.MachineName,
+			&i.ProcessName,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.Status,
+			&i.EffectivePrice,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listActiveFDMProcessIDs = `-- name: ListActiveFDMProcessIDs :many

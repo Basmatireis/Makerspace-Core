@@ -106,7 +106,7 @@ func write(ctx context.Context, queries auditdb.Querier, event Event) error {
 		}
 		if key == "restriction" {
 			// A restricted sign-in names its restriction, a fixed key, never anything the person entered.
-			if text, ok := value.(string); !ok || text != "notification_settings" {
+			if text, ok := value.(string); !ok || (text != "notification_settings" && text != "website") {
 				return fmt.Errorf("invalid audit %s metadata", key)
 			}
 			continue

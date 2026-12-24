@@ -472,3 +472,11 @@ SELECT p.id, p.reference, p.method, p.occurred_at, sum(a.amount)::numeric AS amo
 FROM payments p JOIN payment_allocations a ON a.payment_id = p.id
 WHERE a.order_id = sqlc.arg(order_id) AND p.entry_kind = 'receipt'
 GROUP BY p.id HAVING sum(a.amount) > 0 ORDER BY p.occurred_at, p.reference;
+
+-- name: ListAccountOrderIDsOfJob :many
+-- The person's order the job is on, for their account on the website. A draft that replaces an order is not theirs yet.
+SELECT o.id FROM order_job_claims c
+JOIN order_items i ON i.id = c.order_item_id
+JOIN orders o ON o.id = i.order_id
+WHERE c.machine_job_id = sqlc.arg(job_id)::uuid AND o.customer_person_id = sqlc.arg(person_id)::uuid AND i.removed_at IS NULL
+  AND NOT (o.status = 'draft' AND o.replaces_order_reference IS NOT NULL);

@@ -299,9 +299,16 @@ func (d *Dispatcher) deliver(
 	if err != nil {
 		return err
 	}
+	website, onWebsite, err := d.websiteMembers(ctx, q, mail, mailPeople)
+	if err != nil {
+		return err
+	}
 	for _, person := range mailPeople {
 		person := person
 		subject, body, link := mail.forRecipient(signIn[person])
+		if !signIn[person] && onWebsite[person] {
+			subject, body, link = mail.forWebsite(d, website, in.Action)
+		}
 		if err = q.InsertRuleMail(ctx, notifyrulesdb.InsertRuleMailParams{
 			ID: ids.New(), PersonID: &person, Subject: subject, Body: body, Link: link, FiringID: &in.FiringID,
 		}); err != nil {
@@ -572,6 +579,35 @@ func (m mailTexts) forRecipient(canSignIn bool) (string, string, *string) {
 		return m.subject, m.body, m.link
 	}
 	return m.plainSubject, m.plainBody, m.plainLink
+}
+
+// websiteMembers returns the address of the public website and which of the people can sign in there, looked up only when
+// the mail points to a print page.
+func (d *Dispatcher) websiteMembers(
+	ctx context.Context,
+	q *store,
+	mail mailTexts,
+	people []uuid.UUID,
+) (string, map[uuid.UUID]bool, error) {
+	if !mail.printPage || d.website == nil || len(people) == 0 {
+		return "", nil, nil
+	}
+	address, err := d.website(ctx)
+	if err != nil {
+		return "", nil, fmt.Errorf("load website address: %w", err)
+	}
+	if address == "" {
+		return "", nil, nil
+	}
+	found, err := q.ListPeopleWithLoginEmail(ctx, uuidStrings(people))
+	if err != nil {
+		return "", nil, fmt.Errorf("load login emails: %w", err)
+	}
+	members := map[uuid.UUID]bool{}
+	for _, person := range found {
+		members[person] = true
+	}
+	return address, members, nil
 }
 
 // passwordHolders lists which of the people can sign in with a password, looked up only when the mail points to a

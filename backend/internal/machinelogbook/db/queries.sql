@@ -1833,6 +1833,28 @@ WHERE j.deleted_at IS NULL
 ORDER BY COALESCE(s.started_at, j.created_at) DESC, j.id DESC
 LIMIT sqlc.arg(page_limit);
 
+-- name: ListAccountJobs :many
+-- The jobs made for the person, for their account on the website, or one of them.
+SELECT j.id, j.display_id,
+       COALESCE(j.title, (SELECT r.file_name FROM machine_runs r WHERE r.job_id = j.id AND r.file_name IS NOT NULL
+                          ORDER BY COALESCE(r.started_at, r.first_observed_at) DESC, r.id DESC LIMIT 1), j.display_id)::text AS title,
+       m.name AS machine_name, p.name AS process_name, s.started_at, s.ended_at,
+       (CASE WHEN s.job_id IS NULL THEN 'planned'
+             WHEN s.running THEN 'running'
+             ELSE COALESCE(j.outcome_override, NULLIF(s.derived_outcome, 'unknown'), 'ended') END)::text AS status,
+       j.effective_price
+FROM machine_jobs j
+JOIN machines m ON m.id = j.machine_id
+JOIN processes p ON p.id = m.process_id
+LEFT JOIN machine_job_run_summaries s ON s.job_id = j.id
+WHERE j.deleted_at IS NULL AND j.customer_person_id = sqlc.arg(person_id)::uuid
+  AND (sqlc.narg(job_ids)::uuid[] IS NULL OR j.id = ANY(sqlc.narg(job_ids)::uuid[]))
+ORDER BY COALESCE(s.started_at, j.created_at) DESC, j.id DESC
+LIMIT sqlc.arg(page_limit) OFFSET sqlc.arg(page_offset);
+
+-- name: CountAccountJobs :one
+SELECT count(*)::bigint FROM machine_jobs WHERE deleted_at IS NULL AND customer_person_id = sqlc.arg(person_id)::uuid;
+
 -- name: GetOwnJobStatistics :one
 -- All-time figures of the jobs the person is the customer of; jobs without a run do not count.
 WITH own AS (

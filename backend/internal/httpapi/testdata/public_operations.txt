@@ -35,6 +35,13 @@ GET /public/survey-links/{token} GetPublicSurveyByLink
 GET /public/surveys/{token} GetPublicSurvey
 GET /public/visit-uploads/{token} GetPublicVisitUpload
 GET /public/visit-uploads/{token}/files ListPublicVisitUploadFiles
+GET /public/website/calendar GetPublicWebsiteCalendar
+GET /public/website/devices GetPublicWebsiteDevices
+GET /public/website/images/{imageId}/{sha256} GetPublicWebsiteImage
+GET /public/website/machines GetPublicWebsiteMachines
+GET /public/website/material GetPublicWebsiteMaterial
+GET /public/website/news GetPublicWebsiteNews
+GET /public/website/posts/{slug} GetPublicWebsitePost
 GET /scim/v2/ResourceTypes ListSCIMResourceTypes
 GET /scim/v2/Schemas ListSCIMSchemas
 GET /scim/v2/ServiceProviderConfig GetSCIMServiceProviderConfig
@@ -62,6 +69,10 @@ GET /terminal/staff/printers ListTerminalStaffPrinters
 GET /terminal/staff/session GetTerminalStaffSession
 GET /visitor-enrollment/lab-rules.pdf GetVisitorEnrollmentLabRulesPDF
 GET /visitor-enrollment/state GetVisitorEnrollmentState
+GET /website-account/costs GetWebsiteAccountCosts
+GET /website-account/jobs ListWebsiteAccountJobs
+GET /website-account/jobs/{jobId} GetWebsiteAccountJob
+GET /website-account/profile GetWebsiteAccountProfile
 PATCH /public/event-signups/current UpdateCurrentEventSignup
 PATCH /scim/v2/Users/{scimUserId} PatchSCIMUser
 POST /auth/email-code RequestEmailLoginCode
@@ -110,6 +121,8 @@ POST /terminal/survey-offers/{token}/decline TerminalSurveyOfferDecline
 POST /terminal/survey-offers/{token}/responses TerminalSurveyOfferSubmit
 POST /terminal/survey-offers/{token}/send-email TerminalSurveyOfferSendEmail
 POST /visitor-enrollment/submissions SubmitVisitorEnrollment
+POST /website-account/sessions CreateWebsiteSession
+POST /website-account/sign-in-links RequestWebsiteSignInLink
 PUT /managed-devices/self/hardware ReportOwnManagedDeviceHardware
 PUT /printer-connector/self/assignments/{assignmentId}/runs/{runId}/artifact UploadPrinterConnectorRunArtifact
 PUT /printer-connector/self/assignments/{assignmentId}/runs/{runId}/report ReportPrinterConnectorRun
