@@ -166,7 +166,8 @@ type Querier interface {
 	ListSignageTemplateNames(ctx context.Context) ([]string, error)
 	ListSignageTemplates(ctx context.Context) ([]SignageAnnouncementTemplate, error)
 	// Finished recorded runs with a stored timelapse that were not opted out of signage (by the run or its job),
-	// newest first. Without all_machines only the given machines; ended_after NULL means any age.
+	// newest first. Without all_machines only the given machines; ended_after NULL means any age. print_seconds is 0
+	// while the start of the run is unknown.
 	ListSignageTimelapses(ctx context.Context, arg ListSignageTimelapsesParams) ([]ListSignageTimelapsesRow, error)
 	ListSignageWebEmbeds(ctx context.Context, ids []string) ([]ListSignageWebEmbedsRow, error)
 	ListTemplatesUsingImage(ctx context.Context, id *uuid.UUID) ([]ListTemplatesUsingImageRow, error)

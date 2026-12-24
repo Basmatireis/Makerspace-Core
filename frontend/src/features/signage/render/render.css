@@ -101,7 +101,8 @@
     .sg-split,
     .sg-cal,
     .sg-timelapse,
-    .sg-ann-list
+    .sg-ann-list,
+    .po
   ) {
   flex: 1 1 0;
   min-block-size: 0;

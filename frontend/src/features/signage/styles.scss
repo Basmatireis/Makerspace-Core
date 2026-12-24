@@ -239,6 +239,12 @@
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
+.sg-item-fields {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+  margin-block-start: $spacing-03;
+}
 .sg-scene-list {
   display: flex;
   flex-direction: column;

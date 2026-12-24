@@ -31,11 +31,12 @@ import './render.css';
 // scales the whole picture with a transform, so text wraps the same way at every size. Inside a block, widget CSS is
 // written in the unit --u (see blockUnit).
 
-// Only scenes with a QR code, a list, a calendar or timelapses need these widgets; the player's initial JavaScript has a budget (its chunk is precached).
+// Only scenes with a QR code, a list, a calendar, timelapses or a poster need these widgets; the player's initial JavaScript has a budget (its chunk is precached).
 const QrCode = lazy(() => import('./QrCode').then((module) => ({ default: module.QrCode })));
 const ListWidget = lazy(() => import('./ListWidget').then((module) => ({ default: module.ListWidget })));
 const CalendarWidget = lazy(() => import('./CalendarWidget').then((module) => ({ default: module.CalendarWidget })));
 const TimelapseWidget = lazy(() => import('./TimelapseWidget').then((module) => ({ default: module.TimelapseWidget })));
+const PosterWidget = lazy(() => import('./poster/PosterWidget').then((module) => ({ default: module.PosterWidget })));
 
 /** Announcement titles of banners and cards are 0.8 of the block's text size; the body is 0.6 of the title. */
 const ANNOUNCEMENT_TITLE = { full: 1, banner: 0.8, card: 0.8 } as const;
@@ -411,6 +412,12 @@ function WidgetView({ block, data }: { block: SignageBlock; data: RenderData }) 
       return (
         <Suspense fallback={null}>
           <TimelapseWidget widget={widget} data={data} />
+        </Suspense>
+      );
+    case 'poster':
+      return (
+        <Suspense fallback={null}>
+          <PosterWidget widget={widget} data={data} width={block.w} height={block.h} />
         </Suspense>
       );
   }
