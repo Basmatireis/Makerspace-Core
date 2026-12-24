@@ -46,7 +46,7 @@ func (s *Service) RequestEmailCode(ctx context.Context, email, sourceKey string,
 	return s.requestEmailCode(
 		ctx, ChallengeEmailLogin, email,
 		emailCodeSourceLimit{action: "email_code_request_source", key: sourceKey, maximum: emailCodeRequestsPerSource},
-		nil, nil, requestID,
+		emailCodeOptions{}, requestID,
 	)
 }
 
@@ -79,7 +79,7 @@ func (s *Service) RequestCheckInEmailCode(
 		emailCodeSourceLimit{
 			action: "email_code_request_kiosk", key: request.DeviceID.String(), maximum: emailCodeRequestsPerKiosk,
 		},
-		request.Preflight, request.Unknown, requestID,
+		emailCodeOptions{preflight: request.Preflight, unknown: request.Unknown}, requestID,
 	)
 }
 
@@ -91,6 +91,15 @@ type emailCodeSourceLimit struct {
 	maximum int32
 }
 
+// emailCodeOptions are what the kinds of emailed secrets do differently.
+type emailCodeOptions struct {
+	// preflight and unknown are those of a CheckInCodeRequest.
+	preflight func(context.Context) error
+	unknown   UnknownAddress
+	// websiteAddress is where a ChallengeWebsiteLink leads.
+	websiteAddress string
+}
+
 // requestEmailCode answers nil for every well-formed request: whether the address belongs to an enabled account that
 // may receive the code is decided, and the code issued and mailed, only after the answer, so neither the answer nor
 // its timing tells whether the address has an account.
@@ -99,8 +108,7 @@ func (s *Service) requestEmailCode(
 	kind ChallengeKind,
 	email string,
 	source emailCodeSourceLimit,
-	preflight func(context.Context) error,
-	unknown UnknownAddress,
+	options emailCodeOptions,
 	requestID *uuid.UUID,
 ) error {
 	display, normalized, normalizeErr := security.NormalizeEmail(email)
@@ -111,11 +119,11 @@ func (s *Service) requestEmailCode(
 	if err != nil {
 		return err
 	}
-	if preflight != nil {
+	if options.preflight != nil {
 		if !sourceAllowed {
 			return nil
 		}
-		if err := preflight(ctx); err != nil {
+		if err := options.preflight(ctx); err != nil {
 			return err
 		}
 	}
@@ -125,13 +133,27 @@ func (s *Service) requestEmailCode(
 	if err != nil {
 		return err
 	}
-	if !sourceAllowed || !addressAllowed || s.notifier == nil {
-		return nil
+	if sourceAllowed && addressAllowed {
+		s.issueEmailCodeLater(ctx, kind, display, normalized, options, requestID)
+	}
+	return nil
+}
+
+// issueEmailCodeLater issues and mails the code after the answer.
+func (s *Service) issueEmailCodeLater(
+	ctx context.Context,
+	kind ChallengeKind,
+	display, normalized string,
+	options emailCodeOptions,
+	requestID *uuid.UUID,
+) {
+	if s.notifier == nil {
+		return
 	}
 	go func() {
 		issueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), emailCodeIssueTimeout)
 		defer cancel()
-		if err := s.issueEmailCode(issueCtx, kind, display, normalized, unknown, requestID); err != nil {
+		if err := s.issueEmailCode(issueCtx, kind, display, normalized, options, requestID); err != nil {
 			attrs := []any{"kind", string(kind), "error", err}
 			if requestID != nil {
 				attrs = append(attrs, "request_id", requestID.String())
@@ -139,7 +161,6 @@ func (s *Service) requestEmailCode(
 			slog.ErrorContext(issueCtx, "issue emailed sign-in code", attrs...)
 		}
 	}()
-	return nil
 }
 
 // issueEmailCode creates the code and its audit event in one transaction and mails it, for an enabled account whose
@@ -149,13 +170,13 @@ func (s *Service) issueEmailCode(
 	ctx context.Context,
 	kind ChallengeKind,
 	display, normalized string,
-	unknown UnknownAddress,
+	options emailCodeOptions,
 	requestID *uuid.UUID,
 ) error {
 	target, err := authdb.New(s.pool).FindEmailCodeTarget(ctx, normalized)
 	if errors.Is(err, pgx.ErrNoRows) {
-		if unknown != nil {
-			return unknown(ctx, display, normalized)
+		if options.unknown != nil {
+			return options.unknown(ctx, display, normalized)
 		}
 		return nil
 	}
@@ -165,11 +186,16 @@ func (s *Service) issueEmailCode(
 	if !emailCodeUsable(target, kind) {
 		return nil
 	}
+	ttl := EmailCodeTTL
 	code, err := security.NewNumericCode()
+	if kind == ChallengeWebsiteLink {
+		ttl = WebsiteLinkTTL
+		code, _, err = security.NewOpaqueToken()
+	}
 	if err != nil {
 		return err
 	}
-	expiresAt := time.Now().UTC().Add(EmailCodeTTL)
+	expiresAt := time.Now().UTC().Add(ttl)
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -200,8 +226,11 @@ func (s *Service) issueEmailCode(
 	if !emailCodeUsable(current, kind) {
 		return nil
 	}
-	if exhausted, err := emailCodeBudgetExhausted(ctx, queries, current.AccountID); err != nil || exhausted {
-		return err
+	// The budget is for guessing short codes; the token of a link cannot be guessed.
+	if kind != ChallengeWebsiteLink {
+		if exhausted, err := emailCodeBudgetExhausted(ctx, queries, current.AccountID); err != nil || exhausted {
+			return err
+		}
 	}
 	challenge, err := queries.UpsertAuthChallenge(ctx, authdb.UpsertAuthChallengeParams{
 		ID: ids.New(), Kind: string(kind), AccountID: current.AccountID,
@@ -221,7 +250,11 @@ func (s *Service) issueEmailCode(
 		return err
 	}
 	send := s.notifier.SendEmailLoginCode
-	if kind == ChallengeEmailCheckIn {
+	switch kind {
+	case ChallengeWebsiteLink:
+		code = options.websiteAddress + websiteSignInPath + challenge.ID.String() + "." + code
+		send = s.notifier.SendWebsiteSignInLink
+	case ChallengeEmailCheckIn:
 		// A kiosk code also reaches members who do not sign in with emailed codes, so its mail speaks of the kiosk only.
 		send = s.notifier.SendKioskEmailCode
 	}
@@ -345,7 +378,7 @@ func (s *Service) SendEmailCodeAsAdmin(
 // needs the method switched on; a kiosk check-in code goes to every enabled account's login email, since it only
 // proves presence at the kiosk and never yields a session.
 func emailCodeUsable(target authdb.FindEmailCodeTargetRow, kind ChallengeKind) bool {
-	if kind != ChallengeEmailCheckIn && !target.EmailCodeEnabled {
+	if kind == ChallengeEmailLogin && !target.EmailCodeEnabled {
 		return false
 	}
 	return !target.ResetRequired && target.DeliveryAddress != nil &&
@@ -482,7 +515,7 @@ func (s *Service) LoginWithEmailCodeForPurpose(
 	purpose SessionRestriction,
 	requestID *uuid.UUID,
 ) (LoginResult, error) {
-	if !purpose.Valid() {
+	if purpose != "" && purpose != RestrictionNotificationSettings {
 		return LoginResult{}, apperror.InvalidField("purpose: must be notification_settings")
 	}
 	_, normalized, normalizeErr := security.NormalizeEmail(email)

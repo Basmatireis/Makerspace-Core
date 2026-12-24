@@ -234,7 +234,7 @@ func manifestWidgets(manifest Manifest) []RawWidget {
 }
 
 // ManifestMachineIDs lists the machines a published manifest refers to: rule conditions, status
-// widgets and camera widgets of visible blocks. These are the machines the live endpoint reports.
+// widgets, camera widgets and the livestream scene of posters in visible blocks. These are the machines the live endpoint reports.
 func ManifestMachineIDs(manifest Manifest) []uuid.UUID {
 	ids := map[uuid.UUID]struct{}{}
 	for _, rule := range manifest.Rules {
@@ -268,12 +268,20 @@ func ManifestMachineIDs(manifest Manifest) []uuid.UUID {
 			}
 		}
 	}
+	for _, poster := range manifestPosters(manifest) {
+		if poster.shows(PosterSceneLive) {
+			for _, id := range poster.MachineIDs {
+				ids[id] = struct{}{}
+			}
+		}
+	}
 	return sortedIDs(ids)
 }
 
 // ManifestCameraMachineIDs lists the machines whose camera stream the published manifest can show:
 // the machines of visible camera widgets bound to a machine and the machines an automatic camera widget is
-// restricted to. allCameras reports an automatic widget without a restriction; it may show every
+// restricted to; a poster with a livestream scene counts as an automatic camera widget.
+// allCameras reports an automatic widget without a restriction; it may show every
 // machine that has a camera, which the caller resolves.
 func ManifestCameraMachineIDs(manifest Manifest) (ids []uuid.UUID, allCameras bool) {
 	set := map[uuid.UUID]struct{}{}
@@ -298,6 +306,15 @@ func ManifestCameraMachineIDs(manifest Manifest) (ids []uuid.UUID, allCameras bo
 			for _, id := range widget.MachineIDs {
 				set[id] = struct{}{}
 			}
+		}
+	}
+	for _, poster := range manifestPosters(manifest) {
+		if !poster.shows(PosterSceneLive) {
+			continue
+		}
+		allCameras = allCameras || len(poster.MachineIDs) == 0
+		for _, id := range poster.MachineIDs {
+			set[id] = struct{}{}
 		}
 	}
 	return sortedIDs(set), allCameras

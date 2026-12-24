@@ -1,9 +1,18 @@
 import type { SignageAspectRatio, SignageBlock } from '../../api/generated/models';
+import type { PosterBrand } from './poster';
 import { sceneGridSize } from './render/aspect';
-import { defaultBlockStyle, defaultWidget } from './widgets';
+import { defaultBlockStyle, defaultWidget, WIDGET_LABELS } from './widgets';
 
 /** A starter template: zones as fractions `[x, y, w, h]` of the usable area, drawn for a landscape screen. */
-export type Starter = { id: string; label: string; zones: readonly (readonly [number, number, number, number])[] };
+export type Starter = {
+  id: string;
+  label: string;
+  zones: readonly (readonly [number, number, number, number])[];
+  /** Fills the whole screen with this widget instead of laying out empty blocks. */
+  widget?: 'poster';
+  /** Shape the starter is made for; choosing it sets the new screen to it. */
+  aspectRatio?: SignageAspectRatio;
+};
 
 export const STARTERS: readonly Starter[] = [
   { id: 'blank', label: 'Blank', zones: [] },
@@ -53,6 +62,13 @@ export const STARTERS: readonly Starter[] = [
       [0, 0.58, 1, 0.42],
     ],
   },
+  {
+    id: 'poster',
+    label: 'Poster (portrait)',
+    zones: [[0, 0, 1, 1]],
+    widget: 'poster',
+    aspectRatio: { width: 9, height: 16 },
+  },
 ];
 
 /** Distance of a new screen's blocks from the edge, in grid units. */
@@ -65,21 +81,23 @@ export function starterZones(starter: Starter, ratio: SignageAspectRatio) {
 
 const randomId = () => `b${Math.random().toString(36).slice(2, 10)}`;
 
-/** Empty blocks laid out like the starter on the screen's grid, inside a margin of 48 units. */
-export function starterBlocks(starter: Starter, ratio: SignageAspectRatio): SignageBlock[] {
+/** Blocks laid out like the starter on the screen's grid: empty ones inside a margin of 48 units, or its widget. */
+export function starterBlocks(starter: Starter, ratio: SignageAspectRatio, brand?: PosterBrand): SignageBlock[] {
   const grid = sceneGridSize(ratio);
-  const usableWidth = grid.width - 2 * STARTER_MARGIN;
-  const usableHeight = grid.height - 2 * STARTER_MARGIN;
+  const type = starter.widget ?? 'empty';
+  const margin = starter.widget ? 0 : STARTER_MARGIN;
+  const usableWidth = grid.width - 2 * margin;
+  const usableHeight = grid.height - 2 * margin;
   return starterZones(starter, ratio).map(([x, y, w, h], index) => ({
     id: randomId(),
-    name: `Block ${index + 1}`,
-    x: Math.round(STARTER_MARGIN + x * usableWidth),
-    y: Math.round(STARTER_MARGIN + y * usableHeight),
+    name: starter.widget ? WIDGET_LABELS[type] : `Block ${index + 1}`,
+    x: Math.round(margin + x * usableWidth),
+    y: Math.round(margin + y * usableHeight),
     w: Math.round(w * usableWidth),
     h: Math.round(h * usableHeight),
     hidden: false,
     locked: false,
-    widget: defaultWidget('empty'),
-    style: defaultBlockStyle('empty'),
+    widget: defaultWidget(type, brand),
+    style: defaultBlockStyle(type),
   }));
 }

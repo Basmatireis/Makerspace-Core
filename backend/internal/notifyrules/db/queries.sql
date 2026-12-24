@@ -449,6 +449,14 @@ JOIN password_credentials pc ON pc.auth_identity_id = i.id
 WHERE a.person_id = ANY(sqlc.arg(person_ids)::text[]::uuid[]) AND a.status = 'enabled'
 ORDER BY a.person_id;
 
+-- name: ListPeopleWithLoginEmail :many
+-- People who can sign in on the website: an enabled account with a login email.
+SELECT DISTINCT a.person_id
+FROM accounts a
+JOIN auth_identities i ON i.account_id = a.id AND i.kind = 'password' AND i.disabled_at IS NULL
+WHERE a.person_id = ANY(sqlc.arg(person_ids)::text[]::uuid[]) AND a.status = 'enabled' AND i.identifier_normalized IS NOT NULL
+ORDER BY a.person_id;
+
 -- name: GetMachineEventFacts :one
 -- The machine and the operator of the run that is printing on it right now, if any.
 SELECT m.id, m.name AS machine_name, r.id AS run_id, r.display_id AS run_display_id, j.title AS job_title,

@@ -163,7 +163,7 @@ func requireKeys(raw json.RawMessage, keys, nullable []string) (map[string]json.
 
 // isMediaWidget reports the widgets that fill their block with a picture; their blocks have no background image.
 func isMediaWidget(widgetType WidgetType) bool {
-	return inSet(widgetType, WidgetImage, WidgetVideo, WidgetSlideshow, WidgetCamera, WidgetTimelapse)
+	return inSet(widgetType, WidgetImage, WidgetVideo, WidgetSlideshow, WidgetCamera, WidgetTimelapse, WidgetPoster)
 }
 
 // ValidateBlockStyle checks a block style for a widget type and adds its assets to refs.

@@ -18,6 +18,7 @@ export const permissionGroupOrder = [
   'Inventory',
   'Sales & cash',
   'Signage',
+  'Website',
   'Notifications',
   'Devices & kiosk',
   'Lab Rules',
@@ -157,6 +158,12 @@ const catalog: Catalog = {
     ['signage.publish', 'Publish signage'],
     ['signage.override', 'Override running signage'],
     ['signage.manage', 'Manage signage displays'],
+  ],
+  Website: [
+    ['website.read', 'View website content'],
+    ['website.manage', 'Write website drafts and upload images'],
+    ['website.publish', 'Publish on the website'],
+    ['website.connection.manage', 'Connect the website and make its key'],
   ],
   Notifications: [
     ['notification_rules.read', 'View notification rules'],

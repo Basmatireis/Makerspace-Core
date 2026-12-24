@@ -15,7 +15,7 @@ Set a local `POSTGRES_PASSWORD` before first start. Because Compose constructs a
 The development services are:
 
 - `db`: exactly `postgres:18.6-alpine3.24`, with its named volume mounted at the PostgreSQL 18 parent data path;
-- `backend`: exactly `golang:1.27.4-alpine3.24` for development and build, source-mounted at `/workspace/backend`, published on port 8080;
+- `backend`: exactly `golang:1.27.5-alpine3.24` for development and build, source-mounted at `/workspace/backend`, published on port 8080;
 - `frontend`: exactly `node:26.12.0-alpine3.24` with pnpm 11.19.0, source-mounted at `/workspace/frontend`, published on port 5173;
 - `migrate`: profile-gated goose command using the backend final image.
 - `admin`: profile-gated interactive administrative CLI from the backend final image.
@@ -147,7 +147,7 @@ The browser suite uses the exact `@playwright/test` 1.63.0 and `@axe-core/playwr
 
 The required vertical-slice scenario runs separately against real Go and PostgreSQL services. `make test-e2e` creates a uniquely named Compose project and fresh database volume, applies migrations, invokes the real bootstrap service through a test-only development command, starts the API and Vite proxy, and drives the UI through Person creation, Role assignment before optional Account provisioning, active Account provisioning with and without login methods, permission resolution through the Person Role, supervisor redaction, self-profile editing, Account deletion with Person Roles retained, Person cascade deletion, and custom-Role management. Machine-logbook PostgreSQL integration separately covers catalog, stock purchase, organization/pricing setup, jobs with manual and recorded runs, connector-reported runs, inventory deduction, calculated and adjusted prices, concurrency, deletion, and statistics. Mocked browser scenarios cover all machine-logbook pages at desktop and narrow widths, Open Days staff privacy/signup, manager schedule creation, and visitor-kiosk reset with accessibility scans and captured visuals. Cleanup removes isolated containers, networks, and volumes without using the ordinary development database volume. Screenshots and failure traces remain under `frontend/test-results/` for inspection.
 
-The Alpine frontend container does not contain a browser, so run this suite on the host with Node 24 and pnpm 11:
+The Alpine frontend container does not contain a browser, so run this suite on the host with Node 26 and pnpm 11:
 
 ```sh
 cd frontend

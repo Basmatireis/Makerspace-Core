@@ -76,6 +76,8 @@ type Querier interface {
 	LatestCashCountID(ctx context.Context, toTime pgtype.Timestamptz) (uuid.UUID, error)
 	LatestCashCountTime(ctx context.Context) (time.Time, error)
 	LatestRequest(ctx context.Context, orderID *uuid.UUID) (ExternalInvoiceRequest, error)
+	// The person's order the job is on, for their account on the website. A draft that replaces an order is not theirs yet.
+	ListAccountOrderIDsOfJob(ctx context.Context, arg ListAccountOrderIDsOfJobParams) ([]uuid.UUID, error)
 	ListAdjustments(ctx context.Context, orderID *uuid.UUID) ([]OrderAdjustment, error)
 	ListAllocations(ctx context.Context, orderID *uuid.UUID) ([]PaymentAllocation, error)
 	ListCashCountIDs(ctx context.Context, arg ListCashCountIDsParams) ([]uuid.UUID, error)

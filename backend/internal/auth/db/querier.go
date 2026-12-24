@@ -47,6 +47,7 @@ type Querier interface {
 	DeleteWebAuthnChallengesForPendingLogin(ctx context.Context, pendingLoginID *uuid.UUID) error
 	DeleteWebAuthnChallengesForSession(ctx context.Context, arg DeleteWebAuthnChallengesForSessionParams) error
 	DeleteWebAuthnCredential(ctx context.Context, arg DeleteWebAuthnCredentialParams) (int64, error)
+	DeleteWebsiteLinks(ctx context.Context) error
 	EnableInvitedAccount(ctx context.Context, accountID uuid.UUID) error
 	// The login email identity behind an address, whether or not it signs in with an emailed code. A password that must
 	// be reset blocks the emailed code as it blocks the password.
@@ -76,6 +77,7 @@ type Querier interface {
 	GetTOTPCredential(ctx context.Context, accountID uuid.UUID) (MfaTotpCredential, error)
 	GetTOTPCredentialForUpdate(ctx context.Context, accountID uuid.UUID) (MfaTotpCredential, error)
 	GetWebAuthnCredentialByCredentialID(ctx context.Context, credentialID []byte) (WebauthnCredential, error)
+	GetWebsiteLinkAccount(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	// A proof weaker than the session's base never lowers the session's assurance; it only records what was proven
 	// and when. The temporary raise expires back to the base assurance.
 	GrantRecentAuthentication(ctx context.Context, arg GrantRecentAuthenticationParams) error
@@ -102,6 +104,7 @@ type Querier interface {
 	RevokeOtherSessionsForAccount(ctx context.Context, arg RevokeOtherSessionsForAccountParams) error
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) error
 	RevokeSessionsForAccount(ctx context.Context, arg RevokeSessionsForAccountParams) error
+	RevokeWebsiteSessions(ctx context.Context, reason *string) error
 	SecondFactorThrottleBlocked(ctx context.Context, accountID uuid.UUID) (bool, error)
 	SetAuthChallengeDelivery(ctx context.Context, arg SetAuthChallengeDeliveryParams) error
 	SetEmailCodeEnabled(ctx context.Context, arg SetEmailCodeEnabledParams) (int64, error)

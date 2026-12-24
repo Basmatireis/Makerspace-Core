@@ -20,6 +20,10 @@ func (failingMailer) SendEmailLoginCode(context.Context, string, string, time.Ti
 	return errors.New("provider down")
 }
 
+func (failingMailer) SendWebsiteSignInLink(context.Context, string, string, time.Time) error {
+	return errors.New("mail refused")
+}
+
 func (failingMailer) SendKioskEmailCode(context.Context, string, string, time.Time) error {
 	return errors.New("provider down")
 }

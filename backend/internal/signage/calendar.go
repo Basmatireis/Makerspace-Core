@@ -50,8 +50,8 @@ func allCalendarCategories() calendarCategories {
 	return calendarCategories{holidays: true, breaks: true, openDays: true, events: true}
 }
 
-// calendarCategoriesOf collects the categories the calendar widgets of a publication show. present
-// reports whether the publication has any calendar widget at all.
+// calendarCategoriesOf collects the categories the calendar widgets and the calendar scenes of posters show.
+// present reports whether the publication has any of them at all.
 func calendarCategoriesOf(manifest Manifest) (categories calendarCategories, present bool) {
 	for _, raw := range manifestWidgets(manifest) {
 		var widget struct {
@@ -69,6 +69,12 @@ func calendarCategoriesOf(manifest Manifest) (categories calendarCategories, pre
 		categories.breaks = categories.breaks || widget.ShowBreaks
 		categories.openDays = categories.openDays || widget.ShowOpenDays
 		categories.events = categories.events || widget.ShowEvents
+	}
+	for _, poster := range manifestPosters(manifest) {
+		if poster.shows(PosterSceneCalendar) {
+			present = true
+			categories.holidays, categories.breaks, categories.openDays = true, true, true
+		}
 	}
 	return categories, present
 }

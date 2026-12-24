@@ -9,7 +9,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 )
 
-// Migration 00170 moves the working-group status of machines onto the machines, turns the machine status maintenance
+// Migration 00172 moves the working-group status of machines onto the machines, turns the machine status maintenance
 // into the condition maintenance where the group had set nothing, keeps the history with the machine, and can be
 // rolled back.
 func TestMachineConditionMigrationMovesStatusOntoMachines(t *testing.T) {
@@ -23,14 +23,14 @@ func TestMachineConditionMigrationMovesStatusOntoMachines(t *testing.T) {
 	var migration string
 	for _, path := range all {
 		switch name := filepath.Base(path); {
-		case name < "00170_":
+		case name < "00172_":
 			before = append(before, path)
-		case name == "00170_machine_condition.sql":
+		case name == "00172_machine_condition.sql":
 			migration = path
 		}
 	}
 	if migration == "" {
-		t.Fatal("00170_machine_condition.sql not found")
+		t.Fatal("00172_machine_condition.sql not found")
 	}
 	applyMigrationFiles(t, pool, before)
 	content, err := os.ReadFile(migration)
@@ -39,7 +39,7 @@ func TestMachineConditionMigrationMovesStatusOntoMachines(t *testing.T) {
 	}
 	up, down, found := strings.Cut(string(content), "-- +goose Down")
 	if !found {
-		t.Fatal("00170 has no Down section")
+		t.Fatal("00172 has no Down section")
 	}
 	exec := func(query string, args ...any) {
 		t.Helper()
