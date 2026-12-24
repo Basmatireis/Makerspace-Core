@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/events"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/orders"
@@ -313,4 +314,86 @@ func (s *Server) GetWebsiteAccountJob(
 		result.Prints = append(result.Prints, printPageDTO(page))
 	}
 	return result, nil
+}
+
+func websiteAccountSignupDTO(signup events.AccountSignup) openapi.WebsiteAccountEventSignup {
+	kind := openapi.WebsiteAccountSignupAttendee
+	if signup.RequirementID != nil {
+		kind = openapi.WebsiteAccountSignupHelper
+	}
+	return openapi.WebsiteAccountEventSignup{
+		Id: signup.ID, Kind: kind,
+		Event: openapi.WebsiteAccountSignupEvent{
+			PublicId: nullableValue(signup.PublicID),
+			Title:    openapi.WebsiteText{De: signup.EventTitle, En: nullableValue(signup.EventTitleEn)},
+			Color:    signup.EventColor, Status: openapi.EventStatus(signup.EventStatus),
+		},
+		EventAttendanceId: optionalNullable(signup.AttendanceID), ShiftId: optionalNullable(signup.ShiftID),
+		RequirementId: optionalNullable(signup.RequirementID), Name: optionalWebsiteText(signup.Name, signup.NameEn),
+		Position: nullableValue(signup.Position), Location: optionalWebsiteText(signup.Location, signup.LocationEn),
+		StartsAt: signup.StartsAt, EndsAt: signup.EndsAt, Cancelled: signup.Cancelled, CanCancel: signup.CanCancel,
+	}
+}
+
+func (s *Server) ListWebsiteAccountEventSignups(
+	ctx context.Context,
+	_ openapi.ListWebsiteAccountEventSignupsRequestObject,
+) (openapi.ListWebsiteAccountEventSignupsResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	upcoming, past, err := s.events.AccountSignups(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.ListWebsiteAccountEventSignups200JSONResponse{
+		Upcoming: convertAll(upcoming, websiteAccountSignupDTO), Past: convertAll(past, websiteAccountSignupDTO),
+	}, nil
+}
+
+func (s *Server) CreateWebsiteAccountEventRegistration(
+	ctx context.Context,
+	r openapi.CreateWebsiteAccountEventRegistrationRequestObject,
+) (openapi.CreateWebsiteAccountEventRegistrationResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	signup, err := s.events.AccountRegister(ctx, p, r.PublicId, r.EventAttendanceId, requestIDPointer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return openapi.CreateWebsiteAccountEventRegistration201JSONResponse(websiteAccountSignupDTO(signup)), nil
+}
+
+func (s *Server) CreateWebsiteAccountEventSignup(
+	ctx context.Context,
+	r openapi.CreateWebsiteAccountEventSignupRequestObject,
+) (openapi.CreateWebsiteAccountEventSignupResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	signup, err := s.events.AccountJoin(
+		ctx, p, r.PublicId, r.Body.ShiftId, r.Body.RequirementId, requestIDPointer(ctx),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.CreateWebsiteAccountEventSignup201JSONResponse(websiteAccountSignupDTO(signup)), nil
+}
+
+func (s *Server) CancelWebsiteAccountEventSignup(
+	ctx context.Context,
+	r openapi.CancelWebsiteAccountEventSignupRequestObject,
+) (openapi.CancelWebsiteAccountEventSignupResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.events.AccountCancel(ctx, p, r.SignupId, requestIDPointer(ctx)); err != nil {
+		return nil, err
+	}
+	return openapi.CancelWebsiteAccountEventSignup204Response{}, nil
 }

@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -441,7 +442,8 @@ func TestPublicWebsiteMachineStatus(t *testing.T) {
 		t.Helper()
 		body := read()
 		// The whole answer: nothing of the run, the note, the group or the other machine may appear in it.
-		want := `{"items":[{"availableFrom":` + availableFrom + `,"device":"shown","name":"Website printer",` +
+		want := `{"items":[{"availableFrom":` + availableFrom + `,"device":"shown","limited":` + strconv.FormatBool(when == "limited") +
+			`,"name":"Website printer",` +
 			`"progressPercent":null,"remainingMinutes":null,"state":"unknown","status":"` + status + `"}]}`
 		var got, expected any
 		if err := errors.Join(json.Unmarshal(body, &got), json.Unmarshal([]byte(want), &expected)); err != nil {
