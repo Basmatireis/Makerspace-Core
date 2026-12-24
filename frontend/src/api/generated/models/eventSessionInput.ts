@@ -36,6 +36,24 @@ export interface EventSessionInput {
      * @nullable
      */
   description?: string | null;
+  /**
+     * English version for the website; needs the German text.
+     * @maxLength 200
+     * @nullable
+     */
+  nameEn?: string | null;
+  /**
+     * English version for the website; needs the German text.
+     * @maxLength 500
+     * @nullable
+     */
+  locationEn?: string | null;
+  /**
+     * English version for the website; needs the German text.
+     * @maxLength 10000
+     * @nullable
+     */
+  descriptionEn?: string | null;
   startsAt: string;
   endsAt: string;
   isPublic: boolean;

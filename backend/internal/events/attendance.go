@@ -115,6 +115,8 @@ type PublicAttendance struct {
 	FreePlaces   *int
 	PublicSignup PublicSignup
 	Open         bool
+	// Full: it would take registrations without an account, but no place is left.
+	Full bool
 }
 
 func canManageAttendees(principal authorization.Principal) bool {
@@ -576,7 +578,8 @@ func (s *Service) CancelAttendee(
 // code where the registration takes verified signups, or without any details where it takes anonymous ones.
 func (s *Service) RegisterPublic(
 	ctx context.Context,
-	publicID, clientIP string,
+	publicID string,
+	caller Caller,
 	attendanceID uuid.UUID,
 	input PublicRegistrationInput,
 	requestID *uuid.UUID,
@@ -592,7 +595,7 @@ func (s *Service) RegisterPublic(
 		}
 		emailNormalized = &normalized
 	}
-	if !s.limiter.allow(clientIP, publicID, emailNormalized) {
+	if !s.limiter.allow(caller, publicID, emailNormalized) {
 		return PublicRegistrationResult{}, apperror.RateLimited(
 			"signup_rate_limited",
 			"Too many signup attempts",
@@ -654,7 +657,7 @@ func (s *Service) RegisterPublic(
 		s.releaseEmailCode(ctx, codeID)
 		return PublicRegistrationResult{}, err
 	}
-	url := strings.TrimRight(s.cfg.PublicBaseURL.String(), "/") + "/events/registration/manage#token=" + rawToken
+	url := s.managementURL(caller.WebsiteAddress, "/events/registration/manage", rawToken)
 	return PublicRegistrationResult{Attendee: attendee, ManagementURL: &url}, nil
 }
 
@@ -756,7 +759,8 @@ func publicAttendance(
 			if err != nil {
 				return nil, err
 			}
-			item.Open = block == "" && (item.FreePlaces == nil || *item.FreePlaces > 0)
+			hasRoom := item.FreePlaces == nil || *item.FreePlaces > 0
+			item.Open, item.Full = block == "" && hasRoom, block == "" && !hasRoom
 		}
 		result = append(result, item)
 	}

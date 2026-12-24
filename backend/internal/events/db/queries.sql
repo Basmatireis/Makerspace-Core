@@ -20,7 +20,9 @@ UPDATE events
 SET name = sqlc.arg(name), internal_description = sqlc.narg(internal_description),
     location = sqlc.narg(location), owner_person_id = sqlc.narg(owner_person_id), color = sqlc.narg(color),
     public_title = sqlc.narg(public_title), public_description = sqlc.narg(public_description),
-    public_location = sqlc.narg(public_location), public_signup_enabled = sqlc.arg(public_signup_enabled),
+    public_location = sqlc.narg(public_location), public_title_en = sqlc.narg(public_title_en),
+    public_description_en = sqlc.narg(public_description_en), public_location_en = sqlc.narg(public_location_en),
+    public_signup_enabled = sqlc.arg(public_signup_enabled),
     -- Absent keeps the pin; pinning again keeps the original time.
     pinned_at = CASE
         WHEN sqlc.narg(pinned)::boolean IS NULL THEN pinned_at
@@ -70,8 +72,11 @@ SELECT
     ) AS has_public_requirement;
 
 -- name: CreateEventSession :one
-INSERT INTO event_sessions (id, event_id, name, location, description, starts_at, ends_at, is_public, status)
+INSERT INTO event_sessions (
+    id, event_id, name, location, description, name_en, location_en, description_en, starts_at, ends_at, is_public, status
+)
 VALUES (sqlc.arg(id), sqlc.arg(event_id), sqlc.narg(name), sqlc.narg(location), sqlc.narg(description),
+        sqlc.narg(name_en), sqlc.narg(location_en), sqlc.narg(description_en),
         sqlc.arg(starts_at), sqlc.arg(ends_at), sqlc.arg(is_public), sqlc.arg(status))
 RETURNING *;
 
@@ -84,6 +89,7 @@ SELECT * FROM event_sessions WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(eve
 -- name: UpdateEventSession :one
 UPDATE event_sessions
 SET name = sqlc.narg(name), location = sqlc.narg(location), description = sqlc.narg(description),
+    name_en = sqlc.narg(name_en), location_en = sqlc.narg(location_en), description_en = sqlc.narg(description_en),
     starts_at = sqlc.arg(starts_at), ends_at = sqlc.arg(ends_at), is_public = sqlc.arg(is_public),
     status = sqlc.arg(status), version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) AND version = sqlc.arg(expected_version)
@@ -478,15 +484,46 @@ LIMIT sqlc.arg(row_limit)::int;
 
 -- name: ListPublicEventSessionsBetween :many
 -- Every public scheduled session of a publicly visible event that overlaps [range_start, range_end), past ones
--- included; for calendar views. Returns nothing internal.
-SELECT e.public_title::text AS title, es.starts_at, es.ends_at,
-       COALESCE(NULLIF(btrim(es.location), ''), e.public_location, '')::text AS location
+-- included; for calendar views. The caller uses the event's id only to derive a missing colour. The English location
+-- belongs to the place that is shown, so a session with its own place never gets the event's.
+SELECT e.id, e.public_id, e.color, e.public_title::text AS title, e.public_title_en AS title_en, es.starts_at, es.ends_at,
+       COALESCE(NULLIF(btrim(es.location), ''), e.public_location, '')::text AS location,
+       COALESCE(CASE WHEN NULLIF(btrim(es.location), '') IS NULL THEN e.public_location_en ELSE es.location_en END, '')::text
+           AS location_en
 FROM events e JOIN event_sessions es ON es.event_id = e.id
 WHERE e.is_public AND e.public_title IS NOT NULL AND e.status IN ('draft', 'confirmed', 'completed')
   AND es.is_public AND es.status = 'scheduled'
   AND es.starts_at < sqlc.arg(range_end)::timestamptz AND es.ends_at > sqlc.arg(range_start)::timestamptz
 ORDER BY es.starts_at, e.public_title, es.id
 LIMIT sqlc.arg(row_limit)::int;
+
+-- name: ListPublicEventPage :many
+-- Published events with the time of their public programme, else of their public shifts; an event that shows neither is
+-- left out. Past are completed events and confirmed ones that have ended, latest first; otherwise everything that has
+-- not ended yet, cancelled events included, earliest first.
+WITH dated AS (
+    SELECT e.id, e.status, COALESCE(programme.starts_at, helping.starts_at) AS starts_at,
+           COALESCE(programme.ends_at, helping.ends_at) AS ends_at
+    FROM events e
+    LEFT JOIN LATERAL (
+        SELECT min(es.starts_at) AS starts_at, max(es.ends_at) AS ends_at FROM event_sessions es
+        WHERE es.event_id = e.id AND es.is_public AND es.status = 'scheduled'
+    ) programme ON true
+    LEFT JOIN LATERAL (
+        SELECT min(sh.starts_at) AS starts_at, max(sh.ends_at) AS ends_at FROM event_shifts sh
+        WHERE sh.event_id = e.id AND sh.is_public AND sh.status <> 'cancelled'
+    ) helping ON true
+    WHERE e.is_public AND e.public_title IS NOT NULL
+)
+SELECT sqlc.embed(events), d.starts_at::timestamptz AS starts_at, d.ends_at::timestamptz AS ends_at
+FROM dated d JOIN events ON events.id = d.id
+WHERE d.starts_at IS NOT NULL
+  AND CASE WHEN sqlc.arg(past)::boolean
+        THEN d.status = 'completed' OR (d.status = 'confirmed' AND d.ends_at <= sqlc.arg(now)::timestamptz)
+        ELSE d.status <> 'completed' AND d.ends_at > sqlc.arg(now)::timestamptz
+      END
+ORDER BY CASE WHEN sqlc.arg(past)::boolean THEN d.starts_at END DESC, d.starts_at, d.id
+LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::int;
 
 -- name: ListOwnComingUpShifts :many
 -- Active shift assignments of the person on shifts that have not ended, across confirmed and completed events (drafts

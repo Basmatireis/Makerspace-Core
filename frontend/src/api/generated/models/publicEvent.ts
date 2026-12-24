@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { EventColor } from './eventColor';
 import type { EventStatus } from './eventStatus';
 import type { PublicEventAttendance } from './publicEventAttendance';
 import type { PublicEventFile } from './publicEventFile';
@@ -39,6 +40,26 @@ export interface PublicEvent {
      * @nullable
      */
   location?: string | null;
+  /**
+     * Null without an English version; show the German text then.
+     * @maxLength 200
+     * @nullable
+     */
+  titleEn?: string | null;
+  /**
+     * Null without an English version; show the German text then.
+     * @maxLength 10000
+     * @nullable
+     */
+  descriptionEn?: string | null;
+  /**
+     * Null without an English version; show the German text then.
+     * @maxLength 500
+     * @nullable
+     */
+  locationEn?: string | null;
+  /** The chosen colour, else the one the app derives. */
+  color: EventColor;
   status: EventStatus;
   /** @maxLength 100 */
   timeZone: string;

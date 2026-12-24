@@ -218,7 +218,7 @@ func TestEventLifecycleRulesAndReadiness(t *testing.T) {
 		ShiftID: fixture.shift.ID, RequirementID: fixture.requirement, FirstName: "Ada", LastName: "Visitor",
 		Email: stringPointer("ada.visitor@example.test"),
 	}
-	if _, err = e.events.SignupAnonymous(ctx, published.PublicID, "192.0.2.60", signup, nil); !apperror.IsCode(
+	if _, err = e.events.SignupAnonymous(ctx, published.PublicID, events.Caller{IP: "192.0.2.60"}, signup, nil); !apperror.IsCode(
 		err,
 		"signup_unavailable",
 	) {
@@ -231,7 +231,7 @@ func TestEventLifecycleRulesAndReadiness(t *testing.T) {
 		t.Fatalf("confirmed signup readiness = %#v", fixture.event.GoLive)
 	}
 	signup.EmailCode = emailCode(t, e.events, published.PublicID, signup.Email)
-	if _, err = e.events.SignupAnonymous(ctx, published.PublicID, "192.0.2.61", signup, nil); err != nil {
+	if _, err = e.events.SignupAnonymous(ctx, published.PublicID, events.Caller{IP: "192.0.2.61"}, signup, nil); err != nil {
 		t.Fatalf("confirmed public signup: %v", err)
 	}
 	fixture.event, err = e.events.Get(ctx, e.master, fixture.event.ID)
