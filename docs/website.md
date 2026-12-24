@@ -36,7 +36,7 @@ A new post or notice without a chosen colour gets a random one that differs from
 | `GET /public/website/posts/{slug}`              | One published post                                                                                   |
 | `GET /public/website/material`                  | The groups with what is in them; articles that look the same to a visitor are one entry              |
 | `GET /public/website/devices`                   | The published devices                                                                                |
-| `GET /public/website/machines`                  | State, progress and remaining minutes of machines whose published device shows its live state        |
+| `GET /public/website/machines`                  | Status, expected return and, for connected printers, state and progress of machines (see below)      |
 | `GET /public/website/calendar`                  | Breaks, public holidays and public events of up to 400 days                                          |
 | `GET /public/website/events`                    | The published events, upcoming or past (`scope`, `limit`, `offset`, `hasMore`)                       |
 | `GET /public/website/images/{imageId}/{sha256}` | The bytes of an image that something public uses; the address changes with the content, so it caches |
@@ -44,6 +44,14 @@ A new post or notice without a chosen colour gets a random one that differs from
 Open days come from the existing `GET /public/open-days`, one event with its programme, files and places from `GET /public/events/{publicId}`.
 
 The API is stable for the website: fields are added, not renamed or removed. It never returns quantities, prices, manufacturers, storage places, jobs or names of people. Machines whose running job was hidden from signage are left out. Everything not public answers 404, like something that does not exist.
+
+**Machine status.** A machine is listed only when it belongs to a published device with the switch "Show whether the machines are free or out of order, when they are back, and their progress", which is off for a new device. `status` comes from the machine's one status ([working-groups.md](working-groups.md#status-of-machines-and-places)) and its runs, the first that applies:
+
+1. `out_of_order` or `maintenance`, the machine's status. `availableFrom` is its "back around" date, null without one or once the day has passed.
+2. `in_use` while a run is running, recorded or entered by hand (until its planned end), or while the printer itself reports a print.
+3. `available`. The status `limited` is not shown separately and counts as usable.
+
+`state`, `progressPercent` and `remainingMinutes` come from the printer connector; without one `state` is `unknown`, while `status` is still right. The note of a status is never returned.
 
 An article is shown under its name for the website, else its colour, else its name in the inventory. Names the inventory builds itself contain the manufacturer; then the material type is shown. A manufacturer that staff typed into a colour or a website name is not recognised.
 

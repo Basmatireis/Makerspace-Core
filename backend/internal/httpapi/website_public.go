@@ -164,9 +164,9 @@ func (s *Server) GetPublicWebsiteMachines(
 	if err != nil {
 		return nil, err
 	}
-	devices := make(map[uuid.UUID]string, len(shown))
+	machines := make(map[uuid.UUID]website.LiveMachine, len(shown))
 	for _, machine := range shown {
-		devices[machine.MachineID] = machine.Device
+		machines[machine.MachineID] = machine
 	}
 	states, err := s.signage.PublicMachineStates(ctx, convertAll(shown, func(machine website.LiveMachine) uuid.UUID {
 		return machine.MachineID
@@ -176,8 +176,14 @@ func (s *Server) GetPublicWebsiteMachines(
 	}
 	return openapi.GetPublicWebsiteMachines200JSONResponse{
 		Items: convertAll(states, func(state signage.LiveMachine) openapi.PublicWebsiteMachine {
+			machine := machines[state.MachineID]
+			status := machine.Status
+			if state.Printing() {
+				status = machine.WhilePrinting()
+			}
 			return openapi.PublicWebsiteMachine{
-				Name: state.Name, Device: devices[state.MachineID], State: openapi.SignagePlayerMachineState(state.State),
+				Name: state.Name, Device: machine.Device, Status: openapi.PublicWebsiteMachineStatus(status),
+				AvailableFrom: dateNullable(machine.AvailableFrom), State: openapi.SignagePlayerMachineState(state.State),
 				ProgressPercent: nullableValue(state.ProgressPercent), RemainingMinutes: nullableValue(state.RemainingMinutes),
 			}
 		}),

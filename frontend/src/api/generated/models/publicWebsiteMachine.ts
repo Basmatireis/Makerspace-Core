@@ -18,12 +18,19 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { PublicWebsiteMachineStatus } from './publicWebsiteMachineStatus';
 import type { SignagePlayerMachineState } from './signagePlayerMachineState';
 import type { WebsiteSlug } from './websiteSlug';
 
 export interface PublicWebsiteMachine {
   name: string;
   device: WebsiteSlug;
+  status: PublicWebsiteMachineStatus;
+  /**
+     * Expected day the machine works again; only with maintenance and out_of_order, null when unknown or already past.
+     * @nullable
+     */
+  availableFrom: string | null;
   state: SignagePlayerMachineState;
   /**
      * @minimum 0

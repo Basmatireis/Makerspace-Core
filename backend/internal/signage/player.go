@@ -215,6 +215,11 @@ type LiveMachine struct {
 	Stale            bool
 }
 
+// Printing says whether the printer is busy with a print: preparing, printing or paused.
+func (m LiveMachine) Printing() bool {
+	return m.State == LiveStatePrinting || m.State == LiveStatePaused || m.State == LiveStatePreparing
+}
+
 // LiveAnnouncement is a rendered announcement targeting the display. It never carries the raw
 // field values, only the finished text.
 type LiveAnnouncement struct {
@@ -306,8 +311,7 @@ func liveMachineFrom(
 	if _, ok := knownLiveStates[snapshot.State]; ok {
 		machine.State = snapshot.State
 	}
-	if snapshot.Job != nil &&
-		(machine.State == LiveStatePrinting || machine.State == LiveStatePaused || machine.State == LiveStatePreparing) {
+	if snapshot.Job != nil && machine.Printing() {
 		machine.ProgressPercent, machine.RemainingMinutes = snapshot.Job.ProgressPercent, snapshot.Job.RemainingMinutes
 	}
 	return machine

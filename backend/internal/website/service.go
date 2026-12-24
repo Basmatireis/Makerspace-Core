@@ -27,6 +27,8 @@ type Service struct {
 	pool  *pgxpool.Pool
 	files *files.Service
 	now   func() time.Time
+	// location decides which day it is in the makerspace; UTC unless WithLocation sets it.
+	location *time.Location
 	// endSessions is set by WithSessionEnder.
 	endSessions SessionEnder
 }
@@ -34,9 +36,15 @@ type Service struct {
 // NewService builds the service.
 func NewService(pool *pgxpool.Pool, fileService *files.Service) *Service {
 	return &Service{
-		pool: pool, files: fileService, now: func() time.Time { return time.Now().UTC() },
+		pool: pool, files: fileService, now: func() time.Time { return time.Now().UTC() }, location: time.UTC,
 		endSessions: func(context.Context, pgx.Tx, string) error { return nil },
 	}
+}
+
+// WithLocation sets the time zone of the makerspace.
+func (s *Service) WithLocation(location *time.Location) *Service {
+	s.location = location
+	return s
 }
 
 // Reference names one entity that blocks a deletion.
