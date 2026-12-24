@@ -47,7 +47,7 @@ The API is stable for the website: fields are added, not renamed or removed. It 
 **Machine status.** A machine is listed only when it belongs to a published device with the switch "Show whether the machines are free or out of order, when they are back, and their progress", which is off for a new device. `status` comes from the machine's one status ([working-groups.md](working-groups.md#status-of-machines-and-places)) and its runs, the first that applies:
 
 1. `out_of_order` or `maintenance`, the machine's status. `availableFrom` is its "back around" date, null without one or once the day has passed.
-2. `in_use` while a run is running, recorded or entered by hand (until its planned end), or while the printer itself reports a print.
+2. `in_use` while a run is running, recorded or entered by hand (until its planned end), or while the printer itself reports a print. A recorded run whose estimated end passed more than 12 hours ago no longer counts while the connector is offline or disconnected from the printer, because nothing would report its end. The run itself stays open in the logbook.
 3. `available`. The status `limited` is not shown separately and counts as usable.
 
 `state`, `progressPercent` and `remainingMinutes` come from the printer connector; without one `state` is `unknown`, while `status` is still right. The note of a status is never returned.
