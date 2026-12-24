@@ -1,7 +1,6 @@
 import { useRef, type ReactNode } from 'react';
-import { Button, ContentSwitcher, Link as CarbonLink, Switch } from '@carbon/react';
-import { ArrowRight, Image, TrashCan } from '@carbon/icons-react';
-import { Link } from 'react-router-dom';
+import { Button, ContentSwitcher, Switch } from '@carbon/react';
+import { Image, TrashCan } from '@carbon/icons-react';
 import type { Lang, Text } from './model';
 import logo from './logo-web.png';
 
@@ -16,17 +15,6 @@ export function LangSwitch({ lang, onChange, missing }: { lang: Lang; onChange: 
         <Switch name="en" text="English" />
       </ContentSwitcher>
     </div>
-  );
-}
-
-/** Says where a value comes from and leads there. */
-export function Source({ children, to }: { children: ReactNode; to?: string }) {
-  return to ? (
-    <CarbonLink as={Link} to={to} className="wx-source" renderIcon={ArrowRight}>
-      {children}
-    </CarbonLink>
-  ) : (
-    <span className="wx-source wx-quiet">{children}</span>
   );
 }
 

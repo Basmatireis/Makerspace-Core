@@ -5,20 +5,23 @@ import ReactMarkdown from 'react-markdown';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PageShell } from '../src/app/PageShell';
 import { useNotify } from '../src/app/toasts';
-import { POST_COLORS, translated, type Lang, type News, type Text } from './model';
-import { LangSwitch, Panel, PhotoField, say, SiteFrame, Source } from './parts';
+import { autoBanners, POST_COLORS, translated, type Lang, type News, type Text } from './model';
+import { LangSwitch, Panel, PhotoField, say, SiteFrame } from './parts';
 import { useStore } from './store';
 
 const STATUS = { draft: ['Draft', 'gray'], live: ['Online', 'green'], planned: ['Planned', 'blue'], ended: ['Ended', 'gray'] } as const;
-const KIND = { post: 'Post', notice: 'Notice', break: 'Break' } as const;
+const KIND = { post: 'Post', notice: 'Notice' } as const;
 
 export function NewsPage() {
-  const { news, saveNews } = useStore();
+  const { news, saveNews, banners, set } = useStore();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<News | 'new' | null>(null);
   const rows = news.filter((entry) => `${entry.title.de} ${entry.title.en}`.toLowerCase().includes(query.trim().toLowerCase()));
-  const top = news.find((entry) => entry.kind === 'notice' && entry.status === 'live') ?? news.find((entry) => entry.kind === 'break' && entry.status === 'live' && entry.shown);
+  const notice = news.find((entry) => entry.kind === 'notice' && entry.status === 'live');
+  // A notice wins over a break, a break over an event.
+  const automatic = autoBanners.find((banner) => !banner.appears && banners[banner.source]);
+  const top = notice ? { color: notice.color, title: notice.title.de, text: notice.text.de } : automatic && { color: '#f1c21b', title: automatic.title, text: automatic.text };
   const show = (entry: News) => (entry.kind === 'post' ? void navigate(`/website/news/${entry.id}`) : setOpen(entry));
   return (
     <PageShell title="Website" width="wide" breadcrumbs={[{ label: 'Website' }]}>
@@ -26,13 +29,20 @@ export function NewsPage() {
         <div className="wx-top">
           <span className="wx-top__label">On top of the website now</span>
           {top ? (
-            <button type="button" className="site-banner" style={{ background: top.color }} onClick={() => show(top)}>
-              <strong>{top.title.de}</strong>
-              <span>{top.text.de}</span>
-            </button>
+            <div className="site-banner" style={{ background: top.color }}><strong>{top.title}</strong><span>{top.text}</span></div>
           ) : (
-            <span className="wx-quiet">Nothing. A break or a notice appears here by itself.</span>
+            <span className="wx-quiet">Nothing</span>
           )}
+          <div className="wx-auto">
+            {([['breaks', 'Breaks as banner', 'From Open Days'], ['events', 'Events as banner', 'From events with a public page']] as const).map(([source, label, from]) => (
+              <div key={source}>
+                <Toggle id={`auto-${source}`} size="sm" labelText={label} labelA="Off" labelB="On" toggled={banners[source]} onToggle={(on) => set((now) => ({ banners: { ...now.banners, [source]: on } }))} />
+                {banners[source] ? (
+                  <ul>{autoBanners.filter((banner) => banner.source === source).map((banner) => <li key={banner.id}><span>{banner.name}<small>{banner.when}</small></span><span className="wx-quiet">{banner.appears ? `from ${banner.appears}` : banner === automatic && !notice ? 'now' : 'waiting'}</span></li>)}</ul>
+                ) : <p className="wx-quiet">{from}</p>}
+              </div>
+            ))}
+          </div>
         </div>
         <TableContainer>
           <TableToolbar aria-label="News">
@@ -53,7 +63,7 @@ export function NewsPage() {
             </TableHead>
             <TableBody>
               {rows.map((entry) => {
-                const [label, type] = entry.kind === 'break' && !entry.shown ? (['Hidden', 'gray'] as const) : STATUS[entry.status];
+                const [label, type] = STATUS[entry.status];
                 return (
                   <TableRow key={entry.id} className="wx-row" onClick={() => show(entry)}>
                     <TableCell>
@@ -61,7 +71,7 @@ export function NewsPage() {
                         <i className="wx-chip" style={{ background: entry.color }} />
                         <span>
                           <button type="button" className="wx-name" onClick={(event) => { event.stopPropagation(); show(entry); }}>{entry.title.de || 'Untitled'}</button>
-                          <small>{entry.kind === 'break' ? 'Break, automatic from Open Days' : KIND[entry.kind]}{entry.screens ? ', also on the screens' : ''}</small>
+                          <small>{KIND[entry.kind]}{entry.screens ? ', also on the screens' : ''}</small>
                         </span>
                       </span>
                     </TableCell>
@@ -87,7 +97,6 @@ export function NewsPage() {
 }
 
 function NoticeDialog({ entry, onClose, onSave }: { entry?: News; onClose: () => void; onSave: (entry: News) => void }) {
-  const automatic = entry?.kind === 'break';
   const [lang, setLang] = useState<Lang>('de');
   const [value, setValue] = useState<News>(entry ?? {
     id: `n${Date.now()}`, kind: 'notice', status: 'live', from: 'Now', until: '10 Jan 2027', color: '#f1c21b', image: null, link: '',
@@ -97,7 +106,7 @@ function NoticeDialog({ entry, onClose, onSave }: { entry?: News; onClose: () =>
   return (
     <Modal
       open size="sm"
-      modalHeading={automatic ? 'Break' : entry ? 'Edit notice' : 'New notice'}
+      modalHeading={entry ? 'Edit notice' : 'New notice'}
       primaryButtonText={entry ? 'Save' : 'Put online'}
       secondaryButtonText="Cancel"
       primaryButtonDisabled={!value.title.de.trim()}
@@ -108,21 +117,11 @@ function NoticeDialog({ entry, onClose, onSave }: { entry?: News; onClose: () =>
           <strong>{say(value.title, lang) || 'Titel'}</strong>
           <span>{say(value.text, lang) || 'Kurzer Text daneben'}</span>
         </div>
-        {automatic ? (
-          <>
-            <p>The text is written from the break and the next Open Day. It appears a week before the break and leaves by itself.</p>
-            <Toggle id="break-shown" labelText="Show on the website" labelA="No" labelB="Yes" toggled={value.shown ?? true} onToggle={(shown) => setValue({ ...value, shown })} />
-            <Source>Dates and name: Operations, Open Days, Breaks</Source>
-          </>
-        ) : (
-          <>
-            <LangSwitch lang={lang} onChange={setLang} missing={lang === 'de' && value.title.de !== '' && !translated(value.title)} />
-            <TextInput id="notice-title" labelText="Title" placeholder={lang === 'en' ? value.title.de : ''} value={value.title[lang]} onChange={edit('title')} />
-            <TextArea id="notice-text" labelText="Text" rows={2} placeholder={lang === 'en' ? value.text.de : ''} value={value.text[lang]} onChange={edit('text')} />
-            <TextInput id="notice-until" labelText="Until" value={value.until ?? ''} onChange={(event) => setValue({ ...value, until: event.target.value })} />
-            <Checkbox id="notice-screens" labelText="Also show it on the screens in the makerspace" checked={value.screens ?? false} onChange={(_, { checked }) => setValue({ ...value, screens: checked })} />
-          </>
-        )}
+        <LangSwitch lang={lang} onChange={setLang} missing={lang === 'de' && value.title.de !== '' && !translated(value.title)} />
+        <TextInput id="notice-title" labelText="Title" placeholder={lang === 'en' ? value.title.de : ''} value={value.title[lang]} onChange={edit('title')} />
+        <TextArea id="notice-text" labelText="Text" rows={2} placeholder={lang === 'en' ? value.text.de : ''} value={value.text[lang]} onChange={edit('text')} />
+        <TextInput id="notice-until" labelText="Until" value={value.until ?? ''} onChange={(event) => setValue({ ...value, until: event.target.value })} />
+        <Checkbox id="notice-screens" labelText="Also show it on the screens in the makerspace" checked={value.screens ?? false} onChange={(_, { checked }) => setValue({ ...value, screens: checked })} />
       </Stack>
     </Modal>
   );

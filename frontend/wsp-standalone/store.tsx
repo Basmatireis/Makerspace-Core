@@ -7,10 +7,12 @@ type State = {
   types: MaterialType[];
   colorNames: Record<string, string>;
   news: News[];
+  /** Whether breaks and events become banners by themselves */
+  banners: { breaks: boolean; events: boolean };
 };
 const initial = (): State => ({
   machines: initialMachines, types: initialTypes,
-  colorNames: initialColorNames, news: initialNews,
+  colorNames: initialColorNames, news: initialNews, banners: { breaks: true, events: true },
 });
 const Context = createContext<{ state: State; set: (change: (state: State) => Partial<State>) => void } | null>(null);
 

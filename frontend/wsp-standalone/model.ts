@@ -11,7 +11,7 @@ export type Machine = { name: string; process: string; /** Device of the website
 export type MaterialType = { name: string; de: string; kind: 'Filament' | 'Consumable' | 'Part'; process: string | null; shown: boolean; variants: { name: string; de: string }[] };
 export type News = {
   id: string;
-  kind: 'post' | 'notice' | 'break';
+  kind: 'post' | 'notice';
   title: Text;
   text: Text;
   body: Text;
@@ -23,7 +23,6 @@ export type News = {
   button: Text;
   link: string;
   screens?: boolean;
-  shown?: boolean;
 };
 
 type RawText = { de: string; en?: string | null };
@@ -88,17 +87,15 @@ export const POST_COLORS = [
   { name: 'Teal', hex: '#3ddbd9' },
 ];
 const none: Text = { de: '', en: '' };
+/** Banners that Core writes from the breaks of the Open Days and from events with a public page. */
+export type AutoBanner = { id: string; source: 'breaks' | 'events'; name: string; when: string; appears: string | null; title: string; text: string };
+export const autoBanners: AutoBanner[] = [
+  { id: 'b1', source: 'breaks', name: 'Christmas break', when: '24 Dec – 6 Jan', appears: null, title: 'Wir machen Pause von 24. Dezember bis 6. Jänner', text: 'Der nächste Open Day danach ist am Donnerstag, 7. Jänner.' },
+  { id: 'b2', source: 'breaks', name: 'Semester break', when: '1 – 28 Feb', appears: '25 Jan', title: 'Wir machen Pause von 1. bis 28. Februar', text: '' },
+  { id: 'e1', source: 'events', name: 'Neujahrslöten', when: '30 Dec, 17:00', appears: null, title: 'Neujahrslöten am Mittwoch, 30. Dezember', text: '17 bis 20 Uhr. Mehr dazu und Anmeldung' },
+  { id: 'e2', source: 'events', name: 'Reparaturabend', when: '15 Jan, 18:00', appears: '8 Jan', title: 'Reparaturabend am Freitag, 15. Jänner', text: '18 bis 21 Uhr. Mehr dazu und Anmeldung' },
+];
 export const initialNews: News[] = [
-  {
-    id: 'break-1', kind: 'break', status: 'live', from: '24 Dec 2026', until: '6 Jan 2027', color: '#f1c21b', image: null, shown: true, link: '', button: none, body: none,
-    title: { de: 'Weihnachtsferien von 24. Dezember bis 6. Jänner', en: 'Christmas break from 24 December to 6 January' },
-    text: { de: 'Der nächste Open Day danach ist am Donnerstag, 7. Jänner.', en: 'The next Open Day after that is on Thursday, 7 January.' },
-  },
-  {
-    id: 'break-2', kind: 'break', status: 'planned', from: '1 Feb 2027', until: '28 Feb 2027', color: '#f1c21b', image: null, shown: true, link: '', button: none, body: none,
-    title: { de: 'Semesterferien von 1. bis 28. Februar', en: 'Semester break from 1 to 28 February' },
-    text: { de: 'Der nächste Open Day danach steht noch nicht fest.', en: 'The next Open Day after that is not planned yet.' },
-  },
   {
     id: 'p1', kind: 'post', status: 'live', from: '22 Dec 2026', color: '#be95ff', image: null, link: '/geraete', button: { de: 'Zu den Geräten', en: 'See the machines' },
     title: { de: 'Sticken für Einsteiger', en: 'Embroidery for beginners' },
