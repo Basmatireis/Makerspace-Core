@@ -4287,7 +4287,7 @@ paths:
     get: {tags: [Public Events], operationId: getPublicEvent, security: [], responses: {"200": {description: Public Event data only., content: {application/json: {schema: {$ref: "#/components/schemas/PublicEvent"}}}}, "404": {$ref: "#/components/responses/NotFound"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
   /public/events/{publicId}/signups:
     parameters: [{$ref: "#/components/parameters/PublicEventId"}]
-    post: {tags: [Public Events], operationId: createPublicEventSignup, security: [], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignupRequest"}}}}, responses: {"201": {description: Signup created with one-time management URL., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignupResult"}}}}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "422": {$ref: "#/components/responses/UnprocessableEntity"}, "429": {$ref: "#/components/responses/TooManyRequests"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
+    post: {tags: [Public Events], operationId: createPublicEventSignup, description: "With the website's key (`X-Website-Key`) the call counts as the website's server: all its visitors share a higher limit, and `managementUrl` leads to `/events/signup/manage` on the website. A wrong key is 401.", security: [{}, {websiteKey: []}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignupRequest"}}}}, responses: {"201": {description: Signup created with one-time management URL., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignupResult"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "422": {$ref: "#/components/responses/UnprocessableEntity"}, "429": {$ref: "#/components/responses/TooManyRequests"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
   /public/events/{publicId}/files/{eventFileId}:
     parameters: [{$ref: "#/components/parameters/PublicEventId"}, {$ref: "#/components/parameters/EventFileId"}]
     get: {tags: [Public Events], operationId: downloadPublicEventFile, security: [], responses: {"200": {description: Public Event attachment., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}, Content-Disposition: {schema: {type: string}}, X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}, Content-Security-Policy: {schema: {type: string}}}, content: {application/octet-stream: {schema: {type: string, format: binary}}}}, "404": {$ref: "#/components/responses/NotFound"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
@@ -4315,11 +4315,11 @@ paths:
 
   /public/event-signups/current:
     parameters: [{$ref: "#/components/parameters/EventSignupTokenHeader"}]
-    get: {tags: [Public Events], operationId: getCurrentEventSignup, security: [{eventSignupToken: []}], responses: {"200": {description: Token-owned signup., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignup"}}}}, "404": {$ref: "#/components/responses/NotFound"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
-    patch: {tags: [Public Events], operationId: updateCurrentEventSignup, security: [{eventSignupToken: []}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateEventSignupRequest"}}}}, responses: {"200": {description: Signup updated., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignup"}}}}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "422": {$ref: "#/components/responses/UnprocessableEntity"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
+    get: {tags: [Public Events], operationId: getCurrentEventSignup, security: [{eventSignupToken: []}, {eventSignupToken: [], websiteKey: []}], responses: {"200": {description: Token-owned signup., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignup"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "404": {$ref: "#/components/responses/NotFound"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
+    patch: {tags: [Public Events], operationId: updateCurrentEventSignup, security: [{eventSignupToken: []}, {eventSignupToken: [], websiteKey: []}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateEventSignupRequest"}}}}, responses: {"200": {description: Signup updated., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignup"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "422": {$ref: "#/components/responses/UnprocessableEntity"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
   /public/event-signups/current/cancel:
     parameters: [{$ref: "#/components/parameters/EventSignupTokenHeader"}]
-    post: {tags: [Public Events], operationId: cancelCurrentEventSignup, security: [{eventSignupToken: []}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}, responses: {"200": {description: Signup cancelled., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignup"}}}}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
+    post: {tags: [Public Events], operationId: cancelCurrentEventSignup, security: [{eventSignupToken: []}, {eventSignupToken: [], websiteKey: []}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}, responses: {"200": {description: Signup cancelled., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignup"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
 
   /public/events/{publicId}/email-codes:
     parameters: [{$ref: "#/components/parameters/PublicEventId"}]
@@ -4329,10 +4329,13 @@ paths:
       description: |
         Mails a six-digit code that confirms an e-mail address for a helper signup or a registration without an
         account. The code is valid for 15 minutes and five attempts. 503 `mail_unavailable` without mail delivery.
-      security: []
+        With the website's key (`X-Website-Key`) the call counts as the website's server: all its visitors share a higher
+        limit. A wrong key is 401.
+      security: [{}, {websiteKey: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/EventEmailCodeRequest"}}}}
       responses:
         "204": {description: Code sent., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
@@ -4347,10 +4350,14 @@ paths:
         Registers on the public page without an account: with a name and an e-mail address confirmed by `emailCode`
         where the registration takes `verified` signups, or with `anonymous: true` where it takes `anonymous` ones.
         Every refusal is 409 `signup_unavailable`; a wrong code is 422 `email_code_invalid`.
-      security: []
+        With the website's key (`X-Website-Key`) the call counts as the website's server: all its visitors share a higher
+        limit, and `managementUrl` leads to
+        `/events/registration/manage` on the website. A wrong key is 401.
+      security: [{}, {websiteKey: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/PublicEventRegistrationRequest"}}}}
       responses:
         "201": {description: "Registered; registrations with an e-mail address get a one-time management URL.", headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/PublicEventRegistrationResult"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
@@ -4362,9 +4369,10 @@ paths:
       tags: [Public Events]
       operationId: cancelCurrentEventRegistration
       description: Cancels the registration the management token belongs to.
-      security: [{eventSignupToken: []}]
+      security: [{eventSignupToken: []}, {eventSignupToken: [], websiteKey: []}]
       responses:
         "204": {description: Registration cancelled., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
@@ -6798,6 +6806,25 @@ paths:
       responses:
         "200": {description: "Breaks, public holidays and public events in a date range.", content: {application/json: {schema: {$ref: "#/components/schemas/PublicWebsiteCalendar"}}}}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /public/website/events:
+    get:
+      tags: [Public Website]
+      operationId: listPublicWebsiteEvents
+      summary: The published events
+      description: >-
+        Events whose public page is on, with the time of their public programme. `upcoming` is everything that has not ended,
+        cancelled events included, earliest first; `past` the events that took place, latest first. One event with its
+        programme, files and places is at `/public/events/{publicId}`. Never names helpers or attendees.
+      security: []
+      parameters:
+        - {name: scope, in: query, schema: {type: string, enum: [upcoming, past], default: upcoming, x-enum-varnames: [PublicWebsiteEventsUpcoming, PublicWebsiteEventsPast]}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+      responses:
+        "200": {description: The published events., content: {application/json: {schema: {$ref: "#/components/schemas/PublicWebsiteEvents"}}}}
         "429": {$ref: "#/components/responses/TooManyRequests"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
@@ -20309,6 +20336,9 @@ components:
         publicTitle: {type: string, maxLength: 200, nullable: true}
         publicDescription: {type: string, maxLength: 10000, nullable: true}
         publicLocation: {type: string, maxLength: 500, nullable: true}
+        publicTitleEn: {type: string, maxLength: 200, nullable: true, description: English version for the website; needs the German text.}
+        publicDescriptionEn: {type: string, maxLength: 10000, nullable: true, description: English version for the website; needs the German text.}
+        publicLocationEn: {type: string, maxLength: 500, nullable: true, description: English version for the website; needs the German text.}
         publicId: {type: string, pattern: "^[A-Za-z0-9_-]{43}$"}
         isPublic: {type: boolean}
         publicSignupEnabled: {type: boolean}
@@ -20542,6 +20572,9 @@ components:
         publicTitle: {type: string, maxLength: 200, nullable: true}
         publicDescription: {type: string, maxLength: 10000, nullable: true}
         publicLocation: {type: string, maxLength: 500, nullable: true}
+        publicTitleEn: {type: string, maxLength: 200, nullable: true, description: English version for the website; needs the German text.}
+        publicDescriptionEn: {type: string, maxLength: 10000, nullable: true, description: English version for the website; needs the German text.}
+        publicLocationEn: {type: string, maxLength: 500, nullable: true, description: English version for the website; needs the German text.}
         publicSignupEnabled: {type: boolean}
         pinned: {type: boolean, description: Pins the event to the top of the dashboard pinboard or unpins it. Absent leaves it as it is.}
         expectedVersion: {$ref: "#/components/schemas/Version"}
@@ -20554,6 +20587,9 @@ components:
         name: {type: string, maxLength: 200, nullable: true}
         location: {type: string, maxLength: 500, nullable: true}
         description: {type: string, maxLength: 10000, nullable: true}
+        nameEn: {type: string, maxLength: 200, nullable: true, description: English version for the website; needs the German text.}
+        locationEn: {type: string, maxLength: 500, nullable: true, description: English version for the website; needs the German text.}
+        descriptionEn: {type: string, maxLength: 10000, nullable: true, description: English version for the website; needs the German text.}
         startsAt: {type: string, format: date-time}
         endsAt: {type: string, format: date-time}
         isPublic: {type: boolean}
@@ -20566,6 +20602,9 @@ components:
         name: {type: string, maxLength: 200, nullable: true}
         location: {type: string, maxLength: 500, nullable: true}
         description: {type: string, maxLength: 10000, nullable: true}
+        nameEn: {type: string, maxLength: 200, nullable: true, description: English version for the website; needs the German text.}
+        locationEn: {type: string, maxLength: 500, nullable: true, description: English version for the website; needs the German text.}
+        descriptionEn: {type: string, maxLength: 10000, nullable: true, description: English version for the website; needs the German text.}
         startsAt: {type: string, format: date-time}
         endsAt: {type: string, format: date-time}
         isPublic: {type: boolean}
@@ -21172,6 +21211,9 @@ components:
         name: {type: string, maxLength: 200, nullable: true}
         location: {type: string, maxLength: 500, nullable: true}
         description: {type: string, maxLength: 10000, nullable: true}
+        nameEn: {type: string, maxLength: 200, nullable: true, description: English version for the website; needs the German text.}
+        locationEn: {type: string, maxLength: 500, nullable: true, description: English version for the website; needs the German text.}
+        descriptionEn: {type: string, maxLength: 10000, nullable: true, description: English version for the website; needs the German text.}
         startsAt: {type: string, format: date-time}
         endsAt: {type: string, format: date-time}
     PublicEventShift:
@@ -21199,12 +21241,16 @@ components:
     PublicEvent:
       type: object
       additionalProperties: false
-      required: [publicId, title, status, timeZone, publicSignupEnabled, hasBanner, sessions, shifts, files, attendance]
+      required: [publicId, title, color, status, timeZone, publicSignupEnabled, hasBanner, sessions, shifts, files, attendance]
       properties:
         publicId: {type: string, pattern: "^[A-Za-z0-9_-]{43}$"}
         title: {type: string, maxLength: 200}
         description: {type: string, maxLength: 10000, nullable: true}
         location: {type: string, maxLength: 500, nullable: true}
+        titleEn: {type: string, maxLength: 200, nullable: true, description: Null without an English version; show the German text then.}
+        descriptionEn: {type: string, maxLength: 10000, nullable: true, description: Null without an English version; show the German text then.}
+        locationEn: {type: string, maxLength: 500, nullable: true, description: Null without an English version; show the German text then.}
+        color: {allOf: [{$ref: "#/components/schemas/EventColor"}], description: "The chosen colour, else the one the app derives."}
         status: {$ref: "#/components/schemas/EventStatus"}
         timeZone: {type: string, maxLength: 100}
         publicSignupEnabled: {type: boolean}
@@ -30401,12 +30447,51 @@ components:
     PublicWebsiteEvent:
       type: object
       additionalProperties: false
-      required: [title, startsAt, endsAt, location]
+      required: [publicId, title, titleEn, color, startsAt, endsAt, location, locationEn]
       properties:
+        publicId: {type: string, pattern: "^[A-Za-z0-9_-]{43}$", description: "Address of the event in `/public/events/{publicId}`."}
         title: {type: string}
+        titleEn: {type: string, nullable: true}
+        color: {$ref: "#/components/schemas/EventColor"}
         startsAt: {type: string, format: date-time}
         endsAt: {type: string, format: date-time}
         location: {type: string}
+        locationEn: {type: string, nullable: true}
+    PublicWebsiteEventRegistration:
+      type: object
+      additionalProperties: false
+      required: [state, freePlaces]
+      properties:
+        state:
+          type: string
+          description: |
+            Registration without an account, over the event and its listed programme items and shifts. `open`: at least
+            one takes registrations; `full`: none has a place left; `members_only`: every one needs an account;
+            `closed`: none takes registrations right now.
+          enum: [open, full, members_only, closed]
+          x-enum-varnames: [PublicWebsiteEventRegistrationOpen, PublicWebsiteEventRegistrationFull, PublicWebsiteEventRegistrationMembersOnly, PublicWebsiteEventRegistrationClosed]
+        freePlaces: {type: integer, minimum: 0, nullable: true, description: "Places left in the registrations that are open, 0 when full. Null when one of them has no limit, for `members_only` and for `closed`."}
+    PublicWebsiteEventListItem:
+      type: object
+      additionalProperties: false
+      required: [publicId, title, description, location, color, status, startsAt, endsAt, registration]
+      properties:
+        publicId: {type: string, pattern: "^[A-Za-z0-9_-]{43}$", description: "Address of the event in `/public/events/{publicId}`."}
+        title: {$ref: "#/components/schemas/WebsiteText"}
+        description: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
+        location: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
+        color: {$ref: "#/components/schemas/EventColor"}
+        status: {$ref: "#/components/schemas/EventStatus"}
+        startsAt: {type: string, format: date-time, description: "Start of the public programme, else of the public shifts."}
+        endsAt: {type: string, format: date-time}
+        registration: {allOf: [{$ref: "#/components/schemas/PublicWebsiteEventRegistration"}], nullable: true, description: Null when nobody has to register.}
+    PublicWebsiteEvents:
+      type: object
+      additionalProperties: false
+      required: [items, hasMore]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/PublicWebsiteEventListItem"}}
+        hasMore: {type: boolean}
     PublicWebsiteCalendar:
       type: object
       additionalProperties: false

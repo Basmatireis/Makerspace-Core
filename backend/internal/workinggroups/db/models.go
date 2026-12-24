@@ -245,6 +245,9 @@ type Event struct {
 	UpdatedAt           time.Time
 	Color               *string
 	PinnedAt            pgtype.Timestamptz
+	PublicTitleEn       *string
+	PublicDescriptionEn *string
+	PublicLocationEn    *string
 }
 
 type EventAttendance struct {
@@ -328,18 +331,21 @@ type EventInvitation struct {
 }
 
 type EventSession struct {
-	ID          uuid.UUID
-	EventID     uuid.UUID
-	Name        *string
-	Location    *string
-	Description *string
-	StartsAt    time.Time
-	EndsAt      time.Time
-	IsPublic    bool
-	Status      string
-	Version     int32
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID            uuid.UUID
+	EventID       uuid.UUID
+	Name          *string
+	Location      *string
+	Description   *string
+	StartsAt      time.Time
+	EndsAt        time.Time
+	IsPublic      bool
+	Status        string
+	Version       int32
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	NameEn        *string
+	LocationEn    *string
+	DescriptionEn *string
 }
 
 type EventShift struct {

@@ -14,6 +14,7 @@ import type {
 } from '../../api/generated/models';
 import { APP_TIME_ZONE } from '../../app/dateTime';
 import { dayKey, fmtDate } from './format';
+import { accentOf } from './home/model';
 
 // Pure rules and derived values. The backend owns every rule; this only words its answers and groups data for display.
 
@@ -176,6 +177,7 @@ export function previewPublicEvent(
     title: event.publicTitle ?? '',
     description: event.publicDescription ?? null,
     location: event.publicLocation ?? null,
+    color: accentOf(event.id, event.color),
     status: event.status,
     timeZone: APP_TIME_ZONE,
     publicSignupEnabled: signupEnabled,

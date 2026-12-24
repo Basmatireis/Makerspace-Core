@@ -140,7 +140,8 @@ export function GoLivePanel({
             onToggle={(on) => publish.mutate(on)}
           />
           <p className="ev-secondary">
-            Visitors can open the public link and see the programme, files and helper shifts marked public.
+            The event is listed on the website, and visitors can see the programme, files and helper shifts marked
+            public.
           </p>
           {!live && <Checklist label="Requirements for the public page" checks={pageChecks} onFix={onFix} />}
           {pageBlocked && <p className="ev-secondary">The switch stays off until every item is done.</p>}

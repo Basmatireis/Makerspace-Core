@@ -18,10 +18,21 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { EventColor } from './eventColor';
 
 export interface PublicWebsiteEvent {
+  /**
+     * Address of the event in `/public/events/{publicId}`.
+     * @pattern ^[A-Za-z0-9_-]{43}$
+     */
+  publicId: string;
   title: string;
+  /** @nullable */
+  titleEn: string | null;
+  color: EventColor;
   startsAt: string;
   endsAt: string;
   location: string;
+  /** @nullable */
+  locationEn: string | null;
 }

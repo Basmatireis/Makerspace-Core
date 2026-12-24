@@ -250,7 +250,7 @@ func TestEventsLifecyclePublicPrivacyAssignmentsAndRetention(t *testing.T) {
 	first, err := service.SignupAnonymous(
 		ctx,
 		event.PublicID,
-		"192.0.2.10",
+		events.Caller{IP: "192.0.2.10"},
 		events.AssignmentInput{
 			ShiftID:       shift.ID,
 			RequirementID: requirement.ID,
@@ -283,7 +283,7 @@ func TestEventsLifecyclePublicPrivacyAssignmentsAndRetention(t *testing.T) {
 	if _, err = service.SignupAnonymous(
 		ctx,
 		event.PublicID,
-		"192.0.2.11",
+		events.Caller{IP: "192.0.2.11"},
 		events.AssignmentInput{
 			ShiftID:       shift.ID,
 			RequirementID: requirement.ID,
@@ -437,7 +437,7 @@ func TestEventsLifecyclePublicPrivacyAssignmentsAndRetention(t *testing.T) {
 	if _, err = service.SignupAnonymous(
 		ctx,
 		event.PublicID,
-		"192.0.2.12",
+		events.Caller{IP: "192.0.2.12"},
 		events.AssignmentInput{
 			ShiftID:       overlapShift.ID,
 			RequirementID: overlapReq.ID,
@@ -520,7 +520,7 @@ func TestEventsLifecyclePublicPrivacyAssignmentsAndRetention(t *testing.T) {
 	if _, err = service.SignupAnonymous(
 		ctx,
 		event.PublicID,
-		"192.0.2.13",
+		events.Caller{IP: "192.0.2.13"},
 		events.AssignmentInput{
 			ShiftID:       restrictedShift.ID,
 			RequirementID: restrictedReq.ID,
@@ -664,7 +664,7 @@ func TestEventsLifecyclePublicPrivacyAssignmentsAndRetention(t *testing.T) {
 			_, signupErr := service.SignupAnonymous(
 				ctx,
 				event.PublicID,
-				"192.0.2."+string(rune('2'+index)),
+				events.Caller{IP: "192.0.2." + string(rune('2'+index))},
 				events.AssignmentInput{
 					ShiftID:       capacityShift.ID,
 					RequirementID: capacityReq.ID,
@@ -731,7 +731,7 @@ func TestEventsLifecyclePublicPrivacyAssignmentsAndRetention(t *testing.T) {
 	cancellable, err := service.SignupAnonymous(
 		ctx,
 		event.PublicID,
-		"192.0.2.25",
+		events.Caller{IP: "192.0.2.25"},
 		events.AssignmentInput{
 			ShiftID:       cancellationShift.ID,
 			RequirementID: cancellationReq.ID,

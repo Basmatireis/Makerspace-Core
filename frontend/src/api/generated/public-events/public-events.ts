@@ -82,6 +82,9 @@ export const getCreatePublicEventSignupUrl = (publicId: string,) => {
   return `/api/v1/public/events/${publicId}/signups`
 }
 
+/**
+ * With the website's key (`X-Website-Key`) the call counts as the website's server: all its visitors share a higher limit, and `managementUrl` leads to `/events/signup/manage` on the website. A wrong key is 401.
+ */
 export const createPublicEventSignup = async (publicId: string,
     eventSignupRequest: EventSignupRequest, options?: Parameters<typeof apiFetch>[1]): Promise<EventSignupResult> => {
 
@@ -208,6 +211,8 @@ export const getRequestPublicEventEmailCodeUrl = (publicId: string,) => {
 /**
  * Mails a six-digit code that confirms an e-mail address for a helper signup or a registration without an
  * account. The code is valid for 15 minutes and five attempts. 503 `mail_unavailable` without mail delivery.
+ * With the website's key (`X-Website-Key`) the call counts as the website's server: all its visitors share a higher
+ * limit. A wrong key is 401.
  */
 export const requestPublicEventEmailCode = async (publicId: string,
     eventEmailCodeRequest: EventEmailCodeRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
@@ -235,6 +240,9 @@ export const getCreatePublicEventRegistrationUrl = (publicId: string,
  * Registers on the public page without an account: with a name and an e-mail address confirmed by `emailCode`
  * where the registration takes `verified` signups, or with `anonymous: true` where it takes `anonymous` ones.
  * Every refusal is 409 `signup_unavailable`; a wrong code is 422 `email_code_invalid`.
+ * With the website's key (`X-Website-Key`) the call counts as the website's server: all its visitors share a higher
+ * limit, and `managementUrl` leads to
+ * `/events/registration/manage` on the website. A wrong key is 401.
  */
 export const createPublicEventRegistration = async (publicId: string,
     eventAttendanceId: string,

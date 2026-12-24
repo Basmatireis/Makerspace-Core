@@ -57,16 +57,11 @@ func (s *Server) UpdateEventSession(
 	if r.Body == nil {
 		return nil, invalidRequest("request body is required")
 	}
-	input := events.SessionInput{
-		Name:            nullableStringPointer(r.Body.Name),
-		Location:        nullableStringPointer(r.Body.Location),
-		Description:     nullableStringPointer(r.Body.Description),
-		StartsAt:        r.Body.StartsAt,
-		EndsAt:          r.Body.EndsAt,
-		IsPublic:        r.Body.IsPublic,
-		Status:          events.SessionStatus(r.Body.Status),
-		ExpectedVersion: r.Body.ExpectedVersion,
-	}
+	input := eventSessionInput(openapi.EventSessionInput{
+		Name: r.Body.Name, Location: r.Body.Location, Description: r.Body.Description,
+		NameEn: r.Body.NameEn, LocationEn: r.Body.LocationEn, DescriptionEn: r.Body.DescriptionEn,
+		StartsAt: r.Body.StartsAt, EndsAt: r.Body.EndsAt, IsPublic: r.Body.IsPublic, Status: r.Body.Status,
+	}, r.Body.ExpectedVersion)
 	item, err := s.events.UpdateSession(ctx, p, r.EventId, r.EventSessionId, input, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
@@ -304,6 +299,9 @@ func eventSessionInput(v openapi.EventSessionInput, version int64) events.Sessio
 		Name:            nullableStringPointer(v.Name),
 		Location:        nullableStringPointer(v.Location),
 		Description:     nullableStringPointer(v.Description),
+		NameEn:          nullableStringPointer(v.NameEn),
+		LocationEn:      nullableStringPointer(v.LocationEn),
+		DescriptionEn:   nullableStringPointer(v.DescriptionEn),
 		StartsAt:        v.StartsAt,
 		EndsAt:          v.EndsAt,
 		IsPublic:        v.IsPublic,
@@ -313,18 +311,21 @@ func eventSessionInput(v openapi.EventSessionInput, version int64) events.Sessio
 }
 func eventSessionDTO(v events.Session) openapi.EventSession {
 	return openapi.EventSession{
-		Id:          v.ID,
-		EventId:     v.EventID,
-		Name:        nullablePointer[string](v.Name, func(x string) string { return x }),
-		Location:    nullablePointer[string](v.Location, func(x string) string { return x }),
-		Description: nullablePointer[string](v.Description, func(x string) string { return x }),
-		StartsAt:    v.StartsAt,
-		EndsAt:      v.EndsAt,
-		IsPublic:    v.IsPublic,
-		Status:      openapi.EventSessionStatus(v.Status),
-		Version:     v.Version,
-		CreatedAt:   v.CreatedAt,
-		UpdatedAt:   v.UpdatedAt,
+		Id:            v.ID,
+		EventId:       v.EventID,
+		Name:          nullablePointer[string](v.Name, func(x string) string { return x }),
+		Location:      nullablePointer[string](v.Location, func(x string) string { return x }),
+		Description:   nullablePointer[string](v.Description, func(x string) string { return x }),
+		NameEn:        nullableValue(v.NameEn),
+		LocationEn:    nullableValue(v.LocationEn),
+		DescriptionEn: nullableValue(v.DescriptionEn),
+		StartsAt:      v.StartsAt,
+		EndsAt:        v.EndsAt,
+		IsPublic:      v.IsPublic,
+		Status:        openapi.EventSessionStatus(v.Status),
+		Version:       v.Version,
+		CreatedAt:     v.CreatedAt,
+		UpdatedAt:     v.UpdatedAt,
 	}
 }
 func eventTaskListDTO(v events.TaskList) openapi.EventTaskList {
