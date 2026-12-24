@@ -4,9 +4,17 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ## [Unreleased]
 
+### Added
+
+- **Signage: posters.** A new widget turns a portrait display into an advertising screen: a column with clock, name and logo, changing scenes (drawn machines, livestream of up to three printers, project photos, a four-week calendar and timelapses) and a fixed area with the next open day and a QR code, which switches to "open now" while an open day runs, also offline. Scenes without content are skipped. Order, duration, photos, texts, colours, languages (German, English or by turns, with an adjustable time per language) and dark hours are set in the screen editor; New screen offers it as "Poster (portrait)". Timelapse clips in the player's live data carry `printSeconds`. See [docs/signage.md](docs/signage.md#poster-widget).
+
 ### Changed
 
 - **New sign-in page with the makerspace's machines.** The form stands directly on the page, without a card, and beside it (above it on phones) a 3D line drawing shows the laser cutter, the printers, the embroidery machine, the scanner, the drill press and the vinyl cutter at work, two at a time. The drawing is decoration and shows no machine status. It loads after the form, follows light and dark mode and the brand colours, can be paused, and starts paused for people who prefer reduced motion. It belongs to the bundled sign-in background: an installation with its own background image, or none, shows that instead. The outlined buttons for the other sign-in methods are readable in dark mode. All ways to sign in work as before.
+
+### Security
+
+- Go 1.27.5 in all images and the toolchain and `golang.org/x/net` 0.64.0, for vulnerabilities including GO-2026-7037, GO-2026-7038 and GO-2026-7039.
 
 ## [0.22.0] - 2026-12-07
 

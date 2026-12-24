@@ -27,6 +27,18 @@ func timelapseWidget(source string, machines []uuid.UUID, count, maxAgeDays int)
 	))
 }
 
+func posterWidget(machine uuid.UUID, clips int) json.RawMessage {
+	text := `{"de":"Hallo","en":"Hello"}`
+	return json.RawMessage(fmt.Sprintf(
+		`{"type":"poster","name":"Makerspace","logoMediaId":null,
+		"colors":{"primary":"#534ea6","secondary":"#e87724","accent":"#ffbf00"},"languages":"both","languageSeconds":30,"appearance":"light",
+		"darkFrom":"17:00","darkUntil":"08:00","scenes":[{"kind":"timelapse","seconds":15},{"kind":"calendar","seconds":12}],
+		"texts":{"closedHeadline":%[1]s,"openHeadline":%[1]s,"subline":%[1]s,"photosIntro":%[1]s,"timelapseTitle":%[1]s,"calendarTitle":%[1]s},
+		"photos":[],"drawings":[],"machineIds":[%[2]q],"timelapseCount":%[3]d,"timelapseMaxAgeDays":30,"qrUrl":""}`,
+		text, machine, clips,
+	))
+}
+
 type seededTimelapse struct {
 	run    uuid.UUID
 	sha256 string
@@ -143,10 +155,11 @@ func TestSignageTimelapseWidgetLiveAndContent(t *testing.T) {
 	expectRuns("machines widget", listed(current), newestB, newestA)
 	clip := current["timelapses"].([]any)[0].(map[string]any)
 	if clip["machineId"] != second.String() || clip["machineName"] != "Timelapse B" || clip["sha256"] != newestB.sha256 ||
-		clip["sizeBytes"] != float64(len(newestB.data)) || clip["url"] != "/api/v1"+clipPath(newestB) || clip["endedAt"] == nil {
+		clip["sizeBytes"] != float64(len(newestB.data)) || clip["url"] != "/api/v1"+clipPath(newestB) || clip["endedAt"] == nil ||
+		clip["printSeconds"] != float64(3600) {
 		t.Fatalf("clip = %v", clip)
 	}
-	if len(clip) != 7 {
+	if len(clip) != 8 {
 		t.Fatalf("clip carries more than the documented fields: %v", clip)
 	}
 	// The timelapse machines do not join the live machine list.
@@ -189,6 +202,13 @@ func TestSignageTimelapseWidgetLiveAndContent(t *testing.T) {
 	response, body = g.rawGet(mergedPlayer, clipPath(tooOld))
 	if response.StatusCode != http.StatusOK || !bytes.Equal(body, tooOld.data) {
 		t.Fatalf("merged display old clip status=%d", response.StatusCode)
+	}
+
+	// A poster with a timelapse scene lists clips like a widget.
+	_, posterPlayer := publish("Poster", posterWidget(first, 2))
+	expectRuns("poster", listed(live(posterPlayer)), newestA, olderA)
+	if response, _ := g.rawGet(posterPlayer, clipPath(newestB)); response.StatusCode != http.StatusNotFound {
+		t.Fatalf("poster fetched a clip of another machine: %d", response.StatusCode)
 	}
 
 	// A display without a timelapse widget gets null and no clips.

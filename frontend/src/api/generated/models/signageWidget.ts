@@ -27,6 +27,7 @@ import type { SignageEmptyWidget } from './signageEmptyWidget';
 import type { SignageEventsWidget } from './signageEventsWidget';
 import type { SignageImageWidget } from './signageImageWidget';
 import type { SignageOpenDaysWidget } from './signageOpenDaysWidget';
+import type { SignagePosterWidget } from './signagePosterWidget';
 import type { SignageQrWidget } from './signageQrWidget';
 import type { SignageSlideshowWidget } from './signageSlideshowWidget';
 import type { SignageStatusWidget } from './signageStatusWidget';
@@ -37,4 +38,4 @@ import type { SignageVideoWidget } from './signageVideoWidget';
 /**
  * The content of a block. Fields are decoded strictly; unknown fields are rejected.
  */
-export type SignageWidget = SignageEmptyWidget | SignageImageWidget | SignageVideoWidget | SignageSlideshowWidget | SignageTextWidget | SignageQrWidget | SignageClockWidget | SignageCameraWidget | SignageStatusWidget | SignageOpenDaysWidget | SignageEventsWidget | SignageAnnouncementWidget | SignageAgendaWidget | SignageCalendarWidget | SignageTimelapseWidget;
+export type SignageWidget = SignageEmptyWidget | SignageImageWidget | SignageVideoWidget | SignageSlideshowWidget | SignageTextWidget | SignageQrWidget | SignageClockWidget | SignageCameraWidget | SignageStatusWidget | SignageOpenDaysWidget | SignageEventsWidget | SignageAnnouncementWidget | SignageAgendaWidget | SignageCalendarWidget | SignageTimelapseWidget | SignagePosterWidget;

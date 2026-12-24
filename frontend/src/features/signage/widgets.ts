@@ -5,6 +5,7 @@ import type {
   SignageRichTextFormat,
   SignageWidget,
 } from '../../api/generated/models';
+import { defaultPoster, type PosterBrand, posterError } from './poster';
 import { isMediaWidget } from './render/style';
 
 // The widget and block model shared by the scene editor, the media page and previews: defaults, the references a scene
@@ -28,6 +29,7 @@ export const WIDGET_LABELS: Record<WidgetType, string> = {
   calendar: 'Calendar',
   timelapse: 'Timelapses',
   announcement: 'Announcement',
+  poster: 'Poster',
 };
 export const WIDGET_TYPES = Object.keys(WIDGET_LABELS) as WidgetType[];
 
@@ -107,7 +109,8 @@ export function defaultBlockStyle(type: WidgetType): SignageBlockStyle {
   };
 }
 
-export function defaultWidget(type: WidgetType): SignageWidget {
+/** The settings a new widget starts with; a poster takes the name and colours of `brand`. */
+export function defaultWidget(type: WidgetType, brand?: PosterBrand): SignageWidget {
   switch (type) {
     case 'empty':
       return { type };
@@ -183,6 +186,8 @@ export function defaultWidget(type: WidgetType): SignageWidget {
         whenMany: 'rotate',
         rotateSeconds: 10,
       };
+    case 'poster':
+      return defaultPoster(brand);
   }
 }
 
@@ -223,6 +228,8 @@ export function widgetAssetIds(widget: SignageWidget): string[] {
       return [...widget.mediaIds, ...fonts];
     case 'camera':
       return [...(widget.fallback === 'image' && widget.fallbackMediaId ? [widget.fallbackMediaId] : []), ...fonts];
+    case 'poster':
+      return [...(widget.logoMediaId ? [widget.logoMediaId] : []), ...widget.photos.map((photo) => photo.mediaId)];
     default:
       return fonts;
   }
@@ -255,13 +262,19 @@ export const sceneAssetIds = (scene: {
 export const visibleWidgets = (blocks: readonly Pick<SignageBlock, 'widget' | 'hidden'>[]): SignageWidget[] =>
   blocks.filter((block) => !block.hidden).map((block) => block.widget);
 
+/** Whether a widget shows live cameras or clips made from them, which outside displays may not get. */
+export const usesCameraContent = (widget: SignageWidget): boolean =>
+  widget.type === 'camera' ||
+  widget.type === 'timelapse' ||
+  (widget.type === 'poster' && widget.scenes.some(({ kind }) => kind === 'live' || kind === 'timelapse'));
+
 /** Machines a scene's widgets point at, so previews can show them even without access to the machine list. */
 export const sceneMachineIds = (blocks: readonly Pick<SignageBlock, 'widget'>[]): string[] => [
   ...new Set(
     blocks.flatMap(({ widget }) => {
       if (widget.type === 'camera')
         return [...(widget.machineId ? [widget.machineId] : []), ...(widget.machineIds ?? [])];
-      return widget.type === 'status' ? widget.machineIds : [];
+      return widget.type === 'status' || widget.type === 'poster' ? widget.machineIds : [];
     }),
   ),
 ];
@@ -423,6 +436,8 @@ export function widgetError(widget: SignageWidget): string | null {
     case 'announcement':
       if (widget.rotateSeconds < 3 || widget.rotateSeconds > 300) return 'Rotate every 3 to 300 seconds.';
       return widget.fallbackText.length > 500 ? 'The fallback text is limited to 500 characters.' : null;
+    case 'poster':
+      return posterError(widget);
     default:
       return null;
   }

@@ -31,6 +31,16 @@ OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
 TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
+Sofia Sans and JetBrains Mono
+Copyright 2019 The Sofia Sans Project Authors
+(https://github.com/lettersoup/Sofia-Sans)
+Copyright 2020 The JetBrains Mono Project Authors
+(https://github.com/JetBrains/JetBrainsMono)
+
+This browser distribution contains one font file of each family, provided by
+the @fontsource packages. The font software is licensed under the SIL Open
+Font License, Version 1.1, reproduced in full below.
+
 The names IBM, Carbon, and Plex are used only to identify the origin of the
 third-party materials; no endorsement is implied.
 
