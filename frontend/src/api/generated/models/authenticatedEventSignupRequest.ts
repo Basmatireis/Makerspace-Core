@@ -39,10 +39,5 @@ export interface AuthenticatedEventSignupRequest {
      * @nullable
      */
   email?: string | null;
-  /**
-     * @maxLength 40
-     * @nullable
-     */
-  phone?: string | null;
   signupFor: AuthenticatedEventSignupRequestSignupFor;
 }

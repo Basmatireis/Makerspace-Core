@@ -20,6 +20,7 @@
  */
 import type { EventJoinReason } from './eventJoinReason';
 import type { EventParticipationHelper } from './eventParticipationHelper';
+import type { EventPublicSignup } from './eventPublicSignup';
 import type { UUIDv7 } from './uUIDv7';
 
 export interface EventParticipationPosition {
@@ -45,6 +46,19 @@ export interface EventParticipationPosition {
      * @items.maxLength 100
      */
   roleNames: string[];
+  /**
+     * Trainings the position requires.
+     * @items.maxLength 150
+     */
+  trainingNames: string[];
+  /**
+     * Required trainings the caller does not hold.
+     * @items.maxLength 150
+     */
+  missingTrainings: string[];
+  publicSignup: EventPublicSignup;
+  /** Listed on the public page. */
+  isPublic: boolean;
   /**
      * Active helpers; null without permission to see names.
      * @nullable

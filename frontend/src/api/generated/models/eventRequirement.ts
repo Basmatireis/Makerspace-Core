@@ -19,6 +19,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EventEligibilityMode } from './eventEligibilityMode';
+import type { EventPublicSignup } from './eventPublicSignup';
 import type { UUIDv7 } from './uUIDv7';
 import type { Version } from './version';
 
@@ -45,6 +46,9 @@ export interface EventRequirement {
   filledCount: number;
   eligibilityMode: EventEligibilityMode;
   eligibleRoleIds: UUIDv7[];
+  trainingIds: UUIDv7[];
+  publicSignup: EventPublicSignup;
+  isPublic: boolean;
   version: Version;
   createdAt: string;
   updatedAt: string;

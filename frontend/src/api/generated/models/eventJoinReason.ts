@@ -23,7 +23,8 @@
  * Why the caller cannot join a position. `no_permission`: no `events.signup`; `closed`: event closed, shift
  * closed or cancelled, session cancelled, shift ended or signup window passed; `not_open`: event not confirmed or
  * shift still a draft; `opens_at`: signup window starts at `opensAt`; `already_joined`: the caller has a place in
- * this shift; `full`; `roles_only`: only members with one of `roleNames`.
+ * this shift; `full`; `roles_only`: only members with one of `roleNames`; `training_missing`: the caller lacks one
+ * of `missingTrainings`.
  */
 export type EventJoinReason = typeof EventJoinReason[keyof typeof EventJoinReason];
 
@@ -36,4 +37,5 @@ export const EventJoinReason = {
   already_joined: 'already_joined',
   full: 'full',
   roles_only: 'roles_only',
+  training_missing: 'training_missing',
 } as const;

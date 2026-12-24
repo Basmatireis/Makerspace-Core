@@ -25,7 +25,7 @@ import type { UUIDv7 } from './uUIDv7';
 export interface EventShiftInput {
   sessionId?: UUIDv7 | null;
   /**
-     * @minLength 1
+     * Blank gets the next free default name of the event: "Shift 1", "Shift 2", …
      * @maxLength 200
      */
   name: string;
@@ -41,6 +41,8 @@ export interface EventShiftInput {
   /** @nullable */
   signupClosesAt?: string | null;
   isPublic: boolean;
+  /** Members see the shift among upcoming shifts only if they could take one of its positions. */
+  eligibleOnly?: boolean;
   status: EventShiftStatus;
   /**
      * The shift's positions. On update the complete list; see updateEventShift.

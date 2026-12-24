@@ -4,28 +4,17 @@ import (
 	"testing"
 )
 
-func TestNormalizePhone(t *testing.T) {
+func TestNormalizeEmailContact(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		raw, want string
-		valid     bool
-	}{
-		{"+43 660 123-4567", "+436601234567", true},
-		{"0043 (660) 1234567", "+436601234567", true},
-		{"0316/123456", "0316123456", true},
-		{"123", "", false},
-		{"+12ABC345678", "", false},
+	blank, valid, invalid := "  ", " Helper@Example.org ", "not-an-address"
+	if display, normalized, err := normalizeEmailContact(&blank); err != nil || display != nil || normalized != nil {
+		t.Fatalf("blank = %v %v %v", display, normalized, err)
 	}
-	for _, test := range tests {
-		t.Run(test.raw, func(t *testing.T) {
-			_, got, err := normalizePhone(test.raw)
-			if test.valid && (err != nil || got != test.want) {
-				t.Fatalf("normalizePhone(%q) = %q, %v; want %q", test.raw, got, err, test.want)
-			}
-			if !test.valid && err == nil {
-				t.Fatalf("normalizePhone(%q) unexpectedly succeeded", test.raw)
-			}
-		})
+	if _, normalized, err := normalizeEmailContact(&valid); err != nil || normalized == nil || *normalized != "helper@example.org" {
+		t.Fatalf("valid = %v %v", normalized, err)
+	}
+	if _, _, err := normalizeEmailContact(&invalid); err == nil {
+		t.Fatal("invalid address accepted")
 	}
 }
 

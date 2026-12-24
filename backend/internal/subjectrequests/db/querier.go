@@ -52,6 +52,7 @@ type Querier interface {
 	// Existence and dates only; the link's token is not stored and cannot be exported.
 	ExportCalendarFeed(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
 	ExportEventContent(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
+	// Helper signups and attendee registrations; registrations carry kind "attendee".
 	ExportEventSignups(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
 	ExportFinancialRecords(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
 	ExportGuideProgress(ctx context.Context, subjectAccount uuid.UUID) ([]byte, error)

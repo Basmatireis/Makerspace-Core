@@ -25,6 +25,8 @@ import type { Version } from './version';
 
 export interface EventAssignment {
   id: UUIDv7;
+  /** A helper counted without any details. */
+  isAnonymous: boolean;
   eventId: UUIDv7;
   shiftId: UUIDv7;
   requirementId: UUIDv7;
@@ -44,11 +46,6 @@ export interface EventAssignment {
      * @nullable
      */
   email?: string | null;
-  /**
-     * @maxLength 40
-     * @nullable
-     */
-  phone?: string | null;
   source: EventAssignmentSource;
   status: EventAssignmentStatus;
   conflictOverriddenByAccountId?: UUIDv7 | null;

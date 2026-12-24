@@ -20,27 +20,26 @@
  */
 import type { UUIDv7 } from './uUIDv7';
 
+/**
+ * A helper signup without an account. On a position with `publicSignup` `verified`, name, `email` and the
+ * `emailCode` mailed to it are required; on one with `anonymous`, `anonymous: true` signs up without details.
+ */
 export interface EventSignupRequest {
   shiftId: UUIDv7;
   requirementId: UUIDv7;
-  /**
-     * @minLength 1
-     * @maxLength 100
-     */
-  firstName: string;
-  /**
-     * @minLength 1
-     * @maxLength 100
-     */
-  lastName: string;
+  /** @maxLength 100 */
+  firstName?: string;
+  /** @maxLength 100 */
+  lastName?: string;
   /**
      * @maxLength 254
      * @nullable
      */
   email?: string | null;
   /**
-     * @maxLength 40
      * @nullable
+     * @pattern ^[0-9]{6}$
      */
-  phone?: string | null;
+  emailCode?: string | null;
+  anonymous?: boolean;
 }

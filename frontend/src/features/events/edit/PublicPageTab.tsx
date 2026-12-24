@@ -10,10 +10,11 @@ import {
   Switch,
   TextArea,
   TextInput,
+  Tag,
   Tile,
 } from '@carbon/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { getGetEventBannerUrl, updateEvent, updateEventFile } from '../../../api/generated/events/events';
 import type { Event, EventFile } from '../../../api/generated/models';
@@ -21,6 +22,7 @@ import { UnsavedChangesDialog } from '../../../app/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../../../app/useUnsavedChanges';
 import { SectionHeading } from '../components/Layout';
 import { eventMutationMessage } from '../errors';
+import { publicLink } from '../format';
 import { closedNotice, isClosed, previewPublicEvent } from '../logic';
 import { PublicPageView } from '../public/PublicPageView';
 import {
@@ -34,7 +36,18 @@ import { eventBody } from '../requestBodies';
 type Values = { title: string; description: string; location: string };
 
 /** Form on the left, the page as visitors see it on the right. Internal fields are not part of the preview data. */
-export function PublicPageTab({ event, now, canManage }: { event: Event; now: number; canManage: boolean }) {
+export function PublicPageTab({
+  event,
+  now,
+  canManage,
+  aside,
+}: {
+  event: Event;
+  now: number;
+  canManage: boolean;
+  /** Shown above the public settings, such as the event's own details. */
+  aside?: ReactNode;
+}) {
   const client = useQueryClient();
   const [as, setAs] = useState<'visitor' | 'member'>('visitor');
   const sessions = useQuery(eventSessionsQueryOptions(event.id)).data?.items ?? [];
@@ -102,8 +115,39 @@ export function PublicPageTab({ event, now, canManage }: { event: Event; now: nu
   });
 
   return (
-    <div className="ev-public-tab ev-tab">
-      <div className="ev-stack">
+    <div className="evl-public-tab">
+      <figure className="evl-preview" aria-label="Preview of the public page">
+        <div className="evl-preview__bar">
+          <span className="evl-preview__dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className="evl-preview__url">{publicLink(event.publicId)}</span>
+          <Tag size="sm" type={live ? 'green' : 'gray'}>
+            {live ? 'Live' : 'Not live'}
+          </Tag>
+          <ContentSwitcher
+            size="sm"
+            selectedIndex={as === 'visitor' ? 0 : 1}
+            onChange={({ name }) => setAs(name as 'visitor' | 'member')}
+          >
+            <Switch name="visitor" text="Visitor" />
+            <Switch name="member" text="Member" />
+          </ContentSwitcher>
+        </div>
+        {/* The preview is a picture of the page: no focus, no clicks inside it. */}
+        <div className="evl-preview__page" inert>
+          <PublicPageView
+            event={preview}
+            mode="preview"
+            signedIn={as === 'member'}
+            bannerUrl={`${getGetEventBannerUrl(event.id)}?v=${encodeURIComponent(banner?.updatedAt ?? '')}`}
+          />
+        </div>
+      </figure>
+      <div className="evl-public-tab__side">
+        {aside}
         <Tile>
           <form onSubmit={(event) => void submit(event)}>
             <Stack gap={5}>
@@ -196,7 +240,7 @@ export function PublicPageTab({ event, now, canManage }: { event: Event; now: nu
                 <SelectItem key={file.id} value={file.id} text={file.originalFilename} />
               ))}
             </Select>
-            {images.length === 0 && <p className="section-description">Upload an image in the Files tab first.</p>}
+            {images.length === 0 && <p className="section-description">Upload an image under Files first.</p>}
             {documents.length > 0 && (
               <CheckboxGroup legendText="Files visitors can download">
                 {documents.map((file) => (
@@ -215,36 +259,6 @@ export function PublicPageTab({ event, now, canManage }: { event: Event; now: nu
             )}
           </Stack>
         </Tile>
-      </div>
-      <div className="ev-preview">
-        <div className="ev-preview__bar">
-          <SectionHeading title="Live preview" />
-          <ContentSwitcher
-            size="sm"
-            selectedIndex={as === 'visitor' ? 0 : 1}
-            onChange={({ name }) => setAs(name as 'visitor' | 'member')}
-          >
-            <Switch name="visitor" text="Visitor" />
-            <Switch name="member" text="Signed-in member" />
-          </ContentSwitcher>
-        </div>
-        {!live && (
-          <InlineNotification
-            kind="warning"
-            lowContrast
-            hideCloseButton
-            title="Not live yet"
-            subtitle="Visitors cannot see this page until you put it live with Go live."
-          />
-        )}
-        <div className="ev-preview__frame">
-          <PublicPageView
-            event={preview}
-            mode="preview"
-            signedIn={as === 'member'}
-            bannerUrl={`${getGetEventBannerUrl(event.id)}?v=${encodeURIComponent(banner?.updatedAt ?? '')}`}
-          />
-        </div>
       </div>
       <UnsavedChangesDialog guard={guard} />
     </div>
