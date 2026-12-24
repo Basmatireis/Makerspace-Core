@@ -9,6 +9,7 @@ const GROUPS: { label: string; types: WidgetType[] }[] = [
   { label: 'Live', types: ['clock', 'status', 'camera', 'timelapse'] },
   { label: 'Calendar', types: ['open_days', 'events', 'agenda', 'calendar'] },
   { label: 'Notices', types: ['announcement'] },
+  { label: 'Whole screen', types: ['poster'] },
 ];
 
 /** Widget types to add: a click adds one (or fills the selected empty block), dragging drops one onto the canvas. */

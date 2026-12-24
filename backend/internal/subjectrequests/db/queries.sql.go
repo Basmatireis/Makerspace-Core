@@ -779,7 +779,7 @@ func (q *Queries) ExportScimMappings(ctx context.Context, subjectPerson uuid.UUI
 const exportSessions = `-- name: ExportSessions :one
 SELECT COALESCE(jsonb_agg(jsonb_build_object(
     'authMethod', s.auth_method, 'createdAt', s.created_at, 'lastSeenAt', s.last_seen_at, 'authenticatedAt', s.authenticated_at,
-    'revokedAt', s.revoked_at, 'revocationReason', s.revocation_reason) ORDER BY s.created_at), '[]'::jsonb)::jsonb AS document
+    'revokedAt', s.revoked_at, 'revocationReason', s.revocation_reason, 'restriction', s.restriction) ORDER BY s.created_at), '[]'::jsonb)::jsonb AS document
 FROM sessions s WHERE s.account_id = $1::uuid
 `
 

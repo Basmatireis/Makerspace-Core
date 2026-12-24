@@ -80,6 +80,8 @@ const (
 	kioskStaffTokenContextKey
 	// kioskStaffSessionContextKey holds the manageddevices.StaffSession of an operation in a kiosk's staff area.
 	kioskStaffSessionContextKey
+	// websiteAddressContextKey carries the registered address of the website whose server sent the request.
+	websiteAddressContextKey
 )
 
 type operationState struct {
@@ -410,6 +412,10 @@ func (s *Server) authenticationMiddleware(next http.Handler, logger *slog.Logger
 		}
 		if cookie, err := r.Cookie(kioskStaffCookieName(s.config)); err == nil {
 			r = r.WithContext(context.WithValue(r.Context(), kioskStaffTokenContextKey, cookie.Value))
+		}
+		if s.isWebsiteRequest(r) {
+			s.serveWebsite(w, r, next, logger)
+			return
 		}
 		if isPrinterConnectorPath(r.URL.Path) {
 			scheme, token, found := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
@@ -819,7 +825,7 @@ func (s *Server) allowSignagePlayerRequest(deviceID uuid.UUID, assets bool, now 
 func (s *Server) originMiddleware(next http.Handler, logger *slog.Logger) http.Handler {
 	expectedOrigin := s.config.PublicBaseURL.Scheme + "://" + s.config.PublicBaseURL.Host
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if isSCIMPath(r.URL.Path) || isPrinterConnectorPath(r.URL.Path) {
+		if isSCIMPath(r.URL.Path) || isPrinterConnectorPath(r.URL.Path) || s.isWebsiteRequest(r) {
 			next.ServeHTTP(w, r)
 			return
 		}

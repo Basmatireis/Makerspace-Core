@@ -360,6 +360,16 @@ func (q *Queries) ClearVisitCorrectionReasons(ctx context.Context) error {
 	return err
 }
 
+const clearWebsiteConnection = `-- name: ClearWebsiteConnection :exec
+UPDATE website_connection SET address = NULL, key_digest = NULL, key_created_at = NULL
+`
+
+// Staging must neither accept production's website nor mail links to it.
+func (q *Queries) ClearWebsiteConnection(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, clearWebsiteConnection)
+	return err
+}
+
 const createPasswordIdentity = `-- name: CreatePasswordIdentity :exec
 INSERT INTO auth_identities (id, account_id, kind, identifier_display, identifier_normalized)
 VALUES ($1, $2, 'password', $3::text, lower($3::text))

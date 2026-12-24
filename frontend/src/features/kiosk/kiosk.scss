@@ -290,17 +290,33 @@ body:has(.tablet) {
 }
 
 // The staff header replaces the kiosk header while the staff area is open (date and time stay).
+// Staff menu and Lock fill the bar's full height, start at the screen's left edge and touch each other.
 .tablet-staff-header.tablet-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  padding-block: 0;
+  padding-inline-start: 0;
   background: $layer-accent-01;
-  border-inline-start: 4px solid $border-interactive;
 }
 
 .tablet-staff-header__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: $spacing-03;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+}
+
+.tablet-staff-header__actions .cds--btn {
+  margin: 0;
+  align-items: center;
+}
+
+.tablet-staff-header__title,
+.tablet-staff-header .tablet-header__time {
+  align-self: center;
+  padding-block: $spacing-05;
 }
 
 .tablet-staff-header__actions .cds--btn {

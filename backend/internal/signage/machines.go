@@ -76,3 +76,38 @@ func (s *Service) UpcomingCalendar(ctx context.Context, principal authorization.
 	}
 	return calendar, nil
 }
+
+// PublicMachineStates returns the live state of the given machines for the public website, in the given order. Machines
+// whose running run was opted out of signage are left out, as on every screen. The caller decides which machines are public.
+func (s *Service) PublicMachineStates(ctx context.Context, machineIDs []uuid.UUID) ([]LiveMachine, error) {
+	if len(machineIDs) == 0 {
+		return nil, nil
+	}
+	now, q := s.now(), signagedb.New(s.pool)
+	hidden, err := q.ListSignageHiddenMachineIDs(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	ids := uuidStrings(withoutIDs(machineIDs, hidden))
+	names, err := q.ListSignageMachineNames(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	statuses, err := q.ListSignageLiveStatuses(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	byMachine := make(map[uuid.UUID]*signagedb.ListSignageLiveStatusesRow, len(statuses))
+	for index := range statuses {
+		byMachine[statuses[index].MachineID] = &statuses[index]
+	}
+	result := make([]LiveMachine, 0, len(names))
+	for _, id := range machineIDs {
+		for _, machine := range names {
+			if machine.ID == id {
+				result = append(result, liveMachineFrom(id, machine.Name, byMachine[id], now))
+			}
+		}
+	}
+	return result, nil
+}

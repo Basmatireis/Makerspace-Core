@@ -42,6 +42,7 @@ type Querier interface {
 	ConvertMaterialRunUsagesUnit(ctx context.Context, arg ConvertMaterialRunUsagesUnitParams) error
 	// A stock_article rate is per unit of the article.
 	ConvertStockArticleRulesUnit(ctx context.Context, arg ConvertStockArticleRulesUnitParams) error
+	CountAccountJobs(ctx context.Context, personID uuid.UUID) (int64, error)
 	CountActivePricingRulesOfMaterialType(ctx context.Context, id *uuid.UUID) (int64, error)
 	CountFilamentSpoolTransactions(ctx context.Context, spoolID *uuid.UUID) (int64, error)
 	CountFilamentSpools(ctx context.Context, arg CountFilamentSpoolsParams) (int64, error)
@@ -197,6 +198,8 @@ type Querier interface {
 	// A job is on an order while an order item that was not removed references it
 	// or while it is claimed, whatever the state of the order.
 	JobIsOnOrder(ctx context.Context, jobID uuid.UUID) (bool, error)
+	// The jobs made for the person, for their account on the website, or one of them.
+	ListAccountJobs(ctx context.Context, arg ListAccountJobsParams) ([]ListAccountJobsRow, error)
 	ListActiveFDMProcessIDs(ctx context.Context) ([]uuid.UUID, error)
 	ListActiveJobRunIDs(ctx context.Context, jobID *uuid.UUID) ([]uuid.UUID, error)
 	ListActiveOrganizationsOfPeople(ctx context.Context, personIds []uuid.UUID) ([]ListActiveOrganizationsOfPeopleRow, error)

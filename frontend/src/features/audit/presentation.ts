@@ -40,6 +40,7 @@ export const actionLabels: Record<string, string> = {
   'auth.pin_login_failed': 'PIN sign-in failed',
   'auth.pin_login_succeeded': 'Signed in with PIN',
   'auth.reauthenticated': 'Reauthenticated',
+  'auth.website_login_succeeded': 'Signed in on the website',
   'billing_party.pricing_group_updated': 'Updated billing pricing group',
   'device_type.created': 'Created device type',
   'device_type.deleted': 'Deleted device type',

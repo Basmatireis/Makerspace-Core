@@ -614,6 +614,15 @@ func ValidateWidget(block string, raw json.RawMessage) (RawWidget, WidgetRefs, e
 		}
 		refs.Templates = append(refs.Templates, w.TemplateIDs...)
 		value = &w
+	case WidgetPoster:
+		var w posterW
+		if err := decode(&w); err != nil {
+			return nil, refs, err
+		}
+		if err := w.validate(block, &refs); err != nil {
+			return nil, refs, err
+		}
+		value = &w
 	default:
 		return nil, refs, blockError(block, "unknown widget type")
 	}

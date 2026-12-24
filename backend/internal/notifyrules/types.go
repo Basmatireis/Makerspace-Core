@@ -26,6 +26,8 @@ const (
 	PlaceApp     ConsentPlace = "app"
 	PlaceKiosk   ConsentPlace = "kiosk"
 	PlaceProfile ConsentPlace = "profile"
+	// PlaceWebsite is set by the server for sessions of the website, never by the client.
+	PlaceWebsite ConsentPlace = "website"
 )
 
 // Limits on the number of rules and categories.

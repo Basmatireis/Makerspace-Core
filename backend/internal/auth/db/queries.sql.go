@@ -79,7 +79,7 @@ func (q *Queries) ConsumeAuthRateLimit(ctx context.Context, arg ConsumeAuthRateL
 
 const consumeEmailCodeChallenge = `-- name: ConsumeEmailCodeChallenge :execrows
 UPDATE auth_challenges SET used_at = now()
-WHERE id = $1 AND kind IN ('email_login', 'email_check_in') AND used_at IS NULL AND cancelled_at IS NULL
+WHERE id = $1 AND kind IN ('email_login', 'email_check_in', 'website_link') AND used_at IS NULL AND cancelled_at IS NULL
   AND attempt_count < 5 AND expires_at > now()
 `
 
@@ -408,7 +408,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (u
 }
 
 const deleteEmailLoginChallengesForAccount = `-- name: DeleteEmailLoginChallengesForAccount :exec
-DELETE FROM auth_challenges WHERE account_id = $1 AND kind IN ('email_login', 'email_check_in')
+DELETE FROM auth_challenges WHERE account_id = $1 AND kind IN ('email_login', 'email_check_in', 'website_link')
 `
 
 func (q *Queries) DeleteEmailLoginChallengesForAccount(ctx context.Context, accountID uuid.UUID) error {
@@ -602,6 +602,15 @@ func (q *Queries) DeleteWebAuthnCredential(ctx context.Context, arg DeleteWebAut
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteWebsiteLinks = `-- name: DeleteWebsiteLinks :exec
+DELETE FROM auth_challenges WHERE kind = 'website_link'
+`
+
+func (q *Queries) DeleteWebsiteLinks(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteWebsiteLinks)
+	return err
 }
 
 const enableInvitedAccount = `-- name: EnableInvitedAccount :exec
@@ -1240,6 +1249,17 @@ func (q *Queries) GetWebAuthnCredentialByCredentialID(ctx context.Context, crede
 	return i, err
 }
 
+const getWebsiteLinkAccount = `-- name: GetWebsiteLinkAccount :one
+SELECT account_id FROM auth_challenges WHERE id = $1 AND kind = 'website_link'
+`
+
+func (q *Queries) GetWebsiteLinkAccount(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getWebsiteLinkAccount, id)
+	var account_id uuid.UUID
+	err := row.Scan(&account_id)
+	return account_id, err
+}
+
 const grantRecentAuthentication = `-- name: GrantRecentAuthentication :exec
 UPDATE sessions SET current_assurance=$1, authenticated_at=$2,
     authenticated_assurance=$3, assurance_expires_at=$4
@@ -1627,6 +1647,16 @@ type RevokeSessionsForAccountParams struct {
 
 func (q *Queries) RevokeSessionsForAccount(ctx context.Context, arg RevokeSessionsForAccountParams) error {
 	_, err := q.db.Exec(ctx, revokeSessionsForAccount, arg.Reason, arg.AccountID)
+	return err
+}
+
+const revokeWebsiteSessions = `-- name: RevokeWebsiteSessions :exec
+UPDATE sessions SET revoked_at = now(), revocation_reason = $1
+WHERE restriction = 'website' AND revoked_at IS NULL
+`
+
+func (q *Queries) RevokeWebsiteSessions(ctx context.Context, reason *string) error {
+	_, err := q.db.Exec(ctx, revokeWebsiteSessions, reason)
 	return err
 }
 

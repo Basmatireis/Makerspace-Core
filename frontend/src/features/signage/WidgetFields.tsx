@@ -31,6 +31,7 @@ import { ListFields } from './ListFields';
 import type { MachineOption } from './preview';
 import { CodeArea, FormatSelect, RichTextAdvanced } from './RichTextFields';
 import { MediaPicker } from './MediaPicker';
+import { PosterFields } from './PosterFields';
 import { TimelapseFields } from './TimelapseFields';
 import { WidgetColorFields } from './WidgetColorFields';
 import { clampInt, formatOf, LIMITS, widgetError, withRichText } from './widgets';
@@ -460,6 +461,8 @@ function TypeFields({
       return (
         <TimelapseFields widget={widget} machines={machines} outsideDisplays={outsideDisplays} onChange={onChange} />
       );
+    case 'poster':
+      return <PosterFields widget={widget} assets={assets} machines={machines} onChange={onChange} />;
     case 'announcement':
       return (
         <>

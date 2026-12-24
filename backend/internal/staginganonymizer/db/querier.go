@@ -50,6 +50,8 @@ type Querier interface {
 	ClearSurveyTextAnswers(ctx context.Context) error
 	ClearTrainingRecordNotes(ctx context.Context) error
 	ClearVisitCorrectionReasons(ctx context.Context) error
+	// Staging must neither accept production's website nor mail links to it.
+	ClearWebsiteConnection(ctx context.Context) error
 	CreatePasswordIdentity(ctx context.Context, arg CreatePasswordIdentityParams) error
 	DeleteAccountDevicePresence(ctx context.Context) error
 	DeleteAccountPresence(ctx context.Context) error

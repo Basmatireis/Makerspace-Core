@@ -24,4 +24,4 @@ OIDC and SCIM are covered by local handshake and provisioning tests, not by ever
 
 ## CI and release policy
 
-CI skips documentation-only changes, which interacts with required status checks. Release tags must be cut from `main`, but the workflow validates tag syntax without checking ancestry.
+Release tags must be cut from `main`, but the workflow validates tag syntax without checking ancestry.

@@ -71,6 +71,7 @@ type NotificationService interface {
 	SendEmailVerification(context.Context, string, string, time.Time) error
 	SendEmailLoginCode(context.Context, string, string, time.Time) error
 	SendKioskEmailCode(context.Context, string, string, time.Time) error
+	SendWebsiteSignInLink(context.Context, string, string, time.Time) error
 	SendSecurityNotice(context.Context, string, string, string) error
 }
 
@@ -219,7 +220,16 @@ func (s *Service) Login(
 	return LoginResult{Session: &session}, nil
 }
 
+// Authenticate resolves a session of the app. A visitor's session on the website is none, whoever presents it.
 func (s *Service) Authenticate(ctx context.Context, sessionToken string) (Authenticated, error) {
+	authenticated, err := s.authenticate(ctx, sessionToken)
+	if err == nil && authenticated.Restriction == RestrictionWebsite {
+		return Authenticated{}, apperror.Unauthenticated
+	}
+	return authenticated, err
+}
+
+func (s *Service) authenticate(ctx context.Context, sessionToken string) (Authenticated, error) {
 	if sessionToken == "" {
 		return Authenticated{}, apperror.Unauthenticated
 	}
@@ -635,6 +645,11 @@ func (s *Service) createSession(
 	policy, idle, absolute, err := s.sessionDeadlines(ctx, queries, now)
 	if err != nil {
 		return Session{}, err
+	}
+	if restriction == RestrictionWebsite {
+		policy.IdleTimeout, idle, absolute = WebsiteSessionIdle, now.Add(WebsiteSessionIdle), now.Add(WebsiteSessionLifetime)
+		// Changing the policies of the app must not sign visitors out of the website.
+		policy.ID, policy.ManagedDeviceID = nil, nil
 	}
 	id := ids.New()
 	if _, err := queries.CreateSession(ctx, authdb.CreateSessionParams{

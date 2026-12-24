@@ -3395,6 +3395,35 @@ func (q *Queries) ListPeopleWithEnabledAccount(ctx context.Context, personIds []
 	return items, nil
 }
 
+const listPeopleWithLoginEmail = `-- name: ListPeopleWithLoginEmail :many
+SELECT DISTINCT a.person_id
+FROM accounts a
+JOIN auth_identities i ON i.account_id = a.id AND i.kind = 'password' AND i.disabled_at IS NULL
+WHERE a.person_id = ANY($1::text[]::uuid[]) AND a.status = 'enabled' AND i.identifier_normalized IS NOT NULL
+ORDER BY a.person_id
+`
+
+// People who can sign in on the website: an enabled account with a login email.
+func (q *Queries) ListPeopleWithLoginEmail(ctx context.Context, personIds []string) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listPeopleWithLoginEmail, personIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var person_id uuid.UUID
+		if err := rows.Scan(&person_id); err != nil {
+			return nil, err
+		}
+		items = append(items, person_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPeopleWithPasswordAccount = `-- name: ListPeopleWithPasswordAccount :many
 SELECT DISTINCT a.person_id
 FROM accounts a

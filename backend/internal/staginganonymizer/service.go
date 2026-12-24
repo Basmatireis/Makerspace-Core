@@ -101,6 +101,7 @@ func (s *Service) Anonymize(ctx context.Context, baseURL string) (Result, error)
 		{"replace device tokens", q.ReplaceManagedDeviceTokens},
 		{"disable signage web embeds", q.DisableSignageWebEmbeds},
 		{"clear printer secrets", q.ClearPrinterConnectorSecrets},
+		{"clear website connection", q.ClearWebsiteConnection},
 
 		{"delete audit events", q.DeleteAuditEvents},
 		{"delete notification presence waits", q.DeleteNotificationPresenceWaits},

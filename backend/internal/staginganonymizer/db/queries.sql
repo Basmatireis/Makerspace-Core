@@ -529,3 +529,7 @@ DELETE FROM files WHERE id = ANY(sqlc.arg(ids)::uuid[]);
 -- name: NeutralizeFileNames :exec
 UPDATE files SET original_filename = 'file-' || substr(md5(id::text), 1, 8)
     || coalesce(substring(original_filename FROM '(\.[A-Za-z0-9]{1,8}(\.[A-Za-z0-9]{1,8})?)$'), '');
+
+-- name: ClearWebsiteConnection :exec
+-- Staging must neither accept production's website nor mail links to it.
+UPDATE website_connection SET address = NULL, key_digest = NULL, key_created_at = NULL;

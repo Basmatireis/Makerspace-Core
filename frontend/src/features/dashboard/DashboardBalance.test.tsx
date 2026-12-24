@@ -480,16 +480,15 @@ describe('job statistics', () => {
     expect(screen.queryByRole('img', { name: /came out right/ })).not.toBeInTheDocument();
   });
 
-  it('shows the open balance in the statistics row and the jobs beside the other tiles', async () => {
+  it('orders the statistics row open days, member, jobs, machine time, balance and moves the material aside', async () => {
     serve({ balance, statistics: statistics(jobStats()) }, [...jobPayers, PermissionId.machine_jobsread]);
     renderRoute(<App />, '/dashboard');
     const row = await screen.findByRole('region', { name: 'Your makerspace so far' });
-    expect(within(row).getByText('Open balance')).toBeInTheDocument();
-    expect(within(row).queryByText('Jobs')).not.toBeInTheDocument();
-    const jobsTile = screen.getByText('Jobs', { selector: '.db-tile__eyebrow' }).closest('.cds--tile') as HTMLElement;
-    expect(row).not.toContainElement(jobsTile);
-    expect(within(jobsTile).getByText('4')).toBeInTheDocument();
-    expect(within(jobsTile).getByRole('img', { name: '3 of 4 finished jobs came out right' })).toBeInTheDocument();
+    await within(row).findByText('Open balance');
+    const labels = [...row.querySelectorAll('.db-stat__label')].map((label) => label.textContent);
+    expect(labels).toEqual(['Open days', 'Event shifts', 'Member', 'Jobs', 'Machine time', 'Open balance']);
+    const material = screen.getByText('Material used');
+    expect(row).not.toContainElement(material);
   });
 
   it('keeps the jobs in the statistics row without an open balance', async () => {
@@ -497,6 +496,7 @@ describe('job statistics', () => {
     renderRoute(<App />, '/dashboard');
     const row = await screen.findByRole('region', { name: 'Your makerspace so far' });
     expect(within(row).getByText('Jobs')).toBeInTheDocument();
+    expect(within(row).getByText('Material used')).toBeInTheDocument();
     expect(screen.queryByText('Open balance')).not.toBeInTheDocument();
   });
 

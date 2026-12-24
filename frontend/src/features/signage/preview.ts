@@ -8,6 +8,7 @@ import { lookOf } from './announcementLook';
 import { renderAnnouncement } from './engine/announcements';
 import type { RenderAnnouncement, RenderData, RenderMachine } from './render/types';
 import { publicConfigurationOptions } from '../branding/branding';
+import type { PosterBrand } from './poster';
 import { assetsQuery, calendarQuery, machinesQuery, templatesQuery } from './queries';
 
 // Data for the admin previews (editor canvas, thumbnails, scene list preview). Machine states and announcements are
@@ -36,6 +37,12 @@ export const timelapseContentUrl = (runId: string, sha256: string) =>
 /** The makerspace time zone from the public configuration (same zone the server renders announcements in). */
 export function useMakerspaceTimeZone(): string {
   return useQuery(publicConfigurationOptions()).data.timeZone;
+}
+
+/** Name and colours of the makerspace, which a new poster starts with. */
+export function usePosterBrand(): PosterBrand {
+  const { identity, colors } = useQuery(publicConfigurationOptions()).data;
+  return { name: identity.displayName, colors };
 }
 
 export type MachineOption = { id: string; name: string; hasCamera: boolean };
