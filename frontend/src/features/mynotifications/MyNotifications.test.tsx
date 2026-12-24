@@ -165,7 +165,9 @@ describe('My notifications page', () => {
     const user = userEvent.setup();
     renderRoute(<App />, '/profile/notifications');
     await user.click(await screen.findByRole('switch', { name: 'Open balance reminder: by e-mail' }));
-    expect(await screen.findByText('Muted for you')).toBeInTheDocument();
+    // The toast says "Muted for you" as well, so look only at the rule's row.
+    const row = screen.getByRole('row', { name: /Open balance reminder/ });
+    expect(await within(row).findByText('Muted for you')).toBeInTheDocument();
   });
 
   it('keeps the last channel of a required rule switched on', async () => {
