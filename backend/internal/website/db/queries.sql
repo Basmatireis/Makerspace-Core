@@ -251,14 +251,13 @@ INSERT INTO website_device_machines (machine_id, device_id) VALUES (sqlc.arg(mac
 SELECT id, name FROM machines WHERE status <> 'retired' ORDER BY lower(name), id;
 
 -- name: ListWebsiteLiveMachines :many
--- Machines of published descriptions with show_live, with what decides whether a visitor can use them. The note of a
--- working group's status is internal and not selected. A manual run is running until its planned end.
-SELECT l.machine_id, d.slug, m.status AS machine_status, COALESCE(w.status, 'ok')::text AS usage_status, w.status_until,
+-- Machines of published descriptions with show_live, with what decides whether a visitor can use them. The note of the
+-- condition is internal and not selected. A manual run is running until its planned end.
+SELECT l.machine_id, d.slug, m.condition, m.condition_until,
        EXISTS (SELECT 1 FROM machine_runs r WHERE r.machine_id = m.id AND r.deleted_at IS NULL
                AND ((r.source = 'manual' AND r.state IS NULL AND r.ended_at > sqlc.arg(now)::timestamptz)
                     OR (r.source = 'recorded' AND r.state = 'running')))::boolean AS running
 FROM website_device_machines l JOIN website_devices d ON d.id = l.device_id JOIN machines m ON m.id = l.machine_id
-LEFT JOIN working_group_machines w ON w.machine_id = m.id
 WHERE d.published AND d.show_live AND m.status <> 'retired'
 ORDER BY d.position, d.created_at, lower(m.name), m.id;
 

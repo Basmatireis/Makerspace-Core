@@ -26,8 +26,8 @@ export type PublicWebsiteMachineStatus = typeof PublicWebsiteMachineStatus[keyof
 
 
 export const PublicWebsiteMachineStatus = {
-  available: 'available',
-  in_use: 'in_use',
-  maintenance: 'maintenance',
-  out_of_order: 'out_of_order',
+  PublicWebsiteMachineStatusAvailable: 'available',
+  PublicWebsiteMachineStatusInUse: 'in_use',
+  PublicWebsiteMachineStatusMaintenance: 'maintenance',
+  PublicWebsiteMachineStatusOutOfOrder: 'out_of_order',
 } as const;

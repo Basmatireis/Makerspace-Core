@@ -46,10 +46,9 @@ The API is stable for the website: fields are added, not renamed or removed. It 
 
 **Machine status.** A machine is listed only when it belongs to a published device with the switch "Show whether the machines are free or out of order, when they are back, and their progress", which is off for a new device. `status` merges what the app knows, the first that applies:
 
-1. `out_of_order` or `maintenance`, set by the working group that looks after the machine. `availableFrom` is its "back around" date, null without one or once the day has passed.
-2. `maintenance` from the machine logbook, without a date.
-3. `in_use` while a run is running, recorded or entered by hand (until its planned end), or while the printer itself reports a print.
-4. `available`. The working-group status `limited` is not shown separately and counts as usable.
+1. `out_of_order` or `maintenance`, the condition set for the machine ([working-groups.md](working-groups.md#status-of-machines-and-places)). `availableFrom` is its "back around" date, null without one or once the day has passed.
+2. `in_use` while a run is running, recorded or entered by hand (until its planned end), or while the printer itself reports a print.
+3. `available`. The condition `limited` is not shown separately and counts as usable.
 
 `state`, `progressPercent` and `remainingMinutes` come from the printer connector; without one `state` is `unknown`, while `status` is still right. The note of a status is never returned.
 

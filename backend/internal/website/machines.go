@@ -43,20 +43,18 @@ func (s *Service) PublicLiveMachines(ctx context.Context) ([]LiveMachine, error)
 	return machines, nil
 }
 
-// liveMachineFrom merges the status of the machine logbook with the one its working group set. today is the date in the
+// liveMachineFrom decides the status: the condition people set comes before a running run. today is the date in the
 // makerspace as midnight UTC, like the dates of the database.
 func liveMachineFrom(row websitedb.ListWebsiteLiveMachinesRow, today time.Time) LiveMachine {
 	machine := LiveMachine{MachineID: row.MachineID, Device: row.Slug, Status: MachineAvailable}
-	group := MachineStatus(row.UsageStatus)
+	condition := MachineStatus(row.Condition)
 	switch {
-	case group == MachineOutOfOrder || group == MachineMaintenance:
-		machine.Status = group
+	case condition == MachineOutOfOrder || condition == MachineMaintenance:
+		machine.Status = condition
 		// A day that has passed without the status being cleared promises nothing any more.
-		if row.StatusUntil.Valid && !row.StatusUntil.Time.Before(today) {
-			machine.AvailableFrom = &row.StatusUntil.Time
+		if row.ConditionUntil.Valid && !row.ConditionUntil.Time.Before(today) {
+			machine.AvailableFrom = &row.ConditionUntil.Time
 		}
-	case MachineStatus(row.MachineStatus) == MachineMaintenance:
-		machine.Status = MachineMaintenance
 	case row.Running:
 		machine.Status = MachineInUse
 	}

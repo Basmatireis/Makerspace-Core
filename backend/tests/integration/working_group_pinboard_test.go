@@ -75,13 +75,17 @@ func TestWorkingGroupPinboardRequiresReadEverywhere(t *testing.T) {
 		_, err = service.CreateNote(ctx, p, workinggroups.CreateNoteInput{Public: true, Text: "x"}, nil)
 		requireAppError(t, err, http.StatusForbidden, "permission_denied")
 		requireAppError(t, service.DeleteNote(ctx, p, id, nil), http.StatusForbidden, "permission_denied")
-		_, err = service.SetMachineStatus(ctx, p, id, id, workinggroups.StatusInput{Usage: workinggroups.UsageLimited}, nil)
-		requireAppError(t, err, http.StatusForbidden, "permission_denied")
 		_, err = service.SetPlaceStatus(ctx, p, id, id, workinggroups.StatusInput{Usage: workinggroups.UsageLimited}, nil)
 		requireAppError(t, err, http.StatusForbidden, "permission_denied")
 		_, err = service.ListStatus(ctx, p)
 		requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	}
+	// The machine status needs machines.manage, working_groups.manage or working_groups.read; only then does an unknown
+	// machine answer 404.
+	err := service.SetMachineCondition(ctx, nobody, id, workinggroups.StatusInput{Usage: workinggroups.UsageLimited}, nil)
+	requireAppError(t, err, http.StatusForbidden, "permission_denied")
+	err = service.SetMachineCondition(ctx, manageOnly, id, workinggroups.StatusInput{Usage: workinggroups.UsageLimited}, nil)
+	requireAppError(t, err, http.StatusNotFound, "")
 }
 
 func TestWorkingGroupNotesVisibilityAndWriting(t *testing.T) {
@@ -216,113 +220,154 @@ func TestWorkingGroupStatusOfMachinesAndPlaces(t *testing.T) {
 	until := day(2027, 3, 1)
 	note := "PLA and PETG only until the fan is replaced"
 	limited := workinggroups.StatusInput{Usage: workinggroups.UsageLimited, Note: &note, Until: &until}
+	machineOf := func(p authorization.Principal) workinggroups.Machine {
+		t.Helper()
+		detail, err := f.service.Get(ctx, p, group)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return detail.Machines[0]
+	}
 
 	// Outsiders and members of other groups are denied before anything else is looked at.
 	for _, p := range []authorization.Principal{f.outsider, f.otherMember} {
-		_, err := f.service.SetMachineStatus(ctx, p, group, f.machine, limited, nil)
-		requireAppError(t, err, http.StatusForbidden, "permission_denied")
-		_, err = f.service.SetPlaceStatus(ctx, p, group, f.place, workinggroups.StatusInput{Usage: "bogus"}, nil)
+		requireAppError(t, f.service.SetMachineCondition(ctx, p, f.machine, limited, nil), http.StatusForbidden, "permission_denied")
+		_, err := f.service.SetPlaceStatus(ctx, p, group, f.place, workinggroups.StatusInput{Usage: "bogus"}, nil)
 		requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	}
+	// A machine without a group is not the member's to change; an unknown machine or place answers 404.
 	other := insertWorkingGroupMachine(t, f.pool, "Elsewhere wgp-status")
-	_, err := f.service.SetMachineStatus(ctx, f.member, group, other, limited, nil)
+	requireAppError(t, f.service.SetMachineCondition(ctx, f.member, other, limited, nil), http.StatusForbidden, "permission_denied")
+	_, err := f.service.SetPlaceStatus(ctx, f.member, group, ids.New(), limited, nil)
 	requireAppError(t, err, http.StatusNotFound, "")
-	_, err = f.service.SetPlaceStatus(ctx, f.member, group, ids.New(), limited, nil)
-	requireAppError(t, err, http.StatusNotFound, "")
-	_, err = f.service.SetMachineStatus(ctx, f.member, ids.New(), f.machine, limited, nil)
-	requireAppError(t, err, http.StatusNotFound, "")
-	_, err = f.service.SetMachineStatus(ctx, f.member, group, f.machine, workinggroups.StatusInput{Usage: "bogus"}, nil)
-	requireAppError(t, err, http.StatusUnprocessableEntity, "")
+	requireAppError(t, f.service.SetMachineCondition(ctx, f.member, ids.New(), limited, nil), http.StatusNotFound, "")
+	requireAppError(t, f.service.SetMachineCondition(ctx, f.member, f.machine, workinggroups.StatusInput{Usage: "bogus"}, nil),
+		http.StatusUnprocessableEntity, "")
 	long := strings.Repeat("x", 201)
-	_, err = f.service.SetMachineStatus(ctx, f.member, group, f.machine, workinggroups.StatusInput{Usage: workinggroups.UsageLimited, Note: &long}, nil)
-	requireAppError(t, err, http.StatusUnprocessableEntity, "")
+	requireAppError(t, f.service.SetMachineCondition(ctx, f.member, f.machine, workinggroups.StatusInput{Usage: workinggroups.UsageLimited, Note: &long}, nil),
+		http.StatusUnprocessableEntity, "")
 
 	// A member sets limited with note and date; the group detail and the overview show it.
-	detail, err := f.service.SetMachineStatus(ctx, f.member, group, f.machine, limited, nil)
-	if err != nil {
+	if err := f.service.SetMachineCondition(ctx, f.member, f.machine, limited, nil); err != nil {
 		t.Fatal(err)
 	}
-	m := detail.Machines[0]
+	m := machineOf(f.member)
 	if m.Usage != workinggroups.UsageLimited || m.Note == nil || *m.Note != note || m.Until == nil || !m.Until.Equal(until) ||
 		m.ChangedBy == nil || m.ChangedBy.ID != f.memberID || m.ChangedAt == nil {
 		t.Fatalf("machine = %+v", m)
 	}
-	if detail.Places[0].Usage != workinggroups.UsageOK {
-		t.Fatalf("place = %+v", detail.Places[0])
+	if reader := machineOf(f.outsider); reader.Usage != workinggroups.UsageLimited {
+		t.Fatalf("outsider detail = %+v", reader)
 	}
-	reader, err := f.service.Get(ctx, f.outsider, group)
-	if err != nil || reader.Machines[0].Usage != workinggroups.UsageLimited {
-		t.Fatalf("outsider detail = %+v, %v", reader.Machines, err)
-	}
-	assertCount(t, f.pool, `SELECT count(*) FROM audit_events WHERE action = 'working_group_machine.status_changed' AND resource_id = $1`, 1, f.machine)
-	assertCount(t, f.pool, `SELECT count(*) FROM audit_events WHERE resource_type = 'working_group_machine' AND to_jsonb(audit_events)::text LIKE '%fan is replaced%'`, 0)
+	assertCount(t, f.pool, `SELECT count(*) FROM audit_events WHERE action = 'machine.status_changed' AND resource_id = $1`, 1, f.machine)
+	assertCount(t, f.pool, `SELECT count(*) FROM audit_events WHERE resource_type = 'machine' AND to_jsonb(audit_events)::text LIKE '%fan is replaced%'`, 0)
+	assertCount(t, f.pool, `SELECT count(*) FROM machines WHERE id = $1 AND condition = 'limited' AND condition_note = $2`, 1, f.machine, note)
 
 	// The same values again change and record nothing.
-	if _, err := f.service.SetMachineStatus(ctx, f.member, group, f.machine, limited, nil); err != nil {
+	if err := f.service.SetMachineCondition(ctx, f.member, f.machine, limited, nil); err != nil {
 		t.Fatal(err)
 	}
-	assertCount(t, f.pool, `SELECT count(*) FROM working_group_status_changes WHERE machine_id = $1`, 1, f.machine)
+	assertCount(t, f.pool, `SELECT count(*) FROM working_group_status_changes WHERE machine_id = $1 AND group_id IS NULL`, 1, f.machine)
 
 	// ok clears note and date even when the request still carries them.
-	detail, err = f.service.SetMachineStatus(ctx, f.lead, group, f.machine, workinggroups.StatusInput{Usage: workinggroups.UsageOK, Note: &note, Until: &until}, nil)
-	if err != nil {
+	if err := f.service.SetMachineCondition(ctx, f.lead, f.machine, workinggroups.StatusInput{Usage: workinggroups.UsageOK, Note: &note, Until: &until}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if m = detail.Machines[0]; m.Usage != workinggroups.UsageOK || m.Note != nil || m.Until != nil {
+	if m = machineOf(f.lead); m.Usage != workinggroups.UsageOK || m.Note != nil || m.Until != nil {
 		t.Fatalf("machine after ok = %+v", m)
 	}
 	assertCount(t, f.pool, `SELECT count(*) FROM working_group_status_changes WHERE machine_id = $1`, 2, f.machine)
 
+	// machines.manage alone sets the status of any machine, also one without a group.
+	machineManager, _ := groupPrincipal(t, f.pool, "wgp-status-machines", "machines.manage")
+	if err := f.service.SetMachineCondition(ctx, machineManager, other, workinggroups.StatusInput{Usage: workinggroups.UsageMaintenance}, nil); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(t, f.pool, `SELECT count(*) FROM machines WHERE id = $1 AND condition = 'maintenance'`, 1, other)
+
 	// Places work the same, for the manager too (always inside).
-	detail, err = f.service.SetPlaceStatus(ctx, f.manager, group, f.place, workinggroups.StatusInput{Usage: workinggroups.UsageMaintenance}, nil)
+	detail, err := f.service.SetPlaceStatus(ctx, f.manager, group, f.place, workinggroups.StatusInput{Usage: workinggroups.UsageMaintenance}, nil)
 	if err != nil || detail.Places[0].Usage != workinggroups.UsageMaintenance {
 		t.Fatalf("place = %+v, %v", detail.Places, err)
 	}
 
-	// The overview lists everything with not-ok items first.
-	items, err := f.service.ListStatus(ctx, f.outsider)
-	if err != nil {
-		t.Fatal(err)
-	}
-	seenOK, found := false, false
-	for _, item := range items {
-		if item.State.Usage == workinggroups.UsageOK {
-			seenOK = true
-		} else if seenOK {
-			t.Fatalf("a not-ok item follows an ok one: %+v", items)
+	// The overview lists every machine (also without a group) and place, not-ok items first, and says who may change what.
+	listed := func(p authorization.Principal) map[uuid.UUID]workinggroups.StatusItem {
+		t.Helper()
+		items, err := f.service.ListStatus(ctx, p)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if item.ID == f.place {
-			found = item.Kind == "place" && item.GroupID == group && item.DaysNotOkLast90 == 1
+		seenOK := false
+		byID := map[uuid.UUID]workinggroups.StatusItem{}
+		for _, item := range items {
+			if item.State.Usage == workinggroups.UsageOK {
+				seenOK = true
+			} else if seenOK {
+				t.Fatalf("a not-ok item follows an ok one: %+v", items)
+			}
+			byID[item.ID] = item
 		}
+		return byID
 	}
-	if !found {
-		t.Fatalf("place missing or wrong in %+v", items)
+	outsiderView := listed(f.outsider)
+	if place := outsiderView[f.place]; place.Kind != "place" || place.GroupID == nil || *place.GroupID != group ||
+		place.DaysNotOkLast90 != 1 || place.CanChange {
+		t.Fatalf("place = %+v", place)
+	}
+	if loose, ok := outsiderView[other]; !ok || loose.GroupID != nil || loose.State.Usage != workinggroups.UsageMaintenance || loose.CanChange {
+		t.Fatalf("machine without group = %+v", loose)
+	}
+	memberView := listed(f.member)
+	if !memberView[f.machine].CanChange || !memberView[f.place].CanChange || memberView[other].CanChange {
+		t.Fatalf("member may change: machine=%v place=%v loose=%v",
+			memberView[f.machine].CanChange, memberView[f.place].CanChange, memberView[other].CanChange)
 	}
 
-	// A machine that stays keeps its status when the set changes; one that leaves and returns starts at ok.
-	if _, err := f.service.SetMachineStatus(ctx, f.member, group, f.machine, workinggroups.StatusInput{Usage: workinggroups.UsageOutOfOrder}, nil); err != nil {
+	// Management changes everything; machines.manage only machines, also those without a group.
+	managerView := listed(f.manager)
+	if !managerView[f.machine].CanChange || !managerView[f.place].CanChange || !managerView[other].CanChange {
+		t.Fatalf("manager view = %+v", managerView)
+	}
+	machineReader, _ := groupPrincipal(t, f.pool, "wgp-status-machines-read", "machines.manage", "working_groups.read")
+	machineView := listed(machineReader)
+	if !machineView[f.machine].CanChange || machineView[f.place].CanChange || !machineView[other].CanChange {
+		t.Fatalf("machine manager view = %+v", machineView)
+	}
+	// A non-member is refused before the retired check, so a retired machine answers 403 like any other.
+	if _, err := f.pool.Exec(ctx, `UPDATE machines SET status = 'retired' WHERE id = $1`, f.machine); err != nil {
+		t.Fatal(err)
+	}
+	requireAppError(t, f.service.SetMachineCondition(ctx, f.outsider, f.machine, limited, nil), http.StatusForbidden, "permission_denied")
+	if _, err := f.pool.Exec(ctx, `UPDATE machines SET status = 'active' WHERE id = $1`, f.machine); err != nil {
+		t.Fatal(err)
+	}
+
+	// The status belongs to the machine: it stays, with its history, when the machine leaves its group and returns.
+	if err := f.service.SetMachineCondition(ctx, f.member, f.machine, workinggroups.StatusInput{Usage: workinggroups.UsageOutOfOrder}, nil); err != nil {
 		t.Fatal(err)
 	}
 	second := insertWorkingGroupMachine(t, f.pool, "Second wgp-status")
+	if _, err = f.service.SetMachines(ctx, f.manager, group, []uuid.UUID{second}, nil); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(t, f.pool, `SELECT count(*) FROM working_group_status_changes WHERE machine_id = $1`, 3, f.machine)
 	if detail, err = f.service.SetMachines(ctx, f.manager, group, []uuid.UUID{f.machine, second}, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, machine := range detail.Machines {
 		if machine.ID == f.machine && machine.Usage != workinggroups.UsageOutOfOrder {
-			t.Fatalf("status lost when another machine joined: %+v", machine)
-		}
-	}
-	if _, err = f.service.SetMachines(ctx, f.manager, group, []uuid.UUID{second}, nil); err != nil {
-		t.Fatal(err)
-	}
-	assertCount(t, f.pool, `SELECT count(*) FROM working_group_status_changes WHERE machine_id = $1`, 0, f.machine)
-	if detail, err = f.service.SetMachines(ctx, f.manager, group, []uuid.UUID{f.machine, second}, nil); err != nil {
-		t.Fatal(err)
-	}
-	for _, machine := range detail.Machines {
-		if machine.ID == f.machine && (machine.Usage != workinggroups.UsageOK || machine.ChangedAt != nil) {
 			t.Fatalf("reassigned machine = %+v", machine)
 		}
+	}
+
+	// A retired machine has no status to set and drops out of the overview.
+	if _, err := f.pool.Exec(ctx, `UPDATE machines SET status = 'retired' WHERE id = $1`, other); err != nil {
+		t.Fatal(err)
+	}
+	requireAppError(t, f.service.SetMachineCondition(ctx, machineManager, other, limited, nil), http.StatusConflict, "machine_retired")
+	if _, ok := listed(f.manager)[other]; ok {
+		t.Fatal("retired machine listed")
 	}
 }
 
@@ -335,8 +380,13 @@ func TestWorkingGroupStatusDaysNotOkLast90(t *testing.T) {
 		return today.AddDate(0, 0, -daysAgo).Add(time.Duration(hour) * time.Hour)
 	}
 	change := func(machine, place *uuid.UUID, status string, when time.Time) {
+		// A machine's history carries no group.
+		owner := &group
+		if machine != nil {
+			owner = nil
+		}
 		if _, err := f.pool.Exec(ctx, `INSERT INTO working_group_status_changes(id, group_id, machine_id, place_id, status, changed_at)
-			VALUES($1, $2, $3, $4, $5, $6)`, ids.New(), group, machine, place, status, when); err != nil {
+			VALUES($1, $2, $3, $4, $5, $6)`, ids.New(), owner, machine, place, status, when); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -348,7 +398,7 @@ func TestWorkingGroupStatusDaysNotOkLast90(t *testing.T) {
 	if _, err := f.service.SetMachines(ctx, f.manager, group, []uuid.UUID{f.machine, second}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.pool.Exec(ctx, `UPDATE working_group_machines SET status = 'maintenance' WHERE machine_id = $1`, second); err != nil {
+	if _, err := f.pool.Exec(ctx, `UPDATE machines SET condition = 'maintenance' WHERE id = $1`, second); err != nil {
 		t.Fatal(err)
 	}
 	change(&second, nil, "maintenance", at(200, 9))
@@ -410,7 +460,7 @@ func TestPeopleMergeMovesWorkingGroupPinboardReferences(t *testing.T) {
 	source := insertGroupPerson(t, f.pool, "wgp-merge-source@example.test")
 	mergeExec(t, f.pool, `INSERT INTO working_group_notes(id, group_id, is_public, text, author_person_id) VALUES($1, $2, true, 'By source', $3)`,
 		ids.New(), f.group.ID, source)
-	mergeExec(t, f.pool, `UPDATE working_group_machines SET status = 'limited', status_changed_by = $2, status_changed_at = now() WHERE machine_id = $1`,
+	mergeExec(t, f.pool, `UPDATE machines SET condition = 'limited', condition_changed_by = $2, condition_changed_at = now() WHERE id = $1`,
 		f.machine, source)
 	mergeExec(t, f.pool, `UPDATE working_group_places SET status = 'limited', status_changed_by = $2, status_changed_at = now() WHERE id = $1`,
 		f.place, source)
@@ -423,7 +473,7 @@ func TestPeopleMergeMovesWorkingGroupPinboardReferences(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertCount(t, f.pool, `SELECT count(*) FROM working_group_notes WHERE author_person_id = $1`, 1, target)
-	assertCount(t, f.pool, `SELECT count(*) FROM working_group_machines WHERE status_changed_by = $1`, 1, target)
+	assertCount(t, f.pool, `SELECT count(*) FROM machines WHERE condition_changed_by = $1`, 1, target)
 	assertCount(t, f.pool, `SELECT count(*) FROM working_group_places WHERE status_changed_by = $1`, 1, target)
 	var moved int64
 	for _, m := range result.Moved {
@@ -486,7 +536,8 @@ func TestWorkingGroupNoteDeletionAndStatusStayInsideTheGroup(t *testing.T) {
 		t.Fatalf("outsider notes = %+v, %v", notes, err)
 	}
 
-	// Status paths of another group's machine and place answer 404; the other group's people are not inside this one.
+	// The status of another group's place answers 404 on this group's path; the other group's people may not change this
+	// group's machine or place, and this group's people not the other group's machine.
 	otherMachine := insertWorkingGroupMachine(t, f.pool, "Saw wgp-cross")
 	if _, err := f.service.SetMachines(ctx, f.manager, other, []uuid.UUID{otherMachine}, nil); err != nil {
 		t.Fatal(err)
@@ -497,16 +548,15 @@ func TestWorkingGroupNoteDeletionAndStatusStayInsideTheGroup(t *testing.T) {
 	}
 	otherPlace := withPlace.Places[0].ID
 	limited := workinggroups.StatusInput{Usage: workinggroups.UsageLimited}
-	_, err = f.service.SetMachineStatus(ctx, f.member, group, otherMachine, limited, nil)
-	requireAppError(t, err, http.StatusNotFound, "")
+	requireAppError(t, f.service.SetMachineCondition(ctx, f.member, otherMachine, limited, nil), http.StatusForbidden, "permission_denied")
 	_, err = f.service.SetPlaceStatus(ctx, f.member, group, otherPlace, limited, nil)
-	requireAppError(t, err, http.StatusNotFound, "")
-	_, err = f.service.SetMachineStatus(ctx, f.otherMember, other, f.machine, limited, nil)
 	requireAppError(t, err, http.StatusNotFound, "")
 	_, err = f.service.SetPlaceStatus(ctx, f.otherMember, other, f.place, limited, nil)
 	requireAppError(t, err, http.StatusNotFound, "")
-	_, err = f.service.SetMachineStatus(ctx, f.otherMember, group, f.machine, limited, nil)
-	requireAppError(t, err, http.StatusForbidden, "permission_denied")
+	requireAppError(t, f.service.SetMachineCondition(ctx, f.otherMember, f.machine, limited, nil), http.StatusForbidden, "permission_denied")
+	if err := f.service.SetMachineCondition(ctx, f.otherMember, otherMachine, limited, nil); err != nil {
+		t.Fatal(err)
+	}
 	_, err = f.service.SetPlaceStatus(ctx, f.otherMember, group, f.place, limited, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 }
@@ -521,8 +571,8 @@ func TestWorkingGroupFormerMemberLosesTheInsideRights(t *testing.T) {
 	}
 	_, err := f.service.CreateNote(ctx, f.member, workinggroups.CreateNoteInput{GroupID: &group, Text: "again"}, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
-	_, err = f.service.SetMachineStatus(ctx, f.member, group, f.machine, workinggroups.StatusInput{Usage: workinggroups.UsageLimited}, nil)
-	requireAppError(t, err, http.StatusForbidden, "permission_denied")
+	requireAppError(t, f.service.SetMachineCondition(ctx, f.member, f.machine, workinggroups.StatusInput{Usage: workinggroups.UsageLimited}, nil),
+		http.StatusForbidden, "permission_denied")
 	_, err = f.service.SetPlaceStatus(ctx, f.member, group, f.place, workinggroups.StatusInput{Usage: workinggroups.UsageLimited}, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	notes, err := f.service.ListNotes(ctx, f.member, &group)

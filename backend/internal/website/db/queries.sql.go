@@ -1013,27 +1013,25 @@ func (q *Queries) ListWebsiteImages(ctx context.Context) ([]ListWebsiteImagesRow
 }
 
 const listWebsiteLiveMachines = `-- name: ListWebsiteLiveMachines :many
-SELECT l.machine_id, d.slug, m.status AS machine_status, COALESCE(w.status, 'ok')::text AS usage_status, w.status_until,
+SELECT l.machine_id, d.slug, m.condition, m.condition_until,
        EXISTS (SELECT 1 FROM machine_runs r WHERE r.machine_id = m.id AND r.deleted_at IS NULL
                AND ((r.source = 'manual' AND r.state IS NULL AND r.ended_at > $1::timestamptz)
                     OR (r.source = 'recorded' AND r.state = 'running')))::boolean AS running
 FROM website_device_machines l JOIN website_devices d ON d.id = l.device_id JOIN machines m ON m.id = l.machine_id
-LEFT JOIN working_group_machines w ON w.machine_id = m.id
 WHERE d.published AND d.show_live AND m.status <> 'retired'
 ORDER BY d.position, d.created_at, lower(m.name), m.id
 `
 
 type ListWebsiteLiveMachinesRow struct {
-	MachineID     uuid.UUID
-	Slug          string
-	MachineStatus string
-	UsageStatus   string
-	StatusUntil   pgtype.Date
-	Running       bool
+	MachineID      uuid.UUID
+	Slug           string
+	Condition      string
+	ConditionUntil pgtype.Date
+	Running        bool
 }
 
-// Machines of published descriptions with show_live, with what decides whether a visitor can use them. The note of a
-// working group's status is internal and not selected. A manual run is running until its planned end.
+// Machines of published descriptions with show_live, with what decides whether a visitor can use them. The note of the
+// condition is internal and not selected. A manual run is running until its planned end.
 func (q *Queries) ListWebsiteLiveMachines(ctx context.Context, now time.Time) ([]ListWebsiteLiveMachinesRow, error) {
 	rows, err := q.db.Query(ctx, listWebsiteLiveMachines, now)
 	if err != nil {
@@ -1046,9 +1044,8 @@ func (q *Queries) ListWebsiteLiveMachines(ctx context.Context, now time.Time) ([
 		if err := rows.Scan(
 			&i.MachineID,
 			&i.Slug,
-			&i.MachineStatus,
-			&i.UsageStatus,
-			&i.StatusUntil,
+			&i.Condition,
+			&i.ConditionUntil,
 			&i.Running,
 		); err != nil {
 			return nil, err

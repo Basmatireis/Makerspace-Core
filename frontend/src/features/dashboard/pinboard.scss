@@ -80,6 +80,13 @@
   white-space: nowrap;
 }
 
+// A name that opens the status dialog: a ghost button that still reads like the plain name of the list.
+.db-pb__name--button {
+  justify-content: flex-start;
+  padding-inline: $spacing-02;
+  margin-inline-start: calc(-1 * #{$spacing-02});
+}
+
 .db-pb__state {
   flex: none;
   color: theme.$text-secondary;

@@ -632,6 +632,8 @@ func classifyAdapterError(err error) string {
 		return "tls_serial_mismatch"
 	case errors.Is(err, errStorageWorkerStalled):
 		return "storage_worker_stalled"
+	case errors.Is(err, errFTPSConnectionLimit):
+		return "ftps_connection_limit"
 	case strings.Contains(message, "ftps") &&
 		(strings.Contains(message, "i/o timeout") || strings.Contains(message, "deadline exceeded")):
 		// The printer accepted the connection but stopped answering.
@@ -652,6 +654,9 @@ func classifyAdapterError(err error) string {
 		return "mqtt_authentication_failed"
 	case strings.Contains(message, "mqtt"):
 		return "mqtt_unavailable"
+	case strings.Contains(message, "ftps greeting"):
+		// Before the wording checks below: the printer's own reply is part of the message.
+		return "ftps_protocol_failed"
 	case strings.Contains(message, "queue is full") || strings.Contains(message, "exceeds 2 gib"):
 		return "artifact_backlog_full"
 	case strings.Contains(message, "ambiguous"):
@@ -676,7 +681,7 @@ func classifyAdapterError(err error) string {
 		return "ftps_listing_failed"
 	case strings.Contains(message, "connect to bambu ftps"):
 		return "ftps_control_connect_failed"
-	case strings.Contains(message, "ftps greeting") || strings.Contains(message, "initialize bambu ftps"):
+	case strings.Contains(message, "initialize bambu ftps"):
 		return "ftps_protocol_failed"
 	case strings.Contains(message, "ftps"):
 		return "ftps_unavailable"

@@ -77,6 +77,9 @@ func ConnectorProblemMessage(problem ConnectorProblem, code string) string {
 		case "ftps_timeout", "ftps_protocol_failed", "ftps_control_tls_failed":
 			return "The printer's file storage does not answer, so print files and timelapses are not fetched. " +
 				"Restarting the printer usually helps" + suffix + "."
+		case "ftps_connection_limit":
+			return "The printer refuses access to its file storage because too many connections are open, so print files " +
+				"and timelapses are not fetched. Restart the printer after the current print" + suffix + "."
 		case "ftps_authentication_failed":
 			return "The printer rejects the access code, so print files and timelapses are not fetched" + suffix + "."
 		case "storage_worker_stalled":

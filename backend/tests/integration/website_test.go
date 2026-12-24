@@ -411,10 +411,8 @@ func TestPublicWebsiteMachineStatus(t *testing.T) {
 			t.Fatalf("%s: %v", sql, err)
 		}
 	}
-	machine, hidden, group := f.addMachine(t), ids.New(), ids.New()
+	machine, hidden := f.addMachine(t), ids.New()
 	exec(`INSERT INTO machines (id, process_id, name) SELECT $1, process_id, 'Internal machine' FROM machines WHERE id = $2`, hidden, machine)
-	exec(`INSERT INTO working_groups (id, name) VALUES ($1, 'Website group')`, group)
-	exec(`INSERT INTO working_group_machines (group_id, machine_id) VALUES ($1, $2)`, group, machine)
 	for name, input := range map[string]website.DeviceInput{
 		"Shown": {MachineIDs: []uuid.UUID{machine}, ShowLive: true}, "Without status": {MachineIDs: []uuid.UUID{hidden}},
 	} {
@@ -440,7 +438,7 @@ func TestPublicWebsiteMachineStatus(t *testing.T) {
 	check := func(when, status, availableFrom string) {
 		t.Helper()
 		body := read()
-		// The whole answer: nothing of the run, the note, the group or the other machine may appear in it.
+		// The whole answer: nothing of the run, the note or the other machine may appear in it.
 		want := `{"items":[{"availableFrom":` + availableFrom + `,"device":"shown","name":"Website printer",` +
 			`"progressPercent":null,"remainingMinutes":null,"state":"unknown","status":"` + status + `"}]}`
 		var got, expected any
@@ -451,10 +449,10 @@ func TestPublicWebsiteMachineStatus(t *testing.T) {
 			t.Fatalf("%s: got %s, want %s", when, body, want)
 		}
 	}
-	setGroupStatus := func(status, until string) {
+	setCondition := func(status, until string) {
 		t.Helper()
-		exec(`UPDATE working_group_machines SET status = $2, status_note = 'Secret note', status_until = NULLIF($3, '')::date
-			WHERE machine_id = $1`, machine, status, until)
+		exec(`UPDATE machines SET condition = $2, condition_note = 'Secret note', condition_until = $3::date WHERE id = $1`,
+			machine, status, until)
 	}
 
 	check("no run", "available", "null")
@@ -473,16 +471,13 @@ func TestPublicWebsiteMachineStatus(t *testing.T) {
 		}
 		exec(`UPDATE ` + table + ` SET hidden_from_signage = false`)
 	}
-	setGroupStatus("limited", "2999-01-20")
+	setCondition("limited", "2999-01-20")
 	check("limited", "in_use", "null")
-	setGroupStatus("out_of_order", "2999-01-20")
+	setCondition("out_of_order", "2999-01-20")
 	check("broken", "out_of_order", `"2999-01-20"`)
-	setGroupStatus("maintenance", "2020-01-20")
+	setCondition("maintenance", "2020-01-20")
 	check("overdue", "maintenance", "null")
-	exec(`UPDATE working_group_machines SET status = 'ok', status_note = NULL, status_until = NULL WHERE machine_id = $1`, machine)
-	exec(`UPDATE machines SET status = 'maintenance' WHERE id = $1`, machine)
-	check("maintenance in the logbook", "maintenance", "null")
-	exec(`UPDATE machines SET status = 'active' WHERE id = $1`, machine)
+	exec(`UPDATE machines SET condition = 'ok', condition_note = NULL, condition_until = NULL WHERE id = $1`, machine)
 	exec(`UPDATE machine_runs SET ended_at = now() - interval '1 minute' WHERE id = $1`, run)
 	check("run over", "available", "null")
 }

@@ -639,7 +639,7 @@ func (s *Service) KioskMachines(ctx context.Context, p authorization.Principal) 
 	for _, row := range rows {
 		availability := AvailabilityAvailable
 		switch {
-		case MachineStatus(row.Status) == MachineStatusMaintenance:
+		case conditionBlocks(row.Condition):
 			availability = AvailabilityMaintenance
 		case busy[row.ID]:
 			availability = AvailabilityInUse

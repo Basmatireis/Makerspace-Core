@@ -119,6 +119,8 @@ type bambuH2DAdapter struct {
 	newFTPS func(context.Context) (bambuFTPS, error)
 	// stallAfter replaces storageWorkerStallAfter in tests.
 	stallAfter time.Duration
+	// storage pauses FTPS access while the printer's storage does not respond.
+	storage storageGate
 }
 
 func NewBambuH2D(
@@ -322,6 +324,8 @@ func (a *bambuH2DAdapter) Run(ctx context.Context, sink Sink) error {
 			if message.state != "" {
 				if message.state == ConnectivityOnline {
 					ready = false
+					// The printer may have restarted, which frees a hanging storage.
+					a.storage.retryNow()
 					snapshotTimer.Reset(15 * time.Second)
 				} else if message.state == ConnectivityOffline && processor.noteDisconnected(time.Now().UTC()) {
 					if err = commitBambuProcessorState(ctx, sink, processor, nil); err != nil {

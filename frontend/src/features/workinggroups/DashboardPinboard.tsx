@@ -5,6 +5,7 @@ import {
   CheckmarkFilled,
   ChevronDown,
   ChevronUp,
+  Edit,
   ErrorFilled,
   InformationFilled,
   TrashCan,
@@ -57,6 +58,9 @@ const STATUS_ICON = {
   out_of_order: ErrorFilled,
 } as const;
 
+/** Machines that no working group looks after are listed under this heading. */
+const NO_GROUP = 'No working group';
+
 const notOkFirst = (a: WorkingGroupStatusItem, b: WorkingGroupStatusItem) =>
   STATUS_SEVERITY[a.status] - STATUS_SEVERITY[b.status] || a.name.localeCompare(b.name);
 
@@ -71,7 +75,8 @@ function noteTag(note: WorkingGroupNote) {
 
 /**
  * The working-groups part of the dashboard: a pinboard of what needs attention (for you, machines and places that are
- * not ok, notes) and, in the same card, every machine and place per group. It loads lazily.
+ * not ok, notes) and, in the same card, every machine and place per group. A machine has one status, set right here
+ * by whoever may (machine managers, working-group management and the members of its group). It loads lazily.
  */
 export default function DashboardPinboard() {
   const currentUser = useCurrentUser();
@@ -94,8 +99,6 @@ export default function DashboardPinboard() {
   const items = [...status.data.items].sort(notOkFirst);
   if (items.length === 0 && notes.data.items.length === 0) return null;
 
-  const insideGroup = (id: string) =>
-    manage || groups.data.items.some((group) => group.id === id && (group.isMember || group.isLead));
   const toggle = (id: string) =>
     setExpanded((previous) => {
       const next = new Set(previous);
@@ -119,18 +122,22 @@ export default function DashboardPinboard() {
 
   const broken = items.filter((item) => item.status !== 'ok').length;
   const grouped = new Map<string, WorkingGroupStatusItem[]>();
-  for (const item of items) grouped.set(item.group.name, [...(grouped.get(item.group.name) ?? []), item]);
-  const byGroup = [...grouped].sort(([a], [b]) => a.localeCompare(b));
+  for (const item of items) {
+    const name = item.group?.name ?? NO_GROUP;
+    grouped.set(name, [...(grouped.get(name) ?? []), item]);
+  }
+  // Groups by name; the machines without a group come last.
+  const byGroup = [...grouped].sort(
+    ([a], [b]) => Number(a === NO_GROUP) - Number(b === NO_GROUP) || a.localeCompare(b),
+  );
+  const canChangeAny = items.some((item) => item.canChange);
 
-  const target = (item: WorkingGroupStatusItem): StatusTarget => ({
-    kind: item.kind,
-    id: item.id,
-    groupId: item.group.id,
-    name: item.name,
-    status: item.status,
-    note: item.note,
-    until: item.until,
-  });
+  const target = (item: WorkingGroupStatusItem): StatusTarget => {
+    const state = { id: item.id, name: item.name, status: item.status, note: item.note, until: item.until };
+    return item.kind === 'place' && item.group
+      ? { ...state, kind: 'place', groupId: item.group.id }
+      : { ...state, kind: 'machine' };
+  };
 
   const columns: Column<Row>[] = [
     {
@@ -195,7 +202,7 @@ export default function DashboardPinboard() {
                     <dt>Days not ok, last {STATUS_WINDOW_DAYS}</dt>
                     <dd>{item.daysNotOkLast90}</dd>
                   </dl>
-                  {insideGroup(item.group.id) && (
+                  {item.canChange && (
                     <Button kind="tertiary" size="sm" onClick={() => change.open(target(item))}>
                       Change status
                     </Button>
@@ -216,7 +223,7 @@ export default function DashboardPinboard() {
         if (row.type === 'status')
           return (
             <>
-              {row.item.group.name}
+              {row.item.group?.name ?? NO_GROUP}
               <span className="wg-muted">Workshop status</span>
             </>
           );
@@ -273,6 +280,16 @@ export default function DashboardPinboard() {
           ) : null
         ) : row.type === 'yours' ? (
           <OpenButton task={row.task} />
+        ) : row.item.canChange ? (
+          <Button
+            kind="ghost"
+            size="sm"
+            hasIconOnly
+            renderIcon={Edit}
+            iconDescription={`Change status of ${row.item.name}`}
+            tooltipPosition="left"
+            onClick={() => change.open(target(row.item))}
+          />
         ) : null,
     },
   ];
@@ -320,7 +337,7 @@ export default function DashboardPinboard() {
               row.type === 'yours'
                 ? `For you ${row.task.title} ${row.task.groupName}`
                 : row.type === 'status'
-                  ? `${STATUS_LABEL[row.item.status]} ${row.item.name} ${row.item.note ?? ''} ${row.item.group.name}`
+                  ? `${STATUS_LABEL[row.item.status]} ${row.item.name} ${row.item.note ?? ''} ${row.item.group?.name ?? NO_GROUP}`
                   : `${row.note.text} ${personName(row.note.author)} ${row.note.groupName ?? ''}`
             }
             defaultSort={{ key: '', direction: 'ASC' }}
@@ -337,6 +354,7 @@ export default function DashboardPinboard() {
               All machines and places
               <span className="wg-muted">
                 {items.length - broken} of {items.length} working
+                {canChangeAny && ' · select a name to change its status'}
               </span>
             </h3>
             <div className="db-pb__groups">
@@ -354,7 +372,19 @@ export default function DashboardPinboard() {
                       return (
                         <li key={item.id} className={`db-pb__item db-pb__item--${item.status}`}>
                           <Icon size={16} aria-hidden />
-                          <span className="db-pb__name">{item.name}</span>
+                          {item.canChange ? (
+                            <Button
+                              kind="ghost"
+                              size="sm"
+                              className="db-pb__name db-pb__name--button"
+                              aria-label={`${item.name}: change status`}
+                              onClick={() => change.open(target(item))}
+                            >
+                              {item.name}
+                            </Button>
+                          ) : (
+                            <span className="db-pb__name">{item.name}</span>
+                          )}
                           <span className="db-pb__state">{STATUS_LABEL[item.status]}</span>
                         </li>
                       );

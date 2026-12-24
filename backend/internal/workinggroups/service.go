@@ -437,19 +437,13 @@ func (s *Service) SetMachines(
 		if unchanged {
 			return nil
 		}
-		// Only machines that leave or join change: a machine that stays keeps its status. A machine that leaves loses
-		// its status and history, so it starts at ok in whatever group takes it next.
+		// Only machines that leave or join change. The status of a machine belongs to the machine and stays with it.
 		for _, machine := range current {
 			if slices.Contains(wanted, machine.ID) {
 				continue
 			}
 			if err := q.DeleteWorkingGroupMachine(ctx, workinggroupsdb.DeleteWorkingGroupMachineParams{
 				GroupID: groupID, MachineID: machine.ID,
-			}); err != nil {
-				return err
-			}
-			if err := q.DeleteWorkingGroupMachineStatusChanges(ctx, workinggroupsdb.DeleteWorkingGroupMachineStatusChangesParams{
-				GroupID: groupID, MachineID: &machine.ID,
 			}); err != nil {
 				return err
 			}

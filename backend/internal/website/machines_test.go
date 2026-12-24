@@ -12,27 +12,25 @@ func TestLiveMachineStatus(t *testing.T) {
 	today := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
 	back := today.AddDate(0, 0, 21)
 	for name, test := range map[string]struct {
-		logbook, group string
-		until          *time.Time
-		running        bool
-		status         MachineStatus
-		from           *time.Time
-		printing       MachineStatus
+		condition string
+		until     *time.Time
+		running   bool
+		status    MachineStatus
+		from      *time.Time
+		printing  MachineStatus
 	}{
-		"free":                       {"active", "ok", nil, false, MachineAvailable, nil, MachineInUse},
-		"running":                    {"active", "ok", nil, true, MachineInUse, nil, MachineInUse},
-		"limited is usable":          {"active", "limited", &back, false, MachineAvailable, nil, MachineInUse},
-		"broken wins over a run":     {"active", "out_of_order", &back, true, MachineOutOfOrder, &back, MachineOutOfOrder},
-		"back today":                 {"active", "maintenance", &today, false, MachineMaintenance, &today, MachineMaintenance},
-		"no date":                    {"active", "maintenance", nil, false, MachineMaintenance, nil, MachineMaintenance},
-		"group wins over logbook":    {"maintenance", "out_of_order", &back, false, MachineOutOfOrder, &back, MachineOutOfOrder},
-		"logbook knows no date":      {"maintenance", "limited", &back, true, MachineMaintenance, nil, MachineMaintenance},
-		"yesterday promises nothing": {"active", "out_of_order", new(today.AddDate(0, 0, -1)), false, MachineOutOfOrder, nil, MachineOutOfOrder},
+		"free":                       {"ok", nil, false, MachineAvailable, nil, MachineInUse},
+		"running":                    {"ok", nil, true, MachineInUse, nil, MachineInUse},
+		"limited is usable":          {"limited", &back, false, MachineAvailable, nil, MachineInUse},
+		"broken wins over a run":     {"out_of_order", &back, true, MachineOutOfOrder, &back, MachineOutOfOrder},
+		"back today":                 {"maintenance", &today, false, MachineMaintenance, &today, MachineMaintenance},
+		"no date":                    {"maintenance", nil, false, MachineMaintenance, nil, MachineMaintenance},
+		"yesterday promises nothing": {"out_of_order", new(today.AddDate(0, 0, -1)), false, MachineOutOfOrder, nil, MachineOutOfOrder},
 	} {
 		t.Run(name, func(t *testing.T) {
-			row := websitedb.ListWebsiteLiveMachinesRow{MachineStatus: test.logbook, UsageStatus: test.group, Running: test.running}
+			row := websitedb.ListWebsiteLiveMachinesRow{Condition: test.condition, Running: test.running}
 			if test.until != nil {
-				row.StatusUntil = pgtype.Date{Time: *test.until, Valid: true}
+				row.ConditionUntil = pgtype.Date{Time: *test.until, Valid: true}
 			}
 			got := liveMachineFrom(row, today)
 			if got.Status != test.status || got.WhilePrinting() != test.printing {

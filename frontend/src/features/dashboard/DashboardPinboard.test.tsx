@@ -53,6 +53,15 @@ function serve(permissions: PermissionId[], ownNote = false) {
             group: { id: printId, name: 'Printing' },
             status: 'ok',
             daysNotOkLast90: 0,
+            canChange: true,
+          },
+          {
+            kind: 'machine',
+            id: '0192f6f8-743e-7c77-a349-cd07c3e8e103',
+            name: 'Laser engraver',
+            status: 'ok',
+            daysNotOkLast90: 0,
+            canChange: false,
           },
           {
             kind: 'machine',
@@ -64,6 +73,7 @@ function serve(permissions: PermissionId[], ownNote = false) {
             changedAt: '2026-02-01T10:00:00Z',
             changedBy: grace,
             daysNotOkLast90: 12,
+            canChange: false,
           },
         ],
       }),
@@ -158,14 +168,44 @@ describe('dashboard pinboard', () => {
 
     // Every machine and place, per group, with how many of them work.
     const all = screen.getByRole('heading', { name: /^All machines and places/ }).parentElement as HTMLElement;
-    expect(all).toHaveTextContent(/1 of 2 working/);
+    expect(all).toHaveTextContent(/2 of 3 working/);
     const names = within(all)
       .getAllByRole('listitem')
       .map((item) => item.textContent ?? '');
     expect(names.some((name) => name.includes('Table saw') && name.includes('Out of order'))).toBe(true);
     expect(names.some((name) => name.includes('Prusa CORE One'))).toBe(true);
+    // A machine without a working group is listed too, under its own heading, after the groups.
+    const headings = within(all)
+      .getAllByRole('heading', { level: 4 })
+      .map((heading) => heading.firstChild?.textContent);
+    expect(headings).toEqual(['Printing', 'Woodworking', 'No working group']);
+    expect(within(all).getByText('Laser engraver')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Write a ticket' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'All tickets' })).toHaveAttribute('href', '/working-groups/tasks');
+  });
+
+  it('sets the status of a machine from the list of all machines, where the caller may', async () => {
+    const user = userEvent.setup();
+    serve([PermissionId.working_groupsread]);
+    let saved: unknown;
+    server.use(
+      http.put('*/api/v1/machines/0192f6f8-743e-7c77-a349-cd07c3e8e101/condition', async ({ request }) => {
+        saved = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderRoute(<App />, '/dashboard');
+    const all = (await screen.findByRole('heading', { name: /^All machines and places/ })).parentElement as HTMLElement;
+    expect(all).toHaveTextContent('select a name to change its status');
+    // Only Prusa CORE One is the caller's to change: a member of Printing, no machine or group management.
+    expect(within(all).queryByRole('button', { name: /Laser engraver/ })).not.toBeInTheDocument();
+    expect(within(all).queryByRole('button', { name: /^Table saw: change/ })).not.toBeInTheDocument();
+    await user.click(within(all).getByRole('button', { name: 'Prusa CORE One: change status' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change status of Prusa CORE One' });
+    await user.click(within(dialog).getByLabelText('Out of order'));
+    await user.type(within(dialog).getByLabelText('Note'), 'Heater fault');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saved).toEqual({ status: 'out_of_order', note: 'Heater fault' }));
   });
 
   it('lets management pin a makerspace note and remove a note with the trash button', async () => {
