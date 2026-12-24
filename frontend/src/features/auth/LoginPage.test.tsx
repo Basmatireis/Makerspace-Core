@@ -5,7 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { currentUserFixture } from '../../test/fixtures';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
+import { BrandingProvider, defaultPublicConfiguration } from '../branding/branding';
 import { LoginPage } from './LoginPage';
+import { startMachineScene } from './machine-scene/scene';
+
+vi.mock('./machine-scene/scene', () => ({ startMachineScene: vi.fn() }));
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -221,5 +225,71 @@ describe('sign-in with an emailed code', () => {
 
     expect(await screen.findByText('Enter a valid email address.')).toBeInTheDocument();
     expect(requested).not.toHaveBeenCalled();
+  });
+});
+
+describe('the scene beside the form', () => {
+  function sceneWithWebGL() {
+    vi.stubGlobal('WebGL2RenderingContext', class {});
+    const scene = { setPlaying: vi.fn(), dispose: vi.fn() };
+    vi.mocked(startMachineScene).mockReset().mockReturnValue(scene);
+    return scene;
+  }
+
+  it('plays, can be paused, and stops with the page', async () => {
+    const scene = sceneWithWebGL();
+    const user = userEvent.setup();
+    const { unmount } = renderRoute(<LoginPage />, '/login');
+
+    await waitFor(() => expect(scene.setPlaying).toHaveBeenLastCalledWith(true));
+    await user.click(screen.getByRole('button', { name: 'Pause animation' }));
+    expect(scene.setPlaying).toHaveBeenLastCalledWith(false);
+    await user.click(screen.getByRole('button', { name: 'Play animation' }));
+    expect(scene.setPlaying).toHaveBeenLastCalledWith(true);
+
+    unmount();
+    expect(scene.dispose).toHaveBeenCalled();
+  });
+
+  it('starts paused for people who prefer reduced motion', async () => {
+    const scene = sceneWithWebGL();
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    renderRoute(<LoginPage />, '/login');
+
+    expect(await screen.findByRole('button', { name: 'Play animation' })).toBeInTheDocument();
+    await waitFor(() => expect(scene.setPlaying).toHaveBeenCalledWith(false));
+    expect(scene.setPlaying).not.toHaveBeenCalledWith(true);
+  });
+
+  it('leaves the form alone when the browser cannot draw it', async () => {
+    sceneWithWebGL();
+    vi.mocked(startMachineScene).mockReturnValue(null);
+    renderRoute(<LoginPage />, '/login');
+
+    await waitFor(() => expect(startMachineScene).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /animation/ })).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+  });
+
+  it('gives way to a sign-in background of the installation', async () => {
+    sceneWithWebGL();
+    const configuration = {
+      ...defaultPublicConfiguration,
+      assets: { ...defaultPublicConfiguration.assets, authenticationBackgroundUrl: '/custom.webp' },
+    };
+    server.use(http.get('*/api/v1/public/config', () => HttpResponse.json(configuration)));
+    renderRoute(
+      <BrandingProvider>
+        <LoginPage />
+      </BrandingProvider>,
+      '/login',
+    );
+
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /animation/ })).not.toBeInTheDocument());
   });
 });
