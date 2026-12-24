@@ -31,9 +31,11 @@ type LiveTimelapse struct {
 	RunID, MachineID uuid.UUID
 	MachineName      string
 	EndedAt          time.Time
-	SHA256           string
-	SizeBytes        int64
-	fileID           uuid.UUID
+	// PrintSeconds is how long the print took; zero while the start is unknown.
+	PrintSeconds int64
+	SHA256       string
+	SizeBytes    int64
+	fileID       uuid.UUID
 }
 
 // TimelapseFile is a timelapse video together with its bytes.
@@ -53,39 +55,29 @@ type timelapseNeed struct {
 	count      int
 }
 
-// timelapseNeedsOf collects the distinct needs of the publication's timelapse widgets; widgets that differ
-// only in count share one need with the largest count. present reports any timelapse widget at all.
+// timelapseNeedsOf collects the distinct needs of the publication's timelapse widgets and posters with a timelapse
+// scene; those that differ only in count share one need with the largest count. present reports any of them at all.
 func timelapseNeedsOf(manifest Manifest) (needs []timelapseNeed, present bool) {
 	byKey := map[string]int{}
-	for _, raw := range manifestWidgets(manifest) {
-		var widget struct {
-			Type       WidgetType      `json:"type"`
-			Source     TimelapseSource `json:"source"`
-			MachineIDs []uuid.UUID     `json:"machineIds"`
-			Count      int             `json:"count"`
-			MaxAgeDays int             `json:"maxAgeDays"`
-		}
-		if json.Unmarshal(raw, &widget) != nil || widget.Type != WidgetTimelapse {
-			continue
-		}
+	add := func(all bool, machineIDs []uuid.UUID, count, maxAgeDays int) {
 		present = true
 		need := timelapseNeed{
-			all:        widget.Source == TimelapseSourceAll,
-			maxAgeDays: min(max(widget.MaxAgeDays, 0), maxTimelapseAgeDays),
-			count:      min(max(widget.Count, 0), maxTimelapseCount),
+			all:        all,
+			maxAgeDays: min(max(maxAgeDays, 0), maxTimelapseAgeDays),
+			count:      min(max(count, 0), maxTimelapseCount),
 		}
 		if !need.all {
 			set := map[uuid.UUID]struct{}{}
-			for _, id := range widget.MachineIDs {
+			for _, id := range machineIDs {
 				set[id] = struct{}{}
 			}
 			need.machines = sortedIDs(set)
 			if len(need.machines) == 0 {
-				continue
+				return
 			}
 		}
 		if need.count == 0 {
-			continue
+			return
 		}
 		var key bytes.Buffer
 		if need.all {
@@ -97,10 +89,28 @@ func timelapseNeedsOf(manifest Manifest) (needs []timelapseNeed, present bool) {
 		key.WriteString("/" + strconv.Itoa(need.maxAgeDays))
 		if index, seen := byKey[key.String()]; seen {
 			needs[index].count = max(needs[index].count, need.count)
-			continue
+			return
 		}
 		byKey[key.String()] = len(needs)
 		needs = append(needs, need)
+	}
+	for _, raw := range manifestWidgets(manifest) {
+		var widget struct {
+			Type       WidgetType      `json:"type"`
+			Source     TimelapseSource `json:"source"`
+			MachineIDs []uuid.UUID     `json:"machineIds"`
+			Count      int             `json:"count"`
+			MaxAgeDays int             `json:"maxAgeDays"`
+		}
+		if json.Unmarshal(raw, &widget) != nil || widget.Type != WidgetTimelapse {
+			continue
+		}
+		add(widget.Source == TimelapseSourceAll, widget.MachineIDs, widget.Count, widget.MaxAgeDays)
+	}
+	for _, poster := range manifestPosters(manifest) {
+		if poster.shows(PosterSceneTimelapse) {
+			add(len(poster.MachineIDs) == 0, poster.MachineIDs, poster.TimelapseCount, poster.TimelapseMaxAgeDays)
+		}
 	}
 	return needs, present
 }
@@ -153,6 +163,7 @@ func (s *Service) timelapseSelection(
 			clips = append(clips, LiveTimelapse{
 				RunID: row.RunID, MachineID: row.MachineID, MachineName: row.MachineName, EndedAt: row.EndedAt.UTC(),
 				SHA256: hex.EncodeToString(row.Sha256), SizeBytes: row.SizeBytes, fileID: row.FileID,
+				PrintSeconds: row.PrintSeconds,
 			})
 		}
 	}

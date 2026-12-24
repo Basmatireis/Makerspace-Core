@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { AccordionItem, Button, Select, SelectItem, TextInput, Toggle } from '@carbon/react';
 import { useQuery } from '@tanstack/react-query';
 import type { SignageBlock } from '../../../api/generated/models';
-import { useMachineOptions } from '../preview';
+import { useMachineOptions, usePosterBrand } from '../preview';
 import { assetsQuery, templatesQuery } from '../queries';
 import { sceneGridSize } from '../render/aspect';
 import type { Draft } from '../sceneDraft';
@@ -66,6 +66,7 @@ export function BlockProperties({
   onSelect: (ids: string[]) => void;
 }) {
   const { machines, known } = useMachineOptions();
+  const brand = usePosterBrand();
   const templates = useQuery(templatesQuery()).data?.items ?? [];
   const assets = useQuery(assetsQuery()).data?.items ?? [];
   const id = block.id;
@@ -98,7 +99,7 @@ export function BlockProperties({
             id="bp-type"
             labelText="Shows"
             value={type}
-            onChange={(event) => emit(setWidgetType(draft.blocks, id, event.target.value as WidgetType))}
+            onChange={(event) => emit(setWidgetType(draft.blocks, id, event.target.value as WidgetType, brand))}
           >
             {WIDGET_TYPES.map((t) => (
               <SelectItem key={t} value={t} text={WIDGET_LABELS[t]} />

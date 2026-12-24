@@ -1,0 +1,662 @@
+/* The poster widget (PosterWidget.tsx), laid out in fixed pixels on a sheet of 1080 x 1920. The colours come as
+   custom properties from posterColors.ts. */
+
+/* The poster's own typefaces, Latin subset; other characters use the fallbacks. The build hashes the files and the
+   player's service worker precaches them. */
+@font-face {
+  font-family: 'Sofia Sans Extra Condensed';
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url('~@fontsource/sofia-sans-extra-condensed/files/sofia-sans-extra-condensed-latin-900-normal.woff2')
+    format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('~@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-normal.woff2') format('woff2');
+}
+
+.po {
+  position: relative;
+  overflow: hidden;
+  background: var(--po-ground);
+  color: var(--po-text);
+  line-height: 1;
+  text-align: start;
+}
+.po__sheet {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  inline-size: 1080px;
+  block-size: 1920px;
+  overflow: hidden;
+  background: var(--po-ground);
+  transform: translate(-50%, -50%) scale(var(--po-scale));
+}
+.po p {
+  margin: 0;
+}
+.po .po-k {
+  font-family: 'Sofia Sans Extra Condensed', 'Arial Narrow', sans-serif;
+  font-weight: 900;
+  line-height: 0.82;
+  text-transform: uppercase;
+  white-space: nowrap;
+  word-spacing: 0.06em;
+}
+.po .po-k,
+.po .po-k * {
+  letter-spacing: -0.012em;
+}
+.po .po-m {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.po-title {
+  position: absolute;
+  inset-block-start: 44px;
+  inset-inline-start: 36px;
+}
+.po-title span {
+  display: block;
+}
+
+/* Column */
+.po-column {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 176px;
+  background: var(--po-primary);
+  color: var(--po-on-primary);
+  transition:
+    background 0.5s,
+    color 0.5s;
+}
+.po-column--alternate {
+  background: var(--po-secondary);
+  color: var(--po-on-secondary);
+}
+.po .po-column__clock {
+  position: absolute;
+  inset-block-start: 34px;
+  inset-inline: 0;
+  font-size: 186px;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.76;
+  text-align: center;
+}
+.po-column__clock span {
+  display: block;
+}
+.po-column__clock span + span {
+  margin-block-start: 14px;
+}
+.po .po-column__day {
+  position: absolute;
+  inset-block-start: 326px;
+  inset-inline: 0;
+  font-size: 25px;
+  text-align: center;
+  white-space: nowrap;
+}
+/* Vertical text turns the logical directions, so vertical texts are placed with physical ones. */
+.po .po-column__name {
+  position: absolute;
+  top: 410px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 176px;
+  height: 1298px;
+  line-height: 176px;
+  transform: rotate(180deg);
+  writing-mode: vertical-rl;
+}
+.po-column__logo {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  display: grid;
+  place-items: center;
+  block-size: 190px;
+}
+.po-column__logo img {
+  inline-size: 140px;
+  block-size: 140px;
+  object-fit: contain;
+}
+
+/* Stage: the changing scenes and the stripes that wipe over them */
+.po-stage {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 176px;
+  inline-size: 904px;
+  block-size: 1400px;
+  overflow: hidden;
+}
+.po-stage__scene,
+.po-stage__scene > div {
+  position: absolute;
+  inset: 0;
+}
+.po-wipe {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  color: var(--po-accent);
+}
+.po-wipe--live {
+  color: var(--po-secondary);
+}
+.po-wipe--calendar,
+.po-wipe--timelapse {
+  color: var(--po-primary);
+}
+.po-wipe i {
+  margin-inline-end: -1px;
+  background: currentcolor;
+  transform: scaleY(0);
+  animation: po-wipe 1.15s cubic-bezier(0.7, 0, 0.25, 1) both;
+  animation-delay: calc(var(--po-stripe) * 55ms);
+}
+@keyframes po-wipe {
+  0% {
+    transform: scaleY(0);
+    transform-origin: 50% 100%;
+  }
+  45% {
+    transform: scaleY(1);
+    transform-origin: 50% 100%;
+  }
+  55% {
+    transform: scaleY(1);
+    transform-origin: 50% 0;
+  }
+  100% {
+    transform: scaleY(0);
+    transform-origin: 50% 0;
+  }
+}
+
+/* Machines */
+.po-machines__drawing {
+  position: absolute;
+  inset-block-end: 78px;
+  inset-inline-start: 0;
+  display: block;
+  inline-size: 904px;
+  block-size: 590px;
+}
+.po .po-machines__line {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  min-block-size: 77px;
+  padding: 18px 36px;
+  background: var(--po-band);
+  color: #fff;
+  white-space: nowrap;
+}
+
+/* Livestream and timelapse: the picture and the figures below it */
+.po-live__picture {
+  position: relative;
+  overflow: hidden;
+  background: #17181c;
+}
+.po-live__picture video {
+  position: absolute;
+  inset: 0;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.po-live__picture::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  block-size: 260px;
+  background: linear-gradient(#0b0818b3, #0b081800);
+}
+.po-live--1 .po-live__picture,
+.po-timelapse .po-live__picture {
+  block-size: 1030px;
+}
+.po-live__printer {
+  position: relative;
+}
+.po .po-live__badge {
+  position: absolute;
+  inset-block-start: 44px;
+  inset-inline-start: 36px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  color: #fff;
+  font-size: 150px;
+}
+.po-live__badge::before {
+  content: '';
+  inline-size: 58px;
+  block-size: 58px;
+  border-radius: 50%;
+  background: var(--po-secondary);
+  animation: po-pulse 2.4s ease-in-out infinite;
+}
+@keyframes po-pulse {
+  50% {
+    transform: scale(0.62);
+  }
+}
+.po-info {
+  block-size: 370px;
+  padding: 38px 36px 0;
+}
+.po-info__head,
+.po-info__foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.po-info__head .po-k {
+  font-size: 150px;
+}
+.po-info__figure {
+  color: var(--po-highlight);
+  font-variant-numeric: tabular-nums;
+}
+.po-bar {
+  --po-gap: repeating-linear-gradient(90deg, #000 0 15px, #0000 15px 20.8px);
+  position: relative;
+  block-size: 80px;
+  margin: 24px 0 26px;
+  background: var(--po-line);
+  -webkit-mask: var(--po-gap);
+  mask: var(--po-gap);
+}
+.po-bar i,
+.po-bar b {
+  position: absolute;
+  inset-block: 0;
+  background: var(--po-highlight);
+}
+.po-bar i {
+  inset-inline-start: 0;
+  inline-size: calc(var(--po-filled) * 20.8px);
+}
+.po-bar b {
+  inset-inline-start: calc(var(--po-filled) * 20.8px);
+  inline-size: 20.8px;
+  animation: po-grow 2.4s ease-in-out infinite;
+}
+@keyframes po-grow {
+  0% {
+    transform: scaleY(0);
+    transform-origin: 50% 100%;
+  }
+  60%,
+  100% {
+    transform: scaleY(1);
+    transform-origin: 50% 100%;
+  }
+}
+.po-live--2 .po-live__picture {
+  block-size: 480px;
+}
+.po-live--2 .po-live__picture::after {
+  block-size: 170px;
+}
+.po .po-live--2 .po-live__badge {
+  inset-block-start: 30px;
+  gap: 18px;
+  font-size: 92px;
+}
+.po-live--2 .po-live__badge::before {
+  inline-size: 36px;
+  block-size: 36px;
+}
+.po-live--2 .po-info {
+  block-size: 220px;
+  padding-block-start: 24px;
+}
+.po-live--2 .po-info__head .po-k {
+  font-size: 86px;
+}
+.po-live--2 .po-bar {
+  block-size: 44px;
+  margin: 14px 0 12px;
+}
+.po .po-live--2 .po-info__foot {
+  font-size: 27px;
+}
+.po-live__row {
+  position: relative;
+  block-size: 467px;
+  overflow: hidden;
+  border-block-end: 6px solid var(--po-ground);
+}
+.po-live__row:last-child {
+  block-size: 466px;
+  border: 0;
+}
+.po-live__row .po-live__picture {
+  block-size: 100%;
+}
+.po-live__row .po-live__picture::after {
+  block-size: 100%;
+  background: linear-gradient(#0b081800 200px, #0b0818d9);
+}
+.po-live__badge + .po-live__row .po-live__picture::after {
+  background: linear-gradient(#0b0818e6, #0b081899 105px, #0b081800 210px), linear-gradient(#0b081800 200px, #0b0818d9);
+}
+.po .po-live--3 .po-live__badge {
+  inset-block-start: 34px;
+  gap: 20px;
+  font-size: 104px;
+}
+.po-live--3 .po-live__badge::before {
+  inline-size: 40px;
+  block-size: 40px;
+}
+.po-live__caption {
+  position: absolute;
+  inset-block-end: 50px;
+  inset-inline: 36px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  color: #fff;
+}
+.po-live__caption .po-k {
+  font-size: 104px;
+}
+.po .po-live__caption .po-m {
+  margin-block-end: 8px;
+  font-size: 28px;
+}
+.po-live__strip {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  block-size: 26px;
+  background: #ffffff2e;
+}
+.po-live__strip i {
+  display: block;
+  block-size: 100%;
+  background: #b8b2ff;
+}
+.po-timelapse__title {
+  z-index: 2;
+  color: #fff;
+}
+.po-timelapse .po-live__picture::after {
+  block-size: 460px;
+}
+
+/* Photos */
+.po-photos {
+  overflow: hidden;
+}
+.po-photos__photo {
+  position: absolute;
+  inset: 0;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  opacity: 0;
+}
+.po-photos__photo--on {
+  opacity: 1;
+  animation: po-zoom var(--po-photo-seconds) linear both;
+}
+@keyframes po-zoom {
+  from {
+    transform: scale(1.07);
+  }
+  to {
+    transform: none;
+  }
+}
+.po-photos__text {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  color: #fff;
+}
+.po-photos__intro {
+  inline-size: fit-content;
+  padding: 14px 28px 12px 36px;
+  background: var(--po-band);
+}
+.po-photos__word {
+  padding: 40px 40px 30px 36px;
+  background: var(--po-band);
+}
+
+/* Calendar */
+.po-calendar__grid {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  display: grid;
+  grid-template-rows: 54px repeat(4, 274px);
+  grid-template-columns: repeat(5, 150px) 77px 77px;
+  block-size: 1150px;
+}
+.po .po-calendar__weekday {
+  display: flex;
+  align-items: center;
+  padding-inline-start: 14px;
+  border-block-end: 4px solid var(--po-text);
+  font-size: 27px;
+}
+.po-day {
+  position: relative;
+  border-block-end: 2px solid var(--po-line);
+  border-inline-end: 2px solid var(--po-line);
+  background: var(--po-field);
+}
+.po .po-day__number {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-start: 14px;
+  font-size: 32px;
+  line-height: 1.1;
+}
+.po-day--weekend {
+  background: var(--po-weekend);
+}
+.po-day--weekend .po-day__number {
+  inset-inline-start: 10px;
+}
+.po-day--past {
+  color: var(--po-muted);
+}
+.po-day--break {
+  border-color: var(--po-break-line);
+  background: var(--po-break);
+  color: var(--po-on-primary);
+}
+.po-day--break.po-day--past {
+  color: var(--po-break-muted);
+}
+.po-day--open {
+  border-color: var(--po-ground);
+  background: var(--po-accent);
+  color: var(--po-on-accent);
+}
+/* A past open day keeps a trace of the accent colour. */
+.po-day--open.po-day--past {
+  background: color-mix(in srgb, var(--po-accent) 36%, #fff);
+  color: color-mix(in srgb, var(--po-accent) 25%, #3c3554);
+}
+.po--dark .po-day--open.po-day--past {
+  background: color-mix(in srgb, var(--po-accent) 22%, var(--po-ground));
+  color: color-mix(in srgb, var(--po-accent) 50%, #d0c8f0);
+}
+.po-day--today {
+  box-shadow: inset 0 0 0 9px currentcolor;
+}
+.po-day--today.po-day--past {
+  color: var(--po-text);
+}
+.po-day__hours {
+  position: absolute;
+  inset-block: 64px 8px;
+  inset-inline: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.po-day__hours i {
+  inline-size: 100%;
+  block-size: 7px;
+  background: currentcolor;
+}
+.po .po-day__holiday {
+  position: absolute;
+  inset-block-start: 56px;
+  inset-inline: 14px 6px;
+  line-height: 0.92;
+  white-space: normal;
+}
+.po .po-day--weekend .po-day__holiday {
+  inset: 60px auto auto 18px;
+  line-height: 1;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+}
+.po-calendar__break {
+  z-index: 1;
+  align-self: end;
+  padding: 0 0 12px 14px;
+  color: var(--po-on-primary);
+}
+
+/* The next open day: a dark or coloured band that turns around while an open day runs */
+.po-next {
+  position: absolute;
+  inset-block-start: 1400px;
+  inset-inline-start: 176px;
+  inline-size: 904px;
+  block-size: 520px;
+  background: var(--po-accent);
+  transition: background 1.5s ease-in-out;
+}
+.po-next__text {
+  position: absolute;
+  inset: 0;
+  color: var(--po-on-accent);
+}
+.po-next--open {
+  background: var(--po-band);
+}
+.po-next__text--open {
+  color: #fff;
+}
+.po-next__text--open .po-next__big {
+  color: var(--po-accent);
+}
+.po--dark .po-next {
+  background: var(--po-field);
+}
+.po--dark .po-next__text {
+  color: #fff;
+}
+.po--dark .po-next__big {
+  color: var(--po-accent);
+}
+.po--dark .po-next--open {
+  background: var(--po-accent);
+}
+.po--dark .po-next__text--open,
+.po--dark .po-next__text--open .po-next__big {
+  color: var(--po-on-accent);
+}
+.po-next__label,
+.po-next__big,
+.po-next__time,
+.po-next__last {
+  position: absolute;
+  inset-inline-start: 36px;
+}
+.po-next__label {
+  inset-block-start: 30px;
+}
+.po-next__big {
+  inset-block-start: 94px;
+}
+.po-next__time {
+  inset-block-start: 326px;
+}
+.po .po-next__last {
+  inset-block-end: 26px;
+  font-size: 27px;
+  white-space: nowrap;
+}
+.po-next__code {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  inline-size: 236px;
+  block-size: 236px;
+  background: #fff;
+  fill: var(--po-ink);
+}
+
+/* Change of texts: the old ones go while the ground changes its colour, then the new ones come (Blend.tsx) */
+.po-blend--out {
+  opacity: 0;
+  animation: po-leave 1.5s linear;
+}
+.po-blend--in {
+  animation: po-arrive 1.5s linear backwards;
+}
+@keyframes po-leave {
+  from {
+    opacity: 1;
+  }
+  45%,
+  to {
+    opacity: 0;
+  }
+}
+@keyframes po-arrive {
+  from,
+  55% {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .po-column,
+  .po-next {
+    transition: none;
+  }
+  .po-live__badge::before,
+  .po-bar b,
+  .po-photos__photo--on,
+  .po-blend--in,
+  .po-blend--out {
+    animation: none;
+  }
+}

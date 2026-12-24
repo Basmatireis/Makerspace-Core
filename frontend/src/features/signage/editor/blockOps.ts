@@ -4,6 +4,7 @@
 // deleted by group operations. Geometry is integers within the API limits.
 import type { SignageBlock, SignageBlockStyle } from '../../../api/generated/models';
 import { isMediaWidget, textSizeIsFontSize } from '../render/style';
+import type { PosterBrand } from '../poster';
 import { type Grid, type Rect, boundsOf, clampRect } from './snapping';
 import { WIDGET_LABELS, type WidgetType, LIMITS, defaultBlockStyle, defaultWidget } from '../widgets';
 
@@ -30,6 +31,7 @@ const DEFAULT_SIZES: Record<WidgetType, [number, number]> = {
   agenda: [900, 600],
   calendar: [760, 600],
   announcement: [1400, 360],
+  poster: [1080, 1920],
 };
 
 const MAX_NAME = LIMITS.blockName;
@@ -100,16 +102,18 @@ export function addBlock(
   grid: Grid,
   at?: { x: number; y: number } | { intoBlockId: string },
   margin = DEFAULT_MARGIN,
+  brand?: PosterBrand,
 ): { blocks: SignageBlock[]; id: string | null } {
   if (at && 'intoBlockId' in at) {
     const exists = blocks.some((b) => b.id === at.intoBlockId);
     return {
-      blocks: exists ? setWidgetType(blocks, at.intoBlockId, type) : [...blocks],
+      blocks: exists ? setWidgetType(blocks, at.intoBlockId, type, brand) : [...blocks],
       id: exists ? at.intoBlockId : null,
     };
   }
   if (!hasRoom(blocks)) return { blocks: [...blocks], id: null };
-  const { w, h } = fitSize(type, grid, margin);
+  // A poster is a whole screen and goes up to the edges.
+  const { w, h } = fitSize(type, grid, type === 'poster' ? 0 : margin);
   const snap = (value: number) => Math.round(value / 8) * 8;
   const centreX = at ? at.x : grid.width / 2;
   const centreY = at ? at.y : grid.height / 2;
@@ -122,14 +126,19 @@ export function addBlock(
     ...clampRect({ x, y, w, h }),
     hidden: false,
     locked: false,
-    widget: defaultWidget(type),
+    widget: defaultWidget(type, brand),
     style: defaultBlockStyle(type),
   };
   return { blocks: [...blocks, block], id };
 }
 
 /** Switches a block's widget (fresh default settings) keeping its geometry; media widgets lose padding and background image. */
-export function setWidgetType(blocks: readonly SignageBlock[], id: string, type: WidgetType): SignageBlock[] {
+export function setWidgetType(
+  blocks: readonly SignageBlock[],
+  id: string,
+  type: WidgetType,
+  brand?: PosterBrand,
+): SignageBlock[] {
   return blocks.map((b) => {
     if (b.id !== id) return b;
     const fresh = defaultBlockStyle(type);
@@ -144,7 +153,7 @@ export function setWidgetType(blocks: readonly SignageBlock[], id: string, type:
     return {
       ...b,
       name: isAutoName(b.name) ? nextBlockName(others, WIDGET_LABELS[type]) : b.name,
-      widget: defaultWidget(type),
+      widget: defaultWidget(type, brand),
       style,
     };
   });

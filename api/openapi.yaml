@@ -30216,6 +30216,79 @@ components:
         fallbackText: {type: string, maxLength: 500}
         whenMany: {type: string, enum: [rotate, newest, stack], x-enum-varnames: [SignageAnnouncementWidgetWhenManyRotate, SignageAnnouncementWidgetWhenManyNewest, SignageAnnouncementWidgetWhenManyStack]}
         rotateSeconds: {type: integer, minimum: 3, maximum: 300}
+    SignagePosterText:
+      type: object
+      additionalProperties: false
+      required: [de, en]
+      description: A text in both languages of the poster.
+      properties:
+        de: {type: string, maxLength: 80}
+        en: {type: string, maxLength: 80}
+    SignagePosterTexts:
+      type: object
+      additionalProperties: false
+      required: [closedHeadline, openHeadline, subline, photosIntro, timelapseTitle, calendarTitle]
+      description: The texts of the poster's scenes. The headlines and the timelapse title may have up to three lines, the others one.
+      properties:
+        closedHeadline: {$ref: "#/components/schemas/SignagePosterText"}
+        openHeadline: {$ref: "#/components/schemas/SignagePosterText"}
+        subline: {$ref: "#/components/schemas/SignagePosterText"}
+        photosIntro: {$ref: "#/components/schemas/SignagePosterText"}
+        timelapseTitle: {$ref: "#/components/schemas/SignagePosterText"}
+        calendarTitle: {$ref: "#/components/schemas/SignagePosterText"}
+    SignagePosterColors:
+      type: object
+      additionalProperties: false
+      required: [primary, secondary, accent]
+      properties:
+        primary: {type: string, pattern: "^#[0-9a-f]{6}$"}
+        secondary: {type: string, pattern: "^#[0-9a-f]{6}$"}
+        accent: {type: string, pattern: "^#[0-9a-f]{6}$"}
+    SignagePosterSceneKind:
+      type: string
+      enum: [machines, live, photos, calendar, timelapse]
+      x-enum-varnames: [SignagePosterSceneKindMachines, SignagePosterSceneKindLive, SignagePosterSceneKindPhotos, SignagePosterSceneKindCalendar, SignagePosterSceneKindTimelapse]
+    SignagePosterDrawing:
+      type: string
+      enum: [printer, embroidery, laser, scanner, mill, repair_stand]
+      x-enum-varnames: [SignagePosterDrawingPrinter, SignagePosterDrawingEmbroidery, SignagePosterDrawingLaser, SignagePosterDrawingScanner, SignagePosterDrawingMill, SignagePosterDrawingRepairStand]
+    SignagePosterScene:
+      type: object
+      additionalProperties: false
+      required: [kind, seconds]
+      properties:
+        kind: {$ref: "#/components/schemas/SignagePosterSceneKind"}
+        seconds: {type: integer, minimum: 5, maximum: 300}
+    SignagePosterPhoto:
+      type: object
+      additionalProperties: false
+      required: [mediaId, caption]
+      properties:
+        mediaId: {$ref: "#/components/schemas/UUIDv7"}
+        caption: {$ref: "#/components/schemas/SignagePosterText"}
+    SignagePosterWidget:
+      type: object
+      additionalProperties: false
+      required: [type, name, logoMediaId, colors, languages, languageSeconds, appearance, darkFrom, darkUntil, scenes, texts, photos, drawings, machineIds, timelapseCount, timelapseMaxAgeDays, qrUrl]
+      description: A whole portrait advertising screen. A column with clock and name, rotating scenes and the next open day with a QR code. Scenes without content are skipped.
+      properties:
+        type: {type: string, enum: [poster], x-enum-varnames: [SignagePosterWidgetTypePoster]}
+        name: {type: string, minLength: 1, maxLength: 40, description: Name of the makerspace in the column.}
+        logoMediaId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: Logo at the bottom of the column (light on a coloured ground); null shows none.}
+        colors: {$ref: "#/components/schemas/SignagePosterColors"}
+        languages: {type: string, enum: [de, en, both], x-enum-varnames: [SignagePosterWidgetLanguagesDe, SignagePosterWidgetLanguagesEn, SignagePosterWidgetLanguagesBoth], description: "`both` switches between German and English, see `languageSeconds`."}
+        languageSeconds: {type: integer, minimum: 10, maximum: 600, description: "With `both`, a language stays at least this long and changes with the next scene, so that every scene appears in both languages over the rounds."}
+        appearance: {type: string, enum: [light, dark, schedule], x-enum-varnames: [SignagePosterWidgetAppearanceLight, SignagePosterWidgetAppearanceDark, SignagePosterWidgetAppearanceSchedule], description: "`schedule` is dark from `darkFrom` until `darkUntil`."}
+        darkFrom: {type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"}
+        darkUntil: {type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$", description: May be earlier than `darkFrom`; the dark hours then span midnight.}
+        scenes: {type: array, minItems: 1, maxItems: 12, items: {$ref: "#/components/schemas/SignagePosterScene"}, description: The scenes in their order; a kind may repeat.}
+        texts: {$ref: "#/components/schemas/SignagePosterTexts"}
+        photos: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/SignagePosterPhoto"}}
+        drawings: {type: array, maxItems: 6, items: {$ref: "#/components/schemas/SignagePosterDrawing"}, description: Distinct machine drawings the `machines` scene alternates.}
+        machineIds: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}, description: Distinct machines the livestream and the timelapses are limited to; empty means every machine.}
+        timelapseCount: {type: integer, minimum: 1, maximum: 20, description: Number of newest clips the timelapse scene alternates.}
+        timelapseMaxAgeDays: {type: integer, minimum: 0, maximum: 365, description: "Only runs that ended within this many days; 0 means any age."}
+        qrUrl: {type: string, maxLength: 500, description: "An https:// address for the QR code; empty shows none."}
     SignageWidget:
       description: The content of a block. Fields are decoded strictly; unknown fields are rejected.
       oneOf:
@@ -30234,6 +30307,7 @@ components:
         - $ref: "#/components/schemas/SignageAgendaWidget"
         - $ref: "#/components/schemas/SignageCalendarWidget"
         - $ref: "#/components/schemas/SignageTimelapseWidget"
+        - $ref: "#/components/schemas/SignagePosterWidget"
       discriminator:
         propertyName: type
         mapping:
@@ -30252,6 +30326,7 @@ components:
           agenda: "#/components/schemas/SignageAgendaWidget"
           calendar: "#/components/schemas/SignageCalendarWidget"
           timelapse: "#/components/schemas/SignageTimelapseWidget"
+          poster: "#/components/schemas/SignagePosterWidget"
     SignageSceneFontFamily:
       type: string
       enum: [sans, serif, mono, custom]
@@ -31053,6 +31128,7 @@ components:
         machineId: {$ref: "#/components/schemas/UUIDv7"}
         machineName: {type: string, maxLength: 200}
         endedAt: {type: string, format: date-time}
+        printSeconds: {type: integer, format: int64, minimum: 1, description: How long the print took; absent while its start is unknown.}
         sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
         sizeBytes: {type: integer, format: int64, minimum: 1}
         url: {type: string, maxLength: 200, description: "Relative URL of the video (`/api/v1/signage/player/timelapses/{runId}/{sha256}`)."}
