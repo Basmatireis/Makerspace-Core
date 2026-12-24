@@ -1,4 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- the job form and its shared field helpers belong together */
+import { conditionBlocks } from '../shared/machineCondition';
 import { useState } from 'react';
 import {
   ActionableNotification,
@@ -284,7 +285,7 @@ function JobForm({ onClose, mode, job, initialValues, onSaved }: JobFormProps) {
   const machine = (machines.data?.items ?? []).find((item) => item.id === machineId);
   const process = machine?.process;
   const machineChoices = (machines.data?.items ?? [])
-    .filter((item) => (item.status !== 'retired' && item.status !== 'maintenance') || item.id === job?.machine.id)
+    .filter((item) => (item.status !== 'retired' && !conditionBlocks(item.condition)) || item.id === job?.machine.id)
     .map((item) => ({ id: item.id, label: `${item.name} · ${item.process.name}` }));
   if (job && !machineChoices.some((item) => item.id === job.machine.id))
     machineChoices.unshift({ id: job.machine.id, label: job.machine.name });

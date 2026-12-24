@@ -1,4 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- small machine helpers and their tags belong together */
+import { conditionBlocks } from '../shared/machineCondition';
 import { Tab, TabList, TabPanel, TabPanels, Tabs, Tag } from '@carbon/react';
 import type {
   Machine,
@@ -29,7 +30,8 @@ export function machineRows(machines: Machine[], activity: MachineActivity[]): M
 
 export function machineRow(machine: Machine, item: MachineActivity | undefined): MachineRow {
   const availability: MachineAvailability =
-    item?.availability ?? (machine.status === 'active' ? 'available' : machine.status);
+    item?.availability ??
+    (machine.status === 'retired' ? 'retired' : conditionBlocks(machine.condition) ? 'maintenance' : 'available');
   const connector = item?.connector ?? null;
   const connectorState: MachineRow['connectorState'] = !connector?.runtimeState
     ? 'none'

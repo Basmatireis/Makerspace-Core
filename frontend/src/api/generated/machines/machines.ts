@@ -26,6 +26,7 @@ import type {
   MachinePage,
   Process,
   ProcessList,
+  SetWorkingGroupStatusRequest,
   UUIDv7,
   UpdateMachineRequest,
   UpdateProcessRequest,
@@ -245,6 +246,31 @@ export const deleteMachine = async (machineId: UUIDv7,
     method: 'DELETE',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(versionRequest)
+  }
+);}
+
+
+export const getSetMachineConditionUrl = (machineId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/machines/${machineId}/condition`
+}
+
+/**
+ * The one status of a machine that says whether it can be used: ok, limited, maintenance or out_of_order, with an optional note and back-around date. Requires `machines.manage`, `working_groups.manage`, or `working_groups.read` and being a member of the working group that looks after the machine. `ok` clears note and date. Setting the values the machine already has changes nothing and records nothing. A machine in maintenance or out of order is offered as `maintenance` in the machine availability, so kiosks do not offer it for new jobs. A retired machine answers 409 machine_retired.
+ * @summary Set the status of a machine
+ */
+export const setMachineCondition = async (machineId: UUIDv7,
+    setWorkingGroupStatusRequest: SetWorkingGroupStatusRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getSetMachineConditionUrl(machineId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setWorkingGroupStatusRequest)
   }
 );}
 

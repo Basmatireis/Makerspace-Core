@@ -511,33 +511,6 @@ export const setWorkingGroupColumns = async (groupId: string,
 );}
 
 
-export const getSetWorkingGroupMachineStatusUrl = (groupId: string,
-    machineId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/working-groups/${groupId}/machines/${machineId}/status`
-}
-
-/**
- * Requires being inside the group (a member or `working_groups.manage`). A machine that does not belong to this group answers 404. `ok` clears note and date (they are not allowed with it). Setting the values the machine already has changes nothing and records nothing. A machine that leaves its group starts at `ok` again, without history.
- * @summary Set the status of a machine
- */
-export const setWorkingGroupMachineStatus = async (groupId: string,
-    machineId: UUIDv7,
-    setWorkingGroupStatusRequest: SetWorkingGroupStatusRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroup> => {
-
-  return apiFetch<WorkingGroup>(getSetWorkingGroupMachineStatusUrl(groupId,machineId),
-  {
-    ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(setWorkingGroupStatusRequest)
-  }
-);}
-
-
 export const getSetWorkingGroupPlaceStatusUrl = (groupId: string,
     placeId: UUIDv7,) => {
 
@@ -574,7 +547,7 @@ export const getListWorkingGroupStatusUrl = () => {
 }
 
 /**
- * Requires `working_groups.read`. Every machine and place of every group with its status, items that are not `ok` first, then by name. `daysNotOkLast90` counts the calendar days (makerspace time zone) among the last 90, today included, on which the item was not `ok` at any time.
+ * Requires `working_groups.read`. Every machine that is not retired, with or without a working group, and every place of every group with its status, items that are not `ok` first, then by name. `daysNotOkLast90` counts the calendar days (makerspace time zone) among the last 90, today included, on which the item was not `ok` at any time.
  * @summary List the status of every machine and place
  */
 export const listWorkingGroupStatus = async ( options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupStatusList> => {

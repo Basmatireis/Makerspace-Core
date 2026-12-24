@@ -160,6 +160,7 @@ const machine = (
   name,
   process: type,
   status: 'active',
+  condition: { status: 'ok' },
   externalIdentifier: null,
   automaticCollectionEnabled: false,
   lastIngestedAt: null,
@@ -1219,6 +1220,9 @@ export async function installMachinesJobsApi(page: Page, world: World = createWo
     if (path === '/api/v1/processes') return ok(route, { items: types });
     if (path === '/api/v1/material-types') return ok(route, { items: materialTypes });
     if (path === '/api/v1/machines' && method === 'GET') return ok(route, pageOf(world.machines));
+    if (path.match(/^\/api\/v1\/machines\/[^/]+\/condition$/) && method === 'PUT') {
+      return route.fulfill({ status: 204 });
+    }
     if (path === '/api/v1/machines' && method === 'POST') {
       const created_ = machine(
         id(160),

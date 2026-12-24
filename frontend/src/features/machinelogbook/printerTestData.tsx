@@ -82,6 +82,7 @@ export function machineOf(id: string, name: string, overrides: Partial<Machine> 
     name,
     process: processes[1],
     status: 'active',
+    condition: { status: 'ok' },
     automaticCollectionEnabled: false,
     jobCount: 0,
     runtimeSeconds: 0,

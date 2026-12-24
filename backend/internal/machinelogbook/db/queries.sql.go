@@ -1079,7 +1079,7 @@ func (q *Queries) CreateFilamentSpool(ctx context.Context, arg CreateFilamentSpo
 const createMachine = `-- name: CreateMachine :one
 INSERT INTO machines (id, process_id, name, status, external_identifier, automatic_collection_enabled)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, process_id, name, status, external_identifier, automatic_collection_enabled, last_ingested_at, version, created_at, updated_at
+RETURNING id, process_id, name, status, external_identifier, automatic_collection_enabled, last_ingested_at, version, created_at, updated_at, condition, condition_note, condition_until, condition_changed_at, condition_changed_by
 `
 
 type CreateMachineParams struct {
@@ -1112,6 +1112,11 @@ func (q *Queries) CreateMachine(ctx context.Context, arg CreateMachineParams) (M
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Condition,
+		&i.ConditionNote,
+		&i.ConditionUntil,
+		&i.ConditionChangedAt,
+		&i.ConditionChangedBy,
 	)
 	return i, err
 }
@@ -2506,7 +2511,7 @@ func (q *Queries) GetKioskJobScope(ctx context.Context, id uuid.UUID) (GetKioskJ
 }
 
 const getMachine = `-- name: GetMachine :one
-SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, mt.name AS process_name, mt.active AS process_active, mt.integration AS process_integration, mt.version AS process_version,
+SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, m.condition, m.condition_note, m.condition_until, m.condition_changed_at, m.condition_changed_by, mt.name AS process_name, mt.active AS process_active, mt.integration AS process_integration, mt.version AS process_version,
        mt.created_at AS process_created_at, mt.updated_at AS process_updated_at,
        count(j.id)::bigint AS job_count,
        COALESCE(sum(s.runtime_seconds)::bigint, 0)::bigint AS runtime_seconds,
@@ -2530,6 +2535,11 @@ type GetMachineRow struct {
 	Version                    int64
 	CreatedAt                  time.Time
 	UpdatedAt                  time.Time
+	Condition                  string
+	ConditionNote              *string
+	ConditionUntil             pgtype.Date
+	ConditionChangedAt         pgtype.Timestamptz
+	ConditionChangedBy         *uuid.UUID
 	ProcessName                string
 	ProcessActive              bool
 	ProcessIntegration         string
@@ -2555,6 +2565,11 @@ func (q *Queries) GetMachine(ctx context.Context, id uuid.UUID) (GetMachineRow, 
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Condition,
+		&i.ConditionNote,
+		&i.ConditionUntil,
+		&i.ConditionChangedAt,
+		&i.ConditionChangedBy,
 		&i.ProcessName,
 		&i.ProcessActive,
 		&i.ProcessIntegration,
@@ -2569,7 +2584,7 @@ func (q *Queries) GetMachine(ctx context.Context, id uuid.UUID) (GetMachineRow, 
 }
 
 const getMachineForUpdate = `-- name: GetMachineForUpdate :one
-SELECT id, process_id, name, status, external_identifier, automatic_collection_enabled, last_ingested_at, version, created_at, updated_at FROM machines WHERE id = $1 FOR UPDATE
+SELECT id, process_id, name, status, external_identifier, automatic_collection_enabled, last_ingested_at, version, created_at, updated_at, condition, condition_note, condition_until, condition_changed_at, condition_changed_by FROM machines WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetMachineForUpdate(ctx context.Context, id uuid.UUID) (Machine, error) {
@@ -2586,6 +2601,11 @@ func (q *Queries) GetMachineForUpdate(ctx context.Context, id uuid.UUID) (Machin
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Condition,
+		&i.ConditionNote,
+		&i.ConditionUntil,
+		&i.ConditionChangedAt,
+		&i.ConditionChangedBy,
 	)
 	return i, err
 }
@@ -5346,7 +5366,7 @@ func (q *Queries) ListKioskDeviceJobIDs(ctx context.Context, arg ListKioskDevice
 }
 
 const listKioskMachines = `-- name: ListKioskMachines :many
-SELECT m.id, m.name, m.status, pr.id AS process_id, pr.name AS process_name
+SELECT m.id, m.name, m.status, m.condition, pr.id AS process_id, pr.name AS process_name
 FROM machines m JOIN processes pr ON pr.id = m.process_id
 WHERE m.status <> 'retired'
 ORDER BY lower(m.name), m.id
@@ -5356,6 +5376,7 @@ type ListKioskMachinesRow struct {
 	ID          uuid.UUID
 	Name        string
 	Status      string
+	Condition   string
 	ProcessID   uuid.UUID
 	ProcessName string
 }
@@ -5373,6 +5394,7 @@ func (q *Queries) ListKioskMachines(ctx context.Context) ([]ListKioskMachinesRow
 			&i.ID,
 			&i.Name,
 			&i.Status,
+			&i.Condition,
 			&i.ProcessID,
 			&i.ProcessName,
 		); err != nil {
@@ -5726,12 +5748,13 @@ func (q *Queries) ListLowStockMaterialIDs(ctx context.Context, pageLimit int32) 
 }
 
 const listMachineActivityMachines = `-- name: ListMachineActivityMachines :many
-SELECT id, status FROM machines ORDER BY lower(name), id
+SELECT id, status, condition FROM machines ORDER BY lower(name), id
 `
 
 type ListMachineActivityMachinesRow struct {
-	ID     uuid.UUID
-	Status string
+	ID        uuid.UUID
+	Status    string
+	Condition string
 }
 
 func (q *Queries) ListMachineActivityMachines(ctx context.Context) ([]ListMachineActivityMachinesRow, error) {
@@ -5743,7 +5766,7 @@ func (q *Queries) ListMachineActivityMachines(ctx context.Context) ([]ListMachin
 	items := []ListMachineActivityMachinesRow{}
 	for rows.Next() {
 		var i ListMachineActivityMachinesRow
-		if err := rows.Scan(&i.ID, &i.Status); err != nil {
+		if err := rows.Scan(&i.ID, &i.Status, &i.Condition); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -5755,7 +5778,7 @@ func (q *Queries) ListMachineActivityMachines(ctx context.Context) ([]ListMachin
 }
 
 const listMachineAttentionFacts = `-- name: ListMachineAttentionFacts :many
-SELECT m.id AS machine_id, m.status,
+SELECT m.id AS machine_id, m.status, m.condition,
        (ca.id IS NOT NULL)::boolean AS has_connector, ca.runtime_state, ca.runtime_error_code, ca.health_state, ca.last_heartbeat_at,
        EXISTS (SELECT 1 FROM printer_error_occurrences e WHERE e.machine_id = m.id AND e.assignment_id = ca.id AND e.resolved_at IS NULL)::boolean AS printer_error_open,
        (SELECT count(*) FROM machine_runs r
@@ -5774,6 +5797,7 @@ WHERE m.id = ANY($1::uuid[])
 type ListMachineAttentionFactsRow struct {
 	MachineID        uuid.UUID
 	Status           string
+	Condition        string
 	HasConnector     bool
 	RuntimeState     *string
 	RuntimeErrorCode *string
@@ -5796,6 +5820,7 @@ func (q *Queries) ListMachineAttentionFacts(ctx context.Context, machineIds []uu
 		if err := rows.Scan(
 			&i.MachineID,
 			&i.Status,
+			&i.Condition,
 			&i.HasConnector,
 			&i.RuntimeState,
 			&i.RuntimeErrorCode,
@@ -6011,7 +6036,7 @@ func (q *Queries) ListMachineRunningRuns(ctx context.Context, now time.Time) ([]
 }
 
 const listMachines = `-- name: ListMachines :many
-SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, mt.name AS process_name, mt.active AS process_active, mt.integration AS process_integration, mt.version AS process_version,
+SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, m.condition, m.condition_note, m.condition_until, m.condition_changed_at, m.condition_changed_by, mt.name AS process_name, mt.active AS process_active, mt.integration AS process_integration, mt.version AS process_version,
        mt.created_at AS process_created_at, mt.updated_at AS process_updated_at,
        count(j.id)::bigint AS job_count,
        COALESCE(sum(s.runtime_seconds)::bigint, 0)::bigint AS runtime_seconds,
@@ -6024,7 +6049,7 @@ WHERE ($1::text = '' OR lower(m.name) LIKE '%' || lower($1::text) || '%' OR lowe
        OR lower(COALESCE(m.external_identifier, '')) LIKE '%' || lower($1::text) || '%')
   AND ($2::text IS NULL OR m.status = $2::text)
 GROUP BY m.id, mt.id
-ORDER BY CASE m.status WHEN 'active' THEN 0 WHEN 'maintenance' THEN 1 ELSE 2 END, lower(m.name), m.id
+ORDER BY CASE m.status WHEN 'active' THEN 0 ELSE 1 END, lower(m.name), m.id
 LIMIT $4 OFFSET $3
 `
 
@@ -6046,6 +6071,11 @@ type ListMachinesRow struct {
 	Version                    int64
 	CreatedAt                  time.Time
 	UpdatedAt                  time.Time
+	Condition                  string
+	ConditionNote              *string
+	ConditionUntil             pgtype.Date
+	ConditionChangedAt         pgtype.Timestamptz
+	ConditionChangedBy         *uuid.UUID
 	ProcessName                string
 	ProcessActive              bool
 	ProcessIntegration         string
@@ -6082,6 +6112,11 @@ func (q *Queries) ListMachines(ctx context.Context, arg ListMachinesParams) ([]L
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Condition,
+			&i.ConditionNote,
+			&i.ConditionUntil,
+			&i.ConditionChangedAt,
+			&i.ConditionChangedBy,
 			&i.ProcessName,
 			&i.ProcessActive,
 			&i.ProcessIntegration,
@@ -10365,7 +10400,7 @@ UPDATE machines SET process_id = $1, name = $2, status = $3,
     external_identifier = $4, automatic_collection_enabled = $5,
     version = version + 1, updated_at = now()
 WHERE id = $6 AND version = $7
-RETURNING id, process_id, name, status, external_identifier, automatic_collection_enabled, last_ingested_at, version, created_at, updated_at
+RETURNING id, process_id, name, status, external_identifier, automatic_collection_enabled, last_ingested_at, version, created_at, updated_at, condition, condition_note, condition_until, condition_changed_at, condition_changed_by
 `
 
 type UpdateMachineParams struct {
@@ -10400,6 +10435,11 @@ func (q *Queries) UpdateMachine(ctx context.Context, arg UpdateMachineParams) (M
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Condition,
+		&i.ConditionNote,
+		&i.ConditionUntil,
+		&i.ConditionChangedAt,
+		&i.ConditionChangedBy,
 	)
 	return i, err
 }

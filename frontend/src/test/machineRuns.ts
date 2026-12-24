@@ -32,6 +32,7 @@ export const machine: Machine = {
   },
   name: 'Bambu H2D #1',
   status: 'active',
+  condition: { status: 'ok' },
   externalIdentifier: 'BH2D-1',
   automaticCollectionEnabled: true,
   lastIngestedAt: '2026-09-15T11:26:00Z',

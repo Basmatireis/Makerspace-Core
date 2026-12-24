@@ -286,7 +286,7 @@ func (s *Service) UpdateProcessTx(
 }
 
 func validateMachine(status MachineStatus, automatic bool, external *string) error {
-	if status != MachineStatusActive && status != MachineStatusMaintenance && status != MachineStatusRetired {
+	if status != MachineStatusActive && status != MachineStatusRetired {
 		return apperror.Invalid("invalid machine status")
 	}
 	if optional.Trimmed(external) != nil && !automatic {
@@ -310,6 +310,7 @@ func machineFromGet(row machinelogbookdb.GetMachineRow) Machine {
 		},
 		Name:                       row.Name,
 		Status:                     MachineStatus(row.Status),
+		Condition:                  MachineCondition{Status: row.Condition, Note: row.ConditionNote, Until: spoolDate(row.ConditionUntil)},
 		ExternalIdentifier:         row.ExternalIdentifier,
 		AutomaticCollectionEnabled: row.AutomaticCollectionEnabled,
 		LastIngestedAt:             nullableTime(row.LastIngestedAt),

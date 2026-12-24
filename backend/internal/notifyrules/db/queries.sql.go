@@ -4168,7 +4168,7 @@ func (q *Queries) LoadJobItems(ctx context.Context, maxItems int32) ([]LoadJobIt
 }
 
 const loadMachineItems = `-- name: LoadMachineItems :many
-SELECT m.id, m.name, m.status, m.process_id,
+SELECT m.id, m.name, m.status, m.condition, m.process_id,
        (SELECT count(*) FROM machine_runs r
         WHERE r.machine_id = m.id AND r.deleted_at IS NULL AND r.started_at >= $1)::bigint AS runs_today,
        (SELECT count(*) FROM printer_error_occurrences e
@@ -4192,6 +4192,7 @@ type LoadMachineItemsRow struct {
 	ID         uuid.UUID
 	Name       string
 	Status     string
+	Condition  string
 	ProcessID  uuid.UUID
 	RunsToday  int64
 	ErrorsWeek int64
@@ -4216,6 +4217,7 @@ func (q *Queries) LoadMachineItems(ctx context.Context, arg LoadMachineItemsPara
 			&i.ID,
 			&i.Name,
 			&i.Status,
+			&i.Condition,
 			&i.ProcessID,
 			&i.RunsToday,
 			&i.ErrorsWeek,

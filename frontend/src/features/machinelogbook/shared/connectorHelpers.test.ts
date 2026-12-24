@@ -10,6 +10,7 @@ describe('connector diagnostics', () => {
     expect(connectorDiagnostic('ARTIFACT_NOT_AVAILABLE')).toMatch(/root or cache/i);
     expect(connectorDiagnostic('SNAPSHOT_TIMEOUT')).toMatch(/15 seconds/i);
     expect(connectorDiagnostic('TLS_SERIAL_MISMATCH')).toMatch(/does not match the configured serial number/i);
+    expect(connectorDiagnostic('ftps_connection_limit')).toMatch(/too many connections are open/i);
     expect(isIPv4Unicast('192.168.1.42')).toBe(true);
     expect(isIPv4Unicast('127.0.0.1')).toBe(false);
     expect(isIPv4Unicast('999.1.1.1')).toBe(false);
