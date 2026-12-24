@@ -13,6 +13,17 @@ import (
 const signupRateWindow = 15 * time.Minute
 const maxSignupRateKeys = 10000
 
+// maxWebsiteSignups is the limit for the website's server, which signs up all its visitors from one address.
+const maxWebsiteSignups = 500
+
+// Caller is where a signup without an account comes from.
+type Caller struct {
+	IP string
+	// WebsiteAddress is the address of the connected website when its server calls with the key, else "". Management
+	// links then lead to the website instead of the app.
+	WebsiteAddress string
+}
+
 type signupLimiter struct {
 	mu       sync.Mutex
 	key      []byte
@@ -24,12 +35,16 @@ func newSignupLimiter(key []byte) *signupLimiter {
 	return &signupLimiter{key: copyKey, attempts: map[string][]time.Time{}}
 }
 
-func (l *signupLimiter) allow(clientIP, publicID string, contacts ...*string) bool {
+func (l *signupLimiter) allow(caller Caller, publicID string, contacts ...*string) bool {
 	now := time.Now().UTC()
+	source, sourceLimit := "ip:"+strings.TrimSpace(caller.IP), 20
+	if caller.WebsiteAddress != "" {
+		source, sourceLimit = "website", maxWebsiteSignups
+	}
 	keys := []struct {
 		value string
 		limit int
-	}{{value: "ip:" + strings.TrimSpace(clientIP), limit: 20}}
+	}{{value: source, limit: sourceLimit}}
 	values := make([]string, 0, len(contacts))
 	for _, contact := range contacts {
 		if contact != nil {

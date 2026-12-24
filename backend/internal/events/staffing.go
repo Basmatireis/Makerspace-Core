@@ -565,10 +565,19 @@ func (s *Service) createAssignment(
 	}
 	var managementURL *string
 	if issueToken {
-		value := strings.TrimRight(s.cfg.PublicBaseURL.String(), "/") + "/events/signup/manage#token=" + rawToken
+		value := s.managementURL(input.websiteAddress, "/events/signup/manage", rawToken)
 		managementURL = &value
 	}
 	return assignmentFromRow(row), managementURL, nil
+}
+
+// managementURL is the private link to change or cancel a signup. The website serves the same paths as the app.
+func (s *Service) managementURL(websiteAddress, path, token string) string {
+	base := websiteAddress
+	if base == "" {
+		base = s.cfg.PublicBaseURL.String()
+	}
+	return strings.TrimRight(base, "/") + path + "#token=" + token
 }
 
 func lockAssignmentTarget(

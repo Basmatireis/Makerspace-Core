@@ -13,6 +13,7 @@ import (
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/security"
+	"github.com/google/uuid"
 )
 
 func cleanRequired(value, field string, max int) (string, error) {
@@ -35,6 +36,15 @@ func cleanOptional(value *string, max int) (*string, error) {
 		return nil, apperror.Invalid(fmt.Sprintf("value is limited to %d characters", max))
 	}
 	return &clean, nil
+}
+
+// cleanEnglish is cleanOptional for the English version of a public text, which needs the German one.
+func cleanEnglish(value, german *string, field string, max int) (*string, error) {
+	clean, err := cleanOptional(value, max)
+	if err == nil && clean != nil && german == nil {
+		err = apperror.Invalid(field + "En needs the German text")
+	}
+	return clean, err
 }
 
 // normalizeEmailContact cleans an optional e-mail address of a helper; nil when none is given.
@@ -111,4 +121,22 @@ func validateEventColor(color *string) (*string, error) {
 		return nil, apperror.Invalid("color must be #rrggbb")
 	}
 	return &value, nil
+}
+
+// eventColors are the colours of events without a chosen one. The app derives them the same way (accentOf in
+// frontend/src/features/events/home/model.ts), so an event looks the same everywhere.
+var eventColors = [...]string{
+	"#6929c4", "#1192e8", "#005d5d", "#9f1853", "#198038", "#002d9c", "#ee538b", "#b28600", "#fa4d56",
+}
+
+// displayColor is the event's chosen colour, else one derived from its ID.
+func displayColor(id uuid.UUID, color *string) string {
+	if color != nil {
+		return *color
+	}
+	var hash uint32
+	for _, char := range []byte(id.String()) {
+		hash = hash*31 + uint32(char)
+	}
+	return eventColors[hash%uint32(len(eventColors))]
 }

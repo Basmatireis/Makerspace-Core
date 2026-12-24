@@ -199,14 +199,15 @@ type CashRegisterEntry struct {
 }
 
 type CompetencyCategory struct {
-	ID          uuid.UUID
-	Name        string
-	Description *string
-	Active      bool
-	SortOrder   int32
-	Version     int64
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID            uuid.UUID
+	Name          string
+	Description   *string
+	Active        bool
+	SortOrder     int32
+	Version       int64
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	ShowOnWebsite bool
 }
 
 type DeviceType struct {
@@ -244,6 +245,9 @@ type Event struct {
 	UpdatedAt           time.Time
 	Color               *string
 	PinnedAt            pgtype.Timestamptz
+	PublicTitleEn       *string
+	PublicDescriptionEn *string
+	PublicLocationEn    *string
 }
 
 type EventAttendance struct {
@@ -327,18 +331,21 @@ type EventInvitation struct {
 }
 
 type EventSession struct {
-	ID          uuid.UUID
-	EventID     uuid.UUID
-	Name        *string
-	Location    *string
-	Description *string
-	StartsAt    time.Time
-	EndsAt      time.Time
-	IsPublic    bool
-	Status      string
-	Version     int32
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID            uuid.UUID
+	EventID       uuid.UUID
+	Name          *string
+	Location      *string
+	Description   *string
+	StartsAt      time.Time
+	EndsAt        time.Time
+	IsPublic      bool
+	Status        string
+	Version       int32
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	NameEn        *string
+	LocationEn    *string
+	DescriptionEn *string
 }
 
 type EventShift struct {
@@ -2711,6 +2718,7 @@ type WebsiteDevice struct {
 	Version         int64
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	OnStartPage     bool
 }
 
 type WebsiteDeviceMachine struct {

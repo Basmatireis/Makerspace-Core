@@ -64,6 +64,24 @@ export interface Event {
      * @nullable
      */
   publicLocation?: string | null;
+  /**
+     * English version for the website; needs the German text.
+     * @maxLength 200
+     * @nullable
+     */
+  publicTitleEn?: string | null;
+  /**
+     * English version for the website; needs the German text.
+     * @maxLength 10000
+     * @nullable
+     */
+  publicDescriptionEn?: string | null;
+  /**
+     * English version for the website; needs the German text.
+     * @maxLength 500
+     * @nullable
+     */
+  publicLocationEn?: string | null;
   /** @pattern ^[A-Za-z0-9_-]{43}$ */
   publicId: string;
   isPublic: boolean;

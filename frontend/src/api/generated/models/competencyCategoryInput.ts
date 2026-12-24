@@ -31,6 +31,8 @@ export interface CompetencyCategoryInput {
      */
   description?: string | null;
   active: boolean;
+  /** Absent means true. */
+  showOnWebsite?: boolean;
   /**
      * @minimum -10000
      * @maximum 10000

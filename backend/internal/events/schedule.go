@@ -112,6 +112,9 @@ func (s *Service) UpdateSession(
 			Name:            input.Name,
 			Location:        input.Location,
 			Description:     input.Description,
+			NameEn:          input.NameEn,
+			LocationEn:      input.LocationEn,
+			DescriptionEn:   input.DescriptionEn,
 			StartsAt:        input.StartsAt.UTC(),
 			EndsAt:          input.EndsAt.UTC(),
 			IsPublic:        input.IsPublic,
@@ -136,7 +139,7 @@ func (s *Service) UpdateSession(
 		"event_session",
 		id,
 		requestID,
-		[]string{"name", "location", "description", "startsAt", "endsAt", "isPublic", "status"},
+		[]string{"name", "location", "description", "nameEn", "locationEn", "descriptionEn", "startsAt", "endsAt", "isPublic", "status"},
 		map[string]any{"eventId": eventID.String()},
 	); err != nil {
 		return Session{}, err
@@ -277,6 +280,15 @@ func validateSessionInput(input SessionInput) (SessionInput, error) {
 	if input.Description, err = cleanOptional(input.Description, 10000); err != nil {
 		return input, err
 	}
+	if input.NameEn, err = cleanEnglish(input.NameEn, input.Name, "name", 200); err != nil {
+		return input, err
+	}
+	if input.LocationEn, err = cleanEnglish(input.LocationEn, input.Location, "location", 500); err != nil {
+		return input, err
+	}
+	if input.DescriptionEn, err = cleanEnglish(input.DescriptionEn, input.Description, "description", 10000); err != nil {
+		return input, err
+	}
 	return input, nil
 }
 
@@ -332,18 +344,21 @@ func inheritShiftPublic(input *ShiftInput) {
 
 func sessionFromRow(row eventsdb.EventSession) Session {
 	return Session{
-		ID:          row.ID,
-		EventID:     row.EventID,
-		Name:        row.Name,
-		Location:    row.Location,
-		Description: row.Description,
-		StartsAt:    row.StartsAt,
-		EndsAt:      row.EndsAt,
-		IsPublic:    row.IsPublic,
-		Status:      SessionStatus(row.Status),
-		Version:     int64(row.Version),
-		CreatedAt:   row.CreatedAt,
-		UpdatedAt:   row.UpdatedAt,
+		ID:            row.ID,
+		EventID:       row.EventID,
+		Name:          row.Name,
+		Location:      row.Location,
+		Description:   row.Description,
+		NameEn:        row.NameEn,
+		LocationEn:    row.LocationEn,
+		DescriptionEn: row.DescriptionEn,
+		StartsAt:      row.StartsAt,
+		EndsAt:        row.EndsAt,
+		IsPublic:      row.IsPublic,
+		Status:        SessionStatus(row.Status),
+		Version:       int64(row.Version),
+		CreatedAt:     row.CreatedAt,
+		UpdatedAt:     row.UpdatedAt,
 	}
 }
 
@@ -393,15 +408,18 @@ func insertSession(
 ) (eventsdb.EventSession, error) {
 	id := ids.New()
 	row, err := q.CreateEventSession(ctx, eventsdb.CreateEventSessionParams{
-		ID:          id,
-		EventID:     eventID,
-		Name:        input.Name,
-		Location:    input.Location,
-		Description: input.Description,
-		StartsAt:    input.StartsAt.UTC(),
-		EndsAt:      input.EndsAt.UTC(),
-		IsPublic:    input.IsPublic,
-		Status:      string(input.Status),
+		ID:            id,
+		EventID:       eventID,
+		Name:          input.Name,
+		Location:      input.Location,
+		Description:   input.Description,
+		NameEn:        input.NameEn,
+		LocationEn:    input.LocationEn,
+		DescriptionEn: input.DescriptionEn,
+		StartsAt:      input.StartsAt.UTC(),
+		EndsAt:        input.EndsAt.UTC(),
+		IsPublic:      input.IsPublic,
+		Status:        string(input.Status),
 	})
 	if err != nil {
 		return row, databaseError(err)
@@ -414,7 +432,7 @@ func insertSession(
 		"event_session",
 		id,
 		requestID,
-		[]string{"name", "location", "description", "startsAt", "endsAt", "isPublic", "status"},
+		[]string{"name", "location", "description", "nameEn", "locationEn", "descriptionEn", "startsAt", "endsAt", "isPublic", "status"},
 		map[string]any{"eventId": eventID.String()},
 	)
 }

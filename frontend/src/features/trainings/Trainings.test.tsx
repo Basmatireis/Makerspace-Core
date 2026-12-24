@@ -145,6 +145,7 @@ describe('trainings settings', () => {
     name: '3D printing',
     description: null,
     active: true,
+    showOnWebsite: true,
     sortOrder: 10,
     trainingCount: 1,
     version: 1,
@@ -201,8 +202,17 @@ describe('trainings settings', () => {
     await user.click(await screen.findByRole('button', { name: 'Add competency' }));
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByLabelText('Public label'), '  Electronics ');
+    await user.click(within(dialog).getByRole('switch', { name: /Show on website/ }));
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(body).toEqual({ name: 'Electronics', description: null, active: true, sortOrder: 0 }));
+    await waitFor(() =>
+      expect(body).toEqual({
+        name: 'Electronics',
+        description: null,
+        active: true,
+        showOnWebsite: false,
+        sortOrder: 0,
+      }),
+    );
   });
 
   it('is reachable only with trainings.manage', async () => {

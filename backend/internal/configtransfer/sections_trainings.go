@@ -18,7 +18,9 @@ type competencyEntry struct {
 	Name        string  `json:"name"`
 	Description *string `json:"description"`
 	Active      bool    `json:"active"`
-	SortOrder   int32   `json:"sortOrder"`
+	// ShowOnWebsite is absent in files of earlier versions: true for a new competency, unchanged for an existing one.
+	ShowOnWebsite *bool `json:"showOnWebsite,omitempty"`
+	SortOrder     int32 `json:"sortOrder"`
 }
 
 func competenciesSection() section {
@@ -34,7 +36,8 @@ func competenciesSection() section {
 			items := make([]competencyEntry, 0, len(rows))
 			for _, row := range rows {
 				items = append(items, competencyEntry{
-					Name: row.Name, Description: row.Description, Active: row.Active, SortOrder: row.SortOrder,
+					Name: row.Name, Description: row.Description, Active: row.Active, ShowOnWebsite: &row.ShowOnWebsite,
+					SortOrder: row.SortOrder,
 				})
 			}
 			return items, nil
@@ -64,7 +67,8 @@ func applyCompetencies(r *run, items *[]competencyEntry) (func() error, error) {
 	for _, item := range *items {
 		inFile[nameKey(item.Name)] = true
 		input := trainings.CompetencyCategoryInput{
-			Name: item.Name, Description: item.Description, Active: item.Active, SortOrder: item.SortOrder,
+			Name: item.Name, Description: item.Description, Active: item.Active, ShowOnWebsite: item.ShowOnWebsite,
+			SortOrder: item.SortOrder,
 		}
 		current, found := existing[nameKey(item.Name)]
 		switch {
@@ -76,7 +80,8 @@ func applyCompetencies(r *run, items *[]competencyEntry) (func() error, error) {
 		case r.mode == ModeInsert:
 			r.skip(item.Name, reasonExists)
 		case current.Name == item.Name && sameText(current.Description, item.Description) &&
-			current.Active == item.Active && current.SortOrder == item.SortOrder:
+			current.Active == item.Active && current.SortOrder == item.SortOrder &&
+			(item.ShowOnWebsite == nil || current.ShowOnWebsite == *item.ShowOnWebsite):
 			r.skip(item.Name, reasonUnchanged)
 		default:
 			_, err = r.attempt(item.Name, ActionUpdate, "", func(tx pgx.Tx) error {

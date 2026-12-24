@@ -104,14 +104,15 @@ func (s *Service) CreateCompetencyCategoryTx(
 	id := ids.New()
 	q := trainingsdb.New(tx)
 	if err := q.CreateCompetencyCategory(ctx, trainingsdb.CreateCompetencyCategoryParams{
-		ID: id, Name: input.Name, Description: input.Description, Active: input.Active, SortOrder: input.SortOrder,
+		ID: id, Name: input.Name, Description: input.Description, Active: input.Active,
+		ShowOnWebsite: input.ShowOnWebsite == nil || *input.ShowOnWebsite, SortOrder: input.SortOrder,
 	}); err != nil {
 		return CompetencyCategory{}, nameConflict(
 			err, "competency_category_exists", "A competency category with this name already exists",
 		)
 	}
 	if err := writeAudit(ctx, tx, p, "competency_category.created", "competency_category", id, requestID,
-		[]string{"name", "description", "active", "sortOrder"}); err != nil {
+		[]string{"name", "description", "active", "showOnWebsite", "sortOrder"}); err != nil {
 		return CompetencyCategory{}, err
 	}
 	row, err := q.GetCompetencyCategory(ctx, id)
@@ -160,9 +161,13 @@ func (s *Service) UpdateCompetencyCategoryTx(
 	if current.Version != expected {
 		return CompetencyCategory{}, apperror.StaleWrite
 	}
+	if input.ShowOnWebsite == nil {
+		input.ShowOnWebsite = &current.ShowOnWebsite
+	}
 	if _, err := q.UpdateCompetencyCategory(ctx, trainingsdb.UpdateCompetencyCategoryParams{
-		Name: input.Name, Description: input.Description, Active: input.Active, SortOrder: input.SortOrder,
-		ID: id, ExpectedVersion: expected,
+		Name: input.Name, Description: input.Description, Active: input.Active, ShowOnWebsite: *input.ShowOnWebsite,
+		SortOrder: input.SortOrder,
+		ID:        id, ExpectedVersion: expected,
 	}); err != nil {
 		return CompetencyCategory{}, nameConflict(
 			err, "competency_category_exists", "A competency category with this name already exists",
@@ -589,6 +594,7 @@ func categoryFromRow(row trainingsdb.GetCompetencyCategoryRow) CompetencyCategor
 		Name:          row.Name,
 		Description:   row.Description,
 		Active:        row.Active,
+		ShowOnWebsite: row.ShowOnWebsite,
 		SortOrder:     row.SortOrder,
 		TrainingCount: row.TrainingCount,
 		Version:       row.Version,
@@ -607,6 +613,9 @@ func changedCategoryFields(current trainingsdb.CompetencyCategory, input Compete
 	}
 	if current.Active != input.Active {
 		changed = append(changed, "active")
+	}
+	if input.ShowOnWebsite != nil && current.ShowOnWebsite != *input.ShowOnWebsite {
+		changed = append(changed, "showOnWebsite")
 	}
 	if current.SortOrder != input.SortOrder {
 		changed = append(changed, "sortOrder")

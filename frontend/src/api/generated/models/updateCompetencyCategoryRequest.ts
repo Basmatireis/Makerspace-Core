@@ -33,6 +33,8 @@ export interface UpdateCompetencyCategoryRequest {
      */
   description?: string | null;
   active: boolean;
+  /** Absent keeps the current value. */
+  showOnWebsite?: boolean;
   /**
      * @minimum -10000
      * @maximum 10000

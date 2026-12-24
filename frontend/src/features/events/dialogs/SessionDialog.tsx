@@ -19,6 +19,9 @@ type Values = {
   name: string;
   location: string;
   description: string;
+  nameEn: string;
+  locationEn: string;
+  descriptionEn: string;
   date: string;
   start: string;
   endDate: string;
@@ -53,6 +56,9 @@ export function SessionDialog({
       name: session?.name ?? '',
       location: session ? (session.location ?? '') : (event.location ?? ''),
       description: session?.description ?? '',
+      nameEn: session?.nameEn ?? '',
+      locationEn: session?.locationEn ?? '',
+      descriptionEn: session?.descriptionEn ?? '',
       date: initialDate,
       start: session ? timeInAppTimeZone(session.startsAt) : '10:00',
       endDate: session ? dateInAppTimeZone(session.endsAt) : initialDate,
@@ -67,6 +73,9 @@ export function SessionDialog({
         name: value.name.trim() || null,
         location: value.location.trim() || null,
         description: value.description.trim() || null,
+        nameEn: value.nameEn.trim() || null,
+        locationEn: value.locationEn.trim() || null,
+        descriptionEn: value.descriptionEn.trim() || null,
         startsAt: toInstant(value.date, value.start),
         endsAt: toInstant(endDayOf(value.date, value.start, value.end, value.endDate), value.end),
         isPublic: value.isPublic,
@@ -87,6 +96,12 @@ export function SessionDialog({
     if (!save.isPending) save.mutate(value);
   });
   const isPublic = form.watch('isPublic');
+  const needsGerman = (german: 'name' | 'location' | 'description') => (english: string, all: Values) =>
+    english.trim() === '' || all[german].trim() !== '' || 'Enter the German text too';
+  const englishError = (name: 'nameEn' | 'locationEn' | 'descriptionEn') => ({
+    invalid: Boolean(form.formState.errors[name]),
+    invalidText: form.formState.errors[name]?.message,
+  });
   const date = form.watch('date');
   const endDate = form.watch('endDate');
   return (
@@ -129,6 +144,34 @@ export function SessionDialog({
               rows={3}
               maxLength={10000}
               {...form.register('description')}
+            />
+          </FormSection>
+          <FormSection title="English for the website (optional)">
+            <TextInput
+              id="ev-session-name-en"
+              labelText="Name in English"
+              helperText="The website shows the German text while the English one is empty."
+              lang="en"
+              maxLength={200}
+              {...englishError('nameEn')}
+              {...form.register('nameEn', { validate: needsGerman('name') })}
+            />
+            <TextInput
+              id="ev-session-location-en"
+              labelText="Location in English"
+              lang="en"
+              maxLength={500}
+              {...englishError('locationEn')}
+              {...form.register('locationEn', { validate: needsGerman('location') })}
+            />
+            <TextArea
+              id="ev-session-description-en"
+              labelText="Description in English"
+              lang="en"
+              rows={3}
+              maxLength={10000}
+              {...englishError('descriptionEn')}
+              {...form.register('descriptionEn', { validate: needsGerman('description') })}
             />
           </FormSection>
           <FormSection title="When">

@@ -37,10 +37,11 @@ A new post or notice without a chosen colour gets a random one that differs from
 | `GET /public/website/material`                  | The groups with what is in them; articles that look the same to a visitor are one entry              |
 | `GET /public/website/devices`                   | The published devices                                                                                |
 | `GET /public/website/machines`                  | Status, expected return and, for connected printers, state and progress of machines (see below)      |
-| `GET /public/website/calendar`                  | Breaks, public holidays and public events of up to 400 days                                          |
+| `GET /public/website/calendar`                  | Breaks, public holidays, public events of up to 400 days and all competencies to show                |
+| `GET /public/website/events`                    | The published events, upcoming or past (`scope`, `limit`, `offset`, `hasMore`)                       |
 | `GET /public/website/images/{imageId}/{sha256}` | The bytes of an image that something public uses; the address changes with the content, so it caches |
 
-Open days come from the existing `GET /public/open-days`.
+Open days come from the existing `GET /public/open-days`, one event with its programme, files and places from `GET /public/events/{publicId}`.
 
 The API is stable for the website: fields are added, not renamed or removed. It never returns quantities, prices, manufacturers, storage places, jobs or names of people. Machines whose running job was hidden from signage are left out. Everything not public answers 404, like something that does not exist.
 
@@ -52,7 +53,19 @@ The API is stable for the website: fields are added, not renamed or removed. It 
 
 `state`, `progressPercent` and `remainingMinutes` come from the printer connector; without one `state` is `unknown`, while `status` is still right. The note of a status is never returned.
 
+`onStartPage` says whether the home page lists the machine under what is running. It is a second switch of the device and only counts together with the first one. It is off for a new device; migration 00181 switched it on for devices with 3D printers.
+
 An article is shown under its name for the website, else its colour, else its name in the inventory. Names the inventory builds itself contain the manufacturer; then the material type is shown. A manufacturer that staff typed into a colour or a website name is not recognised.
+
+## Events
+
+Events are planned in the app under Events ([events.md](events.md)). The website gets every event whose public page is on, so an event that must not be listed must not be published. Nothing names helpers or attendees.
+
+- **List.** `scope=upcoming` returns what has not ended, cancelled events included (`status`), earliest first; `scope=past` completed events and confirmed ones that have ended, latest first. The time is that of the public programme, or of the public shifts when there is no public programme. `description` is the full text; the website shortens it for cards.
+- **Colour.** `color` is always set: the chosen colour, else the one the app derives.
+- **Registration.** `registration` is null when nobody has to register. Its `state` is about people without an account: `open`, `full`, `members_only` or `closed`; `freePlaces` adds up the registrations that are open.
+- **English.** Titles, descriptions and places of events and programme items have an optional English version. Shifts, positions and file descriptions have none.
+- **Signing up.** The server of the website calls `POST /public/events/{publicId}/email-codes`, `…/signups` and `…/attendance/{eventAttendanceId}/registrations` with `X-Website-Key`. All its visitors then share a limit of 500 signups and codes within 15 minutes instead of the 20 of one address, so the website has to limit requests per client itself. `managementUrl` leads to `<address>/events/signup/manage#token=<token>` for helpers and `<address>/events/registration/manage#token=<token>` for registrations; the website has to serve both pages. Their server passes the token as `X-Event-Signup-Token`, together with the key, to `/public/event-signups/current` (read, change, `/cancel`) and `/public/event-registrations/current/cancel`. Without the key these calls work only from the app's own pages, and the links lead to the app.
 
 ## Visitor accounts
 

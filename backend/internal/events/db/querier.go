@@ -157,8 +157,13 @@ type Querier interface {
 	ListPeopleWithRoles(ctx context.Context, roleIds []string) ([]ListPeopleWithRolesRow, error)
 	// The caller's invitations to the registrations of an event.
 	ListPersonEventInvitations(ctx context.Context, arg ListPersonEventInvitationsParams) ([]ListPersonEventInvitationsRow, error)
+	// Published events with the time of their public programme, else of their public shifts; an event that shows neither is
+	// left out. Past are completed events and confirmed ones that have ended, latest first; otherwise everything that has
+	// not ended yet, cancelled events included, earliest first.
+	ListPublicEventPage(ctx context.Context, arg ListPublicEventPageParams) ([]ListPublicEventPageRow, error)
 	// Every public scheduled session of a publicly visible event that overlaps [range_start, range_end), past ones
-	// included; for calendar views. Returns nothing internal.
+	// included; for calendar views. The caller uses the event's id only to derive a missing colour. The English location
+	// belongs to the place that is shown, so a session with its own place never gets the event's.
 	ListPublicEventSessionsBetween(ctx context.Context, arg ListPublicEventSessionsBetweenParams) ([]ListPublicEventSessionsBetweenRow, error)
 	// One row per event: its next public scheduled session. Only already publicly visible events
 	// (published, with a public title) that are still draft or confirmed; returns nothing internal.
