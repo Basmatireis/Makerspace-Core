@@ -5864,7 +5864,7 @@ paths:
       summary: Images of the website, newest first
       security: [{sessionCookie: []}]
       responses:
-        "200": {description: Images of the website, newest first., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteImageList"}}}}
+        "200": {description: "Images of the website, newest first.", content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteImageList"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/InternalServerError"}
@@ -5897,7 +5897,7 @@ paths:
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateWebsiteImageRequest"}}}}
       responses:
-        "200": {description: Change the name, description and credit of an image., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteImage"}}}}
+        "200": {description: "Change the name, description and credit of an image.", content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteImage"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
@@ -6011,7 +6011,7 @@ paths:
       summary: All posts, drafts first
       security: [{sessionCookie: []}]
       responses:
-        "200": {description: All posts, drafts first., content: {application/json: {schema: {$ref: "#/components/schemas/WebsitePostList"}}}}
+        "200": {description: "All posts, drafts first.", content: {application/json: {schema: {$ref: "#/components/schemas/WebsitePostList"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/InternalServerError"}
@@ -6090,7 +6090,7 @@ paths:
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsitePostPublicationRequest"}}}}
       responses:
-        "200": {description: Publish, plan or withdraw a post., content: {application/json: {schema: {$ref: "#/components/schemas/WebsitePost"}}}}
+        "200": {description: "Publish, plan or withdraw a post.", content: {application/json: {schema: {$ref: "#/components/schemas/WebsitePost"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
@@ -6105,7 +6105,7 @@ paths:
       summary: All notices, latest start first
       security: [{sessionCookie: []}]
       responses:
-        "200": {description: All notices, latest start first., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteNoticeList"}}}}
+        "200": {description: "All notices, latest start first.", content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteNoticeList"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/InternalServerError"}
@@ -6396,7 +6396,7 @@ paths:
         - {name: from, in: query, required: true, schema: {type: string, format: date}}
         - {name: to, in: query, required: true, schema: {type: string, format: date}}
       responses:
-        "200": {description: Breaks, public holidays and public events in a date range., content: {application/json: {schema: {$ref: "#/components/schemas/PublicWebsiteCalendar"}}}}
+        "200": {description: "Breaks, public holidays and public events in a date range.", content: {application/json: {schema: {$ref: "#/components/schemas/PublicWebsiteCalendar"}}}}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
         "500": {$ref: "#/components/responses/InternalServerError"}

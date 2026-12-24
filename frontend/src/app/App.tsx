@@ -89,6 +89,13 @@ import {
   SignageSceneEditorPage,
   SignageWebEmbedDetailPage,
   SignageWebEmbedsPage,
+  WebsiteDeviceEditorPage,
+  WebsiteDevicesPage,
+  WebsiteImagesPage,
+  WebsiteMaterialPage,
+  WebsiteNoticesPage,
+  WebsitePostEditorPage,
+  WebsitePostsPage,
   StatisticsPage,
   SupervisorStaffingPage,
   SurveyAdminPage,
@@ -418,6 +425,79 @@ export function App() {
               element={
                 <PermissionRoute allOf={['open_days.manage']}>
                   <OpenDayBreaksRedirect />
+                </PermissionRoute>
+              }
+            />
+            <Route path="website" element={<Navigate to="/website/posts" replace />} />
+            <Route
+              path="website/posts"
+              element={
+                <PermissionRoute allOf={['website.read']}>
+                  <WebsitePostsPage />
+                </PermissionRoute>
+              }
+            />
+            <Route
+              path="website/posts/new"
+              element={
+                <PermissionRoute allOf={['website.manage']}>
+                  <WebsitePostEditorPage />
+                </PermissionRoute>
+              }
+            />
+            <Route
+              path="website/posts/:postId"
+              element={
+                <PermissionRoute allOf={['website.read']}>
+                  <WebsitePostEditorPage />
+                </PermissionRoute>
+              }
+            />
+            <Route
+              path="website/notices"
+              element={
+                <PermissionRoute allOf={['website.read']}>
+                  <WebsiteNoticesPage />
+                </PermissionRoute>
+              }
+            />
+            <Route
+              path="website/material"
+              element={
+                <PermissionRoute allOf={['website.read']}>
+                  <WebsiteMaterialPage />
+                </PermissionRoute>
+              }
+            />
+            <Route
+              path="website/devices"
+              element={
+                <PermissionRoute allOf={['website.read']}>
+                  <WebsiteDevicesPage />
+                </PermissionRoute>
+              }
+            />
+            <Route
+              path="website/devices/new"
+              element={
+                <PermissionRoute allOf={['website.manage']}>
+                  <WebsiteDeviceEditorPage />
+                </PermissionRoute>
+              }
+            />
+            <Route
+              path="website/devices/:deviceId"
+              element={
+                <PermissionRoute allOf={['website.read']}>
+                  <WebsiteDeviceEditorPage />
+                </PermissionRoute>
+              }
+            />
+            <Route
+              path="website/images"
+              element={
+                <PermissionRoute allOf={['website.read']}>
+                  <WebsiteImagesPage />
                 </PermissionRoute>
               }
             />

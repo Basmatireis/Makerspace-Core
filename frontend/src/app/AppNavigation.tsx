@@ -5,6 +5,7 @@ import {
   ChartBar,
   Dashboard,
   DocumentSecurity,
+  Earth,
   Help,
   Information,
   Policy,
@@ -18,7 +19,7 @@ import type { CurrentUser, PublicLegalLinks } from '../api/generated/models';
 import { Link, useLocation } from 'react-router-dom';
 import { canAccessOpenDays, canAccessSettings, hasAnyPermission, hasPermission } from '../features/auth/permissions';
 
-type NavigationGroupId = 'operations' | 'people' | 'workshop' | 'sales' | 'signage' | 'working-groups';
+type NavigationGroupId = 'operations' | 'people' | 'workshop' | 'sales' | 'signage' | 'website' | 'working-groups';
 
 interface NavigationItem {
   label: string;
@@ -95,6 +96,7 @@ function activeGroupForPath(pathname: string): NavigationGroupId | null {
   )
     return 'sales';
   if (pathname.startsWith('/signage')) return 'signage';
+  if (pathname.startsWith('/website')) return 'website';
   if (pathname.startsWith('/working-groups')) return 'working-groups';
   return null;
 }
@@ -194,6 +196,21 @@ export function AppNavigation({ currentUser, legal, onNavigate }: AppNavigationP
     signage.push({ label: 'Media', to: '/signage/media', active: pathname.startsWith('/signage/media') });
   }
 
+  const website: NavigationItem[] = [];
+  if (hasPermission(currentUser, 'website.read')) {
+    const websitePages = [
+      ['Posts', 'posts'],
+      ['Notices', 'notices'],
+      ['Material', 'material'],
+      ['Devices', 'devices'],
+      ['Images & colours', 'images'],
+    ] as const;
+    for (const [label, segment] of websitePages) {
+      const to = `/website/${segment}`;
+      website.push({ label, to, active: pathname.startsWith(to) });
+    }
+  }
+
   const workingGroups: NavigationItem[] = [];
   if (hasPermission(currentUser, 'working_groups.read')) {
     workingGroups.push({
@@ -266,6 +283,7 @@ export function AppNavigation({ currentUser, legal, onNavigate }: AppNavigationP
         {renderGroup('operations', 'Operations', Calendar, operations)}
         {renderGroup('working-groups', 'Working groups', UserMultiple, workingGroups)}
         {renderGroup('signage', 'Signage', Screen, signage)}
+        {renderGroup('website', 'Website', Earth, website)}
         {renderGroup('people', 'Directory', UserMultiple, people)}
         {showAdministration && (
           <>
