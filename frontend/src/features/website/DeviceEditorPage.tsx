@@ -292,7 +292,7 @@ function DeviceEditor({
                   render={({ field }) => (
                     <Toggle
                       id="device-live"
-                      labelText="Show whether the machines are free, and their progress"
+                      labelText="Show whether the machines are free or out of order, when they are back, and their progress"
                       labelA="No"
                       labelB="Yes"
                       toggled={field.value}
