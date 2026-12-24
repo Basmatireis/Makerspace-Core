@@ -26,7 +26,7 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ### Removed
 
-- **Signage web embeds.** Signage screens can no longer be shown in an iframe on other websites; the public website shows this content itself. The area Signage › Web embeds, `/signage/web-embeds`, the public endpoints under `/public/signage/embeds` and the page `/embed/{key}` are gone, and websites that still frame a screen show an error. Displays, groups, posters and the player are unchanged. **Migration 00183 deletes existing web embeds with their rules, default scenes and publications; rolling back does not restore them.**
+- **Signage web embeds.** Signage screens can no longer be shown in an iframe on other websites; the public website shows this content itself. The area Signage › Web embeds, `/signage/web-embeds`, the public endpoints under `/public/signage/embeds` and the page `/embed/{key}` are gone, and websites that still frame a screen show an error. Displays, groups, posters and the player are unchanged. **Before updating, look under Signage › Web embeds whether any exist and are still used on a website: migration 00183 permanently deletes them with their rules, default scenes and publications, and rolling back does not restore them.**
 
 ### Fixed
 
