@@ -28,7 +28,8 @@ async function signOut(page: import('@playwright/test').Page) {
 test('runs the bootstrapped administration, redaction, self-service, and hard-delete vertical slice', async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  // One long journey: it takes 1.3 to 1.9 minutes on CI runners, and a retry finds the role of the timed-out run.
+  test.setTimeout(240_000);
   // Every fresh account is offered the guided tours on its first sign-in; this slice is not about tours, so every
   // account reads as having seen the offer and its toast never covers a dialog or the profile menu.
   await page.route('**/api/v1/me/guides', (route) =>

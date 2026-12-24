@@ -10,6 +10,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/opendays"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/trainings"
 	"github.com/google/uuid"
 	"github.com/oapi-codegen/nullable"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -760,7 +761,7 @@ func (s *Server) ListPublicOpenDays(
 				Timeslots:    publicTimeslotDTOs(v.Timeslots),
 				Status:       openapi.OpenDayStatus(v.Status),
 				UpdatedAt:    v.UpdatedAt,
-				Competencies: competencyDTOs(v.Competencies),
+				Competencies: competencyDTOs(trainings.ForWebsite(v.Competencies)),
 			},
 		)
 	}

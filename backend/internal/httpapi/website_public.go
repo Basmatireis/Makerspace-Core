@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/events"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ratelimit"
@@ -24,6 +25,7 @@ const (
 	websiteCalendarMaxDays   = 400
 	websiteCalendarMaxEvents = 200
 	websiteNewsPageSize      = 20
+	websiteEventsPageSize    = 20
 )
 
 func (s *Server) allowWebsiteRequest(ctx context.Context) error {
@@ -218,7 +220,12 @@ func (s *Server) GetPublicWebsiteCalendar(
 	if err != nil {
 		return nil, err
 	}
+	competencies, err := s.trainings.WebsiteCompetencies(ctx)
+	if err != nil {
+		return nil, err
+	}
 	result := openapi.GetPublicWebsiteCalendar200JSONResponse{
+		Competencies: competencyDTOs(competencies),
 		Breaks: convertAll(breaks, func(item signage.CalendarBreak) openapi.PublicWebsiteBreak {
 			return openapi.PublicWebsiteBreak{
 				Name: item.Name, StartsOn: openapi_types.Date{Time: item.StartsOn}, EndsOn: openapi_types.Date{Time: item.EndsOn},
@@ -231,10 +238,57 @@ func (s *Server) GetPublicWebsiteCalendar(
 	}
 	for _, event := range events {
 		result.Events = append(result.Events, openapi.PublicWebsiteEvent{
-			Title: event.Title, StartsAt: event.StartsAt, EndsAt: event.EndsAt, Location: event.Location,
+			PublicId: event.PublicID, Title: event.Title, TitleEn: nullableValue(event.TitleEn), Color: event.Color,
+			StartsAt: event.StartsAt, EndsAt: event.EndsAt, Location: event.Location, LocationEn: nullableValue(event.LocationEn),
 		})
 	}
 	return result, nil
+}
+
+func (s *Server) ListPublicWebsiteEvents(
+	ctx context.Context,
+	r openapi.ListPublicWebsiteEventsRequestObject,
+) (openapi.ListPublicWebsiteEventsResponseObject, error) {
+	if err := s.allowWebsiteRequest(ctx); err != nil {
+		return nil, err
+	}
+	limit, offset := websiteEventsPageSize, 0
+	if r.Params.Limit != nil {
+		limit = *r.Params.Limit
+	}
+	if r.Params.Offset != nil {
+		offset = *r.Params.Offset
+	}
+	past := r.Params.Scope != nil && *r.Params.Scope == openapi.PublicWebsiteEventsPast
+	items, more, err := s.events.ListPublic(ctx, past, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.ListPublicWebsiteEvents200JSONResponse{
+		Items: convertAll(items, publicWebsiteEventListItem), HasMore: more,
+	}, nil
+}
+
+func publicWebsiteEventListItem(item events.PublicListItem) openapi.PublicWebsiteEventListItem {
+	optionalText := func(de, en *string) nullable.Nullable[openapi.WebsiteText] {
+		if de == nil {
+			return nullable.NewNullNullable[openapi.WebsiteText]()
+		}
+		return nullable.NewNullableWithValue(openapi.WebsiteText{De: *de, En: nullableValue(en)})
+	}
+	result := openapi.PublicWebsiteEventListItem{
+		PublicId: item.PublicID, Title: openapi.WebsiteText{De: item.Title, En: nullableValue(item.TitleEn)},
+		Description: optionalText(item.Description, item.DescriptionEn), Location: optionalText(item.Location, item.LocationEn),
+		Color: item.Color, Status: openapi.EventStatus(item.Status), StartsAt: item.StartsAt, EndsAt: item.EndsAt,
+		Registration: nullable.NewNullNullable[openapi.PublicWebsiteEventRegistration](),
+	}
+	if item.Registration != nil {
+		result.Registration = nullable.NewNullableWithValue(openapi.PublicWebsiteEventRegistration{
+			State:      openapi.PublicWebsiteEventRegistrationState(item.Registration.State),
+			FreePlaces: nullableValue(item.Registration.FreePlaces),
+		})
+	}
+	return result
 }
 
 func (s *Server) GetPublicWebsiteImage(

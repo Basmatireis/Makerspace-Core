@@ -48,7 +48,7 @@ func emailCode(t *testing.T, service *events.Service, publicID string, email *st
 	value, _ := eventMailers.LoadOrStore(service, &codeMailer{})
 	mailer := value.(*codeMailer)
 	service.WithMailer(mailer)
-	if err := service.RequestEmailCode(context.Background(), publicID, "198.51.100.250", *email); err != nil {
+	if err := service.RequestEmailCode(context.Background(), publicID, events.Caller{IP: "198.51.100.250"}, *email); err != nil {
 		t.Errorf("request e-mail code: %v", err)
 		return nil
 	}

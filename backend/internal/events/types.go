@@ -171,6 +171,9 @@ type Event struct {
 	PublicTitle          *string
 	PublicDescription    *string
 	PublicLocation       *string
+	PublicTitleEn        *string
+	PublicDescriptionEn  *string
+	PublicLocationEn     *string
 	PublicID             string
 	IsPublic             bool
 	PublicSignupEnabled  bool
@@ -205,6 +208,10 @@ type EventInput struct {
 	PublicTitle         *string
 	PublicDescription   *string
 	PublicLocation      *string
+	// The English texts need the German one; the website falls back to that.
+	PublicTitleEn       *string
+	PublicDescriptionEn *string
+	PublicLocationEn    *string
 	PublicSignupEnabled bool
 	// Pinned pins or unpins the event on the dashboard; nil leaves it as it is.
 	Pinned *bool
@@ -217,6 +224,8 @@ type Session struct {
 	ID, EventID          uuid.UUID
 	Name, Location       *string
 	Description          *string
+	NameEn, LocationEn   *string
+	DescriptionEn        *string
 	StartsAt, EndsAt     time.Time
 	IsPublic             bool
 	Status               SessionStatus
@@ -226,10 +235,12 @@ type Session struct {
 
 type SessionInput struct {
 	Name, Location, Description *string
-	StartsAt, EndsAt            time.Time
-	IsPublic                    bool
-	Status                      SessionStatus
-	ExpectedVersion             int64
+	// The English texts need the German one; the website falls back to that.
+	NameEn, LocationEn, DescriptionEn *string
+	StartsAt, EndsAt                  time.Time
+	IsPublic                          bool
+	Status                            SessionStatus
+	ExpectedVersion                   int64
 }
 
 type TaskList struct {
@@ -368,6 +379,8 @@ type AssignmentInput struct {
 	EmailCode *string
 	// Anonymous signs up without any details on a position that takes anonymous helpers.
 	Anonymous bool
+	// websiteAddress is where the management link leads instead of the app (Caller.WebsiteAddress).
+	websiteAddress string
 }
 
 type AssignmentUpdateInput struct {
@@ -392,6 +405,10 @@ type PublicEvent struct {
 	Title               string
 	Description         *string
 	Location            *string
+	TitleEn             *string
+	DescriptionEn       *string
+	LocationEn          *string
+	Color               string
 	Status              EventStatus
 	TimeZone            string
 	PublicSignupEnabled bool

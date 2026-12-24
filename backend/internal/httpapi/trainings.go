@@ -41,10 +41,11 @@ func (s *Server) CreateCompetencyCategory(
 		return nil, invalidRequest("request body is required")
 	}
 	item, err := s.trainings.CreateCompetencyCategory(ctx, p, trainings.CompetencyCategoryInput{
-		Name:        r.Body.Name,
-		Description: nullableStringPointer(r.Body.Description),
-		Active:      r.Body.Active,
-		SortOrder:   r.Body.SortOrder,
+		Name:          r.Body.Name,
+		Description:   nullableStringPointer(r.Body.Description),
+		Active:        r.Body.Active,
+		ShowOnWebsite: r.Body.ShowOnWebsite,
+		SortOrder:     r.Body.SortOrder,
 	}, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
@@ -65,10 +66,11 @@ func (s *Server) UpdateCompetencyCategory(
 	}
 	item, err := s.trainings.UpdateCompetencyCategory(ctx, p, r.CompetencyCategoryId, r.Body.ExpectedVersion,
 		trainings.CompetencyCategoryInput{
-			Name:        r.Body.Name,
-			Description: nullableStringPointer(r.Body.Description),
-			Active:      r.Body.Active,
-			SortOrder:   r.Body.SortOrder,
+			Name:          r.Body.Name,
+			Description:   nullableStringPointer(r.Body.Description),
+			Active:        r.Body.Active,
+			ShowOnWebsite: r.Body.ShowOnWebsite,
+			SortOrder:     r.Body.SortOrder,
 		}, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
@@ -187,6 +189,7 @@ func competencyCategoryDTO(item trainings.CompetencyCategory) openapi.Competency
 		Name:          item.Name,
 		Description:   nullableString(item.Description),
 		Active:        item.Active,
+		ShowOnWebsite: item.ShowOnWebsite,
 		SortOrder:     item.SortOrder,
 		TrainingCount: item.TrainingCount,
 		Version:       item.Version,

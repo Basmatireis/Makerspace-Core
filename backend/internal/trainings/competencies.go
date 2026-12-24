@@ -11,6 +11,8 @@ import (
 type Competency struct {
 	ID    uuid.UUID
 	Label string
+	// OnWebsite says whether the website and the public open days may name it.
+	OnWebsite bool
 }
 
 // OpenDayCompetencies derives the planned competencies of open days from the supervisors assigned to them and their
@@ -34,9 +36,35 @@ func OpenDayCompetencies(
 		return nil, err
 	}
 	for _, row := range rows {
-		result[row.OpenDayID] = append(result[row.OpenDayID], Competency{ID: row.ID, Label: row.Name})
+		result[row.OpenDayID] = append(result[row.OpenDayID], Competency{
+			ID: row.ID, Label: row.Name, OnWebsite: row.ShowOnWebsite,
+		})
 	}
 	return result, nil
+}
+
+// ForWebsite keeps the competencies the website and the public open days may name.
+func ForWebsite(items []Competency) []Competency {
+	shown := make([]Competency, 0, len(items))
+	for _, item := range items {
+		if item.OnWebsite {
+			shown = append(shown, item)
+		}
+	}
+	return shown
+}
+
+// WebsiteCompetencies lists every active competency the public website may name.
+func (s *Service) WebsiteCompetencies(ctx context.Context) ([]Competency, error) {
+	rows, err := trainingsdb.New(s.pool).ListWebsiteCompetencies(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]Competency, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, Competency{ID: row.ID, Label: row.Name, OnWebsite: true})
+	}
+	return items, nil
 }
 
 // PersonCompetencies lists, per person, the active competency categories their training records cover, in category

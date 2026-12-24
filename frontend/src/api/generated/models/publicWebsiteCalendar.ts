@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { OpenDayCompetency } from './openDayCompetency';
 import type { PublicWebsiteBreak } from './publicWebsiteBreak';
 import type { PublicWebsiteEvent } from './publicWebsiteEvent';
 import type { PublicWebsiteHoliday } from './publicWebsiteHoliday';
@@ -26,4 +27,6 @@ export interface PublicWebsiteCalendar {
   breaks: PublicWebsiteBreak[];
   holidays: PublicWebsiteHoliday[];
   events: PublicWebsiteEvent[];
+  /** Every active competency that may appear on the website, in order, whether or not an open day in the range offers it. */
+  competencies: OpenDayCompetency[];
 }
