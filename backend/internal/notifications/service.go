@@ -269,6 +269,20 @@ func (s *Service) SendKioskEmailCode(ctx context.Context, to, code string, expir
 	})
 }
 
+// SendWebsiteSignInLink mails the link that signs a visitor in on the public website.
+func (s *Service) SendWebsiteSignInLink(ctx context.Context, to, link string, expiresAt time.Time) error {
+	name := s.applicationName(ctx)
+	return s.SendBranded(ctx, to, "Sign in to your account at "+name, Content{
+		Heading:    "Sign in to your account",
+		Paragraphs: []string{"Open this link on the device where you want to be signed in."},
+		Action:     &Action{Label: "Sign in", URL: link},
+		Footnote: fmt.Sprintf(
+			"The link is valid until %s and works once. If you did not request it, ignore this message.",
+			formatDateTime(expiresAt),
+		),
+	})
+}
+
 // SendRegistrationEmailCode mails the code with which a person whose address is no account's login email registers as
 // a visitor at the kiosk where they typed it.
 func (s *Service) SendRegistrationEmailCode(ctx context.Context, to, code string, expiresAt time.Time) error {

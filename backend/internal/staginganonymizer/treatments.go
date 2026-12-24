@@ -698,6 +698,27 @@ var Tables = []Table{
 		"pdf_closing":     Cleared,
 		"reply_to_email":  Cleared,
 	}},
+	{Name: "website_colors", Columns: map[string]Treatment{"name": Catalog, "hex": System}},
+	{Name: "website_connection", Columns: map[string]Treatment{"address": Cleared, "key_digest": Cleared}},
+	{Name: "website_device_machines"},
+	{Name: "website_devices", Columns: map[string]Treatment{
+		"slug": Catalog, "name": Catalog, "category": Catalog, "kind": Catalog, "summary": Catalog, "specs": Catalog,
+		"ideas": Catalog, "steps": Catalog,
+	}},
+	{Name: "website_images", Columns: map[string]Treatment{
+		"name": Catalog, "alt": Catalog, "credit": Catalog, "credit_url": Catalog, "license": Catalog, "license_url": Catalog,
+	}},
+	{Name: "website_material_groups", Columns: map[string]Treatment{
+		"slug": Catalog, "name": Catalog, "description": Catalog, "shape": System,
+	}},
+	{Name: "website_material_types"},
+	{Name: "website_materials", Columns: map[string]Treatment{"name": Catalog}},
+	{Name: "website_notices", Columns: map[string]Treatment{
+		"title": Catalog, "description": Catalog, "link_label": Catalog, "link_url": Catalog,
+	}},
+	{Name: "website_posts", Columns: map[string]Treatment{
+		"slug": Catalog, "title": Catalog, "summary": Catalog, "body": Catalog, "link_label": Catalog, "link_url": Catalog,
+	}},
 	{Name: "working_group_columns", Columns: map[string]Treatment{"name": Catalog}},
 	{Name: "working_group_comments", Columns: map[string]Treatment{"text": Neutral}},
 	{Name: "working_group_bookings", Columns: map[string]Treatment{"text": Neutral}},

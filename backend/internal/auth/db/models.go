@@ -2591,6 +2591,124 @@ type WebauthnCredential struct {
 	LastUsedAt   pgtype.Timestamptz
 }
 
+type WebsiteColor struct {
+	ID             uuid.UUID
+	Name           string
+	Hex            string
+	DefaultImageID *uuid.UUID
+	Version        int64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type WebsiteConnection struct {
+	Singleton    bool
+	Address      *string
+	KeyDigest    []byte
+	KeyCreatedAt pgtype.Timestamptz
+	Version      int64
+	UpdatedAt    time.Time
+}
+
+type WebsiteDevice struct {
+	ID              uuid.UUID
+	Slug            string
+	Name            string
+	Category        []byte
+	Kind            []byte
+	Summary         []byte
+	Specs           []byte
+	Ideas           []byte
+	Steps           []byte
+	ImageID         *uuid.UUID
+	SceneImageID    *uuid.UUID
+	MaterialGroupID *uuid.UUID
+	Published       bool
+	ShowLive        bool
+	Position        int32
+	Version         int64
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type WebsiteDeviceMachine struct {
+	MachineID uuid.UUID
+	DeviceID  uuid.UUID
+}
+
+type WebsiteImage struct {
+	ID         uuid.UUID
+	FileID     uuid.UUID
+	Name       string
+	Width      int32
+	Height     int32
+	Alt        []byte
+	Credit     *string
+	CreditUrl  *string
+	License    *string
+	LicenseUrl *string
+	Version    int64
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+type WebsiteMaterial struct {
+	MaterialID uuid.UUID
+	Shown      *bool
+	Name       []byte
+}
+
+type WebsiteMaterialGroup struct {
+	ID          uuid.UUID
+	Slug        string
+	Name        []byte
+	Description []byte
+	Shape       string
+	Position    int32
+	Version     int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type WebsiteMaterialType struct {
+	MaterialTypeID uuid.UUID
+	GroupID        uuid.UUID
+	ShowAll        bool
+}
+
+type WebsiteNotice struct {
+	ID            uuid.UUID
+	Title         []byte
+	Description   []byte
+	LinkLabel     []byte
+	LinkUrl       *string
+	ColorID       uuid.UUID
+	BannerImageID *uuid.UUID
+	Published     bool
+	StartsAt      time.Time
+	EndsAt        time.Time
+	Version       int64
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type WebsitePost struct {
+	ID            uuid.UUID
+	Slug          string
+	Title         []byte
+	Summary       []byte
+	Body          []byte
+	LinkLabel     []byte
+	LinkUrl       *string
+	ColorID       uuid.UUID
+	BannerImageID *uuid.UUID
+	CoverImageID  *uuid.UUID
+	PublishedAt   pgtype.Timestamptz
+	Version       int64
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
 type WirefDeliverySetting struct {
 	Singleton              bool
 	Enabled                bool

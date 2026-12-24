@@ -482,7 +482,7 @@ SELECT EXISTS (
 -- name: ConsumeEmailCodeChallenge :execrows
 -- Uses an emailed sign-in code once; zero rows means it was used, replaced, exhausted or expired meanwhile.
 UPDATE auth_challenges SET used_at = now()
-WHERE id = sqlc.arg(id) AND kind IN ('email_login', 'email_check_in') AND used_at IS NULL AND cancelled_at IS NULL
+WHERE id = sqlc.arg(id) AND kind IN ('email_login', 'email_check_in', 'website_link') AND used_at IS NULL AND cancelled_at IS NULL
   AND attempt_count < 5 AND expires_at > now();
 
 -- name: SetEmailCodeEnabled :execrows
@@ -490,7 +490,17 @@ UPDATE auth_identities SET email_code_enabled = sqlc.arg(enabled), updated_at = 
 WHERE id = sqlc.arg(id) AND kind = 'password' AND email_code_enabled IS DISTINCT FROM sqlc.arg(enabled);
 
 -- name: DeleteEmailLoginChallengesForAccount :exec
-DELETE FROM auth_challenges WHERE account_id = sqlc.arg(account_id) AND kind IN ('email_login', 'email_check_in');
+DELETE FROM auth_challenges WHERE account_id = sqlc.arg(account_id) AND kind IN ('email_login', 'email_check_in', 'website_link');
+
+-- name: GetWebsiteLinkAccount :one
+SELECT account_id FROM auth_challenges WHERE id = sqlc.arg(id) AND kind = 'website_link';
+
+-- name: RevokeWebsiteSessions :exec
+UPDATE sessions SET revoked_at = now(), revocation_reason = sqlc.arg(reason)
+WHERE restriction = 'website' AND revoked_at IS NULL;
+
+-- name: DeleteWebsiteLinks :exec
+DELETE FROM auth_challenges WHERE kind = 'website_link';
 
 -- name: RecordEmailCodeFailure :exec
 INSERT INTO email_code_failures (id, account_id) VALUES (sqlc.arg(id), sqlc.arg(account_id));

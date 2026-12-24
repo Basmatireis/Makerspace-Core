@@ -117,6 +117,30 @@ export const SignageSceneEditorPage = lazy(() =>
 export const SignageMediaPage = lazy(() =>
   import('../features/signage/MediaPage').then(({ MediaPage }) => ({ default: MediaPage })),
 );
+export const WebsitePostsPage = lazy(() =>
+  import('../features/website/PostsPage').then(({ PostsPage }) => ({ default: PostsPage })),
+);
+export const WebsitePostEditorPage = lazy(() =>
+  import('../features/website/PostEditorPage').then(({ PostEditorPage }) => ({ default: PostEditorPage })),
+);
+export const WebsiteNoticesPage = lazy(() =>
+  import('../features/website/NoticesPage').then(({ NoticesPage }) => ({ default: NoticesPage })),
+);
+export const WebsiteMaterialPage = lazy(() =>
+  import('../features/website/MaterialPage').then(({ MaterialPage }) => ({ default: MaterialPage })),
+);
+export const WebsiteDevicesPage = lazy(() =>
+  import('../features/website/DevicesPage').then(({ DevicesPage }) => ({ default: DevicesPage })),
+);
+export const WebsiteDeviceEditorPage = lazy(() =>
+  import('../features/website/DeviceEditorPage').then(({ DeviceEditorPage }) => ({ default: DeviceEditorPage })),
+);
+export const WebsiteImagesPage = lazy(() =>
+  import('../features/website/ImagesPage').then(({ ImagesPage }) => ({ default: ImagesPage })),
+);
+export const WebsiteConnectionPage = lazy(() =>
+  import('../features/website/ConnectionPage').then(({ ConnectionPage }) => ({ default: ConnectionPage })),
+);
 export const OpenDaysPage = lazy(() =>
   import('../features/opendays/OpenDaysPage').then(({ OpenDaysPage }) => ({ default: OpenDaysPage })),
 );

@@ -1494,6 +1494,40 @@ func (q *Queries) LatestRequest(ctx context.Context, orderID *uuid.UUID) (Extern
 	return i, err
 }
 
+const listAccountOrderIDsOfJob = `-- name: ListAccountOrderIDsOfJob :many
+SELECT o.id FROM order_job_claims c
+JOIN order_items i ON i.id = c.order_item_id
+JOIN orders o ON o.id = i.order_id
+WHERE c.machine_job_id = $1::uuid AND o.customer_person_id = $2::uuid AND i.removed_at IS NULL
+  AND NOT (o.status = 'draft' AND o.replaces_order_reference IS NOT NULL)
+`
+
+type ListAccountOrderIDsOfJobParams struct {
+	JobID    uuid.UUID
+	PersonID uuid.UUID
+}
+
+// The person's order the job is on, for their account on the website. A draft that replaces an order is not theirs yet.
+func (q *Queries) ListAccountOrderIDsOfJob(ctx context.Context, arg ListAccountOrderIDsOfJobParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listAccountOrderIDsOfJob, arg.JobID, arg.PersonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAdjustments = `-- name: ListAdjustments :many
 SELECT id, reference, order_id, order_reference, kind, currency, amount, reason, actor_account_id, created_at FROM order_adjustments WHERE order_id=$1 ORDER BY created_at
 `

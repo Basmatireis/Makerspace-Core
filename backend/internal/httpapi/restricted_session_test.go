@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/auth"
@@ -74,5 +75,42 @@ func TestOperationsAreMatchedOnThePathChiDispatches(t *testing.T) {
 	request.URL.Path = "/api/v1/me/notifications/settings"
 	if got := routingPath(request); got != "/api/v1/me/notifications/settings" {
 		t.Fatalf("plain path = %q", got)
+	}
+}
+
+// What a visitor's session on the public website reaches is an authorization decision like the one above.
+func TestWebsiteSessionsReachOnlyTheirOperations(t *testing.T) {
+	spec, err := openapi.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shared, own []string
+	for key, access := range newRoutePolicy(spec).website {
+		switch {
+		case access.only:
+			own = append(own, key)
+			if !access.session && !strings.HasSuffix(key, "/sign-in-links") && !strings.HasSuffix(key, "/sessions") {
+				t.Errorf("%s needs no visitor session", key)
+			}
+		case access.key:
+			shared = append(shared, key)
+			if !access.session {
+				t.Errorf("%s accepts the website's key without a visitor's session", key)
+			}
+		}
+	}
+	slices.Sort(shared)
+	slices.Sort(own)
+	wantShared := []string{
+		"GET /me/notifications/settings", "GET /print-pages/{runId}", "GET /print-pages/{runId}/file/content",
+		"GET /print-pages/{runId}/previews/{previewId}/content", "GET /print-pages/{runId}/timelapse/content",
+		"POST /auth/logout", "PUT /me/notifications/consents", "PUT /me/notifications/rules/{ruleId}/preference",
+	}
+	wantOwn := []string{
+		"GET /website-account/costs", "GET /website-account/jobs", "GET /website-account/jobs/{jobId}",
+		"GET /website-account/profile", "POST /website-account/sessions", "POST /website-account/sign-in-links",
+	}
+	if !slices.Equal(shared, wantShared) || !slices.Equal(own, wantOwn) {
+		t.Fatalf("website operations = %v and %v", shared, own)
 	}
 }

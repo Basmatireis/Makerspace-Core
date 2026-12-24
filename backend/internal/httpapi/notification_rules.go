@@ -412,9 +412,13 @@ func (s *Server) AnswerOwnNotificationConsents(
 	for _, answer := range r.Body.Answers {
 		answers = append(answers, notifyrules.ConsentAnswer{CategoryID: answer.CategoryId, Granted: answer.Granted})
 	}
-	settings, err := s.notifyRules.AnswerConsents(
-		ctx, p, answers, notifyrules.ConsentPlace(r.Body.Place), nil, requestIDPointer(ctx),
-	)
+	place := notifyrules.ConsentPlace(r.Body.Place)
+	if _, onWebsite := ctx.Value(websiteAddressContextKey).(string); onWebsite {
+		place = notifyrules.PlaceWebsite
+	} else if place == notifyrules.PlaceWebsite {
+		return nil, apperror.InvalidField("place: must be app or profile")
+	}
+	settings, err := s.notifyRules.AnswerConsents(ctx, p, answers, place, nil, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
 	}

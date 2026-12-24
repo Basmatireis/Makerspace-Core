@@ -26,6 +26,7 @@
 - [Docker printer connector and camera streaming](printer-connector.md)
 - [Digital signage: displays, content, publishing, and live data](signage.md)
 - [Signage player: kiosk setup](signage-player.md)
+- [Public website: content, permissions and the public API](website.md)
 - [Contributing: from a fresh checkout to a pull request](../CONTRIBUTING.md)
 - [Roadmap](../ROADMAP.md)
 - [Development and generation workflow](development.md)

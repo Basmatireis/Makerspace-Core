@@ -18,6 +18,10 @@ Disabling an OIDC provider prevents new logins, linking, and reauthentication, i
 
 Assurance and managed-device scope are independent grant requirements. A kiosk does not raise the user's authentication assurance. See [authorization](authorization.md) and [managed devices](managed-devices.md).
 
+## Sign in on the website with an emailed link
+
+Visitors sign in on the [public website](website.md#visitor-accounts) with a link, not a code: a code can be typed into a copy of the website and passed on, a link only ever opens the registered address. `POST /website-account/sign-in-links` answers `202` for every address; an enabled account gets a mail (at most five per address within 15 minutes) whose link works once and for 15 minutes and is replaced by a newer one. `POST /website-account/sessions` turns its token into a session restricted to `website` (`auth.website_login_succeeded`), which ends after 14 days without use and after 60 days at the latest. It asks for no second factor, because it carries no permissions and reaches only the visitor's own data, also for staff. Both operations need the key of the website's server in `X-Website-Key` (migration 00171).
+
 ## Sign in with an emailed code
 
 An Account whose login email has the emailed code switched on (`emailCodeEnabled` on `Account` and `AccountSummary`) signs in with a six-digit code mailed to that address, on the web login page and at a kiosk:

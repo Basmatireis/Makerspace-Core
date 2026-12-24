@@ -1,0 +1,176 @@
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/type' as *;
+@use '@carbon/styles/scss/breakpoint' as *;
+@use '@carbon/styles/scss/theme' as theme;
+
+.ws-stack {
+  display: grid;
+  gap: $spacing-06;
+  min-inline-size: 0;
+}
+.ws-stack--tight {
+  gap: $spacing-04;
+  justify-items: start;
+}
+.ws-inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+}
+.ws-secondary {
+  color: theme.$text-secondary;
+  @include type-style('helper-text-01');
+}
+.ws-paragraph {
+  margin-block-end: $spacing-05;
+}
+// A surface of its own: the page background carries a pattern.
+.ws-types {
+  background: theme.$layer-01;
+}
+.ws-intro {
+  padding: $spacing-05;
+  background: theme.$layer-01;
+}
+.ws-section-title {
+  margin-block-end: $spacing-05;
+  @include type-style('heading-03');
+}
+.ws-body-fields {
+  inline-size: 100%;
+}
+.ws-row-link {
+  cursor: pointer;
+}
+.ws-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $spacing-05;
+  align-items: start;
+}
+
+// Editor pages: the texts beside a narrower column with the look and the publication.
+.ws-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22rem;
+  gap: $spacing-07;
+  align-items: start;
+}
+.ws-editor__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+.ws-list-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: $spacing-03;
+  padding-block-end: $spacing-05;
+}
+.ws-list-entry__fields {
+  display: grid;
+  gap: $spacing-04;
+}
+.ws-list-entry__actions {
+  display: flex;
+  // Lines up with the inputs below their labels.
+  margin-block-start: $spacing-06;
+}
+
+.ws-swatch {
+  display: inline-block;
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  border: 1px solid theme.$border-strong-01;
+}
+.ws-image-picker {
+  display: grid;
+  gap: $spacing-03;
+}
+.ws-image-picker__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: $spacing-03;
+}
+.ws-image-picker__row > .cds--btn {
+  align-self: start;
+  // Below the label of the dropdown.
+  margin-block-start: $spacing-06;
+}
+.ws-image-picker__preview {
+  inline-size: 100%;
+  max-block-size: 12rem;
+  object-fit: contain;
+  object-position: left;
+}
+
+// How the website will show a post or notice: the banner is the image or the colour.
+.ws-look {
+  display: grid;
+  gap: $spacing-03;
+}
+.ws-look__banner {
+  display: grid;
+  place-items: end start;
+  overflow: hidden;
+  aspect-ratio: 5 / 2;
+  background-position: center;
+  background-size: cover;
+}
+
+.ws-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+  gap: $spacing-05;
+}
+.ws-image-tile.cds--tile {
+  display: grid;
+  gap: $spacing-03;
+  align-content: start;
+  padding: $spacing-04;
+  overflow-wrap: anywhere;
+}
+.ws-image-tile__image {
+  inline-size: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  background: theme.$layer-accent-01;
+}
+.ws-thumb {
+  inline-size: 4rem;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+}
+.ws-material-filters {
+  max-inline-size: 30rem;
+}
+.ws-article-list {
+  display: grid;
+  gap: $spacing-03;
+  padding-block: $spacing-05;
+}
+.ws-article {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+}
+.ws-article .cds--form-item {
+  flex: 0 1 auto;
+}
+
+@include breakpoint-down('lg') {
+  .ws-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@include breakpoint-down('md') {
+  .ws-form-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ws-hide-narrow {
+    display: none;
+  }
+}

@@ -54,6 +54,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/trainings"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/visitfiles"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/visitor"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/website"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/workinggroups"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -99,6 +100,7 @@ type Server struct {
 	calendarFeed       *calendarfeed.Service
 	branding           *branding.Service
 	signage            *signage.Service
+	website            *website.Service
 	attendance         *attendance.Service
 	surveys            *surveys.Service
 	inbox              *inbox.Service
@@ -118,6 +120,8 @@ type Server struct {
 	calendarFeedReads *ratelimit.Limiter
 	// signageEmbedReads bounds requests to the public web embed endpoints per client address.
 	signageEmbedReads *ratelimit.Limiter
+	// websiteReads bounds requests to the public website API per client address.
+	websiteReads *ratelimit.Limiter
 	// notifyRules owns the notification categories, consents and rules.
 	notifyRules *notifyrules.Service
 	// notifyDispatcher delivers rule-based notifications for events and the ones that waited.
@@ -157,6 +161,8 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 	if cfg.PublicBaseURL != nil {
 		notifyDispatcher.WithPublicBaseURL(cfg.PublicBaseURL.String())
 	}
+	websiteService := website.NewService(pool, fileService).WithSessionEnder(authService.EndWebsiteSessions)
+	notifyDispatcher.WithWebsite(websiteService.SignInAddress, website.PrintPath)
 	notificationEmitter := notifyrules.NewSystemEvents(notifyDispatcher)
 	openDaysService, err := opendays.NewService(pool, notificationEmitter, cfg)
 	if err != nil {
@@ -301,6 +307,7 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		visitor:            visitorService,
 		branding:           brandingService,
 		signage:            signageService,
+		website:            websiteService,
 		surveys:            surveyService,
 		inbox:              inbox.NewService(pool).WithWaitingDelivery(notifyDispatcher),
 		notifyRules:        notifyRulesService,
@@ -317,6 +324,7 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		calendarFeed:       calendarFeedService,
 		calendarFeedReads:  ratelimit.New(calendarFeedReadsPerWindow, calendarFeedWindow),
 		signageEmbedReads:  ratelimit.New(signageEmbedRequestsPerWindow, signageEmbedWindow),
+		websiteReads:       ratelimit.New(websiteRequestsPerWindow, websiteWindow),
 		attendance:         attendanceService,
 		visitFiles: visitfiles.NewService(pool, fileService, cfg.PublicBaseURL).
 			WithNotifications(notificationEmitter),

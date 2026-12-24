@@ -191,7 +191,7 @@ WHERE account_id = sqlc.arg(account_id) AND kind = 'password_reset';
 -- name: DeletePasswordChallengesForAccount :exec
 DELETE FROM auth_challenges
 WHERE account_id = sqlc.arg(account_id)
-  AND kind IN ('invitation', 'email_verification', 'password_reset', 'email_login', 'email_check_in');
+  AND kind IN ('invitation', 'email_verification', 'password_reset', 'email_login', 'email_check_in', 'website_link');
 
 -- name: DeleteAuthIdentityForAccount :execrows
 DELETE FROM auth_identities
@@ -257,7 +257,7 @@ UPDATE auth_identities SET email_code_enabled = sqlc.arg(enabled), updated_at = 
 WHERE id = sqlc.arg(id) AND kind = 'password' AND email_code_enabled IS DISTINCT FROM sqlc.arg(enabled);
 
 -- name: DeleteEmailLoginChallengesForAccount :exec
-DELETE FROM auth_challenges WHERE account_id = sqlc.arg(account_id) AND kind IN ('email_login', 'email_check_in');
+DELETE FROM auth_challenges WHERE account_id = sqlc.arg(account_id) AND kind IN ('email_login', 'email_check_in', 'website_link');
 
 -- name: DeletePasswordCredentialForIdentity :exec
 -- Removes only the password of a login email identity that also signs in with an emailed code.

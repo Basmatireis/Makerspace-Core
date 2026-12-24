@@ -9,6 +9,7 @@ const (
 	ChallengeEmailVerification ChallengeKind = "email_verification"
 	ChallengeEmailLogin        ChallengeKind = "email_login"
 	ChallengeEmailCheckIn      ChallengeKind = "email_check_in"
+	ChallengeWebsiteLink       ChallengeKind = "website_link"
 )
 
 // LoginMethod is how the login email identity proved itself when a session or pending login was created.
@@ -26,11 +27,14 @@ const (
 	// RestrictionNotificationSettings lets an account without web.sign_in (a visitor) read and change only its own
 	// notification settings. The HTTP layer derives the operations it may call from the contract.
 	RestrictionNotificationSettings SessionRestriction = "notification_settings"
+	// RestrictionWebsite marks a visitor's session on the public website, which only the website's server can use and
+	// which never works in the app.
+	RestrictionWebsite SessionRestriction = "website"
 )
 
 // Valid reports whether the restriction is empty or a known one.
 func (r SessionRestriction) Valid() bool {
-	return r == "" || r == RestrictionNotificationSettings
+	return r == "" || r == RestrictionNotificationSettings || r == RestrictionWebsite
 }
 
 func (r SessionRestriction) column() *string {

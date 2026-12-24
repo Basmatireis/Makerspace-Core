@@ -188,6 +188,8 @@ type Querier interface {
 	ListPeopleNotDelivered(ctx context.Context, notificationID uuid.UUID) ([]uuid.UUID, error)
 	ListPeopleSignedUpBetween(ctx context.Context, arg ListPeopleSignedUpBetweenParams) ([]uuid.UUID, error)
 	ListPeopleWithEnabledAccount(ctx context.Context, personIds []string) ([]uuid.UUID, error)
+	// People who can sign in on the website: an enabled account with a login email.
+	ListPeopleWithLoginEmail(ctx context.Context, personIds []string) ([]uuid.UUID, error)
 	// People who can sign in with a password: an enabled account with a usable password identity.
 	ListPeopleWithPasswordAccount(ctx context.Context, personIds []string) ([]uuid.UUID, error)
 	// Of the given people, those with an enabled account that holds the permission through a role (master holds all).
