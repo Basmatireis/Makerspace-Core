@@ -4022,6 +4022,125 @@ func (q *Queries) ListOwnEventShiftAssignments(ctx context.Context, arg ListOwnE
 	return items, nil
 }
 
+const listOwnEventSignups = `-- name: ListOwnEventSignups :many
+WITH own AS (
+    SELECT ea.id, ea.event_id, ea.attendance_id, eat.shift_id, NULL::uuid AS requirement_id
+    FROM event_attendees ea JOIN event_attendance eat ON eat.id = ea.attendance_id
+    WHERE ea.person_id = $2::uuid AND ea.status = 'active'
+    UNION ALL
+    SELECT a.id, a.event_id, NULL::uuid, a.shift_id, a.requirement_id
+    FROM event_shift_assignments a
+    WHERE a.person_id = $2::uuid AND a.status = 'active'
+)
+SELECT own.id::uuid AS id, at.id AS attendance_id, own.shift_id, own.requirement_id, e.id, e.name, e.internal_description, e.location, e.owner_person_id, e.status, e.public_title, e.public_description, e.public_location, e.public_id, e.is_public, e.public_signup_enabled, e.closed_at, e.created_by_account_id, e.version, e.created_at, e.updated_at, e.color, e.pinned_at, e.public_title_en, e.public_description_en, e.public_location_en,
+       COALESCE(es.name, sh.name, '')::text AS item_name, COALESCE(es.name_en, '')::text AS item_name_en,
+       COALESCE(es.location, '')::text AS item_location, COALESCE(es.location_en, '')::text AS item_location_en,
+       COALESCE(r.name, '')::text AS position_name,
+       COALESCE(es.status = 'cancelled' OR sh.status = 'cancelled', false)::boolean AS item_cancelled,
+       COALESCE(es.starts_at, sh.starts_at, programme.starts_at, helping.starts_at, e.created_at)::timestamptz AS starts_at,
+       COALESCE(es.ends_at, sh.ends_at, programme.ends_at, helping.ends_at, e.created_at)::timestamptz AS ends_at,
+       (COALESCE(es.ends_at, sh.ends_at, programme.ends_at, helping.ends_at) IS NOT NULL)::boolean AS has_times
+FROM own
+JOIN events e ON e.id = own.event_id AND (e.status <> 'draft' OR e.is_public)
+LEFT JOIN event_attendance at ON at.id = own.attendance_id
+LEFT JOIN event_sessions es ON es.id = at.session_id
+LEFT JOIN event_shifts sh ON sh.id = own.shift_id
+LEFT JOIN event_shift_requirements r ON r.id = own.requirement_id
+LEFT JOIN LATERAL (
+    SELECT COALESCE(min(p.starts_at) FILTER (WHERE p.status = 'scheduled'), min(p.starts_at)) AS starts_at,
+           COALESCE(max(p.ends_at) FILTER (WHERE p.status = 'scheduled'), max(p.ends_at)) AS ends_at
+    FROM event_sessions p WHERE p.event_id = e.id AND p.is_public
+) programme ON true
+LEFT JOIN LATERAL (
+    SELECT min(p.starts_at) AS starts_at, max(p.ends_at) AS ends_at
+    FROM event_shifts p WHERE p.event_id = e.id AND p.is_public AND p.status <> 'cancelled'
+) helping ON true
+WHERE $1::uuid IS NULL OR own.id = $1
+ORDER BY COALESCE(es.starts_at, sh.starts_at, programme.starts_at, helping.starts_at) DESC NULLS FIRST, own.id
+LIMIT 200
+`
+
+type ListOwnEventSignupsParams struct {
+	SignupID *uuid.UUID
+	PersonID uuid.UUID
+}
+
+type ListOwnEventSignupsRow struct {
+	ID             uuid.UUID
+	AttendanceID   *uuid.UUID
+	ShiftID        *uuid.UUID
+	RequirementID  *uuid.UUID
+	Event          Event
+	ItemName       string
+	ItemNameEn     string
+	ItemLocation   string
+	ItemLocationEn string
+	PositionName   string
+	ItemCancelled  bool
+	StartsAt       time.Time
+	EndsAt         time.Time
+	HasTimes       bool
+}
+
+// What the person signed up for, as an attendee or helper, latest first; one of them with signup_id. Drafts count only
+// while their public page is on. The times are those of the shift or programme item, else of the public programme, else
+// of the public shifts; without has_times there are none and starts_at and ends_at mean nothing.
+func (q *Queries) ListOwnEventSignups(ctx context.Context, arg ListOwnEventSignupsParams) ([]ListOwnEventSignupsRow, error) {
+	rows, err := q.db.Query(ctx, listOwnEventSignups, arg.SignupID, arg.PersonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOwnEventSignupsRow{}
+	for rows.Next() {
+		var i ListOwnEventSignupsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AttendanceID,
+			&i.ShiftID,
+			&i.RequirementID,
+			&i.Event.ID,
+			&i.Event.Name,
+			&i.Event.InternalDescription,
+			&i.Event.Location,
+			&i.Event.OwnerPersonID,
+			&i.Event.Status,
+			&i.Event.PublicTitle,
+			&i.Event.PublicDescription,
+			&i.Event.PublicLocation,
+			&i.Event.PublicID,
+			&i.Event.IsPublic,
+			&i.Event.PublicSignupEnabled,
+			&i.Event.ClosedAt,
+			&i.Event.CreatedByAccountID,
+			&i.Event.Version,
+			&i.Event.CreatedAt,
+			&i.Event.UpdatedAt,
+			&i.Event.Color,
+			&i.Event.PinnedAt,
+			&i.Event.PublicTitleEn,
+			&i.Event.PublicDescriptionEn,
+			&i.Event.PublicLocationEn,
+			&i.ItemName,
+			&i.ItemNameEn,
+			&i.ItemLocation,
+			&i.ItemLocationEn,
+			&i.PositionName,
+			&i.ItemCancelled,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.HasTimes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPeopleWithRoles = `-- name: ListPeopleWithRoles :many
 SELECT DISTINCT ON (pr.person_id) pr.person_id, pr.role_id
 FROM person_roles pr
