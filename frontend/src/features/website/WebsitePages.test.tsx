@@ -56,7 +56,15 @@ describe('Website area', () => {
       }),
     );
     // Without the right to publish the draft can be saved but not published.
-    expect(await screen.findByRole('heading', { name: 'Neuer Drucker' })).toBeInTheDocument();
+    // The draft then opens on its own page, which can render more than once while its data settles; check the title
+    // again on each try instead of holding on to an element that may be replaced.
+    await waitFor(
+      () => {
+        expect(screen.getByRole('heading', { name: 'Neuer Drucker' })).toBeInTheDocument();
+        expect(screen.queryByText('Create the draft first, then publish or plan it.')).not.toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
     expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
   });
 
