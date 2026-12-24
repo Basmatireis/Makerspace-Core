@@ -41,9 +41,8 @@ import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/sofia-sans-extra-condensed/800.css';
 import './wsp.scss';
 import { AuditPage } from './Audit';
-import { DevicePage, DevicesPage } from './Devices';
 import { MachinePage, MachinesPage } from './Machines';
-import { MaterialPage } from './Material';
+import { InventoryPage } from './Inventory';
 import { NewsPage, PostPage } from './News';
 import { SettingsPage } from './Settings';
 import { Store } from './store';
@@ -114,17 +113,13 @@ function Navigation({ pathname, onNavigate }: { pathname: string; onNavigate: ()
         <SideNavMenu title="Workshop" renderIcon={Tools} defaultExpanded isActive={pathname.startsWith('/workshop')}>
           <Elsewhere label="Jobs" />
           {link('Machines', '/workshop/machines')}
-          <Elsewhere label="Inventory" />
+          {link('Inventory', '/workshop/inventory')}
         </SideNavMenu>
         <Group title="Sales & payments" icon={Receipt} items={['Orders', 'Payments', 'Pricing']} />
         <Group title="Operations" icon={Calendar} items={['Open Days', 'Events', 'Attendance']} />
         <Group title="Working groups" icon={UserMultiple} items={['Overview', 'Tickets & to-dos', 'Purchases', 'Projects']} />
         <Group title="Signage" icon={Screen} items={['Displays', 'Web embeds', 'Announcements', 'Screens', 'Media']} />
-        <SideNavMenu title="Website" renderIcon={Earth} defaultExpanded isActive={pathname.startsWith('/website')}>
-          {link('News', '/website/news')}
-          {link('Devices', '/website/devices')}
-          {link('Material', '/website/material')}
-        </SideNavMenu>
+        {single('Website', '/website/news', Earth)}
         <Group title="Directory" icon={UserMultiple} items={['People', 'Organizations', 'Staffing', 'Messages']} />
         <SideNavDivider />
         <li className="app-side-nav__heading">Administration</li>
@@ -221,7 +216,7 @@ function Shell() {
   );
 }
 
-const START: Record<string, string> = { news: '/website/news', devices: '/website/devices', material: '/website/material', setup: '/settings/website' };
+const START: Record<string, string> = { news: '/website/news', machine: '/workshop/machines/Bambulab%20X1C%2002', material: '/workshop/inventory', setup: '/settings/website' };
 const router = createMemoryRouter(
   [
     {
@@ -230,9 +225,7 @@ const router = createMemoryRouter(
         { path: '/entwurf', element: <AuditPage /> },
         { path: '/website/news', element: <NewsPage /> },
         { path: '/website/news/:id', element: <PostPage /> },
-        { path: '/website/devices', element: <DevicesPage /> },
-        { path: '/website/devices/:id', element: <DevicePage /> },
-        { path: '/website/material', element: <MaterialPage /> },
+        { path: '/workshop/inventory', element: <InventoryPage /> },
         { path: '/settings/website', element: <SettingsPage /> },
         { path: '/workshop/machines', element: <MachinesPage /> },
         { path: '/workshop/machines/:name', element: <MachinePage /> },

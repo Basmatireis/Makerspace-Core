@@ -4,8 +4,6 @@
 
 .wx-stack { display: grid; gap: $spacing-06; align-content: start; min-inline-size: 0; }
 .wx-quiet { color: theme.$text-secondary; }
-.wx-gap { margin-block-end: $spacing-05; }
-.wx-right { display: flex; justify-content: flex-end; }
 .wx-sample { align-self: center; margin-inline-end: $spacing-05; color: #c6c6c6; @include type-style('label-01'); }
 .wx-panel { display: grid; gap: $spacing-05; align-content: start; padding: $spacing-05; background: theme.$layer-01; min-inline-size: 0;
   p { @include type-style('body-01'); max-inline-size: 60ch; } }
@@ -13,12 +11,9 @@
   h2 { @include type-style('heading-03'); } }
 .wx-panel .cds--text-input, .wx-panel .cds--text-area, .wx-panel .cds--select-input { background-color: theme.$field-02; }
 .wx-lang { display: flex; align-items: center; gap: $spacing-04; .cds--content-switcher { inline-size: 12rem; } }
-.wx-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: $spacing-05; }
 .wx-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 26rem); gap: $spacing-06; align-items: start; }
-.wx-spec { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; gap: $spacing-03; margin-block-end: $spacing-03; }
-.wx-checks { display: grid; gap: $spacing-03; border: 0; padding: 0; }
-.wx-checks--two { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
 .wx-between { display: flex; justify-content: space-between; align-items: center; gap: $spacing-05; small { display: block; color: theme.$text-secondary; } }
+.wx-names { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: $spacing-03 $spacing-05; align-items: center; .cds--label { margin: 0; } }
 .wx-facts { display: grid; grid-template-columns: 8rem minmax(0, 1fr); row-gap: $spacing-04; @include type-style('body-01');
   dt { color: theme.$text-secondary; }
   .cds--btn { min-block-size: 0; padding: 0 $spacing-03; } }
@@ -34,10 +29,6 @@
 .wx-name { padding: 0; border: 0; background: none; color: theme.$text-primary; text-align: start; cursor: pointer; @include type-style('heading-compact-01');
   &:hover { text-decoration: underline; } &:focus-visible { outline: 2px solid theme.$focus; outline-offset: 2px; } }
 .wx-chip { flex: none; inline-size: 1.25rem; block-size: 1.25rem; border: 1px solid theme.$border-subtle-01; }
-.wx-thumb { flex: none; display: grid; place-items: center; inline-size: 3.5rem; block-size: 2.5rem; background: theme.$layer-02; color: theme.$icon-secondary; overflow: hidden; img { inline-size: 100%; block-size: 100%; object-fit: cover; } }
-.wx-group td { padding-block-start: $spacing-06 !important; background: theme.$layer-01 !important; color: theme.$text-primary !important; @include type-style('heading-compact-02'); }
-.wx-order { display: flex; justify-content: flex-end; }
-.wx-devices .cds--checkbox-label { padding-inline-start: 1.25rem; }
 .wx-top { display: grid; gap: $spacing-03; padding: $spacing-05; background: theme.$layer-01; }
 .wx-top__label { @include type-style('label-01'); color: theme.$text-secondary; }
 .site-banner { display: flex; flex-wrap: wrap; gap: $spacing-02 $spacing-06; inline-size: 100%; padding: $spacing-04 $spacing-05; border: 0; color: #171131; text-align: start; font: 400 1rem/1.4 'IBM Plex Sans', sans-serif; strong { font-weight: 600; } }
@@ -51,28 +42,8 @@ button.site-banner { cursor: pointer; }
   button, span { inline-size: 2.5rem; block-size: 2.5rem; border: 0; cursor: pointer; }
   button[aria-pressed='true'] { outline: 2px solid theme.$text-primary; outline-offset: 2px; } }
 
-// Material
-.wx-material { background: theme.$layer-01;
-  h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 $spacing-04; padding: $spacing-06 $spacing-05 $spacing-03; @include type-style('heading-03'); small { color: theme.$text-secondary; @include type-style('body-compact-01'); } } }
-.wx-type { border-block-start: 1px solid theme.$border-subtle-01; }
-.wx-type__row { display: flex; align-items: center; gap: $spacing-03; padding-inline-end: $spacing-05; }
-.wx-type__open { flex: 1; display: grid; grid-template-columns: auto minmax(8rem, 15rem) minmax(0, 1fr) auto; align-items: center; gap: $spacing-04; min-block-size: 3.5rem; min-inline-size: 0; padding: $spacing-03 $spacing-05; border: 0; background: none; color: theme.$text-primary; text-align: start; cursor: pointer;
-  strong { display: block; @include type-style('heading-compact-01'); } small { color: theme.$text-secondary; @include type-style('helper-text-01'); }
-  &:hover { background: theme.$layer-hover-01; } &:focus-visible { outline: 2px solid theme.$focus; outline-offset: -2px; } }
-.wx-type__arrow { transition: transform 110ms; [aria-expanded='true'] > & { transform: rotate(180deg); } }
-.wx-type--off strong { color: theme.$text-secondary; }
-.wx-type__count { @include type-style('body-compact-01'); }
-.wx-dots { display: flex; flex-wrap: wrap; gap: 3px; i { inline-size: 0.875rem; block-size: 0.875rem; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(128 128 128 / 45%); } }
-.wx-articles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: 1px; padding: 0 $spacing-05 $spacing-05 3rem;
-  button { display: flex; align-items: center; gap: $spacing-03; min-block-size: 2.75rem; padding: $spacing-02 $spacing-04; border: 0; background: theme.$layer-02; color: theme.$text-primary; text-align: start; cursor: pointer; @include type-style('body-compact-01');
-    > span { flex: 1; } i { flex: none; inline-size: 1.25rem; block-size: 1.25rem; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(128 128 128 / 45%); }
-    small { display: block; color: theme.$text-secondary; @include type-style('helper-text-01'); }
-    svg { flex: none; } .wx-eye { opacity: 0; } &:hover { background: theme.$layer-hover-02; .wx-eye { opacity: 1; } } &:focus-visible { outline: 2px solid theme.$focus; .wx-eye { opacity: 1; } }
-    &[aria-pressed='false'] > span, &[aria-pressed='false'] > i { opacity: 0.45; } } }
-
 // Settings
 .wx-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: $spacing-06; align-items: start; }
-.wx-area { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 1.5rem auto auto; gap: $spacing-02; align-items: end; .wx-quiet { align-self: end; padding-block-end: $spacing-04; text-align: center; } }
 
 // Inventory page
 .wx-audit { display: grid; gap: $spacing-06; }
@@ -107,12 +78,6 @@ button.site-banner { cursor: pointer; }
 .site-body-edit { border: 2px solid #534ea6; background: #fff; textarea { display: block; inline-size: 100%; padding: 0.75rem; border: 0; outline: 0; background: #fff; color: #171131; font: 400 0.95rem/1.6 'JetBrains Mono', monospace; resize: vertical; } }
 .site-tools { display: flex; background: #ecebf6; .cds--btn { color: #171131; } svg { fill: #171131 !important; } .cds--btn:last-child { margin-inline-start: auto; } .cds--btn:hover { background: #d3d1f2; } }
 .site-button { justify-self: start; padding: 0.6rem 1rem; background: #171131; color: #fff; font: 500 0.85rem/1.4 'JetBrains Mono', monospace; }
-.site-device { display: grid; gap: 0.75rem; justify-items: start; padding: 1.25rem;
-  .site-h1 { font-size: 2.25rem; } .site-lead { font-size: 1rem; } > dl { inline-size: 100%; } dl > div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 0.75rem; padding-block: 0.4rem; border-block-start: 1px solid #cfcddd; font-size: 0.9rem; } dt { color: #5b5770; } }
-.site-device__photo { inline-size: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
-.site-tag { padding: 0.15rem 0.5rem; border: 1px solid #171131; background: #fff; font: 500 0.75rem/1.5 'JetBrains Mono', monospace; }
-.site-ideas { display: flex; flex-wrap: wrap; gap: 0.4rem; li { padding: 0.2rem 0.6rem; background: #d3d1f2; font-size: 0.85rem; } }
-.site-steps { display: grid; gap: 0.4rem; padding-inline-start: 1.25rem; list-style: decimal; font-size: 0.9rem; }
 
 @media (max-width: 82rem) {
   .wx-editor, .wx-cols, .wx-settings { grid-template-columns: minmax(0, 1fr); }
@@ -123,18 +88,12 @@ button.site-banner { cursor: pointer; }
   .wx-double > article { grid-template-columns: minmax(0, 1fr); gap: $spacing-03; [data-label]::before { content: attr(data-label); display: block; color: theme.$text-secondary; @include type-style('label-01'); } }
 }
 @media (max-width: 42rem) {
-  .wx-sample, .wx-thumb { display: none; }
-  .wx-type__open { grid-template-columns: auto minmax(0, 1fr) auto; padding-inline: $spacing-04 0; }
-  .wx-dots { grid-column: 2 / 4; grid-row: 2; }
-  .wx-articles { padding-inline-start: $spacing-05; }
+  .wx-sample { display: none; }
   .wx-toolbar.cds--toolbar-content { flex-wrap: wrap; block-size: auto; > .cds--search { flex-basis: 100%; } > .cds--btn { flex: 1; } }
   .wx-toolbar.cds--toolbar-content { inline-size: 100%; }
   .cds--table-toolbar:has(.wx-toolbar) { block-size: auto; }
-  .wx-area { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; .wx-quiet { display: none; } }
 }
 
-// The switch stands in its column; its name is for screen readers.
-.wx-material .cds--toggle__text, .wx-devices .cds--toggle__text { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .page-shell .cds--data-table--xl thead tr { block-size: 3rem; }
 .page-shell .cds--data-table--xl th { padding-block: 0; vertical-align: middle; }
 

@@ -1,9 +1,8 @@
 import { useRef, type ReactNode } from 'react';
-import { Button, ContentSwitcher, Link as CarbonLink, Switch, Tag } from '@carbon/react';
+import { Button, ContentSwitcher, Link as CarbonLink, Switch } from '@carbon/react';
 import { ArrowRight, Image, TrashCan } from '@carbon/icons-react';
 import { Link } from 'react-router-dom';
-import { articles, type Article, type Device, type Lang, type Text } from './model';
-import { useStore } from './store';
+import type { Lang, Text } from './model';
 import logo from './logo-web.png';
 
 export const say = (value: Text, lang: Lang) => (lang === 'en' && value.en.trim() ? value.en : value.de);
@@ -72,24 +71,6 @@ export function PhotoField({ value, label, onChange }: { value: string | null; l
       <input ref={input} hidden type="file" accept="image/*" aria-label={label} onChange={(event) => take(event.target.files?.[0])} />
     </div>
   );
-}
-
-export function useMaterial() {
-  const { types, sections, colorNames, hidden } = useStore();
-  const label = (article: Article) => article.own ?? colorNames[article.color?.toLowerCase() ?? ''] ?? article.color ?? article.variant ?? article.type;
-  const of = (type: string) => articles.filter((article) => article.type === type);
-  const visible = (type: string) => of(type).filter((article) => !hidden.includes(article.id));
-  const forProcess = (process: string | null) => {
-    const section = process ? sections.find((item) => item.process === process) : undefined;
-    return section && { section, types: types.filter((type) => type.section === section.id && type.shown) };
-  };
-  return { label, of, visible, forProcess };
-}
-
-export function LiveTag({ device }: { device: Device }) {
-  if (device.appointment) return <Tag size="sm" type="gray">Mit Termin</Tag>;
-  if (!device.machines.length || !device.live) return <span className="wx-quiet">–</span>;
-  return <Tag size="sm" type="green">{device.machines.length > 1 ? `${device.machines.length} von ${device.machines.length} frei` : 'Frei'}</Tag>;
 }
 
 /** A page of the website in its own look, inside a browser frame. */

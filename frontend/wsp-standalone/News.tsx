@@ -21,7 +21,7 @@ export function NewsPage() {
   const top = news.find((entry) => entry.kind === 'notice' && entry.status === 'live') ?? news.find((entry) => entry.kind === 'break' && entry.status === 'live' && entry.shown);
   const show = (entry: News) => (entry.kind === 'post' ? void navigate(`/website/news/${entry.id}`) : setOpen(entry));
   return (
-    <PageShell title="News" width="wide" breadcrumbs={[{ label: 'Website' }]}>
+    <PageShell title="Website" width="wide" breadcrumbs={[{ label: 'Website' }]}>
       <div className="wx-stack">
         <div className="wx-top">
           <span className="wx-top__label">On top of the website now</span>
@@ -176,7 +176,7 @@ function PostEditor({ loaded }: { loaded: News }) {
   return (
     <PageShell
       title={loaded.title.de || 'New post'} width="wide"
-      breadcrumbs={[{ label: 'Website' }, { label: 'News', to: '/website/news' }]}
+      breadcrumbs={[{ label: 'Website', to: '/website/news' }]}
       actions={
         <>
           {!online && <Button kind="tertiary" disabled={!post.title.de.trim()} onClick={() => save('draft', 'Not published')}>Save draft</Button>}

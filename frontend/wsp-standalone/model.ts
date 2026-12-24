@@ -1,33 +1,14 @@
-// PROTOTYPE: sample data for the redesign of the Website area. Device texts and materials are those of staging.
+// PROTOTYPE: sample data for the redesign of the Website area. The materials are those of staging.
 import sample from './sample.json';
 
 export type Lang = 'de' | 'en';
 export type Text = { de: string; en: string };
 export type Article = { id: string; type: string; color: string | null; hex: string | null; variant: string | null; own: string | null; inStock: boolean };
-export type Device = {
-  id: string;
-  name: string;
-  area: string;
-  kind: Text;
-  summary: Text;
-  specs: { label: Text; value: Text }[];
-  ideas: Text[];
-  steps: Text[];
-  ownSteps: boolean;
-  /** Names of the machines in the Workshop; empty for a workplace without one */
-  machines: string[];
-  process: string | null;
-  competency: string | null;
-  onWebsite: boolean;
-  live: boolean;
-  home: boolean;
-  appointment: boolean;
-  photo: string | null;
-  isNew?: boolean;
-};
-export type Area = { id: string; name: Text };
-export type MaterialType = { name: string; de: string; en: string; hint: string; section: string; shown: boolean };
-export type Section = { id: string; name: Text; process: string | null; shape: 'spool' | 'roll' | 'part' };
+/** A device as the website has it built in, with its text, photos and 3D model. */
+export type Device = { id: string; name: string };
+export type Machine = { name: string; process: string; /** Device of the website that shows the state of this machine */ device: string };
+/** A category of the inventory. German names are only for the website; without one it shows the name of the inventory. */
+export type MaterialType = { name: string; de: string; kind: 'Filament' | 'Consumable' | 'Part'; process: string | null; shown: boolean; variants: { name: string; de: string }[] };
 export type News = {
   id: string;
   kind: 'post' | 'notice' | 'break';
@@ -49,109 +30,55 @@ type RawText = { de: string; en?: string | null };
 const text = (value: RawText): Text => ({ de: value.de, en: value.en ?? '' });
 const norm = (value: string) => value.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/[^a-z0-9]+/g, '-');
 
-// slug: machines in the Workshop, their process, the competency that hangs on the process through a training
-const WORKSHOP: Record<string, [string[], string, string]> = {
-  'bambu-lab-h2d': [['Bambulab H2D'], 'FDM 3D Printer', '3D printing'],
-  'bambu-lab-x1-carbon': [['Bambulab X1C 01', 'Bambulab X1C 02'], 'FDM 3D Printer', '3D printing'],
-  'prusa-core-one': [['Prusa Core One'], 'FDM 3D Printer', '3D printing'],
-  'einscan-sp-v2': [['Scanner'], 'Scanning', '3D scanning'],
-  'muse-a3': [['Muse A3 Lasercutter'], 'Lasercutter', 'Lasercutting'],
-  vinylcutter: [['Vinylcutter'], 'Vinyl Cutting', 'Vinyl cutting'],
-  minimill: [['Minimill'], 'MechanicalStuff', 'Milling'],
-  drehbank: [['Lathe'], 'MechanicalStuff', 'Lathe'],
-  'eufymake-e1': [['Eufymake UV'], 'UV Printer', 'UV printing'],
-  'epson-sc-f100': [['Sublimation Print'], 'Sublimation', 'Sublimation printing'],
-  'brother-pr1055x': [['Brother Entrepreneur Pro X'], 'Embroidery Maschine', 'Embroidery'],
-  siebdruck: [['Screen printing'], 'ScreenPrinting', 'Screen printing'],
+// device of the website: its machines in the Workshop and their process
+const WORKSHOP: Record<string, [string[], string]> = {
+  'bambu-lab-h2d': [['Bambulab H2D'], 'FDM 3D Printer'],
+  'bambu-lab-x1-carbon': [['Bambulab X1C 01', 'Bambulab X1C 02'], 'FDM 3D Printer'],
+  'prusa-core-one': [['Prusa Core One'], 'FDM 3D Printer'],
+  'einscan-sp-v2': [['Scanner'], 'Scanning'],
+  'muse-a3': [['Muse A3 Lasercutter'], 'Lasercutter'],
+  vinylcutter: [['Vinylcutter'], 'Vinyl Cutting'],
+  minimill: [['Minimill'], 'MechanicalStuff'],
+  drehbank: [['Lathe'], 'MechanicalStuff'],
+  'eufymake-e1': [['Eufymake UV'], 'UV Printer'],
+  'epson-sc-f100': [['Sublimation Print'], 'Sublimation'],
+  'brother-pr1055x': [['Brother Entrepreneur Pro X'], 'Embroidery Maschine'],
+  siebdruck: [['Screen printing'], 'ScreenPrinting'],
 };
 const FDM = 'FDM 3D Printer';
 
-type RawDevice = { slug: string; name: string; category: RawText; kind: RawText; summary: RawText; specs: { label: RawText; value: RawText }[]; ideas: RawText[]; steps: RawText[] };
-const raw = sample.devices as RawDevice[];
-
-export const initialAreas: Area[] = [...new Map(raw.map((device) => [device.category.de, text(device.category)])).values()].map((name) => ({ id: norm(name.de), name }));
-
-export const initialDevices: Device[] = [
-  ...raw.map((device): Device => {
-    const [machines, process, competency] = WORKSHOP[device.slug] ?? [[], null, null];
-    const appointment = device.slug === 'siebdruck';
-    return {
-      id: device.slug,
-      name: device.name,
-      area: norm(device.category.de),
-      kind: appointment ? { de: 'Siebdruck', en: 'Screen printing' } : text(device.kind),
-      summary: text(device.summary),
-      // The material of the printers comes from the inventory, the price from Pricing.
-      specs: device.specs
-        .filter((spec) => !(process === FDM && spec.label.de === 'Material') && spec.label.de !== 'Preis')
-        .map((spec) => ({ label: text(spec.label), value: text(spec.value) })),
-      ideas: device.ideas.map(text),
-      steps: device.steps.map(text),
-      ownSteps: process !== FDM,
-      machines,
-      process,
-      competency,
-      onWebsite: true,
-      live: machines.length > 0 && !appointment,
-      home: process === FDM,
-      appointment,
-      photo: null,
-    };
-  }),
-  {
-    id: 'example-machine',
-    name: 'Example: new machine',
-    area: '',
-    kind: { de: '', en: '' },
-    summary: { de: '', en: '' },
-    specs: [],
-    ideas: [],
-    steps: raw[0]!.steps.map(text),
-    ownSteps: false,
-    machines: ['Example: new machine'],
-    process: FDM,
-    competency: '3D printing',
-    onWebsite: false,
-    live: true,
-    home: false,
-    appointment: false,
-    photo: null,
-    isNew: true,
-  },
-];
-
-export const COMPETENCIES = ['3D printing', '3D scanning', 'Bike repair', 'Embroidery', 'Lasercutting', 'Lathe', 'Milling', 'Screen printing', 'Sublimation printing', 'UV printing', 'Vinyl cutting'];
+export const devices: Device[] = sample.devices.map(({ slug, name }) => ({ id: slug, name }));
+export const initialMachines: Machine[] = [
+  ...Object.entries(WORKSHOP).flatMap(([device, [names, process]]) => names.map((name) => ({ name, process, device }))),
+  { name: 'Example: third X1C', process: FDM, device: '' },
+].sort((a, b) => a.name.localeCompare(b.name));
 
 type RawArticle = [string, string | null, string | null, string | null, string | null, number];
 const rawArticles = sample.articles as RawArticle[];
 export const articles: Article[] = rawArticles
-  .filter(([type]) => type !== 'UV Ink')
   .map(([type, color, hex, variant, own, stock], index) => ({ id: `a${index}`, type, color, hex, variant, own: color ? null : own, inStock: stock === 1 }));
 /** German names of the colours, each once. Today they are typed per article. */
 export const initialColorNames: Record<string, string> = Object.fromEntries(rawArticles.filter((row) => row[1] && row[4]).map((row) => [row[1]!.toLowerCase(), row[4]!]));
 
-export const initialSections: Section[] = [
-  { id: 'filament', name: { de: 'Filament', en: 'Filament' }, process: FDM, shape: 'spool' },
-  { id: 'folien', name: { de: 'Folien', en: 'Vinyl' }, process: 'Vinyl Cutting', shape: 'roll' },
-  { id: 'sublimation', name: { de: 'Sublimation', en: 'Sublimation' }, process: 'Sublimation', shape: 'part' },
-  { id: 'uv', name: { de: 'UV-Druck', en: 'UV printing' }, process: 'UV Printer', shape: 'part' },
-  { id: 'fahrrad', name: { de: 'Fahrrad', en: 'Bicycle' }, process: null, shape: 'part' },
-];
+const type = (name: string, de: string, kind: MaterialType['kind'], process: string | null, shown = true): MaterialType => ({
+  name, de, kind, process, shown,
+  variants: [...new Set(rawArticles.filter((row) => row[0] === name && row[3]).map((row) => row[3]!))].map((variant) => ({ name: variant, de: '' })),
+});
 export const initialTypes: MaterialType[] = [
-  { name: 'PLA', de: 'PLA', en: 'PLA', hint: 'Für den Anfang und fast alles', section: 'filament', shown: true },
-  { name: 'PETG', de: 'PETG', en: 'PETG', hint: 'Hält mehr aus', section: 'filament', shown: true },
-  { name: 'ABS', de: 'ABS', en: 'ABS', hint: 'Für Teile, die warm werden', section: 'filament', shown: true },
-  { name: 'TPU', de: 'TPU', en: 'TPU', hint: 'Biegsam wie Gummi', section: 'filament', shown: true },
-  { name: 'PA6', de: 'PA6', en: 'PA6', hint: 'Sehr zäh', section: 'filament', shown: true },
-  { name: 'PVA', de: 'PVA', en: 'PVA', hint: '', section: 'filament', shown: true },
-  { name: 'Support', de: 'Stützmaterial', en: 'Support', hint: '', section: 'filament', shown: true },
-  { name: 'Vinyl', de: 'Vinyl', en: 'Vinyl', hint: 'Für glatte Flächen', section: 'folien', shown: true },
-  { name: 'Sublimation', de: 'Rohlinge und Papier', en: 'Blanks and paper', hint: '', section: 'sublimation', shown: true },
-  { name: 'UV Film', de: 'UV-Film', en: 'UV film', hint: '', section: 'uv', shown: true },
-  { name: 'UV Sticker', de: 'UV-Aufkleber', en: 'UV stickers', hint: '', section: 'uv', shown: true },
-  { name: 'UV Ink', de: 'UV-Tinte', en: 'UV ink', hint: '', section: 'uv', shown: false },
-  { name: 'Bicycle Chains', de: 'Ketten', en: 'Chains', hint: '', section: 'fahrrad', shown: true },
-  { name: 'Bicycle tubes', de: 'Schläuche', en: 'Tubes', hint: '', section: 'fahrrad', shown: true },
+  type('PLA', '', 'Filament', FDM),
+  type('PETG', '', 'Filament', FDM),
+  type('ABS', '', 'Filament', FDM),
+  type('TPU', '', 'Filament', FDM),
+  type('PA6', '', 'Filament', FDM),
+  type('PVA', '', 'Filament', FDM),
+  type('Support', 'Stützmaterial', 'Filament', FDM),
+  type('Vinyl', 'Folie', 'Consumable', 'Vinyl Cutting'),
+  type('Sublimation', 'Rohlinge und Papier', 'Consumable', 'Sublimation'),
+  type('UV Film', 'UV-Film', 'Consumable', 'UV Printer'),
+  type('UV Sticker', 'UV-Aufkleber', 'Consumable', 'UV Printer'),
+  type('UV Ink', '', 'Consumable', 'UV Printer', false),
+  type('Bicycle Chains', 'Ketten', 'Part', null),
+  type('Bicycle tubes', 'Schläuche', 'Part', null),
 ];
 
 export const POST_COLORS = [
@@ -196,11 +123,3 @@ export const initialNews: News[] = [
 ];
 
 export const translated = (value: Text) => value.de.trim() === '' || value.en.trim() !== '';
-export function deviceGaps(device: Device): string[] {
-  const texts = [device.kind, device.summary, ...device.ideas, ...device.steps];
-  return [
-    ...(device.summary.de.trim() ? [] : ['No description']),
-    ...(device.photo ? [] : ['No photo']),
-    ...(texts.every(translated) ? [] : ['English missing']),
-  ];
-}
