@@ -637,7 +637,8 @@ var collections = []Collection{
 			{Key: "name", Label: "Name", Type: FieldText},
 			{Key: "process", Label: "Process", Type: FieldEnum, OptionsFrom: SourceProcesses},
 			{Key: "status", Label: "Status", Type: FieldEnum, Options: options(
-				"active", "Active", "maintenance", "Maintenance", "retired", "Retired",
+				"ok", "Working", "limited", "Limited", "maintenance", "Maintenance", "out_of_order", "Out of order",
+				"retired", "Retired",
 			)},
 			{Key: "runsToday", Label: "Runs today", Type: FieldNumber, Permission: authorization.MachineJobsRead},
 			{Key: "errorsWeek", Label: "Printer errors this week", Type: FieldNumber},

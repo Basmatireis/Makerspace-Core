@@ -11,7 +11,7 @@ import {
 } from '../../printerSetup';
 import type { SetupValues } from './wizardTypes';
 
-const statusLabel = { active: 'Active', maintenance: 'Maintenance', retired: 'Retired' } as const;
+const statusLabel = { active: 'In service', retired: 'Retired' } as const;
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -56,7 +56,7 @@ export function ReviewStep({
           <StructuredListBody>
             <Row label="Name">{values.name.trim()}</Row>
             <Row label="Process">{processName}</Row>
-            <Row label="Status">{statusLabel[values.status]}</Row>
+            <Row label="In service">{statusLabel[values.status]}</Row>
             {printer && <Row label="Model">{model?.label ?? '—'}</Row>}
             {printer && <Row label="Nozzles">{nozzleCount}</Row>}
           </StructuredListBody>

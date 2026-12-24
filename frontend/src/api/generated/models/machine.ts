@@ -20,6 +20,7 @@
  */
 import type { Decimal } from './decimal';
 import type { MachineAttention } from './machineAttention';
+import type { MachineCondition } from './machineCondition';
 import type { MachineStatus } from './machineStatus';
 import type { Process } from './process';
 import type { UUIDv7 } from './uUIDv7';
@@ -30,6 +31,7 @@ export interface Machine {
   name: string;
   process: Process;
   status: MachineStatus;
+  condition: MachineCondition;
   /** @nullable */
   externalIdentifier?: string | null;
   automaticCollectionEnabled: boolean;

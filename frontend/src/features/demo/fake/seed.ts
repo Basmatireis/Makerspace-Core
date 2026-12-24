@@ -87,6 +87,7 @@ const machine = (id: string, name: string, process: Process, externalIdentifier:
   name,
   process,
   status: 'active',
+  condition: { status: 'ok' },
   externalIdentifier,
   automaticCollectionEnabled: process.integration === 'fdm_printer',
   lastIngestedAt: null,

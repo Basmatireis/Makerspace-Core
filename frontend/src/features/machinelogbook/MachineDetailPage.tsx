@@ -7,6 +7,8 @@ import type { PrinterProfile } from '../../api/generated/models';
 import { ApiError } from '../../api/http-client';
 import { PageShell } from '../../app/PageShell';
 import { EmptyState } from '../../app/PageState';
+import { workingGroupStatusOptions } from '../workinggroups/queries';
+import { ChangeStatusDialog, StatusTag } from '../workinggroups/StatusParts';
 import { MachineOverview } from './components/MachineOverview';
 import { machineRow, PageSectionTabs } from './components/machineParts';
 import { PrinterSetup } from './components/PrinterSetup';
@@ -44,6 +46,7 @@ export function MachineDetailPage({ section: routeSection }: { section?: 'printe
   const [editOpen, setEditOpen] = useState(false);
   const [jobOpen, setJobOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [statusOpen, setStatusOpen] = useState(false);
   useNow();
   const canManage = can('machines.manage');
   const canReadJobs = can('machine_jobs.read');
@@ -51,6 +54,12 @@ export function MachineDetailPage({ section: routeSection }: { section?: 'printe
   const requested: Section = routeSection ?? (params.get('tab') === 'jobs' ? 'jobs' : 'overview');
   const printerSelected = requested === 'printer';
   const machineResult = useQuery(machineQuery(machineId));
+  // The members of the machine's working group may set its status too; the status list says who may.
+  const canSetAnyStatus = canManage || can('working_groups.manage');
+  const groupStatus = useQuery({
+    ...workingGroupStatusOptions,
+    enabled: !canSetAnyStatus && can('working_groups.read'),
+  });
   const activityResult = useQuery(machineActivityQuery());
   const printer = useQuery({
     ...printerQuery(machineId),
@@ -129,9 +138,17 @@ export function MachineDetailPage({ section: routeSection }: { section?: 'printe
   const issue = row.availability === 'retired' ? null : connectorIssue(row.connector ?? undefined);
   const jobs = jobsResult.data?.items ?? [];
   const canCreate = machine.status !== 'retired' && can('machine_jobs.create');
+  const canSetStatus =
+    machine.status !== 'retired' &&
+    (canSetAnyStatus || Boolean(groupStatus.data?.items.some((item) => item.id === machine.id && item.canChange)));
 
   const actions = (
     <>
+      {canSetStatus && (
+        <Button kind="tertiary" onClick={() => setStatusOpen(true)}>
+          Change status
+        </Button>
+      )}
       {canManage && (
         <Button kind="secondary" onClick={() => setEditOpen(true)}>
           Edit machine
@@ -156,6 +173,9 @@ export function MachineDetailPage({ section: routeSection }: { section?: 'printe
       titleAdornment={
         <span className="mj-inline">
           <AvailabilityTag availability={row.availability} />
+          {machine.status !== 'retired' && machine.condition.status !== 'ok' && (
+            <StatusTag status={machine.condition.status} />
+          )}
           <ConnectorIssueTag issue={issue} />
         </span>
       }
@@ -198,6 +218,19 @@ export function MachineDetailPage({ section: routeSection }: { section?: 'printe
           profile={profile}
           connection={connection}
           initialStep="machine"
+        />
+      )}
+      {canSetStatus && statusOpen && (
+        <ChangeStatusDialog
+          target={{
+            kind: 'machine',
+            id: machine.id,
+            name: machine.name,
+            status: machine.condition.status,
+            note: machine.condition.note,
+            until: machine.condition.until,
+          }}
+          onClose={() => setStatusOpen(false)}
         />
       )}
       {canManage && <DeleteMachineModal machine={machine} open={deleteOpen} onClose={() => setDeleteOpen(false)} />}

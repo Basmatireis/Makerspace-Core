@@ -25,6 +25,7 @@ const machine: Machine = {
     updatedAt: now,
   },
   status: 'active',
+  condition: { status: 'ok' },
   automaticCollectionEnabled: false,
   jobCount: 3,
   runtimeSeconds: 600,
