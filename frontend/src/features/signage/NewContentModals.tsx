@@ -8,6 +8,7 @@ import { AspectRatioInput } from './AspectRatioInput';
 import { errorMessage } from './helpers';
 import { signagePaths } from './paths';
 import { signageKeys } from './queries';
+import { usePosterBrand } from './preview';
 import { starterBlocks, starterZones, STARTERS } from './sceneStarters';
 
 type SceneFields = { name: string; ratio: RatioParts; starter: string };
@@ -49,6 +50,7 @@ export function NewSceneModal({ onClose }: { onClose: () => void }) {
   const form = useForm<SceneFields>({
     defaultValues: { name: 'Untitled screen', ratio: { width: '16', height: '9' }, starter: 'hmf' },
   });
+  const brand = usePosterBrand();
   const parts = form.watch('ratio');
   const ratioValid = ratioPartsError(parts.width, parts.height) === null;
   const previewRatio = ratioValid ? ratioOfParts(parts) : { width: 16, height: 9 };
@@ -64,7 +66,7 @@ export function NewSceneModal({ onClose }: { onClose: () => void }) {
         backgroundDim: 0,
         theme: 'dark',
         fontFamily: 'sans',
-        blocks: starterBlocks(starter, aspectRatio),
+        blocks: starterBlocks(starter, aspectRatio, brand),
       });
     },
     onSuccess: async (scene) => {
@@ -114,7 +116,11 @@ export function NewSceneModal({ onClose }: { onClose: () => void }) {
                 legend="Start from"
                 name="screen-starter"
                 valueSelected={field.value}
-                onChange={(value) => field.onChange(value)}
+                onChange={(value) => {
+                  field.onChange(value);
+                  const shape = STARTERS.find((item) => item.id === value)?.aspectRatio;
+                  if (shape) form.setValue('ratio', { width: String(shape.width), height: String(shape.height) });
+                }}
                 className="sg-starters"
               >
                 {STARTERS.map((starter) => (

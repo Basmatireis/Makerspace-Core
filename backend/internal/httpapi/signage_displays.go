@@ -769,14 +769,19 @@ func signageTimelapsesDTO(
 	}
 	items := make([]openapi.SignagePlayerTimelapse, 0, len(clips))
 	for _, clip := range clips {
+		var printSeconds *int64
+		if clip.PrintSeconds > 0 {
+			printSeconds = &clip.PrintSeconds
+		}
 		items = append(items, openapi.SignagePlayerTimelapse{
-			RunId:       clip.RunID,
-			MachineId:   clip.MachineID,
-			MachineName: clip.MachineName,
-			EndedAt:     clip.EndedAt,
-			Sha256:      clip.SHA256,
-			SizeBytes:   clip.SizeBytes,
-			Url:         base + "/timelapses/" + clip.RunID.String() + "/" + clip.SHA256,
+			RunId:        clip.RunID,
+			MachineId:    clip.MachineID,
+			MachineName:  clip.MachineName,
+			EndedAt:      clip.EndedAt,
+			PrintSeconds: printSeconds,
+			Sha256:       clip.SHA256,
+			SizeBytes:    clip.SizeBytes,
+			Url:          base + "/timelapses/" + clip.RunID.String() + "/" + clip.SHA256,
 		})
 	}
 	return nullable.NewNullableWithValue(items)

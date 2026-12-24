@@ -29,6 +29,11 @@ export interface SignagePlayerTimelapse {
   /** @maxLength 200 */
   machineName: string;
   endedAt: string;
+  /**
+     * How long the print took; absent while its start is unknown.
+     * @minimum 1
+     */
+  printSeconds?: number;
   /** @pattern ^[0-9a-f]{64}$ */
   sha256: string;
   /** @minimum 1 */

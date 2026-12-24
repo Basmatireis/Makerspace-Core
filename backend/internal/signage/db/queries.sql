@@ -75,8 +75,10 @@ WHERE (r.hidden_from_signage OR COALESCE(j.hidden_from_signage, false)) AND r.de
 
 -- name: ListSignageTimelapses :many
 -- Finished recorded runs with a stored timelapse that were not opted out of signage (by the run or its job),
--- newest first. Without all_machines only the given machines; ended_after NULL means any age.
+-- newest first. Without all_machines only the given machines; ended_after NULL means any age. print_seconds is 0
+-- while the start of the run is unknown.
 SELECT r.id AS run_id, r.machine_id, m.name AS machine_name, r.ended_at::timestamptz AS ended_at,
+       GREATEST(COALESCE(EXTRACT(EPOCH FROM r.ended_at - r.started_at), 0), 0)::bigint AS print_seconds,
        t.sha256, t.size_bytes, t.file_id
 FROM machine_runs r
 JOIN machine_run_timelapses t ON t.run_id = r.id
