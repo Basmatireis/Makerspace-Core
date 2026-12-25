@@ -1,77 +1,24 @@
-/* eslint-disable react-refresh/only-export-components -- PROTOTYPE */
-// PROTOTYPE: pictures of the machines, drawn once with the models of the sign-in page (src/features/auth/machine-scene).
-import { useEffect, useState } from 'react';
-import { Fire, Light, PaintBrush, ToolKit, Tools } from '@carbon/icons-react';
-import { emptyMesh, type Vec3 } from '../src/features/auth/machine-scene/mesh';
-import { JOB_SECONDS } from '../src/features/auth/machine-scene/machines/machine';
-import { machineMesh, plinths } from '../src/features/auth/machine-scene/plinths';
-import { createRenderer, type GpuMesh, type Renderer } from '../src/features/auth/machine-scene/renderer';
+// PROTOTYPE: one line drawing per kind of machine, on the grid of Carbon's productive pictograms (32 px, 0.72 px lines, one colour).
+import type { ReactNode } from 'react';
 
 export type Art = 'laser' | 'bambu' | 'embroidery' | 'prusa' | 'vinyl' | 'scanner' | 'drill' | 'heat' | 'screen' | 'uv' | 'metal' | 'bench';
-const MODELS = ['laser', 'bambu', 'embroidery', 'prusa', 'vinyl', 'scanner', 'drill'];
-const ICONS: Partial<Record<Art, typeof Tools>> = { heat: Fire, screen: PaintBrush, uv: Light, metal: ToolKit, bench: Tools };
 
-const T = Math.PI / 4;
-const S = Math.PI / 6;
-const RIGHT: Vec3 = [Math.cos(T), -Math.sin(T), 0];
-const UP: Vec3 = [-Math.sin(T) * Math.sin(S), -Math.cos(T) * Math.sin(S), Math.cos(S)];
-const TOWARD: Vec3 = [Math.sin(T) * Math.cos(S), Math.cos(T) * Math.cos(S), Math.sin(S)];
-const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const COLORS = { primary: '#57569f', secondary: '#ffbf3d', accent: '#e76f12' };
+const DRAWINGS: Record<Art, ReactNode> = {
+  bambu: <><path d="M5 11h22v19H5zM8 14h16v13H8zM8 24h16M13 24v-3h6v3M16 14v2M14.5 16h3v1.5L16 19l-1.5-1.5zM7 11V5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v6" /><circle cx="11" cy="7.5" r="1.7" /><circle cx="16" cy="7.5" r="1.7" /><circle cx="21" cy="7.5" r="1.7" /></>,
+  prusa: <><path d="M5 2h22v28H5zM8 5h16v17H8zM8 9h16M14.5 7.5h3V11L16 12.5 14.5 11zM8 19h16M13 19v-3.5h6V19M8 26h9" /><circle cx="22.5" cy="26" r="1.5" /></>,
+  laser: <><path d="M2 15h28v11H2zM2 15l4-9h20l4 9M7.5 12.5l2-4h13l2 4zM5 26v3M27 26v3M5 18.5h14v4H5z" /><circle cx="25" cy="20.5" r="1.8" /></>,
+  vinyl: <><path d="M2 9h28v7H2zM13 6h6v6h-6zM16 12v2.5M6 16v13h20V16M12 25.5l4-6 4 6z" /></>,
+  embroidery: <><path d="M3 28h26v-4H11V14h9v4h7V6H5a2 2 0 0 0-2 2zM23.5 18v6M8.5 6V2.5h3V6M15.5 6V2.5h3V6M18 21h11" /><circle cx="7" cy="10" r="1.3" /></>,
+  scanner: <><path d="M3 29h26M6 29V5h7M13 2.5h4v5h-4zM17 6l10 13M17 6v13M17 26h11v3M15.5 26h14" /><path d="M22.5 26c-3-1.5-3.5-5 0-6.5 3.5 1.5 3 5 0 6.5z" /></>,
+  drill: <><path d="M4 29h24M7 29V3h5v26M12 5h11v9H12zM15.5 14v3h4v-3M17.5 17v5M12 24h14v2H12zM23 8h3l2 4" /><circle cx="17.5" cy="9.5" r="1.8" /></>,
+  heat: <><path d="M3 29h26v-4H3zM6 25v-3h16v3M6 12h16v3H6zM14 12V8h11v17M14 8V4M10 4h8M9.5 17c-1 1 1 1.5 0 2.5M14 17c-1 1 1 1.5 0 2.5M18.5 17c-1 1 1 1.5 0 2.5" /></>,
+  screen: <><path d="M4 4h24v20H4zM7 7h18v14H7zM10 13h12v3H10zM14 13V9.5h4V13M10 18.5h12M2 28h28" /></>,
+  uv: <><path d="M2 21h28v7H2zM6 4h20v7H6zM4 21V7.5h2M28 21V7.5h-2M11 21v-3h10v3M13 11v2M16 11v4M19 11v2M6 24.5h5" /></>,
+  metal: <><path d="M2 23h28v4H2zM5 27v3M27 27v3M4 23V9h8v14M12 12h3v7h-3zM15 14.5h8v2h-8zM30 23v-9h-5v9M25 15.5h-2M17 23v-4h3v4" /><circle cx="8" cy="13.5" r="1.8" /></>,
+  bench: <><path d="M2 22h28M5 22v8M27 22v8M10 19l9-9 2 2-9 9zM19 10l5-5a1.4 1.4 0 0 1 2 2l-5 5M10 19l-2.5 3M16 6c-1.5-1 1-2 0-3.5M20 22v-3h6v3" /></>,
+};
 
-let gl: { canvas: HTMLCanvasElement; renderer: Renderer; shadow: GpuMesh; mesh: GpuMesh } | null | undefined;
-const cache = new Map<string, string>();
-
-function shot(art: Art, dark: boolean, progress: number, px: number): string | null {
-  const index = MODELS.indexOf(art);
-  if (index < 0) return null;
-  const key = `${art}${dark}${progress}${px}`;
-  const known = cache.get(key);
-  if (known) return known;
-  if (gl === undefined) {
-    const canvas = document.createElement('canvas');
-    const renderer = createRenderer(canvas);
-    gl = renderer && { canvas, renderer, shadow: renderer.upload(emptyMesh()), mesh: renderer.upload(emptyMesh()) };
-  }
-  if (!gl) return null;
-  const mesh = machineMesh(plinths(dark ? 'dark' : 'light', COLORS)[index])(JOB_SECONDS * progress);
-  let [l, r, b, t] = [Infinity, -Infinity, Infinity, -Infinity];
-  for (let i = 0; i < mesh.triangles.length; i += 7) {
-    const point = mesh.triangles.slice(i, i + 3) as unknown as Vec3;
-    const [x, y] = [dot(point, RIGHT), dot(point, UP)];
-    [l, r, b, t] = [Math.min(l, x), Math.max(r, x), Math.min(b, y), Math.max(t, y)];
-  }
-  const [x, y] = [(l + r) / 2, (b + t) / 2];
-  gl.canvas.width = gl.canvas.height = px * 2;
-  gl.renderer.upload(mesh, gl.mesh);
-  gl.renderer.draw([gl.mesh], {
-    right: RIGHT, up: UP, toward: TOWARD, pixelRatio: 2,
-    center: [RIGHT[0] * x + UP[0] * y, RIGHT[1] * x + UP[1] * y, RIGHT[2] * x + UP[2] * y],
-    scale: (px * 0.94) / Math.max(r - l, t - b),
-  }, { mesh: gl.shadow, color: [0, 0, 0] });
-  const url = gl.canvas.toDataURL();
-  cache.set(key, url);
-  return url;
-}
-
-const isDark = () => document.documentElement.classList.contains('cds--g100');
-function useDark() {
-  const [dark, setDark] = useState(isDark);
-  useEffect(() => {
-    const observer = new MutationObserver(() => setDark(isDark()));
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    return () => observer.disconnect();
-  }, []);
-  return dark;
-}
-
-/** The machine as a picture; running machines show how far their job is. Without a model it is an icon. */
-export function Picture({ art, progress = 0.6, size = 48 }: { art: Art; progress?: number; size?: number }) {
-  const url = shot(art, useDark(), progress, size);
-  const Icon = ICONS[art] ?? Tools;
-  return (
-    <span className="mc-art" style={{ inlineSize: size, blockSize: size }} aria-hidden="true">
-      {url ? <img src={url} alt="" width={size} height={size} /> : <Icon size={size > 60 ? 32 : 24} />}
-    </span>
-  );
-}
+/** The machine as a pictogram in the text colour, so it is quiet in lists and works in both themes. */
+export const Picture = ({ art, size = 32 }: { art: Art; size?: number }) => (
+  <svg className="mc-art" viewBox="0 0 32 32" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={size > 48 ? 0.72 : 1} strokeLinejoin="round" aria-hidden="true">{DRAWINGS[art]}</svg>
+);

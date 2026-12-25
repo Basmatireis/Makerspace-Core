@@ -1,34 +1,38 @@
 /* eslint-disable react-refresh/only-export-components -- PROTOTYPE */
-import { useState, type ReactNode } from 'react';
-import { Button, Checkbox, ContentSwitcher, FormLabel, Modal, RadioButton, RadioButtonGroup, Select, SelectItem, Stack, Switch, Tag, TextInput } from '@carbon/react';
-import { CheckmarkFilled, CircleDash, ErrorFilled, InProgress, Tools, WarningAltFilled, WarningFilled } from '@carbon/icons-react';
+import { useState, type MouseEvent, type ReactNode } from 'react';
+import { Button, Checkbox, FormLabel, RadioButton, RadioButtonGroup, Select, SelectItem, Stack, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TextInput } from '@carbon/react';
+import { CheckmarkFilled, CircleDash, ErrorFilled, InProgress, Tools, UnknownFilled, WarningAltFilled, WarningFilled } from '@carbon/icons-react';
 import { useNotify } from '../src/app/toasts';
-import { Picture } from './art';
-import { canSet, stateOf, type Machine, type Problem, type State, type Use } from './model';
+import { Dialog } from './Dialog';
+import { DoDialog } from './Maintenance';
+import { byDue, canSet, progressOf, stateOf, type Machine, type Plan, type State, type Use } from './model';
 import { useStore } from './store';
 
-export const STATE: Record<State, { text: string; icon: typeof Tools; tag: 'green' | 'blue' | 'magenta' | 'red' | 'purple' | 'gray' }> = {
-  free: { text: 'Free', icon: CheckmarkFilled, tag: 'green' },
-  running: { text: 'Running', icon: InProgress, tag: 'blue' },
-  limits: { text: 'With limits', icon: WarningAltFilled, tag: 'magenta' },
-  maintenance: { text: 'Maintenance', icon: Tools, tag: 'purple' },
-  broken: { text: 'Out of order', icon: ErrorFilled, tag: 'red' },
-  check: { text: 'Please check', icon: WarningFilled, tag: 'magenta' },
-  retired: { text: 'Retired', icon: CircleDash, tag: 'gray' },
+// Status ------------------------------------------------------------------------
+
+const STATE: Record<State, { text: string; icon: typeof Tools }> = {
+  free: { text: 'Free', icon: CheckmarkFilled },
+  running: { text: 'In use', icon: InProgress },
+  limits: { text: 'With limits', icon: WarningAltFilled },
+  maintenance: { text: 'Maintenance', icon: Tools },
+  broken: { text: 'Out of order', icon: ErrorFilled },
+  check: { text: 'Still running?', icon: UnknownFilled },
+  retired: { text: 'Retired', icon: CircleDash },
 };
 export const stateText = (m: Machine) => (m.place && stateOf(m) === 'free' ? 'Usable' : STATE[stateOf(m)].text);
-export function StateTag({ machine, size = 'md' }: { machine: Machine; size?: 'sm' | 'md' }) {
-  const { icon, tag } = STATE[stateOf(machine)];
-  return <Tag type={tag} size={size} renderIcon={icon} className="mc-tag">{stateText(machine)}</Tag>;
+/** The status as Carbon shows it in tables: a coloured icon and the word in the normal text colour. */
+export function Status({ machine: m, size = 16 }: { machine: Machine; size?: 16 | 24 }) {
+  const { icon: Icon } = STATE[stateOf(m)];
+  return <span className={`mc-status mc-status--${stateOf(m)}`}><Icon size={size} aria-hidden="true" />{stateText(m)}</span>;
 }
-
-export function Card({ title, count, action, children, className = '' }: { title?: string; count?: number; action?: ReactNode; children: ReactNode; className?: string }) {
-  return (
-    <section className={`mc-card ${className}`}>
-      {title && <header><h2>{title}{count !== undefined && <span className="mc-quiet"> {count}</span>}</h2>{action}</header>}
-      {children}
-    </section>
-  );
+/** Why it is so, or what it is doing: one line, the same in every list */
+export function reason(m: Machine): string {
+  if (m.retired) return m.idle;
+  if (m.working?.blocks) return `${m.working.by} is working on it`;
+  if (m.use === 'no') return [m.note, m.until && `back around ${m.until}`].filter(Boolean).join(', ');
+  if (m.now?.overdue) return m.now.job;
+  if (m.now) return m.now.ends === 'unknown' ? m.now.job : `${m.now.left} left`;
+  return m.use === 'limits' ? (m.note ?? '') : '';
 }
 
 export function Bar({ share, tone = 'run', label }: { share: number; tone?: 'run' | 'ok' | 'soon' | 'late'; label: string }) {
@@ -36,157 +40,172 @@ export function Bar({ share, tone = 'run', label }: { share: number; tone?: 'run
   return <span className={`mc-bar mc-bar--${tone}`} role="progressbar" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}><i style={{ inlineSize: `${value}%` }} /></span>;
 }
 
-/** What is going on, in one or two lines */
-export function Doing({ machine: m }: { machine: Machine }) {
+/** Status, reason and the running job: the first thing in the panel and on the page */
+export function Now({ machine: m, large }: { machine: Machine; large?: boolean }) {
   const { edit } = useStore();
   const notify = useNotify();
-  if (m.working?.blocks) return <span className="mc-doing"><span>Maintenance by {m.working.by}</span><small>Since a moment ago</small></span>;
-  if (m.use === 'no') return <span className="mc-doing"><span>{m.note || 'No reason given'}</span>{m.until && <small>Back around {m.until}</small>}</span>;
-  if (m.now?.overdue)
-    return (
-      <span className="mc-doing">
-        <span>Is “{m.now.job}” still running?</span>
-        <small>{m.now.overdue}</small>
-        <span className="mc-answers">
-          <Button size="sm" kind="tertiary" onClick={(event) => {
-            event.stopPropagation();
-            edit(m.id, () => ({ now: undefined, idle: 'Last job 1 Dec' }));
-            notify({ kind: 'success', title: 'Print ended', subtitle: `${m.name} is free again` });
-          }}>No, it ended</Button>
-          <Button size="sm" kind="ghost" onClick={(event) => {
-            event.stopPropagation();
-            edit(m.id, (now) => ({ now: { ...now.now!, overdue: undefined, ends: 'unknown', left: 'End unknown' } }));
-          }}>Yes</Button>
-        </span>
-      </span>
-    );
+  const blocked = m.use === 'no' || m.working?.blocks;
+  const running = m.now && !blocked;
   return (
-    <span className="mc-doing">
-      {m.now ? (
+    <div className={large ? 'mc-now mc-now--large' : 'mc-now'}>
+      <h3><Status machine={m} size={large ? 24 : 16} /></h3>
+      {m.use !== 'yes' && m.note && <p>{m.note}</p>}
+      {m.working?.blocks && <p>{reason(m)}</p>}
+      {m.use !== 'yes' && m.setBy && <small>{m.until && `Back around ${m.until}. `}Set by {m.setBy}</small>}
+      {running && m.now!.overdue && (
         <>
-          <span>{m.now.job} <span className="mc-quiet">for {m.now.person}</span></span>
-          <Bar share={m.now.progress} label={`${m.now.job}, progress`} />
-          <small>{m.now.left}{m.now.ends !== 'unknown' && ` left, done ${m.now.ends}`}</small>
-        </>
-      ) : (
-        m.use !== 'limits' && m.idle && <small>{m.idle}</small>
-      )}
-      {m.use === 'limits' && <span className="mc-limit">{m.note}</span>}
-    </span>
-  );
-}
-
-const USES: { use: Use; text: string }[] = [{ use: 'yes', text: 'Yes' }, { use: 'limits', text: 'With limits' }, { use: 'no', text: 'No' }];
-export function UseSwitch({ value, onChange, size }: { value: Use; onChange: (use: Use) => void; size?: 'sm' | 'md' }) {
-  return (
-    <ContentSwitcher key={value} className={`mc-use mc-use--${value}`} size={size} aria-label="Can it be used?" selectedIndex={USES.findIndex((u) => u.use === value)} onChange={({ name }) => onChange(name as Use)}>
-      {USES.map(({ use, text }) => <Switch key={use} name={use} text={text} />)}
-    </ContentSwitcher>
-  );
-}
-
-/** The one place to set the status. It opens in place, without a dialog. */
-export function UseCard({ machine: m }: { machine: Machine }) {
-  const { manager, setUse } = useStore();
-  const notify = useNotify();
-  const [draft, setDraft] = useState<{ use: Use; why: 'broken' | 'maintenance'; note: string; until: string; solved: string[] } | null>(null);
-  const start = (use: Use) =>
-    use === m.use ? setDraft(null) : setDraft({ use, why: m.why ?? 'broken', note: m.use === 'yes' ? '' : (m.note ?? ''), until: m.until ?? '', solved: m.problems.filter((p) => p.use !== 'yes').map((p) => p.id) });
-  const detail = [m.use === 'no' && (m.why === 'maintenance' ? 'Maintenance' : 'Out of order'), m.note, m.until && `back around ${m.until}`].filter(Boolean).join(' · ');
-  if (!canSet(m, manager))
-    return <div className="mc-usecard"><p>{m.use === 'yes' ? 'Can be used' : detail}</p><small>{m.group ? `${m.group} sets this. Report a problem when something is wrong.` : 'Management sets this.'}</small></div>;
-  const edit = draft ?? (m.use === 'yes' ? null : { use: m.use, why: m.why ?? 'broken', note: m.note ?? '', until: m.until ?? '', solved: [] });
-  const change = (part: Partial<NonNullable<typeof draft>>) => setDraft({ ...edit!, ...part });
-  return (
-    <div className="mc-usecard">
-      <FormLabel>Can it be used?</FormLabel>
-      <UseSwitch value={draft?.use ?? m.use} onChange={start} />
-      {edit && edit.use !== 'yes' && (
-        <>
-          {edit.use === 'no' && (
-            <RadioButtonGroup legendText="Why?" name={`why-${m.id}`} valueSelected={edit.why} onChange={(why) => change({ why: why as 'broken' })}>
-              <RadioButton id={`why-b-${m.id}`} labelText="Out of order" value="broken" />
-              <RadioButton id={`why-m-${m.id}`} labelText="Maintenance" value="maintenance" />
-            </RadioButtonGroup>
-          )}
-          <TextInput id={`note-${m.id}`} labelText={edit.use === 'no' ? 'What is wrong?' : 'What does not work?'} value={edit.note} onChange={(event) => change({ note: event.target.value })} />
-          <TextInput id={`until-${m.id}`} labelText="Back around (optional)" placeholder="8 Jan" value={edit.until} onChange={(event) => change({ until: event.target.value })} />
+          <p>“{m.now!.job}” should have ended on {m.now!.ends}. The printer has not reported since.</p>
+          <div className="mc-buttons">
+            <Button size="md" kind="tertiary" onClick={() => { edit(m.id, () => ({ now: undefined, idle: 'Last job 1 Dec' })); notify({ kind: 'success', title: 'Print ended', subtitle: `${m.name} is free again` }); }}>It has ended</Button>
+            <Button size="md" kind="ghost" onClick={() => edit(m.id, (now) => ({ now: { ...now.now!, overdue: undefined, ends: 'unknown', left: '' } }))}>Still running</Button>
+          </div>
         </>
       )}
-      {draft?.use === 'yes' && m.problems.length > 0 && (
-        <fieldset className="mc-solved">
-          <FormLabel>Also solved</FormLabel>
-          {m.problems.map((p) => (
-            <Checkbox key={p.id} id={`solved-${p.id}`} labelText={p.text} checked={draft.solved.includes(p.id)} onChange={(_, { checked }) => change({ solved: checked ? [...draft.solved, p.id] : draft.solved.filter((id) => id !== p.id) })} />
-          ))}
-        </fieldset>
-      )}
-      {draft ? (
-        <div className="mc-buttons">
-          <Button size="md" disabled={draft.use !== 'yes' && !draft.note.trim()} onClick={() => {
-            setUse(m.id, draft.use === 'yes' ? { use: 'yes' } : { use: draft.use, why: draft.use === 'no' ? draft.why : undefined, note: draft.note.trim(), until: draft.until.trim() || undefined }, draft.use === 'yes' ? draft.solved : []);
-            setDraft(null);
-            notify({ kind: 'success', title: 'Saved', subtitle: 'The dashboard, kiosk and website show it too' });
-          }}>Save</Button>
-          <Button size="md" kind="ghost" onClick={() => setDraft(null)}>Cancel</Button>
+      {running && !m.now!.overdue && (
+        <div className="mc-job">
+          <div className="mc-between"><span>{m.now!.job}</span><span>{Math.round(m.now!.progress * 100)} %</span></div>
+          <Bar share={m.now!.progress} label={`${m.now!.job}, progress`} />
+          <div className="mc-between mc-quiet"><span>{m.now!.person}</span><span>{m.now!.ends !== 'unknown' && `${m.now!.left} left, ends ${m.now!.ends}`}</span></div>
         </div>
-      ) : m.setBy && m.use !== 'yes' ? <small>Set by {m.setBy}</small> : null}
+      )}
+      {!m.now && m.use === 'yes' && !m.working?.blocks && m.idle && <small>{m.idle}</small>}
     </div>
   );
 }
 
-const EFFECT: Record<Use, string> = { yes: 'Can still be used', limits: 'With limits', no: 'Cannot be used' };
-export function Problems({ machine: m }: { machine: Machine }) {
-  const { manager, solve, take } = useStore();
-  const notify = useNotify();
-  const inside = canSet(m, manager);
-  if (!m.problems.length) return <p className="mc-quiet">Nothing reported.</p>;
+// Tables ------------------------------------------------------------------------
+
+export type Col<T> = { header: string; cell: (row: T) => ReactNode; className?: string };
+/** A plain Carbon table with optional group rows; a click selects the row. */
+export function Rows<T extends { id: string }>({ label, cols, groups, selected, onSelect, empty = 'Nothing found.', size = 'xl' }: {
+  label: string; cols: Col<T>[]; groups: { title?: string; rows: T[] }[]; selected?: string; onSelect?: (row: T) => void; empty?: string; size?: 'md' | 'lg' | 'xl';
+}) {
+  const filled = groups.filter((g) => g.rows.length);
+  if (!filled.length) return <p className="mc-empty">{empty}</p>;
   return (
-    <ul className="mc-problems">
-      {m.problems.map((p: Problem) => (
-        <li key={p.id}>
-          <strong>{p.text}</strong>
-          <small>{EFFECT[p.use]} · {p.by}, {p.at}{p.also > 0 && ` · ${p.also} more have this`}</small>
-          <div className="mc-row-actions">
-            {p.owner ? <span className="mc-quiet">{p.owner} is on it</span> : inside ? <Button kind="ghost" size="sm" onClick={() => take(m.id, p.id)}>I'll do it</Button> : <span className="mc-quiet">Nobody is on it yet</span>}
-            {inside && <Button kind="ghost" size="sm" onClick={() => { solve(m.id, p.id); notify({ kind: 'success', title: 'Problem solved', subtitle: m.use === 'yes' ? undefined : `${m.name} is still marked “${stateText(m)}”` }); }}>Solved</Button>}
-          </div>
-        </li>
+    <Table size={size} aria-label={label} className="mc-table">
+      <TableHead><TableRow>{cols.map((c) => <TableHeader key={c.header} className={c.className}>{c.header}</TableHeader>)}</TableRow></TableHead>
+      {filled.map((g, i) => (
+        <TableBody key={g.title ?? i}>
+          {g.title && <TableRow className="mc-group"><th scope="rowgroup" colSpan={cols.length}>{g.title}<span>{g.rows.length}</span></th></TableRow>}
+          {g.rows.map((row) => (
+            <TableRow key={row.id} isSelected={selected === row.id} className={onSelect && 'mc-pick'} onClick={onSelect && ((event: MouseEvent<HTMLElement>) => { if (!(event.target as HTMLElement).closest('a, button, input, label')) onSelect(row); })}>
+              {cols.map((c) => <TableCell key={c.header} className={c.className}>{c.cell(row)}</TableCell>)}
+            </TableRow>
+          ))}
+        </TableBody>
       ))}
-    </ul>
+    </Table>
   );
 }
+export const Two = ({ children, sub }: { children: ReactNode; sub?: ReactNode }) => <span className="mc-lines"><span>{children}</span>{sub && <small>{sub}</small>}</span>;
 
-export function ReportDialog({ machine, onClose }: { machine?: Machine; onClose: () => void }) {
-  const { machines, report } = useStore();
+/** Late, soon or later: an icon only when somebody has to act */
+export function Due({ plan }: { plan: Plan }) {
+  const { tone, due } = progressOf(plan);
+  return <span className={`mc-status mc-status--${tone === 'late' ? 'broken' : tone === 'soon' ? 'limits' : 'none'}`}>{tone === 'late' ? <WarningFilled aria-hidden="true" /> : tone === 'soon' ? <WarningAltFilled aria-hidden="true" /> : null}{due}</span>;
+}
+
+// Dialogs -----------------------------------------------------------------------
+
+type Choice = 'yes' | 'limits' | 'maintenance' | 'broken';
+/** The one place to set the status */
+export function StatusDialog({ machine: m, initial, onClose }: { machine: Machine; initial?: Choice; onClose: () => void }) {
+  const { setUse } = useStore();
   const notify = useNotify();
-  const [id, setId] = useState(machine?.id ?? '');
-  const [text, setText] = useState('');
-  const [use, setUse] = useState<Use>('yes');
-  const target = machines.find((m) => m.id === id);
+  const [choice, setChoice] = useState<Choice>(initial ?? (m.use === 'no' ? (m.why ?? 'broken') : m.use));
+  const [note, setNote] = useState(m.note ?? '');
+  const [until, setUntil] = useState(m.until ?? '');
+  const [solved, setSolved] = useState(m.problems.filter((p) => p.use !== 'yes').map((p) => p.id));
+  const free = choice === 'yes';
   return (
-    <Modal open size="sm" modalHeading={machine ? `Report a problem with ${machine.name}` : 'Report a problem'} primaryButtonText="Report" secondaryButtonText="Cancel" primaryButtonDisabled={!target || !text.trim()} onRequestClose={onClose} onRequestSubmit={() => {
-      report(id, text.trim(), use);
-      notify({ kind: 'success', title: 'Reported', subtitle: `${target?.group ?? 'Management'} will see it` });
+    <Dialog open size="sm" modalLabel={m.name} modalHeading="Change status" primaryButtonText="Save" secondaryButtonText="Cancel" primaryButtonDisabled={!free && !note.trim()} onRequestClose={onClose} onRequestSubmit={() => {
+      setUse(m.id, free ? { use: 'yes' } : { use: choice === 'limits' ? 'limits' : 'no', why: choice === 'limits' ? undefined : choice, note: note.trim(), until: until.trim() || undefined }, free ? solved : []);
+      notify({ kind: 'success', title: 'Status changed' });
       onClose();
     }}>
       <Stack gap={6}>
-        {!machine && (
-          <Select id="r-machine" labelText="Machine or place" value={id} onChange={(event) => setId(event.target.value)}>
-            <SelectItem value="" text="Choose" />
-            {machines.filter((m) => !m.retired).map((m) => <SelectItem key={m.id} value={m.id} text={m.name} />)}
-          </Select>
-        )}
-        <TextInput id="r-text" labelText="What is wrong?" value={text} onChange={(event) => setText(event.target.value)} data-modal-primary-focus />
-        <div><FormLabel>Can it still be used?</FormLabel><UseSwitch value={use} onChange={setUse} /></div>
-        {target && target.problems.length > 0 && (
-          <div className="mc-known"><FormLabel>Already reported</FormLabel><ul>{target.problems.map((p) => <li key={p.id}>{p.text}</li>)}</ul></div>
+        <RadioButtonGroup legendText="Status" name="status" orientation="vertical" valueSelected={choice} onChange={(value) => setChoice(value as Choice)}>
+          <RadioButton id="st-yes" value="yes" labelText="Can be used" />
+          <RadioButton id="st-limits" value="limits" labelText="Can be used with limits" />
+          <RadioButton id="st-maintenance" value="maintenance" labelText="In maintenance" />
+          <RadioButton id="st-broken" value="broken" labelText="Out of order" />
+        </RadioButtonGroup>
+        {!free && <TextInput id="st-note" labelText={choice === 'limits' ? 'What does not work?' : choice === 'broken' ? 'What is wrong?' : 'What is being done?'} value={note} onChange={(event) => setNote(event.target.value)} />}
+        {!free && <TextInput id="st-until" labelText="Back around (optional)" placeholder="8 Jan" value={until} onChange={(event) => setUntil(event.target.value)} />}
+        {free && m.problems.length > 0 && (
+          <fieldset className="mc-plain"><FormLabel>These problems are solved</FormLabel>{m.problems.map((p) => <Checkbox key={p.id} id={`solved-${p.id}`} labelText={p.text} checked={solved.includes(p.id)} onChange={(_, { checked }) => setSolved(checked ? [...solved, p.id] : solved.filter((id) => id !== p.id))} />)}</fieldset>
         )}
       </Stack>
-    </Modal>
+    </Dialog>
   );
 }
 
-export function Name({ machine: m, children }: { machine: Machine; children: ReactNode }) {
-  return <span className="mc-name"><Picture art={m.art} progress={m.now?.progress} />{children}</span>;
+export function ReportDialog({ machine: m, onClose }: { machine: Machine; onClose: () => void }) {
+  const { report } = useStore();
+  const notify = useNotify();
+  const [text, setText] = useState('');
+  const [use, setUse] = useState<Use>('yes');
+  return (
+    <Dialog open size="sm" modalLabel={m.name} modalHeading="Report a problem" primaryButtonText="Report" secondaryButtonText="Cancel" primaryButtonDisabled={!text.trim()} onRequestClose={onClose} onRequestSubmit={() => {
+      report(m.id, text.trim(), use);
+      notify({ kind: 'success', title: 'Problem reported', subtitle: `${m.group ?? 'Management'} will see it` });
+      onClose();
+    }}>
+      <Stack gap={6}>
+        {m.problems.length > 0 && <div className="mc-known"><FormLabel>Already reported</FormLabel><ul>{m.problems.map((p) => <li key={p.id}>{p.text}</li>)}</ul></div>}
+        <TextInput id="r-text" labelText="What is wrong?" value={text} onChange={(event) => setText(event.target.value)} data-modal-primary-focus />
+        <RadioButtonGroup legendText="Can it still be used?" name="r-use" orientation="vertical" valueSelected={use} onChange={(value) => setUse(value as Use)}>
+          <RadioButton id="r-yes" value="yes" labelText="Yes" />
+          <RadioButton id="r-limits" value="limits" labelText="With limits" />
+          <RadioButton id="r-no" value="no" labelText="No, take it out of use" />
+        </RadioButtonGroup>
+      </Stack>
+    </Dialog>
+  );
+}
+
+export const StatusButton = ({ machine: m, onClick }: { machine: Machine; onClick: () => void }) => {
+  const { manager } = useStore();
+  return canSet(m, manager) && !m.retired ? <Button kind="tertiary" size="md" onClick={onClick}>Change status</Button> : null;
+};
+
+// To do -------------------------------------------------------------------------
+
+/** What somebody has to do on this machine: reported problems first, then maintenance that is due. One action per row. */
+export function ToDo({ machine: m }: { machine: Machine }) {
+  const { manager, plans, solve, take } = useStore();
+  const [doing, setDoing] = useState<Plan | null>(null);
+  const [freeing, setFreeing] = useState(false);
+  const own = plans.filter((p) => p.machine === m.id).sort(byDue);
+  const due = own.filter((p) => progressOf(p).tone !== 'ok');
+  const next = own.find((p) => progressOf(p).tone === 'ok');
+  const inside = canSet(m, manager);
+  return (
+    <>
+      {m.problems.length + due.length > 0 && (
+        <ul className="mc-todo">
+          {m.problems.map((p) => (
+            <li key={p.id}>
+              <WarningAltFilled className={`mc-mark mc-mark--${p.use}`} aria-label="Problem" />
+              <Two sub={`${p.owner ? `${p.owner} is on it` : `Reported by ${p.by}, ${p.at}`}${p.also ? `, ${p.also} more noticed it` : ''}`}>{p.text}</Two>
+              {inside && (p.owner
+                ? <Button kind="ghost" size="sm" onClick={() => (m.use === 'yes' || p.use === 'yes' ? solve(m.id, p.id) : setFreeing(true))}>Solved</Button>
+                : <Button kind="ghost" size="sm" onClick={() => take(m.id, p.id)}>I'll do it</Button>)}
+            </li>
+          ))}
+          {due.map((p) => (
+            <li key={p.id}>
+              <Tools className="mc-mark" aria-label="Maintenance" />
+              <Two sub={<Due plan={p} />}>{p.task}</Two>
+              {inside && <Button kind="ghost" size="sm" onClick={() => setDoing(p)}>{m.working?.plan === p.id ? 'Continue' : 'Start'}</Button>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {m.problems.length + due.length === 0 && <p className="mc-quiet">Nothing to do.{next && ` Next: ${next.task.toLowerCase()} ${progressOf(next).due.toLowerCase()}.`}</p>}
+      {doing && <DoDialog plan={doing} onClose={() => setDoing(null)} />}
+      {freeing && <StatusDialog machine={m} initial="yes" onClose={() => setFreeing(false)} />}
+    </>
+  );
 }

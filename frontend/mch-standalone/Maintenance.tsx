@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import { Button, Checkbox, FormLabel, IconButton, Modal, NumberInput, Select, SelectItem, Stack, TableToolbar, TableToolbarContent, TableToolbarSearch, TextArea, TextInput, Toggle } from '@carbon/react';
-import { Add, Edit, TrashCan } from '@carbon/icons-react';
+import { Button, Checkbox, FormLabel, NumberInput, Select, SelectItem, Stack, TableToolbar, TableToolbarContent, TableToolbarSearch, TextArea, TextInput, Toggle } from '@carbon/react';
+import { Add, TrashCan } from '@carbon/icons-react';
 import { useNotify } from '../src/app/toasts';
-import { Bar } from './parts';
+import { Dialog } from './Dialog';
+import { DetailPanel, DetailPanelSection } from '../src/app/components/DetailPanel';
+import { ListWithPanel, useListPanelLayout } from '../src/app/components/ListWithPanel';
+import { Bar, Due, Rows, Two } from './parts';
 import { Picture } from './art';
 import { byDue, canSet, everyText, ME, newId, progressOf, type Interval, type Plan } from './model';
 import { useStore } from './store';
@@ -21,7 +24,7 @@ export function DoDialog({ plan, onClose }: { plan: Plan; onClose: () => void })
   const running = machine.working?.plan === plan.id;
   const all = ticked.length === plan.steps.length;
   return (
-    <Modal open size="sm" modalLabel={machine.name} modalHeading={plan.task} primaryButtonText="Done" secondaryButtonText={running ? 'Continue later' : 'Cancel'} onRequestClose={onClose} onRequestSubmit={() => {
+    <Dialog open size="sm" modalLabel={machine.name} modalHeading={plan.task} primaryButtonText="Done" secondaryButtonText={running ? 'Continue later' : 'Cancel'} onRequestClose={onClose} onRequestSubmit={() => {
       finish(plan, note.trim() || (all || !plan.steps.length ? '' : `${ticked.length} of ${plan.steps.length} steps`));
       if (hasFound && found.trim()) report(machine.id, found.trim(), 'yes');
       notify({ kind: 'success', title: 'Maintenance done', subtitle: `Next: ${everyText(plan.every).toLowerCase()}` });
@@ -40,7 +43,7 @@ export function DoDialog({ plan, onClose }: { plan: Plan; onClose: () => void })
           </div>
         )}
         {plan.steps.length > 0 && (
-          <fieldset className="mc-steps">
+          <fieldset className="mc-plain">
             <FormLabel>Steps</FormLabel>
             {plan.steps.map((step, i) => (
               <Checkbox key={step} id={`step-${i}`} labelText={step} checked={ticked.includes(step)} onChange={(_, { checked }) => setTicked(checked ? [...ticked, step] : ticked.filter((s) => s !== step))} />
@@ -51,7 +54,7 @@ export function DoDialog({ plan, onClose }: { plan: Plan; onClose: () => void })
         <Checkbox id="do-found" labelText="I found a problem" checked={hasFound} onChange={(_, { checked }) => setHasFound(checked)} />
         {hasFound && <TextInput id="do-problem" labelText="What is wrong?" value={found} onChange={(event) => setFound(event.target.value)} />}
       </Stack>
-    </Modal>
+    </Dialog>
   );
 }
 
@@ -67,7 +70,7 @@ export function PlanDialog({ plan, machine, onClose }: { plan?: Plan; machine?: 
     <NumberInput id={`every-${key}`} label={label} min={0} hideSteppers allowEmpty value={value.every[key] ?? ''} onChange={(_, state) => set({ every: { ...value.every, [key]: Number(state.value) || undefined } })} />
   );
   return (
-    <Modal open size="md" modalHeading={plan ? 'Edit plan' : 'New maintenance plan'} primaryButtonText="Save" secondaryButtonText="Cancel" primaryButtonDisabled={!value.machine || !value.task.trim() || !Object.values(value.every).some(Boolean)} onRequestClose={onClose} onRequestSubmit={() => {
+    <Dialog open size="md" modalHeading={plan ? 'Edit plan' : 'New maintenance plan'} primaryButtonText="Save" secondaryButtonText="Cancel" primaryButtonDisabled={!value.machine || !value.task.trim() || !Object.values(value.every).some(Boolean)} onRequestClose={onClose} onRequestSubmit={() => {
       const clean = { ...value, steps: value.steps.map((s) => s.trim()).filter(Boolean) };
       savePlan(clean);
       others.forEach((id) => savePlan({ ...clean, id: newId(), machine: id, used: {}, done: [] }));
@@ -102,7 +105,7 @@ export function PlanDialog({ plan, machine, onClose }: { plan?: Plan; machine?: 
         <Toggle id="p-blocks" size="sm" labelText="The machine cannot be used meanwhile" labelA="No" labelB="Yes" toggled={value.blocks} onToggle={(blocks) => set({ blocks })} />
         {plan && plans.length > 0 && <Button kind="danger--ghost" size="md" renderIcon={TrashCan} onClick={() => { removePlan(plan.id); onClose(); }}>Delete plan</Button>}
       </Stack>
-    </Modal>
+    </Dialog>
   );
 }
 
@@ -110,65 +113,78 @@ export function LogDialog({ machine, onClose }: { machine: string; onClose: () =
   const { logWork } = useStore();
   const [text, setText] = useState('');
   return (
-    <Modal open size="sm" modalHeading="Log a repair" primaryButtonText="Save" secondaryButtonText="Cancel" primaryButtonDisabled={!text.trim()} onRequestClose={onClose} onRequestSubmit={() => { logWork(machine, text.trim()); onClose(); }}>
+    <Dialog open size="sm" modalHeading="Log a repair" primaryButtonText="Save" secondaryButtonText="Cancel" primaryButtonDisabled={!text.trim()} onRequestClose={onClose} onRequestSubmit={() => { logWork(machine, text.trim()); onClose(); }}>
       <TextInput id="l-text" labelText="What did you do?" placeholder="Hotend replaced" value={text} onChange={(event) => setText(event.target.value)} data-modal-primary-focus />
-    </Modal>
+    </Dialog>
   );
 }
 
-/** Plans sorted by what is due next; for all machines or for one. */
-export function PlanList({ machine }: { machine?: string }) {
+/** One plan: what to do, with what, and who did it last */
+function PlanPanel({ plan: p, onDo, onEdit }: { plan: Plan; onDo: () => void; onEdit: () => void }) {
+  const { machines, manager } = useStore();
+  const m = machines.find((x) => x.id === p.machine)!;
+  const progress = progressOf(p);
+  const may = canSet(m, manager);
+  return (
+    <DetailPanel className="mc-panel">
+      <header className="mc-panel__head"><Picture art={m.art} size={48} /><div><h2 title={p.task}>{p.task}</h2><p>{m.name}</p></div></header>
+      <div className="mc-now"><h3><Due plan={p} /></h3><Bar share={progress.share} tone={progress.tone} label={`${p.task}, ${progress.detail}`} /><small>{progress.detail}. {everyText(p.every)}{Object.values(p.every).filter(Boolean).length > 1 && ', whichever comes first'}.</small></div>
+      {may && <div className="mc-buttons mc-buttons--two"><Button size="md" onClick={onDo}>{m.working?.plan === p.id ? 'Continue' : 'Start'}</Button><Button size="md" kind="tertiary" onClick={onEdit}>Edit plan</Button></div>}
+      <DetailPanelSection>
+        <dl className="mc-facts"><dt>Who</dt><dd>{p.who ?? 'Whoever has time'}</dd><dt>Takes</dt><dd>About {p.minutes} min</dd>{p.part && <><dt>Needs</dt><dd>{p.part.name}, {p.part.stock.toLowerCase()}</dd></>}<dt>Meanwhile</dt><dd>{p.blocks ? 'Machine is out of use' : 'Machine can be used'}</dd></dl>
+      </DetailPanelSection>
+      {p.steps.length > 0 && <DetailPanelSection title="Steps"><ol className="mc-steps">{p.steps.map((step) => <li key={step}>{step}</li>)}</ol></DetailPanelSection>}
+      <DetailPanelSection title="Done before">
+        {p.done.length ? <ul className="mc-before">{p.done.map((d) => <li key={`${d.at}${d.hours}`}><Two sub={d.note}>{d.at}</Two><span>{d.by}</span></li>)}</ul> : <p className="mc-quiet">Never.</p>}
+      </DetailPanelSection>
+    </DetailPanel>
+  );
+}
+
+/** The plans by when they are due, with the selected one always beside them; for all machines or for one. */
+export function Plans({ machine }: { machine?: string }) {
   const { plans, machines, manager } = useStore();
+  const fits = useListPanelLayout();
   const [query, setQuery] = useState('');
   const [mine, setMine] = useState(false);
+  const [picked, setPicked] = useState('');
   const [doing, setDoing] = useState<Plan | null>(null);
   const [editing, setEditing] = useState<{ plan?: Plan } | null>(null);
   const [logging, setLogging] = useState(false);
-  const nameOf = (plan: Plan) => machines.find((m) => m.id === plan.machine)!;
+  const of = (plan: Plan) => machines.find((m) => m.id === plan.machine)!;
   const rows = plans
-    .filter((p) => (!machine || p.machine === machine) && (!mine || p.who === ME || (!p.who && canSet(nameOf(p), false))) && `${p.task} ${nameOf(p).name} ${p.who ?? ''}`.toLowerCase().includes(query.toLowerCase()))
+    .filter((p) => (!machine || p.machine === machine) && (!mine || p.who === ME || (!p.who && canSet(of(p), false))) && `${p.task} ${of(p).name} ${p.who ?? ''}`.toLowerCase().includes(query.toLowerCase()))
     .sort(byDue);
-  const past = machine ? rows.flatMap((p) => p.done.map((d) => ({ ...d, task: p.task }))).sort((a, b) => b.hours - a.hours) : [];
-  const editable = (plan: Plan) => canSet(nameOf(plan), manager);
+  const tones = [['late', 'Due'], ['soon', 'Soon'], ['ok', 'Later']] as const;
+  const selected = rows.find((p) => p.id === picked) ?? rows[0];
   const may = machine ? canSet(machines.find((m) => m.id === machine)!, manager) : true;
-  return (
+  const panel = selected && <PlanPanel plan={selected} onDo={() => setDoing(selected)} onEdit={() => setEditing({ plan: selected })} />;
+  const list = (
     <div className="mc-list">
       <TableToolbar aria-label="Maintenance">
         <TableToolbarContent className="mc-toolbar">
-          {machine ? <span className="mc-grow" /> : <TableToolbarSearch persistent placeholder="Search" onChange={(event) => setQuery(typeof event === 'string' ? event : event.target.value)} />}
+          <TableToolbarSearch persistent placeholder="Search" onChange={(event) => setQuery(typeof event === 'string' ? event : event.target.value)} />
           {!machine && <Button kind="ghost" aria-pressed={mine} className="mc-toggle" onClick={() => setMine(!mine)}>For me</Button>}
           {machine && may && <Button kind="ghost" onClick={() => setLogging(true)}>Log a repair</Button>}
           {may && <Button renderIcon={Add} onClick={() => setEditing({})}>New plan</Button>}
         </TableToolbarContent>
       </TableToolbar>
-      {rows.length === 0 && <p className="mc-empty">{machine ? 'No maintenance planned for this machine.' : 'Nothing found.'}</p>}
-      <ul>
-        {rows.map((plan) => {
-          const progress = progressOf(plan);
-          const m = nameOf(plan);
-          return (
-            <li key={plan.id} className={`mc-plan${machine ? ' mc-plan--one' : ''}`}>
-              {!machine && <Picture art={m.art} size={48} />}
-              <div className="mc-plan__what"><strong>{plan.task}</strong><small>{machine ? '' : `${m.name} · `}{everyText(plan.every)}</small></div>
-              <div className="mc-plan__due"><span className={progress.tone === 'late' ? 'mc-late' : ''}>{progress.due}</span><Bar share={progress.share} tone={progress.tone} label={`${plan.task}, ${progress.detail}`} /><small>{progress.detail}</small></div>
-              <div className="mc-plan__who">{plan.who ?? <span className="mc-quiet">Whoever has time</span>}{m.working?.plan === plan.id && <small>{m.working.by} is on it now</small>}</div>
-              <div className="mc-plan__act">
-                {editable(plan) && <IconButton kind="ghost" size="md" label="Edit plan" align="left" onClick={() => setEditing({ plan })}><Edit /></IconButton>}
-                {editable(plan) && <Button kind={progress.tone === 'ok' ? 'ghost' : 'tertiary'} size="md" onClick={() => setDoing(plan)}>{m.working?.plan === plan.id ? 'Continue' : 'Do it'}</Button>}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      {past.length > 0 && (
-        <>
-          <h2 className="mc-list__head">Done <span>{past.length}</span></h2>
-          <ul>{past.map((d) => <li key={`${d.task}${d.at}${d.hours}`} className="mc-past"><span>{d.at}</span><span>{d.task}{d.note && <small>{d.note}</small>}</span><span>{d.by}</span><span className="mc-quiet">at {d.hours} h</span></li>)}</ul>
-        </>
-      )}
+      <Rows label="Maintenance" empty={machine ? 'No maintenance planned for this machine.' : 'Nothing found.'} selected={fits ? selected?.id : undefined} onSelect={(p) => setPicked(p.id)}
+        groups={tones.map(([tone, title]) => ({ title, rows: rows.filter((p) => progressOf(p).tone === tone) }))}
+        cols={[
+          { header: 'Task', className: 'mc-c-name', cell: (p) => <Two sub={machine ? everyText(p.every) : of(p).name}><button type="button" onClick={() => setPicked(p.id)}>{p.task}</button></Two> },
+          { header: 'Due', className: 'mc-c-status', cell: (p) => <Due plan={p} /> },
+          { header: 'Who', className: 'mc-c-details', cell: (p) => (of(p).working?.plan === p.id ? `${of(p).working!.by} is on it` : (p.who ?? <span className="mc-quiet">Whoever has time</span>)) },
+        ]} />
+    </div>
+  );
+  return (
+    <>
+      <ListWithPanel panelLabel="Maintenance details" panel={panel ?? null}>{list}</ListWithPanel>
+      {!fits && picked && selected && !doing && !editing && <Dialog open passiveModal modalHeading="" aria-label={selected.task} onRequestClose={() => setPicked('')}>{panel}</Dialog>}
       {doing && <DoDialog plan={doing} onClose={() => setDoing(null)} />}
       {editing && <PlanDialog plan={editing.plan} machine={machine} onClose={() => setEditing(null)} />}
       {logging && machine && <LogDialog machine={machine} onClose={() => setLogging(false)} />}
-    </div>
+    </>
   );
 }

@@ -1,31 +1,25 @@
 import { useState } from 'react';
-import { Button, Dropdown, IconButton, Modal, Stack, TableToolbar, TableToolbarContent, TableToolbarSearch, Select, SelectItem, TextInput } from '@carbon/react';
-import { Add, ArrowRight, ChevronDown, ChevronRight, Close, Notification, Tools, Warning } from '@carbon/icons-react';
+import { Button, Select, SelectItem, Stack, TableToolbar, TableToolbarContent, TableToolbarSearch, TextInput } from '@carbon/react';
+import { Add, ArrowRight, Notification, Tools, WarningAlt } from '@carbon/icons-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageShell } from '../src/app/PageShell';
 import { DetailPanel, DetailPanelSection } from '../src/app/components/DetailPanel';
 import { ListWithPanel, useListPanelLayout } from '../src/app/components/ListWithPanel';
 import { useNotify } from '../src/app/toasts';
+import { Dialog } from './Dialog';
 import { PageSectionTabs } from '../src/features/machinelogbook/components/machineParts';
 import { Picture } from './art';
-import { PlanList } from './Maintenance';
-import { byDue, GROUPS, progressOf, stateOf, type Machine, type State } from './model';
-import { Doing, Problems, ReportDialog, StateTag, UseCard } from './parts';
+import { Plans } from './Maintenance';
+import { GROUPS, progressOf, stateOf, type Machine } from './model';
+import { Bar, Now, reason, ReportDialog, Rows, Status, StatusButton, StatusDialog, ToDo, Two } from './parts';
 import { useStore } from './store';
 import { Slots } from './Slots';
 
-const SECTIONS: { title: string; states: State[] }[] = [
-  { title: 'Please check', states: ['check'] },
-  { title: 'Out of use', states: ['broken', 'maintenance'] },
-  { title: 'Running', states: ['running'] },
-  { title: 'Free', states: ['free', 'limits'] },
-  { title: 'Retired', states: ['retired'] },
-];
-
-export function WatchButton({ machine, size }: { machine: Machine; size?: 'sm' | 'md' }) {
+export function WatchButton({ machine, size = 'md' }: { machine: Machine; size?: 'sm' | 'md' }) {
   const { watching, set } = useStore();
   const notify = useNotify();
   const on = watching.includes(machine.id);
+  if (machine.retired || ['free', 'limits', 'check'].includes(stateOf(machine))) return null;
   return (
     <Button kind="ghost" size={size} renderIcon={Notification} aria-pressed={on} className="mc-toggle" onClick={() => {
       set((now) => ({ watching: on ? now.watching.filter((id) => id !== machine.id) : [...now.watching, machine.id] }));
@@ -34,27 +28,22 @@ export function WatchButton({ machine, size }: { machine: Machine; size?: 'sm' |
   );
 }
 
-function Panel({ machine: m, onClose, onReport }: { machine: Machine; onClose: () => void; onReport: () => void }) {
-  const { plans } = useStore();
+/** Always beside the list, in the order of the machine page: status, what to do, filament */
+function Panel({ machine: m }: { machine: Machine }) {
   const navigate = useNavigate();
-  const notify = useNotify();
-  const next = plans.filter((p) => p.machine === m.id).sort(byDue)[0];
+  const [dialog, setDialog] = useState<'status' | 'report' | null>(null);
   return (
     <DetailPanel className="mc-panel">
-      <header className="mc-panel__head">
-        <Picture art={m.art} progress={m.now?.progress} size={88} />
-        <div><h2>{m.name}</h2><p className="mc-quiet">{m.process}{m.group ? ` · ${m.group}` : ''}</p><StateTag machine={m} size="sm" /></div>
-        <IconButton kind="ghost" size="sm" label="Close" align="left" onClick={onClose}><Close /></IconButton>
-      </header>
-      <div className="mc-buttons">
+      <header className="mc-panel__head"><Picture art={m.art} size={48} /><div><h2 title={m.name}>{m.name}</h2><p>{[!m.place && m.process, m.group].filter(Boolean).join(', ') || 'Management'}</p></div></header>
+      <Now machine={m} />
+      <div className="mc-buttons mc-buttons--two">
         <Button size="md" renderIcon={ArrowRight} onClick={() => void navigate(`/workshop/machines/${m.id}`)}>Open</Button>
-        {!m.place && !m.retired && m.use !== 'no' && <Button size="md" kind="tertiary" onClick={() => notify({ kind: 'info', title: 'The job form stays as it is' })}>New job</Button>}
+        <StatusButton machine={m} onClick={() => setDialog('status')} />
       </div>
-      {!m.retired && <UseCard key={`${m.id}${m.use}${m.note}`} machine={m} />}
-      {m.now && !m.now.overdue && m.use !== 'no' && <DetailPanelSection title="Now"><Doing machine={m} /><WatchButton machine={m} size="sm" /></DetailPanelSection>}
-      {!m.retired && <DetailPanelSection title="Problems" action={<Button kind="ghost" size="sm" onClick={onReport}>Report</Button>}><Problems machine={m} /></DetailPanelSection>}
-      {m.slots && <DetailPanelSection title="Spools"><Slots machine={m} /></DetailPanelSection>}
-      {next && <DetailPanelSection title="Next maintenance"><p className="mc-between"><span>{next.task}</span><span className={progressOf(next).tone === 'late' ? 'mc-late' : 'mc-quiet'}>{progressOf(next).due}</span></p></DetailPanelSection>}
+      {!m.retired && <DetailPanelSection title="To do" action={<Button kind="ghost" size="sm" onClick={() => setDialog('report')}>Report a problem</Button>}><ToDo machine={m} /></DetailPanelSection>}
+      {m.slots && <DetailPanelSection title="Filament"><Slots machine={m} short /></DetailPanelSection>}
+      {dialog === 'status' && <StatusDialog machine={m} onClose={() => setDialog(null)} />}
+      {dialog === 'report' && <ReportDialog machine={m} onClose={() => setDialog(null)} />}
     </DetailPanel>
   );
 }
@@ -67,7 +56,7 @@ function AddDialog({ onClose }: { onClose: () => void }) {
   const [group, setGroup] = useState(GROUPS[0]);
   const art = machines.find((m) => m.process === kind)?.art ?? 'bench';
   return (
-    <Modal open size="sm" modalHeading="Add a machine or place" primaryButtonText="Add" secondaryButtonText="Cancel" primaryButtonDisabled={!name.trim()} onRequestClose={onClose} onRequestSubmit={() => {
+    <Dialog open size="sm" modalHeading="Add a machine or place" primaryButtonText="Add" secondaryButtonText="Cancel" primaryButtonDisabled={!name.trim()} onRequestClose={onClose} onRequestSubmit={() => {
       set((now) => ({ machines: [...now.machines, { id: `m${now.machines.length}`, name: name.trim(), place: kind === 'Place', art, process: kind, group, use: 'yes', idle: 'No jobs yet', problems: [], runs: [], hours: 0, off: [], helpers: [], links: [], log: [], device: '' }] }));
       notify({ kind: 'success', title: 'Added', subtitle: 'Everything else is on its page under Settings' });
       onClose();
@@ -77,84 +66,59 @@ function AddDialog({ onClose }: { onClose: () => void }) {
         <Select id="a-kind" labelText="What is it?" value={kind} onChange={(event) => setKind(event.target.value)}>{[...new Set(machines.map((m) => m.process))].map((p) => <SelectItem key={p} value={p} text={p} />)}</Select>
         <Select id="a-group" labelText="Looked after by" value={group} onChange={(event) => setGroup(event.target.value)}>{GROUPS.map((g) => <SelectItem key={g} value={g} text={g} />)}</Select>
       </Stack>
-    </Modal>
+    </Dialog>
   );
 }
 
+type Filter = 'free' | 'todo' | 'retired' | null;
 function List() {
   const { machines, plans, manager } = useStore();
   const [params, setParams] = useSearchParams();
   const fits = useListPanelLayout();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
-  const [report, setReport] = useState<{ machine?: Machine } | null>(null);
+  const [filter, setFilter] = useState<Filter>(null);
   const [adding, setAdding] = useState(false);
-  const [retired, setRetired] = useState(false);
-  const group = params.get('group') ?? 'All groups';
-  const patch = (key: string, value: string | null) => setParams((now) => { const nextParams = new URLSearchParams(now); if (value) nextParams.set(key, value); else nextParams.delete(key); return nextParams; }, { replace: true });
-  const selected = machines.find((m) => m.id === params.get('machine'));
-  const shown = machines.filter((m) => (group === 'All groups' || m.group === group) && `${m.name} ${m.process} ${m.group ?? ''} ${m.note ?? ''} ${m.now?.job ?? ''}`.toLowerCase().includes(query.toLowerCase()));
-  const open = (m: Machine) => (fits ? patch('machine', selected?.id === m.id ? null : m.id) : void navigate(`/workshop/machines/${m.id}`));
-  const list = (
-    <div className="mc-list">
-      <TableToolbar aria-label="Machines">
-        <TableToolbarContent className="mc-toolbar">
-          <TableToolbarSearch persistent placeholder="Search" onChange={(event) => setQuery(typeof event === 'string' ? event : event.target.value)} />
-          <Dropdown id="group" className="mc-group" label="Group" titleText="Group" hideLabel size="lg" items={['All groups', ...GROUPS]} selectedItem={group} onChange={({ selectedItem }) => patch('group', selectedItem === 'All groups' ? null : selectedItem)} />
-          {manager && <Button kind="ghost" renderIcon={Add} onClick={() => setAdding(true)}>Add</Button>}
-          <Button renderIcon={Warning} onClick={() => setReport({})}>Report a problem</Button>
-        </TableToolbarContent>
-      </TableToolbar>
-      {shown.length === 0 && <p className="mc-empty">Nothing found.</p>}
-      {SECTIONS.map(({ title, states }) => {
-        const items = shown.filter((m) => states.includes(stateOf(m)));
-        if (!items.length) return null;
-        const folded = title === 'Retired' && !retired;
-        return (
-          <section key={title}>
-            <h2 className="mc-list__head">{title === 'Retired' ? <button type="button" aria-expanded={retired} onClick={() => setRetired(!retired)}>{retired ? <ChevronDown /> : <ChevronRight />}{title} <span>{items.length}</span></button> : <>{title} <span>{items.length}</span></>}</h2>
-            {!folded && (
-              <ul>
-                {items.map((m) => {
-                  const due = plans.filter((p) => p.machine === m.id && progressOf(p).tone === 'late').length;
-                  return (
-                    <li key={m.id} className={`mc-row mc-row--${stateOf(m)}${selected?.id === m.id ? ' is-selected' : ''}`} onClick={() => open(m)}>
-                      <Picture art={m.art} progress={m.now?.progress} size={56} />
-                      <div className="mc-row__name"><button type="button" onClick={(event) => { event.stopPropagation(); open(m); }} aria-expanded={fits ? selected?.id === m.id : undefined}>{m.name}</button><small>{m.place ? 'Place' : m.process}</small></div>
-                      <div className="mc-row__doing"><Doing machine={m} /></div>
-                      <div className="mc-row__flags">
-                        {m.problems.length > 0 && <span title="Open problems"><Warning />{m.problems.length} {m.problems.length === 1 ? 'problem' : 'problems'}</span>}
-                        {due > 0 && <span title="Maintenance is due"><Tools />Maintenance due</span>}
-                      </div>
-                      <div className="mc-row__state"><StateTag machine={m} size="sm" /></div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        );
-      })}
-    </div>
-  );
+  const due = (m: Machine) => plans.filter((p) => p.machine === m.id && progressOf(p).tone === 'late').length;
+  const todo = (m: Machine) => m.use !== 'yes' || stateOf(m) === 'check' || m.problems.length + due(m) > 0;
+  const shown = machines.filter((m) => (filter === 'retired') === Boolean(m.retired) && (filter !== 'free' || ['free', 'limits'].includes(stateOf(m))) && (filter !== 'todo' || todo(m)) && `${m.name} ${m.process} ${m.group ?? ''} ${m.note ?? ''} ${m.now?.job ?? ''}`.toLowerCase().includes(query.toLowerCase()));
+  // The groups keep their order and the machines theirs, whatever their status is: a machine is always in the same place.
+  const groups = [...GROUPS, null].map((group) => ({ title: group ?? 'Without a group', rows: shown.filter((m) => m.group === group) }));
+  const first = groups.flatMap((g) => g.rows)[0];
+  const selected = shown.find((m) => m.id === params.get('machine')) ?? first;
+  const open = (m: Machine) => (fits ? setParams({ machine: m.id }, { replace: true }) : void navigate(`/workshop/machines/${m.id}`));
+  const toggle = (value: Filter, text: string) => <Button kind="ghost" className="mc-toggle" aria-pressed={filter === value} onClick={() => setFilter(filter === value ? null : value)}>{text}</Button>;
   return (
-    <>
-      {selected ? <ListWithPanel panelLabel="Machine details" panel={<Panel key={selected.id} machine={selected} onClose={() => patch('machine', null)} onReport={() => setReport({ machine: selected })} />}>{list}</ListWithPanel> : list}
-      {report && <ReportDialog machine={report.machine} onClose={() => setReport(null)} />}
+    <ListWithPanel panelLabel="Machine details" panel={selected ? <Panel key={selected.id} machine={selected} /> : null}>
+      <div className="mc-list">
+        <TableToolbar aria-label="Machines">
+          <TableToolbarContent className="mc-toolbar">
+            <TableToolbarSearch persistent placeholder="Search" onChange={(event) => setQuery(typeof event === 'string' ? event : event.target.value)} />
+            {toggle('free', 'Free')}
+            {toggle('todo', 'Needs attention')}
+            {manager && toggle('retired', 'Retired')}
+            {manager && <Button renderIcon={Add} onClick={() => setAdding(true)}>Add</Button>}
+          </TableToolbarContent>
+        </TableToolbar>
+        <Rows label="Machines" groups={groups} selected={fits ? selected?.id : undefined} onSelect={open} cols={[
+          { header: 'Machine', className: 'mc-c-name', cell: (m) => <span className="mc-name"><Picture art={m.art} /><Two sub={m.place ? 'Place' : m.process}><button type="button" onClick={() => open(m)}>{m.name}</button></Two></span> },
+          { header: 'Status', className: 'mc-c-status', cell: (m) => <Status machine={m} /> },
+          { header: 'Details', className: 'mc-c-details', cell: (m) => <span className="mc-details">{stateOf(m) === 'running' && m.now ? <><span className="mc-clip">{m.now.job}</span><Bar share={m.now.progress} label={`${m.now.job}, progress`} /></> : <span className="mc-clamp" title={reason(m)}>{reason(m)}</span>}</span> },
+          { header: 'To do', className: 'mc-c-flags', cell: (m) => <span className="mc-flags">{m.problems.length > 0 && <span title={`${m.problems.length} reported`}><WarningAlt aria-label="Problems" />{m.problems.length}</span>}{due(m) > 0 && <span title="Maintenance is late"><Tools aria-label="Maintenance is late" />{due(m)}</span>}</span> },
+        ]} />
+      </div>
       {adding && <AddDialog onClose={() => setAdding(false)} />}
-    </>
+    </ListWithPanel>
   );
 }
 
 export function MachinesPage() {
   const [params, setParams] = useSearchParams();
-  const { plans } = useStore();
   const tab = params.get('tab') === 'maintenance' ? 'maintenance' : 'machines';
-  const due = plans.filter((p) => progressOf(p).tone !== 'ok').length;
   return (
     <PageShell title="Machines" width="wide" breadcrumbs={[{ label: 'Workshop' }, { label: 'Machines' }]}
-      tabs={<PageSectionTabs label="Machines" selected={tab} sections={[{ id: 'machines', label: 'Machines' }, { id: 'maintenance', label: `Maintenance (${due})` }]} onChange={(id) => setParams(id === 'maintenance' ? { tab: id } : {}, { replace: true })} />}>
-      {tab === 'machines' ? <List /> : <PlanList />}
+      tabs={<PageSectionTabs label="Machines" selected={tab} sections={[{ id: 'machines', label: 'Machines' }, { id: 'maintenance', label: 'Maintenance' }]} onChange={(id) => setParams(id === 'maintenance' ? { tab: id } : {}, { replace: true })} />}>
+      {tab === 'machines' ? <List /> : <Plans />}
     </PageShell>
   );
 }

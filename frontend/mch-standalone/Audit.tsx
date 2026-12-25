@@ -2,30 +2,30 @@ import { Button } from '@carbon/react';
 import { ArrowRight } from '@carbon/icons-react';
 import { Link } from 'react-router-dom';
 import { PageShell } from '../src/app/PageShell';
-import { Card } from './parts';
+import { StackCard as Card } from '../src/app/components/CardList';
 
 const M = '/workshop/machines';
 const PLACES = [
-  ['Machines', 'Eine Liste für alle Maschinen und Orte: Was braucht mich, was ist gesperrt, was läuft, was ist frei?', M],
-  ['Eine Maschine', 'Zustand, Spulen, Probleme und Wartung auf einer Seite. Alles Einrichten steht im Reiter Settings.', `${M}/x1c-01`],
-  ['Wartung', 'Pläne mit Schritten und Intervall, fällig nach Tagen, Stunden oder Läufen.', `${M}?tab=maintenance`],
+  ['Machines', 'Eine Tabelle nach Arbeitsgruppen. Jede Maschine hat ihren festen Platz, die Details stehen immer daneben.', M],
+  ['Eine Maschine', 'Oben, was sie gerade macht. Links Filament und Jobs, rechts was zu tun ist und wer hilft.', `${M}/x1c-01`],
+  ['Wartung', 'Pläne nach Fälligkeit, gezählt in Tagen, Stunden oder Läufen. Schritte und Verlauf stehen daneben.', `${M}?tab=maintenance`],
   ['To-dos', 'Bald fällige Wartung taucht hier von selbst auf und wird hier oder bei der Maschine erledigt.', '/working-groups/tasks'],
 ] as const;
 const ROWS = [
-  ['Zustand setzen', 'Geht an vier Stellen: Dashboard (zweimal), Arbeitsgruppe und Maschinenseite.', 'Nur in Workshop, direkt in der Liste. Dashboard und Arbeitsgruppe zeigen ihn und führen hin. Mitglieder der Gruppe dürfen ihn weiter setzen.', `${M}?machine=x1c-02`],
+  ['Zustand setzen', 'Geht an vier Stellen: Dashboard (zweimal), Arbeitsgruppe und Maschinenseite.', 'Nur in Workshop, mit „Change status“ neben der Liste oder auf der Seite der Maschine. Dashboard und Arbeitsgruppe zeigen ihn und führen hin. Mitglieder der Gruppe dürfen ihn weiter setzen.', `${M}?machine=x1c-02`],
   ['Zustand sehen', 'Die Maschinenliste zeigt „Out of order“ als „Maintenance“ und „Limited“ gar nicht. Auf der Seite stehen zwei Zustände nebeneinander.', 'Ein Wort pro Maschine, überall dasselbe. Der Grund steht daneben.', M],
   ['Problem melden', 'Im Ticket gibt es „It cannot be used right now“. Die Maschine bleibt trotzdem frei, auch am Kiosk.', 'Eine Meldung macht beides: Die Gruppe bekommt das Problem, und die Maschine ist sofort gesperrt oder eingeschränkt.', `${M}/x1c-01`],
   ['Wartung', 'Wiederkehrende To-dos in der Arbeitsgruppe, ohne Schritte und ohne Verlauf pro Maschine. Auf der Maschinenseite sieht man nichts davon.', 'Pläne gehören zur Maschine. Beim Erledigen hakst du Schritte ab, die Maschine ist währenddessen gesperrt, und der Verlauf bleibt.', `${M}/laser?tab=maintenance`],
-  ['Maschinenseite', 'Der Zustand steht dreimal da, Prozess und Erfassung zweimal. Dazu sechs Kacheln mit Zahlen, die Fehlerrate über alle Zeiten.', 'Groß steht nur, was gerade ist. Statt der Fehlerrate die letzten zehn Jobs.', `${M}/x1c-01`],
+  ['Maschinenseite', 'Der Zustand steht dreimal da, Prozess und Erfassung zweimal. Dazu sechs Kacheln mit Zahlen, die Fehlerrate über alle Zeiten.', 'Der Zustand steht einmal ganz oben. Darunter Filament und die letzten Jobs, daneben Probleme und fällige Wartung in einer Liste.', `${M}/x1c-01`],
   ['Einrichten', 'Verteilt auf „Edit machine“, „Printer setup“ und die Einstellungen der Arbeitsgruppe.', 'Ein Reiter „Settings“ bei der Maschine, auch mit zuständiger Gruppe und Website-Gerät.', `${M}/x1c-01?tab=settings`],
-  ['Hängende Drucke', 'Auf Staging druckt der H2D laut App seit 568 Stunden, weil der Connector offline ist.', 'Die Liste fragt nach, sobald ein Druck längst fertig sein müsste. Ein Klick beendet ihn.', M],
+  ['Hängende Drucke', 'Auf Staging druckt der H2D laut App seit 568 Stunden, weil der Connector offline ist.', 'Die Liste zeigt „Still running?“, sobald ein Druck längst fertig sein müsste. Ein Klick beendet ihn.', `${M}?machine=h2d`],
 ] as const;
 const NEW = [
   ['Schild mit QR-Code', 'Klebt an der Maschine. Am Handy meldet man damit in zwei Schritten ein Problem oder sieht, wer helfen kann.', '/scan/laser'],
   ['Wer kann helfen', 'Kommt aus den Schulungen, mit „Here now“ aus der Anwesenheit.', `${M}/laser`],
   ['„Tell me when it is free“', 'Eine Nachricht, sobald die Maschine frei ist. Ohne Regel in den Einstellungen.', `${M}/embroidery`],
   ['Ein Verlauf', 'Zustand, Probleme, Wartung und Druckerfehler in einer Liste, darüber die letzten 90 Tage.', `${M}/x1c-01?tab=history`],
-  ['Spulen auf einen Blick', 'Farbe und Rest pro Slot. Wechseln geht direkt dort, in der App bisher nur in der Einrichtung.', `${M}/h2d`],
+  ['Filament wechseln', 'Direkt auf der Maschinenseite, mit Suche im Lager. In der App geht das bisher nur in der Einrichtung.', `${M}/h2d`],
   ['Gleicher Plan für mehrere', 'Ein Wartungsplan lässt sich beim Anlegen auf baugleiche Maschinen übernehmen.', `${M}?tab=maintenance`],
 ] as const;
 
