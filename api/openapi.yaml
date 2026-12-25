@@ -6731,6 +6731,25 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /website/material/types/{materialTypeId}/names:
+    parameters:
+      - {name: materialTypeId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Website]
+      operationId: setWebsiteMaterialTypeNames
+      summary: Set the names of a material type and its variants on the website
+      description: >-
+        Needs `website.manage` and `website.publish`. Null goes back to the name in the inventory; variants left out keep their name.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteMaterialTypeNamesRequest"}}}}
+      responses:
+        "204": {description: Done.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /website/material/articles/{materialId}:
     parameters:
       - {name: materialId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
@@ -30316,12 +30335,36 @@ components:
     WebsiteMaterialType:
       type: object
       additionalProperties: false
-      required: [id, name, groupId, showAll]
+      required: [id, name, groupId, showAll, publicName, variants]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string}
         groupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
         showAll: {type: boolean}
+        publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "The name on the website; null shows the name in the inventory."}
+        variants: {type: array, items: {$ref: "#/components/schemas/WebsiteMaterialVariant"}}
+    WebsiteMaterialVariant:
+      type: object
+      additionalProperties: false
+      required: [id, name, publicName]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
+    WebsiteMaterialVariantName:
+      type: object
+      additionalProperties: false
+      required: [id, publicName]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
+    WebsiteMaterialTypeNamesRequest:
+      type: object
+      additionalProperties: false
+      required: [publicName, variants]
+      properties:
+        publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
+        variants: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/WebsiteMaterialVariantName"}}
     WebsiteMaterialArticle:
       type: object
       additionalProperties: false
@@ -30512,11 +30555,13 @@ components:
     PublicWebsiteMaterialItem:
       type: object
       additionalProperties: false
-      required: [name, type, variant, colorHex, available]
+      required: [name, type, variant, typeName, variantName, colorHex, available]
       properties:
         name: {$ref: "#/components/schemas/WebsiteText"}
-        type: {type: string}
-        variant: {type: string, nullable: true, maxLength: 80}
+        type: {type: string, description: "The name of the material type in the inventory; show typeName."}
+        variant: {type: string, nullable: true, maxLength: 80, description: "The name of the variant in the inventory; show variantName."}
+        typeName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], description: "The name of the material type for the website, else the one of the inventory."}
+        variantName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "The name of the variant for the website, else the one of the inventory."}
         colorHex: {type: string, nullable: true, maxLength: 7}
         available: {type: boolean}
     PublicWebsiteMaterialGroup:

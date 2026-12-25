@@ -122,6 +122,7 @@ func (s *Server) GetPublicWebsiteMaterial(
 					return openapi.PublicWebsiteMaterialItem{
 						Name: websiteTextDTO(item.Name), Type: item.Type, Variant: nullableValue(item.Variant),
 						ColorHex: nullableValue(item.ColorHex), Available: item.Available,
+						TypeName: websiteTextDTO(item.TypeName), VariantName: websiteTextNullable(item.VariantName),
 					}
 				}),
 			}
