@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Button, Link as CarbonLink, Select, SelectItem, TableToolbar, TableToolbarContent, TextInput, Toggle } from '@carbon/react';
-import { Add, CheckmarkFilled, ErrorFilled, Printer, TrashCan } from '@carbon/icons-react';
+import { Printer, TrashCan } from '@carbon/icons-react';
 import { toDataURL } from 'qrcode';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { PageShell } from '../src/app/PageShell';
@@ -11,6 +11,7 @@ import { Picture } from './art';
 import { LogDialog, Plans } from './Maintenance';
 import { canSet, GROUPS, stateOf, type Entry, type Machine } from './model';
 import { Now, ReportDialog, Rows, StatusButton, StatusDialog, ToDo, Two } from './parts';
+import { Runs } from './Runs';
 import { Slots } from './Slots';
 import { useStore } from './store';
 
@@ -22,31 +23,16 @@ function Log({ rows }: { machine: Machine; rows: Entry[] }) {
     { header: 'Who', className: 'mc-wide', cell: (e) => e.by ?? '' },
   ]} />;
 }
-type Job = { id: string; name: string; who: string; when: string; ok: boolean };
-const NAMES = ['Lamp shade', 'Cable clips', 'Name plates', 'Phone stand', 'Test piece', 'Drawer handles', 'Robot arm, part 3', 'Gift box', 'Sensor housing', 'Coasters'];
-const PEOPLE = ['Alex Brunner', 'Mia Gruber', 'Jonas Bauer', 'Nico Maier', 'Lea Winter'];
-const DATES = ['23 Dec', '22 Dec', '20 Dec', '19 Dec', '17 Dec', '15 Dec', '12 Dec', '10 Dec', '9 Dec', '5 Dec'];
-const jobsOf = (m: Machine): Job[] => [...m.runs].reverse().map((ok, i) => ({ id: `${i}`, name: NAMES[(i * 3 + m.name.length) % 10], who: PEOPLE[(i * 2 + m.name.length) % 5], when: DATES[i], ok }));
-function Jobs({ machine: m }: { machine: Machine }) {
-  return (
-    <Rows size="lg" label="Jobs" empty="No jobs yet." groups={[{ rows: jobsOf(m) }]} cols={[
-      { header: 'Job', cell: (j) => <CarbonLink href="#" onClick={(event: React.MouseEvent) => event.preventDefault()}>{j.name}</CarbonLink> },
-      { header: 'For', className: 'mc-wide', cell: (j) => j.who },
-      { header: 'Date', className: 'mc-c-date', cell: (j) => j.when },
-      { header: 'Result', className: 'mc-c-result', cell: (j) => <span className={`mc-status mc-status--${j.ok ? 'free' : 'broken'}`}>{j.ok ? <CheckmarkFilled aria-hidden="true" /> : <ErrorFilled aria-hidden="true" />}{j.ok ? 'Succeeded' : 'Failed'}</span> },
-    ]} />
-  );
-}
 
 /** In this order: what is it doing, what is in it, what has to be done. */
-function Overview({ machine: m, onReport, onStatus }: { machine: Machine; onReport: () => void; onStatus: () => void }) {
+function Overview({ machine: m, onReport }: { machine: Machine; onReport: () => void }) {
   const facts = ([['Hours', m.hours && `${m.hours} h`], ['Printer', m.connection && (m.connection === 'online' ? 'Online' : 'Offline since 1 Dec')], ['Temperature', m.temps]] as const).filter(([, value]) => value);
   return (
     <div className="mc-page">
       <section className="mc-band" aria-label="Status">
         <Picture art={m.art} size={96} />
         <Now machine={m} large />
-        <div className="mc-band__side"><StatusButton machine={m} onClick={onStatus} />{facts.length > 0 && <dl className="mc-facts">{facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl>}</div>
+        {facts.length > 0 && <div className="mc-band__side"><dl className="mc-facts">{facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl></div>}
       </section>
       {m.slots && <StackCard title="Filament" className="mc-flush mc-full"><Slots machine={m} /></StackCard>}
       <StackCard title="To do" className="mc-full" action={<Button kind="ghost" size="sm" onClick={onReport}>Report a problem</Button>}><ToDo machine={m} /></StackCard>
@@ -135,7 +121,7 @@ function SettingsTab({ machine: m }: { machine: Machine }) {
   );
 }
 
-const TABS = { overview: 'Overview', jobs: 'Jobs', maintenance: 'Maintenance', history: 'History', settings: 'Settings' };
+const TABS = { overview: 'Overview', runs: 'Runs', maintenance: 'Maintenance', history: 'History', settings: 'Settings' };
 export function MachinePage() {
   const { id } = useParams();
   const { machines, manager } = useStore();
@@ -146,14 +132,14 @@ export function MachinePage() {
   const notify = useNotify();
   const m = machines.find((item) => item.id === id);
   if (!m) return <PageShell title="Machine not found" breadcrumbs={[{ label: 'Workshop' }, { label: 'Machines', to: '/workshop/machines' }]}><Button as={Link} to="/workshop/machines">Back to machines</Button></PageShell>;
-  const tabs = (Object.keys(TABS) as (keyof typeof TABS)[]).filter((t) => (t !== 'jobs' || !m.place) && (t !== 'settings' || manager));
+  const tabs = (Object.keys(TABS) as (keyof typeof TABS)[]).filter((t) => (t !== 'runs' || !m.place) && (t !== 'settings' || manager));
   const tab = tabs.find((t) => t === params.get('tab')) ?? 'overview';
   return (
     <PageShell key={m.id} title={m.name} width="wide" breadcrumbs={[{ label: 'Workshop' }, { label: 'Machines', to: '/workshop/machines' }, { label: m.name }]}
-      actions={!m.place && !m.retired ? <Button renderIcon={Add} disabled={m.use === 'no'} onClick={() => notify({ kind: 'info', title: 'The job form stays as it is' })}>New job</Button> : undefined}
+      actions={<StatusButton main machine={m} onClick={() => setChanging(true)} />}
       tabs={<PageSectionTabs label="Machine" selected={tab} sections={tabs.map((t) => ({ id: t, label: TABS[t] }))} onChange={go} />}>
-      {tab === 'overview' && <Overview machine={m} onReport={() => setReporting(true)} onStatus={() => setChanging(true)} />}
-      {tab === 'jobs' && <div className="mc-list"><Jobs machine={m} /></div>}
+      {tab === 'overview' && <Overview machine={m} onReport={() => setReporting(true)} />}
+      {tab === 'runs' && <Runs machine={m} />}
       {tab === 'maintenance' && <Plans machine={m.id} />}
       {tab === 'history' && <History machine={m} />}
       {tab === 'settings' && <SettingsTab machine={m} />}

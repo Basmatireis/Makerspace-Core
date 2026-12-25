@@ -165,9 +165,9 @@ export function ReportDialog({ machine: m, onClose }: { machine: Machine; onClos
   );
 }
 
-export const StatusButton = ({ machine: m, onClick }: { machine: Machine; onClick: () => void }) => {
+export const StatusButton = ({ machine: m, onClick, main }: { machine: Machine; onClick: () => void; main?: boolean }) => {
   const { manager } = useStore();
-  return canSet(m, manager) && !m.retired ? <Button kind="tertiary" size="md" onClick={onClick}>Change status</Button> : null;
+  return canSet(m, manager) && !m.retired ? <Button kind={main ? 'primary' : 'tertiary'} size={main ? 'lg' : 'md'} onClick={onClick}>Change status</Button> : null;
 };
 
 // To do -------------------------------------------------------------------------

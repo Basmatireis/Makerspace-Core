@@ -37,6 +37,8 @@ import { createMemoryRouter, Link, Outlet, RouterProvider, useLocation } from 'r
 import '../src/styles/index.scss';
 import { ToastProvider, useNotify } from '../src/app/toasts';
 import '../src/features/machinelogbook/shared/shared.scss';
+import '../src/features/machinelogbook/styles/jobs.scss';
+import '../src/features/machinelogbook/jobs/jobs.scss';
 import './mch.scss';
 import { AuditPage } from './Audit';
 import { MachinesPage } from './Machines';
