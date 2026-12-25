@@ -1,64 +1,159 @@
-import { useState } from 'react';
-import { Button, Checkbox, CheckboxGroup, ContentSwitcher, Switch, TextArea } from '@carbon/react';
-import { DocumentPdf } from '@carbon/icons-react';
+/* eslint-disable jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- clicking a block on the page is a shortcut for the mouse; the structure list does the same with the keyboard */
+// A report is built from blocks, like the PDF templates: structure on the left, the pages in the middle, the chosen block on the right.
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Button, Checkbox, CheckboxGroup, ContentSwitcher, IconButton, InlineLoading, MenuButton, MenuItem, MenuItemDivider, Modal, Switch, Tag, TextArea, TextInput, Toggle } from '@carbon/react';
+import { ArrowDown, ArrowUp, ChartBar, ChartColumn, Copy, Draggable, Heading, Image, ListNumbered, PageBreak, Redo, Subtract, TableSplit, TextAlignLeft, TrashCan, Undo, WarningAlt, ZoomIn, ZoomOut } from '@carbon/icons-react';
 import { useNotify } from '../src/app/toasts';
-import { MACHINES } from './data';
-import { bucketsOf, dimension, measure, printersAtOnce, split, sum, WEEKDAYS, within } from './compute';
-import { Columns } from './charts';
-import { useStats } from './store';
-import logo from '../public/brand/htumkr-symbol.png';
+import { dimension, dimensionsOf, MEASURES, measure } from './compute';
+import { OVERS, sentence } from './answer';
+import { Pick } from './parts';
+import { csvOf, pdfOf, saveFile, slug, zipOf } from './files';
+import { useStats, type View } from './store';
+import { BlockView, rowsOf } from './report/BlockView';
+import { BLOCKS, FORMATS, formatOf, newBlock, VARIABLES, type Block, type BlockType, type Doc } from './report/model';
+import { pagesOf, rowsIn } from './report/pages';
+import { pictureOf } from './report/picture';
+import { wordsOf } from './report/words';
 
-type Lang = 'de' | 'en';
-const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
-const NAMES: Record<Lang, Record<string, string>> = {
-  de: { visitors: 'Besuche', jobs: 'Aufträge', hours: 'Maschinenstunden', failure: 'Fehlgeschlagen', charged: 'Verrechnet', left: 'Übrig nach Material' },
-  en: { visitors: 'Visits', jobs: 'Jobs', hours: 'Machine hours', failure: 'Failed jobs', charged: 'Charged', left: 'Left after material' },
-};
-const SECTIONS = [['glance', 'Key figures'], ['visits', 'Visits and open days'], ['machines', 'Machines'], ['money', 'Money']] as const;
+const ICONS: Record<BlockType, typeof Heading> = { title: Image, heading: Heading, text: TextAlignLeft, figures: ListNumbered, chart: ChartColumn, ranking: ChartBar, table: TableSplit, divider: Subtract, break: PageBreak };
+const NONE = { id: 'none', label: 'Nothing' };
+const WIDTHS = [{ id: '1', label: 'Full width' }, { id: '0.5', label: 'Half' }, { id: '0.33', label: 'A third' }];
+const SIZES = [{ id: 's', label: 'Low' }, { id: 'm', label: 'Medium' }, { id: 'l', label: 'High' }, { id: 'fill', label: 'Fill the page' }];
+const insert = (blocks: Block[], to: number, block: Block) => [...blocks.slice(0, to), block, ...blocks.slice(to)];
+const nameOf = (block: Block) => (block.type === 'chart' || block.type === 'ranking') ? block.text || sentence(block) : block.type === 'figures' ? block.measures.map((id) => measure(id).label).join(', ') : block.type === 'table' ? `Table by ${dimension(block.by).label.toLowerCase()}` : (['heading', 'text', 'title'].includes(block.type) && block.text) || BLOCKS.find((item) => item.id === block.type)!.label;
 
-/** A finished report that writes itself from the same numbers; only the foreword is typed. */
 export function Report() {
-  const { now, then, range, compare } = useStats(); const notify = useNotify();
-  const [lang, setLang] = useState<Lang>('de'); const [on, setOn] = useState<string[]>(SECTIONS.map(([id]) => id)); const [words, setWords] = useState('');
-  const de = lang === 'de'; const locale = de ? 'de-AT' : 'en-GB';
-  const number = (value: number, digits = 0) => new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value);
-  const money = (value: number) => (de ? `${number(value)} €` : `€${number(value)}`);
-  const show = (id: string, value: number) => (id === 'charged' || id === 'left' ? money(value) : id === 'failure' ? `${number(value, 1)} %` : id === 'hours' ? `${number(value)} h` : number(value));
-  const date = (day: string) => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
-  const versus = (id: string) => {
-    if (!then) return '';
-    const a = measure(id).value(now); const b = measure(id).value(then); if (!b) return '';
-    if (id === 'failure') return `${de ? 'zuvor' : 'before'} ${number(b, 1)} %`;
-    const change = ((a - b) / Math.abs(b)) * 100; return `${change < 0 ? '−' : '+'}${number(Math.abs(change))} %`;
+  const stats = useStats(); const { reports, setReports } = stats; const notify = useNotify();
+  const template = reports.templates.find((item) => item.id === reports.current) ?? reports.templates[0];
+  const doc = reports.drafts[template.id] ?? template.doc; const edited = Boolean(reports.drafts[template.id]); const format = formatOf(doc.format);
+  const [chosen, setChosen] = useState<string | null>(null); const block = doc.blocks.find((item) => item.id === chosen);
+  const [past, setPast] = useState<Doc[]>([]); const [future, setFuture] = useState<Doc[]>([]); const last = useRef({ what: '', at: 0 });
+  const [dragged, setDragged] = useState<string | null>(null); const [over, setOver] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<{ kind: 'new' | 'rename' | 'delete'; name: string } | null>(null); const [busy, setBusy] = useState('');
+
+  const put = (next: Doc) => setReports((all) => ({ ...all, drafts: { ...all.drafts, [template.id]: next } }));
+  /** Typing in one field is one step back, not one per letter. */
+  const edit = (patch: Partial<Doc>, what = '') => { const now = Date.now(); if (!what || last.current.what !== what || now - last.current.at > 1500) setPast((all) => [...all.slice(-49), doc]); last.current = { what, at: now }; setFuture([]); put({ ...doc, ...patch }); };
+  const change = (patch: Partial<Block>, what = '') => block && edit({ blocks: doc.blocks.map((item) => (item.id === block.id ? { ...item, ...patch } : item)) }, what && block.id + what);
+  const undo = () => { const back = past[past.length - 1]; if (back) { setPast(past.slice(0, -1)); setFuture([doc, ...future]); put(back); } };
+  const redo = () => { const next = future[0]; if (next) { setFuture(future.slice(1)); setPast([...past, doc]); put(next); } };
+  const open = (id: string) => { setReports((all) => ({ ...all, current: id })); setChosen(null); setPast([]); setFuture([]); };
+  const at = doc.blocks.findIndex((item) => item.id === chosen);
+  const add = (type: BlockType) => { const made = newBlock(type); const to = at < 0 ? doc.blocks.length : at + 1; edit({ blocks: insert(doc.blocks, to, made) }); setChosen(made.id); };
+  const move = (id: string, to: number) => { const from = doc.blocks.findIndex((item) => item.id === id); if (from < 0 || to < 0 || to >= doc.blocks.length || from === to) return; edit({ blocks: insert(doc.blocks.filter((item) => item.id !== id), to, doc.blocks[from]) }); };
+  const remove = () => { edit({ blocks: doc.blocks.filter((item) => item.id !== chosen) }); setChosen(doc.blocks[at + 1]?.id ?? doc.blocks[at - 1]?.id ?? null); };
+  const without = <T,>(all: Record<string, T>, id: string) => Object.fromEntries(Object.entries(all).filter(([key]) => key !== id));
+  const save = () => { if (template.builtin) { setDialog({ kind: 'new', name: `${template.name} (own)` }); return; } setReports((all) => ({ ...all, templates: all.templates.map((item) => (item.id === template.id ? { ...item, doc } : item)), drafts: without(all.drafts, template.id) })); notify({ kind: 'success', title: 'Template saved' }); };
+  const confirm = () => {
+    if (!dialog) return; const name = dialog.name.trim();
+    if (dialog.kind === 'new') { const id = `t${Date.now()}`; setReports((all) => ({ templates: [...all.templates, { id, name, doc }], drafts: without(all.drafts, template.id), current: id })); notify({ kind: 'success', title: 'Template saved' }); }
+    if (dialog.kind === 'rename') setReports((all) => ({ ...all, templates: all.templates.map((item) => (item.id === template.id ? { ...item, name } : item)) }));
+    if (dialog.kind === 'delete') { setReports((all) => ({ templates: all.templates.filter((item) => item.id !== template.id), drafts: without(all.drafts, template.id), current: 't-de' })); setChosen(null); }
+    setDialog(null);
   };
-  const months = bucketsOf(range, 'month'); const month = (key: string) => new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(`${key}-01T12:00:00Z`));
-  const weekday = split(now, dimension('weekday'), measure('visitors')).sort((a, b) => b.value / b.data.days.length - a.value / a.data.days.length)[0];
-  const day = weekday ? (de ? DAYS : WEEKDAYS)[Number(weekday.key)] : ''; const perDay = weekday ? weekday.value / weekday.data.days.length : 0;
-  const ran = split(now, dimension('machine'), measure('hours')); const printers = printersAtOnce(now);
-  const groups = split(now, dimension('group'), measure('charged')).sort((a, b) => b.value - a.value); const charged = measure('charged').value(now);
-  const GROUP: Record<string, string> = de ? { Students: 'Studierende', 'HTU groups': 'HTU-Gruppen', 'University staff': 'Uni-Personal', External: 'Externe' } : {};
-  const chart = (id: string) => <Columns label={NAMES[lang][id]} labels={months.map((item) => month(item.key))} series={[{ name: NAMES[lang][id], values: months.map((item) => measure(id).value(within(now, item))) }]} format={(value) => show(id, value)} height={190} />;
+
+  // Pages: the rows are measured once unseen, then dealt out, so another format breaks the pages anew.
+  const rows = rowsIn(doc.blocks); const ruler = useRef<HTMLDivElement>(null); const [heights, setHeights] = useState<number[]>([]);
+  const inner = format.width - 2 * format.margin; const gap = Math.round(format.text * 1.5); const foot = doc.footer ? 28 : 0;
+  useLayoutEffect(() => {
+    const node = ruler.current; if (!node) return;
+    const read = () => { const next = [...node.children].map((child) => Math.ceil((child as HTMLElement).offsetHeight)); setHeights((old) => (old.length === next.length && old.every((value, index) => value === next[index]) ? old : next)); };
+    read(); const observer = new ResizeObserver(read); [...node.children].forEach((child) => observer.observe(child)); return () => observer.disconnect();
+  });
+  const { pages, tooTall } = pagesOf(rows, heights, format.height - 2 * format.margin - foot, gap);
+  const stage = useRef<HTMLDivElement>(null); const [space, setSpace] = useState(700); const [zoom, setZoom] = useState<number | null>(null);
+  useEffect(() => { const observer = new ResizeObserver(([entry]) => setSpace(entry.contentRect.width)); if (stage.current) observer.observe(stage.current); return () => observer.disconnect(); }, []);
+  const scale = zoom ?? Math.min(1, space / format.width);
+  const pageRefs = useRef<(HTMLElement | null)[]>([]);
+  useEffect(() => { if (chosen) stage.current?.querySelector(`[data-block="${chosen}"]`)?.scrollIntoView({ block: 'nearest' }); }, [chosen]);
+
+  const file = slug(template.name) + `-${stats.range.from}-${stats.range.to}`;
+  const failed = (error: unknown) => notify({ kind: 'info', title: (error as { code?: string })?.code === 'declined' ? 'Not downloaded' : 'The browser did not allow this download' });
+  const picture = async (kind: 'pdf' | 'png') => {
+    setBusy(kind === 'pdf' ? 'Making the PDF' : 'Making the picture');
+    try {
+      const made = []; for (const node of pageRefs.current.slice(0, pages.length)) if (node) made.push(await pictureOf(node, format.width, format.height, kind === 'pdf' ? Math.max(1920, Math.round(format.width * 2.2)) : format.pixels, kind === 'pdf' ? 'image/jpeg' : 'image/png'));
+      const [width, height] = format.print ?? [format.width, format.height];
+      if (kind === 'pdf') await saveFile(`${file}.pdf`, await pdfOf(made.map((item) => ({ jpeg: item.blob, width, height, pixels: item.pixels }))));
+      else if (made.length === 1) await saveFile(`${file}.png`, made[0].blob);
+      else await saveFile(`${file}.zip`, await zipOf(made.map((item, index) => ({ name: `${file}-${index + 1}.png`, data: item.blob }))));
+    } catch (error) { failed(error); } finally { setBusy(''); }
+  };
+  const csv = () => { const t = wordsOf(doc.lang); const all: (string | number)[][] = []; let heading = ''; for (const item of doc.blocks) { if (item.type === 'heading') heading = item.text; const table = rowsOf(item, doc.lang, stats); if (!table) continue; if (all.length) all.push([]); const title = table.title || heading || (item.type === 'figures' ? t('Key figures') : ''); if (title) all.push([title]); if (item.type !== 'figures' || table.head.length > 2) all.push(table.head); all.push(...table.rows); } void saveFile(`${file}.csv`, csvOf(all)).catch(failed); };
+
+  const row = (items: Block[], live: boolean) => (
+    <div key={items[0].id} className={`rp-row${items.some((item) => item.type === 'chart' && item.size === 'fill') ? ' rp-row--fill' : ''}`}>{items.map((item) => {
+      const view = <BlockView block={item} doc={doc} />; const style = { width: item.width === 1 ? '100%' : `calc(${item.width === 0.5 ? 50 : 33.333}% - ${item.width === 0.5 ? gap / 2 : (gap * 2) / 3}px)` };
+      return live ? <div key={item.id} data-block={item.id} className={item.id === chosen ? 'rp-block is-on' : 'rp-block'} style={style} onClick={(event) => { event.stopPropagation(); setChosen(item.id); }}><div inert className="rp-block__in">{view}</div></div> : <div key={item.id} className="rp-block" style={style}><div className="rp-block__in">{view}</div></div>;
+    })}</div>
+  );
+  const page = `rp-page${doc.dark ? ' rp-page--dark' : ''}`; const dims = block ? dimensionsOf(measure(block.type === 'table' ? block.measures[0] ?? 'jobs' : block.measure)).filter((item) => item.id !== block.over || block.type !== 'chart') : [];
+  const own = reports.templates.filter((item) => !item.builtin);
   return (
-    <div className="st-report">
-      <div className="st-report__side">
-        <ContentSwitcher size="md" selectedIndex={de ? 0 : 1} onChange={({ name }) => setLang(name as Lang)}><Switch name="de" text="Deutsch" /><Switch name="en" text="English" /></ContentSwitcher>
-        <CheckboxGroup legendText="Contents">{SECTIONS.map(([id, label]) => <Checkbox key={id} id={`rp-${id}`} labelText={label} checked={on.includes(id)} onChange={(_event, { checked }) => setOn((old) => (checked ? [...old, id] : old.filter((item) => item !== id)))} />)}</CheckboxGroup>
-        <TextArea id="rp-words" labelText="Foreword (optional)" rows={5} value={words} onChange={(event) => setWords(event.target.value)} />
-        <Button renderIcon={DocumentPdf} onClick={() => notify({ kind: 'info', title: 'In the app, this downloads the PDF' })}>Download PDF</Button>
+    <div className="rp">
+      <div className="rp-bar">
+        <MenuButton kind="ghost" size="md" label={template.name} menuAlignment="bottom-start" className="rp-bar__name">
+          {[...(own.length ? [...own.map((item) => <MenuItem key={item.id} label={item.name} onClick={() => open(item.id)} />), <MenuItemDivider key="line" />] : []), ...reports.templates.filter((item) => item.builtin).map((item) => <MenuItem key={item.id} label={item.name} onClick={() => open(item.id)} />), <MenuItemDivider key="line2" />, <MenuItem key="empty" label="New, empty" onClick={() => { const id = `t${Date.now()}`; setReports((all) => ({ ...all, templates: [...all.templates, { id, name: 'New report', doc: { format: 'a4', lang: 'de', dark: false, footer: true, blocks: [newBlock('title')] } }], current: id })); setChosen(null); setPast([]); setFuture([]); }} />]}
+        </MenuButton>
+        {edited && <Tag size="sm" type="blue">Not saved</Tag>}
+        <div className="st-row rp-bar__end">
+          {busy && <InlineLoading description={busy} />}
+          <IconButton kind="ghost" size="md" label="Undo" align="bottom" disabled={!past.length} onClick={undo}><Undo /></IconButton>
+          <IconButton kind="ghost" size="md" label="Redo" align="bottom" disabled={!future.length} onClick={redo}><Redo /></IconButton>
+          <MenuButton kind="ghost" size="md" label="Template" menuAlignment="bottom-end">
+            {[<MenuItem key="as" label="Save as new…" onClick={() => setDialog({ kind: 'new', name: '' })} />, <MenuItem key="back" label="Discard changes" disabled={!edited} onClick={() => { setReports((all) => ({ ...all, drafts: without(all.drafts, template.id) })); setChosen(null); setPast([]); setFuture([]); }} />, <MenuItem key="name" label="Rename…" disabled={template.builtin} onClick={() => setDialog({ kind: 'rename', name: template.name })} />, <MenuItem key="delete" label="Delete…" kind="danger" disabled={template.builtin} onClick={() => setDialog({ kind: 'delete', name: template.name })} />]}
+          </MenuButton>
+          <Button kind="tertiary" size="md" disabled={!edited} onClick={save}>Save</Button>
+          <MenuButton size="md" label="Download" menuAlignment="bottom-end" disabled={Boolean(busy)}>
+            <MenuItem label="PDF" onClick={() => void picture('pdf')} /><MenuItem label={pages.length > 1 ? `PNG, ${pages.length} pictures` : 'PNG'} onClick={() => void picture('png')} /><MenuItem label="Data as CSV" onClick={csv} />
+          </MenuButton>
+        </div>
       </div>
-      <article className="st-paper" lang={lang}>
-        <header><img src={logo} alt="" /><div><h2>{de ? 'Bericht des HTU Makerspace' : 'HTU Makerspace report'}</h2><p>{date(range.from)} {de ? 'bis' : 'to'} {date(range.to)}{then && (compare === 'year' ? (de ? ', Vergleich mit dem Vorjahr' : ', compared with a year earlier') : (de ? ', Vergleich mit dem Zeitraum davor' : ', compared with the period before'))}</p></div></header>
-        {words && <p className="st-paper__words">{words}</p>}
-        {on.includes('glance') && <dl>{['visitors', 'jobs', 'hours', 'failure', 'charged', 'left'].map((id) => <div key={id}><dt>{NAMES[lang][id]}</dt><dd>{show(id, measure(id).value(now))}</dd><dd>{versus(id)}</dd></div>)}</dl>}
-        {on.includes('visits') && <section><h3>{de ? 'Besuche und Open Days' : 'Visits and open days'}</h3>
-          <p>{de ? `An ${now.days.length} Open Days gab es ${number(measure('visitors').value(now))} Besuche.` : `There were ${number(measure('visitors').value(now))} visits on ${now.days.length} open days.`}{weekday && (de ? ` Am meisten los war am ${day} mit ${number(perDay)} Besuchen pro Tag.` : ` ${day} was the busiest day with ${number(perDay)} visits.`)}</p>{chart('visitors')}</section>}
-        {on.includes('machines') && <section><h3>{de ? 'Maschinen' : 'Machines'}</h3>
-          <p>{ran[0] && (de ? `Am längsten lief der ${ran[0].name} mit ${number(ran[0].value)} Stunden. In ${number(printers.noneFree)} % der Öffnungszeit war kein 3D-Drucker frei.` : `${ran[0].name} ran longest with ${number(ran[0].value)} hours. No 3D printer was free ${number(printers.noneFree)} % of the time we were open.`)}</p>
-          <table><thead><tr><th>{de ? 'Maschine' : 'Machine'}</th><th>{NAMES[lang].jobs}</th><th>{de ? 'Stunden' : 'Hours'}</th></tr></thead><tbody>{ran.map((row) => <tr key={row.key}><td>{MACHINES.find((item) => item.id === row.key)?.name}</td><td>{number(row.data.jobs.length)}</td><td>{number(row.value)}</td></tr>)}</tbody></table></section>}
-        {on.includes('money') && <section><h3>{de ? 'Geld' : 'Money'}</h3>
-          <p>{de ? `Für Aufträge wurden ${money(charged)} verrechnet. Das Material dafür hat ${money(measure('cost').value(now))} gekostet, ${money(measure('left').value(now))} sind übrig geblieben.` : `We charged ${money(charged)} for jobs. Their material cost ${money(measure('cost').value(now))}, which leaves ${money(measure('left').value(now))}.`}</p>
-          <table><thead><tr><th>{de ? 'Wer' : 'Who'}</th><th>{NAMES[lang].charged}</th><th>{de ? 'Anteil' : 'Share'}</th></tr></thead><tbody>{groups.map((row) => <tr key={row.key}><td>{GROUP[row.key] ?? row.name}</td><td>{money(row.value)}</td><td>{number((row.value / sum(groups.map((item) => item.value))) * 100)} %</td></tr>)}</tbody></table></section>}
-      </article>
+      <div className="rp-body">
+        <aside className="rp-side" aria-label="Structure">
+          <div className="rp-side__head"><h2>Structure</h2><MenuButton kind="ghost" size="sm" label="Add" menuAlignment="bottom-end">{BLOCKS.map((item) => <MenuItem key={item.id} label={item.label} renderIcon={ICONS[item.id]} onClick={() => add(item.id)} />)}</MenuButton></div>
+          <ul className="rp-tree"><li><button type="button" aria-pressed={!block} onClick={() => setChosen(null)}><span>Page</span><small>{format.label}</small></button></li>
+            {doc.blocks.map((item, index) => { const Icon = ICONS[item.type]; return <li key={item.id} draggable className={over === item.id && dragged !== item.id ? 'is-over' : undefined} onDragStart={(event) => { setDragged(item.id); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item.id); }} onDragOver={(event) => { event.preventDefault(); setOver(item.id); }} onDrop={(event) => { event.preventDefault(); if (dragged) move(dragged, index); setDragged(null); setOver(null); }} onDragEnd={() => { setDragged(null); setOver(null); }}>
+              <button type="button" aria-pressed={item.id === chosen} title={nameOf(item)} onClick={() => setChosen(item.id)} onKeyDown={(event) => { if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) { event.preventDefault(); move(item.id, index + (event.key === 'ArrowUp' ? -1 : 1)); } }}><Icon size={16} aria-hidden="true" /><span>{nameOf(item)}</span>{tooTall.includes(item.id) ? <WarningAlt size={16} aria-label="Taller than the page" /> : <Draggable size={16} aria-hidden="true" />}</button></li>; })}</ul>
+        </aside>
+        <div className="rp-stage">
+          <div className="rp-stage__scroll" onClick={() => setChosen(null)}><div ref={stage}>
+            {pages.map((items, index) => <div key={index} className="rp-sheet" style={{ width: format.width * scale, height: format.height * scale }}><article ref={(node) => { pageRefs.current[index] = node; }} className={page} lang={doc.lang} aria-label={`Page ${index + 1}`} style={{ width: format.width, height: format.height, padding: format.margin, fontSize: format.text, gap, transform: `scale(${scale})` }}>{items.map((item) => row(item, true))}{doc.footer && <footer style={{ insetInline: format.margin, insetBlockEnd: format.margin * 0.5 }}><span>HTU Makerspace Graz</span><span>{index + 1} / {pages.length}</span></footer>}</article></div>)}
+          </div></div>
+          <div className="rp-ruler" aria-hidden="true" inert><div ref={ruler} className={page} style={{ width: inner, fontSize: format.text }}>{rows.map((items) => row(items, false))}</div></div>
+          <div className="rp-zoom"><span>{format.label}, {format.note} · {pages.length} {pages.length === 1 ? 'page' : 'pages'}</span><IconButton kind="ghost" size="sm" label="Smaller" align="top" onClick={() => setZoom(Math.max(0.25, scale - 0.15))}><ZoomOut /></IconButton><button type="button" className="st-link" onClick={() => setZoom(null)} title="Fit the width">{Math.round(scale * 100)} %</button><IconButton kind="ghost" size="sm" label="Larger" align="top-end" onClick={() => setZoom(Math.min(2, scale + 0.15))}><ZoomIn /></IconButton></div>
+        </div>
+        <aside className="rp-side rp-props" aria-label="Properties">
+          <div className="rp-side__head"><h2>{block ? BLOCKS.find((item) => item.id === block.type)!.label : 'Page'}</h2>{block && <div className="st-row"><IconButton kind="ghost" size="sm" label="Up" align="bottom" disabled={at === 0} onClick={() => move(block.id, at - 1)}><ArrowUp /></IconButton><IconButton kind="ghost" size="sm" label="Down" align="bottom" disabled={at === doc.blocks.length - 1} onClick={() => move(block.id, at + 1)}><ArrowDown /></IconButton><IconButton kind="ghost" size="sm" label="Duplicate" align="bottom" onClick={() => { const made = { ...block, id: newBlock(block.type).id }; edit({ blocks: insert(doc.blocks, at + 1, made) }); setChosen(made.id); }}><Copy /></IconButton><IconButton kind="ghost" size="sm" label="Remove" align="bottom-end" onClick={remove}><TrashCan /></IconButton></div>}</div>
+          {!block ? <div className="rp-form">
+            <Pick id="rp-format" label="Format" items={FORMATS.map((item) => ({ id: item.id, label: `${item.label} (${item.note})` }))} value={doc.format} onChange={(id) => { edit({ format: id }); setZoom(null); }} />
+            <div><p className="cds--label">Language</p><ContentSwitcher size="sm" selectedIndex={doc.lang === 'de' ? 0 : 1} onChange={({ name }) => name !== doc.lang && edit({ lang: name as Doc['lang'] })}><Switch name="de" text="German" /><Switch name="en" text="English" /></ContentSwitcher></div>
+            <div><p className="cds--label">Background</p><ContentSwitcher size="sm" selectedIndex={doc.dark ? 1 : 0} onChange={({ name }) => (name === 'dark') !== doc.dark && edit({ dark: name === 'dark' })}><Switch name="light" text="White" /><Switch name="dark" text="Dark" /></ContentSwitcher></div>
+            <Toggle id="rp-footer" size="sm" labelText="Footer with page number" labelA="Off" labelB="On" toggled={doc.footer} onToggle={(footer) => edit({ footer })} />
+            <p className="st-quiet">Period, comparison and filters come from the top of the page. Language changes the labels and numbers, not your own text.</p>
+          </div> : <div className="rp-form" key={block.id}>
+            {(block.type === 'heading' || block.type === 'title') && <TextInput id="rp-text" labelText="Text" value={block.text} onChange={(event) => change({ text: event.target.value }, 'text')} />}
+            {block.type === 'text' && <TextArea id="rp-text" labelText="Text" rows={7} value={block.text} onChange={(event) => change({ text: event.target.value }, 'text')} />}
+            {['heading', 'title', 'text'].includes(block.type) && <Pick id="rp-value" label="Insert a value" items={[{ id: '', label: 'Choose' }, ...VARIABLES, ...MEASURES]} value="" onChange={(id) => { if (!id) return; const field = document.getElementById('rp-text') as HTMLTextAreaElement | null; const cut = field?.selectionStart ?? block.text.length; change({ text: `${block.text.slice(0, cut)}{{${id}}}${block.text.slice(cut)}` }); }} />}
+            {(block.type === 'chart' || block.type === 'ranking') && <>
+              <Pick id="rp-measure" label="Show" items={MEASURES} value={block.measure} onChange={(id) => { const fits = dimensionsOf(measure(id)); change({ measure: id, by: fits.some((item) => item.id === block.by) || (block.by === 'none' && block.type === 'chart') ? block.by : block.type === 'chart' ? 'none' : fits[0].id, over: block.over === 'hour' && measure(id).source === 'days' ? 'time' : block.over }); }} />
+              <Pick id="rp-by" label="Split by" items={block.type === 'chart' ? [NONE, ...dims] : dims} value={block.by} onChange={(id) => change({ by: id })} />
+              {block.type === 'chart' && <Pick id="rp-over" label="How" items={OVERS.filter((item) => item.id !== 'total' && (item.id !== 'hour' || measure(block.measure).source === 'jobs'))} value={block.over} onChange={(id) => change({ over: id as View['over'], by: block.by === id ? 'none' : block.by })} />}
+              <TextInput id="rp-title" labelText="Title" placeholder={sentence(block, wordsOf(doc.lang))} value={block.text} onChange={(event) => change({ text: event.target.value }, 'text')} />
+            </>}
+            {block.type === 'table' && <Pick id="rp-by" label="Rows" items={dims} value={block.by} onChange={(id) => change({ by: id })} />}
+            {(block.type === 'table' || block.type === 'figures') && <CheckboxGroup legendText={block.type === 'table' ? 'Columns' : 'Figures'}>{MEASURES.filter((item) => block.type === 'figures' || item.source === 'jobs').map((item) => <Checkbox key={item.id} id={`rp-m-${item.id}`} labelText={item.label} checked={block.measures.includes(item.id)} onChange={(_event, { checked }) => change({ measures: MEASURES.map((entry) => entry.id).filter((id) => (id === item.id ? checked : block.measures.includes(id))) })} />)}</CheckboxGroup>}
+            {(block.type === 'chart' || (block.type === 'figures')) && <Toggle id="rp-compare" size="sm" labelText="Compare" labelA="Off" labelB="On" toggled={block.compare} onToggle={(compare) => change({ compare })} />}
+            {block.type === 'chart' && <Pick id="rp-size" label="Height" items={SIZES} value={block.size} onChange={(id) => change({ size: id as Block['size'] })} />}
+            {(block.type === 'ranking' || block.type === 'table') && <Pick id="rp-limit" label="At most" items={[3, 5, 6, 8, 12, 20].map((value) => ({ id: String(value), label: `${value} rows` }))} value={String(block.limit)} onChange={(id) => change({ limit: Number(id) })} />}
+            {!['break', 'divider', 'title'].includes(block.type) && <Pick id="rp-width" label="Width" items={WIDTHS} value={String(block.width)} onChange={(id) => change({ width: Number(id) as Block['width'] })} />}
+            {block.type === 'break' && <p className="st-quiet">What follows starts on a new page. Without it, blocks run on when a page is full.</p>}
+            {tooTall.includes(block.id) && <p className="st-quiet">This block is taller than the page. Choose fewer rows or a lower height.</p>}
+          </div>}
+        </aside>
+      </div>
+      {createPortal(<Modal open={dialog !== null} size="xs" danger={dialog?.kind === 'delete'} modalHeading={dialog?.kind === 'delete' ? `Delete “${template.name}”?` : dialog?.kind === 'rename' ? 'Rename template' : 'Save as a new template'} primaryButtonText={dialog?.kind === 'delete' ? 'Delete' : 'Save'} secondaryButtonText="Cancel" primaryButtonDisabled={!dialog?.name.trim()} onRequestClose={() => setDialog(null)} onRequestSubmit={confirm}>{dialog?.kind === 'delete' ? <p>Everybody who uses this template loses it.</p> : <TextInput id="rp-name" labelText="Name" value={dialog?.name ?? ''} onChange={(event) => setDialog((old) => old && { ...old, name: event.target.value })} />}</Modal>, document.body)}
     </div>
   );
 }

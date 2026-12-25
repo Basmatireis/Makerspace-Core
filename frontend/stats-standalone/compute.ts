@@ -16,6 +16,11 @@ export const PERIODS: { id: string; label: string; range: DateRange }[] = [
   { id: '30d', label: 'Last 30 days', range: { from: addDays(LAST, -29), to: LAST } },
   { id: '12m', label: 'Last 12 months', range: { from: addDays(addMonths(LAST, -12), 1), to: LAST } },
 ];
+/** Oldest first, for the steps beside the period. */
+export const SEMESTERS = [
+  { id: 'custom', range: { from: '2024-10-01', to: '2025-02-28' } }, { id: 'custom', range: { from: '2025-03-01', to: '2025-09-30' } },
+  ...['winter', 'last-semester', 'semester'].map((id) => { const { range } = PERIODS.find((item) => item.id === id)!; return { id, range }; }),
+];
 export const COMPARES: { id: Compare; label: string }[] = [
   { id: 'year', label: 'A year earlier' }, { id: 'before', label: 'The period before' }, { id: 'none', label: 'Nothing' },
 ];
@@ -194,7 +199,7 @@ export function lasts(material: string) {
   return { perWeek: used, weeks: used ? info.stock / used : Infinity };
 }
 
-export type Finding = { id: string; tone: 'bad' | 'good' | 'info'; text: string; why: string; go: string; pick?: string; filter?: Filter };
+export type Finding = { id: string; tone: 'bad' | 'good' | 'info'; text: string; why: string; go: string; figure: string; pick?: string };
 /** The rules behind "What stands out": each one compares with what is usual and stays silent below its threshold. */
 export function findings(range: DateRange, filter: Filter, compare: Compare): Finding[] {
   const now = slice(range, filter); const then = compared(range, filter, compare);
@@ -210,29 +215,29 @@ export function findings(range: DateRange, filter: Filter, compare: Compare): Fi
     if (recent.length >= 25 && rate > before * 1.7 && rate > 12) {
       const reasons = split({ jobs: recent.filter((job) => job.reason), days: [] }, dimension('reason'), measure('jobs'));
       const total = sum(reasons.map((row) => row.value));
-      list.push({ id: `fail-${machine.id}`, tone: 'bad', weight: rate, text: `${machine.name} fails ${decimal(rate / before)} times as often as usual`, why: `${count(rate)} % of its jobs in the last 60 days, usually ${count(before)} %. ${reasons[0].name}: ${reasons[0].value} of ${total}.`, go: 'machines', pick: machine.id });
+      list.push({ id: `fail-${machine.id}`, tone: 'bad', weight: rate, text: `${machine.name} fails ${decimal(rate / before)} times as often as usual`, why: `${count(rate)} % of its jobs in the last 60 days, usually ${count(before)} %. ${reasons[0].name}: ${reasons[0].value} of ${total}.`, go: 'machines', figure: 'failure', pick: machine.id });
     }
   }
   if (!filter.process?.length && !filter.machine?.length) {
     const cells = occupancy(now.days).filter((cell) => cell.people.length >= 3);
     const fullest = [...cells].sort((a, b) => b.perStaff - a.perStaff)[0];
-    if (fullest) list.push({ id: 'full', tone: 'info', weight: 21, text: `${WEEKDAYS[fullest.weekday]} at ${fullest.hour}:00 is the fullest hour`, why: `${count(fullest.average)} people on average, that is ${count(fullest.perStaff)} for each person on shift.`, go: 'visits', pick: `${fullest.weekday}-${fullest.hour}` });
+    if (fullest) list.push({ id: 'full', tone: 'info', weight: 21, text: `${WEEKDAYS[fullest.weekday]} at ${fullest.hour}:00 is the fullest hour`, why: `${count(fullest.average)} people on average, that is ${count(fullest.perStaff)} for each person on shift.`, go: 'visits', figure: 'shift', pick: `${fullest.weekday}-${fullest.hour}` });
     const printers = printersAtOnce(now); const earlier = then && printersAtOnce(then);
-    if (printers.noneFree > 8) list.push({ id: 'printers', tone: 'info', weight: 20, text: `No printer was free ${count(printers.noneFree)} % of the time the lab was open`, why: `That is ${count(printers.hours)} hours.${earlier ? ` ${against[0].toUpperCase()}${against.slice(1)} it was ${count(earlier.noneFree)} %.` : ''}`, go: 'machines' });
+    if (printers.noneFree > 8) list.push({ id: 'printers', tone: 'info', weight: 20, text: `No printer was free ${count(printers.noneFree)} % of the time the lab was open`, why: `That is ${count(printers.hours)} hours.${earlier ? ` ${against[0].toUpperCase()}${against.slice(1)} it was ${count(earlier.noneFree)} %.` : ''}`, go: 'machines', figure: 'free' });
   }
   // What is in stock today says nothing about a period that is over.
   if (current) for (const material of MATERIALS) {
     const { weeks, perWeek } = lasts(material.id);
-    if (weeks < 3 && (!filter.material?.length || filter.material.includes(material.id))) list.push({ id: `stock-${material.id}`, tone: 'bad', weight: 24 - weeks * 3, text: `${material.name} lasts ${weeks < 1.5 ? 'about one more week' : `about ${count(weeks)} more weeks`}`, why: `${count(material.stock)} ${material.unit} in stock, about ${count(perWeek)} ${material.unit} used per open week.`, go: 'money', pick: material.id });
+    if (weeks < 3 && (!filter.material?.length || filter.material.includes(material.id))) list.push({ id: `stock-${material.id}`, tone: 'bad', weight: 24 - weeks * 3, text: `${material.name} lasts ${weeks < 1.5 ? 'about one more week' : `about ${count(weeks)} more weeks`}`, why: `${count(material.stock)} ${material.unit} in stock, about ${count(perWeek)} ${material.unit} used per open week.`, go: 'money', figure: 'stock', pick: material.id });
   }
   if (then) {
     for (const machine of MACHINES) {
       const a = now.jobs.filter((job) => job.machine === machine.id).length; const b = then.jobs.filter((job) => job.machine === machine.id).length;
-      if (b >= 15 && a > b * 1.5) list.push({ id: `grow-${machine.id}`, tone: 'good', weight: 12, text: `${machine.name} is used much more`, why: `${count(a)} jobs, ${count(b)} ${against}.`, go: 'machines', pick: machine.id });
+      if (b >= 15 && a > b * 1.5) list.push({ id: `grow-${machine.id}`, tone: 'good', weight: 12, text: `${machine.name} is used much more`, why: `${count(a)} jobs, ${count(b)} ${against}.`, go: 'machines', figure: 'hours', pick: machine.id });
     }
   }
   const open = now.jobs.filter((job) => !job.billed && job.charged > 0 && job.day < addDays(TODAY, -13));
   const amount = sum(open.map((job) => job.charged));
-  if (amount > 30) list.push({ id: 'unbilled', tone: 'bad', weight: 14, text: `${euro(amount)} from finished jobs is not on any order`, why: `${count(open.length)} jobs, all older than two weeks.`, go: 'money' });
+  if (amount > 30) list.push({ id: 'unbilled', tone: 'bad', weight: 14, text: `${euro(amount)} from finished jobs is not on any order`, why: `${count(open.length)} jobs, all older than two weeks.`, go: 'money', figure: 'open' });
   return list.sort((a, b) => b.weight - a.weight);
 }

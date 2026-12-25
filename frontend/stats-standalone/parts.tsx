@@ -1,13 +1,12 @@
 /* eslint-disable react-refresh/only-export-components -- PROTOTYPE: small shared parts and helpers of the pages */
 import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Dropdown, Modal, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, Tag, TextInput } from '@carbon/react';
-import { ArrowDown, ArrowUp } from '@carbon/icons-react';
+import { Dropdown, IconButton, Modal, Popover, PopoverContent, Tag, TextInput } from '@carbon/react';
+import { ArrowDown, ArrowUp, Calendar, Checkmark, ChevronDown, ChevronLeft, ChevronRight } from '@carbon/icons-react';
 import { BatchFilter } from '../src/app/BatchFilter';
-import { formatDate } from '../src/app/dateTime';
-import { addDays, dayMonthLabel } from '../src/features/machinelogbook/statistics/period';
+import { addDays, dayMonthLabel, daysBetween } from '../src/features/machinelogbook/statistics/period';
 import { FIRST_DAY, GROUPS, MACHINES, MATERIALS, TODAY, type Job } from './data';
-import { change, COMPARES, DIMENSIONS, dimension, euro, hoursText, PERIODS, type Measure } from './compute';
+import { change, COMPARES, DIMENSIONS, dimension, euro, hoursText, PERIODS, SEMESTERS, type Measure } from './compute';
 import { useStats } from './store';
 
 export function Change({ by, now, then, suffix = true }: { by: Measure; now: number; then: number | null; suffix?: boolean }) {
@@ -23,50 +22,54 @@ export function Pick<T extends { id: string; label: string }>({ id, label, items
   return <Dropdown id={id} className={className} titleText={label} label={label} size="md" direction={up ? 'top' : 'bottom'} items={items} itemToString={(item) => item?.label ?? ''} selectedItem={items.find((item) => item.id === value) ?? items[0]} onChange={({ selectedItem }) => selectedItem && onChange(selectedItem.id)} />;
 }
 
-/** Period, comparison and filters: one row for the whole page. */
-export function Controls({ children }: { children?: ReactNode }) {
-  const { period, range, compare, filter, then, shift, set } = useStats();
-  const options = {
-    process: [...new Set(MACHINES.map((item) => item.process))].map((name) => ({ id: name, label: name })),
-    machine: MACHINES.map((item) => ({ id: item.id, label: item.name })),
-    material: MATERIALS.map((item) => ({ id: item.id, label: item.name })),
-    group: GROUPS.map((name) => ({ id: name, label: name })),
+/** Period and comparison in one button, with steps to the period before and after it. Filters are the app's own menu. */
+export function Controls() {
+  const { period, range, compare, filter, periodName, set, then } = useStats();
+  const [open, setOpen] = useState(false);
+  const length = daysBetween(range.from, range.to);
+  // A semester steps to the semester before it, own dates by their own length.
+  const at = SEMESTERS.findIndex((item) => item.range.from === range.from);
+  const move = (by: number) => {
+    if (at >= 0) { const next = SEMESTERS[at + by]; if (next) set({ period: next.id, range: next.range }); return; }
+    const from = addDays(range.from, by * length); const to = addDays(range.to, by * length);
+    if (from >= FIRST_DAY && to < TODAY) set({ period: 'custom', range: { from, to } });
   };
-  const chosen = Object.entries(filter).flatMap(([key, ids]) => ids.map((id) => ({ key, id })));
+  const can = (by: number) => (at >= 0 ? Boolean(SEMESTERS[at + by]) : addDays(range.from, by * length) >= FIRST_DAY && addDays(range.to, by * length) < TODAY);
+  const options = {
+    process: [...new Set(MACHINES.map((item) => item.process))].map((name) => ({ id: name, label: name })), machine: MACHINES.map((item) => ({ id: item.id, label: item.name })),
+    material: MATERIALS.map((item) => ({ id: item.id, label: item.name })), group: GROUPS.map((name) => ({ id: name, label: name })),
+  };
+  const row = (id: string, label: string, on: boolean, pick: () => void) => <li key={id}><button type="button" aria-pressed={on} onClick={pick}>{label}{on && <Checkmark size={16} aria-hidden="true" />}</button></li>;
   return (
-    <div className="st-bar">
-      <div className="st-controls">
-        <Pick id="st-period" label="Period" value={period} items={[...PERIODS.map(({ id, label }) => ({ id, label })), { id: 'custom', label: 'Own dates…' }]} onChange={(id) => set({ period: id, range: PERIODS.find((item) => item.id === id)?.range ?? range })} />
-        {period === 'custom' && <>
-          <TextInput id="st-from" type="date" labelText="From" size="md" min={FIRST_DAY} max={range.to} value={range.from} onChange={(event) => event.target.value >= FIRST_DAY && event.target.value <= range.to && set({ range: { ...range, from: event.target.value } })} />
-          <TextInput id="st-to" type="date" labelText="To" size="md" min={range.from} max={addDays(TODAY, -1)} value={range.to} onChange={(event) => event.target.value >= range.from && event.target.value < TODAY && set({ range: { ...range, to: event.target.value } })} />
-        </>}
-        <Pick id="st-compare" label="Compare with" value={compare} items={COMPARES} onChange={(id) => set({ compare: id as typeof compare })} />
-        <BatchFilter id="statistics" label="Statistics" categories={(['process', 'machine', 'material', 'group'] as const).map((key) => ({ key, label: dimension(key).label, options: options[key] }))} applied={filter} onApply={(next) => set({ filter: next })} onReset={() => set({ filter: {} })} />
-        {children}
+    <div className="st-controls">
+      <div className="st-period">
+        <IconButton kind="ghost" size="md" align="bottom" label="Earlier" disabled={!can(-1)} onClick={() => move(-1)}><ChevronLeft /></IconButton>
+        <Popover open={open} align="bottom-end" isTabTip={false} caret={false} dropShadow onRequestClose={() => setOpen(false)}>
+          <button type="button" className="st-period__button" aria-expanded={open} onClick={() => setOpen(!open)}><Calendar size={16} aria-hidden="true" /><span><strong>{period === 'custom' ? 'Own dates' : periodName}</strong><small>{shortDate(range.from)} – {shortDate(range.to)}{then && `, vs. ${compareName(compare).toLowerCase()}`}</small></span><ChevronDown size={16} aria-hidden="true" /></button>
+          <PopoverContent>{open && <div className="st-period__panel" role="group" aria-label="Period">
+            <div><h3>Period</h3><ul>{PERIODS.map((item) => row(item.id, item.label, period === item.id, () => { set({ period: item.id, range: item.range }); setOpen(false); }))}</ul></div>
+            <div><h3>Compare with</h3><ul>{COMPARES.map((item) => row(item.id, item.label, compare === item.id, () => set({ compare: item.id })))}</ul>
+              <h3>Own dates</h3><div className="st-period__dates">
+                <TextInput id="st-from" type="date" labelText="From" size="sm" min={FIRST_DAY} max={range.to} value={range.from} onChange={(event) => event.target.value >= FIRST_DAY && event.target.value <= range.to && set({ period: 'custom', range: { ...range, from: event.target.value } })} />
+                <TextInput id="st-to" type="date" labelText="To" size="sm" min={range.from} max={addDays(TODAY, -1)} value={range.to} onChange={(event) => event.target.value >= range.from && event.target.value < TODAY && set({ period: 'custom', range: { ...range, to: event.target.value } })} /></div></div>
+          </div>}</PopoverContent>
+        </Popover>
+        <IconButton kind="ghost" size="md" align="bottom" label="Later" disabled={!can(1)} onClick={() => move(1)}><ChevronRight /></IconButton>
       </div>
-      <div className="st-context">
-        <span>{formatDate(range.from)} – {formatDate(range.to)}{then ? `, compared with ${formatDate(addDays(range.from, -shift))} – ${formatDate(addDays(range.to, -shift))}` : compare !== 'none' ? '. There is no data that old to compare with.' : ''}</span>
-        {chosen.map(({ key, id }) => <Tag key={key + id} type="high-contrast" size="md" filter title="Remove filter" onClose={() => set({ filter: { ...filter, [key]: filter[key].filter((item) => item !== id) } })}>{dimension(key).name(id)}</Tag>)}
-      </div>
+      <BatchFilter id="statistics" label="Statistics" categories={(['process', 'machine', 'material', 'group'] as const).map((key) => ({ key, label: dimension(key).label, options: options[key] }))} applied={filter} onApply={(next) => set({ filter: next })} onReset={() => set({ filter: {} })} />
     </div>
   );
 }
-
-export type Column<T> = { header: string; cell: (row: T) => ReactNode; value: (row: T) => number | string; end?: boolean; className?: string };
-export function DataList<T extends { id: string }>({ label, rows, columns, selected, onSelect, sort: first = 1 }: { label: string; rows: T[]; columns: Column<T>[]; selected?: string; onSelect?: (id: string) => void; sort?: number }) {
-  const [sort, setSort] = useState({ at: first, down: true });
-  const value = columns[sort.at].value;
-  const sorted = [...rows].sort((a, b) => { const x = value(a); const y = value(b); const order = typeof x === 'string' ? x.localeCompare(String(y)) : x - (y as number); return sort.down ? -order : order; });
-  return (
-    <TableContainer className="st-list"><Table aria-label={label} size="lg" className="st-table">
-      <TableHead><TableRow>{columns.map((column, index) => <TableHeader key={column.header} className={`${column.end ? 'st-end' : ''} ${column.className ?? ''}`} isSortable isSortHeader={sort.at === index} sortDirection={sort.at === index ? (sort.down ? 'DESC' : 'ASC') : 'NONE'} onClick={() => setSort({ at: index, down: sort.at === index ? !sort.down : index > 0 })}>{column.header}</TableHeader>)}</TableRow></TableHead>
-      <TableBody>{sorted.map((row) => <TableRow key={row.id} isSelected={row.id === selected} aria-selected={row.id === selected} className={onSelect ? 'st-pick' : ''} onClick={() => onSelect?.(row.id)}>{columns.map((column, index) => <TableCell key={column.header} className={`${column.end ? 'st-end' : ''} ${column.className ?? ''}`}>{index === 0 && onSelect ? <button type="button" onClick={(event) => { event.stopPropagation(); onSelect(row.id); }}>{column.cell(row)}</button> : column.cell(row)}</TableCell>)}</TableRow>)}</TableBody>
-    </Table></TableContainer>
-  );
+const shortDate = (day: string) => `${dayMonthLabel(day)} ${day.slice(0, 4)}`;
+/** Only there while something is filtered. */
+export function FilterChips() {
+  const { filter, set } = useStats();
+  const chosen = Object.entries(filter).flatMap(([key, ids]) => ids.map((id) => ({ key, id })));
+  if (!chosen.length) return null;
+  return <div className="st-chips"><span>Only</span>{chosen.map(({ key, id }) => <Tag key={key + id} type="high-contrast" size="md" filter title="Remove filter" onClose={() => set({ filter: { ...filter, [key]: filter[key].filter((item) => item !== id) } })}>{dimension(key).name(id)}</Tag>)}<button type="button" className="st-link" onClick={() => set({ filter: {} })}>Remove all</button></div>;
 }
 
-export const Panel = ({ title, meta, children }: { title: string; meta?: ReactNode; children: ReactNode }) => <aside className="st-panel" aria-label={title}><header><h2>{title}</h2>{meta && <p>{meta}</p>}</header>{children}</aside>;
+export const Panel = ({ title, meta, top, children }: { title: string; meta?: ReactNode; top?: ReactNode; children: ReactNode }) => <aside className="st-panel" aria-label={title}>{top}<header><h2>{title}</h2>{meta && <p>{meta}</p>}</header>{children}</aside>;
 export const Part = ({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) => <section className="st-part"><div><h3>{title}</h3>{action}</div>{children}</section>;
 
 /** The jobs behind a number. */
