@@ -180,6 +180,7 @@
 }
 .evl-preview__bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: $spacing-04;
   padding: $spacing-03 $spacing-04;
@@ -812,6 +813,10 @@
 .evl-preview__bar .cds--content-switcher {
   flex: none;
   inline-size: 12rem;
+}
+.evl-preview__bar .evl-preview__views {
+  inline-size: min(100%, 24rem);
+  margin-inline-start: auto;
 }
 .evl-color__row {
   display: flex;

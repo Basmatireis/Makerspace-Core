@@ -38,8 +38,11 @@ type PublicListItem struct {
 	DescriptionEn         *string
 	LocationEn            *string
 	Color                 string
-	Status                EventStatus
-	StartsAt, EndsAt      time.Time
+	// HasBanner is whether the overview shows an image; else it shows the drawing, or one of its choice for nil.
+	HasBanner        bool
+	Drawing          *string
+	Status           EventStatus
+	StartsAt, EndsAt time.Time
 	// Registration is nil when nobody has to register.
 	Registration *PublicRegistrationSummary
 }
@@ -68,6 +71,10 @@ func (s *Service) ListPublic(ctx context.Context, past bool, limit, offset int) 
 		if err != nil {
 			return nil, false, err
 		}
+		hasBanner, err := q.EventOverviewBannerExists(ctx, event.ID)
+		if err != nil {
+			return nil, false, err
+		}
 		result = append(result, PublicListItem{
 			PublicID:      event.PublicID,
 			Title:         *event.PublicTitle,
@@ -77,6 +84,8 @@ func (s *Service) ListPublic(ctx context.Context, past bool, limit, offset int) 
 			DescriptionEn: event.PublicDescriptionEn,
 			LocationEn:    event.PublicLocationEn,
 			Color:         displayColor(event.ID, event.Color),
+			HasBanner:     hasBanner,
+			Drawing:       event.OverviewDrawing,
 			Status:        EventStatus(event.Status),
 			StartsAt:      row.StartsAt.UTC(),
 			EndsAt:        row.EndsAt.UTC(),

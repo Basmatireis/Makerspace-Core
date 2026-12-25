@@ -239,7 +239,7 @@ func (s *Server) GetPublicEventBanner(
 	ctx context.Context,
 	r openapi.GetPublicEventBannerRequestObject,
 ) (openapi.GetPublicEventBannerResponseObject, error) {
-	file, reader, err := s.events.OpenPublicBanner(ctx, r.PublicId)
+	file, reader, err := s.events.OpenPublicBanner(ctx, r.PublicId, eventBannerPlace(r.Params.Place))
 	if err != nil {
 		return nil, err
 	}
@@ -422,6 +422,7 @@ func publicEventDTO(v events.PublicEvent) openapi.PublicEvent {
 		TimeZone:            v.TimeZone,
 		PublicSignupEnabled: v.PublicSignupEnabled,
 		HasBanner:           v.HasBanner,
+		Drawing:             eventDrawingDTO(v.Drawing),
 		Sessions:            sessions,
 		Shifts:              shifts,
 		Files:               files,

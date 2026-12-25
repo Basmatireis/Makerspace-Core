@@ -178,6 +178,8 @@ type Event struct {
 	IsPublic             bool
 	PublicSignupEnabled  bool
 	HasBanner            bool
+	OverviewDrawing      *string
+	PageDrawing          *string
 	ClosedAt             *time.Time
 	Version              int64
 	CreatedAt            time.Time
@@ -413,10 +415,12 @@ type PublicEvent struct {
 	TimeZone            string
 	PublicSignupEnabled bool
 	HasBanner           bool
-	Sessions            []Session
-	Shifts              []PublicShift
-	Files               []EventFile
-	Attendance          []PublicAttendance
+	// Drawing is shown when there is no banner; nil leaves the choice to the website.
+	Drawing    *string
+	Sessions   []Session
+	Shifts     []PublicShift
+	Files      []EventFile
+	Attendance []PublicAttendance
 }
 
 type PublicShift struct {
@@ -429,6 +433,7 @@ type EventFile struct {
 	Description          *string
 	Visibility           FileVisibility
 	IsBanner             bool
+	IsOverviewBanner     bool
 	OriginalFilename     string
 	ContentType          string
 	SizeBytes            int64

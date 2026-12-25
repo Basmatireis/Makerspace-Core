@@ -4,8 +4,6 @@ import {
   CheckboxGroup,
   ContentSwitcher,
   InlineNotification,
-  Select,
-  SelectItem,
   Stack,
   Switch,
   TextArea,
@@ -23,6 +21,7 @@ import { useUnsavedChanges } from '../../../app/useUnsavedChanges';
 import { SectionHeading } from '../components/Layout';
 import { eventMutationMessage } from '../errors';
 import { publicLink } from '../format';
+import { BannerTile, WebsitePreview } from './WebsiteLook';
 import { closedNotice, isClosed, previewPublicEvent } from '../logic';
 import { PublicPageView } from '../public/PublicPageView';
 import {
@@ -32,6 +31,7 @@ import {
   invalidateEvents,
 } from '../queries';
 import { eventBody } from '../requestBodies';
+import { shownArtwork } from './artwork';
 
 type Values = {
   title: string;
@@ -42,20 +42,27 @@ type Values = {
   locationEn: string;
 };
 
-/** Form on the left, the page as visitors see it on the right. Internal fields are not part of the preview data. */
+type PreviewView = 'overview' | 'page' | 'app';
+const VIEWS: PreviewView[] = ['overview', 'page', 'app'];
+
+/** Preview and banners on the left, details and public texts on the right. Internal fields are not part of the preview data. */
 export function PublicPageTab({
   event,
   now,
   canManage,
   aside,
+  children,
 }: {
   event: Event;
   now: number;
   canManage: boolean;
   /** Shown above the public settings, such as the event's own details. */
   aside?: ReactNode;
+  /** Shown below the banners, such as the event's files. */
+  children?: ReactNode;
 }) {
   const client = useQueryClient();
+  const [view, setView] = useState<PreviewView>('overview');
   const [as, setAs] = useState<'visitor' | 'member'>('visitor');
   const sessions = useQuery(eventSessionsQueryOptions(event.id)).data?.items ?? [];
   const shifts = useQuery(eventShiftsQueryOptions(event.id)).data?.items ?? [];
@@ -92,28 +99,17 @@ export function PublicPageTab({
     },
   });
   const fileChange = useMutation({
-    mutationFn: ({
-      file,
-      visibility,
-      isBanner,
-    }: {
-      file: EventFile;
-      visibility: EventFile['visibility'];
-      isBanner: boolean;
-    }) =>
+    mutationFn: ({ file, visibility }: { file: EventFile; visibility: EventFile['visibility'] }) =>
       updateEventFile(event.id, file.id, {
         description: file.description ?? null,
         visibility,
-        isBanner,
         expectedVersion: file.version,
       }),
     onSuccess: () => invalidateEvents(client),
   });
   const values = form.watch();
-  const images = files.filter((file) => file.contentType.startsWith('image/'));
-  const banner = files.find((file) => file.isBanner);
-  const bannerDisabled = !canManage || images.length === 0 || fileChange.isPending;
-  const documents = files.filter((file) => !file.isBanner);
+  const banner = shownArtwork(event, files, 'page');
+  const documents = files.filter((file) => !file.isBanner && !file.isOverviewBanner);
   const editable = canManage && !closed;
   const preview = previewPublicEvent(
     { ...event, publicTitle: values.title, publicDescription: values.description, publicLocation: values.location },
@@ -135,36 +131,58 @@ export function PublicPageTab({
 
   return (
     <div className="evl-public-tab">
-      <figure className="evl-preview" aria-label="Preview of the public page">
-        <div className="evl-preview__bar">
-          <span className="evl-preview__dots" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          <span className="evl-preview__url">{publicLink(event.publicId)}</span>
-          <Tag size="sm" type={live ? 'green' : 'gray'}>
-            {live ? 'Live' : 'Not live'}
-          </Tag>
-          <ContentSwitcher
-            size="sm"
-            selectedIndex={as === 'visitor' ? 0 : 1}
-            onChange={({ name }) => setAs(name as 'visitor' | 'member')}
-          >
-            <Switch name="visitor" text="Visitor" />
-            <Switch name="member" text="Member" />
-          </ContentSwitcher>
-        </div>
-        {/* The preview is a picture of the page: no focus, no clicks inside it. */}
-        <div className="evl-preview__page" inert>
-          <PublicPageView
-            event={preview}
-            mode="preview"
-            signedIn={as === 'member'}
-            bannerUrl={`${getGetEventBannerUrl(event.id)}?v=${encodeURIComponent(banner?.updatedAt ?? '')}`}
-          />
-        </div>
-      </figure>
+      <div className="evl-public-tab__side">
+        <figure className="evl-preview" aria-label="Preview of the public page">
+          <div className="evl-preview__bar">
+            <span className="evl-preview__dots" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+            {view === 'app' && <span className="evl-preview__url">{publicLink(event.publicId)}</span>}
+            <Tag size="sm" type={live ? 'green' : 'gray'}>
+              {live ? 'Live' : 'Not live'}
+            </Tag>
+            {view === 'app' && (
+              <ContentSwitcher
+                size="sm"
+                aria-label="Preview as"
+                selectedIndex={as === 'visitor' ? 0 : 1}
+                onChange={({ name }) => setAs(name as 'visitor' | 'member')}
+              >
+                <Switch name="visitor" text="Visitor" />
+                <Switch name="member" text="Member" />
+              </ContentSwitcher>
+            )}
+            <ContentSwitcher
+              size="sm"
+              aria-label="Previewed page"
+              className="evl-preview__views"
+              selectedIndex={VIEWS.indexOf(view)}
+              onChange={({ name }) => setView(name as PreviewView)}
+            >
+              <Switch name="overview" text="Overview" />
+              <Switch name="page" text="Event page" />
+              <Switch name="app" text="App page" />
+            </ContentSwitcher>
+          </div>
+          {/* The preview is a picture of the page: no focus, no clicks inside it. */}
+          <div className="evl-preview__page" inert>
+            {view === 'app' ? (
+              <PublicPageView
+                event={preview}
+                mode="preview"
+                signedIn={as === 'member'}
+                bannerUrl={`${getGetEventBannerUrl(event.id)}?v=${banner?.kind === 'image' ? banner.file.id : ''}`}
+              />
+            ) : (
+              <WebsitePreview event={event} shown={preview} files={files} place={view} />
+            )}
+          </div>
+        </figure>
+        <BannerTile event={event} files={files} canManage={canManage} />
+        {children}
+      </div>
       <div className="evl-public-tab__side">
         {aside}
         <Tile>
@@ -259,39 +277,19 @@ export function PublicPageTab({
             </Stack>
           </form>
         </Tile>
-        <Tile>
-          <Stack gap={5}>
-            <SectionHeading title="Banner and files" />
-            {fileChange.isError && (
-              <InlineNotification
-                kind="error"
-                lowContrast
-                hideCloseButton
-                title="File not updated"
-                subtitle={eventMutationMessage(fileChange.error)}
-              />
-            )}
-            {/* A disabled field greys its helper text below the contrast minimum, so the reason it is off is a
-                separate, readable line. */}
-            <Select
-              id="ev-pub-banner"
-              labelText="Banner image"
-              helperText={bannerDisabled ? undefined : 'Shown on the public page.'}
-              disabled={bannerDisabled}
-              value={banner?.id ?? ''}
-              onChange={(e) => {
-                const chosen = images.find((file) => file.id === e.target.value);
-                if (chosen) fileChange.mutate({ file: chosen, visibility: 'public', isBanner: true });
-                else if (banner) fileChange.mutate({ file: banner, visibility: banner.visibility, isBanner: false });
-              }}
-            >
-              <SelectItem value="" text="No banner" />
-              {images.map((file) => (
-                <SelectItem key={file.id} value={file.id} text={file.originalFilename} />
-              ))}
-            </Select>
-            {images.length === 0 && <p className="section-description">Upload an image under Files first.</p>}
-            {documents.length > 0 && (
+        {documents.length > 0 && (
+          <Tile>
+            <Stack gap={5}>
+              <SectionHeading title="Downloads" />
+              {fileChange.isError && (
+                <InlineNotification
+                  kind="error"
+                  lowContrast
+                  hideCloseButton
+                  title="File not updated"
+                  subtitle={eventMutationMessage(fileChange.error)}
+                />
+              )}
               <CheckboxGroup legendText="Files visitors can download">
                 {documents.map((file) => (
                   <Checkbox
@@ -301,14 +299,14 @@ export function PublicPageTab({
                     checked={file.visibility === 'public'}
                     disabled={!canManage || fileChange.isPending}
                     onChange={(_, { checked }) =>
-                      fileChange.mutate({ file, visibility: checked ? 'public' : 'internal', isBanner: false })
+                      fileChange.mutate({ file, visibility: checked ? 'public' : 'internal' })
                     }
                   />
                 ))}
               </CheckboxGroup>
-            )}
-          </Stack>
-        </Tile>
+            </Stack>
+          </Tile>
+        )}
       </div>
       <UnsavedChangesDialog guard={guard} />
     </div>

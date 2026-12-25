@@ -416,19 +416,59 @@ UPDATE event_files
 SET is_banner = false, version = version + 1, updated_at = now()
 WHERE event_id = sqlc.arg(event_id) AND is_banner AND id <> sqlc.arg(excluded_id);
 
+-- name: SetEventDrawings :one
+UPDATE events
+SET overview_drawing = sqlc.narg(overview_drawing), page_drawing = sqlc.narg(page_drawing),
+    version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version)
+RETURNING *;
+
+-- An image that is used nowhere any more becomes internal, or visitors would find it among the downloads.
+-- name: ReleaseEventBanner :exec
+UPDATE event_files
+SET is_banner = is_banner AND NOT sqlc.arg(of_page)::boolean,
+    is_overview_banner = is_overview_banner AND sqlc.arg(of_page)::boolean,
+    visibility = CASE WHEN is_banner AND is_overview_banner THEN visibility ELSE 'internal' END,
+    version = version + 1, updated_at = now()
+WHERE event_id = sqlc.arg(event_id) AND id <> sqlc.arg(excluded_id)
+  AND CASE WHEN sqlc.arg(of_page)::boolean THEN is_banner ELSE is_overview_banner END;
+
+-- name: UseEventFileAsBanner :exec
+UPDATE event_files
+SET is_banner = is_banner OR sqlc.arg(of_page)::boolean,
+    is_overview_banner = is_overview_banner OR NOT sqlc.arg(of_page)::boolean,
+    visibility = 'public', version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id);
+
+-- name: EventOverviewBannerExists :one
+SELECT EXISTS (
+    SELECT 1 FROM event_files
+    WHERE event_id = sqlc.arg(event_id) AND is_overview_banner AND visibility = 'public'
+);
+
+-- The page of an event for which nothing was chosen shows the image of the overview.
 -- name: GetEventBanner :one
 SELECT ef.*, f.original_filename, f.content_type, f.size_bytes, f.storage_key
-FROM event_files ef JOIN files f ON f.id = ef.file_id
-WHERE ef.event_id = sqlc.arg(event_id) AND ef.is_banner;
+FROM event_files ef JOIN files f ON f.id = ef.file_id JOIN events e ON e.id = ef.event_id
+WHERE ef.event_id = sqlc.arg(event_id)
+  AND CASE WHEN sqlc.arg(of_page)::boolean THEN ef.is_banner OR (ef.is_overview_banner AND e.page_drawing IS NULL)
+           ELSE ef.is_overview_banner END
+ORDER BY ef.is_banner = sqlc.arg(of_page)::boolean DESC
+LIMIT 1;
 
 -- name: GetPublicEventBanner :one
 SELECT ef.*, f.original_filename, f.content_type, f.size_bytes, f.storage_key
 FROM event_files ef JOIN files f ON f.id = ef.file_id JOIN events e ON e.id = ef.event_id
-WHERE e.public_id = sqlc.arg(public_id) AND e.is_public AND ef.is_banner AND ef.visibility = 'public';
+WHERE e.public_id = sqlc.arg(public_id) AND e.is_public AND ef.visibility = 'public'
+  AND CASE WHEN sqlc.arg(of_page)::boolean THEN ef.is_banner OR (ef.is_overview_banner AND e.page_drawing IS NULL)
+           ELSE ef.is_overview_banner END
+ORDER BY ef.is_banner = sqlc.arg(of_page)::boolean DESC
+LIMIT 1;
 
 -- name: UpdateEventFile :one
 UPDATE event_files
 SET description = sqlc.narg(description), visibility = sqlc.arg(visibility), is_banner = sqlc.arg(is_banner),
+    is_overview_banner = is_overview_banner AND sqlc.arg(visibility) = 'public',
     version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) AND version = sqlc.arg(expected_version)
 RETURNING *;

@@ -4265,6 +4265,8 @@ paths:
       tags: [Events]
       operationId: getEventBanner
       security: [{sessionCookie: []}]
+      parameters:
+        - {name: place, in: query, schema: {allOf: [{$ref: "#/components/schemas/EventBannerPlace"}], default: page}}
       responses:
         "200":
           description: Event banner image.
@@ -4282,6 +4284,23 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /events/{eventId}/banners/{place}:
+    parameters:
+      - {$ref: "#/components/parameters/EventId"}
+      - {name: place, in: path, required: true, schema: {$ref: "#/components/schemas/EventBannerPlace"}}
+    put:
+      tags: [Events]
+      operationId: setEventBanner
+      summary: Choose the drawing or image of an event on the website
+      description: |
+        Sets what the website shows with the event, in its overview or on the event's own page: a drawing, an image
+        attached to the event, or neither for the default. The default is a drawing the website picks by the title; the
+        page follows the choice for the overview. A chosen image becomes public; one that is no longer used becomes
+        internal. Also possible after the event is closed, like its files. Requires `events.manage`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SetEventBannerRequest"}}}}
+      responses: {"200": {description: Event updated., content: {application/json: {schema: {$ref: "#/components/schemas/Event"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "403": {$ref: "#/components/responses/Forbidden"}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "422": {$ref: "#/components/responses/UnprocessableEntity"}, "500": {$ref: "#/components/responses/InternalServerError"}}
+
   /public/events/{publicId}:
     parameters: [{$ref: "#/components/parameters/PublicEventId"}]
     get: {tags: [Public Events], operationId: getPublicEvent, security: [], responses: {"200": {description: Public Event data only., content: {application/json: {schema: {$ref: "#/components/schemas/PublicEvent"}}}}, "404": {$ref: "#/components/responses/NotFound"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
@@ -4297,7 +4316,10 @@ paths:
     get:
       tags: [Public Events]
       operationId: getPublicEventBanner
+      description: "The image of an event on the website. `overview` is the one of the list (`hasBanner` in `/public/website/events`), `page` the one of its own page (`hasBanner` in `/public/events/{publicId}`), which is that of the overview when nothing was chosen for the page."
       security: []
+      parameters:
+        - {name: place, in: query, schema: {allOf: [{$ref: "#/components/schemas/EventBannerPlace"}], default: page}}
       responses:
         "200":
           description: Published Event banner image.
@@ -20382,6 +20404,22 @@ components:
     EventFilePurpose:
       type: string
       enum: [attachment, banner]
+    EventBannerPlace:
+      type: string
+      description: "Where the website shows it: in the overview of the events or at the top of the event's own page."
+      enum: [overview, page]
+    EventDrawing:
+      type: string
+      description: A drawing the website has for events. A website that does not know one shows its default instead.
+      enum: [filament_printer, filament_printer_large, filament_printer_single, filament_printer_open, uv_printer, sublimation_printer, laser_cutter, laser_cutter_open, vinyl_cutter, embroidery_machine, embroidery_machine_small, screen_printing_press, cnc_mill, cnc_mill_open, lathe, drill_press, cordless_drill, electronics_bench, multimeter, bicycle, bicycle_stand, object_scanner, object_scanner_panel]
+    SetEventBannerRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion]
+      properties:
+        drawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true}
+        eventFileId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "An image attached to the event, in place of a drawing."}
+        expectedVersion: {allOf: [{$ref: "#/components/schemas/Version"}], description: Version of the event.}
 
     Event:
       type: object
@@ -20407,6 +20445,8 @@ components:
         isPublic: {type: boolean}
         publicSignupEnabled: {type: boolean}
         hasBanner: {type: boolean}
+        overviewDrawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true, description: Drawing chosen for the overview of the website. Null for the default or while an image is chosen.}
+        pageDrawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true, description: Drawing chosen for the event's page on the website. Null for the same as in the overview or while an image is chosen.}
         closedAt: {type: string, format: date-time, nullable: true}
         rangeStartsAt: {type: string, format: date-time, nullable: true}
         rangeEndsAt: {type: string, format: date-time, nullable: true}
@@ -21009,14 +21049,15 @@ components:
     EventFile:
       type: object
       additionalProperties: false
-      required: [id, eventId, fileId, visibility, isBanner, originalFilename, contentType, sizeBytes, version, createdAt, updatedAt]
+      required: [id, eventId, fileId, visibility, isBanner, isOverviewBanner, originalFilename, contentType, sizeBytes, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         eventId: {$ref: "#/components/schemas/UUIDv7"}
         fileId: {$ref: "#/components/schemas/UUIDv7"}
         description: {type: string, maxLength: 2000, nullable: true}
         visibility: {$ref: "#/components/schemas/EventFileVisibility"}
-        isBanner: {type: boolean}
+        isBanner: {type: boolean, description: Image of the event's own page.}
+        isOverviewBanner: {type: boolean, description: Image of the event in the overview of the website.}
         originalFilename: {type: string, maxLength: 255}
         contentType: {type: string, maxLength: 255}
         sizeBytes: {type: integer, format: int64, minimum: 0}
@@ -21319,6 +21360,7 @@ components:
         timeZone: {type: string, maxLength: 100}
         publicSignupEnabled: {type: boolean}
         hasBanner: {type: boolean}
+        drawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true, description: Shown when there is no banner. Null when the website picks one.}
         sessions: {type: array, items: {$ref: "#/components/schemas/PublicEventSession"}}
         shifts: {type: array, items: {$ref: "#/components/schemas/PublicEventShift"}}
         files: {type: array, items: {$ref: "#/components/schemas/PublicEventFile"}}
@@ -30584,13 +30626,15 @@ components:
     PublicWebsiteEventListItem:
       type: object
       additionalProperties: false
-      required: [publicId, title, description, location, color, status, startsAt, endsAt, registration]
+      required: [publicId, title, description, location, color, hasBanner, drawing, status, startsAt, endsAt, registration]
       properties:
         publicId: {type: string, pattern: "^[A-Za-z0-9_-]{43}$", description: "Address of the event in `/public/events/{publicId}`."}
         title: {$ref: "#/components/schemas/WebsiteText"}
         description: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
         location: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
         color: {$ref: "#/components/schemas/EventColor"}
+        hasBanner: {type: boolean, description: "Has an image for the overview, at `/public/events/{publicId}/banner?place=overview`."}
+        drawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true, description: Shown when there is no banner. Null when the website picks one.}
         status: {$ref: "#/components/schemas/EventStatus"}
         startsAt: {type: string, format: date-time, description: "Start of the public programme, else of the public shifts."}
         endsAt: {type: string, format: date-time}

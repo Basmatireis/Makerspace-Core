@@ -216,7 +216,7 @@ func TestEventsLifecyclePublicPrivacyAssignmentsAndRetention(t *testing.T) {
 		public.Files[0].FileID != uuid.Nil {
 		t.Fatalf("public files = %#v, err=%v", public.Files, err)
 	}
-	openedBanner, bannerReader, err := service.OpenPublicBanner(ctx, event.PublicID)
+	openedBanner, bannerReader, err := service.OpenPublicBanner(ctx, event.PublicID, events.BannerPlacePage)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -25,6 +25,7 @@ import type {
   EventSignupList,
   EventSignupRequest,
   EventSignupResult,
+  GetPublicEventBannerParams,
   PublicEvent,
   PublicEventRegistrationRequest,
   PublicEventRegistrationResult,
@@ -120,17 +121,29 @@ export const downloadPublicEventFile = async (publicId: string,
 );}
 
 
-export const getGetPublicEventBannerUrl = (publicId: string,) => {
+export const getGetPublicEventBannerUrl = (publicId: string,
+    params?: GetPublicEventBannerParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/public/events/${publicId}/banner`
+  return stringifiedParams.length > 0 ? `/api/v1/public/events/${publicId}/banner?${stringifiedParams}` : `/api/v1/public/events/${publicId}/banner`
 }
 
-export const getPublicEventBanner = async (publicId: string, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
+/**
+ * The image of an event on the website. `overview` is the one of the list (`hasBanner` in `/public/website/events`), `page` the one of its own page (`hasBanner` in `/public/events/{publicId}`), which is that of the overview when nothing was chosen for the page.
+ */
+export const getPublicEventBanner = async (publicId: string,
+    params?: GetPublicEventBannerParams, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
 
-  return apiFetch<Blob>(getGetPublicEventBannerUrl(publicId),
+  return apiFetch<Blob>(getGetPublicEventBannerUrl(publicId,params),
   {
     ...options,
     method: 'GET'

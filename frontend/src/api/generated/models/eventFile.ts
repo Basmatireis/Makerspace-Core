@@ -32,7 +32,10 @@ export interface EventFile {
      */
   description?: string | null;
   visibility: EventFileVisibility;
+  /** Image of the event's own page. */
   isBanner: boolean;
+  /** Image of the event in the overview of the website. */
+  isOverviewBanner: boolean;
   /** @maxLength 255 */
   originalFilename: string;
   /** @maxLength 255 */

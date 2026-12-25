@@ -19,6 +19,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EventColor } from './eventColor';
+import type { EventDrawing } from './eventDrawing';
 import type { EventGoLive } from './eventGoLive';
 import type { EventMyAssignment } from './eventMyAssignment';
 import type { EventStatus } from './eventStatus';
@@ -87,6 +88,10 @@ export interface Event {
   isPublic: boolean;
   publicSignupEnabled: boolean;
   hasBanner: boolean;
+  /** Drawing chosen for the overview of the website. Null for the default or while an image is chosen. */
+  overviewDrawing?: EventDrawing | null;
+  /** Drawing chosen for the event's page on the website. Null for the same as in the overview or while an image is chosen. */
+  pageDrawing?: EventDrawing | null;
   /** @nullable */
   closedAt?: string | null;
   /** @nullable */
