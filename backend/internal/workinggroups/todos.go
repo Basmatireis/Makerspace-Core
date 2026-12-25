@@ -461,14 +461,6 @@ var createdTodoFields = []string{
 	"groupId", "title", "assigneePersonId", "dueOn", "columnId", "repeatEveryDays", "machineId",
 }
 
-func intValue(value *int32) *int {
-	if value == nil {
-		return nil
-	}
-	result := int(*value)
-	return &result
-}
-
 func intPtr32(value *int) *int32 {
 	if value == nil {
 		return nil

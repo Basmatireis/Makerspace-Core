@@ -195,7 +195,9 @@ func (s *Service) UpdatePlan(
 	expectedVersion int64,
 	requestID *uuid.UUID,
 ) (Plan, error) {
-	return s.changePlan(ctx, p, id, func(q *workinggroupsdb.Queries, tx pgx.Tx, plan workinggroupsdb.MachineMaintenancePlan, machine workinggroupsdb.LockMachineConditionRow) error {
+	return s.changePlan(ctx, p, id, func(
+		q *workinggroupsdb.Queries, tx pgx.Tx, plan workinggroupsdb.MachineMaintenancePlan, machine workinggroupsdb.LockMachineConditionRow,
+	) error {
 		if err := cleanPlan(&input); err != nil {
 			return err
 		}
@@ -236,7 +238,9 @@ func (s *Service) UpdatePlan(
 
 // DeletePlan deletes a plan. The records stay in the history of the machine, and work in progress ends.
 func (s *Service) DeletePlan(ctx context.Context, p authorization.Principal, id uuid.UUID, requestID *uuid.UUID) error {
-	return s.inPlan(ctx, p, id, func(q *workinggroupsdb.Queries, tx pgx.Tx, plan workinggroupsdb.MachineMaintenancePlan, machine workinggroupsdb.LockMachineConditionRow) error {
+	return s.inPlan(ctx, p, id, func(
+		q *workinggroupsdb.Queries, tx pgx.Tx, plan workinggroupsdb.MachineMaintenancePlan, machine workinggroupsdb.LockMachineConditionRow,
+	) error {
 		if err := endPlanWork(ctx, tx, q, p, plan, machine, requestID); err != nil {
 			return err
 		}
@@ -250,7 +254,9 @@ func (s *Service) DeletePlan(ctx context.Context, p authorization.Principal, id 
 // StartPlan notes that the caller works on a maintenance. A plan that takes the machine out of use sets its status to
 // maintenance and remembers the one from before; only one such work runs on a machine at a time.
 func (s *Service) StartPlan(ctx context.Context, p authorization.Principal, id uuid.UUID, requestID *uuid.UUID) (Plan, error) {
-	return s.changePlan(ctx, p, id, func(q *workinggroupsdb.Queries, tx pgx.Tx, plan workinggroupsdb.MachineMaintenancePlan, machine workinggroupsdb.LockMachineConditionRow) error {
+	return s.changePlan(ctx, p, id, func(
+		q *workinggroupsdb.Queries, tx pgx.Tx, plan workinggroupsdb.MachineMaintenancePlan, machine workinggroupsdb.LockMachineConditionRow,
+	) error {
 		if plan.WorkingSince.Valid {
 			return nil
 		}
@@ -285,7 +291,9 @@ func (s *Service) StartPlan(ctx context.Context, p authorization.Principal, id u
 
 // StopPlan ends the work on a maintenance without finishing it.
 func (s *Service) StopPlan(ctx context.Context, p authorization.Principal, id uuid.UUID, requestID *uuid.UUID) (Plan, error) {
-	return s.changePlan(ctx, p, id, func(q *workinggroupsdb.Queries, tx pgx.Tx, plan workinggroupsdb.MachineMaintenancePlan, machine workinggroupsdb.LockMachineConditionRow) error {
+	return s.changePlan(ctx, p, id, func(
+		q *workinggroupsdb.Queries, tx pgx.Tx, plan workinggroupsdb.MachineMaintenancePlan, machine workinggroupsdb.LockMachineConditionRow,
+	) error {
 		if !plan.WorkingSince.Valid {
 			return nil
 		}
@@ -298,7 +306,9 @@ func (s *Service) StopPlan(ctx context.Context, p authorization.Principal, id uu
 
 // FinishPlan records a maintenance as done now. Every interval starts again.
 func (s *Service) FinishPlan(ctx context.Context, p authorization.Principal, id uuid.UUID, note string, requestID *uuid.UUID) (Plan, error) {
-	return s.changePlan(ctx, p, id, func(q *workinggroupsdb.Queries, tx pgx.Tx, plan workinggroupsdb.MachineMaintenancePlan, machine workinggroupsdb.LockMachineConditionRow) error {
+	return s.changePlan(ctx, p, id, func(
+		q *workinggroupsdb.Queries, tx pgx.Tx, plan workinggroupsdb.MachineMaintenancePlan, machine workinggroupsdb.LockMachineConditionRow,
+	) error {
 		note, err := validateText(note, "note", MaxRecordRunes, false)
 		if err != nil {
 			return err
