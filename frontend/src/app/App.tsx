@@ -81,7 +81,6 @@ import {
   SettingsPage,
   SingleSignOnPage,
   DevicesSessionsPage,
-  SignageAnnouncementsPage,
   SignageContentPage,
   SignageDisplayDetailPage,
   SignageGroupDetailPage,
@@ -89,7 +88,6 @@ import {
   SignageMediaPage,
   SignageSceneEditorPage,
   WebsiteConnectionPage,
-  WebsiteNoticesPage,
   WebsitePostEditorPage,
   WebsitePostsPage,
   StatisticsPage,
@@ -99,9 +97,10 @@ import {
   UserDetailPage,
   UsersPage,
   VisitorKioskPage,
-  MessagesPage,
+  AnnouncementsPage,
   PeopleMergePage,
 } from './routes';
+import { ANNOUNCEMENT_PERMISSIONS } from '../features/announcements/permissions';
 import { IdRedirect, LegacyRedirect, OpenDayScheduleRedirect } from './routeRedirects';
 
 function ProtectedApp() {
@@ -457,14 +456,7 @@ export function App() {
                 </PermissionRoute>
               }
             />
-            <Route
-              path="website/notices"
-              element={
-                <PermissionRoute allOf={['website.read']}>
-                  <WebsiteNoticesPage />
-                </PermissionRoute>
-              }
-            />
+            <Route path="website/notices" element={<Navigate to="/announcements" replace />} />
             <Route path="website/connection" element={<Navigate to="/settings/website" replace />} />
             <Route
               path="settings/website"
@@ -498,14 +490,7 @@ export function App() {
                 </PermissionRoute>
               }
             />
-            <Route
-              path="signage/announcements"
-              element={
-                <PermissionRoute anyOf={['signage.read', 'signage.override']}>
-                  <SignageAnnouncementsPage />
-                </PermissionRoute>
-              }
-            />
+            <Route path="signage/announcements" element={<Navigate to="/announcements" replace />} />
             <Route
               path="signage/content"
               element={
@@ -823,13 +808,14 @@ export function App() {
               }
             />
             <Route
-              path="notifications/messages"
+              path="announcements"
               element={
-                <PermissionRoute allOf={['notifications.send']}>
-                  <MessagesPage />
+                <PermissionRoute anyOf={ANNOUNCEMENT_PERMISSIONS}>
+                  <AnnouncementsPage />
                 </PermissionRoute>
               }
             />
+            <Route path="notifications/messages" element={<Navigate to="/announcements" replace />} />
             <Route
               path="people/new"
               element={

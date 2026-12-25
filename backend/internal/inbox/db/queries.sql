@@ -1,17 +1,28 @@
--- name: InsertNotification :one
-INSERT INTO inbox_notifications (id, kind, title, body, link, created_by_account_id, created_at, expires_at)
-VALUES (
-    sqlc.arg(id), sqlc.arg(kind), sqlc.arg(title), sqlc.arg(body), sqlc.narg(link),
-    sqlc.narg(created_by_account_id), sqlc.arg(created_at), sqlc.arg(expires_at)
-)
-RETURNING *;
+-- name: InsertMessage :exec
+INSERT INTO inbox_notifications (
+    id, kind, title, body, link, created_at, expires_at, appearance, level, allow_later,
+    button_kind
+) VALUES (
+    sqlc.arg(id), 'message', sqlc.arg(title), sqlc.arg(body), sqlc.narg(link),
+    sqlc.arg(created_at), sqlc.arg(expires_at), sqlc.arg(appearance), sqlc.arg(level), sqlc.arg(allow_later),
+    CASE sqlc.arg(appearance) WHEN 'dialog' THEN 'ok' ELSE 'none' END
+);
 
--- name: InsertNotificationRoles :exec
-INSERT INTO inbox_notification_roles (notification_id, role_id)
-SELECT sqlc.arg(notification_id)::uuid, role_id FROM unnest(sqlc.arg(role_ids)::text[]::uuid[]) AS role_id;
+-- name: UpdateMessage :exec
+UPDATE inbox_notifications
+SET title = sqlc.arg(title), body = sqlc.arg(body), link = sqlc.narg(link), appearance = sqlc.arg(appearance),
+    level = sqlc.arg(level), allow_later = sqlc.arg(allow_later),
+    button_kind = CASE sqlc.arg(appearance) WHEN 'dialog' THEN 'ok' ELSE 'none' END,
+    -- Never longer than a message is kept, and never before it was written.
+    expires_at = GREATEST(created_at + interval '1 microsecond', LEAST(sqlc.arg(expires_at)::timestamptz, created_at + interval '90 days'))
+WHERE id = sqlc.arg(id) AND kind = 'message';
 
--- name: CountRolesByIDs :one
-SELECT count(*) FROM roles WHERE id = ANY(sqlc.arg(role_ids)::text[]::uuid[]);
+-- name: DeleteMessage :exec
+DELETE FROM inbox_notifications WHERE id = sqlc.arg(id) AND kind = 'message';
+
+-- name: DeleteOtherRecipients :exec
+DELETE FROM inbox_recipients
+WHERE notification_id = sqlc.arg(notification_id) AND account_id <> ALL(sqlc.arg(account_ids)::text[]::uuid[]);
 
 -- name: InsertRecipients :execrows
 INSERT INTO inbox_recipients (notification_id, account_id)
@@ -45,12 +56,6 @@ ORDER BY a.id;
 
 -- name: ListEnabledAccountIDsOfPerson :many
 SELECT id FROM accounts WHERE person_id = sqlc.arg(person_id) AND status = 'enabled' ORDER BY id;
-
--- name: GetAccountPersonName :one
-SELECT p.first_name, p.last_name
-FROM accounts a
-JOIN people p ON p.id = a.person_id
-WHERE a.id = sqlc.arg(account_id);
 
 -- name: ListOwnNotifications :many
 SELECT n.id, n.kind, n.level, n.title, n.body, n.link, n.created_at, rc.read_at
@@ -88,8 +93,8 @@ DELETE FROM inbox_recipients
 WHERE notification_id = sqlc.arg(notification_id) AND account_id = sqlc.arg(account_id);
 
 -- name: DeleteOrphanedSystemNotification :exec
--- A system notification nobody holds any more carries no information. Manual messages stay until they expire so
--- the sender's list is complete.
+-- A system notification nobody holds any more carries no information. Messages stay until they expire so
+-- that the counts of their announcement are complete.
 DELETE FROM inbox_notifications n
 WHERE n.id = sqlc.arg(id)
   AND n.kind <> 'message'
@@ -97,52 +102,6 @@ WHERE n.id = sqlc.arg(id)
 
 -- name: DeleteExpiredNotifications :execrows
 DELETE FROM inbox_notifications WHERE expires_at <= sqlc.arg(now);
-
--- name: ListSentMessages :many
-SELECT n.id, n.title, n.body, n.link, n.created_at, n.expires_at,
-       p.first_name AS sender_first_name, p.last_name AS sender_last_name,
-       (SELECT count(*) FROM inbox_recipients rc WHERE rc.notification_id = n.id)::bigint AS recipient_count,
-       (SELECT count(*) FROM inbox_recipients rc WHERE rc.notification_id = n.id AND rc.read_at IS NOT NULL)::bigint AS read_count
-FROM inbox_notifications n
-LEFT JOIN accounts a ON a.id = n.created_by_account_id
-LEFT JOIN people p ON p.id = a.person_id
-WHERE n.kind = 'message' AND n.expires_at > sqlc.arg(now)
-ORDER BY n.created_at DESC, n.id DESC
-LIMIT sqlc.arg(page_limit) OFFSET sqlc.arg(page_offset);
-
--- name: CountSentMessages :one
-SELECT count(*) FROM inbox_notifications WHERE kind = 'message' AND expires_at > sqlc.arg(now);
-
--- name: ListNotificationRoles :many
-SELECT nr.notification_id, r.id AS role_id, r.name AS role_name
-FROM inbox_notification_roles nr
-JOIN roles r ON r.id = nr.role_id
-WHERE nr.notification_id = ANY(sqlc.arg(notification_ids)::text[]::uuid[])
-ORDER BY nr.notification_id, lower(r.name), r.id;
-
--- name: GetSentMessageForUpdate :one
-SELECT id, title, body, link FROM inbox_notifications
-WHERE id = sqlc.arg(id) AND kind = 'message' AND expires_at > sqlc.arg(now)
-FOR UPDATE;
-
--- name: UpdateSentMessage :exec
-UPDATE inbox_notifications
-SET title = sqlc.arg(title), body = sqlc.arg(body), link = sqlc.narg(link)
-WHERE id = sqlc.arg(id);
-
--- name: GetSentMessage :one
-SELECT n.id, n.title, n.body, n.link, n.created_at, n.expires_at,
-       p.first_name AS sender_first_name, p.last_name AS sender_last_name,
-       (SELECT count(*) FROM inbox_recipients rc WHERE rc.notification_id = n.id)::bigint AS recipient_count,
-       (SELECT count(*) FROM inbox_recipients rc WHERE rc.notification_id = n.id AND rc.read_at IS NOT NULL)::bigint AS read_count
-FROM inbox_notifications n
-LEFT JOIN accounts a ON a.id = n.created_by_account_id
-LEFT JOIN people p ON p.id = a.person_id
-WHERE n.id = sqlc.arg(id) AND n.kind = 'message';
-
--- name: DeleteSentMessage :execrows
--- Recipient rows and role rows go with it (ON DELETE CASCADE).
-DELETE FROM inbox_notifications WHERE id = sqlc.arg(id) AND kind = 'message' AND expires_at > sqlc.arg(now);
 
 -- name: DeleteNotificationsCreatedBefore :execrows
 DELETE FROM inbox_notifications WHERE created_at < sqlc.arg(before_time);

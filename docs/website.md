@@ -9,15 +9,15 @@ Texts are German with an optional English version. Without one the API returns `
 | Content  | Meaning                                                                                                                                                                                                                |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Post     | A contribution with its own page. `publishedAt` null is a draft, a future moment a planned post that appears by itself.                                                                                                |
-| Notice   | Not a post: a banner with a short text beside it, on top of the news, for a period. The public API returns one, the active notice that started last.                                                                   |
+| Notice   | Not a post: the one banner on top of the news. Written on the page [Announcements](announcements.md) or taken from an event or a break; the public API returns the most urgent one.                                    |
 | Device   | A device page of the website. The website tells the app which devices it has (see [Places](#places)); a machine is linked to one of them on its page in the app, under Website. Several machines can share one device. |
 | Material | A material type is shown in one group of the material page, chosen in the dialog of the type under Inventory › Categories, or not at all. Every active article of a shown type is on the website.                      |
 | Image    | PNG, JPEG or WebP up to 20 MiB, with description, credit and licence. Metadata such as the place is removed on upload; only the orientation stays.                                                                     |
-| Colour   | Fills the banner of a post or notice without a banner image. Its default image, when it has one, stands in for a missing picture of a post.                                                                            |
+| Colour   | Fills the banner of a post without a banner image. Its default image, when it has one, stands in for a missing picture of a post.                                                                                      |
 
 A post has one picture for the overview and its page; the editor stores it as cover and banner. A post without a picture gets a pattern in its colour on the website. `pattern` names the one chosen for the post: a machine that stands out among the others, or a general one (`WebsitePostPattern` in the contract). When it is null, or a name the website does not know, the website picks one by the title.
 
-A new post or notice without a chosen colour gets a random one that differs from the newest entry's. At least one colour always exists. The app has no page for images and colours any more: a picture belongs to its post and is deleted with it, and colours are changed through the API. Images and colours in use cannot be deleted (409 `website_in_use` lists where).
+A new post without a chosen colour gets a random one that differs from the newest entry's. At least one colour always exists. The app has no page for images and colours any more: a picture belongs to its post and is deleted with it, and colours are changed through the API. Images and colours in use cannot be deleted (409 `website_in_use` lists where).
 
 ### Places
 
@@ -111,4 +111,4 @@ Everything is limited to jobs and orders whose recipient is the visitor as a per
 
 ## Data
 
-Tables `website_*` (migrations 00170, 00171 and 00186). They name nobody; who changed what is in the audit log, with field names only. Image bytes are in the files module.
+Tables `website_*` (migrations 00170, 00171 and 00187). They name nobody; who changed what is in the audit log, with field names only. Image bytes are in the files module.

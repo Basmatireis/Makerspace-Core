@@ -8,15 +8,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/optional"
 	websitedb "github.com/Basmatireis/Makerspace-Core/backend/internal/website/db"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
-
-// PublicNotice is the current notice as the website gets it.
-type PublicNotice struct {
-	Notice
-	Color  string
-	Banner *Image
-}
 
 // PublicPost is a published post; Cover is its own or the default image of its colour.
 type PublicPost struct {
@@ -82,40 +74,33 @@ func (l looks) post(post Post) PublicPost {
 	return PublicPost{Post: post, Color: color.Hex, Banner: l.image(post.BannerImageID), Cover: cover}
 }
 
-// PublicNews returns the current notice, if any, and the published posts, newest first, with their total number.
-func (s *Service) PublicNews(ctx context.Context, limit, offset int) (*PublicNotice, []PublicPost, int64, error) {
+// PublicNews returns the published posts, newest first, with their total number.
+func (s *Service) PublicNews(ctx context.Context, limit, offset int) ([]PublicPost, int64, error) {
 	q, now := websitedb.New(s.pool), s.now()
 	look, err := loadLooks(ctx, q)
 	if err != nil {
-		return nil, nil, 0, err
-	}
-	var notice *PublicNotice
-	row, err := q.GetCurrentWebsiteNotice(ctx, now)
-	switch {
-	case err == nil:
-		current, err := noticeFrom(row)
-		if err != nil {
-			return nil, nil, 0, err
-		}
-		notice = &PublicNotice{Notice: current, Color: look.colors[current.ColorID].Hex, Banner: look.image(current.BannerImageID)}
-	case !errors.Is(err, pgx.ErrNoRows):
-		return nil, nil, 0, err
+		return nil, 0, err
 	}
 	rows, err := q.ListPublicWebsitePosts(ctx, websitedb.ListPublicWebsitePostsParams{
 		Now: now, PageLimit: int32(limit), PageOffset: int32(offset),
 	})
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, 0, err
 	}
 	posts, err := mapRows(rows, func(row websitedb.WebsitePost) (PublicPost, error) {
 		post, err := postFrom(row)
 		return look.post(post), err
 	})
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, 0, err
 	}
 	total, err := q.CountPublicWebsitePosts(ctx, now)
-	return notice, posts, total, err
+	return posts, total, err
+}
+
+// AnnouncementImage returns the image of an announcement on the website.
+func (s *Service) AnnouncementImage(ctx context.Context, id uuid.UUID) (Image, error) {
+	return getImage(ctx, websitedb.New(s.pool), id)
 }
 
 // PublicPost returns one published post by its address.

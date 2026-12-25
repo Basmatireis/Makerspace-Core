@@ -169,12 +169,4 @@ describe('Website area', () => {
     await user.click(await screen.findByRole('button', { name: 'Load current version' }));
     await waitFor(() => expect(screen.getByLabelText('Title (German)')).toHaveValue('Neuer Drucker'));
   });
-
-  it('marks the notice the website shows now', async () => {
-    mockWebsite(publisher);
-    renderRoute(<App />, '/website/notices');
-    const row = await screen.findByRole('row', { name: /Weihnachtspause/ });
-    expect(within(row).getByText('Active')).toBeInTheDocument();
-    expect(within(row).getByText('On the website now')).toBeInTheDocument();
-  });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { WebsiteNotice, WebsitePost, WebsiteText } from '../../api/generated/models';
+import type { WebsitePost, WebsiteText } from '../../api/generated/models';
 import { ApiError } from '../../api/http-client';
 import { formatDateTime } from '../../app/dateTime';
 import { hasPermission, PermissionId } from '../auth/permissions';
@@ -36,19 +36,6 @@ export function postStatus(post: Pick<WebsitePost, 'publishedAt'>, now: number):
     : { label: 'Online', type: 'green', detail };
 }
 
-export function noticeStatus(notice: Pick<WebsiteNotice, 'published' | 'startsAt' | 'endsAt'>, now: number): Status {
-  if (!notice.published) return { label: 'Draft', type: 'gray' };
-  if (Date.parse(notice.endsAt) <= now) return { label: 'Ended', type: 'gray' };
-  return Date.parse(notice.startsAt) > now ? { label: 'Planned', type: 'blue' } : { label: 'Active', type: 'green' };
-}
-
-/** The notice the website shows now: of the active ones, the one that started last. */
-export function currentNotice(notices: readonly WebsiteNotice[], now: number): WebsiteNotice | undefined {
-  return notices
-    .filter((notice) => noticeStatus(notice, now).label === 'Active')
-    .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt))[0];
-}
-
 /** Matches what the server accepts as the target of a button. */
 export const isButtonTarget = (value: string) =>
   /^https:\/\/[^\s/@\\]+/.test(value) || /^mailto:\S+@\S+$/.test(value) || /^\/(?![/\\])[^\s\\]*$/.test(value);
@@ -75,7 +62,7 @@ export function inUseReferences(error: unknown): WebsiteReference[] | null {
 
 const REFERENCES: Record<string, { label: string; href: (id: string) => string }> = {
   post: { label: 'Post', href: websitePaths.post },
-  notice: { label: 'Notice', href: () => websitePaths.notices },
+  announcement: { label: 'Announcement', href: () => '/announcements' },
   color: { label: 'Colour', href: () => websitePaths.posts },
 };
 export const referenceOf = (reference: WebsiteReference) =>

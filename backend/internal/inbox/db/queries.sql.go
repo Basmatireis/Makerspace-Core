@@ -209,28 +209,6 @@ func (q *Queries) CountOwnUnreadNotifications(ctx context.Context, arg CountOwnU
 	return count, err
 }
 
-const countRolesByIDs = `-- name: CountRolesByIDs :one
-SELECT count(*) FROM roles WHERE id = ANY($1::text[]::uuid[])
-`
-
-func (q *Queries) CountRolesByIDs(ctx context.Context, roleIds []string) (int64, error) {
-	row := q.db.QueryRow(ctx, countRolesByIDs, roleIds)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countSentMessages = `-- name: CountSentMessages :one
-SELECT count(*) FROM inbox_notifications WHERE kind = 'message' AND expires_at > $1
-`
-
-func (q *Queries) CountSentMessages(ctx context.Context, now time.Time) (int64, error) {
-	row := q.db.QueryRow(ctx, countSentMessages, now)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const deferNotificationMail = `-- name: DeferNotificationMail :exec
 UPDATE notification_mail_outbox SET next_attempt_at = $1 WHERE id = $2
 `
@@ -255,6 +233,15 @@ func (q *Queries) DeleteExpiredNotifications(ctx context.Context, now time.Time)
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteMessage = `-- name: DeleteMessage :exec
+DELETE FROM inbox_notifications WHERE id = $1 AND kind = 'message'
+`
+
+func (q *Queries) DeleteMessage(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMessage, id)
+	return err
 }
 
 const deleteNotificationMail = `-- name: DeleteNotificationMail :exec
@@ -297,10 +284,25 @@ WHERE n.id = $1
   AND NOT EXISTS (SELECT 1 FROM inbox_recipients rc WHERE rc.notification_id = n.id)
 `
 
-// A system notification nobody holds any more carries no information. Manual messages stay until they expire so
-// the sender's list is complete.
+// A system notification nobody holds any more carries no information. Messages stay until they expire so
+// that the counts of their announcement are complete.
 func (q *Queries) DeleteOrphanedSystemNotification(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteOrphanedSystemNotification, id)
+	return err
+}
+
+const deleteOtherRecipients = `-- name: DeleteOtherRecipients :exec
+DELETE FROM inbox_recipients
+WHERE notification_id = $1 AND account_id <> ALL($2::text[]::uuid[])
+`
+
+type DeleteOtherRecipientsParams struct {
+	NotificationID uuid.UUID
+	AccountIds     []string
+}
+
+func (q *Queries) DeleteOtherRecipients(ctx context.Context, arg DeleteOtherRecipientsParams) error {
+	_, err := q.db.Exec(ctx, deleteOtherRecipients, arg.NotificationID, arg.AccountIds)
 	return err
 }
 
@@ -320,43 +322,6 @@ func (q *Queries) DeleteOwnRecipient(ctx context.Context, arg DeleteOwnRecipient
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const deleteSentMessage = `-- name: DeleteSentMessage :execrows
-DELETE FROM inbox_notifications WHERE id = $1 AND kind = 'message' AND expires_at > $2
-`
-
-type DeleteSentMessageParams struct {
-	ID  uuid.UUID
-	Now time.Time
-}
-
-// Recipient rows and role rows go with it (ON DELETE CASCADE).
-func (q *Queries) DeleteSentMessage(ctx context.Context, arg DeleteSentMessageParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteSentMessage, arg.ID, arg.Now)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const getAccountPersonName = `-- name: GetAccountPersonName :one
-SELECT p.first_name, p.last_name
-FROM accounts a
-JOIN people p ON p.id = a.person_id
-WHERE a.id = $1
-`
-
-type GetAccountPersonNameRow struct {
-	FirstName string
-	LastName  string
-}
-
-func (q *Queries) GetAccountPersonName(ctx context.Context, accountID uuid.UUID) (GetAccountPersonNameRow, error) {
-	row := q.db.QueryRow(ctx, getAccountPersonName, accountID)
-	var i GetAccountPersonNameRow
-	err := row.Scan(&i.FirstName, &i.LastName)
-	return i, err
 }
 
 const getNotificationMailAddress = `-- name: GetNotificationMailAddress :one
@@ -385,146 +350,41 @@ func (q *Queries) GetNotificationMailAddress(ctx context.Context, arg GetNotific
 	return i, err
 }
 
-const getSentMessage = `-- name: GetSentMessage :one
-SELECT n.id, n.title, n.body, n.link, n.created_at, n.expires_at,
-       p.first_name AS sender_first_name, p.last_name AS sender_last_name,
-       (SELECT count(*) FROM inbox_recipients rc WHERE rc.notification_id = n.id)::bigint AS recipient_count,
-       (SELECT count(*) FROM inbox_recipients rc WHERE rc.notification_id = n.id AND rc.read_at IS NOT NULL)::bigint AS read_count
-FROM inbox_notifications n
-LEFT JOIN accounts a ON a.id = n.created_by_account_id
-LEFT JOIN people p ON p.id = a.person_id
-WHERE n.id = $1 AND n.kind = 'message'
-`
-
-type GetSentMessageRow struct {
-	ID              uuid.UUID
-	Title           string
-	Body            string
-	Link            *string
-	CreatedAt       time.Time
-	ExpiresAt       time.Time
-	SenderFirstName *string
-	SenderLastName  *string
-	RecipientCount  int64
-	ReadCount       int64
-}
-
-func (q *Queries) GetSentMessage(ctx context.Context, id uuid.UUID) (GetSentMessageRow, error) {
-	row := q.db.QueryRow(ctx, getSentMessage, id)
-	var i GetSentMessageRow
-	err := row.Scan(
-		&i.ID,
-		&i.Title,
-		&i.Body,
-		&i.Link,
-		&i.CreatedAt,
-		&i.ExpiresAt,
-		&i.SenderFirstName,
-		&i.SenderLastName,
-		&i.RecipientCount,
-		&i.ReadCount,
-	)
-	return i, err
-}
-
-const getSentMessageForUpdate = `-- name: GetSentMessageForUpdate :one
-SELECT id, title, body, link FROM inbox_notifications
-WHERE id = $1 AND kind = 'message' AND expires_at > $2
-FOR UPDATE
-`
-
-type GetSentMessageForUpdateParams struct {
-	ID  uuid.UUID
-	Now time.Time
-}
-
-type GetSentMessageForUpdateRow struct {
-	ID    uuid.UUID
-	Title string
-	Body  string
-	Link  *string
-}
-
-func (q *Queries) GetSentMessageForUpdate(ctx context.Context, arg GetSentMessageForUpdateParams) (GetSentMessageForUpdateRow, error) {
-	row := q.db.QueryRow(ctx, getSentMessageForUpdate, arg.ID, arg.Now)
-	var i GetSentMessageForUpdateRow
-	err := row.Scan(
-		&i.ID,
-		&i.Title,
-		&i.Body,
-		&i.Link,
-	)
-	return i, err
-}
-
-const insertNotification = `-- name: InsertNotification :one
-INSERT INTO inbox_notifications (id, kind, title, body, link, created_by_account_id, created_at, expires_at)
-VALUES (
-    $1, $2, $3, $4, $5,
-    $6, $7, $8
+const insertMessage = `-- name: InsertMessage :exec
+INSERT INTO inbox_notifications (
+    id, kind, title, body, link, created_at, expires_at, appearance, level, allow_later,
+    button_kind
+) VALUES (
+    $1, 'message', $2, $3, $4,
+    $5, $6, $7, $8, $9,
+    CASE $7 WHEN 'dialog' THEN 'ok' ELSE 'none' END
 )
-RETURNING id, kind, title, body, link, created_by_account_id, created_at, expires_at, rule_id, firing_id, category_id, appearance, level, toast_seconds, button_kind, button_label, button_link, only_button_closes, allow_later
 `
 
-type InsertNotificationParams struct {
-	ID                 uuid.UUID
-	Kind               string
-	Title              string
-	Body               string
-	Link               *string
-	CreatedByAccountID *uuid.UUID
-	CreatedAt          time.Time
-	ExpiresAt          time.Time
+type InsertMessageParams struct {
+	ID         uuid.UUID
+	Title      string
+	Body       string
+	Link       *string
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+	Appearance string
+	Level      string
+	AllowLater bool
 }
 
-func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotificationParams) (InboxNotification, error) {
-	row := q.db.QueryRow(ctx, insertNotification,
+func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) error {
+	_, err := q.db.Exec(ctx, insertMessage,
 		arg.ID,
-		arg.Kind,
 		arg.Title,
 		arg.Body,
 		arg.Link,
-		arg.CreatedByAccountID,
 		arg.CreatedAt,
 		arg.ExpiresAt,
+		arg.Appearance,
+		arg.Level,
+		arg.AllowLater,
 	)
-	var i InboxNotification
-	err := row.Scan(
-		&i.ID,
-		&i.Kind,
-		&i.Title,
-		&i.Body,
-		&i.Link,
-		&i.CreatedByAccountID,
-		&i.CreatedAt,
-		&i.ExpiresAt,
-		&i.RuleID,
-		&i.FiringID,
-		&i.CategoryID,
-		&i.Appearance,
-		&i.Level,
-		&i.ToastSeconds,
-		&i.ButtonKind,
-		&i.ButtonLabel,
-		&i.ButtonLink,
-		&i.OnlyButtonCloses,
-		&i.AllowLater,
-	)
-	return i, err
-}
-
-const insertNotificationRoles = `-- name: InsertNotificationRoles :exec
-INSERT INTO inbox_notification_roles (notification_id, role_id)
-SELECT $1::uuid, role_id FROM unnest($2::text[]::uuid[]) AS role_id
-`
-
-type InsertNotificationRolesParams struct {
-	NotificationID uuid.UUID
-	RoleIds        []string
-}
-
-func (q *Queries) InsertNotificationRoles(ctx context.Context, arg InsertNotificationRolesParams) error {
-	_, err := q.db.Exec(ctx, insertNotificationRoles, arg.NotificationID, arg.RoleIds)
 	return err
 }
 
@@ -636,40 +496,6 @@ func (q *Queries) ListEnabledAccountIDsWithPermission(ctx context.Context, arg L
 			return nil, err
 		}
 		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listNotificationRoles = `-- name: ListNotificationRoles :many
-SELECT nr.notification_id, r.id AS role_id, r.name AS role_name
-FROM inbox_notification_roles nr
-JOIN roles r ON r.id = nr.role_id
-WHERE nr.notification_id = ANY($1::text[]::uuid[])
-ORDER BY nr.notification_id, lower(r.name), r.id
-`
-
-type ListNotificationRolesRow struct {
-	NotificationID uuid.UUID
-	RoleID         uuid.UUID
-	RoleName       string
-}
-
-func (q *Queries) ListNotificationRoles(ctx context.Context, notificationIds []string) ([]ListNotificationRolesRow, error) {
-	rows, err := q.db.Query(ctx, listNotificationRoles, notificationIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListNotificationRolesRow{}
-	for rows.Next() {
-		var i ListNotificationRolesRow
-		if err := rows.Scan(&i.NotificationID, &i.RoleID, &i.RoleName); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -796,69 +622,6 @@ func (q *Queries) ListPinnedNotifications(ctx context.Context, arg ListPinnedNot
 	return items, nil
 }
 
-const listSentMessages = `-- name: ListSentMessages :many
-SELECT n.id, n.title, n.body, n.link, n.created_at, n.expires_at,
-       p.first_name AS sender_first_name, p.last_name AS sender_last_name,
-       (SELECT count(*) FROM inbox_recipients rc WHERE rc.notification_id = n.id)::bigint AS recipient_count,
-       (SELECT count(*) FROM inbox_recipients rc WHERE rc.notification_id = n.id AND rc.read_at IS NOT NULL)::bigint AS read_count
-FROM inbox_notifications n
-LEFT JOIN accounts a ON a.id = n.created_by_account_id
-LEFT JOIN people p ON p.id = a.person_id
-WHERE n.kind = 'message' AND n.expires_at > $1
-ORDER BY n.created_at DESC, n.id DESC
-LIMIT $3 OFFSET $2
-`
-
-type ListSentMessagesParams struct {
-	Now        time.Time
-	PageOffset int32
-	PageLimit  int32
-}
-
-type ListSentMessagesRow struct {
-	ID              uuid.UUID
-	Title           string
-	Body            string
-	Link            *string
-	CreatedAt       time.Time
-	ExpiresAt       time.Time
-	SenderFirstName *string
-	SenderLastName  *string
-	RecipientCount  int64
-	ReadCount       int64
-}
-
-func (q *Queries) ListSentMessages(ctx context.Context, arg ListSentMessagesParams) ([]ListSentMessagesRow, error) {
-	rows, err := q.db.Query(ctx, listSentMessages, arg.Now, arg.PageOffset, arg.PageLimit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListSentMessagesRow{}
-	for rows.Next() {
-		var i ListSentMessagesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Title,
-			&i.Body,
-			&i.Link,
-			&i.CreatedAt,
-			&i.ExpiresAt,
-			&i.SenderFirstName,
-			&i.SenderLastName,
-			&i.RecipientCount,
-			&i.ReadCount,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const mailDeliveryEnabled = `-- name: MailDeliveryEnabled :one
 SELECT COALESCE((SELECT enabled FROM mail_configuration LIMIT 1), false)::boolean
 `
@@ -957,24 +720,36 @@ func (q *Queries) PostponeOwnNotification(ctx context.Context, arg PostponeOwnNo
 	return result.RowsAffected(), nil
 }
 
-const updateSentMessage = `-- name: UpdateSentMessage :exec
+const updateMessage = `-- name: UpdateMessage :exec
 UPDATE inbox_notifications
-SET title = $1, body = $2, link = $3
-WHERE id = $4
+SET title = $1, body = $2, link = $3, appearance = $4,
+    level = $5, allow_later = $6,
+    button_kind = CASE $4 WHEN 'dialog' THEN 'ok' ELSE 'none' END,
+    -- Never longer than a message is kept, and never before it was written.
+    expires_at = GREATEST(created_at + interval '1 microsecond', LEAST($7::timestamptz, created_at + interval '90 days'))
+WHERE id = $8 AND kind = 'message'
 `
 
-type UpdateSentMessageParams struct {
-	Title string
-	Body  string
-	Link  *string
-	ID    uuid.UUID
+type UpdateMessageParams struct {
+	Title      string
+	Body       string
+	Link       *string
+	Appearance string
+	Level      string
+	AllowLater bool
+	ExpiresAt  time.Time
+	ID         uuid.UUID
 }
 
-func (q *Queries) UpdateSentMessage(ctx context.Context, arg UpdateSentMessageParams) error {
-	_, err := q.db.Exec(ctx, updateSentMessage,
+func (q *Queries) UpdateMessage(ctx context.Context, arg UpdateMessageParams) error {
+	_, err := q.db.Exec(ctx, updateMessage,
 		arg.Title,
 		arg.Body,
 		arg.Link,
+		arg.Appearance,
+		arg.Level,
+		arg.AllowLater,
+		arg.ExpiresAt,
 		arg.ID,
 	)
 	return err

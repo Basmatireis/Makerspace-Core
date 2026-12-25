@@ -50,7 +50,7 @@ export const getGetPublicWebsiteNewsUrl = (params?: GetPublicWebsiteNewsParams,)
 }
 
 /**
- * @summary The current notice and the published posts
+ * @summary The current announcement and the published posts
  */
 export const getPublicWebsiteNews = async (params?: GetPublicWebsiteNewsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PublicWebsiteNews> => {
 
@@ -207,7 +207,7 @@ export const getGetPublicWebsiteImageUrl = (imageId: UUIDv7,
 }
 
 /**
- * 404 unless a published post, a current notice or a published device uses the image.
+ * 404 unless a published post, a current announcement or a published device uses the image.
  * @summary An image the public website shows
  */
 export const getPublicWebsiteImage = async (imageId: UUIDv7,

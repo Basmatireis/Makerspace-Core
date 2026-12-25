@@ -7,12 +7,12 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 )
 
-// Migration 00186 replaces the descriptions of devices and material groups by the places the website tells the app. What
+// Migration 00187 replaces the descriptions of devices and material groups by the places the website tells the app. What
 // the website shows stays the same, and nothing that was not public becomes public.
 func TestWebsitePlacesMigrationKeepsWhatIsPublic(t *testing.T) {
 	pool := emptySchemaPool(t)
 	ctx := testContext(t)
-	const name = "00186_website_places.sql"
+	const name = "00187_website_places.sql"
 	all, err := filepath.Glob(filepath.Join(filepath.Dir(orderedMigrationFiles(t)[0]), "*.sql"))
 	if err != nil {
 		t.Fatal(err)

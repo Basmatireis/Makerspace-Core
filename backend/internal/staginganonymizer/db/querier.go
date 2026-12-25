@@ -55,6 +55,8 @@ type Querier interface {
 	CreatePasswordIdentity(ctx context.Context, arg CreatePasswordIdentityParams) error
 	DeleteAccountDevicePresence(ctx context.Context) error
 	DeleteAccountPresence(ctx context.Context) error
+	// They were written to people like the messages in the app; those only for the website, screens and tablets stay.
+	DeleteAppAnnouncements(ctx context.Context) error
 	DeleteAuditEvents(ctx context.Context) error
 	DeleteAuthChallenges(ctx context.Context) error
 	DeleteAuthRateLimits(ctx context.Context) error

@@ -1,5 +1,6 @@
 export * from './account-preferences/account-preferences';
 export * from './accounts/accounts';
+export * from './announcements/announcements';
 export * from './attendance/attendance';
 export * from './audit/audit';
 export * from './authentication/authentication';

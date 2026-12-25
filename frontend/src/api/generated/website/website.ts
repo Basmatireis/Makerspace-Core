@@ -19,13 +19,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
-  DeleteWebsiteNoticeParams,
   DeleteWebsitePostParams,
   UUIDv7,
   UpdateWebsiteColorRequest,
   UpdateWebsiteConnectionRequest,
   UpdateWebsiteImageRequest,
-  UpdateWebsiteNoticeRequest,
   UpdateWebsitePostRequest,
   WebsiteColor,
   WebsiteColorInput,
@@ -40,9 +38,6 @@ import type {
   WebsiteMaterial,
   WebsiteMaterialArticleRequest,
   WebsiteMaterialTypeRequest,
-  WebsiteNotice,
-  WebsiteNoticeInput,
-  WebsiteNoticeList,
   WebsitePlacesRequest,
   WebsitePost,
   WebsitePostInput,
@@ -104,7 +99,7 @@ export const getUploadWebsiteImageUrl = () => {
 }
 
 /**
- * Images may be up to 8192 px per side and 40 megapixels. `X-File-Name` is the percent-encoded UTF-8 file name.
+ * Needs `website.manage` or, for the picture of an announcement, `signage.override`. Images may be up to 8192 px per side and 40 megapixels. `X-File-Name` is the percent-encoded UTF-8 file name.
  * @summary Upload a PNG, JPEG or WebP image (20 MiB)
  */
 export const uploadWebsiteImage = async (uploadWebsiteImageBody: Blob, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteImage> => {
@@ -152,7 +147,7 @@ export const getDeleteWebsiteImageUrl = (imageId: UUIDv7,) => {
 }
 
 /**
- * Answers 409 `website_in_use` with `details.references` while a colour, post, notice or device uses the image.
+ * Answers 409 `website_in_use` with `details.references` while a colour, post, announcement or device uses the image.
  * @summary Delete an image that nothing uses
  */
 export const deleteWebsiteImage = async (imageId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
@@ -176,6 +171,7 @@ export const getDownloadWebsiteImageUrl = (imageId: UUIDv7,) => {
 }
 
 /**
+ * Needs `website.read`, `signage.read` or `signage.override`.
  * @summary Image bytes for the admin preview
  */
 export const downloadWebsiteImage = async (imageId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
@@ -367,7 +363,7 @@ export const getDeleteWebsiteColorUrl = (colorId: UUIDv7,) => {
 }
 
 /**
- * Needs `website.manage` and `website.publish`. Answers 409 `website_in_use` while a post or notice uses it and 409 `website_last_color` for the last one.
+ * Needs `website.manage` and `website.publish`. Answers 409 `website_in_use` while a post uses it and 409 `website_last_color` for the last one.
  * @summary Delete a banner colour that nothing uses
  */
 export const deleteWebsiteColor = async (colorId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
@@ -414,7 +410,7 @@ export const getCreateWebsitePostUrl = () => {
 }
 
 /**
- * Without `colorId` a random colour is chosen once and stored; it differs from the newest post or notice when there are several colours. Without `slug` one is made from the title.
+ * Without `colorId` a random colour is chosen once and stored; it differs from the newest post when there are several colours. Without `slug` one is made from the title.
  * @summary Create a draft
  */
 export const createWebsitePost = async (websitePostInput: WebsitePostInput, options?: Parameters<typeof apiFetch>[1]): Promise<WebsitePost> => {
@@ -531,111 +527,6 @@ export const setWebsitePostPublication = async (postId: UUIDv7,
     method: 'PUT',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(websitePostPublicationRequest)
-  }
-);}
-
-
-export const getListWebsiteNoticesUrl = () => {
-
-
-
-
-  return `/api/v1/website/notices`
-}
-
-/**
- * @summary All notices, latest start first
- */
-export const listWebsiteNotices = async ( options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteNoticeList> => {
-
-  return apiFetch<WebsiteNoticeList>(getListWebsiteNoticesUrl(),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-export const getCreateWebsiteNoticeUrl = () => {
-
-
-
-
-  return `/api/v1/website/notices`
-}
-
-/**
- * A notice is no post: it has a banner and a short text and no page or cover image. Changing something the public website shows also needs `website.publish`.
- * @summary Create a notice
- */
-export const createWebsiteNotice = async (websiteNoticeInput: WebsiteNoticeInput, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteNotice> => {
-
-  return apiFetch<WebsiteNotice>(getCreateWebsiteNoticeUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(websiteNoticeInput)
-  }
-);}
-
-
-export const getUpdateWebsiteNoticeUrl = (noticeId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/website/notices/${noticeId}`
-}
-
-/**
- * Changing something the public website shows also needs `website.publish`.
- * @summary Change a notice
- */
-export const updateWebsiteNotice = async (noticeId: UUIDv7,
-    updateWebsiteNoticeRequest: UpdateWebsiteNoticeRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteNotice> => {
-
-  return apiFetch<WebsiteNotice>(getUpdateWebsiteNoticeUrl(noticeId),
-  {
-    ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(updateWebsiteNoticeRequest)
-  }
-);}
-
-
-export const getDeleteWebsiteNoticeUrl = (noticeId: UUIDv7,
-    params: DeleteWebsiteNoticeParams,) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/api/v1/website/notices/${noticeId}?${stringifiedParams}` : `/api/v1/website/notices/${noticeId}`
-}
-
-/**
- * Changing something the public website shows also needs `website.publish`.
- * @summary Delete a notice
- */
-export const deleteWebsiteNotice = async (noticeId: UUIDv7,
-    params: DeleteWebsiteNoticeParams, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
-
-  return apiFetch<void>(getDeleteWebsiteNoticeUrl(noticeId,params),
-  {
-    ...options,
-    method: 'DELETE'
-
-
   }
 );}
 

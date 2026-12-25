@@ -48,6 +48,51 @@ type AccountPresence struct {
 	LastVisibleAt time.Time
 }
 
+type Announcement struct {
+	ID                  uuid.UUID
+	Title               []byte
+	Body                []byte
+	LinkLabel           []byte
+	LinkUrl             *string
+	Tone                string
+	Color               *string
+	ImageID             *uuid.UUID
+	StartsAt            time.Time
+	EndsAt              pgtype.Timestamptz
+	OnWebsite           bool
+	OnScreens           bool
+	AllDisplays         bool
+	ScreensStyle        string
+	OnKiosk             bool
+	KioskStyle          string
+	KioskMustTap        bool
+	OnApp               bool
+	AppStyle            string
+	AppAllowLater       bool
+	AppSentAt           pgtype.Timestamptz
+	InboxNotificationID *uuid.UUID
+	Version             int64
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+}
+
+type AnnouncementDisplay struct {
+	AnnouncementID uuid.UUID
+	DisplayID      uuid.UUID
+}
+
+type AnnouncementRole struct {
+	AnnouncementID uuid.UUID
+	RoleID         uuid.UUID
+}
+
+type AnnouncementSource struct {
+	Source    string
+	OnWebsite bool
+	OnScreens bool
+	OnKiosk   bool
+}
+
 type AttendanceDailyStatistic struct {
 	Day                   pgtype.Date
 	VisitorCount          int64
@@ -575,11 +620,6 @@ type InboxNotification struct {
 	ButtonLink         *string
 	OnlyButtonCloses   bool
 	AllowLater         bool
-}
-
-type InboxNotificationRole struct {
-	NotificationID uuid.UUID
-	RoleID         uuid.UUID
 }
 
 type InboxRecipient struct {
@@ -2729,22 +2769,6 @@ type WebsiteMaterialTypeName struct {
 type WebsiteMaterialVariantName struct {
 	VariantID uuid.UUID
 	Name      []byte
-}
-
-type WebsiteNotice struct {
-	ID            uuid.UUID
-	Title         []byte
-	Description   []byte
-	LinkLabel     []byte
-	LinkUrl       *string
-	ColorID       uuid.UUID
-	BannerImageID *uuid.UUID
-	Published     bool
-	StartsAt      time.Time
-	EndsAt        time.Time
-	Version       int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
 }
 
 type WebsitePlace struct {

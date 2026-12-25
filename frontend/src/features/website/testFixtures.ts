@@ -5,8 +5,6 @@ import type {
   WebsiteConnection,
   WebsiteImage,
   WebsiteMachines,
-  WebsiteMaterial,
-  WebsiteNotice,
   WebsitePost,
 } from '../../api/generated/models';
 import { currentUserFixture } from '../../test/fixtures';
@@ -16,9 +14,6 @@ export const ids = {
   post: '0192f6f8-743e-7c77-a349-cd07c3e8b111',
   purple: '0192f6f8-743e-7c77-a349-cd07c3e8b121',
   image: '0192f6f8-743e-7c77-a349-cd07c3e8b131',
-  notice: '0192f6f8-743e-7c77-a349-cd07c3e8b141',
-  variant: '0192f6f8-743e-7c77-a349-cd07c3e8b152',
-  type: '0192f6f8-743e-7c77-a349-cd07c3e8b161',
 };
 const stamp = '2026-10-19T08:00:00Z';
 
@@ -68,40 +63,6 @@ export const imageFixture = (patch: Partial<WebsiteImage> = {}): WebsiteImage =>
   ...patch,
 });
 
-export const noticeFixture = (patch: Partial<WebsiteNotice> = {}): WebsiteNotice => ({
-  id: ids.notice,
-  title: { de: 'Weihnachtspause', en: null },
-  description: { de: 'Wir sind ab 7. Jänner zurück.', en: null },
-  linkLabel: null,
-  linkUrl: null,
-  bannerImageId: null,
-  published: true,
-  startsAt: '2020-01-01T00:00:00Z',
-  endsAt: '2099-01-01T00:00:00Z',
-  colorId: ids.purple,
-  version: 1,
-  ...patch,
-});
-
-export const materialFixture = (patch: Partial<WebsiteMaterial> = {}): WebsiteMaterial => ({
-  groups: [
-    { slug: 'filament', name: { de: 'Filament', en: null } },
-    { slug: 'folie', name: { de: 'Folien', en: 'Vinyl' } },
-  ],
-  types: [
-    {
-      id: ids.type,
-      name: 'PLA',
-      group: 'filament',
-      publicName: null,
-      variants: [{ id: ids.variant, name: 'Matte', publicName: null }],
-    },
-  ],
-  colors: [{ color: 'red', publicName: { de: 'Rot', en: null } }],
-  articles: [],
-  ...patch,
-});
-
 export const machinesFixture = (patch: Partial<WebsiteMachines> = {}): WebsiteMachines => ({
   devices: [
     { slug: 'p1s', name: { de: 'Bambu Lab P1S', en: null } },
@@ -122,7 +83,6 @@ export function mockWebsite(
   permissions: PermissionId[],
   content: {
     posts?: WebsitePost[];
-    notices?: WebsiteNotice[];
     images?: WebsiteImage[];
   } = {},
 ) {
@@ -136,7 +96,6 @@ export function mockWebsite(
         ? HttpResponse.json(post)
         : HttpResponse.json({ code: 'not_found', message: 'Not found' }, { status: 404 });
     }),
-    http.get('*/api/v1/website/notices', () => HttpResponse.json({ items: content.notices ?? [noticeFixture()] })),
     http.get('*/api/v1/website/colors', () => HttpResponse.json({ items: [colorFixture()] })),
     http.get('*/api/v1/website/images', () => HttpResponse.json({ items: content.images ?? [imageFixture()] })),
   );

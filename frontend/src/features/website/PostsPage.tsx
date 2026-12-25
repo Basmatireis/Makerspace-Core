@@ -42,14 +42,9 @@ export function PostsPage() {
       New post
     </Button>
   ) : undefined;
-  const actions = (
-    <Button as={Link} to={websitePaths.notices} kind="tertiary">
-      Notices
-    </Button>
-  );
 
   return (
-    <PageShell title="Website" width="wide" actions={actions}>
+    <PageShell title="Website" width="wide">
       <QueryBoundary query={posts} label="posts">
         {items.length === 0 ? (
           <EmptyState

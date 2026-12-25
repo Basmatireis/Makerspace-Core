@@ -25,7 +25,7 @@ import { ownerInfo, ownerRefreshKeys, ownerRulesKey, ruleApi, type PlaybackOwner
 import { useMachineOptions } from './preview';
 import { SceneListFields } from './SceneListFields';
 import { newSceneListItem, sceneListDraftOf, sceneListError, type SceneListDraftItem } from './sceneListDraft';
-import { scenesQuery, templatesQuery } from './queries';
+import { scenesQuery } from './queries';
 import { visibleWidgets } from './widgets';
 
 const WEEKDAYS = [
@@ -45,8 +45,6 @@ type Values = {
   timeTo: string;
   machineIds: string[];
   machineMatch: 'any' | 'all';
-  onlyTemplates: boolean;
-  templateIds: string[];
   scenes: SceneListDraftItem[];
   multiMode: SignageMultiMode;
   alternateSeconds: number;
@@ -60,8 +58,6 @@ const initialValues = (rule?: SignageRule): Values => ({
   timeTo: rule?.timeTo ?? '10:00',
   machineIds: rule?.machineIds ?? [],
   machineMatch: rule?.machineMatch ?? 'any',
-  onlyTemplates: (rule?.announcementTemplateIds.length ?? 0) > 0,
-  templateIds: rule?.announcementTemplateIds ?? [],
   scenes: rule ? sceneListDraftOf(rule.scenes) : [newSceneListItem()],
   multiMode: rule?.multiMode ?? 'split',
   alternateSeconds: rule?.alternateSeconds ?? 10,
@@ -87,16 +83,9 @@ export function RuleModal({
   const { id: ownerId, kind: ownerKind, name: ownerName, aspectRatio } = ownerInfo(owner);
   const { machines } = useMachineOptions();
   const scenes = useQuery(scenesQuery()).data?.items;
-  const templates = useQuery(templatesQuery()).data?.items;
   const form = useForm<Values>({ defaultValues: initialValues(rule) });
   const { errors } = form.formState;
-  const [kind, machineIds, chosenScenes, multiMode, onlyTemplates] = form.watch([
-    'kind',
-    'machineIds',
-    'scenes',
-    'multiMode',
-    'onlyTemplates',
-  ]);
+  const [kind, machineIds, chosenScenes, multiMode] = form.watch(['kind', 'machineIds', 'scenes', 'multiMode']);
 
   const hasCamera = chosenScenes.some((item) =>
     visibleWidgets(scenes?.find((scene) => scene.id === item.sceneId)?.blocks ?? []).some(
@@ -105,7 +94,6 @@ export function RuleModal({
   );
   const askMulti = kind === 'machine_printing' && machineIds.length > 1 && hasCamera;
   const machineItems: Option[] = machines.map((machine) => ({ id: machine.id, label: machine.name }));
-  const templateItems: Option[] = (templates ?? []).map((template) => ({ id: template.id, label: template.name }));
 
   // The owner, the lists and the preview follow the owner's drafts (a group's members' pending changes too).
   const ownerKeys = ownerRefreshKeys({ kind: ownerKind, id: ownerId });
@@ -132,7 +120,7 @@ export function RuleModal({
           ? { machineIds: values.machineIds, machineMatch: values.machineMatch }
           : {}),
         ...(values.kind === 'announcement_active'
-          ? { announcementTemplateIds: values.onlyTemplates ? values.templateIds : [] }
+          ? { announcementTemplateIds: rule?.announcementTemplateIds ?? [] }
           : {}),
       };
       const api = ruleApi({ kind: ownerKind, id: ownerId });
@@ -279,56 +267,8 @@ export function RuleModal({
         )}
         {kind === 'announcement_active' && (
           <>
-            <Controller
-              control={form.control}
-              name="onlyTemplates"
-              render={({ field }) => (
-                <RadioButtonGroup
-                  legendText="Matches"
-                  name="rule-announcement"
-                  valueSelected={field.value ? 'only' : 'any'}
-                  onChange={(value) => field.onChange(value === 'only')}
-                >
-                  <RadioButton id="rule-announcement-any" value="any" labelText="Any announcement" />
-                  <RadioButton
-                    id="rule-announcement-only"
-                    value="only"
-                    labelText="Only announcements from certain templates"
-                  />
-                </RadioButtonGroup>
-              )}
-            />
-            {onlyTemplates && (
-              <Controller
-                control={form.control}
-                name="templateIds"
-                rules={{
-                  validate: (value) =>
-                    form.getValues('kind') !== 'announcement_active' ||
-                    !form.getValues('onlyTemplates') ||
-                    value.length > 0 ||
-                    'Choose at least one template',
-                }}
-                render={({ field }) => (
-                  <MultiSelect<Option>
-                    autoAlign
-                    key={templateItems.length}
-                    id="rule-templates"
-                    titleText="Templates"
-                    label="Choose templates"
-                    items={templateItems}
-                    itemToString={(item) => item?.label ?? ''}
-                    initialSelectedItems={templateItems.filter((item) => field.value.includes(item.id))}
-                    invalid={Boolean(errors.templateIds)}
-                    invalidText={errors.templateIds?.message}
-                    onChange={({ selectedItems }) => field.onChange((selectedItems ?? []).map((item) => item.id))}
-                  />
-                )}
-              />
-            )}
             <p className="sg-secondary">
-              Matches while a matching announcement is active on the display. The position in the list is the only
-              priority.
+              Matches while an announcement is active on the display. The position in the list is the only priority.
             </p>
           </>
         )}

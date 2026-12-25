@@ -49,7 +49,7 @@ import { KEYS, useEditorKeys, type EditorKeyAction } from './editor/useEditorKey
 export function SceneEditorPage() {
   const { sceneId = '' } = useParams();
   const query = useQuery(sceneQuery(sceneId));
-  const crumbs = [{ label: 'Signage' }, { label: 'Screens', to: signagePaths.content() }];
+  const crumbs = [{ label: 'Signage' }, { label: 'Screens', to: signagePaths.content }];
   if (query.isPending)
     return (
       <PageShell title="Screen" width="fluid" breadcrumbs={crumbs}>
@@ -266,7 +266,7 @@ function Editor({ scene }: { scene: SignageScene }) {
           kind="ghost"
           size="md"
           align="bottom-start"
-          onClick={() => void navigate(signagePaths.content())}
+          onClick={() => void navigate(signagePaths.content)}
         >
           <ArrowLeft />
         </IconButton>

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentNotice, isButtonTarget, noticeStatus, optionalTextRequest, postStatus, textRequest } from './model';
-import { noticeFixture } from './testFixtures';
+import { isButtonTarget, optionalTextRequest, postStatus, textRequest } from './model';
 
 const now = Date.parse('2026-12-24T12:00:00Z');
 
@@ -14,15 +13,6 @@ describe('website model', () => {
     expect(postStatus({ publishedAt: null }, now).label).toBe('Draft');
     expect(postStatus({ publishedAt: '2026-12-25T00:00:00Z' }, now).label).toBe('Planned');
     expect(postStatus({ publishedAt: '2026-12-24T12:00:00Z' }, now).label).toBe('Online');
-  });
-
-  it('picks the active notice that started last', () => {
-    const older = noticeFixture({ id: 'older', startsAt: '2026-12-01T00:00:00Z' });
-    const newer = noticeFixture({ id: 'newer', startsAt: '2026-12-20T00:00:00Z' });
-    const draft = noticeFixture({ id: 'draft', startsAt: '2026-12-23T00:00:00Z', published: false });
-    const ended = noticeFixture({ id: 'ended', startsAt: '2026-12-22T00:00:00Z', endsAt: '2026-12-24T12:00:00Z' });
-    expect(currentNotice([older, newer, draft, ended], now)?.id).toBe('newer');
-    expect(noticeStatus(ended, now).label).toBe('Ended');
   });
 
   it('accepts the same button targets as the server', () => {

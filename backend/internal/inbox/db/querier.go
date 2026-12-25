@@ -24,45 +24,37 @@ type Querier interface {
 	ClaimUndeliveredNotifications(ctx context.Context, arg ClaimUndeliveredNotificationsParams) ([]InboxNotification, error)
 	CountOwnNotifications(ctx context.Context, arg CountOwnNotificationsParams) (int64, error)
 	CountOwnUnreadNotifications(ctx context.Context, arg CountOwnUnreadNotificationsParams) (int64, error)
-	CountRolesByIDs(ctx context.Context, roleIds []string) (int64, error)
-	CountSentMessages(ctx context.Context, now time.Time) (int64, error)
 	DeferNotificationMail(ctx context.Context, arg DeferNotificationMailParams) error
 	DeleteExpiredNotifications(ctx context.Context, now time.Time) (int64, error)
+	DeleteMessage(ctx context.Context, id uuid.UUID) error
 	DeleteNotificationMail(ctx context.Context, id uuid.UUID) error
 	DeleteNotificationMailsCreatedBefore(ctx context.Context, beforeTime time.Time) (int64, error)
 	DeleteNotificationsCreatedBefore(ctx context.Context, beforeTime time.Time) (int64, error)
-	// A system notification nobody holds any more carries no information. Manual messages stay until they expire so
-	// the sender's list is complete.
+	// A system notification nobody holds any more carries no information. Messages stay until they expire so
+	// that the counts of their announcement are complete.
 	DeleteOrphanedSystemNotification(ctx context.Context, id uuid.UUID) error
+	DeleteOtherRecipients(ctx context.Context, arg DeleteOtherRecipientsParams) error
 	DeleteOwnRecipient(ctx context.Context, arg DeleteOwnRecipientParams) (int64, error)
-	// Recipient rows and role rows go with it (ON DELETE CASCADE).
-	DeleteSentMessage(ctx context.Context, arg DeleteSentMessageParams) (int64, error)
-	GetAccountPersonName(ctx context.Context, accountID uuid.UUID) (GetAccountPersonNameRow, error)
 	// The address is read only when the mail is sent; a deleted person or organization yields none. can_sign_in says
 	// whether the recipient is a person with an enabled account, who can open the notification settings the mail links.
 	GetNotificationMailAddress(ctx context.Context, arg GetNotificationMailAddressParams) (GetNotificationMailAddressRow, error)
-	GetSentMessage(ctx context.Context, id uuid.UUID) (GetSentMessageRow, error)
-	GetSentMessageForUpdate(ctx context.Context, arg GetSentMessageForUpdateParams) (GetSentMessageForUpdateRow, error)
-	InsertNotification(ctx context.Context, arg InsertNotificationParams) (InboxNotification, error)
-	InsertNotificationRoles(ctx context.Context, arg InsertNotificationRolesParams) error
+	InsertMessage(ctx context.Context, arg InsertMessageParams) error
 	InsertRecipients(ctx context.Context, arg InsertRecipientsParams) (int64, error)
 	// Active accounts of people who currently hold at least one of the roles.
 	ListEnabledAccountIDsByRoles(ctx context.Context, roleIds []string) ([]uuid.UUID, error)
 	ListEnabledAccountIDsOfPerson(ctx context.Context, personID uuid.UUID) ([]uuid.UUID, error)
 	// Active accounts holding a permission through a role; master holds every registered permission.
 	ListEnabledAccountIDsWithPermission(ctx context.Context, arg ListEnabledAccountIDsWithPermissionParams) ([]uuid.UUID, error)
-	ListNotificationRoles(ctx context.Context, notificationIds []string) ([]ListNotificationRolesRow, error)
 	ListOwnNotifications(ctx context.Context, arg ListOwnNotificationsParams) ([]ListOwnNotificationsRow, error)
 	// Banners and dialogs that stay on screen until the account closes, acknowledges or postpones them.
 	ListPinnedNotifications(ctx context.Context, arg ListPinnedNotificationsParams) ([]InboxNotification, error)
-	ListSentMessages(ctx context.Context, arg ListSentMessagesParams) ([]ListSentMessagesRow, error)
 	MailDeliveryEnabled(ctx context.Context) (bool, error)
 	MarkAllOwnNotificationsRead(ctx context.Context, arg MarkAllOwnNotificationsReadParams) (int64, error)
 	// Idempotent: an already read notification keeps its first read time but still counts as found.
 	MarkOwnNotificationRead(ctx context.Context, arg MarkOwnNotificationReadParams) (int64, error)
 	MarkOwnNotificationSeen(ctx context.Context, arg MarkOwnNotificationSeenParams) (int64, error)
 	PostponeOwnNotification(ctx context.Context, arg PostponeOwnNotificationParams) (int64, error)
-	UpdateSentMessage(ctx context.Context, arg UpdateSentMessageParams) error
+	UpdateMessage(ctx context.Context, arg UpdateMessageParams) error
 	// Only the latest moment the account had the application open in a visible tab on the managed device is kept.
 	UpsertAccountDevicePresence(ctx context.Context, arg UpsertAccountDevicePresenceParams) error
 	// Only the latest moment the account had the application open in a visible tab is kept.

@@ -102,58 +102,6 @@ func (q *Queries) CreateWebsiteImage(ctx context.Context, arg CreateWebsiteImage
 	return err
 }
 
-const createWebsiteNotice = `-- name: CreateWebsiteNotice :one
-INSERT INTO website_notices (id, title, description, link_label, link_url, color_id, banner_image_id, published, starts_at, ends_at)
-VALUES ($1, $2, $3, $4, $5, $6,
-        $7, $8, $9, $10)
-RETURNING id, title, description, link_label, link_url, color_id, banner_image_id, published, starts_at, ends_at, version, created_at, updated_at
-`
-
-type CreateWebsiteNoticeParams struct {
-	ID            uuid.UUID
-	Title         []byte
-	Description   []byte
-	LinkLabel     []byte
-	LinkUrl       *string
-	ColorID       uuid.UUID
-	BannerImageID *uuid.UUID
-	Published     bool
-	StartsAt      time.Time
-	EndsAt        time.Time
-}
-
-func (q *Queries) CreateWebsiteNotice(ctx context.Context, arg CreateWebsiteNoticeParams) (WebsiteNotice, error) {
-	row := q.db.QueryRow(ctx, createWebsiteNotice,
-		arg.ID,
-		arg.Title,
-		arg.Description,
-		arg.LinkLabel,
-		arg.LinkUrl,
-		arg.ColorID,
-		arg.BannerImageID,
-		arg.Published,
-		arg.StartsAt,
-		arg.EndsAt,
-	)
-	var i WebsiteNotice
-	err := row.Scan(
-		&i.ID,
-		&i.Title,
-		&i.Description,
-		&i.LinkLabel,
-		&i.LinkUrl,
-		&i.ColorID,
-		&i.BannerImageID,
-		&i.Published,
-		&i.StartsAt,
-		&i.EndsAt,
-		&i.Version,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const createWebsitePost = `-- name: CreateWebsitePost :one
 INSERT INTO website_posts (id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, pattern)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
@@ -287,15 +235,6 @@ func (q *Queries) DeleteWebsiteMaterialVariantName(ctx context.Context, variantI
 	return err
 }
 
-const deleteWebsiteNotice = `-- name: DeleteWebsiteNotice :exec
-DELETE FROM website_notices WHERE id = $1
-`
-
-func (q *Queries) DeleteWebsiteNotice(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteWebsiteNotice, id)
-	return err
-}
-
 const deleteWebsitePlaces = `-- name: DeleteWebsitePlaces :exec
 DELETE FROM website_places
 `
@@ -312,32 +251,6 @@ DELETE FROM website_posts WHERE id = $1
 func (q *Queries) DeleteWebsitePost(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteWebsitePost, id)
 	return err
-}
-
-const getCurrentWebsiteNotice = `-- name: GetCurrentWebsiteNotice :one
-SELECT id, title, description, link_label, link_url, color_id, banner_image_id, published, starts_at, ends_at, version, created_at, updated_at FROM website_notices WHERE published AND starts_at <= $1::timestamptz AND ends_at > $1::timestamptz
-ORDER BY starts_at DESC, id DESC LIMIT 1
-`
-
-func (q *Queries) GetCurrentWebsiteNotice(ctx context.Context, now time.Time) (WebsiteNotice, error) {
-	row := q.db.QueryRow(ctx, getCurrentWebsiteNotice, now)
-	var i WebsiteNotice
-	err := row.Scan(
-		&i.ID,
-		&i.Title,
-		&i.Description,
-		&i.LinkLabel,
-		&i.LinkUrl,
-		&i.ColorID,
-		&i.BannerImageID,
-		&i.Published,
-		&i.StartsAt,
-		&i.EndsAt,
-		&i.Version,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
 }
 
 const getPublicWebsitePost = `-- name: GetPublicWebsitePost :one
@@ -459,31 +372,6 @@ func (q *Queries) GetWebsiteImage(ctx context.Context, id uuid.UUID) (GetWebsite
 	return i, err
 }
 
-const getWebsiteNoticeForUpdate = `-- name: GetWebsiteNoticeForUpdate :one
-SELECT id, title, description, link_label, link_url, color_id, banner_image_id, published, starts_at, ends_at, version, created_at, updated_at FROM website_notices WHERE id = $1 FOR UPDATE
-`
-
-func (q *Queries) GetWebsiteNoticeForUpdate(ctx context.Context, id uuid.UUID) (WebsiteNotice, error) {
-	row := q.db.QueryRow(ctx, getWebsiteNoticeForUpdate, id)
-	var i WebsiteNotice
-	err := row.Scan(
-		&i.ID,
-		&i.Title,
-		&i.Description,
-		&i.LinkLabel,
-		&i.LinkUrl,
-		&i.ColorID,
-		&i.BannerImageID,
-		&i.Published,
-		&i.StartsAt,
-		&i.EndsAt,
-		&i.Version,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getWebsitePost = `-- name: GetWebsitePost :one
 SELECT id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, published_at, version, created_at, updated_at, pattern FROM website_posts WHERE id = $1
 `
@@ -539,12 +427,10 @@ func (q *Queries) GetWebsitePostForUpdate(ctx context.Context, id uuid.UUID) (We
 }
 
 const latestWebsiteColor = `-- name: LatestWebsiteColor :many
-SELECT color_id FROM (
-    SELECT color_id, created_at, id FROM website_posts UNION ALL SELECT color_id, created_at, id FROM website_notices
-) x ORDER BY created_at DESC, id DESC LIMIT 1
+SELECT color_id FROM website_posts ORDER BY created_at DESC, id DESC LIMIT 1
 `
 
-// The colour of the newest post or notice; a new one gets another.
+// The colour of the newest post; a new one gets another.
 func (q *Queries) LatestWebsiteColor(ctx context.Context) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, latestWebsiteColor)
 	if err != nil {
@@ -752,8 +638,6 @@ func (q *Queries) ListWebsiteColorNames(ctx context.Context) ([]WebsiteColorName
 
 const listWebsiteColorUses = `-- name: ListWebsiteColorUses :many
 SELECT 'post'::text AS kind, p.id, (p.title->>'de')::text AS name FROM website_posts p WHERE p.color_id = $1::uuid
-UNION ALL
-SELECT 'notice'::text, n.id, (n.title->>'de')::text FROM website_notices n WHERE n.color_id = $1::uuid
 `
 
 type ListWebsiteColorUsesRow struct {
@@ -821,7 +705,7 @@ SELECT 'color'::text AS kind, c.id, c.name FROM website_colors c WHERE c.default
 UNION ALL
 SELECT 'post'::text, p.id, (p.title->>'de')::text FROM website_posts p WHERE p.banner_image_id = $1::uuid OR p.cover_image_id = $1::uuid
 UNION ALL
-SELECT 'notice'::text, n.id, (n.title->>'de')::text FROM website_notices n WHERE n.banner_image_id = $1::uuid
+SELECT 'announcement'::text, a.id, (CASE WHEN a.on_website THEN a.title->>'de' ELSE 'Announcement' END)::text FROM announcements a WHERE a.image_id = $1::uuid
 `
 
 type ListWebsiteImageUsesRow struct {
@@ -830,6 +714,7 @@ type ListWebsiteImageUsesRow struct {
 	Name string
 }
 
+// One that is not on the website keeps its title to itself: who manages images may not see it.
 func (q *Queries) ListWebsiteImageUses(ctx context.Context, id uuid.UUID) ([]ListWebsiteImageUsesRow, error) {
 	rows, err := q.db.Query(ctx, listWebsiteImageUses, id)
 	if err != nil {
@@ -1071,46 +956,6 @@ func (q *Queries) ListWebsiteMaterialVariants(ctx context.Context) ([]ListWebsit
 			&i.MaterialTypeID,
 			&i.Name,
 			&i.PublicName,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listWebsiteNotices = `-- name: ListWebsiteNotices :many
-
-SELECT id, title, description, link_label, link_url, color_id, banner_image_id, published, starts_at, ends_at, version, created_at, updated_at FROM website_notices ORDER BY starts_at DESC, id DESC
-`
-
-// Notices -----------------------------------------------------------------------------------------------------
-func (q *Queries) ListWebsiteNotices(ctx context.Context) ([]WebsiteNotice, error) {
-	rows, err := q.db.Query(ctx, listWebsiteNotices)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []WebsiteNotice{}
-	for rows.Next() {
-		var i WebsiteNotice
-		if err := rows.Scan(
-			&i.ID,
-			&i.Title,
-			&i.Description,
-			&i.LinkLabel,
-			&i.LinkUrl,
-			&i.ColorID,
-			&i.BannerImageID,
-			&i.Published,
-			&i.StartsAt,
-			&i.EndsAt,
-			&i.Version,
-			&i.CreatedAt,
-			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1479,58 +1324,6 @@ func (q *Queries) UpdateWebsiteImage(ctx context.Context, arg UpdateWebsiteImage
 	return result.RowsAffected(), nil
 }
 
-const updateWebsiteNotice = `-- name: UpdateWebsiteNotice :one
-UPDATE website_notices SET title = $1, description = $2, link_label = $3,
-    link_url = $4, color_id = $5, banner_image_id = $6,
-    published = $7, starts_at = $8, ends_at = $9, version = version + 1, updated_at = now()
-WHERE id = $10 RETURNING id, title, description, link_label, link_url, color_id, banner_image_id, published, starts_at, ends_at, version, created_at, updated_at
-`
-
-type UpdateWebsiteNoticeParams struct {
-	Title         []byte
-	Description   []byte
-	LinkLabel     []byte
-	LinkUrl       *string
-	ColorID       uuid.UUID
-	BannerImageID *uuid.UUID
-	Published     bool
-	StartsAt      time.Time
-	EndsAt        time.Time
-	ID            uuid.UUID
-}
-
-func (q *Queries) UpdateWebsiteNotice(ctx context.Context, arg UpdateWebsiteNoticeParams) (WebsiteNotice, error) {
-	row := q.db.QueryRow(ctx, updateWebsiteNotice,
-		arg.Title,
-		arg.Description,
-		arg.LinkLabel,
-		arg.LinkUrl,
-		arg.ColorID,
-		arg.BannerImageID,
-		arg.Published,
-		arg.StartsAt,
-		arg.EndsAt,
-		arg.ID,
-	)
-	var i WebsiteNotice
-	err := row.Scan(
-		&i.ID,
-		&i.Title,
-		&i.Description,
-		&i.LinkLabel,
-		&i.LinkUrl,
-		&i.ColorID,
-		&i.BannerImageID,
-		&i.Published,
-		&i.StartsAt,
-		&i.EndsAt,
-		&i.Version,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const updateWebsitePost = `-- name: UpdateWebsitePost :one
 UPDATE website_posts SET slug = $1, title = $2, summary = $3, body = $4,
     link_label = $5, link_url = $6, color_id = $7,
@@ -1629,8 +1422,8 @@ SELECT (EXISTS (SELECT 1 FROM website_posts p JOIN website_colors c ON c.id = p.
                 WHERE p.published_at <= $1::timestamptz
                   AND (p.banner_image_id = $2::uuid OR p.cover_image_id = $2::uuid
                        OR (p.cover_image_id IS NULL AND c.default_image_id = $2::uuid)))
-     OR EXISTS (SELECT 1 FROM website_notices n WHERE n.banner_image_id = $2::uuid AND n.published
-                AND n.starts_at <= $1::timestamptz AND n.ends_at > $1::timestamptz))::boolean AS public
+     OR EXISTS (SELECT 1 FROM announcements a WHERE a.image_id = $2::uuid AND a.on_website
+                AND a.starts_at <= $1::timestamptz AND (a.ends_at IS NULL OR a.ends_at > $1::timestamptz)))::boolean AS public
 `
 
 type WebsiteImageIsPublicParams struct {
@@ -1651,10 +1444,10 @@ SELECT (EXISTS (SELECT 1 FROM website_posts p JOIN website_colors c ON c.id = p.
                 WHERE p.published_at IS NOT NULL
                   AND (p.banner_image_id = $1::uuid OR p.cover_image_id = $1::uuid
                        OR (p.cover_image_id IS NULL AND c.default_image_id = $1::uuid)))
-     OR EXISTS (SELECT 1 FROM website_notices n WHERE n.banner_image_id = $1::uuid AND n.published))::boolean AS public
+     OR EXISTS (SELECT 1 FROM announcements a WHERE a.image_id = $1::uuid AND a.on_website))::boolean AS public
 `
 
-// True while a published or planned post or a published notice (in any period) uses the image.
+// True while a published or planned post or an announcement on the website (in any period) uses the image.
 func (q *Queries) WebsiteImageIsPublicOrPlanned(ctx context.Context, id uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, websiteImageIsPublicOrPlanned, id)
 	var public bool

@@ -29,14 +29,11 @@
   margin-block-end: $spacing-05;
   @include type-style('heading-03');
 }
+.ws-heading {
+  @include type-style('heading-03');
+}
 .ws-row-link {
   cursor: pointer;
-}
-.ws-form-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: $spacing-05;
-  align-items: start;
 }
 
 // The post like on the website, beside a narrower column with what is not written into it.
@@ -57,40 +54,6 @@
   inline-size: 1rem;
   block-size: 1rem;
   border: 1px solid theme.$border-strong-01;
-}
-.ws-image-picker {
-  display: grid;
-  gap: $spacing-03;
-}
-.ws-image-picker__row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: $spacing-03;
-}
-.ws-image-picker__row > .cds--btn {
-  align-self: start;
-  // Below the label of the dropdown.
-  margin-block-start: $spacing-06;
-}
-.ws-image-picker__preview {
-  inline-size: 100%;
-  max-block-size: 12rem;
-  object-fit: contain;
-  object-position: left;
-}
-
-// How the website will show a post or notice: the banner is the image or the colour.
-.ws-look {
-  display: grid;
-  gap: $spacing-03;
-}
-.ws-look__banner {
-  display: grid;
-  place-items: end start;
-  overflow: hidden;
-  aspect-ratio: 5 / 2;
-  background-position: center;
-  background-size: cover;
 }
 
 .ws-name {
@@ -398,9 +361,6 @@ $site-quiet: #6b6785;
   }
 }
 @include breakpoint-down('md') {
-  .ws-form-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .ws-hide-narrow {
     display: none;
   }

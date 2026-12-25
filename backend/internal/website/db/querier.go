@@ -16,7 +16,6 @@ type Querier interface {
 	CountPublicWebsitePosts(ctx context.Context, now time.Time) (int64, error)
 	CreateWebsiteColor(ctx context.Context, arg CreateWebsiteColorParams) (WebsiteColor, error)
 	CreateWebsiteImage(ctx context.Context, arg CreateWebsiteImageParams) error
-	CreateWebsiteNotice(ctx context.Context, arg CreateWebsiteNoticeParams) (WebsiteNotice, error)
 	CreateWebsitePost(ctx context.Context, arg CreateWebsitePostParams) (WebsitePost, error)
 	DeleteWebsiteColor(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWebsiteColorName(ctx context.Context, color string) error
@@ -26,19 +25,16 @@ type Querier interface {
 	DeleteWebsiteMaterialType(ctx context.Context, materialTypeID uuid.UUID) error
 	DeleteWebsiteMaterialTypeName(ctx context.Context, materialTypeID uuid.UUID) error
 	DeleteWebsiteMaterialVariantName(ctx context.Context, variantID uuid.UUID) error
-	DeleteWebsiteNotice(ctx context.Context, id uuid.UUID) error
 	DeleteWebsitePlaces(ctx context.Context) error
 	DeleteWebsitePost(ctx context.Context, id uuid.UUID) error
-	GetCurrentWebsiteNotice(ctx context.Context, now time.Time) (WebsiteNotice, error)
 	GetPublicWebsitePost(ctx context.Context, arg GetPublicWebsitePostParams) (WebsitePost, error)
 	GetWebsiteColor(ctx context.Context, id uuid.UUID) (WebsiteColor, error)
 	// Connection --------------------------------------------------------------------------------------------------
 	GetWebsiteConnection(ctx context.Context) (WebsiteConnection, error)
 	GetWebsiteImage(ctx context.Context, id uuid.UUID) (GetWebsiteImageRow, error)
-	GetWebsiteNoticeForUpdate(ctx context.Context, id uuid.UUID) (WebsiteNotice, error)
 	GetWebsitePost(ctx context.Context, id uuid.UUID) (WebsitePost, error)
 	GetWebsitePostForUpdate(ctx context.Context, id uuid.UUID) (WebsitePost, error)
-	// The colour of the newest post or notice; a new one gets another.
+	// The colour of the newest post; a new one gets another.
 	LatestWebsiteColor(ctx context.Context) ([]uuid.UUID, error)
 	// Active articles of the types on the website, without quantities: only whether there is any.
 	ListPublicWebsiteMaterials(ctx context.Context) ([]ListPublicWebsiteMaterialsRow, error)
@@ -50,6 +46,7 @@ type Querier interface {
 	ListWebsiteColorUses(ctx context.Context, id uuid.UUID) ([]ListWebsiteColorUsesRow, error)
 	// Colours -----------------------------------------------------------------------------------------------------
 	ListWebsiteColors(ctx context.Context) ([]WebsiteColor, error)
+	// One that is not on the website keeps its title to itself: who manages images may not see it.
 	ListWebsiteImageUses(ctx context.Context, id uuid.UUID) ([]ListWebsiteImageUsesRow, error)
 	// Images ------------------------------------------------------------------------------------------------------
 	ListWebsiteImages(ctx context.Context) ([]ListWebsiteImagesRow, error)
@@ -63,8 +60,6 @@ type Querier interface {
 	ListWebsiteMaterialTypes(ctx context.Context) ([]ListWebsiteMaterialTypesRow, error)
 	ListWebsiteMaterialVariantIDs(ctx context.Context, materialTypeID uuid.UUID) ([]uuid.UUID, error)
 	ListWebsiteMaterialVariants(ctx context.Context) ([]ListWebsiteMaterialVariantsRow, error)
-	// Notices -----------------------------------------------------------------------------------------------------
-	ListWebsiteNotices(ctx context.Context) ([]WebsiteNotice, error)
 	// Places of the website ---------------------------------------------------------------------------------------
 	ListWebsitePlaces(ctx context.Context, kind string) ([]WebsitePlace, error)
 	// Posts -------------------------------------------------------------------------------------------------------
@@ -85,7 +80,6 @@ type Querier interface {
 	SetWebsitePostPublication(ctx context.Context, arg SetWebsitePostPublicationParams) (WebsitePost, error)
 	UpdateWebsiteColor(ctx context.Context, arg UpdateWebsiteColorParams) (WebsiteColor, error)
 	UpdateWebsiteImage(ctx context.Context, arg UpdateWebsiteImageParams) (int64, error)
-	UpdateWebsiteNotice(ctx context.Context, arg UpdateWebsiteNoticeParams) (WebsiteNotice, error)
 	UpdateWebsitePost(ctx context.Context, arg UpdateWebsitePostParams) (WebsitePost, error)
 	// A machine may take a device the website has, or keep the one it has.
 	WebsiteDeviceIsAllowed(ctx context.Context, arg WebsiteDeviceIsAllowedParams) (bool, error)
@@ -93,7 +87,7 @@ type Querier interface {
 	WebsiteGroupIsAllowed(ctx context.Context, arg WebsiteGroupIsAllowedParams) (bool, error)
 	// True while something the public website shows uses the image.
 	WebsiteImageIsPublic(ctx context.Context, arg WebsiteImageIsPublicParams) (bool, error)
-	// True while a published or planned post or a published notice (in any period) uses the image.
+	// True while a published or planned post or an announcement on the website (in any period) uses the image.
 	WebsiteImageIsPublicOrPlanned(ctx context.Context, id uuid.UUID) (bool, error)
 	// Machines ----------------------------------------------------------------------------------------------------
 	WebsiteMachineExists(ctx context.Context, id uuid.UUID) (bool, error)

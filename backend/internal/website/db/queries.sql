@@ -28,7 +28,8 @@ SELECT 'color'::text AS kind, c.id, c.name FROM website_colors c WHERE c.default
 UNION ALL
 SELECT 'post'::text, p.id, (p.title->>'de')::text FROM website_posts p WHERE p.banner_image_id = sqlc.arg(id)::uuid OR p.cover_image_id = sqlc.arg(id)::uuid
 UNION ALL
-SELECT 'notice'::text, n.id, (n.title->>'de')::text FROM website_notices n WHERE n.banner_image_id = sqlc.arg(id)::uuid;
+-- One that is not on the website keeps its title to itself: who manages images may not see it.
+SELECT 'announcement'::text, a.id, (CASE WHEN a.on_website THEN a.title->>'de' ELSE 'Announcement' END)::text FROM announcements a WHERE a.image_id = sqlc.arg(id)::uuid;
 
 -- name: WebsiteImageIsPublic :one
 -- True while something the public website shows uses the image.
@@ -36,16 +37,16 @@ SELECT (EXISTS (SELECT 1 FROM website_posts p JOIN website_colors c ON c.id = p.
                 WHERE p.published_at <= sqlc.arg(now)::timestamptz
                   AND (p.banner_image_id = sqlc.arg(id)::uuid OR p.cover_image_id = sqlc.arg(id)::uuid
                        OR (p.cover_image_id IS NULL AND c.default_image_id = sqlc.arg(id)::uuid)))
-     OR EXISTS (SELECT 1 FROM website_notices n WHERE n.banner_image_id = sqlc.arg(id)::uuid AND n.published
-                AND n.starts_at <= sqlc.arg(now)::timestamptz AND n.ends_at > sqlc.arg(now)::timestamptz))::boolean AS public;
+     OR EXISTS (SELECT 1 FROM announcements a WHERE a.image_id = sqlc.arg(id)::uuid AND a.on_website
+                AND a.starts_at <= sqlc.arg(now)::timestamptz AND (a.ends_at IS NULL OR a.ends_at > sqlc.arg(now)::timestamptz)))::boolean AS public;
 
 -- name: WebsiteImageIsPublicOrPlanned :one
--- True while a published or planned post or a published notice (in any period) uses the image.
+-- True while a published or planned post or an announcement on the website (in any period) uses the image.
 SELECT (EXISTS (SELECT 1 FROM website_posts p JOIN website_colors c ON c.id = p.color_id
                 WHERE p.published_at IS NOT NULL
                   AND (p.banner_image_id = sqlc.arg(id)::uuid OR p.cover_image_id = sqlc.arg(id)::uuid
                        OR (p.cover_image_id IS NULL AND c.default_image_id = sqlc.arg(id)::uuid)))
-     OR EXISTS (SELECT 1 FROM website_notices n WHERE n.banner_image_id = sqlc.arg(id)::uuid AND n.published))::boolean AS public;
+     OR EXISTS (SELECT 1 FROM announcements a WHERE a.image_id = sqlc.arg(id)::uuid AND a.on_website))::boolean AS public;
 
 -- Colours -----------------------------------------------------------------------------------------------------
 
@@ -72,15 +73,11 @@ SELECT id FROM website_colors ORDER BY id FOR UPDATE;
 DELETE FROM website_colors WHERE id = sqlc.arg(id);
 
 -- name: ListWebsiteColorUses :many
-SELECT 'post'::text AS kind, p.id, (p.title->>'de')::text AS name FROM website_posts p WHERE p.color_id = sqlc.arg(id)::uuid
-UNION ALL
-SELECT 'notice'::text, n.id, (n.title->>'de')::text FROM website_notices n WHERE n.color_id = sqlc.arg(id)::uuid;
+SELECT 'post'::text AS kind, p.id, (p.title->>'de')::text AS name FROM website_posts p WHERE p.color_id = sqlc.arg(id)::uuid;
 
 -- name: LatestWebsiteColor :many
--- The colour of the newest post or notice; a new one gets another.
-SELECT color_id FROM (
-    SELECT color_id, created_at, id FROM website_posts UNION ALL SELECT color_id, created_at, id FROM website_notices
-) x ORDER BY created_at DESC, id DESC LIMIT 1;
+-- The colour of the newest post; a new one gets another.
+SELECT color_id FROM website_posts ORDER BY created_at DESC, id DESC LIMIT 1;
 
 -- Posts -------------------------------------------------------------------------------------------------------
 
@@ -122,33 +119,6 @@ WHERE id = sqlc.arg(id) RETURNING *;
 
 -- name: DeleteWebsitePost :exec
 DELETE FROM website_posts WHERE id = sqlc.arg(id);
-
--- Notices -----------------------------------------------------------------------------------------------------
-
--- name: ListWebsiteNotices :many
-SELECT * FROM website_notices ORDER BY starts_at DESC, id DESC;
-
--- name: GetCurrentWebsiteNotice :one
-SELECT * FROM website_notices WHERE published AND starts_at <= sqlc.arg(now)::timestamptz AND ends_at > sqlc.arg(now)::timestamptz
-ORDER BY starts_at DESC, id DESC LIMIT 1;
-
--- name: GetWebsiteNoticeForUpdate :one
-SELECT * FROM website_notices WHERE id = sqlc.arg(id) FOR UPDATE;
-
--- name: CreateWebsiteNotice :one
-INSERT INTO website_notices (id, title, description, link_label, link_url, color_id, banner_image_id, published, starts_at, ends_at)
-VALUES (sqlc.arg(id), sqlc.arg(title), sqlc.arg(description), sqlc.narg(link_label), sqlc.narg(link_url), sqlc.arg(color_id),
-        sqlc.narg(banner_image_id), sqlc.arg(published), sqlc.arg(starts_at), sqlc.arg(ends_at))
-RETURNING *;
-
--- name: UpdateWebsiteNotice :one
-UPDATE website_notices SET title = sqlc.arg(title), description = sqlc.arg(description), link_label = sqlc.narg(link_label),
-    link_url = sqlc.narg(link_url), color_id = sqlc.arg(color_id), banner_image_id = sqlc.narg(banner_image_id),
-    published = sqlc.arg(published), starts_at = sqlc.arg(starts_at), ends_at = sqlc.arg(ends_at), version = version + 1, updated_at = now()
-WHERE id = sqlc.arg(id) RETURNING *;
-
--- name: DeleteWebsiteNotice :exec
-DELETE FROM website_notices WHERE id = sqlc.arg(id);
 
 -- Material ----------------------------------------------------------------------------------------------------
 
