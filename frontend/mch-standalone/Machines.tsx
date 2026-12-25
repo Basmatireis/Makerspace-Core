@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button, Select, SelectItem, Stack, TableToolbar, TableToolbarContent, TableToolbarSearch, TextInput } from '@carbon/react';
 import { Add, ArrowRight, Tools, WarningAlt } from '@carbon/icons-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { BatchFilter, type FilterCategory, type FilterValues } from '../src/app/BatchFilter';
 import { PageShell } from '../src/app/PageShell';
 import { DetailPanel, DetailPanelSection } from '../src/app/components/DetailPanel';
 import { ListWithPanel, useListPanelLayout } from '../src/app/components/ListWithPanel';
@@ -10,8 +11,8 @@ import { Dialog } from './Dialog';
 import { PageSectionTabs } from '../src/features/machinelogbook/components/machineParts';
 import { Picture } from './art';
 import { Plans } from './Maintenance';
-import { GROUPS, progressOf, stateOf, type Machine } from './model';
-import { Bar, Now, reason, ReportDialog, Rows, Status, StatusButton, StatusDialog, ToDo, Two } from './parts';
+import { GROUPS, progressOf, stateOf, type Machine, type State } from './model';
+import { Bar, Now, reason, ReportDialog, Rows, STATE, Status, StatusButton, StatusDialog, ToDo, Two } from './parts';
 import { useStore } from './store';
 import { Slots } from './Slots';
 
@@ -57,33 +58,37 @@ function AddDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-type Filter = 'free' | 'todo' | 'retired' | null;
+const STATES: State[] = ['free', 'running', 'limits', 'maintenance', 'broken', 'check', 'retired'];
 function List() {
   const { machines, plans, manager } = useStore();
   const [params, setParams] = useSearchParams();
   const fits = useListPanelLayout();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Filter>(null);
+  const [filter, setFilter] = useState<FilterValues>({});
+  const passes = (key: string, ...values: string[]) => !filter[key]?.length || values.some((v) => filter[key].includes(v));
   const [adding, setAdding] = useState(false);
   const due = (m: Machine) => plans.filter((p) => p.machine === m.id && progressOf(p).tone === 'late').length;
-  const todo = (m: Machine) => m.use !== 'yes' || stateOf(m) === 'check' || m.problems.length + due(m) > 0;
-  const shown = machines.filter((m) => (filter === 'retired') === Boolean(m.retired) && (filter !== 'free' || ['free', 'limits'].includes(stateOf(m))) && (filter !== 'todo' || todo(m)) && `${m.name} ${m.process} ${m.group ?? ''} ${m.note ?? ''} ${m.now?.job ?? ''}`.toLowerCase().includes(query.toLowerCase()));
+  const todo = (m: Machine) => [m.problems.length > 0 && 'problem', due(m) > 0 && 'late'].filter((v) => v !== false);
+  // Retired machines are only listed when somebody asks for them.
+  const shown = machines.filter((m) => (!m.retired || filter.status?.includes('retired')) && passes('status', stateOf(m)) && passes('group', m.group ?? '-') && passes('todo', ...todo(m)) && `${m.name} ${m.process} ${m.group ?? ''} ${m.note ?? ''} ${m.now?.job ?? ''}`.toLowerCase().includes(query.toLowerCase()));
   // The groups keep their order and the machines theirs, whatever their status is: a machine is always in the same place.
   const groups = [...GROUPS, null].map((group) => ({ title: group ?? 'Without a group', rows: shown.filter((m) => m.group === group) }));
   const first = groups.flatMap((g) => g.rows)[0];
   const selected = shown.find((m) => m.id === params.get('machine')) ?? first;
   const open = (m: Machine) => (fits ? setParams({ machine: m.id }, { replace: true }) : void navigate(`/workshop/machines/${m.id}`));
-  const toggle = (value: Filter, text: string) => <Button kind="ghost" className="mc-toggle" aria-pressed={filter === value} onClick={() => setFilter(filter === value ? null : value)}>{text}</Button>;
+  const categories: FilterCategory[] = [
+    { key: 'status', label: 'Status', options: STATES.filter((id) => id !== 'retired' || manager).map((id) => ({ id, label: STATE[id].text })) },
+    { key: 'group', label: 'Working group', options: [...GROUPS.map((g) => ({ id: g, label: g })), { id: '-', label: 'Without a group' }] },
+    { key: 'todo', label: 'To do', options: [{ id: 'problem', label: 'Problem reported' }, { id: 'late', label: 'Maintenance is late' }] },
+  ];
   return (
     <ListWithPanel panelLabel="Machine details" panel={selected ? <Panel key={selected.id} machine={selected} /> : null}>
       <div className="mc-list">
         <TableToolbar aria-label="Machines">
           <TableToolbarContent className="mc-toolbar">
             <TableToolbarSearch persistent placeholder="Search" onChange={(event) => setQuery(typeof event === 'string' ? event : event.target.value)} />
-            {toggle('free', 'Free')}
-            {toggle('todo', 'Needs attention')}
-            {manager && toggle('retired', 'Retired')}
+            <BatchFilter id="machines" label="Machines" categories={categories} applied={filter} onApply={setFilter} onReset={() => setFilter({})} />
             {manager && <Button renderIcon={Add} onClick={() => setAdding(true)}>Add</Button>}
           </TableToolbarContent>
         </TableToolbar>

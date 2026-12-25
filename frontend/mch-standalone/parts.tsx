@@ -10,7 +10,7 @@ import { useStore } from './store';
 
 // Status ------------------------------------------------------------------------
 
-const STATE: Record<State, { text: string; icon: typeof Tools }> = {
+export const STATE: Record<State, { text: string; icon: typeof Tools }> = {
   free: { text: 'Free', icon: CheckmarkFilled },
   running: { text: 'In use', icon: InProgress },
   limits: { text: 'With limits', icon: WarningAltFilled },

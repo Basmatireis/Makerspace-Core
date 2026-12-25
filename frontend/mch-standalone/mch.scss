@@ -13,7 +13,6 @@
 .mc-plain { border: 0; padding: 0; margin: 0; }
 .wx-sample { align-self: center; margin-inline-end: $spacing-05; color: colors.$gray-30; @include type-style('label-01'); }
 .mc-viewas { align-self: center; margin-inline-end: $spacing-05; padding: $spacing-02 $spacing-04; border: 1px solid colors.$gray-60; background: none; color: #fff; cursor: pointer; white-space: nowrap; @include type-style('label-01'); &:hover { background: rgb(255 255 255 / 12%); } &:focus-visible { outline: 2px solid #fff; } }
-.mc-toggle[aria-pressed='true'] { background: theme.$layer-selected-01; color: theme.$text-primary; }
 small { color: theme.$text-secondary; @include type-style('helper-text-01'); }
 .mc-art { flex: none; color: theme.$icon-primary; }
 .mc-lines { display: grid; gap: $spacing-01; min-inline-size: 0; > span { overflow-wrap: anywhere; } }
@@ -30,22 +29,27 @@ small { color: theme.$text-secondary; @include type-style('helper-text-01'); }
 
 // Tables
 .mc-list { container: list / inline-size; min-inline-size: 0; background: theme.$layer-01; }
-.mc-toolbar.cds--toolbar-content { inline-size: 100%; > .cds--search, > .cds--toolbar-search-container-persistent { flex: 1; min-inline-size: 8rem; } > .cds--btn { flex: none; } }
+.mc-toolbar.cds--toolbar-content { inline-size: 100%; > .cds--search, > .cds--toolbar-search-container-persistent { flex: 1; min-inline-size: 8rem; } > .cds--btn, > .app-batch-filter { flex: none; } }
 .mc-grow { flex: 1; }
 .mc-empty { padding: $spacing-07 $spacing-05; color: theme.$text-secondary; @include type-style('body-compact-01'); }
 .mc-table.cds--data-table { table-layout: fixed; inline-size: 100%; td { vertical-align: middle; padding-block: $spacing-03; } }
-.mc-table.cds--data-table .mc-group { block-size: 2.5rem; }
 .mc-table.cds--data-table thead tr { block-size: 3rem; th { vertical-align: middle; padding-block: 0; } }
-.mc-table .mc-group th { block-size: 2.5rem; padding: $spacing-03 $spacing-05; border-block-end: 1px solid theme.$border-subtle-01; background: theme.$layer-01; color: theme.$text-primary; text-align: start; vertical-align: bottom; @include type-style('heading-compact-01'); span { margin-inline-start: $spacing-03; color: theme.$text-secondary; font-weight: 400; } }
-.mc-table .mc-group:hover th { background: theme.$layer-01; }
+// A group starts on the ground of the page, so that its rows read as a block of their own.
+.mc-table.cds--data-table .mc-group { block-size: 3rem; }
+.mc-table .mc-group th, .mc-table .mc-group:hover th { block-size: 3rem; padding: $spacing-05 $spacing-05 $spacing-03; border: 0; background: theme.$background; color: theme.$text-primary; text-align: start; vertical-align: bottom; @include type-style('heading-compact-01'); span { margin-inline-start: $spacing-03; color: theme.$text-secondary; font-weight: 400; } }
+.mc-table.cds--data-table tbody tr:last-child td { border-block-end-color: transparent; }
+// What is over steps back behind what is still to come.
+.mc-table button.mc-past:not(.cds--btn) { @include type-style('body-compact-01'); }
 .mc-pick { cursor: pointer; }
 .mc-name { display: flex; align-items: center; gap: $spacing-05; min-inline-size: 0; }
 .mc-table button:not(.cds--btn) { padding: 0; border: 0; background: none; color: theme.$text-primary; text-align: start; cursor: pointer; @include type-style('heading-compact-01'); &:focus-visible { outline: 2px solid theme.$focus; outline-offset: 2px; } }
-.mc-c-name { inline-size: 38%; } .mc-c-status { inline-size: 9.5rem; } .mc-c-flags { inline-size: 6rem; }
-.mc-c-slot { inline-size: 4.5rem; } .mc-c-left { inline-size: 10rem; } .mc-c-act { inline-size: 7rem; } .mc-c-date, .mc-c-when { inline-size: 8rem; } .mc-c-result { inline-size: 8.5rem; }
+.mc-c-name { inline-size: 38%; } .mc-c-status { inline-size: 9.5rem; }
+// Carbon lets the last column take what is left over; here it is as narrow as its content and ends at the edge.
+.mc-table.cds--data-table { .mc-c-flags { inline-size: 6.5rem; } .mc-c-act { inline-size: 7rem; } .mc-c-slotact { inline-size: 9.5rem; } .mc-c-who { inline-size: 11rem; } .mc-c-flags, .mc-c-act { text-align: end; } }
+.mc-c-slot { inline-size: 4.5rem; } .mc-c-left { inline-size: 10rem; } .mc-c-date, .mc-c-when { inline-size: 8rem; } .mc-c-result { inline-size: 8.5rem; }
 .mc-table th.mc-c-act .cds--table-header-label { visibility: hidden; }
-.mc-c-act .cds--btn { margin-inline-start: -$spacing-05; }
-.mc-flags { display: flex; gap: $spacing-04; > span { display: inline-flex; align-items: center; gap: $spacing-02; } }
+.mc-c-act .cds--btn { margin-inline-end: -$spacing-05; }
+.mc-flags { display: flex; justify-content: flex-end; gap: $spacing-04; > span { display: inline-flex; align-items: center; gap: $spacing-02; } }
 .mc-details { display: grid; gap: $spacing-02; }
 .mc-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mc-clamp { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -72,7 +76,7 @@ button.mc-textlink.mc-textlink { padding: 0; border: 0; background: none; color:
 .mc-spoolline { display: flex; flex-wrap: wrap; align-items: center; column-gap: $spacing-04; .mc-status { gap: $spacing-02; svg { inline-size: 0.875rem; } } }
 .mc-grams { display: inline-flex; align-items: center; gap: $spacing-02; font-variant-numeric: tabular-nums; }
 .mc-full { grid-column: 1 / -1; }
-.mc-c-seen { inline-size: 32%; } .mc-c-slotact { inline-size: 9.5rem; } th.mc-c-slotact .cds--table-header-label { visibility: hidden; }
+.mc-c-seen { inline-size: 32%; } th.mc-c-slotact .cds--table-header-label { visibility: hidden; }
 .mc-slotact { display: flex; justify-content: flex-end; align-items: center; .cds--btn { white-space: nowrap; } }
 .mc-nfc { display: inline-flex; align-items: center; gap: $spacing-02; font-variant-numeric: tabular-nums; }
 .mc-reads { display: grid; gap: $spacing-03; padding: $spacing-04 $spacing-05; background: theme.$layer-02; @include type-style('body-compact-01'); }
@@ -125,7 +129,7 @@ button.mc-textlink.mc-textlink { padding: 0; border: 0; background: none; color:
 @media (max-width: 66rem) { .wx-sample { display: none; } }
 @container list (max-width: 36rem) { .mc-table.cds--data-table { table-layout: auto; } .mc-c-status { white-space: nowrap; } .mc-c-flags, .mc-c-details { display: none; } .mc-c-name { inline-size: auto; } }
 @media (max-width: 42rem) {
-  .mc-toolbar.cds--toolbar-content { flex-wrap: wrap; block-size: auto; > .cds--search, > .cds--toolbar-search-container-persistent { flex-basis: 100%; } > .cds--btn { flex: 1; max-inline-size: none; white-space: nowrap; } > .cds--btn--primary { flex-basis: 100%; } }
+  .mc-toolbar.cds--toolbar-content { flex-wrap: wrap; block-size: auto; > .cds--search, > .cds--toolbar-search-container-persistent { flex: 1 1 calc(100% - 3rem); min-inline-size: 0; } > .cds--btn { flex: 1; max-inline-size: none; white-space: nowrap; } > .cds--btn--primary { flex-basis: 100%; } }
   .cds--table-toolbar:has(.mc-toolbar) { block-size: auto; }
   .mc-wide { display: none; }
   .mc-table:has(.mc-c-seen) { display: block; thead { display: none; } tbody { display: block; inline-size: 100%; } tr { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: $spacing-02 $spacing-03; block-size: auto; padding: $spacing-04 $spacing-05; border-block-end: 1px solid theme.$border-subtle-01; } td { block-size: auto; inline-size: auto; padding: 0; border: 0; background: none; } .mc-c-seen { display: none; } .mc-c-slotact { grid-column: 2 / -1; } .mc-slotact { justify-content: flex-start; margin-inline-start: -$spacing-05; } }

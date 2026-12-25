@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Button, Checkbox, FormLabel, NumberInput, Select, SelectItem, Stack, TableToolbar, TableToolbarContent, TableToolbarSearch, TextArea, TextInput, Toggle } from '@carbon/react';
 import { Add, TrashCan } from '@carbon/icons-react';
+import { BatchFilter, type FilterCategory, type FilterValues } from '../src/app/BatchFilter';
 import { useNotify } from '../src/app/toasts';
 import { Dialog } from './Dialog';
 import { DetailPanel, DetailPanelSection } from '../src/app/components/DetailPanel';
 import { ListWithPanel, useListPanelLayout } from '../src/app/components/ListWithPanel';
 import { Bar, Due, Rows, Two } from './parts';
 import { Picture } from './art';
-import { byDue, canSet, everyText, ME, newId, progressOf, type Entry, type Interval, type Machine, type Plan } from './model';
+import { byDue, canSet, everyText, GROUPS, ME, newId, progressOf, type Entry, type Interval, type Machine, type Plan } from './model';
 import { useStore } from './store';
 
 const PEOPLE = ['Alex Brunner', 'Hannah Fischer', 'Jana Lehner', 'Lea Winter', 'Mia Gruber', 'Nico Maier'];
@@ -160,7 +161,8 @@ export function Plans({ machine }: { machine?: string }) {
   const { plans, machines, manager } = useStore();
   const fits = useListPanelLayout();
   const [query, setQuery] = useState('');
-  const [mine, setMine] = useState(false);
+  const [filter, setFilter] = useState<FilterValues>({});
+  const passes = (key: string, value: string) => !filter[key]?.length || filter[key].includes(value);
   const [picked, setPicked] = useState('');
   const [doing, setDoing] = useState<Plan | null>(null);
   const [editing, setEditing] = useState<{ plan?: Plan } | null>(null);
@@ -169,9 +171,9 @@ export function Plans({ machine }: { machine?: string }) {
   const own = machines.find((m) => m.id === machine);
   const found = (text: string) => text.toLowerCase().includes(query.toLowerCase());
   const due = plans
-    .filter((p) => (!machine || p.machine === machine) && (!mine || p.who === ME || (!p.who && canSet(of(p), false))) && found(`${p.task} ${of(p).name} ${p.who ?? ''}`))
+    .filter((p) => (!machine || p.machine === machine) && passes('kind', 'plan') && passes('due', progressOf(p).tone) && passes('who', p.who ?? '-') && passes('group', of(p).group ?? '-') && found(`${p.task} ${of(p).name} ${p.who ?? ''}`))
     .sort(byDue);
-  const past = (own?.log ?? []).filter((e) => found(`${e.text} ${KINDS[e.kind]} ${e.at} ${e.by ?? ''}`));
+  const past = (own?.log ?? []).filter((e) => passes('kind', e.kind) && found(`${e.text} ${KINDS[e.kind]} ${e.at} ${e.by ?? ''}`));
   const tones = [['late', 'Due'], ['soon', 'Soon'], ['ok', 'Later']] as const;
   const groups: { title: string; rows: Row[] }[] = [
     ...tones.map(([tone, title]) => ({ title, rows: due.filter((p) => progressOf(p).tone === tone).map((p) => ({ id: p.id, plan: p })) })),
@@ -181,23 +183,30 @@ export function Plans({ machine }: { machine?: string }) {
   const selected = rows.find((r) => r.id === picked) ?? rows[0];
   const plan = selected?.plan;
   const may = own ? canSet(own, manager) : true;
-  const panel = plan ? <PlanPanel plan={plan} onDo={() => setDoing(plan)} onEdit={() => setEditing({ plan })} /> : selected?.entry && own ? <EntryPanel entry={selected.entry} machine={own} /> : <DetailPanel><p className="mc-quiet">{query ? 'Nothing found.' : 'Nothing planned yet.'}</p></DetailPanel>;
+  const panel = plan ? <PlanPanel plan={plan} onDo={() => setDoing(plan)} onEdit={() => setEditing({ plan })} /> : selected?.entry && own ? <EntryPanel entry={selected.entry} machine={own} /> : <DetailPanel><p className="mc-quiet">{query || filter.kind?.length ? 'Nothing found.' : 'Nothing planned yet.'}</p></DetailPanel>;
+  const categories: FilterCategory[] = own
+    ? [{ key: 'kind', label: 'Show', options: [{ id: 'plan', label: 'Planned maintenance' }, { id: 'maintenance', label: 'Maintenance done' }, { id: 'problem', label: 'Problems' }, { id: 'status', label: 'Status changes' }, ...(own.slots ? [{ id: 'printer', label: 'Reported by the printer' }] : [])] }]
+    : [
+        { key: 'due', label: 'Due', options: tones.map(([id, label]) => ({ id, label })) },
+        { key: 'who', label: 'Who', options: [{ id: ME, label: 'You' }, { id: '-', label: 'Whoever has time' }, ...PEOPLE.filter((name) => name !== ME && plans.some((p) => p.who === name)).map((name) => ({ id: name, label: name }))] },
+        { key: 'group', label: 'Working group', options: GROUPS.map((g) => ({ id: g, label: g })) },
+      ];
   const titleOf = (r: Row) => r.plan?.task ?? r.entry!.text;
   const list = (
     <div className="mc-list">
       <TableToolbar aria-label="Maintenance">
         <TableToolbarContent className="mc-toolbar">
           <TableToolbarSearch persistent placeholder="Search" onChange={(event) => setQuery(typeof event === 'string' ? event : event.target.value)} />
-          {!machine && <Button kind="ghost" aria-pressed={mine} className="mc-toggle" onClick={() => setMine(!mine)}>For me</Button>}
+          <BatchFilter id="maintenance" label="Maintenance" categories={categories} applied={filter} onApply={setFilter} onReset={() => setFilter({})} />
           {machine && may && <Button kind="ghost" onClick={() => setLogging(true)}>Log a repair</Button>}
           {may && <Button renderIcon={Add} onClick={() => setEditing({})}>New plan</Button>}
         </TableToolbarContent>
       </TableToolbar>
-      <Rows label="Maintenance" empty={own && !query ? 'No maintenance planned, and nothing has happened yet.' : 'Nothing found.'} selected={fits ? selected?.id : undefined} onSelect={(r) => setPicked(r.id)} groups={groups}
+      <Rows label="Maintenance" empty={own && !query && !filter.kind?.length ? 'No maintenance planned, and nothing has happened yet.' : 'Nothing found.'} selected={fits ? selected?.id : undefined} onSelect={(r) => setPicked(r.id)} groups={groups}
         cols={[
-          { header: own ? 'What' : 'Task', className: 'mc-c-name', cell: (r) => <Two sub={r.entry ? KINDS[r.entry.kind] : own ? everyText(r.plan!.every) : of(r.plan!).name}><button type="button" onClick={() => setPicked(r.id)}>{titleOf(r)}</button></Two> },
+          { header: own ? 'What' : 'Task', className: 'mc-c-task', cell: (r) => <Two sub={r.entry ? KINDS[r.entry.kind] : own ? everyText(r.plan!.every) : of(r.plan!).name}><button type="button" className={r.entry && 'mc-past'} onClick={() => setPicked(r.id)}>{titleOf(r)}</button></Two> },
           { header: own ? 'When' : 'Due', className: 'mc-c-status', cell: ({ plan: p, entry: e }) => (p ? <Due plan={p} /> : e!.at) },
-          { header: 'Who', className: 'mc-c-details', cell: ({ plan: p, entry: e }) => (e ? e.by : of(p!).working?.plan === p!.id ? `${of(p!).working!.by} is on it` : (p!.who ?? <span className="mc-quiet">Whoever has time</span>)) },
+          { header: 'Who', className: 'mc-c-details mc-c-who', cell: ({ plan: p, entry: e }) => (e ? e.by : of(p!).working?.plan === p!.id ? `${of(p!).working!.by} is on it` : (p!.who ?? <span className="mc-quiet">Whoever has time</span>)) },
         ]} />
     </div>
   );
