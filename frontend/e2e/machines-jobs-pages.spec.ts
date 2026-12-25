@@ -275,13 +275,13 @@ test.describe('dialogs pass axe and fit a 375px phone', () => {
 
   test('add machine', async ({ page }) => {
     await page.goto(`${base}/machines`);
-    await page.getByRole('toolbar', { name: 'Machines' }).getByRole('button', { name: 'Add machine' }).click();
+    await page.getByRole('button', { name: 'Add machine' }).click();
     await checkDialog(page, page.getByRole('dialog', { name: 'Add machine' }));
   });
 
   test('add machine wizard, printer type', async ({ page }) => {
     await page.goto(`${base}/machines`);
-    await page.getByRole('toolbar', { name: 'Machines' }).getByRole('button', { name: 'Add machine' }).click();
+    await page.getByRole('button', { name: 'Add machine' }).click();
     const dialog = page.getByRole('dialog', { name: 'Add machine' });
     await dialog.getByLabel('Process').selectOption({ label: '3D printer' });
     await expect(dialog.getByRole('radio', { name: /Bambu Lab H2D/ })).toBeVisible();
