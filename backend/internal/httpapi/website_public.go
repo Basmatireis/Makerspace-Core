@@ -118,8 +118,7 @@ func (s *Server) GetPublicWebsiteMaterial(
 	return openapi.GetPublicWebsiteMaterial200JSONResponse{
 		Groups: convertAll(groups, func(group website.PublicMaterialGroup) openapi.PublicWebsiteMaterialGroup {
 			return openapi.PublicWebsiteMaterialGroup{
-				Slug: group.Slug, Name: websiteTextDTO(group.Name), Description: websiteTextNullable(group.Description),
-				Shape: openapi.WebsiteMaterialShape(group.Shape),
+				Slug: group.Slug, Name: websiteTextDTO(group.Name),
 				Items: convertAll(group.Items, func(item website.PublicMaterialItem) openapi.PublicWebsiteMaterialItem {
 					return openapi.PublicWebsiteMaterialItem{
 						Name: websiteTextDTO(item.Name), Type: item.Type, Variant: nullableValue(item.Variant),
@@ -127,30 +126,6 @@ func (s *Server) GetPublicWebsiteMaterial(
 						TypeName: websiteTextDTO(item.TypeName), VariantName: websiteTextNullable(item.VariantName),
 					}
 				}),
-			}
-		}),
-	}, nil
-}
-
-func (s *Server) GetPublicWebsiteDevices(
-	ctx context.Context,
-	_ openapi.GetPublicWebsiteDevicesRequestObject,
-) (openapi.GetPublicWebsiteDevicesResponseObject, error) {
-	if err := s.allowWebsiteRequest(ctx); err != nil {
-		return nil, err
-	}
-	devices, err := s.website.PublicDevices(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.GetPublicWebsiteDevices200JSONResponse{
-		Items: convertAll(devices, func(device website.PublicDevice) openapi.PublicWebsiteDevice {
-			return openapi.PublicWebsiteDevice{
-				Slug: *device.Slug, Name: device.Name, Category: websiteTextDTO(device.Category), Kind: websiteTextDTO(device.Kind),
-				Summary: websiteTextDTO(device.Summary), Specs: convertAll(device.Specs, websiteSpecDTO),
-				Ideas: convertAll(device.Ideas, websiteTextDTO), Steps: convertAll(device.Steps, websiteTextDTO),
-				Image: publicWebsiteImage(device.Image), SceneImage: publicWebsiteImage(device.SceneImage),
-				MaterialGroup: nullableValue(device.MaterialGroup),
 			}
 		}),
 	}, nil
@@ -185,7 +160,7 @@ func (s *Server) GetPublicWebsiteMachines(
 				status = machine.WhilePrinting()
 			}
 			return openapi.PublicWebsiteMachine{
-				Name: state.Name, Device: machine.Device, OnStartPage: machine.OnStartPage,
+				Name: state.Name, Device: machine.Device,
 				Status: openapi.PublicWebsiteMachineStatus(status), Limited: machine.Limited,
 				AvailableFrom: dateNullable(machine.AvailableFrom), State: openapi.SignagePlayerMachineState(state.State),
 				ProgressPercent: nullableValue(state.ProgressPercent), RemainingMinutes: nullableValue(state.RemainingMinutes),

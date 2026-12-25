@@ -18,9 +18,13 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { PublicWebsiteMachineStatus } from './publicWebsiteMachineStatus';
 import type { UUIDv7 } from './uUIDv7';
+import type { WebsiteSlug } from './websiteSlug';
 
-export interface WebsiteMachineChoice {
+export interface WebsiteMachine {
   id: UUIDv7;
   name: string;
+  device: WebsiteSlug;
+  status: PublicWebsiteMachineStatus;
 }

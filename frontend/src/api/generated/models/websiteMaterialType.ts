@@ -20,13 +20,14 @@
  */
 import type { UUIDv7 } from './uUIDv7';
 import type { WebsiteMaterialVariant } from './websiteMaterialVariant';
+import type { WebsiteSlug } from './websiteSlug';
 import type { WebsiteText } from './websiteText';
 
 export interface WebsiteMaterialType {
   id: UUIDv7;
   name: string;
-  groupId: UUIDv7 | null;
-  showAll: boolean;
+  /** Null while the type is not on the website. */
+  group: WebsiteSlug | null;
   /** The name on the website; null shows the name in the inventory. */
   publicName: WebsiteText | null;
   variants: WebsiteMaterialVariant[];

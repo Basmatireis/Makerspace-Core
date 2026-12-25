@@ -12,71 +12,70 @@ import (
 )
 
 type Querier interface {
-	AddWebsiteDeviceMachine(ctx context.Context, arg AddWebsiteDeviceMachineParams) error
+	AddWebsitePlace(ctx context.Context, arg AddWebsitePlaceParams) error
 	CountPublicWebsitePosts(ctx context.Context, now time.Time) (int64, error)
 	CreateWebsiteColor(ctx context.Context, arg CreateWebsiteColorParams) (WebsiteColor, error)
-	CreateWebsiteDevice(ctx context.Context, arg CreateWebsiteDeviceParams) (WebsiteDevice, error)
 	CreateWebsiteImage(ctx context.Context, arg CreateWebsiteImageParams) error
-	CreateWebsiteMaterialGroup(ctx context.Context, arg CreateWebsiteMaterialGroupParams) (WebsiteMaterialGroup, error)
 	CreateWebsiteNotice(ctx context.Context, arg CreateWebsiteNoticeParams) (WebsiteNotice, error)
 	CreateWebsitePost(ctx context.Context, arg CreateWebsitePostParams) (WebsitePost, error)
 	DeleteWebsiteColor(ctx context.Context, id uuid.UUID) (int64, error)
-	DeleteWebsiteDevice(ctx context.Context, id uuid.UUID) error
-	DeleteWebsiteDeviceMachines(ctx context.Context, deviceID uuid.UUID) error
+	DeleteWebsiteColorName(ctx context.Context, color string) error
 	DeleteWebsiteImage(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
+	DeleteWebsiteMachine(ctx context.Context, machineID uuid.UUID) error
 	DeleteWebsiteMaterial(ctx context.Context, materialID uuid.UUID) error
-	DeleteWebsiteMaterialGroup(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWebsiteMaterialType(ctx context.Context, materialTypeID uuid.UUID) error
 	DeleteWebsiteMaterialTypeName(ctx context.Context, materialTypeID uuid.UUID) error
 	DeleteWebsiteMaterialVariantName(ctx context.Context, variantID uuid.UUID) error
 	DeleteWebsiteNotice(ctx context.Context, id uuid.UUID) error
+	DeleteWebsitePlaces(ctx context.Context) error
 	DeleteWebsitePost(ctx context.Context, id uuid.UUID) error
 	GetCurrentWebsiteNotice(ctx context.Context, now time.Time) (WebsiteNotice, error)
 	GetPublicWebsitePost(ctx context.Context, arg GetPublicWebsitePostParams) (WebsitePost, error)
 	GetWebsiteColor(ctx context.Context, id uuid.UUID) (WebsiteColor, error)
 	// Connection --------------------------------------------------------------------------------------------------
 	GetWebsiteConnection(ctx context.Context) (WebsiteConnection, error)
-	GetWebsiteDeviceForUpdate(ctx context.Context, id uuid.UUID) (WebsiteDevice, error)
 	GetWebsiteImage(ctx context.Context, id uuid.UUID) (GetWebsiteImageRow, error)
-	GetWebsiteMaterialGroupForUpdate(ctx context.Context, id uuid.UUID) (WebsiteMaterialGroup, error)
 	GetWebsiteNoticeForUpdate(ctx context.Context, id uuid.UUID) (WebsiteNotice, error)
 	GetWebsitePost(ctx context.Context, id uuid.UUID) (WebsitePost, error)
 	GetWebsitePostForUpdate(ctx context.Context, id uuid.UUID) (WebsitePost, error)
 	// The colour of the newest post or notice; a new one gets another.
 	LatestWebsiteColor(ctx context.Context) ([]uuid.UUID, error)
+	// Active articles of the types on the website, without quantities: only whether there is any.
+	ListPublicWebsiteMaterials(ctx context.Context) ([]ListPublicWebsiteMaterialsRow, error)
 	ListPublicWebsitePosts(ctx context.Context, arg ListPublicWebsitePostsParams) ([]WebsitePost, error)
-	// The addresses of one kind (post, device, group) that are the wanted one or a numbered form of it.
-	ListTakenWebsiteSlugs(ctx context.Context, arg ListTakenWebsiteSlugsParams) ([]string, error)
+	// The addresses of posts that are the wanted one or a numbered form of it.
+	ListTakenWebsiteSlugs(ctx context.Context, slug string) ([]string, error)
+	ListWebsiteArticleNames(ctx context.Context) ([]WebsiteMaterial, error)
+	ListWebsiteColorNames(ctx context.Context) ([]WebsiteColorName, error)
 	ListWebsiteColorUses(ctx context.Context, id uuid.UUID) ([]ListWebsiteColorUsesRow, error)
 	// Colours -----------------------------------------------------------------------------------------------------
 	ListWebsiteColors(ctx context.Context) ([]WebsiteColor, error)
-	ListWebsiteDeviceMachines(ctx context.Context) ([]ListWebsiteDeviceMachinesRow, error)
-	// Devices -----------------------------------------------------------------------------------------------------
-	ListWebsiteDevices(ctx context.Context, onlyPublished bool) ([]WebsiteDevice, error)
 	ListWebsiteImageUses(ctx context.Context, id uuid.UUID) ([]ListWebsiteImageUsesRow, error)
 	// Images ------------------------------------------------------------------------------------------------------
 	ListWebsiteImages(ctx context.Context) ([]ListWebsiteImagesRow, error)
-	// Machines of published descriptions with show_live, with what decides whether a visitor can use them. The note of the
-	// machine's status is internal and not selected. A manual run is running until its planned end. A recorded run ends when
-	// the connector says so; one whose estimated end is before overdue_before no longer counts while no connector that was
-	// heard from after online_since is connected to the printer, because nobody would report its end.
+	// Machines with a device of the website, with what decides whether a visitor can use them. The note of the machine's
+	// status is internal and not selected. A manual run is running until its planned end. A recorded run ends when the
+	// connector says so; one whose estimated end is before overdue_before no longer counts while no connector that was heard
+	// from after online_since is connected to the printer, because nobody would report its end.
 	ListWebsiteLiveMachines(ctx context.Context, arg ListWebsiteLiveMachinesParams) ([]ListWebsiteLiveMachinesRow, error)
-	ListWebsiteMachineChoices(ctx context.Context) ([]ListWebsiteMachineChoicesRow, error)
 	// Material ----------------------------------------------------------------------------------------------------
-	ListWebsiteMaterialGroups(ctx context.Context) ([]WebsiteMaterialGroup, error)
-	// Active material types and those already in a group.
+	// Active material types and those on the website.
 	ListWebsiteMaterialTypes(ctx context.Context) ([]ListWebsiteMaterialTypesRow, error)
 	ListWebsiteMaterialVariantIDs(ctx context.Context, materialTypeID uuid.UUID) ([]uuid.UUID, error)
 	ListWebsiteMaterialVariants(ctx context.Context) ([]ListWebsiteMaterialVariantsRow, error)
-	// Active articles, without quantities: only whether there is any.
-	ListWebsiteMaterials(ctx context.Context) ([]ListWebsiteMaterialsRow, error)
 	// Notices -----------------------------------------------------------------------------------------------------
 	ListWebsiteNotices(ctx context.Context) ([]WebsiteNotice, error)
+	// Places of the website ---------------------------------------------------------------------------------------
+	ListWebsitePlaces(ctx context.Context, kind string) ([]WebsitePlace, error)
 	// Posts -------------------------------------------------------------------------------------------------------
 	ListWebsitePosts(ctx context.Context) ([]WebsitePost, error)
 	// Every colour, locked in one order, so that two deletions cannot remove the last ones together.
 	LockWebsiteColors(ctx context.Context) ([]uuid.UUID, error)
 	LockWebsiteImage(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
+	// Two starting servers replace the places one after the other; readers are not held up.
+	LockWebsitePlaces(ctx context.Context) error
+	PutWebsiteColorName(ctx context.Context, arg PutWebsiteColorNameParams) error
+	PutWebsiteMachine(ctx context.Context, arg PutWebsiteMachineParams) error
 	PutWebsiteMaterial(ctx context.Context, arg PutWebsiteMaterialParams) error
 	PutWebsiteMaterialType(ctx context.Context, arg PutWebsiteMaterialTypeParams) error
 	PutWebsiteMaterialTypeName(ctx context.Context, arg PutWebsiteMaterialTypeNameParams) error
@@ -85,15 +84,19 @@ type Querier interface {
 	SetWebsiteKey(ctx context.Context, keyDigest []byte) (WebsiteConnection, error)
 	SetWebsitePostPublication(ctx context.Context, arg SetWebsitePostPublicationParams) (WebsitePost, error)
 	UpdateWebsiteColor(ctx context.Context, arg UpdateWebsiteColorParams) (WebsiteColor, error)
-	UpdateWebsiteDevice(ctx context.Context, arg UpdateWebsiteDeviceParams) (WebsiteDevice, error)
 	UpdateWebsiteImage(ctx context.Context, arg UpdateWebsiteImageParams) (int64, error)
-	UpdateWebsiteMaterialGroup(ctx context.Context, arg UpdateWebsiteMaterialGroupParams) (WebsiteMaterialGroup, error)
 	UpdateWebsiteNotice(ctx context.Context, arg UpdateWebsiteNoticeParams) (WebsiteNotice, error)
 	UpdateWebsitePost(ctx context.Context, arg UpdateWebsitePostParams) (WebsitePost, error)
+	// A machine may take a device the website has, or keep the one it has.
+	WebsiteDeviceIsAllowed(ctx context.Context, arg WebsiteDeviceIsAllowedParams) (bool, error)
+	// A material type may take a group the website has, or keep the one it has.
+	WebsiteGroupIsAllowed(ctx context.Context, arg WebsiteGroupIsAllowedParams) (bool, error)
 	// True while something the public website shows uses the image.
 	WebsiteImageIsPublic(ctx context.Context, arg WebsiteImageIsPublicParams) (bool, error)
-	// True while a published or planned post, a published notice (in any period) or a published device uses the image.
+	// True while a published or planned post or a published notice (in any period) uses the image.
 	WebsiteImageIsPublicOrPlanned(ctx context.Context, id uuid.UUID) (bool, error)
+	// Machines ----------------------------------------------------------------------------------------------------
+	WebsiteMachineExists(ctx context.Context, id uuid.UUID) (bool, error)
 	WebsiteMaterialExists(ctx context.Context, id uuid.UUID) (bool, error)
 	WebsiteMaterialTypeExists(ctx context.Context, id uuid.UUID) (bool, error)
 }

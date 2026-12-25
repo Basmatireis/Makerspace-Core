@@ -38,15 +38,8 @@ type PublicMaterialItem struct {
 
 // PublicMaterialGroup is a group with what there is in it.
 type PublicMaterialGroup struct {
-	MaterialGroup
+	Place
 	Items []PublicMaterialItem
-}
-
-// PublicDevice is a published device.
-type PublicDevice struct {
-	Device
-	Image, SceneImage *Image
-	MaterialGroup     *string
 }
 
 type looks struct {
@@ -140,56 +133,76 @@ func (s *Service) PublicPost(ctx context.Context, slug string) (PublicPost, erro
 	return look.post(post), err
 }
 
-// PublicMaterial returns the groups with the shown articles. Articles that look the same to a visitor (several
+// PublicMaterial returns the groups of the website with their articles. Articles that look the same to a visitor (several
 // manufacturers of one black PLA) are one entry, there while one of them is.
 func (s *Service) PublicMaterial(ctx context.Context) ([]PublicMaterialGroup, error) {
 	q := websitedb.New(s.pool)
-	rows, err := q.ListWebsiteMaterialGroups(ctx)
+	groups, err := listPlaces(ctx, q, placeMaterialGroup)
 	if err != nil {
 		return nil, err
 	}
-	groups, err := mapRows(rows, groupFrom)
+	rows, err := q.ListPublicWebsiteMaterials(ctx)
 	if err != nil {
 		return nil, err
 	}
-	articleRows, err := q.ListWebsiteMaterials(ctx)
-	if err != nil {
-		return nil, err
-	}
-	articles, err := mapRows(articleRows, articleFrom)
+	articles, err := mapRows(rows, articleFrom)
 	if err != nil {
 		return nil, err
 	}
 	result := make([]PublicMaterialGroup, 0, len(groups))
 	for _, group := range groups {
-		result = append(result, PublicMaterialGroup{MaterialGroup: group, Items: publicItems(group.ID, articles)})
+		result = append(result, PublicMaterialGroup{Place: group, Items: publicItems(group.Slug, articles)})
 	}
 	return result, nil
 }
 
-// publicName is the name chosen for the website, else the colour, else the name in the inventory. The inventory puts the
-// manufacturer into names it makes itself; such a name is replaced by the material type.
-func publicName(article MaterialArticle) Text {
+// publicArticle is an article of a type on the website. It carries no quantity, only whether there is any.
+type publicArticle struct {
+	Group, TypeName, Name                      string
+	ColorName, ColorHex, Variant, Manufacturer *string
+	Available                                  bool
+	// ColorPublicName is the name of its colour on the website, PublicName its own, which counts without a colour.
+	ColorPublicName, PublicName, TypePublicName, VariantPublicName *Text
+}
+
+func articleFrom(row websitedb.ListPublicWebsiteMaterialsRow) (publicArticle, error) {
+	color, colorErr := decodeOptional(row.ColorPublicName)
+	name, nameErr := decodeOptional(row.PublicName)
+	typeName, typeErr := decodeOptional(row.TypePublicName)
+	variantName, variantErr := decodeOptional(row.VariantPublicName)
+	return publicArticle{
+		Group: row.GroupSlug, TypeName: row.TypeName, Name: row.Name, ColorName: optional.Trimmed(row.ColorName),
+		ColorHex: row.ColorHex, Variant: row.Variant, Manufacturer: row.Manufacturer, Available: row.Available,
+		ColorPublicName: color, PublicName: name, TypePublicName: typeName, VariantPublicName: variantName,
+	}, errors.Join(colorErr, nameErr, typeErr, variantErr)
+}
+
+// publicName is the colour in its name for the website, else the colour of the inventory. An article without a colour
+// has its name for the website, else the one in the inventory. The inventory puts the manufacturer into names it makes
+// itself; such a name is replaced by the material type.
+func publicName(article publicArticle) Text {
 	maker := strings.ToLower(optional.Value(article.Manufacturer))
 	switch {
-	case article.PublicName != nil:
-		return *article.PublicName
+	case article.ColorPublicName != nil:
+		return *article.ColorPublicName
 	case article.ColorName != nil:
 		return Text{De: *article.ColorName}
+	case article.PublicName != nil:
+		return *article.PublicName
 	case maker != "" && strings.Contains(strings.ToLower(article.Name), maker):
 		return typeName(article)
 	}
 	return Text{De: article.Name}
 }
 
-func typeName(article MaterialArticle) Text {
+func typeName(article publicArticle) Text {
 	if article.TypePublicName != nil {
 		return *article.TypePublicName
 	}
 	return Text{De: article.TypeName}
 }
 
-func variantName(article MaterialArticle) *Text {
+func variantName(article publicArticle) *Text {
 	if article.VariantPublicName != nil {
 		return article.VariantPublicName
 	}
@@ -199,11 +212,11 @@ func variantName(article MaterialArticle) *Text {
 	return nil
 }
 
-func publicItems(groupID uuid.UUID, articles []MaterialArticle) []PublicMaterialItem {
+func publicItems(group string, articles []publicArticle) []PublicMaterialItem {
 	items := []PublicMaterialItem{}
 	seen := map[string]int{}
 	for _, article := range articles {
-		if !article.Public || article.GroupID == nil || *article.GroupID != groupID {
+		if article.Group != group {
 			continue
 		}
 		name := publicName(article)
@@ -220,32 +233,4 @@ func publicItems(groupID uuid.UUID, articles []MaterialArticle) []PublicMaterial
 		})
 	}
 	return items
-}
-
-// PublicDevices returns the published devices in their order.
-func (s *Service) PublicDevices(ctx context.Context) ([]PublicDevice, error) {
-	q := websitedb.New(s.pool)
-	devices, err := listDevices(ctx, q, true)
-	if err != nil {
-		return nil, err
-	}
-	look, err := loadLooks(ctx, q)
-	if err != nil {
-		return nil, err
-	}
-	groups, err := q.ListWebsiteMaterialGroups(ctx)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]PublicDevice, 0, len(devices))
-	for _, device := range devices {
-		public := PublicDevice{Device: device, Image: look.image(device.ImageID), SceneImage: look.image(device.SceneImageID)}
-		for _, group := range groups {
-			if device.MaterialGroupID != nil && group.ID == *device.MaterialGroupID {
-				public.MaterialGroup = &group.Slug
-			}
-		}
-		result = append(result, public)
-	}
-	return result, nil
 }

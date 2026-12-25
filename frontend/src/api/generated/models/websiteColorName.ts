@@ -18,22 +18,14 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { UUIDv7 } from './uUIDv7';
-import type { WebsiteMaterialShape } from './websiteMaterialShape';
-import type { WebsiteSlug } from './websiteSlug';
 import type { WebsiteText } from './websiteText';
 
-export interface WebsiteMaterialGroup {
-  id: UUIDv7;
-  slug: WebsiteSlug;
-  name: WebsiteText;
-  description: WebsiteText | null;
-  shape: WebsiteMaterialShape;
+export interface WebsiteColorName {
   /**
-     * @minimum 0
-     * @maximum 100000
+     * The colour of the inventory; answers have it in lower case.
+     * @minLength 1
+     * @maxLength 200
      */
-  position: number;
-  /** @minimum 1 */
-  version: number;
+  color: string;
+  publicName: WebsiteText | null;
 }

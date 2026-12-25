@@ -18,40 +18,11 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { UUIDv7 } from './uUIDv7';
-import type { WebsiteText } from './websiteText';
+import type { WebsitePlace } from './websitePlace';
 
-export interface WebsiteMaterialArticle {
-  id: UUIDv7;
-  materialTypeId: UUIDv7;
-  name: string;
-  /**
-     * @maxLength 200
-     * @nullable
-     */
-  colorName: string | null;
-  /**
-     * @maxLength 7
-     * @nullable
-     */
-  colorHex: string | null;
-  /**
-     * @maxLength 80
-     * @nullable
-     */
-  variant: string | null;
-  /**
-     * @maxLength 150
-     * @nullable
-     */
-  manufacturer: string | null;
-  available: boolean;
-  /**
-     * Null follows the material type.
-     * @nullable
-     */
-  shown: boolean | null;
-  publicName: WebsiteText | null;
-  /** Whether the website shows the article now. */
-  public: boolean;
+export interface WebsitePlacesRequest {
+  /** @maxItems 200 */
+  devices: WebsitePlace[];
+  /** @maxItems 100 */
+  materialGroups: WebsitePlace[];
 }
