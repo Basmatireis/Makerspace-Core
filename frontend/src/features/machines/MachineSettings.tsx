@@ -91,7 +91,7 @@ function MachineCard({ machine }: { machine: Machine }) {
   const submit = handleSubmit((values) =>
     save.mutate(values, {
       onSuccess: () => {
-        reset(values);
+        reset(values, { keepDirtyValues: false });
         notify({ kind: 'success', title: 'Saved', subtitle: values.name.trim() });
       },
     }),
@@ -177,7 +177,7 @@ function MachineCard({ machine }: { machine: Machine }) {
               kind="ghost"
               onClick={() => {
                 save.reset();
-                reset(valuesOf(machine));
+                reset(valuesOf(machine), { keepDirtyValues: false });
               }}
             >
               Discard
@@ -344,7 +344,7 @@ function PrinterCard({ item, profile }: { item: MachineItem; profile: PrinterPro
         {seesConnection && (
           <SettingRow title="Connection" late={troubled} text={connectionText}>
             {canConnect && (
-              <EditButton of="connection" onClick={() => setWizard({ step: 'connection' })}>
+              <EditButton of={connection ? 'connection' : 'printer'} onClick={() => setWizard({ step: 'connection' })}>
                 {connection ? 'Edit' : 'Connect'}
               </EditButton>
             )}

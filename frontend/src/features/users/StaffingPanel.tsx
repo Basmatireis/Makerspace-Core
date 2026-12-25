@@ -22,12 +22,12 @@ import { removeStaffingExcusal } from '../../api/generated/supervisors/superviso
 import { ApiError } from '../../api/http-client';
 import { DetailPanel, DetailPanelHead, DetailPanelSection } from '../../app/components/DetailPanel';
 import { Fact, FactsGrid } from '../../app/components/Facts';
-import { formatTime } from '../../app/dateTime';
+import { formatDate, formatTime } from '../../app/dateTime';
 import { useNow } from '../../app/useNow';
 import { dayLabel, plural } from '../dashboard/format';
-import { StatusTag } from './StaffingTable';
-import { labRulesGroup, labRulesLabel, membershipLabel, minimumSourceText, nextOpenDayText } from './staffing';
-import { staffingKeys, staffingScheduleOptions } from './staffingQueries';
+import { RoomAccessHistory, RoomAccessSection } from './RoomAccessSection';
+import { daysText, labRulesGroup, labRulesLabel, membershipLabel, minimumSourceText } from './staffing';
+import { staffingKeys, staffingPersonOptions, staffingScheduleOptions } from './staffingQueries';
 import {
   assignmentsOf,
   assignmentsVisible,
@@ -40,7 +40,7 @@ import {
 export type PanelCan = {
   /** Assign and remove open-day assignments. */
   assign: boolean;
-  /** Excuse and remove an excusal. */
+  /** Excuse and remove an excusal, and record room access. */
   manage: boolean;
   /** Change the membership system role. */
   membership: boolean;
@@ -48,6 +48,8 @@ export type PanelCan = {
   openPerson: boolean;
   /** Read the period's schedule. */
   schedule: boolean;
+  /** Read working groups; without it the API leaves them out. */
+  groups: boolean;
 };
 
 type PanelProps = {
@@ -55,6 +57,7 @@ type PanelProps = {
   semester: Semester | null;
   period: OpenDayPeriod | undefined;
   warningWindowDays: number;
+  traineeReadyAfter: number;
   currentPersonId: string;
   can: PanelCan;
   onClose: () => void;
@@ -213,56 +216,65 @@ function AssignPlaces({
   );
 }
 
+type Assignment = ReturnType<typeof assignmentsOf>[number];
+
+/** The person's open days of the semester, the next ones first, then those already staffed. */
 function AssignmentList({
-  items,
+  upcoming,
+  staffed,
   now,
   removable,
   pending,
   onRemove,
-  emptyText,
 }: {
-  items: ReturnType<typeof assignmentsOf>;
+  upcoming: Assignment[];
+  staffed: Assignment[];
   now: number;
   removable: boolean;
   pending: boolean;
-  onRemove: (item: ReturnType<typeof assignmentsOf>[number]) => void;
-  emptyText: string;
+  onRemove: (item: Assignment) => void;
 }) {
-  if (items.length === 0) return <p className="st-secondary">{emptyText}</p>;
+  if (upcoming.length + staffed.length === 0) return <p className="st-secondary">None this semester.</p>;
+  const line = (item: Assignment, state: string, canRemove: boolean) => (
+    <li key={item.assignmentId}>
+      <span>
+        {dayLabel(item.startsAt, now)}
+        <small>
+          {timeRange(item.startsAt, item.endsAt)} · {membershipLabel(item.kind)}
+        </small>
+      </span>
+      <span>
+        {state}
+        {canRemove && (
+          <IconButton
+            label={`Remove from ${dayLabel(item.startsAt, now)}`}
+            kind="ghost"
+            size="sm"
+            align="left"
+            disabled={pending}
+            onClick={() => onRemove(item)}
+          >
+            <Close />
+          </IconButton>
+        )}
+      </span>
+    </li>
+  );
   return (
-    <ul className="st-days">
-      {items.map((item) => (
-        <li key={item.assignmentId}>
-          <span>
-            <strong>{dayLabel(item.startsAt, now)}</strong>
-            <small>
-              {timeRange(item.startsAt, item.endsAt)} · {membershipLabel(item.kind)}
-            </small>
-          </span>
-          {removable && (
-            <IconButton
-              label={`Remove from ${dayLabel(item.startsAt, now)}`}
-              kind="ghost"
-              size="sm"
-              align="left"
-              disabled={pending}
-              onClick={() => onRemove(item)}
-            >
-              <Close />
-            </IconButton>
-          )}
-        </li>
-      ))}
+    <ul className="st-lines">
+      {upcoming.map((item) => line(item, 'Signed up', removable))}
+      {staffed.map((item) => line(item, 'Staffed', false))}
     </ul>
   );
 }
 
-/** The selected person: facts against the minimum, their open days and the actions the viewer may take. */
+/** The selected person: room access, open days, trainings and the actions the viewer may take. */
 export function StaffingPanel({
   row,
   semester,
   period,
   warningWindowDays,
+  traineeReadyAfter,
   currentPersonId,
   can,
   onClose,
@@ -274,6 +286,7 @@ export function StaffingPanel({
   const navigate = useNavigate();
   const refresh = useRefreshAfterChange();
   const [assigning, setAssigning] = useState(false);
+  const details = useQuery(staffingPersonOptions(row.personId));
   const assignable = can.assign && semester !== null && periodTakesAssignments(period?.status);
   const schedule = useQuery(staffingScheduleOptions(semester?.periodId, can.schedule));
   const mine = schedule.data ? assignmentsOf(schedule.data, row.personId) : [];
@@ -309,30 +322,19 @@ export function StaffingPanel({
       />
     );
 
-  const trainee = row.membership === 'trainee';
+  const staffs = row.membership !== 'visitor';
   const targets = (['supervisor', 'trainee', 'visitor'] as const).filter((target) => target !== row.membership);
-  const canExcuse = can.manage && semester !== null;
+  const canExcuse = can.manage && semester !== null && staffs;
   const hasMenu = can.membership || canExcuse || can.openPerson;
-  const lab = labRulesGroup(row);
-  const next = nextOpenDayText(row);
-  const signedUp = row.staffed + row.booked;
+  const unconfirmed = labRulesGroup(row) === 'not_confirmed';
+  const earlier = details.data?.earlierSemesters ?? [];
 
   return (
     <DetailPanel>
       <DetailPanelHead
         title={row.name}
         meta={[membershipLabel(row.membership), ...row.extraRoles].join(' · ')}
-        secondary={minimumSourceText(row)}
-        helper={
-          <>
-            <StatusTag row={row} />
-            {lab === 'not_confirmed' && (
-              <Tag type="red" size="sm">
-                Lab rules not confirmed
-              </Tag>
-            )}
-          </>
-        }
+        secondary={details.data?.email}
         actions={
           <>
             {hasMenu && (
@@ -361,13 +363,7 @@ export function StaffingPanel({
           </>
         }
       />
-      {assignable && (
-        <div>
-          <Button kind="primary" size="md" renderIcon={ArrowRight} onClick={() => setAssigning(true)}>
-            Assign to an open day
-          </Button>
-        </div>
-      )}
+      <RoomAccessSection row={row} canRecord={can.manage} />
       {(remove.isError || unexcuse.isError) && (
         <InlineNotification
           kind="error"
@@ -386,33 +382,78 @@ export function StaffingPanel({
           subtitle={row.excusalReason || 'No reason given.'}
         />
       )}
-      {row.status === 'ready' && can.membership && (
+      {details.isError && (
         <InlineNotification
-          kind="info"
+          kind="error"
           lowContrast
           hideCloseButton
-          title={`${row.name.split(' ')[0]} staffed ${plural(row.staffedAsTrainee, 'open day')} as trainee`}
-          subtitle="Making them a supervisor swaps the system role Trainee for Supervisor. Extra roles stay."
+          title="Could not load the access history and earlier semesters"
         />
       )}
-      <FactsGrid columns={2}>
-        <Fact label="This semester" helper={minimumSourceText(row)}>
-          {signedUp} of {row.minimum}
-        </Fact>
-        {trainee ? (
-          <Fact label="Staffed as trainee" helper="Then ready for supervisor">
-            {row.staffedAsTrainee}
-          </Fact>
+      <RoomAccessHistory entries={details.data?.roomAccessHistory ?? []} />
+      {staffs && semester && (
+        <DetailPanelSection
+          title={`Open days in ${semester.name}`}
+          action={
+            assignable ? (
+              <Button kind="ghost" size="sm" renderIcon={ArrowRight} onClick={() => setAssigning(true)}>
+                Assign
+              </Button>
+            ) : undefined
+          }
+        >
+          <p className="st-secondary">
+            {daysText(row)}
+            {row.excused ? '' : ` · ${minimumSourceText(row)}`}
+            {row.membership === 'trainee' && ` · ${row.staffedAsTrainee} of ${traineeReadyAfter} as trainee`}
+          </p>
+          {can.schedule &&
+            (schedule.isPending ? (
+              <InlineLoading description="Loading open days…" />
+            ) : hidden ? (
+              <p className="st-secondary">Assignments are not visible with your permissions.</p>
+            ) : (
+              <AssignmentList
+                upcoming={upcoming}
+                staffed={staffed}
+                now={now}
+                removable={assignable}
+                pending={remove.isPending}
+                onRemove={(item) => remove.mutate(item)}
+              />
+            ))}
+        </DetailPanelSection>
+      )}
+      {earlier.length > 0 && (
+        <DetailPanelSection title="Earlier semesters">
+          <ul className="st-lines">
+            {earlier.map((item) => (
+              <li key={item.periodId}>
+                <span>{item.name}</span>
+                <span>{item.excused ? 'Excused' : plural(item.staffed, 'open day')}</span>
+              </li>
+            ))}
+          </ul>
+        </DetailPanelSection>
+      )}
+      <DetailPanelSection title={`Trainings (${row.competencies.length})`}>
+        {row.competencies.length > 0 ? (
+          <span className="st-tags">
+            {row.competencies.map((item) => (
+              <Tag key={item.id} size="sm" type="cool-gray">
+                {item.label}
+              </Tag>
+            ))}
+          </span>
         ) : (
-          <Fact label="System role">{membershipLabel(row.membership)}</Fact>
+          <p className="st-secondary">None</p>
         )}
-        <Fact label="Next open day" helper={next ? undefined : 'Nothing coming up'}>
-          {next || '—'}
-        </Fact>
+      </DetailPanelSection>
+      <FactsGrid columns={2}>
         <Fact
           label="Lab rules"
           helper={
-            lab === 'not_confirmed' &&
+            unconfirmed &&
             (row.personId === currentPersonId ? (
               <Link to="/lab-rules/confirm">Confirm now</Link>
             ) : (
@@ -422,39 +463,10 @@ export function StaffingPanel({
         >
           {labRulesLabel(row)}
         </Fact>
+        <Fact label="Last open day">{row.lastOpenDayAt ? formatDate(row.lastOpenDayAt) : 'Never'}</Fact>
+        <Fact label="With us since">{formatDate(`${row.memberSince}T12:00:00Z`)}</Fact>
+        {can.groups && <Fact label="Working groups">{row.workingGroups.join(', ') || 'None'}</Fact>}
       </FactsGrid>
-      {can.schedule && (
-        <>
-          <DetailPanelSection title={`Coming up (${upcoming.length})`}>
-            {schedule.isPending ? (
-              <InlineLoading description="Loading open days…" />
-            ) : hidden ? (
-              <p className="st-secondary">Assignments are not visible with your permissions.</p>
-            ) : (
-              <AssignmentList
-                items={upcoming}
-                now={now}
-                removable={can.assign && semester !== null && periodTakesAssignments(period?.status)}
-                pending={remove.isPending}
-                onRemove={(item) => remove.mutate(item)}
-                emptyText="Not signed up for anything yet."
-              />
-            )}
-          </DetailPanelSection>
-          {!hidden && !schedule.isPending && (
-            <DetailPanelSection title={`Staffed (${staffed.length})`}>
-              <AssignmentList
-                items={staffed}
-                now={now}
-                removable={false}
-                pending={false}
-                onRemove={() => undefined}
-                emptyText="Nothing staffed this semester."
-              />
-            </DetailPanelSection>
-          )}
-        </>
-      )}
     </DetailPanel>
   );
 }

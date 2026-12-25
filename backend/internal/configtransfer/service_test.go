@@ -246,6 +246,7 @@ func (e *env) seed() {
 		ExpectedVersion: 1, SupervisorMinimum: 3, TraineeMinimum: 2, TraineeReadyAfter: 4, WarningWindowDays: 10,
 		CountBy: staffing.CountByOpenDay, DefaultDeadline: staffing.DeadlineTwoWeeksBeforeEnd,
 		Exceptions: []staffing.ExceptionInput{{RoleID: board.ID, Minimum: 1}},
+		RoomAccess: &staffing.RoomAccessRules{OpenDays: true, ProfilePhoto: true},
 	}, nil))
 	must(e.s.Visitor.UpdateConfiguration(ctx, p, visitor.ConfigurationInput{
 		Enabled: true, DeviceTypeIDs: []uuid.UUID{kiosk.ID}, ExpectedVersion: 1,
@@ -534,7 +535,8 @@ func TestStaffingRulesTravelWithExceptionsByRoleName(t *testing.T) {
 	rules := must(target.s.Staffing.Rules(target.ctx, target.master))
 	if rules.SupervisorMinimum != 3 || rules.TraineeReadyAfter != 4 || rules.WarningWindowDays != 10 ||
 		rules.CountBy != staffing.CountByOpenDay || len(rules.Exceptions) != 1 || rules.Exceptions[0].RoleName != "Board" ||
-		rules.Exceptions[0].Minimum != 1 {
+		rules.Exceptions[0].Minimum != 1 ||
+		rules.RoomAccess != (staffing.RoomAccessRules{OpenDays: true, ProfilePhoto: true}) {
 		t.Fatalf("imported rules = %+v", rules)
 	}
 	if got := roleByName(t, target, "Supervisor"); got.Description == nil || *got.Description != "Runs open days" ||
@@ -553,6 +555,22 @@ func TestOlderRoleFilesWithStaffingFieldsStillImport(t *testing.T) {
 	target.importFile(target.master, ModeOverwrite, older, SectionDeviceTypes, SectionRoles)
 	if got := roleByName(t, target, "Board"); got.ID == uuid.Nil {
 		t.Fatal("the role of an older file was not imported")
+	}
+}
+
+func TestStaffingRulesOfOlderFilesKeepTheRoomAccessConditions(t *testing.T) {
+	source := newEnv(t)
+	source.seed()
+	data := source.export(source.master, SectionDeviceTypes, SectionRoles, SectionStaffingRules)
+	older := regexp.MustCompile(`,\s*"roomAccess": \{[^}]*\}`).ReplaceAll(data, nil)
+	if len(older) == len(data) {
+		t.Fatal("the export has no room access conditions")
+	}
+	target := newEnv(t)
+	before := must(target.s.Staffing.Rules(target.ctx, target.master)).RoomAccess
+	target.importFile(target.master, ModeOverwrite, older, SectionDeviceTypes, SectionRoles, SectionStaffingRules)
+	if got := must(target.s.Staffing.Rules(target.ctx, target.master)); got.RoomAccess != before || got.SupervisorMinimum != 3 {
+		t.Fatalf("imported rules = %+v, want room access %+v", got, before)
 	}
 }
 

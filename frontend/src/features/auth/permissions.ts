@@ -90,6 +90,7 @@ export const settingsPermissions: readonly PermissionIdType[] = [
   'configuration.export',
   'configuration.import',
   'printer_connectors.read',
+  'machines.manage',
   'trainings.manage',
   'working_groups.manage',
   'privacy.read',

@@ -28,6 +28,7 @@ const roleId = '0192f6f8-743e-7c77-a349-cd07c3e8a903';
 const pageErrors = new WeakMap<Page, Error[]>();
 const passwordIdentityId = '0192f6f8-743e-7c77-a349-cd07c3e8a904';
 const managedPersonId = '0192f6f8-743e-7c77-a349-cd07c3e8a905';
+const roomAccessEntryId = '0192f6f8-743e-7c77-a349-cd07c3e8a951';
 const traineePersonId = '0192f6f8-743e-7c77-a349-cd07c3e8a907';
 const managedAccountId = '0192f6f8-743e-7c77-a349-cd07c3e8a906';
 const openDayPeriodId = '0192f6f8-743e-7c77-a349-cd07c3e8a932';
@@ -250,6 +251,7 @@ function staffingRules() {
     countBy: 'timeslot',
     defaultDeadline: 'period_end',
     exceptions: [{ roleId, roleName: 'Workshop supervisors', minimum: 1 }],
+    roomAccess: { trainees: true, openDays: true, labRules: true, profilePhoto: false },
     version: 4,
     updatedAt: '2026-09-01T10:00:00Z',
   };
@@ -283,6 +285,20 @@ function supervisorDashboard() {
         extraRoles: ['Workshop supervisors'],
         hasProfileImage: true,
         laborordnungState: 'current',
+        workingGroups: ['Laser'],
+        roomAccess: {
+          hasAccess: false,
+          since: '2026-08-01T10:00:00Z',
+          earned: true,
+          todo: 'give',
+          conditions: [
+            { id: 'membership', met: true },
+            { id: 'open_days', met: true },
+            { id: 'lab_rules', met: true },
+          ],
+          openDays: { semester: 'Autumn Open Days', signedUp: 3, minimum: 2, excused: false },
+          missedSemester: null,
+        },
         staffed: 2,
         booked: 1,
         staffedAsTrainee: 0,
@@ -306,6 +322,20 @@ function supervisorDashboard() {
         competencies: [],
         hasProfileImage: false,
         laborordnungState: 'outdated',
+        workingGroups: [],
+        roomAccess: {
+          hasAccess: null,
+          since: null,
+          earned: false,
+          todo: 'none',
+          conditions: [
+            { id: 'membership', met: true },
+            { id: 'open_days', met: false },
+            { id: 'lab_rules', met: false },
+          ],
+          openDays: { semester: 'Autumn Open Days', signedUp: 1, minimum: 3, excused: false },
+          missedSemester: null,
+        },
         staffed: 1,
         booked: 0,
         staffedAsTrainee: 1,
@@ -614,6 +644,25 @@ async function installApi(page: Page, state: ApiState) {
       return;
     }
 
+    if (path.startsWith('/api/v1/supervisor-dashboard/people/') && request.method() === 'GET') {
+      await json(route, {
+        email: null,
+        roomAccessHistory: [
+          {
+            id: roomAccessEntryId,
+            hasAccess: false,
+            note: 'Key card returned',
+            recordedAt: '2026-08-01T10:00:00Z',
+            recordedBy: 'Ada Lovelace',
+          },
+        ],
+        earlierSemesters: [
+          { periodId: '0192f6f8-743e-7c77-a349-cd07c3e8a952', name: 'Summer', staffed: 2, excused: false },
+        ],
+      });
+      return;
+    }
+
     if (path === `/api/v1/open-day-periods/${openDayPeriodId}/open-days` && request.method() === 'GET') {
       await json(route, { period: openDayPeriod(), items: [], timeZone: 'Europe/Vienna' });
       return;
@@ -873,7 +922,7 @@ test('opens responsive Directory filters for roles, Lab Rules, and account statu
   await expectNoSeriousAccessibilityViolations(page);
 });
 
-test('renders the Staffing people table with tiles, filters and a person panel', async ({ page }) => {
+test('renders the Staffing people table with to-dos, filters and a person panel', async ({ page }) => {
   await installApi(page, {
     authenticated: true,
     supervisorDashboard: supervisorDashboard(),
@@ -888,38 +937,41 @@ test('renders the Staffing people table with tiles, filters and a person panel',
   await expect(tabs.getByRole('tab', { name: 'People' })).toHaveAttribute('aria-selected', 'true');
   await expect(tabs.getByRole('tab', { name: 'Rules' })).toBeVisible();
 
+  // A to-do card names who has earned access again; without open_days.manage it only informs.
+  const give = page.getByRole('region', { name: /Give room access/ });
+  await expect(give.getByText('Grace Hopper')).toBeVisible();
+  await expect(give.getByText('3 of 2 open days')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Mark as given/ })).toHaveCount(0);
+
   const table = page.getByRole('table', { name: 'People this semester' });
-  for (const name of ['Name', 'System role', 'This semester', 'Status', 'Next open day', 'Lab rules']) {
+  for (const name of ['Person', 'Room access', 'Open days', 'Last and next', 'Trainings']) {
     await expect(table.getByRole('columnheader', { name, exact: true })).toBeVisible();
   }
   const grace = table.getByRole('row', { name: /Grace Hopper/ });
-  await expect(grace.getByText('Minimum reached')).toBeVisible();
-  await expect(grace.getByText('3', { exact: true })).toBeVisible();
-  await expect(grace.getByText('Supervisor', { exact: true }).first()).toBeVisible();
+  await expect(grace.getByText('No access')).toBeVisible();
+  await expect(grace.getByText('Has earned it')).toBeVisible();
+  await expect(grace.getByText('3 of 2')).toBeVisible();
+  await expect(grace.getByText('Supervisor · Workshop supervisors · Laser')).toBeVisible();
   const alan = table.getByRole('row', { name: /Alan Turing/ });
-  await expect(alan.getByText('2 missing')).toBeVisible();
+  await expect(alan.getByText('Not recorded')).toBeVisible();
+  await expect(alan.getByText('1 of 3')).toBeVisible();
   await expect(alan.getByText('Nothing coming up')).toBeVisible();
-  await expect(
-    alan
-      .getByText('Acknowledgement outdated')
-      .or(alan.getByText(/outdated|not confirmed/i))
-      .first(),
-  ).toBeVisible();
+  await expect(alan.getByText('Lab rules not confirmed')).toBeVisible();
   await expect(page.locator('.st-table .cds--pagination')).toContainText('1–2 of 2 items');
   await expectNoHorizontalPageOverflow(page);
 
-  // A tile filters the table to its people; the Filters button shows a red count.
-  const glance = page.getByRole('region', { name: 'At a glance' });
-  await glance.getByRole('button', { name: /^Below minimum/ }).click();
+  // A quick filter narrows the table to its people; the Filters button shows a red count.
+  const below = page.getByRole('button', { name: 'Below minimum', exact: true });
+  await below.click();
   await expect(table.getByRole('row', { name: /Grace Hopper/ })).toHaveCount(0);
   await expect(table.getByRole('row', { name: /Alan Turing/ })).toBeVisible();
   const filterButton = page.getByRole('button', { name: /^Filters/ });
   await expect(filterButton.getByLabel('1 applied')).toBeVisible();
-  await glance.getByRole('button', { name: /^Below minimum/ }).click();
+  await below.click();
   await filterButton.click();
   const filters = page.getByRole('group', { name: 'Staffing filters' });
-  for (const name of ['System role', 'Status', 'Extra role', 'Training', 'Signed up', 'Lab rules']) {
-    await expect(filters.getByRole('group', { name })).toBeVisible();
+  for (const name of ['To do', 'Room access', 'System role', 'Open days', 'Extra role', 'Training', 'Lab rules']) {
+    await expect(filters.getByRole('group', { name, exact: true })).toBeVisible();
   }
   await filters.getByRole('checkbox', { name: '3D printing' }).check({ force: true });
   await expect(table.getByRole('row', { name: /Alan Turing/ })).toHaveCount(0);
@@ -930,12 +982,46 @@ test('renders the Staffing people table with tiles, filters and a person panel',
   await table.getByRole('button', { name: /Alan Turing/ }).click();
   const panel = page.locator('aside[aria-label="Person details"]');
   await expect(panel.getByRole('heading', { name: 'Alan Turing' })).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Conditions for room access' })).toContainText('1 of 3');
+  await expect(panel.getByText('Ada Lovelace: Key card returned')).toBeVisible();
   const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   expect(scan.violations).toEqual([]);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('.app-main')).toHaveCSS('margin-inline-start', '0px');
   await expectNoHorizontalPageOverflow(page);
+});
+
+test('records room access for several people at once and undoes it', async ({ page }) => {
+  const bodies: unknown[] = [];
+  await installApi(page, {
+    authenticated: true,
+    supervisorDashboard: supervisorDashboard(),
+    openDayPeriods: [openDayPeriod()],
+    user: currentUser(['supervisor_dashboard.read', 'open_days.manage', 'people.roles.assign']),
+  });
+  await page.route('**/api/v1/room-access-entries', async (route) => {
+    bodies.push(route.request().postDataJSON());
+    await route.fulfill({ json: { entryIds: [roomAccessEntryId] } });
+  });
+  await page.route('**/api/v1/room-access-entries/withdraw', async (route) => {
+    bodies.push(route.request().postDataJSON());
+    await route.fulfill({ status: 204 });
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/people/staffing');
+  await page.getByRole('checkbox', { name: 'Select everyone on this page' }).check({ force: true });
+  await expect(page.getByText('2 selected')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Make supervisor (1)' })).toBeAttached();
+  await expectNoHorizontalPageOverflow(page);
+  await expectNoSeriousAccessibilityViolations(page);
+  await page.getByRole('button', { name: 'Access given' }).click();
+  await expect(page.getByText('1 person: access given')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect
+    .poll(() => bodies)
+    .toEqual([{ personIds: [managedPersonId, traineePersonId], hasAccess: true }, { entryIds: [roomAccessEntryId] }]);
 });
 
 test('shows the staffing rules read-only without open_days.manage', async ({ page }) => {

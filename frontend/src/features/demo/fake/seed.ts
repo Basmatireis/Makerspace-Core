@@ -537,9 +537,11 @@ export function createStore(user: CurrentUser, now: Date = new Date()): DemoStor
       countBy: 'timeslot',
       defaultDeadline: 'period_end',
       exceptions: [],
+      roomAccess: { trainees: true, openDays: true, labRules: true, profilePhoto: false },
       version: 1,
       updatedAt: T,
     },
+    roomAccess: [],
     // The welcome tour counts as handled, so demo mode does not offer it again.
     guideProgress: [{ guideId: 'welcome', status: 'dismissed', updatedAt: T }],
     accountPreferences: [],

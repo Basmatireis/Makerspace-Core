@@ -15,6 +15,7 @@ import {
   printer,
   printerId,
   printerProcessId,
+  quietMachine,
   renderPage,
   templateProfile,
   processes,
@@ -404,7 +405,7 @@ describe('Add machine wizard for a printer', () => {
   });
 });
 
-describe('Printer setup tab', () => {
+describe('Printer card in the settings of a machine', () => {
   function detail(
     permissions: PermissionId[],
     {
@@ -417,9 +418,20 @@ describe('Printer setup tab', () => {
     const requests: { setup: Record<string, unknown>[]; patch: Record<string, unknown>[] } = { setup: [], patch: [] };
     let currentProfile = profile;
     server.use(
+      ...quietMachine(),
       http.get(`*/api/v1/machines/${printerId}`, () => HttpResponse.json(printer)),
       http.get('*/api/v1/processes', () => HttpResponse.json({ items: processes })),
-      http.get('*/api/v1/machine-logbook/machine-activity', () => HttpResponse.json({ items: [] })),
+      http.get('*/api/v1/machine-logbook/machine-activity', () =>
+        HttpResponse.json({
+          items: [
+            {
+              machineId: printerId,
+              availability: 'available',
+              connector: { runtimeState: 'connected', lastHeartbeatAt: new Date().toISOString() },
+            },
+          ],
+        }),
+      ),
       http.get(`*/api/v1/machines/${printerId}/printer`, () => HttpResponse.json(currentProfile)),
       http.get(`*/api/v1/machines/${printerId}/printer/live-status`, () =>
         live ? HttpResponse.json(live) : HttpResponse.json({ code: 'not_found' }, { status: 404 }),
@@ -443,7 +455,7 @@ describe('Printer setup tab', () => {
   }
   const open = async () => {
     const user = userEvent.setup();
-    renderPage(`/workshop/machines/${printerId}?tab=printer`);
+    renderPage(`/workshop/machines/${printerId}?tab=settings`);
     return user;
   };
 
@@ -451,9 +463,9 @@ describe('Printer setup tab', () => {
     const requests = detail([PermissionId.machinesread, PermissionId.machinesmanage]);
     const user = await open();
     expect(
-      await screen.findByText("The printer reports AMS HT (128), which isn't set up", undefined, { timeout: 5000 }),
+      await screen.findByText('The printer reports it, but it is not set up', undefined, { timeout: 5000 }),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Add as input unit' }));
+    await user.click(screen.getByRole('button', { name: 'Add AMS HT' }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit spool inputs' });
     expect(within(dialog).getByDisplayValue('AMS HT')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Save spool inputs' }));
@@ -478,7 +490,7 @@ describe('Printer setup tab', () => {
     );
     const requests = detail([PermissionId.machinesread, PermissionId.machinesmanage], { profile });
     const user = await open();
-    await user.click(await screen.findByRole('button', { name: 'Edit slots' }, { timeout: 5000 }));
+    await user.click(await screen.findByRole('button', { name: 'Edit spool inputs' }, { timeout: 5000 }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit spool inputs' });
     await user.click(within(dialog).getByRole('button', { name: 'Match automatically' }));
     expect(await screen.findByText('6 of 6 slots matched')).toBeInTheDocument();
@@ -497,7 +509,7 @@ describe('Printer setup tab', () => {
     );
     const requests = detail([PermissionId.machinesread, PermissionId.machinesmanage], { profile });
     const user = await open();
-    await user.click(await screen.findByRole('button', { name: 'Edit slots' }, { timeout: 5000 }));
+    await user.click(await screen.findByRole('button', { name: 'Edit spool inputs' }, { timeout: 5000 }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit spool inputs' });
     expect((await within(dialog).findAllByText('Another slot already uses this printer slot.')).length).toBe(2);
     expect(within(dialog).getByRole('button', { name: 'Save spool inputs' })).toBeDisabled();
@@ -507,13 +519,10 @@ describe('Printer setup tab', () => {
   it('shows the connection, never the LAN access code, and does not send a blank credential when editing', async () => {
     const requests = detail([...MANAGE]);
     const user = await open();
-    expect(await screen.findByText('192.168.1.42', undefined, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.getAllByText('01P00A123456789').length).toBeGreaterThan(0);
-    expect(screen.getByRole('link', { name: 'Print room agent' })).toHaveAttribute(
-      'href',
-      '/settings/local-services?tab=connectors',
-    );
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(
+      await screen.findByText('Online through “Print room agent”', undefined, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Edit connection' }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit connection' });
     expect(within(dialog).getByLabelText('New LAN access code (optional)')).toHaveValue('');
     const ip = within(dialog).getByLabelText('Printer IPv4 address');
@@ -564,16 +573,33 @@ describe('Printer setup tab', () => {
     expect(requests.patch).toHaveLength(0);
   });
 
-  it('hides editing and the connection tile from users without the matching permissions', async () => {
+  it('shows the settings only to management, and the connection only with its permission', async () => {
     detail([PermissionId.machinesread]);
+    const reader = renderPage(`/workshop/machines/${printerId}?tab=settings`);
+    expect(await screen.findByRole('tab', { name: 'Overview', selected: true }, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Settings' })).not.toBeInTheDocument();
+    reader.unmount();
+
+    detail([PermissionId.machinesread, PermissionId.machinesmanage]);
     await open();
-    await screen.findByRole('switch', undefined, { timeout: 5000 }).catch(() => null);
-    await screen.findByRole('heading', { name: /^AMS 2 Pro/ }, { timeout: 5000 });
-    expect(screen.queryByRole('button', { name: 'Edit slots' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Connection' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add as input unit' })).not.toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: 'Printer profile enabled' })).toBeChecked();
+    expect(await screen.findByRole('switch', { name: 'Take prints' }, { timeout: 5000 })).toBeChecked();
+    expect(screen.queryByText('Connection')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Camera on the screens' })).not.toBeInTheDocument();
+  });
+
+  it('switches the spool detection of the connection and leaves the rest of it as it is', async () => {
+    const requests = detail([...MANAGE]);
+    const user = await open();
+    await user.click(await screen.findByRole('switch', { name: 'Mount spools by their tag' }, { timeout: 5000 }));
+    await waitFor(() => expect(requests.patch).toHaveLength(1));
+    expect(requests.patch[0]).toEqual({
+      adapterKind: 'bambu_h2d',
+      adapterSchemaVersion: 1,
+      settings: { ipAddress: '192.168.1.42', serialNumber: '01P00A123456789', autoDetectSpools: false },
+      enabled: true,
+      end: false,
+      expectedVersion: 3,
+    });
   });
 
   it('creates the profile of a printer without one by choosing a model', async () => {
@@ -581,6 +607,7 @@ describe('Printer setup tab', () => {
     const bodies: Record<string, unknown>[] = [];
     let patched = false;
     server.use(
+      ...quietMachine(),
       http.get(`*/api/v1/machines/${printerId}`, () => HttpResponse.json(printer)),
       http.get('*/api/v1/processes', () => HttpResponse.json({ items: processes })),
       http.get('*/api/v1/machine-logbook/machine-activity', () => HttpResponse.json({ items: [] })),
@@ -600,8 +627,8 @@ describe('Printer setup tab', () => {
       }),
     );
     const user = userEvent.setup();
-    renderPage(`/workshop/machines/${printerId}?tab=printer`);
-    await user.click(await screen.findByRole('button', { name: 'Create profile' }, { timeout: 5000 }));
+    renderPage(`/workshop/machines/${printerId}?tab=settings`);
+    await user.click(await screen.findByRole('button', { name: 'Set up the printer' }, { timeout: 5000 }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit machine' });
     await user.click(await within(dialog).findByRole('radio', { name: /Prusa CORE One/ }));
     await user.click(within(dialog).getByRole('button', { name: 'Save machine' }));

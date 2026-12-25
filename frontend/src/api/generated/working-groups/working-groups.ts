@@ -2346,7 +2346,7 @@ export const getCreateWorkingGroupTicketUrl = () => {
 }
 
 /**
- * Requires `working_groups.read`. The machine, when given, must belong to the group (422 `machine_not_in_working_group`).
+ * Requires `working_groups.read`. A ticket for a machine or place goes to the group that looks after it, so groupId may be left out; a groupId that is not that group answers 422 `machine_not_in_working_group`. useStatus also sets the status of the machine or place.
  * @summary Write a ticket
  */
 export const createWorkingGroupTicket = async (createWorkingGroupTicketRequest: CreateWorkingGroupTicketRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupTicketDetail> => {

@@ -14,7 +14,7 @@ import { renderRoute } from '../../../test/render';
 import { server } from '../../../test/server';
 import { PrinterPanel } from '../components/connectorDiagnostics/PrinterPanel';
 import { assignmentOf, liveStatusOf, printerId, templateProfile } from '../printerTestData';
-import { MachinesPage } from '../MachinesPage';
+import { MachineSetupPage } from '../../machines/MachineSetupPage';
 import { ToastProvider } from '../shared/toasts';
 
 const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
@@ -151,7 +151,7 @@ describe('Printer errors on the printer panel', () => {
   });
 });
 
-describe('Machines › Printers', () => {
+describe('Settings › Machine setup › Printer error codes', () => {
   const code = (overrides: Partial<PrinterErrorCode> = {}): PrinterErrorCode => ({
     id: '0192f6f8-743e-7c77-a349-cd07c3e8e101',
     sourceFamily: 'print',
@@ -187,20 +187,18 @@ describe('Machines › Printers', () => {
   const renderTab = (tab: string) =>
     renderRoute(
       <ToastProvider>
-        <MachinesPage />
+        <MachineSetupPage />
       </ToastProvider>,
-      `/workshop/machines?tab=${tab}`,
+      `/settings/machines?tab=${tab}`,
     );
   const catalogTable = () => screen.getByRole('table', { name: 'Printer error catalog' });
 
-  it('points to the notification rules and shows the catalog read-only without machines.manage', async () => {
+  it('shows the catalog read-only without machines.manage', async () => {
     auth.permissions = [PermissionId.machinesread];
     serveBase();
     server.use(http.get('*/api/v1/printer-error-codes', () => HttpResponse.json(codeList([code()]))));
-    renderTab('printers');
-    expect(
-      await screen.findByText('Printer notifications are rules now: Settings › Notification center.'),
-    ).toBeInTheDocument();
+    renderTab('errors');
+    expect(await screen.findByText('Nozzle clogged')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Printer error' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add code' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Fetch now' })).not.toBeInTheDocument();
@@ -232,7 +230,7 @@ describe('Machines › Printers', () => {
       }),
     );
     const user = userEvent.setup();
-    renderTab('catalog');
+    renderTab('errors');
     const table = await screen.findByRole('table', { name: 'Printer error catalog' });
     const printRow = within(table).getByText('07FF8003').closest('tr') as HTMLElement;
     expect(within(printRow).getByText('AMS')).toBeInTheDocument();
@@ -290,7 +288,7 @@ describe('Machines › Printers', () => {
       }),
     );
     const user = userEvent.setup();
-    renderTab('printers');
+    renderTab('errors');
     const table = await screen.findByRole('table', { name: 'Printer error catalog' });
     await user.click(within(table).getByText('Nozzle clogged'));
     const dialog = await screen.findByRole('dialog', { name: /Edit code meaning/ });
@@ -306,7 +304,7 @@ describe('Machines › Printers', () => {
     auth.permissions = [PermissionId.machinesmanage];
     serveBase();
     server.use(http.get('*/api/v1/printer-error-codes', () => HttpResponse.json(codeList([code()]))));
-    const view = renderTab('printers');
+    const view = renderTab('errors');
     expect(await screen.findByText('Daily and when the API starts')).toBeInTheDocument();
     expect(screen.getByText(/· 12 codes/)).toBeInTheDocument();
     view.unmount();
@@ -316,7 +314,7 @@ describe('Machines › Printers', () => {
         HttpResponse.json(codeList([], syncState({ lastSuccessAt: null, lastError: 'HTTP 503', importedCount: 0 }))),
       ),
     );
-    renderTab('printers');
+    renderTab('errors');
     expect(await screen.findByText('Not fetched yet')).toBeInTheDocument();
     expect(screen.getByText('HTTP 503')).toBeInTheDocument();
   });
@@ -329,7 +327,7 @@ describe('Machines › Printers', () => {
         HttpResponse.json(codeList([], syncState({ enabled: false, lastSuccessAt: null }))),
       ),
     );
-    renderTab('printers');
+    renderTab('errors');
     expect(await screen.findByText(/Off · PRINTER_ERROR_CODE_SOURCE_URL is empty/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Fetch now' })).toBeDisabled();
   });
@@ -368,7 +366,7 @@ describe('Machines › Printers', () => {
       }),
     );
     const user = userEvent.setup();
-    renderTab('printers');
+    renderTab('errors');
     await screen.findByRole('table', { name: 'Printer error catalog' });
     expect(within(catalogTable()).getByText('Nozzle clogged')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Fetch now' })).toBeEnabled());
@@ -401,7 +399,7 @@ describe('Machines › Printers', () => {
       }),
     );
     const user = userEvent.setup();
-    renderTab('printers');
+    renderTab('errors');
     const table = await screen.findByRole('table', { name: 'Printer error catalog' });
     expect(within(table).getByText('Nozzle clogged')).toBeInTheDocument();
     expect(within(table).getByText('Bed loose')).toBeInTheDocument();
@@ -430,7 +428,7 @@ describe('Machines › Printers', () => {
       }),
     );
     const user = userEvent.setup();
-    renderTab('printers');
+    renderTab('errors');
     await screen.findByRole('table', { name: 'Printer error catalog' });
     await user.click(screen.getByRole('combobox', { name: 'Component' }));
     await user.click(await screen.findByText('Mainboard', { selector: '.cds--list-box__menu-item__option' }));
@@ -439,12 +437,14 @@ describe('Machines › Printers', () => {
     expect(requests.some((params) => params.get('pageSize') === '100')).toBe(true);
   });
 
-  it('offers Machines, Processes and Printers to readers', async () => {
-    auth.permissions = [PermissionId.machinesread];
+  it('starts with the processes and keeps the error codes on their own tab', async () => {
+    auth.permissions = [PermissionId.machinesread, PermissionId.machinesmanage];
     serveBase();
-    renderTab('machines');
-    expect(await screen.findByRole('tab', { name: 'Processes' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Printers' })).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'Printer notifications' })).not.toBeInTheDocument();
+    renderTab('processes');
+    expect((await screen.findAllByRole('tab')).map((tab) => tab.textContent)).toEqual([
+      'Processes',
+      'Printer error codes',
+    ]);
+    expect(screen.getByRole('tab', { name: 'Processes' })).toHaveAttribute('aria-selected', 'true');
   });
 });

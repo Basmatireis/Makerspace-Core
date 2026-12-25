@@ -25,6 +25,7 @@ const (
 	EventContent         privacy.CategoryID = "events.content"
 	OpenDayAssignments   privacy.CategoryID = "opendays.assignments"
 	StaffingExcusals     privacy.CategoryID = "opendays.staffing_excusals"
+	RoomAccess           privacy.CategoryID = "opendays.room_access"
 	TrainingRecords      privacy.CategoryID = "trainings.records"
 	WorkingGroupMembers  privacy.CategoryID = "working_groups.members"
 	WorkingGroupTasks    privacy.CategoryID = "working_groups.tasks"
@@ -271,6 +272,18 @@ func declarations() []privacy.Definition {
 			Triggers:       []privacy.Trigger{privacy.TriggerCreatedAt},
 			Actions:        []privacy.Action{privacy.ActionRetainWithReview},
 			Subject:        privacy.SubjectPerson,
+		},
+		{
+			ID: RoomAccess, Owner: OpenDays, Name: "Room access",
+			Description:    "When a person was given or lost access to the rooms, as recorded by hand.",
+			Contains:       "Person, access given or taken away, time, free-text note",
+			ErasureOutcome: privacy.ErasureErased,
+			Fields: []string{
+				"room_access_entries.person_id", "room_access_entries.has_access", "room_access_entries.note",
+			},
+			Triggers: []privacy.Trigger{privacy.TriggerCreatedAt},
+			Actions:  []privacy.Action{privacy.ActionRetainWithReview},
+			Subject:  privacy.SubjectPerson,
 		},
 		{
 			ID: TrainingRecords, Owner: Trainings, Name: "Training records",
@@ -589,6 +602,7 @@ func declarations() []privacy.Definition {
 				"privacy_subject_requests.executed_by_account_id", "privacy_subject_requests.created_by_account_id",
 				"privacy_subject_request_steps.actor_account_id", "pdf_template_versions.created_by_account_id",
 				"pdf_template_versions.published_by_account_id", "pdf_template_assets.created_by_account_id",
+				"room_access_entries.recorded_by_account_id",
 			},
 			Triggers: []privacy.Trigger{privacy.TriggerAccountClosedAt},
 			Actions:  []privacy.Action{privacy.ActionUnlink},

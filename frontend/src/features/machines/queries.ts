@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MaintenancePlan, WorkingGroupTicket } from '../../api/generated/models';
 import { getMachineHistory, getMachineHours, listMaintenancePlans } from '../../api/generated/machines/machines';
@@ -6,6 +7,7 @@ import {
   machineLogbookKeys,
   machineQuery,
   machinesQuery,
+  printerQuery,
   workItemsQuery,
 } from '../machinelogbook/queries';
 import { useCan } from '../machinelogbook/shared/useCan';
@@ -20,6 +22,7 @@ import { machineItem, placeItem, type MachineItem } from './machineModel';
 
 // What a machine does changes without anybody touching the page.
 const ACTIVITY_REFRESH_MS = 10_000;
+const SLOTS_REFRESH_MS = 5000;
 
 const machineKeys = {
   // Under the Workshop's key, so that everything that changes a machine or a run also reads these again.
@@ -32,6 +35,14 @@ export const maintenancePlansOptions = (machineId?: string) =>
   queryOptions({
     queryKey: machineKeys.plans(machineId),
     queryFn: ({ signal }) => listMaintenancePlans(machineId ? { machineId } : undefined, { signal }),
+  });
+
+/** The slots of a printer; read again now and then, because the connector mounts known spools by itself. */
+export const slotsOptions = (machineId: string) =>
+  queryOptions({
+    ...printerQuery(machineId),
+    retry: false,
+    refetchInterval: (query) => (query.state.data ? SLOTS_REFRESH_MS : false),
   });
 
 export const machineHoursOptions = (machineId: string) =>
@@ -52,14 +63,24 @@ export const machineHistoryOptions = (machineId: string) =>
  */
 export function useMachineMutation<Variables = void, Result = unknown>(run: (variables: Variables) => Promise<Result>) {
   const client = useQueryClient();
-  return useMutation({
+  // A form validates before it sends, so a double click gets here twice before `isPending` disables the button.
+  const running = useRef(false);
+  const mutation = useMutation({
     mutationFn: run,
-    onSettled: () =>
-      Promise.all([
+    onSettled: async () => {
+      await Promise.all([
         client.invalidateQueries({ queryKey: machineLogbookKeys.all }),
         client.invalidateQueries({ queryKey: workingGroupKeys.all }),
-      ]),
+      ]);
+      running.current = false;
+    },
   });
+  const mutate: typeof mutation.mutate = (...args) => {
+    if (running.current) return;
+    running.current = true;
+    mutation.mutate(...args);
+  };
+  return { ...mutation, mutate };
 }
 
 /** What the caller may do with machines as a whole; for one machine its `canChange` decides. */
@@ -130,7 +151,7 @@ export function useMachineItem(machineId: string) {
   return {
     now,
     machine,
-    item: machine.data && !activity.isPending ? machineItem(machine.data, about(machineId)) : undefined,
+    item: machine.data && activity.isFetched ? machineItem(machine.data, about(machineId)) : undefined,
   };
 }
 

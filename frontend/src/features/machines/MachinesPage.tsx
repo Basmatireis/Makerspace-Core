@@ -23,7 +23,6 @@ import { PageShell } from '../../app/PageShell';
 import { useNotify } from '../../app/toasts';
 import { PageSectionTabs } from '../machinelogbook/components/machineParts';
 import { MachineSetupWizard } from '../machinelogbook/dialogs/MachineSetupWizard';
-import { printerQuery } from '../machinelogbook/queries';
 import { currentItemName } from '../machinelogbook/shared/status';
 import { machineLogbookPaths } from '../machinelogbook/shared/paths';
 import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
@@ -43,7 +42,7 @@ import { Bar, GroupedTable, MachineNow, MachineStatus, PanelDialog, PanelTitle, 
 import { MaintenanceTable } from './Maintenance';
 import { Overlay } from './Overlay';
 import { machineSetupPath } from './paths';
-import { useMachineItems, useMachineMutation, useMachineRights, usePlans, useTickets } from './queries';
+import { slotsOptions, useMachineItems, useMachineMutation, useMachineRights, usePlans, useTickets } from './queries';
 import { MachineToDo } from './ToDo';
 
 function RemovePlaceButton({ item }: { item: MachineItem }) {
@@ -85,7 +84,7 @@ export function MachinePanel({ item, now }: { item: MachineItem; now: number }) 
   const { readGroups, manageGroups } = useMachineRights();
   const [dialog, setDialog] = useState<'status' | 'report' | null>(null);
   const isPrinter = item.machine?.process.integration === 'fdm_printer';
-  const profile = useQuery({ ...printerQuery(item.id), enabled: isPrinter, retry: false });
+  const profile = useQuery({ ...slotsOptions(item.id), enabled: isPrinter });
   const isMachine = item.kind === 'machine';
   return (
     <DetailPanel className="mc-panel">

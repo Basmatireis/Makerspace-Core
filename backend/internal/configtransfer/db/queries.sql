@@ -125,7 +125,7 @@ ORDER BY rpg.priority DESC, r.id;
 
 -- name: GetStaffingRules :one
 SELECT supervisor_minimum, trainee_minimum, trainee_ready_after, warning_window_days, count_by, default_deadline,
-    version
+    room_access_trainees, room_access_open_days, room_access_lab_rules, room_access_profile_photo, version
 FROM staffing_rules;
 
 -- name: ListStaffingRuleExceptions :many

@@ -109,6 +109,7 @@ type Querier interface {
 	MoveMergeLabRulesConfirmations(ctx context.Context, arg MoveMergeLabRulesConfirmationsParams) (int64, error)
 	MoveMergeOpenDayAssignments(ctx context.Context, arg MoveMergeOpenDayAssignmentsParams) (int64, error)
 	MoveMergeOrganizationMembers(ctx context.Context, arg MoveMergeOrganizationMembersParams) (int64, error)
+	MoveMergeRoomAccess(ctx context.Context, arg MoveMergeRoomAccessParams) (int64, error)
 	MoveMergeSecondFactors(ctx context.Context, arg MoveMergeSecondFactorsParams) (int64, error)
 	MoveMergeShiftAssignments(ctx context.Context, arg MoveMergeShiftAssignmentsParams) (int64, error)
 	MoveMergeTrainingRecords(ctx context.Context, arg MoveMergeTrainingRecordsParams) (int64, error)

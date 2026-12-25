@@ -11,7 +11,6 @@ import { PageShell } from '../../app/PageShell';
 import { EmptyState } from '../../app/PageState';
 import { PageSectionTabs, temperaturesText } from '../machinelogbook/components/machineParts';
 import { isFdm } from '../machinelogbook/processConfig';
-import { printerQuery } from '../machinelogbook/queries';
 import { formatRelative } from '../machinelogbook/shared/format';
 import { machineLogbookPaths } from '../machinelogbook/shared/paths';
 import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
@@ -23,7 +22,7 @@ import type { MachineItem } from './machineModel';
 import { MachineNow } from './MachineParts';
 import { MachineSettings } from './MachineSettings';
 import { Availability, MaintenanceTable } from './Maintenance';
-import { machineHoursOptions, useMachineItem, useMachineRights } from './queries';
+import { machineHoursOptions, slotsOptions, useMachineItem, useMachineRights } from './queries';
 import { MachineRuns } from './Runs';
 import { MachineToDo } from './ToDo';
 
@@ -133,7 +132,7 @@ export function MachinePage() {
   const [params, setParams] = useSearchParams();
   const [dialog, setDialog] = useState<'status' | 'report' | null>(null);
   const { now, machine, item } = useMachineItem(machineId);
-  const printer = useQuery({ ...printerQuery(machineId), retry: false });
+  const printer = useQuery(slotsOptions(machineId));
 
   const breadcrumbs = [
     { label: 'Workshop', to: machineLogbookPaths.home() },
@@ -154,7 +153,9 @@ export function MachinePage() {
       </PageShell>
     );
   }
-  if (!item || printer.isPending) {
+  // Without a printer profile the request fails, and asking again makes it pending again: only the first answer counts,
+  // or the page would start over and lose what is being typed.
+  if (!item || !printer.isFetched) {
     return (
       <PageShell title="Machine" breadcrumbs={breadcrumbs} width="wide">
         <QueryBoundary

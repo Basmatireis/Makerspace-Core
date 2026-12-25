@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
+  MaintenancePlan,
   WorkingGroup,
   WorkingGroupComment,
   WorkingGroupSummary,
@@ -74,7 +75,6 @@ const ticket = (over: Partial<WorkingGroupTicket>): WorkingGroupTicket => ({
   kind: 'problem',
   subject: 'Printer jams',
   body: 'It jams at the first layer.',
-  blocksUse: false,
   status: 'new',
   author: grace,
   followerCount: 0,
@@ -141,6 +141,7 @@ function serve(
     todos?: WorkingGroupTodo[];
     truncated?: boolean;
     comments?: WorkingGroupComment[];
+    plans?: MaintenancePlan[];
   } = {},
 ): Served {
   const groups = options.groups ?? [printGroup, woodGroup];
@@ -156,6 +157,7 @@ function serve(
       HttpResponse.json({ items: tickets, truncated: options.truncated }),
     ),
     http.get('*/api/v1/working-group-todos', () => HttpResponse.json({ items: todos })),
+    http.get('*/api/v1/machine-maintenance', () => HttpResponse.json({ items: options.plans ?? [] })),
     http.get('*/api/v1/working-group-tickets/:id', ({ params }) =>
       HttpResponse.json({
         ticket: tickets.find((candidate) => candidate.id === params.id),
@@ -217,6 +219,31 @@ function serve(
   );
   return served;
 }
+
+const plan = (over: Partial<MaintenancePlan> = {}): MaintenancePlan => ({
+  id: '0192f6f8-743e-7c77-a349-cd07c3e8a101',
+  machineId: '0192f6f8-743e-7c77-a349-cd07c3e8e101',
+  machineName: 'Prusa CORE One',
+  workingGroup: { id: printId, name: 'Printing' },
+  task: 'Grease the screws',
+  everyDays: 30,
+  steps: [],
+  blocksUse: true,
+  aheadDays: 7,
+  due: { state: 'late', by: 'days', days: -2, used: 32, limit: 30 },
+  records: [],
+  isMine: false,
+  canChange: true,
+  version: 1,
+  ...over,
+});
+
+/** Icon-only buttons are named by their tooltip text; the button sits next to it. */
+const buttonOf = (label: HTMLElement) =>
+  label.closest('.cds--popover-container')!.querySelector('button') as HTMLButtonElement;
+const iconButton = (label: string) => buttonOf(screen.getByText(label, { selector: '.cds--tooltip-content' }));
+const findIconButton = async (label: string) =>
+  buttonOf(await screen.findByText(label, { selector: '.cds--tooltip-content' }));
 
 const readOnly = [PermissionId.working_groupsread];
 
@@ -288,7 +315,7 @@ describe('working group tickets and to-dos', () => {
 
     expect(await screen.findByRole('button', { name: /Printer jams/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'New to-do' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Edit columns' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Edit columns')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Write a ticket' })).toBeInTheDocument();
     expect(screen.queryByText(/Order nozzles/)).not.toBeInTheDocument();
 
@@ -327,68 +354,35 @@ describe('working group tickets and to-dos', () => {
     await waitFor(() => expect(served.bodies.close).toEqual([{ outcome: 'declined', answer: 'Out of scope.' }]));
   });
 
-  it('adds a to-do that also falls due by the operating hours and runs of a machine', async () => {
+  it('lists maintenance that is due among the to-dos, but not what is only due later', async () => {
     const user = userEvent.setup();
-    const served = serve(readOnly);
+    const machine = { machineId: '0192f6f8-743e-7c77-a349-cd07c3e8e101', machineName: 'Prusa CORE One' };
+    const due = plan({ ...machine, assignee: ada, isMine: true });
+    const later = plan({
+      ...machine,
+      id: '0192f6f8-743e-7c77-a349-cd07c3e8a102',
+      task: 'Replace the filter',
+      due: { state: 'later', by: 'days', days: 60 },
+    });
+    serve(readOnly, { plans: [due, later] });
     renderRoute(<App />, '/working-groups/tasks');
-    await user.click(await screen.findByRole('button', { name: 'New to-do' }));
-    const dialog = await screen.findByRole('dialog', { name: /New to-do/ });
-    await user.type(within(dialog).getByLabelText('What needs doing'), 'Service the printer');
-    await user.selectOptions(within(dialog).getByLabelText('Repeats'), '180');
-    expect(within(dialog).queryByLabelText('After operating hours (optional)')).not.toBeInTheDocument();
-    await user.selectOptions(await within(dialog).findByLabelText('Machine'), '0192f6f8-743e-7c77-a349-cd07c3e8e101');
-    await user.type(within(dialog).getByLabelText('After operating hours (optional)'), '500');
-    await user.type(within(dialog).getByLabelText('After runs (optional)'), '0');
-    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
-    expect(await within(dialog).findByText('Enter a whole number from 1 to 100,000.')).toBeInTheDocument();
-    expect(served.bodies.createTodo).toBeUndefined();
 
-    // Choosing no machine clears the thresholds, so the hidden invalid value does not block Add.
-    await user.selectOptions(within(dialog).getByLabelText('Machine'), '');
-    expect(within(dialog).queryByLabelText('After runs (optional)')).not.toBeInTheDocument();
-    await user.selectOptions(within(dialog).getByLabelText('Machine'), '0192f6f8-743e-7c77-a349-cd07c3e8e101');
-    expect(within(dialog).getByLabelText('After runs (optional)')).toHaveValue(null);
-    await user.type(within(dialog).getByLabelText('After operating hours (optional)'), '500');
-    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
-    await waitFor(() =>
-      expect(served.bodies.createTodo).toEqual([
-        {
-          groupId: printId,
-          title: 'Service the printer',
-          dueOn: addDays(todayOn(), 7),
-          repeatEveryDays: 180,
-          machineId: '0192f6f8-743e-7c77-a349-cd07c3e8e101',
-          repeatEveryRunHours: 500,
-        },
-      ]),
+    await user.click(await screen.findByRole('button', { name: /Grease the screws/ }));
+    expect(screen.getByRole('heading', { name: /Overdue/ })).toHaveTextContent('Overdue 2');
+    expect(screen.queryByText('Replace the filter')).not.toBeInTheDocument();
+    // The panel is the plan of the machine, with the way to do it.
+    expect(await screen.findByRole('link', { name: 'Prusa CORE One' })).toHaveAttribute(
+      'href',
+      `/workshop/machines/${machine.machineId}`,
     );
+    expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();
   });
 
-  it('shows how far the machine is towards the thresholds of a to-do', async () => {
-    const user = userEvent.setup();
-    const service = todo({
-      id: '0192f6f8-743e-7c77-a349-cd07c3e8f003',
-      title: 'Service the printer',
-      repeatEveryDays: 180,
-      machineId: '0192f6f8-743e-7c77-a349-cd07c3e8e101',
-      machineName: 'Prusa CORE One',
-      repeatEveryRunHours: 500,
-      repeatEveryRuns: 50,
-      usage: { since: '2026-11-01T10:00:00Z', runHours: 430.5, runs: 12, estimatedOn: '2027-01-12' },
-    });
-    serve(readOnly, { todos: [service] });
+  it('leaves out maintenance the caller may not do', async () => {
+    serve(readOnly, { plans: [plan({ canChange: false })] });
     renderRoute(<App />, '/working-groups/tasks');
-    expect(
-      await screen.findByText('To-do · repeats every 180 days or 500 h or 50 runs of Prusa CORE One'),
-    ).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Service the printer/ }));
-    expect(
-      await screen.findByText('Every 6 months or after 500 operating hours or 50 runs of Prusa CORE One'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Use of Prusa CORE One')).toBeInTheDocument();
-    expect(screen.getByText('430.5 of 500 operating hours')).toBeInTheDocument();
-    expect(screen.getByText('12 of 50 runs')).toBeInTheDocument();
-    expect(screen.getByText(/due around/)).toBeInTheDocument();
+    await screen.findByRole('button', { name: /Printer jams/ });
+    expect(screen.queryByText('Grease the screws')).not.toBeInTheDocument();
   });
 
   it('sends the expected version with an inline assignee change', async () => {
@@ -407,10 +401,10 @@ describe('working group tickets and to-dos', () => {
     renderRoute(<App />, '/working-groups/tasks');
     await screen.findByRole('button', { name: /Printer jams/ });
 
-    await user.click(await screen.findByRole('button', { name: 'Edit columns' }));
+    await user.click(await findIconButton('Edit columns'));
     const dialog = await screen.findByRole('dialog', { name: 'Edit columns' });
     expect(within(dialog).getByText('Inbox and Done are fixed.')).toBeInTheDocument();
-    await user.click(within(dialog).getAllByRole('button', { name: 'Move up' })[1]);
+    await user.click(buttonOf(within(dialog).getAllByText('Move up', { selector: '.cds--tooltip-content' })[1]));
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(served.bodies.columns).toEqual([
@@ -429,14 +423,14 @@ describe('working group tickets and to-dos', () => {
     serve(readOnly);
     const { router } = renderRoute(<App />, '/working-groups/tasks');
     await screen.findByRole('button', { name: /Printer jams/ });
-    expect(screen.getByRole('button', { name: 'Board view' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Board view' }));
+    expect(iconButton('Board view')).toBeInTheDocument();
+    await user.click(iconButton('Board view'));
     expect(await screen.findByRole('group', { name: 'Board' })).toBeInTheDocument();
     expect(router.state.location.search).toContain('view=board');
 
     await user.click(screen.getByRole('tab', { name: 'All groups' }));
     expect(await screen.findByRole('button', { name: /Saw is blunt/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Board view' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Board view')).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Board' })).not.toBeInTheDocument();
   });
 });
@@ -468,13 +462,13 @@ describe('working group tasks: review fixes', () => {
     await user.click(await screen.findByRole('button', { name: /Printer jams/ }));
     expect(await screen.findByText('Looking into it.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Delete comment' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Delete comment')).not.toBeInTheDocument();
     unmount();
 
     const served = serve(manageToo, { comments: [comment] });
     renderRoute(<App />, '/working-groups/tasks');
     await user.click(await screen.findByRole('button', { name: /Printer jams/ }));
-    await user.click(await screen.findByRole('button', { name: 'Delete comment' }));
+    await user.click(await findIconButton('Delete comment'));
     await waitFor(() => expect(served.bodies.deleteComment).toEqual([comment.id]));
 
     await user.click(screen.getByRole('button', { name: 'Delete' }));

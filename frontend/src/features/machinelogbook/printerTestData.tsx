@@ -1,5 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom';
 import type {
   Machine,
@@ -12,8 +13,9 @@ import type {
   Process,
 } from '../../api/generated/models';
 import { testQueryClient } from '../../test/render';
-import { MachineDetailPage } from './MachineDetailPage';
-import { MachinesPage } from './MachinesPage';
+import { MachinePage } from '../machines/MachinePage';
+import { MachinesPage } from '../machines/MachinesPage';
+import { MachineSetupPage } from '../machines/MachineSetupPage';
 import { ToastProvider } from './shared/toasts';
 import { LocalServicesPage } from '../localservices/LocalServicesPage';
 
@@ -32,16 +34,17 @@ export function renderPage(route: string) {
         ),
         children: [
           { path: 'machines', element: <MachinesPage /> },
-          { path: 'machines/:machineId', element: <MachineDetailPage /> },
-          { path: 'machines/:machineId/printer', element: <MachineDetailPage section="printer" /> },
+          { path: 'machines/:machineId', element: <MachinePage /> },
         ],
       },
       { path: '/settings/local-services', element: <LocalServicesPage /> },
+      { path: '/settings/machines', element: <MachineSetupPage /> },
     ],
     { initialEntries: [route] },
   );
   return {
     router,
+    queryClient,
     ...render(
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
@@ -49,6 +52,15 @@ export function renderPage(route: string) {
     ),
   };
 }
+
+/** What every machine page also asks for, with nothing in it. */
+export const quietMachine = () => [
+  http.get('*/api/v1/machine-maintenance', () => HttpResponse.json({ items: [] })),
+  http.get('*/api/v1/machines/:id/hours', () => HttpResponse.json({ hours: 0, runHours: 0 })),
+  http.get('*/api/v1/machines/:id/history', () =>
+    HttpResponse.json({ items: [], windowStart: '2026-06-17T00:00:00Z', periods: [] }),
+  ),
+];
 
 export const now = '2026-09-15T11:26:00Z';
 export const printerProcessId = '0192f6f8-743e-7c77-a349-cd07c3e8b002';

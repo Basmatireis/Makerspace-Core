@@ -1051,6 +1051,20 @@ func (q *Queries) TransferProfileImage(ctx context.Context, arg TransferProfileI
 	return err
 }
 
+const transferRoomAccessEntries = `-- name: TransferRoomAccessEntries :exec
+UPDATE room_access_entries SET person_id = $1 WHERE person_id = $2
+`
+
+type TransferRoomAccessEntriesParams struct {
+	TargetPersonID uuid.UUID
+	SourcePersonID uuid.UUID
+}
+
+func (q *Queries) TransferRoomAccessEntries(ctx context.Context, arg TransferRoomAccessEntriesParams) error {
+	_, err := q.db.Exec(ctx, transferRoomAccessEntries, arg.TargetPersonID, arg.SourcePersonID)
+	return err
+}
+
 const transferSCIMMappings = `-- name: TransferSCIMMappings :exec
 UPDATE scim_users SET account_id=$1, person_id=$2,
     version=version+1, updated_at=now()

@@ -145,18 +145,22 @@ func (q *Queries) GetPrivacySettingsForTransfer(ctx context.Context) (GetPrivacy
 
 const getStaffingRules = `-- name: GetStaffingRules :one
 SELECT supervisor_minimum, trainee_minimum, trainee_ready_after, warning_window_days, count_by, default_deadline,
-    version
+    room_access_trainees, room_access_open_days, room_access_lab_rules, room_access_profile_photo, version
 FROM staffing_rules
 `
 
 type GetStaffingRulesRow struct {
-	SupervisorMinimum int32
-	TraineeMinimum    int32
-	TraineeReadyAfter int32
-	WarningWindowDays int32
-	CountBy           string
-	DefaultDeadline   string
-	Version           int64
+	SupervisorMinimum      int32
+	TraineeMinimum         int32
+	TraineeReadyAfter      int32
+	WarningWindowDays      int32
+	CountBy                string
+	DefaultDeadline        string
+	RoomAccessTrainees     bool
+	RoomAccessOpenDays     bool
+	RoomAccessLabRules     bool
+	RoomAccessProfilePhoto bool
+	Version                int64
 }
 
 func (q *Queries) GetStaffingRules(ctx context.Context) (GetStaffingRulesRow, error) {
@@ -169,6 +173,10 @@ func (q *Queries) GetStaffingRules(ctx context.Context) (GetStaffingRulesRow, er
 		&i.WarningWindowDays,
 		&i.CountBy,
 		&i.DefaultDeadline,
+		&i.RoomAccessTrainees,
+		&i.RoomAccessOpenDays,
+		&i.RoomAccessLabRules,
+		&i.RoomAccessProfilePhoto,
 		&i.Version,
 	)
 	return i, err

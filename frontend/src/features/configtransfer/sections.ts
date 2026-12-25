@@ -85,7 +85,7 @@ export const sectionDefinitions: SectionDefinition[] = [
   {
     key: 'staffingRules',
     label: 'Staffing rules',
-    description: 'Open-day minimums, trainee readiness, deadlines and role exceptions.',
+    description: 'Open-day minimums, trainee readiness, deadlines, room access and role exceptions.',
     read: [PermissionId.open_daysmanage],
     manage: [PermissionId.open_daysmanage],
   },
