@@ -87,16 +87,12 @@
 .pv-off > div:not(.cds--form-item) { opacity: 0.4; filter: grayscale(1); strong, span { text-decoration: line-through; } .pv-tile { text-decoration: none; } }
 @media (prefers-reduced-motion: reduce) { .pv figure > div:not(.cds--form-item) { transition: none; } }
 
-// List with the details on the right third; the settings of the automatic ones on top of them
-.mx-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(21rem, 1fr); gap: $spacing-05; align-items: start; }
-.mx-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: $spacing-05; min-inline-size: 0; }
+// The details open below the row, inside the list
 .mx-list { container-type: inline-size; min-inline-size: 0; }
 @container (max-width: 48rem) { .mx-col { display: none; } .mx-narrow { display: block !important; } }
 .mx-settings { gap: $spacing-04; h2 { @include type-style('heading-compact-01'); } fieldset { border: 0; } legend { @include type-style('body-compact-01'); margin-block-end: $spacing-02; } fieldset > div { display: flex; flex-wrap: wrap; gap: 0 $spacing-05; } .cds--form-item { flex: none; } }
-.mx-empty { padding: $spacing-07 $spacing-05; background: theme.$layer-01; color: theme.$text-secondary; text-align: center; @include type-style('body-compact-01'); }
 .mx-form .cds--text-input, .mx-form .cds--text-area { background-color: theme.$field-02; }
-.mx-form__head { display: flex; justify-content: space-between; align-items: center; h2 { @include type-style('heading-03'); } }
-.mx-form__actions { position: sticky; inset-block-end: 0; z-index: 2; margin: 0 (-$spacing-05) (-$spacing-05); .cds--btn { flex: 1; inline-size: auto; max-inline-size: none; } }
+.mx-form__actions { justify-content: flex-end; }
 .pv figure > .cds--form-item { margin-block-end: $spacing-03; }
 .pv .mx-sub { padding: $spacing-03 0 0; }
 
@@ -115,3 +111,14 @@
   i { flex: none; inline-size: 1rem; block-size: 1rem; border: 1px solid theme.$border-strong-01; } }
 .mx-own { display: flex; align-items: center; gap: $spacing-03; min-block-size: 2.5rem; @include type-style('body-compact-01'); > :first-child { flex: 1; } input[type='color'] { inline-size: 3rem; block-size: 2rem; padding: 0; border: 0; background: none; cursor: pointer; } }
 .mx-form .cds--select-input { background-color: theme.$field-02; }
+
+.mx-sources { display: flex; flex-wrap: wrap; gap: $spacing-04 $spacing-08; }
+.cds--data-table .mx-open > td, .cds--data-table .mx-open:hover > td { padding: 0 !important; background: theme.$layer-01; border-block-start: 0; }
+.mx-open .detail-panel { padding: $spacing-05 $spacing-05 $spacing-06; h2 { @include type-style('heading-03'); } }
+.mx-bar { display: flex; align-items: center; gap: $spacing-03; > span { flex: 1; } }
+.pv--row, .mx-cols > .pv { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; legend { grid-column: 1 / -1; } }
+.mx-cols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: $spacing-07; align-items: start; }
+.mx-fields { display: grid; gap: $spacing-05; }
+@container (min-width: 62rem) { .pv--row { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (max-width: 44rem) { .mx-cols { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 30rem) { .pv--row, .mx-cols > .pv { grid-template-columns: minmax(0, 1fr); } }

@@ -1,11 +1,9 @@
 /* PROTOTYPE */
-import { useRef, useState, type CSSProperties } from 'react';
-import { Button, Checkbox, ContentSwitcher, ButtonSet, IconButton, RadioButton, RadioButtonGroup, Search, Select, SelectItem, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, TableToolbar, TableToolbarContent, Tag, TextArea, TextInput } from '@carbon/react';
-import { Add, Close, Edit, Image } from '@carbon/icons-react';
-import { DetailPanel, DetailPanelHead } from '../src/app/components/DetailPanel';
+import { Fragment, useRef, useState, type CSSProperties } from 'react';
+import { Button, Checkbox, ContentSwitcher, ButtonSet, RadioButton, RadioButtonGroup, Search, Select, SelectItem, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, TableToolbar, TableToolbarContent, Tag, TextArea, TextInput } from '@carbon/react';
+import { Add, Edit, Image } from '@carbon/icons-react';
+import { DetailPanel } from '../src/app/components/DetailPanel';
 import { Fact, FactsGrid } from '../src/app/components/Facts';
-import { useListPanelLayout } from '../src/app/components/ListWithPanel';
-import { PanelFrame } from '../src/app/components/PanelFrame';
 import { PageShell } from '../src/app/PageShell';
 import { useNotify } from '../src/app/toasts';
 import { announcementTextColor } from '../src/features/signage/announcementLook';
@@ -28,7 +26,6 @@ export function AnnouncementsPage() {
   const [items, setItems] = useState(initial);
   const [auto, setAuto] = useState<Record<Source, Place[]>>({ breaks: ['website'], events: ['website'] });
   const [query, setQuery] = useState('');
-  const docked = useListPanelLayout();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<'view' | 'edit' | 'new'>('view');
   const pick = (id: string | null) => { setSelectedId(id); setMode('view'); };
@@ -51,7 +48,7 @@ export function AnnouncementsPage() {
   const settings = (
     <section className="wx-panel mx-settings" aria-label="Automatic announcements">
       <h2>Automatic announcements</h2>
-      {SOURCES.map(({ id: source, label, from }) => (
+      <div className="mx-sources">{SOURCES.map(({ id: source, label, from }) => (
         <fieldset key={source}>
           <legend>{label} <span className="wx-quiet">{from}</span></legend>
           <div>
@@ -60,7 +57,7 @@ export function AnnouncementsPage() {
             ))}
           </div>
         </fieldset>
-      ))}
+      ))}</div>
     </section>
   );
   const close = () => pick(null);
@@ -69,38 +66,31 @@ export function AnnouncementsPage() {
   else if (selected?.item && mode === 'edit') detail = <Editor key={selected.id} entry={selected.item} onClose={() => setMode('view')} onSave={save} />;
   else if (selected) {
     const { item } = selected;
-    const [label, type] = STATUS[statusOf(selected)];
     const source = AUTO.find(({ id }) => id === selected.id)?.source;
     detail = (
       <DetailPanel>
-        <DetailPanelHead
-          title={selected.title} meta={when(selected)}
-          secondary={source ? (source === 'breaks' ? 'Automatic, from Open Days' : 'Automatic, from Events') : TONES.find(({ id }) => id === item?.look.tone)?.label}
-          helper={<Tag size="sm" type={type}>{label}</Tag>}
-          actions={
-            <>
-              {item && <IconButton kind="ghost" size="md" label="Edit announcement" align="bottom-end" onClick={() => setMode('edit')}><Edit /></IconButton>}
-              <IconButton kind="ghost" size="md" label="Close details" align="bottom-end" onClick={close}><Close /></IconButton>
-            </>
-          }
-        />
+        <div className="mx-bar">
+          <span className="wx-quiet">{source ? (source === 'breaks' ? 'From Open Days' : 'From Events') : TONES.find(({ id }) => id === item?.look.tone)?.label}</span>
+          {item && statusOf(item) === 'live' && <Button kind="danger--ghost" size="md" onClick={() => save({ ...item, until: NOW })}>Stop now</Button>}
+          {item && <Button kind="ghost" size="md" renderIcon={Edit} onClick={() => setMode('edit')}>Edit</Button>}
+        </div>
         {item && (item.screens.length > 0 || item.places.includes('app') || item.link) && (
-          <FactsGrid columns={2}>
+          <FactsGrid columns={3}>
             {item.places.includes('screens') && <Fact label="Screens">{item.screens.join(', ') || 'All'}</Fact>}
             {item.places.includes('app') && <Fact label="App">{item.roles.join(', ')}</Fact>}
             {item.link && <Fact label="Link">{item.link}</Fact>}
           </FactsGrid>
         )}
-        <div className="pv">
+        <div className="pv pv--row">
           {PLACES.map(({ id, label: name }) => {
             const on = item ? item.places.includes(id) : Boolean(source && auto[source].includes(id));
             return <figure key={id} className={on ? undefined : 'pv-off'}><figcaption>{on ? name : <s>{name}</s>}</figcaption><Preview place={id} title={selected.title} text={selected.text} look={item?.look ?? LOOK} /></figure>;
           })}
         </div>
-        {item && statusOf(item) === 'live' && <Button kind="danger--tertiary" size="md" onClick={() => save({ ...item, until: NOW })}>Stop now</Button>}
       </DetailPanel>
     );
   }
+  const expansion = <TableRow className="mx-open"><TableCell colSpan={4}>{detail}</TableCell></TableRow>;
   const list = <div className="mx-list">
         <TableContainer>
           <TableToolbar aria-label="Announcements">
@@ -119,14 +109,16 @@ export function AnnouncementsPage() {
               </TableRow>
             </TableHead>
             <TableBody>
+              {mode === 'new' && expansion}
               {rows.map((row) => {
                 const [label, type] = STATUS[statusOf(row)];
                 return (
-                  <TableRow key={row.id} className="wx-row" isSelected={row.id === selectedId} onClick={() => pick(row.id)}>
+                  <Fragment key={row.id}>
+                  <TableRow className="wx-row" isSelected={row.id === selectedId} onClick={() => pick(row.id === selectedId ? null : row.id)}>
                     <TableCell>
                       <span className="wx-title">
                         <span>
-                          <button type="button" className="wx-name" aria-pressed={row.id === selectedId} onClick={(event) => { event.stopPropagation(); pick(row.id); }}>{row.title}</button>
+                          <button type="button" className="wx-name" aria-expanded={row.id === selectedId} onClick={(event) => { event.stopPropagation(); pick(row.id === selectedId ? null : row.id); }}>{row.title}</button>
                           <small>{row.item ? row.text : 'Automatic'}</small>
                           <small className="mx-narrow">{row.places}</small>
                           <small className="mx-narrow">{when(row)}</small>
@@ -137,6 +129,8 @@ export function AnnouncementsPage() {
                     <TableCell className="mx-col">{when(row)}</TableCell>
                     <TableCell><Tag size="sm" type={type}>{label}</Tag></TableCell>
                   </TableRow>
+                  {row.id === selectedId && expansion}
+                  </Fragment>
                 );
               })}
             </TableBody>
@@ -145,21 +139,10 @@ export function AnnouncementsPage() {
       </div>;
   return (
     <PageShell title="Announcements" width="wide">
-      {docked ? (
-        <div className="mx-split">
-          {list}
-          <aside className="mx-side" aria-label="Announcement details">
-            {settings}
-            {detail ?? <p className="mx-empty">Pick an announcement to see where it appears.</p>}
-          </aside>
-        </div>
-      ) : (
-        <div className="wx-stack">
-          {settings}
-          {list}
-          <PanelFrame label="Announcement details" open={detail !== null} placeholder={null} onClose={close}>{detail}</PanelFrame>
-        </div>
-      )}
+      <div className="wx-stack">
+        {settings}
+        {list}
+      </div>
     </PageShell>
   );
 }
@@ -192,10 +175,9 @@ function Editor({ entry, onClose, onSave }: { entry?: Announcement; onClose: () 
   const title = say(value.title, lang) || 'Titel';
   return (
     <DetailPanel className="mx-form">
-      <header className="mx-form__head">
-        <h2>{entry ? 'Edit announcement' : 'New announcement'}</h2>
-        <IconButton kind="ghost" size="md" label="Discard these edits" align="bottom-end" onClick={onClose}><Close /></IconButton>
-      </header>
+      {!entry && <h2>New announcement</h2>}
+      <div className="mx-cols">
+      <div className="mx-fields">
       <ContentSwitcher size="sm" aria-label="Language" selectedIndex={lang === 'de' ? 0 : 1} onChange={({ name }) => setLang(name as Lang)}>
         <Switch name="de" text="Deutsch" />
         <Switch name="en" text="English" />
@@ -203,6 +185,10 @@ function Editor({ entry, onClose, onSave }: { entry?: Announcement; onClose: () 
       <TextInput id="a-title" labelText="Title" placeholder={lang === 'en' ? value.title.de : ''} value={value.title[lang]} onChange={write('title')} invalid={tried && lang === 'de' && Boolean(errors.title)} invalidText={errors.title} />
       <TextArea id="a-text" labelText="Text (optional)" rows={2} placeholder={lang === 'en' ? value.text.de : ''} value={value.text[lang]} onChange={write('text')} />
       <LookFields look={value.look} onChange={look} />
+      <TextInput id="a-from" type="datetime-local" labelText="From" value={value.from} onChange={(event) => put({ from: event.target.value || NOW })} />
+      <TextInput id="a-until" type="datetime-local" labelText="Until (optional)" value={value.until} onChange={(event) => put({ until: event.target.value })} invalid={tried && Boolean(errors.until)} invalidText={errors.until} />
+      <TextInput id="a-link" labelText="Link (optional)" placeholder="https://…" value={value.link} onChange={(event) => put({ link: event.target.value })} />
+      </div>
       <fieldset className="pv">
         <legend className="cds--label">Where</legend>
         {PLACES.map(({ id, label }) => (
@@ -238,9 +224,7 @@ function Editor({ entry, onClose, onSave }: { entry?: Announcement; onClose: () 
         ))}
         {tried && errors.places && <p className="mx-error">{errors.places}</p>}
       </fieldset>
-      <TextInput id="a-from" type="datetime-local" labelText="From" value={value.from} onChange={(event) => put({ from: event.target.value || NOW })} />
-      <TextInput id="a-until" type="datetime-local" labelText="Until (optional)" value={value.until} onChange={(event) => put({ until: event.target.value })} invalid={tried && Boolean(errors.until)} invalidText={errors.until} />
-      <TextInput id="a-link" labelText="Link (optional)" placeholder="https://…" value={value.link} onChange={(event) => put({ link: event.target.value })} />
+      </div>
       <ButtonSet className="mx-form__actions">
         <Button kind="secondary" size="xl" onClick={onClose}>Cancel</Button>
         <Button size="xl" onClick={submit}>{entry ? 'Save' : value.from > NOW ? 'Plan' : 'Show now'}</Button>
