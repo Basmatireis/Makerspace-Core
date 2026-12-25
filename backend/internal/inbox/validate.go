@@ -4,50 +4,17 @@ import (
 	"net/url"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/google/uuid"
 )
 
-// cleanTitle trims a title and rejects empty, overlong or multi-line ones.
-func cleanTitle(value string) (string, error) {
-	value = strings.TrimSpace(value)
-	length := utf8.RuneCountInString(value)
-	if length == 0 || length > MaxTitleLength {
-		return "", apperror.Invalid("The title must have 1 to 120 characters.")
-	}
-	for _, r := range value {
-		if unicode.IsControl(r) {
-			return "", apperror.Invalid("The title must be a single line of plain text.")
-		}
-	}
-	return value, nil
-}
-
-// cleanBody trims a plain-text body, normalizes line breaks and rejects control characters other
-// than line breaks and tabs.
-func cleanBody(value string) (string, error) {
-	value = strings.ReplaceAll(strings.ReplaceAll(value, "\r\n", "\n"), "\r", "\n")
-	value = strings.TrimSpace(value)
-	length := utf8.RuneCountInString(value)
-	if length == 0 || length > MaxBodyLength {
-		return "", apperror.Invalid("The text must have 1 to 2000 characters.")
-	}
-	for _, r := range value {
-		if unicode.IsControl(r) && r != '\n' && r != '\t' {
-			return "", apperror.Invalid("The text must be plain text.")
-		}
-	}
-	return value, nil
-}
-
-// cleanLink accepts an application-relative path or an https URL of another site. A path must start
+// CleanLink accepts an application-relative path or an https URL of another site. A path must start
 // with a single "/" and may not contain a backslash, whitespace or control characters (browsers treat
 // "/\" like "//"). An external link must be https with a host and without credentials; a bare host
 // such as "www.example.org/page" is completed to https, because people paste links that way. http
 // and every other scheme are refused, so a notification never points at an insecure or non-web target.
-func cleanLink(value *string) (*string, error) {
+func CleanLink(value *string) (*string, error) {
 	if value == nil {
 		return nil, nil
 	}

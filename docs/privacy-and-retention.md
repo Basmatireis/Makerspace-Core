@@ -61,7 +61,7 @@ The table lists every built-in category. Legacy defaults are the behaviour that 
 | `surveys.offers`              | Tablet survey offers                                                                                      | `attendance`   | none    | expired, 1 day, delete (scheduler)                                                                            |
 | `guides.progress`             | Guided tour progress                                                                                      | `platform`     | account | none                                                                                                          |
 | `accounts.preferences`        | Interface preferences                                                                                     | `platform`     | account | none                                                                                                          |
-| `signage.announcements`       | Signage announcements                                                                                     | `signage`      | none    | ended, 30 days, delete (lazy sweep on read)                                                                   |
+| `signage.announcements`       | Announcements                                                                                             | `signage`      | none    | ended, 30 days, delete (lazy sweep on read)                                                                   |
 | `devices.credentials`         | Device and service credentials                                                                            | `platform`     | none    | none                                                                                                          |
 | `platform.actor_references`   | Actor references                                                                                          | `platform`     | account | none                                                                                                          |
 | `files.blobs`                 | Stored files                                                                                              | `platform`     | none    | none                                                                                                          |
@@ -188,7 +188,7 @@ Each run takes a PostgreSQL transaction-scoped advisory lock (`pg_try_advisory_x
 
 - timelapses, by the recording setting;
 - in-app notifications, 90 days;
-- signage announcements, 30 days;
+- [announcements](announcements.md) on every place and signage announcements from a template, 30 days after their end;
 - printer telemetry, 30 days.
 
 `admin cleanup` from the deployment's scheduler stays the production path for sessions, audit events, attendance visits, survey invitations, external event sign-ups and the notification delivery log, and applies the active policies of all categories.

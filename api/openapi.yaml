@@ -52,6 +52,8 @@ tags:
   - name: Print Artifacts
   - name: Machine Logbook
   - name: Branding
+  - name: Announcements
+    description: Announcements on the website, the screens, the entrance tablets and in the app (docs/announcements.md).
   - name: Website
     description: Content of the public website and what it shows of the inventory and the machines (docs/website.md).
   - name: Public Website
@@ -4562,75 +4564,6 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
-  /notifications/messages:
-    get:
-      tags: [Notifications]
-      operationId: listSentNotificationMessages
-      summary: List the manual messages that were sent to roles
-      description: >-
-        Requires `notifications.send`. Recipient and read counts only include recipients who have not dismissed the
-        message.
-      security: [{sessionCookie: []}]
-      parameters:
-        - $ref: "#/components/parameters/Page"
-        - $ref: "#/components/parameters/PageSize"
-      responses:
-        "200": {description: "Sent messages, newest first.", content: {application/json: {schema: {$ref: "#/components/schemas/SentNotificationMessagePage"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-    post:
-      tags: [Notifications]
-      operationId: sendNotificationMessage
-      summary: Send an in-app message to the people who currently hold any of the chosen roles
-      description: >-
-        Requires `notifications.send`. The recipients are the active accounts of the people holding any chosen role at
-        this moment (a snapshot). Answers 422 `no_recipients` when that set is empty and 429 when the sender sends too
-        many messages.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SendNotificationMessageRequest"}}}}
-      responses:
-        "201": {description: Message sent., content: {application/json: {schema: {$ref: "#/components/schemas/SentNotificationMessage"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "429": {$ref: "#/components/responses/TooManyRequests"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /notifications/messages/{messageId}:
-    parameters: [{$ref: "#/components/parameters/NotificationMessageId"}]
-    put:
-      tags: [Notifications]
-      operationId: updateNotificationMessage
-      summary: Change the title, text or link of a sent message
-      description: >-
-        Requires `notifications.send`. The change reaches every recipient, including those who already read the
-        message; the recipients and roles stay as they were. Answers 404 for an expired message or one that is not a
-        manual message.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateNotificationMessageRequest"}}}}
-      responses:
-        "200": {description: Message changed., content: {application/json: {schema: {$ref: "#/components/schemas/SentNotificationMessage"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-    delete:
-      tags: [Notifications]
-      operationId: retractNotificationMessage
-      summary: Retract a sent message from every recipient
-      description: >-
-        Requires `notifications.send`. Deletes the message together with every recipient's copy, read or not, and
-        removes it from the sent list. Answers 404 for an expired message or one that is not a manual message.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      responses:
-        "204": {description: Message retracted.}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
   /notifications/{notificationId}/read:
     parameters: [{$ref: "#/components/parameters/NotificationId"}]
     post:
@@ -6200,6 +6133,113 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /announcements:
+    get:
+      tags: [Announcements]
+      operationId: listAnnouncements
+      summary: Announcements of every place, with what the breaks and events announce by themselves
+      description: >-
+        Needs one of `website.read`, `website.manage`, `signage.read`, `signage.override` or `notifications.send`. An announcement is listed when the caller
+        may see one of its places: the website needs a website permission, screens and kiosk a signage permission and the app `notifications.send`; the
+        roles and the counts of the app are left out without `notifications.send`. Ended announcements stay in the list until they are deleted.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: "The latest start first, and what the caller can choose in the form.", content: {application/json: {schema: {$ref: "#/components/schemas/AnnouncementList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    post:
+      tags: [Announcements]
+      operationId: createAnnouncement
+      summary: Write an announcement for the chosen places
+      description: >-
+        Every place needs its permission: the website `website.manage` and `website.publish`, screens and kiosk `signage.override`, the app
+        `notifications.send`. In the app it goes once, at its start, to the active accounts of the people who hold any of the roles at that moment. Answers
+        422 `no_recipients` when it starts now and nobody holds them, `unknown_role` or `unknown_display` for a choice that is gone, and 429 when the
+        caller sends too many messages to the app.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AnnouncementInput"}}}}
+      responses:
+        "201": {description: "The announcement.", content: {application/json: {schema: {$ref: "#/components/schemas/Announcement"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /announcements/{announcementId}:
+    parameters:
+      - {name: announcementId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Announcements]
+      operationId: updateAnnouncement
+      summary: Change an announcement
+      description: >-
+        Needs the permission of every place it stood on and of every place it gets. The app shows the new text to everybody who has the message; other
+        roles add and remove recipients. Taken off the app, the message disappears there.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateAnnouncementRequest"}}}}
+      responses:
+        "200": {description: "The changed announcement.", content: {application/json: {schema: {$ref: "#/components/schemas/Announcement"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    delete:
+      tags: [Announcements]
+      operationId: deleteAnnouncement
+      summary: Delete an announcement, everywhere
+      description: Needs the permission of every place it stands on.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: expectedVersion, in: query, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        "204": {description: The announcement is gone.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /announcements/{announcementId}/stop:
+    parameters:
+      - {name: announcementId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Announcements]
+      operationId: stopAnnouncement
+      summary: End a running announcement now
+      description: Needs the permission of every place it stands on. The message in the app disappears. Answers 422 when the announcement is not running.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/StopAnnouncementRequest"}}}}
+      responses:
+        "200": {description: "The ended announcement.", content: {application/json: {schema: {$ref: "#/components/schemas/Announcement"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /announcements/automatic/{source}:
+    parameters:
+      - {name: source, in: path, required: true, schema: {$ref: "#/components/schemas/AnnouncementSource"}}
+    put:
+      tags: [Announcements]
+      operationId: updateAnnouncementSource
+      summary: Choose where breaks or events announce themselves
+      description: Switching a place needs its permission, as for an announcement; places that stay as they are need none.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AnnouncementSourcePlaces"}}}}
+      responses:
+        "200": {description: "The chosen places.", content: {application/json: {schema: {$ref: "#/components/schemas/AnnouncementSourceSetting"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /website/images:
     get:
       tags: [Website]
@@ -6215,7 +6255,7 @@ paths:
       tags: [Website]
       operationId: uploadWebsiteImage
       summary: Upload a PNG, JPEG or WebP image (20 MiB)
-      description: Images may be up to 8192 px per side and 40 megapixels. `X-File-Name` is the percent-encoded UTF-8 file name.
+      description: Needs `website.manage` or, for the picture of an announcement, `signage.override`. Images may be up to 8192 px per side and 40 megapixels. `X-File-Name` is the percent-encoded UTF-8 file name.
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
         - {name: X-File-Name, in: header, required: true, description: "Percent-encoded UTF-8 file name.", schema: {type: string, minLength: 1, maxLength: 2048}}
@@ -6252,7 +6292,7 @@ paths:
       operationId: deleteWebsiteImage
       summary: Delete an image that nothing uses
       description: >-
-        Answers 409 `website_in_use` with `details.references` while a colour, post, notice or device uses the image.
+        Answers 409 `website_in_use` with `details.references` while a colour, post, announcement or device uses the image.
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         "204": {description: Done.}
@@ -6269,6 +6309,7 @@ paths:
       tags: [Website]
       operationId: downloadWebsiteImage
       summary: Image bytes for the admin preview
+      description: Needs `website.read`, `signage.read` or `signage.override`.
       security: [{sessionCookie: []}]
       responses:
         "200":
@@ -6545,7 +6586,7 @@ paths:
       operationId: deleteWebsiteColor
       summary: Delete a banner colour that nothing uses
       description: >-
-        Needs `website.manage` and `website.publish`. Answers 409 `website_in_use` while a post or notice uses it and 409 `website_last_color` for the last one.
+        Needs `website.manage` and `website.publish`. Answers 409 `website_in_use` while a post uses it and 409 `website_last_color` for the last one.
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         "204": {description: Done.}
@@ -6571,7 +6612,7 @@ paths:
       operationId: createWebsitePost
       summary: Create a draft
       description: >-
-        Without `colorId` a random colour is chosen once and stored; it differs from the newest post or notice when there are several colours. Without `slug` one is made from the title.
+        Without `colorId` a random colour is chosen once and stored; it differs from the newest post when there are several colours. Without `slug` one is made from the title.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsitePostInput"}}}}
       responses:
@@ -6647,68 +6688,6 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /website/notices:
-    get:
-      tags: [Website]
-      operationId: listWebsiteNotices
-      summary: All notices, latest start first
-      security: [{sessionCookie: []}]
-      responses:
-        "200": {description: "All notices, latest start first.", content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteNoticeList"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-    post:
-      tags: [Website]
-      operationId: createWebsiteNotice
-      summary: Create a notice
-      description: >-
-        A notice is no post: it has a banner and a short text and no page or cover image. Changing something the public website shows also needs `website.publish`.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteNoticeInput"}}}}
-      responses:
-        "201": {description: Create a notice., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteNotice"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /website/notices/{noticeId}:
-    parameters:
-      - {name: noticeId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
-    put:
-      tags: [Website]
-      operationId: updateWebsiteNotice
-      summary: Change a notice
-      description: >-
-        Changing something the public website shows also needs `website.publish`.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateWebsiteNoticeRequest"}}}}
-      responses:
-        "200": {description: Change a notice., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteNotice"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-    delete:
-      tags: [Website]
-      operationId: deleteWebsiteNotice
-      summary: Delete a notice
-      description: >-
-        Changing something the public website shows also needs `website.publish`.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      parameters:
-        - {name: expectedVersion, in: query, required: true, schema: {type: integer, format: int64, minimum: 1}}
-      responses:
-        "204": {description: Done.}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /website/material:
@@ -6893,13 +6872,13 @@ paths:
     get:
       tags: [Public Website]
       operationId: getPublicWebsiteNews
-      summary: The current notice and the published posts
+      summary: The current announcement and the published posts
       security: []
       parameters:
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
         - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
       responses:
-        "200": {description: The current notice and the published posts., content: {application/json: {schema: {$ref: "#/components/schemas/PublicWebsiteNews"}}}}
+        "200": {description: The current announcement and the published posts., content: {application/json: {schema: {$ref: "#/components/schemas/PublicWebsiteNews"}}}}
         "429": {$ref: "#/components/responses/TooManyRequests"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
@@ -7000,7 +6979,7 @@ paths:
       tags: [Public Website]
       operationId: getPublicWebsiteImage
       summary: An image the public website shows
-      description: 404 unless a published post, a current notice or a published device uses the image.
+      description: 404 unless a published post, a current announcement or a published device uses the image.
       security: []
       responses:
         "200":
@@ -16607,11 +16586,6 @@ components:
       in: path
       required: true
       schema: {$ref: "#/components/schemas/UUIDv7"}
-    NotificationMessageId:
-      name: messageId
-      in: path
-      required: true
-      schema: {$ref: "#/components/schemas/UUIDv7"}
     SignageAssetId:
       name: assetId
       in: path
@@ -17055,33 +17029,6 @@ components:
           maxItems: 10
           items: {$ref: "#/components/schemas/NotificationAlert"}
           description: Unread banners and dialogs that are not postponed, oldest first; they reappear after a reload.
-
-    SendNotificationMessageRequest:
-      type: object
-      additionalProperties: false
-      required: [title, body, roleIds]
-      properties:
-        title: {type: string, minLength: 1, maxLength: 120}
-        body: {type: string, minLength: 1, maxLength: 2000, description: Plain text.}
-        link: {type: string, maxLength: 500, nullable: true, description: "Optional: an application-relative path starting with a single `/`, or an `https://` URL of another site. A host without a scheme (`www.example.org/page`) is stored as `https://`."}
-        roleIds: {type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: {$ref: "#/components/schemas/UUIDv7"}}
-
-    UpdateNotificationMessageRequest:
-      type: object
-      additionalProperties: false
-      required: [title, body]
-      properties:
-        title: {type: string, minLength: 1, maxLength: 120}
-        body: {type: string, minLength: 1, maxLength: 2000, description: Plain text.}
-        link: {type: string, maxLength: 500, nullable: true, description: "Same rules as when sending; null removes the link."}
-
-    SentNotificationMessageRole:
-      type: object
-      additionalProperties: false
-      required: [id, name]
-      properties:
-        id: {$ref: "#/components/schemas/UUIDv7"}
-        name: {type: string}
 
     NotificationConditionOperator:
       type: string
@@ -17736,32 +17683,6 @@ components:
           type: boolean
           description: Channel choices belong to an account; without one `settings.rules` is empty and choices are refused.
         settings: {$ref: "#/components/schemas/NotificationSettings"}
-
-    SentNotificationMessage:
-      type: object
-      additionalProperties: false
-      required: [id, title, body, link, roles, senderName, recipientCount, readCount, createdAt, expiresAt]
-      properties:
-        id: {$ref: "#/components/schemas/UUIDv7"}
-        title: {type: string}
-        body: {type: string}
-        link: {type: string, nullable: true}
-        roles: {type: array, items: {$ref: "#/components/schemas/SentNotificationMessageRole"}}
-        senderName: {type: string, nullable: true, description: Null once the sender's account was deleted.}
-        recipientCount: {type: integer, format: int64, minimum: 0}
-        readCount: {type: integer, format: int64, minimum: 0}
-        createdAt: {type: string, format: date-time}
-        expiresAt: {type: string, format: date-time}
-
-    SentNotificationMessagePage:
-      type: object
-      additionalProperties: false
-      required: [items, page, pageSize, total]
-      properties:
-        items: {type: array, items: {$ref: "#/components/schemas/SentNotificationMessage"}}
-        page: {type: integer, minimum: 1}
-        pageSize: {type: integer, minimum: 1, maximum: 100}
-        total: {type: integer, format: int64, minimum: 0}
 
     ConfigurationSection:
       type: string
@@ -29243,7 +29164,7 @@ components:
           type: array
           maxItems: 50
           items: {$ref: "#/components/schemas/KioskNotice"}
-          description: Notices a notification rule put on this tablet that are in force now (start-screen banners and the notices for everyone who checks in today). Present for device-authenticated tablets only; the tablet polls this every 20 seconds.
+          description: Notices a notification rule put on this tablet, and announcements for the kiosk, that are in force now (start-screen banners and the notices for everyone who checks in). Present for device-authenticated tablets only; the tablet polls this every 20 seconds.
         camera: {$ref: "#/components/schemas/KioskCameraSettings"}
         cameraCalibrationExpiresAt: {type: string, format: date-time, nullable: true, description: "End of the calibration window an administrator opened for this tablet; while set the tablet shows its camera calibration screen."}
     KioskCameraCrop:
@@ -29284,7 +29205,7 @@ components:
       type: object
       additionalProperties: false
       required: [id, mode, title, body, level, mustTap]
-      description: Text a notification rule put on an entrance tablet. It names nobody.
+      description: Text a notification rule or an announcement put on an entrance tablet. It names nobody.
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         mode: {type: string, enum: [banner, person_checkin, next_checkin, everyone_today]}
@@ -29868,6 +29789,166 @@ components:
       description: How the website draws the entries of a group.
       enum: [spool, thread, sheet, roll, part]
       x-enum-varnames: [WebsiteMaterialShapeSpool, WebsiteMaterialShapeThread, WebsiteMaterialShapeSheet, WebsiteMaterialShapeRoll, WebsiteMaterialShapePart]
+    AnnouncementOnScreens:
+      type: object
+      additionalProperties: false
+      required: [style, displayIds]
+      properties:
+        style: {type: string, enum: [banner, card, full], x-enum-varnames: [AnnouncementScreensBanner, AnnouncementScreensCard, AnnouncementScreensFull]}
+        displayIds: {type: array, maxItems: 100, nullable: true, items: {$ref: "#/components/schemas/UUIDv7"}, description: "Null is every display."}
+
+    AnnouncementOnKiosk:
+      type: object
+      additionalProperties: false
+      required: [style, mustTap]
+      properties:
+        style: {type: string, enum: [start, checkin], x-enum-varnames: [AnnouncementKioskStart, AnnouncementKioskCheckin], description: "On the start screen, or after every check-in."}
+        mustTap: {type: boolean, description: "After a check-in the person has to press OK."}
+
+    AnnouncementOnApp:
+      type: object
+      additionalProperties: false
+      required: [style, allowLater, roleIds]
+      properties:
+        style: {type: string, enum: [bell, toast, banner, dialog], x-enum-varnames: [AnnouncementAppBell, AnnouncementAppToast, AnnouncementAppBanner, AnnouncementAppDialog]}
+        allowLater: {type: boolean, description: "A banner or dialog offers Remind me later."}
+        roleIds: {type: array, minItems: 0, maxItems: 100, items: {$ref: "#/components/schemas/UUIDv7"}}
+
+    AnnouncementInput:
+      type: object
+      additionalProperties: false
+      required: [title, text, linkUrl, linkLabel, tone, color, imageId, startsAt, endsAt, website, screens, kiosk, app]
+      properties:
+        title: {$ref: "#/components/schemas/WebsiteText"}
+        text: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
+        linkUrl: {type: string, nullable: true, maxLength: 500, description: "An https address. For the website alone also a mailto address or a path of the website, for the app alone also a path of the app."}
+        linkLabel: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "Text of the button on the website; without it the website gets a general one."}
+        tone: {$ref: "#/components/schemas/SignageTone"}
+        color: {type: string, nullable: true, pattern: "^#[0-9a-fA-F]{6}$", description: "Own colour on the website and the screens; null is the colour of the tone. White or dark text has to be readable on it."}
+        imageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Background on the website and the screens, uploaded with `POST /website/images`."}
+        startsAt: {type: string, format: date-time, nullable: true, description: "Null is now."}
+        endsAt: {type: string, format: date-time, nullable: true, description: "Null runs until it is stopped. An announcement for the app alone ends after 90 days at the latest."}
+        website: {type: boolean}
+        screens: {allOf: [{$ref: "#/components/schemas/AnnouncementOnScreens"}], nullable: true}
+        kiosk: {allOf: [{$ref: "#/components/schemas/AnnouncementOnKiosk"}], nullable: true}
+        app: {allOf: [{$ref: "#/components/schemas/AnnouncementOnApp"}], nullable: true}
+
+    UpdateAnnouncementRequest:
+      type: object
+      additionalProperties: false
+      required: [title, text, linkUrl, linkLabel, tone, color, imageId, startsAt, endsAt, website, screens, kiosk, app, expectedVersion]
+      properties:
+        title: {$ref: "#/components/schemas/WebsiteText"}
+        text: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
+        linkUrl: {type: string, nullable: true, maxLength: 500, description: "An https address. For the website alone also a mailto address or a path of the website, for the app alone also a path of the app."}
+        linkLabel: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "Text of the button on the website; without it the website gets a general one."}
+        tone: {$ref: "#/components/schemas/SignageTone"}
+        color: {type: string, nullable: true, pattern: "^#[0-9a-fA-F]{6}$", description: "Own colour on the website and the screens; null is the colour of the tone. White or dark text has to be readable on it."}
+        imageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Background on the website and the screens, uploaded with `POST /website/images`."}
+        startsAt: {type: string, format: date-time, nullable: true, description: "Null is now."}
+        endsAt: {type: string, format: date-time, nullable: true, description: "Null runs until it is stopped. An announcement for the app alone ends after 90 days at the latest."}
+        website: {type: boolean}
+        screens: {allOf: [{$ref: "#/components/schemas/AnnouncementOnScreens"}], nullable: true}
+        kiosk: {allOf: [{$ref: "#/components/schemas/AnnouncementOnKiosk"}], nullable: true}
+        app: {allOf: [{$ref: "#/components/schemas/AnnouncementOnApp"}], nullable: true}
+        expectedVersion: {type: integer, format: int64, minimum: 1}
+
+    StopAnnouncementRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion]
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 1}
+
+    Announcement:
+      type: object
+      additionalProperties: false
+      required: [id, title, text, linkUrl, linkLabel, tone, color, imageId, startsAt, endsAt, website, screens, kiosk, app, reach, canEdit, version]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        title: {$ref: "#/components/schemas/WebsiteText"}
+        text: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
+        linkUrl: {type: string, nullable: true, maxLength: 500, description: "An https address. For the website alone also a mailto address or a path of the website, for the app alone also a path of the app."}
+        linkLabel: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "Text of the button on the website; without it the website gets a general one."}
+        tone: {$ref: "#/components/schemas/SignageTone"}
+        color: {type: string, nullable: true, pattern: "^#[0-9a-fA-F]{6}$", description: "Own colour on the website and the screens; null is the colour of the tone. White or dark text has to be readable on it."}
+        imageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Background on the website and the screens, uploaded with `POST /website/images`."}
+        startsAt: {type: string, format: date-time}
+        endsAt: {type: string, format: date-time, nullable: true, description: "Null runs until it is stopped. An announcement for the app alone ends after 90 days at the latest."}
+        website: {type: boolean}
+        screens: {allOf: [{$ref: "#/components/schemas/AnnouncementOnScreens"}], nullable: true}
+        kiosk: {allOf: [{$ref: "#/components/schemas/AnnouncementOnKiosk"}], nullable: true}
+        app: {allOf: [{$ref: "#/components/schemas/AnnouncementOnApp"}], nullable: true}
+        reach: {allOf: [{$ref: "#/components/schemas/AnnouncementReach"}], nullable: true, description: "Null until it went to the app, and without `notifications.send`."}
+        canEdit: {type: boolean, description: "The caller has the permission of every place it stands on."}
+        version: {type: integer, format: int64, minimum: 1}
+
+    AnnouncementReach:
+      type: object
+      additionalProperties: false
+      description: The people who have the message in the app and have not dismissed it.
+      required: [recipients, read]
+      properties:
+        recipients: {type: integer, format: int64}
+        read: {type: integer, format: int64}
+
+    AnnouncementSource: {type: string, enum: [breaks, events], x-enum-varnames: [AnnouncementSourceBreaks, AnnouncementSourceEvents]}
+
+    AnnouncementSourcePlaces:
+      type: object
+      additionalProperties: false
+      required: [website, screens, kiosk]
+      properties:
+        website: {type: boolean}
+        screens: {type: boolean}
+        kiosk: {type: boolean}
+
+    AnnouncementSourceSetting:
+      type: object
+      additionalProperties: false
+      required: [source, website, screens, kiosk]
+      properties:
+        source: {$ref: "#/components/schemas/AnnouncementSource"}
+        website: {type: boolean}
+        screens: {type: boolean}
+        kiosk: {type: boolean}
+
+    AutomaticAnnouncement:
+      type: object
+      additionalProperties: false
+      description: What a break of the open days or an event with a public page announces, from a week before until its end.
+      required: [id, source, title, text, startsAt, endsAt]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        source: {$ref: "#/components/schemas/AnnouncementSource"}
+        title: {$ref: "#/components/schemas/WebsiteText"}
+        text: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
+        startsAt: {type: string, format: date-time}
+        endsAt: {type: string, format: date-time}
+
+    AnnouncementChoice:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+
+    AnnouncementList:
+      type: object
+      additionalProperties: false
+      required: [items, sources, automatic, displays, roles, places]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/Announcement"}}
+        sources: {type: array, maxItems: 2, items: {$ref: "#/components/schemas/AnnouncementSourceSetting"}}
+        automatic: {type: array, items: {$ref: "#/components/schemas/AutomaticAnnouncement"}}
+        displays: {type: array, items: {$ref: "#/components/schemas/AnnouncementChoice"}, description: "Empty without a signage permission."}
+        roles: {type: array, items: {$ref: "#/components/schemas/AnnouncementChoice"}, description: "Empty without `notifications.send` and `roles.read`."}
+        places:
+          type: array
+          description: The places the caller may announce on.
+          items: {type: string, enum: [website, screens, kiosk, app], x-enum-varnames: [AnnouncementPlaceWebsite, AnnouncementPlaceScreens, AnnouncementPlaceKiosk, AnnouncementPlaceApp]}
+
     WebsiteText:
       type: object
       additionalProperties: false
@@ -30186,57 +30267,6 @@ components:
       properties:
         expectedVersion: {type: integer, format: int64, minimum: 1}
         publishedAt: {type: string, format: date-time, nullable: true}
-    WebsiteNotice:
-      type: object
-      additionalProperties: false
-      required: [id, title, description, linkLabel, linkUrl, bannerImageId, published, startsAt, endsAt, colorId, version]
-      properties:
-        id: {$ref: "#/components/schemas/UUIDv7"}
-        title: {$ref: "#/components/schemas/WebsiteText"}
-        description: {$ref: "#/components/schemas/WebsiteText"}
-        linkLabel: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
-        linkUrl: {type: string, nullable: true, maxLength: 500, description: "https URL, mailto address or a path of the website starting with a slash."}
-        bannerImageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
-        published: {type: boolean}
-        startsAt: {type: string, format: date-time}
-        endsAt: {type: string, format: date-time}
-        colorId: {$ref: "#/components/schemas/UUIDv7"}
-        version: {type: integer, format: int64, minimum: 1}
-    WebsiteNoticeList:
-      type: object
-      additionalProperties: false
-      required: [items]
-      properties:
-        items: {type: array, items: {$ref: "#/components/schemas/WebsiteNotice"}}
-    WebsiteNoticeInput:
-      type: object
-      additionalProperties: false
-      required: [title, description, linkLabel, linkUrl, bannerImageId, published, startsAt, endsAt]
-      properties:
-        title: {$ref: "#/components/schemas/WebsiteText"}
-        description: {$ref: "#/components/schemas/WebsiteText"}
-        linkLabel: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
-        linkUrl: {type: string, nullable: true, maxLength: 500, description: "https URL, mailto address or a path of the website starting with a slash."}
-        bannerImageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
-        published: {type: boolean}
-        startsAt: {type: string, format: date-time}
-        endsAt: {type: string, format: date-time}
-        colorId: {$ref: "#/components/schemas/UUIDv7"}
-    UpdateWebsiteNoticeRequest:
-      type: object
-      additionalProperties: false
-      required: [expectedVersion, title, description, linkLabel, linkUrl, bannerImageId, published, startsAt, endsAt]
-      properties:
-        expectedVersion: {type: integer, format: int64, minimum: 1}
-        title: {$ref: "#/components/schemas/WebsiteText"}
-        description: {$ref: "#/components/schemas/WebsiteText"}
-        linkLabel: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
-        linkUrl: {type: string, nullable: true, maxLength: 500, description: "https URL, mailto address or a path of the website starting with a slash."}
-        bannerImageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
-        published: {type: boolean}
-        startsAt: {type: string, format: date-time}
-        endsAt: {type: string, format: date-time}
-        colorId: {$ref: "#/components/schemas/UUIDv7"}
     WebsiteMaterialGroup:
       type: object
       additionalProperties: false
@@ -30444,16 +30474,19 @@ components:
     PublicWebsiteNotice:
       type: object
       additionalProperties: false
+      description: >-
+        The one announcement the website shows now: a warning or critical one first, then the others, the events and the breaks. A break or an event
+        announces itself a week before.
       required: [title, description, linkLabel, linkUrl, color, bannerImage, startsAt, endsAt]
       properties:
         title: {$ref: "#/components/schemas/WebsiteText"}
-        description: {$ref: "#/components/schemas/WebsiteText"}
+        description: {type: object, additionalProperties: false, required: [de, en], description: "Empty when the title says it all.", properties: {de: {type: string}, en: {type: string, nullable: true}}}
         linkLabel: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
         linkUrl: {type: string, nullable: true, maxLength: 500, description: "https URL, mailto address or a path of the website starting with a slash."}
         color: {type: string, pattern: "^#[0-9a-f]{6}$"}
         bannerImage: {allOf: [{$ref: "#/components/schemas/PublicWebsiteImage"}], nullable: true, description: "Shown in place of the colour."}
         startsAt: {type: string, format: date-time}
-        endsAt: {type: string, format: date-time}
+        endsAt: {type: string, format: date-time, nullable: true, description: "Null while nobody has set an end."}
     PublicWebsitePostSummary:
       type: object
       additionalProperties: false
@@ -31660,7 +31693,10 @@ components:
       required: [id, templateId, tone, title, body, bodyFormat, bodyCss, color, textColor, image, startsAt, endsAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
-        templateId: {$ref: "#/components/schemas/UUIDv7"}
+        templateId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Null for an announcement of the page Announcements, which fits every announcement widget and rule."}
+        showAs: {type: string, enum: [banner, card, full], x-enum-varnames: [SignageShowAsBanner, SignageShowAsCard, SignageShowAsFull], description: "How the player lays it over the scene; absent for an announcement started from a template, which only a widget shows."}
+        titleEn: {type: string, nullable: true}
+        bodyEn: {type: string, nullable: true}
         tone: {$ref: "#/components/schemas/SignageTone"}
         title: {type: string}
         body: {type: string, description: "Placeholder values are escaped for `bodyFormat`."}
