@@ -19,13 +19,13 @@ This document is the implementation contract for digital signage.
 
 ## Permissions (registered; never role names)
 
-| Permission               | Allows                                                                                                          |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| `signage.read`           | Read displays, health, content, media, rules, announcements, notice choices, names of signage rules             |
-| `signage.manage`         | Pair, rename, revoke, delete displays; manage groups; edit rules, default lists, settings, notice choices       |
-| `signage.content.manage` | Create/edit/duplicate/delete scenes, assets and announcement templates                                          |
-| `signage.publish`        | Publish a display                                                                                               |
-| `signage.override`       | Start, edit, stop announcements                                                                                 |
+| Permission               | Allows                                                                                                    |
+| ------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `signage.read`           | Read displays, health, content, media, rules, announcements, notice choices, names of signage rules       |
+| `signage.manage`         | Pair, rename, revoke, delete displays; manage groups; edit rules, default lists, settings, notice choices |
+| `signage.content.manage` | Create/edit/duplicate/delete scenes, assets and announcement templates                                    |
+| `signage.publish`        | Publish a display                                                                                         |
+| `signage.override`       | Write, edit and stop [announcements](announcements.md) on screens and entrance tablets                    |
 
 Every write permission implies nothing else; services check exactly what they need and the frontend hides controls accordingly (UX only).
 
@@ -293,6 +293,10 @@ A whole advertising screen for a portrait display in one block, made to be read 
 - **Languages and look.** Every text exists in German and English (a missing one shows the other language); `both` alternates them: a language stays for at least `languageSeconds` (10 to 600, 30 in a new poster) and changes with the next scene, never within one. A round in which it changed is followed by one that begins in the other language, so every scene appears in both; a round shorter than `languageSeconds` stays in one language. Holiday names are translated where known; names of breaks appear as entered. `appearance` is `light`, `dark` or `schedule` (dark from `darkFrom` until `darkUntil` in the display's local time like the clock, may span midnight). All shades are derived from the three `colors`. A new poster takes the name and colours from Branding; later changes there do not reach it, because the player works from its publication. The logo is an image from Media.
 - **Outside displays.** Livestream and timelapse scenes follow the camera rule: without `allowCameraOutside` the player gets neither, so the poster skips both scenes.
 - **Player load.** Poster and fonts are a lazy chunk; animations stand still in thumbnails and with reduced motion. The editor has no timelapses and shows a neutral frame for cameras.
+
+## Announcements without a template
+
+Announcements are written on their own page now, see [announcements.md](announcements.md). In the live data they have `templateId: null`, `showAs` (`banner`, `card` or `full`) and the English texts `titleEn` and `bodyEn`; they fit every announcement widget and every `announcement_active` rule. The templates, the announcements started from them and their API below stay as they are, but the pages for them are gone: the parts "Admin UI" of this document that speak of templates and of starting announcements describe the former pages.
 
 ## Announcement colour and image
 

@@ -21,7 +21,6 @@ function Harness({ initial, onWidget }: { initial: SignageWidget; onWidget: (wid
     <WidgetFields
       widget={widget}
       assets={[assetFixture(), font]}
-      templates={[]}
       machines={[]}
       outsideDisplays={[]}
       onChange={(next) => {

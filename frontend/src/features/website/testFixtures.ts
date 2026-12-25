@@ -7,7 +7,6 @@ import type {
   WebsiteImage,
   WebsiteMachineChoice,
   WebsiteMaterial,
-  WebsiteNotice,
   WebsitePost,
 } from '../../api/generated/models';
 import { currentUserFixture } from '../../test/fixtures';
@@ -17,7 +16,6 @@ export const ids = {
   post: '0192f6f8-743e-7c77-a349-cd07c3e8b111',
   purple: '0192f6f8-743e-7c77-a349-cd07c3e8b121',
   image: '0192f6f8-743e-7c77-a349-cd07c3e8b131',
-  notice: '0192f6f8-743e-7c77-a349-cd07c3e8b141',
   group: '0192f6f8-743e-7c77-a349-cd07c3e8b151',
   variant: '0192f6f8-743e-7c77-a349-cd07c3e8b152',
   type: '0192f6f8-743e-7c77-a349-cd07c3e8b161',
@@ -70,21 +68,6 @@ export const imageFixture = (patch: Partial<WebsiteImage> = {}): WebsiteImage =>
   licenseUrl: null,
   version: 1,
   createdAt: stamp,
-  ...patch,
-});
-
-export const noticeFixture = (patch: Partial<WebsiteNotice> = {}): WebsiteNotice => ({
-  id: ids.notice,
-  title: { de: 'Weihnachtspause', en: null },
-  description: { de: 'Wir sind ab 7. Jänner zurück.', en: null },
-  linkLabel: null,
-  linkUrl: null,
-  bannerImageId: null,
-  published: true,
-  startsAt: '2020-01-01T00:00:00Z',
-  endsAt: '2099-01-01T00:00:00Z',
-  colorId: ids.purple,
-  version: 1,
   ...patch,
 });
 
@@ -160,7 +143,6 @@ export function mockWebsite(
   permissions: PermissionId[],
   content: {
     posts?: WebsitePost[];
-    notices?: WebsiteNotice[];
     material?: WebsiteMaterial;
     devices?: WebsiteDevice[];
     machines?: WebsiteMachineChoice[];
@@ -176,7 +158,6 @@ export function mockWebsite(
         ? HttpResponse.json(post)
         : HttpResponse.json({ code: 'not_found', message: 'Not found' }, { status: 404 });
     }),
-    http.get('*/api/v1/website/notices', () => HttpResponse.json({ items: content.notices ?? [noticeFixture()] })),
     http.get('*/api/v1/website/colors', () => HttpResponse.json({ items: [colorFixture()] })),
     http.get('*/api/v1/website/images', () => HttpResponse.json({ items: [imageFixture()] })),
     http.get('*/api/v1/website/material', () => HttpResponse.json(content.material ?? materialFixture(true))),

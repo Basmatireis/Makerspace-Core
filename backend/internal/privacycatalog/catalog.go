@@ -476,7 +476,7 @@ func declarations() []privacy.Definition {
 			Triggers:       []privacy.Trigger{privacy.TriggerCreatedAt},
 			Actions:        []privacy.Action{privacy.ActionDelete},
 			Subject:        privacy.SubjectAccount,
-			Legacy:         &privacy.LegacyDefault{Trigger: privacy.TriggerCreatedAt, Period: 90 * day, Action: privacy.ActionDelete, Source: "lazy sweep on read (code)"},
+			Legacy:         &privacy.LegacyDefault{Trigger: privacy.TriggerCreatedAt, Period: 90 * day, Action: privacy.ActionDelete, Source: "lazy sweep on read (code)", Automatic: true},
 		},
 		{
 			ID: GuideProgress, Owner: Platform, Name: "Guided tour progress",
@@ -547,14 +547,16 @@ func declarations() []privacy.Definition {
 			Legacy:         &privacy.LegacyDefault{Trigger: privacy.TriggerCreatedAt, Period: 90 * day, Action: privacy.ActionDelete, Source: "notification delivery log (code)"},
 		},
 		{
-			ID: SignageAnnouncements, Owner: Signage, Name: "Signage announcements",
-			Description: "Announcement texts shown on displays.",
-			Contains:    "Announcement texts shown on displays",
-			Fields:      []string{"signage_announcements.*", "signage_announcement_values.*"},
-			Triggers:    []privacy.Trigger{privacy.TriggerEndedAt},
-			Actions:     []privacy.Action{privacy.ActionDelete},
-			Subject:     privacy.SubjectNone,
-			Legacy:      &privacy.LegacyDefault{Trigger: privacy.TriggerEndedAt, Period: 30 * day, Action: privacy.ActionDelete, Source: "lazy sweep on read (code)"},
+			ID: SignageAnnouncements, Owner: Signage, Name: "Announcements",
+			Description: "Announcement texts for the website, the displays, the entrance tablets and the app, with the roles the app shows them to.",
+			Contains:    "Announcement texts and the roles they are for",
+			Fields: []string{
+				"announcements.*", "announcement_roles.*", "announcement_displays.*", "signage_announcements.*", "signage_announcement_values.*",
+			},
+			Triggers: []privacy.Trigger{privacy.TriggerEndedAt},
+			Actions:  []privacy.Action{privacy.ActionDelete},
+			Subject:  privacy.SubjectNone,
+			Legacy:   &privacy.LegacyDefault{Trigger: privacy.TriggerEndedAt, Period: 30 * day, Action: privacy.ActionDelete, Source: "lazy sweep on read (code)", Automatic: true},
 		},
 		{
 			ID: DeviceCredentials, Owner: Platform, Name: "Device and service credentials",

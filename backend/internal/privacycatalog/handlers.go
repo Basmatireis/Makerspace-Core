@@ -1,6 +1,7 @@
 package privacycatalog
 
 import (
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/announcements"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/attendance"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/auth"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/events"
@@ -30,7 +31,7 @@ func RegisterBuiltinHandlers(service *privacy.Service, runRecordings *runrecordi
 	service.Register(NotificationConsents, notifyrules.ConsentRetention())
 	service.Register(SurveyOffers, surveys.OfferRetention())
 	service.Register(NotificationDeliveries, notifyrules.DeliveryRetention())
-	service.Register(SignageAnnouncements, signage.AnnouncementRetention())
+	service.Register(SignageAnnouncements, privacy.Combine(signage.AnnouncementRetention(), announcements.Retention()))
 	service.Register(PrinterTelemetry, printerconnectors.TelemetryRetention())
 	service.Register(PrintArtifacts, printartifacts.ArtifactRetention())
 	if runRecordings != nil {

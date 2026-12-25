@@ -17,7 +17,8 @@ const areas: [string, string][] = [
   ['People', 'Members, guests, roles, trainings and Lab Rules confirmations.'],
   ['Sales & payments', 'Orders, pricing, the cash register and invoicing.'],
   ['Signage', 'Content for the displays in the lab.'],
-  ['Website', 'Posts, notices, devices and material on the public website.'],
+  ['Announcements', 'One text for the website, the screens, the kiosk and the app.'],
+  ['Website', 'Posts, devices and material on the public website.'],
 ];
 
 function LegalLink({ link, children }: { link: PublicLegalLink; children: ReactNode }) {

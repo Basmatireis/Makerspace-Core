@@ -25,7 +25,7 @@ function setup(initial: SignagePosterWidget) {
       setWidget(next);
       seen.current = next as SignagePosterWidget;
     };
-    return <WidgetFields widget={widget} assets={[assetFixture()]} templates={[]} machines={[]} onChange={onChange} />;
+    return <WidgetFields widget={widget} assets={[assetFixture()]} machines={[]} onChange={onChange} />;
   }
   mockSignage([]);
   renderRoute(<Harness />);

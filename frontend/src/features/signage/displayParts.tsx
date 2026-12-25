@@ -1,5 +1,6 @@
 import { Tag } from '@carbon/react';
 import type { SignageDisplay } from '../../api/generated/models';
+import { Overlay } from './render/Overlay';
 import { SceneRenderer, ScreenFrame } from './render/SceneRenderer';
 import { pluralize, relativeTime } from './helpers';
 import type { PublishedView } from './publishedView';
@@ -70,6 +71,7 @@ export function PublishedScreen({
       <div className={`sg-screen${view.transition === 'fade' ? ' sg-fade' : ''}`} key={view.itemKey}>
         <SceneRenderer scene={view.scene} data={view.data} />
       </div>
+      <Overlay announcements={view.overlay} />
     </ScreenFrame>
   );
 }

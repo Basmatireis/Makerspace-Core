@@ -1,17 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { assetContentUrl, buildPreviewData, renderSample } from './preview';
+import { assetContentUrl, buildPreviewData } from './preview';
 import { resolvePublished } from './publishedView';
-import { previewFixture, templateFixture } from './testFixtures';
+import { previewFixture } from './testFixtures';
 
-const template = { ...templateFixture(), title: 'Until {ends_at}', body: '', fields: [] };
 const now = new Date('2026-10-20T22:30:00Z');
 
 describe('signage preview helpers', () => {
-  it('renders announcement times in the given makerspace time zone, not the browser zone', () => {
-    expect(renderSample(template, {}, now, 'Europe/Vienna').title).toBe('Until 02:30');
-    expect(renderSample(template, {}, now, 'America/New_York').title).toBe('Until 20:30');
-  });
-
   it('adds the content digest to asset URLs when it is known', () => {
     expect(assetContentUrl('abc', 'f'.repeat(64))).toBe(`/api/v1/signage/assets/abc/content?v=${'f'.repeat(64)}`);
     expect(assetContentUrl('abc')).toBe('/api/v1/signage/assets/abc/content');
@@ -19,8 +13,6 @@ describe('signage preview helpers', () => {
       preset: 'idle',
       now: now.getTime(),
       machines: [],
-      templates: [],
-      timeZone: 'Europe/Vienna',
       assets: [{ id: 'abc', sha256: 'f'.repeat(64) }],
     });
     expect(data.assetUrl('abc')).toContain(`?v=${'f'.repeat(64)}`);
@@ -32,8 +24,6 @@ describe('signage preview helpers', () => {
       preset: 'idle' as const,
       now: now.getTime(),
       machines: [],
-      templates: [],
-      timeZone: 'Europe/Vienna',
     };
     const empty = buildPreviewData(base);
     expect(empty.openDays).toEqual([]);
@@ -54,8 +44,6 @@ describe('signage preview helpers', () => {
       preset: 'all',
       now: now.getTime(),
       machines,
-      templates: [],
-      timeZone: 'Europe/Vienna',
     });
     expect([...(data.unavailableCameras ?? [])]).toEqual(['a']);
   });
@@ -65,8 +53,6 @@ describe('signage preview helpers', () => {
       preset: 'idle' as const,
       now: now.getTime(),
       machines: [],
-      templates: [],
-      timeZone: 'Europe/Vienna',
     };
     const plain = buildPreviewData(base);
     expect(plain.calendar).toBeNull();
@@ -79,28 +65,6 @@ describe('signage preview helpers', () => {
     expect(data.calendar).toEqual(calendar);
     expect(data.assetName?.('font-1')).toBe('Fira Sans');
     expect(data.assetName?.('other')).toBeNull();
-  });
-
-  it('renders announcement samples with their body format, escaping placeholder values for it', () => {
-    const rich = {
-      ...template,
-      body: '**{reason}**',
-      bodyFormat: 'markdown' as const,
-      bodyCss: 'strong{color:red}',
-      fields: [
-        {
-          key: 'reason',
-          label: 'Reason',
-          type: 'text' as const,
-          required: false,
-          defaultValue: 'a*b',
-          helperText: '',
-          options: [],
-        },
-      ],
-    };
-    const message = renderSample(rich, {}, now, 'Europe/Vienna');
-    expect(message).toMatchObject({ body: '**a\\*b**', bodyFormat: 'markdown', bodyCss: 'strong{color:red}' });
   });
 });
 
@@ -123,7 +87,7 @@ describe('published view timelapses', () => {
     );
     expect(view?.data.timelapses).toEqual([clip]);
     expect(view?.data.timelapseUrl?.(clip)).toBe(`/api/v1/signage/timelapses/run-1/content?v=${sha}`);
-    const editor = buildPreviewData({ preset: 'idle', now: 0, machines: [], templates: [], timeZone: 'UTC' });
+    const editor = buildPreviewData({ preset: 'idle', now: 0, machines: [] });
     expect(editor.timelapses).toBeUndefined();
   });
 });

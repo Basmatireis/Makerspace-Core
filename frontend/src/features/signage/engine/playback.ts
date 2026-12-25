@@ -33,8 +33,8 @@ export type PlaybackContext = {
   now: Date;
   /** Machines that currently print (any state other than idle, finished, failed or unknown is decided by the caller). */
   printingMachineIds: readonly string[];
-  /** Template ids of the announcements in force for the display. */
-  activeAnnouncementTemplateIds: readonly string[];
+  /** Template ids of the announcements in force for the display; null for one without a template, which fits every rule. */
+  activeAnnouncementTemplateIds: readonly (string | null)[];
   /** False when the last successful live poll is older than 60 s. */
   liveDataAvailable: boolean;
 };
@@ -92,7 +92,7 @@ export function conditionMatches(rule: PlaybackRule, context: PlaybackContext): 
     case 'announcement_active':
       return rule.announcementTemplateIds.length === 0
         ? context.activeAnnouncementTemplateIds.length > 0
-        : context.activeAnnouncementTemplateIds.some((id) => rule.announcementTemplateIds.includes(id));
+        : context.activeAnnouncementTemplateIds.some((id) => id === null || rule.announcementTemplateIds.includes(id));
     case 'live_data_unavailable':
       return !context.liveDataAvailable;
   }
