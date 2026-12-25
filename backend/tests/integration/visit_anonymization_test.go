@@ -3,6 +3,7 @@ package integration_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/attendance"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
@@ -73,6 +74,11 @@ func (e *checkoutEnv) lastVisitIsToday(account seededAccount) bool {
 // transaction, the person keeps only the date of the last visit, and ordinary check-ins and check-outs write no
 // audit event. Only corrections by the team are audited, without the visit or the person.
 func TestCheckOutAnonymizesTheVisit(t *testing.T) {
+	// The check-ins lie a minute back and are expected on today's date (UTC), so do not start right after midnight.
+	now := time.Now().UTC()
+	if wait := now.Truncate(24 * time.Hour).Add(90 * time.Second).Sub(now); wait > 0 {
+		time.Sleep(wait)
+	}
 	e := newCheckoutEnv(t, false)
 	tap := e.newDevice("Tap tablet", false, true)
 	before := e.today()
