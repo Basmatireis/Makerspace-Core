@@ -35,7 +35,7 @@ export interface UpdateMaterialTypeRequest {
      * @maxLength 12
      */
   code?: string;
-  /** Omitted keeps the current value. Turning it off needs a type without material pricing rules (409 material_type_in_use). */
+  /** Omitted keeps the current value. */
   machineUse?: boolean;
   unit: MaterialUnit;
   /** Omitted keeps the current kind. The kind cannot change while materials use the type (409 material_type_in_use). */

@@ -310,7 +310,7 @@ func (s *Service) capturePricingSnapshot(
 			continue
 		}
 		// Run usages are priced like sales from stock: the article's own rate, else its variant's, else its type's.
-		matched, source := articleRuleFor(rules, usage.MaterialID, usage.MaterialTypeID, usage.VariantID, usage.Unit, true)
+		matched, source := articleRuleFor(rules, usage.MaterialID, usage.MaterialTypeID, usage.VariantID, usage.Unit)
 		entry := machinelogbookdb.InsertPricingSnapshotRuleParams{
 			ID:             ids.New(),
 			Kind:           string(PricingRuleMaterial),

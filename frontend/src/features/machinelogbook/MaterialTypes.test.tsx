@@ -355,6 +355,39 @@ describe('Types and categories', () => {
   });
 });
 
+describe('Order of the types', () => {
+  it('keeps the order staff set and saves a new one with every type', async () => {
+    auth.permissions = [PermissionId.inventoryread, PermissionId.inventoryarticlesmanage];
+    serveTypes();
+    let sent: unknown;
+    server.use(
+      http.put('*/api/v1/material-types/order', async ({ request }) => {
+        sent = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<InventoryPage />, machineLogbookPaths.inventory('types'));
+    const table = await openTypes(user);
+    await within(table).findByText('PLA');
+    const names = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => row.textContent);
+    expect(names.map((text) => /PLA|Plywood|ABS|Fasteners/.exec(text)?.[0])).toEqual([
+      'PLA',
+      'Plywood',
+      'ABS',
+      'Fasteners',
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Change order' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Order of types and categories' });
+    await user.click(within(dialog).getByLabelText('Move Fasteners up', { selector: 'button' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save order' }));
+    await waitFor(() => expect(sent).toEqual({ materialTypeIds: [pla.id, plywood.id, fasteners.id, retired.id] }));
+  });
+});
+
 describe('Deleting a type', () => {
   const user0 = () => userEvent.setup();
 
@@ -514,6 +547,31 @@ describe('Variants of a type', () => {
     );
   });
 
+  it('makes a variant a type of its own', async () => {
+    auth.permissions = [PermissionId.inventoryread, PermissionId.inventoryarticlesmanage];
+    serveTypes();
+    let sent: unknown;
+    server.use(
+      http.get('*/api/v1/material-types', () => HttpResponse.json({ items: [{ ...pla, variants: [basic, matte] }] })),
+      http.post(`*/api/v1/material-types/${pla.id}/variants/${matte.id}/split`, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json(type({ name: 'PLA Matte' }), { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<InventoryPage />, machineLogbookPaths.inventory('types'));
+    const table = await openTypes(user);
+    await user.click(await within(table).findByRole('button', { name: 'PLA' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Edit/ });
+    await user.click(within(dialog).getByLabelText('Make Matte a type of its own', { selector: 'button' }));
+    const name = within(dialog).getByLabelText('Name of the new type for Matte');
+    expect(name).toHaveValue('Matte');
+    await user.clear(name);
+    await user.type(name, 'PLA Matte');
+    await user.click(within(dialog).getByRole('button', { name: 'Create type' }));
+    await waitFor(() => expect(sent).toEqual({ name: 'PLA Matte' }));
+  });
+
   it('deletes an unused variant at once', async () => {
     auth.permissions = [
       PermissionId.inventoryread,
@@ -632,6 +690,33 @@ describe('Variants of a type', () => {
     const rates = await within(dialog).findByRole('table', { name: 'Rates of PLA per variant' });
     await user.click(within(rates).getByLabelText('Clear rate for Basic in Partner', { selector: 'button' }));
     await waitFor(() => expect(deleted).toEqual({ expectedVersion: 4 }));
+  });
+
+  it('lets a part category have a price for all its articles', async () => {
+    auth.permissions = [
+      PermissionId.inventoryread,
+      PermissionId.inventoryarticlesmanage,
+      PermissionId.pricingread,
+      PermissionId.pricingmanage,
+    ];
+    serveTypes();
+    let created: unknown;
+    server.use(
+      http.get('*/api/v1/pricing-groups', () => HttpResponse.json({ items: [group([])] })),
+      http.post('*/api/v1/pricing-groups/:groupId/rules', async ({ request }) => {
+        created = await request.json();
+        return HttpResponse.json({}, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<InventoryPage />, machineLogbookPaths.inventory('types'));
+    const table = await openTypes(user);
+    await user.click(await within(table).findByRole('button', { name: 'Fasteners' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit category' });
+    const prices = await within(dialog).findByRole('table', { name: 'Prices of Fasteners' });
+    await user.click(within(prices).getByRole('button', { name: /^Edit rate for All articles/ }));
+    await user.type(within(prices).getByLabelText(/^Rate for All articles/), '5{Enter}');
+    await waitFor(() => expect(created).toMatchObject({ kind: 'material', materialTypeId: fasteners.id, rate: '5' }));
   });
 
   it('explains where to create a pricing group when none exists', async () => {

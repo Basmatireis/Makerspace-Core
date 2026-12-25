@@ -162,26 +162,20 @@ func TestMaterialTypeKindRules(t *testing.T) {
 	if _, err = jf.s.CreateManualJob(ctx, jf.p, in, &jf.request); !apperror.IsCode(err, "material_process_mismatch") {
 		t.Fatalf("part in a run: %v", err)
 	}
-	// Parts are priced by their sale price: no pricing rule may target them, and
-	// a type with an active rule cannot become a part category.
-	if _, err = jf.s.CreatePricingRule(ctx, jf.p, jf.group.ID, "material", nil, &part.ID, nil, "1", &jf.request); !apperror.IsCode(
-		err,
-		"material_type_not_priced",
-	) {
-		t.Fatalf("pricing rule on a part type: %v", err)
-	}
+	// A rule of the category prices its parts; a type that is not used yet can become a category with its rules.
 	priced, err := s.CreateMaterialType(ctx, p, name("Priced"), "consumable", "piece", []uuid.UUID{f.plain.ID}, &f.request)
 	if err != nil {
 		t.Fatal(err)
 	}
 	typeIDs = append(typeIDs, priced.ID)
-	if _, err = jf.s.CreatePricingRule(ctx, jf.p, jf.group.ID, "material", nil, &priced.ID, nil, "1", &jf.request); err != nil {
-		t.Fatal(err)
+	for _, id := range []uuid.UUID{part.ID, priced.ID} {
+		if _, err = jf.s.CreatePricingRule(ctx, jf.p, jf.group.ID, "material", nil, &id, nil, "1", &jf.request); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err = s.UpdateMaterialType(ctx, p, priced.ID, priced.Version, priced.Name, "part", "piece", nil, true, &f.request); !apperror.IsCode(
-		err,
-		"material_type_in_use",
-	) {
+	if _, err = s.UpdateMaterialType(
+		ctx, p, priced.ID, priced.Version, priced.Name, "part", "piece", nil, true, &f.request,
+	); err != nil {
 		t.Fatalf("priced type to part: %v", err)
 	}
 	// Kind filter on the list.

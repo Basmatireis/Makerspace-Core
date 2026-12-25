@@ -1559,8 +1559,20 @@ SELECT COALESCE(sum(quantity_delta), 0)::numeric AS quantity, COALESCE(sum(inven
 FROM inventory_transactions WHERE run_usage_id = sqlc.arg(run_usage_id) AND deleted_at IS NULL;
 
 -- name: CreateMaterialType :one
-INSERT INTO material_types (id, name, unit, kind, code, machine_use)
-VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(unit), sqlc.arg(kind), sqlc.arg(code), sqlc.arg(machine_use)) RETURNING *;
+-- A new type comes last in the order of the types.
+INSERT INTO material_types (id, name, unit, kind, code, machine_use, position)
+VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(unit), sqlc.arg(kind), sqlc.arg(code), sqlc.arg(machine_use),
+    (SELECT COALESCE(max(position), 0) + 1 FROM material_types)) RETURNING *;
+
+-- name: LockMaterialTypes :many
+SELECT id FROM material_types ORDER BY id FOR NO KEY UPDATE;
+
+-- name: SetMaterialTypeOrder :exec
+UPDATE material_types SET position = array_position((sqlc.arg(ids)::text[])::uuid[], id);
+
+-- name: PlaceMaterialTypeBeside :exec
+-- Types with the same position are listed by name, so the type stands next to the other one.
+UPDATE material_types t SET position = o.position FROM material_types o WHERE t.id = sqlc.arg(id) AND o.id = sqlc.arg(other_id);
 
 -- name: InsertMaterialTypeProcess :exec
 INSERT INTO material_type_processes (material_type_id, process_id) VALUES (sqlc.arg(material_type_id), sqlc.arg(process_id));
@@ -1601,7 +1613,7 @@ SELECT t.*,
        (SELECT count(*) FROM materials m WHERE m.material_type_id = t.id)::bigint AS material_count,
        (SELECT count(*) FROM pricing_rules r WHERE r.material_type_id = t.id)::bigint AS pricing_rule_count
 FROM material_types t
-ORDER BY t.active DESC, lower(t.name), t.id;
+ORDER BY t.active DESC, t.position, lower(t.name), t.id;
 
 -- name: GetMaterialType :one
 SELECT t.*,
@@ -1690,7 +1702,7 @@ SELECT count(*) FROM material_type_variants WHERE material_type_id = sqlc.arg(ma
 
 -- name: ListMaterialsOfVariantForUpdate :many
 -- Articles of a variant, deleted ones included, locked for a rename of the variant.
-SELECT m.id, m.name, m.color_name, m.manufacturer FROM materials m
+SELECT m.id, m.name, m.color_name, m.manufacturer, m.unit FROM materials m
 WHERE m.variant_id = sqlc.arg(variant_id)
 ORDER BY m.id
 FOR UPDATE;
@@ -1698,6 +1710,38 @@ FOR UPDATE;
 -- name: RenameVariantOfMaterial :exec
 UPDATE materials SET variant = sqlc.arg(variant), name = sqlc.arg(name), version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id);
+
+-- name: MoveVariantMaterialToType :exec
+UPDATE materials SET material_type_id = sqlc.arg(material_type_id), variant = NULL, variant_id = NULL, name = sqlc.arg(name),
+    version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id);
+
+-- name: MovePricingRulesOfVariantToType :execrows
+-- The active rates of a variant become the rates of the type it is made into.
+UPDATE pricing_rules SET material_type_id = sqlc.arg(material_type_id), material_type_variant_id = NULL, version = version + 1, updated_at = now()
+WHERE material_type_variant_id = sqlc.arg(variant_id) AND active;
+
+-- name: ListTypeRatesMissingInType :many
+-- Active rates of one type in the pricing groups where the other type has none.
+SELECT r.* FROM pricing_rules r
+WHERE r.kind = 'material' AND r.active AND r.material_type_id = sqlc.arg(material_type_id) AND r.material_type_variant_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM pricing_rules o WHERE o.pricing_group_id = r.pricing_group_id AND o.kind = 'material' AND o.active
+      AND o.material_type_id = sqlc.arg(other_type_id) AND o.material_type_variant_id IS NULL)
+ORDER BY r.id;
+
+-- name: CopyWebsiteGroupOfType :exec
+INSERT INTO website_material_types (material_type_id, group_slug)
+SELECT sqlc.arg(id)::uuid, w.group_slug FROM website_material_types w WHERE w.material_type_id = sqlc.arg(from_type_id);
+
+-- name: CopyWebsiteNameOfVariantToType :exec
+INSERT INTO website_material_type_names (material_type_id, name)
+SELECT sqlc.arg(id)::uuid, n.name FROM website_material_variant_names n WHERE n.variant_id = sqlc.arg(variant_id);
+
+-- name: ListActiveSnapshotsUsingMaterial :many
+-- The active pricing snapshots of jobs that used an article of the makerspace.
+SELECT DISTINCT j.active_pricing_snapshot_id::uuid AS snapshot_id
+FROM machine_run_usages u JOIN machine_runs r ON r.id = u.run_id JOIN machine_jobs j ON j.id = r.job_id
+WHERE u.material_id = sqlc.arg(material_id) AND u.active AND u.ownership = 'makerspace' AND j.active_pricing_snapshot_id IS NOT NULL;
 
 -- name: ListWorkItemMaterialTotals :many
 -- Material of jobs (their runs that are not replaced) and of unassigned runs, summed per material type and unit.
@@ -1804,9 +1848,6 @@ SELECT value::text FROM (
 ) x
 GROUP BY value ORDER BY count(*) DESC, lower(value), value
 LIMIT 50;
-
--- name: CountActivePricingRulesOfMaterialType :one
-SELECT count(*) FROM pricing_rules WHERE material_type_id = sqlc.arg(id) AND active;
 
 -- name: ListOwnUnbilledJobs :many
 -- The person's own ended jobs that are priced completely, cost something and are on no order: what they still owe
@@ -2010,7 +2051,7 @@ SELECT id FROM material_types WHERE upper(code) = upper(sqlc.arg(code)::text);
 
 -- name: ListMaterialPrices :many
 -- Sale prices of articles per active pricing group: the article's own stock_article rule, else the material rule of
--- its variant, else the material rule of its machine-use type. Material rules are per the type's reference unit and are
+-- its variant, else the material rule of its type. Material rules are per the type's reference unit and are
 -- converted to the article's unit.
 SELECT m.id AS material_id, g.id AS pricing_group_id, g.name AS pricing_group_name,
        COALESCE(sr.rate, round(vr.rate * material_unit_factor(m.unit) / material_unit_factor(vr.material_unit), 6),
@@ -2018,12 +2059,11 @@ SELECT m.id AS material_id, g.id AS pricing_group_id, g.name AS pricing_group_na
        (CASE WHEN sr.id IS NOT NULL THEN 'stock_article' WHEN vr.id IS NOT NULL THEN 'material_type_variant' ELSE 'material_type' END)::text AS source,
        COALESCE(sr.id, vr.id, tr.id)::uuid AS pricing_rule_id
 FROM materials m
-JOIN material_types mt ON mt.id = m.material_type_id
 CROSS JOIN pricing_groups g
 LEFT JOIN pricing_rules sr ON sr.pricing_group_id = g.id AND sr.kind = 'stock_article' AND sr.active AND sr.material_id = m.id
-LEFT JOIN pricing_rules vr ON vr.pricing_group_id = g.id AND vr.kind = 'material' AND vr.active AND mt.machine_use
+LEFT JOIN pricing_rules vr ON vr.pricing_group_id = g.id AND vr.kind = 'material' AND vr.active
     AND vr.material_type_id = m.material_type_id AND vr.material_type_variant_id = m.variant_id
-LEFT JOIN pricing_rules tr ON tr.pricing_group_id = g.id AND tr.kind = 'material' AND tr.active AND mt.machine_use
+LEFT JOIN pricing_rules tr ON tr.pricing_group_id = g.id AND tr.kind = 'material' AND tr.active
     AND tr.material_type_id = m.material_type_id AND tr.material_type_variant_id IS NULL
 WHERE m.id = ANY((sqlc.arg(material_ids)::text[])::uuid[]) AND g.active AND (sr.id IS NOT NULL OR vr.id IS NOT NULL OR tr.id IS NOT NULL)
 ORDER BY m.id, g.is_default DESC, lower(g.name), g.id;

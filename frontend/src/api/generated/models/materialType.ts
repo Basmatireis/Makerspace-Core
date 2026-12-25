@@ -31,7 +31,7 @@ export interface MaterialType {
   name: string;
   code: MaterialTypeCode;
   kind: MaterialKind;
-  /** Materials of the type are used in machine runs and priced by material rules; always true for filament. */
+  /** Materials of the type are used in machine runs; always true for filament. */
   machineUse: boolean;
   /** The reference unit of the type: material rates and statistics are per this unit. */
   unit: MaterialUnit;

@@ -568,7 +568,7 @@ SELECT t.id, t.name, t.kind, t.unit, t.active, t.version,
         '{}'
     )::text[] AS processes
 FROM material_types t
-ORDER BY lower(t.name), t.id
+ORDER BY t.position, lower(t.name), t.id
 `
 
 type ListMaterialTypesRow struct {

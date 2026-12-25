@@ -1146,6 +1146,7 @@ type MaterialType struct {
 	Kind       string
 	Code       string
 	MachineUse bool
+	Position   int32
 }
 
 type MaterialTypeProcess struct {

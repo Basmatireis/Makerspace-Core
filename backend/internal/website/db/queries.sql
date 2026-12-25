@@ -129,7 +129,7 @@ FROM material_types t
 LEFT JOIN website_material_types w ON w.material_type_id = t.id
 LEFT JOIN website_material_type_names n ON n.material_type_id = t.id
 WHERE t.active OR w.group_slug IS NOT NULL
-ORDER BY lower(t.name), t.id;
+ORDER BY t.position, lower(t.name), t.id;
 
 -- name: ListWebsiteMaterialVariants :many
 SELECT v.id, v.material_type_id, v.name, n.name AS public_name
@@ -156,7 +156,7 @@ LEFT JOIN website_materials w ON w.material_id = m.id
 LEFT JOIN website_material_type_names tn ON tn.material_type_id = m.material_type_id
 LEFT JOIN website_material_variant_names vn ON vn.variant_id = m.variant_id
 WHERE m.active AND m.deleted_at IS NULL
-ORDER BY lower(t.name), lower(COALESCE(m.color_name, m.name)), m.id;
+ORDER BY t.position, lower(t.name), t.id, lower(COALESCE(m.color_name, m.name)), m.id;
 
 -- name: WebsiteMaterialTypeExists :one
 SELECT EXISTS (SELECT 1 FROM material_types WHERE id = sqlc.arg(id))::boolean AS found;

@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { MaterialKind, MaterialType } from '../../../api/generated/models';
 import { DeleteMaterialTypeModal } from '../dialogs/DeleteMaterialTypeModal';
 import { KindChoiceModal } from '../dialogs/KindChoiceModal';
+import { MaterialTypeOrderModal } from '../dialogs/MaterialTypeOrderModal';
 import { MaterialTypeFormModal } from '../dialogs/MaterialTypeFormModal';
 import { materialTypesQuery } from '../inventoryQueries';
 import { processesQuery } from '../queries';
@@ -16,6 +17,7 @@ import { ArticleKindTag, articleKinds, kindNames, unitLabel } from './inventoryS
 
 type Dialog =
   | { name: 'choose' }
+  | { name: 'order' }
   | { name: 'form'; kind?: MaterialKind; type?: MaterialType }
   | { name: 'delete'; type: MaterialType };
 
@@ -170,7 +172,8 @@ function TypesTable({
             row.active ? 'Active' : 'Inactive',
           ].join(' ')
         }
-        defaultSort={{ key: 'name', direction: 'ASC' }}
+        // No column has this key: the rows stay in the order staff set until a header is chosen.
+        defaultSort={{ key: 'order', direction: 'ASC' }}
         onRowClick={canManage ? (row) => setDialog({ name: 'form', type: row }) : undefined}
         filterCategories={[
           { key: 'kind', label: 'Kind', options: articleKinds.map((id) => ({ id, label: choiceLabels[id] })) },
@@ -194,9 +197,14 @@ function TypesTable({
         ]}
         toolbarAction={
           canManage ? (
-            <Button renderIcon={Add} onClick={() => setDialog({ name: 'choose' })}>
-              New type or category
-            </Button>
+            <>
+              <Button kind="ghost" disabled={types.length < 2} onClick={() => setDialog({ name: 'order' })}>
+                Change order
+              </Button>
+              <Button renderIcon={Add} onClick={() => setDialog({ name: 'choose' })}>
+                New type or category
+              </Button>
+            </>
           ) : undefined
         }
         empty={{
@@ -213,6 +221,7 @@ function TypesTable({
           onChoose={(kind) => setDialog({ name: 'form', kind })}
         />
       )}
+      {dialog?.name === 'order' && <MaterialTypeOrderModal types={types} onClose={close} />}
       {dialog?.name === 'form' && (
         <MaterialTypeFormModal
           open

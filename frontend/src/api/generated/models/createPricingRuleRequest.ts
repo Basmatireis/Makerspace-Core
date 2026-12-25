@@ -26,7 +26,7 @@ import type { UUIDv7 } from './uUIDv7';
 export interface CreatePricingRuleRequest {
   kind: PricingRuleKind;
   processId?: UUIDv7 | null;
-  /** Required for material rules, forbidden otherwise. The type must have machineUse. */
+  /** Required for material rules, forbidden otherwise. */
   materialTypeId?: UUIDv7 | null;
   /** Optional on material rules, forbidden otherwise: prices this variant of materialTypeId instead of the whole type (422 material_type_variant_mismatch when it belongs to another type). One active material rule per group, type and variant (null variant included). */
   materialTypeVariantId?: UUIDv7 | null;
