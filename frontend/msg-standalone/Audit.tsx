@@ -39,23 +39,23 @@ export function AuditPage() {
             <ul>
               <li>„Heute nur bis 18 Uhr“ ist ein Eintrag statt bis zu drei.</li>
               <li>Am Kiosk kannst du zum ersten Mal selbst etwas ankündigen. Heute geht das nur über eine Regel.</li>
-              <li>Auf den Bildschirmen liegt die Ankündigung als Streifen über dem Bild, auch ohne eigenes Feld dafür. Beim Werbescreen also auch.</li>
+              <li>Auf den Bildschirmen erscheint die Ankündigung auch ohne eigenes Feld dafür, als Streifen, Karte oder über den ganzen Bildschirm. Beim Werbescreen also auch.</li>
+              <li>In der App wählst du wie bei den Regeln: nur Glocke, Pop-up, Banner oder Dialog.</li>
               <li>Mit einem Enddatum verschwindet alles von selbst, auch in der App.</li>
             </ul>
           </section>
           <section className="wx-panel">
             <header className="wx-panel__head"><h2>Was dafür wegfällt</h2></header>
             <ul>
-              <li>Die Vorlagen für Bildschirm-Ankündigungen, mit eigenen Feldern, Bild und Gestaltung.</li>
+              <li>Die Vorlagen für Bildschirm-Ankündigungen mit eigenen Feldern und eigenem CSS. Farbe, Bild und Darstellung wählst du direkt bei der Ankündigung.</li>
               <li>Damit auch Bildschirm-Regeln, die nur auf eine bestimmte Vorlage reagieren. Sie reagieren dann auf jede Ankündigung.</li>
-              <li>Farbe und Bild bei Website-Hinweisen. Es gibt nur noch normal und wichtig.</li>
             </ul>
           </section>
           <section className="wx-panel">
             <header className="wx-panel__head"><h2>Wenn mehrere gleichzeitig laufen</h2></header>
             <ul>
-              <li>Website: immer nur eine. Zuerst wichtige, dann eigene, dann Ferien, dann Events.</li>
-              <li>Bildschirme und Kiosk: alle, die gerade gelten, wichtige zuerst.</li>
+              <li>Website: immer nur eine. Zuerst „Critical“ und „Warning“, dann andere eigene, dann Ferien, dann Events.</li>
+              <li>Bildschirme und Kiosk: alle, die gerade gelten, dringende zuerst.</li>
             </ul>
           </section>
           <section className="wx-panel">
