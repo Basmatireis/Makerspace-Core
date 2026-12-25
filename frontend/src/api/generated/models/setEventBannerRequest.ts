@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { EventColor } from './eventColor';
 import type { EventDrawing } from './eventDrawing';
 import type { UUIDv7 } from './uUIDv7';
 import type { Version } from './version';
@@ -26,6 +27,8 @@ export interface SetEventBannerRequest {
   drawing?: EventDrawing | null;
   /** An image attached to the event, in place of a drawing. */
   eventFileId?: UUIDv7 | null;
+  /** Only for an image on the event's page: the image fills the head of the page and the text on it has this colour. Without one the image stands beside the text. */
+  textColor?: EventColor | null;
   /** Version of the event. */
   expectedVersion: Version;
 }

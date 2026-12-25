@@ -6,24 +6,37 @@ import {
   ModalBody,
   ModalFooter,
   ModalHeader,
+  RadioButton,
+  RadioButtonGroup,
   RadioTile,
   Stack,
   TileGroup,
 } from '@carbon/react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { getUploadEventFileUrl, setEventBanner } from '../../../api/generated/events/events';
 import type { Event, EventBannerPlace, EventDrawing, EventFile } from '../../../api/generated/models';
 import { apiFetch } from '../../../api/http-client';
+import { ColorPicker } from '../../../app/ColorPicker';
 import { useLatestCallback } from '../../../app/useLatestCallback';
 import { DRAWING_LABELS, DRAWINGS } from '../drawings';
 import { eventMutationMessage } from '../errors';
 import { invalidateEvents } from '../queries';
 import { ArtworkView } from './ArtworkView';
-import { chosenArtwork } from './artwork';
+import {
+  chosenArtwork,
+  colours,
+  DARK_TEXT,
+  eventImageQueryOptions,
+  hardToRead,
+  measureImage,
+  textOnImage,
+  WHITE_TEXT,
+} from './artwork';
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const MAX_BYTES = 25 << 20;
+const isOwn = (color: string | null) => color !== null && color !== WHITE_TEXT && color !== DARK_TEXT;
 
 /** Picks the drawing or image of one place. Nothing changes before Save; an uploaded image stays with the files. */
 export function ArtworkDialog({
@@ -41,13 +54,37 @@ export function ArtworkDialog({
   const current = chosenArtwork(event, files, place);
   const initial = !current ? 'default' : current.kind === 'image' ? current.file.id : current.drawing;
   const [value, setValue] = useState<string>(initial);
+  const initialColor = (place === 'page' && current?.kind === 'image' && current.file.bannerTextColor) || null;
+  // Whether the image stands behind the text, and the text colour picked for it; null is the one that suits it.
+  const [filled, setFilled] = useState(current?.kind !== 'image' || initialColor !== null);
+  const [picked, setPicked] = useState(initialColor);
+  const [own, setOwn] = useState(isOwn(initialColor));
   const [refused, setRefused] = useState('');
   const images = files.filter((file) => IMAGE_TYPES.includes(file.contentType));
+  const image = place === 'page' ? images.find((file) => file.id === value) : undefined;
+  const look = colours(event);
+  const points = useQuery({
+    queryKey: ['event-image-light', image?.id, look.backgroundColor],
+    queryFn: async () => measureImage(await client.fetchQuery(eventImageQueryOptions(image!)), look.backgroundColor),
+    enabled: Boolean(image) && filled,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const textColor = picked ?? (points.data ? textOnImage(points.data) : look.color);
+  const sentColor = image && filled ? textColor : null;
+  const unchanged = value === initial && sentColor === initialColor;
+  const select = (next: string) => {
+    setValue(next);
+    setFilled(next !== initial || current?.kind !== 'image' || initialColor !== null);
+    setPicked(next === initial ? initialColor : null);
+    setOwn(next === initial && isOwn(initialColor));
+  };
   const save = useMutation({
     mutationFn: () =>
       setEventBanner(event.id, place, {
         drawing: value in DRAWING_LABELS ? (value as EventDrawing) : null,
         eventFileId: images.some((file) => file.id === value) ? value : null,
+        textColor: sentColor,
         expectedVersion: event.version,
       }),
     onSuccess: async () => {
@@ -69,7 +106,7 @@ export function ArtworkDialog({
       }),
     onSuccess: async (file) => {
       await invalidateEvents(client);
-      setValue(file.id);
+      select(file.id);
     },
   });
   const pending = save.isPending || upload.isPending;
@@ -113,7 +150,7 @@ export function ArtworkDialog({
           <div className="evw-upload">
             <p className="section-description">
               {place === 'page'
-                ? 'Shown at the top of the event’s own page on the website.'
+                ? 'Shown at the top of the event’s own page on the website. An image can fill it completely, best at 2400 × 1000 pixels or more; phones show its middle.'
                 : 'Shown in the list of events and on the home page of the website. Automatic picks a drawing that fits the title.'}
             </p>
             <FileUploaderButton
@@ -135,11 +172,65 @@ export function ArtworkDialog({
               subtitle={save.isError ? eventMutationMessage(save.error) : error}
             />
           )}
+          {image && (
+            <div className="evw-image">
+              <div
+                className={`evw-site evw-site--page${filled ? ' evw-site--filled' : ''}`}
+                style={{ ...look, ...(filled && { color: textColor }) }}
+                aria-hidden="true"
+              >
+                <div className="evw-site__text">
+                  <h3>{event.publicTitle || event.name}</h3>
+                </div>
+                <ArtworkView artwork={{ kind: 'image', file: image }} />
+              </div>
+              <Stack gap={5}>
+                <RadioButtonGroup
+                  legendText="Image"
+                  name="event-artwork-fill"
+                  orientation="vertical"
+                  valueSelected={filled ? 'fill' : 'beside'}
+                  onChange={(next) => setFilled(next === 'fill')}
+                >
+                  <RadioButton id="event-artwork-fill" value="fill" labelText="Fills the whole banner" />
+                  <RadioButton id="event-artwork-beside" value="beside" labelText="Beside the text" />
+                </RadioButtonGroup>
+                {filled && (
+                  <div className="evw-text-color">
+                    <RadioButtonGroup
+                      legendText="Text colour"
+                      name="event-artwork-text"
+                      orientation="vertical"
+                      valueSelected={own ? 'own' : textColor}
+                      onChange={(next) => {
+                        setOwn(next === 'own');
+                        setPicked(next === 'own' ? textColor : String(next));
+                      }}
+                    >
+                      <RadioButton id="event-artwork-text-white" value={WHITE_TEXT} labelText="White" />
+                      <RadioButton id="event-artwork-text-dark" value={DARK_TEXT} labelText="Dark" />
+                      <RadioButton id="event-artwork-text-own" value="own" labelText="Own colour" />
+                    </RadioButtonGroup>
+                    {own && <ColorPicker label="Text colour" value={textColor} onChange={setPicked} />}
+                  </div>
+                )}
+              </Stack>
+              {filled && points.data && hardToRead(points.data, textColor) > 0.25 && (
+                <InlineNotification
+                  kind="warning"
+                  lowContrast
+                  hideCloseButton
+                  title="Text may be hard to read"
+                  subtitle="Much of the image behind the text is close to this text colour."
+                />
+              )}
+            </div>
+          )}
           <TileGroup
             legend="Drawing or image"
             name={`event-artwork-${place}`}
             valueSelected={value}
-            onChange={(next) => setValue(String(next))}
+            onChange={(next) => select(String(next))}
             className="evw-choices"
           >
             {options.map((option) => (
@@ -159,7 +250,10 @@ export function ArtworkDialog({
         <Button kind="secondary" disabled={pending} onClick={close}>
           Cancel
         </Button>
-        <Button disabled={pending || value === initial} onClick={() => save.mutate()}>
+        <Button
+          disabled={pending || unchanged || (sentColor !== null && points.isLoading)}
+          onClick={() => save.mutate()}
+        >
           {save.isPending ? 'Saving…' : 'Save'}
         </Button>
       </ModalFooter>

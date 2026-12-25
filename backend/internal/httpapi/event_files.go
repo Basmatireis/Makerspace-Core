@@ -196,7 +196,7 @@ func (s *Server) SetEventBanner(
 		return nil, invalidRequest("request body is required")
 	}
 	input := events.BannerInput{
-		EventFileID: nullableUUID(r.Body.EventFileId), ExpectedVersion: r.Body.ExpectedVersion,
+		EventFileID: nullableUUID(r.Body.EventFileId), TextColor: nullableToPointer(r.Body.TextColor), ExpectedVersion: r.Body.ExpectedVersion,
 	}
 	if drawing, drawingErr := r.Body.Drawing.Get(); drawingErr == nil {
 		value := string(drawing)
@@ -218,6 +218,7 @@ func eventFileDTO(v events.EventFile) openapi.EventFile {
 		Visibility:       openapi.EventFileVisibility(v.Visibility),
 		IsBanner:         v.IsBanner,
 		IsOverviewBanner: v.IsOverviewBanner,
+		BannerTextColor:  eventColorDTO(v.BannerTextColor),
 		OriginalFilename: v.OriginalFilename,
 		ContentType:      v.ContentType,
 		SizeBytes:        v.SizeBytes,

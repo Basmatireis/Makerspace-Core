@@ -172,7 +172,7 @@ func (q *Queries) CancelEventAttendee(ctx context.Context, arg CancelEventAttend
 
 const clearOtherEventBanners = `-- name: ClearOtherEventBanners :exec
 UPDATE event_files
-SET is_banner = false, version = version + 1, updated_at = now()
+SET is_banner = false, banner_text_color = NULL, version = version + 1, updated_at = now()
 WHERE event_id = $1 AND is_banner AND id <> $2
 `
 
@@ -697,7 +697,7 @@ func (q *Queries) CreateEventEmailCode(ctx context.Context, arg CreateEventEmail
 const createEventFile = `-- name: CreateEventFile :one
 INSERT INTO event_files (id, event_id, file_id, description, visibility, is_banner)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, event_id, file_id, description, visibility, version, created_at, updated_at, is_banner, is_overview_banner
+RETURNING id, event_id, file_id, description, visibility, version, created_at, updated_at, is_banner, is_overview_banner, banner_text_color
 `
 
 type CreateEventFileParams struct {
@@ -730,6 +730,7 @@ func (q *Queries) CreateEventFile(ctx context.Context, arg CreateEventFileParams
 		&i.UpdatedAt,
 		&i.IsBanner,
 		&i.IsOverviewBanner,
+		&i.BannerTextColor,
 	)
 	return i, err
 }
@@ -1981,7 +1982,7 @@ func (q *Queries) GetEventAttendeeForUpdate(ctx context.Context, arg GetEventAtt
 }
 
 const getEventBanner = `-- name: GetEventBanner :one
-SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, ef.is_overview_banner, f.original_filename, f.content_type, f.size_bytes, f.storage_key
+SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, ef.is_overview_banner, ef.banner_text_color, f.original_filename, f.content_type, f.size_bytes, f.storage_key
 FROM event_files ef JOIN files f ON f.id = ef.file_id JOIN events e ON e.id = ef.event_id
 WHERE ef.event_id = $1
   AND CASE WHEN $2::boolean THEN ef.is_banner OR (ef.is_overview_banner AND e.page_drawing IS NULL)
@@ -2006,6 +2007,7 @@ type GetEventBannerRow struct {
 	UpdatedAt        time.Time
 	IsBanner         bool
 	IsOverviewBanner bool
+	BannerTextColor  *string
 	OriginalFilename string
 	ContentType      string
 	SizeBytes        int64
@@ -2027,6 +2029,7 @@ func (q *Queries) GetEventBanner(ctx context.Context, arg GetEventBannerParams) 
 		&i.UpdatedAt,
 		&i.IsBanner,
 		&i.IsOverviewBanner,
+		&i.BannerTextColor,
 		&i.OriginalFilename,
 		&i.ContentType,
 		&i.SizeBytes,
@@ -2072,7 +2075,7 @@ func (q *Queries) GetEventByPublicID(ctx context.Context, publicID string) (Even
 }
 
 const getEventFile = `-- name: GetEventFile :one
-SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, ef.is_overview_banner, f.original_filename, f.content_type, f.size_bytes, f.storage_key
+SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, ef.is_overview_banner, ef.banner_text_color, f.original_filename, f.content_type, f.size_bytes, f.storage_key
 FROM event_files ef JOIN files f ON f.id = ef.file_id
 WHERE ef.id = $1 AND ef.event_id = $2
 `
@@ -2093,6 +2096,7 @@ type GetEventFileRow struct {
 	UpdatedAt        time.Time
 	IsBanner         bool
 	IsOverviewBanner bool
+	BannerTextColor  *string
 	OriginalFilename string
 	ContentType      string
 	SizeBytes        int64
@@ -2113,6 +2117,7 @@ func (q *Queries) GetEventFile(ctx context.Context, arg GetEventFileParams) (Get
 		&i.UpdatedAt,
 		&i.IsBanner,
 		&i.IsOverviewBanner,
+		&i.BannerTextColor,
 		&i.OriginalFilename,
 		&i.ContentType,
 		&i.SizeBytes,
@@ -2503,7 +2508,7 @@ func (q *Queries) GetOwnShiftStatistics(ctx context.Context, arg GetOwnShiftStat
 }
 
 const getPublicEventBanner = `-- name: GetPublicEventBanner :one
-SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, ef.is_overview_banner, f.original_filename, f.content_type, f.size_bytes, f.storage_key
+SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, ef.is_overview_banner, ef.banner_text_color, f.original_filename, f.content_type, f.size_bytes, f.storage_key
 FROM event_files ef JOIN files f ON f.id = ef.file_id JOIN events e ON e.id = ef.event_id
 WHERE e.public_id = $1 AND e.is_public AND ef.visibility = 'public'
   AND CASE WHEN $2::boolean THEN ef.is_banner OR (ef.is_overview_banner AND e.page_drawing IS NULL)
@@ -2528,6 +2533,7 @@ type GetPublicEventBannerRow struct {
 	UpdatedAt        time.Time
 	IsBanner         bool
 	IsOverviewBanner bool
+	BannerTextColor  *string
 	OriginalFilename string
 	ContentType      string
 	SizeBytes        int64
@@ -2548,6 +2554,7 @@ func (q *Queries) GetPublicEventBanner(ctx context.Context, arg GetPublicEventBa
 		&i.UpdatedAt,
 		&i.IsBanner,
 		&i.IsOverviewBanner,
+		&i.BannerTextColor,
 		&i.OriginalFilename,
 		&i.ContentType,
 		&i.SizeBytes,
@@ -2557,7 +2564,7 @@ func (q *Queries) GetPublicEventBanner(ctx context.Context, arg GetPublicEventBa
 }
 
 const getPublicEventFile = `-- name: GetPublicEventFile :one
-SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, ef.is_overview_banner, f.original_filename, f.content_type, f.size_bytes, f.storage_key
+SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, ef.is_overview_banner, ef.banner_text_color, f.original_filename, f.content_type, f.size_bytes, f.storage_key
 FROM event_files ef JOIN files f ON f.id = ef.file_id JOIN events e ON e.id = ef.event_id
 WHERE ef.id = $1 AND e.public_id = $2 AND e.is_public AND ef.visibility = 'public'
 `
@@ -2578,6 +2585,7 @@ type GetPublicEventFileRow struct {
 	UpdatedAt        time.Time
 	IsBanner         bool
 	IsOverviewBanner bool
+	BannerTextColor  *string
 	OriginalFilename string
 	ContentType      string
 	SizeBytes        int64
@@ -2598,6 +2606,7 @@ func (q *Queries) GetPublicEventFile(ctx context.Context, arg GetPublicEventFile
 		&i.UpdatedAt,
 		&i.IsBanner,
 		&i.IsOverviewBanner,
+		&i.BannerTextColor,
 		&i.OriginalFilename,
 		&i.ContentType,
 		&i.SizeBytes,
@@ -3051,7 +3060,7 @@ func (q *Queries) ListEventFileIDsForDelete(ctx context.Context, eventID uuid.UU
 }
 
 const listEventFiles = `-- name: ListEventFiles :many
-SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, ef.is_overview_banner, f.original_filename, f.content_type, f.size_bytes, f.created_at AS file_created_at
+SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, ef.is_overview_banner, ef.banner_text_color, f.original_filename, f.content_type, f.size_bytes, f.created_at AS file_created_at
 FROM event_files ef JOIN files f ON f.id = ef.file_id
 WHERE ef.event_id = $1
 ORDER BY ef.created_at, ef.id
@@ -3068,6 +3077,7 @@ type ListEventFilesRow struct {
 	UpdatedAt        time.Time
 	IsBanner         bool
 	IsOverviewBanner bool
+	BannerTextColor  *string
 	OriginalFilename string
 	ContentType      string
 	SizeBytes        int64
@@ -3094,6 +3104,7 @@ func (q *Queries) ListEventFiles(ctx context.Context, eventID uuid.UUID) ([]List
 			&i.UpdatedAt,
 			&i.IsBanner,
 			&i.IsOverviewBanner,
+			&i.BannerTextColor,
 			&i.OriginalFilename,
 			&i.ContentType,
 			&i.SizeBytes,
@@ -4678,6 +4689,7 @@ const releaseEventBanner = `-- name: ReleaseEventBanner :exec
 UPDATE event_files
 SET is_banner = is_banner AND NOT $1::boolean,
     is_overview_banner = is_overview_banner AND $1::boolean,
+    banner_text_color = CASE WHEN $1::boolean THEN NULL ELSE banner_text_color END,
     visibility = CASE WHEN is_banner AND is_overview_banner THEN visibility ELSE 'internal' END,
     version = version + 1, updated_at = now()
 WHERE event_id = $2 AND id <> $3
@@ -5198,9 +5210,10 @@ const updateEventFile = `-- name: UpdateEventFile :one
 UPDATE event_files
 SET description = $1, visibility = $2, is_banner = $3,
     is_overview_banner = is_overview_banner AND $2 = 'public',
+    banner_text_color = CASE WHEN $3 THEN banner_text_color END,
     version = version + 1, updated_at = now()
 WHERE id = $4 AND event_id = $5 AND version = $6
-RETURNING id, event_id, file_id, description, visibility, version, created_at, updated_at, is_banner, is_overview_banner
+RETURNING id, event_id, file_id, description, visibility, version, created_at, updated_at, is_banner, is_overview_banner, banner_text_color
 `
 
 type UpdateEventFileParams struct {
@@ -5233,6 +5246,7 @@ func (q *Queries) UpdateEventFile(ctx context.Context, arg UpdateEventFileParams
 		&i.UpdatedAt,
 		&i.IsBanner,
 		&i.IsOverviewBanner,
+		&i.BannerTextColor,
 	)
 	return i, err
 }
@@ -5527,17 +5541,24 @@ const useEventFileAsBanner = `-- name: UseEventFileAsBanner :exec
 UPDATE event_files
 SET is_banner = is_banner OR $1::boolean,
     is_overview_banner = is_overview_banner OR NOT $1::boolean,
+    banner_text_color = CASE WHEN $1::boolean THEN $2 ELSE banner_text_color END,
     visibility = 'public', version = version + 1, updated_at = now()
-WHERE id = $2 AND event_id = $3
+WHERE id = $3 AND event_id = $4
 `
 
 type UseEventFileAsBannerParams struct {
-	OfPage  bool
-	ID      uuid.UUID
-	EventID uuid.UUID
+	OfPage    bool
+	TextColor *string
+	ID        uuid.UUID
+	EventID   uuid.UUID
 }
 
 func (q *Queries) UseEventFileAsBanner(ctx context.Context, arg UseEventFileAsBannerParams) error {
-	_, err := q.db.Exec(ctx, useEventFileAsBanner, arg.OfPage, arg.ID, arg.EventID)
+	_, err := q.db.Exec(ctx, useEventFileAsBanner,
+		arg.OfPage,
+		arg.TextColor,
+		arg.ID,
+		arg.EventID,
+	)
 	return err
 }

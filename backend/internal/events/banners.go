@@ -22,8 +22,11 @@ const (
 
 // BannerInput is a drawing or an image attached to the event; neither means the default.
 type BannerInput struct {
-	Drawing         *string
-	EventFileID     *uuid.UUID
+	Drawing     *string
+	EventFileID *uuid.UUID
+	// TextColor lets the image fill the head of the event's page, with the text on it in this colour. Without one the
+	// image stands beside the text.
+	TextColor       *string
 	ExpectedVersion int64
 }
 
@@ -48,6 +51,16 @@ func (s *Service) SetBanner(
 	}
 	if input.Drawing != nil && input.EventFileID != nil {
 		return Event{}, apperror.Invalid("choose either a drawing or an image")
+	}
+	if input.TextColor != nil {
+		if place != BannerPlacePage || input.EventFileID == nil {
+			return Event{}, apperror.Invalid("a text colour needs an image on the event page")
+		}
+		color, err := validateEventColor(input.TextColor)
+		if err != nil {
+			return Event{}, err
+		}
+		input.TextColor = color
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -89,7 +102,7 @@ func (s *Service) SetBanner(
 	if input.EventFileID != nil {
 		if err = q.UseEventFileAsBanner(
 			ctx,
-			eventsdb.UseEventFileAsBannerParams{OfPage: ofPage, ID: kept, EventID: eventID},
+			eventsdb.UseEventFileAsBannerParams{OfPage: ofPage, TextColor: input.TextColor, ID: kept, EventID: eventID},
 		); err != nil {
 			return Event{}, databaseError(err)
 		}

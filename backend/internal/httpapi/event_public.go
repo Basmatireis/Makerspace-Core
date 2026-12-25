@@ -422,6 +422,7 @@ func publicEventDTO(v events.PublicEvent) openapi.PublicEvent {
 		TimeZone:            v.TimeZone,
 		PublicSignupEnabled: v.PublicSignupEnabled,
 		HasBanner:           v.HasBanner,
+		BannerTextColor:     eventColorDTO(v.BannerTextColor),
 		Drawing:             eventDrawingDTO(v.Drawing),
 		Sessions:            sessions,
 		Shifts:              shifts,

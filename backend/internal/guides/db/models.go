@@ -320,6 +320,7 @@ type EventFile struct {
 	UpdatedAt        time.Time
 	IsBanner         bool
 	IsOverviewBanner bool
+	BannerTextColor  *string
 }
 
 type EventInvitation struct {

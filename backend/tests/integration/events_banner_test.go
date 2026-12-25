@@ -129,13 +129,58 @@ func TestEventBannersPerPlace(t *testing.T) {
 	mustSet(events.BannerPlacePage, "", nil)
 	want("", "")
 
+	// With a text colour the image fills the head of the page; the choice ends with the image.
+	textColor := func() string {
+		t.Helper()
+		public, err := e.events.GetPublic(ctx, event.PublicID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if public.BannerTextColor == nil {
+			return ""
+		}
+		return *public.BannerTextColor
+	}
+	setColor := func(place events.BannerPlace, file *uuid.UUID, color string) error {
+		t.Helper()
+		updated, err := e.events.SetBanner(ctx, e.master, event.ID, place,
+			events.BannerInput{EventFileID: file, TextColor: &color, ExpectedVersion: event.Version}, nil)
+		if err == nil {
+			event = updated
+		}
+		return err
+	}
+	if err = setColor(events.BannerPlacePage, &first, "#FFFFFF"); err != nil || textColor() != "#ffffff" {
+		t.Fatalf("text colour %q, err=%v", textColor(), err)
+	}
+	mustSet(events.BannerPlaceOverview, "", &first)
+	mustSet(events.BannerPlaceOverview, "", nil)
+	if textColor() != "#ffffff" {
+		t.Fatal("the overview changed the text colour of the page")
+	}
+	mustSet(events.BannerPlacePage, "", &second)
+	if textColor() != "" {
+		t.Fatal("another image took over the text colour")
+	}
+	mustSet(events.BannerPlacePage, "", nil)
+	for _, refused := range []error{
+		setColor(events.BannerPlaceOverview, &first, "#ffffff"),
+		setColor(events.BannerPlacePage, nil, "#ffffff"),
+		setColor(events.BannerPlacePage, &first, "white"),
+	} {
+		if refused == nil {
+			t.Fatal("a text colour was accepted where it makes no sense")
+		}
+	}
+
 	// Images that are not used any more are internal again, not downloads.
 	files, err := e.events.ListFiles(ctx, e.master, event.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, file := range files {
-		if file.Visibility != events.FileVisibilityInternal || file.IsBanner || file.IsOverviewBanner {
+		if file.Visibility != events.FileVisibilityInternal || file.IsBanner || file.IsOverviewBanner ||
+			file.BannerTextColor != nil {
 			t.Fatalf("released image = %+v", file)
 		}
 	}

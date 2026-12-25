@@ -66,6 +66,8 @@ export interface PublicEvent {
   timeZone: string;
   publicSignupEnabled: boolean;
   hasBanner: boolean;
+  /** Colour of the text on the banner, which then fills the head of the page. Null when the banner stands beside the text. */
+  bannerTextColor?: EventColor | null;
   /** Shown when there is no banner. Null when the website picks one. */
   drawing?: EventDrawing | null;
   sessions: PublicEventSession[];

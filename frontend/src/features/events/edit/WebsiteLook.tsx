@@ -6,16 +6,11 @@ import type { Event, EventBannerPlace, EventFile, PublicEvent } from '../../../a
 import { APP_TIME_ZONE } from '../../../app/dateTime';
 import { SectionHeading } from '../components/Layout';
 import { DRAWING_LABELS } from '../drawings';
-import { accentOf } from '../home/model';
 import { ArtworkView } from './ArtworkView';
-import { chosenArtwork, shownArtwork, textOn } from './artwork';
+import { chosenArtwork, colours, filledTextColor, shownArtwork } from './artwork';
 
 const ArtworkDialog = lazy(() => import('./ArtworkDialog').then((module) => ({ default: module.ArtworkDialog })));
 
-const colours = (event: Event) => {
-  const color = accentOf(event.id, event.color);
-  return { backgroundColor: color, color: textOn(color) };
-};
 const day = (value: string) =>
   new Intl.DateTimeFormat('de-AT', { weekday: 'short', day: 'numeric', month: 'long', timeZone: APP_TIME_ZONE })
     .format(new Date(value))
@@ -37,8 +32,14 @@ export function WebsitePreview({
   const start = (shown.sessions.length ? shown.sessions : shown.shifts).map((item) => item.startsAt).sort()[0];
   const date = start ? day(start) : 'Termin folgt';
   const text = shown.description?.trim().split(/\n\s*\n/)[0];
+  const artwork = shownArtwork(event, files, place);
+  const textColor = filledTextColor(artwork, place);
   return (
-    <div className={`evw-site evw-site--${place}`} style={colours(event)} lang="de">
+    <div
+      className={`evw-site evw-site--${place}${textColor ? ' evw-site--filled' : ''}`}
+      style={{ ...colours(event), ...(textColor && { color: textColor }) }}
+      lang="de"
+    >
       <div className="evw-site__text">
         {place === 'overview' && <p className="evw-site__mono">{date}</p>}
         <h3>{shown.title.trim() || 'Noch kein Titel'}</h3>
@@ -58,7 +59,7 @@ export function WebsitePreview({
           </dl>
         )}
       </div>
-      <ArtworkView artwork={shownArtwork(event, files, place)} />
+      <ArtworkView artwork={artwork} />
     </div>
   );
 }

@@ -591,11 +591,13 @@ describe('Event page', () => {
     await user.click(await screen.findByRole('button', { name: 'Change banner on the event page' }));
     expect(await screen.findByRole('radio', { name: 'Same as in the overview' })).toBeChecked();
     await user.click(await screen.findByRole('radio', { name: 'poster.png' }));
+    expect(screen.getByRole('radio', { name: 'Fills the whole banner' })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: 'Dark' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(sent).toEqual([
-        { place: 'overview', body: { drawing: 'lathe', eventFileId: null, expectedVersion: 3 } },
-        { place: 'page', body: { drawing: null, eventFileId: image.id, expectedVersion: 3 } },
+        { place: 'overview', body: { drawing: 'lathe', eventFileId: null, textColor: null, expectedVersion: 3 } },
+        { place: 'page', body: { drawing: null, eventFileId: image.id, textColor: '#171131', expectedVersion: 3 } },
       ]),
     );
   });

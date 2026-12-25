@@ -46,6 +46,46 @@
 .evw-site--page > img.evw-art {
   object-fit: contain;
 }
+// The image stands behind the text and fills the head of the page.
+.evw-site--filled {
+  position: relative;
+  align-items: stretch;
+  aspect-ratio: 2.6;
+  isolation: isolate;
+}
+.evw-site--filled > img.evw-art {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  block-size: 100%;
+  object-fit: cover;
+}
+.evw-image {
+  display: grid;
+  gap: $spacing-06;
+  align-items: start;
+}
+.evw-image > .evw-site {
+  min-block-size: 14rem;
+}
+@media (width >= 42rem) {
+  .evw-image {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+.evw-image > .cds--inline-notification {
+  grid-column: 1 / -1;
+  max-inline-size: none;
+}
+.evw-text-color {
+  display: flex;
+  gap: $spacing-05;
+  align-items: end;
+}
+.evw-text-color > .cds--form-item {
+  flex: none;
+}
+
 .evw-site__text {
   display: grid;
   gap: $spacing-05;
