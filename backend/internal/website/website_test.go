@@ -9,6 +9,8 @@ import (
 	"image/png"
 	"strings"
 	"testing"
+
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/optional"
 )
 
 func pointer[T any](value T) *T { return &value }
@@ -175,17 +177,17 @@ func TestPublicItemsMergeWhatLooksTheSame(t *testing.T) {
 
 func TestPublicName(t *testing.T) {
 	for name, test := range map[string]struct {
-		article publicArticle
-		want    string
+		article  publicArticle
+		want, en string
 	}{
-		"without the manufacturer":   {publicArticle{TypeName: "PETG", Name: "PETG · Prusa", Manufacturer: pointer("Prusa")}, "PETG"},
-		"inventory":                  {publicArticle{TypeName: "Bike parts", Name: "Brake cable"}, "Brake cable"},
-		"own name without a colour":  {publicArticle{Name: "Brake cable", PublicName: &Text{De: "Bremszug"}}, "Bremszug"},
-		"colour of the inventory":    {publicArticle{Name: "PLA", ColorName: pointer("Red"), PublicName: &Text{De: "x"}}, "Red"},
-		"the website's colour first": {publicArticle{Name: "PLA", ColorName: pointer("Red"), ColorPublicName: &Text{De: "Rot"}}, "Rot"},
+		"without the manufacturer":   {publicArticle{TypeName: "PETG", Name: "PETG · Prusa", Manufacturer: pointer("Prusa")}, "PETG", ""},
+		"inventory":                  {publicArticle{TypeName: "Bike parts", Name: "Brake cable"}, "Brake cable", ""},
+		"own name without a colour":  {publicArticle{Name: "Brake cable", PublicName: &Text{De: "Bremszug"}}, "Bremszug", "Brake cable"},
+		"colour of the inventory":    {publicArticle{Name: "PLA", ColorName: pointer("Red"), PublicName: &Text{De: "x"}}, "Red", ""},
+		"the website's colour first": {publicArticle{Name: "PLA", ColorName: pointer("Red"), ColorPublicName: &Text{De: "Rot"}}, "Rot", "Red"},
 	} {
-		if got := publicName(test.article); got.De != test.want {
-			t.Errorf("%s: name = %q, want %q", name, got.De, test.want)
+		if got := publicName(test.article); got.De != test.want || optional.Value(got.En) != test.en {
+			t.Errorf("%s: name = %+v, want %q", name, got, test.want)
 		}
 	}
 }

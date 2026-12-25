@@ -30011,7 +30011,7 @@ components:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string}
         group: {allOf: [{$ref: "#/components/schemas/WebsiteSlug"}], nullable: true, description: "Null while the type is not on the website."}
-        publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "The name on the website; null shows the name in the inventory."}
+        publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "The name on the website; null shows the name in the inventory. Without an English name the one of the inventory stands in."}
         variants: {type: array, items: {$ref: "#/components/schemas/WebsiteMaterialVariant"}}
     WebsiteColorName:
       type: object

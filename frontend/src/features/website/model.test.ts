@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  currentNotice,
-  isButtonTarget,
-  noticeStatus,
-  optionalTextRequest,
-  postStatus,
-  shownChoice,
-  textRequest,
-} from './model';
+import { currentNotice, isButtonTarget, noticeStatus, optionalTextRequest, postStatus, textRequest } from './model';
 import { noticeFixture } from './testFixtures';
 
 const now = Date.parse('2026-12-24T12:00:00Z');
@@ -21,7 +13,7 @@ describe('website model', () => {
   it('tells drafts, planned and published posts apart', () => {
     expect(postStatus({ publishedAt: null }, now).label).toBe('Draft');
     expect(postStatus({ publishedAt: '2026-12-25T00:00:00Z' }, now).label).toBe('Planned');
-    expect(postStatus({ publishedAt: '2026-12-24T12:00:00Z' }, now).label).toBe('Published');
+    expect(postStatus({ publishedAt: '2026-12-24T12:00:00Z' }, now).label).toBe('Online');
   });
 
   it('picks the active notice that started last', () => {
@@ -31,13 +23,6 @@ describe('website model', () => {
     const ended = noticeFixture({ id: 'ended', startsAt: '2026-12-22T00:00:00Z', endsAt: '2026-12-24T12:00:00Z' });
     expect(currentNotice([older, newer, draft, ended], now)?.id).toBe('newer');
     expect(noticeStatus(ended, now).label).toBe('Ended');
-  });
-
-  it('stores a choice only where an article differs from its type', () => {
-    expect(shownChoice(true, true)).toBeNull();
-    expect(shownChoice(false, true)).toBe(false);
-    expect(shownChoice(true, false)).toBe(true);
-    expect(shownChoice(false, false)).toBeNull();
   });
 
   it('accepts the same button targets as the server', () => {

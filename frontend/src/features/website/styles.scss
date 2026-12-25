@@ -25,20 +25,9 @@
 .ws-paragraph {
   margin-block-end: $spacing-05;
 }
-// A surface of its own: the page background carries a pattern.
-.ws-types {
-  background: theme.$layer-01;
-}
-.ws-intro {
-  padding: $spacing-05;
-  background: theme.$layer-01;
-}
 .ws-section-title {
   margin-block-end: $spacing-05;
   @include type-style('heading-03');
-}
-.ws-body-fields {
-  inline-size: 100%;
 }
 .ws-row-link {
   cursor: pointer;
@@ -50,11 +39,11 @@
   align-items: start;
 }
 
-// Editor pages: the texts beside a narrower column with the look and the publication.
+// The post like on the website, beside a narrower column with what is not written into it.
 .ws-editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 22rem;
-  gap: $spacing-07;
+  gap: $spacing-06;
   align-items: start;
 }
 .ws-editor__bar {
@@ -62,22 +51,6 @@
   flex-wrap: wrap;
   gap: $spacing-03;
 }
-.ws-list-entry {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: $spacing-03;
-  padding-block-end: $spacing-05;
-}
-.ws-list-entry__fields {
-  display: grid;
-  gap: $spacing-04;
-}
-.ws-list-entry__actions {
-  display: flex;
-  // Lines up with the inputs below their labels.
-  margin-block-start: $spacing-06;
-}
-
 .ws-swatch {
   display: inline-block;
   flex: none;
@@ -120,45 +93,303 @@
   background-size: cover;
 }
 
-.ws-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
-  gap: $spacing-05;
+.ws-name {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
 }
-.ws-image-tile.cds--tile {
-  display: grid;
+.ws-swatches {
+  display: flex;
+  flex-wrap: wrap;
   gap: $spacing-03;
-  align-content: start;
-  padding: $spacing-04;
-  overflow-wrap: anywhere;
 }
-.ws-image-tile__image {
+.ws-swatches > legend {
   inline-size: 100%;
-  aspect-ratio: 16 / 10;
+}
+.ws-swatches > button {
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border: 1px solid theme.$border-strong-01;
+  cursor: pointer;
+}
+.ws-swatches > button:disabled {
+  cursor: default;
+}
+.ws-swatches > button[aria-pressed='true'] {
+  outline: 2px solid theme.$text-primary;
+  outline-offset: 2px;
+}
+.ws-swatches > button:focus-visible {
+  outline: 2px solid theme.$focus;
+  outline-offset: 2px;
+}
+.ws-picture {
+  inline-size: 100%;
+  max-block-size: 12rem;
   object-fit: cover;
-  background: theme.$layer-accent-01;
 }
-.ws-thumb {
-  inline-size: 4rem;
-  aspect-ratio: 16 / 10;
-  object-fit: cover;
-}
-.ws-material-filters {
-  max-inline-size: 30rem;
-}
-.ws-article-list {
-  display: grid;
+.ws-drop {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
   gap: $spacing-03;
-  padding-block: $spacing-05;
+  min-block-size: 3rem;
+  padding: $spacing-03 $spacing-04;
+  border: 1px dashed theme.$border-strong-01;
+  background: none;
+  color: theme.$text-primary;
+  cursor: pointer;
+  @include type-style('body-compact-01');
 }
-.ws-article {
+.ws-drop:hover {
+  background: theme.$layer-hover-01;
+}
+.ws-drop:focus-visible {
+  outline: 2px solid theme.$focus;
+}
+
+// The post in the look of the website, whose colours are the same in every theme of the app.
+@font-face {
+  font-family: 'Sofia Sans Extra Condensed';
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url('~@fontsource/sofia-sans-extra-condensed/files/sofia-sans-extra-condensed-latin-900-normal.woff2')
+    format('woff2');
+}
+$site-ink: #171131;
+$site-ground: #f7f7fb;
+$site-hover: #ecebf6;
+$site-accent: #534ea6;
+$site-quiet: #6b6785;
+
+.ws-site {
+  margin: 0;
+  border: 1px solid theme.$border-strong-01;
+  min-inline-size: 0;
+}
+.ws-site__bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: $spacing-03;
+  gap: $spacing-03 $spacing-05;
+  padding: $spacing-03 $spacing-05;
+  background: theme.$layer-01;
+  @include type-style('helper-text-01');
 }
-.ws-article .cds--form-item {
-  flex: 0 1 auto;
+.ws-site__bar .cds--content-switcher {
+  inline-size: 12rem;
+}
+.ws-site__path {
+  flex: 1;
+  overflow: hidden;
+  min-inline-size: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-site__page {
+  background: $site-ground;
+  color: $site-ink;
+  container-type: inline-size;
+}
+.ws-site__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+}
+.ws-site__head > div:first-child {
+  display: grid;
+  gap: $spacing-05;
+  align-content: end;
+  padding: $spacing-07 $spacing-06;
+}
+.ws-site__head > img,
+.ws-site__head > .ws-pattern {
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 15rem;
+}
+.ws-site__head > img {
+  block-size: 0;
+  min-block-size: 100%;
+  object-fit: cover;
+}
+.ws-pattern {
+  padding: $spacing-06;
+  background: $site-ink;
+}
+.ws-pattern > div {
+  block-size: 100%;
+}
+.ws-site__mono {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.8125rem;
+}
+.ws-site__title {
+  font-family: 'Sofia Sans Extra Condensed', 'Arial Narrow', sans-serif;
+  font-size: clamp(2.25rem, 7cqi, 4rem);
+  font-weight: 900;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+.ws-site__text {
+  display: grid;
+  gap: $spacing-06;
+  justify-items: start;
+  padding: $spacing-06 $spacing-06 $spacing-08;
+}
+.ws-site__text > div {
+  inline-size: 100%;
+  max-inline-size: 44rem;
+}
+.ws-site__summary > .ws-site__mono {
+  color: $site-accent;
+}
+.ws-site__error {
+  padding: $spacing-02 $spacing-03;
+  background: #fff;
+  color: #a2191f;
+  font:
+    400 0.875rem/1.4 'IBM Plex Sans',
+    sans-serif;
+  text-transform: none;
+}
+.ws-site__empty {
+  color: $site-quiet;
+}
+.ws-site__button {
+  padding: 0.6rem 1rem;
+  background: $site-ink;
+  color: #fff;
+}
+
+// The mirror behind the textarea gives it the height of its text.
+.ws-inline-text {
+  display: grid;
+  margin-inline: -#{$spacing-03};
+}
+.ws-inline-text::after,
+.ws-inline-text > textarea {
+  grid-area: 1 / 1;
+  padding: $spacing-02 $spacing-03;
+  border: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  overflow-wrap: anywhere;
+  text-transform: inherit;
+  white-space: pre-wrap;
+}
+.ws-inline-text::after {
+  content: attr(data-value) ' ';
+  visibility: hidden;
+}
+.ws-inline-text > textarea {
+  overflow: hidden;
+  background: transparent;
+  color: inherit;
+  resize: none;
+}
+.ws-inline-text > textarea::placeholder {
+  color: inherit;
+  opacity: 0.6;
+}
+.ws-inline-text > textarea:hover:not(:read-only) {
+  background: rgb(23 17 49 / 8%);
+}
+.ws-inline-text > textarea:focus:not(:read-only) {
+  background: #fff;
+  color: $site-ink;
+  outline: 2px solid $site-accent;
+}
+.ws-inline-text > textarea[aria-invalid] {
+  outline: 2px solid #a2191f;
+}
+
+.ws-site__body {
+  position: relative;
+  margin-inline: -#{$spacing-03};
+  padding: $spacing-03;
+  min-block-size: 8rem;
+  overflow-wrap: anywhere;
+}
+.ws-site__body > button {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: none;
+  cursor: text;
+}
+.ws-site__body:has(> button:hover) {
+  background: $site-hover;
+}
+.ws-site__body > button:focus-visible {
+  outline: 2px solid $site-accent;
+}
+.ws-site__body > * + * {
+  margin-block-start: $spacing-04;
+}
+.ws-site__body > button {
+  margin: 0;
+}
+.ws-site__body :is(h1, h2, h3) {
+  font-family: 'Sofia Sans Extra Condensed', 'Arial Narrow', sans-serif;
+  font-size: 1.75rem;
+  font-weight: 900;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+.ws-site__body :is(ul, ol) {
+  padding-inline-start: $spacing-06;
+}
+.ws-site__body ul {
+  list-style: disc;
+}
+.ws-site__body ol {
+  list-style: decimal;
+}
+.ws-site__body strong {
+  font-weight: 600;
+}
+.ws-site__write {
+  border: 2px solid $site-accent;
+  background: #fff;
+}
+.ws-site__write > textarea {
+  display: block;
+  inline-size: 100%;
+  padding: $spacing-04;
+  border: 0;
+  background: #fff;
+  color: $site-ink;
+  font:
+    400 0.9375rem/1.6 'IBM Plex Mono',
+    monospace;
+  outline: 0;
+  resize: vertical;
+}
+.ws-site__tools {
+  display: flex;
+  background: $site-hover;
+}
+.ws-site__tools .cds--btn {
+  color: $site-ink;
+}
+.ws-site__tools .cds--btn:hover {
+  background: #d3d1f2;
+}
+.ws-site__tools > .cds--btn:last-child {
+  margin-inline-start: auto;
+}
+@container (inline-size < 34rem) {
+  .ws-site__head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ws-site__head > img,
+  .ws-site__head > .ws-pattern {
+    grid-row: 1;
+    block-size: 10rem;
+    min-block-size: 0;
+  }
 }
 
 @include breakpoint-down('lg') {

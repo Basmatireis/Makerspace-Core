@@ -6,26 +6,26 @@ import { PermissionId } from '../../api/generated/models';
 import { App } from '../../app/App';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
-import { colorFixture, ids, materialFixture, mockWebsite, postFixture } from './testFixtures';
+import { colorFixture, ids, imageFixture, mockWebsite, postFixture } from './testFixtures';
 
 const editor = [PermissionId.websiteread, PermissionId.websitemanage];
 const publisher = [...editor, PermissionId.websitepublish];
 
 describe('Website area', () => {
-  it('is in the navigation only with the read permission', async () => {
+  it('is one page in the navigation, only with the read permission', async () => {
     mockWebsite([PermissionId.websiteread]);
-    const { unmount } = renderRoute(<App />, '/website/posts');
+    const { unmount } = renderRoute(<App />, '/website');
     expect(await screen.findByRole('link', { name: 'Neuer Drucker' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Images & colours' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Website' })).toHaveAttribute('aria-current', 'page');
     expect(screen.queryByRole('link', { name: 'New post' })).not.toBeInTheDocument();
     unmount();
     mockWebsite([PermissionId.signageread]);
     renderRoute(<App />, '/website/posts');
     await waitFor(() => expect(screen.queryByText('Neuer Drucker')).not.toBeInTheDocument());
-    expect(screen.queryByRole('link', { name: 'Images & colours' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Website' })).not.toBeInTheDocument();
   });
 
-  it('creates a draft and leaves the colour and address to the server', async () => {
+  it('creates a draft in two languages, written into the page', async () => {
     mockWebsite(editor);
     let body: unknown;
     server.use(
@@ -37,13 +37,17 @@ describe('Website area', () => {
     renderRoute(<App />, '/website/posts/new');
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText('Title (German)'), 'Neuer Drucker');
-    await user.type(screen.getByLabelText('Title (English, optional)'), 'New printer');
-    await user.type(screen.getByLabelText('Short text (German)'), 'Er ist da.');
-    await user.click(screen.getByRole('button', { name: 'Create draft' }));
-    expect(await screen.findByText('Enter the German text')).toBeInTheDocument();
+    expect(screen.getByText('English missing')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'English' }));
+    await user.type(screen.getByLabelText('Title (English)'), 'New printer');
+    // A text missing in German leads back to the German side.
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByText('Enter the German short text')).toBeInTheDocument();
     expect(body).toBeUndefined();
+    await user.type(screen.getByLabelText('Short text for the overview (German)'), 'Er ist da.');
+    await user.click(screen.getByRole('button', { name: 'Edit text (German)' }));
     await user.type(screen.getByLabelText('Text (German)'), 'Ab heute.');
-    await user.click(screen.getByRole('button', { name: 'Create draft' }));
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() =>
       expect(body).toEqual({
         title: { de: 'Neuer Drucker', en: 'New printer' },
@@ -51,22 +55,51 @@ describe('Website area', () => {
         body: { de: 'Ab heute.', en: null },
         linkLabel: null,
         linkUrl: null,
+        colorId: ids.purple,
         bannerImageId: null,
         coverImageId: null,
         pattern: null,
       }),
     );
     // Without the right to publish the draft can be saved but not published.
-    // The draft then opens on its own page, which can render more than once while its data settles; check the title
-    // again on each try instead of holding on to an element that may be replaced.
-    await waitFor(
-      () => {
-        expect(screen.getByRole('heading', { name: 'Neuer Drucker' })).toBeInTheDocument();
-        expect(screen.queryByText('Create the draft first, then publish or plan it.')).not.toBeInTheDocument();
-      },
-      { timeout: 5000 },
-    );
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Neuer Drucker', level: 1 })).toBeInTheDocument(), {
+      timeout: 5000,
+    });
     expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+  });
+
+  it('shows one new picture everywhere and deletes the old one', async () => {
+    const old = '0192f6f8-743e-7c77-a349-cd07c3e8b132';
+    const images = [imageFixture(), imageFixture({ id: old, name: 'alt.jpg' })];
+    mockWebsite(editor, { posts: [postFixture({ coverImageId: old })], images });
+    let body: Record<string, unknown> = {};
+    let described: Record<string, unknown> = {};
+    const deleted: unknown[] = [];
+    server.use(
+      http.post('*/api/v1/website/images', () => HttpResponse.json(imageFixture(), { status: 201 })),
+      http.put('*/api/v1/website/images/:id', async ({ request }) => {
+        described = (await request.json()) as typeof described;
+        return HttpResponse.json(imageFixture({ version: 2 }));
+      }),
+      http.delete('*/api/v1/website/images/:id', ({ params }) => {
+        deleted.push(params.id);
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.put('*/api/v1/website/posts/:id', async ({ request }) => {
+        body = (await request.json()) as typeof body;
+        return HttpResponse.json(postFixture({ version: 4, coverImageId: ids.image, bannerImageId: ids.image }));
+      }),
+    );
+    renderRoute(<App />, `/website/posts/${ids.post}`);
+    const user = userEvent.setup();
+    const file = new File(['x'], 'neu.jpg', { type: 'image/jpeg' });
+    await user.upload(await screen.findByLabelText('Picture file'), file);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled());
+    await user.type(screen.getByLabelText('What the picture shows'), 'Ein Drucker');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(body).toMatchObject({ bannerImageId: ids.image, coverImageId: ids.image }));
+    expect(described).toMatchObject({ expectedVersion: 1, name: 'purple.jpg', alt: { de: 'Ein Drucker', en: null } });
+    await waitFor(() => expect(deleted).toEqual([old]));
   });
 
   it('chooses the pattern of a post without a picture', async () => {
@@ -85,7 +118,7 @@ describe('Website area', () => {
     expect(select).toHaveTextContent('Automatic, by title');
     await user.click(select);
     await user.click(screen.getByRole('option', { name: 'Community' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(body.pattern).toBe('community'));
   });
 
@@ -93,17 +126,22 @@ describe('Website area', () => {
     mockWebsite(publisher);
     let body: { expectedVersion?: number; publishedAt?: string } = {};
     server.use(
+      http.put('*/api/v1/website/posts/:id', () =>
+        HttpResponse.json(postFixture({ version: 4, title: { de: 'Neuer Drucker!', en: null } })),
+      ),
       http.put('*/api/v1/website/posts/:id/publication', async ({ request }) => {
         body = (await request.json()) as typeof body;
-        return HttpResponse.json(postFixture({ version: 4, publishedAt: body.publishedAt ?? null }));
+        return HttpResponse.json(postFixture({ version: 5, publishedAt: body.publishedAt ?? null }));
       }),
     );
     renderRoute(<App />, `/website/posts/${ids.post}`);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Publish' }));
+    // What is still unsaved is saved first.
+    await user.type(await screen.findByLabelText('Title (German)'), '!');
+    await user.click(screen.getByRole('button', { name: 'Publish' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Publish now' }));
-    expect(await screen.findByRole('button', { name: 'Withdraw' })).toBeInTheDocument();
-    expect(body.expectedVersion).toBe(3);
+    expect(await screen.findByRole('button', { name: 'Take offline' })).toBeInTheDocument();
+    expect(body.expectedVersion).toBe(4);
     expect(Math.abs(Date.parse(body.publishedAt ?? '') - Date.now())).toBeLessThan(10_000);
   });
 
@@ -127,7 +165,7 @@ describe('Website area', () => {
     const user = userEvent.setup();
     const title = await screen.findByLabelText('Title (German)');
     await user.type(title, '!');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
     await user.click(await screen.findByRole('button', { name: 'Load current version' }));
     await waitFor(() => expect(screen.getByLabelText('Title (German)')).toHaveValue('Neuer Drucker'));
   });
@@ -138,108 +176,5 @@ describe('Website area', () => {
     const row = await screen.findByRole('row', { name: /Weihnachtspause/ });
     expect(within(row).getByText('Active')).toBeInTheDocument();
     expect(within(row).getByText('On the website now')).toBeInTheDocument();
-  });
-
-  it('hides one article of a type that shows everything', async () => {
-    mockWebsite(publisher, { material: materialFixture(true) });
-    let body: unknown;
-    server.use(
-      http.put('*/api/v1/website/material/articles/:id', async ({ request, params }) => {
-        body = { id: params.id, ...((await request.json()) as object) };
-        return new HttpResponse(null, { status: 204 });
-      }),
-    );
-    renderRoute(<App />, '/website/material');
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: /PLA.*2 of 2 on the website/ }));
-    await user.click(screen.getByRole('checkbox', { name: 'Rot · Maker' }));
-    await waitFor(() => expect(body).toEqual({ id: ids.red, shown: false, publicName: null }));
-  });
-
-  it('translates a material type and its variants', async () => {
-    mockWebsite(publisher, { material: materialFixture(true) });
-    let body: unknown;
-    server.use(
-      http.put('*/api/v1/website/material/types/:id/names', async ({ request, params }) => {
-        body = { id: params.id, ...((await request.json()) as object) };
-        return new HttpResponse(null, { status: 204 });
-      }),
-    );
-    renderRoute(<App />, '/website/material');
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: /PLA.*on the website/ }));
-    await user.click(screen.getByRole('button', { name: 'Names of the type and its variants' }));
-    await user.type(await screen.findByLabelText('Matte (German)'), 'Matt');
-    await user.type(screen.getByLabelText('Matte (English, optional)'), 'Matte');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() =>
-      expect(body).toEqual({
-        id: ids.type,
-        publicName: null,
-        variants: [{ id: ids.variant, publicName: { de: 'Matt', en: 'Matte' } }],
-      }),
-    );
-  });
-
-  it('does not let somebody without the right to publish change the material', async () => {
-    mockWebsite(editor);
-    renderRoute(<App />, '/website/material');
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: /PLA.*on the website/ }));
-    expect(screen.getByRole('checkbox', { name: 'Rot · Maker' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'New group' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Names? of the type/ })).not.toBeInTheDocument();
-  });
-
-  it('saves a device with its linked machine and material group', async () => {
-    mockWebsite(editor);
-    let body: Record<string, unknown> = {};
-    server.use(
-      http.put('*/api/v1/website/devices/:id', async ({ request }) => {
-        body = (await request.json()) as typeof body;
-        return HttpResponse.json({ code: 'internal_error', message: 'Stop here' }, { status: 500 });
-      }),
-    );
-    renderRoute(<App />, `/website/devices/${ids.device}`);
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Add idea' }));
-    await user.type(screen.getByLabelText('Idea 1 (German)'), 'Ersatzteile');
-    await waitFor(() => expect(screen.getByLabelText('Material')).toHaveValue(ids.group));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() =>
-      expect(body).toMatchObject({
-        expectedVersion: 2,
-        ideas: [{ de: 'Ersatzteile', en: null }],
-        machineIds: [ids.machine],
-        materialGroupId: ids.group,
-        published: false,
-      }),
-    );
-    expect(await screen.findByText('Stop here')).toBeInTheDocument();
-  });
-
-  it('lists what still uses an image instead of deleting it', async () => {
-    mockWebsite(editor);
-    server.use(
-      http.delete('*/api/v1/website/images/:id', () =>
-        HttpResponse.json(
-          {
-            code: 'website_in_use',
-            message: 'In use',
-            details: { references: [{ kind: 'post', id: ids.post, name: 'Neuer Drucker' }] },
-          },
-          { status: 409 },
-        ),
-      ),
-    );
-    renderRoute(<App />, '/website/images');
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: /^purple\.jpg/ }));
-    await user.click(await screen.findByRole('button', { name: 'Delete image' }));
-    await user.click(await screen.findByRole('button', { name: 'Delete' }));
-    expect(await screen.findByRole('link', { name: 'Neuer Drucker' })).toHaveAttribute(
-      'href',
-      `/website/posts/${ids.post}`,
-    );
   });
 });

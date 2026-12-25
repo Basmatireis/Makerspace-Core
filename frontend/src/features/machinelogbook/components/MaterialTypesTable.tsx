@@ -9,6 +9,7 @@ import { MaterialTypeFormModal } from '../dialogs/MaterialTypeFormModal';
 import { materialTypesQuery } from '../inventoryQueries';
 import { processesQuery } from '../queries';
 import { useCan } from '../shared/useCan';
+import { useWebsiteMaterial } from '../../website/inventory';
 import { DirectoryTable, useUrlState, type Column } from '../shared/DirectoryTable';
 import { QueryBoundary } from '../shared/QueryBoundary';
 import { ArticleKindTag, articleKinds, kindNames, unitLabel } from './inventoryShared';
@@ -37,6 +38,12 @@ function TypesTable({
   const can = useCan();
   const processes = useQuery({ ...processesQuery(), enabled: can('machines.read') });
   const processNames = new Map((processes.data?.items ?? []).map((item) => [item.id, item.name]));
+  const website = useWebsiteMaterial();
+  const websiteGroup = (row: MaterialType) => {
+    const slug = website?.types.find((type) => type.id === row.id)?.group;
+    const name = website?.groups.find((group) => group.slug === slug)?.name;
+    return name && (name.en ?? name.de);
+  };
   // Without permission to read processes the column and filter stay out; the links themselves are unaffected.
   const processLabels = (row: MaterialType) =>
     row.processIds.map((id) => processNames.get(id)).filter((name): name is string => Boolean(name));
@@ -118,6 +125,17 @@ function TypesTable({
       firstDirection: 'DESC',
       render: (row) => row.pricingRuleCount,
     },
+    ...(website?.groups.length
+      ? [
+          {
+            key: 'website',
+            header: 'Website',
+            narrow: true,
+            sortValue: (row: MaterialType) => websiteGroup(row) ?? '',
+            render: (row: MaterialType) => websiteGroup(row) ?? '—',
+          },
+        ]
+      : []),
     {
       key: 'status',
       header: 'Status',

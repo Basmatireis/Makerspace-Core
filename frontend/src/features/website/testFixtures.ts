@@ -3,9 +3,8 @@ import type {
   PermissionId,
   WebsiteColor,
   WebsiteConnection,
-  WebsiteDevice,
   WebsiteImage,
-  WebsiteMachineChoice,
+  WebsiteMachines,
   WebsiteMaterial,
   WebsiteNotice,
   WebsitePost,
@@ -18,13 +17,8 @@ export const ids = {
   purple: '0192f6f8-743e-7c77-a349-cd07c3e8b121',
   image: '0192f6f8-743e-7c77-a349-cd07c3e8b131',
   notice: '0192f6f8-743e-7c77-a349-cd07c3e8b141',
-  group: '0192f6f8-743e-7c77-a349-cd07c3e8b151',
   variant: '0192f6f8-743e-7c77-a349-cd07c3e8b152',
   type: '0192f6f8-743e-7c77-a349-cd07c3e8b161',
-  black: '0192f6f8-743e-7c77-a349-cd07c3e8b171',
-  red: '0192f6f8-743e-7c77-a349-cd07c3e8b172',
-  device: '0192f6f8-743e-7c77-a349-cd07c3e8b181',
-  machine: '0192f6f8-743e-7c77-a349-cd07c3e8b191',
 };
 const stamp = '2026-10-19T08:00:00Z';
 
@@ -89,64 +83,31 @@ export const noticeFixture = (patch: Partial<WebsiteNotice> = {}): WebsiteNotice
   ...patch,
 });
 
-export const materialFixture = (showAll: boolean): WebsiteMaterial => {
-  const article = {
-    materialTypeId: ids.type,
-    colorHex: null,
-    variant: null,
-    manufacturer: 'Maker',
-    shown: null,
-    publicName: null,
-    public: showAll,
-  };
-  return {
-    groups: [
-      {
-        id: ids.group,
-        slug: 'filament',
-        name: { de: 'Filament', en: null },
-        description: null,
-        shape: 'spool',
-        position: 0,
-        version: 1,
-      },
-    ],
-    types: [
-      {
-        id: ids.type,
-        name: 'PLA',
-        groupId: ids.group,
-        showAll,
-        publicName: null,
-        variants: [{ id: ids.variant, name: 'Matte', publicName: null }],
-      },
-    ],
-    articles: [
-      { ...article, id: ids.black, name: 'PLA Schwarz', colorName: 'Schwarz', available: true },
-      { ...article, id: ids.red, name: 'PLA Rot', colorName: 'Rot', available: false },
-    ],
-  };
-};
+export const materialFixture = (patch: Partial<WebsiteMaterial> = {}): WebsiteMaterial => ({
+  groups: [
+    { slug: 'filament', name: { de: 'Filament', en: null } },
+    { slug: 'folie', name: { de: 'Folien', en: 'Vinyl' } },
+  ],
+  types: [
+    {
+      id: ids.type,
+      name: 'PLA',
+      group: 'filament',
+      publicName: null,
+      variants: [{ id: ids.variant, name: 'Matte', publicName: null }],
+    },
+  ],
+  colors: [{ color: 'red', publicName: { de: 'Rot', en: null } }],
+  articles: [],
+  ...patch,
+});
 
-export const deviceFixture = (patch: Partial<WebsiteDevice> = {}): WebsiteDevice => ({
-  id: ids.device,
-  slug: 'p1s',
-  name: 'Bambu Lab P1S',
-  category: { de: '3D-Druck', en: null },
-  kind: { de: 'Drucker', en: null },
-  summary: { de: 'Druckt.', en: null },
-  specs: [],
-  ideas: [],
-  steps: [],
-  imageId: null,
-  sceneImageId: null,
-  materialGroupId: ids.group,
-  machineIds: [ids.machine],
-  published: false,
-  showLive: false,
-  onStartPage: false,
-  position: 0,
-  version: 2,
+export const machinesFixture = (patch: Partial<WebsiteMachines> = {}): WebsiteMachines => ({
+  devices: [
+    { slug: 'p1s', name: { de: 'Bambu Lab P1S', en: null } },
+    { slug: 'drehbank', name: { de: 'Drehbank', en: 'Lathe' } },
+  ],
+  machines: [],
   ...patch,
 });
 
@@ -162,9 +123,7 @@ export function mockWebsite(
   content: {
     posts?: WebsitePost[];
     notices?: WebsiteNotice[];
-    material?: WebsiteMaterial;
-    devices?: WebsiteDevice[];
-    machines?: WebsiteMachineChoice[];
+    images?: WebsiteImage[];
   } = {},
 ) {
   const posts = content.posts ?? [postFixture()];
@@ -179,13 +138,6 @@ export function mockWebsite(
     }),
     http.get('*/api/v1/website/notices', () => HttpResponse.json({ items: content.notices ?? [noticeFixture()] })),
     http.get('*/api/v1/website/colors', () => HttpResponse.json({ items: [colorFixture()] })),
-    http.get('*/api/v1/website/images', () => HttpResponse.json({ items: [imageFixture()] })),
-    http.get('*/api/v1/website/material', () => HttpResponse.json(content.material ?? materialFixture(true))),
-    http.get('*/api/v1/website/devices', () =>
-      HttpResponse.json({
-        items: content.devices ?? [deviceFixture()],
-        machines: content.machines ?? [{ id: ids.machine, name: 'P1S links' }],
-      }),
-    ),
+    http.get('*/api/v1/website/images', () => HttpResponse.json({ items: content.images ?? [imageFixture()] })),
   );
 }

@@ -28,7 +28,7 @@ export interface WebsiteMaterialType {
   name: string;
   /** Null while the type is not on the website. */
   group: WebsiteSlug | null;
-  /** The name on the website; null shows the name in the inventory. */
+  /** The name on the website; null shows the name in the inventory. Without an English name the one of the inventory stands in. */
   publicName: WebsiteText | null;
   variants: WebsiteMaterialVariant[];
 }

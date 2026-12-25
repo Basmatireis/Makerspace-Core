@@ -18,6 +18,7 @@ import { availabilityLabel } from '../shared/status';
 import { machineConditionDetail } from '../shared/machineCondition';
 import { STATUS_LABEL } from '../../workinggroups/statusModel';
 import { useCan } from '../shared/useCan';
+import { MachineOnWebsite } from '../../website/MachineOnWebsite';
 import { MachineJobsTable } from './MachineJobsTable';
 import { MachinePreview } from './MachinePanel';
 import { SummaryList } from './SummaryList';
@@ -272,6 +273,7 @@ export function MachineOverview({
               ]}
             />
           </StackCard>
+          <MachineOnWebsite machineId={machine.id} />
         </div>
       </div>
     </div>

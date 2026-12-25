@@ -89,10 +89,6 @@ import {
   SignageMediaPage,
   SignageSceneEditorPage,
   WebsiteConnectionPage,
-  WebsiteDeviceEditorPage,
-  WebsiteDevicesPage,
-  WebsiteImagesPage,
-  WebsiteMaterialPage,
   WebsiteNoticesPage,
   WebsitePostEditorPage,
   WebsitePostsPage,
@@ -469,48 +465,9 @@ export function App() {
                 </PermissionRoute>
               }
             />
+            <Route path="website/connection" element={<Navigate to="/settings/website" replace />} />
             <Route
-              path="website/material"
-              element={
-                <PermissionRoute allOf={['website.read']}>
-                  <WebsiteMaterialPage />
-                </PermissionRoute>
-              }
-            />
-            <Route
-              path="website/devices"
-              element={
-                <PermissionRoute allOf={['website.read']}>
-                  <WebsiteDevicesPage />
-                </PermissionRoute>
-              }
-            />
-            <Route
-              path="website/devices/new"
-              element={
-                <PermissionRoute allOf={['website.manage']}>
-                  <WebsiteDeviceEditorPage />
-                </PermissionRoute>
-              }
-            />
-            <Route
-              path="website/devices/:deviceId"
-              element={
-                <PermissionRoute allOf={['website.read']}>
-                  <WebsiteDeviceEditorPage />
-                </PermissionRoute>
-              }
-            />
-            <Route
-              path="website/images"
-              element={
-                <PermissionRoute allOf={['website.read']}>
-                  <WebsiteImagesPage />
-                </PermissionRoute>
-              }
-            />
-            <Route
-              path="website/connection"
+              path="settings/website"
               element={
                 <PermissionRoute allOf={['website.connection.manage']}>
                   <WebsiteConnectionPage />

@@ -118,18 +118,6 @@ export const WebsitePostEditorPage = lazy(() =>
 export const WebsiteNoticesPage = lazy(() =>
   import('../features/website/NoticesPage').then(({ NoticesPage }) => ({ default: NoticesPage })),
 );
-export const WebsiteMaterialPage = lazy(() =>
-  import('../features/website/MaterialPage').then(({ MaterialPage }) => ({ default: MaterialPage })),
-);
-export const WebsiteDevicesPage = lazy(() =>
-  import('../features/website/DevicesPage').then(({ DevicesPage }) => ({ default: DevicesPage })),
-);
-export const WebsiteDeviceEditorPage = lazy(() =>
-  import('../features/website/DeviceEditorPage').then(({ DeviceEditorPage }) => ({ default: DeviceEditorPage })),
-);
-export const WebsiteImagesPage = lazy(() =>
-  import('../features/website/ImagesPage').then(({ ImagesPage }) => ({ default: ImagesPage })),
-);
 export const WebsiteConnectionPage = lazy(() =>
   import('../features/website/ConnectionPage').then(({ ConnectionPage }) => ({ default: ConnectionPage })),
 );

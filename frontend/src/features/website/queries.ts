@@ -1,10 +1,10 @@
 import { queryOptions } from '@tanstack/react-query';
 import {
   getWebsiteConnection,
+  getWebsiteMachines,
   getWebsiteMaterial,
   getWebsitePost,
   listWebsiteColors,
-  listWebsiteDevices,
   listWebsiteImages,
   listWebsiteNotices,
   listWebsitePosts,
@@ -16,7 +16,7 @@ export const websiteKeys = {
   post: (id: string) => [...websiteKeys.all, 'post', id] as const,
   notices: () => [...websiteKeys.all, 'notices'] as const,
   material: () => [...websiteKeys.all, 'material'] as const,
-  devices: () => [...websiteKeys.all, 'devices'] as const,
+  machines: () => [...websiteKeys.all, 'machines'] as const,
   images: () => [...websiteKeys.all, 'images'] as const,
   colors: () => [...websiteKeys.all, 'colors'] as const,
   connection: () => [...websiteKeys.all, 'connection'] as const,
@@ -30,9 +30,9 @@ export const noticesQuery = () =>
   queryOptions({ queryKey: websiteKeys.notices(), queryFn: ({ signal }) => listWebsiteNotices({ signal }) });
 export const materialQuery = () =>
   queryOptions({ queryKey: websiteKeys.material(), queryFn: ({ signal }) => getWebsiteMaterial({ signal }) });
-/** Every device description and the machines they may link. */
-export const devicesQuery = () =>
-  queryOptions({ queryKey: websiteKeys.devices(), queryFn: ({ signal }) => listWebsiteDevices({ signal }) });
+/** The devices of the website and the machines whose state they show. */
+export const machinesQuery = () =>
+  queryOptions({ queryKey: websiteKeys.machines(), queryFn: ({ signal }) => getWebsiteMachines({ signal }) });
 export const imagesQuery = () =>
   queryOptions({ queryKey: websiteKeys.images(), queryFn: ({ signal }) => listWebsiteImages({ signal }) });
 export const colorsQuery = () =>

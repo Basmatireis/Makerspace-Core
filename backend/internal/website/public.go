@@ -177,6 +177,14 @@ func articleFrom(row websitedb.ListPublicWebsiteMaterialsRow) (publicArticle, er
 	}, errors.Join(colorErr, nameErr, typeErr, variantErr)
 }
 
+// named is a name for the website. The app is English, so without an English name the one of the inventory stands in.
+func named(name Text, inventory string) Text {
+	if name.En == nil && inventory != "" {
+		name.En = &inventory
+	}
+	return name
+}
+
 // publicName is the colour in its name for the website, else the colour of the inventory. An article without a colour
 // has its name for the website, else the one in the inventory. The inventory puts the manufacturer into names it makes
 // itself; such a name is replaced by the material type.
@@ -184,11 +192,11 @@ func publicName(article publicArticle) Text {
 	maker := strings.ToLower(optional.Value(article.Manufacturer))
 	switch {
 	case article.ColorPublicName != nil:
-		return *article.ColorPublicName
+		return named(*article.ColorPublicName, optional.Value(article.ColorName))
 	case article.ColorName != nil:
 		return Text{De: *article.ColorName}
 	case article.PublicName != nil:
-		return *article.PublicName
+		return named(*article.PublicName, article.Name)
 	case maker != "" && strings.Contains(strings.ToLower(article.Name), maker):
 		return typeName(article)
 	}
@@ -197,14 +205,15 @@ func publicName(article publicArticle) Text {
 
 func typeName(article publicArticle) Text {
 	if article.TypePublicName != nil {
-		return *article.TypePublicName
+		return named(*article.TypePublicName, article.TypeName)
 	}
 	return Text{De: article.TypeName}
 }
 
 func variantName(article publicArticle) *Text {
 	if article.VariantPublicName != nil {
-		return article.VariantPublicName
+		name := named(*article.VariantPublicName, optional.Value(article.Variant))
+		return &name
 	}
 	if name := optional.Trimmed(article.Variant); name != nil {
 		return &Text{De: *name}
