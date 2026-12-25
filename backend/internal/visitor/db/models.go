@@ -248,6 +248,8 @@ type Event struct {
 	PublicTitleEn       *string
 	PublicDescriptionEn *string
 	PublicLocationEn    *string
+	OverviewDrawing     *string
+	PageDrawing         *string
 }
 
 type EventAttendance struct {
@@ -308,15 +310,18 @@ type EventEmailCode struct {
 }
 
 type EventFile struct {
-	ID          uuid.UUID
-	EventID     uuid.UUID
-	FileID      uuid.UUID
-	Description *string
-	Visibility  string
-	Version     int32
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	IsBanner    bool
+	ID                    uuid.UUID
+	EventID               uuid.UUID
+	FileID                uuid.UUID
+	Description           *string
+	Visibility            string
+	Version               int32
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	IsBanner              bool
+	IsOverviewBanner      bool
+	BannerTextColor       *string
+	BannerBackgroundColor *string
 }
 
 type EventInvitation struct {
@@ -2259,7 +2264,7 @@ type SignageDefaultScene struct {
 
 type SignageDisplay struct {
 	ID                 uuid.UUID
-	ManagedDeviceID    *uuid.UUID
+	ManagedDeviceID    uuid.UUID
 	Name               string
 	Location           string
 	VisibleFromOutside bool
@@ -2271,7 +2276,6 @@ type SignageDisplay struct {
 	AspectWidth        int16
 	AspectHeight       int16
 	GroupID            *uuid.UUID
-	Kind               string
 	AllRuleNotices     bool
 }
 
@@ -2379,24 +2383,6 @@ type SignageScene struct {
 	FontFamily        string
 	FontAssetID       *uuid.UUID
 	Blocks            []byte
-}
-
-type SignageWebEmbed struct {
-	DisplayID           uuid.UUID
-	DisplayKind         string
-	EmbedKey            string
-	AllowedOrigins      []string
-	OpenDirectly        bool
-	Enabled             bool
-	CameraEnabled       bool
-	CameraMachineIds    []uuid.UUID
-	CameraViewerLimit   int16
-	TimelapseEnabled    bool
-	TimelapseCount      int16
-	TimelapseMaxAgeDays int16
-	LastLoadedAt        pgtype.Timestamptz
-	LoadsDay            pgtype.Date
-	LoadsCount          int32
 }
 
 type StaffingExcusal struct {
@@ -2764,6 +2750,16 @@ type WebsiteMaterialType struct {
 	MaterialTypeID uuid.UUID
 	GroupID        uuid.UUID
 	ShowAll        bool
+}
+
+type WebsiteMaterialTypeName struct {
+	MaterialTypeID uuid.UUID
+	Name           []byte
+}
+
+type WebsiteMaterialVariantName struct {
+	VariantID uuid.UUID
+	Name      []byte
 }
 
 type WebsiteNotice struct {

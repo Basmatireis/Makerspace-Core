@@ -3,6 +3,7 @@ package website
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/audit"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
@@ -40,6 +41,22 @@ type MaterialType struct {
 	Name    string
 	GroupID *uuid.UUID
 	ShowAll bool
+	// PublicName is the name on the website; without one it is the name in the inventory.
+	PublicName *Text
+	Variants   []MaterialVariant
+}
+
+// MaterialVariant is a variant of a material type (Matte, Silk …) with its name on the website.
+type MaterialVariant struct {
+	ID         uuid.UUID
+	Name       string
+	PublicName *Text
+}
+
+// VariantName is the name one variant gets on the website; nil goes back to the name in the inventory.
+type VariantName struct {
+	ID   uuid.UUID
+	Name *Text
 }
 
 // MaterialArticle is an article with its choices. It carries no quantity, only whether there is any.
@@ -49,7 +66,8 @@ type MaterialArticle struct {
 	ColorName, ColorHex, Variant, Manufacturer *string
 	Available                                  bool
 	Shown                                      *bool
-	PublicName                                 *Text
+	PublicName, TypePublicName                 *Text
+	VariantPublicName                          *Text
 	GroupID                                    *uuid.UUID
 	Public                                     bool
 }
@@ -71,12 +89,15 @@ func groupFrom(row websitedb.WebsiteMaterialGroup) (MaterialGroup, error) {
 }
 
 func articleFrom(row websitedb.ListWebsiteMaterialsRow) (MaterialArticle, error) {
-	name, err := decodeOptional(row.PublicName)
+	name, nameErr := decodeOptional(row.PublicName)
+	typeName, typeErr := decodeOptional(row.TypePublicName)
+	variantName, variantErr := decodeOptional(row.VariantPublicName)
 	return MaterialArticle{
 		ID: row.ID, MaterialTypeID: row.MaterialTypeID, TypeName: row.TypeName, Name: row.Name, ColorName: row.ColorName,
 		ColorHex: row.ColorHex, Variant: row.Variant, Manufacturer: row.Manufacturer, Available: row.Available,
-		Shown: row.Shown, PublicName: name, GroupID: row.GroupID, Public: row.Public,
-	}, err
+		Shown: row.Shown, PublicName: name, TypePublicName: typeName, VariantPublicName: variantName, GroupID: row.GroupID,
+		Public: row.Public,
+	}, errors.Join(nameErr, typeErr, variantErr)
 }
 
 func (input *MaterialGroupInput) clean() error {
@@ -107,13 +128,32 @@ func (s *Service) ReadMaterial(ctx context.Context, principal authorization.Prin
 	if err != nil {
 		return Material{}, err
 	}
+	variants, err := q.ListWebsiteMaterialVariants(ctx)
+	if err != nil {
+		return Material{}, err
+	}
 	articles, err := q.ListWebsiteMaterials(ctx)
 	if err != nil {
 		return Material{}, err
 	}
+	variantsOf := map[uuid.UUID][]MaterialVariant{}
+	for _, row := range variants {
+		name, err := decodeOptional(row.PublicName)
+		if err != nil {
+			return Material{}, err
+		}
+		variant := MaterialVariant{ID: row.ID, Name: row.Name, PublicName: name}
+		variantsOf[row.MaterialTypeID] = append(variantsOf[row.MaterialTypeID], variant)
+	}
 	result := Material{Types: make([]MaterialType, 0, len(types))}
 	for _, row := range types {
-		result.Types = append(result.Types, MaterialType{ID: row.ID, Name: row.Name, GroupID: row.GroupID, ShowAll: row.ShowAll})
+		name, err := decodeOptional(row.PublicName)
+		if err != nil {
+			return Material{}, err
+		}
+		result.Types = append(result.Types, MaterialType{
+			ID: row.ID, Name: row.Name, GroupID: row.GroupID, ShowAll: row.ShowAll, PublicName: name, Variants: variantsOf[row.ID],
+		})
 	}
 	if result.Groups, err = mapRows(groups, groupFrom); err != nil {
 		return Material{}, err
@@ -250,6 +290,70 @@ func (s *Service) SetMaterialType(
 			err = q.PutWebsiteMaterialType(ctx, websitedb.PutWebsiteMaterialTypeParams{MaterialTypeID: id, GroupID: *groupID, ShowAll: showAll})
 		}
 		return auditEvent("website_material_type.updated", "material_type", id, "websiteGroupId", "websiteShowAll"), err
+	})
+}
+
+// SetMaterialNames sets the names of a material type and its variants on the website. Variants left out keep theirs.
+func (s *Service) SetMaterialNames(
+	ctx context.Context,
+	principal authorization.Principal,
+	id uuid.UUID,
+	name *Text,
+	variants []VariantName,
+	requestID *uuid.UUID,
+) error {
+	if err := requireManage(principal, true); err != nil {
+		return err
+	}
+	name, err := cleanOptionalText(name, "name on the website", maxShort, false)
+	if err != nil {
+		return err
+	}
+	cleaned := make([]VariantName, 0, len(variants))
+	for _, variant := range variants {
+		text, err := cleanOptionalText(variant.Name, "name of the variant", maxShort, false)
+		if err != nil {
+			return err
+		}
+		cleaned = append(cleaned, VariantName{ID: variant.ID, Name: text})
+	}
+	return s.change(ctx, principal, requestID, func(tx pgx.Tx) (audit.Event, error) {
+		q := websitedb.New(tx)
+		found, err := q.WebsiteMaterialTypeExists(ctx, id)
+		if err != nil {
+			return audit.Event{}, err
+		}
+		if !found {
+			return audit.Event{}, apperror.NotFound
+		}
+		if name == nil {
+			err = q.DeleteWebsiteMaterialTypeName(ctx, id)
+		} else {
+			err = q.PutWebsiteMaterialTypeName(ctx, websitedb.PutWebsiteMaterialTypeNameParams{MaterialTypeID: id, Name: encode(*name)})
+		}
+		if err != nil {
+			return audit.Event{}, err
+		}
+		own, err := q.ListWebsiteMaterialVariantIDs(ctx, id)
+		if err != nil {
+			return audit.Event{}, err
+		}
+		for _, variant := range cleaned {
+			if !slices.Contains(own, variant.ID) {
+				return audit.Event{}, validation("a variant does not belong to this material type")
+			}
+			if variant.Name == nil {
+				err = q.DeleteWebsiteMaterialVariantName(ctx, variant.ID)
+			} else {
+				err = q.PutWebsiteMaterialVariantName(ctx, websitedb.PutWebsiteMaterialVariantNameParams{
+					VariantID: variant.ID, Name: encode(*variant.Name),
+				})
+			}
+			if err != nil {
+				return audit.Event{}, err
+			}
+		}
+		return auditEvent("website_material_type.updated", "material_type", id, "websiteName", "websiteVariantNames"), nil
 	})
 }
 

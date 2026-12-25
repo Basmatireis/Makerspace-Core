@@ -44,6 +44,7 @@ import type {
   WebsiteMaterialArticleRequest,
   WebsiteMaterialGroup,
   WebsiteMaterialGroupInput,
+  WebsiteMaterialTypeNamesRequest,
   WebsiteMaterialTypeRequest,
   WebsiteNotice,
   WebsiteNoticeInput,
@@ -760,6 +761,31 @@ export const setWebsiteMaterialType = async (materialTypeId: UUIDv7,
     method: 'PUT',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(websiteMaterialTypeRequest)
+  }
+);}
+
+
+export const getSetWebsiteMaterialTypeNamesUrl = (materialTypeId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/website/material/types/${materialTypeId}/names`
+}
+
+/**
+ * Needs `website.manage` and `website.publish`. Null goes back to the name in the inventory; variants left out keep their name.
+ * @summary Set the names of a material type and its variants on the website
+ */
+export const setWebsiteMaterialTypeNames = async (materialTypeId: UUIDv7,
+    websiteMaterialTypeNamesRequest: WebsiteMaterialTypeNamesRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getSetWebsiteMaterialTypeNamesUrl(materialTypeId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(websiteMaterialTypeNamesRequest)
   }
 );}
 

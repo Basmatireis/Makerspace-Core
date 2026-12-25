@@ -9,7 +9,7 @@ import (
 )
 
 // AnnouncementImage is the effective background image of a rendered announcement. The url is formed by the
-// transport layer for the caller (staff, player or web embed).
+// transport layer for the caller (staff or player).
 type AnnouncementImage struct {
 	AssetID uuid.UUID
 	SHA256  string

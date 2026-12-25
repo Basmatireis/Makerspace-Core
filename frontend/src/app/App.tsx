@@ -88,8 +88,6 @@ import {
   SignageDisplaysPage,
   SignageMediaPage,
   SignageSceneEditorPage,
-  SignageWebEmbedDetailPage,
-  SignageWebEmbedsPage,
   WebsiteConnectionPage,
   WebsiteDeviceEditorPage,
   WebsiteDevicesPage,
@@ -540,22 +538,6 @@ export function App() {
               element={
                 <PermissionRoute allOf={['signage.read']}>
                   <SignageGroupDetailPage />
-                </PermissionRoute>
-              }
-            />
-            <Route
-              path="signage/embeds"
-              element={
-                <PermissionRoute allOf={['signage.read']}>
-                  <SignageWebEmbedsPage />
-                </PermissionRoute>
-              }
-            />
-            <Route
-              path="signage/embeds/:embedId"
-              element={
-                <PermissionRoute allOf={['signage.read']}>
-                  <SignageWebEmbedDetailPage />
                 </PermissionRoute>
               }
             />

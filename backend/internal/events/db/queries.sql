@@ -413,22 +413,69 @@ SELECT EXISTS (
 
 -- name: ClearOtherEventBanners :exec
 UPDATE event_files
-SET is_banner = false, version = version + 1, updated_at = now()
+SET is_banner = false, banner_text_color = NULL, banner_background_color = NULL, version = version + 1, updated_at = now()
 WHERE event_id = sqlc.arg(event_id) AND is_banner AND id <> sqlc.arg(excluded_id);
 
+-- name: SetEventDrawings :one
+UPDATE events
+SET overview_drawing = sqlc.narg(overview_drawing), page_drawing = sqlc.narg(page_drawing),
+    version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version)
+RETURNING *;
+
+-- An image that is used nowhere any more becomes internal, or visitors would find it among the downloads.
+-- name: ReleaseEventBanner :exec
+UPDATE event_files
+SET is_banner = is_banner AND NOT sqlc.arg(of_page)::boolean,
+    is_overview_banner = is_overview_banner AND sqlc.arg(of_page)::boolean,
+    banner_text_color = CASE WHEN sqlc.arg(of_page)::boolean THEN NULL ELSE banner_text_color END,
+    banner_background_color = CASE WHEN sqlc.arg(of_page)::boolean THEN NULL ELSE banner_background_color END,
+    visibility = CASE WHEN is_banner AND is_overview_banner THEN visibility ELSE 'internal' END,
+    version = version + 1, updated_at = now()
+WHERE event_id = sqlc.arg(event_id) AND id <> sqlc.arg(excluded_id)
+  AND CASE WHEN sqlc.arg(of_page)::boolean THEN is_banner ELSE is_overview_banner END;
+
+-- name: UseEventFileAsBanner :exec
+UPDATE event_files
+SET is_banner = is_banner OR sqlc.arg(of_page)::boolean,
+    is_overview_banner = is_overview_banner OR NOT sqlc.arg(of_page)::boolean,
+    banner_text_color = CASE WHEN sqlc.arg(of_page)::boolean THEN sqlc.narg(text_color) ELSE banner_text_color END,
+    banner_background_color = CASE WHEN sqlc.arg(of_page)::boolean THEN sqlc.narg(background_color)
+                                   ELSE banner_background_color END,
+    visibility = 'public', version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id);
+
+-- name: EventOverviewBannerExists :one
+SELECT EXISTS (
+    SELECT 1 FROM event_files
+    WHERE event_id = sqlc.arg(event_id) AND is_overview_banner AND visibility = 'public'
+);
+
+-- The page of an event for which nothing was chosen shows the image of the overview.
 -- name: GetEventBanner :one
 SELECT ef.*, f.original_filename, f.content_type, f.size_bytes, f.storage_key
-FROM event_files ef JOIN files f ON f.id = ef.file_id
-WHERE ef.event_id = sqlc.arg(event_id) AND ef.is_banner;
+FROM event_files ef JOIN files f ON f.id = ef.file_id JOIN events e ON e.id = ef.event_id
+WHERE ef.event_id = sqlc.arg(event_id)
+  AND CASE WHEN sqlc.arg(of_page)::boolean THEN ef.is_banner OR (ef.is_overview_banner AND e.page_drawing IS NULL)
+           ELSE ef.is_overview_banner END
+ORDER BY ef.is_banner = sqlc.arg(of_page)::boolean DESC
+LIMIT 1;
 
 -- name: GetPublicEventBanner :one
 SELECT ef.*, f.original_filename, f.content_type, f.size_bytes, f.storage_key
 FROM event_files ef JOIN files f ON f.id = ef.file_id JOIN events e ON e.id = ef.event_id
-WHERE e.public_id = sqlc.arg(public_id) AND e.is_public AND ef.is_banner AND ef.visibility = 'public';
+WHERE e.public_id = sqlc.arg(public_id) AND e.is_public AND ef.visibility = 'public'
+  AND CASE WHEN sqlc.arg(of_page)::boolean THEN ef.is_banner OR (ef.is_overview_banner AND e.page_drawing IS NULL)
+           ELSE ef.is_overview_banner END
+ORDER BY ef.is_banner = sqlc.arg(of_page)::boolean DESC
+LIMIT 1;
 
 -- name: UpdateEventFile :one
 UPDATE event_files
 SET description = sqlc.narg(description), visibility = sqlc.arg(visibility), is_banner = sqlc.arg(is_banner),
+    is_overview_banner = is_overview_banner AND sqlc.arg(visibility) = 'public',
+    banner_text_color = CASE WHEN sqlc.arg(is_banner) THEN banner_text_color END,
+    banner_background_color = CASE WHEN sqlc.arg(is_banner) THEN banner_background_color END,
     version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) AND version = sqlc.arg(expected_version)
 RETURNING *;
@@ -536,6 +583,46 @@ JOIN event_shifts s ON s.id = a.shift_id AND s.status <> 'cancelled'
 JOIN events e ON e.id = a.event_id AND e.status IN ('confirmed', 'completed')
 WHERE a.person_id = sqlc.arg(person_id) AND a.status = 'active' AND s.ends_at > sqlc.arg(now)
 ORDER BY s.starts_at, a.id;
+
+-- name: ListOwnEventSignups :many
+-- What the person signed up for, as an attendee or helper, latest first; one of them with signup_id. Drafts count only
+-- while their public page is on. The times are those of the shift or programme item, else of the public programme, else
+-- of the public shifts; without has_times there are none and starts_at and ends_at mean nothing.
+WITH own AS (
+    SELECT ea.id, ea.event_id, ea.attendance_id, eat.shift_id, NULL::uuid AS requirement_id
+    FROM event_attendees ea JOIN event_attendance eat ON eat.id = ea.attendance_id
+    WHERE ea.person_id = sqlc.arg(person_id)::uuid AND ea.status = 'active'
+    UNION ALL
+    SELECT a.id, a.event_id, NULL::uuid, a.shift_id, a.requirement_id
+    FROM event_shift_assignments a
+    WHERE a.person_id = sqlc.arg(person_id)::uuid AND a.status = 'active'
+)
+SELECT own.id::uuid AS id, at.id AS attendance_id, own.shift_id, own.requirement_id, sqlc.embed(e),
+       COALESCE(es.name, sh.name, '')::text AS item_name, COALESCE(es.name_en, '')::text AS item_name_en,
+       COALESCE(es.location, '')::text AS item_location, COALESCE(es.location_en, '')::text AS item_location_en,
+       COALESCE(r.name, '')::text AS position_name,
+       COALESCE(es.status = 'cancelled' OR sh.status = 'cancelled', false)::boolean AS item_cancelled,
+       COALESCE(es.starts_at, sh.starts_at, programme.starts_at, helping.starts_at, e.created_at)::timestamptz AS starts_at,
+       COALESCE(es.ends_at, sh.ends_at, programme.ends_at, helping.ends_at, e.created_at)::timestamptz AS ends_at,
+       (COALESCE(es.ends_at, sh.ends_at, programme.ends_at, helping.ends_at) IS NOT NULL)::boolean AS has_times
+FROM own
+JOIN events e ON e.id = own.event_id AND (e.status <> 'draft' OR e.is_public)
+LEFT JOIN event_attendance at ON at.id = own.attendance_id
+LEFT JOIN event_sessions es ON es.id = at.session_id
+LEFT JOIN event_shifts sh ON sh.id = own.shift_id
+LEFT JOIN event_shift_requirements r ON r.id = own.requirement_id
+LEFT JOIN LATERAL (
+    SELECT COALESCE(min(p.starts_at) FILTER (WHERE p.status = 'scheduled'), min(p.starts_at)) AS starts_at,
+           COALESCE(max(p.ends_at) FILTER (WHERE p.status = 'scheduled'), max(p.ends_at)) AS ends_at
+    FROM event_sessions p WHERE p.event_id = e.id AND p.is_public
+) programme ON true
+LEFT JOIN LATERAL (
+    SELECT min(p.starts_at) AS starts_at, max(p.ends_at) AS ends_at
+    FROM event_shifts p WHERE p.event_id = e.id AND p.is_public AND p.status <> 'cancelled'
+) helping ON true
+WHERE sqlc.narg(signup_id)::uuid IS NULL OR own.id = sqlc.narg(signup_id)
+ORDER BY COALESCE(es.starts_at, sh.starts_at, programme.starts_at, helping.starts_at) DESC NULLS FIRST, own.id
+LIMIT 200;
 
 -- name: GetOwnShiftStatistics :one
 -- Ended shifts the person was actively assigned to, all time, with their scheduled duration in seconds.

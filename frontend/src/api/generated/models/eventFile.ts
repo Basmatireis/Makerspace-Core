@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { EventColor } from './eventColor';
 import type { EventFileVisibility } from './eventFileVisibility';
 import type { UUIDv7 } from './uUIDv7';
 import type { Version } from './version';
@@ -32,7 +33,14 @@ export interface EventFile {
      */
   description?: string | null;
   visibility: EventFileVisibility;
+  /** Image of the event's own page. */
   isBanner: boolean;
+  /** Image of the event in the overview of the website. */
+  isOverviewBanner: boolean;
+  /** Set when the image fills the head of the event's page behind the text; null when it stands beside the text. */
+  bannerTextColor?: EventColor | null;
+  /** Colour of a box behind the text on the banner. Null for text right on the image. */
+  bannerBackgroundColor?: EventColor | null;
   /** @maxLength 255 */
   originalFilename: string;
   /** @maxLength 255 */

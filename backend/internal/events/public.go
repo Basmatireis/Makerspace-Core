@@ -44,6 +44,11 @@ func (s *Service) GetPublic(ctx context.Context, publicID string) (PublicEvent, 
 		TimeZone:      s.cfg.MakerspaceTimeZone,
 		// Signups open only for confirmed events; drafts and closed events show their shifts as information.
 		PublicSignupEnabled: event.PublicSignupEnabled && status == EventStatusConfirmed,
+		Drawing:             event.PageDrawing,
+	}
+	// Without a choice of its own the page follows the overview.
+	if result.Drawing == nil {
+		result.Drawing = event.OverviewDrawing
 	}
 	sessions, err := q.ListEventSessions(ctx, event.ID)
 	if err != nil {
@@ -144,8 +149,13 @@ func (s *Service) GetPublic(ctx context.Context, publicID string) (PublicEvent, 
 	}
 	result.Files = []EventFile{}
 	for _, row := range files {
-		if row.IsBanner {
-			result.HasBanner = FileVisibility(row.Visibility) == FileVisibilityPublic
+		if row.IsBanner || row.IsOverviewBanner {
+			if FileVisibility(row.Visibility) == FileVisibilityPublic && (row.IsBanner || event.PageDrawing == nil) {
+				result.HasBanner = true
+				if row.IsBanner {
+					result.BannerTextColor, result.BannerBackgroundColor = row.BannerTextColor, row.BannerBackgroundColor
+				}
+			}
 			continue
 		}
 		if FileVisibility(row.Visibility) == FileVisibilityPublic {

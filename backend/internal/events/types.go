@@ -178,6 +178,8 @@ type Event struct {
 	IsPublic             bool
 	PublicSignupEnabled  bool
 	HasBanner            bool
+	OverviewDrawing      *string
+	PageDrawing          *string
 	ClosedAt             *time.Time
 	Version              int64
 	CreatedAt            time.Time
@@ -413,10 +415,16 @@ type PublicEvent struct {
 	TimeZone            string
 	PublicSignupEnabled bool
 	HasBanner           bool
-	Sessions            []Session
-	Shifts              []PublicShift
-	Files               []EventFile
-	Attendance          []PublicAttendance
+	// BannerTextColor is set when the banner fills the head of the page behind the text; nil puts it beside the text.
+	BannerTextColor *string
+	// BannerBackgroundColor fills a box behind the text on the banner; nil for text right on the image.
+	BannerBackgroundColor *string
+	// Drawing is shown when there is no banner; nil leaves the choice to the website.
+	Drawing    *string
+	Sessions   []Session
+	Shifts     []PublicShift
+	Files      []EventFile
+	Attendance []PublicAttendance
 }
 
 type PublicShift struct {
@@ -425,15 +433,20 @@ type PublicShift struct {
 }
 
 type EventFile struct {
-	ID, EventID, FileID  uuid.UUID
-	Description          *string
-	Visibility           FileVisibility
-	IsBanner             bool
-	OriginalFilename     string
-	ContentType          string
-	SizeBytes            int64
-	Version              int64
-	CreatedAt, UpdatedAt time.Time
+	ID, EventID, FileID uuid.UUID
+	Description         *string
+	Visibility          FileVisibility
+	IsBanner            bool
+	IsOverviewBanner    bool
+	// BannerTextColor is set when the image fills the head of the event's page behind the text.
+	BannerTextColor *string
+	// BannerBackgroundColor fills a box behind the text on the banner; nil for text right on the image.
+	BannerBackgroundColor *string
+	OriginalFilename      string
+	ContentType           string
+	SizeBytes             int64
+	Version               int64
+	CreatedAt, UpdatedAt  time.Time
 }
 
 type Role struct {

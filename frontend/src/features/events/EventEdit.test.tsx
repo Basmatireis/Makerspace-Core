@@ -549,9 +549,71 @@ describe('Event page', () => {
     await user.type(title, 'Autumn fair');
     expect(await screen.findByRole('heading', { name: 'Autumn fair' })).toBeInTheDocument();
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'App page' }));
+    expect(screen.getByRole('heading', { name: 'Autumn fair' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Help us' })).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Member' }));
     expect(screen.getByRole('tab', { name: 'Member' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('chooses a drawing for the overview and an image for the event page', async () => {
+    const image = {
+      id: '0192f6f8-743e-7c77-a349-cd07c3e8b0f1',
+      eventId,
+      fileId: '0192f6f8-743e-7c77-a349-cd07c3e8b0f2',
+      description: null,
+      visibility: 'internal',
+      isBanner: false,
+      isOverviewBanner: false,
+      originalFilename: 'poster.png',
+      contentType: 'image/png',
+      sizeBytes: 1000,
+      version: 1,
+      createdAt: '2026-10-04T12:00:00Z',
+      updatedAt: '2026-10-04T12:00:00Z',
+    };
+    mockEdit(organizer);
+    const sent: { place: unknown; body: unknown }[] = [];
+    server.use(
+      http.get(`*/api/v1/events/${eventId}/files`, () => HttpResponse.json({ items: [image] })),
+      http.put(`*/api/v1/events/${eventId}/banners/:place`, async ({ request, params }) => {
+        sent.push({ place: params.place, body: await request.json() });
+        return HttpResponse.json(eventFixture());
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, `/events/${eventId}?tab=properties`);
+    await user.click(await screen.findByRole('button', { name: 'Change banner in the overview' }));
+    expect(await screen.findByRole('radio', { name: 'Automatic' })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: 'Lathe' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await user.click(await screen.findByRole('button', { name: 'Change banner on the event page' }));
+    expect(await screen.findByRole('radio', { name: 'Same as in the overview' })).toBeChecked();
+    await user.click(await screen.findByRole('radio', { name: 'poster.png' }));
+    expect(screen.getByRole('radio', { name: 'Fills the whole banner' })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: 'Dark' }));
+    await user.click(screen.getByRole('radio', { name: 'Colour' }));
+    fireEvent.change(screen.getByLabelText('Choose text background'), { target: { value: '#70d9d6' } });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        {
+          place: 'overview',
+          body: { drawing: 'lathe', eventFileId: null, textColor: null, backgroundColor: null, expectedVersion: 3 },
+        },
+        {
+          place: 'page',
+          body: {
+            drawing: null,
+            eventFileId: image.id,
+            textColor: '#171131',
+            backgroundColor: '#70d9d6',
+            expectedVersion: 3,
+          },
+        },
+      ]),
+    );
   });
 
   it('saves the English public texts and asks for the German one first', async () => {

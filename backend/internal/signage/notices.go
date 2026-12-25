@@ -3,7 +3,6 @@ package signage
 import (
 	"context"
 	"errors"
-	"net/http"
 	"slices"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
@@ -79,7 +78,7 @@ func (s *Service) GroupNotices(ctx context.Context, principal authorization.Prin
 	return NoticeSelection{AllRules: row.AllRuleNotices, RuleIDs: row.RuleIds}, nil
 }
 
-// SetDisplayNotices replaces the display's choice. A web embed never shows notices.
+// SetDisplayNotices replaces the display's choice.
 func (s *Service) SetDisplayNotices(
 	ctx context.Context,
 	principal authorization.Principal,
@@ -88,15 +87,10 @@ func (s *Service) SetDisplayNotices(
 	requestID *uuid.UUID,
 ) (NoticeSelection, error) {
 	return s.setNotices(ctx, principal, input, func(q *signagedb.Queries, ruleIDs []uuid.UUID) error {
-		kind, err := q.LockSignageDisplayKind(ctx, id)
-		if errors.Is(err, pgx.ErrNoRows) {
+		if _, err := q.LockSignageDisplay(ctx, id); errors.Is(err, pgx.ErrNoRows) {
 			return apperror.NotFound
-		}
-		if err != nil {
+		} else if err != nil {
 			return err
-		}
-		if DisplayKind(kind) == DisplayKindWebEmbed {
-			return apperror.New(http.StatusUnprocessableEntity, "signage_web_embed", "A web embed never shows notices of notification rules")
 		}
 		if err := q.SetSignageDisplayAllRuleNotices(
 			ctx, signagedb.SetSignageDisplayAllRuleNoticesParams{ID: id, AllRuleNotices: input.AllRules},

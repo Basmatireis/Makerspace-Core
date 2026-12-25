@@ -69,6 +69,7 @@ type Querier interface {
 	EventBannerExists(ctx context.Context, eventID uuid.UUID) (bool, error)
 	// The first programme item or shift of the event that is not cancelled, for invitation messages.
 	EventFirstStart(ctx context.Context, eventID uuid.UUID) (EventFirstStartRow, error)
+	EventOverviewBannerExists(ctx context.Context, eventID uuid.UUID) (bool, error)
 	EventPublicationFacts(ctx context.Context, eventID uuid.UUID) (EventPublicationFactsRow, error)
 	FindContactEventShiftConflicts(ctx context.Context, arg FindContactEventShiftConflictsParams) ([]FindContactEventShiftConflictsRow, error)
 	FindEventAttendanceForTarget(ctx context.Context, arg FindEventAttendanceForTargetParams) (EventAttendance, error)
@@ -86,7 +87,8 @@ type Querier interface {
 	GetEventAttendanceForUpdate(ctx context.Context, arg GetEventAttendanceForUpdateParams) (EventAttendance, error)
 	GetEventAttendeeByTokenForUpdate(ctx context.Context, tokenDigest []byte) (GetEventAttendeeByTokenForUpdateRow, error)
 	GetEventAttendeeForUpdate(ctx context.Context, arg GetEventAttendeeForUpdateParams) (EventAttendee, error)
-	GetEventBanner(ctx context.Context, eventID uuid.UUID) (GetEventBannerRow, error)
+	// The page of an event for which nothing was chosen shows the image of the overview.
+	GetEventBanner(ctx context.Context, arg GetEventBannerParams) (GetEventBannerRow, error)
 	GetEventByPublicID(ctx context.Context, publicID string) (Event, error)
 	GetEventFile(ctx context.Context, arg GetEventFileParams) (GetEventFileRow, error)
 	GetEventForUpdate(ctx context.Context, id uuid.UUID) (Event, error)
@@ -102,7 +104,7 @@ type Querier interface {
 	GetLatestEventEmailCodeForUpdate(ctx context.Context, arg GetLatestEventEmailCodeForUpdateParams) (EventEmailCode, error)
 	// Ended shifts the person was actively assigned to, all time, with their scheduled duration in seconds.
 	GetOwnShiftStatistics(ctx context.Context, arg GetOwnShiftStatisticsParams) (GetOwnShiftStatisticsRow, error)
-	GetPublicEventBanner(ctx context.Context, publicID string) (GetPublicEventBannerRow, error)
+	GetPublicEventBanner(ctx context.Context, arg GetPublicEventBannerParams) (GetPublicEventBannerRow, error)
 	GetPublicEventFile(ctx context.Context, arg GetPublicEventFileParams) (GetPublicEventFileRow, error)
 	IncrementEventEmailCodeAttempts(ctx context.Context, id uuid.UUID) error
 	// Returns nothing (no rows) when the person is already invited to the registration.
@@ -152,6 +154,10 @@ type Querier interface {
 	ListOwnComingUpShifts(ctx context.Context, arg ListOwnComingUpShiftsParams) ([]ListOwnComingUpShiftsRow, error)
 	ListOwnEventAssignments(ctx context.Context, arg ListOwnEventAssignmentsParams) ([]EventShiftAssignment, error)
 	ListOwnEventShiftAssignments(ctx context.Context, arg ListOwnEventShiftAssignmentsParams) ([]ListOwnEventShiftAssignmentsRow, error)
+	// What the person signed up for, as an attendee or helper, latest first; one of them with signup_id. Drafts count only
+	// while their public page is on. The times are those of the shift or programme item, else of the public programme, else
+	// of the public shifts; without has_times there are none and starts_at and ends_at mean nothing.
+	ListOwnEventSignups(ctx context.Context, arg ListOwnEventSignupsParams) ([]ListOwnEventSignupsRow, error)
 	// People holding any of the roles, each with one of their matching roles, who have an enabled account that may read
 	// events.
 	ListPeopleWithRoles(ctx context.Context, roleIds []string) ([]ListPeopleWithRolesRow, error)
@@ -177,11 +183,14 @@ type Querier interface {
 	PersonHasActiveAttendee(ctx context.Context, arg PersonHasActiveAttendeeParams) (bool, error)
 	PersonHasActiveShiftAssignment(ctx context.Context, arg PersonHasActiveShiftAssignmentParams) (bool, error)
 	PersonInvitedToAttendance(ctx context.Context, arg PersonInvitedToAttendanceParams) (bool, error)
+	// An image that is used nowhere any more becomes internal, or visitors would find it among the downloads.
+	ReleaseEventBanner(ctx context.Context, arg ReleaseEventBannerParams) error
 	ReleaseEventEmailCode(ctx context.Context, id uuid.UUID) error
 	ReplaceEventRequirementRoles(ctx context.Context, requirementID uuid.UUID) error
 	RotateEventPublicID(ctx context.Context, arg RotateEventPublicIDParams) (Event, error)
 	ScrubEventAssignmentsForPerson(ctx context.Context, personID *uuid.UUID) ([]ScrubEventAssignmentsForPersonRow, error)
 	ScrubEventAttendeesForPerson(ctx context.Context, personID *uuid.UUID) ([]ScrubEventAttendeesForPersonRow, error)
+	SetEventDrawings(ctx context.Context, arg SetEventDrawingsParams) (Event, error)
 	// declined = true records a refusal, false clears it when the person registers after all.
 	SetEventInvitationDeclined(ctx context.Context, arg SetEventInvitationDeclinedParams) (int64, error)
 	SetEventPublication(ctx context.Context, arg SetEventPublicationParams) (Event, error)
@@ -197,6 +206,7 @@ type Querier interface {
 	UpdateEventShift(ctx context.Context, arg UpdateEventShiftParams) (EventShift, error)
 	UpdateEventTask(ctx context.Context, arg UpdateEventTaskParams) (EventTask, error)
 	UpdateEventTaskList(ctx context.Context, arg UpdateEventTaskListParams) (EventTaskList, error)
+	UseEventFileAsBanner(ctx context.Context, arg UseEventFileAsBannerParams) error
 }
 
 var _ Querier = (*Queries)(nil)
