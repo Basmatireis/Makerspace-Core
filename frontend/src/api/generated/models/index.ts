@@ -1550,6 +1550,7 @@ export * from './websiteMaterialVariantName';
 export * from './websitePost';
 export * from './websitePostInput';
 export * from './websitePostList';
+export * from './websitePostPattern';
 export * from './websitePostPublicationRequest';
 export * from './websiteSession';
 export * from './websiteSignInLinkRequest';

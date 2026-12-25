@@ -105,15 +105,16 @@ SELECT * FROM website_posts WHERE id = sqlc.arg(id);
 SELECT * FROM website_posts WHERE id = sqlc.arg(id) FOR UPDATE;
 
 -- name: CreateWebsitePost :one
-INSERT INTO website_posts (id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id)
+INSERT INTO website_posts (id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, pattern)
 VALUES (sqlc.arg(id), sqlc.arg(slug), sqlc.arg(title), sqlc.arg(summary), sqlc.arg(body), sqlc.narg(link_label), sqlc.narg(link_url),
-        sqlc.arg(color_id), sqlc.narg(banner_image_id), sqlc.narg(cover_image_id))
+        sqlc.arg(color_id), sqlc.narg(banner_image_id), sqlc.narg(cover_image_id), sqlc.narg(pattern))
 RETURNING *;
 
 -- name: UpdateWebsitePost :one
 UPDATE website_posts SET slug = sqlc.arg(slug), title = sqlc.arg(title), summary = sqlc.arg(summary), body = sqlc.arg(body),
     link_label = sqlc.narg(link_label), link_url = sqlc.narg(link_url), color_id = sqlc.arg(color_id),
-    banner_image_id = sqlc.narg(banner_image_id), cover_image_id = sqlc.narg(cover_image_id), version = version + 1, updated_at = now()
+    banner_image_id = sqlc.narg(banner_image_id), cover_image_id = sqlc.narg(cover_image_id), pattern = sqlc.narg(pattern),
+    version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) RETURNING *;
 
 -- name: SetWebsitePostPublication :one

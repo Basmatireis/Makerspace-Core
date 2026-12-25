@@ -204,10 +204,10 @@ func (q *Queries) CreateWebsiteMaterialGroup(ctx context.Context, arg CreateWebs
 }
 
 const createWebsitePost = `-- name: CreateWebsitePost :one
-INSERT INTO website_posts (id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id)
+INSERT INTO website_posts (id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, pattern)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-        $8, $9, $10)
-RETURNING id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, published_at, version, created_at, updated_at
+        $8, $9, $10, $11)
+RETURNING id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, published_at, version, created_at, updated_at, pattern
 `
 
 type CreateWebsitePostParams struct {
@@ -221,6 +221,7 @@ type CreateWebsitePostParams struct {
 	ColorID       uuid.UUID
 	BannerImageID *uuid.UUID
 	CoverImageID  *uuid.UUID
+	Pattern       *string
 }
 
 func (q *Queries) CreateWebsitePost(ctx context.Context, arg CreateWebsitePostParams) (WebsitePost, error) {
@@ -235,6 +236,7 @@ func (q *Queries) CreateWebsitePost(ctx context.Context, arg CreateWebsitePostPa
 		arg.ColorID,
 		arg.BannerImageID,
 		arg.CoverImageID,
+		arg.Pattern,
 	)
 	var i WebsitePost
 	err := row.Scan(
@@ -252,6 +254,7 @@ func (q *Queries) CreateWebsitePost(ctx context.Context, arg CreateWebsitePostPa
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Pattern,
 	)
 	return i, err
 }
@@ -355,7 +358,7 @@ func (q *Queries) DeleteWebsitePost(ctx context.Context, id uuid.UUID) error {
 }
 
 const getPublicWebsitePost = `-- name: GetPublicWebsitePost :one
-SELECT id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, published_at, version, created_at, updated_at FROM website_posts WHERE slug = $1 AND published_at <= $2::timestamptz
+SELECT id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, published_at, version, created_at, updated_at, pattern FROM website_posts WHERE slug = $1 AND published_at <= $2::timestamptz
 `
 
 type GetPublicWebsitePostParams struct {
@@ -381,6 +384,7 @@ func (q *Queries) GetPublicWebsitePost(ctx context.Context, arg GetPublicWebsite
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Pattern,
 	)
 	return i, err
 }
@@ -525,7 +529,7 @@ func (q *Queries) GetWebsiteMaterialGroupForUpdate(ctx context.Context, id uuid.
 }
 
 const getWebsitePost = `-- name: GetWebsitePost :one
-SELECT id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, published_at, version, created_at, updated_at FROM website_posts WHERE id = $1
+SELECT id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, published_at, version, created_at, updated_at, pattern FROM website_posts WHERE id = $1
 `
 
 func (q *Queries) GetWebsitePost(ctx context.Context, id uuid.UUID) (WebsitePost, error) {
@@ -546,12 +550,13 @@ func (q *Queries) GetWebsitePost(ctx context.Context, id uuid.UUID) (WebsitePost
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Pattern,
 	)
 	return i, err
 }
 
 const getWebsitePostForUpdate = `-- name: GetWebsitePostForUpdate :one
-SELECT id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, published_at, version, created_at, updated_at FROM website_posts WHERE id = $1 FOR UPDATE
+SELECT id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, published_at, version, created_at, updated_at, pattern FROM website_posts WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetWebsitePostForUpdate(ctx context.Context, id uuid.UUID) (WebsitePost, error) {
@@ -572,6 +577,7 @@ func (q *Queries) GetWebsitePostForUpdate(ctx context.Context, id uuid.UUID) (We
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Pattern,
 	)
 	return i, err
 }
@@ -602,7 +608,7 @@ func (q *Queries) LatestWebsiteColor(ctx context.Context) ([]uuid.UUID, error) {
 }
 
 const listPublicWebsitePosts = `-- name: ListPublicWebsitePosts :many
-SELECT id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, published_at, version, created_at, updated_at FROM website_posts WHERE published_at <= $1::timestamptz
+SELECT id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, published_at, version, created_at, updated_at, pattern FROM website_posts WHERE published_at <= $1::timestamptz
 ORDER BY published_at DESC, id DESC LIMIT $3 OFFSET $2
 `
 
@@ -636,6 +642,7 @@ func (q *Queries) ListPublicWebsitePosts(ctx context.Context, arg ListPublicWebs
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Pattern,
 		); err != nil {
 			return nil, err
 		}
@@ -1225,7 +1232,7 @@ func (q *Queries) ListWebsiteMaterials(ctx context.Context) ([]ListWebsiteMateri
 
 const listWebsitePosts = `-- name: ListWebsitePosts :many
 
-SELECT id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, published_at, version, created_at, updated_at FROM website_posts ORDER BY published_at DESC NULLS FIRST, created_at DESC, id DESC
+SELECT id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, published_at, version, created_at, updated_at, pattern FROM website_posts ORDER BY published_at DESC NULLS FIRST, created_at DESC, id DESC
 `
 
 // Posts -------------------------------------------------------------------------------------------------------
@@ -1253,6 +1260,7 @@ func (q *Queries) ListWebsitePosts(ctx context.Context) ([]WebsitePost, error) {
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Pattern,
 		); err != nil {
 			return nil, err
 		}
@@ -1411,7 +1419,7 @@ func (q *Queries) SetWebsiteKey(ctx context.Context, keyDigest []byte) (WebsiteC
 
 const setWebsitePostPublication = `-- name: SetWebsitePostPublication :one
 UPDATE website_posts SET published_at = $1, version = version + 1, updated_at = now()
-WHERE id = $2 RETURNING id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, published_at, version, created_at, updated_at
+WHERE id = $2 RETURNING id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, published_at, version, created_at, updated_at, pattern
 `
 
 type SetWebsitePostPublicationParams struct {
@@ -1437,6 +1445,7 @@ func (q *Queries) SetWebsitePostPublication(ctx context.Context, arg SetWebsiteP
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Pattern,
 	)
 	return i, err
 }
@@ -1624,8 +1633,9 @@ func (q *Queries) UpdateWebsiteMaterialGroup(ctx context.Context, arg UpdateWebs
 const updateWebsitePost = `-- name: UpdateWebsitePost :one
 UPDATE website_posts SET slug = $1, title = $2, summary = $3, body = $4,
     link_label = $5, link_url = $6, color_id = $7,
-    banner_image_id = $8, cover_image_id = $9, version = version + 1, updated_at = now()
-WHERE id = $10 RETURNING id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, published_at, version, created_at, updated_at
+    banner_image_id = $8, cover_image_id = $9, pattern = $10,
+    version = version + 1, updated_at = now()
+WHERE id = $11 RETURNING id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, published_at, version, created_at, updated_at, pattern
 `
 
 type UpdateWebsitePostParams struct {
@@ -1638,6 +1648,7 @@ type UpdateWebsitePostParams struct {
 	ColorID       uuid.UUID
 	BannerImageID *uuid.UUID
 	CoverImageID  *uuid.UUID
+	Pattern       *string
 	ID            uuid.UUID
 }
 
@@ -1652,6 +1663,7 @@ func (q *Queries) UpdateWebsitePost(ctx context.Context, arg UpdateWebsitePostPa
 		arg.ColorID,
 		arg.BannerImageID,
 		arg.CoverImageID,
+		arg.Pattern,
 		arg.ID,
 	)
 	var i WebsitePost
@@ -1670,6 +1682,7 @@ func (q *Queries) UpdateWebsitePost(ctx context.Context, arg UpdateWebsitePostPa
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Pattern,
 	)
 	return i, err
 }

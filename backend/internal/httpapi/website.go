@@ -240,6 +240,7 @@ func websitePostDTO(post website.Post) openapi.WebsitePost {
 		Id: post.ID, Slug: post.Slug, Title: websiteTextDTO(post.Title), Summary: websiteTextDTO(post.Summary),
 		Body: websiteTextDTO(post.Body), LinkLabel: websiteTextNullable(post.LinkLabel), LinkUrl: nullableValue(post.LinkURL),
 		ColorId: post.ColorID, BannerImageId: nullableUUIDValue(post.BannerImageID), CoverImageId: nullableUUIDValue(post.CoverImageID),
+		Pattern:     websitePatternDTO(post.Pattern),
 		PublishedAt: nullableValue(post.PublishedAt), Version: post.Version, CreatedAt: post.CreatedAt, UpdatedAt: post.UpdatedAt,
 	}
 }
@@ -274,6 +275,22 @@ func (s *Server) GetWebsitePost(
 	return openapi.GetWebsitePost200JSONResponse(websitePostDTO(post)), nil
 }
 
+func websitePatternDTO(value *string) nullable.Nullable[openapi.WebsitePostPattern] {
+	if value == nil {
+		return nullable.NewNullNullable[openapi.WebsitePostPattern]()
+	}
+	return nullable.NewNullableWithValue(openapi.WebsitePostPattern(*value))
+}
+
+func websitePattern(value nullable.Nullable[openapi.WebsitePostPattern]) *string {
+	pattern, err := value.Get()
+	if err != nil {
+		return nil
+	}
+	name := string(pattern)
+	return &name
+}
+
 func (s *Server) CreateWebsitePost(
 	ctx context.Context,
 	r openapi.CreateWebsitePostRequestObject,
@@ -286,6 +303,7 @@ func (s *Server) CreateWebsitePost(
 		Slug: r.Body.Slug, Title: websiteText(r.Body.Title), Summary: websiteText(r.Body.Summary), Body: websiteText(r.Body.Body),
 		LinkLabel: websiteTextPointer(r.Body.LinkLabel), LinkURL: optionalValue(r.Body.LinkUrl), ColorID: r.Body.ColorId,
 		BannerImageID: uuidNullable(r.Body.BannerImageId), CoverImageID: uuidNullable(r.Body.CoverImageId),
+		Pattern: websitePattern(r.Body.Pattern),
 	}, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
@@ -305,6 +323,7 @@ func (s *Server) UpdateWebsitePost(
 		Slug: r.Body.Slug, Title: websiteText(r.Body.Title), Summary: websiteText(r.Body.Summary), Body: websiteText(r.Body.Body),
 		LinkLabel: websiteTextPointer(r.Body.LinkLabel), LinkURL: optionalValue(r.Body.LinkUrl), ColorID: r.Body.ColorId,
 		BannerImageID: uuidNullable(r.Body.BannerImageId), CoverImageID: uuidNullable(r.Body.CoverImageId),
+		Pattern: websitePattern(r.Body.Pattern),
 	}, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err

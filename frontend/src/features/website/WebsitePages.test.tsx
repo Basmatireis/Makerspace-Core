@@ -6,7 +6,7 @@ import { PermissionId } from '../../api/generated/models';
 import { App } from '../../app/App';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
-import { ids, materialFixture, mockWebsite, postFixture } from './testFixtures';
+import { colorFixture, ids, materialFixture, mockWebsite, postFixture } from './testFixtures';
 
 const editor = [PermissionId.websiteread, PermissionId.websitemanage];
 const publisher = [...editor, PermissionId.websitepublish];
@@ -53,6 +53,7 @@ describe('Website area', () => {
         linkUrl: null,
         bannerImageId: null,
         coverImageId: null,
+        pattern: null,
       }),
     );
     // Without the right to publish the draft can be saved but not published.
@@ -66,6 +67,26 @@ describe('Website area', () => {
       { timeout: 5000 },
     );
     expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+  });
+
+  it('chooses the pattern of a post without a picture', async () => {
+    mockWebsite(editor);
+    let body: { pattern?: unknown } = {};
+    server.use(
+      http.get('*/api/v1/website/colors', () => HttpResponse.json({ items: [colorFixture({ defaultImageId: null })] })),
+      http.put('*/api/v1/website/posts/:id', async ({ request }) => {
+        body = (await request.json()) as typeof body;
+        return HttpResponse.json(postFixture({ version: 4, pattern: 'community' }));
+      }),
+    );
+    renderRoute(<App />, `/website/posts/${ids.post}`);
+    const user = userEvent.setup();
+    const select = await screen.findByRole('combobox', { name: /Pattern/ });
+    expect(select).toHaveTextContent('Automatic, by title');
+    await user.click(select);
+    await user.click(screen.getByRole('option', { name: 'Community' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(body.pattern).toBe('community'));
   });
 
   it('publishes a post with its version', async () => {

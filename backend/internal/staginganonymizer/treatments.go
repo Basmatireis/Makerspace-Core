@@ -740,6 +740,7 @@ var Tables = []Table{
 	{Name: "website_materials", Columns: map[string]Treatment{"name": Catalog}},
 	{Name: "website_posts", Columns: map[string]Treatment{
 		"slug": Catalog, "title": Catalog, "summary": Catalog, "body": Catalog, "link_label": Catalog, "link_url": Catalog,
+		"pattern": System,
 	}},
 	{Name: "working_group_columns", Columns: map[string]Treatment{"name": Catalog}},
 	{Name: "working_group_comments", Columns: map[string]Treatment{"text": Neutral}},
