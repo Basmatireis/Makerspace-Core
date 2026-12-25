@@ -5,7 +5,7 @@ import { CheckmarkFilled, CircleDash, ErrorFilled, InProgress, Tools, UnknownFil
 import { useNotify } from '../src/app/toasts';
 import { Dialog } from './Dialog';
 import { DoDialog } from './Maintenance';
-import { byDue, canSet, progressOf, stateOf, type Machine, type Plan, type State, type Use } from './model';
+import { byDue, canSet, ME, progressOf, stateOf, type Machine, type Plan, type State, type Use } from './model';
 import { useStore } from './store';
 
 // Status ------------------------------------------------------------------------
@@ -188,10 +188,12 @@ export function ToDo({ machine: m }: { machine: Machine }) {
           {m.problems.map((p) => (
             <li key={p.id}>
               <WarningAltFilled className={`mc-mark mc-mark--${p.use}`} aria-label="Problem" />
-              <Two sub={`${p.owner ? `${p.owner} is on it` : `Reported by ${p.by}, ${p.at}`}${p.also ? `, ${p.also} more noticed it` : ''}`}>{p.text}</Two>
+              <Two sub={p.owner
+                ? <>{p.owner === ME ? 'You are on it' : `${p.owner} is on it`}{p.also ? `, ${p.also} more noticed it` : ''}{inside && <> <button type="button" className="mc-textlink" onClick={() => take(m.id, p.id, p.owner === ME ? null : ME)}>{p.owner === ME ? 'Give back' : 'Take over'}</button></>}</>
+                : `Reported by ${p.by}, ${p.at}${p.also ? `, ${p.also} more noticed it` : ''}`}>{p.text}</Two>
               {inside && (p.owner
                 ? <Button kind="ghost" size="sm" onClick={() => (m.use === 'yes' || p.use === 'yes' ? solve(m.id, p.id) : setFreeing(true))}>Solved</Button>
-                : <Button kind="ghost" size="sm" onClick={() => take(m.id, p.id)}>I'll do it</Button>)}
+                : <Button kind="ghost" size="sm" onClick={() => take(m.id, p.id, ME)}>I'll do it</Button>)}
             </li>
           ))}
           {due.map((p) => (

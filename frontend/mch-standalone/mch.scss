@@ -57,6 +57,8 @@ small { color: theme.$text-secondary; @include type-style('helper-text-01'); }
 .mc-now--large { h3 { @include type-style('heading-04'); } p { @include type-style('body-01'); } .mc-bar { block-size: 0.5rem; } }
 .mc-job { display: grid; gap: $spacing-03; .mc-quiet { @include type-style('helper-text-01'); } }
 .mc-todo li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: $spacing-04; align-items: start; padding-block: $spacing-04; border-block-start: 1px solid theme.$border-subtle-01; @include type-style('body-compact-01'); &:first-child { border: 0; padding-block-start: 0; } &:last-child { padding-block-end: 0; } .cds--btn { margin-block: -0.375rem; margin-inline-end: -$spacing-05; } small .mc-status { gap: $spacing-02; svg { display: none; } } }
+// A small action inside a line of text
+.mc-textlink { padding: 0; border: 0; background: none; color: theme.$link-primary; font: inherit; letter-spacing: inherit; cursor: pointer; white-space: nowrap; margin-inline-start: $spacing-03; &:hover { color: theme.$link-primary-hover; text-decoration: underline; } &:focus-visible { outline: 2px solid theme.$focus; } }
 .mc-mark { margin-block-start: 1px; fill: theme.$icon-secondary; } .mc-mark--no { fill: theme.$support-error; } .mc-mark--limits { fill: theme.$support-warning; }
 .mc-todo small .mc-status--broken { color: theme.$text-error; }
 .mc-panel p.mc-quiet, .stack-card p { @include type-style('body-compact-01'); }

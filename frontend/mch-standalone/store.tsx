@@ -37,7 +37,8 @@ export function useStore() {
       })),
     solve: (id: string, problem: string) =>
       edit(id, (m) => ({ problems: m.problems.filter((p) => p.id !== problem), log: [log('problem', `Solved: ${m.problems.find((p) => p.id === problem)?.text}`), ...m.log] })),
-    take: (id: string, problem: string) => edit(id, (m) => ({ problems: m.problems.map((p) => (p.id === problem ? { ...p, owner: ME } : p)) })),
+    /** Who takes care of a problem; null gives it back to the group */
+    take: (id: string, problem: string, owner: string | null) => edit(id, (m) => ({ problems: m.problems.map((p) => (p.id === problem ? { ...p, owner } : p)) })),
     savePlan: (plan: Plan) =>
       set((now) => ({ plans: now.plans.some((p) => p.id === plan.id) ? now.plans.map((p) => (p.id === plan.id ? plan : p)) : [...now.plans, plan] })),
     removePlan: (id: string) => set((now) => ({ plans: now.plans.filter((p) => p.id !== id) })),
