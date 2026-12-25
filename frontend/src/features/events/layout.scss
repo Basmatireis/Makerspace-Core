@@ -775,17 +775,34 @@
 }
 
 // Row actions fill the whole row height up to the row's right edge; no frame, the hover shows they are buttons.
+// Join and Leave sit directly in the cell, Register and Cancel in AttendButton's wrapper; both look the same.
 @container odlist (min-width: 46rem) {
-  .od-list .od-row.evl-row > .od-act:has(> .cds--btn) {
+  .od-row--slot.evl-row {
+    --evl-row-padding: #{$spacing-02};
+  }
+  .evl-event-attend {
+    --evl-row-padding: #{$spacing-04};
+    // The same action column as the rows below.
+    grid-template-columns: minmax(0, 1fr) auto minmax(11rem, auto);
+  }
+  :is(.od-list .od-row.evl-row, .evl-event-attend) > .od-act:has(> .cds--btn, > .ev-inline > .cds--btn) {
     align-self: stretch;
-    margin-block: calc(-1 * #{$spacing-03});
+    align-items: stretch;
+    margin-block: calc(-1 * var(--evl-row-padding, #{$spacing-03}));
     margin-inline-end: calc(-1 * #{$spacing-05});
   }
-  .od-list .od-row--slot.evl-row > .od-act:has(> .cds--btn) {
-    margin-block: calc(-1 * #{$spacing-02});
+  :is(.od-list .od-row.evl-row, .evl-event-attend) > .od-act > .ev-inline:has(> .cds--btn) {
+    flex: 1;
+    align-items: stretch;
+    justify-content: flex-end;
+    gap: 0;
   }
-  .od-list .od-row.evl-row > .od-act > .cds--btn {
-    inline-size: 100%;
+  :is(.od-list .od-row.evl-row, .evl-event-attend) > .od-act > .ev-inline > .cds--tag {
+    align-self: center;
+  }
+  :is(.od-list .od-row.evl-row, .evl-event-attend) > .od-act > .cds--btn,
+  :is(.od-list .od-row.evl-row, .evl-event-attend) > .od-act > .ev-inline > .cds--btn {
+    flex: 1;
     max-inline-size: none;
     min-block-size: 0;
     align-items: center;
@@ -794,13 +811,13 @@
     padding-inline: $spacing-05;
     text-align: end;
   }
-  .od-list .od-row.evl-row > .od-act > .cds--btn--tertiary {
+  // Beside the "You're coming" tag.
+  :is(.od-list .od-row.evl-row, .evl-event-attend) > .od-act > .ev-inline > .cds--tag + .cds--btn {
+    padding-inline-start: $spacing-03;
+  }
+  :is(.od-list .od-row.evl-row, .evl-event-attend) > .od-act .cds--btn--tertiary:not(:hover, :focus, :active) {
     border-color: transparent;
     background: transparent;
-  }
-  .od-list .od-row.evl-row > .od-act > .cds--btn--tertiary:hover {
-    background: var(--cds-button-tertiary-hover, #{theme.$link-primary-hover});
-    color: theme.$text-on-color;
   }
 }
 .evl-preview__page .ev-public {

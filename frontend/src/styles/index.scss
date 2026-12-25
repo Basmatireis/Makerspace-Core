@@ -115,6 +115,10 @@
   color-scheme: dark;
   --app-background-opacity: 0.07;
   --cds-border-interactive: color-mix(in srgb, var(--app-brand-primary) 55%, white);
+  // Outlined buttons; on hover Carbon fills them with these and sets the label to the dark $text-inverse.
+  --cds-button-tertiary: color-mix(in srgb, var(--app-brand-primary) 45%, white);
+  --cds-button-tertiary-hover: color-mix(in srgb, var(--app-brand-primary) 30%, white);
+  --cds-button-tertiary-active: color-mix(in srgb, var(--app-brand-primary) 55%, white);
   --cds-focus: color-mix(in srgb, var(--app-brand-primary) 30%, white);
   --cds-icon-interactive: color-mix(in srgb, var(--app-brand-primary) 45%, white);
   --cds-link-primary: color-mix(in srgb, var(--app-brand-primary) 45%, white);
