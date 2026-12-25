@@ -30189,10 +30189,17 @@ components:
         name: {type: string, minLength: 1, maxLength: 60}
         hex: {type: string, pattern: "^#[0-9a-f]{6}$"}
         defaultImageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Cover of posts in this colour that have none of their own."}
+    WebsitePostPattern:
+      type: string
+      description: |
+        The pattern the website shows for a post without a picture, in the colour of the post: the machines of the
+        makerspace with this one standing out (the names of `EventDrawing`), or a general one of `machines`,
+        `materials`, `tools`, `parts` or `community`. A website that does not know one picks by the title.
+      enum: [filament_printer, filament_printer_large, filament_printer_single, filament_printer_open, uv_printer, sublimation_printer, laser_cutter, laser_cutter_open, vinyl_cutter, embroidery_machine, embroidery_machine_small, screen_printing_press, cnc_mill, cnc_mill_open, lathe, drill_press, cordless_drill, electronics_bench, multimeter, bicycle, bicycle_stand, object_scanner, object_scanner_panel, machines, materials, tools, parts, community]
     WebsitePost:
       type: object
       additionalProperties: false
-      required: [id, slug, title, summary, body, linkLabel, linkUrl, bannerImageId, coverImageId, colorId, publishedAt, version, createdAt, updatedAt]
+      required: [id, slug, title, summary, body, linkLabel, linkUrl, bannerImageId, coverImageId, pattern, colorId, publishedAt, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         slug: {$ref: "#/components/schemas/WebsiteSlug"}
@@ -30203,6 +30210,7 @@ components:
         linkUrl: {type: string, nullable: true, maxLength: 500, description: "https URL, mailto address or a path of the website starting with a slash."}
         bannerImageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Shown in place of the colour."}
         coverImageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Without one the overview shows the default image of the colour."}
+        pattern: {allOf: [{$ref: "#/components/schemas/WebsitePostPattern"}], nullable: true, description: "Shown for a post without a picture. Null when the website picks one by the title."}
         colorId: {$ref: "#/components/schemas/UUIDv7"}
         publishedAt: {type: string, format: date-time, nullable: true, description: "Null is a draft, a future moment a planned post."}
         version: {type: integer, format: int64, minimum: 1}
@@ -30218,7 +30226,7 @@ components:
       type: object
       additionalProperties: false
       description: "Bodies are Markdown."
-      required: [title, summary, body, linkLabel, linkUrl, bannerImageId, coverImageId]
+      required: [title, summary, body, linkLabel, linkUrl, bannerImageId, coverImageId, pattern]
       properties:
         title: {$ref: "#/components/schemas/WebsiteText"}
         summary: {$ref: "#/components/schemas/WebsiteText"}
@@ -30227,12 +30235,13 @@ components:
         linkUrl: {type: string, nullable: true, maxLength: 500, description: "https URL, mailto address or a path of the website starting with a slash."}
         bannerImageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Shown in place of the colour."}
         coverImageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Without one the overview shows the default image of the colour."}
+        pattern: {allOf: [{$ref: "#/components/schemas/WebsitePostPattern"}], nullable: true, description: "Shown for a post without a picture. Null when the website picks one by the title."}
         slug: {$ref: "#/components/schemas/WebsiteSlug"}
         colorId: {$ref: "#/components/schemas/UUIDv7"}
     UpdateWebsitePostRequest:
       type: object
       additionalProperties: false
-      required: [expectedVersion, title, summary, body, linkLabel, linkUrl, bannerImageId, coverImageId]
+      required: [expectedVersion, title, summary, body, linkLabel, linkUrl, bannerImageId, coverImageId, pattern]
       properties:
         expectedVersion: {type: integer, format: int64, minimum: 1}
         title: {$ref: "#/components/schemas/WebsiteText"}
@@ -30242,6 +30251,7 @@ components:
         linkUrl: {type: string, nullable: true, maxLength: 500, description: "https URL, mailto address or a path of the website starting with a slash."}
         bannerImageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Shown in place of the colour."}
         coverImageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Without one the overview shows the default image of the colour."}
+        pattern: {allOf: [{$ref: "#/components/schemas/WebsitePostPattern"}], nullable: true, description: "Shown for a post without a picture. Null when the website picks one by the title."}
         slug: {$ref: "#/components/schemas/WebsiteSlug"}
         colorId: {$ref: "#/components/schemas/UUIDv7"}
     WebsitePostPublicationRequest:
@@ -30522,13 +30532,14 @@ components:
     PublicWebsitePostSummary:
       type: object
       additionalProperties: false
-      required: [slug, title, summary, color, coverImage, publishedAt]
+      required: [slug, title, summary, color, coverImage, pattern, publishedAt]
       properties:
         slug: {$ref: "#/components/schemas/WebsiteSlug"}
         title: {$ref: "#/components/schemas/WebsiteText"}
         summary: {$ref: "#/components/schemas/WebsiteText"}
         color: {type: string, pattern: "^#[0-9a-f]{6}$"}
         coverImage: {allOf: [{$ref: "#/components/schemas/PublicWebsiteImage"}], nullable: true, description: "The own cover or the default image of the colour."}
+        pattern: {allOf: [{$ref: "#/components/schemas/WebsitePostPattern"}], nullable: true, description: "To show in place of a picture when there is none. Null when the website picks one by the title."}
         publishedAt: {type: string, format: date-time}
     PublicWebsiteNews:
       type: object
@@ -30542,7 +30553,7 @@ components:
       type: object
       additionalProperties: false
       description: "The body is Markdown; the website must sanitize what it renders from it."
-      required: [slug, title, summary, body, linkLabel, linkUrl, color, bannerImage, coverImage, publishedAt, updatedAt]
+      required: [slug, title, summary, body, linkLabel, linkUrl, color, bannerImage, coverImage, pattern, publishedAt, updatedAt]
       properties:
         slug: {$ref: "#/components/schemas/WebsiteSlug"}
         title: {$ref: "#/components/schemas/WebsiteText"}
@@ -30553,6 +30564,7 @@ components:
         color: {type: string, pattern: "^#[0-9a-f]{6}$"}
         bannerImage: {allOf: [{$ref: "#/components/schemas/PublicWebsiteImage"}], nullable: true, description: "Shown in place of the colour."}
         coverImage: {allOf: [{$ref: "#/components/schemas/PublicWebsiteImage"}], nullable: true}
+        pattern: {allOf: [{$ref: "#/components/schemas/WebsitePostPattern"}], nullable: true, description: "To show in place of a picture when there is none. Null when the website picks one by the title."}
         publishedAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
     PublicWebsiteMaterialItem:

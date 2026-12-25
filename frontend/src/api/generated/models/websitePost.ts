@@ -19,6 +19,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { UUIDv7 } from './uUIDv7';
+import type { WebsitePostPattern } from './websitePostPattern';
 import type { WebsiteSlug } from './websiteSlug';
 import type { WebsiteText } from './websiteText';
 
@@ -39,6 +40,8 @@ export interface WebsitePost {
   bannerImageId: UUIDv7 | null;
   /** Without one the overview shows the default image of the colour. */
   coverImageId: UUIDv7 | null;
+  /** Shown for a post without a picture. Null when the website picks one by the title. */
+  pattern: WebsitePostPattern | null;
   colorId: UUIDv7;
   /**
      * Null is a draft, a future moment a planned post.

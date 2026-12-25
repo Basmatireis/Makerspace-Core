@@ -130,6 +130,8 @@ func TestWebsitePostsNeedThePublishRightForWhatIsPublic(t *testing.T) {
 	banner := f.uploadImage(t, "geplant.jpg")
 	withBanner := websitePostInput("Geplant")
 	withBanner.BannerImageID = &banner.ID
+	pattern := "lathe"
+	withBanner.Pattern = &pattern
 	planned, err = f.service.UpdatePost(ctx, f.publisher, post.ID, planned.Version, withBanner, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -145,8 +147,8 @@ func TestWebsitePostsNeedThePublishRightForWhatIsPublic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.service.PublicPost(ctx, post.Slug); err != nil {
-		t.Fatal(err)
+	if public, err := f.service.PublicPost(ctx, post.Slug); err != nil || public.Pattern == nil || *public.Pattern != pattern {
+		t.Fatalf("public post = %+v, %v", public, err)
 	}
 	wantWebsiteError(t, f.service.DeletePost(ctx, f.editor, post.ID, published.Version, nil), apperror.PermissionDenied)
 	_, err = f.service.UpdatePost(ctx, f.publisher, post.ID, post.Version, websitePostInput("Alt"), nil)

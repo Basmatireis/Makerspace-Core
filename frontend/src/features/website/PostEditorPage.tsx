@@ -15,7 +15,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import ReactMarkdown from 'react-markdown';
 import { useNavigate, useParams } from 'react-router-dom';
-import type { WebsiteColor, WebsitePost } from '../../api/generated/models';
+import type { WebsiteColor, WebsitePost, WebsitePostPattern } from '../../api/generated/models';
 import {
   createWebsitePost,
   deleteWebsitePost,
@@ -53,6 +53,7 @@ import {
   StatusTag,
   TextPair,
 } from './parts';
+import { PatternSelect } from './PatternSelect';
 import { websitePaths } from './paths';
 import { colorsQuery, postQuery, websiteKeys } from './queries';
 
@@ -66,6 +67,7 @@ type Values = {
   colorId: string | null;
   bannerImageId: string | null;
   coverImageId: string | null;
+  pattern: WebsitePostPattern | null;
 };
 
 const valuesOf = (post?: WebsitePost): Values => ({
@@ -78,6 +80,7 @@ const valuesOf = (post?: WebsitePost): Values => ({
   colorId: post?.colorId ?? null,
   bannerImageId: post?.bannerImageId ?? null,
   coverImageId: post?.coverImageId ?? null,
+  pattern: post?.pattern ?? null,
 });
 
 const requestOf = (values: Values) => ({
@@ -88,6 +91,7 @@ const requestOf = (values: Values) => ({
   linkUrl: optionalLine(values.linkUrl),
   bannerImageId: values.bannerImageId,
   coverImageId: values.coverImageId,
+  pattern: values.pattern,
   // Left out, the server chooses both for a new post and keeps them for an existing one.
   ...(values.slug.trim() ? { slug: values.slug.trim() } : {}),
   ...(values.colorId ? { colorId: values.colorId } : {}),
@@ -331,20 +335,32 @@ function PostEditor({
                     <ImagePicker
                       id="post-cover"
                       label="Cover image"
-                      helperText="Without one the website shows the default image of the colour"
+                      helperText="Without one the website shows the default image of the colour, or a pattern"
                       value={field.value}
                       readOnly={readOnly}
                       onChange={field.onChange}
                     />
                   )}
                 />
-                {!watched.coverImageId && color && (
+                {!watched.coverImageId && cover && (
                   <div className="ws-look">
-                    <p className="ws-secondary">
-                      {cover ? 'Default image of this colour:' : 'This colour has no default image yet.'}
-                    </p>
-                    {cover && <img className="ws-image-picker__preview" src={imageUrl(cover)} alt="" loading="lazy" />}
+                    <p className="ws-secondary">Default image of this colour:</p>
+                    <img className="ws-image-picker__preview" src={imageUrl(cover)} alt="" loading="lazy" />
                   </div>
+                )}
+                {!cover && (
+                  <Controller
+                    control={form.control}
+                    name="pattern"
+                    render={({ field }) => (
+                      <PatternSelect
+                        value={field.value}
+                        hex={color?.hex}
+                        readOnly={readOnly}
+                        onChange={field.onChange}
+                      />
+                    )}
+                  />
                 )}
               </Stack>
             </Panel>

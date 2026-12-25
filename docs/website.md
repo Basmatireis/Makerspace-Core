@@ -13,7 +13,9 @@ Texts are German with an optional English version. Without one the API returns `
 | Device   | The description of a machine or workplace. It may stand for several machines; a machine belongs to at most one description.                                                                                                                                     |
 | Material | Groups (the sections of the material page), the material types in them, per article whether it is shown and under which name, and names for the types and their variants. New material is never public by itself, unless its type is set to show every article. |
 | Image    | PNG, JPEG or WebP up to 20 MiB, with description, credit and licence. Metadata such as the place is removed on upload; only the orientation stays.                                                                                                              |
-| Colour   | Fills the banner of a post or notice without a banner image. Its default image is the cover of posts that have none.                                                                                                                                            |
+| Colour   | Fills the banner of a post or notice without a banner image. Its default image is the cover of posts that have none; without a default image the website shows a pattern.                                                                                       |
+
+A post without a picture gets a pattern in its colour on the website. `pattern` names the one chosen for the post: a machine that stands out among the others, or a general one (`WebsitePostPattern` in the contract). When it is null, or a name the website does not know, the website picks one by the title.
 
 A new post or notice without a chosen colour gets a random one that differs from the newest entry's. At least one colour always exists. Images and colours in use cannot be deleted (409 `website_in_use` lists where).
 
