@@ -16,12 +16,7 @@ import {
 } from '@carbon/react';
 import { ArrowDown, ArrowUp, TrashCan } from '@carbon/icons-react';
 import { Link } from 'react-router-dom';
-import type {
-  SignageAnnouncementTemplate,
-  SignageAsset,
-  SignageClockWidget,
-  SignageWidget,
-} from '../../api/generated/models';
+import type { SignageAsset, SignageClockWidget, SignageWidget } from '../../api/generated/models';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { machineLogbookPaths } from '../machinelogbook/shared/paths';
@@ -67,7 +62,6 @@ function NoCameraNote() {
 type Props = {
   widget: SignageWidget;
   assets: readonly SignageAsset[];
-  templates: readonly SignageAnnouncementTemplate[];
   /** Machines from the signage picker endpoint. */
   machines: readonly MachineOption[];
   /** False while the machine list is still loading (the "no camera" note waits for it). Defaults to true. */
@@ -87,15 +81,7 @@ export function WidgetFields(props: Props) {
   );
 }
 
-function TypeFields({
-  widget,
-  assets,
-  templates,
-  machines,
-  machinesKnown = true,
-  outsideDisplays = [],
-  onChange,
-}: Props) {
+function TypeFields({ widget, assets, machines, machinesKnown = true, outsideDisplays = [], onChange }: Props) {
   const error = widgetError(widget);
   const fieldError = error ? (
     <InlineNotification kind="error" lowContrast hideCloseButton title="Not saved" subtitle={error} />
@@ -466,20 +452,6 @@ function TypeFields({
     case 'announcement':
       return (
         <>
-          <MultiSelect<Option>
-            id="wf-ann-templates"
-            titleText="Show announcements from"
-            label="All templates"
-            items={templates.map((item) => ({ id: item.id, label: item.name }))}
-            itemToString={(item) => item?.label ?? ''}
-            initialSelectedItems={templates
-              .filter((item) => widget.templateIds.includes(item.id))
-              .map((item) => ({ id: item.id, label: item.name }))}
-            helperText="Leave empty to show every announcement that targets the display."
-            onChange={({ selectedItems }) =>
-              onChange({ ...widget, templateIds: (selectedItems ?? []).map((item) => item.id) })
-            }
-          />
           <Select
             id="wf-ann-style"
             labelText="Style"

@@ -48,6 +48,16 @@ func cleanText(text Text, label string, max int, multiline bool) (Text, error) {
 	return result, nil
 }
 
+// CleanText and CleanOptionalText check a text for other modules that write for the website.
+func CleanText(text Text, label string, max int, multiline bool) (Text, error) {
+	return cleanText(text, label, max, multiline)
+}
+
+// CleanOptionalText returns nil for an empty text; see CleanText.
+func CleanOptionalText(text *Text, label string, max int, multiline bool) (*Text, error) {
+	return cleanOptionalText(text, label, max, multiline)
+}
+
 func cleanOptionalText(text *Text, label string, max int, multiline bool) (*Text, error) {
 	if text == nil || (strings.TrimSpace(text.De) == "" && (text.En == nil || strings.TrimSpace(*text.En) == "")) {
 		return nil, nil

@@ -154,7 +154,7 @@ func (s *Service) DeleteColor(ctx context.Context, principal authorization.Princ
 	})
 }
 
-// pickColor chooses a random colour other than the newest post's or notice's, so that neighbours differ.
+// pickColor chooses a random colour other than the newest post's, so that neighbours differ.
 func pickColor(ctx context.Context, q *websitedb.Queries) (uuid.UUID, error) {
 	rows, err := q.ListWebsiteColors(ctx)
 	if err != nil {

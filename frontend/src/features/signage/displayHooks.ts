@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import type { Names } from './engine/playback';
 import { useMachineOptions, useMakerspaceTimeZone, useNow } from './preview';
-import { resolvePublished, type PublishedOptions, type PublishedView } from './publishedView';
+import { resolvePublished, type PublishedView } from './publishedView';
 import { displaysQuery, previewQuery, rulesQuery, templatesQuery } from './queries';
 
 /** Machine and template names for describing rules; unknown ids read as removed. */
@@ -21,21 +21,16 @@ export function useRuleNames(): Names {
 
 /**
  * The display's latest publication run through the shared engine with its current live data. Polls like a player.
- * A new `options` object only makes the view resolve again.
+ *
  */
-export function usePublishedView(
-  displayId: string,
-  options: Pick<PublishedOptions, 'extra' | 'omitAnnouncementId'> = {},
-  enabled = true,
-) {
+export function usePublishedView(displayId: string, enabled = true) {
   const preview = useQuery(previewQuery(displayId, enabled));
   const timeZone = useMakerspaceTimeZone();
   const names = useRuleNames();
   const now = useNow(1000);
-  const { extra, omitAnnouncementId } = options;
   const view: PublishedView | null = useMemo(
-    () => (preview.data ? resolvePublished(preview.data, { now, timeZone, names, extra, omitAnnouncementId }) : null),
-    [preview.data, now, timeZone, names, extra, omitAnnouncementId],
+    () => (preview.data ? resolvePublished(preview.data, { now, timeZone, names }) : null),
+    [preview.data, now, timeZone, names],
   );
   return { preview, view, now };
 }

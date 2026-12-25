@@ -56,7 +56,7 @@ export interface TerminalContext {
   /** Whether a tap on a name offers Upload files (`POST /terminal/presence/{visitId}/upload-links`). */
   visitorUploadsEnabled: boolean;
   /**
-     * Notices a notification rule put on this tablet that are in force now (start-screen banners and the notices for everyone who checks in today). Present for device-authenticated tablets only; the tablet polls this every 20 seconds.
+     * Notices a notification rule put on this tablet, and announcements for the kiosk, that are in force now (start-screen banners and the notices for everyone who checks in). Present for device-authenticated tablets only; the tablet polls this every 20 seconds.
      * @maxItems 50
      */
   notices?: KioskNotice[];

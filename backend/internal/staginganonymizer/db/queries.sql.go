@@ -404,6 +404,16 @@ func (q *Queries) DeleteAccountPresence(ctx context.Context) error {
 	return err
 }
 
+const deleteAppAnnouncements = `-- name: DeleteAppAnnouncements :exec
+DELETE FROM announcements WHERE on_app
+`
+
+// They were written to people like the messages in the app; those only for the website, screens and tablets stay.
+func (q *Queries) DeleteAppAnnouncements(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteAppAnnouncements)
+	return err
+}
+
 const deleteAuditEvents = `-- name: DeleteAuditEvents :exec
 DELETE FROM audit_events
 `

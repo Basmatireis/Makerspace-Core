@@ -48,7 +48,7 @@ func newWebsiteFixture(t *testing.T) websiteFixture {
 	f.publisher, _ = signageActor(
 		t, pool, "website-publisher", authorization.WebsiteRead, authorization.WebsiteManage, authorization.WebsitePublish,
 	)
-	f.nobody, _ = signageActor(t, pool, "website-nobody", authorization.SignageRead)
+	f.nobody, _ = signageActor(t, pool, "website-nobody", authorization.InventoryRead)
 	return f
 }
 
@@ -153,7 +153,7 @@ func TestWebsitePostsNeedThePublishRightForWhatIsPublic(t *testing.T) {
 	wantWebsiteError(t, f.service.DeletePost(ctx, f.editor, post.ID, published.Version, nil), apperror.PermissionDenied)
 	_, err = f.service.UpdatePost(ctx, f.publisher, post.ID, post.Version, websitePostInput("Alt"), nil)
 	wantWebsiteError(t, err, apperror.StaleWrite)
-	_, posts, total, err := f.service.PublicNews(ctx, 10, 0)
+	posts, total, err := f.service.PublicNews(ctx, 10, 0)
 	if err != nil || total != 1 || len(posts) != 1 || posts[0].Slug != post.Slug {
 		t.Fatalf("public posts = %+v (%d), %v", posts, total, err)
 	}
@@ -179,7 +179,6 @@ func TestWebsiteReadsNeedTheReadPermission(t *testing.T) {
 	}
 	for name, read := range map[string]func() error{
 		"post":       func() error { _, err := f.service.GetPost(ctx, f.nobody, post.ID); return err },
-		"notices":    func() error { _, err := f.service.ListNotices(ctx, f.nobody); return err },
 		"images":     func() error { _, err := f.service.ListImages(ctx, f.nobody); return err },
 		"image data": func() error { _, err := f.service.OpenImage(ctx, f.nobody, image.ID); return err },
 		"colours":    func() error { _, err := f.service.ListColors(ctx, f.nobody); return err },
@@ -187,45 +186,6 @@ func TestWebsiteReadsNeedTheReadPermission(t *testing.T) {
 		"devices":    func() error { _, _, err := f.service.ListDevices(ctx, f.nobody); return err },
 	} {
 		t.Run(name, func(t *testing.T) { wantWebsiteError(t, read(), apperror.PermissionDenied) })
-	}
-}
-
-func TestWebsiteNoticeShowsOnlyInItsTime(t *testing.T) {
-	f := newWebsiteFixture(t)
-	ctx := testContext(t)
-	now := time.Now().UTC()
-	input := website.NoticeInput{
-		Title: germanText("Zu"), Description: germanText("Heute geschlossen"), Published: true,
-		StartsAt: now.Add(-time.Hour), EndsAt: now.Add(time.Hour),
-	}
-	_, err := f.service.CreateNotice(ctx, f.editor, input, nil)
-	wantWebsiteError(t, err, apperror.PermissionDenied)
-	current, err := f.service.CreateNotice(ctx, f.publisher, input, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	draft := input
-	draft.Published, draft.StartsAt, draft.Title = false, now.Add(-time.Minute), germanText("Entwurf")
-	if _, err := f.service.CreateNotice(ctx, f.editor, draft, nil); err != nil {
-		t.Fatal(err)
-	}
-	past := input
-	past.StartsAt, past.EndsAt = now.Add(-30*time.Minute), now.Add(-time.Minute)
-	if _, err := f.service.CreateNotice(ctx, f.publisher, past, nil); err != nil {
-		t.Fatal(err)
-	}
-	notice, _, _, err := f.service.PublicNews(ctx, 10, 0)
-	if err != nil || notice == nil || notice.ID != current.ID || notice.Color == "" {
-		t.Fatalf("notice = %+v, %v", notice, err)
-	}
-	_, err = f.service.UpdateNotice(ctx, f.editor, current.ID, current.Version, draft, nil)
-	wantWebsiteError(t, err, apperror.PermissionDenied)
-	wantWebsiteError(t, f.service.DeleteNotice(ctx, f.editor, current.ID, current.Version, nil), apperror.PermissionDenied)
-	if err := f.service.DeleteNotice(ctx, f.publisher, current.ID, current.Version, nil); err != nil {
-		t.Fatal(err)
-	}
-	if notice, _, _, err = f.service.PublicNews(ctx, 10, 0); err != nil || notice != nil {
-		t.Fatalf("notice after deletion = %+v, %v", notice, err)
 	}
 }
 

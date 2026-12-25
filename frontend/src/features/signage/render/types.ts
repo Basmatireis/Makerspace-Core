@@ -39,7 +39,10 @@ export const isPrinting = (machine: Pick<RenderMachine, 'state' | 'stale'>) =>
 /** An announcement already rendered to text (see engine/announcements.ts or the live response). */
 export type RenderAnnouncement = {
   id: string;
-  templateId: string;
+  /** Null for an announcement without a template (docs/announcements.md); it matches every filter. */
+  templateId: string | null;
+  /** How it lies over a scene that has no place for it; absent for one from a template, which needs its widget. */
+  showAs?: 'banner' | 'card' | 'full' | null;
   tone: SignageTone;
   title: string;
   /** Placeholder values are already escaped for `bodyFormat`. */

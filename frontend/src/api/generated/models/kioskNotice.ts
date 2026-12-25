@@ -23,7 +23,7 @@ import type { KioskNoticeMode } from './kioskNoticeMode';
 import type { UUIDv7 } from './uUIDv7';
 
 /**
- * Text a notification rule put on an entrance tablet. It names nobody.
+ * Text a notification rule or an announcement put on an entrance tablet. It names nobody.
  */
 export interface KioskNotice {
   id: UUIDv7;
