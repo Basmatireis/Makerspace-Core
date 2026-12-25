@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
-import { Button, Select, SelectItem, TextInput, Toggle } from '@carbon/react';
+import { Button, Select, SelectItem, Stack, TextInput, Toggle } from '@carbon/react';
 import { Printer, TrashCan } from '@carbon/icons-react';
 import { toDataURL } from 'qrcode';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -8,25 +8,57 @@ import { StackCard } from '../src/app/components/CardList';
 import { useNotify } from '../src/app/toasts';
 import { PageSectionTabs } from '../src/features/machinelogbook/components/machineParts';
 import { Picture } from './art';
+import { Dialog } from './Dialog';
 import { Plans } from './Maintenance';
-import { GROUPS, type Machine } from './model';
+import { canSet, GROUPS, type Machine } from './model';
 import { Now, ReportDialog, StatusButton, StatusDialog, ToDo } from './parts';
 import { Runs } from './Runs';
 import { Slots } from './Slots';
 import { useStore } from './store';
 
+/** Now and then somebody types in what the counter of the machine says; from there the app goes on counting. */
+function HoursDialog({ machine: m, onClose }: { machine: Machine; onClose: () => void }) {
+  const { readHours } = useStore();
+  const notify = useNotify();
+  const [value, setValue] = useState('');
+  const hours = Math.round(Number(value.replace(',', '.')));
+  const valid = value.trim() !== '' && Number.isFinite(hours) && hours >= 0;
+  const missed = hours - (m.hours ?? 0);
+  return (
+    <Dialog open size="sm" modalLabel={m.name} modalHeading="Update the hours" primaryButtonText="Save" secondaryButtonText="Cancel" primaryButtonDisabled={!valid} onRequestClose={onClose} onRequestSubmit={() => {
+      readHours(m.id, hours);
+      notify({ kind: 'success', title: 'Hours updated', subtitle: `${m.name}: ${hours} h` });
+      onClose();
+    }}>
+      <Stack gap={5}>
+        <TextInput id="hours" data-modal-primary-focus inputMode="decimal" labelText="Hours the machine shows now" helperText={`The app says ${m.hours ?? 0} h. From now on it adds the runs to your number.`} value={value} onChange={(event) => setValue(event.target.value)} />
+        {valid && missed !== 0 && <p className="mc-quiet">{Math.abs(missed)} h {missed > 0 ? 'more than the app counted. They also count towards the next maintenance.' : 'less than the app counted. The next maintenance moves back by that much.'}</p>}
+      </Stack>
+    </Dialog>
+  );
+}
+
 /** In this order: what is it doing, what is in it, what has to be done. */
 function Overview({ machine: m, onReport }: { machine: Machine; onReport: () => void }) {
-  const facts = ([['Hours', m.hours && `${m.hours} h`], ['Printer', m.connection && (m.connection === 'online' ? 'Online' : 'Offline since 1 Dec')], ['Temperature', m.temps]] as const).filter(([, value]) => value);
+  const { manager } = useStore();
+  const [reading, setReading] = useState(false);
+  const facts = ([['Printer', m.connection && (m.connection === 'online' ? 'Online' : 'Offline since 1 Dec')], ['Temperature', m.temps]] as const).filter(([, value]) => value);
   return (
     <div className="mc-page">
       <section className="mc-band" aria-label="Status">
         <Picture art={m.art} size={96} />
         <Now machine={m} large />
-        {facts.length > 0 && <div className="mc-band__side"><dl className="mc-facts">{facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl></div>}
+        {!m.place && <div className="mc-band__side"><dl className="mc-facts">
+          <dt>Hours</dt>
+          <dd>
+            {m.hours ? `${m.hours} h` : 'Not known'}{canSet(m, manager) && <button type="button" className="mc-textlink" onClick={() => setReading(true)}>Update</button>}
+            <small>{m.read ? `${m.read.hours} h read off ${m.read.at === 'today' ? 'today' : `on ${m.read.at}`}${m.hours! > m.read.hours ? `, ${m.hours! - m.read.hours} h from runs since` : ''}` : m.hours ? 'Only from runs in the app' : ''}</small>
+          </dd>
+          {facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl></div>}
       </section>
       {m.slots && <StackCard title="Filament" className="mc-flush"><Slots machine={m} /></StackCard>}
       <StackCard title="To do" className={m.slots ? 'mc-first' : 'mc-full'} action={<Button kind="ghost" size="sm" onClick={onReport}>Report a problem</Button>}><ToDo machine={m} /></StackCard>
+      {reading && <HoursDialog machine={m} onClose={() => setReading(false)} />}
     </div>
   );
 }

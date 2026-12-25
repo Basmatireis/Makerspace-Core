@@ -16,7 +16,7 @@
 small { color: theme.$text-secondary; @include type-style('helper-text-01'); }
 .mc-art { flex: none; color: theme.$icon-primary; }
 .mc-lines { display: grid; gap: $spacing-01; min-inline-size: 0; > span { overflow-wrap: anywhere; } }
-.mc-facts { display: grid; grid-template-columns: 6rem minmax(0, 1fr); row-gap: $spacing-02; margin: 0; @include type-style('body-compact-01'); dt { color: theme.$text-secondary; } dd { margin: 0; } }
+.mc-facts { display: grid; grid-template-columns: 6rem minmax(0, 1fr); row-gap: $spacing-02; margin: 0; @include type-style('body-compact-01'); dt { color: theme.$text-secondary; } dd { margin: 0; small { display: block; color: theme.$text-secondary; @include type-style('helper-text-01'); } .mc-textlink { margin-inline-start: $spacing-04; } } }
 .cds--g100 .page-shell .cds--btn--tertiary:not(:hover, :disabled), .cds--g100 .cds--modal .cds--btn--tertiary:not(:hover, :disabled) { border-color: theme.$border-interactive; color: theme.$link-primary; }
 
 // Status: only the icon has a colour

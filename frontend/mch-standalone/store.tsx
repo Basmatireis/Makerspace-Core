@@ -56,6 +56,15 @@ export function useStore() {
           m.id === plan.machine ? { ...m, working: undefined, log: [log('maintenance', note ? `${plan.task}: ${note}` : plan.task), ...m.log] } : m,
         ),
       })),
+    /** The counter of the machine is right: what the runs missed also counts for the maintenance */
+    readHours: (id: string, hours: number) =>
+      set((now) => {
+        const missed = hours - (now.machines.find((m) => m.id === id)?.hours ?? 0);
+        return {
+          machines: now.machines.map((m) => (m.id === id ? { ...m, hours, read: { at: 'today', hours }, log: [log('maintenance', `Hours read off: ${hours} h`), ...m.log] } : m)),
+          plans: now.plans.map((p) => (p.machine === id && p.every.hours ? { ...p, used: { ...p.used, hours: Math.max(0, (p.used.hours ?? 0) + missed) } } : p)),
+        };
+      }),
     /** Something done that no plan asked for */
     logWork: (machine: string, text: string) => edit(machine, (m) => ({ log: [log('maintenance', text), ...m.log] })),
   };

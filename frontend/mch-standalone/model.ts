@@ -27,6 +27,8 @@ export type Machine = {
   /** Last ten runs, newest last */
   runs: boolean[];
   hours?: number;
+  /** The last time somebody read the hours off the machine; the runs since then are added */
+  read?: { at: string; hours: number };
   /** Days of the last 90 on which it was not fully usable: from (days ago), length, and how */
   off: [number, number, Use][];
   slots?: Slot[];
@@ -86,7 +88,7 @@ export const initialMachines: Machine[] = [
   {
     id: 'x1c-01', name: 'Bambulab X1C 01', art: 'bambu', process: FDM, group: '3D printing', use: 'yes', idle: '',
     now: { job: 'Gearbox housing', person: 'Alex Brunner', progress: 0.62, ends: 'today, 16:20', left: '1 h 35 min' },
-    problems: [problem('Squeaks when the bed moves down', 'Nico Maier', '22 Dec', 'yes', null, 2)], runs: runs('oooxoooooo'), hours: 1310, off: [[33, 2, 'limits']], connection: 'online', temps: 'Nozzle 220 °C, bed 55 °C',
+    problems: [problem('Squeaks when the bed moves down', 'Nico Maier', '22 Dec', 'yes', null, 2)], runs: runs('oooxoooooo'), hours: 1310, read: { at: '12 Dec', hours: 1262 }, off: [[33, 2, 'limits']], connection: 'online', temps: 'Nozzle 220 °C, bed 55 °C',
     slots: [
       ...ams(['PLA Basic Orange', '#ff6a13', 412, 'S-0121', '04:5B:9A:1E'], ['PLA Basic Jade White', '#ffffff', 960, 'S-0144']),
       { name: '3', spool: 'PETG HF Blue', id: 'S-0093', color: '#002e96', grams: 55, tag: '04:66:0F:B8', seen: { name: 'PETG HF Red', color: '#bc0900', tag: '04:E2:90:3B', spool: 'S-0151' } },
