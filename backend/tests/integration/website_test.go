@@ -72,6 +72,21 @@ func (f websiteFixture) uploadImage(t *testing.T, name string) website.Image {
 	return image
 }
 
+// setPlaces tells the app what the website has, with the slug as the name.
+func (f websiteFixture) setPlaces(t *testing.T, devices, groups []string) {
+	t.Helper()
+	places := func(slugs []string) []website.Place {
+		result := make([]website.Place, 0, len(slugs))
+		for _, slug := range slugs {
+			result = append(result, website.Place{Slug: slug, Name: germanText(slug)})
+		}
+		return result
+	}
+	if err := f.service.SetPlaces(testContext(t), places(devices), places(groups), nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (f websiteFixture) addMachine(t *testing.T) uuid.UUID {
 	t.Helper()
 	process, machine := ids.New(), ids.New()
@@ -183,7 +198,7 @@ func TestWebsiteReadsNeedTheReadPermission(t *testing.T) {
 		"image data": func() error { _, err := f.service.OpenImage(ctx, f.nobody, image.ID); return err },
 		"colours":    func() error { _, err := f.service.ListColors(ctx, f.nobody); return err },
 		"material":   func() error { _, err := f.service.ReadMaterial(ctx, f.nobody); return err },
-		"devices":    func() error { _, _, err := f.service.ListDevices(ctx, f.nobody); return err },
+		"machines":   func() error { _, _, err := f.service.ReadMachines(ctx, f.nobody); return err },
 	} {
 		t.Run(name, func(t *testing.T) { wantWebsiteError(t, read(), apperror.PermissionDenied) })
 	}
@@ -267,17 +282,16 @@ func TestWebsiteMaterialIsHiddenUntilChosen(t *testing.T) {
 	}
 	exec(`INSERT INTO material_balances (material_id, quantity, inventory_value, average_unit_cost) VALUES ($1, 100, 1, 0.01), ($2, 0, 0, 0)`, black, red)
 
-	groupInput := website.MaterialGroupInput{Name: germanText("Filament"), Shape: "spool"}
-	_, err := f.service.CreateMaterialGroup(ctx, f.editor, groupInput, nil)
-	wantWebsiteError(t, err, apperror.PermissionDenied)
-	group, err := f.service.CreateMaterialGroup(ctx, f.publisher, groupInput, nil)
-	if err != nil {
-		t.Fatal(err)
+	filament := "filament"
+	set := func(who authorization.Principal, id uuid.UUID, group *string, name *website.Text, variants ...website.VariantName) error {
+		return f.service.SetMaterialType(ctx, who, id, group, name, variants, nil)
 	}
+	wantAppError(t, set(f.publisher, typeID, &filament, nil), http.StatusUnprocessableEntity, "validation_failed")
+	f.setPlaces(t, nil, []string{filament, "folie"})
 	items := func() []website.PublicMaterialItem {
 		t.Helper()
 		groups, err := f.service.PublicMaterial(ctx)
-		if err != nil || len(groups) != 1 {
+		if err != nil || len(groups) != 2 || groups[0].Slug != filament || len(groups[1].Items) != 0 {
 			t.Fatalf("groups = %+v, %v", groups, err)
 		}
 		return groups[0].Items
@@ -285,27 +299,48 @@ func TestWebsiteMaterialIsHiddenUntilChosen(t *testing.T) {
 	if got := items(); len(got) != 0 {
 		t.Fatalf("material was public without a choice: %+v", got)
 	}
-	wantWebsiteError(t, f.service.SetMaterialType(ctx, f.editor, typeID, &group.ID, true, nil), apperror.PermissionDenied)
-	if err := f.service.SetMaterialType(ctx, f.publisher, typeID, &group.ID, true, nil); err != nil {
+	wantWebsiteError(t, set(f.editor, typeID, &filament, nil), apperror.PermissionDenied)
+	wantWebsiteError(t, set(f.publisher, ids.New(), &filament, nil), apperror.NotFound)
+	if err := set(f.publisher, typeID, &filament, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := items(); len(got) != 2 || got[0].Name.De != "Rot" || got[0].Available || !got[1].Available {
 		t.Fatalf("items = %+v", got)
 	}
-	hidden := false
-	wantWebsiteError(t, f.service.SetMaterialArticle(ctx, f.editor, red, &hidden, nil, nil), apperror.PermissionDenied)
-	wantWebsiteError(t, f.service.DeleteMaterialGroup(ctx, f.editor, group.ID, nil), apperror.PermissionDenied)
-	if err := f.service.SetMaterialArticle(ctx, f.publisher, red, &hidden, nil, nil); err != nil {
-		t.Fatal(err)
-	}
+
+	// One name for a colour, however its letters are written.
 	name := germanText("Tiefschwarz")
-	if err := f.service.SetMaterialArticle(ctx, f.publisher, black, nil, &name, nil); err != nil {
+	wantWebsiteError(t, f.service.SetColorName(ctx, f.editor, "Schwarz", &name, nil), apperror.PermissionDenied)
+	wantAppError(t, f.service.SetColorName(ctx, f.publisher, " ", &name, nil), http.StatusUnprocessableEntity, "validation_failed")
+	if err := f.service.SetColorName(ctx, f.publisher, " SCHWARZ", &name, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := items(); len(got) != 1 || got[0].Name.De != "Tiefschwarz" {
+	if got := items(); got[1].Name.De != "Tiefschwarz" {
 		t.Fatalf("items = %+v", got)
 	}
-	wantWebsiteError(t, f.service.SetMaterialArticle(ctx, f.publisher, ids.New(), &hidden, nil, nil), apperror.NotFound)
+	// An article without a colour has its own name.
+	exec(`UPDATE materials SET color_name = NULL WHERE id = $1`, red)
+	own := germanText("Rolle")
+	wantWebsiteError(t, f.service.SetMaterialArticle(ctx, f.editor, red, &own, nil), apperror.PermissionDenied)
+	wantWebsiteError(t, f.service.SetMaterialArticle(ctx, f.publisher, ids.New(), &own, nil), apperror.NotFound)
+	if err := f.service.SetMaterialArticle(ctx, f.publisher, red, &own, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := items(); got[0].Name.De != "Rolle" {
+		t.Fatalf("items = %+v", got)
+	}
+	material, err := f.service.ReadMaterial(ctx, f.reader)
+	if err != nil || len(material.Groups) != 2 || len(material.Articles) != 1 || len(material.Colors) != 1 || material.Colors[0].Color != "schwarz" {
+		t.Fatalf("material = %+v, %v", material, err)
+	}
+	if err := errors.Join(
+		f.service.SetMaterialArticle(ctx, f.publisher, red, nil, nil), f.service.SetColorName(ctx, f.publisher, "schwarz", nil, nil),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if got := items(); got[0].Name.De != "PLA Rot" || got[1].Name.De != "Schwarz" {
+		t.Fatalf("names after clearing = %+v", got)
+	}
 
 	// Names of the type and its variants, without them those of the inventory.
 	variant, foreignType, foreign := ids.New(), ids.New(), ids.New()
@@ -313,88 +348,68 @@ func TestWebsiteMaterialIsHiddenUntilChosen(t *testing.T) {
 	exec(`UPDATE materials SET variant_id = $1, variant = 'Matte' WHERE id = $2`, variant, black)
 	exec(`INSERT INTO material_types (id, name, unit, kind, code) VALUES ($1, 'Website PETG', 'g', 'filament', 'WPETG')`, foreignType)
 	exec(`INSERT INTO material_type_variants (id, material_type_id, name) VALUES ($1, $2, 'HF')`, foreign, foreignType)
-	if got := items()[0]; got.TypeName.De != "Website PLA" || got.VariantName == nil || got.VariantName.De != "Matte" {
+	if got := items()[1]; got.TypeName.De != "Website PLA" || got.VariantName == nil || got.VariantName.De != "Matte" {
 		t.Fatalf("names without a choice = %+v", got)
 	}
 	typeName, variantName := germanText("Biokunststoff"), germanText("Matt")
-	names := []website.VariantName{{ID: variant, Name: &variantName}}
-	wantWebsiteError(t, f.service.SetMaterialNames(ctx, f.editor, typeID, &typeName, names, nil), apperror.PermissionDenied)
-	wantWebsiteError(t, f.service.SetMaterialNames(ctx, f.publisher, ids.New(), &typeName, nil, nil), apperror.NotFound)
-	wantAppError(t, f.service.SetMaterialNames(ctx, f.publisher, typeID, &typeName, []website.VariantName{{ID: foreign}}, nil),
+	wantAppError(t, set(f.publisher, typeID, &filament, &typeName, website.VariantName{ID: foreign}),
 		http.StatusUnprocessableEntity, "validation_failed")
-	if err := f.service.SetMaterialNames(ctx, f.publisher, typeID, &typeName, names, nil); err != nil {
+	if err := set(f.publisher, typeID, &filament, &typeName, website.VariantName{ID: variant, Name: &variantName}); err != nil {
 		t.Fatal(err)
 	}
-	got := items()[0]
+	got := items()[1]
 	if got.TypeName.De != "Biokunststoff" || got.VariantName.De != "Matt" || got.Type != "Website PLA" || *got.Variant != "Matte" {
 		t.Fatalf("named item = %+v", got)
 	}
-	// Taking the type off the website and back keeps the names.
-	for _, target := range []*uuid.UUID{nil, &group.ID} {
-		if err := f.service.SetMaterialType(ctx, f.publisher, typeID, target, true, nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got := items()[0]; got.TypeName.De != "Biokunststoff" {
-		t.Fatalf("the name was lost: %+v", got)
-	}
-	if err := f.service.SetMaterialNames(ctx, f.publisher, typeID, nil, []website.VariantName{{ID: variant}}, nil); err != nil {
+
+	// A group the website leaves out for a while keeps its types, and they can still be edited.
+	f.setPlaces(t, nil, []string{"folie"})
+	if err := set(f.publisher, typeID, &filament, nil, website.VariantName{ID: variant}); err != nil {
 		t.Fatal(err)
 	}
-	if got := items()[0]; got.TypeName.De != "Website PLA" || got.VariantName.De != "Matte" {
+	f.setPlaces(t, nil, []string{filament, "folie"})
+	if got := items(); len(got) != 2 || got[1].TypeName.De != "Website PLA" || got[1].VariantName.De != "Matte" {
 		t.Fatalf("names after clearing = %+v", got)
 	}
-	if err := f.service.DeleteMaterialGroup(ctx, f.publisher, group.ID, nil); err != nil {
+	if err := set(f.publisher, typeID, nil, nil); err != nil {
 		t.Fatal(err)
+	}
+	if got := items(); len(got) != 0 {
+		t.Fatalf("still public: %+v", got)
 	}
 }
 
-func TestWebsiteDevicesAndLiveMachines(t *testing.T) {
+func TestWebsiteMachinesShowOnADevice(t *testing.T) {
 	f := newWebsiteFixture(t)
 	ctx := testContext(t)
-	machine := f.addMachine(t)
-	input := website.DeviceInput{
-		Name: "Bambu Lab P1S", Category: germanText("3D-Druck"), Kind: germanText("Drucker"), Summary: germanText("Druckt."),
-		Specs:      []website.Spec{{Label: germanText("Bauraum"), Value: germanText("256 mm")}},
-		MachineIDs: []uuid.UUID{machine}, ShowLive: true, OnStartPage: new(true),
-	}
-	device, err := f.service.CreateDevice(ctx, f.editor, input, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	machine, device, unknown := f.addMachine(t), "bambu-lab-p1s", "toaster"
+	f.setPlaces(t, []string{"drehbank", device}, nil)
+	wantWebsiteError(t, f.service.SetMachine(ctx, f.editor, machine, &device, nil), apperror.PermissionDenied)
+	wantWebsiteError(t, f.service.SetMachine(ctx, f.publisher, ids.New(), &device, nil), apperror.NotFound)
+	wantAppError(t, f.service.SetMachine(ctx, f.publisher, machine, &unknown, nil), http.StatusUnprocessableEntity, "validation_failed")
 	check := func(want int) {
 		t.Helper()
-		devices, err := f.service.PublicDevices(ctx)
-		if err != nil || len(devices) != want {
-			t.Fatalf("devices = %+v, %v", devices, err)
-		}
-		live, err := f.service.PublicLiveMachines(ctx)
-		if err != nil || len(live) != want {
-			t.Fatalf("live = %+v, %v", live, err)
+		devices, machines, err := f.service.ReadMachines(ctx, f.reader)
+		if err != nil || len(devices) == 0 || len(machines) != want || (want == 1 && machines[0].Device != device) {
+			t.Fatalf("devices = %+v, machines = %+v, %v", devices, machines, err)
 		}
 	}
 	check(0)
-	// A change that does not name the home page keeps it as it is.
-	input.Published, input.OnStartPage = true, nil
-	_, err = f.service.UpdateDevice(ctx, f.editor, device.ID, device.Version, input, nil)
-	wantWebsiteError(t, err, apperror.PermissionDenied)
-	device, err = f.service.UpdateDevice(ctx, f.publisher, device.ID, device.Version, input, nil)
-	if err != nil {
+	if err := f.service.SetMachine(ctx, f.publisher, machine, &device, nil); err != nil {
 		t.Fatal(err)
 	}
 	check(1)
-	if live, err := f.service.PublicLiveMachines(ctx); err != nil || !live[0].OnStartPage || !*device.OnStartPage {
-		t.Fatalf("not on the home page any more: %+v, %v", live, err)
+	// The choice waits while the website leaves the device out.
+	f.setPlaces(t, []string{"drehbank"}, nil)
+	check(0)
+	f.setPlaces(t, []string{device}, nil)
+	check(1)
+	if err := f.service.SetMachine(ctx, f.publisher, machine, nil, nil); err != nil {
+		t.Fatal(err)
 	}
-	wantWebsiteError(t, f.service.DeleteDevice(ctx, f.editor, device.ID, device.Version, nil), apperror.PermissionDenied)
-	// Withdrawing counts as changing something public.
-	input.Published = false
-	_, err = f.service.UpdateDevice(ctx, f.editor, device.ID, device.Version, input, nil)
-	wantWebsiteError(t, err, apperror.PermissionDenied)
-	other := input
-	other.Name = "Zweiter"
-	_, err = f.service.CreateDevice(ctx, f.editor, other, nil)
-	wantAppError(t, err, http.StatusUnprocessableEntity, "validation_failed")
+	check(0)
+	twice := []website.Place{{Slug: device, Name: germanText("P1S")}, {Slug: device, Name: germanText("P1S")}}
+	wantAppError(t, f.service.SetPlaces(ctx, twice, nil, nil), http.StatusUnprocessableEntity, "validation_failed")
 }
 
 func TestPublicWebsiteMachineStatus(t *testing.T) {
@@ -420,14 +435,10 @@ func TestPublicWebsiteMachineStatus(t *testing.T) {
 	exec(`INSERT INTO machines (id, process_id, name) SELECT $1, process_id, 'Internal machine' FROM machines WHERE id = $2`, hidden, machine)
 	exec(`INSERT INTO working_groups (id, name) VALUES ($1, 'Website group')`, group)
 	exec(`INSERT INTO working_group_machines (group_id, machine_id) VALUES ($1, $2)`, group, machine)
-	for name, input := range map[string]website.DeviceInput{
-		"Shown": {MachineIDs: []uuid.UUID{machine}, ShowLive: true, OnStartPage: new(true)}, "Without status": {MachineIDs: []uuid.UUID{hidden}},
-	} {
-		input.Name, input.Published = name, true
-		input.Category, input.Kind, input.Summary = germanText("Holz"), germanText("CNC"), germanText("Schneidet.")
-		if _, err := f.service.CreateDevice(ctx, f.publisher, input, nil); err != nil {
-			t.Fatal(err)
-		}
+	device := "shown"
+	f.setPlaces(t, []string{device}, nil)
+	if err := f.service.SetMachine(ctx, f.publisher, machine, &device, nil); err != nil {
+		t.Fatal(err)
 	}
 
 	client := newCookieClient(t)
@@ -447,7 +458,7 @@ func TestPublicWebsiteMachineStatus(t *testing.T) {
 		body := read()
 		// The whole answer: nothing of the run, the note, the group or the other machine may appear in it.
 		want := `{"items":[{"availableFrom":` + availableFrom + `,"device":"shown","limited":` + strconv.FormatBool(when == "limited") +
-			`,"name":"Website printer","onStartPage":true,` +
+			`,"name":"Website printer",` +
 			`"progressPercent":null,"remainingMinutes":null,"state":"unknown","status":"` + status + `"}]}`
 		var got, expected any
 		if err := errors.Join(json.Unmarshal(body, &got), json.Unmarshal([]byte(want), &expected)); err != nil {
@@ -530,11 +541,9 @@ func TestPublicWebsiteOverHTTP(t *testing.T) {
 	}
 	server := httptest.NewServer(handler)
 	defer server.Close()
-	machine := f.addMachine(t)
-	if _, err := f.service.CreateDevice(ctx, f.publisher, website.DeviceInput{
-		Name: "P1S", Category: germanText("3D"), Kind: germanText("Drucker"), Summary: germanText("Druckt."),
-		MachineIDs: []uuid.UUID{machine}, ShowLive: true, Published: true,
-	}, nil); err != nil {
+	machine, device := f.addMachine(t), "p1s"
+	f.setPlaces(t, []string{device}, []string{"filament"})
+	if err := f.service.SetMachine(ctx, f.publisher, machine, &device, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -557,7 +566,6 @@ func TestPublicWebsiteOverHTTP(t *testing.T) {
 	}
 	get("/news", http.StatusOK, nil)
 	get("/material", http.StatusOK, nil)
-	get("/devices", http.StatusOK, nil)
 	get("/calendar?from=2026-12-01&to=2027-01-31", http.StatusOK, nil)
 	get("/calendar?from=2026-12-01&to=2028-12-01", http.StatusUnprocessableEntity, nil)
 	get("/posts/gibt-es-nicht", http.StatusNotFound, nil)

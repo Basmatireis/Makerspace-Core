@@ -80,9 +80,9 @@ func (input *PostInput) clean() error {
 }
 
 // freeSlug makes an address from a title and numbers it when it is taken.
-func freeSlug(ctx context.Context, q *websitedb.Queries, kind, title string) (string, error) {
-	base := slugify(title, kind)
-	taken, err := q.ListTakenWebsiteSlugs(ctx, websitedb.ListTakenWebsiteSlugsParams{Kind: kind, Slug: base})
+func freeSlug(ctx context.Context, q *websitedb.Queries, title string) (string, error) {
+	base := slugify(title, "post")
+	taken, err := q.ListTakenWebsiteSlugs(ctx, base)
 	if err != nil {
 		return "", err
 	}
@@ -134,7 +134,7 @@ func (s *Service) CreatePost(
 	var result Post
 	err := s.change(ctx, principal, requestID, func(tx pgx.Tx) (audit.Event, error) {
 		q := websitedb.New(tx)
-		slug, color, err := slugAndColor(ctx, q, "post", input.Title.De, input.Slug, input.ColorID)
+		slug, color, err := slugAndColor(ctx, q, input.Title.De, input.Slug, input.ColorID)
 		if err != nil {
 			return audit.Event{}, err
 		}
@@ -155,14 +155,14 @@ func (s *Service) CreatePost(
 func slugAndColor(
 	ctx context.Context,
 	q *websitedb.Queries,
-	kind, title string,
+	title string,
 	slug *string,
 	color *uuid.UUID,
 ) (string, uuid.UUID, error) {
 	var err error
 	chosenSlug := optional.Value(slug)
 	if slug == nil {
-		if chosenSlug, err = freeSlug(ctx, q, kind, title); err != nil {
+		if chosenSlug, err = freeSlug(ctx, q, title); err != nil {
 			return "", uuid.UUID{}, err
 		}
 	}

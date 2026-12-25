@@ -24,6 +24,7 @@ import { VariantsEditor } from './VariantsEditor';
 import { useCan } from '../shared/useCan';
 import { useNotify } from '../shared/toasts';
 import { useLatestCallback } from '../../../app/useLatestCallback';
+import { useTypeOnWebsite } from '../../website/inventory';
 
 type Values = {
   name: string;
@@ -97,9 +98,12 @@ export function MaterialTypeFormModal({
   // A type in use keeps its dimension; an unused one may take any unit.
   const unitChoices = inUse && materialType ? [materialType.dimension] : dimensionOrder;
 
+  const website = useTypeOnWebsite(open ? materialType?.id : undefined);
   const save = useMutation({
-    mutationFn: (values: Values) =>
-      materialType
+    mutationFn: async (values: Values) => {
+      // First, because it can be repeated when saving the type fails.
+      await website.save();
+      return materialType
         ? updateMaterialType(materialType.id, {
             name: values.name.trim(),
             ...(values.code.trim() ? { code: values.code.trim().toUpperCase() } : {}),
@@ -117,7 +121,8 @@ export function MaterialTypeFormModal({
             machineUse: values.kind === 'filament' || values.machineUse,
             unit: values.kind === 'filament' ? 'g' : values.unit,
             ...(kind === 'consumable' && processesList.isSuccess ? { processIds: values.processIds } : {}),
-          }),
+          });
+    },
     onSuccess: async (saved) => {
       await client.invalidateQueries({ queryKey: machineLogbookKeys.all });
       notify({
@@ -318,6 +323,7 @@ export function MaterialTypeFormModal({
             <p className="mj-secondary">Variants such as Basic or Matte can be added after the type is saved.</p>
           )}
           {liveType && liveType.kind !== 'part' && liveType.machineUse && <VariantRatesEditor type={liveType} />}
+          {website.fields}
           {failure && (
             <InlineNotification
               kind="error"

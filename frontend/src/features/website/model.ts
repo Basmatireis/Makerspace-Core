@@ -33,15 +33,8 @@ export function postStatus(post: Pick<WebsitePost, 'publishedAt'>, now: number):
   const detail = formatDateTime(post.publishedAt);
   return Date.parse(post.publishedAt) > now
     ? { label: 'Planned', type: 'blue', detail }
-    : { label: 'Published', type: 'green', detail };
+    : { label: 'Online', type: 'green', detail };
 }
-
-/**
- * The stored choice behind an article's checkbox. An article that ends up as its material type says stores nothing, so
- * it follows the type later on.
- */
-export const shownChoice = (checked: boolean, typeShowsAll: boolean): boolean | null =>
-  checked === typeShowsAll ? null : checked;
 
 /** Matches what the server accepts as the target of a button. */
 export const isButtonTarget = (value: string) =>
@@ -69,9 +62,8 @@ export function inUseReferences(error: unknown): WebsiteReference[] | null {
 
 const REFERENCES: Record<string, { label: string; href: (id: string) => string }> = {
   post: { label: 'Post', href: websitePaths.post },
-  device: { label: 'Device', href: websitePaths.device },
   announcement: { label: 'Announcement', href: () => '/announcements' },
-  color: { label: 'Colour', href: () => `${websitePaths.images}?tab=colours` },
+  color: { label: 'Colour', href: () => websitePaths.posts },
 };
 export const referenceOf = (reference: WebsiteReference) =>
   REFERENCES[reference.kind] ?? { label: reference.kind, href: () => websitePaths.posts };

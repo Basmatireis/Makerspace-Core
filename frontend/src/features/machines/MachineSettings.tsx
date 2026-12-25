@@ -20,6 +20,7 @@ import { processesQuery } from '../machinelogbook/queries';
 import { connectorDiagnostic } from '../machinelogbook/shared/connectorHelpers';
 import { formatRelative } from '../machinelogbook/shared/format';
 import { useCan } from '../machinelogbook/shared/useCan';
+import { MachineOnWebsite } from '../website/MachineOnWebsite';
 import { workingGroupsOptions } from '../workinggroups/queries';
 import { plural } from '../workinggroups/taskModel';
 import { useDetection } from './Filament';
@@ -472,7 +473,7 @@ function RetireCard({ machine }: { machine: Machine }) {
   );
 }
 
-/** What it is, what the printer does by itself, and beside them taking it out of use. */
+/** What it is, what the printer does by itself, and beside them its place on the website and taking it out of use. */
 export function MachineSettings({
   item,
   profile,
@@ -482,19 +483,18 @@ export function MachineSettings({
   profile: PrinterProfile | undefined;
   isPrinter: boolean;
 }) {
-  const { manageMachines } = useMachineRights();
+  const { manageMachines, manageGroups } = useMachineRights();
   const machine = item.machine!;
   return (
     <div className="mc-page mc-page--settings">
       <div className="mc-main">
-        <MachineCard machine={machine} />
+        {(manageMachines || manageGroups) && <MachineCard machine={machine} />}
         {isPrinter && manageMachines && <PrinterCard item={item} profile={profile} />}
       </div>
-      {manageMachines && (
-        <div className="mc-main">
-          <RetireCard machine={machine} />
-        </div>
-      )}
+      <div className="mc-main">
+        <MachineOnWebsite machineId={machine.id} />
+        {manageMachines && <RetireCard machine={machine} />}
+      </div>
     </div>
   );
 }

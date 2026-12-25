@@ -18,17 +18,9 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { WebsiteSlug } from './websiteSlug';
 
-/**
- * How the website draws the entries of a group.
- */
-export type WebsiteMaterialShape = typeof WebsiteMaterialShape[keyof typeof WebsiteMaterialShape];
-
-
-export const WebsiteMaterialShape = {
-  WebsiteMaterialShapeSpool: 'spool',
-  WebsiteMaterialShapeThread: 'thread',
-  WebsiteMaterialShapeSheet: 'sheet',
-  WebsiteMaterialShapeRoll: 'roll',
-  WebsiteMaterialShapePart: 'part',
-} as const;
+export interface WebsiteMachineRequest {
+  /** Null takes the machine off the website. */
+  device: WebsiteSlug | null;
+}

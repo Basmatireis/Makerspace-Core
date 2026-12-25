@@ -1,5 +1,9 @@
 import type { WebsiteImage } from '../../api/generated/models';
-import { getDownloadWebsiteImageUrl, getUploadWebsiteImageUrl } from '../../api/generated/website/website';
+import {
+  deleteWebsiteImage,
+  getDownloadWebsiteImageUrl,
+  getUploadWebsiteImageUrl,
+} from '../../api/generated/website/website';
 import { apiFetch } from '../../api/http-client';
 
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -32,3 +36,7 @@ export function uploadImageFile(file: File): Promise<WebsiteImage> {
     body: file,
   });
 }
+
+/** Deletes pictures nothing shows any more. The server keeps those that something else still uses. */
+export const discardImages = (ids: readonly string[]) =>
+  Promise.allSettled([...new Set(ids)].map((id) => deleteWebsiteImage(id)));

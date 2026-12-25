@@ -2781,6 +2781,11 @@ type WebsiteColor struct {
 	UpdatedAt      time.Time
 }
 
+type WebsiteColorName struct {
+	Color string
+	Name  []byte
+}
+
 type WebsiteConnection struct {
 	Singleton    bool
 	Address      *string
@@ -2788,33 +2793,6 @@ type WebsiteConnection struct {
 	KeyCreatedAt pgtype.Timestamptz
 	Version      int64
 	UpdatedAt    time.Time
-}
-
-type WebsiteDevice struct {
-	ID              uuid.UUID
-	Slug            string
-	Name            string
-	Category        []byte
-	Kind            []byte
-	Summary         []byte
-	Specs           []byte
-	Ideas           []byte
-	Steps           []byte
-	ImageID         *uuid.UUID
-	SceneImageID    *uuid.UUID
-	MaterialGroupID *uuid.UUID
-	Published       bool
-	ShowLive        bool
-	Position        int32
-	Version         int64
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	OnStartPage     bool
-}
-
-type WebsiteDeviceMachine struct {
-	MachineID uuid.UUID
-	DeviceID  uuid.UUID
 }
 
 type WebsiteImage struct {
@@ -2833,28 +2811,19 @@ type WebsiteImage struct {
 	UpdatedAt  time.Time
 }
 
-type WebsiteMaterial struct {
-	MaterialID uuid.UUID
-	Shown      *bool
-	Name       []byte
+type WebsiteMachine struct {
+	MachineID  uuid.UUID
+	DeviceSlug string
 }
 
-type WebsiteMaterialGroup struct {
-	ID          uuid.UUID
-	Slug        string
-	Name        []byte
-	Description []byte
-	Shape       string
-	Position    int32
-	Version     int64
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+type WebsiteMaterial struct {
+	MaterialID uuid.UUID
+	Name       []byte
 }
 
 type WebsiteMaterialType struct {
 	MaterialTypeID uuid.UUID
-	GroupID        uuid.UUID
-	ShowAll        bool
+	GroupSlug      string
 }
 
 type WebsiteMaterialTypeName struct {
@@ -2865,6 +2834,13 @@ type WebsiteMaterialTypeName struct {
 type WebsiteMaterialVariantName struct {
 	VariantID uuid.UUID
 	Name      []byte
+}
+
+type WebsitePlace struct {
+	Kind     string
+	Slug     string
+	Name     []byte
+	Position int32
 }
 
 type WebsitePost struct {

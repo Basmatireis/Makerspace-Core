@@ -18,43 +18,13 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { UUIDv7 } from './uUIDv7';
-import type { WebsiteDeviceSpec } from './websiteDeviceSpec';
 import type { WebsiteSlug } from './websiteSlug';
 import type { WebsiteText } from './websiteText';
 
-export interface WebsiteDevice {
-  id: UUIDv7;
+/**
+ * A device or a material group of the website.
+ */
+export interface WebsitePlace {
   slug: WebsiteSlug;
-  /**
-     * @minLength 1
-     * @maxLength 150
-     */
-  name: string;
-  category: WebsiteText;
-  kind: WebsiteText;
-  summary: WebsiteText;
-  /** @maxItems 12 */
-  specs: WebsiteDeviceSpec[];
-  /** @maxItems 12 */
-  ideas: WebsiteText[];
-  /** @maxItems 12 */
-  steps: WebsiteText[];
-  imageId: UUIDv7 | null;
-  sceneImageId: UUIDv7 | null;
-  materialGroupId: UUIDv7 | null;
-  /** @maxItems 20 */
-  machineIds: UUIDv7[];
-  published: boolean;
-  /** Shows the live state and progress of the linked machines. */
-  showLive: boolean;
-  /** Lists the linked machines among what is running on the home page; only counts with showLive. */
-  onStartPage: boolean;
-  /**
-     * @minimum 0
-     * @maximum 100000
-     */
-  position: number;
-  /** @minimum 1 */
-  version: number;
+  name: WebsiteText;
 }

@@ -15,6 +15,8 @@ import { formatRelative } from '../machinelogbook/shared/format';
 import { machineLogbookPaths } from '../machinelogbook/shared/paths';
 import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
 import { useCan } from '../machinelogbook/shared/useCan';
+import { useWebsiteRights } from '../website/model';
+import { machinesQuery as websiteMachinesQuery } from '../website/queries';
 import { Filament, useDetection } from './Filament';
 import { MachineArt } from './MachineArt';
 import { formatWholeHours, HoursDialog, MachineStatusDialog, ReportProblemDialog } from './MachineDialogs';
@@ -133,6 +135,9 @@ export function MachinePage() {
   const [dialog, setDialog] = useState<'status' | 'report' | null>(null);
   const { now, machine, item } = useMachineItem(machineId);
   const printer = useQuery(slotsOptions(machineId));
+  // Who runs the website chooses there which device shows the machine, once the website has told its devices.
+  const { canPublish } = useWebsiteRights();
+  const website = useQuery({ ...websiteMachinesQuery(), enabled: canPublish });
 
   const breadcrumbs = [
     { label: 'Workshop', to: machineLogbookPaths.home() },
@@ -171,7 +176,7 @@ export function MachinePage() {
     'overview',
     ...(can('machine_jobs.read') ? (['runs'] as const) : []),
     'maintenance',
-    ...(manageMachines || manageGroups ? (['settings'] as const) : []),
+    ...(manageMachines || manageGroups || website.data?.devices.length ? (['settings'] as const) : []),
   ];
   // The tab with the runs used to list the jobs.
   const requested = params.get('tab') === 'jobs' ? 'runs' : params.get('tab');

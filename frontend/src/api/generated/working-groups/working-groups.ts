@@ -2698,7 +2698,7 @@ export const getCreateWorkingGroupTodoUrl = () => {
 }
 
 /**
- * Requires being inside the group. Without a column the to-do goes to the group's first column. A machine must belong to the group (422 `machine_not_in_working_group`); usage thresholds need a machine (422 `machine_required`).
+ * Requires being inside the group. Without a column the to-do goes to the group's first column. A machine must belong to the group (422 `machine_not_in_working_group`). Maintenance that comes back is a plan of `/machine-maintenance` instead.
  * @summary Add a to-do
  */
 export const createWorkingGroupTodo = async (createWorkingGroupTodoRequest: CreateWorkingGroupTodoRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupTodoDetail> => {

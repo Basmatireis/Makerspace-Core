@@ -6696,60 +6696,12 @@ paths:
       operationId: getWebsiteMaterial
       summary: What the website shows of the inventory
       description: >-
-        Groups, active material types and active articles with their choices. Says only whether an article is there, never quantities, prices or storage locations.
+        The groups of the website, the group and names of every material type, the names of colours and of articles without a colour.
       security: [{sessionCookie: []}]
       responses:
         "200": {description: What the website shows of the inventory., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteMaterial"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /website/material/groups:
-    post:
-      tags: [Website]
-      operationId: createWebsiteMaterialGroup
-      summary: Add a material group
-      description: >-
-        Needs `website.manage` and `website.publish`, like every change to the material.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteMaterialGroupInput"}}}}
-      responses:
-        "201": {description: Add a material group., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteMaterialGroup"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /website/material/groups/{groupId}:
-    parameters:
-      - {name: groupId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
-    put:
-      tags: [Website]
-      operationId: updateWebsiteMaterialGroup
-      summary: Change a material group
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateWebsiteMaterialGroupRequest"}}}}
-      responses:
-        "200": {description: Change a material group., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteMaterialGroup"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-    delete:
-      tags: [Website]
-      operationId: deleteWebsiteMaterialGroup
-      summary: Delete a material group
-      description: >-
-        Its material types leave the website; the choices per article stay.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      responses:
-        "204": {description: Done.}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /website/material/types/{materialTypeId}:
@@ -6758,7 +6710,9 @@ paths:
     put:
       tags: [Website]
       operationId: setWebsiteMaterialType
-      summary: Put a material type in a group or take it off the website
+      summary: Choose the group of a material type on the website and its names
+      description: >-
+        Needs `website.manage` and `website.publish`, because the website shows it at once. A type in a group is on the website with all its active articles. A null name goes back to the one of the inventory; variants left out keep theirs.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteMaterialTypeRequest"}}}}
       responses:
@@ -6769,22 +6723,19 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
-  /website/material/types/{materialTypeId}/names:
-    parameters:
-      - {name: materialTypeId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+  /website/material/colors:
     put:
       tags: [Website]
-      operationId: setWebsiteMaterialTypeNames
-      summary: Set the names of a material type and its variants on the website
+      operationId: setWebsiteColorName
+      summary: Set the name of a colour on the website
       description: >-
-        Needs `website.manage` and `website.publish`. Null goes back to the name in the inventory; variants left out keep their name.
+        Needs `website.manage` and `website.publish`, because the website shows it at once. It counts for every article of this colour, whatever the case of its letters. Null goes back to the name in the inventory.
       security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteMaterialTypeNamesRequest"}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteColorName"}}}}
       responses:
         "204": {description: Done.}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
@@ -6794,7 +6745,9 @@ paths:
     put:
       tags: [Website]
       operationId: setWebsiteMaterialArticle
-      summary: Show or hide one article and set its public name
+      summary: Set the name of an article without a colour on the website
+      description: >-
+        Needs `website.manage` and `website.publish`, because the website shows it at once. An article with a colour is shown under the name of the colour.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteMaterialArticleRequest"}}}}
       responses:
@@ -6805,67 +6758,51 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
-  /website/devices:
+  /website/machines:
     get:
       tags: [Website]
-      operationId: listWebsiteDevices
-      summary: All device descriptions and the machines they may link
+      operationId: getWebsiteMachines
+      summary: The devices of the website and the machines whose state they show
       security: [{sessionCookie: []}]
       responses:
-        "200": {description: All device descriptions and the machines they may link., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteDeviceList"}}}}
+        "200": {description: The devices of the website and the machines whose state they show., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteMachines"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-    post:
-      tags: [Website]
-      operationId: createWebsiteDevice
-      summary: Describe a device
-      description: >-
-        Changing something the public website shows also needs `website.publish`.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteDeviceInput"}}}}
-      responses:
-        "201": {description: Describe a device., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteDevice"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
-  /website/devices/{deviceId}:
+  /website/machines/{machineId}:
     parameters:
-      - {name: deviceId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+      - {name: machineId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
     put:
       tags: [Website]
-      operationId: updateWebsiteDevice
-      summary: Change a device description
+      operationId: setWebsiteMachine
+      summary: Choose the device of the website that shows the state of a machine
       description: >-
-        Changing something the public website shows also needs `website.publish`.
+        Needs `website.manage` and `website.publish`, because the website shows it at once.
       security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateWebsiteDeviceRequest"}}}}
-      responses:
-        "200": {description: Change a device description., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteDevice"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-    delete:
-      tags: [Website]
-      operationId: deleteWebsiteDevice
-      summary: Delete a device description
-      description: >-
-        Changing something the public website shows also needs `website.publish`.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      parameters:
-        - {name: expectedVersion, in: query, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteMachineRequest"}}}}
       responses:
         "204": {description: Done.}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website/places:
+    put:
+      tags: [Website]
+      operationId: setWebsitePlaces
+      summary: Tell which devices and material groups the website has
+      description: >-
+        For the server of the website, at every start. Replaces what it told before, in the given order. Choices of staff for a place that is missing stay and count again when it is back.
+      security: [{websiteKey: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsitePlacesRequest"}}}}
+      responses:
+        "204": {description: Done.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /public/website/news:
@@ -6906,17 +6843,6 @@ paths:
       security: []
       responses:
         "200": {description: The material the website shows., content: {application/json: {schema: {$ref: "#/components/schemas/PublicWebsiteMaterial"}}}}
-        "429": {$ref: "#/components/responses/TooManyRequests"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /public/website/devices:
-    get:
-      tags: [Public Website]
-      operationId: getPublicWebsiteDevices
-      summary: The published devices
-      security: []
-      responses:
-        "200": {description: The published devices., content: {application/json: {schema: {$ref: "#/components/schemas/PublicWebsiteDevices"}}}}
         "429": {$ref: "#/components/responses/TooManyRequests"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
@@ -30153,11 +30079,6 @@ components:
       enum: [image, video, font]
       x-enum-varnames: [SignageAssetKindImage, SignageAssetKindVideo, SignageAssetKindFont]
     WebsiteSlug: {type: string, minLength: 1, maxLength: 100, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}
-    WebsiteMaterialShape:
-      type: string
-      description: How the website draws the entries of a group.
-      enum: [spool, thread, sheet, roll, part]
-      x-enum-varnames: [WebsiteMaterialShapeSpool, WebsiteMaterialShapeThread, WebsiteMaterialShapeSheet, WebsiteMaterialShapeRoll, WebsiteMaterialShapePart]
     AnnouncementOnScreens:
       type: object
       additionalProperties: false
@@ -30636,50 +30557,21 @@ components:
       properties:
         expectedVersion: {type: integer, format: int64, minimum: 1}
         publishedAt: {type: string, format: date-time, nullable: true}
-    WebsiteMaterialGroup:
+    WebsitePlace:
       type: object
       additionalProperties: false
-      required: [id, slug, name, description, shape, position, version]
+      description: A device or a material group of the website.
+      required: [slug, name]
       properties:
-        id: {$ref: "#/components/schemas/UUIDv7"}
         slug: {$ref: "#/components/schemas/WebsiteSlug"}
         name: {$ref: "#/components/schemas/WebsiteText"}
-        description: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
-        shape: {$ref: "#/components/schemas/WebsiteMaterialShape"}
-        position: {type: integer, minimum: 0, maximum: 100000}
-        version: {type: integer, format: int64, minimum: 1}
-    WebsiteMaterialGroupInput:
+    WebsitePlacesRequest:
       type: object
       additionalProperties: false
-      required: [name, description, shape, position]
+      required: [devices, materialGroups]
       properties:
-        name: {$ref: "#/components/schemas/WebsiteText"}
-        description: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
-        shape: {$ref: "#/components/schemas/WebsiteMaterialShape"}
-        position: {type: integer, minimum: 0, maximum: 100000}
-        slug: {$ref: "#/components/schemas/WebsiteSlug"}
-    UpdateWebsiteMaterialGroupRequest:
-      type: object
-      additionalProperties: false
-      required: [expectedVersion, name, description, shape, position]
-      properties:
-        expectedVersion: {type: integer, format: int64, minimum: 1}
-        name: {$ref: "#/components/schemas/WebsiteText"}
-        description: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
-        shape: {$ref: "#/components/schemas/WebsiteMaterialShape"}
-        position: {type: integer, minimum: 0, maximum: 100000}
-        slug: {$ref: "#/components/schemas/WebsiteSlug"}
-    WebsiteMaterialType:
-      type: object
-      additionalProperties: false
-      required: [id, name, groupId, showAll, publicName, variants]
-      properties:
-        id: {$ref: "#/components/schemas/UUIDv7"}
-        name: {type: string}
-        groupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
-        showAll: {type: boolean}
-        publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "The name on the website; null shows the name in the inventory."}
-        variants: {type: array, items: {$ref: "#/components/schemas/WebsiteMaterialVariant"}}
+        devices: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/WebsitePlace"}}
+        materialGroups: {type: array, maxItems: 100, items: {$ref: "#/components/schemas/WebsitePlace"}}
     WebsiteMaterialVariant:
       type: object
       additionalProperties: false
@@ -30688,6 +30580,39 @@ components:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string}
         publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
+    WebsiteMaterialType:
+      type: object
+      additionalProperties: false
+      required: [id, name, group, publicName, variants]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        group: {allOf: [{$ref: "#/components/schemas/WebsiteSlug"}], nullable: true, description: "Null while the type is not on the website."}
+        publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "The name on the website; null shows the name in the inventory. Without an English name the one of the inventory stands in."}
+        variants: {type: array, items: {$ref: "#/components/schemas/WebsiteMaterialVariant"}}
+    WebsiteColorName:
+      type: object
+      additionalProperties: false
+      required: [color, publicName]
+      properties:
+        color: {type: string, minLength: 1, maxLength: 200, description: "The colour of the inventory; answers have it in lower case."}
+        publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
+    WebsiteArticleName:
+      type: object
+      additionalProperties: false
+      required: [id, publicName]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        publicName: {$ref: "#/components/schemas/WebsiteText"}
+    WebsiteMaterial:
+      type: object
+      additionalProperties: false
+      required: [groups, types, colors, articles]
+      properties:
+        groups: {type: array, items: {$ref: "#/components/schemas/WebsitePlace"}}
+        types: {type: array, items: {$ref: "#/components/schemas/WebsiteMaterialType"}}
+        colors: {type: array, items: {$ref: "#/components/schemas/WebsiteColorName"}}
+        articles: {type: array, description: "Only articles with a name for the website.", items: {$ref: "#/components/schemas/WebsiteArticleName"}}
     WebsiteMaterialVariantName:
       type: object
       additionalProperties: false
@@ -30695,138 +30620,42 @@ components:
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
-    WebsiteMaterialTypeNamesRequest:
-      type: object
-      additionalProperties: false
-      required: [publicName, variants]
-      properties:
-        publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
-        variants: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/WebsiteMaterialVariantName"}}
-    WebsiteMaterialArticle:
-      type: object
-      additionalProperties: false
-      required: [id, materialTypeId, name, colorName, colorHex, variant, manufacturer, available, shown, publicName, public]
-      properties:
-        id: {$ref: "#/components/schemas/UUIDv7"}
-        materialTypeId: {$ref: "#/components/schemas/UUIDv7"}
-        name: {type: string}
-        colorName: {type: string, nullable: true, maxLength: 200}
-        colorHex: {type: string, nullable: true, maxLength: 7}
-        variant: {type: string, nullable: true, maxLength: 80}
-        manufacturer: {type: string, nullable: true, maxLength: 150}
-        available: {type: boolean}
-        shown: {type: boolean, nullable: true, description: "Null follows the material type."}
-        publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
-        public: {type: boolean, description: "Whether the website shows the article now."}
-    WebsiteMaterial:
-      type: object
-      additionalProperties: false
-      required: [groups, types, articles]
-      properties:
-        groups: {type: array, items: {$ref: "#/components/schemas/WebsiteMaterialGroup"}}
-        types: {type: array, items: {$ref: "#/components/schemas/WebsiteMaterialType"}}
-        articles: {type: array, items: {$ref: "#/components/schemas/WebsiteMaterialArticle"}}
     WebsiteMaterialTypeRequest:
       type: object
       additionalProperties: false
-      required: [groupId, showAll]
+      required: [group, publicName, variants]
       properties:
-        groupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Null takes the type off the website."}
-        showAll: {type: boolean, description: "Shows every article that is not hidden itself."}
+        group: {allOf: [{$ref: "#/components/schemas/WebsiteSlug"}], nullable: true, description: "Null takes the type off the website."}
+        publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
+        variants: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/WebsiteMaterialVariantName"}}
     WebsiteMaterialArticleRequest:
       type: object
       additionalProperties: false
-      required: [shown, publicName]
+      required: [publicName]
       properties:
-        shown: {type: boolean, nullable: true}
         publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
-    WebsiteDeviceSpec:
+    WebsiteMachine:
       type: object
       additionalProperties: false
-      required: [label, value]
-      properties:
-        label: {$ref: "#/components/schemas/WebsiteText"}
-        value: {$ref: "#/components/schemas/WebsiteText"}
-    WebsiteDevice:
-      type: object
-      additionalProperties: false
-      required: [id, slug, name, category, kind, summary, specs, ideas, steps, imageId, sceneImageId, materialGroupId, machineIds, published, showLive, onStartPage, position, version]
-      properties:
-        id: {$ref: "#/components/schemas/UUIDv7"}
-        slug: {$ref: "#/components/schemas/WebsiteSlug"}
-        name: {type: string, minLength: 1, maxLength: 150}
-        category: {$ref: "#/components/schemas/WebsiteText"}
-        kind: {$ref: "#/components/schemas/WebsiteText"}
-        summary: {$ref: "#/components/schemas/WebsiteText"}
-        specs: {type: array, maxItems: 12, items: {$ref: "#/components/schemas/WebsiteDeviceSpec"}}
-        ideas: {type: array, maxItems: 12, items: {$ref: "#/components/schemas/WebsiteText"}}
-        steps: {type: array, maxItems: 12, items: {$ref: "#/components/schemas/WebsiteText"}}
-        imageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
-        sceneImageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
-        materialGroupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
-        machineIds: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}}
-        published: {type: boolean}
-        showLive: {type: boolean, description: "Shows the live state and progress of the linked machines."}
-        onStartPage: {type: boolean, description: "Lists the linked machines among what is running on the home page; only counts with showLive."}
-        position: {type: integer, minimum: 0, maximum: 100000}
-        version: {type: integer, format: int64, minimum: 1}
-    WebsiteMachineChoice:
-      type: object
-      additionalProperties: false
-      required: [id, name]
+      required: [id, name, device, status]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string}
-    WebsiteDeviceList:
+        device: {$ref: "#/components/schemas/WebsiteSlug"}
+        status: {$ref: "#/components/schemas/PublicWebsiteMachineStatus"}
+    WebsiteMachines:
       type: object
       additionalProperties: false
-      required: [items, machines]
+      required: [devices, machines]
       properties:
-        items: {type: array, items: {$ref: "#/components/schemas/WebsiteDevice"}}
-        machines: {type: array, items: {$ref: "#/components/schemas/WebsiteMachineChoice"}}
-    WebsiteDeviceInput:
+        devices: {type: array, items: {$ref: "#/components/schemas/WebsitePlace"}}
+        machines: {type: array, description: "Only machines with a device.", items: {$ref: "#/components/schemas/WebsiteMachine"}}
+    WebsiteMachineRequest:
       type: object
       additionalProperties: false
-      required: [name, category, kind, summary, specs, ideas, steps, imageId, sceneImageId, materialGroupId, machineIds, published, showLive, position]
+      required: [device]
       properties:
-        name: {type: string, minLength: 1, maxLength: 150}
-        category: {$ref: "#/components/schemas/WebsiteText"}
-        kind: {$ref: "#/components/schemas/WebsiteText"}
-        summary: {$ref: "#/components/schemas/WebsiteText"}
-        specs: {type: array, maxItems: 12, items: {$ref: "#/components/schemas/WebsiteDeviceSpec"}}
-        ideas: {type: array, maxItems: 12, items: {$ref: "#/components/schemas/WebsiteText"}}
-        steps: {type: array, maxItems: 12, items: {$ref: "#/components/schemas/WebsiteText"}}
-        imageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
-        sceneImageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
-        materialGroupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
-        machineIds: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}}
-        published: {type: boolean}
-        showLive: {type: boolean, description: "Shows the live state and progress of the linked machines."}
-        onStartPage: {type: boolean, description: "As in WebsiteDevice; false when absent."}
-        position: {type: integer, minimum: 0, maximum: 100000}
-        slug: {$ref: "#/components/schemas/WebsiteSlug"}
-    UpdateWebsiteDeviceRequest:
-      type: object
-      additionalProperties: false
-      required: [expectedVersion, name, category, kind, summary, specs, ideas, steps, imageId, sceneImageId, materialGroupId, machineIds, published, showLive, position]
-      properties:
-        expectedVersion: {type: integer, format: int64, minimum: 1}
-        name: {type: string, minLength: 1, maxLength: 150}
-        category: {$ref: "#/components/schemas/WebsiteText"}
-        kind: {$ref: "#/components/schemas/WebsiteText"}
-        summary: {$ref: "#/components/schemas/WebsiteText"}
-        specs: {type: array, maxItems: 12, items: {$ref: "#/components/schemas/WebsiteDeviceSpec"}}
-        ideas: {type: array, maxItems: 12, items: {$ref: "#/components/schemas/WebsiteText"}}
-        steps: {type: array, maxItems: 12, items: {$ref: "#/components/schemas/WebsiteText"}}
-        imageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
-        sceneImageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
-        materialGroupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
-        machineIds: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}}
-        published: {type: boolean}
-        showLive: {type: boolean, description: "Shows the live state and progress of the linked machines."}
-        onStartPage: {type: boolean, description: "As in WebsiteDevice; absent leaves it as it is."}
-        position: {type: integer, minimum: 0, maximum: 100000}
-        slug: {$ref: "#/components/schemas/WebsiteSlug"}
+        device: {allOf: [{$ref: "#/components/schemas/WebsiteSlug"}], nullable: true, description: "Null takes the machine off the website."}
     PublicWebsiteImage:
       type: object
       additionalProperties: false
@@ -30909,12 +30738,10 @@ components:
     PublicWebsiteMaterialGroup:
       type: object
       additionalProperties: false
-      required: [slug, name, description, shape, items]
+      required: [slug, name, items]
       properties:
         slug: {$ref: "#/components/schemas/WebsiteSlug"}
         name: {$ref: "#/components/schemas/WebsiteText"}
-        description: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
-        shape: {$ref: "#/components/schemas/WebsiteMaterialShape"}
         items: {type: array, items: {$ref: "#/components/schemas/PublicWebsiteMaterialItem"}}
     PublicWebsiteMaterial:
       type: object
@@ -30922,28 +30749,6 @@ components:
       required: [groups]
       properties:
         groups: {type: array, items: {$ref: "#/components/schemas/PublicWebsiteMaterialGroup"}}
-    PublicWebsiteDevice:
-      type: object
-      additionalProperties: false
-      required: [slug, name, category, kind, summary, specs, ideas, steps, image, sceneImage, materialGroup]
-      properties:
-        slug: {$ref: "#/components/schemas/WebsiteSlug"}
-        name: {type: string}
-        category: {$ref: "#/components/schemas/WebsiteText"}
-        kind: {$ref: "#/components/schemas/WebsiteText"}
-        summary: {$ref: "#/components/schemas/WebsiteText"}
-        specs: {type: array, items: {$ref: "#/components/schemas/WebsiteDeviceSpec"}}
-        ideas: {type: array, items: {$ref: "#/components/schemas/WebsiteText"}}
-        steps: {type: array, items: {$ref: "#/components/schemas/WebsiteText"}}
-        image: {allOf: [{$ref: "#/components/schemas/PublicWebsiteImage"}], nullable: true}
-        sceneImage: {allOf: [{$ref: "#/components/schemas/PublicWebsiteImage"}], nullable: true}
-        materialGroup: {allOf: [{$ref: "#/components/schemas/WebsiteSlug"}], nullable: true}
-    PublicWebsiteDevices:
-      type: object
-      additionalProperties: false
-      required: [items]
-      properties:
-        items: {type: array, items: {$ref: "#/components/schemas/PublicWebsiteDevice"}}
     PublicWebsiteMachineStatus:
       type: string
       description: >-
@@ -30953,11 +30758,10 @@ components:
     PublicWebsiteMachine:
       type: object
       additionalProperties: false
-      required: [name, device, onStartPage, status, limited, availableFrom, state, progressPercent, remainingMinutes]
+      required: [name, device, status, limited, availableFrom, state, progressPercent, remainingMinutes]
       properties:
         name: {type: string}
         device: {$ref: "#/components/schemas/WebsiteSlug"}
-        onStartPage: {type: boolean, description: "Whether the home page lists it among what is running; the switch of its device."}
         status: {$ref: "#/components/schemas/PublicWebsiteMachineStatus"}
         limited: {type: boolean, description: "The machine works with limits; only with available and in_use."}
         availableFrom: {type: string, format: date, nullable: true, description: "Expected day the machine works again; only with maintenance and out_of_order, null when unknown or already past."}

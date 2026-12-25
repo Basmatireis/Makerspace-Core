@@ -21,7 +21,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { canAccessOpenDays, canAccessSettings, hasAnyPermission, hasPermission } from '../features/auth/permissions';
 import { ANNOUNCEMENT_PERMISSIONS } from '../features/announcements/permissions';
 
-type NavigationGroupId = 'operations' | 'people' | 'workshop' | 'sales' | 'signage' | 'website' | 'working-groups';
+type NavigationGroupId = 'operations' | 'people' | 'workshop' | 'sales' | 'signage' | 'working-groups';
 
 interface NavigationItem {
   label: string;
@@ -97,7 +97,6 @@ function activeGroupForPath(pathname: string): NavigationGroupId | null {
   )
     return 'sales';
   if (pathname.startsWith('/signage')) return 'signage';
-  if (pathname.startsWith('/website')) return 'website';
   if (pathname.startsWith('/working-groups')) return 'working-groups';
   return null;
 }
@@ -177,24 +176,6 @@ export function AppNavigation({ currentUser, legal, onNavigate }: AppNavigationP
       active: pathname.startsWith('/signage/content') || pathname.startsWith('/signage/scenes'),
     });
     signage.push({ label: 'Media', to: '/signage/media', active: pathname.startsWith('/signage/media') });
-  }
-
-  const website: NavigationItem[] = [];
-  if (hasPermission(currentUser, 'website.read')) {
-    const websitePages = [
-      ['Posts', 'posts'],
-      ['Material', 'material'],
-      ['Devices', 'devices'],
-      ['Images & colours', 'images'],
-    ] as const;
-    for (const [label, segment] of websitePages) {
-      const to = `/website/${segment}`;
-      website.push({ label, to, active: pathname.startsWith(to) });
-    }
-  }
-  if (hasPermission(currentUser, 'website.connection.manage')) {
-    const to = '/website/connection';
-    website.push({ label: 'Connection', to, active: pathname.startsWith(to) });
   }
 
   const workingGroups: NavigationItem[] = [];
@@ -282,7 +263,19 @@ export function AppNavigation({ currentUser, legal, onNavigate }: AppNavigationP
         {renderGroup('operations', 'Operations', Calendar, operations)}
         {renderGroup('working-groups', 'Working groups', UserMultiple, workingGroups)}
         {renderGroup('signage', 'Signage', Screen, signage)}
-        {renderGroup('website', 'Website', Earth, website)}
+        {hasPermission(currentUser, 'website.read') && (
+          <SideNavLink
+            as={Link}
+            to="/website/posts"
+            data-guide="nav-website"
+            isActive={pathname.startsWith('/website')}
+            aria-current={pathname.startsWith('/website') ? 'page' : undefined}
+            renderIcon={Earth}
+            onClick={onNavigate}
+          >
+            Website
+          </SideNavLink>
+        )}
         {renderGroup('people', 'Directory', UserMultiple, people)}
         {showAdministration && (
           <>
