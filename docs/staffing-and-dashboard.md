@@ -25,6 +25,7 @@ One set of rules (`GET /staffing-rules` with `supervisor_dashboard.read` or `ope
 | Default deadline    | The sign-up deadline of a period that sets none: `period_end` (default) or `two_weeks_before_end`. A deadline set on the period always wins.                                 |
 | Exceptions          | A minimum (0 to 20) per **extra** role. Membership roles cannot have one.                                                                                                    |
 | Excusals            | Per person and period, see below.                                                                                                                                            |
+| Room access         | What a person needs to earn room access and whether trainees can, see [Room access](#room-access).                                                                           |
 
 **Minimum of a person.** The membership's minimum, or the lowest exception among the person's extra roles when that is lower (an exception of 0 switches the minimum off for its holders); an excusal for the period overrides both with 0. This is resolved in one place (`staffing.Minimums`) and used by the status, the staffing page and the dashboard's semester tile. The minimum source (`membership`, the exception's role name, or `excused`) is part of every row. An exception applies to everybody holding the role at once. The rules travel with the configuration export (`staffingRules` section, see [configuration-transfer.md](configuration-transfer.md)).
 
@@ -33,17 +34,33 @@ One set of rules (`GET /staffing-rules` with `supervisor_dashboard.read` or `ope
 ## Semester standing
 
 - **Semester.** A semester is an open-day period. The current semester is the non-draft, non-archived period whose dates contain today; otherwise the next upcoming one, otherwise the most recent past one. The semester carries `signUpBy`, the date shown in the dashboard's "Sign up for … more by …" hint: the period's own sign-up deadline, else the rules' default deadline.
-- **Counting.** Being signed up is enough: staffed (ended) plus booked (upcoming) open days, as the rules count them, reach the minimum, and supervisor and trainee places both count, so a trainee promoted mid-semester keeps their open days. Missing the minimum costs room access; access is changed by hand in the access system, the app only shows the status.
+- **Counting.** Being signed up is enough: staffed (ended) plus booked (upcoming) open days, as the rules count them, reach the minimum, and supervisor and trainee places both count, so a trainee promoted mid-semester keeps their open days. Missing the minimum costs room access; see [Room access](#room-access).
 - **Status per person.** `fulfilled` (staffed plus booked reach the minimum), `missing` (n missing), `ready` (a trainee with enough open days staffed as trainee), `excused`, `no_minimum` (minimum 0 without an excusal).
 - **Warnings.** Only empty supervisor places make an open day short-staffed; empty trainee places never warn.
 
 ## Supervisor staffing page
 
-People › Staffing (`/people/staffing`, `supervisor_dashboard.read`) has two tabs. **People** lists everyone with the supervisor or trainee membership; **Rules** holds the staffing rules and exceptions (editing needs `open_days.manage`).
+People › Staffing (`/people/staffing`, `supervisor_dashboard.read`) has two tabs. **People** lists everyone with the supervisor or trainee membership, and visitors who still have room access; **Rules** holds the staffing rules and exceptions (editing needs `open_days.manage`).
 
-The People table shows the system role and extra roles, progress against the person's own minimum, lab rules, next open day and status, sorted by what needs action, with pagination, column sorting and CSV export. The key figures (below minimum, ready for supervisor, below minimum with nothing coming up, lab rules not confirmed) are one-click filter shortcuts. The visible Filters button (red count) offers system role, status, extra role, **training**, signed up and lab rules; the search matches name, roles, training categories, status and lab rules label. The training filter uses the competency categories of the person's training records (trained or trainer, active categories and trainings only, see [trainings.md](trainings.md)); every row of `GET /supervisor-dashboard` carries them as `competencies`, readable with the same `supervisor_dashboard.read` permission.
+Above the table, **to-do cards** list who has earned room access and should get it, who no longer has earned it and should lose it, and which trainees are ready for supervisor, each with the reason and the one action needed. A card shows three people; "Show all" filters the table to everybody on it. An empty card disappears.
 
-A fixed detail panel (beside the table from 92 rem, a bottom sheet below) shows the person's upcoming open days and offers, depending on permissions: assigning them to an open day, removing an upcoming assignment, confirming the Lab Rules for them, changing the membership and excusing them for the semester. `GET /supervisor-dashboard?periodId=` evaluates another period (a draft only for `open_days.manage`).
+The table shows room access (with the date it was recorded), open days against the person's own minimum, last and next open day and trainings, and marks unconfirmed Lab Rules. People whose recorded access does not match what they earned come first. It has pagination, column sorting and CSV export. "Below minimum", "Trainees" and "Access not recorded" are one-click filters; the Filters button (red count) offers to-do, room access, system role, open days, extra role, **training** and lab rules. The search matches name, roles, working groups, training categories, access, status and lab rules label. The training filter uses the competency categories of the person's training records (trained or trainer, active categories and trainings only, see [trainings.md](trainings.md)); every row of `GET /supervisor-dashboard` carries them as `competencies`, readable with the same `supervisor_dashboard.read` permission. Working groups are part of a row only with `working_groups.read`.
+
+Selected rows can be handled together: record access given or taken away (`open_days.manage`) and make several trainees supervisors (`people.roles.assign`). The dialog ticks the trainees who are ready; anyone else needs a deliberate tick.
+
+A fixed detail panel (beside the table from 92 rem, a bottom sheet below) shows the conditions for room access, the access history, the open days, up to four earlier semesters and all trainings (`GET /supervisor-dashboard/people/{personId}`; the e-mail address only for people who may read the person). Depending on permissions it offers: recording room access with a note, assigning the person to an open day, removing an upcoming assignment, changing the membership and excusing them for the semester. `GET /supervisor-dashboard?periodId=` evaluates another period (a draft only for `open_days.manage`); room access always follows the current semester.
+
+## Room access
+
+Doors are opened by a separate access system that the app is not connected to. The app keeps two things apart: whether somebody **has** access right now, which is recorded by hand, and whether they have **earned** it, which it works out.
+
+- **Recording.** `POST /room-access-entries` (`open_days.manage`) records for up to 200 people that access was given or taken away, with an optional note (up to 200 characters). A person's latest entry is their current state; without one the state is _not recorded_. People who already have the state get no new entry. `POST /room-access-entries/withdraw` removes entries recorded by mistake (the page's Undo), but only a person's latest one. Both write audit events without the note.
+- **Earned.** Supervisors, and trainees when the rules say so, have earned access when they meet every condition switched on in the rules: open-day minimum of the current semester reached (signed up is enough; excused people and people without a minimum count as reached), current Lab Rules confirmed when they are required, profile photo uploaded. By default trainees can earn it and the photo is not needed.
+- **To give.** No access is recorded and the person has earned it.
+- **To take away.** Access is recorded and a condition is not met. Open days alone only count after the sign-up deadline of the semester. Because that deadline is by default the last day of the semester, a missed minimum still counts after the next semester has begun, until the person has signed up for enough open days again or access is given to them anew.
+- **Visitors** are listed only while they are recorded to have access, so it is not forgotten when somebody leaves the team.
+
+The history is part of the person's data export, moves with a people merge and is deleted with the person.
 
 ## Personal dashboard
 

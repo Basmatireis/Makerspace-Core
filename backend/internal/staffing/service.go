@@ -125,6 +125,10 @@ func (s *Service) UpdateRulesTx(
 	if err != nil {
 		return Rules{}, err
 	}
+	roomAccess := roomAccessRulesOf(current)
+	if input.RoomAccess != nil {
+		roomAccess = *input.RoomAccess
+	}
 	actor := principal.AccountID
 	row, err := queries.UpdateStaffingRules(ctx, staffingdb.UpdateStaffingRulesParams{
 		SupervisorMinimum:  int32(input.SupervisorMinimum), //nolint:gosec // validated to 0..20
@@ -133,6 +137,8 @@ func (s *Service) UpdateRulesTx(
 		WarningWindowDays:  int32(input.WarningWindowDays), //nolint:gosec // validated to 1..60
 		CountBy:            string(input.CountBy),
 		DefaultDeadline:    string(input.DefaultDeadline),
+		RoomAccessTrainees: roomAccess.Trainees, RoomAccessOpenDays: roomAccess.OpenDays,
+		RoomAccessLabRules: roomAccess.LabRules, RoomAccessProfilePhoto: roomAccess.ProfilePhoto,
 		UpdatedByAccountID: &actor,
 		ExpectedVersion:    input.ExpectedVersion,
 	})
@@ -206,7 +212,7 @@ func changedRuleFields(
 	before []staffingdb.ListStaffingRuleExceptionsRow,
 	after []staffingdb.ListStaffingRuleExceptionsRow,
 ) []string {
-	changed := make([]string, 0, 7)
+	changed := make([]string, 0, 8)
 	if int(current.SupervisorMinimum) != input.SupervisorMinimum {
 		changed = append(changed, "supervisorMinimum")
 	}
@@ -224,6 +230,9 @@ func changedRuleFields(
 	}
 	if current.DefaultDeadline != string(input.DefaultDeadline) {
 		changed = append(changed, "defaultDeadline")
+	}
+	if input.RoomAccess != nil && roomAccessRulesOf(current) != *input.RoomAccess {
+		changed = append(changed, "roomAccess")
 	}
 	if !slices.EqualFunc(before, after, func(a, b staffingdb.ListStaffingRuleExceptionsRow) bool {
 		return a.RoleID == b.RoleID && a.Minimum == b.Minimum
@@ -364,6 +373,7 @@ func rulesFromRow(row staffingdb.StaffingRule, exceptions []staffingdb.ListStaff
 		CountBy:           CountBy(row.CountBy),
 		DefaultDeadline:   DefaultDeadline(row.DefaultDeadline),
 		Exceptions:        make([]Exception, 0, len(exceptions)),
+		RoomAccess:        roomAccessRulesOf(row),
 		Version:           row.Version,
 		UpdatedAt:         row.UpdatedAt,
 	}

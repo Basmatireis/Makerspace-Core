@@ -1,30 +1,37 @@
 import {
   Button,
   Pagination,
-  ProgressBar,
   Table,
+  TableBatchAction,
+  TableBatchActions,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableHeader,
   TableRow,
+  TableSelectAll,
+  TableSelectRow,
   TableToolbar,
   TableToolbarContent,
   TableToolbarSearch,
   Tag,
 } from '@carbon/react';
-import { Download } from '@carbon/icons-react';
-import type { StaffingStatus, SupervisorRow } from '../../api/generated/models';
+import { Download, Locked, Unlocked, UserFollow, WarningFilled } from '@carbon/icons-react';
+import type { SupervisorRow } from '../../api/generated/models';
 import { EmptyState } from '../../app/PageState';
 import { TableFilters } from '../../app/components/TableFilters';
+import { formatDate } from '../../app/dateTime';
+import { AccessLabel, DayPips, InitialsAvatar } from './StaffingParts';
 import {
+  accessState,
   activeFilterCount,
+  daysText,
   labRulesGroup,
-  labRulesLabel,
   membershipLabel,
   nextOpenDayText,
   type FilterDef,
+  type FilterKey,
   type SortKey,
   type SortState,
   type StaffingFilterValues,
@@ -32,31 +39,31 @@ import {
 
 const PAGE_SIZES = [10, 25, 50, 100];
 
-const COLUMNS: Array<{ key: SortKey; header: string; className?: string }> = [
-  { key: 'name', header: 'Name' },
-  { key: 'membership', header: 'System role', className: 'st-col--role' },
-  { key: 'progress', header: 'This semester' },
-  { key: 'status', header: 'Status', className: 'st-col--status' },
-  { key: 'next', header: 'Next open day', className: 'st-col--next' },
-  { key: 'labRules', header: 'Lab rules', className: 'st-col--lab' },
+const COLUMNS: Array<{ key: SortKey | null; header: string; className?: string }> = [
+  { key: 'name', header: 'Person' },
+  { key: 'access', header: 'Room access' },
+  { key: 'progress', header: 'Open days' },
+  { key: 'next', header: 'Last and next', className: 'st-col--when' },
+  { key: null, header: 'Trainings', className: 'st-col--trainings' },
 ];
 
-type TagColor = 'green' | 'red' | 'purple' | 'warm-gray' | 'gray';
-
-const STATUS_TAGS: Record<StaffingStatus, { label: (row: SupervisorRow) => string; type: TagColor }> = {
-  fulfilled: { label: () => 'Minimum reached', type: 'green' },
-  missing: { label: (row) => `${row.missing} missing`, type: 'red' },
-  ready: { label: () => 'Ready for supervisor', type: 'purple' },
-  excused: { label: () => 'Excused', type: 'warm-gray' },
-  no_minimum: { label: () => 'No minimum', type: 'gray' },
-};
-
-export function StatusTag({ row }: { row: SupervisorRow }) {
-  const tag = STATUS_TAGS[row.status];
+/** One line however many trainings there are; the panel lists them all. */
+function Trainings({ row }: { row: SupervisorRow }) {
+  if (row.competencies.length === 0) return <span className="st-secondary">None</span>;
+  const [first, ...rest] = row.competencies;
+  const others = rest.map((item) => item.label).join(', ');
   return (
-    <Tag type={tag.type} size="sm">
-      {tag.label(row)}
-    </Tag>
+    <span className="st-tags" title={others || undefined}>
+      <Tag size="sm" type="cool-gray">
+        {first.label}
+      </Tag>
+      {rest.length > 0 && (
+        <>
+          <span aria-hidden="true">+{rest.length}</span>
+          <span className="cds--visually-hidden">{others}</span>
+        </>
+      )}
+    </span>
   );
 }
 
@@ -71,6 +78,15 @@ type Props = {
   pageSize: number;
   selectedId: string | null;
   hasAnyRows: boolean;
+  /** People whose access nobody has recorded yet. */
+  unrecorded: number;
+  /** The chosen rows for the batch actions; the checkboxes only show to people who may use one of them. */
+  chosen: SupervisorRow[];
+  can: { access: boolean; promote: boolean };
+  pending: boolean;
+  onChoose: (personIds: string[]) => void;
+  onRecord: (hasAccess: boolean) => void;
+  onPromote: () => void;
   onSearch: (value: string) => void;
   onFilters: (values: StaffingFilterValues) => void;
   onSort: (key: SortKey) => void;
@@ -79,7 +95,7 @@ type Props = {
   onExport: () => void;
 };
 
-/** The people of a semester against their minimum. A row selects the person for the detail panel. */
+/** The people of a semester with their access and open days. A row selects the person for the detail panel. */
 export function StaffingTable({
   rows,
   filterDefs,
@@ -90,6 +106,13 @@ export function StaffingTable({
   pageSize,
   selectedId,
   hasAnyRows,
+  unrecorded,
+  chosen,
+  can,
+  pending,
+  onChoose,
+  onRecord,
+  onPromote,
   onSearch,
   onFilters,
   onSort,
@@ -101,104 +124,202 @@ export function StaffingTable({
   const currentPage = Math.min(page, pageCount);
   const pageRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const filtered = search.trim() !== '' || activeFilterCount(filters) > 0;
+  const selectable = can.access || can.promote;
+  const chosenIds = new Set(chosen.map((row) => row.personId));
+  const chosenOnPage = pageRows.filter((row) => chosenIds.has(row.personId)).length;
+  const trainees = chosen.filter((row) => row.membership === 'trainee').length;
+  const batching = chosen.length > 0;
+
+  const toggleFilter = (key: FilterKey, value: string) => {
+    const values = filters[key] ?? [];
+    onFilters({
+      ...filters,
+      [key]: values.includes(value) ? values.filter((item) => item !== value) : [...values, value],
+    });
+  };
+  const quick = (label: string, key: FilterKey, value: string) => (
+    <Button
+      kind="ghost"
+      size="lg"
+      className="st-quick"
+      aria-pressed={Boolean(filters[key]?.includes(value))}
+      onClick={() => toggleFilter(key, value)}
+    >
+      {label}
+    </Button>
+  );
+  const choosePage = () => {
+    const onPage = new Set(pageRows.map((row) => row.personId));
+    const elsewhere = [...chosenIds].filter((id) => !onPage.has(id));
+    onChoose(chosenOnPage === pageRows.length ? elsewhere : [...elsewhere, ...onPage]);
+  };
 
   return (
     <TableContainer className="st-table">
       <TableToolbar aria-label="People toolbar">
-        <TableToolbarContent>
+        {selectable && (
+          <TableBatchActions
+            totalSelected={chosen.length}
+            shouldShowBatchActions={batching}
+            onCancel={() => onChoose([])}
+            translateWithId={(id, state) =>
+              id === 'carbon.table.batch.cancel' ? 'Cancel' : `${state?.totalSelected ?? 0} selected`
+            }
+          >
+            {can.access && (
+              <TableBatchAction
+                tabIndex={batching ? 0 : -1}
+                renderIcon={Unlocked}
+                disabled={pending}
+                onClick={() => onRecord(true)}
+              >
+                Access given
+              </TableBatchAction>
+            )}
+            {can.access && (
+              <TableBatchAction
+                tabIndex={batching ? 0 : -1}
+                renderIcon={Locked}
+                disabled={pending}
+                onClick={() => onRecord(false)}
+              >
+                Access taken away
+              </TableBatchAction>
+            )}
+            {can.promote && trainees > 0 && (
+              <TableBatchAction
+                renderIcon={UserFollow}
+                onClick={onPromote}
+              >{`Make supervisor (${trainees})`}</TableBatchAction>
+            )}
+          </TableBatchActions>
+        )}
+        <TableToolbarContent aria-hidden={batching || undefined} inert={batching}>
           <TableToolbarSearch
             persistent
             id="staffing-search"
             labelText="Search people"
-            placeholder="Search by name, role or status"
+            placeholder="Name, role, group or training"
             value={search}
             onChange={(_event, value) => onSearch(value ?? '')}
             onClear={() => onSearch('')}
           />
+          {quick('Below minimum', 'days', 'missing')}
+          {quick('Trainees', 'membership', 'trainee')}
+          {unrecorded > 0 && quick(`Access not recorded (${unrecorded})`, 'access', 'unknown')}
           <TableFilters label="Staffing filters" defs={filterDefs} values={filters} onChange={onFilters} />
           <Button
             kind="ghost"
             size="lg"
+            hasIconOnly
+            iconDescription="Export CSV"
+            tooltipPosition="bottom"
+            tooltipAlignment="end"
             renderIcon={Download}
             disabled={rows.length === 0}
             onClick={onExport}
             className="st-export"
-          >
-            Export CSV
-          </Button>
+          />
         </TableToolbarContent>
       </TableToolbar>
-      <Table aria-label="People this semester">
+      <Table aria-label="People this semester" size="xl">
         <TableHead>
           <TableRow>
-            {COLUMNS.map((column) => (
-              <TableHeader
-                key={column.key}
-                className={column.className}
-                isSortable
-                isSortHeader={sort?.key === column.key}
-                sortDirection={sort?.key === column.key ? (sort.direction === 'asc' ? 'ASC' : 'DESC') : 'NONE'}
-                onClick={() => onSort(column.key)}
-              >
-                {column.header}
-              </TableHeader>
-            ))}
+            {selectable && (
+              <TableSelectAll
+                id="staffing-select-all"
+                name="staffing-select-all"
+                aria-label="Select everyone on this page"
+                checked={pageRows.length > 0 && chosenOnPage === pageRows.length}
+                indeterminate={chosenOnPage > 0 && chosenOnPage < pageRows.length}
+                onSelect={choosePage}
+              />
+            )}
+            {COLUMNS.map(({ key, header, className }) =>
+              key ? (
+                <TableHeader
+                  key={header}
+                  className={className}
+                  isSortable
+                  isSortHeader={sort?.key === key}
+                  sortDirection={sort?.key === key ? (sort.direction === 'asc' ? 'ASC' : 'DESC') : 'NONE'}
+                  onClick={() => onSort(key)}
+                >
+                  {header}
+                </TableHeader>
+              ) : (
+                <TableHeader key={header} className={className}>
+                  {header}
+                </TableHeader>
+              ),
+            )}
           </TableRow>
         </TableHead>
         <TableBody>
           {pageRows.map((row) => {
             const selected = row.personId === selectedId;
-            const signedUp = row.staffed + row.booked;
             const next = nextOpenDayText(row);
+            const { todo } = row.roomAccess;
             return (
-              <TableRow key={row.personId} isSelected={selected} onClick={() => onSelect(row.personId)}>
+              <TableRow
+                key={row.personId}
+                isSelected={selected || chosenIds.has(row.personId)}
+                onClick={() => onSelect(row.personId)}
+              >
+                {selectable && (
+                  <TableSelectRow
+                    id={`staffing-select-${row.personId}`}
+                    name={`staffing-select-${row.personId}`}
+                    aria-label={`Select ${row.name}`}
+                    checked={chosenIds.has(row.personId)}
+                    onSelect={(event) => {
+                      event.stopPropagation();
+                      onChoose(
+                        chosenIds.has(row.personId)
+                          ? [...chosenIds].filter((id) => id !== row.personId)
+                          : [...chosenIds, row.personId],
+                      );
+                    }}
+                  />
+                )}
                 <TableCell>
                   <button type="button" className="st-row-button" aria-pressed={selected}>
+                    <InitialsAvatar name={row.name} />
                     <span className="st-name">
                       <span>{row.name}</span>
-                      {row.extraRoles.length > 0 && <small>{row.extraRoles.join(', ')}</small>}
-                      <small className="st-name__phone">
-                        {membershipLabel(row.membership)} · {signedUp} of {row.minimum}
+                      <small>
+                        {[membershipLabel(row.membership), ...row.extraRoles, ...row.workingGroups].join(' · ')}
                       </small>
+                      {labRulesGroup(row) === 'not_confirmed' && (
+                        <small className="st-warn">
+                          <WarningFilled /> Lab rules not confirmed
+                        </small>
+                      )}
                     </span>
                   </button>
                 </TableCell>
-                <TableCell className="st-col--role">
-                  <Tag type={row.membership === 'trainee' ? 'teal' : 'cool-gray'} size="sm">
-                    {membershipLabel(row.membership)}
-                  </Tag>
+                <TableCell>
+                  <AccessLabel row={row} />
+                  {todo !== 'none' && accessState(row) !== 'unknown' && (
+                    <small className="st-hint">{todo === 'give' ? 'Has earned it' : 'No longer earned'}</small>
+                  )}
                 </TableCell>
                 <TableCell>
-                  <div className="st-count">
-                    <span>
-                      <strong>{signedUp}</strong> of {row.minimum}
+                  <span className="st-count">
+                    <span>{daysText(row)}</span>
+                    {row.membership !== 'visitor' && !row.excused && <DayPips row={row} />}
+                  </span>
+                </TableCell>
+                <TableCell className="st-col--when">
+                  <span className="st-when">
+                    <span className={next ? undefined : 'st-secondary'}>
+                      {next ? `Next ${next}` : 'Nothing coming up'}
                     </span>
-                    {row.minimum > 0 && (
-                      <ProgressBar
-                        label={`${row.name}: signed up for ${signedUp} of ${row.minimum} open days`}
-                        hideLabel
-                        size="small"
-                        value={Math.min(signedUp, row.minimum)}
-                        max={row.minimum}
-                        status={signedUp >= row.minimum ? 'finished' : 'active'}
-                      />
-                    )}
-                  </div>
+                    <small>{row.lastOpenDayAt ? `Last ${formatDate(row.lastOpenDayAt)}` : 'Never staffed'}</small>
+                  </span>
                 </TableCell>
-                <TableCell className="st-col--status">
-                  <StatusTag row={row} />
-                </TableCell>
-                <TableCell className="st-col--next">
-                  {next || <span className="st-secondary">Nothing coming up</span>}
-                </TableCell>
-                <TableCell className="st-col--lab">
-                  {labRulesGroup(row) === 'not_confirmed' ? (
-                    <Tag type="red" size="sm">
-                      {labRulesLabel(row)}
-                    </Tag>
-                  ) : (
-                    labRulesLabel(row)
-                  )}
+                <TableCell className="st-col--trainings">
+                  <Trainings row={row} />
                 </TableCell>
               </TableRow>
             );
@@ -213,7 +334,7 @@ export function StaffingTable({
               ? 'Try different search terms or filters.'
               : hasAnyRows
                 ? 'Nothing to show.'
-                : 'Supervisors and trainees appear here. Visitors do not staff open days.'
+                : 'Supervisors and trainees appear here. Visitors only appear while they still have room access.'
           }
         />
       )}

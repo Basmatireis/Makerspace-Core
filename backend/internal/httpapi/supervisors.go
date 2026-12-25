@@ -28,7 +28,7 @@ func (s *Server) GetSupervisorDashboard(
 			PersonId:             supervisor.PersonID,
 			PersonVersion:        supervisor.PersonVersion,
 			Name:                 supervisor.Name,
-			Membership:           openapi.StaffingKind(supervisor.Membership),
+			Membership:           openapi.Membership(supervisor.Membership),
 			ExtraRoles:           supervisor.ExtraRoles,
 			Competencies:         competencyDTOs(supervisor.Competencies),
 			HasProfileImage:      supervisor.HasProfileImage,
@@ -46,6 +46,11 @@ func (s *Server) GetSupervisorDashboard(
 			MemberSince:          openapi_types.Date{Time: supervisor.MemberSince},
 			LastOpenDayAt:        nullable.NewNullNullable[time.Time](),
 			NextAssignment:       nullable.NewNullNullable[openapi.StaffingNextAssignment](),
+			WorkingGroups:        supervisor.WorkingGroups,
+			RoomAccess:           roomAccessDTO(supervisor.RoomAccess),
+		}
+		if row.WorkingGroups == nil {
+			row.WorkingGroups = []string{}
 		}
 		if row.ExtraRoles == nil {
 			row.ExtraRoles = []string{}
@@ -77,6 +82,76 @@ func (s *Server) GetSupervisorDashboard(
 			LaborordnungOutdated:  dashboard.Totals.LaborordnungOutdated,
 		},
 	}, nil
+}
+
+func (s *Server) GetStaffingPerson(
+	ctx context.Context,
+	request openapi.GetStaffingPersonRequestObject,
+) (openapi.GetStaffingPersonResponseObject, error) {
+	principal, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	person, err := s.supervisors.Person(ctx, principal, request.PersonId)
+	if err != nil {
+		return nil, err
+	}
+	response := openapi.GetStaffingPerson200JSONResponse{
+		Email:             nullable.NewNullNullable[string](),
+		RoomAccessHistory: make([]openapi.RoomAccessEntry, 0, len(person.RoomAccessHistory)),
+		EarlierSemesters:  make([]openapi.StaffingEarlierSemester, 0, len(person.EarlierSemesters)),
+	}
+	if person.Email != nil {
+		response.Email = nullable.NewNullableWithValue(*person.Email)
+	}
+	for _, entry := range person.RoomAccessHistory {
+		item := openapi.RoomAccessEntry{
+			Id: entry.ID, HasAccess: entry.HasAccess, Note: entry.Note, RecordedAt: entry.RecordedAt,
+			RecordedBy: nullable.NewNullNullable[string](),
+		}
+		if entry.RecordedBy != "" {
+			item.RecordedBy = nullable.NewNullableWithValue(entry.RecordedBy)
+		}
+		response.RoomAccessHistory = append(response.RoomAccessHistory, item)
+	}
+	for _, earlier := range person.EarlierSemesters {
+		response.EarlierSemesters = append(response.EarlierSemesters, openapi.StaffingEarlierSemester{
+			PeriodId: earlier.Semester.ID, Name: earlier.Semester.Name, Staffed: earlier.Staffed, Excused: earlier.Excused,
+		})
+	}
+	return response, nil
+}
+
+func roomAccessDTO(access staffing.RoomAccess) openapi.StaffingRoomAccess {
+	response := openapi.StaffingRoomAccess{
+		HasAccess:      nullable.NewNullNullable[bool](),
+		Since:          nullable.NewNullNullable[time.Time](),
+		Earned:         access.Earned,
+		Todo:           openapi.RoomAccessTodo(access.Todo),
+		Conditions:     make([]openapi.RoomAccessCondition, 0, len(access.Conditions)),
+		OpenDays:       roomAccessOpenDaysDTO(access.Current),
+		MissedSemester: roomAccessOpenDaysDTO(access.Missed),
+	}
+	if access.State != nil {
+		response.HasAccess = nullable.NewNullableWithValue(access.State.HasAccess)
+		response.Since = nullable.NewNullableWithValue(access.State.RecordedAt)
+	}
+	for _, result := range access.Conditions {
+		response.Conditions = append(response.Conditions, openapi.RoomAccessCondition{
+			Id: openapi.RoomAccessConditionId(result.Condition), Met: result.Met,
+		})
+	}
+	return response
+}
+
+func roomAccessOpenDaysDTO(standing *staffing.SemesterStanding) nullable.Nullable[openapi.RoomAccessOpenDays] {
+	if standing == nil {
+		return nullable.NewNullNullable[openapi.RoomAccessOpenDays]()
+	}
+	return nullable.NewNullableWithValue(openapi.RoomAccessOpenDays{
+		Semester: standing.Semester.Name, SignedUp: standing.SignedUp, Minimum: standing.Minimum.Value,
+		Excused: standing.Minimum.Source == staffing.SourceExcused,
+	})
 }
 
 func semesterDTO(semester *staffing.Semester) nullable.Nullable[openapi.Semester] {

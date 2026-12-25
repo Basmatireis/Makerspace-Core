@@ -80,6 +80,11 @@ var recommendations = map[privacy.CategoryID]privacy.Recommendation{
 		Purpose: "Excuse supervisors from the semester minimum", LegalBasis: basisLabUse,
 		Reason: "Needed for the staffing review of the semester; deleted with the person. Review whether old reasons can go.",
 	},
+	RoomAccess: {
+		Trigger: privacy.TriggerCreatedAt, PeriodDays: 0, Action: privacy.ActionRetainWithReview,
+		Purpose: "Know who can enter the rooms and who should get or lose access", LegalBasis: basisLabUse,
+		Reason: "The latest entry is the current state; notes and history are deleted with the person.",
+	},
 	TrainingRecords: {
 		Trigger: privacy.TriggerAccountClosedAt, PeriodDays: 0, Action: privacy.ActionRetainWithReview,
 		Purpose: "Know who may use which machine", LegalBasis: basisLabUse,

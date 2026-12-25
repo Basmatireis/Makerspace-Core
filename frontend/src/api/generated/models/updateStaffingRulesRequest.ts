@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { RoomAccessRules } from './roomAccessRules';
 import type { StaffingCountBy } from './staffingCountBy';
 import type { StaffingDefaultDeadline } from './staffingDefaultDeadline';
 import type { StaffingExceptionInput } from './staffingExceptionInput';
@@ -48,5 +49,7 @@ export interface UpdateStaffingRulesRequest {
   defaultDeadline: StaffingDefaultDeadline;
   /** @maxItems 200 */
   exceptions: StaffingExceptionInput[];
+  /** Unchanged when absent. */
+  roomAccess?: RoomAccessRules;
   expectedVersion: Version;
 }

@@ -44,6 +44,7 @@ type Querier interface {
 	// Runs and usage items keep pointing at their events; the raw payloads (file names, printer messages) go.
 	ClearPrinterEventPayloads(ctx context.Context) error
 	ClearPrivacyContact(ctx context.Context) error
+	ClearRoomAccessNotes(ctx context.Context) error
 	ClearSpoolTexts(ctx context.Context) error
 	ClearStaffingExcusalReasons(ctx context.Context) error
 	// An answer holds exactly one value; free text becomes a neutral marker instead of NULL.

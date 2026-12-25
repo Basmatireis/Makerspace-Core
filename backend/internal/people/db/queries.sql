@@ -317,6 +317,9 @@ WHERE source.person_id = sqlc.arg(source_person_id) AND target.person_id = sqlc.
 -- name: MoveMergeExcusals :execrows
 UPDATE staffing_excusals SET person_id = sqlc.arg(target_person_id) WHERE person_id = sqlc.arg(source_person_id);
 
+-- name: MoveMergeRoomAccess :execrows
+UPDATE room_access_entries SET person_id = sqlc.arg(target_person_id) WHERE person_id = sqlc.arg(source_person_id);
+
 -- People merge (people.merge). Every query below is part of PreviewMerge or Merge; see docs/people-merge.md.
 
 -- name: LockPeopleForMerge :many
@@ -891,6 +894,9 @@ WITH c01 AS (
 ), c61 AS (
     UPDATE event_invitations SET invited_by_account_id = sqlc.arg(target_account_id)::uuid
     WHERE invited_by_account_id = sqlc.arg(source_account_id)::uuid RETURNING 1
+), c62 AS (
+    UPDATE room_access_entries SET recorded_by_account_id = sqlc.arg(target_account_id)::uuid
+    WHERE recorded_by_account_id = sqlc.arg(source_account_id)::uuid RETURNING 1
 )
 SELECT (
     (SELECT count(*) FROM c01) + (SELECT count(*) FROM c02) + (SELECT count(*) FROM c03) + (SELECT count(*) FROM c04)
@@ -908,7 +914,7 @@ SELECT (
     + (SELECT count(*) FROM c49) + (SELECT count(*) FROM c50) + (SELECT count(*) FROM c51) + (SELECT count(*) FROM c52)
     + (SELECT count(*) FROM c53) + (SELECT count(*) FROM c54) + (SELECT count(*) FROM c55) + (SELECT count(*) FROM c56)
     + (SELECT count(*) FROM c57) + (SELECT count(*) FROM c58) + (SELECT count(*) FROM c59) + (SELECT count(*) FROM c60)
-    + (SELECT count(*) FROM c61)
+    + (SELECT count(*) FROM c61) + (SELECT count(*) FROM c62)
 )::bigint AS moved;
 
 -- name: RepointMergeAuditEvents :execrows

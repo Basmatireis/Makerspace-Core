@@ -233,6 +233,17 @@ func (q *Queries) CountPrivacyRecords(ctx context.Context, subjectPerson uuid.UU
 	return total, err
 }
 
+const countRoomAccess = `-- name: CountRoomAccess :one
+SELECT count(*)::bigint FROM room_access_entries WHERE person_id = $1::uuid
+`
+
+func (q *Queries) CountRoomAccess(ctx context.Context, subjectPerson uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countRoomAccess, subjectPerson)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countScimMappings = `-- name: CountScimMappings :one
 SELECT count(*)::bigint FROM scim_users WHERE person_id = $1::uuid
 `
@@ -757,6 +768,18 @@ SELECT jsonb_build_object(
 
 func (q *Queries) ExportPrivacyRecords(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error) {
 	row := q.db.QueryRow(ctx, exportPrivacyRecords, subjectPerson)
+	var document []byte
+	err := row.Scan(&document)
+	return document, err
+}
+
+const exportRoomAccess = `-- name: ExportRoomAccess :one
+SELECT COALESCE(jsonb_agg(jsonb_build_object('hasAccess', e.has_access, 'note', e.note, 'recordedAt', e.recorded_at) ORDER BY e.recorded_at), '[]'::jsonb)::jsonb AS document
+FROM room_access_entries e WHERE e.person_id = $1::uuid
+`
+
+func (q *Queries) ExportRoomAccess(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, exportRoomAccess, subjectPerson)
 	var document []byte
 	err := row.Scan(&document)
 	return document, err
