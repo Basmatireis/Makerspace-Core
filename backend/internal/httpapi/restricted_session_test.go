@@ -117,8 +117,12 @@ func TestWebsiteSessionsReachOnlyTheirOperations(t *testing.T) {
 		"POST /auth/logout", "PUT /me/notifications/consents", "PUT /me/notifications/rules/{ruleId}/preference",
 	}
 	wantOwn := []string{
-		"GET /website-account/costs", "GET /website-account/jobs", "GET /website-account/jobs/{jobId}",
-		"GET /website-account/profile", "POST /website-account/sessions", "POST /website-account/sign-in-links",
+		"GET /website-account/costs", "GET /website-account/event-signups", "GET /website-account/jobs",
+		"GET /website-account/jobs/{jobId}", "GET /website-account/profile",
+		"POST /website-account/event-signups/{signupId}/cancel",
+		"POST /website-account/events/{publicId}/attendance/{eventAttendanceId}/registrations",
+		"POST /website-account/events/{publicId}/signups", "POST /website-account/sessions",
+		"POST /website-account/sign-in-links",
 	}
 	if !slices.Equal(withoutAccount, signups) {
 		t.Fatalf("signup operations with the website's key = %v", withoutAccount)

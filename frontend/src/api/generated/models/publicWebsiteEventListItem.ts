@@ -19,6 +19,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EventColor } from './eventColor';
+import type { EventDrawing } from './eventDrawing';
 import type { EventStatus } from './eventStatus';
 import type { PublicWebsiteEventRegistration } from './publicWebsiteEventRegistration';
 import type { WebsiteText } from './websiteText';
@@ -33,6 +34,10 @@ export interface PublicWebsiteEventListItem {
   description: WebsiteText | null;
   location: WebsiteText | null;
   color: EventColor;
+  /** Has an image for the overview, at `/public/events/{publicId}/banner?place=overview`. */
+  hasBanner: boolean;
+  /** Shown when there is no banner. Null when the website picks one. */
+  drawing: EventDrawing | null;
   status: EventStatus;
   /** Start of the public programme, else of the public shifts. */
   startsAt: string;

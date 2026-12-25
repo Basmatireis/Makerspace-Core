@@ -239,7 +239,7 @@ func (s *Server) GetPublicEventBanner(
 	ctx context.Context,
 	r openapi.GetPublicEventBannerRequestObject,
 ) (openapi.GetPublicEventBannerResponseObject, error) {
-	file, reader, err := s.events.OpenPublicBanner(ctx, r.PublicId)
+	file, reader, err := s.events.OpenPublicBanner(ctx, r.PublicId, eventBannerPlace(r.Params.Place))
 	if err != nil {
 		return nil, err
 	}
@@ -410,21 +410,24 @@ func publicEventDTO(v events.PublicEvent) openapi.PublicEvent {
 		)
 	}
 	return openapi.PublicEvent{
-		PublicId:            v.PublicID,
-		Title:               v.Title,
-		Description:         nullablePointer[string](v.Description, func(x string) string { return x }),
-		Location:            nullablePointer[string](v.Location, func(x string) string { return x }),
-		TitleEn:             nullableValue(v.TitleEn),
-		DescriptionEn:       nullableValue(v.DescriptionEn),
-		LocationEn:          nullableValue(v.LocationEn),
-		Color:               v.Color,
-		Status:              openapi.EventStatus(v.Status),
-		TimeZone:            v.TimeZone,
-		PublicSignupEnabled: v.PublicSignupEnabled,
-		HasBanner:           v.HasBanner,
-		Sessions:            sessions,
-		Shifts:              shifts,
-		Files:               files,
-		Attendance:          publicAttendanceDTOs(v.Attendance),
+		PublicId:              v.PublicID,
+		Title:                 v.Title,
+		Description:           nullablePointer[string](v.Description, func(x string) string { return x }),
+		Location:              nullablePointer[string](v.Location, func(x string) string { return x }),
+		TitleEn:               nullableValue(v.TitleEn),
+		DescriptionEn:         nullableValue(v.DescriptionEn),
+		LocationEn:            nullableValue(v.LocationEn),
+		Color:                 v.Color,
+		Status:                openapi.EventStatus(v.Status),
+		TimeZone:              v.TimeZone,
+		PublicSignupEnabled:   v.PublicSignupEnabled,
+		HasBanner:             v.HasBanner,
+		BannerTextColor:       eventColorDTO(v.BannerTextColor),
+		BannerBackgroundColor: eventColorDTO(v.BannerBackgroundColor),
+		Drawing:               eventDrawingDTO(v.Drawing),
+		Sessions:              sessions,
+		Shifts:                shifts,
+		Files:                 files,
+		Attendance:            publicAttendanceDTOs(v.Attendance),
 	}
 }

@@ -13,7 +13,7 @@ import {
 } from '@carbon/react';
 import { Add, ArrowDown, ArrowUp, TrashCan } from '@carbon/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Controller, useFieldArray, useForm, type Control } from 'react-hook-form';
+import { Controller, useFieldArray, useForm, type Control, useWatch } from 'react-hook-form';
 import { useNavigate, useParams } from 'react-router-dom';
 import type { WebsiteDevice, WebsiteDeviceList, WebsiteMachineChoice } from '../../api/generated/models';
 import { createWebsiteDevice, deleteWebsiteDevice, updateWebsiteDevice } from '../../api/generated/website/website';
@@ -45,6 +45,7 @@ type Values = {
   machineIds: string[];
   published: boolean;
   showLive: boolean;
+  onStartPage: boolean;
   position: number;
 };
 
@@ -63,6 +64,7 @@ const valuesOf = (device: WebsiteDevice | undefined, position: number): Values =
   machineIds: device?.machineIds ?? [],
   published: device?.published ?? false,
   showLive: device?.showLive ?? false,
+  onStartPage: device?.onStartPage ?? false,
   position: device?.position ?? position,
 });
 
@@ -80,6 +82,7 @@ const requestOf = (values: Values) => ({
   machineIds: values.machineIds,
   published: values.published,
   showLive: values.showLive,
+  onStartPage: values.onStartPage,
   position: values.position,
   ...(values.slug.trim() ? { slug: values.slug.trim() } : {}),
 });
@@ -135,6 +138,7 @@ function DeviceEditor({
   const { isDirty, errors } = form.formState;
   const guard = useUnsavedChanges({ isDirty });
   const readOnly = device?.published ? !canPublish : !canManage;
+  const showLive = useWatch({ control: form.control, name: 'showLive' });
   // A machine belongs to one description, so those of other devices are not offered.
   const taken = new Set(list.items.filter((item) => item.id !== device?.id).flatMap((item) => item.machineIds));
   const machines = list.machines.filter((machine) => !taken.has(machine.id));
@@ -297,6 +301,21 @@ function DeviceEditor({
                       labelB="Yes"
                       toggled={field.value}
                       disabled={readOnly}
+                      onToggle={field.onChange}
+                    />
+                  )}
+                />
+                <Controller
+                  control={form.control}
+                  name="onStartPage"
+                  render={({ field }) => (
+                    <Toggle
+                      id="device-start-page"
+                      labelText="Also list the machines on the home page, under what is running"
+                      labelA="No"
+                      labelB="Yes"
+                      toggled={showLive && field.value}
+                      disabled={readOnly || !showLive}
                       onToggle={field.onChange}
                     />
                   )}

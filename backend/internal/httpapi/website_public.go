@@ -122,6 +122,7 @@ func (s *Server) GetPublicWebsiteMaterial(
 					return openapi.PublicWebsiteMaterialItem{
 						Name: websiteTextDTO(item.Name), Type: item.Type, Variant: nullableValue(item.Variant),
 						ColorHex: nullableValue(item.ColorHex), Available: item.Available,
+						TypeName: websiteTextDTO(item.TypeName), VariantName: websiteTextNullable(item.VariantName),
 					}
 				}),
 			}
@@ -182,7 +183,8 @@ func (s *Server) GetPublicWebsiteMachines(
 				status = machine.WhilePrinting()
 			}
 			return openapi.PublicWebsiteMachine{
-				Name: state.Name, Device: machine.Device, Status: openapi.PublicWebsiteMachineStatus(status),
+				Name: state.Name, Device: machine.Device, OnStartPage: machine.OnStartPage,
+				Status: openapi.PublicWebsiteMachineStatus(status), Limited: machine.Limited,
 				AvailableFrom: dateNullable(machine.AvailableFrom), State: openapi.SignagePlayerMachineState(state.State),
 				ProgressPercent: nullableValue(state.ProgressPercent), RemainingMinutes: nullableValue(state.RemainingMinutes),
 			}
@@ -269,17 +271,20 @@ func (s *Server) ListPublicWebsiteEvents(
 	}, nil
 }
 
-func publicWebsiteEventListItem(item events.PublicListItem) openapi.PublicWebsiteEventListItem {
-	optionalText := func(de, en *string) nullable.Nullable[openapi.WebsiteText] {
-		if de == nil {
-			return nullable.NewNullNullable[openapi.WebsiteText]()
-		}
-		return nullable.NewNullableWithValue(openapi.WebsiteText{De: *de, En: nullableValue(en)})
+func optionalWebsiteText(de, en *string) nullable.Nullable[openapi.WebsiteText] {
+	if de == nil {
+		return nullable.NewNullNullable[openapi.WebsiteText]()
 	}
+	return nullable.NewNullableWithValue(openapi.WebsiteText{De: *de, En: nullableValue(en)})
+}
+
+func publicWebsiteEventListItem(item events.PublicListItem) openapi.PublicWebsiteEventListItem {
 	result := openapi.PublicWebsiteEventListItem{
 		PublicId: item.PublicID, Title: openapi.WebsiteText{De: item.Title, En: nullableValue(item.TitleEn)},
-		Description: optionalText(item.Description, item.DescriptionEn), Location: optionalText(item.Location, item.LocationEn),
-		Color: item.Color, Status: openapi.EventStatus(item.Status), StartsAt: item.StartsAt, EndsAt: item.EndsAt,
+		Description: optionalWebsiteText(item.Description, item.DescriptionEn),
+		Location:    optionalWebsiteText(item.Location, item.LocationEn),
+		Color:       item.Color, HasBanner: item.HasBanner, Drawing: eventDrawingDTO(item.Drawing),
+		Status: openapi.EventStatus(item.Status), StartsAt: item.StartsAt, EndsAt: item.EndsAt,
 		Registration: nullable.NewNullNullable[openapi.PublicWebsiteEventRegistration](),
 	}
 	if item.Registration != nil {

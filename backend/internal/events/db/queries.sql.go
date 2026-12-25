@@ -172,7 +172,7 @@ func (q *Queries) CancelEventAttendee(ctx context.Context, arg CancelEventAttend
 
 const clearOtherEventBanners = `-- name: ClearOtherEventBanners :exec
 UPDATE event_files
-SET is_banner = false, version = version + 1, updated_at = now()
+SET is_banner = false, banner_text_color = NULL, banner_background_color = NULL, version = version + 1, updated_at = now()
 WHERE event_id = $1 AND is_banner AND id <> $2
 `
 
@@ -429,7 +429,7 @@ INSERT INTO events (
 ) VALUES (
     $1, $2, $3, $4,
     $5, $6, $7, $8
-) RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en
+) RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing
 `
 
 type CreateEventParams struct {
@@ -478,6 +478,8 @@ func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (Event
 		&i.PublicTitleEn,
 		&i.PublicDescriptionEn,
 		&i.PublicLocationEn,
+		&i.OverviewDrawing,
+		&i.PageDrawing,
 	)
 	return i, err
 }
@@ -695,7 +697,7 @@ func (q *Queries) CreateEventEmailCode(ctx context.Context, arg CreateEventEmail
 const createEventFile = `-- name: CreateEventFile :one
 INSERT INTO event_files (id, event_id, file_id, description, visibility, is_banner)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, event_id, file_id, description, visibility, version, created_at, updated_at, is_banner
+RETURNING id, event_id, file_id, description, visibility, version, created_at, updated_at, is_banner, is_overview_banner, banner_text_color, banner_background_color
 `
 
 type CreateEventFileParams struct {
@@ -727,6 +729,9 @@ func (q *Queries) CreateEventFile(ctx context.Context, arg CreateEventFileParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsBanner,
+		&i.IsOverviewBanner,
+		&i.BannerTextColor,
+		&i.BannerBackgroundColor,
 	)
 	return i, err
 }
@@ -1344,6 +1349,20 @@ func (q *Queries) EventFirstStart(ctx context.Context, eventID uuid.UUID) (Event
 	return i, err
 }
 
+const eventOverviewBannerExists = `-- name: EventOverviewBannerExists :one
+SELECT EXISTS (
+    SELECT 1 FROM event_files
+    WHERE event_id = $1 AND is_overview_banner AND visibility = 'public'
+)
+`
+
+func (q *Queries) EventOverviewBannerExists(ctx context.Context, eventID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, eventOverviewBannerExists, eventID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const eventPublicationFacts = `-- name: EventPublicationFacts :one
 SELECT
     EXISTS (SELECT 1 FROM event_sessions es WHERE es.event_id = $1 AND es.status = 'scheduled') AS has_session,
@@ -1635,7 +1654,7 @@ func (q *Queries) GetAttendanceTarget(ctx context.Context, arg GetAttendanceTarg
 }
 
 const getEvent = `-- name: GetEvent :one
-SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en FROM events WHERE id = $1
+SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing FROM events WHERE id = $1
 `
 
 func (q *Queries) GetEvent(ctx context.Context, id uuid.UUID) (Event, error) {
@@ -1664,6 +1683,8 @@ func (q *Queries) GetEvent(ctx context.Context, id uuid.UUID) (Event, error) {
 		&i.PublicTitleEn,
 		&i.PublicDescriptionEn,
 		&i.PublicLocationEn,
+		&i.OverviewDrawing,
+		&i.PageDrawing,
 	)
 	return i, err
 }
@@ -1962,29 +1983,42 @@ func (q *Queries) GetEventAttendeeForUpdate(ctx context.Context, arg GetEventAtt
 }
 
 const getEventBanner = `-- name: GetEventBanner :one
-SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, f.original_filename, f.content_type, f.size_bytes, f.storage_key
-FROM event_files ef JOIN files f ON f.id = ef.file_id
-WHERE ef.event_id = $1 AND ef.is_banner
+SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, ef.is_overview_banner, ef.banner_text_color, ef.banner_background_color, f.original_filename, f.content_type, f.size_bytes, f.storage_key
+FROM event_files ef JOIN files f ON f.id = ef.file_id JOIN events e ON e.id = ef.event_id
+WHERE ef.event_id = $1
+  AND CASE WHEN $2::boolean THEN ef.is_banner OR (ef.is_overview_banner AND e.page_drawing IS NULL)
+           ELSE ef.is_overview_banner END
+ORDER BY ef.is_banner = $2::boolean DESC
+LIMIT 1
 `
 
-type GetEventBannerRow struct {
-	ID               uuid.UUID
-	EventID          uuid.UUID
-	FileID           uuid.UUID
-	Description      *string
-	Visibility       string
-	Version          int32
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	IsBanner         bool
-	OriginalFilename string
-	ContentType      string
-	SizeBytes        int64
-	StorageKey       string
+type GetEventBannerParams struct {
+	EventID uuid.UUID
+	OfPage  bool
 }
 
-func (q *Queries) GetEventBanner(ctx context.Context, eventID uuid.UUID) (GetEventBannerRow, error) {
-	row := q.db.QueryRow(ctx, getEventBanner, eventID)
+type GetEventBannerRow struct {
+	ID                    uuid.UUID
+	EventID               uuid.UUID
+	FileID                uuid.UUID
+	Description           *string
+	Visibility            string
+	Version               int32
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	IsBanner              bool
+	IsOverviewBanner      bool
+	BannerTextColor       *string
+	BannerBackgroundColor *string
+	OriginalFilename      string
+	ContentType           string
+	SizeBytes             int64
+	StorageKey            string
+}
+
+// The page of an event for which nothing was chosen shows the image of the overview.
+func (q *Queries) GetEventBanner(ctx context.Context, arg GetEventBannerParams) (GetEventBannerRow, error) {
+	row := q.db.QueryRow(ctx, getEventBanner, arg.EventID, arg.OfPage)
 	var i GetEventBannerRow
 	err := row.Scan(
 		&i.ID,
@@ -1996,6 +2030,9 @@ func (q *Queries) GetEventBanner(ctx context.Context, eventID uuid.UUID) (GetEve
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsBanner,
+		&i.IsOverviewBanner,
+		&i.BannerTextColor,
+		&i.BannerBackgroundColor,
 		&i.OriginalFilename,
 		&i.ContentType,
 		&i.SizeBytes,
@@ -2005,7 +2042,7 @@ func (q *Queries) GetEventBanner(ctx context.Context, eventID uuid.UUID) (GetEve
 }
 
 const getEventByPublicID = `-- name: GetEventByPublicID :one
-SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en FROM events WHERE public_id = $1 AND is_public
+SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing FROM events WHERE public_id = $1 AND is_public
 `
 
 func (q *Queries) GetEventByPublicID(ctx context.Context, publicID string) (Event, error) {
@@ -2034,12 +2071,14 @@ func (q *Queries) GetEventByPublicID(ctx context.Context, publicID string) (Even
 		&i.PublicTitleEn,
 		&i.PublicDescriptionEn,
 		&i.PublicLocationEn,
+		&i.OverviewDrawing,
+		&i.PageDrawing,
 	)
 	return i, err
 }
 
 const getEventFile = `-- name: GetEventFile :one
-SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, f.original_filename, f.content_type, f.size_bytes, f.storage_key
+SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, ef.is_overview_banner, ef.banner_text_color, ef.banner_background_color, f.original_filename, f.content_type, f.size_bytes, f.storage_key
 FROM event_files ef JOIN files f ON f.id = ef.file_id
 WHERE ef.id = $1 AND ef.event_id = $2
 `
@@ -2050,19 +2089,22 @@ type GetEventFileParams struct {
 }
 
 type GetEventFileRow struct {
-	ID               uuid.UUID
-	EventID          uuid.UUID
-	FileID           uuid.UUID
-	Description      *string
-	Visibility       string
-	Version          int32
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	IsBanner         bool
-	OriginalFilename string
-	ContentType      string
-	SizeBytes        int64
-	StorageKey       string
+	ID                    uuid.UUID
+	EventID               uuid.UUID
+	FileID                uuid.UUID
+	Description           *string
+	Visibility            string
+	Version               int32
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	IsBanner              bool
+	IsOverviewBanner      bool
+	BannerTextColor       *string
+	BannerBackgroundColor *string
+	OriginalFilename      string
+	ContentType           string
+	SizeBytes             int64
+	StorageKey            string
 }
 
 func (q *Queries) GetEventFile(ctx context.Context, arg GetEventFileParams) (GetEventFileRow, error) {
@@ -2078,6 +2120,9 @@ func (q *Queries) GetEventFile(ctx context.Context, arg GetEventFileParams) (Get
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsBanner,
+		&i.IsOverviewBanner,
+		&i.BannerTextColor,
+		&i.BannerBackgroundColor,
 		&i.OriginalFilename,
 		&i.ContentType,
 		&i.SizeBytes,
@@ -2087,7 +2132,7 @@ func (q *Queries) GetEventFile(ctx context.Context, arg GetEventFileParams) (Get
 }
 
 const getEventForUpdate = `-- name: GetEventForUpdate :one
-SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en FROM events WHERE id = $1 FOR UPDATE
+SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing FROM events WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetEventForUpdate(ctx context.Context, id uuid.UUID) (Event, error) {
@@ -2116,6 +2161,8 @@ func (q *Queries) GetEventForUpdate(ctx context.Context, id uuid.UUID) (Event, e
 		&i.PublicTitleEn,
 		&i.PublicDescriptionEn,
 		&i.PublicLocationEn,
+		&i.OverviewDrawing,
+		&i.PageDrawing,
 	)
 	return i, err
 }
@@ -2466,29 +2513,41 @@ func (q *Queries) GetOwnShiftStatistics(ctx context.Context, arg GetOwnShiftStat
 }
 
 const getPublicEventBanner = `-- name: GetPublicEventBanner :one
-SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, f.original_filename, f.content_type, f.size_bytes, f.storage_key
+SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, ef.is_overview_banner, ef.banner_text_color, ef.banner_background_color, f.original_filename, f.content_type, f.size_bytes, f.storage_key
 FROM event_files ef JOIN files f ON f.id = ef.file_id JOIN events e ON e.id = ef.event_id
-WHERE e.public_id = $1 AND e.is_public AND ef.is_banner AND ef.visibility = 'public'
+WHERE e.public_id = $1 AND e.is_public AND ef.visibility = 'public'
+  AND CASE WHEN $2::boolean THEN ef.is_banner OR (ef.is_overview_banner AND e.page_drawing IS NULL)
+           ELSE ef.is_overview_banner END
+ORDER BY ef.is_banner = $2::boolean DESC
+LIMIT 1
 `
 
-type GetPublicEventBannerRow struct {
-	ID               uuid.UUID
-	EventID          uuid.UUID
-	FileID           uuid.UUID
-	Description      *string
-	Visibility       string
-	Version          int32
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	IsBanner         bool
-	OriginalFilename string
-	ContentType      string
-	SizeBytes        int64
-	StorageKey       string
+type GetPublicEventBannerParams struct {
+	PublicID string
+	OfPage   bool
 }
 
-func (q *Queries) GetPublicEventBanner(ctx context.Context, publicID string) (GetPublicEventBannerRow, error) {
-	row := q.db.QueryRow(ctx, getPublicEventBanner, publicID)
+type GetPublicEventBannerRow struct {
+	ID                    uuid.UUID
+	EventID               uuid.UUID
+	FileID                uuid.UUID
+	Description           *string
+	Visibility            string
+	Version               int32
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	IsBanner              bool
+	IsOverviewBanner      bool
+	BannerTextColor       *string
+	BannerBackgroundColor *string
+	OriginalFilename      string
+	ContentType           string
+	SizeBytes             int64
+	StorageKey            string
+}
+
+func (q *Queries) GetPublicEventBanner(ctx context.Context, arg GetPublicEventBannerParams) (GetPublicEventBannerRow, error) {
+	row := q.db.QueryRow(ctx, getPublicEventBanner, arg.PublicID, arg.OfPage)
 	var i GetPublicEventBannerRow
 	err := row.Scan(
 		&i.ID,
@@ -2500,6 +2559,9 @@ func (q *Queries) GetPublicEventBanner(ctx context.Context, publicID string) (Ge
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsBanner,
+		&i.IsOverviewBanner,
+		&i.BannerTextColor,
+		&i.BannerBackgroundColor,
 		&i.OriginalFilename,
 		&i.ContentType,
 		&i.SizeBytes,
@@ -2509,7 +2571,7 @@ func (q *Queries) GetPublicEventBanner(ctx context.Context, publicID string) (Ge
 }
 
 const getPublicEventFile = `-- name: GetPublicEventFile :one
-SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, f.original_filename, f.content_type, f.size_bytes, f.storage_key
+SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, ef.is_overview_banner, ef.banner_text_color, ef.banner_background_color, f.original_filename, f.content_type, f.size_bytes, f.storage_key
 FROM event_files ef JOIN files f ON f.id = ef.file_id JOIN events e ON e.id = ef.event_id
 WHERE ef.id = $1 AND e.public_id = $2 AND e.is_public AND ef.visibility = 'public'
 `
@@ -2520,19 +2582,22 @@ type GetPublicEventFileParams struct {
 }
 
 type GetPublicEventFileRow struct {
-	ID               uuid.UUID
-	EventID          uuid.UUID
-	FileID           uuid.UUID
-	Description      *string
-	Visibility       string
-	Version          int32
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	IsBanner         bool
-	OriginalFilename string
-	ContentType      string
-	SizeBytes        int64
-	StorageKey       string
+	ID                    uuid.UUID
+	EventID               uuid.UUID
+	FileID                uuid.UUID
+	Description           *string
+	Visibility            string
+	Version               int32
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	IsBanner              bool
+	IsOverviewBanner      bool
+	BannerTextColor       *string
+	BannerBackgroundColor *string
+	OriginalFilename      string
+	ContentType           string
+	SizeBytes             int64
+	StorageKey            string
 }
 
 func (q *Queries) GetPublicEventFile(ctx context.Context, arg GetPublicEventFileParams) (GetPublicEventFileRow, error) {
@@ -2548,6 +2613,9 @@ func (q *Queries) GetPublicEventFile(ctx context.Context, arg GetPublicEventFile
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsBanner,
+		&i.IsOverviewBanner,
+		&i.BannerTextColor,
+		&i.BannerBackgroundColor,
 		&i.OriginalFilename,
 		&i.ContentType,
 		&i.SizeBytes,
@@ -3001,26 +3069,29 @@ func (q *Queries) ListEventFileIDsForDelete(ctx context.Context, eventID uuid.UU
 }
 
 const listEventFiles = `-- name: ListEventFiles :many
-SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, f.original_filename, f.content_type, f.size_bytes, f.created_at AS file_created_at
+SELECT ef.id, ef.event_id, ef.file_id, ef.description, ef.visibility, ef.version, ef.created_at, ef.updated_at, ef.is_banner, ef.is_overview_banner, ef.banner_text_color, ef.banner_background_color, f.original_filename, f.content_type, f.size_bytes, f.created_at AS file_created_at
 FROM event_files ef JOIN files f ON f.id = ef.file_id
 WHERE ef.event_id = $1
 ORDER BY ef.created_at, ef.id
 `
 
 type ListEventFilesRow struct {
-	ID               uuid.UUID
-	EventID          uuid.UUID
-	FileID           uuid.UUID
-	Description      *string
-	Visibility       string
-	Version          int32
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	IsBanner         bool
-	OriginalFilename string
-	ContentType      string
-	SizeBytes        int64
-	FileCreatedAt    time.Time
+	ID                    uuid.UUID
+	EventID               uuid.UUID
+	FileID                uuid.UUID
+	Description           *string
+	Visibility            string
+	Version               int32
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	IsBanner              bool
+	IsOverviewBanner      bool
+	BannerTextColor       *string
+	BannerBackgroundColor *string
+	OriginalFilename      string
+	ContentType           string
+	SizeBytes             int64
+	FileCreatedAt         time.Time
 }
 
 func (q *Queries) ListEventFiles(ctx context.Context, eventID uuid.UUID) ([]ListEventFilesRow, error) {
@@ -3042,6 +3113,9 @@ func (q *Queries) ListEventFiles(ctx context.Context, eventID uuid.UUID) ([]List
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.IsBanner,
+			&i.IsOverviewBanner,
+			&i.BannerTextColor,
+			&i.BannerBackgroundColor,
 			&i.OriginalFilename,
 			&i.ContentType,
 			&i.SizeBytes,
@@ -4022,6 +4096,127 @@ func (q *Queries) ListOwnEventShiftAssignments(ctx context.Context, arg ListOwnE
 	return items, nil
 }
 
+const listOwnEventSignups = `-- name: ListOwnEventSignups :many
+WITH own AS (
+    SELECT ea.id, ea.event_id, ea.attendance_id, eat.shift_id, NULL::uuid AS requirement_id
+    FROM event_attendees ea JOIN event_attendance eat ON eat.id = ea.attendance_id
+    WHERE ea.person_id = $2::uuid AND ea.status = 'active'
+    UNION ALL
+    SELECT a.id, a.event_id, NULL::uuid, a.shift_id, a.requirement_id
+    FROM event_shift_assignments a
+    WHERE a.person_id = $2::uuid AND a.status = 'active'
+)
+SELECT own.id::uuid AS id, at.id AS attendance_id, own.shift_id, own.requirement_id, e.id, e.name, e.internal_description, e.location, e.owner_person_id, e.status, e.public_title, e.public_description, e.public_location, e.public_id, e.is_public, e.public_signup_enabled, e.closed_at, e.created_by_account_id, e.version, e.created_at, e.updated_at, e.color, e.pinned_at, e.public_title_en, e.public_description_en, e.public_location_en, e.overview_drawing, e.page_drawing,
+       COALESCE(es.name, sh.name, '')::text AS item_name, COALESCE(es.name_en, '')::text AS item_name_en,
+       COALESCE(es.location, '')::text AS item_location, COALESCE(es.location_en, '')::text AS item_location_en,
+       COALESCE(r.name, '')::text AS position_name,
+       COALESCE(es.status = 'cancelled' OR sh.status = 'cancelled', false)::boolean AS item_cancelled,
+       COALESCE(es.starts_at, sh.starts_at, programme.starts_at, helping.starts_at, e.created_at)::timestamptz AS starts_at,
+       COALESCE(es.ends_at, sh.ends_at, programme.ends_at, helping.ends_at, e.created_at)::timestamptz AS ends_at,
+       (COALESCE(es.ends_at, sh.ends_at, programme.ends_at, helping.ends_at) IS NOT NULL)::boolean AS has_times
+FROM own
+JOIN events e ON e.id = own.event_id AND (e.status <> 'draft' OR e.is_public)
+LEFT JOIN event_attendance at ON at.id = own.attendance_id
+LEFT JOIN event_sessions es ON es.id = at.session_id
+LEFT JOIN event_shifts sh ON sh.id = own.shift_id
+LEFT JOIN event_shift_requirements r ON r.id = own.requirement_id
+LEFT JOIN LATERAL (
+    SELECT COALESCE(min(p.starts_at) FILTER (WHERE p.status = 'scheduled'), min(p.starts_at)) AS starts_at,
+           COALESCE(max(p.ends_at) FILTER (WHERE p.status = 'scheduled'), max(p.ends_at)) AS ends_at
+    FROM event_sessions p WHERE p.event_id = e.id AND p.is_public
+) programme ON true
+LEFT JOIN LATERAL (
+    SELECT min(p.starts_at) AS starts_at, max(p.ends_at) AS ends_at
+    FROM event_shifts p WHERE p.event_id = e.id AND p.is_public AND p.status <> 'cancelled'
+) helping ON true
+WHERE $1::uuid IS NULL OR own.id = $1
+ORDER BY COALESCE(es.starts_at, sh.starts_at, programme.starts_at, helping.starts_at) DESC NULLS FIRST, own.id
+LIMIT 200
+`
+
+type ListOwnEventSignupsParams struct {
+	SignupID *uuid.UUID
+	PersonID uuid.UUID
+}
+
+type ListOwnEventSignupsRow struct {
+	ID             uuid.UUID
+	AttendanceID   *uuid.UUID
+	ShiftID        *uuid.UUID
+	RequirementID  *uuid.UUID
+	Event          Event
+	ItemName       string
+	ItemNameEn     string
+	ItemLocation   string
+	ItemLocationEn string
+	PositionName   string
+	ItemCancelled  bool
+	StartsAt       time.Time
+	EndsAt         time.Time
+	HasTimes       bool
+}
+
+// What the person signed up for, as an attendee or helper, latest first; one of them with signup_id. Drafts count only
+// while their public page is on. The times are those of the shift or programme item, else of the public programme, else
+// of the public shifts; without has_times there are none and starts_at and ends_at mean nothing.
+func (q *Queries) ListOwnEventSignups(ctx context.Context, arg ListOwnEventSignupsParams) ([]ListOwnEventSignupsRow, error) {
+	rows, err := q.db.Query(ctx, listOwnEventSignups, arg.SignupID, arg.PersonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOwnEventSignupsRow{}
+	for rows.Next() {
+		var i ListOwnEventSignupsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AttendanceID,
+			&i.ShiftID,
+			&i.RequirementID,
+			&i.Event.ID,
+			&i.Event.Name,
+			&i.Event.InternalDescription,
+			&i.Event.Location,
+			&i.Event.OwnerPersonID,
+			&i.Event.Status,
+			&i.Event.PublicTitle,
+			&i.Event.PublicDescription,
+			&i.Event.PublicLocation,
+			&i.Event.PublicID,
+			&i.Event.IsPublic,
+			&i.Event.PublicSignupEnabled,
+			&i.Event.ClosedAt,
+			&i.Event.CreatedByAccountID,
+			&i.Event.Version,
+			&i.Event.CreatedAt,
+			&i.Event.UpdatedAt,
+			&i.Event.Color,
+			&i.Event.PinnedAt,
+			&i.Event.PublicTitleEn,
+			&i.Event.PublicDescriptionEn,
+			&i.Event.PublicLocationEn,
+			&i.Event.OverviewDrawing,
+			&i.Event.PageDrawing,
+			&i.ItemName,
+			&i.ItemNameEn,
+			&i.ItemLocation,
+			&i.ItemLocationEn,
+			&i.PositionName,
+			&i.ItemCancelled,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.HasTimes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPeopleWithRoles = `-- name: ListPeopleWithRoles :many
 SELECT DISTINCT ON (pr.person_id) pr.person_id, pr.role_id
 FROM person_roles pr
@@ -4112,7 +4307,7 @@ WITH dated AS (
     ) helping ON true
     WHERE e.is_public AND e.public_title IS NOT NULL
 )
-SELECT events.id, events.name, events.internal_description, events.location, events.owner_person_id, events.status, events.public_title, events.public_description, events.public_location, events.public_id, events.is_public, events.public_signup_enabled, events.closed_at, events.created_by_account_id, events.version, events.created_at, events.updated_at, events.color, events.pinned_at, events.public_title_en, events.public_description_en, events.public_location_en, d.starts_at::timestamptz AS starts_at, d.ends_at::timestamptz AS ends_at
+SELECT events.id, events.name, events.internal_description, events.location, events.owner_person_id, events.status, events.public_title, events.public_description, events.public_location, events.public_id, events.is_public, events.public_signup_enabled, events.closed_at, events.created_by_account_id, events.version, events.created_at, events.updated_at, events.color, events.pinned_at, events.public_title_en, events.public_description_en, events.public_location_en, events.overview_drawing, events.page_drawing, d.starts_at::timestamptz AS starts_at, d.ends_at::timestamptz AS ends_at
 FROM dated d JOIN events ON events.id = d.id
 WHERE d.starts_at IS NOT NULL
   AND CASE WHEN $1::boolean
@@ -4176,6 +4371,8 @@ func (q *Queries) ListPublicEventPage(ctx context.Context, arg ListPublicEventPa
 			&i.Event.PublicTitleEn,
 			&i.Event.PublicDescriptionEn,
 			&i.Event.PublicLocationEn,
+			&i.Event.OverviewDrawing,
+			&i.Event.PageDrawing,
 			&i.StartsAt,
 			&i.EndsAt,
 		); err != nil {
@@ -4499,6 +4696,30 @@ func (q *Queries) PersonInvitedToAttendance(ctx context.Context, arg PersonInvit
 	return exists, err
 }
 
+const releaseEventBanner = `-- name: ReleaseEventBanner :exec
+UPDATE event_files
+SET is_banner = is_banner AND NOT $1::boolean,
+    is_overview_banner = is_overview_banner AND $1::boolean,
+    banner_text_color = CASE WHEN $1::boolean THEN NULL ELSE banner_text_color END,
+    banner_background_color = CASE WHEN $1::boolean THEN NULL ELSE banner_background_color END,
+    visibility = CASE WHEN is_banner AND is_overview_banner THEN visibility ELSE 'internal' END,
+    version = version + 1, updated_at = now()
+WHERE event_id = $2 AND id <> $3
+  AND CASE WHEN $1::boolean THEN is_banner ELSE is_overview_banner END
+`
+
+type ReleaseEventBannerParams struct {
+	OfPage     bool
+	EventID    uuid.UUID
+	ExcludedID uuid.UUID
+}
+
+// An image that is used nowhere any more becomes internal, or visitors would find it among the downloads.
+func (q *Queries) ReleaseEventBanner(ctx context.Context, arg ReleaseEventBannerParams) error {
+	_, err := q.db.Exec(ctx, releaseEventBanner, arg.OfPage, arg.EventID, arg.ExcludedID)
+	return err
+}
+
 const releaseEventEmailCode = `-- name: ReleaseEventEmailCode :exec
 UPDATE event_email_codes SET consumed_at = NULL WHERE id = $1 AND expires_at > now()
 `
@@ -4520,7 +4741,7 @@ func (q *Queries) ReplaceEventRequirementRoles(ctx context.Context, requirementI
 const rotateEventPublicID = `-- name: RotateEventPublicID :one
 UPDATE events SET public_id = $1, version = version + 1, updated_at = now()
 WHERE id = $2 AND version = $3 AND status NOT IN ('completed', 'cancelled')
-RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en
+RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing
 `
 
 type RotateEventPublicIDParams struct {
@@ -4555,6 +4776,8 @@ func (q *Queries) RotateEventPublicID(ctx context.Context, arg RotateEventPublic
 		&i.PublicTitleEn,
 		&i.PublicDescriptionEn,
 		&i.PublicLocationEn,
+		&i.OverviewDrawing,
+		&i.PageDrawing,
 	)
 	return i, err
 }
@@ -4628,6 +4851,58 @@ func (q *Queries) ScrubEventAttendeesForPerson(ctx context.Context, personID *uu
 	return items, nil
 }
 
+const setEventDrawings = `-- name: SetEventDrawings :one
+UPDATE events
+SET overview_drawing = $1, page_drawing = $2,
+    version = version + 1, updated_at = now()
+WHERE id = $3 AND version = $4
+RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing
+`
+
+type SetEventDrawingsParams struct {
+	OverviewDrawing *string
+	PageDrawing     *string
+	ID              uuid.UUID
+	ExpectedVersion int32
+}
+
+func (q *Queries) SetEventDrawings(ctx context.Context, arg SetEventDrawingsParams) (Event, error) {
+	row := q.db.QueryRow(ctx, setEventDrawings,
+		arg.OverviewDrawing,
+		arg.PageDrawing,
+		arg.ID,
+		arg.ExpectedVersion,
+	)
+	var i Event
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.InternalDescription,
+		&i.Location,
+		&i.OwnerPersonID,
+		&i.Status,
+		&i.PublicTitle,
+		&i.PublicDescription,
+		&i.PublicLocation,
+		&i.PublicID,
+		&i.IsPublic,
+		&i.PublicSignupEnabled,
+		&i.ClosedAt,
+		&i.CreatedByAccountID,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Color,
+		&i.PinnedAt,
+		&i.PublicTitleEn,
+		&i.PublicDescriptionEn,
+		&i.PublicLocationEn,
+		&i.OverviewDrawing,
+		&i.PageDrawing,
+	)
+	return i, err
+}
+
 const setEventInvitationDeclined = `-- name: SetEventInvitationDeclined :execrows
 UPDATE event_invitations
 SET declined_at = CASE WHEN $1::boolean THEN coalesce(declined_at, now()) END
@@ -4654,7 +4929,7 @@ UPDATE events
 SET is_public = $1,
     version = version + 1, updated_at = now()
 WHERE id = $2 AND version = $3
-RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en
+RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing
 `
 
 type SetEventPublicationParams struct {
@@ -4689,6 +4964,8 @@ func (q *Queries) SetEventPublication(ctx context.Context, arg SetEventPublicati
 		&i.PublicTitleEn,
 		&i.PublicDescriptionEn,
 		&i.PublicLocationEn,
+		&i.OverviewDrawing,
+		&i.PageDrawing,
 	)
 	return i, err
 }
@@ -4710,7 +4987,7 @@ UPDATE events
 SET status = $1, closed_at = $2,
     version = version + 1, updated_at = now()
 WHERE id = $3 AND version = $4
-RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en
+RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing
 `
 
 type TransitionEventParams struct {
@@ -4751,6 +5028,8 @@ func (q *Queries) TransitionEvent(ctx context.Context, arg TransitionEventParams
 		&i.PublicTitleEn,
 		&i.PublicDescriptionEn,
 		&i.PublicLocationEn,
+		&i.OverviewDrawing,
+		&i.PageDrawing,
 	)
 	return i, err
 }
@@ -4770,7 +5049,7 @@ SET name = $1, internal_description = $2,
     END,
     version = version + 1, updated_at = now()
 WHERE id = $14 AND version = $15 AND status NOT IN ('completed', 'cancelled')
-RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en
+RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing
 `
 
 type UpdateEventParams struct {
@@ -4833,6 +5112,8 @@ func (q *Queries) UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event
 		&i.PublicTitleEn,
 		&i.PublicDescriptionEn,
 		&i.PublicLocationEn,
+		&i.OverviewDrawing,
+		&i.PageDrawing,
 	)
 	return i, err
 }
@@ -4940,9 +5221,12 @@ func (q *Queries) UpdateEventAttendance(ctx context.Context, arg UpdateEventAtte
 const updateEventFile = `-- name: UpdateEventFile :one
 UPDATE event_files
 SET description = $1, visibility = $2, is_banner = $3,
+    is_overview_banner = is_overview_banner AND $2 = 'public',
+    banner_text_color = CASE WHEN $3 THEN banner_text_color END,
+    banner_background_color = CASE WHEN $3 THEN banner_background_color END,
     version = version + 1, updated_at = now()
 WHERE id = $4 AND event_id = $5 AND version = $6
-RETURNING id, event_id, file_id, description, visibility, version, created_at, updated_at, is_banner
+RETURNING id, event_id, file_id, description, visibility, version, created_at, updated_at, is_banner, is_overview_banner, banner_text_color, banner_background_color
 `
 
 type UpdateEventFileParams struct {
@@ -4974,6 +5258,9 @@ func (q *Queries) UpdateEventFile(ctx context.Context, arg UpdateEventFileParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsBanner,
+		&i.IsOverviewBanner,
+		&i.BannerTextColor,
+		&i.BannerBackgroundColor,
 	)
 	return i, err
 }
@@ -5262,4 +5549,34 @@ func (q *Queries) UpdateEventTaskList(ctx context.Context, arg UpdateEventTaskLi
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const useEventFileAsBanner = `-- name: UseEventFileAsBanner :exec
+UPDATE event_files
+SET is_banner = is_banner OR $1::boolean,
+    is_overview_banner = is_overview_banner OR NOT $1::boolean,
+    banner_text_color = CASE WHEN $1::boolean THEN $2 ELSE banner_text_color END,
+    banner_background_color = CASE WHEN $1::boolean THEN $3
+                                   ELSE banner_background_color END,
+    visibility = 'public', version = version + 1, updated_at = now()
+WHERE id = $4 AND event_id = $5
+`
+
+type UseEventFileAsBannerParams struct {
+	OfPage          bool
+	TextColor       *string
+	BackgroundColor *string
+	ID              uuid.UUID
+	EventID         uuid.UUID
+}
+
+func (q *Queries) UseEventFileAsBanner(ctx context.Context, arg UseEventFileAsBannerParams) error {
+	_, err := q.db.Exec(ctx, useEventFileAsBanner,
+		arg.OfPage,
+		arg.TextColor,
+		arg.BackgroundColor,
+		arg.ID,
+		arg.EventID,
+	)
+	return err
 }

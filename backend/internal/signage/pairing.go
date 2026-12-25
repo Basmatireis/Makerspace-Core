@@ -276,8 +276,7 @@ func (s *Service) PairDisplay(
 	displayID := ids.New()
 	if _, err := q.CreateSignageDisplay(ctx, signagedb.CreateSignageDisplayParams{
 		ID:              displayID,
-		Kind:            string(DisplayKindDevice),
-		ManagedDeviceID: &deviceID,
+		ManagedDeviceID: deviceID,
 		Name:            checked.Name,
 		Location:        checked.Location,
 		AspectWidth:     int16(checked.AspectRatio.Width), AspectHeight: int16(checked.AspectRatio.Height),

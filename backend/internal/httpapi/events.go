@@ -298,6 +298,8 @@ func eventDTO(item events.Event) openapi.Event {
 		IsPublic:             item.IsPublic,
 		PublicSignupEnabled:  item.PublicSignupEnabled,
 		HasBanner:            item.HasBanner,
+		OverviewDrawing:      eventDrawingDTO(item.OverviewDrawing),
+		PageDrawing:          eventDrawingDTO(item.PageDrawing),
 		ClosedAt:             nullablePointer(item.ClosedAt, func(v time.Time) time.Time { return v }),
 		RangeStartsAt:        nullablePointer(item.RangeStartsAt, func(v time.Time) time.Time { return v }),
 		RangeEndsAt:          nullablePointer(item.RangeEndsAt, func(v time.Time) time.Time { return v }),
@@ -358,6 +360,13 @@ func eventColorInput(value nullable.Nullable[openapi.EventColor]) *string {
 	}
 	color := value.MustGet()
 	return &color
+}
+
+func eventDrawingDTO(value *string) nullable.Nullable[openapi.EventDrawing] {
+	if value == nil {
+		return nullable.NewNullNullable[openapi.EventDrawing]()
+	}
+	return nullable.NewNullableWithValue(openapi.EventDrawing(*value))
 }
 
 func eventColorDTO(value *string) nullable.Nullable[openapi.EventColor] {

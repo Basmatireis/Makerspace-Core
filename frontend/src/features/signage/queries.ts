@@ -9,7 +9,6 @@ import {
   getSignageDisplayPreview,
   getSignageGroupNotices,
   getSignageScene,
-  getSignageWebEmbed,
   listSignageAnnouncementTemplates,
   listSignageAnnouncements,
   listSignageAssets,
@@ -20,7 +19,6 @@ import {
   listSignageNotificationRules,
   listSignageRules,
   listSignageScenes,
-  listSignageWebEmbeds,
 } from '../../api/generated/signage/signage';
 
 export const signageKeys = {
@@ -44,8 +42,6 @@ export const signageKeys = {
   noticeRules: () => [...signageKeys.all, 'notice-rules'] as const,
   notices: (owner: { kind: 'display' | 'group'; id: string }) =>
     [...signageKeys.all, `${owner.kind}-notices`, owner.id] as const,
-  embeds: () => [...signageKeys.all, 'embeds'] as const,
-  embed: (id: string) => [...signageKeys.all, 'embed', id] as const,
 };
 
 export const scenesQuery = () =>
@@ -126,7 +122,7 @@ export const groupQuery = (id: string) =>
     refetchInterval: 30_000,
   });
 /** The rules and the version every rule write quotes, of a display (its own, or its group's while it is a member) or of a group. */
-export const ownerRulesQuery = (owner: { kind: 'display' | 'group' | 'embed'; id: string }, enabled = true) =>
+export const ownerRulesQuery = (owner: { kind: 'display' | 'group'; id: string }, enabled = true) =>
   queryOptions({
     queryKey: (owner.kind === 'group'
       ? signageKeys.groupRules(owner.id)
@@ -142,20 +138,6 @@ export const groupPreviewQuery = (groupId: string, enabled = true) =>
     queryFn: ({ signal }) => getSignageDisplayGroupPreview(groupId, { signal }),
     refetchInterval: 10_000,
     enabled,
-  });
-
-/** Web embeds: displays without a device that show a screen inside other websites. */
-export const embedsQuery = () =>
-  queryOptions({
-    queryKey: signageKeys.embeds(),
-    queryFn: ({ signal }) => listSignageWebEmbeds({ signal }),
-    refetchInterval: 30_000,
-  });
-export const embedQuery = (id: string) =>
-  queryOptions({
-    queryKey: signageKeys.embed(id),
-    queryFn: ({ signal }) => getSignageWebEmbed(id, { signal }),
-    refetchInterval: 30_000,
   });
 
 /** Notification rules a display or group can choose to show (any signage permission lists them). */

@@ -515,7 +515,7 @@ func (q *Queries) CountScheduledOpenDaysBetween(ctx context.Context, arg CountSc
 const countSignageDisplaysShowingRule = `-- name: CountSignageDisplaysShowingRule :one
 SELECT count(*) FROM signage_displays d
 LEFT JOIN signage_display_groups g ON g.id = d.group_id
-WHERE d.kind = 'device' AND d.revoked_at IS NULL
+WHERE d.revoked_at IS NULL
   AND (d.all_rule_notices OR COALESCE(g.all_rule_notices, false)
        OR EXISTS (SELECT 1 FROM signage_notice_opt_ins o
                   WHERE o.rule_id = $1 AND (o.display_id = d.id OR o.group_id = d.group_id)))
@@ -2548,10 +2548,9 @@ func (q *Queries) ListExistingDeviceTypeIDs(ctx context.Context, ids []string) (
 }
 
 const listExistingDisplayIDs = `-- name: ListExistingDisplayIDs :many
-SELECT id FROM signage_displays WHERE id = ANY($1::text[]::uuid[]) AND kind = 'device'
+SELECT id FROM signage_displays WHERE id = ANY($1::text[]::uuid[])
 `
 
-// Only screens with a device take rule notices; web embeds show public information only.
 func (q *Queries) ListExistingDisplayIDs(ctx context.Context, ids []string) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listExistingDisplayIDs, ids)
 	if err != nil {
@@ -3753,7 +3752,7 @@ func (q *Queries) ListRoleOptions(ctx context.Context) ([]ListRoleOptionsRow, er
 
 const listSignageDisplaysShowingRule = `-- name: ListSignageDisplaysShowingRule :many
 SELECT d.id, d.name, d.all_rule_notices FROM signage_displays d
-WHERE d.kind = 'device' AND d.revoked_at IS NULL
+WHERE d.revoked_at IS NULL
   AND (d.all_rule_notices OR EXISTS (SELECT 1 FROM signage_notice_opt_ins o WHERE o.rule_id = $1 AND o.display_id = d.id))
 ORDER BY lower(d.name), d.id
 `

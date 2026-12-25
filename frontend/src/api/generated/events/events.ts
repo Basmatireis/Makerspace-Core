@@ -29,6 +29,7 @@ import type {
   EventAttendanceList,
   EventAttendee,
   EventAttendeeInput,
+  EventBannerPlace,
   EventFile,
   EventFileList,
   EventHelpers,
@@ -52,6 +53,7 @@ import type {
   EventTaskListInput,
   EventTaskListList,
   EventTrainingList,
+  GetEventBannerParams,
   InviteToEventRequest,
   InviteToEventResult,
   LinkEventAssignmentPersonRequest,
@@ -59,6 +61,7 @@ import type {
   ListEventTasksParams,
   ListEventsParams,
   MoveEventAssignmentRequest,
+  SetEventBannerRequest,
   UpdateEventAttendanceRequest,
   UpdateEventFileRequest,
   UpdateEventRequest,
@@ -1502,22 +1505,61 @@ export const downloadEventFile = async (eventId: string,
 );}
 
 
-export const getGetEventBannerUrl = (eventId: string,) => {
+export const getGetEventBannerUrl = (eventId: string,
+    params?: GetEventBannerParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/events/${eventId}/banner`
+  return stringifiedParams.length > 0 ? `/api/v1/events/${eventId}/banner?${stringifiedParams}` : `/api/v1/events/${eventId}/banner`
 }
 
-export const getEventBanner = async (eventId: string, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
+export const getEventBanner = async (eventId: string,
+    params?: GetEventBannerParams, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
 
-  return apiFetch<Blob>(getGetEventBannerUrl(eventId),
+  return apiFetch<Blob>(getGetEventBannerUrl(eventId,params),
   {
     ...options,
     method: 'GET'
 
 
+  }
+);}
+
+
+export const getSetEventBannerUrl = (eventId: string,
+    place: EventBannerPlace,) => {
+
+
+
+
+  return `/api/v1/events/${eventId}/banners/${place}`
+}
+
+/**
+ * Sets what the website shows with the event, in its overview or on the event's own page: a drawing, an image
+ * attached to the event, or neither for the default. The default is a drawing the website picks by the title; the
+ * page follows the choice for the overview. A chosen image becomes public; one that is no longer used becomes
+ * internal. Also possible after the event is closed, like its files. Requires `events.manage`.
+ * @summary Choose the drawing or image of an event on the website
+ */
+export const setEventBanner = async (eventId: string,
+    place: EventBannerPlace,
+    setEventBannerRequest: SetEventBannerRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Event> => {
+
+  return apiFetch<Event>(getSetEventBannerUrl(eventId,place),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setEventBannerRequest)
   }
 );}
 

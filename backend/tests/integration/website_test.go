@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -343,6 +344,44 @@ func TestWebsiteMaterialIsHiddenUntilChosen(t *testing.T) {
 		t.Fatalf("items = %+v", got)
 	}
 	wantWebsiteError(t, f.service.SetMaterialArticle(ctx, f.publisher, ids.New(), &hidden, nil, nil), apperror.NotFound)
+
+	// Names of the type and its variants, without them those of the inventory.
+	variant, foreignType, foreign := ids.New(), ids.New(), ids.New()
+	exec(`INSERT INTO material_type_variants (id, material_type_id, name) VALUES ($1, $2, 'Matte')`, variant, typeID)
+	exec(`UPDATE materials SET variant_id = $1, variant = 'Matte' WHERE id = $2`, variant, black)
+	exec(`INSERT INTO material_types (id, name, unit, kind, code) VALUES ($1, 'Website PETG', 'g', 'filament', 'WPETG')`, foreignType)
+	exec(`INSERT INTO material_type_variants (id, material_type_id, name) VALUES ($1, $2, 'HF')`, foreign, foreignType)
+	if got := items()[0]; got.TypeName.De != "Website PLA" || got.VariantName == nil || got.VariantName.De != "Matte" {
+		t.Fatalf("names without a choice = %+v", got)
+	}
+	typeName, variantName := germanText("Biokunststoff"), germanText("Matt")
+	names := []website.VariantName{{ID: variant, Name: &variantName}}
+	wantWebsiteError(t, f.service.SetMaterialNames(ctx, f.editor, typeID, &typeName, names, nil), apperror.PermissionDenied)
+	wantWebsiteError(t, f.service.SetMaterialNames(ctx, f.publisher, ids.New(), &typeName, nil, nil), apperror.NotFound)
+	wantAppError(t, f.service.SetMaterialNames(ctx, f.publisher, typeID, &typeName, []website.VariantName{{ID: foreign}}, nil),
+		http.StatusUnprocessableEntity, "validation_failed")
+	if err := f.service.SetMaterialNames(ctx, f.publisher, typeID, &typeName, names, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := items()[0]
+	if got.TypeName.De != "Biokunststoff" || got.VariantName.De != "Matt" || got.Type != "Website PLA" || *got.Variant != "Matte" {
+		t.Fatalf("named item = %+v", got)
+	}
+	// Taking the type off the website and back keeps the names.
+	for _, target := range []*uuid.UUID{nil, &group.ID} {
+		if err := f.service.SetMaterialType(ctx, f.publisher, typeID, target, true, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := items()[0]; got.TypeName.De != "Biokunststoff" {
+		t.Fatalf("the name was lost: %+v", got)
+	}
+	if err := f.service.SetMaterialNames(ctx, f.publisher, typeID, nil, []website.VariantName{{ID: variant}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := items()[0]; got.TypeName.De != "Website PLA" || got.VariantName.De != "Matte" {
+		t.Fatalf("names after clearing = %+v", got)
+	}
 	if err := f.service.DeleteMaterialGroup(ctx, f.publisher, group.ID, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +394,7 @@ func TestWebsiteDevicesAndLiveMachines(t *testing.T) {
 	input := website.DeviceInput{
 		Name: "Bambu Lab P1S", Category: germanText("3D-Druck"), Kind: germanText("Drucker"), Summary: germanText("Druckt."),
 		Specs:      []website.Spec{{Label: germanText("Bauraum"), Value: germanText("256 mm")}},
-		MachineIDs: []uuid.UUID{machine}, ShowLive: true,
+		MachineIDs: []uuid.UUID{machine}, ShowLive: true, OnStartPage: new(true),
 	}
 	device, err := f.service.CreateDevice(ctx, f.editor, input, nil)
 	if err != nil {
@@ -373,7 +412,8 @@ func TestWebsiteDevicesAndLiveMachines(t *testing.T) {
 		}
 	}
 	check(0)
-	input.Published = true
+	// A change that does not name the home page keeps it as it is.
+	input.Published, input.OnStartPage = true, nil
 	_, err = f.service.UpdateDevice(ctx, f.editor, device.ID, device.Version, input, nil)
 	wantWebsiteError(t, err, apperror.PermissionDenied)
 	device, err = f.service.UpdateDevice(ctx, f.publisher, device.ID, device.Version, input, nil)
@@ -381,6 +421,9 @@ func TestWebsiteDevicesAndLiveMachines(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(1)
+	if live, err := f.service.PublicLiveMachines(ctx); err != nil || !live[0].OnStartPage || !*device.OnStartPage {
+		t.Fatalf("not on the home page any more: %+v, %v", live, err)
+	}
 	wantWebsiteError(t, f.service.DeleteDevice(ctx, f.editor, device.ID, device.Version, nil), apperror.PermissionDenied)
 	// Withdrawing counts as changing something public.
 	input.Published = false
@@ -416,7 +459,7 @@ func TestPublicWebsiteMachineStatus(t *testing.T) {
 	exec(`INSERT INTO working_groups (id, name) VALUES ($1, 'Website group')`, group)
 	exec(`INSERT INTO working_group_machines (group_id, machine_id) VALUES ($1, $2)`, group, machine)
 	for name, input := range map[string]website.DeviceInput{
-		"Shown": {MachineIDs: []uuid.UUID{machine}, ShowLive: true}, "Without status": {MachineIDs: []uuid.UUID{hidden}},
+		"Shown": {MachineIDs: []uuid.UUID{machine}, ShowLive: true, OnStartPage: new(true)}, "Without status": {MachineIDs: []uuid.UUID{hidden}},
 	} {
 		input.Name, input.Published = name, true
 		input.Category, input.Kind, input.Summary = germanText("Holz"), germanText("CNC"), germanText("Schneidet.")
@@ -441,7 +484,8 @@ func TestPublicWebsiteMachineStatus(t *testing.T) {
 		t.Helper()
 		body := read()
 		// The whole answer: nothing of the run, the note, the group or the other machine may appear in it.
-		want := `{"items":[{"availableFrom":` + availableFrom + `,"device":"shown","name":"Website printer",` +
+		want := `{"items":[{"availableFrom":` + availableFrom + `,"device":"shown","limited":` + strconv.FormatBool(when == "limited") +
+			`,"name":"Website printer","onStartPage":true,` +
 			`"progressPercent":null,"remainingMinutes":null,"state":"unknown","status":"` + status + `"}]}`
 		var got, expected any
 		if err := errors.Join(json.Unmarshal(body, &got), json.Unmarshal([]byte(want), &expected)); err != nil {
@@ -482,6 +526,30 @@ func TestPublicWebsiteMachineStatus(t *testing.T) {
 	exec(`UPDATE machines SET condition = 'ok', condition_note = NULL, condition_until = NULL WHERE id = $1`, machine)
 	exec(`UPDATE machine_runs SET ended_at = now() - interval '1 minute' WHERE id = $1`, run)
 	check("run over", "available", "null")
+
+	// A recorded run stays open when the connector fails during the print.
+	connector, assignment, recorded := ids.New(), ids.New(), ids.New()
+	exec(`INSERT INTO printer_profiles (machine_id) VALUES ($1) ON CONFLICT DO NOTHING`, machine)
+	exec(`INSERT INTO printer_connectors (id, name) VALUES ($1, 'Website connector')`, connector)
+	exec(`INSERT INTO printer_connector_assignments (id, connector_id, machine_id, adapter_kind) VALUES ($1, $2, $3, 'simulator')`,
+		assignment, connector, machine)
+	exec(`INSERT INTO machine_runs (id, display_id, machine_id, source, assignment_id, state, started_at, first_observed_at, last_observed_at)
+		VALUES ($1, 'R-2026-999998', $2, 'recorded', $3, 'running', now() - interval '2 days', now() - interval '2 days', now() - interval '2 days')`,
+		recorded, machine, assignment)
+	for _, test := range []struct{ name, estimatedEnd, heartbeat, runtime, status string }{
+		{"connector offline, end unknown", "", "1 day", "connected", "in_use"},
+		{"connector offline, end not long ago", "11 hours", "1 day", "connected", "in_use"},
+		{"connector offline, end long ago", "13 hours", "1 day", "connected", "available"},
+		{"connector online, end long ago", "13 hours", "10 seconds", "connected", "in_use"},
+		{"printer disconnected, end long ago", "13 hours", "10 seconds", "disconnected", "available"},
+	} {
+		exec(`UPDATE machine_runs SET estimated_end_at = now() - NULLIF($2, '')::interval WHERE id = $1`, recorded, test.estimatedEnd)
+		exec(`UPDATE printer_connectors SET last_heartbeat_at = now() - $2::interval WHERE id = $1`, connector, test.heartbeat)
+		exec(`UPDATE printer_connector_assignments SET runtime_state = $2 WHERE id = $1`, assignment, test.runtime)
+		check(test.name, test.status, "null")
+	}
+	exec(`UPDATE printer_connector_assignments SET ended_at = now() WHERE id = $1`, assignment)
+	check("connector removed, end long ago", "available", "null")
 }
 
 func TestPublicWebsiteOverHTTP(t *testing.T) {

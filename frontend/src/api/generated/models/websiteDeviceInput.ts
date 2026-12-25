@@ -46,6 +46,8 @@ export interface WebsiteDeviceInput {
   published: boolean;
   /** Shows the live state and progress of the linked machines. */
   showLive: boolean;
+  /** As in WebsiteDevice; false when absent. */
+  onStartPage?: boolean;
   /**
      * @minimum 0
      * @maximum 100000

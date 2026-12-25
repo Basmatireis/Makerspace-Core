@@ -135,6 +135,31 @@ describe('Website area', () => {
     await waitFor(() => expect(body).toEqual({ id: ids.red, shown: false, publicName: null }));
   });
 
+  it('translates a material type and its variants', async () => {
+    mockWebsite(publisher, { material: materialFixture(true) });
+    let body: unknown;
+    server.use(
+      http.put('*/api/v1/website/material/types/:id/names', async ({ request, params }) => {
+        body = { id: params.id, ...((await request.json()) as object) };
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderRoute(<App />, '/website/material');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /PLA.*on the website/ }));
+    await user.click(screen.getByRole('button', { name: 'Names of the type and its variants' }));
+    await user.type(await screen.findByLabelText('Matte (German)'), 'Matt');
+    await user.type(screen.getByLabelText('Matte (English, optional)'), 'Matte');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(body).toEqual({
+        id: ids.type,
+        publicName: null,
+        variants: [{ id: ids.variant, publicName: { de: 'Matt', en: 'Matte' } }],
+      }),
+    );
+  });
+
   it('does not let somebody without the right to publish change the material', async () => {
     mockWebsite(editor);
     renderRoute(<App />, '/website/material');
@@ -142,6 +167,7 @@ describe('Website area', () => {
     await user.click(await screen.findByRole('button', { name: /PLA.*on the website/ }));
     expect(screen.getByRole('checkbox', { name: 'Rot · Maker' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'New group' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Names? of the type/ })).not.toBeInTheDocument();
   });
 
   it('saves a device with its linked machine and material group', async () => {

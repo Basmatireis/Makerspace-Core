@@ -1,6 +1,5 @@
 import {
   Button,
-  Checkbox,
   ComposedModal,
   InlineNotification,
   ModalBody,
@@ -21,7 +20,7 @@ import { useLatestCallback } from '../../app/useLatestCallback';
 import { eventMutationMessage } from './errors';
 import { DialogProps } from './eventDialogProps';
 
-type FileValues = { description: string; visibility: EventFile['visibility']; isBanner: boolean };
+type FileValues = { description: string; visibility: EventFile['visibility'] };
 
 export function FileEditDialog({
   eventId,
@@ -33,15 +32,14 @@ export function FileEditDialog({
 }: DialogProps & { file: EventFile }) {
   const formId = `edit-event-file-${file.id}`;
   const form = useForm<FileValues>({
-    defaultValues: { description: file.description ?? '', visibility: file.visibility, isBanner: file.isBanner },
+    defaultValues: { description: file.description ?? '', visibility: file.visibility },
   });
-  const isBanner = form.watch('isBanner');
+  const isBanner = file.isBanner || file.isOverviewBanner;
   const mutation = useMutation({
     mutationFn: (value: FileValues) =>
       updateEventFile(eventId, file.id, {
         description: value.description || null,
-        visibility: value.isBanner ? 'public' : value.visibility,
-        isBanner: value.isBanner,
+        visibility: value.visibility,
         expectedVersion: file.version,
       } satisfies UpdateEventFileRequest),
     onSuccess: onSaved,
@@ -89,22 +87,12 @@ export function FileEditDialog({
                 </Select>
               )}
             />
-            <Controller
-              name="isBanner"
-              control={form.control}
-              render={({ field }) => (
-                <Checkbox
-                  id={`${formId}-banner`}
-                  labelText="Use this image as the public Event banner"
-                  disabled={!file.contentType.startsWith('image/')}
-                  checked={field.value}
-                  onChange={(_, data) => {
-                    field.onChange(data.checked);
-                    if (data.checked) form.setValue('visibility', 'public');
-                  }}
-                />
-              )}
-            />
+            {isBanner && (
+              <p className="section-description">
+                Public because the website shows this image as a banner. Choose another one under “Banners on the
+                website” first.
+              </p>
+            )}
           </Stack>
         </form>
       </ModalBody>

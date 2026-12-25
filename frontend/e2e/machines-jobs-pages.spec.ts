@@ -339,6 +339,8 @@ test.describe('read-only role', () => {
   test.use({ userPermissions: readerPermissions });
 
   test('offers no job actions on Jobs, job detail and run detail', async ({ page, world }) => {
+    // Five page loads: 20 seconds on a normal CI runner, more than the default 30 on a slow one.
+    test.setTimeout(60_000);
     await page.goto(`${base}/jobs`);
     await expect(page.getByRole('table', { name: 'Jobs' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'New job' })).toHaveCount(0);

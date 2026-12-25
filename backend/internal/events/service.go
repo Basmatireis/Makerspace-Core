@@ -677,6 +677,8 @@ func eventFromRow(row eventsdb.Event) Event {
 		PublicID:            row.PublicID,
 		IsPublic:            row.IsPublic,
 		PublicSignupEnabled: row.PublicSignupEnabled,
+		OverviewDrawing:     row.OverviewDrawing,
+		PageDrawing:         row.PageDrawing,
 		ClosedAt:            pgTime(row.ClosedAt),
 		Version:             int64(row.Version),
 		CreatedAt:           row.CreatedAt,

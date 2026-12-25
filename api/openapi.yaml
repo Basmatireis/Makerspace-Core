@@ -58,8 +58,6 @@ tags:
     description: Stable public read API for a website; fields are added, never changed or removed silently.
   - name: Signage
   - name: Signage Player
-  - name: Signage Embed
-    description: Public endpoints of signage web embeds, addressed by the embed key.
   - name: Notifications
     description: "In-app notifications: the signed-in account's own inbox and manual messages to roles (docs/notifications.md)."
   - name: NotificationRules
@@ -4265,6 +4263,8 @@ paths:
       tags: [Events]
       operationId: getEventBanner
       security: [{sessionCookie: []}]
+      parameters:
+        - {name: place, in: query, schema: {allOf: [{$ref: "#/components/schemas/EventBannerPlace"}], default: page}}
       responses:
         "200":
           description: Event banner image.
@@ -4282,6 +4282,23 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /events/{eventId}/banners/{place}:
+    parameters:
+      - {$ref: "#/components/parameters/EventId"}
+      - {name: place, in: path, required: true, schema: {$ref: "#/components/schemas/EventBannerPlace"}}
+    put:
+      tags: [Events]
+      operationId: setEventBanner
+      summary: Choose the drawing or image of an event on the website
+      description: |
+        Sets what the website shows with the event, in its overview or on the event's own page: a drawing, an image
+        attached to the event, or neither for the default. The default is a drawing the website picks by the title; the
+        page follows the choice for the overview. A chosen image becomes public; one that is no longer used becomes
+        internal. Also possible after the event is closed, like its files. Requires `events.manage`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SetEventBannerRequest"}}}}
+      responses: {"200": {description: Event updated., content: {application/json: {schema: {$ref: "#/components/schemas/Event"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "403": {$ref: "#/components/responses/Forbidden"}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "422": {$ref: "#/components/responses/UnprocessableEntity"}, "500": {$ref: "#/components/responses/InternalServerError"}}
+
   /public/events/{publicId}:
     parameters: [{$ref: "#/components/parameters/PublicEventId"}]
     get: {tags: [Public Events], operationId: getPublicEvent, security: [], responses: {"200": {description: Public Event data only., content: {application/json: {schema: {$ref: "#/components/schemas/PublicEvent"}}}}, "404": {$ref: "#/components/responses/NotFound"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
@@ -4297,7 +4314,10 @@ paths:
     get:
       tags: [Public Events]
       operationId: getPublicEventBanner
+      description: "The image of an event on the website. `overview` is the one of the list (`hasBanner` in `/public/website/events`), `page` the one of its own page (`hasBanner` in `/public/events/{publicId}`), which is that of the overview when nothing was chosen for the page."
       security: []
+      parameters:
+        - {name: place, in: query, schema: {allOf: [{$ref: "#/components/schemas/EventBannerPlace"}], default: page}}
       responses:
         "200":
           description: Published Event banner image.
@@ -6349,6 +6369,70 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /website-account/event-signups:
+    get:
+      tags: [Website account]
+      operationId: listWebsiteAccountEventSignups
+      summary: What the signed-in visitor signed up for
+      description: >-
+        Registrations and helpers' places of the visitor's account. `upcoming` is what is not over yet, earliest first, `past` the last 20 others, latest first. Cancelled signups are left out; when the event itself is cancelled they stay, with `cancelled` true and `canCancel` false. Signups made without an account are managed with the link they came with and are not listed.
+      security: [{websiteKey: [], websiteSession: []}]
+      responses:
+        "200": {description: Signups., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteAccountEventSignups"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website-account/event-signups/{signupId}/cancel:
+    parameters:
+      - {name: signupId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Website account]
+      operationId: cancelWebsiteAccountEventSignup
+      summary: Cancel a signup of the signed-in visitor
+      description: >-
+        409 `signup_closed` when `canCancel` is false. A signup that is not the visitor's own answers 404.
+      security: [{websiteKey: [], websiteSession: []}]
+      responses:
+        "204": {description: Cancelled.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website-account/events/{publicId}/signups:
+    parameters: [{$ref: "#/components/parameters/PublicEventId"}]
+    post:
+      tags: [Website account]
+      operationId: createWebsiteAccountEventSignup
+      summary: Sign the visitor up as a helper
+      description: >-
+        With the name and address of the account, so without a code. Takes the positions that people without an account can take; others answer 409 `signup_unavailable`. Further 409 codes: `signup_not_open`, `signup_closed`, `already_assigned`, `requirement_full`, `training_missing`, `assignment_conflict` (another shift at the same time).
+      security: [{websiteKey: [], websiteSession: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteAccountHelperSignupRequest"}}}}
+      responses:
+        "201": {description: Signed up., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteAccountEventSignup"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website-account/events/{publicId}/attendance/{eventAttendanceId}/registrations:
+    parameters: [{$ref: "#/components/parameters/PublicEventId"}, {$ref: "#/components/parameters/EventAttendanceId"}]
+    post:
+      tags: [Website account]
+      operationId: createWebsiteAccountEventRegistration
+      summary: Register the visitor for an event or programme item
+      description: >-
+        With the name of the account, so without a code. Takes the registrations that are open to people without an account; others answer 409 `signup_unavailable`. Further 409 codes: `registration_closed`, `registration_full`, `already_registered`, `event_read_only`.
+      security: [{websiteKey: [], websiteSession: []}]
+      responses:
+        "201": {description: Registered., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteAccountEventSignup"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /website/colors:
     get:
       tags: [Website]
@@ -6637,6 +6721,25 @@ paths:
       summary: Put a material type in a group or take it off the website
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteMaterialTypeRequest"}}}}
+      responses:
+        "204": {description: Done.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website/material/types/{materialTypeId}/names:
+    parameters:
+      - {name: materialTypeId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Website]
+      operationId: setWebsiteMaterialTypeNames
+      summary: Set the names of a material type and its variants on the website
+      description: >-
+        Needs `website.manage` and `website.publish`. Null goes back to the name in the inventory; variants left out keep their name.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteMaterialTypeNamesRequest"}}}}
       responses:
         "204": {description: Done.}
         "401": {$ref: "#/components/responses/Unauthorized"}
@@ -7445,8 +7548,7 @@ paths:
       description: >-
         Requires `signage.manage`. Replaces the choice and takes effect at once, without publishing. `ruleIds` must be
         central notification rules (422 otherwise); a rule without a signage action is kept but shows nothing until it
-        gets one. A web embed never shows notices (422 `signage_web_embed`). Audited as
-        `signage_display.notices_changed`.
+        gets one. Audited as `signage_display.notices_changed`.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SignageNoticeSelection"}}}}
       responses:
@@ -7699,245 +7801,6 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /signage/web-embeds:
-    get:
-      tags: [Signage]
-      operationId: listSignageWebEmbeds
-      summary: List web embeds
-      description: Requires `signage.read`. Web embeds show a signage screen in an iframe on other websites; they are signage displays without a device and are not listed by `listSignageDisplays`.
-      security: [{sessionCookie: []}]
-      responses:
-        "200": {description: Web embeds by name., content: {application/json: {schema: {$ref: "#/components/schemas/SignageWebEmbedList"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-    post:
-      tags: [Signage]
-      operationId: createSignageWebEmbed
-      summary: Create a web embed
-      description: |
-        Requires `signage.manage`. Creates the embed with a new random embed key, switched on, without cameras and timelapses. `allowedOrigins` lists the websites that may frame it (1 to 20 origins `https://host[:port]`, lower-case host, no path, query or fragment; 422 otherwise). Like a display it needs `defaultScenes` without `groupId` and none with it. Nothing is shown until the first publication.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateSignageWebEmbedRequest"}}}}
-      responses:
-        "201": {description: Web embed created., content: {application/json: {schema: {$ref: "#/components/schemas/SignageWebEmbed"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /signage/web-embeds/{embedId}:
-    parameters: [{$ref: "#/components/parameters/SignageWebEmbedId"}]
-    get:
-      tags: [Signage]
-      operationId: getSignageWebEmbed
-      description: Requires `signage.read`.
-      security: [{sessionCookie: []}]
-      responses:
-        "200": {description: Web embed., content: {application/json: {schema: {$ref: "#/components/schemas/SignageWebEmbed"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-    patch:
-      tags: [Signage]
-      operationId: updateSignageWebEmbed
-      summary: Change a web embed
-      description: |
-        Requires `signage.manage`. Omitted fields stay unchanged. Name, aspect ratio, group and default scenes are drafts that reach the websites with the next publication, as for displays. Switching the embed, its camera or its timelapses off takes effect immediately; switching camera or timelapses on takes effect only after the next publication. The last allowed website cannot be removed (422). The audit event lists the changed field names only.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateSignageWebEmbedRequest"}}}}
-      responses:
-        "200": {description: Updated web embed., content: {application/json: {schema: {$ref: "#/components/schemas/SignageWebEmbed"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-    delete:
-      tags: [Signage]
-      operationId: deleteSignageWebEmbed
-      summary: Delete a web embed
-      description: Requires `signage.manage`. Deletes the embed with its rules, default list, publications and announcement targets. Websites that still frame it show the neutral "not available" page.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}
-      responses:
-        "204": {description: Web embed deleted.}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /signage/web-embeds/{embedId}/rotate-key:
-    parameters: [{$ref: "#/components/parameters/SignageWebEmbedId"}]
-    post:
-      tags: [Signage]
-      operationId: rotateSignageWebEmbedKey
-      summary: Give a web embed a new embed key
-      description: Requires `signage.manage`. The old embed code stops working immediately; every website must use the new one. The audit event records that the key changed, never the key.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}
-      responses:
-        "200": {description: Web embed with its new key., content: {application/json: {schema: {$ref: "#/components/schemas/SignageWebEmbed"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /signage/web-embeds/{embedId}/publish:
-    parameters: [{$ref: "#/components/parameters/SignageWebEmbedId"}]
-    post:
-      tags: [Signage]
-      operationId: publishSignageWebEmbed
-      summary: Publish the web embed's current drafts
-      description: Requires `signage.publish`. Like `publishSignageDisplay`; the publication also records whether the camera and timelapses are switched on and which cameras are chosen, so switching them on reaches the websites only now. Rules and the preview of an embed use the display endpoints with the embed id as `displayId`.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      responses:
-        "200": {description: Web embed with its new published revision., content: {application/json: {schema: {$ref: "#/components/schemas/SignageWebEmbed"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /public/signage/embeds/{embedKey}/frame-policy:
-    parameters: [{$ref: "#/components/parameters/SignageEmbedKey"}]
-    get:
-      tags: [Signage Embed]
-      operationId: getSignageEmbedFramePolicy
-      summary: Websites that may frame the embed (for the web server)
-      description: |
-        Public. The web server asks this before it serves the embed page and puts `frameAncestors` into the page's `Content-Security-Policy: frame-ancestors`. It always answers 200, because the web server's sub-request treats other answers as failures: an unknown key answers `'none'`, a known key (switched on or off) its allowed websites separated by spaces. The same value is in the `X-Embed-Frame-Ancestors` header. Not rate-limited, because the web server asks it for every page load.
-      security: []
-      responses:
-        "200":
-          description: Frame ancestors.
-          headers:
-            Cache-Control: {$ref: "#/components/headers/NoStore"}
-            X-Embed-Frame-Ancestors: {schema: {type: string, maxLength: 2000}}
-          content: {application/json: {schema: {$ref: "#/components/schemas/SignageEmbedFramePolicy"}}}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /public/signage/embeds/{embedKey}/manifest:
-    parameters: [{$ref: "#/components/parameters/SignageEmbedKey"}]
-    get:
-      tags: [Signage Embed]
-      operationId: getSignageEmbedManifest
-      summary: The web embed's latest publication
-      description: |
-        Public. Like `getSignagePlayerManifest` with the embed settings the player needs. Unknown key: 404. Switched off: `embed.enabled` false without a manifest, so the player shows its neutral page. Before the first publication: 404 `signage_not_published`. A request without `known` (or with 0) to a switched-on embed counts as a page load. Asset URLs point to the embed's asset endpoint; scene, asset and custom-layout names are empty. Never sets cookies. Rate-limited per client address.
-      security: []
-      parameters:
-        - {name: known, in: query, required: false, schema: {type: integer, minimum: 0, maximum: 1000000000}}
-      responses:
-        "200": {description: Manifest or unchanged marker., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/SignageEmbedManifestResponse"}}}}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "429": {$ref: "#/components/responses/TooManyRequests"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /public/signage/embeds/{embedKey}/live:
-    parameters: [{$ref: "#/components/parameters/SignageEmbedKey"}]
-    get:
-      tags: [Signage Embed]
-      operationId: getSignageEmbedLive
-      summary: Live data of a web embed
-      description: |
-        Public. What a display that is visible from outside gets: machine status, announcements that name the embed itself (never those for all displays or for a group), open days and events; never rule notices. `streams` only while the embed's camera is switched on now and in its latest publication, for the chosen machines; `timelapses` only while its timelapses are switched on now and in its latest publication, capped by the embed's count and age. Paths point to the embed's endpoints. Unknown or switched-off embed: 404. Rate-limited per client address.
-      security: []
-      responses:
-        "200": {description: Live data., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/SignagePlayerLive"}}}}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "429": {$ref: "#/components/responses/TooManyRequests"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /public/signage/embeds/{embedKey}/assets/{assetId}/{sha256}:
-    parameters:
-      - {$ref: "#/components/parameters/SignageEmbedKey"}
-      - {$ref: "#/components/parameters/SignageAssetId"}
-      - {name: sha256, in: path, required: true, schema: {type: string, pattern: "^[0-9a-f]{64}$"}}
-    get:
-      tags: [Signage Embed]
-      operationId: getSignageEmbedAsset
-      summary: Asset bytes of the web embed's latest publication
-      description: Public. Like `getSignagePlayerAsset` for the embed's latest publication and the images of announcements in force for the embed; 404 for an unknown or switched-off embed. Rate-limited per client address.
-      security: []
-      responses:
-        "200":
-          description: Asset bytes.
-          headers:
-            Cache-Control: {schema: {type: string}}
-            ETag: {schema: {type: string}}
-            X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}
-            Content-Security-Policy: {schema: {type: string}}
-          content:
-            image/png: {schema: {type: string, format: binary}}
-            image/jpeg: {schema: {type: string, format: binary}}
-            image/webp: {schema: {type: string, format: binary}}
-            video/mp4: {schema: {type: string, format: binary}}
-            font/woff2: {schema: {type: string, format: binary}}
-        "206":
-          description: Partial content for a Range request.
-          content:
-            video/mp4: {schema: {type: string, format: binary}}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "416": {description: Range not satisfiable.}
-        "429": {$ref: "#/components/responses/TooManyRequests"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /public/signage/embeds/{embedKey}/timelapses/{runId}/{sha256}:
-    parameters:
-      - {$ref: "#/components/parameters/SignageEmbedKey"}
-      - {name: runId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
-      - {name: sha256, in: path, required: true, schema: {type: string, pattern: "^[0-9a-f]{64}$"}}
-    get:
-      tags: [Signage Embed]
-      operationId: getSignageEmbedTimelapse
-      summary: Timelapse video listed in the web embed's live timelapses
-      description: Public. Like `getSignagePlayerTimelapse` for the embed's current timelapse selection; 404 while its timelapses are not allowed. Rate-limited per client address.
-      security: []
-      responses:
-        "200":
-          description: Video bytes.
-          headers:
-            Cache-Control: {schema: {type: string}}
-            ETag: {schema: {type: string}}
-            X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}
-            Content-Security-Policy: {schema: {type: string}}
-          content:
-            video/mp4: {schema: {type: string, format: binary}}
-        "206":
-          description: Partial content for a Range request.
-          content:
-            video/mp4: {schema: {type: string, format: binary}}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "416": {description: Range not satisfiable.}
-        "429": {$ref: "#/components/responses/TooManyRequests"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /public/signage/embeds/{embedKey}/cameras/{machineId}/stream:
-    parameters:
-      - {$ref: "#/components/parameters/SignageEmbedKey"}
-      - {name: machineId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
-    get:
-      tags: [Signage Embed]
-      operationId: streamSignageEmbedCamera
-      summary: Websocket relay of a printer camera for a web embed (MSE)
-      description: |
-        Public. A websocket upgrade like `streamSignagePlayerCamera`; answers a normal error response before the upgrade. The `Origin` header is required and must be the application's public origin (the embed page runs on it inside the iframe). Allowed while the embed is switched on, its camera is switched on now and in its latest publication, the machine is one of its chosen cameras and the usual camera rules hold (camera widget published, run not hidden, camera switch on). Re-checked every 15 seconds; close codes 4403, 4404 and 4503. Over the embed's viewer limit, or when web embeds already use half of the local service's streams: 409 `camera_busy`. One client address holds at most 2 streams of one embed (429).
-      security: []
-      responses:
-        "101": {description: Switching Protocols. The websocket relay is open.}
-        "400": {$ref: "#/components/responses/BadRequest"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {description: "The embed's viewer limit is reached (`camera_busy`) or the local service is not connected (`camera_offline`).", content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
-        "429": {$ref: "#/components/responses/TooManyRequests"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-        "503": {$ref: "#/components/responses/ServiceUnavailable"}
 
   /public/signage/pairing:
     post:
@@ -16713,17 +16576,6 @@ components:
       in: path
       required: true
       schema: {$ref: "#/components/schemas/UUIDv7"}
-    SignageWebEmbedId:
-      name: embedId
-      in: path
-      required: true
-      schema: {$ref: "#/components/schemas/UUIDv7"}
-    SignageEmbedKey:
-      name: embedKey
-      in: path
-      required: true
-      description: The public embed key from the embed code.
-      schema: {type: string, pattern: "^[A-Za-z0-9_-]{20,64}$"}
     SignageDisplayGroupId:
       name: groupId
       in: path
@@ -20318,6 +20170,24 @@ components:
     EventFilePurpose:
       type: string
       enum: [attachment, banner]
+    EventBannerPlace:
+      type: string
+      description: "Where the website shows it: in the overview of the events or at the top of the event's own page."
+      enum: [overview, page]
+    EventDrawing:
+      type: string
+      description: A drawing the website has for events. A website that does not know one shows its default instead.
+      enum: [filament_printer, filament_printer_large, filament_printer_single, filament_printer_open, uv_printer, sublimation_printer, laser_cutter, laser_cutter_open, vinyl_cutter, embroidery_machine, embroidery_machine_small, screen_printing_press, cnc_mill, cnc_mill_open, lathe, drill_press, cordless_drill, electronics_bench, multimeter, bicycle, bicycle_stand, object_scanner, object_scanner_panel]
+    SetEventBannerRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion]
+      properties:
+        drawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true}
+        eventFileId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "An image attached to the event, in place of a drawing."}
+        textColor: {allOf: [{$ref: "#/components/schemas/EventColor"}], nullable: true, description: "Only for an image on the event's page: the image fills the head of the page and the text on it has this colour. Without one the image stands beside the text."}
+        backgroundColor: {allOf: [{$ref: "#/components/schemas/EventColor"}], nullable: true, description: "Fills a box behind the text on the image; needs `textColor`. Without one the text stands right on the image."}
+        expectedVersion: {allOf: [{$ref: "#/components/schemas/Version"}], description: Version of the event.}
 
     Event:
       type: object
@@ -20343,6 +20213,8 @@ components:
         isPublic: {type: boolean}
         publicSignupEnabled: {type: boolean}
         hasBanner: {type: boolean}
+        overviewDrawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true, description: Drawing chosen for the overview of the website. Null for the default or while an image is chosen.}
+        pageDrawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true, description: Drawing chosen for the event's page on the website. Null for the same as in the overview or while an image is chosen.}
         closedAt: {type: string, format: date-time, nullable: true}
         rangeStartsAt: {type: string, format: date-time, nullable: true}
         rangeEndsAt: {type: string, format: date-time, nullable: true}
@@ -20945,14 +20817,17 @@ components:
     EventFile:
       type: object
       additionalProperties: false
-      required: [id, eventId, fileId, visibility, isBanner, originalFilename, contentType, sizeBytes, version, createdAt, updatedAt]
+      required: [id, eventId, fileId, visibility, isBanner, isOverviewBanner, originalFilename, contentType, sizeBytes, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         eventId: {$ref: "#/components/schemas/UUIDv7"}
         fileId: {$ref: "#/components/schemas/UUIDv7"}
         description: {type: string, maxLength: 2000, nullable: true}
         visibility: {$ref: "#/components/schemas/EventFileVisibility"}
-        isBanner: {type: boolean}
+        isBanner: {type: boolean, description: Image of the event's own page.}
+        isOverviewBanner: {type: boolean, description: Image of the event in the overview of the website.}
+        bannerTextColor: {allOf: [{$ref: "#/components/schemas/EventColor"}], nullable: true, description: "Set when the image fills the head of the event's page behind the text; null when it stands beside the text."}
+        bannerBackgroundColor: {allOf: [{$ref: "#/components/schemas/EventColor"}], nullable: true, description: "Colour of a box behind the text on the banner. Null for text right on the image."}
         originalFilename: {type: string, maxLength: 255}
         contentType: {type: string, maxLength: 255}
         sizeBytes: {type: integer, format: int64, minimum: 0}
@@ -21255,6 +21130,9 @@ components:
         timeZone: {type: string, maxLength: 100}
         publicSignupEnabled: {type: boolean}
         hasBanner: {type: boolean}
+        bannerTextColor: {allOf: [{$ref: "#/components/schemas/EventColor"}], nullable: true, description: "Colour of the text on the banner, which then fills the head of the page. Null when the banner stands beside the text."}
+        bannerBackgroundColor: {allOf: [{$ref: "#/components/schemas/EventColor"}], nullable: true, description: "Colour of a box behind the text on the banner. Null for text right on the image."}
+        drawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true, description: Shown when there is no banner. Null when the website picks one.}
         sessions: {type: array, items: {$ref: "#/components/schemas/PublicEventSession"}}
         shifts: {type: array, items: {$ref: "#/components/schemas/PublicEventShift"}}
         files: {type: array, items: {$ref: "#/components/schemas/PublicEventFile"}}
@@ -29984,6 +29862,47 @@ components:
         openJobs: {type: array, items: {$ref: "#/components/schemas/WebsiteAccountJob"}, description: Jobs with a price that are on no order yet.}
         openOrders: {type: array, items: {$ref: "#/components/schemas/WebsiteAccountOrder"}}
         finishedOrders: {type: array, items: {$ref: "#/components/schemas/WebsiteAccountOrder"}}
+    WebsiteAccountHelperSignupRequest:
+      type: object
+      additionalProperties: false
+      required: [shiftId, requirementId]
+      properties:
+        shiftId: {$ref: "#/components/schemas/UUIDv7"}
+        requirementId: {$ref: "#/components/schemas/UUIDv7"}
+    WebsiteAccountSignupEvent:
+      type: object
+      additionalProperties: false
+      required: [publicId, title, color, status]
+      properties:
+        publicId: {type: string, nullable: true, description: Null while the event has no public page.}
+        title: {$ref: "#/components/schemas/WebsiteText"}
+        color: {$ref: "#/components/schemas/EventColor"}
+        status: {$ref: "#/components/schemas/EventStatus"}
+    WebsiteAccountEventSignup:
+      type: object
+      additionalProperties: false
+      required: [id, kind, event, eventAttendanceId, shiftId, requirementId, name, position, location, startsAt, endsAt, cancelled, canCancel]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        kind: {type: string, enum: [attendee, helper], x-enum-varnames: [WebsiteAccountSignupAttendee, WebsiteAccountSignupHelper]}
+        event: {$ref: "#/components/schemas/WebsiteAccountSignupEvent"}
+        eventAttendanceId: {type: string, format: uuid, nullable: true, description: Only for attendees.}
+        shiftId: {type: string, format: uuid, nullable: true, description: For helpers and for a registration of a shift.}
+        requirementId: {type: string, format: uuid, nullable: true, description: Only for helpers.}
+        name: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "Programme item or shift; null for the whole event."}
+        position: {type: string, nullable: true, description: Only for helpers.}
+        location: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
+        startsAt: {type: string, format: date-time, nullable: true, description: "Of the programme item or shift, else of the whole public programme, else of the public shifts; null when there are none any more."}
+        endsAt: {type: string, format: date-time, nullable: true}
+        cancelled: {type: boolean, description: "The event, programme item or shift does not take place."}
+        canCancel: {type: boolean}
+    WebsiteAccountEventSignups:
+      type: object
+      additionalProperties: false
+      required: [upcoming, past]
+      properties:
+        upcoming: {type: array, items: {$ref: "#/components/schemas/WebsiteAccountEventSignup"}}
+        past: {type: array, items: {$ref: "#/components/schemas/WebsiteAccountEventSignup"}}
     WebsiteColor:
       type: object
       additionalProperties: false
@@ -30166,12 +30085,36 @@ components:
     WebsiteMaterialType:
       type: object
       additionalProperties: false
-      required: [id, name, groupId, showAll]
+      required: [id, name, groupId, showAll, publicName, variants]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string}
         groupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
         showAll: {type: boolean}
+        publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "The name on the website; null shows the name in the inventory."}
+        variants: {type: array, items: {$ref: "#/components/schemas/WebsiteMaterialVariant"}}
+    WebsiteMaterialVariant:
+      type: object
+      additionalProperties: false
+      required: [id, name, publicName]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
+    WebsiteMaterialVariantName:
+      type: object
+      additionalProperties: false
+      required: [id, publicName]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
+    WebsiteMaterialTypeNamesRequest:
+      type: object
+      additionalProperties: false
+      required: [publicName, variants]
+      properties:
+        publicName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
+        variants: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/WebsiteMaterialVariantName"}}
     WebsiteMaterialArticle:
       type: object
       additionalProperties: false
@@ -30220,7 +30163,7 @@ components:
     WebsiteDevice:
       type: object
       additionalProperties: false
-      required: [id, slug, name, category, kind, summary, specs, ideas, steps, imageId, sceneImageId, materialGroupId, machineIds, published, showLive, position, version]
+      required: [id, slug, name, category, kind, summary, specs, ideas, steps, imageId, sceneImageId, materialGroupId, machineIds, published, showLive, onStartPage, position, version]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         slug: {$ref: "#/components/schemas/WebsiteSlug"}
@@ -30237,6 +30180,7 @@ components:
         machineIds: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}}
         published: {type: boolean}
         showLive: {type: boolean, description: "Shows the live state and progress of the linked machines."}
+        onStartPage: {type: boolean, description: "Lists the linked machines among what is running on the home page; only counts with showLive."}
         position: {type: integer, minimum: 0, maximum: 100000}
         version: {type: integer, format: int64, minimum: 1}
     WebsiteMachineChoice:
@@ -30271,6 +30215,7 @@ components:
         machineIds: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}}
         published: {type: boolean}
         showLive: {type: boolean, description: "Shows the live state and progress of the linked machines."}
+        onStartPage: {type: boolean, description: "As in WebsiteDevice; false when absent."}
         position: {type: integer, minimum: 0, maximum: 100000}
         slug: {$ref: "#/components/schemas/WebsiteSlug"}
     UpdateWebsiteDeviceRequest:
@@ -30292,6 +30237,7 @@ components:
         machineIds: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}}
         published: {type: boolean}
         showLive: {type: boolean, description: "Shows the live state and progress of the linked machines."}
+        onStartPage: {type: boolean, description: "As in WebsiteDevice; absent leaves it as it is."}
         position: {type: integer, minimum: 0, maximum: 100000}
         slug: {$ref: "#/components/schemas/WebsiteSlug"}
     PublicWebsiteImage:
@@ -30359,11 +30305,13 @@ components:
     PublicWebsiteMaterialItem:
       type: object
       additionalProperties: false
-      required: [name, type, variant, colorHex, available]
+      required: [name, type, variant, typeName, variantName, colorHex, available]
       properties:
         name: {$ref: "#/components/schemas/WebsiteText"}
-        type: {type: string}
-        variant: {type: string, nullable: true, maxLength: 80}
+        type: {type: string, description: "The name of the material type in the inventory; show typeName."}
+        variant: {type: string, nullable: true, maxLength: 80, description: "The name of the variant in the inventory; show variantName."}
+        typeName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], description: "The name of the material type for the website, else the one of the inventory."}
+        variantName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "The name of the variant for the website, else the one of the inventory."}
         colorHex: {type: string, nullable: true, maxLength: 7}
         available: {type: boolean}
     PublicWebsiteMaterialGroup:
@@ -30413,11 +30361,13 @@ components:
     PublicWebsiteMachine:
       type: object
       additionalProperties: false
-      required: [name, device, status, availableFrom, state, progressPercent, remainingMinutes]
+      required: [name, device, onStartPage, status, limited, availableFrom, state, progressPercent, remainingMinutes]
       properties:
         name: {type: string}
         device: {$ref: "#/components/schemas/WebsiteSlug"}
+        onStartPage: {type: boolean, description: "Whether the home page lists it among what is running; the switch of its device."}
         status: {$ref: "#/components/schemas/PublicWebsiteMachineStatus"}
+        limited: {type: boolean, description: "The machine works with limits; only with available and in_use."}
         availableFrom: {type: string, format: date, nullable: true, description: "Expected day the machine works again; only with maintenance and out_of_order, null when unknown or already past."}
         state: {$ref: "#/components/schemas/SignagePlayerMachineState"}
         progressPercent: {type: integer, nullable: true, minimum: 0, maximum: 100}
@@ -30474,13 +30424,15 @@ components:
     PublicWebsiteEventListItem:
       type: object
       additionalProperties: false
-      required: [publicId, title, description, location, color, status, startsAt, endsAt, registration]
+      required: [publicId, title, description, location, color, hasBanner, drawing, status, startsAt, endsAt, registration]
       properties:
         publicId: {type: string, pattern: "^[A-Za-z0-9_-]{43}$", description: "Address of the event in `/public/events/{publicId}`."}
         title: {$ref: "#/components/schemas/WebsiteText"}
         description: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
         location: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
         color: {$ref: "#/components/schemas/EventColor"}
+        hasBanner: {type: boolean, description: "Has an image for the overview, at `/public/events/{publicId}/banner?place=overview`."}
+        drawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true, description: Shown when there is no banner. Null when the website picks one.}
         status: {$ref: "#/components/schemas/EventStatus"}
         startsAt: {type: string, format: date-time, description: "Start of the public programme, else of the public shifts."}
         endsAt: {type: string, format: date-time}
@@ -31091,7 +31043,7 @@ components:
 
     SignageAnnouncementImage:
       type: object
-      description: The background image of an announcement. `url` is content-addressed and served for the caller (staff session, player device or web embed).
+      description: The background image of an announcement. `url` is content-addressed and served for the caller (staff session or player device).
       additionalProperties: false
       required: [assetId, sha256, url]
       properties:
@@ -31326,129 +31278,6 @@ components:
           description: "Must be empty with `groupId` and list at least one scene without it (422 otherwise). When a display leaves its group with an empty list it keeps a copy of the group's default list."
         groupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Optional; omitted or null means standalone. Joining needs the group's aspect ratio."}
 
-    SignageWebEmbedOrigin:
-      type: string
-      maxLength: 300
-      pattern: "^https://[a-z0-9.-]+(:[0-9]{1,5})?$"
-      description: A website that may frame the embed, as an origin `https://host[:port]` with a lower-case host.
-      example: https://www.example.org
-    SignageWebEmbedOrigins:
-      type: array
-      minItems: 1
-      maxItems: 20
-      items: {$ref: "#/components/schemas/SignageWebEmbedOrigin"}
-    SignageWebEmbedOriginInput:
-      type: array
-      maxItems: 20
-      description: "1 to 20 origins `https://host[:port]`; upper-case hosts are lower-cased and duplicates dropped. An empty list (removing the last website), a path, query, fragment, wildcard or another scheme answer 422."
-      items: {type: string, maxLength: 300}
-    SignageWebEmbed:
-      type: object
-      additionalProperties: false
-      description: A signage screen shown in an iframe on other websites; a display without a device. Its id is also its display id for the rule and preview endpoints.
-      required: [id, name, aspectRatio, groupId, defaultScenes, embedKey, embedUrl, allowedOrigins, openDirectly, enabled, cameraEnabled, cameraMachineIds, cameraViewerLimit, timelapseEnabled, timelapseCount, timelapseMaxAgeDays, publishedRevision, publishedAt, pendingChanges, hasUnpublishedChanges, lastLoadedAt, loadsToday, version, createdAt, updatedAt]
-      properties:
-        id: {$ref: "#/components/schemas/UUIDv7"}
-        name: {type: string, minLength: 1, maxLength: 100}
-        aspectRatio: {$ref: "#/components/schemas/SignageAspectRatio"}
-        groupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "The group the embed belongs to; its rules and default list are then the group's."}
-        defaultScenes:
-          type: array
-          minItems: 0
-          maxItems: 100
-          items: {$ref: "#/components/schemas/SignageSceneListItem"}
-          description: The embed's own default scene list; empty while it is in a group.
-        embedKey: {type: string, pattern: "^[A-Za-z0-9_-]{20,64}$", description: "Public identifier in the embed code; not a secret. A new key (`rotateSignageWebEmbedKey`) ends every copy of the old code."}
-        embedUrl: {type: string, maxLength: 400, description: "Absolute URL of the embed page (`<public origin>/embed/<embedKey>`) for the iframe's `src`."}
-        allowedOrigins: {$ref: "#/components/schemas/SignageWebEmbedOrigins"}
-        openDirectly: {type: boolean, description: "Whether the embed page also shows its content when opened directly instead of inside an iframe."}
-        enabled: {type: boolean, description: "Switched off, websites show a neutral \"not available\" page; takes effect immediately."}
-        cameraEnabled: {type: boolean, description: "Live cameras may be shown. Switching off takes effect immediately, switching on with the next publication."}
-        cameraMachineIds: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}, description: Machines whose camera the embed may show.}
-        cameraViewerLimit: {type: integer, minimum: 1, maximum: 20, description: Concurrent camera viewers of this embed; more see the camera widget's fallback.}
-        timelapseEnabled: {type: boolean, description: "Timelapse clips may be shown. Switching off takes effect immediately, switching on with the next publication."}
-        timelapseCount: {type: integer, minimum: 1, maximum: 20, description: At most this many clips per timelapse widget and in total.}
-        timelapseMaxAgeDays: {type: integer, minimum: 1, maximum: 90, description: Only clips of prints that ended within this many days.}
-        publishedRevision: {type: integer, nullable: true, description: Null until the first publication.}
-        publishedAt: {type: string, format: date-time, nullable: true}
-        pendingChanges:
-          type: array
-          maxItems: 500
-          description: "Differences between the drafts and the latest publication, as for displays; switching camera or timelapses on is a `display` change named `Data shown`. Empty when never published."
-          items: {$ref: "#/components/schemas/SignagePendingChange"}
-        hasUnpublishedChanges: {type: boolean, description: True when never published or `pendingChanges` is not empty.}
-        lastLoadedAt: {type: string, format: date-time, nullable: true, description: Last page load on any website.}
-        loadsToday: {type: integer, minimum: 0, description: Page loads on the current UTC day.}
-        version: {$ref: "#/components/schemas/Version"}
-        createdAt: {type: string, format: date-time}
-        updatedAt: {type: string, format: date-time}
-    SignageWebEmbedList:
-      type: object
-      additionalProperties: false
-      required: [items]
-      properties: {items: {type: array, items: {$ref: "#/components/schemas/SignageWebEmbed"}}}
-    CreateSignageWebEmbedRequest:
-      type: object
-      additionalProperties: false
-      required: [name, aspectRatio, allowedOrigins]
-      properties:
-        name: {type: string, minLength: 1, maxLength: 100}
-        aspectRatio: {$ref: "#/components/schemas/SignageAspectRatio"}
-        allowedOrigins: {$ref: "#/components/schemas/SignageWebEmbedOriginInput"}
-        groupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Optional; omitted or null means standalone. Joining needs the group's aspect ratio."}
-        defaultScenes:
-          type: array
-          minItems: 0
-          maxItems: 100
-          items: {$ref: "#/components/schemas/SignageSceneListItem"}
-          description: "Required (1 or more scenes) without `groupId`, empty or omitted with it."
-    UpdateSignageWebEmbedRequest:
-      type: object
-      additionalProperties: false
-      required: [expectedVersion]
-      properties:
-        expectedVersion: {$ref: "#/components/schemas/Version"}
-        name: {type: string, minLength: 1, maxLength: 100}
-        aspectRatio: {$ref: "#/components/schemas/SignageAspectRatio"}
-        groupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Omitted keeps the group; null leaves it (the embed keeps a copy of the group's rules and, without `defaultScenes`, of its default list)."}
-        defaultScenes:
-          type: array
-          minItems: 0
-          maxItems: 100
-          items: {$ref: "#/components/schemas/SignageSceneListItem"}
-          description: "The embed's own default list; must be empty in a group."
-        allowedOrigins: {$ref: "#/components/schemas/SignageWebEmbedOriginInput"}
-        openDirectly: {type: boolean}
-        enabled: {type: boolean}
-        cameraEnabled: {type: boolean}
-        cameraMachineIds: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}}
-        cameraViewerLimit: {type: integer, minimum: 1, maximum: 20}
-        timelapseEnabled: {type: boolean}
-        timelapseCount: {type: integer, minimum: 1, maximum: 20}
-        timelapseMaxAgeDays: {type: integer, minimum: 1, maximum: 90}
-    SignageEmbedFramePolicy:
-      type: object
-      additionalProperties: false
-      required: [frameAncestors]
-      properties:
-        frameAncestors: {type: string, maxLength: 2000, description: "Value for CSP `frame-ancestors`: the allowed origins separated by spaces, or `'none'` for an unknown key."}
-    SignageEmbedSettings:
-      type: object
-      additionalProperties: false
-      required: [enabled, openDirectly, aspectRatio]
-      properties:
-        enabled: {type: boolean, description: False shows the neutral "not available" page.}
-        openDirectly: {type: boolean, description: False shows the neutral page when the embed page is not inside an iframe.}
-        aspectRatio: {$ref: "#/components/schemas/SignageAspectRatio"}
-    SignageEmbedManifestResponse:
-      type: object
-      additionalProperties: false
-      required: [embed, unchanged]
-      properties:
-        embed: {$ref: "#/components/schemas/SignageEmbedSettings"}
-        unchanged: {type: boolean, description: "True when the page already runs the requested `known` revision; `manifest` is then omitted. Always false while the embed is switched off."}
-        manifest: {$ref: "#/components/schemas/SignagePlayerManifest"}
-
     SignageRuleConditionKind:
       type: string
       enum: [time_window, machine_printing, announcement_active, live_data_unavailable]
@@ -31652,7 +31481,7 @@ components:
         image:
           allOf: [{$ref: "#/components/schemas/SignageAnnouncementImage"}]
           nullable: true
-          description: "Effective background image; `url` is the asset path of the calling player or web embed. It is only served while the announcement is in force for that display or embed."
+          description: "Effective background image; `url` is the asset path of the calling player. It is only served while the announcement is in force for that display."
         startsAt: {type: string, format: date-time}
         endsAt: {type: string, format: date-time, nullable: true}
     SignagePlayerRuleNotice:
