@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook"
 	websitedb "github.com/Basmatireis/Makerspace-Core/backend/internal/website/db"
 	"github.com/google/uuid"
 )
@@ -17,6 +18,10 @@ const (
 	MachineMaintenance MachineStatus = "maintenance"
 	MachineOutOfOrder  MachineStatus = "out_of_order"
 )
+
+// overdueRunGrace is how long after its estimated end a recorded run still counts while its connector is offline. It is
+// long because estimates are off and a print goes on without the connector.
+const overdueRunGrace = 12 * time.Hour
 
 // LiveMachine is a machine whose live state the website may show, and the device it belongs to. AvailableFrom is the
 // expected day it works again, only set for maintenance and out of order. Limited: it can be used, but with limits.
@@ -32,7 +37,9 @@ type LiveMachine struct {
 // PublicLiveMachines lists the machines whose state the website may show, in the order of their devices.
 func (s *Service) PublicLiveMachines(ctx context.Context) ([]LiveMachine, error) {
 	now := s.now()
-	rows, err := websitedb.New(s.pool).ListWebsiteLiveMachines(ctx, now)
+	rows, err := websitedb.New(s.pool).ListWebsiteLiveMachines(ctx, websitedb.ListWebsiteLiveMachinesParams{
+		Now: now, OverdueBefore: now.Add(-overdueRunGrace), OnlineSince: now.Add(-machinelogbook.ConnectorHeartbeatStale),
+	})
 	if err != nil {
 		return nil, err
 	}

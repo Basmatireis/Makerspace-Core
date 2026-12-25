@@ -27,6 +27,8 @@ type Querier interface {
 	DeleteWebsiteMaterial(ctx context.Context, materialID uuid.UUID) error
 	DeleteWebsiteMaterialGroup(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWebsiteMaterialType(ctx context.Context, materialTypeID uuid.UUID) error
+	DeleteWebsiteMaterialTypeName(ctx context.Context, materialTypeID uuid.UUID) error
+	DeleteWebsiteMaterialVariantName(ctx context.Context, variantID uuid.UUID) error
 	DeleteWebsiteNotice(ctx context.Context, id uuid.UUID) error
 	DeleteWebsitePost(ctx context.Context, id uuid.UUID) error
 	GetCurrentWebsiteNotice(ctx context.Context, now time.Time) (WebsiteNotice, error)
@@ -55,13 +57,17 @@ type Querier interface {
 	// Images ------------------------------------------------------------------------------------------------------
 	ListWebsiteImages(ctx context.Context) ([]ListWebsiteImagesRow, error)
 	// Machines of published descriptions with show_live, with what decides whether a visitor can use them. The note of the
-	// machine's status is internal and not selected. A manual run is running until its planned end.
-	ListWebsiteLiveMachines(ctx context.Context, now time.Time) ([]ListWebsiteLiveMachinesRow, error)
+	// machine's status is internal and not selected. A manual run is running until its planned end. A recorded run ends when
+	// the connector says so; one whose estimated end is before overdue_before no longer counts while no connector that was
+	// heard from after online_since is connected to the printer, because nobody would report its end.
+	ListWebsiteLiveMachines(ctx context.Context, arg ListWebsiteLiveMachinesParams) ([]ListWebsiteLiveMachinesRow, error)
 	ListWebsiteMachineChoices(ctx context.Context) ([]ListWebsiteMachineChoicesRow, error)
 	// Material ----------------------------------------------------------------------------------------------------
 	ListWebsiteMaterialGroups(ctx context.Context) ([]WebsiteMaterialGroup, error)
 	// Active material types and those already in a group.
 	ListWebsiteMaterialTypes(ctx context.Context) ([]ListWebsiteMaterialTypesRow, error)
+	ListWebsiteMaterialVariantIDs(ctx context.Context, materialTypeID uuid.UUID) ([]uuid.UUID, error)
+	ListWebsiteMaterialVariants(ctx context.Context) ([]ListWebsiteMaterialVariantsRow, error)
 	// Active articles, without quantities: only whether there is any.
 	ListWebsiteMaterials(ctx context.Context) ([]ListWebsiteMaterialsRow, error)
 	// Notices -----------------------------------------------------------------------------------------------------
@@ -73,6 +79,8 @@ type Querier interface {
 	LockWebsiteImage(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	PutWebsiteMaterial(ctx context.Context, arg PutWebsiteMaterialParams) error
 	PutWebsiteMaterialType(ctx context.Context, arg PutWebsiteMaterialTypeParams) error
+	PutWebsiteMaterialTypeName(ctx context.Context, arg PutWebsiteMaterialTypeNameParams) error
+	PutWebsiteMaterialVariantName(ctx context.Context, arg PutWebsiteMaterialVariantNameParams) error
 	SetWebsiteAddress(ctx context.Context, arg SetWebsiteAddressParams) (WebsiteConnection, error)
 	SetWebsiteKey(ctx context.Context, keyDigest []byte) (WebsiteConnection, error)
 	SetWebsitePostPublication(ctx context.Context, arg SetWebsitePostPublicationParams) (WebsitePost, error)

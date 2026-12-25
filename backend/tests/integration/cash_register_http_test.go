@@ -70,10 +70,12 @@ func newCashRegisterHTTP(t *testing.T) cashRegisterHTTP {
 func TestCashCountsJournalAndCashbookOverHTTP(t *testing.T) {
 	h := newCashRegisterHTTP(t)
 	countsURL := h.server.URL + "/api/v1/payments/cash-counts"
+	// Just after midnight in the makerspace this count belongs to the day before, so the journal starts on its day.
+	firstCountedAt := time.Now().UTC().Add(-time.Minute)
 	body := map[string]any{
 		"operationKey":  ids.New().String(),
 		"countedAmount": "0",
-		"countedAt":     time.Now().UTC().Add(-time.Minute),
+		"countedAt":     firstCountedAt,
 	}
 
 	anonymous := newCookieClient(t)
@@ -133,9 +135,10 @@ func TestCashCountsJournalAndCashbookOverHTTP(t *testing.T) {
 	response = doJSON(t, anonymous, http.MethodGet, journalURL, "", "", nil)
 	assertStatus(t, response, http.StatusUnauthorized)
 	response.Body.Close()
+	firstDay := firstCountedAt.In(mustVienna(t)).Format("2006-01-02")
 	today := time.Now().In(mustVienna(t)).Format("2006-01-02")
 	response = doJSON(t, h.client, http.MethodGet,
-		journalURL+"?from="+today+"&to="+today+"&kind=count&kind=correction&direction=desc", "", "", nil)
+		journalURL+"?from="+firstDay+"&to="+today+"&kind=count&kind=correction&direction=desc", "", "", nil)
 	assertStatus(t, response, http.StatusOK)
 	var journal openapi.CashJournal
 	decodeResponse(t, response, &journal)
@@ -147,7 +150,7 @@ func TestCashCountsJournalAndCashbookOverHTTP(t *testing.T) {
 	assertStatus(t, response, http.StatusUnprocessableEntity)
 	response.Body.Close()
 
-	exportURL := h.server.URL + "/api/v1/payments/cashbook-export?from=" + today + "&to=" + today
+	exportURL := h.server.URL + "/api/v1/payments/cashbook-export?from=" + firstDay + "&to=" + today
 	response = doJSON(t, anonymous, http.MethodGet, exportURL, "", "", nil)
 	assertStatus(t, response, http.StatusUnauthorized)
 	response.Body.Close()
@@ -156,7 +159,7 @@ func TestCashCountsJournalAndCashbookOverHTTP(t *testing.T) {
 	csv, err := io.ReadAll(response.Body)
 	response.Body.Close()
 	if err != nil || response.Header.Get("Content-Type") != "text/csv" ||
-		response.Header.Get("Content-Disposition") != `attachment; filename=cashbook-cash-register-`+today+"-"+today+".csv" ||
+		response.Header.Get("Content-Disposition") != `attachment; filename=cashbook-cash-register-`+firstDay+"-"+today+".csv" ||
 		!strings.HasPrefix(string(csv), "\xef\xbb\xbfDate;Reference;Description;In;Out;Balance\r\n") ||
 		!strings.Contains(string(csv), ";1,20;;1,20\r\n") || response.Header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("csv export %v %v %q", err, response.Header, csv)

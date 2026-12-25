@@ -379,6 +379,24 @@ func (q *Queries) DeleteWebsiteMaterialType(ctx context.Context, materialTypeID 
 	return err
 }
 
+const deleteWebsiteMaterialTypeName = `-- name: DeleteWebsiteMaterialTypeName :exec
+DELETE FROM website_material_type_names WHERE material_type_id = $1
+`
+
+func (q *Queries) DeleteWebsiteMaterialTypeName(ctx context.Context, materialTypeID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteWebsiteMaterialTypeName, materialTypeID)
+	return err
+}
+
+const deleteWebsiteMaterialVariantName = `-- name: DeleteWebsiteMaterialVariantName :exec
+DELETE FROM website_material_variant_names WHERE variant_id = $1
+`
+
+func (q *Queries) DeleteWebsiteMaterialVariantName(ctx context.Context, variantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteWebsiteMaterialVariantName, variantID)
+	return err
+}
+
 const deleteWebsiteNotice = `-- name: DeleteWebsiteNotice :exec
 DELETE FROM website_notices WHERE id = $1
 `
@@ -1022,11 +1040,22 @@ const listWebsiteLiveMachines = `-- name: ListWebsiteLiveMachines :many
 SELECT l.machine_id, d.slug, d.on_start_page, m.condition, m.condition_until,
        EXISTS (SELECT 1 FROM machine_runs r WHERE r.machine_id = m.id AND r.deleted_at IS NULL
                AND ((r.source = 'manual' AND r.state IS NULL AND r.ended_at > $1::timestamptz)
-                    OR (r.source = 'recorded' AND r.state = 'running')))::boolean AS running
+                    OR (r.source = 'recorded' AND r.state = 'running'
+                        AND (r.estimated_end_at IS NULL OR r.estimated_end_at > $2::timestamptz
+                             OR EXISTS (SELECT 1 FROM printer_connector_assignments a JOIN printer_connectors c ON c.id = a.connector_id
+                                        WHERE a.machine_id = m.id AND a.ended_at IS NULL
+                                          AND a.runtime_state IS DISTINCT FROM 'disconnected'
+                                          AND c.last_heartbeat_at > $3::timestamptz)))))::boolean AS running
 FROM website_device_machines l JOIN website_devices d ON d.id = l.device_id JOIN machines m ON m.id = l.machine_id
 WHERE d.published AND d.show_live AND m.status <> 'retired'
 ORDER BY d.position, d.created_at, lower(m.name), m.id
 `
+
+type ListWebsiteLiveMachinesParams struct {
+	Now           time.Time
+	OverdueBefore time.Time
+	OnlineSince   time.Time
+}
 
 type ListWebsiteLiveMachinesRow struct {
 	MachineID      uuid.UUID
@@ -1038,9 +1067,11 @@ type ListWebsiteLiveMachinesRow struct {
 }
 
 // Machines of published descriptions with show_live, with what decides whether a visitor can use them. The note of the
-// machine's status is internal and not selected. A manual run is running until its planned end.
-func (q *Queries) ListWebsiteLiveMachines(ctx context.Context, now time.Time) ([]ListWebsiteLiveMachinesRow, error) {
-	rows, err := q.db.Query(ctx, listWebsiteLiveMachines, now)
+// machine's status is internal and not selected. A manual run is running until its planned end. A recorded run ends when
+// the connector says so; one whose estimated end is before overdue_before no longer counts while no connector that was
+// heard from after online_since is connected to the printer, because nobody would report its end.
+func (q *Queries) ListWebsiteLiveMachines(ctx context.Context, arg ListWebsiteLiveMachinesParams) ([]ListWebsiteLiveMachinesRow, error) {
+	rows, err := q.db.Query(ctx, listWebsiteLiveMachines, arg.Now, arg.OverdueBefore, arg.OnlineSince)
 	if err != nil {
 		return nil, err
 	}
@@ -1132,17 +1163,20 @@ func (q *Queries) ListWebsiteMaterialGroups(ctx context.Context) ([]WebsiteMater
 }
 
 const listWebsiteMaterialTypes = `-- name: ListWebsiteMaterialTypes :many
-SELECT t.id, t.name, w.group_id, COALESCE(w.show_all, false)::boolean AS show_all
-FROM material_types t LEFT JOIN website_material_types w ON w.material_type_id = t.id
+SELECT t.id, t.name, w.group_id, COALESCE(w.show_all, false)::boolean AS show_all, n.name AS public_name
+FROM material_types t
+LEFT JOIN website_material_types w ON w.material_type_id = t.id
+LEFT JOIN website_material_type_names n ON n.material_type_id = t.id
 WHERE t.active OR w.group_id IS NOT NULL
 ORDER BY lower(t.name), t.id
 `
 
 type ListWebsiteMaterialTypesRow struct {
-	ID      uuid.UUID
-	Name    string
-	GroupID *uuid.UUID
-	ShowAll bool
+	ID         uuid.UUID
+	Name       string
+	GroupID    *uuid.UUID
+	ShowAll    bool
+	PublicName []byte
 }
 
 // Active material types and those already in a group.
@@ -1160,6 +1194,69 @@ func (q *Queries) ListWebsiteMaterialTypes(ctx context.Context) ([]ListWebsiteMa
 			&i.Name,
 			&i.GroupID,
 			&i.ShowAll,
+			&i.PublicName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWebsiteMaterialVariantIDs = `-- name: ListWebsiteMaterialVariantIDs :many
+SELECT id FROM material_type_variants WHERE material_type_id = $1
+`
+
+func (q *Queries) ListWebsiteMaterialVariantIDs(ctx context.Context, materialTypeID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listWebsiteMaterialVariantIDs, materialTypeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWebsiteMaterialVariants = `-- name: ListWebsiteMaterialVariants :many
+SELECT v.id, v.material_type_id, v.name, n.name AS public_name
+FROM material_type_variants v LEFT JOIN website_material_variant_names n ON n.variant_id = v.id
+ORDER BY lower(v.name), v.id
+`
+
+type ListWebsiteMaterialVariantsRow struct {
+	ID             uuid.UUID
+	MaterialTypeID uuid.UUID
+	Name           string
+	PublicName     []byte
+}
+
+func (q *Queries) ListWebsiteMaterialVariants(ctx context.Context) ([]ListWebsiteMaterialVariantsRow, error) {
+	rows, err := q.db.Query(ctx, listWebsiteMaterialVariants)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWebsiteMaterialVariantsRow{}
+	for rows.Next() {
+		var i ListWebsiteMaterialVariantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MaterialTypeID,
+			&i.Name,
+			&i.PublicName,
 		); err != nil {
 			return nil, err
 		}
@@ -1173,31 +1270,35 @@ func (q *Queries) ListWebsiteMaterialTypes(ctx context.Context) ([]ListWebsiteMa
 
 const listWebsiteMaterials = `-- name: ListWebsiteMaterials :many
 SELECT m.id, m.material_type_id, t.name AS type_name, m.name, m.color_name, m.color_hex, m.variant, m.manufacturer,
-       (b.quantity > 0)::boolean AS available, w.shown, w.name AS public_name, wt.group_id,
+       (b.quantity > 0)::boolean AS available, w.shown, w.name AS public_name, tn.name AS type_public_name, vn.name AS variant_public_name, wt.group_id,
        (wt.group_id IS NOT NULL AND COALESCE(w.shown, wt.show_all))::boolean AS public
 FROM materials m
 JOIN material_types t ON t.id = m.material_type_id
 JOIN material_balances b ON b.material_id = m.id
 LEFT JOIN website_material_types wt ON wt.material_type_id = m.material_type_id
 LEFT JOIN website_materials w ON w.material_id = m.id
+LEFT JOIN website_material_type_names tn ON tn.material_type_id = m.material_type_id
+LEFT JOIN website_material_variant_names vn ON vn.variant_id = m.variant_id
 WHERE m.active AND m.deleted_at IS NULL AND (t.active OR wt.group_id IS NOT NULL)
 ORDER BY lower(t.name), lower(COALESCE(m.color_name, m.name)), m.id
 `
 
 type ListWebsiteMaterialsRow struct {
-	ID             uuid.UUID
-	MaterialTypeID uuid.UUID
-	TypeName       string
-	Name           string
-	ColorName      *string
-	ColorHex       *string
-	Variant        *string
-	Manufacturer   *string
-	Available      bool
-	Shown          *bool
-	PublicName     []byte
-	GroupID        *uuid.UUID
-	Public         bool
+	ID                uuid.UUID
+	MaterialTypeID    uuid.UUID
+	TypeName          string
+	Name              string
+	ColorName         *string
+	ColorHex          *string
+	Variant           *string
+	Manufacturer      *string
+	Available         bool
+	Shown             *bool
+	PublicName        []byte
+	TypePublicName    []byte
+	VariantPublicName []byte
+	GroupID           *uuid.UUID
+	Public            bool
 }
 
 // Active articles, without quantities: only whether there is any.
@@ -1222,6 +1323,8 @@ func (q *Queries) ListWebsiteMaterials(ctx context.Context) ([]ListWebsiteMateri
 			&i.Available,
 			&i.Shown,
 			&i.PublicName,
+			&i.TypePublicName,
+			&i.VariantPublicName,
 			&i.GroupID,
 			&i.Public,
 		); err != nil {
@@ -1382,6 +1485,36 @@ type PutWebsiteMaterialTypeParams struct {
 
 func (q *Queries) PutWebsiteMaterialType(ctx context.Context, arg PutWebsiteMaterialTypeParams) error {
 	_, err := q.db.Exec(ctx, putWebsiteMaterialType, arg.MaterialTypeID, arg.GroupID, arg.ShowAll)
+	return err
+}
+
+const putWebsiteMaterialTypeName = `-- name: PutWebsiteMaterialTypeName :exec
+INSERT INTO website_material_type_names (material_type_id, name) VALUES ($1, $2)
+ON CONFLICT (material_type_id) DO UPDATE SET name = EXCLUDED.name
+`
+
+type PutWebsiteMaterialTypeNameParams struct {
+	MaterialTypeID uuid.UUID
+	Name           []byte
+}
+
+func (q *Queries) PutWebsiteMaterialTypeName(ctx context.Context, arg PutWebsiteMaterialTypeNameParams) error {
+	_, err := q.db.Exec(ctx, putWebsiteMaterialTypeName, arg.MaterialTypeID, arg.Name)
+	return err
+}
+
+const putWebsiteMaterialVariantName = `-- name: PutWebsiteMaterialVariantName :exec
+INSERT INTO website_material_variant_names (variant_id, name) VALUES ($1, $2)
+ON CONFLICT (variant_id) DO UPDATE SET name = EXCLUDED.name
+`
+
+type PutWebsiteMaterialVariantNameParams struct {
+	VariantID uuid.UUID
+	Name      []byte
+}
+
+func (q *Queries) PutWebsiteMaterialVariantName(ctx context.Context, arg PutWebsiteMaterialVariantNameParams) error {
+	_, err := q.db.Exec(ctx, putWebsiteMaterialVariantName, arg.VariantID, arg.Name)
 	return err
 }
 

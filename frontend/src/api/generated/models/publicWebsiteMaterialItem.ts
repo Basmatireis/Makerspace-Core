@@ -22,12 +22,18 @@ import type { WebsiteText } from './websiteText';
 
 export interface PublicWebsiteMaterialItem {
   name: WebsiteText;
+  /** The name of the material type in the inventory; show typeName. */
   type: string;
   /**
+     * The name of the variant in the inventory; show variantName.
      * @maxLength 80
      * @nullable
      */
   variant: string | null;
+  /** The name of the material type for the website, else the one of the inventory. */
+  typeName: WebsiteText;
+  /** The name of the variant for the website, else the one of the inventory. */
+  variantName: WebsiteText | null;
   /**
      * @maxLength 7
      * @nullable
