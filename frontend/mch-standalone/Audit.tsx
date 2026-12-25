@@ -7,7 +7,7 @@ import { StackCard as Card } from '../src/app/components/CardList';
 const M = '/workshop/machines';
 const PLACES = [
   ['Machines', 'Eine Tabelle nach Arbeitsgruppen. Jede Maschine hat ihren festen Platz, die Details stehen immer daneben.', M],
-  ['Eine Maschine', 'Oben, was sie gerade macht. Darunter das Filament, dann Jobs, was zu tun ist und wer hilft.', `${M}/x1c-01`],
+  ['Eine Maschine', 'Oben, was sie gerade macht. Darunter das Filament, was zu tun ist und wer hilft.', `${M}/x1c-01`],
   ['Wartung', 'Pläne nach Fälligkeit, gezählt in Tagen, Stunden oder Läufen. Schritte und Verlauf stehen daneben.', `${M}?tab=maintenance`],
   ['To-dos', 'Bald fällige Wartung taucht hier von selbst auf und wird hier oder bei der Maschine erledigt.', '/working-groups/tasks'],
 ] as const;
@@ -16,7 +16,7 @@ const ROWS = [
   ['Zustand sehen', 'Die Maschinenliste zeigt „Out of order“ als „Maintenance“ und „Limited“ gar nicht. Auf der Seite stehen zwei Zustände nebeneinander.', 'Ein Wort pro Maschine, überall dasselbe. Der Grund steht daneben.', M],
   ['Problem melden', 'Im Ticket gibt es „It cannot be used right now“. Die Maschine bleibt trotzdem frei, auch am Kiosk.', 'Eine Meldung macht beides: Die Gruppe bekommt das Problem, und die Maschine ist sofort gesperrt oder eingeschränkt.', `${M}/x1c-01`],
   ['Wartung', 'Wiederkehrende To-dos in der Arbeitsgruppe, ohne Schritte und ohne Verlauf pro Maschine. Auf der Maschinenseite sieht man nichts davon.', 'Pläne gehören zur Maschine. Beim Erledigen hakst du Schritte ab, die Maschine ist währenddessen gesperrt, und der Verlauf bleibt.', `${M}/laser?tab=maintenance`],
-  ['Maschinenseite', 'Der Zustand steht dreimal da, Prozess und Erfassung zweimal. Dazu sechs Kacheln mit Zahlen, die Fehlerrate über alle Zeiten.', 'Der Zustand steht einmal ganz oben. Darunter Filament und die letzten Jobs, daneben Probleme und fällige Wartung in einer Liste.', `${M}/x1c-01`],
+  ['Maschinenseite', 'Der Zustand steht dreimal da, Prozess und Erfassung zweimal. Dazu sechs Kacheln mit Zahlen, die Fehlerrate über alle Zeiten.', 'Der Zustand steht einmal ganz oben. Darunter Filament, dann Probleme und fällige Wartung in einer Liste. Die Jobs stehen in ihrem eigenen Reiter.', `${M}/x1c-01`],
   ['Einrichten', 'Verteilt auf „Edit machine“, „Printer setup“ und die Einstellungen der Arbeitsgruppe.', 'Ein Reiter „Settings“ bei der Maschine, auch mit zuständiger Gruppe und Website-Gerät.', `${M}/x1c-01?tab=settings`],
   ['Hängende Drucke', 'Auf Staging druckt der H2D laut App seit 568 Stunden, weil der Connector offline ist.', 'Die Liste zeigt „Still running?“, sobald ein Druck längst fertig sein müsste. Ein Klick beendet ihn.', `${M}?machine=h2d`],
 ] as const;

@@ -28,9 +28,9 @@ const NAMES = ['Lamp shade', 'Cable clips', 'Name plates', 'Phone stand', 'Test 
 const PEOPLE = ['Alex Brunner', 'Mia Gruber', 'Jonas Bauer', 'Nico Maier', 'Lea Winter'];
 const DATES = ['23 Dec', '22 Dec', '20 Dec', '19 Dec', '17 Dec', '15 Dec', '12 Dec', '10 Dec', '9 Dec', '5 Dec'];
 const jobsOf = (m: Machine): Job[] => [...m.runs].reverse().map((ok, i) => ({ id: `${i}`, name: NAMES[(i * 3 + m.name.length) % 10], who: PEOPLE[(i * 2 + m.name.length) % 5], when: DATES[i], ok }));
-function Jobs({ machine: m, count }: { machine: Machine; count: number }) {
+function Jobs({ machine: m }: { machine: Machine }) {
   return (
-    <Rows size="lg" label="Jobs" empty="No jobs yet." groups={[{ rows: jobsOf(m).slice(0, count) }]} cols={[
+    <Rows size="lg" label="Jobs" empty="No jobs yet." groups={[{ rows: jobsOf(m) }]} cols={[
       { header: 'Job', cell: (j) => <CarbonLink href="#" onClick={(event: React.MouseEvent) => event.preventDefault()}>{j.name}</CarbonLink> },
       { header: 'For', className: 'mc-wide', cell: (j) => j.who },
       { header: 'Date', className: 'mc-c-date', cell: (j) => j.when },
@@ -39,8 +39,8 @@ function Jobs({ machine: m, count }: { machine: Machine; count: number }) {
   );
 }
 
-/** Three questions in this order: what is it doing, what has to be done, what is in it and what was made. */
-function Overview({ machine: m, onReport, onStatus, onTab }: { machine: Machine; onReport: () => void; onStatus: () => void; onTab: (tab: string) => void }) {
+/** In this order: what is it doing, what is in it, what has to be done and who can help. */
+function Overview({ machine: m, onReport, onStatus }: { machine: Machine; onReport: () => void; onStatus: () => void }) {
   const facts = ([['Hours', m.hours && `${m.hours} h`], ['Printer', m.connection && (m.connection === 'online' ? 'Online' : 'Offline since 1 Dec')], ['Temperature', m.temps]] as const).filter(([, value]) => value);
   return (
     <div className="mc-page">
@@ -50,18 +50,12 @@ function Overview({ machine: m, onReport, onStatus, onTab }: { machine: Machine;
         <div className="mc-band__side"><StatusButton machine={m} onClick={onStatus} /><WatchButton machine={m} />{facts.length > 0 && <dl className="mc-facts">{facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl>}</div>
       </section>
       {m.slots && <StackCard title="Filament" className="mc-flush mc-full"><Slots machine={m} /></StackCard>}
-      <div className="mc-main">
-        {!m.place && <StackCard title="Latest jobs" className="mc-flush" action={<Button kind="ghost" size="sm" onClick={() => onTab('jobs')}>All jobs</Button>}><Jobs machine={m} count={5} /></StackCard>}
-        {m.place && <StackCard title="Latest" className="mc-flush"><Log machine={m} rows={m.log.slice(0, 5)} /></StackCard>}
-      </div>
-      <div className="mc-main">
-        <StackCard title="To do" action={<Button kind="ghost" size="sm" onClick={onReport}>Report a problem</Button>}><ToDo machine={m} /></StackCard>
-        <StackCard title="Help">
+      <StackCard title="To do" action={<Button kind="ghost" size="sm" onClick={onReport}>Report a problem</Button>}><ToDo machine={m} /></StackCard>
+      <StackCard title="Help">
           {m.tip && <p className="mc-tip">{m.tip}</p>}
           {m.helpers.length > 0 ? <ul className="mc-before">{m.helpers.map((h) => <li key={h.name}><span>{h.name}</span><span className="mc-quiet">{h.here ? 'Here now' : 'Not here'}</span></li>)}</ul> : <p className="mc-quiet">Nobody is trained on this yet.</p>}
           {m.links.length > 0 && <ul className="mc-links">{m.links.map((l) => <li key={l}><CarbonLink href="#" onClick={(event: React.MouseEvent) => event.preventDefault()}>{l}</CarbonLink></li>)}</ul>}
-        </StackCard>
-      </div>
+      </StackCard>
     </div>
   );
 }
@@ -164,8 +158,8 @@ export function MachinePage() {
     <PageShell key={m.id} title={m.name} width="wide" breadcrumbs={[{ label: 'Workshop' }, { label: 'Machines', to: '/workshop/machines' }, { label: m.name }]}
       actions={!m.place && !m.retired ? <Button renderIcon={Add} disabled={m.use === 'no'} onClick={() => notify({ kind: 'info', title: 'The job form stays as it is' })}>New job</Button> : undefined}
       tabs={<PageSectionTabs label="Machine" selected={tab} sections={tabs.map((t) => ({ id: t, label: TABS[t] }))} onChange={go} />}>
-      {tab === 'overview' && <Overview machine={m} onReport={() => setReporting(true)} onStatus={() => setChanging(true)} onTab={go} />}
-      {tab === 'jobs' && <div className="mc-list"><Jobs machine={m} count={10} /></div>}
+      {tab === 'overview' && <Overview machine={m} onReport={() => setReporting(true)} onStatus={() => setChanging(true)} />}
+      {tab === 'jobs' && <div className="mc-list"><Jobs machine={m} /></div>}
       {tab === 'maintenance' && <Plans machine={m.id} />}
       {tab === 'history' && <History machine={m} />}
       {tab === 'settings' && <SettingsTab machine={m} />}
