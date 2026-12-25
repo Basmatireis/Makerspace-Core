@@ -77,6 +77,8 @@ INSERT INTO announcements (
 SELECT n.id, n.title, n.description, n.link_label, n.link_url, 'info', c.hex, n.banner_image_id, n.starts_at, n.ends_at,
        n.published, n.version, n.created_at, n.updated_at
 FROM website_notices n JOIN website_colors c ON c.id = n.color_id;
+-- Every row was copied to announcements above, and only the replaced version of the API reads the table.
+-- squawk-ignore ban-drop-table
 DROP TABLE website_notices;
 
 -- The messages that people still see in the app.
@@ -91,6 +93,8 @@ FROM inbox_notifications n
 WHERE n.kind = 'message' AND n.expires_at > now();
 INSERT INTO announcement_roles (announcement_id, role_id)
 SELECT r.notification_id, r.role_id FROM inbox_notification_roles r JOIN announcements a ON a.id = r.notification_id;
+-- The roles of every message people still see were copied above; the others have expired.
+-- squawk-ignore ban-drop-table
 DROP TABLE inbox_notification_roles;
 
 -- +goose Down
