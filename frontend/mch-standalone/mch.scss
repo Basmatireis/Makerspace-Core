@@ -100,7 +100,6 @@ button.mc-textlink.mc-textlink { padding: 0; border: 0; background: none; color:
 .mc-gap { margin-block-start: $spacing-03; }
 .mc-save { margin-block-start: $spacing-06; }
 .mc-setrows > li { display: flex; align-items: center; justify-content: space-between; gap: $spacing-05; min-block-size: 3.5rem; padding-block: $spacing-03; border-block-start: 1px solid theme.$border-subtle-01; &:first-child { border: 0; } > span { display: grid; gap: $spacing-01; } strong { @include type-style('body-compact-01'); } small { color: theme.$text-secondary; @include type-style('helper-text-01'); } small.mc-late { color: theme.$text-error; } > .cds--btn { flex: none; margin-inline-end: -$spacing-05; } > .cds--toggle { flex: none; } }
-.mc-label { display: grid; gap: $spacing-05; justify-items: start; } .mc-label__paper { display: flex; align-items: center; gap: $spacing-05; box-sizing: border-box; inline-size: 100%; padding: $spacing-05; border: 1px solid theme.$border-subtle-01; background: #fff; color: #161616; img { inline-size: 5.5rem; } div { display: grid; gap: $spacing-02; } strong { @include type-style('heading-02'); } span { @include type-style('helper-text-01'); } }
 
 // Other places
 .mc-half { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: $spacing-05; align-items: start; }

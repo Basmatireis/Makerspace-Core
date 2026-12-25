@@ -21,7 +21,6 @@ const ROWS = [
   ['Hängende Drucke', 'Auf Staging druckt der H2D laut App seit 568 Stunden, weil der Connector offline ist.', 'Die Liste zeigt „Still running?“, sobald ein Druck längst fertig sein müsste. Ein Klick beendet ihn.', `${M}?machine=h2d`],
 ] as const;
 const NEW = [
-  ['Schild mit QR-Code', 'Klebt an der Maschine und öffnet am Handy ihre normale Seite: oben der Zustand, darunter offene Probleme und „Report a problem“.', `${M}/x1c-01?tab=settings`],
   ['Wartung und Verlauf', 'Oben die letzten 90 Tage, darunter die geplante Wartung und alles, was mit der Maschine schon war.', `${M}/x1c-01?tab=maintenance`],
   ['Filament mit Abgleich', 'Pro Slot: was der Drucker liest, welche Spule eingetragen ist und eine Warnung, wenn beides nicht passt. Beim Wechseln stehen passende Spulen oben.', `${M}/x1c-01`],
   ['Gleicher Plan für mehrere', 'Ein Wartungsplan lässt sich beim Anlegen auf baugleiche Maschinen übernehmen.', `${M}?tab=maintenance`],

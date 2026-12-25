@@ -1,7 +1,6 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Button, Select, SelectItem, Stack, TextInput, Toggle } from '@carbon/react';
-import { Printer, TrashCan } from '@carbon/icons-react';
-import { toDataURL } from 'qrcode';
+import { TrashCan } from '@carbon/icons-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { PageShell } from '../src/app/PageShell';
 import { StackCard } from '../src/app/components/CardList';
@@ -76,22 +75,6 @@ function Availability({ machine: m }: { machine: Machine }) {
   );
 }
 
-/** The sign on the machine, as it comes out of the label printer */
-function Label({ machine: m }: { machine: Machine }) {
-  const [url, setUrl] = useState('');
-  const notify = useNotify();
-  useEffect(() => { void toDataURL(`https://app.makerspace.htugraz.at/workshop/machines/${m.id}`, { margin: 0, width: 256 }).then(setUrl); }, [m.id]);
-  return (
-    <StackCard title="Label">
-      <div className="mc-label">
-        <div className="mc-label__paper">{url && <img src={url} alt="QR code of this machine" />}<div><strong>{m.name}</strong><span>Scan to see its status or report a problem</span></div></div>
-        <p className="mc-quiet">The code opens the Overview of this machine. Who is not signed in signs in first.</p>
-        <Button size="md" kind="tertiary" renderIcon={Printer} onClick={() => notify({ kind: 'info', title: 'Prints like the spool labels' })}>Print label</Button>
-      </div>
-    </StackCard>
-  );
-}
-
 const SetRow = ({ id, title, text, late, children }: { id?: string; title: string; text: string; late?: boolean; children: ReactNode }) => <li><span><strong id={id}>{title}</strong><small className={late ? 'mc-late' : undefined}>{text}</small></span>{children}</li>;
 /** What the printer is connected to and does by itself; every row takes effect at once */
 function PrinterCard({ machine: m }: { machine: Machine }) {
@@ -154,7 +137,6 @@ function SettingsTab({ machine: m }: { machine: Machine }) {
         {m.slots && <PrinterCard machine={m} />}
       </div>
       <div className="mc-main">
-        <Label machine={m} />
         <StackCard title={m.retired ? 'Retired' : 'Out of service'}>
           <p className="mc-quiet">{m.retired ? 'It takes no jobs and is hidden in the list.' : 'A retired machine takes no jobs and leaves the list. Its runs and history stay.'}</p>
           <div className="mc-buttons mc-gap"><Button kind="tertiary" size="md" onClick={() => { edit(m.id, () => ({ retired: !m.retired, use: 'yes', why: undefined, note: undefined })); notify({ kind: 'success', title: m.retired ? 'In use again' : 'Retired' }); }}>{m.retired ? 'Use again' : 'Retire'}</Button>
