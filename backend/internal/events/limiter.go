@@ -22,6 +22,8 @@ type Caller struct {
 	// WebsiteAddress is the address of the connected website when its server calls with the key, else "". Management
 	// links then lead to the website instead of the app.
 	WebsiteAddress string
+	// Language is that of the e-mails to the person signing up; English unless it is MailLanguageGerman.
+	Language MailLanguage
 }
 
 type signupLimiter struct {

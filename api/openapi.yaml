@@ -4305,8 +4305,8 @@ paths:
     parameters: [{$ref: "#/components/parameters/PublicEventId"}]
     get: {tags: [Public Events], operationId: getPublicEvent, security: [], responses: {"200": {description: Public Event data only., content: {application/json: {schema: {$ref: "#/components/schemas/PublicEvent"}}}}, "404": {$ref: "#/components/responses/NotFound"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
   /public/events/{publicId}/signups:
-    parameters: [{$ref: "#/components/parameters/PublicEventId"}]
-    post: {tags: [Public Events], operationId: createPublicEventSignup, description: "With the website's key (`X-Website-Key`) the call counts as the website's server: all its visitors share a higher limit, and `managementUrl` leads to `/events/signup/manage` on the website. A wrong key is 401.", security: [{}, {websiteKey: []}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignupRequest"}}}}, responses: {"201": {description: Signup created with one-time management URL., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignupResult"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "422": {$ref: "#/components/responses/UnprocessableEntity"}, "429": {$ref: "#/components/responses/TooManyRequests"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
+    parameters: [{$ref: "#/components/parameters/PublicEventId"}, {$ref: "#/components/parameters/EventMailLanguageQuery"}]
+    post: {tags: [Public Events], operationId: createPublicEventSignup, description: "With the website's key (`X-Website-Key`) the call counts as the website's server: all its visitors share a higher limit, and `managementUrl` leads to `/events/signup/manage` on the website. A wrong key is 401. A signup with an e-mail address is confirmed by e-mail with the event, time, place and `managementUrl`; the signup counts also when that e-mail fails (`confirmationSent`).", security: [{}, {websiteKey: []}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignupRequest"}}}}, responses: {"201": {description: Signup created with one-time management URL., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignupResult"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "422": {$ref: "#/components/responses/UnprocessableEntity"}, "429": {$ref: "#/components/responses/TooManyRequests"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
   /public/events/{publicId}/files/{eventFileId}:
     parameters: [{$ref: "#/components/parameters/PublicEventId"}, {$ref: "#/components/parameters/EventFileId"}]
     get: {tags: [Public Events], operationId: downloadPublicEventFile, security: [], responses: {"200": {description: Public Event attachment., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}, Content-Disposition: {schema: {type: string}}, X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}, Content-Security-Policy: {schema: {type: string}}}, content: {application/octet-stream: {schema: {type: string, format: binary}}}}, "404": {$ref: "#/components/responses/NotFound"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
@@ -4344,7 +4344,7 @@ paths:
     post: {tags: [Public Events], operationId: cancelCurrentEventSignup, security: [{eventSignupToken: []}, {eventSignupToken: [], websiteKey: []}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}, responses: {"200": {description: Signup cancelled., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignup"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
 
   /public/events/{publicId}/email-codes:
-    parameters: [{$ref: "#/components/parameters/PublicEventId"}]
+    parameters: [{$ref: "#/components/parameters/PublicEventId"}, {$ref: "#/components/parameters/EventMailLanguageQuery"}]
     post:
       tags: [Public Events]
       operationId: requestPublicEventEmailCode
@@ -4364,7 +4364,7 @@ paths:
         "500": {$ref: "#/components/responses/InternalServerError"}
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
   /public/events/{publicId}/attendance/{eventAttendanceId}/registrations:
-    parameters: [{$ref: "#/components/parameters/PublicEventId"}, {$ref: "#/components/parameters/EventAttendanceId"}]
+    parameters: [{$ref: "#/components/parameters/PublicEventId"}, {$ref: "#/components/parameters/EventAttendanceId"}, {$ref: "#/components/parameters/EventMailLanguageQuery"}]
     post:
       tags: [Public Events]
       operationId: createPublicEventRegistration
@@ -4375,6 +4375,8 @@ paths:
         With the website's key (`X-Website-Key`) the call counts as the website's server: all its visitors share a higher
         limit, and `managementUrl` leads to
         `/events/registration/manage` on the website. A wrong key is 401.
+        A registration with an e-mail address is confirmed by e-mail with the event, time, place and `managementUrl`; it
+        counts also when that e-mail fails (`confirmationSent`).
       security: [{}, {websiteKey: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/PublicEventRegistrationRequest"}}}}
       responses:
@@ -16684,6 +16686,11 @@ components:
       in: path
       required: true
       schema: {type: string, pattern: "^[A-Za-z0-9_-]{43}$"}
+    EventMailLanguageQuery:
+      name: language
+      in: query
+      description: Language of the e-mails to the person signing up. Event texts without an English version stay German.
+      schema: {allOf: [{$ref: "#/components/schemas/EventMailLanguage"}], default: en}
     EventSignupTokenHeader:
       name: X-Event-Signup-Token
       in: header
@@ -21311,6 +21318,7 @@ components:
       properties:
         assignment: {$ref: "#/components/schemas/EventSignup"}
         managementUrl: {type: string, format: uri, nullable: true, writeOnly: true}
+        confirmationSent: {type: boolean, description: "Whether `managementUrl` was also sent by e-mail. False when nothing was sent or the delivery failed."}
 
     PublicEventRequirement:
       type: object
@@ -21401,6 +21409,9 @@ components:
         freePlaces: {type: integer, minimum: 0, nullable: true}
         publicSignup: {$ref: "#/components/schemas/EventPublicSignup"}
         open: {type: boolean, description: Takes registrations without an account right now.}
+    EventMailLanguage:
+      type: string
+      enum: [de, en]
     EventEmailCodeRequest:
       type: object
       additionalProperties: false
@@ -21426,6 +21437,7 @@ components:
         attendanceId: {$ref: "#/components/schemas/UUIDv7"}
         isAnonymous: {type: boolean}
         managementUrl: {type: string, format: uri, nullable: true, writeOnly: true}
+        confirmationSent: {type: boolean, description: "Whether `managementUrl` was also sent by e-mail. False when nothing was sent or the delivery failed."}
 
     BrandingAssetSlot:
       type: string

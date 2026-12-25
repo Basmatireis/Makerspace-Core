@@ -230,7 +230,7 @@ func (s *Service) SignupAnonymous(
 		return SignupResult{}, err
 	}
 	input.PersonID = nil
-	input.websiteAddress = caller.WebsiteAddress
+	input.caller = caller
 	requirement, err := eventsdb.New(s.pool).GetEventRequirement(ctx, eventsdb.GetEventRequirementParams{
 		ID: input.RequirementID, ShiftID: input.ShiftID, EventID: event.ID,
 	})
@@ -282,7 +282,13 @@ func (s *Service) SignupAnonymous(
 		return SignupResult{}, err
 	}
 	assignment.PublicID = publicID
-	return SignupResult{Assignment: assignment, ManagementURL: url}, nil
+	result := SignupResult{Assignment: assignment, ManagementURL: url}
+	if url != nil {
+		result.ConfirmationSent = s.sendSignupConfirmation(ctx, publicID, caller, signupConfirmation{
+			email: *input.Email, managementURL: *url, shiftID: &input.ShiftID, requirementID: &input.RequirementID,
+		}, requestID)
+	}
+	return result, nil
 }
 
 // createAnonymousAssignment counts one helper without any details on a position that takes anonymous signups.

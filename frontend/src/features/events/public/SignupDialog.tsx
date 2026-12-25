@@ -45,6 +45,7 @@ export function SignupDialog({
   const client = useQueryClient();
   const [signupFor, setSignupFor] = useState<'self' | 'other'>('self');
   const [managementUrl, setManagementUrl] = useState<string | null>(null);
+  const [mailed, setMailed] = useState(false);
   const [done, setDone] = useState(false);
   // Visitors without an account confirm their e-mail address with a code, or stay anonymous where allowed.
   const [anonymous, setAnonymous] = useState(false);
@@ -79,6 +80,7 @@ export function SignupDialog({
     },
     onSuccess: async (result) => {
       setManagementUrl(result.managementUrl ? new URL(result.managementUrl, window.location.origin).toString() : null);
+      setMailed(result.confirmationSent ?? false);
       setDone(true);
       await Promise.all([
         client.invalidateQueries({ queryKey: eventKeys.public(event.publicId) }),
@@ -159,9 +161,11 @@ export function SignupDialog({
               hideCloseButton
               title="Signup confirmed"
               subtitle={
-                managementUrl
-                  ? 'Copy the private management link below now. It is shown only once and cannot be recovered later.'
-                  : 'Your signup has been added to this event.'
+                !managementUrl
+                  ? 'Your signup has been added to this event.'
+                  : mailed
+                    ? 'We sent you an e-mail with the details and the private link below. Use the link to change or cancel the signup.'
+                    : 'Copy the private management link below now. It is shown only once and cannot be recovered later.'
               }
             />
             {managementUrl && (

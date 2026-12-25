@@ -8,6 +8,7 @@ import (
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/events"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/mail"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifyrules"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
@@ -395,6 +396,91 @@ func TestEventAttendancePublicRegistrationLimits(t *testing.T) {
 	late := "repair.late@example.test"
 	if got := emailCode(t, e.events, fixture.event.PublicID, &late); got == nil || *got != "" {
 		t.Fatalf("code mailed for a closed event: %v", got)
+	}
+}
+
+// A signup with a confirmed address is confirmed by e-mail in the language of the page, with a link that works; a
+// failed delivery does not undo it, and an anonymous one mails nothing.
+func TestEventSignupConfirmationEmail(t *testing.T) {
+	e := newStaffingEnv(t)
+	ctx := testContext(t)
+	fixture := e.newEventFixture("Lötabend", e.now.Add(48*time.Hour).Truncate(time.Minute), 3)
+	e.publishFixture(&fixture)
+	e.exec(`UPDATE event_shift_requirements SET public_signup = 'anonymous', is_public = true WHERE id = $1`, fixture.requirement)
+	e.exec(`UPDATE events SET location = 'Internal place', public_title_en = 'Soldering night' WHERE id = $1`, fixture.event.ID)
+	attendance, err := e.events.CreateAttendance(ctx, e.master, fixture.event.ID, events.AttendanceInput{
+		PublicSignup: events.PublicSignupVerified,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mailer := &codeMailer{}
+	eventMailers.Store(e.events, mailer)
+	const website = "https://website.example.test"
+	caller := events.Caller{IP: "203.0.113.60", WebsiteAddress: website, Language: events.MailLanguageGerman}
+	last := func() mail.Message {
+		t.Helper()
+		if len(mailer.sent) == 0 {
+			t.Fatal("nothing was mailed")
+		}
+		return mailer.sent[len(mailer.sent)-1]
+	}
+
+	email := "guest@example.test"
+	if err = e.events.WithMailer(mailer).RequestEmailCode(ctx, fixture.event.PublicID, caller, email); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(last().Subject, "Dein Code für ") {
+		t.Fatalf("code mail = %+v", last())
+	}
+	code := mailer.code(email)
+	registered, err := e.events.RegisterPublic(ctx, fixture.event.PublicID, caller, attendance.ID,
+		events.PublicRegistrationInput{FirstName: "Lab", LastName: "Guest", Email: &email, EmailCode: &code}, nil)
+	if err != nil || !registered.ConfirmationSent {
+		t.Fatalf("registration = %#v, err=%v", registered, err)
+	}
+	message := last()
+	if message.To != email || !strings.HasPrefix(message.Subject, "Deine Anmeldung: ") ||
+		!strings.Contains(message.Text, "\n"+*registered.ManagementURL+"\n") || !strings.Contains(message.Text, "Wann: ") ||
+		!strings.HasPrefix(*registered.ManagementURL, website+"/events/registration/manage?lang=de#token=") ||
+		strings.Contains(message.Text, "Internal") {
+		t.Fatalf("confirmation = %+v", message)
+	}
+	if err = e.events.CancelPublicRegistration(ctx, strings.SplitN(*registered.ManagementURL, "#token=", 2)[1], nil); err != nil {
+		t.Fatal(err)
+	}
+
+	// From the app's own page the mail is English and the link leads to the app.
+	helper := "helper@example.test"
+	input := events.AssignmentInput{
+		ShiftID: fixture.shift.ID, RequirementID: fixture.requirement, FirstName: "Lab", LastName: "Helper",
+		Email: &helper, EmailCode: emailCode(t, e.events, fixture.event.PublicID, &helper),
+	}
+	signup, err := e.events.SignupAnonymous(ctx, fixture.event.PublicID, events.Caller{IP: "203.0.113.61"}, input, nil)
+	if err != nil || !signup.ConfirmationSent {
+		t.Fatalf("signup = %#v, err=%v", signup, err)
+	}
+	message = last()
+	if message.Subject != "Your signup: Soldering night" || !strings.Contains(message.Text, "Shift: ") ||
+		!strings.Contains(message.Text, "\n"+*signup.ManagementURL+"\n") || strings.Contains(message.Text, website) {
+		t.Fatalf("confirmation = %+v", message)
+	}
+
+	count := len(mailer.sent)
+	anonymous, err := e.events.SignupAnonymous(ctx, fixture.event.PublicID, caller, events.AssignmentInput{
+		ShiftID: fixture.shift.ID, RequirementID: fixture.requirement, Anonymous: true,
+	}, nil)
+	if err != nil || anonymous.ConfirmationSent || len(mailer.sent) != count {
+		t.Fatalf("anonymous signup = %#v, err=%v", anonymous, err)
+	}
+
+	failing := "failing@example.test"
+	failingCode := emailCode(t, e.events, fixture.event.PublicID, &failing)
+	mailer.fail = errors.New("server away")
+	registered, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, caller, attendance.ID,
+		events.PublicRegistrationInput{FirstName: "Lab", LastName: "Guest", Email: &failing, EmailCode: failingCode}, nil)
+	if err != nil || registered.ConfirmationSent || registered.ManagementURL == nil {
+		t.Fatalf("registration with a failing mail server = %#v, err=%v", registered, err)
 	}
 }
 
