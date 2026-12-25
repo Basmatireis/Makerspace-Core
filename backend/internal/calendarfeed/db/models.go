@@ -1191,6 +1191,8 @@ type NotificationCategory struct {
 	Version       int64
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	NameDe        string
+	DescriptionDe string
 }
 
 type NotificationConsent struct {

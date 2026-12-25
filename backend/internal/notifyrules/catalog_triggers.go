@@ -188,7 +188,7 @@ var activityTriggers = []Trigger{
 		Key: "open_day_signup", Area: "Open Days", Label: "Someone signs up for an open day",
 		Help: "Fires when a person gets a supervisor or trainee place on an open day, by signing up or because somebody " +
 			"assigned them.",
-		Subject: SubjectLab, Permission: authorization.OpenDaysRead,
+		Subject: SubjectLab, Permission: authorization.OpenDaysRead, SelfStaffs: true,
 		Fields: []Field{
 			{Key: "placeType", Label: "Place", Type: FieldEnum, Options: options("supervisor", "Supervisor place", "trainee", "Trainee place")},
 			{Key: "daysUntil", Label: "Days until the open day", Type: FieldNumber, Unit: "days"},
@@ -212,7 +212,7 @@ var activityTriggers = []Trigger{
 		Help: "Fires once for each person an organizer invites to attend an event or one of its programme items, by name " +
 			"or through a role they hold when the invitation is sent. People who join a role later are not invited. The " +
 			"invited person is the recipient.",
-		Subject: SubjectSelf, Permission: authorization.EventsRead,
+		Subject: SubjectSelf, Permission: authorization.EventsRead, SelfNeedsPermission: true,
 		Fields: []Field{
 			{Key: "daysUntil", Label: "Days until the event", Type: FieldNumber, Unit: "days"},
 			{Key: "byRole", Label: "Invited through a role", Type: FieldBool},

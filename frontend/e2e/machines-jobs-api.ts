@@ -956,6 +956,8 @@ function notificationSettings() {
     key: null,
     name,
     description: `${name} messages.`,
+    nameDe: '',
+    descriptionDe: '',
     basis,
     textVersion: 1,
     granted,

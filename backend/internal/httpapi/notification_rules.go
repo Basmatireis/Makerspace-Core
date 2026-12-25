@@ -245,7 +245,7 @@ func (s *Server) DeleteNotificationRule(
 func notificationCategoryDTO(category notifyrules.Category) openapi.NotificationCategory {
 	return openapi.NotificationCategory{
 		Id: category.ID, Key: nullableKey(category.Key), Name: category.Name, Description: category.Description,
-		Basis: string(category.Basis), TextVersion: category.TextVersion,
+		NameDe: category.NameDe, DescriptionDe: category.DescriptionDe, Basis: string(category.Basis), TextVersion: category.TextVersion,
 		TextChangedAt: category.TextChangedAt, Position: category.Position, RuleCount: category.RuleCount,
 		Version: category.Version, CreatedAt: category.CreatedAt, UpdatedAt: category.UpdatedAt,
 	}
@@ -288,7 +288,10 @@ func (s *Server) CreateNotificationCategory(
 	if r.Body == nil {
 		return nil, invalidRequest("request body is required")
 	}
-	input := notifyrules.CategoryInput{Name: r.Body.Name, Basis: notifyrules.Basis(r.Body.Basis)}
+	input := notifyrules.CategoryInput{
+		Name: r.Body.Name, NameDe: r.Body.NameDe, DescriptionDe: r.Body.DescriptionDe,
+		Basis: notifyrules.Basis(r.Body.Basis),
+	}
 	if r.Body.Description != nil {
 		input.Description = *r.Body.Description
 	}
@@ -313,7 +316,7 @@ func (s *Server) UpdateNotificationCategory(
 	if r.Body == nil {
 		return nil, invalidRequest("request body is required")
 	}
-	input := notifyrules.CategoryInput{Name: r.Body.Name}
+	input := notifyrules.CategoryInput{Name: r.Body.Name, NameDe: r.Body.NameDe, DescriptionDe: r.Body.DescriptionDe}
 	if r.Body.Description != nil {
 		input.Description = *r.Body.Description
 	}
@@ -354,7 +357,8 @@ func notificationSettingsDTO(settings notifyrules.Settings) openapi.Notification
 	for _, entry := range settings.Consents {
 		consents = append(consents, openapi.NotificationConsentEntry{
 			CategoryId: entry.Category.ID, Key: optionalNullable(entry.Category.Key), Name: entry.Category.Name,
-			Description: entry.Category.Description, Basis: string(entry.Category.Basis),
+			Description: entry.Category.Description, NameDe: entry.Category.NameDe,
+			DescriptionDe: entry.Category.DescriptionDe, Basis: string(entry.Category.Basis),
 			TextVersion: entry.Category.TextVersion, Granted: optionalNullable(entry.Granted),
 			AnsweredAt: optionalNullable(entry.AnsweredAt), Current: entry.Current,
 		})

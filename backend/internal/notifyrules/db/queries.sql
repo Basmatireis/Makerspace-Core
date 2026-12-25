@@ -16,13 +16,15 @@ SELECT * FROM notification_categories WHERE id = sqlc.arg(id) FOR UPDATE;
 SELECT count(*) FROM notification_categories;
 
 -- name: InsertCategory :exec
-INSERT INTO notification_categories (id, name, description, basis, position)
-VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(description), sqlc.arg(basis), sqlc.arg(position));
+INSERT INTO notification_categories (id, name, description, name_de, description_de, basis, position)
+VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(description), sqlc.arg(name_de), sqlc.arg(description_de),
+        sqlc.arg(basis), sqlc.arg(position));
 
 -- name: UpdateCategory :execrows
 -- Asking again bumps the text version: answers to an older text stop counting.
 UPDATE notification_categories
-SET name = sqlc.arg(name), description = sqlc.arg(description), position = sqlc.arg(position),
+SET name = sqlc.arg(name), description = sqlc.arg(description), name_de = sqlc.arg(name_de),
+    description_de = sqlc.arg(description_de), position = sqlc.arg(position),
     text_version = text_version + sqlc.arg(version_bump)::int,
     text_changed_at = CASE WHEN sqlc.arg(version_bump)::int > 0 THEN now() ELSE text_changed_at END,
     version = version + 1, updated_at = now()

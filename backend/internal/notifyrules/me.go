@@ -219,6 +219,50 @@ var membershipKeys = map[string][]string{
 	"staffing_people":  {"supervisor", "trainee"},
 	"free_supervisors": {"supervisor"},
 	"supervisors_on":   {"supervisor"},
+	"on_duty":          {"supervisor"},
+	"day_team":         {"supervisor", "trainee"},
+	"team":             {"supervisor", "trainee"},
+}
+
+// staffKeys lists the dynamic recipient keys that point to people who work in the makerspace. They are listed for
+// supervisors, trainees and everybody else who holds the trigger's permission, not for an ordinary visitor.
+var staffKeys = []string{"operator", "author", "followers"}
+
+// permissionLookup says whether the person holds a permission through a role.
+type permissionLookup func(authorization.Permission) (bool, error)
+
+func heldPermissions(ctx context.Context, queries *notifyrulesdb.Queries, personID uuid.UUID) permissionLookup {
+	known := map[authorization.Permission]bool{}
+	return func(permission authorization.Permission) (bool, error) {
+		if held, ok := known[permission]; ok {
+			return held, nil
+		}
+		people, err := queries.ListPeopleWithPermission(ctx, notifyrulesdb.ListPeopleWithPermissionParams{
+			PersonIds: uuidStrings([]uuid.UUID{personID}), PermissionID: string(permission),
+		})
+		if err != nil {
+			return false, fmt.Errorf("check permission of person: %w", err)
+		}
+		known[permission] = len(people) > 0
+		return known[permission], nil
+	}
+}
+
+// canBe says whether a dynamic recipient of an event trigger can point to a person at all.
+func canBe(recipient, membership string, trigger Trigger, holds permissionLookup) (bool, error) {
+	if allowed, restricted := membershipKeys[recipient]; restricted && !slices.Contains(allowed, membership) {
+		return false, nil
+	}
+	staff := slices.Contains(membershipKeys["staffing_people"], membership)
+	switch {
+	case recipient == "self" && trigger.SelfStaffs:
+		return staff, nil
+	case recipient == "self" && trigger.SelfNeedsPermission:
+		return holds(trigger.Permission)
+	case slices.Contains(staffKeys, recipient) && !staff && trigger.Permission != "":
+		return holds(trigger.Permission)
+	}
+	return true, nil
 }
 
 // reachingRules computes the central rules that notify the person, who has an account (p.accountID is set). A rule
@@ -261,6 +305,7 @@ func (s *Service) reachingRules(
 		granted[consent.Category.ID] = consent.Category.Basis == BasisRequired ||
 			(consent.Granted != nil && *consent.Granted && consent.Current)
 	}
+	holds := heldPermissions(ctx, queries, p.personID)
 	var result []ReachingRule
 	for _, row := range rules {
 		definition, err := ParseDefinition(row.Definition)
@@ -274,7 +319,10 @@ func (s *Service) reachingRules(
 			if action.Channel != ChannelInApp && action.Channel != ChannelEmail {
 				continue
 			}
-			reasons := reachReasons(action.Recipients, p.personID, roleNames, membership, trigger, definition)
+			reasons, err := reachReasons(action.Recipients, p.personID, roleNames, membership, trigger, definition, holds)
+			if err != nil {
+				return nil, err
+			}
 			if len(reasons) == 0 {
 				continue
 			}
@@ -317,7 +365,8 @@ func reachReasons(
 	membership string,
 	trigger Trigger,
 	definition Definition,
-) []string {
+	holds permissionLookup,
+) ([]string, error) {
 	var reasons []string
 	for _, recipient := range recipients {
 		kind, rest, _ := strings.Cut(recipient, ":")
@@ -333,6 +382,9 @@ func reachReasons(
 				}
 			}
 		case "item":
+			if allowed, restricted := membershipKeys[rest]; restricted && !slices.Contains(allowed, membership) {
+				continue
+			}
 			if definition.Loop != nil {
 				collection, _ := LookupCollection(definition.Loop.Collection)
 				for _, choice := range collection.Recipients {
@@ -342,7 +394,11 @@ func reachReasons(
 				}
 			}
 		default:
-			if allowed, restricted := membershipKeys[recipient]; restricted && !slices.Contains(allowed, membership) {
+			possible, err := canBe(recipient, membership, trigger, holds)
+			if err != nil {
+				return nil, err
+			}
+			if !possible {
 				continue
 			}
 			label := recipient
@@ -358,7 +414,7 @@ func reachReasons(
 			reasons = append(reasons, "When you are: "+lowerFirst(label))
 		}
 	}
-	return reasons
+	return reasons, nil
 }
 
 // PendingConsents lists the consent categories a person has not answered at the category's current text. The entrance
