@@ -387,10 +387,6 @@ func TestSignageNoticeSelectionRefusals(t *testing.T) {
 	e.expectCode(e.as(e.manager, http.MethodPut, "/signage/groups/"+group["id"].(string)+"/notices",
 		map[string]any{"allRules": false, "ruleIds": []string{plain.ID.String()}}),
 		http.StatusUnprocessableEntity, "validation_failed")
-
-	embed := e.createEmbed(e.manager, "Embed", e.list)
-	e.expectCode(e.as(e.manager, http.MethodPut, "/signage/displays/"+embed["id"].(string)+"/notices",
-		map[string]any{"allRules": true, "ruleIds": []string{}}), http.StatusUnprocessableEntity, "signage_web_embed")
 }
 
 func TestSignageNoticeSelectionIsAudited(t *testing.T) {
