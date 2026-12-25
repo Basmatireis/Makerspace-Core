@@ -336,7 +336,7 @@ function MaterialDetail({ material }: { material: Material }) {
               <p className="mj-secondary">
                 {material.machineUse
                   ? `Runs use the ${material.materialTypeName} rate; prices for selling from stock are set per pricing group under Sales → Pricing.`
-                  : 'Set per pricing group under Sales → Pricing; used when the article is sold on an order.'}
+                  : 'Set per pricing group under Sales → Pricing, for the article or its whole category; used when the article is sold on an order.'}
               </p>
             </StackCard>
             <StackCard title="Facts">

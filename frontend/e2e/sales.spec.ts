@@ -196,8 +196,9 @@ test.describe('sales and payments', () => {
     await page.goto('/pricing');
     const table = page.getByRole('table', { name: 'Rates' });
     await expect(table.getByText('Articles sold from stock · per unit')).toBeVisible();
-    // Articles of machine-use types sell at the type rate and have no row; the insert (a fastener) has one.
+    // Articles of machine-use types sell at the type rate and have no row; the insert has one below its category.
     await expect(table.getByRole('row').filter({ hasText: 'A-0001 · Prusament PLA Galaxy Black' })).toHaveCount(0);
+    await table.getByRole('button', { name: 'Show articles of Fasteners' }).click();
     const insert = table.getByRole('row').filter({ hasText: 'A-0010 · M3 heat-set insert' });
     await expect(insert).toContainText('0,12');
     await insert.getByRole('button', { name: /Set price for A-0010 .* in External/ }).click();

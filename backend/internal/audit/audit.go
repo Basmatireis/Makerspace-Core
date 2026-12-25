@@ -170,6 +170,7 @@ func write(ctx context.Context, queries auditdb.Querier, event Event) error {
 			key != "commandId" &&
 			key != "trainingId" &&
 			key != "variantId" &&
+			key != "newTypeId" &&
 			key != "assetId" {
 			return fmt.Errorf("audit metadata key %q is not allowlisted", key)
 		}

@@ -8,6 +8,7 @@ import type {
   Process,
   RunMeasureKey,
 } from '../../api/generated/models';
+import { unitFactor } from '../machinelogbook/units';
 import { measureRateLabel, unitText } from '../machinelogbook/processConfig';
 
 export type RateSection = 'machine' | 'measure' | 'material' | 'article';
@@ -32,14 +33,28 @@ export type RateSelector = {
   materialTypeId?: string;
   /** Variant rows only: the variant this row prices; its rate falls back to the type row's rate. */
   materialTypeVariantId?: string;
-  /** Variant rows only: the key and name of the type row they are nested under. */
+  /** Rows of variants and articles: the key of the row of the type or category they are nested under. */
   parentKey?: string;
+  /** Variant rows only: the name of that type. */
   parentLabel?: string;
   materialId?: string;
   measure?: RunMeasureKey;
-  /** Articles only: the prices the article has now, per group (own price or the rate of its machine-use type). */
+  /** Articles only: the prices the article has now, per group (own price or the price of its category). */
   prices?: MaterialPrice[];
+  /** What the articles of a material row were bought for. */
+  cost?: PurchaseCost;
 };
+
+/** The purchase cost of some articles, per unit of the rate. Stock entered without a price has none. */
+export type PurchaseCost = { min: number; max: number; known: number; articles: number };
+
+function purchaseCost(articles: Material[], unit: MaterialUnit): PurchaseCost | undefined {
+  if (articles.length === 0) return undefined;
+  const costs = articles
+    .map((article) => (Number(article.averageUnitCost) * unitFactor(unit)) / unitFactor(article.unit))
+    .filter((cost) => cost > 0);
+  return { min: Math.min(...costs), max: Math.max(...costs), known: costs.length, articles: articles.length };
+}
 
 export function rateSelectors(
   processes: Process[],
@@ -69,7 +84,25 @@ export function rateSelectors(
         measure: measure.key,
       })),
     ]);
-  // Material rates price what machines use; types without machine use are sold only as articles.
+  const activeArticles = articles.filter((article) => article.active);
+  const variantRows = (type: MaterialType, section: RateSection): RateSelector[] =>
+    (type.variants ?? []).map((variant) => ({
+      key: `material-${type.id}-${variant.id}`,
+      section,
+      label: variant.name,
+      description: `Variant of ${type.name}`,
+      unit: `€/${unitText(type.unit)}`,
+      kind: 'material',
+      materialTypeId: type.id,
+      materialTypeVariantId: variant.id,
+      parentKey: `material-${type.id}`,
+      parentLabel: type.name,
+      cost: purchaseCost(
+        activeArticles.filter((article) => article.variantId === variant.id),
+        type.unit,
+      ),
+    }));
+  // Types used on machines, with their variants.
   const materials = materialTypes
     .filter((type) => type.active && type.machineUse)
     .flatMap((type): RateSelector[] => {
@@ -83,35 +116,53 @@ export function rateSelectors(
           unit,
           kind: 'material',
           materialTypeId: type.id,
+          cost: purchaseCost(
+            activeArticles.filter((article) => article.materialTypeId === type.id),
+            type.unit,
+          ),
         },
-        ...(type.variants ?? []).map((variant): RateSelector => ({
-          key: `material-${type.id}-${variant.id}`,
-          section: 'material',
-          label: variant.name,
-          description: `Variant of ${type.name}`,
-          unit,
+        ...variantRows(type, 'material'),
+      ];
+    });
+  // What is only sold: a price for the category, and one for each article that differs from it. Articles of types used on
+  // machines sell at the rate above.
+  const stock = materialTypes
+    .filter((type) => !type.machineUse)
+    .flatMap((type): RateSelector[] => {
+      const own = activeArticles
+        .filter((article) => article.materialTypeId === type.id)
+        .sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+      const key = `material-${type.id}`;
+      const category: RateSelector[] = [
+        {
+          key,
+          section: 'article',
+          label: type.name,
+          description: `${own.length} ${own.length === 1 ? 'article' : 'articles'}`,
+          unit: `€/${unitText(type.unit)}`,
           kind: 'material',
           materialTypeId: type.id,
-          materialTypeVariantId: variant.id,
-          parentKey: `material-${type.id}`,
-          parentLabel: type.name,
+          cost: purchaseCost(own, type.unit),
+        },
+        ...variantRows(type, 'article'),
+      ];
+      return [
+        // An inactive category takes no new price; what is left in it is listed on its own.
+        ...(type.active ? category : []),
+        ...own.map((article): RateSelector => ({
+          key: `article-${article.id}`,
+          section: 'article',
+          label: `${article.displayId} · ${article.name}`,
+          description: `Per ${unitText(article.unit)}`,
+          unit: `€/${unitText(article.unit)}`,
+          kind: 'stock_article',
+          materialId: article.id,
+          parentKey: type.active ? key : undefined,
+          prices: article.prices ?? [],
+          cost: purchaseCost([article], article.unit),
         })),
       ];
     });
-  // Articles of machine-use types sell at the type rate; only articles of other types carry prices of their own.
-  const stock = articles
-    .filter((article) => article.active && !article.machineUse)
-    .sort((a, b) => a.displayId.localeCompare(b.displayId, 'en', { numeric: true }))
-    .map((article): RateSelector => ({
-      key: `article-${article.id}`,
-      section: 'article',
-      label: `${article.displayId} · ${article.name}`,
-      description: `${article.materialTypeName} · per ${unitText(article.unit)}`,
-      unit: `€/${unitText(article.unit)}`,
-      kind: 'stock_article',
-      materialId: article.id,
-      prices: article.prices ?? [],
-    }));
   return [...machines, ...materials, ...stock];
 }
 
@@ -136,7 +187,7 @@ export const selectorName = (selector: RateSelector) =>
 export const inheritedOf = (group: PricingGroup, selector: RateSelector): PricingRule | undefined =>
   selector.materialTypeVariantId ? ruleOf(group, { ...selector, materialTypeVariantId: undefined }) : undefined;
 
-/** The rate of an article's variant or machine-use type that prices it in a group while it has no price of its own. */
+/** The rate of an article's variant, type or category that prices it in a group while it has no price of its own. */
 export const fallbackOf = (group: PricingGroup, selector: RateSelector): MaterialPrice | undefined =>
   selector.prices?.find(
     (price) =>

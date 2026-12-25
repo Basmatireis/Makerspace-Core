@@ -153,6 +153,22 @@ function configure(permissions: PermissionId[], pricingGroup: PricingGroup = gro
             createdAt: now,
             updatedAt: now,
           },
+          {
+            id: 'type-x',
+            name: 'Parts',
+            kind: 'part',
+            unit: 'piece',
+            code: 'PART',
+            machineUse: false,
+            processIds: [],
+            active: true,
+            materialCount: 2,
+            pricingRuleCount: 0,
+            variants: [],
+            version: 1,
+            createdAt: now,
+            updatedAt: now,
+          },
         ],
       }),
     ),
@@ -161,6 +177,7 @@ function configure(permissions: PermissionId[], pricingGroup: PricingGroup = gro
         items: [
           articleOf('art-insert', 'A-0001', 'Brass insert', {
             machineUse: false,
+            averageUnitCost: '0.15',
             prices: [
               {
                 pricingGroupId: 'group-1',
@@ -171,9 +188,12 @@ function configure(permissions: PermissionId[], pricingGroup: PricingGroup = gro
               },
             ],
           }),
+          articleOf('art-screw', 'A-0003', 'Screw', { machineUse: false, averageUnitCost: '0', prices: [] }),
           articleOf('art-pla', 'A-0002', 'PLA Black', {
             unit: 'g',
+            materialTypeId: 'mat-pla',
             materialTypeName: 'PLA',
+            averageUnitCost: '0.0189',
             machineUse: true,
             prices: [
               {
@@ -188,7 +208,7 @@ function configure(permissions: PermissionId[], pricingGroup: PricingGroup = gro
         ],
         page: 1,
         pageSize: 100,
-        total: 2,
+        total: 3,
         totalInventoryValue: '0',
       }),
     ),
@@ -300,7 +320,7 @@ describe('pricing page', () => {
     );
   });
 
-  it('prices articles of types without machine use per group; machine-use articles follow the type rate', async () => {
+  it('nests the articles of a category under it; machine-use articles follow the type rate', async () => {
     configure([
       PermissionId.pricingread,
       PermissionId.pricingmanage,
@@ -319,6 +339,9 @@ describe('pricing page', () => {
     renderRoute(<App />, '/pricing');
     const table = await screen.findByRole('table', { name: 'Rates' });
     expect(await within(table).findByText('Articles sold from stock · per unit')).toBeInTheDocument();
+    expect(within(table).queryByText('A-0001 · Brass insert')).not.toBeInTheDocument();
+    expect(within(table).getByText('Parts').closest('tr')).toHaveTextContent('1 without a price');
+    await user.click(within(table).getByRole('button', { name: 'Show articles of Parts' }));
     const insert = within(table).getByText('A-0001 · Brass insert').closest('tr')!;
     expect(insert).toHaveTextContent('0,12');
     // PLA is used on machines: its articles sell at the PLA type rate and get no row of their own.
@@ -329,6 +352,33 @@ describe('pricing page', () => {
     await user.clear(await screen.findByLabelText(/^Rate for A-0001 · Brass insert in Partners/));
     await user.click(screen.getByRole('button', { name: 'Remove price' }));
     await waitFor(() => expect(removed).toEqual({ expectedVersion: 4 }));
+  });
+
+  it('sets a price for a whole category and shows what its articles were bought for', async () => {
+    configure([
+      PermissionId.pricingread,
+      PermissionId.pricingmanage,
+      PermissionId.machinesread,
+      PermissionId.inventoryread,
+    ]);
+    let created: unknown;
+    server.use(
+      http.post('*/api/v1/pricing-groups/group-1/rules', async ({ request }) => {
+        created = await request.json();
+        return HttpResponse.json({}, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, '/pricing');
+    const table = await screen.findByRole('table', { name: 'Rates' });
+    await user.click(await within(table).findByRole('button', { name: 'Set price for Parts in Partners' }));
+    const field = await screen.findByLabelText(/^Rate for Parts in Partners/);
+    expect(screen.getByText('Purchase cost: 0,15 €/pcs')).toBeInTheDocument();
+    expect(screen.getByText('Not recorded for 1 of 2 articles.')).toBeInTheDocument();
+    await user.type(field, '0,1');
+    expect(screen.getByText('Less than the purchase cost of 0,15 €/pcs.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save rate' }));
+    await waitFor(() => expect(created).toMatchObject({ kind: 'material', materialTypeId: 'type-x', rate: '0.1' }));
   });
 
   describe('variants', () => {

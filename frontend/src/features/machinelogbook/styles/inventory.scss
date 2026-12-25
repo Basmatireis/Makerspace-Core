@@ -307,11 +307,23 @@
   padding: 0;
 }
 
-.inv-variant-row {
+.inv-type-order li {
   display: grid;
   grid-template-columns: 1fr auto auto;
+  align-items: center;
+  border-block-end: 1px solid theme.$border-subtle-01;
+}
+
+.inv-variant-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
   align-items: start;
   gap: $spacing-02;
+}
+
+// The field has a visible label here, so the buttons move down beside the field.
+.inv-variant-row--split > :not(:first-child) {
+  margin-block-start: $spacing-06;
 }
 
 .inv-variant-rate-edit {

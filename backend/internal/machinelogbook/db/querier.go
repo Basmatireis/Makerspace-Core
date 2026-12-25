@@ -42,8 +42,9 @@ type Querier interface {
 	ConvertMaterialRunUsagesUnit(ctx context.Context, arg ConvertMaterialRunUsagesUnitParams) error
 	// A stock_article rate is per unit of the article.
 	ConvertStockArticleRulesUnit(ctx context.Context, arg ConvertStockArticleRulesUnitParams) error
+	CopyWebsiteGroupOfType(ctx context.Context, arg CopyWebsiteGroupOfTypeParams) error
+	CopyWebsiteNameOfVariantToType(ctx context.Context, arg CopyWebsiteNameOfVariantToTypeParams) error
 	CountAccountJobs(ctx context.Context, personID uuid.UUID) (int64, error)
-	CountActivePricingRulesOfMaterialType(ctx context.Context, id *uuid.UUID) (int64, error)
 	CountFilamentSpoolTransactions(ctx context.Context, spoolID *uuid.UUID) (int64, error)
 	CountFilamentSpools(ctx context.Context, arg CountFilamentSpoolsParams) (int64, error)
 	CountInventoryTransactions(ctx context.Context, materialID uuid.UUID) (int64, error)
@@ -72,6 +73,7 @@ type Querier interface {
 	CreateMachineJob(ctx context.Context, arg CreateMachineJobParams) (MachineJob, error)
 	CreateMaterial(ctx context.Context, arg CreateMaterialParams) (Material, error)
 	CreateMaterialBalance(ctx context.Context, materialID uuid.UUID) (MaterialBalance, error)
+	// A new type comes last in the order of the types.
 	CreateMaterialType(ctx context.Context, arg CreateMaterialTypeParams) (MaterialType, error)
 	CreateMaterialTypeVariant(ctx context.Context, arg CreateMaterialTypeVariantParams) (MaterialTypeVariant, error)
 	CreateOrganization(ctx context.Context, arg CreateOrganizationParams) (Organization, error)
@@ -206,6 +208,9 @@ type Querier interface {
 	ListActiveJobRunIDs(ctx context.Context, jobID *uuid.UUID) ([]uuid.UUID, error)
 	ListActiveOrganizationsOfPeople(ctx context.Context, personIds []uuid.UUID) ([]ListActiveOrganizationsOfPeopleRow, error)
 	ListActiveRunUsagesForUpdate(ctx context.Context, runID uuid.UUID) ([]MachineRunUsage, error)
+	// The active pricing snapshots of jobs that used an article of the makerspace, removed usages included: a correction can
+	// add them again.
+	ListActiveSnapshotsUsingMaterial(ctx context.Context, materialID *uuid.UUID) ([]uuid.UUID, error)
 	ListActiveSpoolLabelsWithPrefix(ctx context.Context, prefix string) ([]string, error)
 	ListDeletedInventoryTransactions(ctx context.Context) ([]ListDeletedInventoryTransactionsRow, error)
 	ListDeletedMachineJobs(ctx context.Context) ([]ListDeletedMachineJobsRow, error)
@@ -251,7 +256,7 @@ type Querier interface {
 	ListMachineRunningRuns(ctx context.Context, now time.Time) ([]ListMachineRunningRunsRow, error)
 	ListMachines(ctx context.Context, arg ListMachinesParams) ([]ListMachinesRow, error)
 	// Sale prices of articles per active pricing group: the article's own stock_article rule, else the material rule of
-	// its variant, else the material rule of its machine-use type. Material rules are per the type's reference unit and are
+	// its variant, else the material rule of its type. Material rules are per the type's reference unit and are
 	// converted to the article's unit.
 	ListMaterialPrices(ctx context.Context, materialIds []string) ([]ListMaterialPricesRow, error)
 	ListMaterialTypeProcessNames(ctx context.Context, materialTypeID uuid.UUID) ([]uuid.UUID, error)
@@ -303,10 +308,13 @@ type Querier interface {
 	ListRuns(ctx context.Context, arg ListRunsParams) ([]ListRunsRow, error)
 	// The runs that went into the bin together with the job (same moment), locked for the restore.
 	ListRunsDeletedWithJob(ctx context.Context, arg ListRunsDeletedWithJobParams) ([]MachineRun, error)
+	// Active rates of one type in the pricing groups where the other type has none.
+	ListTypeRatesMissingInType(ctx context.Context, arg ListTypeRatesMissingInTypeParams) ([]PricingRule, error)
 	// Material of jobs (their runs that are not replaced) and of unassigned runs, summed per material type and unit.
 	ListWorkItemMaterialTotals(ctx context.Context, itemIds []uuid.UUID) ([]ListWorkItemMaterialTotalsRow, error)
 	ListWorkItemMeasureTotals(ctx context.Context, itemIds []uuid.UUID) ([]ListWorkItemMeasureTotalsRow, error)
 	ListWorkItems(ctx context.Context, arg ListWorkItemsParams) ([]ListWorkItemsRow, error)
+	LockMaterialTypes(ctx context.Context) ([]uuid.UUID, error)
 	LockRolePricingGroups(ctx context.Context) error
 	// Serializes label numbering per prefix so two registrations cannot pick the same free number.
 	LockSpoolLabelPrefix(ctx context.Context, prefix string) error
@@ -324,6 +332,9 @@ type Querier interface {
 	MaterialTypeIsReferenced(ctx context.Context, id uuid.UUID) (bool, error)
 	// True while an article (deleted ones included) or an active pricing rule uses the variant.
 	MaterialTypeVariantIsReferenced(ctx context.Context, id uuid.UUID) (bool, error)
+	// The active rates of a variant become the rates of the type it is made into.
+	MovePricingRulesOfVariantToType(ctx context.Context, arg MovePricingRulesOfVariantToTypeParams) (int64, error)
+	MoveVariantMaterialToType(ctx context.Context, arg MoveVariantMaterialToTypeParams) error
 	NextMachineJobSequence(ctx context.Context) (int64, error)
 	NextMachineRunSequence(ctx context.Context) (int64, error)
 	NextMaterialSequence(ctx context.Context) (int64, error)
@@ -334,6 +345,9 @@ type Querier interface {
 	// jobs count: their foreign key would otherwise be nulled out by the delete.
 	OrganizationIsReferenced(ctx context.Context, id uuid.UUID) (bool, error)
 	OverviewDailyActivity(ctx context.Context) ([]OverviewDailyActivityRow, error)
+	// Types with the same position are listed by name, so the type stands next to the other one. It is
+	// as active as the other one.
+	PlaceMaterialTypeBeside(ctx context.Context, arg PlaceMaterialTypeBesideParams) error
 	PurgeInventoryTransaction(ctx context.Context, id uuid.UUID) (int64, error)
 	PurgeMachineJob(ctx context.Context, id uuid.UUID) (int64, error)
 	// Usages, measures, reported items, reports and timelapse rows cascade; the inventory ledger keeps its copies.
@@ -366,6 +380,7 @@ type Querier interface {
 	SetMachineJobPriceAdjustment(ctx context.Context, arg SetMachineJobPriceAdjustmentParams) (MachineJob, error)
 	// The job's signage flag is presentation only: it never changes the job version, so orders do not see it as a change.
 	SetMachineJobSignageHidden(ctx context.Context, arg SetMachineJobSignageHiddenParams) error
+	SetMaterialTypeOrder(ctx context.Context, ids []string) error
 	SetRecordedRunOutcomeFromMachine(ctx context.Context, id uuid.UUID) (MachineRun, error)
 	SetRunSignageHidden(ctx context.Context, arg SetRunSignageHiddenParams) (MachineRun, error)
 	SetRunUsageMaterialType(ctx context.Context, arg SetRunUsageMaterialTypeParams) error
@@ -394,7 +409,7 @@ type Querier interface {
 	StatisticMaterialByMonth(ctx context.Context, arg StatisticMaterialByMonthParams) ([]StatisticMaterialByMonthRow, error)
 	// Makerspace material of the period's jobs at the material rates of each job's active pricing snapshot, by the
 	// article's type. A usage takes the most specific entry of the snapshot that covers it, as job pricing does: the
-	// article's own rate, else its variant's, else its type's.
+	// article's own rate, else its variant's, else its type's. An entry of the article counts whatever type it had then.
 	StatisticMaterialChargesByType(ctx context.Context, arg StatisticMaterialChargesByTypeParams) ([]StatisticMaterialChargesByTypeRow, error)
 	StatisticMaterialCostByType(ctx context.Context, arg StatisticMaterialCostByTypeParams) ([]StatisticMaterialCostByTypeRow, error)
 	// Inventory value consumed by failed or cancelled runs (net of their corrections) plus disposals and negative stock

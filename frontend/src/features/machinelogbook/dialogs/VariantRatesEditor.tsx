@@ -39,7 +39,7 @@ const ruleOf = (group: PricingGroup, typeId: string, variantId: string | null): 
 type Cell = { groupId: string; variantId: string | null };
 
 /**
- * The material rates of a machine-use type per pricing group: one row for the type itself and one per variant. A
+ * The material rates of a type or part category per pricing group: one row for the type itself and one per variant. A
  * variant without a rule of its own inherits the rate of the type. Needs `pricing.read`; `pricing.manage` edits.
  */
 export function VariantRatesEditor({ type }: { type: MaterialType }) {
@@ -88,14 +88,16 @@ export function VariantRatesEditor({ type }: { type: MaterialType }) {
     },
   });
 
+  const part = type.kind === 'part';
+  const legend = part ? 'Prices of the category' : 'Rates per variant';
   if (!can('pricing.read')) return null;
   if (groups.length === 0) {
     if (!pricing.isSuccess) return null;
     return (
       <fieldset className="inv-variants">
-        <legend className="cds--label">Rates per variant</legend>
+        <legend className="cds--label">{legend}</legend>
         <p className="mj-secondary">
-          Rates per variant appear once a pricing group exists under{' '}
+          {legend} appear once a pricing group exists under{' '}
           <CarbonLink as={Link} to="/pricing" inline>
             Sales → Pricing
           </CarbonLink>
@@ -106,7 +108,7 @@ export function VariantRatesEditor({ type }: { type: MaterialType }) {
   }
   const parsed = parseDecimalInput(text);
   const rows: { variantId: string | null; label: string }[] = [
-    { variantId: null, label: 'All variants' },
+    { variantId: null, label: part ? 'All articles' : 'All variants' },
     ...type.variants.map((variant) => ({ variantId: variant.id, label: variant.name })),
   ];
 
@@ -119,15 +121,20 @@ export function VariantRatesEditor({ type }: { type: MaterialType }) {
 
   return (
     <fieldset className="inv-variants">
-      <legend className="cds--label">Rates per variant</legend>
+      <legend className="cds--label">{legend}</legend>
       <p className="mj-secondary">
-        Charged per {unitText(type.unit as MaterialUnit)} of this material used on a machine. A variant without a rate
-        of its own inherits the rate of all variants.
+        {part
+          ? `Charged per ${unitText(type.unit as MaterialUnit)} of every article in this category that has no price of its own.`
+          : `Charged per ${unitText(type.unit as MaterialUnit)} of this material. A variant without a rate of its own inherits the rate of all variants.`}
       </p>
-      <Table size="sm" aria-label={`Rates of ${type.name} per variant`} useZebraStyles={false}>
+      <Table
+        size="sm"
+        aria-label={part ? `Prices of ${type.name}` : `Rates of ${type.name} per variant`}
+        useZebraStyles={false}
+      >
         <TableHead>
           <TableRow>
-            <TableHeader>Variant</TableHeader>
+            <TableHeader>{part ? 'Applies to' : 'Variant'}</TableHeader>
             {groups.map((group) => (
               <TableHeader key={group.id}>{group.name}</TableHeader>
             ))}
@@ -205,7 +212,7 @@ export function VariantRatesEditor({ type }: { type: MaterialType }) {
                         >
                           {content}
                         </Button>
-                        {own && row.variantId && (
+                        {own && (row.variantId || part) && (
                           <IconButton
                             kind="ghost"
                             size="sm"

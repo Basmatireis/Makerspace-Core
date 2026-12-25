@@ -37,10 +37,12 @@ import type {
   MaterialPage,
   MaterialType,
   MaterialTypeList,
+  MaterialTypeOrderRequest,
   MaterialTypeVariant,
   MaterialTypeVariantRequest,
   ReceiveInventoryStockRequest,
   RecordMaterialConsumptionRequest,
+  SplitMaterialTypeVariantRequest,
   UUIDv7,
   UpdateMaterialRequest,
   UpdateMaterialTypeRequest,
@@ -78,7 +80,7 @@ export const getListMaterialTypesUrl = () => {
 }
 
 /**
- * Requires `inventory.read`. All types, active ones first; the list is not paged.
+ * Requires `inventory.read`. All types, active ones first, in the order staff set; the list is not paged.
  * @summary List material types
  */
 export const listMaterialTypes = async ( options?: Parameters<typeof apiFetch>[1]): Promise<MaterialTypeList> => {
@@ -113,6 +115,30 @@ export const createMaterialType = async (createMaterialTypeRequest: CreateMateri
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(createMaterialTypeRequest)
+  }
+);}
+
+
+export const getSetMaterialTypeOrderUrl = () => {
+
+
+
+
+  return `/api/v1/material-types/order`
+}
+
+/**
+ * Requires `inventory.articles.manage`. Lists of material types, the price list and the website follow this order. The list names every material type once, inactive ones included; otherwise 409 material_type_order_outdated.
+ * @summary Set the order of the material types
+ */
+export const setMaterialTypeOrder = async (materialTypeOrderRequest: MaterialTypeOrderRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getSetMaterialTypeOrderUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(materialTypeOrderRequest)
   }
 );}
 
@@ -265,6 +291,33 @@ export const deleteMaterialTypeVariant = async (materialTypeId: UUIDv7,
     method: 'DELETE'
 
 
+  }
+);}
+
+
+export const getSplitMaterialTypeVariantUrl = (materialTypeId: UUIDv7,
+    variantId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/material-types/${materialTypeId}/variants/${variantId}/split`
+}
+
+/**
+ * Requires `inventory.articles.manage`. Creates a material type with the kind, unit, processes, machine use and website group of the old one and moves the articles of the variant to it. The rates of the variant, else those of the old type, become the rates of the new type, so no article changes its price, and jobs keep the prices they were calculated with. Generated article names follow the new type. The variant is removed. 409 material_type_exists when the name is taken.
+ * @summary Make a variant a material type of its own
+ */
+export const splitMaterialTypeVariant = async (materialTypeId: UUIDv7,
+    variantId: UUIDv7,
+    splitMaterialTypeVariantRequest: SplitMaterialTypeVariantRequest, options?: Parameters<typeof apiFetch>[1]): Promise<MaterialType> => {
+
+  return apiFetch<MaterialType>(getSplitMaterialTypeVariantUrl(materialTypeId,variantId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(splitMaterialTypeVariantRequest)
   }
 );}
 

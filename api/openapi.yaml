@@ -11283,7 +11283,7 @@ paths:
       description: >-
         Read-only lookup. A machine with hours prices the runtime with the machine's process runtime rate. An article with
         a quantity is priced the way machine run usages and sales from stock both are: its own stock_article rule, else the
-        rule of its variant, else the material rate of its machine-use material type; the first that exists in the group wins.
+        rule of its variant, else the material rate of its material type; the first that exists in the group wins.
         Amounts use the same rates and rounding as job pricing (total rounded to cents). Needs pricing.read, plus
         machines.read for a machine and inventory.read for an article.
       security: [{sessionCookie: []}]
@@ -11350,7 +11350,7 @@ paths:
       tags: [Inventory]
       operationId: listMaterialTypes
       summary: List material types
-      description: Requires `inventory.read`. All types, active ones first; the list is not paged.
+      description: Requires `inventory.read`. All types, active ones first, in the order staff set; the list is not paged.
       security: [{sessionCookie: []}]
       responses:
         "200": {description: Material types., content: {application/json: {schema: {$ref: "#/components/schemas/MaterialTypeList"}}}}
@@ -11366,6 +11366,24 @@ paths:
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateMaterialTypeRequest"}}}}
       responses:
         "201": {description: Material type created., content: {application/json: {schema: {$ref: "#/components/schemas/MaterialType"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /material-types/order:
+    put:
+      tags: [Inventory]
+      operationId: setMaterialTypeOrder
+      summary: Set the order of the material types
+      description: >-
+        Requires `inventory.articles.manage`. Lists of material types, the price list and the website follow this order. The list names every
+        material type once, inactive ones included; otherwise 409 material_type_order_outdated.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/MaterialTypeOrderRequest"}}}}
+      responses:
+        "204": {description: Order saved.}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "409": {$ref: "#/components/responses/Conflict"}
@@ -11481,6 +11499,30 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /material-types/{materialTypeId}/variants/{variantId}/split:
+    parameters:
+      - {name: materialTypeId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+      - {name: variantId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Inventory]
+      operationId: splitMaterialTypeVariant
+      summary: Make a variant a material type of its own
+      description: >-
+        Requires `inventory.articles.manage`. Creates a material type with the kind, unit, processes, machine use and website group of the old one and
+        moves the articles of the variant to it. The rates of the variant, else those of the old type, become the rates of the new type, so no
+        article changes its price, and jobs keep the prices they were calculated with. Generated article names follow the new type. The variant
+        is removed. 409 material_type_exists when the name is taken.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SplitMaterialTypeVariantRequest"}}}}
+      responses:
+        "201": {description: Material type created., content: {application/json: {schema: {$ref: "#/components/schemas/MaterialType"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /materials:
@@ -25369,7 +25411,7 @@ components:
       properties:
         kind: {$ref: "#/components/schemas/PricingRuleKind"}
         processId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
-        materialTypeId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Required for material rules, forbidden otherwise. The type must have machineUse."}
+        materialTypeId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Required for material rules, forbidden otherwise."}
         materialTypeVariantId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Optional on material rules, forbidden otherwise: prices this variant of materialTypeId instead of the whole type (422 material_type_variant_mismatch when it belongs to another type). One active material rule per group, type and variant (null variant included)."}
         materialId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Required for stock_article rules, forbidden otherwise."}
         measure: {allOf: [{$ref: "#/components/schemas/RunMeasureKey"}], nullable: true, description: "Required for machine_measure rules (with processId), forbidden otherwise. The machine type's process must support the measure."}
@@ -25455,7 +25497,7 @@ components:
       type: string
       description: >-
         stock_article is the article's own rule; material_type_variant is the rate of the article's variant; material_type is the rate of its
-        machine-use material type. The first that exists wins.
+        material type. The first that exists wins.
       enum: [stock_article, material_type_variant, material_type]
 
     MaterialPrice:
@@ -25508,7 +25550,7 @@ components:
         name: {type: string}
         code: {allOf: [{$ref: "#/components/schemas/MaterialTypeCode"}]}
         kind: {$ref: "#/components/schemas/MaterialKind"}
-        machineUse: {type: boolean, description: "Materials of the type are used in machine runs and priced by material rules; always true for filament."}
+        machineUse: {type: boolean, description: "Materials of the type are used in machine runs; always true for filament."}
         unit: {allOf: [{$ref: "#/components/schemas/MaterialUnit"}], description: "The reference unit of the type: material rates and statistics are per this unit."}
         dimension: {allOf: [{$ref: "#/components/schemas/MaterialDimension"}], description: The dimension of the unit. Articles of the type are counted in any unit of this dimension.}
         processIds: {type: array, items: {$ref: "#/components/schemas/UUIDv7"}, description: "Processes whose machines can consume materials of this type in new runs."}
@@ -25540,6 +25582,20 @@ components:
       required: [name]
       properties:
         name: {type: string, minLength: 1, maxLength: 80, description: Trimmed; unique per type ignoring case.}
+
+    SplitMaterialTypeVariantRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120, description: Name of the new material type.}
+
+    MaterialTypeOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [materialTypeIds]
+      properties:
+        materialTypeIds: {type: array, uniqueItems: true, maxItems: 1000, items: {$ref: "#/components/schemas/UUIDv7"}}
 
     MaterialTypeCode:
       type: string
@@ -25575,7 +25631,7 @@ components:
       properties:
         name: {type: string, minLength: 1, maxLength: 120}
         code: {type: string, minLength: 1, maxLength: 12, description: "Omitted keeps the current code. Existing spool labels keep the old code."}
-        machineUse: {type: boolean, description: "Omitted keeps the current value. Turning it off needs a type without material pricing rules (409 material_type_in_use)."}
+        machineUse: {type: boolean, description: "Omitted keeps the current value."}
         unit: {$ref: "#/components/schemas/MaterialUnit"}
         kind: {allOf: [{$ref: "#/components/schemas/MaterialKind"}], description: "Omitted keeps the current kind. The kind cannot change while materials use the type (409 material_type_in_use)."}
         processIds: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/UUIDv7"}, description: "Omitted keeps the current processes. The kind decides which processes are valid."}

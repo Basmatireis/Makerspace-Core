@@ -66,9 +66,11 @@ function ArticlesTable({
         processIds.some((process) => (processesOf.get(row.materialTypeId) ?? []).includes(process))) &&
       (stockIds.length === 0 || stockIds.includes(row.stockState)),
   );
+  // In the order staff set for the types.
+  const typeOrder = (types.data ?? []).map((type) => type.id);
   const typeOptions: Option[] = [...new Map(inScope.map((row) => [row.materialTypeId, row.materialTypeName])).entries()]
     .map(([id, label]) => ({ id, label }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+    .sort((a, b) => typeOrder.indexOf(a.id) - typeOrder.indexOf(b.id));
   const noun = 'articles';
   const current = selected ? articles.find((article) => article.id === selected) : undefined;
 

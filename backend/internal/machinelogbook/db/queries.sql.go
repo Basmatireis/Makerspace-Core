@@ -592,6 +592,36 @@ func (q *Queries) ConvertStockArticleRulesUnit(ctx context.Context, arg ConvertS
 	return err
 }
 
+const copyWebsiteGroupOfType = `-- name: CopyWebsiteGroupOfType :exec
+INSERT INTO website_material_types (material_type_id, group_slug)
+SELECT $1::uuid, w.group_slug FROM website_material_types w WHERE w.material_type_id = $2
+`
+
+type CopyWebsiteGroupOfTypeParams struct {
+	ID         uuid.UUID
+	FromTypeID uuid.UUID
+}
+
+func (q *Queries) CopyWebsiteGroupOfType(ctx context.Context, arg CopyWebsiteGroupOfTypeParams) error {
+	_, err := q.db.Exec(ctx, copyWebsiteGroupOfType, arg.ID, arg.FromTypeID)
+	return err
+}
+
+const copyWebsiteNameOfVariantToType = `-- name: CopyWebsiteNameOfVariantToType :exec
+INSERT INTO website_material_type_names (material_type_id, name)
+SELECT $1::uuid, n.name FROM website_material_variant_names n WHERE n.variant_id = $2
+`
+
+type CopyWebsiteNameOfVariantToTypeParams struct {
+	ID        uuid.UUID
+	VariantID uuid.UUID
+}
+
+func (q *Queries) CopyWebsiteNameOfVariantToType(ctx context.Context, arg CopyWebsiteNameOfVariantToTypeParams) error {
+	_, err := q.db.Exec(ctx, copyWebsiteNameOfVariantToType, arg.ID, arg.VariantID)
+	return err
+}
+
 const countAccountJobs = `-- name: CountAccountJobs :one
 SELECT count(*)::bigint FROM machine_jobs WHERE deleted_at IS NULL AND customer_person_id = $1::uuid
 `
@@ -601,17 +631,6 @@ func (q *Queries) CountAccountJobs(ctx context.Context, personID uuid.UUID) (int
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
-}
-
-const countActivePricingRulesOfMaterialType = `-- name: CountActivePricingRulesOfMaterialType :one
-SELECT count(*) FROM pricing_rules WHERE material_type_id = $1 AND active
-`
-
-func (q *Queries) CountActivePricingRulesOfMaterialType(ctx context.Context, id *uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countActivePricingRulesOfMaterialType, id)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
 }
 
 const countFilamentSpoolTransactions = `-- name: CountFilamentSpoolTransactions :one
@@ -1278,8 +1297,9 @@ func (q *Queries) CreateMaterialBalance(ctx context.Context, materialID uuid.UUI
 }
 
 const createMaterialType = `-- name: CreateMaterialType :one
-INSERT INTO material_types (id, name, unit, kind, code, machine_use)
-VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, name, unit, active, version, created_at, updated_at, kind, code, machine_use
+INSERT INTO material_types (id, name, unit, kind, code, machine_use, position)
+VALUES ($1, $2, $3, $4, $5, $6,
+    (SELECT COALESCE(max(position), 0) + 1 FROM material_types)) RETURNING id, name, unit, active, version, created_at, updated_at, kind, code, machine_use, position
 `
 
 type CreateMaterialTypeParams struct {
@@ -1291,6 +1311,7 @@ type CreateMaterialTypeParams struct {
 	MachineUse bool
 }
 
+// A new type comes last in the order of the types.
 func (q *Queries) CreateMaterialType(ctx context.Context, arg CreateMaterialTypeParams) (MaterialType, error) {
 	row := q.db.QueryRow(ctx, createMaterialType,
 		arg.ID,
@@ -1312,6 +1333,7 @@ func (q *Queries) CreateMaterialType(ctx context.Context, arg CreateMaterialType
 		&i.Kind,
 		&i.Code,
 		&i.MachineUse,
+		&i.Position,
 	)
 	return i, err
 }
@@ -3010,7 +3032,7 @@ func (q *Queries) GetMaterialKindOfMaterial(ctx context.Context, id uuid.UUID) (
 }
 
 const getMaterialType = `-- name: GetMaterialType :one
-SELECT t.id, t.name, t.unit, t.active, t.version, t.created_at, t.updated_at, t.kind, t.code, t.machine_use,
+SELECT t.id, t.name, t.unit, t.active, t.version, t.created_at, t.updated_at, t.kind, t.code, t.machine_use, t.position,
        (SELECT count(*) FROM materials m WHERE m.material_type_id = t.id)::bigint AS material_count,
        (SELECT count(*) FROM pricing_rules r WHERE r.material_type_id = t.id)::bigint AS pricing_rule_count
 FROM material_types t WHERE t.id = $1
@@ -3027,6 +3049,7 @@ type GetMaterialTypeRow struct {
 	Kind             string
 	Code             string
 	MachineUse       bool
+	Position         int32
 	MaterialCount    int64
 	PricingRuleCount int64
 }
@@ -3045,6 +3068,7 @@ func (q *Queries) GetMaterialType(ctx context.Context, id uuid.UUID) (GetMateria
 		&i.Kind,
 		&i.Code,
 		&i.MachineUse,
+		&i.Position,
 		&i.MaterialCount,
 		&i.PricingRuleCount,
 	)
@@ -3052,7 +3076,7 @@ func (q *Queries) GetMaterialType(ctx context.Context, id uuid.UUID) (GetMateria
 }
 
 const getMaterialTypeForShare = `-- name: GetMaterialTypeForShare :one
-SELECT id, name, unit, active, version, created_at, updated_at, kind, code, machine_use FROM material_types WHERE id = $1 FOR SHARE
+SELECT id, name, unit, active, version, created_at, updated_at, kind, code, machine_use, position FROM material_types WHERE id = $1 FOR SHARE
 `
 
 func (q *Queries) GetMaterialTypeForShare(ctx context.Context, id uuid.UUID) (MaterialType, error) {
@@ -3069,12 +3093,13 @@ func (q *Queries) GetMaterialTypeForShare(ctx context.Context, id uuid.UUID) (Ma
 		&i.Kind,
 		&i.Code,
 		&i.MachineUse,
+		&i.Position,
 	)
 	return i, err
 }
 
 const getMaterialTypeForUpdate = `-- name: GetMaterialTypeForUpdate :one
-SELECT id, name, unit, active, version, created_at, updated_at, kind, code, machine_use FROM material_types WHERE id = $1 FOR UPDATE
+SELECT id, name, unit, active, version, created_at, updated_at, kind, code, machine_use, position FROM material_types WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetMaterialTypeForUpdate(ctx context.Context, id uuid.UUID) (MaterialType, error) {
@@ -3091,6 +3116,7 @@ func (q *Queries) GetMaterialTypeForUpdate(ctx context.Context, id uuid.UUID) (M
 		&i.Kind,
 		&i.Code,
 		&i.MachineUse,
+		&i.Position,
 	)
 	return i, err
 }
@@ -4375,6 +4401,34 @@ func (q *Queries) ListActiveRunUsagesForUpdate(ctx context.Context, runID uuid.U
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listActiveSnapshotsUsingMaterial = `-- name: ListActiveSnapshotsUsingMaterial :many
+SELECT DISTINCT j.active_pricing_snapshot_id::uuid AS snapshot_id
+FROM machine_run_usages u JOIN machine_runs r ON r.id = u.run_id JOIN machine_jobs j ON j.id = r.job_id
+WHERE u.material_id = $1 AND u.ownership = 'makerspace' AND j.active_pricing_snapshot_id IS NOT NULL
+`
+
+// The active pricing snapshots of jobs that used an article of the makerspace, removed usages included: a correction can
+// add them again.
+func (q *Queries) ListActiveSnapshotsUsingMaterial(ctx context.Context, materialID *uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listActiveSnapshotsUsingMaterial, materialID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var snapshot_id uuid.UUID
+		if err := rows.Scan(&snapshot_id); err != nil {
+			return nil, err
+		}
+		items = append(items, snapshot_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -6234,12 +6288,11 @@ SELECT m.id AS material_id, g.id AS pricing_group_id, g.name AS pricing_group_na
        (CASE WHEN sr.id IS NOT NULL THEN 'stock_article' WHEN vr.id IS NOT NULL THEN 'material_type_variant' ELSE 'material_type' END)::text AS source,
        COALESCE(sr.id, vr.id, tr.id)::uuid AS pricing_rule_id
 FROM materials m
-JOIN material_types mt ON mt.id = m.material_type_id
 CROSS JOIN pricing_groups g
 LEFT JOIN pricing_rules sr ON sr.pricing_group_id = g.id AND sr.kind = 'stock_article' AND sr.active AND sr.material_id = m.id
-LEFT JOIN pricing_rules vr ON vr.pricing_group_id = g.id AND vr.kind = 'material' AND vr.active AND mt.machine_use
+LEFT JOIN pricing_rules vr ON vr.pricing_group_id = g.id AND vr.kind = 'material' AND vr.active
     AND vr.material_type_id = m.material_type_id AND vr.material_type_variant_id = m.variant_id
-LEFT JOIN pricing_rules tr ON tr.pricing_group_id = g.id AND tr.kind = 'material' AND tr.active AND mt.machine_use
+LEFT JOIN pricing_rules tr ON tr.pricing_group_id = g.id AND tr.kind = 'material' AND tr.active
     AND tr.material_type_id = m.material_type_id AND tr.material_type_variant_id IS NULL
 WHERE m.id = ANY(($1::text[])::uuid[]) AND g.active AND (sr.id IS NOT NULL OR vr.id IS NOT NULL OR tr.id IS NOT NULL)
 ORDER BY m.id, g.is_default DESC, lower(g.name), g.id
@@ -6255,7 +6308,7 @@ type ListMaterialPricesRow struct {
 }
 
 // Sale prices of articles per active pricing group: the article's own stock_article rule, else the material rule of
-// its variant, else the material rule of its machine-use type. Material rules are per the type's reference unit and are
+// its variant, else the material rule of its type. Material rules are per the type's reference unit and are
 // converted to the article's unit.
 func (q *Queries) ListMaterialPrices(ctx context.Context, materialIds []string) ([]ListMaterialPricesRow, error) {
 	rows, err := q.db.Query(ctx, listMaterialPrices, materialIds)
@@ -6380,11 +6433,11 @@ func (q *Queries) ListMaterialTypeVariants(ctx context.Context, materialTypeIds 
 }
 
 const listMaterialTypes = `-- name: ListMaterialTypes :many
-SELECT t.id, t.name, t.unit, t.active, t.version, t.created_at, t.updated_at, t.kind, t.code, t.machine_use,
+SELECT t.id, t.name, t.unit, t.active, t.version, t.created_at, t.updated_at, t.kind, t.code, t.machine_use, t.position,
        (SELECT count(*) FROM materials m WHERE m.material_type_id = t.id)::bigint AS material_count,
        (SELECT count(*) FROM pricing_rules r WHERE r.material_type_id = t.id)::bigint AS pricing_rule_count
 FROM material_types t
-ORDER BY t.active DESC, lower(t.name), t.id
+ORDER BY t.active DESC, t.position, lower(t.name), t.id
 `
 
 type ListMaterialTypesRow struct {
@@ -6398,6 +6451,7 @@ type ListMaterialTypesRow struct {
 	Kind             string
 	Code             string
 	MachineUse       bool
+	Position         int32
 	MaterialCount    int64
 	PricingRuleCount int64
 }
@@ -6422,6 +6476,7 @@ func (q *Queries) ListMaterialTypes(ctx context.Context) ([]ListMaterialTypesRow
 			&i.Kind,
 			&i.Code,
 			&i.MachineUse,
+			&i.Position,
 			&i.MaterialCount,
 			&i.PricingRuleCount,
 		); err != nil {
@@ -6577,7 +6632,7 @@ func (q *Queries) ListMaterials(ctx context.Context, arg ListMaterialsParams) ([
 }
 
 const listMaterialsOfVariantForUpdate = `-- name: ListMaterialsOfVariantForUpdate :many
-SELECT m.id, m.name, m.color_name, m.manufacturer FROM materials m
+SELECT m.id, m.name, m.color_name, m.manufacturer, m.unit FROM materials m
 WHERE m.variant_id = $1
 ORDER BY m.id
 FOR UPDATE
@@ -6588,6 +6643,7 @@ type ListMaterialsOfVariantForUpdateRow struct {
 	Name         string
 	ColorName    *string
 	Manufacturer *string
+	Unit         string
 }
 
 // Articles of a variant, deleted ones included, locked for a rename of the variant.
@@ -6605,6 +6661,7 @@ func (q *Queries) ListMaterialsOfVariantForUpdate(ctx context.Context, variantID
 			&i.Name,
 			&i.ColorName,
 			&i.Manufacturer,
+			&i.Unit,
 		); err != nil {
 			return nil, err
 		}
@@ -7911,6 +7968,56 @@ func (q *Queries) ListRunsDeletedWithJob(ctx context.Context, arg ListRunsDelete
 	return items, nil
 }
 
+const listTypeRatesMissingInType = `-- name: ListTypeRatesMissingInType :many
+SELECT r.id, r.pricing_group_id, r.kind, r.process_id, r.material_unit, r.rate, r.active, r.version, r.created_at, r.updated_at, r.material_type_id, r.measure, r.block_size, r.material_id, r.material_type_variant_id FROM pricing_rules r
+WHERE r.kind = 'material' AND r.active AND r.material_type_id = $1 AND r.material_type_variant_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM pricing_rules o WHERE o.pricing_group_id = r.pricing_group_id AND o.kind = 'material' AND o.active
+      AND o.material_type_id = $2 AND o.material_type_variant_id IS NULL)
+ORDER BY r.id
+`
+
+type ListTypeRatesMissingInTypeParams struct {
+	MaterialTypeID *uuid.UUID
+	OtherTypeID    *uuid.UUID
+}
+
+// Active rates of one type in the pricing groups where the other type has none.
+func (q *Queries) ListTypeRatesMissingInType(ctx context.Context, arg ListTypeRatesMissingInTypeParams) ([]PricingRule, error) {
+	rows, err := q.db.Query(ctx, listTypeRatesMissingInType, arg.MaterialTypeID, arg.OtherTypeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PricingRule{}
+	for rows.Next() {
+		var i PricingRule
+		if err := rows.Scan(
+			&i.ID,
+			&i.PricingGroupID,
+			&i.Kind,
+			&i.ProcessID,
+			&i.MaterialUnit,
+			&i.Rate,
+			&i.Active,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.MaterialTypeID,
+			&i.Measure,
+			&i.BlockSize,
+			&i.MaterialID,
+			&i.MaterialTypeVariantID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkItemMaterialTotals = `-- name: ListWorkItemMaterialTotals :many
 SELECT COALESCE(r.job_id, r.id)::uuid AS item_id, COALESCE(mt.name, 'External')::text AS material_type_name, COALESCE(u.material_unit, m.unit, 'g')::text AS unit, sum(u.quantity)::numeric AS quantity
 FROM machine_run_usages u
@@ -8218,6 +8325,30 @@ func (q *Queries) ListWorkItems(ctx context.Context, arg ListWorkItemsParams) ([
 	return items, nil
 }
 
+const lockMaterialTypes = `-- name: LockMaterialTypes :many
+SELECT id FROM material_types ORDER BY id FOR NO KEY UPDATE
+`
+
+func (q *Queries) LockMaterialTypes(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockMaterialTypes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockRolePricingGroups = `-- name: LockRolePricingGroups :exec
 SELECT pg_advisory_xact_lock(hashtextextended('role_pricing_groups', 0))
 `
@@ -8360,6 +8491,42 @@ func (q *Queries) MaterialTypeVariantIsReferenced(ctx context.Context, id uuid.U
 	return referenced, err
 }
 
+const movePricingRulesOfVariantToType = `-- name: MovePricingRulesOfVariantToType :execrows
+UPDATE pricing_rules SET material_type_id = $1, material_type_variant_id = NULL, version = version + 1, updated_at = now()
+WHERE material_type_variant_id = $2 AND active
+`
+
+type MovePricingRulesOfVariantToTypeParams struct {
+	MaterialTypeID *uuid.UUID
+	VariantID      *uuid.UUID
+}
+
+// The active rates of a variant become the rates of the type it is made into.
+func (q *Queries) MovePricingRulesOfVariantToType(ctx context.Context, arg MovePricingRulesOfVariantToTypeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, movePricingRulesOfVariantToType, arg.MaterialTypeID, arg.VariantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const moveVariantMaterialToType = `-- name: MoveVariantMaterialToType :exec
+UPDATE materials SET material_type_id = $1, variant = NULL, variant_id = NULL, name = $2,
+    version = version + 1, updated_at = now()
+WHERE id = $3
+`
+
+type MoveVariantMaterialToTypeParams struct {
+	MaterialTypeID uuid.UUID
+	Name           string
+	ID             uuid.UUID
+}
+
+func (q *Queries) MoveVariantMaterialToType(ctx context.Context, arg MoveVariantMaterialToTypeParams) error {
+	_, err := q.db.Exec(ctx, moveVariantMaterialToType, arg.MaterialTypeID, arg.Name, arg.ID)
+	return err
+}
+
 const nextMachineJobSequence = `-- name: NextMachineJobSequence :one
 SELECT nextval('machine_job_display_sequence')::bigint
 `
@@ -8471,6 +8638,22 @@ func (q *Queries) OverviewDailyActivity(ctx context.Context) ([]OverviewDailyAct
 		return nil, err
 	}
 	return items, nil
+}
+
+const placeMaterialTypeBeside = `-- name: PlaceMaterialTypeBeside :exec
+UPDATE material_types t SET position = o.position, active = o.active FROM material_types o WHERE t.id = $1 AND o.id = $2
+`
+
+type PlaceMaterialTypeBesideParams struct {
+	ID      uuid.UUID
+	OtherID uuid.UUID
+}
+
+// Types with the same position are listed by name, so the type stands next to the other one. It is
+// as active as the other one.
+func (q *Queries) PlaceMaterialTypeBeside(ctx context.Context, arg PlaceMaterialTypeBesideParams) error {
+	_, err := q.db.Exec(ctx, placeMaterialTypeBeside, arg.ID, arg.OtherID)
+	return err
 }
 
 const purgeInventoryTransaction = `-- name: PurgeInventoryTransaction :execrows
@@ -9111,6 +9294,16 @@ type SetMachineJobSignageHiddenParams struct {
 // The job's signage flag is presentation only: it never changes the job version, so orders do not see it as a change.
 func (q *Queries) SetMachineJobSignageHidden(ctx context.Context, arg SetMachineJobSignageHiddenParams) error {
 	_, err := q.db.Exec(ctx, setMachineJobSignageHidden, arg.Hidden, arg.ID)
+	return err
+}
+
+const setMaterialTypeOrder = `-- name: SetMaterialTypeOrder :exec
+UPDATE material_types SET position = array_position(($1::text[])::uuid[], id)
+WHERE id = ANY(($1::text[])::uuid[])
+`
+
+func (q *Queries) SetMaterialTypeOrder(ctx context.Context, ids []string) error {
+	_, err := q.db.Exec(ctx, setMaterialTypeOrder, ids)
 	return err
 }
 
@@ -9898,14 +10091,14 @@ JOIN machine_run_usages u ON u.run_id = r.id AND u.active AND u.ownership = 'mak
 JOIN materials m ON m.id = u.material_id
 JOIN material_types mt ON mt.id = m.material_type_id
 JOIN machine_job_pricing_snapshot_rules sr
-  ON sr.snapshot_id = j.active_pricing_snapshot_id AND sr.kind IN ('material', 'stock_article') AND sr.material_type_id = mt.id
+  ON sr.snapshot_id = j.active_pricing_snapshot_id AND sr.kind IN ('material', 'stock_article')
      AND NOT sr.missing
-     AND (sr.material_id = m.id OR (sr.material_id IS NULL AND (sr.material_type_variant_id IS NULL OR sr.material_type_variant_id = m.variant_id)))
+     AND (sr.material_id = m.id OR (sr.material_id IS NULL AND sr.material_type_id = mt.id AND (sr.material_type_variant_id IS NULL OR sr.material_type_variant_id = m.variant_id)))
      AND (CASE WHEN sr.material_id IS NOT NULL THEN 1 WHEN sr.material_type_variant_id IS NOT NULL THEN 2 ELSE 3 END) = (
          SELECT min(CASE WHEN x.material_id IS NOT NULL THEN 1 WHEN x.material_type_variant_id IS NOT NULL THEN 2 ELSE 3 END)
          FROM machine_job_pricing_snapshot_rules x
-         WHERE x.snapshot_id = j.active_pricing_snapshot_id AND x.kind IN ('material', 'stock_article') AND x.material_type_id = mt.id
-           AND (x.material_id = m.id OR (x.material_id IS NULL AND (x.material_type_variant_id IS NULL OR x.material_type_variant_id = m.variant_id))))
+         WHERE x.snapshot_id = j.active_pricing_snapshot_id AND x.kind IN ('material', 'stock_article')
+           AND (x.material_id = m.id OR (x.material_id IS NULL AND x.material_type_id = mt.id AND (x.material_type_variant_id IS NULL OR x.material_type_variant_id = m.variant_id))))
 WHERE s.started_at >= $1 AND s.started_at < $2
 GROUP BY mt.id, mt.name ORDER BY lower(mt.name), mt.id
 `
@@ -9923,7 +10116,7 @@ type StatisticMaterialChargesByTypeRow struct {
 
 // Makerspace material of the period's jobs at the material rates of each job's active pricing snapshot, by the
 // article's type. A usage takes the most specific entry of the snapshot that covers it, as job pricing does: the
-// article's own rate, else its variant's, else its type's.
+// article's own rate, else its variant's, else its type's. An entry of the article counts whatever type it had then.
 func (q *Queries) StatisticMaterialChargesByType(ctx context.Context, arg StatisticMaterialChargesByTypeParams) ([]StatisticMaterialChargesByTypeRow, error) {
 	rows, err := q.db.Query(ctx, statisticMaterialChargesByType, arg.FromTime, arg.ToTime)
 	if err != nil {
@@ -10821,7 +11014,7 @@ const updateMaterialType = `-- name: UpdateMaterialType :one
 UPDATE material_types SET name = $1, unit = $2, kind = $3, active = $4,
     code = $5, machine_use = $6, version = version + 1, updated_at = now()
 WHERE id = $7 AND version = $8
-RETURNING id, name, unit, active, version, created_at, updated_at, kind, code, machine_use
+RETURNING id, name, unit, active, version, created_at, updated_at, kind, code, machine_use, position
 `
 
 type UpdateMaterialTypeParams struct {
@@ -10858,6 +11051,7 @@ func (q *Queries) UpdateMaterialType(ctx context.Context, arg UpdateMaterialType
 		&i.Kind,
 		&i.Code,
 		&i.MachineUse,
+		&i.Position,
 	)
 	return i, err
 }

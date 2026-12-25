@@ -29,12 +29,12 @@ The inventory is kept in English, so the app asks only for German names: of a ty
 
 ## Permissions
 
-| Permission                  | Allows                                                                                                                                                                                                |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `website.read`              | See the Website area, drafts included, and what the website shows of the inventory and the machines                                                                                                   |
-| `website.manage`            | Create, edit and delete drafts, upload and describe images                                                                                                                                            |
-| `website.publish`           | Together with `website.manage`: change anything that is or becomes public. A planned post counts as public. Colours, the choice of a machine's device, and the place and names of material always do. |
-| `website.connection.manage` | Settings › Website: set the address of the website and make or withdraw the key of its server                                                                                                         |
+| Permission                  | Allows                                                                                                                                                                                                                                                                                                                                            |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `website.read`              | See the Website area, drafts included, and what the website shows of the inventory and the machines                                                                                                                                                                                                                                               |
+| `website.manage`            | Create, edit and delete drafts, upload and describe images                                                                                                                                                                                                                                                                                        |
+| `website.publish`           | Together with `website.manage`: change anything that is or becomes public. A planned post counts as public. Colours, the choice of a machine's device, and the place and names of material always do. Making a variant a type of its own in the inventory takes its place and name along without this permission; so does the order of the types. |
+| `website.connection.manage` | Settings › Website: set the address of the website and make or withdraw the key of its server                                                                                                                                                                                                                                                     |
 
 ## Public API
 

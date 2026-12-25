@@ -326,12 +326,6 @@ func resolveRuleTarget(
 		if err != nil {
 			return ruleTarget{}, err
 		}
-		if MaterialKind(materialType.Kind) == KindPart || !materialType.MachineUse {
-			return ruleTarget{}, unprocessable(
-				"material_type_not_priced",
-				"Only material types used in machine runs have material rates; price the articles with stock_article rules",
-			)
-		}
 		unit, name := materialType.Unit, materialType.Name
 		target := ruleTarget{MaterialUnit: &unit, MaterialTypeName: &name}
 		if variantID != nil {

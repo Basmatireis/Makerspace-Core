@@ -29,7 +29,7 @@ type SaleArticle struct {
 
 // SaleSource returns an article for an order item using the caller's transaction, priced for the customer:
 // the customer's pricing group (organization group, else highest-priority role group, else the default group)
-// and in it the article's stock_article rule, else the material rule of its machine-use type. Reading it
+// and in it the article's stock_article rule, else the material rule of its variant or type. Reading it
 // requires inventory.read.
 func (s *Service) SaleSource(
 	ctx context.Context,

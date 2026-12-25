@@ -165,7 +165,7 @@ export function MaterialTypeFormModal({
   return (
     <Modal
       open={open}
-      size={liveType && liveType.kind !== 'part' && liveType.machineUse && can('pricing.read') ? 'lg' : 'md'}
+      size={liveType && can('pricing.read') ? 'lg' : 'md'}
       modalHeading={materialType ? `Edit ${noun}` : `Add ${noun}`}
       primaryButtonText={pending ? 'Saving…' : materialType ? `Save ${noun}` : `Add ${noun}`}
       secondaryButtonText={materialType && onDelete ? 'Delete' : 'Cancel'}
@@ -198,7 +198,7 @@ export function MaterialTypeFormModal({
             autoComplete="off"
             helperText={
               kind === 'part'
-                ? 'For example Fasteners, Bike or Electronics.'
+                ? 'For example Fasteners, Bike or Electronics. A category can have a price that its articles share.'
                 : kind === 'filament'
                   ? 'For example PLA, PETG or TPU 95A. Prices are set per material type.'
                   : 'For example Acrylic, Vinyl foil or Embroidery thread. Prices are set per material type.'
@@ -322,7 +322,7 @@ export function MaterialTypeFormModal({
           {!materialType && kind !== 'part' && (
             <p className="mj-secondary">Variants such as Basic or Matte can be added after the type is saved.</p>
           )}
-          {liveType && liveType.kind !== 'part' && liveType.machineUse && <VariantRatesEditor type={liveType} />}
+          {liveType && <VariantRatesEditor type={liveType} />}
           {website.fields}
           {failure && (
             <InlineNotification

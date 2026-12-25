@@ -24,16 +24,19 @@ import { fallbackOf, inheritedOf, RATE_SECTIONS, ruleOf, selectorName, type Rate
 function RateValue({
   group,
   selector,
+  articles = [],
   canEdit,
   onEdit,
 }: {
   group: PricingGroup;
   selector: RateSelector;
+  /** The articles of a category. */
+  articles?: RateSelector[];
   canEdit: boolean;
   onEdit: () => void;
 }) {
   const rule = ruleOf(group, selector);
-  // A row without a rate of its own shows the rate it falls back to: the type rate for an article or a variant.
+  // A row without a rate of its own shows the rate it falls back to: the category price for an article, the type rate for a variant.
   const variant = !!selector.materialTypeVariantId;
   const fallback = rule
     ? undefined
@@ -42,7 +45,11 @@ function RateValue({
       : selector.section === 'article'
         ? fallbackOf(group, selector)
         : undefined;
-  const marker = variant ? 'inherited' : 'type rate';
+  const marker = variant
+    ? 'inherited'
+    : fallback && 'source' in fallback && fallback.source === 'material_type_variant'
+      ? 'variant price'
+      : 'category price';
   // The accessible name starts with the visible text and says which row and group the button changes.
   const target = ` for ${selectorName(selector)} in ${group.name}`;
   if (rule || fallback) {
@@ -71,10 +78,19 @@ function RateValue({
     );
   }
   const article = selector.section === 'article';
+  // A category without a price is fine as long as each of its articles has one.
+  const unpriced = articles.filter((row) => !ruleOf(group, row) && !fallbackOf(group, row)).length;
+  const nothing = variant
+    ? 'No rate'
+    : articles.length === 0
+      ? 'No price'
+      : unpriced === 0
+        ? 'Per article'
+        : `${unpriced} without a price`;
   return (
     <span className="sales-rate">
       {article || variant ? (
-        <span className="sales-secondary">{variant ? 'No rate' : 'No price'}</span>
+        <span className="sales-secondary">{nothing}</span>
       ) : (
         <Tag type="red" size="sm">
           Missing
@@ -114,15 +130,21 @@ export function RatesTable({
   const active = groups.filter((group) => group.active);
   const term = search.trim().toLowerCase();
   const matches = (selector: RateSelector) => `${selector.label} ${selector.description}`.toLowerCase().includes(term);
-  // A type stays visible when one of its variants matches, and then it is expanded to show that variant.
+  // A type stays visible when one of its variants or articles matches, and then it is expanded to show it.
   const matchedParents = new Set(
     term ? selectors.filter((s) => s.parentKey && matches(s)).map((s) => s.parentKey) : [],
   );
+  // A type that matches itself keeps all of its rows.
+  const matchedTypes = new Set(selectors.filter((s) => !s.parentKey && matches(s)).map((s) => s.key));
   const shown = term
     ? selectors.filter((selector) =>
-        selector.parentKey ? matches(selector) : matches(selector) || matchedParents.has(selector.key),
+        selector.parentKey
+          ? matches(selector) || matchedTypes.has(selector.parentKey)
+          : matches(selector) || matchedParents.has(selector.key),
       )
     : selectors;
+  const articlesOf = (row: RateSelector) =>
+    selectors.filter((selector) => selector.kind === 'stock_article' && selector.parentKey === row.key);
   const isExpanded = (selector: RateSelector) => expanded.has(selector.key) || matchedParents.has(selector.key);
   const columns = active.length + 2;
   return (
@@ -148,7 +170,7 @@ export function RatesTable({
       <Table aria-label="Rates" className="sales-rates">
         <TableHead>
           <TableRow>
-            <TableExpandHeader aria-label="Variants" />
+            <TableExpandHeader aria-label="Variants and articles" />
             <TableHeader>Rate</TableHeader>
             {active.map((group) => (
               <TableHeader key={group.id}>
@@ -190,6 +212,7 @@ export function RatesTable({
                         <RateValue
                           group={group}
                           selector={row}
+                          articles={articlesOf(row)}
                           canEdit={canEdit}
                           onEdit={() => setEditing({ group, selector: row })}
                         />
@@ -207,7 +230,7 @@ export function RatesTable({
                     variants.length > 0 ? (
                       <TableExpandRow
                         key={selector.key}
-                        aria-label={`Show variants of ${selector.label}`}
+                        aria-label={`Show ${selector.section === 'article' ? 'articles' : 'variants'} of ${selector.label}`}
                         isExpanded={isExpanded(selector)}
                         onExpand={() =>
                           setExpanded((current) => {
@@ -252,8 +275,8 @@ export function RatesTable({
       </Table>
       {selectors.some((selector) => selector.section === 'article') && (
         <p className="sales-secondary sales-table-note">
-          Articles of material types used on machines sell at the type rate above; only other articles have prices of
-          their own, and an article without a price cannot be sold to that group.
+          An article without a price of its own costs what its category costs. Without either it cannot be sold to that
+          group. Articles of material types used on machines sell at the rate above.
         </p>
       )}
       {editing && <SetRateModal group={editing.group} selector={editing.selector} onClose={() => setEditing(null)} />}

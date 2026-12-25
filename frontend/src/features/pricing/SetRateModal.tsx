@@ -7,11 +7,34 @@ import { ApiError } from '../../api/http-client';
 import { useNotify } from '../../app/toasts';
 import { parseDecimalInput } from '../orders/money';
 import { rateText, useRefresh } from './pricingShared';
-import { fallbackOf, inheritedOf, ruleOf, selectorName, type RateSelector } from './selectors';
+import { fallbackOf, inheritedOf, ruleOf, selectorName, type PurchaseCost, type RateSelector } from './selectors';
+
+/** Purchase costs can be fractions of a cent per gram, so they keep three significant digits. */
+const costText = (cost: number) => cost.toLocaleString('de-AT', { maximumSignificantDigits: 3 });
+
+/** What the articles of the row were bought for, to compare the price with. */
+function PurchaseCostText({ cost, unit }: { cost: PurchaseCost; unit: string }) {
+  if (cost.known === 0) return <p>Purchase cost: not recorded</p>;
+  const missing = cost.articles - cost.known;
+  const from = costText(cost.min);
+  const to = costText(cost.max);
+  return (
+    <div>
+      <p>
+        Purchase cost: {from === to ? from : `${from} to ${to}`} {unit}
+      </p>
+      {missing > 0 && (
+        <p className="sales-secondary">
+          Not recorded for {missing} of {cost.articles} articles.
+        </p>
+      )}
+    </div>
+  );
+}
 
 /**
  * Sets the rate of one row for one pricing group: creates the rule, changes its rate, or, for an article, removes its
- * own price when the field is emptied (the rule is deleted, so the article falls back to its type rate or is no
+ * own price when the field is emptied (the rule is deleted, so the article falls back to its category or is no
  * longer sold to that group).
  */
 export function SetRateModal({
@@ -32,7 +55,9 @@ export function SetRateModal({
   const name = selectorName(selector);
   const [text, setText] = useState(rule ? rateText(rule.rate) : '');
   const parsed = parseDecimalInput(text);
-  const removing = (article || variant) && !!rule && text.trim() === '';
+  // A category may go without a price of its own, unlike a type used on machines.
+  const category = selector.section === 'article' && !article;
+  const removing = (article || variant || category) && !!rule && text.trim() === '';
   const mutation = useMutation({
     mutationFn: async () => {
       if (rule && removing) {
@@ -69,16 +94,21 @@ export function SetRateModal({
       onClose();
     },
   });
+  // Compared with the cost as it is shown, so that a rate equal to it is not below it.
+  const belowCost =
+    Number(parsed) > 0 && !!selector.cost?.known && Number(parsed) < Number(selector.cost.max.toPrecision(3));
   const invalid = text.trim() !== '' && parsed === null;
   const helper = article
     ? fallback
-      ? `Charged when the article is sold to this group. Empty uses the rate of its material type, ${rateText(fallback.rate)} ${selector.unit}.`
+      ? `Charged when the article is sold to this group. Empty uses the price of its category, ${rateText(fallback.rate)} ${selector.unit}.`
       : 'Charged when the article is sold on an order to this group; empty means it cannot be sold to them.'
     : variant
       ? fallback
         ? `Charged for this variant. Empty uses the rate of ${selector.parentLabel}, ${rateText(fallback.rate)} ${selector.unit}.`
         : `Charged for this variant. ${selector.parentLabel} has no rate in this group yet.`
-      : 'An explicit 0 means free.';
+      : category
+        ? 'Charged for every article of the category that has no price of its own; 0 means free.'
+        : 'An explicit 0 means free.';
   return (
     <Modal
       open
@@ -107,10 +137,13 @@ export function SetRateModal({
           placeholder={fallback ? rateText(fallback.rate) : undefined}
           invalid={invalid}
           invalidText="Use a decimal number, e.g. 0,08"
+          warn={belowCost}
+          warnText={selector.cost && `Less than the purchase cost of ${costText(selector.cost.max)} ${selector.unit}.`}
           helperText={helper}
           onChange={(event) => setText(event.target.value)}
         />
         <p className="sales-secondary">{selector.description}</p>
+        {selector.cost && <PurchaseCostText cost={selector.cost} unit={selector.unit} />}
         {mutation.isError && (
           <InlineNotification
             kind="error"
