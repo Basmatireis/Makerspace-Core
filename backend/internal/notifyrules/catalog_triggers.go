@@ -212,7 +212,7 @@ var activityTriggers = []Trigger{
 		Help: "Fires once for each person an organizer invites to attend an event or one of its programme items, by name " +
 			"or through a role they hold when the invitation is sent. People who join a role later are not invited. The " +
 			"invited person is the recipient.",
-		Subject: SubjectSelf, Permission: authorization.EventsRead,
+		Subject: SubjectSelf, Permission: authorization.EventsRead, SelfNeedsPermission: true,
 		Fields: []Field{
 			{Key: "daysUntil", Label: "Days until the event", Type: FieldNumber, Unit: "days"},
 			{Key: "byRole", Label: "Invited through a role", Type: FieldBool},

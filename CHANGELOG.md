@@ -41,7 +41,7 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ### Fixed
 
-- **Visitors no longer see notifications for open-day staff in their settings.** Rules about one's own place on an open day are listed only for supervisors and trainees; visitors never received them.
+- **Visitors no longer see notifications for staff in their settings.** Rules about one's own place on an open day or about being on duty are listed only for supervisors and trainees, and rules for the operator of a job or the author of a ticket only for staff.
 - **Register looks like Join in the event lists, and outlined buttons are readable in dark mode.** Register had a frame while Join beside it had none. In dark mode the label and frame of outlined buttons across the app (also Edit details, Mark completed and Change status) had too little contrast; they now use a lighter tone of the brand colour.
 
 - **A print that never ended no longer keeps a machine "in use" on the public website.** When the connector goes offline during a print, its run stays open. `GET /public/website/machines` now ignores such a run once its estimated end is more than 12 hours past and the connector is offline or disconnected from the printer. The run stays open in the logbook.

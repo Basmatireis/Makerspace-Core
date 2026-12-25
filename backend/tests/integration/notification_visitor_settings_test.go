@@ -10,11 +10,12 @@ import (
 	"github.com/google/uuid"
 )
 
-// Visitors cannot staff open days, so rules about staffing them are not listed in their settings.
-func TestOpenDayStaffRulesAreNotListedForVisitors(t *testing.T) {
+// Visitors cannot staff open days or run machines, so rules about that are not listed in their settings.
+func TestStaffRulesAreNotListedForVisitors(t *testing.T) {
 	e := newRulesEnv(t)
 	ctx := testContext(t)
-	manager := e.person("staff-rules-manager", e.grant(authorization.NotificationRulesRead, authorization.NotificationRulesManage, authorization.OpenDaysRead, authorization.AttendanceRead))
+	manager := e.person("staff-rules-manager", e.grant(authorization.NotificationRulesRead, authorization.NotificationRulesManage, authorization.OpenDaysRead, authorization.AttendanceRead,
+		authorization.MachinesRead, authorization.VisitFilesRead, authorization.EventsRead))
 	create := func(input notifyrules.RuleInput) uuid.UUID {
 		t.Helper()
 		input.CategoryID = &e.service
@@ -32,6 +33,11 @@ func TestOpenDayStaffRulesAreNotListedForVisitors(t *testing.T) {
 		staffOnly = append(staffOnly, create(eventRule(event, "self")))
 	}
 	staffOnly = append(staffOnly, create(eventRule("place_freed", "day_team")))
+	staffOnly = append(staffOnly,
+		create(eventRule("printer_error", "operator")),
+	)
+	onDuty := create(eventRule("visit_files_uploaded", "on_duty"))
+	invitation := create(eventRule("event_invitation", "self"))
 	everyone := create(eventRule("check_in", "self"))
 
 	listed := func(person authorization.Principal) []uuid.UUID {
@@ -49,12 +55,21 @@ func TestOpenDayStaffRulesAreNotListedForVisitors(t *testing.T) {
 	if got := listed(e.person("settings-visitor", e.membershipRole("visitor").ID)); !slices.Equal(got, []uuid.UUID{everyone}) {
 		t.Fatalf("a visitor sees %v, want only %v", got, everyone)
 	}
+	// Somebody without a staffing membership who works with machines or events sees the rules that can reach them.
+	helper := listed(e.person("settings-helper", e.membershipRole("visitor").ID,
+		e.grant(authorization.MachinesRead, authorization.EventsRead)))
+	if len(helper) != 3 || !slices.Contains(helper, invitation) || !slices.Contains(helper, everyone) {
+		t.Fatalf("a helper sees %v", helper)
+	}
 	for _, membership := range []roles.Membership{"supervisor", "trainee"} {
 		got := listed(e.person("settings-"+string(membership), e.membershipRole(membership).ID))
 		for _, id := range append(slices.Clone(staffOnly), everyone) {
 			if !slices.Contains(got, id) {
 				t.Fatalf("a %s does not see rule %v", membership, id)
 			}
+		}
+		if slices.Contains(got, onDuty) != (membership == "supervisor") {
+			t.Fatalf("on duty are supervisors only, a %s sees %v", membership, got)
 		}
 	}
 }
@@ -63,7 +78,8 @@ func TestOpenDayStaffRulesAreNotListedForVisitors(t *testing.T) {
 func TestCategoryGermanTexts(t *testing.T) {
 	e := newRulesEnv(t)
 	ctx := testContext(t)
-	manager := e.person("german-manager", e.grant(authorization.NotificationRulesRead, authorization.NotificationRulesManage, authorization.OpenDaysRead, authorization.AttendanceRead))
+	manager := e.person("german-manager", e.grant(authorization.NotificationRulesRead, authorization.NotificationRulesManage, authorization.OpenDaysRead, authorization.AttendanceRead,
+		authorization.MachinesRead, authorization.VisitFilesRead, authorization.EventsRead))
 	name, description := " Kurse ", "Neue Kurse."
 	category, err := e.rules.CreateCategory(ctx, manager, notifyrules.CategoryInput{
 		Name: "Courses", NameDe: &name, DescriptionDe: &description, Basis: notifyrules.BasisConsent,

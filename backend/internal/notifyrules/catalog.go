@@ -106,6 +106,9 @@ type Trigger struct {
 	// SelfStaffs says the "self" recipient is somebody who staffs open days. The settings of a visitor, who cannot, leave
 	// such rules out.
 	SelfStaffs bool
+	// SelfNeedsPermission says the feature only names a "self" recipient who holds Permission, so the settings of
+	// everybody else leave such rules out.
+	SelfNeedsPermission bool
 }
 
 // Collection is a set of things a rule can loop over.
