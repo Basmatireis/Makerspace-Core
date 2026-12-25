@@ -2766,6 +2766,16 @@ type WebsiteMaterialType struct {
 	ShowAll        bool
 }
 
+type WebsiteMaterialTypeName struct {
+	MaterialTypeID uuid.UUID
+	Name           []byte
+}
+
+type WebsiteMaterialVariantName struct {
+	VariantID uuid.UUID
+	Name      []byte
+}
+
 type WebsiteNotice struct {
 	ID            uuid.UUID
 	Title         []byte

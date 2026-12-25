@@ -175,21 +175,30 @@ DELETE FROM website_material_groups WHERE id = sqlc.arg(id);
 
 -- name: ListWebsiteMaterialTypes :many
 -- Active material types and those already in a group.
-SELECT t.id, t.name, w.group_id, COALESCE(w.show_all, false)::boolean AS show_all
-FROM material_types t LEFT JOIN website_material_types w ON w.material_type_id = t.id
+SELECT t.id, t.name, w.group_id, COALESCE(w.show_all, false)::boolean AS show_all, n.name AS public_name
+FROM material_types t
+LEFT JOIN website_material_types w ON w.material_type_id = t.id
+LEFT JOIN website_material_type_names n ON n.material_type_id = t.id
 WHERE t.active OR w.group_id IS NOT NULL
 ORDER BY lower(t.name), t.id;
+
+-- name: ListWebsiteMaterialVariants :many
+SELECT v.id, v.material_type_id, v.name, n.name AS public_name
+FROM material_type_variants v LEFT JOIN website_material_variant_names n ON n.variant_id = v.id
+ORDER BY lower(v.name), v.id;
 
 -- name: ListWebsiteMaterials :many
 -- Active articles, without quantities: only whether there is any.
 SELECT m.id, m.material_type_id, t.name AS type_name, m.name, m.color_name, m.color_hex, m.variant, m.manufacturer,
-       (b.quantity > 0)::boolean AS available, w.shown, w.name AS public_name, wt.group_id,
+       (b.quantity > 0)::boolean AS available, w.shown, w.name AS public_name, tn.name AS type_public_name, vn.name AS variant_public_name, wt.group_id,
        (wt.group_id IS NOT NULL AND COALESCE(w.shown, wt.show_all))::boolean AS public
 FROM materials m
 JOIN material_types t ON t.id = m.material_type_id
 JOIN material_balances b ON b.material_id = m.id
 LEFT JOIN website_material_types wt ON wt.material_type_id = m.material_type_id
 LEFT JOIN website_materials w ON w.material_id = m.id
+LEFT JOIN website_material_type_names tn ON tn.material_type_id = m.material_type_id
+LEFT JOIN website_material_variant_names vn ON vn.variant_id = m.variant_id
 WHERE m.active AND m.deleted_at IS NULL AND (t.active OR wt.group_id IS NOT NULL)
 ORDER BY lower(t.name), lower(COALESCE(m.color_name, m.name)), m.id;
 
@@ -203,6 +212,23 @@ ON CONFLICT (material_type_id) DO UPDATE SET group_id = EXCLUDED.group_id, show_
 
 -- name: DeleteWebsiteMaterialType :exec
 DELETE FROM website_material_types WHERE material_type_id = sqlc.arg(material_type_id);
+
+-- name: ListWebsiteMaterialVariantIDs :many
+SELECT id FROM material_type_variants WHERE material_type_id = sqlc.arg(material_type_id);
+
+-- name: PutWebsiteMaterialTypeName :exec
+INSERT INTO website_material_type_names (material_type_id, name) VALUES (sqlc.arg(material_type_id), sqlc.arg(name))
+ON CONFLICT (material_type_id) DO UPDATE SET name = EXCLUDED.name;
+
+-- name: DeleteWebsiteMaterialTypeName :exec
+DELETE FROM website_material_type_names WHERE material_type_id = sqlc.arg(material_type_id);
+
+-- name: PutWebsiteMaterialVariantName :exec
+INSERT INTO website_material_variant_names (variant_id, name) VALUES (sqlc.arg(variant_id), sqlc.arg(name))
+ON CONFLICT (variant_id) DO UPDATE SET name = EXCLUDED.name;
+
+-- name: DeleteWebsiteMaterialVariantName :exec
+DELETE FROM website_material_variant_names WHERE variant_id = sqlc.arg(variant_id);
 
 -- name: WebsiteMaterialExists :one
 SELECT EXISTS (SELECT 1 FROM materials WHERE id = sqlc.arg(id) AND deleted_at IS NULL)::boolean AS found;

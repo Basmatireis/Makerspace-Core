@@ -30,7 +30,10 @@ type PublicMaterialItem struct {
 	Name              Text
 	Type              string
 	Variant, ColorHex *string
-	Available         bool
+	// TypeName and VariantName are the names for the website, else those of the inventory.
+	TypeName    Text
+	VariantName *Text
+	Available   bool
 }
 
 // PublicMaterialGroup is a group with what there is in it.
@@ -174,9 +177,26 @@ func publicName(article MaterialArticle) Text {
 	case article.ColorName != nil:
 		return Text{De: *article.ColorName}
 	case maker != "" && strings.Contains(strings.ToLower(article.Name), maker):
-		return Text{De: article.TypeName}
+		return typeName(article)
 	}
 	return Text{De: article.Name}
+}
+
+func typeName(article MaterialArticle) Text {
+	if article.TypePublicName != nil {
+		return *article.TypePublicName
+	}
+	return Text{De: article.TypeName}
+}
+
+func variantName(article MaterialArticle) *Text {
+	if article.VariantPublicName != nil {
+		return article.VariantPublicName
+	}
+	if name := optional.Trimmed(article.Variant); name != nil {
+		return &Text{De: *name}
+	}
+	return nil
 }
 
 func publicItems(groupID uuid.UUID, articles []MaterialArticle) []PublicMaterialItem {
@@ -196,7 +216,7 @@ func publicItems(groupID uuid.UUID, articles []MaterialArticle) []PublicMaterial
 		seen[key] = len(items)
 		items = append(items, PublicMaterialItem{
 			Name: name, Type: article.TypeName, Variant: optional.Trimmed(&variant), ColorHex: optional.Trimmed(&hex),
-			Available: article.Available,
+			TypeName: typeName(article), VariantName: variantName(article), Available: article.Available,
 		})
 	}
 	return items

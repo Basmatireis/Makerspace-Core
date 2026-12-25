@@ -344,6 +344,44 @@ func TestWebsiteMaterialIsHiddenUntilChosen(t *testing.T) {
 		t.Fatalf("items = %+v", got)
 	}
 	wantWebsiteError(t, f.service.SetMaterialArticle(ctx, f.publisher, ids.New(), &hidden, nil, nil), apperror.NotFound)
+
+	// Names of the type and its variants, without them those of the inventory.
+	variant, foreignType, foreign := ids.New(), ids.New(), ids.New()
+	exec(`INSERT INTO material_type_variants (id, material_type_id, name) VALUES ($1, $2, 'Matte')`, variant, typeID)
+	exec(`UPDATE materials SET variant_id = $1, variant = 'Matte' WHERE id = $2`, variant, black)
+	exec(`INSERT INTO material_types (id, name, unit, kind, code) VALUES ($1, 'Website PETG', 'g', 'filament', 'WPETG')`, foreignType)
+	exec(`INSERT INTO material_type_variants (id, material_type_id, name) VALUES ($1, $2, 'HF')`, foreign, foreignType)
+	if got := items()[0]; got.TypeName.De != "Website PLA" || got.VariantName == nil || got.VariantName.De != "Matte" {
+		t.Fatalf("names without a choice = %+v", got)
+	}
+	typeName, variantName := germanText("Biokunststoff"), germanText("Matt")
+	names := []website.VariantName{{ID: variant, Name: &variantName}}
+	wantWebsiteError(t, f.service.SetMaterialNames(ctx, f.editor, typeID, &typeName, names, nil), apperror.PermissionDenied)
+	wantWebsiteError(t, f.service.SetMaterialNames(ctx, f.publisher, ids.New(), &typeName, nil, nil), apperror.NotFound)
+	wantAppError(t, f.service.SetMaterialNames(ctx, f.publisher, typeID, &typeName, []website.VariantName{{ID: foreign}}, nil),
+		http.StatusUnprocessableEntity, "validation_failed")
+	if err := f.service.SetMaterialNames(ctx, f.publisher, typeID, &typeName, names, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := items()[0]
+	if got.TypeName.De != "Biokunststoff" || got.VariantName.De != "Matt" || got.Type != "Website PLA" || *got.Variant != "Matte" {
+		t.Fatalf("named item = %+v", got)
+	}
+	// Taking the type off the website and back keeps the names.
+	for _, target := range []*uuid.UUID{nil, &group.ID} {
+		if err := f.service.SetMaterialType(ctx, f.publisher, typeID, target, true, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := items()[0]; got.TypeName.De != "Biokunststoff" {
+		t.Fatalf("the name was lost: %+v", got)
+	}
+	if err := f.service.SetMaterialNames(ctx, f.publisher, typeID, nil, []website.VariantName{{ID: variant}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := items()[0]; got.TypeName.De != "Website PLA" || got.VariantName.De != "Matte" {
+		t.Fatalf("names after clearing = %+v", got)
+	}
 	if err := f.service.DeleteMaterialGroup(ctx, f.publisher, group.ID, nil); err != nil {
 		t.Fatal(err)
 	}

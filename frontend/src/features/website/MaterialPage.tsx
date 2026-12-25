@@ -40,6 +40,7 @@ import {
   deleteWebsiteMaterialGroup,
   setWebsiteMaterialArticle,
   setWebsiteMaterialType,
+  setWebsiteMaterialTypeNames,
   updateWebsiteMaterialGroup,
 } from '../../api/generated/website/website';
 import { PageShell } from '../../app/PageShell';
@@ -72,6 +73,7 @@ export function MaterialPage() {
   const [group, setGroup] = useState<WebsiteMaterialGroup | 'new' | null>(null);
   const [deleting, setDeleting] = useState<WebsiteMaterialGroup | null>(null);
   const [article, setArticle] = useState<WebsiteMaterialArticle | null>(null);
+  const [type, setType] = useState<WebsiteMaterialType | null>(null);
   const [search, setSearch] = useState('');
   const newButton = canPublish ? (
     <Button renderIcon={Add} onClick={() => setGroup('new')}>
@@ -112,7 +114,13 @@ export function MaterialPage() {
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                   />
-                  <TypeList material={material.data} search={search} editable={canPublish} onRename={setArticle} />
+                  <TypeList
+                    material={material.data}
+                    search={search}
+                    editable={canPublish}
+                    onRename={setArticle}
+                    onRenameType={setType}
+                  />
                 </div>
               </section>
             </>
@@ -127,6 +135,7 @@ export function MaterialPage() {
         />
       )}
       {deleting && <DeleteGroup group={deleting} onClose={() => setDeleting(null)} />}
+      {type && <TypeNamesModal type={type} onClose={() => setType(null)} />}
       {article && <ArticleNameModal article={article} onClose={() => setArticle(null)} />}
     </PageShell>
   );
@@ -195,11 +204,13 @@ function TypeList({
   search,
   editable,
   onRename,
+  onRenameType,
 }: {
   material: WebsiteMaterial;
   search: string;
   editable: boolean;
   onRename: (article: WebsiteMaterialArticle) => void;
+  onRenameType: (type: WebsiteMaterialType) => void;
 }) {
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: websiteKeys.material() });
@@ -314,6 +325,14 @@ function TypeList({
               }
             >
               {typeControls(type)}
+              <div className="ws-inline">
+                {type.publicName && <span className="ws-secondary">On the website: {type.publicName.de}</span>}
+                {editable && (
+                  <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => onRenameType(type)}>
+                    {type.variants.length > 0 ? 'Names of the type and its variants' : 'Name of the type'}
+                  </Button>
+                )}
+              </div>
               <div className="ws-article-list" role="group" aria-label={`Articles of ${type.name}`}>
                 {matching.map((article) => (
                   <div key={article.id} className="ws-article">
@@ -499,6 +518,62 @@ function PositionField({ control, id }: { control: ReturnType<typeof useForm<Gro
         />
       )}
     />
+  );
+}
+
+type TypeNamesValues = { name: TextDraft; variants: { id: string; name: TextDraft }[] };
+
+function TypeNamesModal({ type, onClose }: { type: WebsiteMaterialType; onClose: () => void }) {
+  useReturnFocus();
+  const queryClient = useQueryClient();
+  const form = useForm<TypeNamesValues>({
+    defaultValues: {
+      name: textDraft(type.publicName),
+      variants: type.variants.map((variant) => ({ id: variant.id, name: textDraft(variant.publicName) })),
+    },
+  });
+  const save = useMutation({
+    mutationFn: ({ name, variants }: TypeNamesValues) =>
+      setWebsiteMaterialTypeNames(type.id, {
+        publicName: optionalTextRequest(name),
+        variants: variants.map((variant) => ({ id: variant.id, publicName: optionalTextRequest(variant.name) })),
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: websiteKeys.material() });
+      onClose();
+    },
+  });
+  return (
+    <Modal
+      open
+      modalHeading="Names on the website"
+      modalLabel={type.name}
+      primaryButtonText={save.isPending ? 'Saving…' : 'Save'}
+      secondaryButtonText="Cancel"
+      primaryButtonDisabled={save.isPending}
+      preventCloseOnClickOutside
+      shouldSubmitOnEnter={false}
+      onRequestClose={() => {
+        if (!save.isPending) onClose();
+      }}
+      onRequestSubmit={() => void form.handleSubmit((values) => save.mutate(values))()}
+    >
+      <div className="ws-stack">
+        <p>Empty fields show the name from the inventory.</p>
+        <TextPair control={form.control} name="name" id="type-name" label={type.name} maxLength={100} />
+        {type.variants.map((variant, index) => (
+          <TextPair
+            key={variant.id}
+            control={form.control}
+            name={`variants.${index}.name`}
+            id={`variant-name-${variant.id}`}
+            label={variant.name}
+            maxLength={100}
+          />
+        ))}
+        <SaveError error={save.error} />
+      </div>
+    </Modal>
   );
 }
 

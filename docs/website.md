@@ -6,14 +6,14 @@ The public website is a separate application in its own repository. Core owns it
 
 Texts are German with an optional English version. Without one the API returns `en: null` and the website shows the German text. Post bodies are Markdown; the website must not render raw HTML from them.
 
-| Content  | Meaning                                                                                                                                                                                                                 |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Post     | A contribution with its own page. `publishedAt` null is a draft, a future moment a planned post that appears by itself.                                                                                                 |
-| Notice   | Not a post: a banner with a short text beside it, on top of the news, for a period. The public API returns one, the active notice that started last.                                                                    |
-| Device   | The description of a machine or workplace. It may stand for several machines; a machine belongs to at most one description.                                                                                             |
-| Material | Groups (the sections of the material page), the material types in them, and per article whether it is shown and under which name. New material is never public by itself, unless its type is set to show every article. |
-| Image    | PNG, JPEG or WebP up to 20 MiB, with description, credit and licence. Metadata such as the place is removed on upload; only the orientation stays.                                                                      |
-| Colour   | Fills the banner of a post or notice without a banner image. Its default image is the cover of posts that have none.                                                                                                    |
+| Content  | Meaning                                                                                                                                                                                                                                                         |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Post     | A contribution with its own page. `publishedAt` null is a draft, a future moment a planned post that appears by itself.                                                                                                                                         |
+| Notice   | Not a post: a banner with a short text beside it, on top of the news, for a period. The public API returns one, the active notice that started last.                                                                                                            |
+| Device   | The description of a machine or workplace. It may stand for several machines; a machine belongs to at most one description.                                                                                                                                     |
+| Material | Groups (the sections of the material page), the material types in them, per article whether it is shown and under which name, and names for the types and their variants. New material is never public by itself, unless its type is set to show every article. |
+| Image    | PNG, JPEG or WebP up to 20 MiB, with description, credit and licence. Metadata such as the place is removed on upload; only the orientation stays.                                                                                                              |
+| Colour   | Fills the banner of a post or notice without a banner image. Its default image is the cover of posts that have none.                                                                                                                                            |
 
 A new post or notice without a chosen colour gets a random one that differs from the newest entry's. At least one colour always exists. Images and colours in use cannot be deleted (409 `website_in_use` lists where).
 
@@ -57,7 +57,7 @@ The API is stable for the website: fields are added, not renamed or removed. It 
 
 `onStartPage` says whether the home page lists the machine under what is running. It is a second switch of the device and only counts together with the first one. It is off for a new device; migration 00181 switched it on for devices with 3D printers.
 
-An article is shown under its name for the website, else its colour, else its name in the inventory. Names the inventory builds itself contain the manufacturer; then the material type is shown. A manufacturer that staff typed into a colour or a website name is not recognised.
+An article is shown under its name for the website, else its colour, else its name in the inventory. Names the inventory builds itself contain the manufacturer; then the material type is shown. Material types and variants have names for the website too (`typeName`, `variantName`), else those of the inventory (`type`, `variant`). A manufacturer that staff typed into a colour or a website name is not recognised.
 
 ## Events
 
