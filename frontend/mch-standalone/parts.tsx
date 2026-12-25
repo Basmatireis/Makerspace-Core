@@ -5,7 +5,7 @@ import { CheckmarkFilled, CircleDash, ErrorFilled, InProgress, Tools, UnknownFil
 import { useNotify } from '../src/app/toasts';
 import { Dialog } from './Dialog';
 import { DoDialog } from './Maintenance';
-import { byDue, canSet, ME, progressOf, stateOf, type Machine, type Plan, type State, type Use } from './model';
+import { byDue, canSet, ME, progressOf, stateOf, type Machine, type Plan, type Problem, type State, type Use } from './model';
 import { useStore } from './store';
 
 // Status ------------------------------------------------------------------------
@@ -172,11 +172,31 @@ export const StatusButton = ({ machine: m, onClick }: { machine: Machine; onClic
 
 // To do -------------------------------------------------------------------------
 
+/** A reported problem is a ticket of the working group; the machine and the ticket list show the same one. */
+export function TicketOwner({ machine: m, problem: p }: { machine: Machine; problem: Problem }) {
+  const { manager, take } = useStore();
+  if (!p.owner) return <>reported by {p.by}, {p.at}</>;
+  const mine = p.owner === ME;
+  return <>{mine ? 'you are on it' : `${p.owner} is on it`}{canSet(m, manager) && <button type="button" className="mc-textlink" onClick={() => take(m.id, p.id, mine ? null : ME)}>{mine ? 'Give back' : 'Take over'}</button>}</>;
+}
+export function TicketAction({ machine: m, problem: p }: { machine: Machine; problem: Problem }) {
+  const { manager, solve, take } = useStore();
+  const [freeing, setFreeing] = useState(false);
+  if (!canSet(m, manager)) return null;
+  return (
+    <>
+      {p.owner
+        ? <Button kind="ghost" size="sm" onClick={() => (m.use === 'yes' || p.use === 'yes' ? solve(m.id, p.id) : setFreeing(true))}>Solved</Button>
+        : <Button kind="ghost" size="sm" onClick={() => take(m.id, p.id, ME)}>I'll do it</Button>}
+      {freeing && <StatusDialog machine={m} initial="yes" onClose={() => setFreeing(false)} />}
+    </>
+  );
+}
+
 /** What somebody has to do on this machine: reported problems first, then maintenance that is due. One action per row. */
 export function ToDo({ machine: m }: { machine: Machine }) {
-  const { manager, plans, solve, take } = useStore();
+  const { manager, plans } = useStore();
   const [doing, setDoing] = useState<Plan | null>(null);
-  const [freeing, setFreeing] = useState(false);
   const own = plans.filter((p) => p.machine === m.id).sort(byDue);
   const due = own.filter((p) => progressOf(p).tone !== 'ok');
   const next = own.find((p) => progressOf(p).tone === 'ok');
@@ -188,12 +208,8 @@ export function ToDo({ machine: m }: { machine: Machine }) {
           {m.problems.map((p) => (
             <li key={p.id}>
               <WarningAltFilled className={`mc-mark mc-mark--${p.use}`} aria-label="Problem" />
-              <Two sub={p.owner
-                ? <>{p.owner === ME ? 'You are on it' : `${p.owner} is on it`}{p.also ? `, ${p.also} more noticed it` : ''}{inside && <> <button type="button" className="mc-textlink" onClick={() => take(m.id, p.id, p.owner === ME ? null : ME)}>{p.owner === ME ? 'Give back' : 'Take over'}</button></>}</>
-                : `Reported by ${p.by}, ${p.at}${p.also ? `, ${p.also} more noticed it` : ''}`}>{p.text}</Two>
-              {inside && (p.owner
-                ? <Button kind="ghost" size="sm" onClick={() => (m.use === 'yes' || p.use === 'yes' ? solve(m.id, p.id) : setFreeing(true))}>Solved</Button>
-                : <Button kind="ghost" size="sm" onClick={() => take(m.id, p.id, ME)}>I'll do it</Button>)}
+              <Two sub={<>Ticket, {p.also > 0 && `noticed by ${p.also + 1}, `}<TicketOwner machine={m} problem={p} /></>}>{p.text}</Two>
+              <TicketAction machine={m} problem={p} />
             </li>
           ))}
           {due.map((p) => (
@@ -207,7 +223,6 @@ export function ToDo({ machine: m }: { machine: Machine }) {
       )}
       {m.problems.length + due.length === 0 && <p className="mc-quiet">Nothing to do.{next && ` Next: ${next.task.toLowerCase()} ${progressOf(next).due.toLowerCase()}.`}</p>}
       {doing && <DoDialog plan={doing} onClose={() => setDoing(null)} />}
-      {freeing && <StatusDialog machine={m} initial="yes" onClose={() => setFreeing(false)} />}
     </>
   );
 }

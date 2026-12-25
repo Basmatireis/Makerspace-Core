@@ -1,16 +1,16 @@
 // The places outside Machines that show something of it: they read, Workshop writes.
 import { useState } from 'react';
 import { Button, Link as CarbonLink } from '@carbon/react';
-import { ArrowRight, Tools } from '@carbon/icons-react';
+import { ArrowRight, Tools, WarningAltFilled } from '@carbon/icons-react';
 import { Link, useParams } from 'react-router-dom';
 import { PageShell } from '../src/app/PageShell';
 import { useNotify } from '../src/app/toasts';
 import { PageSectionTabs } from '../src/features/machinelogbook/components/machineParts';
 import { Picture } from './art';
 import { DoDialog } from './Maintenance';
-import { byDue, canSet, GROUPS, progressOf, stateOf, type Machine, type Plan } from './model';
+import { byDue, canSet, GROUPS, progressOf, stateOf, type Machine, type Plan, type Problem } from './model';
 import { StackCard as Card } from '../src/app/components/CardList';
-import { Due, Now, ReportDialog, Rows, Status, Two } from './parts';
+import { Due, Now, ReportDialog, Rows, Status, TicketAction, TicketOwner, Two } from './parts';
 import { useStore } from './store';
 
 const to = (m: Machine) => `/workshop/machines/${m.id}`;
@@ -61,22 +61,24 @@ const TODOS = [
   { id: 't1', title: 'Order PLA black and white', due: 'In 2 days', days: 2, who: 'Alex Brunner', tone: 'soon' },
   { id: 't2', title: 'Sort the box with failed prints', due: 'In 9 days', days: 9, who: null, tone: 'ok' },
 ];
-/** The to-dos: maintenance shows up by itself a few days before it is due, and is ticked off with the same dialog. */
+type Task = { id: string; plan?: Plan; todo?: (typeof TODOS)[number]; ticket?: { machine: Machine; problem: Problem } };
+/** Tickets are the problems reported on machines. The to-dos: maintenance shows up by itself a few days before it is due, and is ticked off with the same dialog. */
 export function TasksPage() {
   const { plans, machines, manager } = useStore();
   const [doing, setDoing] = useState<Plan | null>(null);
   const machineOf = (p: Plan) => machines.find((m) => m.id === p.machine)!;
   const soon = plans.filter((p) => progressOf(p).tone !== 'ok' && (manager || machineOf(p).group === '3D printing')).sort(byDue);
-  const rows = [...soon.map((p) => ({ id: p.id, days: progressOf(p).days, plan: p, todo: null })), ...TODOS.map((t) => ({ id: t.id, days: t.days, plan: null, todo: t }))].sort((a, b) => a.days - b.days);
+  const todos: Task[] = [...soon.map((p) => ({ id: p.id, days: progressOf(p).days, plan: p })), ...TODOS.map((t) => ({ id: t.id, days: t.days, todo: t }))].sort((a, b) => a.days - b.days);
+  const tickets: Task[] = machines.filter((m) => m.group && !m.retired && (manager || m.group === '3D printing')).flatMap((m) => m.problems.map((problem) => ({ id: problem.id, ticket: { machine: m, problem } })));
   return (
     <PageShell title="Tickets & to-dos" width="wide" breadcrumbs={[{ label: 'Working groups' }, { label: 'Tickets & to-dos' }]}>
       <div className="mc-list">
-        <Rows label="To-dos" groups={[{ title: 'To-dos', rows }]} cols={[
-          { header: 'What', className: 'mc-c-name', cell: ({ plan: p, todo: t }) => <Two sub={p ? <CarbonLink as={Link} size="sm" to={`${to(machineOf(p))}?tab=maintenance`}>{machineOf(p).name}</CarbonLink> : '3D printing'}>{p?.task ?? t?.title}</Two> },
-          { header: 'Kind', className: 'mc-wide', cell: ({ plan: p }) => (p ? <span className="mc-status"><Tools aria-hidden="true" />Maintenance</span> : 'To-do') },
-          { header: 'Due', className: 'mc-c-status', cell: ({ plan: p, todo: t }) => (p ? <Due plan={p} /> : t!.due) },
-          { header: 'Who', className: 'mc-wide', cell: ({ plan: p, todo: t }) => p?.who ?? t?.who ?? <span className="mc-quiet">Whoever has time</span> },
-          { header: 'Action', className: 'mc-c-act', cell: ({ plan: p }) => p && canSet(machineOf(p), manager) && <Button kind="ghost" size="sm" onClick={() => setDoing(p)}>Start</Button> },
+        <Rows<Task> label="Tickets and to-dos" groups={[{ title: 'Tickets', rows: tickets }, { title: 'To-dos', rows: todos }]} cols={[
+          { header: 'What', className: 'mc-c-name', cell: ({ plan: p, todo: t, ticket: k }) => { const m = k?.machine ?? (p && machineOf(p)); return <Two sub={m ? <CarbonLink as={Link} size="sm" to={`${to(m)}${p ? '?tab=maintenance' : ''}`}>{m.name}</CarbonLink> : '3D printing'}>{k?.problem.text ?? p?.task ?? t?.title}</Two>; } },
+          { header: 'Kind', className: 'mc-wide', cell: ({ plan: p, ticket: k }) => (p ? <span className="mc-status"><Tools aria-hidden="true" />Maintenance</span> : k ? <span className="mc-status"><WarningAltFilled aria-hidden="true" />Problem</span> : 'To-do') },
+          { header: 'Due', className: 'mc-c-status', cell: ({ plan: p, todo: t }) => (p ? <Due plan={p} /> : t?.due) },
+          { header: 'Who', className: 'mc-wide', cell: ({ plan: p, todo: t, ticket: k }) => (k ? <span className="mc-owner"><TicketOwner {...k} /></span> : p?.who ?? t?.who ?? <span className="mc-quiet">Whoever has time</span>) },
+          { header: 'Action', className: 'mc-c-act', cell: ({ plan: p, ticket: k }) => (k ? <TicketAction {...k} /> : p && canSet(machineOf(p), manager) && <Button kind="ghost" size="sm" onClick={() => setDoing(p)}>Start</Button>) },
         ]} />
       </div>
       {doing && <DoDialog plan={doing} onClose={() => setDoing(null)} />}

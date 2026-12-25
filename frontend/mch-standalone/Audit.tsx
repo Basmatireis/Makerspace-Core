@@ -58,7 +58,7 @@ export function AuditPage() {
               <li>Maschinen ohne Gruppe können Probleme bekommen, sie gehen ans Management. Heute braucht ein Ticket eine Gruppe.</li>
               <li>Deine bisherigen Wartungs-To-dos werden zu Plänen, mit Intervall, Zählerstand und Kommentaren.</li>
               <li>Zuständige Gruppe und Orte legt das Management fest. Heute können das auch Leads für ihre eigene Gruppe.</li>
-              <li>Tickets und normale To-dos bleiben in den Arbeitsgruppen.</li>
+              <li>Tickets und normale To-dos bleiben in den Arbeitsgruppen. Ein Problem an einer Maschine ist so ein Ticket, die Maschine zeigt es nur mit an.</li>
             </ul>
           </Card>
         </div>
