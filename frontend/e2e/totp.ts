@@ -81,7 +81,9 @@ export async function signInWithPassword(page: Page, email: string, password: st
   const codeField = page.getByLabel('Authentication code');
   const outcome = async () =>
     /\/dashboard$/.test(page.url()) ? 'dashboard' : (await codeField.isVisible()) ? 'second-factor' : 'pending';
-  await expect.poll(outcome).not.toBe('pending');
+  // The second-factor step is loaded on demand behind the 3D scene of the login page. On a busy CI runner that took
+  // longer than the default 5 seconds, and a retry cannot repair the full-stack journey: its role already exists.
+  await expect.poll(outcome, { timeout: 20_000 }).not.toBe('pending');
   if ((await outcome()) === 'second-factor') {
     await acquireLock();
     try {

@@ -254,11 +254,18 @@ SELECT id, name FROM machines WHERE status <> 'retired' ORDER BY lower(name), id
 
 -- name: ListWebsiteLiveMachines :many
 -- Machines of published descriptions with show_live, with what decides whether a visitor can use them. The note of the
--- machine's status is internal and not selected. A manual run is running until its planned end.
+-- machine's status is internal and not selected. A manual run is running until its planned end. A recorded run ends when
+-- the connector says so; one whose estimated end is before overdue_before no longer counts while no connector that was
+-- heard from after online_since is connected to the printer, because nobody would report its end.
 SELECT l.machine_id, d.slug, d.on_start_page, m.condition, m.condition_until,
        EXISTS (SELECT 1 FROM machine_runs r WHERE r.machine_id = m.id AND r.deleted_at IS NULL
                AND ((r.source = 'manual' AND r.state IS NULL AND r.ended_at > sqlc.arg(now)::timestamptz)
-                    OR (r.source = 'recorded' AND r.state = 'running')))::boolean AS running
+                    OR (r.source = 'recorded' AND r.state = 'running'
+                        AND (r.estimated_end_at IS NULL OR r.estimated_end_at > sqlc.arg(overdue_before)::timestamptz
+                             OR EXISTS (SELECT 1 FROM printer_connector_assignments a JOIN printer_connectors c ON c.id = a.connector_id
+                                        WHERE a.machine_id = m.id AND a.ended_at IS NULL
+                                          AND a.runtime_state IS DISTINCT FROM 'disconnected'
+                                          AND c.last_heartbeat_at > sqlc.arg(online_since)::timestamptz)))))::boolean AS running
 FROM website_device_machines l JOIN website_devices d ON d.id = l.device_id JOIN machines m ON m.id = l.machine_id
 WHERE d.published AND d.show_live AND m.status <> 'retired'
 ORDER BY d.position, d.created_at, lower(m.name), m.id;

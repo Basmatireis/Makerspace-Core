@@ -1022,11 +1022,22 @@ const listWebsiteLiveMachines = `-- name: ListWebsiteLiveMachines :many
 SELECT l.machine_id, d.slug, d.on_start_page, m.condition, m.condition_until,
        EXISTS (SELECT 1 FROM machine_runs r WHERE r.machine_id = m.id AND r.deleted_at IS NULL
                AND ((r.source = 'manual' AND r.state IS NULL AND r.ended_at > $1::timestamptz)
-                    OR (r.source = 'recorded' AND r.state = 'running')))::boolean AS running
+                    OR (r.source = 'recorded' AND r.state = 'running'
+                        AND (r.estimated_end_at IS NULL OR r.estimated_end_at > $2::timestamptz
+                             OR EXISTS (SELECT 1 FROM printer_connector_assignments a JOIN printer_connectors c ON c.id = a.connector_id
+                                        WHERE a.machine_id = m.id AND a.ended_at IS NULL
+                                          AND a.runtime_state IS DISTINCT FROM 'disconnected'
+                                          AND c.last_heartbeat_at > $3::timestamptz)))))::boolean AS running
 FROM website_device_machines l JOIN website_devices d ON d.id = l.device_id JOIN machines m ON m.id = l.machine_id
 WHERE d.published AND d.show_live AND m.status <> 'retired'
 ORDER BY d.position, d.created_at, lower(m.name), m.id
 `
+
+type ListWebsiteLiveMachinesParams struct {
+	Now           time.Time
+	OverdueBefore time.Time
+	OnlineSince   time.Time
+}
 
 type ListWebsiteLiveMachinesRow struct {
 	MachineID      uuid.UUID
@@ -1038,9 +1049,11 @@ type ListWebsiteLiveMachinesRow struct {
 }
 
 // Machines of published descriptions with show_live, with what decides whether a visitor can use them. The note of the
-// machine's status is internal and not selected. A manual run is running until its planned end.
-func (q *Queries) ListWebsiteLiveMachines(ctx context.Context, now time.Time) ([]ListWebsiteLiveMachinesRow, error) {
-	rows, err := q.db.Query(ctx, listWebsiteLiveMachines, now)
+// machine's status is internal and not selected. A manual run is running until its planned end. A recorded run ends when
+// the connector says so; one whose estimated end is before overdue_before no longer counts while no connector that was
+// heard from after online_since is connected to the printer, because nobody would report its end.
+func (q *Queries) ListWebsiteLiveMachines(ctx context.Context, arg ListWebsiteLiveMachinesParams) ([]ListWebsiteLiveMachinesRow, error) {
+	rows, err := q.db.Query(ctx, listWebsiteLiveMachines, arg.Now, arg.OverdueBefore, arg.OnlineSince)
 	if err != nil {
 		return nil, err
 	}
