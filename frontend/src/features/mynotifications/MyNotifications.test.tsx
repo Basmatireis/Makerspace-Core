@@ -24,6 +24,8 @@ const consent = (categoryId: string, name: string, basis: string, granted: boole
   key: null,
   name,
   description: `${name} text.`,
+  nameDe: '',
+  descriptionDe: '',
   basis,
   textVersion: 1,
   granted,

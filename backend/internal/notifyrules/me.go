@@ -219,6 +219,8 @@ var membershipKeys = map[string][]string{
 	"staffing_people":  {"supervisor", "trainee"},
 	"free_supervisors": {"supervisor"},
 	"supervisors_on":   {"supervisor"},
+	"day_team":         {"supervisor", "trainee"},
+	"team":             {"supervisor", "trainee"},
 }
 
 // reachingRules computes the central rules that notify the person, who has an account (p.accountID is set). A rule
@@ -333,6 +335,9 @@ func reachReasons(
 				}
 			}
 		case "item":
+			if allowed, restricted := membershipKeys[rest]; restricted && !slices.Contains(allowed, membership) {
+				continue
+			}
 			if definition.Loop != nil {
 				collection, _ := LookupCollection(definition.Loop.Collection)
 				for _, choice := range collection.Recipients {
@@ -343,6 +348,9 @@ func reachReasons(
 			}
 		default:
 			if allowed, restricted := membershipKeys[recipient]; restricted && !slices.Contains(allowed, membership) {
+				continue
+			}
+			if recipient == "self" && trigger.SelfStaffs && !slices.Contains(membershipKeys["staffing_people"], membership) {
 				continue
 			}
 			label := recipient

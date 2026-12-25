@@ -846,7 +846,7 @@ func (q *Queries) GetCashCountEventFacts(ctx context.Context, id uuid.UUID) (Get
 }
 
 const getCategory = `-- name: GetCategory :one
-SELECT c.id, c.key, c.name, c.description, c.basis, c.text_version, c.text_changed_at, c.position, c.version, c.created_at, c.updated_at,
+SELECT c.id, c.key, c.name, c.description, c.basis, c.text_version, c.text_changed_at, c.position, c.version, c.created_at, c.updated_at, c.name_de, c.description_de,
        (SELECT count(*) FROM notification_rules r WHERE r.category_id = c.id)::bigint AS rule_count
 FROM notification_categories c WHERE c.id = $1
 `
@@ -863,6 +863,8 @@ type GetCategoryRow struct {
 	Version       int64
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	NameDe        string
+	DescriptionDe string
 	RuleCount     int64
 }
 
@@ -881,13 +883,15 @@ func (q *Queries) GetCategory(ctx context.Context, id uuid.UUID) (GetCategoryRow
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.NameDe,
+		&i.DescriptionDe,
 		&i.RuleCount,
 	)
 	return i, err
 }
 
 const getCategoryForUpdate = `-- name: GetCategoryForUpdate :one
-SELECT id, key, name, description, basis, text_version, text_changed_at, position, version, created_at, updated_at FROM notification_categories WHERE id = $1 FOR UPDATE
+SELECT id, key, name, description, basis, text_version, text_changed_at, position, version, created_at, updated_at, name_de, description_de FROM notification_categories WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetCategoryForUpdate(ctx context.Context, id uuid.UUID) (NotificationCategory, error) {
@@ -905,6 +909,8 @@ func (q *Queries) GetCategoryForUpdate(ctx context.Context, id uuid.UUID) (Notif
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.NameDe,
+		&i.DescriptionDe,
 	)
 	return i, err
 }
@@ -1580,16 +1586,19 @@ func (q *Queries) GetVisitEventFacts(ctx context.Context, id uuid.UUID) (GetVisi
 }
 
 const insertCategory = `-- name: InsertCategory :exec
-INSERT INTO notification_categories (id, name, description, basis, position)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO notification_categories (id, name, description, name_de, description_de, basis, position)
+VALUES ($1, $2, $3, $4, $5,
+        $6, $7)
 `
 
 type InsertCategoryParams struct {
-	ID          uuid.UUID
-	Name        string
-	Description string
-	Basis       string
-	Position    int32
+	ID            uuid.UUID
+	Name          string
+	Description   string
+	NameDe        string
+	DescriptionDe string
+	Basis         string
+	Position      int32
 }
 
 func (q *Queries) InsertCategory(ctx context.Context, arg InsertCategoryParams) error {
@@ -1597,6 +1606,8 @@ func (q *Queries) InsertCategory(ctx context.Context, arg InsertCategoryParams) 
 		arg.ID,
 		arg.Name,
 		arg.Description,
+		arg.NameDe,
+		arg.DescriptionDe,
 		arg.Basis,
 		arg.Position,
 	)
@@ -2181,7 +2192,7 @@ func (q *Queries) ListAppOpenPeople(ctx context.Context, arg ListAppOpenPeoplePa
 }
 
 const listCategories = `-- name: ListCategories :many
-SELECT c.id, c.key, c.name, c.description, c.basis, c.text_version, c.text_changed_at, c.position, c.version, c.created_at, c.updated_at,
+SELECT c.id, c.key, c.name, c.description, c.basis, c.text_version, c.text_changed_at, c.position, c.version, c.created_at, c.updated_at, c.name_de, c.description_de,
        (SELECT count(*) FROM notification_rules r WHERE r.category_id = c.id)::bigint AS rule_count
 FROM notification_categories c
 ORDER BY c.position, lower(c.name), c.id
@@ -2199,6 +2210,8 @@ type ListCategoriesRow struct {
 	Version       int64
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	NameDe        string
+	DescriptionDe string
 	RuleCount     int64
 }
 
@@ -2223,6 +2236,8 @@ func (q *Queries) ListCategories(ctx context.Context) ([]ListCategoriesRow, erro
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.NameDe,
+			&i.DescriptionDe,
 			&i.RuleCount,
 		); err != nil {
 			return nil, err
@@ -3149,7 +3164,7 @@ func (q *Queries) ListOwnRules(ctx context.Context, ownerAccountID *uuid.UUID) (
 }
 
 const listPendingConsentCategories = `-- name: ListPendingConsentCategories :many
-SELECT c.id, c.key, c.name, c.description, c.basis, c.text_version, c.text_changed_at, c.position, c.version, c.created_at, c.updated_at, 0::bigint AS rule_count FROM notification_categories c
+SELECT c.id, c.key, c.name, c.description, c.basis, c.text_version, c.text_changed_at, c.position, c.version, c.created_at, c.updated_at, c.name_de, c.description_de, 0::bigint AS rule_count FROM notification_categories c
 WHERE c.basis = 'consent'
   AND NOT EXISTS (
       SELECT 1 FROM notification_consents n
@@ -3169,6 +3184,8 @@ type ListPendingConsentCategoriesRow struct {
 	Version       int64
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	NameDe        string
+	DescriptionDe string
 	RuleCount     int64
 }
 
@@ -3194,6 +3211,8 @@ func (q *Queries) ListPendingConsentCategories(ctx context.Context, personID uui
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.NameDe,
+			&i.DescriptionDe,
 			&i.RuleCount,
 		); err != nil {
 			return nil, err
@@ -4677,16 +4696,19 @@ func (q *Queries) SetNextRun(ctx context.Context, arg SetNextRunParams) error {
 
 const updateCategory = `-- name: UpdateCategory :execrows
 UPDATE notification_categories
-SET name = $1, description = $2, position = $3,
-    text_version = text_version + $4::int,
-    text_changed_at = CASE WHEN $4::int > 0 THEN now() ELSE text_changed_at END,
+SET name = $1, description = $2, name_de = $3,
+    description_de = $4, position = $5,
+    text_version = text_version + $6::int,
+    text_changed_at = CASE WHEN $6::int > 0 THEN now() ELSE text_changed_at END,
     version = version + 1, updated_at = now()
-WHERE id = $5 AND version = $6
+WHERE id = $7 AND version = $8
 `
 
 type UpdateCategoryParams struct {
 	Name            string
 	Description     string
+	NameDe          string
+	DescriptionDe   string
 	Position        int32
 	VersionBump     int32
 	ID              uuid.UUID
@@ -4698,6 +4720,8 @@ func (q *Queries) UpdateCategory(ctx context.Context, arg UpdateCategoryParams) 
 	result, err := q.db.Exec(ctx, updateCategory,
 		arg.Name,
 		arg.Description,
+		arg.NameDe,
+		arg.DescriptionDe,
 		arg.Position,
 		arg.VersionBump,
 		arg.ID,

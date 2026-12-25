@@ -20,6 +20,8 @@ export function CategoryModal({ category, canManage, onClose }: Props) {
   const queryClient = useQueryClient();
   const [name, setName] = useState(category?.name ?? '');
   const [description, setDescription] = useState(category?.description ?? '');
+  const [nameDe, setNameDe] = useState(category?.nameDe ?? '');
+  const [descriptionDe, setDescriptionDe] = useState(category?.descriptionDe ?? '');
   const [askAgain, setAskAgain] = useState(false);
   // The service category is the only one without consent; it is fixed so it cannot quietly grow into advertising.
   const fixed = category?.basis === 'required';
@@ -31,9 +33,17 @@ export function CategoryModal({ category, canManage, onClose }: Props) {
             expectedVersion: category.version,
             name: name.trim(),
             description: description.trim(),
+            nameDe: nameDe.trim(),
+            descriptionDe: descriptionDe.trim(),
             ...(askAgain ? { askAgain: true } : {}),
           })
-        : createNotificationCategory({ name: name.trim(), description: description.trim(), basis: 'consent' }),
+        : createNotificationCategory({
+            name: name.trim(),
+            description: description.trim(),
+            nameDe: nameDe.trim(),
+            descriptionDe: descriptionDe.trim(),
+            basis: 'consent',
+          }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: notificationCenterKeys.all });
       onClose();
@@ -80,6 +90,28 @@ export function CategoryModal({ category, canManage, onClose }: Props) {
           value={description}
           onChange={(event) => setDescription(event.target.value)}
         />
+        {!fixed && (
+          <>
+            <TextInput
+              id="category-name-de"
+              labelText="German name (optional)"
+              helperText="Shown on the German website. Without it the website shows the name above."
+              maxLength={80}
+              disabled={readOnly}
+              value={nameDe}
+              onChange={(event) => setNameDe(event.target.value)}
+            />
+            <TextArea
+              id="category-description-de"
+              labelText="What people are told in German (optional)"
+              maxLength={600}
+              rows={3}
+              disabled={readOnly}
+              value={descriptionDe}
+              onChange={(event) => setDescriptionDe(event.target.value)}
+            />
+          </>
+        )}
         {fixed ? (
           <p className="nc-note">
             Service &amp; safety is the only category without consent. It is fixed so it can&apos;t quietly grow into

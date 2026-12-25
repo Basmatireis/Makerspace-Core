@@ -23,6 +23,8 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 - **Choose the pattern of a post on the website.** A post without a picture gets a pattern in its colour. In the editor you choose the machine that stands out, or a general pattern (all machines, materials, hand tools, gears and parts, community); without a choice the website picks one by the title. New `pattern` on website posts, also in `GET /public/website/news` and `GET /public/website/posts/{slug}`. Migration 00185. See [docs/website.md](docs/website.md).
 - **Choose which competencies the website shows.** Settings › Trainings & competencies has a switch "Show on website" per competency (`showOnWebsite`, on for all existing ones). `GET /public/website/calendar` lists every shown competency in `competencies`, also those no open day offers. Hidden ones are also left out of `GET /public/open-days` and its calendar; the app and signage still show them. Migration 00180.
 
+- **German texts for message categories.** Settings › Notifications › Categories has an optional German name and description per category (`nameDe`, `descriptionDe`), which the German pages of the website show. News & events and Surveys & feedback get a translation unless their wording was changed.
+
 ### Changed
 
 - **Machines rebuilt, with the status in one place.** Workshop › Machines lists every machine and place by working group with status, reason and what is to do; the details always stand beside the list. The status is changed only there; the dashboard and the working groups show it and link to it. The machine page has the tabs Overview (status, hours, filament per slot, to-dos), Runs, Maintenance and Settings (including the working group, the printer and the website device). Reporting a problem can set the status at once, also for places and for machines without a working group. Processes and printer error codes moved to Settings › Machine setup. **Leads of a working group no longer choose its machines and places; that needs `machines.manage` or `working_groups.manage`.** API: `useStatus` replaces `blocksUse` on tickets and `groupId` is optional there, `PUT /machines/{machineId}/working-group` replaces `PUT /working-groups/{groupId}/machines`, and to-dos lose `repeatEveryRunHours`, `repeatEveryRuns` and `usage`.
@@ -39,6 +41,7 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ### Fixed
 
+- **Visitors no longer see notifications for open-day staff in their settings.** Rules about one's own place on an open day are listed only for supervisors and trainees; visitors never received them.
 - **Register looks like Join in the event lists, and outlined buttons are readable in dark mode.** Register had a frame while Join beside it had none. In dark mode the label and frame of outlined buttons across the app (also Edit details, Mark completed and Change status) had too little contrast; they now use a lighter tone of the brand colour.
 
 - **A print that never ended no longer keeps a machine "in use" on the public website.** When the connector goes offline during a print, its run stays open. `GET /public/website/machines` now ignores such a run once its estimated end is more than 12 hours past and the connector is offline or disconnected from the printer. The run stays open in the logbook.

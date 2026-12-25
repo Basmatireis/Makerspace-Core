@@ -17625,12 +17625,14 @@ components:
     NotificationCategory:
       type: object
       additionalProperties: false
-      required: [id, key, name, description, basis, textVersion, textChangedAt, position, ruleCount, version, createdAt, updatedAt]
+      required: [id, key, name, description, nameDe, descriptionDe, basis, textVersion, textChangedAt, position, ruleCount, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         key: {type: string, nullable: true, description: "`service` marks the fixed service category."}
         name: {type: string}
         description: {type: string}
+        nameDe: {type: string, description: "German name for the website; empty when there is none."}
+        descriptionDe: {type: string, description: "German description for the website; empty when there is none."}
         basis: {type: string, maxLength: 40, description: "One of required, consent."}
         textVersion: {type: integer, minimum: 1, description: Bumped by asking again.}
         textChangedAt: {type: string, format: date-time}
@@ -17654,6 +17656,8 @@ components:
       properties:
         name: {type: string, minLength: 1, maxLength: 80}
         description: {type: string, maxLength: 600}
+        nameDe: {type: string, maxLength: 80, description: "German name for the website."}
+        descriptionDe: {type: string, maxLength: 600, description: "German description for the website."}
         basis: {type: string, maxLength: 40, description: "One of required, consent."}
         position: {type: integer, minimum: 0, maximum: 1000}
 
@@ -17665,6 +17669,8 @@ components:
         expectedVersion: {$ref: "#/components/schemas/Version"}
         name: {type: string, minLength: 1, maxLength: 80}
         description: {type: string, maxLength: 600}
+        nameDe: {type: string, maxLength: 80, description: "German name for the website. Left out: unchanged."}
+        descriptionDe: {type: string, maxLength: 600, description: "German description for the website. Left out: unchanged."}
         position: {type: integer, minimum: 0, maximum: 1000}
         askAgain: {type: boolean, description: Ask everyone for consent again (consent categories only).}
 
@@ -17766,12 +17772,14 @@ components:
     NotificationConsentEntry:
       type: object
       additionalProperties: false
-      required: [categoryId, key, name, description, basis, textVersion, granted, answeredAt, current]
+      required: [categoryId, key, name, description, nameDe, descriptionDe, basis, textVersion, granted, answeredAt, current]
       properties:
         categoryId: {$ref: "#/components/schemas/UUIDv7"}
         key: {type: string, nullable: true}
         name: {type: string}
         description: {type: string}
+        nameDe: {type: string, description: "German name for the website; empty when there is none."}
+        descriptionDe: {type: string, description: "German description for the website; empty when there is none."}
         basis: {type: string, maxLength: 40, description: "One of required, consent."}
         textVersion: {type: integer, minimum: 1}
         granted: {type: boolean, nullable: true, description: Null until the person answered; always true for required categories.}

@@ -43,10 +43,13 @@ const (
 
 // Category groups rules by the reason a person may be contacted.
 type Category struct {
-	ID            uuid.UUID
-	Key           *string
-	Name          string
-	Description   string
+	ID          uuid.UUID
+	Key         *string
+	Name        string
+	Description string
+	// NameDe and DescriptionDe are the German texts for the website, empty when there are none.
+	NameDe        string
+	DescriptionDe string
 	Basis         Basis
 	TextVersion   int
 	TextChangedAt time.Time
@@ -58,13 +61,15 @@ type Category struct {
 }
 
 // CategoryInput creates a category (Basis is used) or changes one (Basis is ignored: the basis never changes).
-// AskAgain bumps the text version so everyone is asked for consent again.
+// AskAgain bumps the text version so everyone is asked for consent again. A nil German text leaves the stored one.
 type CategoryInput struct {
-	Name        string
-	Description string
-	Basis       Basis
-	Position    int
-	AskAgain    bool
+	Name          string
+	Description   string
+	NameDe        *string
+	DescriptionDe *string
+	Basis         Basis
+	Position      int
+	AskAgain      bool
 }
 
 // RuleInput is what a person submits for a rule. Category and mandatory apply to central rules only.

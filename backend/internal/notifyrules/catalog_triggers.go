@@ -188,7 +188,7 @@ var activityTriggers = []Trigger{
 		Key: "open_day_signup", Area: "Open Days", Label: "Someone signs up for an open day",
 		Help: "Fires when a person gets a supervisor or trainee place on an open day, by signing up or because somebody " +
 			"assigned them.",
-		Subject: SubjectLab, Permission: authorization.OpenDaysRead,
+		Subject: SubjectLab, Permission: authorization.OpenDaysRead, SelfStaffs: true,
 		Fields: []Field{
 			{Key: "placeType", Label: "Place", Type: FieldEnum, Options: options("supervisor", "Supervisor place", "trainee", "Trainee place")},
 			{Key: "daysUntil", Label: "Days until the open day", Type: FieldNumber, Unit: "days"},
