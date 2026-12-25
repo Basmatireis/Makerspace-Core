@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Button, InlineLoading, InlineNotification, TextInput } from '@carbon/react';
+import { Button, InlineLoading, InlineNotification, RadioButton, RadioButtonGroup, TextInput } from '@carbon/react';
 import { Image, TrashCan } from '@carbon/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Controller, useWatch, type UseFormReturn } from 'react-hook-form';
@@ -11,29 +11,34 @@ import { websiteKeys } from './queries';
 
 type PanelProps = { form: UseFormReturn<PostValues>; lang: Lang; readOnly: boolean };
 
-/** The picture of a post, dropped or chosen here, with its description and credit. */
-export function PictureField({ form, lang, readOnly, onUploaded }: PanelProps & { onUploaded: (id: string) => void }) {
+/** Shows a picture and uploads another one, dropped or chosen here. */
+function PictureUpload({
+  imageId,
+  addLabel,
+  readOnly,
+  onUploaded,
+  onChange,
+}: {
+  imageId: string | null;
+  addLabel: string;
+  readOnly: boolean;
+  onUploaded: (id: string) => void;
+  onChange: (id: string | null) => void;
+}) {
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
-  const [imageId, alt] = useWatch({ control: form.control, name: ['imageId', 'imageAlt'] });
-  const put = (id: string | null) => {
-    form.setValue('imageId', id, { shouldDirty: true });
-    form.setValue('imageAlt', emptyText(), { shouldDirty: true });
-    form.setValue('imageCredit', '', { shouldDirty: true });
-  };
   const upload = useMutation({
     mutationFn: uploadImageFile,
     onSuccess: async (image) => {
       onUploaded(image.id);
       // The list is refreshed first: saving reads the version of the picture from it.
       await queryClient.invalidateQueries({ queryKey: websiteKeys.images() });
-      put(image.id);
+      onChange(image.id);
     },
   });
   const take = (file?: File) => file && upload.mutate(file);
   return (
     <>
-      {imageId && <img className="ws-picture" src={imageUrl(imageId)} alt="" />}
       {!readOnly && (
         <div className="ws-editor__bar">
           <button
@@ -48,10 +53,10 @@ export function PictureField({ form, lang, readOnly, onUploaded }: PanelProps & 
             }}
           >
             <Image size={20} />
-            {imageId ? 'Replace picture' : 'Add a picture'}
+            {imageId ? 'Replace picture' : addLabel}
           </button>
           {imageId && (
-            <Button kind="ghost" size="md" renderIcon={TrashCan} onClick={() => put(null)}>
+            <Button kind="ghost" size="md" renderIcon={TrashCan} onClick={() => onChange(null)}>
               Remove
             </Button>
           )}
@@ -60,7 +65,7 @@ export function PictureField({ form, lang, readOnly, onUploaded }: PanelProps & 
             type="file"
             hidden
             tabIndex={-1}
-            aria-label="Picture file"
+            aria-label={`${addLabel}: file`}
             accept={IMAGE_TYPES.join(',')}
             onChange={(event) => {
               take(event.target.files?.[0]);
@@ -79,6 +84,28 @@ export function PictureField({ form, lang, readOnly, onUploaded }: PanelProps & 
           subtitle={errorMessage(upload.error)}
         />
       )}
+    </>
+  );
+}
+
+/** The picture of a post with its description and credit. */
+export function PictureField({ form, lang, readOnly, onUploaded }: PanelProps & { onUploaded: (id: string) => void }) {
+  const [imageId, alt] = useWatch({ control: form.control, name: ['imageId', 'imageAlt'] });
+  const put = (id: string | null) => {
+    form.setValue('imageId', id, { shouldDirty: true });
+    form.setValue('imageAlt', emptyText(), { shouldDirty: true });
+    form.setValue('imageCredit', '', { shouldDirty: true });
+  };
+  return (
+    <>
+      {imageId && <img className="ws-picture" src={imageUrl(imageId)} alt="" />}
+      <PictureUpload
+        imageId={imageId}
+        addLabel="Add a picture"
+        readOnly={readOnly}
+        onUploaded={onUploaded}
+        onChange={put}
+      />
       {imageId && (
         <>
           <Controller
@@ -113,6 +140,73 @@ export function PictureField({ form, lang, readOnly, onUploaded }: PanelProps & 
             {...form.register('imageCredit')}
           />
         </>
+      )}
+    </>
+  );
+}
+
+/** What the overview shows of a post: the same as its page, or something else. */
+export function CoverField({
+  form,
+  readOnly,
+  onUploaded,
+}: Omit<PanelProps, 'lang'> & { onUploaded: (id: string) => void }) {
+  const { control } = form;
+  const [imageId, mode] = useWatch({ control, name: ['imageId', 'coverMode'] });
+  return (
+    <>
+      <Controller
+        control={control}
+        name="coverMode"
+        render={({ field }) => (
+          <RadioButtonGroup
+            legendText="Preview picture"
+            name="post-cover"
+            orientation="vertical"
+            readOnly={readOnly}
+            // Without a picture the page has the pattern already.
+            valueSelected={!imageId && field.value === 'pattern' ? 'same' : field.value}
+            onChange={(value) => {
+              form.clearErrors('coverId');
+              field.onChange(value);
+            }}
+          >
+            <RadioButton id="post-cover-same" value="same" labelText="Same as on the page of the post" />
+            {imageId ? <RadioButton id="post-cover-pattern" value="pattern" labelText="Pattern" /> : null}
+            <RadioButton id="post-cover-image" value="image" labelText="Own picture" />
+          </RadioButtonGroup>
+        )}
+      />
+      {mode === 'image' && (
+        <Controller
+          control={control}
+          name="coverId"
+          rules={{
+            validate: (value, values) =>
+              values.coverMode !== 'image' ||
+              value !== null ||
+              'Add a picture for the overview or choose another option',
+          }}
+          render={({ field, fieldState }) => (
+            <>
+              <PictureUpload
+                imageId={field.value}
+                addLabel="Add a preview picture"
+                readOnly={readOnly}
+                onUploaded={onUploaded}
+                onChange={(id) => {
+                  form.clearErrors('coverId');
+                  field.onChange(id);
+                }}
+              />
+              {fieldState.error && (
+                <p role="alert" className="ws-error">
+                  {fieldState.error.message}
+                </p>
+              )}
+            </>
+          )}
+        />
       )}
     </>
   );
