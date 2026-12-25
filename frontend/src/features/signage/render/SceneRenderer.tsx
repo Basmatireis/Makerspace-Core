@@ -23,7 +23,8 @@ import {
 } from './style';
 import { frameScale, sceneGridSize, type Orientation } from './aspect';
 import { shrinkToFit } from './fit';
-import { isPrinting, type RenderData, type RenderMachine, type RenderScene } from './types';
+import { inWidget } from './overlay';
+import { isPrinting, type RenderAnnouncement, type RenderData, type RenderMachine, type RenderScene } from './types';
 import './render.css';
 
 // The one renderer behind preview frames, thumbnails, the editor canvas and the player. A scene is laid out at exactly
@@ -228,6 +229,43 @@ function StatusWidget({ widget, data }: { widget: SignageStatusWidget; data: Ren
   );
 }
 
+/** One announcement in its colours, in a widget or over the scene (Overlay.tsx). */
+export function AnnouncementBox({
+  item,
+  style,
+  titleSize,
+  bodySize,
+  fade = false,
+}: {
+  item: RenderAnnouncement;
+  style: 'banner' | 'card' | 'full';
+  titleSize: string;
+  bodySize: string;
+  fade?: boolean;
+}) {
+  return (
+    <div
+      className={`sg-ann sg-ann--${item.tone} sg-ann--${style}${item.imageUrl ? ' sg-ann--image' : ''}${fade ? ' sg-fade' : ''}`}
+      style={announcementLookStyle(item)}
+      role="status"
+    >
+      <strong className="sg-ann__title" style={{ fontSize: titleSize }}>
+        {item.title}
+      </strong>
+      {item.body.trim() !== '' &&
+        (item.bodyFormat && item.bodyFormat !== 'plain' ? (
+          <div className="sg-ann__body sg-ann__body--rich" style={{ fontSize: bodySize }}>
+            <RichText format={item.bodyFormat} text={item.body} css={item.bodyCss} />
+          </div>
+        ) : (
+          <span className="sg-ann__body" style={{ fontSize: bodySize }}>
+            {item.body}
+          </span>
+        ))}
+    </div>
+  );
+}
+
 /** Announcements matching the widget's filter, shown per the "several active" setting; nothing active falls back as configured. */
 function AnnouncementWidget({
   widget,
@@ -238,9 +276,7 @@ function AnnouncementWidget({
   data: RenderData;
   textSize: number;
 }) {
-  const matching = data.announcements.filter(
-    (item) => widget.templateIds.length === 0 || widget.templateIds.includes(item.templateId),
-  );
+  const matching = data.announcements.filter((item) => inWidget(item, widget));
   if (matching.length === 0)
     return widget.whenNone === 'text' && widget.fallbackText.trim() !== '' ? (
       <div className="sg-text">{widget.fallbackText}</div>
@@ -261,26 +297,14 @@ function AnnouncementWidget({
   return (
     <div className={`sg-ann-list sg-ann-list--${widget.style}`} key={rotating ? shown[0].id : undefined}>
       {shown.map((item) => (
-        <div
+        <AnnouncementBox
           key={item.id}
-          className={`sg-ann sg-ann--${item.tone} sg-ann--${widget.style}${item.imageUrl ? ' sg-ann--image' : ''}${rotating ? ' sg-fade' : ''}`}
-          style={announcementLookStyle(item)}
-          role="status"
-        >
-          <strong className="sg-ann__title" style={{ fontSize: `${title}px` }}>
-            {item.title}
-          </strong>
-          {item.body.trim() !== '' &&
-            (item.bodyFormat && item.bodyFormat !== 'plain' ? (
-              <div className="sg-ann__body sg-ann__body--rich" style={{ fontSize: `${body}px` }}>
-                <RichText format={item.bodyFormat} text={item.body} css={item.bodyCss} />
-              </div>
-            ) : (
-              <span className="sg-ann__body" style={{ fontSize: `${body}px` }}>
-                {item.body}
-              </span>
-            ))}
-        </div>
+          item={item}
+          style={widget.style}
+          titleSize={`${title}px`}
+          bodySize={`${body}px`}
+          fade={rotating}
+        />
       ))}
     </div>
   );

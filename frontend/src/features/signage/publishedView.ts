@@ -13,6 +13,7 @@ import {
   type PlaybackResult,
   type PlaybackRule,
 } from './engine/playback';
+import { overlayOf, spokenText } from './render/overlay';
 import { isPrinting, type RenderAnnouncement, type RenderData, type RenderMachine } from './render/types';
 
 /** What a display runs right now according to its latest publication, live machine states and active announcements. */
@@ -26,15 +27,13 @@ export type PublishedView = {
   itemKey: string;
   secondsLeft: number | null;
   data: RenderData;
+  /** Announcements that lie over the scene. */
+  overlay: RenderAnnouncement[];
 };
 
 export type PublishedOptions = {
   now: number;
   timeZone: string;
-  /** Announcements that would be in force in addition to the live ones (the start dialog's draft). */
-  extra?: readonly RenderAnnouncement[];
-  /** A live announcement to leave out (the one being edited). */
-  omitAnnouncementId?: string;
   names?: Names;
 };
 
@@ -53,26 +52,23 @@ export function renderMachinesOf(preview: SignageDisplayPreview): RenderMachine[
 export function resolvePublished(preview: SignageDisplayPreview, options: PublishedOptions): PublishedView | null {
   const manifest = preview.manifest;
   if (!manifest) return null;
-  const { now, timeZone, extra = [], omitAnnouncementId, names } = options;
+  const { now, timeZone, names } = options;
   const machines = renderMachinesOf(preview);
   const announcements: RenderAnnouncement[] = [
-    ...preview.live.announcements
-      .filter((item) => item.id !== omitAnnouncementId)
-      .map((item) => ({
-        id: item.id,
-        templateId: item.templateId,
-        tone: item.tone,
-        title: item.title,
-        body: item.body,
-        bodyFormat: item.bodyFormat,
-        bodyCss: item.bodyCss,
-        color: item.color,
-        textColor: item.textColor,
-        // The preview payload carries the player's asset path; staff read assets by their own, content-addressed one.
-        imageUrl: item.image ? assetContentUrl(item.image.assetId, item.image.sha256) : null,
-        startsAt: Date.parse(item.startsAt),
-      })),
-    ...extra,
+    ...preview.live.announcements.map((item) => ({
+      id: item.id,
+      templateId: item.templateId,
+      tone: item.tone,
+      showAs: item.showAs,
+      ...spokenText(item, now),
+      bodyFormat: item.bodyFormat,
+      bodyCss: item.bodyCss,
+      color: item.color,
+      textColor: item.textColor,
+      // The preview payload carries the player's asset path; staff read assets by their own, content-addressed one.
+      imageUrl: item.image ? assetContentUrl(item.image.assetId, item.image.sha256) : null,
+      startsAt: Date.parse(item.startsAt),
+    })),
   ];
   const digests = new Map(manifest.assets.map((asset) => [asset.id, asset.sha256]));
   const assetNames = new Map(manifest.assets.map((asset) => [asset.id, asset.name]));
@@ -125,6 +121,7 @@ export function resolvePublished(preview: SignageDisplayPreview, options: Publis
     itemKey,
     secondsLeft,
     data,
+    overlay: overlayOf(scene, announcements, now),
   };
 }
 

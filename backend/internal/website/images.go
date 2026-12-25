@@ -106,7 +106,16 @@ func (s *Service) ListImages(ctx context.Context, principal authorization.Princi
 	return listImages(ctx, websitedb.New(s.pool))
 }
 
-// UploadImage checks an image, removes its metadata (see stripMetadata) and stores it.
+// requireImageRead lets those see the images who work on the website or on what the screens announce.
+func requireImageRead(principal authorization.Principal) error {
+	if principal.Has(authorization.SignageRead) || principal.Has(authorization.SignageOverride) {
+		return nil
+	}
+	return requireRead(principal)
+}
+
+// UploadImage checks an image, removes its metadata (see stripMetadata) and stores it. An announcement on the
+// screens may bring an image too, so the right to announce there is enough.
 func (s *Service) UploadImage(
 	ctx context.Context,
 	principal authorization.Principal,
@@ -114,7 +123,7 @@ func (s *Service) UploadImage(
 	body io.Reader,
 	requestID *uuid.UUID,
 ) (Image, error) {
-	if err := requireManage(principal, false); err != nil {
+	if err := requireManage(principal, false); err != nil && !principal.Has(authorization.SignageOverride) {
 		return Image{}, err
 	}
 	name, err := cleanLine(name, "image name", maxImageName, false)
@@ -294,7 +303,7 @@ func (s *Service) DeleteImage(ctx context.Context, principal authorization.Princ
 
 // OpenImage opens the bytes for the admin preview.
 func (s *Service) OpenImage(ctx context.Context, principal authorization.Principal, id uuid.UUID) (OpenedImage, error) {
-	if err := requireRead(principal); err != nil {
+	if err := requireImageRead(principal); err != nil {
 		return OpenedImage{}, err
 	}
 	return s.openImage(ctx, id)

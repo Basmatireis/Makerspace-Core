@@ -182,7 +182,7 @@ var recommendations = map[privacy.CategoryID]privacy.Recommendation{
 	},
 	SignageAnnouncements: {
 		Trigger: privacy.TriggerEndedAt, PeriodDays: 30, Action: privacy.ActionDelete,
-		Purpose: "Show announcements on displays", LegalBasis: basisInterest,
+		Purpose: "Announce something in the makerspace, on the website and in the app", LegalBasis: basisInterest,
 		Reason: "Thirty days allow reusing an announcement; older ones have no use.",
 	},
 	DeviceCredentials: {

@@ -13,10 +13,12 @@ import {
 } from '../features/signage/engine/playback';
 import {
   isPrinting,
+  type RenderAnnouncement,
   type RenderData,
   type RenderMachine,
   type RenderTimelapse,
 } from '../features/signage/render/types';
+import { overlayOf, spokenText } from '../features/signage/render/overlay';
 import type { CameraSource } from './camera';
 
 // Decides what is on screen: the shared engine picks the winning rule, the player adds the minimum display time
@@ -72,6 +74,8 @@ export type PlayerView = {
   sceneKey: string;
   /** Notices of notification rules in force at the server's time; they hide at their end even when polls fail. */
   ruleNotices: SignagePlayerRuleNotice[];
+  /** Announcements that lie over the scene. */
+  overlay: RenderAnnouncement[];
   ruleId: string;
   sceneId: string | null;
 };
@@ -107,14 +111,15 @@ export function resolveView(input: ViewInput): { view: PlayerView; hold: Hold } 
     stale: machine.stale,
   }));
   // Announcements stay until their end, also when live data went stale (the server decides about open-ended ones on the next poll).
-  const announcements = (live?.announcements ?? [])
+  const announcements: RenderAnnouncement[] = (live?.announcements ?? [])
     .filter((item) => item.endsAt === null || Date.parse(item.endsAt) > serverNow)
     .map((item) => ({
       id: item.id,
       templateId: item.templateId,
       tone: item.tone,
-      title: item.title,
-      body: item.body,
+      // Announcements restored from an older cache came from a template.
+      showAs: item.showAs ?? null,
+      ...spokenText(item, serverNow),
       // Announcements restored from an older cache have no format.
       bodyFormat: item.bodyFormat ?? 'plain',
       bodyCss: item.bodyCss ?? '',
@@ -166,7 +171,16 @@ export function resolveView(input: ViewInput): { view: PlayerView; hold: Hold } 
     (item) => Date.parse(item.startsAt) <= serverNow && Date.parse(item.endsAt) > serverNow,
   );
   return {
-    view: { scene, data, transition, sceneKey, ruleNotices, ruleId: result.ruleId, sceneId: scene?.id ?? null },
+    view: {
+      scene,
+      data,
+      transition,
+      sceneKey,
+      ruleNotices,
+      overlay: overlayOf(scene, announcements, serverNow),
+      ruleId: result.ruleId,
+      sceneId: scene?.id ?? null,
+    },
     hold,
   };
 }

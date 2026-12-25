@@ -486,6 +486,13 @@ body:has(.tablet) {
   gap: $spacing-03;
   inline-size: 100%;
   max-inline-size: none;
+  // An announcement carries its English text in lines of its own.
+  .cds--inline-notification__text-wrapper {
+    flex-direction: column;
+  }
+  .cds--inline-notification__subtitle {
+    white-space: pre-line;
+  }
 }
 
 .tablet-result__lead {

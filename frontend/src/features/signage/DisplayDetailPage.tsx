@@ -25,7 +25,6 @@ import { PageShell } from '../../app/PageShell';
 import { EmptyState, ErrorState, FullPageLoading } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
-import { AnnouncementStartModal } from './AnnouncementStartModal';
 import { DeleteDisplayDialog, RenameDisplayModal } from './DisplayDialogs';
 import { useRefreshDisplay } from './displayMutations';
 import { DisplaySettingsTab } from './DisplaySettingsTab';
@@ -105,7 +104,6 @@ function Detail({ display, crumbs }: { display: SignageDisplay; crumbs: { label:
   const canPublish = hasPermission(user, PermissionId.signagepublish) && !revoked;
   const canOverride = hasPermission(user, PermissionId.signageoverride) && !revoked;
   const [renaming, setRenaming] = useState(false);
-  const [announcing, setAnnouncing] = useState(false);
   const [confirm, setConfirm] = useState<'revoke' | 'delete' | null>(null);
   const { preview, view, now } = usePublishedView(display.id);
   // Position in the winning scene list (items whose scene is missing from the manifest are skipped, as in the player).
@@ -160,7 +158,7 @@ function Detail({ display, crumbs }: { display: SignageDisplay; crumbs: { label:
   const actions = (
     <>
       {canOverride && (
-        <Button kind="tertiary" renderIcon={Bullhorn} onClick={() => setAnnouncing(true)}>
+        <Button kind="tertiary" renderIcon={Bullhorn} onClick={() => void navigate(signagePaths.announcements)}>
           Show announcement
         </Button>
       )}
@@ -346,7 +344,6 @@ function Detail({ display, crumbs }: { display: SignageDisplay; crumbs: { label:
         </div>
       </div>
       {renaming && <RenameDisplayModal display={display} onClose={() => setRenaming(false)} />}
-      {announcing && <AnnouncementStartModal display={display} onClose={() => setAnnouncing(false)} />}
       <DestructiveActionDialog
         open={confirm === 'revoke'}
         title="Revoke display"

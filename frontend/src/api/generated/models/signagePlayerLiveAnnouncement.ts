@@ -19,13 +19,21 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { SignageAnnouncementImage } from './signageAnnouncementImage';
+import type { SignagePlayerLiveAnnouncementShowAs } from './signagePlayerLiveAnnouncementShowAs';
 import type { SignageRichTextFormat } from './signageRichTextFormat';
 import type { SignageTone } from './signageTone';
 import type { UUIDv7 } from './uUIDv7';
 
 export interface SignagePlayerLiveAnnouncement {
   id: UUIDv7;
-  templateId: UUIDv7;
+  /** Null for an announcement of the page Announcements, which fits every announcement widget and rule. */
+  templateId: UUIDv7 | null;
+  /** How the player lays it over the scene; absent for an announcement started from a template, which only a widget shows. */
+  showAs?: SignagePlayerLiveAnnouncementShowAs;
+  /** @nullable */
+  titleEn?: string | null;
+  /** @nullable */
+  bodyEn?: string | null;
   tone: SignageTone;
   title: string;
   /** Placeholder values are escaped for `bodyFormat`. */

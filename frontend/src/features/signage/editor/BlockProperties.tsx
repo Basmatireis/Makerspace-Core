@@ -3,7 +3,7 @@ import { AccordionItem, Button, Select, SelectItem, TextInput, Toggle } from '@c
 import { useQuery } from '@tanstack/react-query';
 import type { SignageBlock } from '../../../api/generated/models';
 import { useMachineOptions, usePosterBrand } from '../preview';
-import { assetsQuery, templatesQuery } from '../queries';
+import { assetsQuery } from '../queries';
 import { sceneGridSize } from '../render/aspect';
 import type { Draft } from '../sceneDraft';
 import { LIMITS, WIDGET_LABELS, WIDGET_TYPES, type WidgetType } from '../widgets';
@@ -67,7 +67,6 @@ export function BlockProperties({
 }) {
   const { machines, known } = useMachineOptions();
   const brand = usePosterBrand();
-  const templates = useQuery(templatesQuery()).data?.items ?? [];
   const assets = useQuery(assetsQuery()).data?.items ?? [];
   const id = block.id;
   const emit = (blocks: SignageBlock[], key?: string) => onChange({ ...draft, blocks }, key);
@@ -118,7 +117,6 @@ export function BlockProperties({
           <WidgetFields
             widget={block.widget}
             assets={assets}
-            templates={templates}
             machines={machines}
             machinesKnown={known}
             onChange={(widget) =>

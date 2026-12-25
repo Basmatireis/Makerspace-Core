@@ -50,6 +50,13 @@ var Tables = []Table{
 	{Name: "account_device_presence", Emptied: EmptiedSignInState},
 	{Name: "account_presence", Emptied: EmptiedSignInState},
 	{Name: "accounts", Columns: map[string]Treatment{"status": System, "provisioning_source": System}},
+	{Name: "announcement_displays"},
+	{Name: "announcement_roles"},
+	{Name: "announcement_sources", Columns: map[string]Treatment{"source": System}},
+	{Name: "announcements", Columns: map[string]Treatment{
+		"title": Catalog, "body": Catalog, "link_label": Catalog, "link_url": Catalog, "tone": System, "color": System,
+		"screens_style": System, "kiosk_style": System, "app_style": System,
+	}},
 	{Name: "attendance_daily_statistics"},
 	{Name: "audit_events", Emptied: EmptiedHistory},
 	{Name: "auth_challenges", Emptied: EmptiedSignInState},
@@ -198,7 +205,6 @@ var Tables = []Table{
 		"content_type":      System,
 		"sha256":            System,
 	}},
-	{Name: "inbox_notification_roles", Emptied: EmptiedHistory},
 	{Name: "inbox_notifications", Emptied: EmptiedHistory},
 	{Name: "inbox_recipients", Emptied: EmptiedHistory},
 	{Name: "inventory_transactions", Columns: map[string]Treatment{
@@ -732,9 +738,6 @@ var Tables = []Table{
 	{Name: "website_material_types"},
 	{Name: "website_material_variant_names", Columns: map[string]Treatment{"name": Catalog}},
 	{Name: "website_materials", Columns: map[string]Treatment{"name": Catalog}},
-	{Name: "website_notices", Columns: map[string]Treatment{
-		"title": Catalog, "description": Catalog, "link_label": Catalog, "link_url": Catalog,
-	}},
 	{Name: "website_posts", Columns: map[string]Treatment{
 		"slug": Catalog, "title": Catalog, "summary": Catalog, "body": Catalog, "link_label": Catalog, "link_url": Catalog,
 		"pattern": System,

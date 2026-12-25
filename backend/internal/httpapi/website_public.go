@@ -60,12 +60,16 @@ func (s *Server) GetPublicWebsiteNews(
 	if r.Params.Offset != nil {
 		offset = *r.Params.Offset
 	}
-	notice, posts, total, err := s.website.PublicNews(ctx, limit, offset)
+	posts, total, err := s.website.PublicNews(ctx, limit, offset)
 	if err != nil {
 		return nil, err
 	}
-	result := openapi.GetPublicWebsiteNews200JSONResponse{
-		Notice: nullable.NewNullNullable[openapi.PublicWebsiteNotice](), Total: total,
+	notice, err := s.publicWebsiteNotice(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.GetPublicWebsiteNews200JSONResponse{
+		Notice: nullableValue(notice), Total: total,
 		Posts: convertAll(posts, func(post website.PublicPost) openapi.PublicWebsitePostSummary {
 			return openapi.PublicWebsitePostSummary{
 				Slug: post.Slug, Title: websiteTextDTO(post.Title), Summary: websiteTextDTO(post.Summary), Color: post.Color,
@@ -73,15 +77,31 @@ func (s *Server) GetPublicWebsiteNews(
 				PublishedAt: *post.PublishedAt,
 			}
 		}),
+	}, nil
+}
+
+// publicWebsiteNotice is the one announcement the website shows now, or nil.
+func (s *Server) publicWebsiteNotice(ctx context.Context) (*openapi.PublicWebsiteNotice, error) {
+	shown, err := s.announcements.ForWebsite(ctx)
+	if err != nil || shown == nil {
+		return nil, err
 	}
-	if notice != nil {
-		result.Notice = nullable.NewNullableWithValue(openapi.PublicWebsiteNotice{
-			Title: websiteTextDTO(notice.Title), Description: websiteTextDTO(notice.Description),
-			LinkLabel: websiteTextNullable(notice.LinkLabel), LinkUrl: nullableValue(notice.LinkURL), Color: notice.Color,
-			BannerImage: publicWebsiteImage(notice.Banner), StartsAt: notice.StartsAt, EndsAt: notice.EndsAt,
-		})
+	notice := &openapi.PublicWebsiteNotice{
+		Title: websiteTextDTO(shown.Title), LinkLabel: websiteTextNullable(shown.LinkLabel), LinkUrl: nullableValue(shown.LinkURL),
+		Color: shown.Color, BannerImage: publicWebsiteImage(nil), StartsAt: shown.StartsAt, EndsAt: nullableTimeValue(shown.EndsAt),
 	}
-	return result, nil
+	notice.Description.En = nullable.NewNullNullable[string]()
+	if shown.Text != nil {
+		notice.Description.De, notice.Description.En = shown.Text.De, nullableValue(shown.Text.En)
+	}
+	if shown.ImageID != nil {
+		image, err := s.website.AnnouncementImage(ctx, *shown.ImageID)
+		if err != nil {
+			return nil, err
+		}
+		notice.BannerImage = publicWebsiteImage(&image)
+	}
+	return notice, nil
 }
 
 func (s *Server) GetPublicWebsitePost(

@@ -324,8 +324,6 @@ describe('fonts', () => {
       preset: 'idle',
       now: NOW,
       machines: [],
-      templates: [],
-      timeZone: 'Europe/Vienna',
       assets: [{ id, sha256: 'a'.repeat(64), name: 'Preview Display' }],
     });
     const { container } = render(
