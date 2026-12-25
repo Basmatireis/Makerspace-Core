@@ -86,7 +86,7 @@ func inUse(what string, references []Reference) error {
 }
 
 // databaseError turns the constraint violations a request can cause into answers: a taken slug or name, and a referenced
-// image, colour, group or machine that does not exist (any more).
+// image or colour that does not exist (any more).
 func databaseError(err error) error {
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) {
@@ -94,12 +94,9 @@ func databaseError(err error) error {
 	}
 	switch pgErr.Code {
 	case "23505":
-		if pgErr.ConstraintName == "website_device_machines_pkey" {
-			return validation("a machine can belong to one device only")
-		}
 		return apperror.Conflict
 	case "23503":
-		return validation("a chosen image, colour, group or machine does not exist")
+		return validation("a chosen image or colour does not exist")
 	case "23514":
 		return validation("a value is not allowed")
 	}

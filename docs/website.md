@@ -1,32 +1,40 @@
 # Public website
 
-The public website is a separate application in its own repository. Core owns its content and serves it through a documented public API, so the website can be replaced without changing Core. Staff edit the content in the app under Website.
+The public website is a separate application in its own repository. Core owns its content and serves it through a documented public API, so the website can be replaced without changing Core. Staff write posts and notices in the app under Website. Everything else comes from where it already is in the app: material from the inventory, machine status from the machines, events and open days from their areas. What describes the makerspace itself (texts, pictures and 3D models of the devices, the texts of the material page, their order) belongs to the website's own repository.
 
 ## Content
 
 Texts are German with an optional English version. Without one the API returns `en: null` and the website shows the German text. Post bodies are Markdown; the website must not render raw HTML from them.
 
-| Content  | Meaning                                                                                                                                                                                                                                                         |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Post     | A contribution with its own page. `publishedAt` null is a draft, a future moment a planned post that appears by itself.                                                                                                                                         |
-| Notice   | Not a post: the one banner on top of the news. Written on the page [Announcements](announcements.md) or taken from an event or a break; the public API returns the most urgent one.                                                                             |
-| Device   | The description of a machine or workplace. It may stand for several machines; a machine belongs to at most one description.                                                                                                                                     |
-| Material | Groups (the sections of the material page), the material types in them, per article whether it is shown and under which name, and names for the types and their variants. New material is never public by itself, unless its type is set to show every article. |
-| Image    | PNG, JPEG or WebP up to 20 MiB, with description, credit and licence. Metadata such as the place is removed on upload; only the orientation stays.                                                                                                              |
-| Colour   | Fills the banner of a post without a banner image. Its default image is the cover of posts that have none; without a default image the website shows a pattern.                                                                                                 |
+| Content  | Meaning                                                                                                                                                                                                                |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Post     | A contribution with its own page. `publishedAt` null is a draft, a future moment a planned post that appears by itself.                                                                                                |
+| Notice   | Not a post: the one banner on top of the news. Written on the page [Announcements](announcements.md) or taken from an event or a break; the public API returns the most urgent one.                                    |
+| Device   | A device page of the website. The website tells the app which devices it has (see [Places](#places)); a machine is linked to one of them on its page in the app, under Website. Several machines can share one device. |
+| Material | A material type is shown in one group of the material page, chosen in the dialog of the type under Inventory › Categories, or not at all. Every active article of a shown type is on the website.                      |
+| Image    | PNG, JPEG or WebP up to 20 MiB, with description, credit and licence. Metadata such as the place is removed on upload; only the orientation stays.                                                                     |
+| Colour   | Fills the banner of a post without a banner image. Its default image, when it has one, stands in for a missing picture of a post.                                                                                      |
 
-A post without a picture gets a pattern in its colour on the website. `pattern` names the one chosen for the post: a machine that stands out among the others, or a general one (`WebsitePostPattern` in the contract). When it is null, or a name the website does not know, the website picks one by the title.
+A post has one picture for the overview and its page; the editor stores it as cover and banner. A post without a picture gets a pattern in its colour on the website. `pattern` names the one chosen for the post: a machine that stands out among the others, or a general one (`WebsitePostPattern` in the contract). When it is null, or a name the website does not know, the website picks one by the title.
 
-A new post without a chosen colour gets a random one that differs from the newest entry's. At least one colour always exists. Images and colours in use cannot be deleted (409 `website_in_use` lists where).
+A new post without a chosen colour gets a random one that differs from the newest entry's. At least one colour always exists. The app has no page for images and colours any more: a picture belongs to its post and is deleted with it, and colours are changed through the API. Images and colours in use cannot be deleted (409 `website_in_use` lists where).
+
+### Places
+
+`PUT /website/places` replaces the lists of devices and material groups of the website, each with its slug and its name in German and English. Only the server of the website can call it, with its key; it does so when it starts. Until then the app offers no choice of device or group. A place the website no longer tells is not offered and not shown, but what was linked to it stays linked, so it is back when the website brings it back.
+
+### Names of material
+
+The inventory is kept in English, so the app asks only for German names: of a type and its variants in the dialog of the type, and of a colour in the dialog of an article. The name of a colour counts for all articles in this colour, whatever its capitals. An article without a colour has a name of its own. A name that is missing in German or English is the inventory's.
 
 ## Permissions
 
-| Permission                  | Allows                                                                                                                                      |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `website.read`              | See the Website area, drafts included                                                                                                       |
-| `website.manage`            | Create, edit and delete drafts, upload and describe images                                                                                  |
-| `website.publish`           | Together with `website.manage`: change anything that is or becomes public. A planned post counts as public. Colours and material always do. |
-| `website.connection.manage` | Set the address of the website and make or withdraw the key of its server                                                                   |
+| Permission                  | Allows                                                                                                                                                                                                |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `website.read`              | See the Website area, drafts included, and what the website shows of the inventory and the machines                                                                                                   |
+| `website.manage`            | Create, edit and delete drafts, upload and describe images                                                                                                                                            |
+| `website.publish`           | Together with `website.manage`: change anything that is or becomes public. A planned post counts as public. Colours, the choice of a machine's device, and the place and names of material always do. |
+| `website.connection.manage` | Settings › Website: set the address of the website and make or withdraw the key of its server                                                                                                         |
 
 ## Public API
 
@@ -37,7 +45,6 @@ A new post without a chosen colour gets a random one that differs from the newes
 | `GET /public/website/news`                      | The current notice and the published posts, newest first (`limit`, `offset`, `total`)                |
 | `GET /public/website/posts/{slug}`              | One published post                                                                                   |
 | `GET /public/website/material`                  | The groups with what is in them; articles that look the same to a visitor are one entry              |
-| `GET /public/website/devices`                   | The published devices                                                                                |
 | `GET /public/website/machines`                  | Status, expected return and, for connected printers, state and progress of machines (see below)      |
 | `GET /public/website/calendar`                  | Breaks, public holidays, public events of up to 400 days and all competencies to show                |
 | `GET /public/website/events`                    | The published events, upcoming or past (`scope`, `limit`, `offset`, `hasMore`)                       |
@@ -47,7 +54,7 @@ Open days come from the existing `GET /public/open-days`, one event with its pro
 
 The API is stable for the website: fields are added, not renamed or removed. It never returns quantities, prices, manufacturers, storage places, jobs or names of people. Machines whose running job was hidden from signage are left out. Everything not public answers 404, like something that does not exist.
 
-**Machine status.** A machine is listed only when it belongs to a published device with the switch "Show whether the machines are free or out of order, when they are back, and their progress", which is off for a new device. `status` comes from the machine's one status ([working-groups.md](working-groups.md#status-of-machines-and-places)) and its runs, the first that applies:
+**Machine status.** A machine is listed only when a device of the website is chosen for it; `device` is the slug of that device. `status` comes from the machine's one status ([working-groups.md](working-groups.md#status-of-machines-and-places)) and its runs, the first that applies:
 
 1. `out_of_order` or `maintenance`, the machine's status. `availableFrom` is its "back around" date, null without one or once the day has passed.
 2. `in_use` while a run is running, recorded or entered by hand (until its planned end), or while the printer itself reports a print. A recorded run whose estimated end passed more than 12 hours ago no longer counts while the connector is offline or disconnected from the printer, because nothing would report its end. The run itself stays open in the logbook.
@@ -57,9 +64,9 @@ The API is stable for the website: fields are added, not renamed or removed. It 
 
 `state`, `progressPercent` and `remainingMinutes` come from the printer connector; without one `state` is `unknown`, while `status` is still right. The note of a status is never returned.
 
-`onStartPage` says whether the home page lists the machine under what is running. It is a second switch of the device and only counts together with the first one. It is off for a new device; migration 00181 switched it on for devices with 3D printers.
+The website decides itself which devices its home page lists.
 
-An article is shown under its name for the website, else its colour, else its name in the inventory. Names the inventory builds itself contain the manufacturer; then the material type is shown. Material types and variants have names for the website too (`typeName`, `variantName`), else those of the inventory (`type`, `variant`). A manufacturer that staff typed into a colour or a website name is not recognised.
+An article is shown under the name of its colour, or its own when it has none. Names the inventory builds itself contain the manufacturer; then the material type is shown. Material types and variants have names for the website too (`typeName`, `variantName`), else those of the inventory (`type`, `variant`). A manufacturer that staff typed into a colour or a website name is not recognised.
 
 ## Events
 
@@ -76,7 +83,7 @@ Events are planned in the app under Events ([events.md](events.md)). The website
 
 Visitors sign in on the website with their account of the app and see their jobs, prints with timelapse, costs and notification settings. Costs are shown only; paying happens in the makerspace.
 
-**Connection.** Under Website › Connection an administrator enters the address of the website and makes a key. The server of the website sends the key as `X-Website-Key`; the app stores only its digest and shows it once. Without address and key nobody can sign in on the website. A new or withdrawn key, or another address, signs every visitor out. Changes need a sign-in within ten minutes.
+**Connection.** Under Settings › Website an administrator enters the address of the website and makes a key. The server of the website sends the key as `X-Website-Key`; the app stores only its digest and shows it once. Without address and key nobody can sign in on the website. A new or withdrawn key, or another address, signs every visitor out. Changes need a sign-in within ten minutes.
 
 **What keeps a copy of the website out.** Sign-in links lead to the entered address and nowhere else, so a copy at another address never gets one. The account operations need the key, so a copy cannot ask for a link or use a session either. The key belongs only on the server of the website, never in the page.
 
@@ -104,4 +111,4 @@ Everything is limited to jobs and orders whose recipient is the visitor as a per
 
 ## Data
 
-Tables `website_*` (migrations 00170 and 00171). They name nobody; who changed what is in the audit log, with field names only. Image bytes are in the files module.
+Tables `website_*` (migrations 00170, 00171 and 00188). They name nobody; who changed what is in the audit log, with field names only. Image bytes are in the files module.

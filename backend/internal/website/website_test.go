@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/google/uuid"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/optional"
 )
 
 func pointer[T any](value T) *T { return &value }
@@ -160,29 +160,35 @@ func TestStripMetadataSurvivesBrokenFiles(t *testing.T) {
 }
 
 func TestPublicItemsMergeWhatLooksTheSame(t *testing.T) {
-	group, other := uuid.New(), uuid.New()
-	article := func(groupID uuid.UUID, color, maker string, available, public bool) MaterialArticle {
-		return MaterialArticle{
-			ID: uuid.New(), TypeName: "PLA", Name: "PLA " + maker, ColorName: &color, ColorHex: pointer("#000000"),
-			Manufacturer: &maker, Available: available, GroupID: &groupID, Public: public,
+	article := func(group, color, maker string, available bool) publicArticle {
+		return publicArticle{
+			Group: group, TypeName: "PLA", Name: "PLA " + maker, ColorName: &color, ColorHex: pointer("#000000"),
+			Manufacturer: &maker, Available: available,
 		}
 	}
-	items := publicItems(group, []MaterialArticle{
-		article(group, "Schwarz", "A", false, true), article(group, "schwarz", "B", true, true),
-		article(group, "Rot", "A", false, true), article(group, "Blau", "A", true, false), article(other, "Grün", "A", true, true),
+	items := publicItems("filament", []publicArticle{
+		article("filament", "Schwarz", "A", false), article("filament", "schwarz", "B", true),
+		article("filament", "Rot", "A", false), article("folie", "Grün", "A", true),
 	})
 	if len(items) != 2 || items[0].Name.De != "Schwarz" || !items[0].Available || items[1].Name.De != "Rot" || items[1].Available {
 		t.Fatalf("items = %+v", items)
 	}
 }
 
-func TestPublicNameLeavesOutTheManufacturer(t *testing.T) {
-	article := MaterialArticle{TypeName: "PETG", Name: "PETG · Prusa", Manufacturer: pointer("Prusa")}
-	if name := publicName(article); name.De != "PETG" {
-		t.Errorf("name = %q", name.De)
-	}
-	if name := publicName(MaterialArticle{TypeName: "Bike parts", Name: "Brake cable"}); name.De != "Brake cable" {
-		t.Errorf("name = %q", name.De)
+func TestPublicName(t *testing.T) {
+	for name, test := range map[string]struct {
+		article  publicArticle
+		want, en string
+	}{
+		"without the manufacturer":   {publicArticle{TypeName: "PETG", Name: "PETG · Prusa", Manufacturer: pointer("Prusa")}, "PETG", ""},
+		"inventory":                  {publicArticle{TypeName: "Bike parts", Name: "Brake cable"}, "Brake cable", ""},
+		"own name without a colour":  {publicArticle{Name: "Brake cable", PublicName: &Text{De: "Bremszug"}}, "Bremszug", "Brake cable"},
+		"colour of the inventory":    {publicArticle{Name: "PLA", ColorName: pointer("Red"), PublicName: &Text{De: "x"}}, "Red", ""},
+		"the website's colour first": {publicArticle{Name: "PLA", ColorName: pointer("Red"), ColorPublicName: &Text{De: "Rot"}}, "Rot", "Red"},
+	} {
+		if got := publicName(test.article); got.De != test.want || optional.Value(got.En) != test.en {
+			t.Errorf("%s: name = %+v, want %q", name, got, test.want)
+		}
 	}
 }
 

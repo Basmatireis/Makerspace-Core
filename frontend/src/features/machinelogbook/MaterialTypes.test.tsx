@@ -891,3 +891,106 @@ describe('Article form', () => {
     await waitFor(() => expect(submitted).toMatchObject({ unit: 'piece', countLabel: 'pair' }));
   });
 });
+
+describe('Material on the website', () => {
+  const matte = { id: '0192f6f8-743e-7c77-a349-cd07c3e8f201', name: 'Matte', usedCount: 0, version: 1 };
+  const setup = (permissions: PermissionId[]) => {
+    auth.permissions = [PermissionId.inventoryread, PermissionId.inventoryarticlesmanage, ...permissions];
+    serveTypes();
+    const calls: [string, unknown][] = [];
+    const record =
+      (name: string, status = 200) =>
+      async ({ request }: { request: Request }) => {
+        calls.push([name, await request.json()]);
+        return HttpResponse.json(status === 200 ? {} : { code: 'conflict' }, { status });
+      };
+    server.use(
+      http.get('*/api/v1/website/material', () =>
+        HttpResponse.json({
+          groups: [
+            { slug: 'filament', name: { de: 'Filament', en: null } },
+            { slug: 'folie', name: { de: 'Folien', en: 'Vinyl' } },
+          ],
+          types: [
+            {
+              id: pla.id,
+              name: 'PLA',
+              group: 'filament',
+              publicName: null,
+              variants: [{ id: matte.id, name: 'Matte', publicName: null }],
+            },
+            { id: plywood.id, name: 'Plywood', group: null, publicName: null, variants: [] },
+          ],
+          colors: [{ color: 'red', publicName: { de: 'Rot', en: null } }],
+          articles: [],
+        }),
+      ),
+      http.put('*/api/v1/website/material/types/:id', record('website type')),
+      http.put('*/api/v1/website/material/colors', record('website colour')),
+      http.patch('*/api/v1/material-types/:id', record('type')),
+      http.patch('*/api/v1/materials/:id', record('article')),
+    );
+    return calls;
+  };
+  const website = [PermissionId.websiteread, PermissionId.websitemanage, PermissionId.websitepublish];
+
+  it('puts a type on the website with its German names from the dialog of the type', async () => {
+    const calls = setup(website);
+    const user = userEvent.setup();
+    renderWithProviders(<InventoryPage />, machineLogbookPaths.inventory('types'));
+    const table = await openTypes(user);
+    const row = within(table).getByRole('button', { name: 'PLA' }).closest('tr') as HTMLElement;
+    expect(await within(row).findByText('Filament', { selector: 'td' })).toBeInTheDocument();
+    await user.click(within(row).getByText('PLAX'));
+    const dialog = await screen.findByRole('dialog', { name: /^Edit/ });
+    await user.type(await within(dialog).findByLabelText('Matte in German'), 'Matt');
+    await user.selectOptions(within(dialog).getByLabelText('On the website'), 'folie');
+    await user.click(within(dialog).getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[0]).toEqual([
+      'website type',
+      { group: 'folie', publicName: null, variants: [{ id: matte.id, publicName: { de: 'Matt', en: null } }] },
+    ]);
+    expect(calls[1]?.[0]).toBe('type');
+  });
+
+  it('leaves the website alone when nothing about it changed, and without its permission', async () => {
+    const calls = setup([]);
+    const user = userEvent.setup();
+    renderWithProviders(<InventoryPage />, machineLogbookPaths.inventory('types'));
+    const table = await openTypes(user);
+    expect(within(table).queryByText('Website')).not.toBeInTheDocument();
+    await user.click(within(table).getByText('PLAX'));
+    const dialog = await screen.findByRole('dialog', { name: /^Edit/ });
+    expect(within(dialog).queryByLabelText('On the website')).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(calls.map(([name]) => name)).toEqual(['type']));
+  });
+
+  it('names the colour in German for all its articles', async () => {
+    const calls = setup(website);
+    const user = userEvent.setup();
+    const article = { id: '0192f6f8-743e-7c77-a349-cd07c3e8f100', name: 'PLA Red', kind: 'filament' };
+    const material = {
+      ...article,
+      materialTypeId: pla.id,
+      materialTypeName: 'PLA',
+      colorName: 'Red',
+      colorHex: '#C62828',
+      unit: 'g',
+      dimension: 'mass',
+      active: true,
+      filamentDiameterMm: '1.75',
+      version: 4,
+    } as Material;
+    renderWithProviders(<MaterialFormModal open onClose={() => undefined} material={material} />, '/');
+    const dialog = await screen.findByRole('dialog');
+    const german = await within(dialog).findByLabelText('Colour in German, on the website');
+    await waitFor(() => expect(german).toHaveValue('Rot'));
+    await user.clear(german);
+    await user.type(german, 'Feuerrot');
+    await user.click(within(dialog).getByRole('button', { name: 'Save article' }));
+    await waitFor(() => expect(calls.map(([name]) => name)).toEqual(['website colour', 'article']));
+    expect(calls[0]?.[1]).toEqual({ color: 'red', publicName: { de: 'Feuerrot', en: null } });
+  });
+});

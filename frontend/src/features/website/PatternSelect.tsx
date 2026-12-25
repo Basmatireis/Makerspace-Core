@@ -22,43 +22,39 @@ const ENTRIES: Entry[] = [
   ...DRAWINGS.map((pattern) => ({ pattern, label: DRAWING_LABELS[pattern] })),
 ];
 
-/** The pattern the website shows for a post without a picture, with a sample in the colour of the post. */
+/** A pattern in the colour of the post, on the ground it has on the website in every theme. */
+export function PatternSample({ pattern, hex }: { pattern: WebsitePostPattern; hex: string }) {
+  const mask = `url("${previewUrl(pattern)}") center / contain no-repeat`;
+  return (
+    <div aria-hidden="true" className="ws-pattern" data-pattern={pattern}>
+      <div style={{ background: hex, mask, WebkitMask: mask }} />
+    </div>
+  );
+}
+
+/** The pattern the website shows for a post without a picture. */
 export function PatternSelect({
   value,
-  hex,
   readOnly,
   onChange,
 }: {
   value: WebsitePostPattern | null;
-  /** The colour of the post, missing while the server is to choose one. */
-  hex?: string;
   readOnly?: boolean;
   onChange: (pattern: WebsitePostPattern | null) => void;
 }) {
-  const mask = value && `url("${previewUrl(value)}") center / contain no-repeat`;
   return (
-    <>
-      <Dropdown<Entry>
-        id="post-pattern"
-        titleText="Pattern"
-        label="Choose a pattern"
-        helperText={
-          value && !isGeneral(value)
-            ? 'All machines, with this one in the colour of the post'
-            : 'Shown in the colour of the post while it has no picture'
-        }
-        items={ENTRIES}
-        readOnly={readOnly}
-        itemToString={(entry) => entry?.label ?? ''}
-        selectedItem={ENTRIES.find((entry) => entry.pattern === value) ?? ENTRIES[0]}
-        onChange={({ selectedItem }) => onChange(selectedItem?.pattern ?? null)}
-      />
-      {mask && (
-        // The ground is the one of the website in every theme.
-        <div aria-hidden="true" data-pattern={value} style={{ background: '#171131', padding: '1rem' }}>
-          <div style={{ height: '6rem', background: hex ?? '#ffffff', mask, WebkitMask: mask }} />
-        </div>
-      )}
-    </>
+    <Dropdown<Entry>
+      id="post-pattern"
+      titleText="Pattern"
+      label="Choose a pattern"
+      helperText={
+        value && !isGeneral(value) ? 'All machines, with this one in the colour of the post' : 'Shown without a picture'
+      }
+      items={ENTRIES}
+      readOnly={readOnly}
+      itemToString={(entry) => entry?.label ?? ''}
+      selectedItem={ENTRIES.find((entry) => entry.pattern === value) ?? ENTRIES[0]}
+      onChange={({ selectedItem }) => onChange(selectedItem?.pattern ?? null)}
+    />
   );
 }

@@ -85,6 +85,7 @@ export const settingsPermissions: readonly PermissionIdType[] = [
   'mail.manage',
   'notification_rules.read',
   'branding.manage',
+  'website.connection.manage',
   'invoicing.settings.manage',
   'pdf_templates.manage',
   'configuration.export',
