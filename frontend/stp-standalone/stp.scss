@@ -45,7 +45,10 @@
   .is-staffed { background: theme.$support-success; border-color: theme.$support-success; }
   .is-booked { background: repeating-linear-gradient(135deg, theme.$support-success 0 2px, transparent 2px 4px); border-color: theme.$support-success; } }
 .sx-when { white-space: nowrap; }
-.sx-tags { display: flex; flex-wrap: wrap; gap: $spacing-02; .cds--tag { margin: 0; } }
+.sx-todo__all.cds--btn { inline-size: 100%; max-inline-size: none; border-block-start: 1px solid theme.$border-subtle-01; }
+.sx-split { scroll-margin-block-start: 4rem; }
+.sx-table .sx-tags { flex-wrap: nowrap; white-space: nowrap; }
+.sx-tags { align-items: center; display: flex; flex-wrap: wrap; gap: $spacing-02; .cds--tag { margin: 0; } }
 .sx-legend { display: flex; flex-wrap: wrap; align-items: center; gap: $spacing-03; padding: $spacing-04 $spacing-05; color: theme.$text-secondary; background: theme.$layer-01; @include type-style('helper-text-01'); }
 
 // Person panel

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, IconButton, OverflowMenu, OverflowMenuItem, TextInput } from '@carbon/react';
+import { Button, IconButton, OverflowMenu, OverflowMenuItem, Tag, TextInput } from '@carbon/react';
 import { CheckmarkFilled, Close, ErrorFilled, Locked, Unlocked } from '@carbon/icons-react';
 import { DetailPanel, DetailPanelHead, DetailPanelSection } from '../src/app/components/DetailPanel';
 import { Fact, FactsGrid } from '../src/app/components/Facts';
@@ -73,8 +73,10 @@ export function PersonPanel({ person, rules, onRecord, onRole, onClose }: {
           <ul className="sx-lines">{person.past.map((item) => <li key={item.semester}><span>{item.semester}</span><span className={item.count < item.minimum ? 'sx-low' : ''}>{item.count} of {item.minimum}</span></li>)}</ul>
         </DetailPanelSection>
       )}
+      <DetailPanelSection title={`Trainings (${person.trainings.length})`}>
+        {person.trainings.length > 0 ? <span className="sx-tags">{person.trainings.map((name) => <Tag key={name} size="sm" type="cool-gray">{name}</Tag>)}</span> : <span className="sx-quiet">None</span>}
+      </DetailPanelSection>
       <FactsGrid columns={2}>
-        <Fact label="Trainings">{person.trainings.join(', ') || 'None'}</Fact>
         <Fact label="Working groups">{person.groups.join(', ') || 'None'}</Fact>
         <Fact label="With us since">{day(person.since, true)}</Fact>
         <Fact label="Last open day">{person.lastStaffed ? day(person.lastStaffed, true) : 'Never'}</Fact>

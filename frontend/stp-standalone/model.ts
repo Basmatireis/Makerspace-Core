@@ -92,7 +92,7 @@ export function reason(person: Person, rules: AccessRules): string {
     .join(', ');
 }
 
-const T = { print: '3D printing', laser: 'Laser cutting', elec: 'Electronics', textile: 'Textile', wood: 'Woodwork' };
+const T = { print: '3D printing', laser: 'Laser cutting', elec: 'Electronics', textile: 'Textile', wood: 'Woodwork', cnc: 'CNC milling', resin: 'Resin printing', solder: 'SMD soldering', vinyl: 'Vinyl cutting', scan: '3D scanning' };
 let next = 0;
 const person = (name: string, rest: Partial<Person>): Person => ({
   id: `p${++next}`,
@@ -130,7 +130,7 @@ export const people: Person[] = [
   person('Tobias Egger', { groups: ['Laser'], trainings: [T.laser, T.wood], lastStaffed: '2026-06-13', past: past(2, 3) }),
   person('Sarah Wolf', { staffed: ['2026-10-24'], trainings: [T.textile], past: past(2, 2) }),
   person('Jonas Pichler', { role: 'visitor', minimum: 0, lastStaffed: '2026-06-27', since: '2024-10-01', past: past(1, 2), access: [{ state: 'yes', on: '2025-10-06', by: 'Miriam Auer' }] }),
-  person('Miriam Auer', { extra: ['Management'], groups: ['Events'], trainings: [T.print, T.laser, T.elec], since: '2023-10-01', minimum: 0, staffed: ['2026-11-07'], past: past(3, 4), access: [{ state: 'yes', on: '2024-10-07', by: 'Noel' }] }),
+  person('Miriam Auer', { extra: ['Management'], groups: ['Events'], trainings: Object.values(T), since: '2023-10-01', minimum: 0, staffed: ['2026-11-07'], past: past(3, 4), access: [{ state: 'yes', on: '2024-10-07', by: 'Noel' }] }),
   person('David Kern', { groups: ['3D printing'], trainings: [T.print, T.elec], staffed: ['2026-10-31', '2026-11-28'], booked: ['2027-01-09'], past: past(4, 3) }),
   person('Nina Baumgartner', { trainings: [T.laser], staffed: ['2026-11-07', '2026-12-05'], past: past(2) }),
   person('Felix Moser', { groups: ['Electronics'], trainings: [T.elec], staffed: ['2026-11-14'], booked: ['2027-01-23'], past: past(2, 2) }),
@@ -142,4 +142,9 @@ export const people: Person[] = [
   person('Simon Lackner', { extra: ['Treasurer'], minimum: 1, staffed: ['2026-11-14'], past: [{ semester: 'Summer 2026', count: 1, minimum: 1 }] }),
   person('Eva Schwarz', { trainings: [T.laser, T.print], staffed: ['2026-11-07'], booked: ['2027-01-23'], past: past(2, 1) }),
   person('Leo Brandl', { lastStaffed: '2026-05-30', past: past(1, 1), access: took }),
+  person('Katrin Posch', { trainings: [T.vinyl], lastStaffed: '2026-06-06', past: past(2) }),
+  person('Benjamin Haas', { staffed: ['2026-11-14'], past: past(3, 2) }),
+  person('Zeynep Kaya', { trainings: [T.print, T.scan, T.resin], lastStaffed: '2026-05-23', past: past(2, 2) }),
+  person('Oliver Thaler', { lastStaffed: '2026-06-13', past: past(2, 1) }),
+  person('Ronja Leitner', { trainings: [T.solder, T.elec], staffed: ['2026-10-31'], past: past(2) }),
 ];

@@ -1,10 +1,10 @@
 /* eslint-disable react-refresh/only-export-components -- PROTOTYPE */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Button, Checkbox, Table, TableBatchAction, TableBatchActions, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow,
   TableSelectAll, TableSelectRow, TableToolbar, TableToolbarContent, TableToolbarSearch, Tab, TabList, TabPanel, TabPanels, Tabs, Tag, Tile,
 } from '@carbon/react';
-import { Locked, Unlocked, UserFollow, WarningFilled, Unknown } from '@carbon/icons-react';
+import { ArrowDown, Close, Locked, Unlocked, UserFollow, WarningFilled, Unknown } from '@carbon/icons-react';
 import { PageShell } from '../src/app/PageShell';
 import { EmptyState } from '../src/app/PageState';
 import { PanelFrame } from '../src/app/components/PanelFrame';
@@ -36,16 +36,17 @@ export function AccessLabel({ person }: { person: Person }) {
 }
 
 type Row = { person: Person; why: string };
-function TodoCard({ title, icon: Icon, rows, action, onAction, onOpen }: {
+function TodoCard({ title, icon: Icon, rows, action, shown, onAction, onOpen, onShowAll }: {
   title: string; icon: typeof Locked; rows: Row[]; action: string; onAction: (person: Person) => void; onOpen: (person: Person) => void;
+  /** Whether the table below is filtered to these people. */
+  shown: boolean; onShowAll: () => void;
 }) {
-  const [all, setAll] = useState(false);
   if (rows.length === 0) return null;
   return (
     <section className="sx-todo">
       <h2><Icon size={20} /> {title} <span>{rows.length}</span></h2>
       <ul>
-        {(all ? rows : rows.slice(0, 3)).map(({ person, why }) => (
+        {rows.slice(0, 3).map(({ person, why }) => (
           <li key={person.id}>
             <button type="button" className="sx-todo__who" onClick={() => onOpen(person)}>
               <Avatar name={person.name} />
@@ -55,20 +56,36 @@ function TodoCard({ title, icon: Icon, rows, action, onAction, onOpen }: {
           </li>
         ))}
       </ul>
-      {rows.length > 3 && <Button kind="ghost" size="sm" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${rows.length}`}</Button>}
+      {rows.length > 3 && <Button kind="ghost" size="md" className="sx-todo__all" aria-pressed={shown} renderIcon={shown ? Close : ArrowDown} onClick={onShowAll}>{shown ? 'Show everyone again' : `Show all ${rows.length} in the table`}</Button>}
     </section>
   );
 }
 
-type FilterKey = 'role' | 'access' | 'days' | 'training' | 'lab';
+type TodoKind = 'give' | 'take' | 'ready';
+const inTodo = (person: Person, kind: string, rules: AccessRules) => (kind === 'ready' ? readyForSupervisor(person) : todoOf(person, rules) === kind);
+
+type FilterKey = 'todo' | 'role' | 'access' | 'days' | 'training' | 'lab';
 type Filters = Partial<Record<FilterKey, string[]>>;
-const valueOf: Record<FilterKey, (person: Person) => string[]> = {
+const valueOf: Record<FilterKey, (person: Person, rules: AccessRules) => string[]> = {
+  todo: (person, rules) => ['give', 'take', 'ready'].filter((kind) => inTodo(person, kind, rules)),
   role: (person) => [person.role],
   access: (person) => [stateOf(person)],
   days: (person) => [missing(person) > 0 ? 'missing' : 'reached', ...(person.booked.length ? ['booked'] : [])],
   training: (person) => person.trainings,
   lab: (person) => [person.labRules ? 'yes' : 'no'],
 };
+
+/** One line however many trainings there are; the panel lists them all. */
+function Trainings({ names }: { names: string[] }) {
+  if (names.length === 0) return <em>None</em>;
+  const rest = names.slice(1);
+  return (
+    <span className="sx-tags">
+      <Tag size="sm" type="cool-gray">{names[0]}</Tag>
+      {rest.length > 0 && <span title={rest.join(', ')} aria-label={`and ${rest.join(', ')}`} role="note">+{rest.length}</span>}
+    </span>
+  );
+}
 
 function Pips({ person }: { person: Person }) {
   const total = Math.max(person.minimum, signedUp(person));
@@ -92,16 +109,31 @@ function PeopleTab({ rules }: { rules: AccessRules }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
 
+  const table = useRef<HTMLDivElement>(null);
+  /** Saves the list and drops a to-do filter that has nobody left, so the table does not end up empty. */
+  const update = (after: Person[]) => {
+    setList(after);
+    setFilters((now) => ({ ...now, todo: now.todo?.filter((kind) => after.some((item) => inTodo(item, kind, rules))) }));
+  };
+  const showAll = (kind: TodoKind) => {
+    const shown = filters.todo?.includes(kind);
+    setSearch('');
+    setPicked([]);
+    setFilters(shown ? {} : { todo: [kind] });
+    if (!shown) table.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+  const card = (kind: TodoKind) => ({ shown: Boolean(filters.todo?.includes(kind)), onShowAll: () => showAll(kind), onOpen: (item: Person) => setOpenId(item.id) });
+
   const record = (ids: string[], state: AccessState, note?: string) => {
     const before = list;
-    setList(list.map((item) => (ids.includes(item.id) ? { ...item, access: [{ state, on: TODAY, by: ME, note: note?.trim() || undefined }, ...item.access] } : item)));
+    update(list.map((item) => (ids.includes(item.id) ? { ...item, access: [{ state, on: TODAY, by: ME, note: note?.trim() || undefined }, ...item.access] } : item)));
     setPicked([]);
     const who = ids.length === 1 ? list.find((item) => item.id === ids[0])?.name : `${ids.length} people`;
     notify({ kind: 'success', title: `${who}: ${state === 'yes' ? 'access given' : 'access taken away'}`, action: { label: 'Undo', run: () => setList(before) } });
   };
   const setRole = (person: Person, role: Role) => {
     const before = list;
-    setList(list.map((item) => (item.id === person.id ? { ...item, role } : item)));
+    update(list.map((item) => (item.id === person.id ? { ...item, role } : item)));
     notify({ kind: 'success', title: `${person.name} is now ${roleLabel(role).toLowerCase()}`, action: { label: 'Undo', run: () => setList(before) } });
   };
 
@@ -120,7 +152,7 @@ function PeopleTab({ rules }: { rules: AccessRules }) {
       // People who left the team only stay on the list while they still have access.
       (item.role !== 'visitor' || stateOf(item) === 'yes') &&
       (!query || [item.name, roleLabel(item.role), ...item.extra, ...item.groups, ...item.trainings].join(' ').toLowerCase().includes(query)) &&
-      (Object.keys(filters) as FilterKey[]).every((key) => !filters[key]?.length || filters[key]?.some((value) => valueOf[key](item).includes(value))),
+      (Object.keys(filters) as FilterKey[]).every((key) => !filters[key]?.length || filters[key]?.some((value) => valueOf[key](item, rules).includes(value))),
   );
   const toggle = (key: FilterKey, value: string) =>
     setFilters({ ...filters, [key]: filters[key]?.includes(value) ? filters[key]?.filter((item) => item !== value) : [...(filters[key] ?? []), value] });
@@ -135,12 +167,12 @@ function PeopleTab({ rules }: { rules: AccessRules }) {
     <div className="sx-page">
       {give.length + take.length + ready.length > 0 && (
         <div className="sx-todos">
-          <TodoCard title="Give room access" icon={Unlocked} rows={give} action="Mark as given" onAction={(item) => record([item.id], 'yes')} onOpen={(item) => setOpenId(item.id)} />
-          <TodoCard title="Take room access away" icon={Locked} rows={take} action="Mark as taken away" onAction={(item) => record([item.id], 'no')} onOpen={(item) => setOpenId(item.id)} />
-          <TodoCard title="Ready for supervisor" icon={UserFollow} rows={ready} action="Make supervisor" onAction={(item) => setRole(item, 'supervisor')} onOpen={(item) => setOpenId(item.id)} />
+          <TodoCard title="Give room access" icon={Unlocked} rows={give} {...card('give')} action="Mark as given" onAction={(item) => record([item.id], 'yes')} />
+          <TodoCard title="Take room access away" icon={Locked} rows={take} {...card('take')} action="Mark as taken away" onAction={(item) => record([item.id], 'no')} />
+          <TodoCard title="Ready for supervisor" icon={UserFollow} rows={ready} {...card('ready')} action="Make supervisor" onAction={(item) => setRole(item, 'supervisor')} />
         </div>
       )}
-      <div className="sx-split">
+      <div className="sx-split" ref={table}>
         <TableContainer className="sx-table">
           <TableToolbar aria-label="People toolbar">
             <TableBatchActions totalSelected={chosen.length} shouldShowBatchActions={chosen.length > 0} onCancel={() => setPicked([])}
@@ -157,6 +189,7 @@ function PeopleTab({ rules }: { rules: AccessRules }) {
                 values={filters}
                 onChange={setFilters}
                 defs={[
+                  { key: 'todo', label: 'To do', options: [{ id: 'give', label: 'Give room access' }, { id: 'take', label: 'Take room access away' }, { id: 'ready', label: 'Ready for supervisor' }] },
                   { key: 'access', label: 'Room access', options: [{ id: 'yes', label: 'Has access' }, { id: 'no', label: 'No access' }, { id: 'unknown', label: 'Not recorded' }] },
                   { key: 'role', label: 'Role', options: [{ id: 'supervisor', label: 'Supervisor' }, { id: 'trainee', label: 'Trainee' }] },
                   { key: 'days', label: 'Open days', options: [{ id: 'missing', label: 'Below minimum' }, { id: 'reached', label: 'Minimum reached' }, { id: 'booked', label: 'Signed up for one' }] },
@@ -201,7 +234,7 @@ function PeopleTab({ rules }: { rules: AccessRules }) {
                       <small>{item.lastStaffed ? `Last ${weekday(item.lastStaffed)}` : 'Never staffed'}</small>
                     </span>
                   </TableCell>
-                  <TableCell className="sx-wide"><span className="sx-tags">{item.trainings.length ? item.trainings.map((name) => <Tag key={name} size="sm" type="cool-gray">{name}</Tag>) : <em>None</em>}</span></TableCell>
+                  <TableCell className="sx-wide"><Trainings names={item.trainings} /></TableCell>
                 </TableRow>
               ))}
             </TableBody>
