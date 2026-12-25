@@ -95,10 +95,12 @@ button.mc-textlink.mc-textlink { padding: 0; border: 0; background: none; color:
 .mc-flush { padding-inline: 0 !important; padding-block-end: 0 !important; > .stack-card__head { padding-inline: $spacing-05; } .stack-card__action { margin-inline-end: -$spacing-05; } }
 .mc-links { display: flex; flex-wrap: wrap; gap: $spacing-03 $spacing-05; }
 .mc-days { position: relative; block-size: 1.5rem; background: theme.$border-subtle-02; i { position: absolute; inset-block: 0; min-inline-size: 3px; background: theme.$support-error; } i.limits { background: theme.$support-warning; } }
-.mc-form { background: theme.$layer-01; > section { display: grid; grid-template-columns: 16rem minmax(0, 32rem); gap: $spacing-07; padding: $spacing-06 $spacing-05; border-block-start: 1px solid theme.$border-subtle-01; &:first-child { border: 0; } > div { display: grid; gap: $spacing-05; align-content: start; justify-items: stretch; } > div:first-child .cds--btn { justify-self: start; margin-inline-start: -$spacing-05; } h2 { @include type-style('heading-compact-02'); } } }
-.mc-form .cds--text-input, .mc-form .cds--select-input { background-color: theme.$field-02; }
-.mc-switches { display: grid; gap: $spacing-05; }
-.mc-label { display: grid; gap: $spacing-05; } .mc-label__paper { display: flex; align-items: center; gap: $spacing-05; max-inline-size: 24rem; padding: $spacing-04; background: #fff; color: #161616; img { inline-size: 6.5rem; } div { display: grid; gap: $spacing-02; } strong { @include type-style('heading-03'); } span { @include type-style('body-compact-01'); } }
+.mc-page--settings { align-items: start; }
+.mc-fields { gap: $spacing-06 $spacing-05; .cds--text-input, .cds--select-input { background-color: theme.$field-02; } }
+.mc-gap { margin-block-start: $spacing-03; }
+.mc-save { margin-block-start: $spacing-06; }
+.mc-setrows > li { display: flex; align-items: center; justify-content: space-between; gap: $spacing-05; min-block-size: 3.5rem; padding-block: $spacing-03; border-block-start: 1px solid theme.$border-subtle-01; &:first-child { border: 0; } > span { display: grid; gap: $spacing-01; } strong { @include type-style('body-compact-01'); } small { color: theme.$text-secondary; @include type-style('helper-text-01'); } small.mc-late { color: theme.$text-error; } > .cds--btn { flex: none; margin-inline-end: -$spacing-05; } > .cds--toggle { flex: none; } }
+.mc-label { display: grid; gap: $spacing-05; justify-items: start; } .mc-label__paper { display: flex; align-items: center; gap: $spacing-05; box-sizing: border-box; inline-size: 100%; padding: $spacing-05; border: 1px solid theme.$border-subtle-01; background: #fff; color: #161616; img { inline-size: 5.5rem; } div { display: grid; gap: $spacing-02; } strong { @include type-style('heading-02'); } span { @include type-style('helper-text-01'); } }
 
 // Other places
 .mc-half { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: $spacing-05; align-items: start; }
@@ -133,7 +135,7 @@ button.mc-textlink.mc-textlink { padding: 0; border: 0; background: none; color:
   .cds--table-toolbar:has(.mc-toolbar) { block-size: auto; }
   .mc-wide { display: none; }
   .mc-table:has(.mc-c-seen) { display: block; thead { display: none; } tbody { display: block; inline-size: 100%; } tr { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: $spacing-02 $spacing-03; block-size: auto; padding: $spacing-04 $spacing-05; border-block-end: 1px solid theme.$border-subtle-01; } td { block-size: auto; inline-size: auto; padding: 0; border: 0; background: none; } .mc-c-seen { display: none; } .mc-c-slotact { grid-column: 2 / -1; } .mc-slotact { justify-content: flex-start; margin-inline-start: -$spacing-05; } }
-  .mc-places, .mc-new, .mc-bullets--two, .mc-two, .mc-form > section { grid-template-columns: minmax(0, 1fr); } .mc-form > section { gap: $spacing-05; }
+  .mc-places, .mc-new, .mc-bullets--two, .mc-two { grid-template-columns: minmax(0, 1fr); }
   .mc-band { grid-template-columns: auto minmax(0, 1fr); gap: $spacing-05; align-items: start; .mc-art { inline-size: 3rem; block-size: 3rem; } } .mc-band__side { grid-column: 1 / -1; padding: 0; border: 0; }
   .mc-c-left { inline-size: 5.5rem; } .mc-c-slot { inline-size: 3.5rem; } .mc-c-date { inline-size: 5rem; }
   .mc-compare > .mc-compare__head { display: none; } .mc-compare > article { grid-template-columns: minmax(0, 1fr); gap: $spacing-03; [data-label]::before { content: attr(data-label); display: block; color: theme.$text-secondary; @include type-style('label-01'); } }

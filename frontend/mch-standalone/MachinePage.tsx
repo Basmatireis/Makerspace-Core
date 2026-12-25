@@ -44,56 +44,91 @@ function Availability({ machine: m }: { machine: Machine }) {
   );
 }
 
+/** The sign on the machine, as it comes out of the label printer */
 function Label({ machine: m }: { machine: Machine }) {
   const [url, setUrl] = useState('');
   const notify = useNotify();
   const navigate = useNavigate();
-  useEffect(() => { void toDataURL(`https://app.makerspace.htugraz.at/m/${m.id}`, { margin: 1, width: 256 }).then(setUrl); }, [m.id]);
+  useEffect(() => { void toDataURL(`https://app.makerspace.htugraz.at/m/${m.id}`, { margin: 0, width: 256 }).then(setUrl); }, [m.id]);
   return (
-    <div className="mc-label">
-      <div className="mc-label__paper">{url && <img src={url} alt="QR code of this machine" />}<div><strong>{m.name}</strong><span>Scan to see its status or report a problem</span></div></div>
-      <div className="mc-buttons"><Button size="md" kind="tertiary" renderIcon={Printer} onClick={() => notify({ kind: 'info', title: 'Prints like the spool labels' })}>Print label</Button><Button size="md" kind="ghost" onClick={() => void navigate(`/scan/${m.id}`)}>See what a phone shows</Button></div>
-    </div>
+    <StackCard title="Label" action={<Button size="sm" kind="ghost" onClick={() => void navigate(`/scan/${m.id}`)}>Preview on a phone</Button>}>
+      <div className="mc-label">
+        <div className="mc-label__paper">{url && <img src={url} alt="QR code of this machine" />}<div><strong>{m.name}</strong><span>Scan to see its status or report a problem</span></div></div>
+        <Button size="md" kind="tertiary" renderIcon={Printer} onClick={() => notify({ kind: 'info', title: 'Prints like the spool labels' })}>Print label</Button>
+      </div>
+    </StackCard>
   );
 }
 
-const FormPart = ({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) => <section><div><h2>{title}</h2>{action}</div><div>{children}</div></section>;
+const SetRow = ({ id, title, text, late, children }: { id?: string; title: string; text: string; late?: boolean; children: ReactNode }) => <li><span><strong id={id}>{title}</strong><small className={late ? 'mc-late' : undefined}>{text}</small></span>{children}</li>;
+/** What the printer is connected to and does by itself; every row takes effect at once */
+function PrinterCard({ machine: m }: { machine: Machine }) {
+  const notify = useNotify();
+  const same = (title: string) => () => notify({ kind: 'info', title });
+  const count = m.slots!.filter((s) => s.name !== 'HT').length;
+  const inputs = `${m.art === 'prusa' ? 'Holder' : m.id === 'h2d' ? 'AMS 2 Pro' : 'AMS'} with ${count} ${count === 1 ? 'slot' : 'slots'}${m.id === 'h2d' ? ', AMS HT with 1 slot' : ''}`;
+  const toggle = (id: string, title: string, text: string, on?: boolean) => <SetRow id={`${id}-title`} title={title} text={text}><Toggle id={id} size="sm" aria-labelledby={`${id}-title`} labelA="Off" labelB="On" defaultToggled={on} /></SetRow>;
+  return (
+    <StackCard title="Printer">
+      <ul className="mc-setrows">
+        <SetRow title="Connection" late={m.connection === 'offline'} text={m.connection === 'online' ? 'Online through “Makerspace VM”' : m.connection ? 'Offline since 1 Dec, 08:48' : 'Not connected, prints are entered by hand'}><Button kind="ghost" size="sm" onClick={same('The connection test stays as it is')}>{m.connection ? 'Edit' : 'Connect'}</Button></SetRow>
+        <SetRow title="Spool inputs" text={inputs}><Button kind="ghost" size="sm" onClick={same('The editor for inputs stays as it is')}>Edit</Button></SetRow>
+        {m.connection && <>
+          {toggle('t-runs', 'Record prints', 'Every print becomes a run by itself', true)}
+          {toggle('t-rfid', 'Mount spools by their tag', 'A known spool is mounted as soon as the printer reads it', true)}
+          {toggle('t-cam', 'Camera on the screens', 'Screens in the makerspace may show its picture')}
+        </>}
+      </ul>
+    </StackCard>
+  );
+}
+
+type Draft = { name: string; group: string; process: string; device: string; serial: string; inventory: string; bought: string; warranty: string };
+/** In cards like the overview: what it is, what the printer does, and beside them the label and taking it out of use. */
 function SettingsTab({ machine: m }: { machine: Machine }) {
   const { edit, machines } = useStore();
   const notify = useNotify();
   const navigate = useNavigate();
-  const saved = () => notify({ kind: 'success', title: 'Saved' });
-  const printer = Boolean(m.slots);
+  const [saved, setSaved] = useState<Draft>({ name: m.name, group: m.group ?? '', process: m.process, device: m.device, serial: m.slots ? '0948AD541200123' : '', inventory: '', bought: 'March 2025', warranty: 'March 2027' });
+  const [draft, setDraft] = useState(saved);
+  const changed = (Object.keys(saved) as (keyof Draft)[]).some((key) => saved[key] !== draft[key]);
+  const text = (key: keyof Draft, label: string) => <TextInput id={`s-${key}`} labelText={label} value={draft[key]} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} />;
+  const choice = (key: keyof Draft, label: string, none: string | null, options: string[]) => (
+    <Select id={`s-${key}`} labelText={label} value={draft[key]} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}>{none && <SelectItem value="" text={none} />}{options.map((o) => <SelectItem key={o} value={o} text={o} />)}</Select>
+  );
+  const save = () => {
+    edit(m.id, () => ({ name: draft.name.trim(), group: draft.group || null, process: draft.process, device: draft.device }));
+    setSaved(draft);
+    notify({ kind: 'success', title: 'Saved' });
+  };
   return (
-    <div className="mc-form">
-      <FormPart title={m.place ? 'Place' : 'Machine'}>
-        <TextInput id="s-name" labelText="Name" defaultValue={m.name} onBlur={(event) => { if (event.target.value.trim() && event.target.value !== m.name) { edit(m.id, () => ({ name: event.target.value.trim() })); saved(); } }} />
-        <Select id="s-group" labelText="Looked after by" helperText="The group gets the problems and the maintenance." value={m.group ?? ''} onChange={(event) => { edit(m.id, () => ({ group: event.target.value || null })); saved(); }}><SelectItem value="" text="Nobody yet" />{GROUPS.map((g) => <SelectItem key={g} value={g} text={g} />)}</Select>
-        {!m.place && <>
-          <Select id="s-process" labelText="Process" value={m.process} onChange={(event) => { edit(m.id, () => ({ process: event.target.value })); saved(); }}>{[...new Set(machines.filter((x) => !x.place).map((x) => x.process))].map((p) => <SelectItem key={p} value={p} text={p} />)}</Select>
-          <Select id="s-device" labelText="Shows its state on the website at" defaultValue={m.device} onChange={saved}><SelectItem value="" text="Not on the website" />{[...new Set(machines.map((x) => x.device).filter(Boolean))].map((d) => <SelectItem key={d} value={d} text={d} />)}</Select>
-        </>}
-      </FormPart>
-      {!m.place && <FormPart title="About the device">
-        <TextInput id="s-serial" labelText="Serial number" defaultValue={printer ? '0948AD541200123' : ''} />
-        <TextInput id="s-inventory" labelText="Inventory number" />
-        <div className="mc-two"><TextInput id="s-bought" labelText="Bought" placeholder="March 2025" /><TextInput id="s-warranty" labelText="Warranty until" placeholder="March 2027" /></div>
-      </FormPart>}
-      {printer && <FormPart title="Connection" action={<Button kind="ghost" size="sm" onClick={() => notify({ kind: 'info', title: 'The connection test stays as it is' })}>{m.connection ? 'Edit' : 'Connect'}</Button>}>
-        {m.connection ? <>
-          <dl className="mc-facts"><dt>State</dt><dd className={m.connection === 'offline' ? 'mc-late' : ''}>{m.connection === 'online' ? 'Online, last heard from a moment ago' : 'Offline since 1 Dec, 08:48'}</dd><dt>Connector</dt><dd>Makerspace VM</dd></dl>
-          <div className="mc-switches"><Toggle id="t-runs" size="sm" labelText="Record prints by itself" labelA="Off" labelB="On" defaultToggled /><Toggle id="t-rfid" size="sm" labelText="Mount spools with a chip by itself" labelA="Off" labelB="On" defaultToggled /><Toggle id="t-cam" size="sm" labelText="Camera on the screens" labelA="Off" labelB="On" /></div>
-        </> : <p className="mc-quiet">Not connected. Prints are entered by hand.</p>}
-      </FormPart>}
-      {printer && <FormPart title="Spool inputs" action={<Button kind="ghost" size="sm" onClick={() => notify({ kind: 'info', title: 'The editor for inputs stays as it is' })}>Edit</Button>}>
-        <dl className="mc-facts"><dt>{m.art === 'prusa' ? 'Holder' : m.id === 'h2d' ? 'AMS 2 Pro' : 'AMS'}</dt><dd>{m.slots!.filter((s) => s.name !== 'HT').length} {m.slots!.length === 1 ? 'slot' : 'slots'}</dd>{m.id === 'h2d' && <><dt>AMS HT</dt><dd>1 slot</dd></>}</dl>
-      </FormPart>}
-      <FormPart title="Label for the machine"><Label machine={m} /></FormPart>
-      <FormPart title={m.retired ? 'Retired' : 'No longer in use'}>
-        <p className="mc-quiet">A retired machine takes no jobs. Its jobs and history stay.</p>
-        <div className="mc-buttons"><Button kind="tertiary" size="md" onClick={() => { edit(m.id, () => ({ retired: !m.retired, use: 'yes', why: undefined, note: undefined })); saved(); }}>{m.retired ? 'Use again' : 'Retire'}</Button>
-        {!m.hours && <Button kind="danger--ghost" size="md" renderIcon={TrashCan} onClick={() => { edit(m.id, () => ({ retired: true })); void navigate('/workshop/machines'); }}>Delete</Button>}</div>
-      </FormPart>
+    <div className="mc-page mc-page--settings">
+      <div className="mc-main">
+        <StackCard title={m.place ? 'Place' : 'Machine'}>
+          <div className="mc-two mc-fields">
+            {text('name', 'Name')}
+            {choice('group', 'Working group', 'Nobody yet', GROUPS)}
+            {!m.place && <>
+              {choice('process', 'Process', null, [...new Set(machines.filter((x) => !x.place).map((x) => x.process))])}
+              {choice('device', 'Device on the website', 'Not on the website', [...new Set(machines.map((x) => x.device).filter(Boolean))])}
+              {text('serial', 'Serial number')}
+              {text('inventory', 'Inventory number')}
+              {text('bought', 'Bought')}
+              {text('warranty', 'Warranty until')}
+            </>}
+          </div>
+          {changed && <div className="mc-buttons mc-save"><Button size="md" disabled={!draft.name.trim()} onClick={save}>Save</Button><Button size="md" kind="ghost" onClick={() => setDraft(saved)}>Discard</Button></div>}
+        </StackCard>
+        {m.slots && <PrinterCard machine={m} />}
+      </div>
+      <div className="mc-main">
+        <Label machine={m} />
+        <StackCard title={m.retired ? 'Retired' : 'Out of service'}>
+          <p className="mc-quiet">{m.retired ? 'It takes no jobs and is hidden in the list.' : 'A retired machine takes no jobs and leaves the list. Its runs and history stay.'}</p>
+          <div className="mc-buttons mc-gap"><Button kind="tertiary" size="md" onClick={() => { edit(m.id, () => ({ retired: !m.retired, use: 'yes', why: undefined, note: undefined })); notify({ kind: 'success', title: m.retired ? 'In use again' : 'Retired' }); }}>{m.retired ? 'Use again' : 'Retire'}</Button>
+          {!m.hours && <Button kind="danger--ghost" size="md" renderIcon={TrashCan} onClick={() => { edit(m.id, () => ({ retired: true })); void navigate('/workshop/machines'); }}>Delete</Button>}</div>
+        </StackCard>
+      </div>
     </div>
   );
 }
