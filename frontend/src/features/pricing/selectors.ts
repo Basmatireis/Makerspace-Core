@@ -85,6 +85,23 @@ export function rateSelectors(
       })),
     ]);
   const activeArticles = articles.filter((article) => article.active);
+  const variantRows = (type: MaterialType, section: RateSection): RateSelector[] =>
+    (type.variants ?? []).map((variant) => ({
+      key: `material-${type.id}-${variant.id}`,
+      section,
+      label: variant.name,
+      description: `Variant of ${type.name}`,
+      unit: `€/${unitText(type.unit)}`,
+      kind: 'material',
+      materialTypeId: type.id,
+      materialTypeVariantId: variant.id,
+      parentKey: `material-${type.id}`,
+      parentLabel: type.name,
+      cost: purchaseCost(
+        activeArticles.filter((article) => article.variantId === variant.id),
+        type.unit,
+      ),
+    }));
   // Types used on machines, with their variants.
   const materials = materialTypes
     .filter((type) => type.active && type.machineUse)
@@ -104,22 +121,7 @@ export function rateSelectors(
             type.unit,
           ),
         },
-        ...(type.variants ?? []).map((variant): RateSelector => ({
-          key: `material-${type.id}-${variant.id}`,
-          section: 'material',
-          label: variant.name,
-          description: `Variant of ${type.name}`,
-          unit,
-          kind: 'material',
-          materialTypeId: type.id,
-          materialTypeVariantId: variant.id,
-          parentKey: `material-${type.id}`,
-          parentLabel: type.name,
-          cost: purchaseCost(
-            activeArticles.filter((article) => article.variantId === variant.id),
-            type.unit,
-          ),
-        })),
+        ...variantRows(type, 'material'),
       ];
     });
   // What is only sold: a price for the category, and one for each article that differs from it. Articles of types used on
@@ -130,9 +132,8 @@ export function rateSelectors(
       const own = activeArticles
         .filter((article) => article.materialTypeId === type.id)
         .sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
-      if (!type.active && own.length === 0) return [];
       const key = `material-${type.id}`;
-      return [
+      const category: RateSelector[] = [
         {
           key,
           section: 'article',
@@ -143,6 +144,11 @@ export function rateSelectors(
           materialTypeId: type.id,
           cost: purchaseCost(own, type.unit),
         },
+        ...variantRows(type, 'article'),
+      ];
+      return [
+        // An inactive category takes no new price; what is left in it is listed on its own.
+        ...(type.active ? category : []),
         ...own.map((article): RateSelector => ({
           key: `article-${article.id}`,
           section: 'article',
@@ -151,7 +157,7 @@ export function rateSelectors(
           unit: `€/${unitText(article.unit)}`,
           kind: 'stock_article',
           materialId: article.id,
-          parentKey: key,
+          parentKey: type.active ? key : undefined,
           prices: article.prices ?? [],
           cost: purchaseCost([article], article.unit),
         })),

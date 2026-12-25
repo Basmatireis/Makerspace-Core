@@ -4411,10 +4411,11 @@ func (q *Queries) ListActiveRunUsagesForUpdate(ctx context.Context, runID uuid.U
 const listActiveSnapshotsUsingMaterial = `-- name: ListActiveSnapshotsUsingMaterial :many
 SELECT DISTINCT j.active_pricing_snapshot_id::uuid AS snapshot_id
 FROM machine_run_usages u JOIN machine_runs r ON r.id = u.run_id JOIN machine_jobs j ON j.id = r.job_id
-WHERE u.material_id = $1 AND u.active AND u.ownership = 'makerspace' AND j.active_pricing_snapshot_id IS NOT NULL
+WHERE u.material_id = $1 AND u.ownership = 'makerspace' AND j.active_pricing_snapshot_id IS NOT NULL
 `
 
-// The active pricing snapshots of jobs that used an article of the makerspace.
+// The active pricing snapshots of jobs that used an article of the makerspace, removed usages included: a correction can
+// add them again.
 func (q *Queries) ListActiveSnapshotsUsingMaterial(ctx context.Context, materialID *uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listActiveSnapshotsUsingMaterial, materialID)
 	if err != nil {
@@ -8640,7 +8641,7 @@ func (q *Queries) OverviewDailyActivity(ctx context.Context) ([]OverviewDailyAct
 }
 
 const placeMaterialTypeBeside = `-- name: PlaceMaterialTypeBeside :exec
-UPDATE material_types t SET position = o.position FROM material_types o WHERE t.id = $1 AND o.id = $2
+UPDATE material_types t SET position = o.position, active = o.active FROM material_types o WHERE t.id = $1 AND o.id = $2
 `
 
 type PlaceMaterialTypeBesideParams struct {
@@ -8648,7 +8649,8 @@ type PlaceMaterialTypeBesideParams struct {
 	OtherID uuid.UUID
 }
 
-// Types with the same position are listed by name, so the type stands next to the other one.
+// Types with the same position are listed by name, so the type stands next to the other one. It is
+// as active as the other one.
 func (q *Queries) PlaceMaterialTypeBeside(ctx context.Context, arg PlaceMaterialTypeBesideParams) error {
 	_, err := q.db.Exec(ctx, placeMaterialTypeBeside, arg.ID, arg.OtherID)
 	return err
@@ -9297,6 +9299,7 @@ func (q *Queries) SetMachineJobSignageHidden(ctx context.Context, arg SetMachine
 
 const setMaterialTypeOrder = `-- name: SetMaterialTypeOrder :exec
 UPDATE material_types SET position = array_position(($1::text[])::uuid[], id)
+WHERE id = ANY(($1::text[])::uuid[])
 `
 
 func (q *Queries) SetMaterialTypeOrder(ctx context.Context, ids []string) error {
@@ -10088,14 +10091,14 @@ JOIN machine_run_usages u ON u.run_id = r.id AND u.active AND u.ownership = 'mak
 JOIN materials m ON m.id = u.material_id
 JOIN material_types mt ON mt.id = m.material_type_id
 JOIN machine_job_pricing_snapshot_rules sr
-  ON sr.snapshot_id = j.active_pricing_snapshot_id AND sr.kind IN ('material', 'stock_article') AND sr.material_type_id = mt.id
+  ON sr.snapshot_id = j.active_pricing_snapshot_id AND sr.kind IN ('material', 'stock_article')
      AND NOT sr.missing
-     AND (sr.material_id = m.id OR (sr.material_id IS NULL AND (sr.material_type_variant_id IS NULL OR sr.material_type_variant_id = m.variant_id)))
+     AND (sr.material_id = m.id OR (sr.material_id IS NULL AND sr.material_type_id = mt.id AND (sr.material_type_variant_id IS NULL OR sr.material_type_variant_id = m.variant_id)))
      AND (CASE WHEN sr.material_id IS NOT NULL THEN 1 WHEN sr.material_type_variant_id IS NOT NULL THEN 2 ELSE 3 END) = (
          SELECT min(CASE WHEN x.material_id IS NOT NULL THEN 1 WHEN x.material_type_variant_id IS NOT NULL THEN 2 ELSE 3 END)
          FROM machine_job_pricing_snapshot_rules x
-         WHERE x.snapshot_id = j.active_pricing_snapshot_id AND x.kind IN ('material', 'stock_article') AND x.material_type_id = mt.id
-           AND (x.material_id = m.id OR (x.material_id IS NULL AND (x.material_type_variant_id IS NULL OR x.material_type_variant_id = m.variant_id))))
+         WHERE x.snapshot_id = j.active_pricing_snapshot_id AND x.kind IN ('material', 'stock_article')
+           AND (x.material_id = m.id OR (x.material_id IS NULL AND x.material_type_id = mt.id AND (x.material_type_variant_id IS NULL OR x.material_type_variant_id = m.variant_id))))
 WHERE s.started_at >= $1 AND s.started_at < $2
 GROUP BY mt.id, mt.name ORDER BY lower(mt.name), mt.id
 `
@@ -10113,7 +10116,7 @@ type StatisticMaterialChargesByTypeRow struct {
 
 // Makerspace material of the period's jobs at the material rates of each job's active pricing snapshot, by the
 // article's type. A usage takes the most specific entry of the snapshot that covers it, as job pricing does: the
-// article's own rate, else its variant's, else its type's.
+// article's own rate, else its variant's, else its type's. An entry of the article counts whatever type it had then.
 func (q *Queries) StatisticMaterialChargesByType(ctx context.Context, arg StatisticMaterialChargesByTypeParams) ([]StatisticMaterialChargesByTypeRow, error) {
 	rows, err := q.db.Query(ctx, statisticMaterialChargesByType, arg.FromTime, arg.ToTime)
 	if err != nil {

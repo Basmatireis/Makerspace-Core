@@ -1568,11 +1568,13 @@ VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(unit), sqlc.arg(kind), sqlc.arg(c
 SELECT id FROM material_types ORDER BY id FOR NO KEY UPDATE;
 
 -- name: SetMaterialTypeOrder :exec
-UPDATE material_types SET position = array_position((sqlc.arg(ids)::text[])::uuid[], id);
+UPDATE material_types SET position = array_position((sqlc.arg(ids)::text[])::uuid[], id)
+WHERE id = ANY((sqlc.arg(ids)::text[])::uuid[]);
 
 -- name: PlaceMaterialTypeBeside :exec
--- Types with the same position are listed by name, so the type stands next to the other one.
-UPDATE material_types t SET position = o.position FROM material_types o WHERE t.id = sqlc.arg(id) AND o.id = sqlc.arg(other_id);
+-- Types with the same position are listed by name, so the type stands next to the other one. It is
+-- as active as the other one.
+UPDATE material_types t SET position = o.position, active = o.active FROM material_types o WHERE t.id = sqlc.arg(id) AND o.id = sqlc.arg(other_id);
 
 -- name: InsertMaterialTypeProcess :exec
 INSERT INTO material_type_processes (material_type_id, process_id) VALUES (sqlc.arg(material_type_id), sqlc.arg(process_id));
@@ -1738,10 +1740,11 @@ INSERT INTO website_material_type_names (material_type_id, name)
 SELECT sqlc.arg(id)::uuid, n.name FROM website_material_variant_names n WHERE n.variant_id = sqlc.arg(variant_id);
 
 -- name: ListActiveSnapshotsUsingMaterial :many
--- The active pricing snapshots of jobs that used an article of the makerspace.
+-- The active pricing snapshots of jobs that used an article of the makerspace, removed usages included: a correction can
+-- add them again.
 SELECT DISTINCT j.active_pricing_snapshot_id::uuid AS snapshot_id
 FROM machine_run_usages u JOIN machine_runs r ON r.id = u.run_id JOIN machine_jobs j ON j.id = r.job_id
-WHERE u.material_id = sqlc.arg(material_id) AND u.active AND u.ownership = 'makerspace' AND j.active_pricing_snapshot_id IS NOT NULL;
+WHERE u.material_id = sqlc.arg(material_id) AND u.ownership = 'makerspace' AND j.active_pricing_snapshot_id IS NOT NULL;
 
 -- name: ListWorkItemMaterialTotals :many
 -- Material of jobs (their runs that are not replaced) and of unassigned runs, summed per material type and unit.
@@ -2284,7 +2287,7 @@ ORDER BY lower(mt.name), mt.id;
 -- name: StatisticMaterialChargesByType :many
 -- Makerspace material of the period's jobs at the material rates of each job's active pricing snapshot, by the
 -- article's type. A usage takes the most specific entry of the snapshot that covers it, as job pricing does: the
--- article's own rate, else its variant's, else its type's.
+-- article's own rate, else its variant's, else its type's. An entry of the article counts whatever type it had then.
 SELECT mt.id::text AS key, mt.name AS label,
        round(sum(u.quantity * material_unit_factor(COALESCE(u.material_unit, m.unit)) / material_unit_factor(sr.unit) * sr.rate), 2)::numeric AS value
 FROM machine_jobs j
@@ -2294,14 +2297,14 @@ JOIN machine_run_usages u ON u.run_id = r.id AND u.active AND u.ownership = 'mak
 JOIN materials m ON m.id = u.material_id
 JOIN material_types mt ON mt.id = m.material_type_id
 JOIN machine_job_pricing_snapshot_rules sr
-  ON sr.snapshot_id = j.active_pricing_snapshot_id AND sr.kind IN ('material', 'stock_article') AND sr.material_type_id = mt.id
+  ON sr.snapshot_id = j.active_pricing_snapshot_id AND sr.kind IN ('material', 'stock_article')
      AND NOT sr.missing
-     AND (sr.material_id = m.id OR (sr.material_id IS NULL AND (sr.material_type_variant_id IS NULL OR sr.material_type_variant_id = m.variant_id)))
+     AND (sr.material_id = m.id OR (sr.material_id IS NULL AND sr.material_type_id = mt.id AND (sr.material_type_variant_id IS NULL OR sr.material_type_variant_id = m.variant_id)))
      AND (CASE WHEN sr.material_id IS NOT NULL THEN 1 WHEN sr.material_type_variant_id IS NOT NULL THEN 2 ELSE 3 END) = (
          SELECT min(CASE WHEN x.material_id IS NOT NULL THEN 1 WHEN x.material_type_variant_id IS NOT NULL THEN 2 ELSE 3 END)
          FROM machine_job_pricing_snapshot_rules x
-         WHERE x.snapshot_id = j.active_pricing_snapshot_id AND x.kind IN ('material', 'stock_article') AND x.material_type_id = mt.id
-           AND (x.material_id = m.id OR (x.material_id IS NULL AND (x.material_type_variant_id IS NULL OR x.material_type_variant_id = m.variant_id))))
+         WHERE x.snapshot_id = j.active_pricing_snapshot_id AND x.kind IN ('material', 'stock_article')
+           AND (x.material_id = m.id OR (x.material_id IS NULL AND x.material_type_id = mt.id AND (x.material_type_variant_id IS NULL OR x.material_type_variant_id = m.variant_id))))
 WHERE s.started_at >= sqlc.arg(from_time) AND s.started_at < sqlc.arg(to_time)
 GROUP BY mt.id, mt.name ORDER BY lower(mt.name), mt.id;
 

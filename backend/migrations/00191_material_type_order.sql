@@ -11,4 +11,5 @@ FROM (
 ) o WHERE o.id = t.id;
 
 -- +goose Down
+-- The order staff set is lost.
 ALTER TABLE material_types DROP COLUMN position;

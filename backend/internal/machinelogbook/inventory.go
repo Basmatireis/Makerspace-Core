@@ -640,7 +640,7 @@ func (s *Service) UpdateMaterialTx(
 	}
 	v.variant = variantName
 	if materialType.ID != current.MaterialTypeID || !sameUUID(variantID, current.VariantID) {
-		if err = pinSnapshotRates(ctx, q, id, current.MaterialTypeID, current.VariantID, current.Unit); err != nil {
+		if err = pinSnapshotRates(ctx, q, id, current.MaterialTypeID, current.VariantID, current.Name, current.Unit); err != nil {
 			return Material{}, err
 		}
 	}

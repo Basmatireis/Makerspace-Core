@@ -321,6 +321,11 @@
   gap: $spacing-02;
 }
 
+// The field has a visible label here, so the buttons move down beside the field.
+.inv-variant-row--split > :not(:first-child) {
+  margin-block-start: $spacing-06;
+}
+
 .inv-variant-rate-edit {
   display: flex;
   align-items: center;

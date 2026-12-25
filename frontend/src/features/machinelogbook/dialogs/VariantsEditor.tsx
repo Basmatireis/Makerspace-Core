@@ -55,13 +55,16 @@ function SplitVariantRow({
   });
   const ready = name.trim() !== '' && !split.isPending;
   return (
-    <div className="inv-variant-row">
+    <div className="inv-variant-row inv-variant-row--split">
       <TextInput
         id={`variant-split-${variant.id}`}
         size="sm"
         labelText={`Name of the new type for ${variant.name}`}
         helperText="Its articles move to the new type. Prices, jobs and the place on the website stay as they are."
         autoComplete="off"
+        // Replaces the row whose button was used, so focus must follow it.
+        // eslint-disable-next-line jsx-a11y/no-autofocus -- keeps keyboard focus where the person was
+        autoFocus
         maxLength={120}
         value={name}
         invalid={split.isError}
@@ -113,7 +116,8 @@ function VariantRow({ type, variant }: { type: MaterialType; variant: MaterialTy
   const inUse = variant.materialCount > 0 || variant.pricingRuleCount > 0;
   const changed = name.trim() !== variant.name && name.trim() !== '';
   const busy = rename.isPending || remove.isPending;
-  const [splitting, setSplitting] = useState(false);
+  // null until the split was opened once; false after cancelling it, when its button takes the focus back.
+  const [splitting, setSplitting] = useState<boolean | null>(null);
   if (splitting) return <SplitVariantRow type={type} variant={variant} onClose={() => setSplitting(false)} />;
   return (
     <div className="inv-variant-row">
@@ -152,6 +156,8 @@ function VariantRow({ type, variant }: { type: MaterialType; variant: MaterialTy
         kind="ghost"
         size="sm"
         label={`Make ${variant.name} a type of its own`}
+        // eslint-disable-next-line jsx-a11y/no-autofocus -- returns the focus after cancelling
+        autoFocus={splitting === false}
         disabled={busy}
         onClick={() => setSplitting(true)}
       >

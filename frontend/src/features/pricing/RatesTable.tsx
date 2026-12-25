@@ -24,14 +24,14 @@ import { fallbackOf, inheritedOf, RATE_SECTIONS, ruleOf, selectorName, type Rate
 function RateValue({
   group,
   selector,
-  articles,
+  articles = [],
   canEdit,
   onEdit,
 }: {
   group: PricingGroup;
   selector: RateSelector;
-  /** The rows nested under this one. */
-  articles: RateSelector[];
+  /** The articles of a category. */
+  articles?: RateSelector[];
   canEdit: boolean;
   onEdit: () => void;
 }) {
@@ -45,7 +45,11 @@ function RateValue({
       : selector.section === 'article'
         ? fallbackOf(group, selector)
         : undefined;
-  const marker = variant ? 'inherited' : 'category price';
+  const marker = variant
+    ? 'inherited'
+    : fallback && 'source' in fallback && fallback.source === 'material_type_variant'
+      ? 'variant price'
+      : 'category price';
   // The accessible name starts with the visible text and says which row and group the button changes.
   const target = ` for ${selectorName(selector)} in ${group.name}`;
   if (rule || fallback) {
@@ -75,7 +79,7 @@ function RateValue({
   }
   const article = selector.section === 'article';
   // A category without a price is fine as long as each of its articles has one.
-  const unpriced = articles.filter((row) => !ruleOf(group, row)).length;
+  const unpriced = articles.filter((row) => !ruleOf(group, row) && !fallbackOf(group, row)).length;
   const nothing = variant
     ? 'No rate'
     : articles.length === 0
@@ -130,11 +134,17 @@ export function RatesTable({
   const matchedParents = new Set(
     term ? selectors.filter((s) => s.parentKey && matches(s)).map((s) => s.parentKey) : [],
   );
+  // A type that matches itself keeps all of its rows.
+  const matchedTypes = new Set(selectors.filter((s) => !s.parentKey && matches(s)).map((s) => s.key));
   const shown = term
     ? selectors.filter((selector) =>
-        selector.parentKey ? matches(selector) : matches(selector) || matchedParents.has(selector.key),
+        selector.parentKey
+          ? matches(selector) || matchedTypes.has(selector.parentKey)
+          : matches(selector) || matchedParents.has(selector.key),
       )
     : selectors;
+  const articlesOf = (row: RateSelector) =>
+    selectors.filter((selector) => selector.kind === 'stock_article' && selector.parentKey === row.key);
   const isExpanded = (selector: RateSelector) => expanded.has(selector.key) || matchedParents.has(selector.key);
   const columns = active.length + 2;
   return (
@@ -202,7 +212,7 @@ export function RatesTable({
                         <RateValue
                           group={group}
                           selector={row}
-                          articles={rows.filter((other) => other.parentKey === row.key)}
+                          articles={articlesOf(row)}
                           canEdit={canEdit}
                           onEdit={() => setEditing({ group, selector: row })}
                         />

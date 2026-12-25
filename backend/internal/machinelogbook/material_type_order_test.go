@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
+	machinelogbookdb "github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook/db"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/google/uuid"
@@ -96,6 +97,21 @@ func TestSplittingAVariantKeepsArticlesPricesAndOldJobs(t *testing.T) {
 	if got := result.Job; price(got.CalculatedPrice) != "15" || got.PricingSnapshot.Revision != 1 {
 		t.Fatalf("corrected job: %s revision %d", price(got.CalculatedPrice), got.PricingSnapshot.Revision)
 	}
+
+	// The statistic counts the material under the type the article has now, at the rate of the job.
+	charges, err := machinelogbookdb.New(f.pool).StatisticMaterialChargesByType(
+		ctx, machinelogbookdb.StatisticMaterialChargesByTypeParams{
+			FromTime: time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), ToTime: time.Now().AddDate(1, 0, 0),
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(charges, func(row machinelogbookdb.StatisticMaterialChargesByTypeRow) bool {
+		value, _ := row.Value.Float64Value()
+		return row.Key == split.ID.String() && value.Float64 == 4
+	}) {
+		t.Fatalf("charges of the new type: %+v", charges)
+	}
 }
 
 func TestSplittingAVariantWithoutARateTakesTheTypesRate(t *testing.T) {
@@ -114,6 +130,27 @@ func TestSplittingAVariantWithoutARateTakesTheTypesRate(t *testing.T) {
 	}
 	if got := priceIn(t, moved, f.group.ID); moved.MaterialTypeID != split.ID || got.Rate != "0.1" {
 		t.Fatalf("moved article: %+v price %+v", moved, got)
+	}
+}
+
+func TestSplittingAnInactiveTypeStaysInactive(t *testing.T) {
+	f := newVariantFixture(t)
+	ctx := t.Context()
+	matte, _, _ := f.pricedArticles(t)
+	editor := restrictedPrincipal(t, f.pool, authorization.InventoryArticlesManage)
+	_, err := f.s.SplitMaterialTypeVariant(ctx, editor, ids.New(), *matte.VariantID, "Elsewhere "+f.suffix, &f.request)
+	if !apperror.IsCode(err, "not_found") {
+		t.Fatalf("variant of another type: %v", err)
+	}
+	if _, err = f.pool.Exec(ctx, `UPDATE material_types SET active = false WHERE id = $1`, f.materialType.ID); err != nil {
+		t.Fatal(err)
+	}
+	split, err := f.s.SplitMaterialTypeVariant(ctx, editor, f.materialType.ID, *matte.VariantID, "Hidden "+f.suffix, &f.request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if split.Active {
+		t.Fatal("the split made an inactive type active")
 	}
 }
 

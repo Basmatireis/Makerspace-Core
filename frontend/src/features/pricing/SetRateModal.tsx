@@ -94,7 +94,9 @@ export function SetRateModal({
       onClose();
     },
   });
-  const belowCost = Number(parsed) > 0 && !!selector.cost?.known && Number(parsed) < selector.cost.max;
+  // Compared with the cost as it is shown, so that a rate equal to it is not below it.
+  const belowCost =
+    Number(parsed) > 0 && !!selector.cost?.known && Number(parsed) < Number(selector.cost.max.toPrecision(3));
   const invalid = text.trim() !== '' && parsed === null;
   const helper = article
     ? fallback

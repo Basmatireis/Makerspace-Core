@@ -105,7 +105,8 @@ func (s *Service) SplitMaterialTypeVariant(
 		if err != nil {
 			return err
 		}
-		if err = moveVariantRates(ctx, q, variant, created.ID); err != nil {
+		rates, err := moveVariantRates(ctx, q, variant, created.ID)
+		if err != nil {
 			return err
 		}
 		if err = copyVariantWebsite(ctx, q, variant, created.ID); err != nil {
@@ -117,9 +118,10 @@ func (s *Service) SplitMaterialTypeVariant(
 		if err = writeAuditWithMetadata(
 			ctx, tx, p, "material_type.variant_split", "material_type", typeID, requestID, []string{"variants"},
 			map[string]any{
-				"variantId":     variantID.String(),
-				"newTypeId":     created.ID.String(),
-				"countArticles": strconv.Itoa(articles),
+				"variantId":         variantID.String(),
+				"newTypeId":         created.ID.String(),
+				"countArticles":     strconv.Itoa(articles),
+				"countPricingRules": strconv.Itoa(rates),
 			},
 		); err != nil {
 			return err
@@ -148,7 +150,7 @@ func moveVariantArticles(
 		return 0, err
 	}
 	for _, article := range articles {
-		if err = pinSnapshotRates(ctx, q, article.ID, source.ID, &variant.ID, article.Unit); err != nil {
+		if err = pinSnapshotRates(ctx, q, article.ID, source.ID, &variant.ID, article.Name, article.Unit); err != nil {
 			return 0, err
 		}
 		name := article.Name
@@ -168,22 +170,24 @@ func moveVariantArticles(
 	return len(articles), nil
 }
 
+// moveVariantRates gives the type made from a variant its rates, and returns how many there are.
 func moveVariantRates(
 	ctx context.Context,
 	q *machinelogbookdb.Queries,
 	variant machinelogbookdb.MaterialTypeVariant,
 	targetID uuid.UUID,
-) error {
-	if _, err := q.MovePricingRulesOfVariantToType(ctx, machinelogbookdb.MovePricingRulesOfVariantToTypeParams{
+) (int, error) {
+	moved, err := q.MovePricingRulesOfVariantToType(ctx, machinelogbookdb.MovePricingRulesOfVariantToTypeParams{
 		MaterialTypeID: &targetID, VariantID: &variant.ID,
-	}); err != nil {
-		return databaseError(err)
+	})
+	if err != nil {
+		return 0, databaseError(err)
 	}
 	inherited, err := q.ListTypeRatesMissingInType(ctx, machinelogbookdb.ListTypeRatesMissingInTypeParams{
 		MaterialTypeID: &variant.MaterialTypeID, OtherTypeID: &targetID,
 	})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	for _, rule := range inherited {
 		if _, err = q.CreatePricingRule(ctx, machinelogbookdb.CreatePricingRuleParams{
@@ -194,11 +198,11 @@ func moveVariantRates(
 			MaterialUnit:   rule.MaterialUnit,
 			Rate:           rule.Rate,
 		}); err != nil {
-			return databaseError(err)
+			return 0, databaseError(err)
 		}
 	}
 	_, err = q.DeleteInactivePricingRulesOfVariant(ctx, variant.ID)
-	return databaseError(err)
+	return int(moved) + len(inherited), databaseError(err)
 }
 
 func copyVariantWebsite(
@@ -224,7 +228,7 @@ func pinSnapshotRates(
 	q *machinelogbookdb.Queries,
 	materialID, typeID uuid.UUID,
 	variantID *uuid.UUID,
-	unit string,
+	name, unit string,
 ) error {
 	snapshots, err := q.ListActiveSnapshotsUsingMaterial(ctx, &materialID)
 	if err != nil {
@@ -247,8 +251,8 @@ func pinSnapshotRates(
 			SnapshotID:     snapshotID,
 			SourceRuleID:   rule.SourceRuleID,
 			Kind:           string(PricingRuleStockArticle),
-			Label:          rule.Label,
-			Selector:       rule.Selector,
+			Label:          name,
+			Selector:       snapshotSelectorText(name),
 			MaterialTypeID: rule.MaterialTypeID,
 			MaterialID:     &materialID,
 			Unit:           rule.Unit,

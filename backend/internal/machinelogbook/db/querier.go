@@ -208,7 +208,8 @@ type Querier interface {
 	ListActiveJobRunIDs(ctx context.Context, jobID *uuid.UUID) ([]uuid.UUID, error)
 	ListActiveOrganizationsOfPeople(ctx context.Context, personIds []uuid.UUID) ([]ListActiveOrganizationsOfPeopleRow, error)
 	ListActiveRunUsagesForUpdate(ctx context.Context, runID uuid.UUID) ([]MachineRunUsage, error)
-	// The active pricing snapshots of jobs that used an article of the makerspace.
+	// The active pricing snapshots of jobs that used an article of the makerspace, removed usages included: a correction can
+	// add them again.
 	ListActiveSnapshotsUsingMaterial(ctx context.Context, materialID *uuid.UUID) ([]uuid.UUID, error)
 	ListActiveSpoolLabelsWithPrefix(ctx context.Context, prefix string) ([]string, error)
 	ListDeletedInventoryTransactions(ctx context.Context) ([]ListDeletedInventoryTransactionsRow, error)
@@ -344,7 +345,8 @@ type Querier interface {
 	// jobs count: their foreign key would otherwise be nulled out by the delete.
 	OrganizationIsReferenced(ctx context.Context, id uuid.UUID) (bool, error)
 	OverviewDailyActivity(ctx context.Context) ([]OverviewDailyActivityRow, error)
-	// Types with the same position are listed by name, so the type stands next to the other one.
+	// Types with the same position are listed by name, so the type stands next to the other one. It is
+	// as active as the other one.
 	PlaceMaterialTypeBeside(ctx context.Context, arg PlaceMaterialTypeBesideParams) error
 	PurgeInventoryTransaction(ctx context.Context, id uuid.UUID) (int64, error)
 	PurgeMachineJob(ctx context.Context, id uuid.UUID) (int64, error)
@@ -407,7 +409,7 @@ type Querier interface {
 	StatisticMaterialByMonth(ctx context.Context, arg StatisticMaterialByMonthParams) ([]StatisticMaterialByMonthRow, error)
 	// Makerspace material of the period's jobs at the material rates of each job's active pricing snapshot, by the
 	// article's type. A usage takes the most specific entry of the snapshot that covers it, as job pricing does: the
-	// article's own rate, else its variant's, else its type's.
+	// article's own rate, else its variant's, else its type's. An entry of the article counts whatever type it had then.
 	StatisticMaterialChargesByType(ctx context.Context, arg StatisticMaterialChargesByTypeParams) ([]StatisticMaterialChargesByTypeRow, error)
 	StatisticMaterialCostByType(ctx context.Context, arg StatisticMaterialCostByTypeParams) ([]StatisticMaterialCostByTypeRow, error)
 	// Inventory value consumed by failed or cancelled runs (net of their corrections) plus disposals and negative stock
