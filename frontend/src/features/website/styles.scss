@@ -29,6 +29,9 @@
   margin-block-end: $spacing-05;
   @include type-style('heading-03');
 }
+.ws-stack > .ws-section-title {
+  margin-block-end: 0;
+}
 .ws-heading {
   @include type-style('heading-03');
 }
@@ -273,6 +276,7 @@ $site-quiet: #6b6785;
   margin-inline: -#{$spacing-03};
   padding: $spacing-03;
   min-block-size: 8rem;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .ws-site__body > button {
@@ -300,6 +304,9 @@ $site-quiet: #6b6785;
   font-weight: 900;
   line-height: 1.1;
   text-transform: uppercase;
+}
+.ws-site__body li {
+  line-height: inherit;
 }
 .ws-site__body :is(ul, ol) {
   padding-inline-start: $spacing-06;
