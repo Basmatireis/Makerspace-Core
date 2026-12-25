@@ -99,8 +99,6 @@ export function ScanPage() {
         <Now machine={m} />
         <Button onClick={() => setReporting(true)}>Report a problem</Button>
         {!m.place && m.use !== 'no' && <Button kind="tertiary" onClick={() => notify({ kind: 'info', title: 'The job form stays as it is' })}>New job</Button>}
-        {m.tip && <p className="mc-tip">{m.tip}</p>}
-        {m.helpers.some((h) => h.here) && <p><span className="mc-quiet">Ask</span> {m.helpers.filter((h) => h.here).map((h) => h.name).join(' or ')}</p>}
         {m.problems.length > 0 && <div className="mc-phone__problems"><h3>Already reported</h3><ul>{m.problems.map((p) => <li key={p.id}>{p.text}</li>)}</ul></div>}
       </div>
       {reporting && <ReportDialog machine={m} onClose={() => setReporting(false)} />}

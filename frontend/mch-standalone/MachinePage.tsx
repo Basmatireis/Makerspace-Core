@@ -39,7 +39,7 @@ function Jobs({ machine: m }: { machine: Machine }) {
   );
 }
 
-/** In this order: what is it doing, what is in it, what has to be done and who can help. */
+/** In this order: what is it doing, what is in it, what has to be done. */
 function Overview({ machine: m, onReport, onStatus }: { machine: Machine; onReport: () => void; onStatus: () => void }) {
   const facts = ([['Hours', m.hours && `${m.hours} h`], ['Printer', m.connection && (m.connection === 'online' ? 'Online' : 'Offline since 1 Dec')], ['Temperature', m.temps]] as const).filter(([, value]) => value);
   return (
@@ -50,12 +50,7 @@ function Overview({ machine: m, onReport, onStatus }: { machine: Machine; onRepo
         <div className="mc-band__side"><StatusButton machine={m} onClick={onStatus} /><WatchButton machine={m} />{facts.length > 0 && <dl className="mc-facts">{facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl>}</div>
       </section>
       {m.slots && <StackCard title="Filament" className="mc-flush mc-full"><Slots machine={m} /></StackCard>}
-      <StackCard title="To do" action={<Button kind="ghost" size="sm" onClick={onReport}>Report a problem</Button>}><ToDo machine={m} /></StackCard>
-      <StackCard title="Help">
-          {m.tip && <p className="mc-tip">{m.tip}</p>}
-          {m.helpers.length > 0 ? <ul className="mc-before">{m.helpers.map((h) => <li key={h.name}><span>{h.name}</span><span className="mc-quiet">{h.here ? 'Here now' : 'Not here'}</span></li>)}</ul> : <p className="mc-quiet">Nobody is trained on this yet.</p>}
-          {m.links.length > 0 && <ul className="mc-links">{m.links.map((l) => <li key={l}><CarbonLink href="#" onClick={(event: React.MouseEvent) => event.preventDefault()}>{l}</CarbonLink></li>)}</ul>}
-      </StackCard>
+      <StackCard title="To do" className="mc-full" action={<Button kind="ghost" size="sm" onClick={onReport}>Report a problem</Button>}><ToDo machine={m} /></StackCard>
     </div>
   );
 }
@@ -94,7 +89,7 @@ function Label({ machine: m }: { machine: Machine }) {
   useEffect(() => { void toDataURL(`https://app.makerspace.htugraz.at/m/${m.id}`, { margin: 1, width: 256 }).then(setUrl); }, [m.id]);
   return (
     <div className="mc-label">
-      <div className="mc-label__paper">{url && <img src={url} alt="QR code of this machine" />}<div><strong>{m.name}</strong><span>Scan for help, or to report a problem</span></div></div>
+      <div className="mc-label__paper">{url && <img src={url} alt="QR code of this machine" />}<div><strong>{m.name}</strong><span>Scan to see its status or report a problem</span></div></div>
       <div className="mc-buttons"><Button size="md" kind="tertiary" renderIcon={Printer} onClick={() => notify({ kind: 'info', title: 'Prints like the spool labels' })}>Print label</Button><Button size="md" kind="ghost" onClick={() => void navigate(`/scan/${m.id}`)}>See what a phone shows</Button></div>
     </div>
   );
