@@ -35,16 +35,6 @@ export interface CreateWorkingGroupTodoRequest {
      * @maximum 730
      */
   repeatEveryDays?: number;
-  /** A machine of the group; required for usage thresholds. */
+  /** A machine of the group. */
   machineId?: UUIDv7;
-  /**
-     * @minimum 1
-     * @maximum 100000
-     */
-  repeatEveryRunHours?: number;
-  /**
-     * @minimum 1
-     * @maximum 100000
-     */
-  repeatEveryRuns?: number;
 }

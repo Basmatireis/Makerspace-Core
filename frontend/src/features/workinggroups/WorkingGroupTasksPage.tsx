@@ -3,7 +3,7 @@ import { InlineNotification, Modal } from '@carbon/react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { apiErrorCode } from '../../api/http-client';
-import type { WorkingGroup } from '../../api/generated/models';
+import type { MaintenancePlan, WorkingGroup } from '../../api/generated/models';
 import {
   markWorkingGroupTodoDone,
   reopenWorkingGroupTicket,
@@ -18,6 +18,10 @@ import { EmptyState, ErrorState, InlineLoadingState } from '../../app/PageState'
 import { useNotify } from '../../app/toasts';
 import { useCurrentUser } from '../auth/auth';
 import { PageSectionTabs } from '../machinelogbook/components/machineParts';
+import { isDue } from '../machines/machineModel';
+import { PlanPanel } from '../machines/Maintenance';
+import { DoMaintenanceDialog, PlanDialog as MaintenancePlanDialog } from '../machines/MaintenanceDialogs';
+import { usePlans } from '../machines/queries';
 import {
   canManageWorkingGroups,
   orderGroups,
@@ -35,6 +39,7 @@ import { TaskToolbar, type TaskView } from './TaskToolbar';
 import {
   isMineTask,
   isOpen,
+  maintenanceTask,
   personName,
   statusOf,
   ticketTask,
@@ -52,11 +57,17 @@ type Dialog =
   | { type: 'todo' }
   | { type: 'plan'; task: Task; columnId?: string }
   | { type: 'close'; task: Task }
+  | { type: 'maintenance'; plan: MaintenancePlan }
+  | { type: 'maintenance-plan'; plan: MaintenancePlan }
   | { type: 'columns'; groupId: string };
 
 const ALL = 'all';
+const KIND_HEADING = { ticket: 'Ticket', todo: 'To-do', maintenance: 'Maintenance' };
 
-/** Working groups → Tickets & to-dos: the combined list or board of tickets and to-dos of one group or of all. */
+/**
+ * Working groups → Tickets & to-dos: the combined list or board of tickets and to-dos of one group or of all, and in
+ * the list also the maintenance of machines that is due soon.
+ */
 export function WorkingGroupTasksPage() {
   const currentUser = useCurrentUser();
   const me = currentUser.person.id;
@@ -66,6 +77,7 @@ export function WorkingGroupTasksPage() {
   const groupsQuery = useQuery(workingGroupsOptions);
   const ticketsQuery = useQuery(workingGroupTicketsOptions);
   const todosQuery = useQuery(workingGroupTodosOptions);
+  const plans = usePlans();
   const groups = useMemo(() => orderGroups(groupsQuery.data?.items ?? []), [groupsQuery.data]);
   const detailQueries = useQueries({
     queries: groups.map((group) => ({ ...workingGroupOptions(group.id), staleTime: 30_000 })),
@@ -101,8 +113,13 @@ export function WorkingGroupTasksPage() {
   const view: TaskView = selectedGroup && params.get('view') === 'board' ? 'board' : 'list';
 
   const allTasks = useMemo(
-    () => [...(ticketsQuery.data?.items ?? []).map(ticketTask), ...(todosQuery.data?.items ?? []).map(todoTask)],
-    [ticketsQuery.data, todosQuery.data],
+    () => [
+      ...(ticketsQuery.data?.items ?? []).map(ticketTask),
+      ...(todosQuery.data?.items ?? []).map(todoTask),
+      // Like the to-dos, maintenance is listed for the people who may do it.
+      ...plans.filter((plan) => plan.canChange && isDue(plan)).map((plan) => maintenanceTask(plan, today)),
+    ],
+    [ticketsQuery.data, todosQuery.data, plans, today],
   );
   const scoped = useMemo(
     () => allTasks.filter((task) => groupId === ALL || task.groupId === groupId),
@@ -136,6 +153,7 @@ export function WorkingGroupTasksPage() {
       options: [
         { id: 'ticket', label: 'Ticket' },
         { id: 'todo', label: 'To-do' },
+        { id: 'maintenance', label: 'Maintenance' },
       ],
     },
     {
@@ -252,11 +270,17 @@ export function WorkingGroupTasksPage() {
   const canWriteTodo = selectedGroup ? insideGroup(selectedGroup.id) : insideGroups.length > 0;
   const todoGroups = selectedGroup ? [selectedGroup] : insideGroups;
   const canEditColumns = Boolean(selectedGroup && (detail?.canEdit ?? false));
-  const panel = selected ? (
+  const panel = selected?.plan ? (
+    <PlanPanel
+      plan={selected.plan}
+      onDo={() => open({ type: 'maintenance', plan: selected.plan! })}
+      onEdit={() => open({ type: 'maintenance-plan', plan: selected.plan! })}
+    />
+  ) : selected ? (
     <TaskPanel
       key={selected.key}
       task={selected}
-      group={details.get(selected.groupId)}
+      group={details.get(selected.groupId ?? '')}
       me={me}
       onPlan={(task) => open({ type: 'plan', task })}
       onAnswer={(task) => open({ type: 'close', task })}
@@ -353,7 +377,7 @@ export function WorkingGroupTasksPage() {
           open
           passiveModal
           size="md"
-          modalHeading={selected.kind === 'ticket' ? 'Ticket' : 'To-do'}
+          modalHeading={KIND_HEADING[selected.kind]}
           onRequestClose={() => {
             setSelectedKey(null);
             window.setTimeout(() => rowOpener.current?.focus(), 0);
@@ -373,6 +397,8 @@ export function WorkingGroupTasksPage() {
         <PlanDialog task={dialog.task} columnId={dialog.columnId} me={me} onClose={closeDialog} />
       )}
       {dialog?.type === 'close' && <CloseTicketDialog task={dialog.task} onClose={closeDialog} />}
+      {dialog?.type === 'maintenance' && <DoMaintenanceDialog plan={dialog.plan} onClose={closeDialog} />}
+      {dialog?.type === 'maintenance-plan' && <MaintenancePlanDialog plan={dialog.plan} onClose={closeDialog} />}
       {dialog?.type === 'columns' && <EditColumnsDialog groupId={dialog.groupId} onClose={closeDialog} />}
     </PageShell>
   );

@@ -51,7 +51,6 @@ import type {
   SetWorkingGroupColumnsRequest,
   SetWorkingGroupFinanceRulesRequest,
   SetWorkingGroupLinkRequest,
-  SetWorkingGroupMachinesRequest,
   SetWorkingGroupStatusRequest,
   UUIDv7,
   UpdateWorkingGroupBudgetPeriodRequest,
@@ -73,7 +72,6 @@ import type {
   WorkingGroupIncome,
   WorkingGroupIncomeList,
   WorkingGroupList,
-  WorkingGroupMachineOptionList,
   WorkingGroupNote,
   WorkingGroupNoteList,
   WorkingGroupPersonOptionList,
@@ -195,30 +193,6 @@ export const getListWorkingGroupPeopleUrl = (params?: ListWorkingGroupPeoplePara
 export const listWorkingGroupPeople = async (params?: ListWorkingGroupPeopleParams, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupPersonOptionList> => {
 
   return apiFetch<WorkingGroupPersonOptionList>(getListWorkingGroupPeopleUrl(params),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-export const getListWorkingGroupMachinesUrl = () => {
-
-
-
-
-  return `/api/v1/working-groups/machines`
-}
-
-/**
- * Requires `working_groups.read` and either `working_groups.manage` or leading at least one working group. Every machine with the working group it is already assigned to, if any.
- * @summary List machines a working group can look after
- */
-export const listWorkingGroupMachines = async ( options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupMachineOptionList> => {
-
-  return apiFetch<WorkingGroupMachineOptionList>(getListWorkingGroupMachinesUrl(),
   {
     ...options,
     method: 'GET'
@@ -377,31 +351,6 @@ export const setWorkingGroupLead = async (groupId: string,
 );}
 
 
-export const getSetWorkingGroupMachinesUrl = (groupId: string,) => {
-
-
-
-
-  return `/api/v1/working-groups/${groupId}/machines`
-}
-
-/**
- * Requires `working_groups.manage` or leading this group. Replaces the set. A machine that belongs to another group answers 409 `machine_in_other_working_group` with `details.machineId`.
- * @summary Set the machines a group looks after
- */
-export const setWorkingGroupMachines = async (groupId: string,
-    setWorkingGroupMachinesRequest: SetWorkingGroupMachinesRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroup> => {
-
-  return apiFetch<WorkingGroup>(getSetWorkingGroupMachinesUrl(groupId),
-  {
-    ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(setWorkingGroupMachinesRequest)
-  }
-);}
-
-
 export const getAddWorkingGroupPlaceUrl = (groupId: string,) => {
 
 
@@ -411,7 +360,7 @@ export const getAddWorkingGroupPlaceUrl = (groupId: string,) => {
 }
 
 /**
- * Requires `working_groups.manage` or leading this group. A place is free text without a machine.
+ * Requires `working_groups.manage`. A place is free text without a machine.
  * @summary Add a place
  */
 export const addWorkingGroupPlace = async (groupId: string,
@@ -437,7 +386,7 @@ export const getRemoveWorkingGroupPlaceUrl = (groupId: string,
 }
 
 /**
- * Requires `working_groups.manage` or leading this group.
+ * Requires `working_groups.manage`.
  * @summary Remove a place
  */
 export const removeWorkingGroupPlace = async (groupId: string,
@@ -2397,7 +2346,7 @@ export const getCreateWorkingGroupTicketUrl = () => {
 }
 
 /**
- * Requires `working_groups.read`. The machine, when given, must belong to the group (422 `machine_not_in_working_group`).
+ * Requires `working_groups.read`. A ticket for a machine or place goes to the group that looks after it, so groupId may be left out; a groupId that is not that group answers 422 `machine_not_in_working_group`. useStatus also sets the status of the machine or place.
  * @summary Write a ticket
  */
 export const createWorkingGroupTicket = async (createWorkingGroupTicketRequest: CreateWorkingGroupTicketRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupTicketDetail> => {
@@ -2749,7 +2698,7 @@ export const getCreateWorkingGroupTodoUrl = () => {
 }
 
 /**
- * Requires being inside the group. Without a column the to-do goes to the group's first column. A machine must belong to the group (422 `machine_not_in_working_group`); usage thresholds need a machine (422 `machine_required`).
+ * Requires being inside the group. Without a column the to-do goes to the group's first column. A machine must belong to the group (422 `machine_not_in_working_group`). Maintenance that comes back is a plan of `/machine-maintenance` instead.
  * @summary Add a to-do
  */
 export const createWorkingGroupTodo = async (createWorkingGroupTodoRequest: CreateWorkingGroupTodoRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupTodoDetail> => {
@@ -2846,7 +2795,7 @@ export const getMarkWorkingGroupTodoDoneUrl = (todoId: string,) => {
 }
 
 /**
- * Requires being inside the group (404 otherwise). A repeating to-do (by days, operating hours or runs) creates the next open one in the same transaction; `nextTodoId` names it. Its due date is today plus the interval in days, or without one the day its usage threshold is expected at the use so far (a year without use to go by); counting starts again now.
+ * Requires being inside the group (404 otherwise). A repeating to-do creates the next open one in the same transaction, due after its interval from today; `nextTodoId` names it.
  * @summary Mark a to-do as done
  */
 export const markWorkingGroupTodoDone = async (todoId: string, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupTodoDetail> => {

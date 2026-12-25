@@ -75,7 +75,7 @@ const tour: GuideDefinition = {
     {
       id: 'machines',
       title: 'Machines',
-      body: "You're now on Machines. Each machine shows its availability, what it is doing now and when it last worked. Click a machine for its panel.",
+      body: "You're now on Machines. Each machine shows whether you can use it, what it is doing now and what has to be done on it. Click a machine for its details.",
       target: '[data-guide="workshop-machines-table"]',
       placement: 'top',
       highlight: 'element',
@@ -83,8 +83,8 @@ const tour: GuideDefinition = {
     },
     {
       id: 'machine-tabs',
-      title: 'Processes and printers',
-      body: 'Processes group machines by the kind of work. Printers holds the 3D printer connections and their notifications.',
+      title: 'Maintenance',
+      body: 'Maintenance lists what has to be done on the machines regularly and what is due next.',
       target: '[data-guide="workshop-machines-tabs"]',
       placement: 'bottom',
       requires: canReadMachines,

@@ -91,7 +91,7 @@ export function TaskSummary({ tasks, today, me, status, scope, onStatus, onScope
         onClick={() => onScope(scope === 'unassigned' ? null : 'unassigned')}
         rows={[
           ['Tickets', String(unassigned.filter((task) => task.kind === 'ticket').length)],
-          ['To-dos', String(unassigned.filter((task) => task.kind === 'todo').length)],
+          ['To-dos', String(unassigned.filter((task) => task.kind !== 'ticket').length)],
           ['Waiting longest', waiting === null ? '–' : plural(waiting, 'day')],
           ['Due this week', String(unassigned.filter(thisWeek).length)],
         ]}

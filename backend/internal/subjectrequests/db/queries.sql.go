@@ -361,7 +361,13 @@ SELECT ((SELECT count(*) FROM working_group_tickets
     + (SELECT count(*) FROM working_group_comments WHERE author_person_id = $1::uuid)
     + (SELECT count(*) FROM working_group_notes WHERE author_person_id = $1::uuid)
     + (SELECT count(*) FROM machines WHERE condition_changed_by = $1::uuid AND condition_note IS NOT NULL)
-    + (SELECT count(*) FROM working_group_places WHERE status_changed_by = $1::uuid AND status_note IS NOT NULL))::bigint AS total
+    + (SELECT count(*) FROM working_group_places WHERE status_changed_by = $1::uuid AND status_note IS NOT NULL)
+    + (SELECT count(*) FROM working_group_status_changes WHERE changed_by_person_id = $1::uuid)
+    + (SELECT count(*) FROM machine_maintenance_plans
+          WHERE assignee_person_id = $1::uuid OR created_by_person_id = $1::uuid
+             OR working_by_person_id = $1::uuid)
+    + (SELECT count(*) FROM machine_maintenance_records WHERE done_by_person_id = $1::uuid)
+    + (SELECT count(*) FROM machine_hour_readings WHERE read_by_person_id = $1::uuid))::bigint AS total
 `
 
 func (q *Queries) CountWorkingGroupTasks(ctx context.Context, subjectPerson uuid.UUID) (int64, error) {
@@ -956,14 +962,14 @@ SELECT jsonb_build_object(
             'assigned', t.assignee_person_id = $1::uuid,
             'dueOn', t.due_on, 'createdAt', t.created_at, 'updatedAt', t.updated_at, 'closedAt', t.closed_at)
             || CASE WHEN t.author_person_id = $1::uuid
-                    THEN jsonb_build_object('subject', t.subject, 'body', t.body, 'blocksUse', t.blocks_use)
+                    THEN jsonb_build_object('subject', t.subject, 'body', t.body, 'useStatus', t.use_status)
                     ELSE '{}'::jsonb END
             ORDER BY t.created_at), '[]'::jsonb)
-        FROM working_group_tickets t JOIN working_groups g ON g.id = t.group_id
+        FROM working_group_tickets t LEFT JOIN working_groups g ON g.id = t.group_id
         WHERE t.author_person_id = $1::uuid OR t.assignee_person_id = $1::uuid),
     'follows', (SELECT COALESCE(jsonb_agg(jsonb_build_object('group', g.name, 'since', f.created_at) ORDER BY f.created_at), '[]'::jsonb)
         FROM working_group_ticket_followers f
-        JOIN working_group_tickets t ON t.id = f.ticket_id JOIN working_groups g ON g.id = t.group_id
+        JOIN working_group_tickets t ON t.id = f.ticket_id LEFT JOIN working_groups g ON g.id = t.group_id
         WHERE f.person_id = $1::uuid),
     'todos', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
             'group', g.name, 'title', d.title, 'dueOn', d.due_on, 'doneAt', d.done_at,
@@ -977,7 +983,7 @@ SELECT jsonb_build_object(
         FROM working_group_comments c
         LEFT JOIN working_group_tickets ct ON ct.id = c.ticket_id
         LEFT JOIN working_group_todos cd ON cd.id = c.todo_id
-        JOIN working_groups g ON g.id = COALESCE(ct.group_id, cd.group_id)
+        LEFT JOIN working_groups g ON g.id = COALESCE(ct.group_id, cd.group_id)
         WHERE c.author_person_id = $1::uuid),
     'notes', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
             'group', g.name, 'public', n.is_public, 'text', n.text, 'createdAt', n.created_at) ORDER BY n.created_at), '[]'::jsonb)
@@ -995,11 +1001,33 @@ SELECT jsonb_build_object(
               UNION ALL
               SELECT g.name, pl.name, pl.status, pl.status_note, pl.status_until, pl.status_changed_at
               FROM working_group_places pl JOIN working_groups g ON g.id = pl.group_id
-              WHERE pl.status_changed_by = $1::uuid AND pl.status_note IS NOT NULL) s)
+              WHERE pl.status_changed_by = $1::uuid AND pl.status_note IS NOT NULL) s),
+    'statusChanges', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'item', COALESCE(m.name, pl.name), 'status', sc.status, 'note', sc.note, 'changedAt', sc.changed_at) ORDER BY sc.changed_at), '[]'::jsonb)
+        FROM working_group_status_changes sc
+        LEFT JOIN machines m ON m.id = sc.machine_id
+        LEFT JOIN working_group_places pl ON pl.id = sc.place_id
+        WHERE sc.changed_by_person_id = $1::uuid),
+    'maintenancePlans', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'machine', m.name, 'task', mp.task, 'assigned', mp.assignee_person_id = $1::uuid,
+            'created', mp.created_by_person_id = $1::uuid,
+            'workingSince', CASE WHEN mp.working_by_person_id = $1::uuid THEN mp.working_since END,
+            'createdAt', mp.created_at) ORDER BY mp.created_at), '[]'::jsonb)
+        FROM machine_maintenance_plans mp JOIN machines m ON m.id = mp.machine_id
+        WHERE mp.assignee_person_id = $1::uuid OR mp.created_by_person_id = $1::uuid
+           OR mp.working_by_person_id = $1::uuid),
+    'maintenanceDone', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'machine', m.name, 'kind', mr.kind, 'task', mr.task, 'note', mr.note, 'at', mr.done_at) ORDER BY mr.done_at), '[]'::jsonb)
+        FROM machine_maintenance_records mr JOIN machines m ON m.id = mr.machine_id
+        WHERE mr.done_by_person_id = $1::uuid),
+    'hourReadings', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'machine', m.name, 'hours', hr.hours, 'at', hr.read_at) ORDER BY hr.read_at), '[]'::jsonb)
+        FROM machine_hour_readings hr JOIN machines m ON m.id = hr.machine_id
+        WHERE hr.read_by_person_id = $1::uuid)
 )::jsonb AS document
 `
 
-// The subject's own tickets (text only when they wrote them), assignments, to-dos, comments, pinboard notes and status notes. Follows name only the group and the time: the ticket text
+// The subject's own tickets (text only when they wrote them), assignments, to-dos, comments, pinboard notes, status notes and machine maintenance. Follows name only the group and the time: the ticket text
 // belongs to its author.
 func (q *Queries) ExportWorkingGroupTasks(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error) {
 	row := q.db.QueryRow(ctx, exportWorkingGroupTasks, subjectPerson)

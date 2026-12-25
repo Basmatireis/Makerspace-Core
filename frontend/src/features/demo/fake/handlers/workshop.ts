@@ -5,6 +5,7 @@ import type {
   MachineJobUsage,
   MachineRunDetail,
   MachineRunRecording,
+  MaintenancePlan,
   Operator,
   WorkItem,
 } from '../../../../api/generated/models';
@@ -46,6 +47,42 @@ export function machineView(store: DemoStore, machine: Machine): Machine {
         ]
       : [],
   };
+}
+
+const DAY_MS = 86_400_000;
+
+/** One plan that is due soon and one for later, on the first two machines. */
+function maintenancePlans(store: DemoStore): MaintenancePlan[] {
+  const [first, second] = store.machines;
+  const plan = (machine: Machine, values: Pick<MaintenancePlan, 'id' | 'task' | 'due'> & Partial<MaintenancePlan>) => ({
+    machineId: machine.id,
+    machineName: machine.name,
+    steps: [],
+    blocksUse: false,
+    aheadDays: 7,
+    records: [],
+    isMine: false,
+    canChange: false,
+    version: 1,
+    ...values,
+  });
+  return [
+    plan(first, {
+      id: '01990000-0000-7000-8000-000000000e01',
+      task: 'Grease the Z screws',
+      everyDays: 90,
+      minutes: 20,
+      part: 'Lithium grease',
+      steps: ['Move the bed down', 'Wipe off the old grease', 'Put new grease on the screws'],
+      due: { state: 'soon', by: 'days', days: 4, used: 86, limit: 90 },
+    }),
+    plan(second, {
+      id: '01990000-0000-7000-8000-000000000e02',
+      task: 'Replace the carbon filter',
+      everyDays: 180,
+      due: { state: 'later', by: 'days', days: 96, used: 84, limit: 180 },
+    }),
+  ];
 }
 
 const operatorOf = (store: DemoStore, personId: unknown): Operator | undefined => {
@@ -246,6 +283,19 @@ export function registerWorkshop(router: DemoRouter<DemoStore>): void {
     .get('/machines/{machineId}', ({ store, params }) => {
       const machine = store.machines.find((item) => item.id === params.machineId);
       return machine ? ok(machineView(store, machine)) : notFound('Machine');
+    })
+    .get('/machines/{machineId}/hours', ({ store, params }) => {
+      const machine = store.machines.find((item) => item.id === params.machineId);
+      if (!machine) return notFound('Machine');
+      const hours = (machineView(store, machine).runtimeSeconds ?? 0) / 3600;
+      return ok({ hours, runHours: hours });
+    })
+    .get('/machines/{machineId}/history', ({ store }) =>
+      ok({ items: [], periods: [], windowStart: new Date(store.now.getTime() - 90 * DAY_MS).toISOString() }),
+    )
+    .get('/machine-maintenance', ({ store, query }) => {
+      const machineId = query.get('machineId');
+      return ok({ items: maintenancePlans(store).filter((plan) => !machineId || plan.machineId === machineId) });
     })
     .get('/machines/{machineId}/printer', ({ store, params }) => {
       const machine = store.machines.find((item) => item.id === params.machineId);

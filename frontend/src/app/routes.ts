@@ -75,12 +75,13 @@ export const FilamentSpoolDetailPage = lazy(() =>
   })),
 );
 export const MachinesPage = lazy(() =>
-  import('../features/machinelogbook/MachinesPage').then(({ MachinesPage }) => ({ default: MachinesPage })),
+  import('../features/machines/MachinesPage').then(({ MachinesPage }) => ({ default: MachinesPage })),
 );
-export const MachineDetailPage = lazy(() =>
-  import('../features/machinelogbook/MachineDetailPage').then(({ MachineDetailPage }) => ({
-    default: MachineDetailPage,
-  })),
+export const MachinePage = lazy(() =>
+  import('../features/machines/MachinePage').then(({ MachinePage }) => ({ default: MachinePage })),
+);
+export const MachineSetupPage = lazy(() =>
+  import('../features/machines/MachineSetupPage').then(({ MachineSetupPage }) => ({ default: MachineSetupPage })),
 );
 export const StatisticsPage = lazy(() =>
   import('../features/machinelogbook/StatisticsPage').then(({ StatisticsPage }) => ({ default: StatisticsPage })),

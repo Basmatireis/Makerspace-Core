@@ -15,6 +15,7 @@ import type {
   WorkItem,
 } from '../src/api/generated/models';
 import { defaultPublicBrandingConfiguration } from './branding-fixtures';
+import { careMock, emptyCare } from './machine-care-mock';
 import { welcomeTourSeen } from './guide-progress';
 
 /**
@@ -769,6 +770,8 @@ export function createWorld(permissions: string[] = staffPermissions) {
     runs,
     activity,
     printerProfile,
+    /** Hours, history, maintenance and the working group of the machines; see machine-care-mock.ts. */
+    care: emptyCare(),
     statistics,
     statisticsRequests,
     requests,
@@ -1726,6 +1729,14 @@ export async function installMachinesJobsApi(page: Page, world: World = createWo
       return notFound(route);
 
     // Machines › Printers and the printer setup page (see printerMock below).
+    const careResponse = careMock(world.care, world.machines, method, path, params);
+    if (careResponse) {
+      return route.fulfill({
+        status: careResponse.status ?? 200,
+        contentType: 'application/json',
+        body: careResponse.body === undefined ? undefined : JSON.stringify(careResponse.body),
+      });
+    }
     const printerResponse = printerMock(world, method, path, params, body);
     if (printerResponse) return ok(route, printerResponse.body, printerResponse.status);
 

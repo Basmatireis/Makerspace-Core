@@ -16,7 +16,7 @@ import { ids, jobFixture, recordedRun } from '../../../test/machineRuns';
 import { testQueryClient } from '../../../test/render';
 import { server } from '../../../test/server';
 import { LocalServicesPage } from '../../localservices/LocalServicesPage';
-import { MachinesPage } from '../MachinesPage';
+import { MachinesPage } from '../../machines/MachinesPage';
 import { JobDetailPage } from '../JobDetailPage';
 import { RunDetailPage } from '../RunDetailPage';
 import { machineLogbookPaths } from '../shared/paths';
@@ -608,7 +608,7 @@ describe('Recording settings', () => {
     auth.permissions = [PermissionId.machine_jobsread, PermissionId.machinesread];
     serve();
     renderWith('/workshop/machines?tab=recording', '/workshop/machines', <MachinesPage />);
-    expect(await screen.findByRole('tab', { name: 'Processes' })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Maintenance' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Recording' })).not.toBeInTheDocument();
   });
 });

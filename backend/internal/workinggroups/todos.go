@@ -12,7 +12,6 @@ import (
 	workinggroupsdb "github.com/Basmatireis/Makerspace-Core/backend/internal/workinggroups/db"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // ListTodos lists the open and done to-dos of the groups the caller is inside, optionally of one group. For everybody
@@ -30,7 +29,7 @@ func (s *Service) ListTodos(ctx context.Context, p authorization.Principal, grou
 	}
 	items := make([]Todo, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, todoForCaller(p, row))
+		items = append(items, todoFromRow(row))
 	}
 	if err := attachLatestComments(ctx, workinggroupsdb.New(s.pool), p, nil, items); err != nil {
 		return nil, err
@@ -74,8 +73,7 @@ func (s *Service) CreateTodo(
 		if err := validateRepeat(input.RepeatEveryDays); err != nil {
 			return err
 		}
-		rules := usageRules{machine: input.MachineID, hours: input.RepeatEveryRunHours, runs: input.RepeatEveryRuns}
-		if err := validateUsageRules(ctx, q, input.GroupID, rules, true); err != nil {
+		if err := requireGroupMachine(ctx, q, input.GroupID, input.MachineID); err != nil {
 			return err
 		}
 		if input.AssigneePersonID != nil {
@@ -90,22 +88,16 @@ func (s *Service) CreateTodo(
 			}
 			column = *input.ColumnID
 		} else {
-			columns, err := q.ListWorkingGroupColumns(ctx, input.GroupID)
-			if err != nil {
+			if column, err = firstColumn(ctx, q, input.GroupID); err != nil {
 				return err
 			}
-			if len(columns) == 0 {
-				return apperror.New(http.StatusUnprocessableEntity, "working_group_column_required", "The group has no column")
-			}
-			column = columns[0].ID
 		}
 		id := ids.New()
 		creator := p.PersonID
 		if err := q.CreateWorkingGroupTodo(ctx, workinggroupsdb.CreateWorkingGroupTodoParams{
 			ID: id, GroupID: input.GroupID, Title: title, AssigneePersonID: input.AssigneePersonID,
 			DueOn: dateParam(&input.DueOn), ColumnID: column, RepeatEveryDays: intPtr32(input.RepeatEveryDays),
-			CreatedByPersonID: &creator, MachineID: input.MachineID, RepeatEveryRunHours: intPtr32(input.RepeatEveryRunHours),
-			RepeatEveryRuns: intPtr32(input.RepeatEveryRuns), UsageSince: usageSinceParam(rules.counts(), time.Now()),
+			CreatedByPersonID: &creator, MachineID: input.MachineID,
 		}); err != nil {
 			return err
 		}
@@ -184,44 +176,20 @@ func (s *Service) UpdateTodo(
 				changed = append(changed, "repeatEveryDays")
 			}
 		}
-		rules := usageRules{machine: core.MachineID, hours: intValue(core.RepeatEveryRunHours), runs: intValue(core.RepeatEveryRuns)}
-		before := rules
-		if input.Machine.Set && !sameID(input.Machine.Value, rules.machine) {
-			rules.machine = input.Machine.Value
+		machine := core.MachineID
+		if input.Machine.Set && !sameID(input.Machine.Value, machine) {
+			machine = input.Machine.Value
+			if err := requireGroupMachine(ctx, q, core.GroupID, machine); err != nil {
+				return err
+			}
 			changed = append(changed, "machineId")
-		}
-		if input.RepeatEveryRunHours.Set && !sameInt(input.RepeatEveryRunHours.Value, rules.hours) {
-			rules.hours = input.RepeatEveryRunHours.Value
-			changed = append(changed, "repeatEveryRunHours")
-		}
-		if input.RepeatEveryRuns.Set && !sameInt(input.RepeatEveryRuns.Value, rules.runs) {
-			rules.runs = input.RepeatEveryRuns.Value
-			changed = append(changed, "repeatEveryRuns")
 		}
 		if len(changed) == 0 {
 			return nil
 		}
-		machineChanged := !sameID(rules.machine, before.machine)
-		// The machine must belong to the group whenever counting starts on it: a new machine, or thresholds coming
-		// back. A machine that left the group meanwhile keeps counting until the to-do is done.
-		if err := validateUsageRules(ctx, q, core.GroupID, rules, machineChanged || (rules.counts() && !before.counts())); err != nil {
-			return err
-		}
-		// Counting starts again with a new machine or when thresholds come back; a changed threshold is compared
-		// again by the next usage pass.
-		usageSince, usageReached := core.UsageSince, core.UsageReached
-		switch {
-		case !rules.counts():
-			usageSince, usageReached = usageSinceParam(false, time.Time{}), nil
-		case machineChanged || !before.counts():
-			usageSince, usageReached = usageSinceParam(true, time.Now()), nil
-		case !sameInt(rules.hours, before.hours) || !sameInt(rules.runs, before.runs):
-			usageReached = nil
-		}
 		if _, err := q.UpdateWorkingGroupTodo(ctx, workinggroupsdb.UpdateWorkingGroupTodoParams{
 			ID: id, Title: title, AssigneePersonID: assignee, DueOn: dateParam(due), ColumnID: column, RepeatEveryDays: repeat,
-			MachineID: rules.machine, RepeatEveryRunHours: intPtr32(rules.hours), RepeatEveryRuns: intPtr32(rules.runs),
-			UsageSince: usageSince, UsageReached: usageReached,
+			MachineID: machine,
 		}); err != nil {
 			return err
 		}
@@ -229,10 +197,8 @@ func (s *Service) UpdateTodo(
 	})
 }
 
-// MarkTodoDone marks a to-do as done. A repeating to-do (by days, operating hours or runs) creates the next open one
-// with the same title, assignee, column, machine and repeat rules in the same transaction. Its due date is today plus
-// the interval in days; without one, the day the usage threshold is expected at the pace of the cycle just done.
-// Counting the machine's use starts again now.
+// MarkTodoDone marks a to-do as done. A repeating to-do creates the next open one with the same title, assignee,
+// column, machine and interval in the same transaction, due after the interval from today.
 func (s *Service) MarkTodoDone(
 	ctx context.Context,
 	p authorization.Principal,
@@ -244,36 +210,7 @@ func (s *Service) MarkTodoDone(
 		if core.DoneAt.Valid {
 			return stateConflict("The to-do is already done")
 		}
-		rules := usageRules{machine: core.MachineID, hours: intValue(core.RepeatEveryRunHours), runs: intValue(core.RepeatEveryRuns)}
-		if rules.machine != nil {
-			belongs, err := q.MachineBelongsToWorkingGroup(ctx, workinggroupsdb.MachineBelongsToWorkingGroupParams{
-				GroupID: core.GroupID, MachineID: *rules.machine,
-			})
-			if err != nil {
-				return err
-			}
-			if !belongs {
-				// The machine left the group: the next to-do of the series does not count it any more.
-				rules.machine = nil
-			}
-		}
-		if rules.machine == nil {
-			// Without the machine (deleted or no longer the group's) the series goes on by days only.
-			rules.hours, rules.runs = nil, nil
-		}
-		var cycle workinggroupsdb.ListWorkingGroupTodosRow
-		if rules.counts() && core.RepeatEveryDays == nil {
-			rows, err := q.ListWorkingGroupTodos(ctx, workinggroupsdb.ListWorkingGroupTodosParams{
-				CallerPersonID: &p.PersonID, CallerManage: true, ID: &id, RowLimit: 1,
-			})
-			if err != nil {
-				return err
-			}
-			if len(rows) == 1 {
-				cycle = rows[0]
-			}
-		}
-		repeats := core.RepeatEveryDays != nil || rules.counts()
+		repeats := core.RepeatEveryDays != nil
 		if _, err := q.SetWorkingGroupTodoDone(ctx, workinggroupsdb.SetWorkingGroupTodoDoneParams{ID: id, Done: true}); err != nil {
 			return err
 		}
@@ -281,8 +218,7 @@ func (s *Service) MarkTodoDone(
 		successor := false
 		if repeats {
 			exists, existsErr := q.OpenWorkingGroupTodoSuccessorExists(ctx, workinggroupsdb.OpenWorkingGroupTodoSuccessorExistsParams{
-				GroupID: core.GroupID, Title: core.Title, RepeatEveryDays: core.RepeatEveryDays, MachineID: rules.machine,
-				RepeatEveryRunHours: intPtr32(rules.hours), RepeatEveryRuns: intPtr32(rules.runs), ID: id,
+				GroupID: core.GroupID, Title: core.Title, RepeatEveryDays: core.RepeatEveryDays, MachineID: core.MachineID, ID: id,
 			})
 			if existsErr != nil {
 				return existsErr
@@ -302,22 +238,14 @@ func (s *Service) MarkTodoDone(
 					assignee = nil
 				}
 			}
-			moment := time.Now()
-			now := moment.In(s.location)
-			days := usageFallbackDays
-			if core.RepeatEveryDays != nil {
-				days = int(*core.RepeatEveryDays)
-			} else if cycle.UsageSince.Valid {
-				days = nextUsageDueDays(cycle.UsageSince.Time, moment, cycle.UsageRunSeconds, cycle.UsageRuns, rules.hours, rules.runs)
-			}
-			due := time.Date(now.Year(), now.Month(), now.Day()+days, 0, 0, 0, 0, time.UTC)
+			now := time.Now().In(s.location)
+			due := time.Date(now.Year(), now.Month(), now.Day()+int(*core.RepeatEveryDays), 0, 0, 0, 0, time.UTC)
 			nextID := ids.New()
 			creator := p.PersonID
 			if err := q.CreateWorkingGroupTodo(ctx, workinggroupsdb.CreateWorkingGroupTodoParams{
 				ID: nextID, GroupID: core.GroupID, Title: core.Title, AssigneePersonID: assignee, DueOn: dateParam(&due),
 				ColumnID: core.ColumnID, RepeatEveryDays: core.RepeatEveryDays, CreatedByPersonID: &creator,
-				MachineID: rules.machine, RepeatEveryRunHours: intPtr32(rules.hours), RepeatEveryRuns: intPtr32(rules.runs),
-				UsageSince: usageSinceParam(rules.counts(), moment),
+				MachineID: core.MachineID,
 			}); err != nil {
 				return err
 			}
@@ -467,23 +395,13 @@ func loadTodoDetail(ctx context.Context, q *workinggroupsdb.Queries, p authoriza
 	if err != nil {
 		return TodoDetail{}, err
 	}
-	detail := TodoDetail{Todo: todoForCaller(p, rows[0]), Comments: make([]Comment, 0, len(comments))}
+	detail := TodoDetail{Todo: todoFromRow(rows[0]), Comments: make([]Comment, 0, len(comments))}
 	for _, c := range comments {
 		detail.Comments = append(detail.Comments, Comment{
 			ID: c.ID, Author: personRef(c.AuthorPersonID, c.AuthorName), Text: c.Text, Internal: c.Internal, CreatedAt: c.CreatedAt,
 		})
 	}
 	return detail, nil
-}
-
-// todoForCaller is the to-do as the caller may see it: the use of the machine (its operating hours and runs) is a
-// machine metric and needs machines.read like everywhere else; the thresholds themselves stay visible.
-func todoForCaller(p authorization.Principal, row workinggroupsdb.ListWorkingGroupTodosRow) Todo {
-	todo := todoFromRow(row)
-	if !p.Has(authorization.MachinesRead) {
-		todo.Usage = nil
-	}
-	return todo
 }
 
 func todoFromRow(row workinggroupsdb.ListWorkingGroupTodosRow) Todo {
@@ -493,16 +411,42 @@ func todoFromRow(row workinggroupsdb.ListWorkingGroupTodosRow) Todo {
 		value := int(*row.RepeatEveryDays)
 		repeat = &value
 	}
-	hours, runs := intValue(row.RepeatEveryRunHours), intValue(row.RepeatEveryRuns)
 	return Todo{
 		ID: row.ID, GroupID: row.GroupID, GroupName: row.GroupName, Title: row.Title,
-		MachineID: row.MachineID, MachineName: row.MachineName, RepeatEveryRunHours: hours, RepeatEveryRuns: runs,
-		Usage:    todoUsage(row, hours, runs, time.Now()),
+		MachineID: row.MachineID, MachineName: row.MachineName,
 		Assignee: personRef(row.AssigneePersonID, row.AssigneeName), CreatedBy: personRef(row.CreatedByPersonID, row.CreatorName),
 		DueOn: *due, ColumnID: row.ColumnID, RepeatEveryDays: repeat, Done: row.DoneAt.Valid, DoneAt: timeValue(row.DoneAt),
 		IsMine: row.IsMine, CommentCount: row.CommentCount, Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		Link: taskLink(row.LinkKind, row.LinkID, row.LinkTitle, row.LinkStatus),
 	}
+}
+
+// requireGroupMachine checks that a to-do's machine, if any, belongs to the group.
+func requireGroupMachine(ctx context.Context, q *workinggroupsdb.Queries, groupID uuid.UUID, machineID *uuid.UUID) error {
+	if machineID == nil {
+		return nil
+	}
+	belongs, err := q.MachineBelongsToWorkingGroup(ctx, workinggroupsdb.MachineBelongsToWorkingGroupParams{
+		GroupID: groupID, MachineID: *machineID,
+	})
+	if err != nil {
+		return err
+	}
+	if !belongs {
+		return machineNotInGroup(*machineID)
+	}
+	return nil
+}
+
+func firstColumn(ctx context.Context, q *workinggroupsdb.Queries, groupID uuid.UUID) (uuid.UUID, error) {
+	columns, err := q.ListWorkingGroupColumns(ctx, groupID)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if len(columns) == 0 {
+		return uuid.Nil, apperror.New(http.StatusUnprocessableEntity, "working_group_column_required", "The group has no column")
+	}
+	return columns[0].ID, nil
 }
 
 func validateRepeat(days *int) error {
@@ -514,22 +458,7 @@ func validateRepeat(days *int) error {
 
 // createdTodoFields are the fields a new to-do sets, for its audit event.
 var createdTodoFields = []string{
-	"groupId", "title", "assigneePersonId", "dueOn", "columnId", "repeatEveryDays", "machineId", "repeatEveryRunHours", "repeatEveryRuns",
-}
-
-func intValue(value *int32) *int {
-	if value == nil {
-		return nil
-	}
-	result := int(*value)
-	return &result
-}
-
-func usageSinceParam(counts bool, at time.Time) pgtype.Timestamptz {
-	if !counts {
-		return pgtype.Timestamptz{}
-	}
-	return pgtype.Timestamptz{Time: at.UTC(), Valid: true}
+	"groupId", "title", "assigneePersonId", "dueOn", "columnId", "repeatEveryDays", "machineId",
 }
 
 func intPtr32(value *int) *int32 {

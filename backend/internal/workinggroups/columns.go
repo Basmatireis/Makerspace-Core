@@ -128,7 +128,7 @@ func (s *Service) SetColumns(
 		}
 		for _, id := range removed {
 			if err := q.MoveWorkingGroupTicketsToColumn(ctx, workinggroupsdb.MoveWorkingGroupTicketsToColumnParams{
-				GroupID: groupID, FromColumnID: &id, ToColumnID: &entries[0].id,
+				GroupID: &groupID, FromColumnID: &id, ToColumnID: &entries[0].id,
 			}); err != nil {
 				return err
 			}
@@ -181,6 +181,32 @@ func requireColumn(ctx context.Context, q *workinggroupsdb.Queries, groupID, col
 		apperror.New(http.StatusUnprocessableEntity, "working_group_column_not_found", "The column does not belong to this group"),
 		"columnId", columnID,
 	)
+}
+
+// requireInsideTicket is requireInside for a ticket: one without a group (a machine nobody looks after) belongs to management.
+func requireInsideTicket(ctx context.Context, q *workinggroupsdb.Queries, p authorization.Principal, groupID *uuid.UUID) error {
+	if groupID != nil {
+		return requireInside(ctx, q, p, *groupID)
+	}
+	if !p.Has(authorization.WorkingGroupsManage) {
+		return apperror.PermissionDenied
+	}
+	return nil
+}
+
+// requireTicketAssignee allows a member of the group, and the caller, who is inside but may be management without being
+// a member.
+func requireTicketAssignee(ctx context.Context, q *workinggroupsdb.Queries, p authorization.Principal, groupID *uuid.UUID, personID uuid.UUID) error {
+	if personID == p.PersonID {
+		return nil
+	}
+	if groupID == nil {
+		return withDetail(
+			apperror.New(http.StatusUnprocessableEntity, "assignee_not_in_group", "Nobody else can be assigned without a group"),
+			"personId", personID,
+		)
+	}
+	return requireAssignee(ctx, q, *groupID, personID)
 }
 
 // requireAssignee checks that the assignee is a member of the group.

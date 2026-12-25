@@ -1,47 +1,42 @@
-import { useState } from 'react';
-import { Button, Tag } from '@carbon/react';
-import {
-  Add,
-  CheckmarkFilled,
-  ChevronDown,
-  ChevronUp,
-  Edit,
-  ErrorFilled,
-  InformationFilled,
-  TrashCan,
-  WarningAltFilled,
-} from '@carbon/icons-react';
+import type { ReactNode } from 'react';
+import { Button, IconButton, Link as CarbonLink } from '@carbon/react';
+import { Add, ArrowRight, Calendar, Checkmark, Pin, Tools, TrashCan, WarningAltFilled } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
-import type { EventParticipation, WorkingGroupNote, WorkingGroupStatusItem } from '../../api/generated/models';
+import { Link, useNavigate } from 'react-router-dom';
+import type { EventParticipation, WorkingGroupNote } from '../../api/generated/models';
 import { formatDate } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
 import { hasAnyPermission } from '../auth/permissions';
+import { rangeLabel } from '../events/format';
 import { accentOf, freePlacesOf, nextStartOf } from '../events/home/model';
 import { upcomingParticipationQueryOptions } from '../events/queries';
-import { rangeLabel } from '../events/format';
-import { DirectoryTable, type Column } from '../machinelogbook/shared/DirectoryTable';
+import { machineLogbookPaths } from '../machinelogbook/shared/paths';
+import { currentItemName } from '../machinelogbook/shared/status';
+import { useCan } from '../machinelogbook/shared/useCan';
+import { isDue, type MachineItem } from '../machines/machineModel';
+import { DueStatus, GroupedTable, MachineStatus, TwoLines } from '../machines/MachineParts';
+import { useMachineItems, usePlans } from '../machines/queries';
 import PinboardSkeleton from './PinboardSkeleton';
-import { OpenButton, RowComments } from './RowComments';
-import { ChangeStatusDialog, PinNoteDialog, StatusTag } from './StatusParts';
+import { PinNoteDialog } from './PinNoteDialog';
 import { WriteTicketDialog } from './TaskDialogs';
 import { useDialogOpener } from './useDialogOpener';
 import { useNoteRemoval } from './useNoteRemoval';
 import {
   canManageWorkingGroups,
   workingGroupNotesOptions,
-  workingGroupStatusOptions,
   workingGroupsOptions,
   workingGroupTicketsOptions,
   workingGroupTodosOptions,
 } from './queries';
-import { STATUS_LABEL, STATUS_SEVERITY, STATUS_WINDOW_DAYS, backAround, type StatusTarget } from './statusModel';
+import { RowComments } from './RowComments';
+import { backAround, taskLink } from './statusModel';
 import {
   bucketOf,
   dueHint,
-  formatDateOnly,
   isOpen,
+  maintenanceTask,
   personName,
+  plural,
   ticketTask,
   todayOn,
   todoTask,
@@ -50,49 +45,112 @@ import {
 import './workinggroups.scss';
 import '../dashboard/pinboard.scss';
 
-type Row =
-  | { id: string; type: 'event'; event: EventParticipation; startsAt: string; endsAt: string }
-  | { id: string; type: 'yours'; task: Task }
-  | { id: string; type: 'status'; item: WorkingGroupStatusItem }
-  | { id: string; type: 'note'; note: WorkingGroupNote };
+/** One line of the pinboard. */
+interface Line {
+  id: string;
+  kind: ReactNode;
+  text: string;
+  sub?: ReactNode;
+  from?: string;
+  when?: ReactNode;
+  /** Where the line leads; notes lead nowhere. */
+  to?: string;
+  note?: WorkingGroupNote;
+}
 
-const STATUS_ICON = {
-  ok: CheckmarkFilled,
-  limited: WarningAltFilled,
-  maintenance: InformationFilled,
-  out_of_order: ErrorFilled,
-} as const;
+const Kind = ({ icon: Icon, children }: { icon: typeof Pin; children: string }) => (
+  <span className="mc-status">
+    <Icon aria-hidden="true" />
+    {children}
+  </span>
+);
 
-/** Machines that no working group looks after are listed under this heading. */
 const NO_GROUP = 'No working group';
+const WORST_FIRST = ['out_of_order', 'maintenance', 'check', 'limited'];
 
-const notOkFirst = (a: WorkingGroupStatusItem, b: WorkingGroupStatusItem) =>
-  STATUS_SEVERITY[a.status] - STATUS_SEVERITY[b.status] || a.name.localeCompare(b.name);
+function machineLine(item: MachineItem): Line {
+  const until = backAround(item.condition.until);
+  return {
+    id: item.id,
+    kind: <MachineStatus item={item} />,
+    text: item.name,
+    sub: item.state === 'check' && item.current ? currentItemName(item.current) : item.condition.note,
+    from: item.group?.name ?? NO_GROUP,
+    when: until && `${until.charAt(0).toUpperCase()}${until.slice(1)}`,
+    to:
+      item.kind === 'machine'
+        ? machineLogbookPaths.machine(item.id)
+        : `${machineLogbookPaths.machines()}?machine=${item.id}`,
+  };
+}
 
-function noteTag(note: WorkingGroupNote) {
-  const label = !note.groupId ? 'Makerspace note' : note.public ? 'Public note' : 'Group note';
-  return (
-    <Tag size="sm" type="outline">
-      {label}
-    </Tag>
-  );
+function taskLine(task: Task, today: string): Line {
+  const about = task.plan?.machineName ?? task.ticket?.machineName ?? task.ticket?.placeName;
+  return {
+    id: task.key,
+    kind: task.plan ? (
+      <Kind icon={Tools}>Maintenance</Kind>
+    ) : task.ticket ? (
+      <Kind icon={WarningAltFilled}>Ticket</Kind>
+    ) : (
+      <Kind icon={Checkmark}>To-do</Kind>
+    ),
+    text: task.title,
+    sub:
+      about || task.commentCount > 0 ? (
+        <>
+          {about}
+          {task.commentCount > 0 && <RowComments task={task} />}
+        </>
+      ) : undefined,
+    from: task.groupName ?? NO_GROUP,
+    when: task.plan ? <DueStatus plan={task.plan} /> : (dueHint(task, today)?.text ?? ''),
+    to: taskLink(task),
+  };
+}
+
+function eventLine(event: EventParticipation, now: number): Line[] {
+  const next = event.eventPinned ? nextStartOf(event, now) : null;
+  if (!next) return [];
+  const free = freePlacesOf(event, now);
+  return [
+    {
+      id: `event:${event.eventId}`,
+      kind: <Kind icon={Calendar}>Event</Kind>,
+      text: event.eventName,
+      sub: (
+        <>
+          <i
+            className="db-pb__dot"
+            style={{ background: accentOf(event.eventId, event.eventColor) }}
+            aria-hidden="true"
+          />
+          {[event.location, free > 0 && `${plural(free, 'place')} free`].filter(Boolean).join(', ')}
+        </>
+      ),
+      from: 'Events',
+      when: rangeLabel({ rangeStartsAt: next.startsAt, rangeEndsAt: next.endsAt }),
+      to: `/events/${event.eventId}`,
+    },
+  ];
 }
 
 /**
- * The working-groups part of the dashboard: a pinboard of what needs attention (for you, machines and places that are
- * not ok, notes) and, in the same card, every machine and place per group. A machine has one status, set right here
- * by whoever may (machine managers, working-group management and the members of its group). It loads lazily.
+ * The pinboard of the dashboard: what waits for you, the machines and places something is wrong with, and what is
+ * pinned. It only shows; every line leads to where it is dealt with. It loads lazily.
  */
 export default function DashboardPinboard() {
   const currentUser = useCurrentUser();
-  const me = currentUser.person.id;
+  const can = useCan();
+  const navigate = useNavigate();
   const manage = canManageWorkingGroups(currentUser);
   const groups = useQuery(workingGroupsOptions);
-  const status = useQuery(workingGroupStatusOptions);
+  const machines = useMachineItems();
+  const plans = usePlans();
   const notes = useQuery(workingGroupNotesOptions());
   const tickets = useQuery(workingGroupTicketsOptions);
   const todos = useQuery(workingGroupTodosOptions);
-  // Pinned events head the pinboard; the upcoming list carries only events the person may see.
+  // The upcoming list carries only events the person may see.
   const readsEvents = hasAnyPermission(currentUser, [
     'events.read',
     'events.manage',
@@ -100,265 +158,50 @@ export default function DashboardPinboard() {
     'events.assign',
   ]);
   const upcoming = useQuery({ ...upcomingParticipationQueryOptions(), enabled: readsEvents });
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const change = useDialogOpener<StatusTarget>();
   const pin = useDialogOpener();
   const write = useDialogOpener();
   const removal = useNoteRemoval();
 
-  if (groups.isPending || status.isPending || notes.isPending) return <PinboardSkeleton />;
-  if (!groups.data || !status.data || !notes.data) return null;
+  if (groups.isPending || machines.status === 'pending' || notes.isPending) return <PinboardSkeleton />;
+  if (!groups.data || machines.status === 'error' || !notes.data) return null;
+  const { now } = machines;
   const today = todayOn();
-  const items = [...status.data.items].sort(notOkFirst);
-  const now = Date.now();
-  const pinned = (upcoming.data?.items ?? []).flatMap((event): Row[] => {
-    const next = event.eventPinned ? nextStartOf(event, now) : null;
-    return next ? [{ id: `event:${event.eventId}`, type: 'event', event, ...next }] : [];
-  });
-  if (items.length === 0 && notes.data.items.length === 0 && pinned.length === 0) return null;
+  const items = machines.items.filter((item) => item.state !== 'retired');
+  const events = (upcoming.data?.items ?? []).flatMap((event) => eventLine(event, now));
+  if (items.length === 0 && notes.data.items.length === 0 && events.length === 0) return null;
 
-  const toggle = (id: string) =>
-    setExpanded((previous) => {
-      const next = new Set(previous);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
-
-  const yours = [...(tickets.data?.items ?? []).map(ticketTask), ...(todos.data?.items ?? []).map(todoTask)]
-    .filter((task) => isOpen(task) && task.assignee?.personId === me)
-    .filter((task) => ['overdue', 'week'].includes(bucketOf(task, today)))
-    .sort((a, b) => (a.dueOn ?? '').localeCompare(b.dueOn ?? ''));
-  const rows: Row[] = [
-    ...pinned,
-    ...yours.map((task): Row => ({ id: task.key, type: 'yours', task })),
-    ...items
-      .filter((item) => item.status !== 'ok')
-      .map((item): Row => ({ id: `status:${item.id}`, type: 'status', item })),
-    ...[...notes.data.items]
-      .sort((a, b) => Number(Boolean(a.groupId)) - Number(Boolean(b.groupId)) || b.createdAt.localeCompare(a.createdAt))
-      .map((note): Row => ({ id: `note:${note.id}`, type: 'note', note })),
-  ];
-
-  const broken = items.filter((item) => item.status !== 'ok').length;
-  const grouped = new Map<string, WorkingGroupStatusItem[]>();
-  for (const item of items) {
-    const name = item.group?.name ?? NO_GROUP;
-    grouped.set(name, [...(grouped.get(name) ?? []), item]);
-  }
-  // Groups by name; the machines without a group come last.
-  const byGroup = [...grouped].sort(
-    ([a], [b]) => Number(a === NO_GROUP) - Number(b === NO_GROUP) || a.localeCompare(b),
-  );
-  const canChangeAny = items.some((item) => item.canChange);
-
-  const target = (item: WorkingGroupStatusItem): StatusTarget => {
-    const state = { id: item.id, name: item.name, status: item.status, note: item.note, until: item.until };
-    return item.kind === 'place' && item.group
-      ? { ...state, kind: 'place', groupId: item.group.id }
-      : { ...state, kind: 'machine' };
-  };
-
-  const columns: Column<Row>[] = [
-    {
-      key: 'kind',
-      header: 'Kind',
-      render: (row) =>
-        row.type === 'event' ? (
-          <Tag size="sm" type="purple">
-            Event
-          </Tag>
-        ) : row.type === 'yours' ? (
-          <Tag size="sm" type="teal">
-            For you
-          </Tag>
-        ) : row.type === 'status' ? (
-          <StatusTag status={row.item.status} />
-        ) : (
-          noteTag(row.note)
-        ),
-    },
-    {
-      key: 'message',
-      header: 'Message',
-      render: (row) => {
-        if (row.type === 'event') {
-          const free = freePlacesOf(row.event, now);
-          return (
-            <div className="db-pb__msg">
-              <span className="db-pb__line">
-                <i
-                  className="db-pb__dot"
-                  style={{ background: accentOf(row.event.eventId, row.event.eventColor) }}
-                  aria-hidden="true"
-                />
-                <Link to={`/events/${row.event.eventId}`}>{row.event.eventName}</Link>
-              </span>
-              <span className="wg-muted">
-                {[row.event.location, free > 0 ? `${free} ${free === 1 ? 'place' : 'places'} free` : null]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
-            </div>
-          );
-        }
-        if (row.type === 'yours') {
-          const hint = dueHint(row.task, today);
-          return (
-            <div className="db-pb__msg">
-              <span className="db-pb__line">{row.task.title}</span>
-              {hint && <span className={`wg-muted wg-hint--${hint.tone}`}>{hint.text}</span>}
-              {row.task.commentCount > 0 && <RowComments task={row.task} />}
-            </div>
-          );
-        }
-        if (row.type === 'note')
-          return (
-            <div className="db-pb__msg">
-              <span className="db-pb__line">{row.note.text}</span>
-            </div>
-          );
-        const { item } = row;
-        const open = expanded.has(row.id);
-        const until = backAround(item.until);
-        return (
-          <div className="db-pb__msg">
-            <Button
-              className="db-pb__toggle"
-              kind="ghost"
-              size="sm"
-              renderIcon={open ? ChevronUp : ChevronDown}
-              aria-expanded={open}
-              aria-controls={`wg-status-${item.id}`}
-              onClick={() => toggle(row.id)}
-            >
-              {item.name}
-            </Button>
-            {(item.note || until) && <span className="wg-muted">{[item.note, until].filter(Boolean).join(' · ')}</span>}
-            <div id={`wg-status-${item.id}`} hidden={!open}>
-              {open && (
-                <>
-                  <dl className="wg-facts">
-                    <dt>Status since</dt>
-                    <dd>{item.changedAt ? formatDate(item.changedAt) : 'Not recorded'}</dd>
-                    <dt>Changed by</dt>
-                    <dd>{personName(item.changedBy)}</dd>
-                    <dt>Days not ok, last {STATUS_WINDOW_DAYS}</dt>
-                    <dd>{item.daysNotOkLast90}</dd>
-                  </dl>
-                  {item.canChange && (
-                    <Button kind="tertiary" size="sm" onClick={() => change.open(target(item))}>
-                      Change status
-                    </Button>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-        );
-      },
-    },
-    {
-      key: 'from',
-      header: 'From',
-      narrow: true,
-      render: (row) => {
-        if (row.type === 'event') return 'Events';
-        if (row.type === 'yours') return row.task.groupName;
-        if (row.type === 'status')
-          return (
-            <>
-              {row.item.group?.name ?? NO_GROUP}
-              <span className="wg-muted">Workshop status</span>
-            </>
-          );
-        return (
-          <>
-            {personName(row.note.author)}
-            {row.note.groupName && <span className="wg-muted">{row.note.groupName}</span>}
-          </>
-        );
-      },
-    },
-    {
-      key: 'when',
-      header: 'When',
-      narrow: true,
-      render: (row) =>
-        row.type === 'event' ? (
-          rangeLabel({ rangeStartsAt: row.startsAt, rangeEndsAt: row.endsAt })
-        ) : row.type === 'yours' ? (
-          row.task.dueOn ? (
-            formatDateOnly(row.task.dueOn)
-          ) : (
-            ''
-          )
-        ) : row.type === 'status' ? (
-          row.item.until ? (
-            <>
-              {formatDateOnly(row.item.until.slice(0, 10))}
-              <span className="wg-muted">Expected back</span>
-            </>
-          ) : (
-            'No date yet'
-          )
-        ) : (
-          formatDate(row.note.createdAt)
-        ),
-    },
-    {
-      key: 'actions',
-      header: 'Actions',
-      hiddenHeader: true,
-      className: 'wg-actions-cell',
-      render: (row) =>
-        row.type === 'note' ? (
-          row.note.canDelete ? (
-            <Button
-              kind="ghost"
-              size="sm"
-              hasIconOnly
-              renderIcon={TrashCan}
-              iconDescription="Remove note"
-              tooltipPosition="left"
-              disabled={removal.pending}
-              onClick={() => removal.request(row.note)}
-            />
-          ) : null
-        ) : row.type === 'yours' ? (
-          <OpenButton task={row.task} />
-        ) : row.type === 'event' ? (
-          <Button as={Link} to={`/events/${row.event.eventId}`} kind="ghost" size="sm">
-            Open
-          </Button>
-        ) : row.item.canChange ? (
-          <Button
-            kind="ghost"
-            size="sm"
-            hasIconOnly
-            renderIcon={Edit}
-            iconDescription={`Change status of ${row.item.name}`}
-            tooltipPosition="left"
-            onClick={() => change.open(target(row.item))}
-          />
-        ) : null,
-    },
-  ];
+  const yours = [
+    ...(tickets.data?.items ?? []).map(ticketTask),
+    ...(todos.data?.items ?? []).map(todoTask),
+    ...plans.filter(isDue).map((plan) => maintenanceTask(plan, today)),
+  ]
+    .filter((task) => isOpen(task) && task.assignee?.personId === currentUser.person.id)
+    .filter((task) => task.plan || ['overdue', 'week'].includes(bucketOf(task, today)))
+    .sort((a, b) => (a.dueOn ?? '9999').localeCompare(b.dueOn ?? '9999'));
+  const wrong = items
+    .filter((item) => WORST_FIRST.includes(item.state))
+    .sort((a, b) => WORST_FIRST.indexOf(a.state) - WORST_FIRST.indexOf(b.state) || a.name.localeCompare(b.name));
+  const pinned = [...notes.data.items]
+    .sort((a, b) => Number(Boolean(a.groupId)) - Number(Boolean(b.groupId)) || b.createdAt.localeCompare(a.createdAt))
+    .map((note): Line => ({
+      id: note.id,
+      kind: <Kind icon={Pin}>{note.groupId && !note.public ? 'Group note' : 'Note'}</Kind>,
+      text: note.text,
+      sub: note.groupName,
+      from: personName(note.author),
+      when: formatDate(note.createdAt),
+      note,
+    }));
+  const count = (state: MachineItem['state']) =>
+    items.filter((item) => item.kind === 'machine' && item.state === state).length;
 
   return (
     <>
-      <section className="db-pb" aria-labelledby="db-pb-title">
+      <section className="db-pb mc-list" aria-labelledby="db-pb-title">
         <header className="db-pb__head">
-          <div>
-            <h2 id="db-pb-title" className="wg-card__title">
-              Pinboard
-            </h2>
-            <p className="wg-muted">
-              {broken > 0
-                ? `${broken} of ${items.length} machines and places are not fully usable`
-                : 'Everything works'}{' '}
-              · {notes.data.items.length} {notes.data.items.length === 1 ? 'note' : 'notes'}
-            </p>
-          </div>
+          <h2 id="db-pb-title" className="wg-card__title">
+            Pinboard
+          </h2>
           <div className="db-pb__actions">
             <Button as={Link} to="/working-groups/tasks" kind="ghost">
               All tickets
@@ -376,79 +219,79 @@ export default function DashboardPinboard() {
           </div>
         </header>
         <div id={removal.frameId} tabIndex={-1} className="wg-focus">
-          <DirectoryTable
-            id="wg-dashboard-pinboard"
-            urlPrefix="pb"
+          <GroupedTable<Line>
             label="Pinboard"
-            columns={columns}
-            rows={rows}
-            totalCount={rows.length}
-            searchText={(row) =>
-              row.type === 'event'
-                ? `Event ${row.event.eventName} ${row.event.location ?? ''}`
-                : row.type === 'yours'
-                  ? `For you ${row.task.title} ${row.task.groupName}`
-                  : row.type === 'status'
-                    ? `${STATUS_LABEL[row.item.status]} ${row.item.name} ${row.item.note ?? ''} ${row.item.group?.name ?? NO_GROUP}`
-                    : `${row.note.text} ${personName(row.note.author)} ${row.note.groupName ?? ''}`
-            }
-            defaultSort={{ key: '', direction: 'ASC' }}
-            pageSizes={[10, 20, 50, 100]}
-            onRowClick={(row) => {
-              if (row.type === 'status') toggle(row.id);
-            }}
-            empty={{ title: 'Nothing pinned', description: 'Everything is working and nothing is pinned.' }}
+            size="lg"
+            empty="Everything is working and nothing is pinned."
+            groups={[
+              { title: 'For you', rows: yours.map((task) => taskLine(task, today)) },
+              { title: 'Machines that need attention', rows: wrong.map(machineLine) },
+              { title: 'Pinned', rows: [...events, ...pinned] },
+            ]}
+            columns={[
+              { header: 'Kind', className: 'mc-c-status', cell: (line) => line.kind },
+              {
+                header: 'Message',
+                className: 'mc-c-name',
+                cell: (line) => (
+                  <TwoLines sub={line.sub}>
+                    {line.to ? (
+                      <CarbonLink as={Link} to={line.to}>
+                        {line.text}
+                      </CarbonLink>
+                    ) : (
+                      line.text
+                    )}
+                  </TwoLines>
+                ),
+              },
+              { header: 'From', className: 'db-pb__from', cell: (line) => line.from },
+              { header: 'When', className: 'db-pb__when', cell: (line) => line.when },
+              {
+                header: 'Action',
+                hiddenHeader: true,
+                className: 'db-pb__action',
+                cell: ({ note, text, to }) =>
+                  note ? (
+                    note.canDelete && (
+                      <IconButton
+                        kind="ghost"
+                        size="sm"
+                        label="Remove note"
+                        align="left"
+                        disabled={removal.pending}
+                        onClick={() => removal.request(note)}
+                      >
+                        <TrashCan />
+                      </IconButton>
+                    )
+                  ) : (
+                    <IconButton
+                      kind="ghost"
+                      size="sm"
+                      label="Open"
+                      aria-label={`Open ${text}`}
+                      align="left"
+                      onClick={() => to && void navigate(to)}
+                    >
+                      <ArrowRight />
+                    </IconButton>
+                  ),
+              },
+            ]}
           />
         </div>
-        {items.length > 0 && (
-          <div className="db-pb__all">
-            <h3 className="db-pb__allhead">
-              All machines and places
-              <span className="wg-muted">
-                {items.length - broken} of {items.length} working
-                {canChangeAny && ' · select a name to change its status'}
-              </span>
-            </h3>
-            <div className="db-pb__groups">
-              {byGroup.map(([groupName, groupItems]) => (
-                <section key={groupName} className="db-pb__group" aria-label={groupName}>
-                  <h4 className="db-pb__grouphead">
-                    {groupName}
-                    <span className="wg-muted">
-                      {groupItems.filter((item) => item.status === 'ok').length} of {groupItems.length} working
-                    </span>
-                  </h4>
-                  <ul>
-                    {groupItems.map((item) => {
-                      const Icon = STATUS_ICON[item.status];
-                      return (
-                        <li key={item.id} className={`db-pb__item db-pb__item--${item.status}`}>
-                          <Icon size={16} aria-hidden />
-                          {item.canChange ? (
-                            <Button
-                              kind="ghost"
-                              size="sm"
-                              className="db-pb__name db-pb__name--button"
-                              aria-label={`${item.name}: change status`}
-                              onClick={() => change.open(target(item))}
-                            >
-                              {item.name}
-                            </Button>
-                          ) : (
-                            <span className="db-pb__name">{item.name}</span>
-                          )}
-                          <span className="db-pb__state">{STATUS_LABEL[item.status]}</span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              ))}
-            </div>
-          </div>
+        {can('machines.read') && items.length > 0 && (
+          <footer className="db-pb__foot">
+            <span>
+              {plural(count('free'), 'machine is', 'machines are')} free, {count('running')} in use
+            </span>
+            <Button as={Link} to={machineLogbookPaths.machines()} kind="ghost" size="sm" renderIcon={ArrowRight}>
+              All machines
+            </Button>
+          </footer>
         )}
       </section>
-      {change.value && <ChangeStatusDialog target={change.value} onClose={change.close} />}
       {pin.value && <PinNoteDialog onClose={pin.close} />}
       {write.value && <WriteTicketDialog groups={groups.data.items} initialGroupId="" onClose={write.close} />}
       {removal.dialog}

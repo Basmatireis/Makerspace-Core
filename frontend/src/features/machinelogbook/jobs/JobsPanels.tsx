@@ -142,7 +142,7 @@ function RunStatusTag({ run, now }: { run: MachineRun; now: number }) {
   return <OutcomeStatusTag status={run.outcome ?? 'unknown'} />;
 }
 
-function RunPanel({ runId, onGone }: { runId: string; onGone: () => void }) {
+export function RunPanel({ runId, onGone }: { runId: string; onGone: () => void }) {
   const can = useCan();
   const now = useNow();
   const query = useQuery(runQuery(runId));

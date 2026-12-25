@@ -20,15 +20,26 @@
  */
 import type {
   CreateMachineRequest,
+  CreateMaintenancePlansRequest,
   CreateProcessRequest,
+  FinishMaintenanceRequest,
   ListMachinesParams,
+  ListMaintenancePlansParams,
+  LogMachineRepairRequest,
   Machine,
+  MachineHistory,
+  MachineHours,
   MachinePage,
+  MaintenancePlan,
+  MaintenancePlanList,
   Process,
   ProcessList,
+  ReadMachineHoursRequest,
+  SetMachineWorkingGroupRequest,
   SetWorkingGroupStatusRequest,
   UUIDv7,
   UpdateMachineRequest,
+  UpdateMaintenancePlanRequest,
   UpdateProcessRequest,
   VersionRequest
 } from '../models';
@@ -271,6 +282,332 @@ export const setMachineCondition = async (machineId: UUIDv7,
     method: 'PUT',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(setWorkingGroupStatusRequest)
+  }
+);}
+
+
+export const getSetMachineWorkingGroupUrl = (machineId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/machines/${machineId}/working-group`
+}
+
+/**
+ * Requires `machines.manage` or `working_groups.manage`; `null` means nobody looks after it. Problems reported on the machine while it had no group go to the new group. The maintenance of the machine stays with it; an assignee who is not a member of the new group is cleared.
+ * @summary Set the working group that looks after a machine
+ */
+export const setMachineWorkingGroup = async (machineId: UUIDv7,
+    setMachineWorkingGroupRequest: SetMachineWorkingGroupRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getSetMachineWorkingGroupUrl(machineId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setMachineWorkingGroupRequest)
+  }
+);}
+
+
+export const getGetMachineHoursUrl = (machineId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/machines/${machineId}/hours`
+}
+
+/**
+ * Requires `machines.read`. The last reading plus the hours of the runs since then; without a reading only the runs the application knows.
+ * @summary Operating hours of a machine
+ */
+export const getMachineHours = async (machineId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<MachineHours> => {
+
+  return apiFetch<MachineHours>(getGetMachineHoursUrl(machineId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getReadMachineHoursUrl = (machineId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/machines/${machineId}/hours`
+}
+
+/**
+ * Requires `machines.manage`, `working_groups.manage`, or `working_groups.read` and being a member of the working group that looks after the machine. The application adds the runs from now on to this number. What it had counted too little or too much also counts towards the maintenance due by hours.
+ * @summary Set the operating hours to what the machine shows
+ */
+export const readMachineHours = async (machineId: UUIDv7,
+    readMachineHoursRequest: ReadMachineHoursRequest, options?: Parameters<typeof apiFetch>[1]): Promise<MachineHours> => {
+
+  return apiFetch<MachineHours>(getReadMachineHoursUrl(machineId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(readMachineHoursRequest)
+  }
+);}
+
+
+export const getGetMachineHistoryUrl = (machineId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/machines/${machineId}/history`
+}
+
+/**
+ * Requires `machines.read`. Status changes, maintenance and repairs, hour readings, reported problems and errors of the printer, newest first, at most 500; and the status periods of the last 90 days. Reported problems, the notes of status changes and the people are only included with `working_groups.read`, and entries of kind `note` (comments of former to-dos) only for people who may change the maintenance of the machine.
+ * @summary What has happened to a machine
+ */
+export const getMachineHistory = async (machineId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<MachineHistory> => {
+
+  return apiFetch<MachineHistory>(getGetMachineHistoryUrl(machineId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getRemoveMachineHistoryEntryUrl = (machineId: UUIDv7,
+    entryId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/machines/${machineId}/history/${entryId}`
+}
+
+/**
+ * Requires `machines.manage` or `working_groups.manage`. A maintenance, repair or note is deleted for good. A status change stays without its note, because the days out of use are counted from it. Any other entry answers 404.
+ * @summary Remove a text from the history of a machine
+ */
+export const removeMachineHistoryEntry = async (machineId: UUIDv7,
+    entryId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getRemoveMachineHistoryEntryUrl(machineId,entryId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+export const getLogMachineRepairUrl = (machineId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/machines/${machineId}/repairs`
+}
+
+/**
+ * Requires `machines.manage`, `working_groups.manage`, or `working_groups.read` and being a member of the working group that looks after the machine.
+ * @summary Record something done on a machine without a plan
+ */
+export const logMachineRepair = async (machineId: UUIDv7,
+    logMachineRepairRequest: LogMachineRepairRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getLogMachineRepairUrl(machineId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(logMachineRepairRequest)
+  }
+);}
+
+
+export const getListMaintenancePlansUrl = (params?: ListMaintenancePlansParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/machine-maintenance?${stringifiedParams}` : `/api/v1/machine-maintenance`
+}
+
+/**
+ * Requires `machines.read` or `working_groups.read`. With `machines.read` every plan, otherwise the plans of the machines the caller's working groups look after, without the figures of the machine's use. Retired machines are left out unless `machineId` names one. People and notes are only included with `working_groups.read` or for a plan the caller may change.
+ * @summary Maintenance plans by when they are due
+ */
+export const listMaintenancePlans = async (params?: ListMaintenancePlansParams, options?: Parameters<typeof apiFetch>[1]): Promise<MaintenancePlanList> => {
+
+  return apiFetch<MaintenancePlanList>(getListMaintenancePlansUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getCreateMaintenancePlansUrl = () => {
+
+
+
+
+  return `/api/v1/machine-maintenance`
+}
+
+/**
+ * Requires `machines.manage`, `working_groups.manage`, or `working_groups.read` and being a member of the working group that looks after the machine. That has to be so for every machine named. Each machine gets a plan of its own.
+ * @summary Plan a maintenance for one or several machines
+ */
+export const createMaintenancePlans = async (createMaintenancePlansRequest: CreateMaintenancePlansRequest, options?: Parameters<typeof apiFetch>[1]): Promise<MaintenancePlanList> => {
+
+  return apiFetch<MaintenancePlanList>(getCreateMaintenancePlansUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createMaintenancePlansRequest)
+  }
+);}
+
+
+export const getUpdateMaintenancePlanUrl = (planId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/machine-maintenance/${planId}`
+}
+
+/**
+ * Requires `machines.manage`, `working_groups.manage`, or `working_groups.read` and being a member of the working group that looks after the machine. What was counted so far stays; an interval in days that is new or different counts from the last time.
+ * @summary Change a maintenance plan
+ */
+export const updateMaintenancePlan = async (planId: UUIDv7,
+    updateMaintenancePlanRequest: UpdateMaintenancePlanRequest, options?: Parameters<typeof apiFetch>[1]): Promise<MaintenancePlan> => {
+
+  return apiFetch<MaintenancePlan>(getUpdateMaintenancePlanUrl(planId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateMaintenancePlanRequest)
+  }
+);}
+
+
+export const getDeleteMaintenancePlanUrl = (planId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/machine-maintenance/${planId}`
+}
+
+/**
+ * Requires `machines.manage`, `working_groups.manage`, or `working_groups.read` and being a member of the working group that looks after the machine. What was done stays in the history of the machine. Work in progress ends.
+ * @summary Delete a maintenance plan
+ */
+export const deleteMaintenancePlan = async (planId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDeleteMaintenancePlanUrl(planId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+export const getStartMaintenanceUrl = (planId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/machine-maintenance/${planId}/start`
+}
+
+/**
+ * Requires `machines.manage`, `working_groups.manage`, or `working_groups.read` and being a member of the working group that looks after the machine. A plan that takes the machine out of use sets its status to `maintenance` until the work is done or stopped, and the status from before comes back. Another such work in progress on the machine answers 409 `machine_maintenance_running`.
+ * @summary Start working on a maintenance
+ */
+export const startMaintenance = async (planId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<MaintenancePlan> => {
+
+  return apiFetch<MaintenancePlan>(getStartMaintenanceUrl(planId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+export const getStopMaintenanceUrl = (planId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/machine-maintenance/${planId}/stop`
+}
+
+/**
+ * Requires `machines.manage`, `working_groups.manage`, or `working_groups.read` and being a member of the working group that looks after the machine.
+ * @summary Stop working on a maintenance without finishing it
+ */
+export const stopMaintenance = async (planId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<MaintenancePlan> => {
+
+  return apiFetch<MaintenancePlan>(getStopMaintenanceUrl(planId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+export const getFinishMaintenanceUrl = (planId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/machine-maintenance/${planId}/done`
+}
+
+/**
+ * Requires `machines.manage`, `working_groups.manage`, or `working_groups.read` and being a member of the working group that looks after the machine. Counting starts again now.
+ * @summary Record a maintenance as done
+ */
+export const finishMaintenance = async (planId: UUIDv7,
+    finishMaintenanceRequest: FinishMaintenanceRequest, options?: Parameters<typeof apiFetch>[1]): Promise<MaintenancePlan> => {
+
+  return apiFetch<MaintenancePlan>(getFinishMaintenanceUrl(planId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(finishMaintenanceRequest)
   }
 );}
 

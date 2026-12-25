@@ -348,13 +348,9 @@ func TestWorkingGroupStatusOfMachinesAndPlaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	second := insertWorkingGroupMachine(t, f.pool, "Second wgp-status")
-	if _, err = f.service.SetMachines(ctx, f.manager, group, []uuid.UUID{second}, nil); err != nil {
-		t.Fatal(err)
-	}
+	setGroupMachines(t, f.service, f.manager, group, second)
 	assertCount(t, f.pool, `SELECT count(*) FROM working_group_status_changes WHERE machine_id = $1`, 3, f.machine)
-	if detail, err = f.service.SetMachines(ctx, f.manager, group, []uuid.UUID{f.machine, second}, nil); err != nil {
-		t.Fatal(err)
-	}
+	detail = setGroupMachines(t, f.service, f.manager, group, f.machine, second)
 	for _, machine := range detail.Machines {
 		if machine.ID == f.machine && machine.Usage != workinggroups.UsageOutOfOrder {
 			t.Fatalf("reassigned machine = %+v", machine)
@@ -395,9 +391,7 @@ func TestWorkingGroupStatusDaysNotOkLast90(t *testing.T) {
 	change(nil, &f.place, "ok", at(2, 8))
 	// The machine went into maintenance long before the window and is still there: every one of the 90 days.
 	second := insertWorkingGroupMachine(t, f.pool, "Long wgp-days")
-	if _, err := f.service.SetMachines(ctx, f.manager, group, []uuid.UUID{f.machine, second}, nil); err != nil {
-		t.Fatal(err)
-	}
+	setGroupMachines(t, f.service, f.manager, group, f.machine, second)
 	if _, err := f.pool.Exec(ctx, `UPDATE machines SET condition = 'maintenance' WHERE id = $1`, second); err != nil {
 		t.Fatal(err)
 	}
@@ -539,9 +533,7 @@ func TestWorkingGroupNoteDeletionAndStatusStayInsideTheGroup(t *testing.T) {
 	// The status of another group's place answers 404 on this group's path; the other group's people may not change this
 	// group's machine or place, and this group's people not the other group's machine.
 	otherMachine := insertWorkingGroupMachine(t, f.pool, "Saw wgp-cross")
-	if _, err := f.service.SetMachines(ctx, f.manager, other, []uuid.UUID{otherMachine}, nil); err != nil {
-		t.Fatal(err)
-	}
+	setGroupMachines(t, f.service, f.manager, other, otherMachine)
 	withPlace, err := f.service.AddPlace(ctx, f.manager, other, "Wood shop", nil)
 	if err != nil {
 		t.Fatal(err)

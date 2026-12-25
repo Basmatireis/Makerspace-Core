@@ -5,7 +5,6 @@ import {
   getWorkingGroupTicket,
   getWorkingGroupTodo,
   listWorkingGroupActivity,
-  listWorkingGroupMachines,
   listWorkingGroupNotes,
   listWorkingGroupStatus,
   listWorkingGroupPeople,
@@ -20,7 +19,6 @@ export const workingGroupKeys = {
   list: () => [...workingGroupKeys.all, 'list'] as const,
   detail: (id: string) => [...workingGroupKeys.all, 'detail', id] as const,
   people: (search: string) => [...workingGroupKeys.all, 'people', search] as const,
-  machines: () => [...workingGroupKeys.all, 'machines'] as const,
   tickets: () => [...workingGroupKeys.all, 'tickets'] as const,
   todos: () => [...workingGroupKeys.all, 'todos'] as const,
   notes: (groupId: string | undefined) => [...workingGroupKeys.all, 'notes', groupId ?? 'all'] as const,
@@ -77,11 +75,6 @@ export const workingGroupPeopleOptions = (search: string) =>
     queryKey: workingGroupKeys.people(search),
     queryFn: ({ signal }) => listWorkingGroupPeople({ search: search || undefined }, { signal }),
   });
-
-export const workingGroupMachinesOptions = queryOptions({
-  queryKey: workingGroupKeys.machines(),
-  queryFn: ({ signal }) => listWorkingGroupMachines({ signal }),
-});
 
 export const canManageWorkingGroups = (currentUser: CurrentUser) =>
   hasPermission(currentUser, PermissionId.working_groupsmanage);

@@ -1079,7 +1079,7 @@ func (q *Queries) CreateFilamentSpool(ctx context.Context, arg CreateFilamentSpo
 const createMachine = `-- name: CreateMachine :one
 INSERT INTO machines (id, process_id, name, status, external_identifier, automatic_collection_enabled)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, process_id, name, status, external_identifier, automatic_collection_enabled, last_ingested_at, version, created_at, updated_at, condition, condition_note, condition_until, condition_changed_at, condition_changed_by
+RETURNING id, process_id, name, status, external_identifier, automatic_collection_enabled, last_ingested_at, version, created_at, updated_at, condition, condition_note, condition_until, condition_changed_at, condition_changed_by, serial_number, inventory_number, bought_on, warranty_until
 `
 
 type CreateMachineParams struct {
@@ -1117,6 +1117,10 @@ func (q *Queries) CreateMachine(ctx context.Context, arg CreateMachineParams) (M
 		&i.ConditionUntil,
 		&i.ConditionChangedAt,
 		&i.ConditionChangedBy,
+		&i.SerialNumber,
+		&i.InventoryNumber,
+		&i.BoughtOn,
+		&i.WarrantyUntil,
 	)
 	return i, err
 }
@@ -1963,6 +1967,58 @@ func (q *Queries) EnableInventoryUnitConversion(ctx context.Context) error {
 	return err
 }
 
+const endSilentRun = `-- name: EndSilentRun :one
+UPDATE machine_runs SET state = 'unknown', ended_at = $1, version = version + 1, updated_at = now()
+WHERE id = $2 AND source = 'recorded' AND state = 'running' AND version = $3
+RETURNING id, assignment_id, machine_id, vendor_job_id, state, history_complete, first_observed_at, last_observed_at, version, created_at, updated_at, display_id, file_name, started_at, ended_at, estimated_end_at, progress_percent, reported_quantity_g, reported_quantity_basis, reported_spool_id, reported_event_id, source, job_id, outcome, artifact_id, deleted_at, deleted_by, hidden_from_signage, artifact_manual, former_job_id, plate_number
+`
+
+type EndSilentRunParams struct {
+	EndedAt         pgtype.Timestamptz
+	ID              uuid.UUID
+	ExpectedVersion int64
+}
+
+// Ends a recorded run whose printer went silent. The result is unknown.
+func (q *Queries) EndSilentRun(ctx context.Context, arg EndSilentRunParams) (MachineRun, error) {
+	row := q.db.QueryRow(ctx, endSilentRun, arg.EndedAt, arg.ID, arg.ExpectedVersion)
+	var i MachineRun
+	err := row.Scan(
+		&i.ID,
+		&i.AssignmentID,
+		&i.MachineID,
+		&i.VendorJobID,
+		&i.State,
+		&i.HistoryComplete,
+		&i.FirstObservedAt,
+		&i.LastObservedAt,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DisplayID,
+		&i.FileName,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.EstimatedEndAt,
+		&i.ProgressPercent,
+		&i.ReportedQuantityG,
+		&i.ReportedQuantityBasis,
+		&i.ReportedSpoolID,
+		&i.ReportedEventID,
+		&i.Source,
+		&i.JobID,
+		&i.Outcome,
+		&i.ArtifactID,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.HiddenFromSignage,
+		&i.ArtifactManual,
+		&i.FormerJobID,
+		&i.PlateNumber,
+	)
+	return i, err
+}
+
 const filamentSpoolIdentifierInUse = `-- name: FilamentSpoolIdentifierInUse :one
 SELECT EXISTS(SELECT 1 FROM filament_spool_identifiers WHERE kind=$1 AND lower(value)=lower($2) AND retired_at IS NULL)
 `
@@ -2511,17 +2567,20 @@ func (q *Queries) GetKioskJobScope(ctx context.Context, id uuid.UUID) (GetKioskJ
 }
 
 const getMachine = `-- name: GetMachine :one
-SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, m.condition, m.condition_note, m.condition_until, m.condition_changed_at, m.condition_changed_by, mt.name AS process_name, mt.active AS process_active, mt.integration AS process_integration, mt.version AS process_version,
+SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, m.condition, m.condition_note, m.condition_until, m.condition_changed_at, m.condition_changed_by, m.serial_number, m.inventory_number, m.bought_on, m.warranty_until, mt.name AS process_name, mt.active AS process_active, mt.integration AS process_integration, mt.version AS process_version,
        mt.created_at AS process_created_at, mt.updated_at AS process_updated_at,
+       wg.id AS working_group_id, COALESCE(wg.name, '')::text AS working_group_name,
        count(j.id)::bigint AS job_count,
        COALESCE(sum(s.runtime_seconds)::bigint, 0)::bigint AS runtime_seconds,
        COALESCE(round(100.0 * count(j.id) FILTER (WHERE NOT s.running AND COALESCE(j.outcome_override, s.derived_outcome) IN ('failed', 'partial_failure')) / NULLIF(count(j.id), 0), 2), 0)::numeric AS failure_rate
 FROM machines m
 JOIN processes mt ON mt.id = m.process_id
+LEFT JOIN working_group_machines wm ON wm.machine_id = m.id
+LEFT JOIN working_groups wg ON wg.id = wm.group_id
 LEFT JOIN machine_jobs j ON j.machine_id = m.id AND j.deleted_at IS NULL
 LEFT JOIN machine_job_run_summaries s ON s.job_id = j.id
 WHERE m.id = $1
-GROUP BY m.id, mt.id
+GROUP BY m.id, mt.id, wg.id
 `
 
 type GetMachineRow struct {
@@ -2540,12 +2599,18 @@ type GetMachineRow struct {
 	ConditionUntil             pgtype.Date
 	ConditionChangedAt         pgtype.Timestamptz
 	ConditionChangedBy         *uuid.UUID
+	SerialNumber               *string
+	InventoryNumber            *string
+	BoughtOn                   pgtype.Date
+	WarrantyUntil              pgtype.Date
 	ProcessName                string
 	ProcessActive              bool
 	ProcessIntegration         string
 	ProcessVersion             int64
 	ProcessCreatedAt           time.Time
 	ProcessUpdatedAt           time.Time
+	WorkingGroupID             *uuid.UUID
+	WorkingGroupName           string
 	JobCount                   int64
 	RuntimeSeconds             int64
 	FailureRate                pgtype.Numeric
@@ -2570,12 +2635,18 @@ func (q *Queries) GetMachine(ctx context.Context, id uuid.UUID) (GetMachineRow, 
 		&i.ConditionUntil,
 		&i.ConditionChangedAt,
 		&i.ConditionChangedBy,
+		&i.SerialNumber,
+		&i.InventoryNumber,
+		&i.BoughtOn,
+		&i.WarrantyUntil,
 		&i.ProcessName,
 		&i.ProcessActive,
 		&i.ProcessIntegration,
 		&i.ProcessVersion,
 		&i.ProcessCreatedAt,
 		&i.ProcessUpdatedAt,
+		&i.WorkingGroupID,
+		&i.WorkingGroupName,
 		&i.JobCount,
 		&i.RuntimeSeconds,
 		&i.FailureRate,
@@ -2584,7 +2655,7 @@ func (q *Queries) GetMachine(ctx context.Context, id uuid.UUID) (GetMachineRow, 
 }
 
 const getMachineForUpdate = `-- name: GetMachineForUpdate :one
-SELECT id, process_id, name, status, external_identifier, automatic_collection_enabled, last_ingested_at, version, created_at, updated_at, condition, condition_note, condition_until, condition_changed_at, condition_changed_by FROM machines WHERE id = $1 FOR UPDATE
+SELECT id, process_id, name, status, external_identifier, automatic_collection_enabled, last_ingested_at, version, created_at, updated_at, condition, condition_note, condition_until, condition_changed_at, condition_changed_by, serial_number, inventory_number, bought_on, warranty_until FROM machines WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetMachineForUpdate(ctx context.Context, id uuid.UUID) (Machine, error) {
@@ -2606,6 +2677,10 @@ func (q *Queries) GetMachineForUpdate(ctx context.Context, id uuid.UUID) (Machin
 		&i.ConditionUntil,
 		&i.ConditionChangedAt,
 		&i.ConditionChangedBy,
+		&i.SerialNumber,
+		&i.InventoryNumber,
+		&i.BoughtOn,
+		&i.WarrantyUntil,
 	)
 	return i, err
 }
@@ -6036,19 +6111,22 @@ func (q *Queries) ListMachineRunningRuns(ctx context.Context, now time.Time) ([]
 }
 
 const listMachines = `-- name: ListMachines :many
-SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, m.condition, m.condition_note, m.condition_until, m.condition_changed_at, m.condition_changed_by, mt.name AS process_name, mt.active AS process_active, mt.integration AS process_integration, mt.version AS process_version,
+SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, m.condition, m.condition_note, m.condition_until, m.condition_changed_at, m.condition_changed_by, m.serial_number, m.inventory_number, m.bought_on, m.warranty_until, mt.name AS process_name, mt.active AS process_active, mt.integration AS process_integration, mt.version AS process_version,
        mt.created_at AS process_created_at, mt.updated_at AS process_updated_at,
+       wg.id AS working_group_id, COALESCE(wg.name, '')::text AS working_group_name,
        count(j.id)::bigint AS job_count,
        COALESCE(sum(s.runtime_seconds)::bigint, 0)::bigint AS runtime_seconds,
        COALESCE(round(100.0 * count(j.id) FILTER (WHERE NOT s.running AND COALESCE(j.outcome_override, s.derived_outcome) IN ('failed', 'partial_failure')) / NULLIF(count(j.id), 0), 2), 0)::numeric AS failure_rate
 FROM machines m
 JOIN processes mt ON mt.id = m.process_id
+LEFT JOIN working_group_machines wm ON wm.machine_id = m.id
+LEFT JOIN working_groups wg ON wg.id = wm.group_id
 LEFT JOIN machine_jobs j ON j.machine_id = m.id AND j.deleted_at IS NULL
 LEFT JOIN machine_job_run_summaries s ON s.job_id = j.id
 WHERE ($1::text = '' OR lower(m.name) LIKE '%' || lower($1::text) || '%' OR lower(mt.name) LIKE '%' || lower($1::text) || '%'
        OR lower(COALESCE(m.external_identifier, '')) LIKE '%' || lower($1::text) || '%')
   AND ($2::text IS NULL OR m.status = $2::text)
-GROUP BY m.id, mt.id
+GROUP BY m.id, mt.id, wg.id
 ORDER BY CASE m.status WHEN 'active' THEN 0 ELSE 1 END, lower(m.name), m.id
 LIMIT $4 OFFSET $3
 `
@@ -6076,12 +6154,18 @@ type ListMachinesRow struct {
 	ConditionUntil             pgtype.Date
 	ConditionChangedAt         pgtype.Timestamptz
 	ConditionChangedBy         *uuid.UUID
+	SerialNumber               *string
+	InventoryNumber            *string
+	BoughtOn                   pgtype.Date
+	WarrantyUntil              pgtype.Date
 	ProcessName                string
 	ProcessActive              bool
 	ProcessIntegration         string
 	ProcessVersion             int64
 	ProcessCreatedAt           time.Time
 	ProcessUpdatedAt           time.Time
+	WorkingGroupID             *uuid.UUID
+	WorkingGroupName           string
 	JobCount                   int64
 	RuntimeSeconds             int64
 	FailureRate                pgtype.Numeric
@@ -6117,12 +6201,18 @@ func (q *Queries) ListMachines(ctx context.Context, arg ListMachinesParams) ([]L
 			&i.ConditionUntil,
 			&i.ConditionChangedAt,
 			&i.ConditionChangedBy,
+			&i.SerialNumber,
+			&i.InventoryNumber,
+			&i.BoughtOn,
+			&i.WarrantyUntil,
 			&i.ProcessName,
 			&i.ProcessActive,
 			&i.ProcessIntegration,
 			&i.ProcessVersion,
 			&i.ProcessCreatedAt,
 			&i.ProcessUpdatedAt,
+			&i.WorkingGroupID,
+			&i.WorkingGroupName,
 			&i.JobCount,
 			&i.RuntimeSeconds,
 			&i.FailureRate,
@@ -8145,6 +8235,26 @@ SELECT pg_advisory_xact_lock(hashtext('filament_spool_label:' || $1::text))
 func (q *Queries) LockSpoolLabelPrefix(ctx context.Context, prefix string) error {
 	_, err := q.db.Exec(ctx, lockSpoolLabelPrefix, prefix)
 	return err
+}
+
+const machineConnectorHeardSince = `-- name: MachineConnectorHeardSince :one
+SELECT EXISTS (
+    SELECT 1 FROM printer_connector_assignments a JOIN printer_connectors c ON c.id = a.connector_id
+    WHERE a.machine_id = $1 AND a.ended_at IS NULL AND c.last_heartbeat_at >= $2::timestamptz
+)
+`
+
+type MachineConnectorHeardSinceParams struct {
+	MachineID uuid.UUID
+	Since     time.Time
+}
+
+// Whether a connector assigned to the machine has reported since a moment.
+func (q *Queries) MachineConnectorHeardSince(ctx context.Context, arg MachineConnectorHeardSinceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, machineConnectorHeardSince, arg.MachineID, arg.Since)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const machineHasActiveWork = `-- name: MachineHasActiveWork :one
@@ -10398,9 +10508,11 @@ func (q *Queries) UpdateFilamentSpool(ctx context.Context, arg UpdateFilamentSpo
 const updateMachine = `-- name: UpdateMachine :one
 UPDATE machines SET process_id = $1, name = $2, status = $3,
     external_identifier = $4, automatic_collection_enabled = $5,
+    serial_number = $6, inventory_number = $7,
+    bought_on = $8::date, warranty_until = $9::date,
     version = version + 1, updated_at = now()
-WHERE id = $6 AND version = $7
-RETURNING id, process_id, name, status, external_identifier, automatic_collection_enabled, last_ingested_at, version, created_at, updated_at, condition, condition_note, condition_until, condition_changed_at, condition_changed_by
+WHERE id = $10 AND version = $11
+RETURNING id, process_id, name, status, external_identifier, automatic_collection_enabled, last_ingested_at, version, created_at, updated_at, condition, condition_note, condition_until, condition_changed_at, condition_changed_by, serial_number, inventory_number, bought_on, warranty_until
 `
 
 type UpdateMachineParams struct {
@@ -10409,6 +10521,10 @@ type UpdateMachineParams struct {
 	Status                     string
 	ExternalIdentifier         *string
 	AutomaticCollectionEnabled bool
+	SerialNumber               *string
+	InventoryNumber            *string
+	BoughtOn                   pgtype.Date
+	WarrantyUntil              pgtype.Date
 	ID                         uuid.UUID
 	ExpectedVersion            int64
 }
@@ -10420,6 +10536,10 @@ func (q *Queries) UpdateMachine(ctx context.Context, arg UpdateMachineParams) (M
 		arg.Status,
 		arg.ExternalIdentifier,
 		arg.AutomaticCollectionEnabled,
+		arg.SerialNumber,
+		arg.InventoryNumber,
+		arg.BoughtOn,
+		arg.WarrantyUntil,
 		arg.ID,
 		arg.ExpectedVersion,
 	)
@@ -10440,6 +10560,10 @@ func (q *Queries) UpdateMachine(ctx context.Context, arg UpdateMachineParams) (M
 		&i.ConditionUntil,
 		&i.ConditionChangedAt,
 		&i.ConditionChangedBy,
+		&i.SerialNumber,
+		&i.InventoryNumber,
+		&i.BoughtOn,
+		&i.WarrantyUntil,
 	)
 	return i, err
 }

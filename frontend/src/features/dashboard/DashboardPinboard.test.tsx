@@ -2,11 +2,12 @@ import { http, HttpResponse } from 'msw';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { PermissionId } from '../../api/generated/models';
+import { PermissionId, type MaintenancePlan } from '../../api/generated/models';
 import { App } from '../../app/App';
 import { currentUserFixture, fixturePersonId, otherPersonId } from '../../test/fixtures';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
+import { machineOf } from '../machinelogbook/printerTestData';
 import { addDays, todayOn } from '../workinggroups/taskModel';
 import { participationFixture, sessionFixture } from '../events/testData';
 
@@ -14,6 +15,29 @@ const printId = '0192f6f8-743e-7c77-a349-cd07c3e8e001';
 const woodId = '0192f6f8-743e-7c77-a349-cd07c3e8e002';
 const ada = { personId: fixturePersonId, displayName: 'Ada Lovelace' };
 const grace = { personId: otherPersonId, displayName: 'Grace Hopper' };
+
+const machineIds = {
+  prusa: '0192f6f8-743e-7c77-a349-cd07c3e8e101',
+  saw: '0192f6f8-743e-7c77-a349-cd07c3e8e102',
+  laser: '0192f6f8-743e-7c77-a349-cd07c3e8e103',
+};
+const plan = (n: number, task: string, over: Partial<MaintenancePlan> = {}): MaintenancePlan => ({
+  id: `0192f6f8-743e-7c77-a349-cd07c3e8a10${n}`,
+  machineId: machineIds.prusa,
+  machineName: 'Prusa CORE One',
+  workingGroup: { id: printId, name: 'Printing' },
+  task,
+  everyDays: 30,
+  steps: [],
+  blocksUse: true,
+  aheadDays: 7,
+  due: { state: 'late', by: 'days', days: -3 },
+  records: [],
+  isMine: false,
+  canChange: true,
+  version: 1,
+  ...over,
+});
 
 function serve(permissions: PermissionId[], ownNote = false) {
   const summary = (id: string, name: string, isMember: boolean) => ({
@@ -107,6 +131,39 @@ function serve(permissions: PermissionId[], ownNote = false) {
         ],
       }),
     ),
+    http.get('*/api/v1/machines', () =>
+      HttpResponse.json({
+        items: [
+          machineOf(machineIds.prusa, 'Prusa CORE One', { workingGroup: { id: printId, name: 'Printing' } }),
+          machineOf(machineIds.laser, 'Laser engraver'),
+          machineOf(machineIds.saw, 'Table saw', {
+            workingGroup: { id: woodId, name: 'Woodworking' },
+            condition: { status: 'out_of_order', note: 'Blade broken' },
+          }),
+        ],
+        page: 1,
+        pageSize: 100,
+        total: 3,
+      }),
+    ),
+    http.get('*/api/v1/machine-logbook/machine-activity', () =>
+      HttpResponse.json({
+        items: [
+          { machineId: machineIds.prusa, availability: 'available' },
+          { machineId: machineIds.laser, availability: 'in_use' },
+          { machineId: machineIds.saw, availability: 'maintenance' },
+        ],
+      }),
+    ),
+    http.get('*/api/v1/machine-maintenance', () =>
+      HttpResponse.json({
+        items: [
+          plan(1, 'Grease the screws', { assignee: ada, isMine: true }),
+          plan(2, 'Change the belt', { assignee: grace }),
+          plan(3, 'Replace the filter', { assignee: ada, due: { state: 'later', by: 'days', days: 60 } }),
+        ],
+      }),
+    ),
     http.get('*/api/v1/working-group-tickets', () => HttpResponse.json({ items: [] })),
     http.get('*/api/v1/working-group-todos', () =>
       HttpResponse.json({
@@ -137,7 +194,7 @@ const removeButton = (label: HTMLElement) =>
   label.closest('.cds--popover-container')?.querySelector('button') as HTMLButtonElement;
 
 describe('dashboard pinboard', () => {
-  it('puts pinned events at the top for people who read events', async () => {
+  it('shows pinned events before the notes for people who read events', async () => {
     serve([PermissionId.working_groupsread, PermissionId.eventsread]);
     const starts = new Date(Date.now() + 3 * 86_400_000).toISOString();
     const ends = new Date(Date.now() + 3 * 86_400_000 + 7_200_000).toISOString();
@@ -158,84 +215,55 @@ describe('dashboard pinboard', () => {
     );
     renderRoute(<App />, '/dashboard');
     const table = await screen.findByRole('table', { name: 'Pinboard' });
-    await waitFor(() => expect(within(table).getAllByRole('row')[1].textContent).toContain('Christmas party'));
-    expect(within(table).getByRole('link', { name: 'Christmas party' })).toHaveAttribute(
+    expect(await within(table).findByRole('link', { name: 'Christmas party' })).toHaveAttribute(
       'href',
       expect.stringContaining('/events/'),
     );
     expect(within(table).queryByText('Not pinned')).not.toBeInTheDocument();
+    const text = table.textContent ?? '';
+    expect(text.indexOf('Christmas party')).toBeLessThan(text.indexOf('Printer room closed on Monday'));
   });
 
-  it('lists what is yours, then what is not ok, then notes, and expands a machine row', async () => {
-    const user = userEvent.setup();
+  it('lists what is yours, then the machines something is wrong with, then the notes', async () => {
     serve([PermissionId.working_groupsread]);
     renderRoute(<App />, '/dashboard');
 
     const table = await screen.findByRole('table', { name: 'Pinboard' });
-    const rows = within(table)
-      .getAllByRole('row')
-      .slice(1)
-      .map((row) => row.textContent ?? '');
-    expect(rows).toHaveLength(3);
-    expect(rows[0]).toContain('For you');
-    expect(rows[0]).toContain('Clean the bed');
-    expect(rows[1]).toContain('Table saw');
-    expect(rows[1]).toContain('Out of order');
-    expect(rows[2]).toContain('Printer room closed on Monday');
-    expect(rows[2]).toContain('Printing');
-
-    const toggle = within(table).getByRole('button', { name: 'Table saw' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    const controlled = toggle.getAttribute('aria-controls') ?? '';
-    expect(document.getElementById(controlled)).toHaveTextContent('Status since');
-    expect(within(table).getByText('Status since')).toBeInTheDocument();
-    expect(within(table).getByText('Changed by')).toBeInTheDocument();
-    expect(within(table).getAllByText('Grace Hopper').length).toBeGreaterThan(1);
-    // Not inside Woodworking and no management: no way to change the status.
-    expect(within(table).queryByRole('button', { name: 'Change status' })).not.toBeInTheDocument();
-
-    // Every machine and place, per group, with how many of them work.
-    const all = screen.getByRole('heading', { name: /^All machines and places/ }).parentElement as HTMLElement;
-    expect(all).toHaveTextContent(/2 of 3 working/);
-    const names = within(all)
-      .getAllByRole('listitem')
-      .map((item) => item.textContent ?? '');
-    expect(names.some((name) => name.includes('Table saw') && name.includes('Out of order'))).toBe(true);
-    expect(names.some((name) => name.includes('Prusa CORE One'))).toBe(true);
-    // A machine without a working group is listed too, under its own heading, after the groups.
-    const headings = within(all)
-      .getAllByRole('heading', { level: 4 })
-      .map((heading) => heading.firstChild?.textContent);
-    expect(headings).toEqual(['Printing', 'Woodworking', 'No working group']);
-    expect(within(all).getByText('Laser engraver')).toBeInTheDocument();
+    await within(table).findByText('Clean the bed');
+    const text = table.textContent ?? '';
+    const order = [
+      'For you',
+      'Grease the screws',
+      'Clean the bed',
+      'Machines that need attention',
+      'Table saw',
+      'Pinned',
+      'Printer room closed on Monday',
+    ].map((part) => text.indexOf(part));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // A machine that works is not listed, neither is maintenance somebody else does or that is only due later.
+    for (const name of ['Prusa CORE One', 'Laser engraver']) {
+      expect(within(table).queryByRole('link', { name })).not.toBeInTheDocument();
+    }
+    expect(within(table).queryByText('Change the belt')).not.toBeInTheDocument();
+    expect(within(table).queryByText('Replace the filter')).not.toBeInTheDocument();
+    expect(within(table).getByText('Out of order')).toBeInTheDocument();
+    expect(within(table).getByText('Blade broken')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Write a ticket' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'All tickets' })).toHaveAttribute('href', '/working-groups/tasks');
   });
 
-  it('sets the status of a machine from the list of all machines, where the caller may', async () => {
+  it('only shows the status and leads to the machine, where it is set', async () => {
     const user = userEvent.setup();
-    serve([PermissionId.working_groupsread]);
-    let saved: unknown;
-    server.use(
-      http.put('*/api/v1/machines/0192f6f8-743e-7c77-a349-cd07c3e8e101/condition', async ({ request }) => {
-        saved = await request.json();
-        return new HttpResponse(null, { status: 204 });
-      }),
-    );
-    renderRoute(<App />, '/dashboard');
-    const all = (await screen.findByRole('heading', { name: /^All machines and places/ })).parentElement as HTMLElement;
-    expect(all).toHaveTextContent('select a name to change its status');
-    // Only Prusa CORE One is the caller's to change: a member of Printing, no machine or group management.
-    expect(within(all).queryByRole('button', { name: /Laser engraver/ })).not.toBeInTheDocument();
-    expect(within(all).queryByRole('button', { name: /^Table saw: change/ })).not.toBeInTheDocument();
-    await user.click(within(all).getByRole('button', { name: 'Prusa CORE One: change status' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Change status of Prusa CORE One' });
-    await user.click(within(dialog).getByLabelText('Out of order'));
-    await user.type(within(dialog).getByLabelText('Note'), 'Heater fault');
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(saved).toEqual({ status: 'out_of_order', note: 'Heater fault' }));
+    serve([PermissionId.working_groupsread, PermissionId.machinesread]);
+    const { router } = renderRoute(<App />, '/dashboard');
+    const table = await screen.findByRole('table', { name: 'Pinboard' });
+    expect(screen.queryByRole('button', { name: /change status/i })).not.toBeInTheDocument();
+    expect(screen.getByText('1 machine is free, 1 in use')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'All machines' })).toHaveAttribute('href', '/workshop/machines');
+    await user.click(within(table).getByRole('link', { name: 'Table saw' }));
+    expect(router.state.location.pathname).toBe('/workshop/machines/0192f6f8-743e-7c77-a349-cd07c3e8e102');
   });
 
   it('lets management pin a makerspace note and remove a note with the trash button', async () => {
@@ -281,6 +309,5 @@ describe('dashboard pinboard', () => {
     renderRoute(<App />, '/dashboard');
     await screen.findByRole('heading', { name: /^Good (morning|afternoon|evening)|Still up, Ada$/ });
     expect(screen.queryByRole('heading', { name: 'Pinboard' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'All machines and places' })).not.toBeInTheDocument();
   });
 });

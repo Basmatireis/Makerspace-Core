@@ -741,6 +741,19 @@ type Machine struct {
 	ConditionUntil             pgtype.Date
 	ConditionChangedAt         pgtype.Timestamptz
 	ConditionChangedBy         *uuid.UUID
+	SerialNumber               *string
+	InventoryNumber            *string
+	BoughtOn                   pgtype.Date
+	WarrantyUntil              pgtype.Date
+}
+
+type MachineHourReading struct {
+	ID             uuid.UUID
+	MachineID      uuid.UUID
+	Hours          pgtype.Numeric
+	Correction     pgtype.Numeric
+	ReadAt         time.Time
+	ReadByPersonID *uuid.UUID
 }
 
 type MachineJob struct {
@@ -813,6 +826,45 @@ type MachineJobRunSummary struct {
 	Running        bool
 	RuntimeSeconds int64
 	DerivedOutcome string
+}
+
+type MachineMaintenancePlan struct {
+	ID                 uuid.UUID
+	MachineID          uuid.UUID
+	Task               string
+	EveryDays          *int32
+	EveryRunHours      *int32
+	EveryRuns          *int32
+	Steps              []string
+	Minutes            *int32
+	Part               *string
+	BlocksUse          bool
+	AheadDays          int32
+	AssigneePersonID   *uuid.UUID
+	CountingSince      time.Time
+	DueOn              pgtype.Date
+	WorkingSince       pgtype.Timestamptz
+	WorkingByPersonID  *uuid.UUID
+	HeldCondition      *string
+	HeldConditionNote  *string
+	HeldConditionUntil pgtype.Date
+	CreatedByPersonID  *uuid.UUID
+	Version            int64
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
+type MachineMaintenanceRecord struct {
+	ID             uuid.UUID
+	MachineID      uuid.UUID
+	PlanID         *uuid.UUID
+	Kind           string
+	Task           string
+	Note           string
+	DoneAt         time.Time
+	DoneByPersonID *uuid.UUID
+	MachineHours   pgtype.Numeric
+	CreatedAt      time.Time
 }
 
 type MachineRun struct {
@@ -3064,22 +3116,23 @@ type WorkingGroupPurchaseOrder struct {
 }
 
 type WorkingGroupStatusChange struct {
-	ID        uuid.UUID
-	GroupID   *uuid.UUID
-	MachineID *uuid.UUID
-	PlaceID   *uuid.UUID
-	Status    string
-	ChangedAt time.Time
+	ID                uuid.UUID
+	GroupID           *uuid.UUID
+	MachineID         *uuid.UUID
+	PlaceID           *uuid.UUID
+	Status            string
+	ChangedAt         time.Time
+	Note              *string
+	ChangedByPersonID *uuid.UUID
 }
 
 type WorkingGroupTicket struct {
 	ID               uuid.UUID
-	GroupID          uuid.UUID
+	GroupID          *uuid.UUID
 	MachineID        *uuid.UUID
 	Kind             string
 	Subject          string
 	Body             string
-	BlocksUse        bool
 	AuthorPersonID   *uuid.UUID
 	Status           string
 	AssigneePersonID *uuid.UUID
@@ -3092,6 +3145,8 @@ type WorkingGroupTicket struct {
 	PurchaseID       *uuid.UUID
 	ProjectID        *uuid.UUID
 	PlannedAt        pgtype.Timestamptz
+	PlaceID          *uuid.UUID
+	UseStatus        *string
 }
 
 type WorkingGroupTicketFollower struct {
@@ -3101,23 +3156,19 @@ type WorkingGroupTicketFollower struct {
 }
 
 type WorkingGroupTodo struct {
-	ID                  uuid.UUID
-	GroupID             uuid.UUID
-	Title               string
-	AssigneePersonID    *uuid.UUID
-	DueOn               pgtype.Date
-	ColumnID            uuid.UUID
-	RepeatEveryDays     *int32
-	DoneAt              pgtype.Timestamptz
-	CreatedByPersonID   *uuid.UUID
-	Version             int64
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	PurchaseID          *uuid.UUID
-	ProjectID           *uuid.UUID
-	MachineID           *uuid.UUID
-	RepeatEveryRunHours *int32
-	RepeatEveryRuns     *int32
-	UsageSince          pgtype.Timestamptz
-	UsageReached        *string
+	ID                uuid.UUID
+	GroupID           uuid.UUID
+	Title             string
+	AssigneePersonID  *uuid.UUID
+	DueOn             pgtype.Date
+	ColumnID          uuid.UUID
+	RepeatEveryDays   *int32
+	DoneAt            pgtype.Timestamptz
+	CreatedByPersonID *uuid.UUID
+	Version           int64
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	PurchaseID        *uuid.UUID
+	ProjectID         *uuid.UUID
+	MachineID         *uuid.UUID
 }

@@ -52,22 +52,27 @@ const targets: Target[] = [
   {
     name: 'Machine detail, Overview tab',
     path: `${base}/machines/${ids.bambu}`,
-    ready: text('Degraded · E42'),
+    ready: (page) => page.getByRole('table', { name: 'Filament' }),
   },
   {
-    name: 'Machine detail, Jobs tab',
-    path: `${base}/machines/${ids.bambu}?tab=jobs`,
-    ready: (page) => page.getByRole('table', { name: 'Jobs' }),
+    name: 'Machine detail, Runs tab',
+    path: `${base}/machines/${ids.bambu}?tab=runs`,
+    ready: (page) => page.getByRole('table', { name: 'Runs' }),
   },
   {
-    name: 'Machine detail, Printer setup tab',
-    path: `${base}/machines/${ids.bambu}/printer`,
-    ready: (page) => page.getByRole('switch', { name: 'Printer profile enabled' }),
+    name: 'Machine detail, Settings tab',
+    path: `${base}/machines/${ids.bambu}?tab=settings`,
+    ready: (page) => page.getByRole('switch', { name: 'Take prints' }),
   },
   {
-    name: 'Machines, Processes tab',
-    path: `${base}/machines?tab=processes`,
+    name: 'Settings, Machine setup, Processes',
+    path: '/settings/machines',
     ready: (page) => page.getByRole('table', { name: 'Processes' }),
+  },
+  {
+    name: 'Settings, Machine setup, Printer error codes',
+    path: '/settings/machines?tab=errors',
+    ready: (page) => page.getByRole('table', { name: 'Printer error catalog' }),
   },
   {
     name: 'Inventory, Filament tab',
@@ -270,13 +275,13 @@ test.describe('dialogs pass axe and fit a 375px phone', () => {
 
   test('add machine', async ({ page }) => {
     await page.goto(`${base}/machines`);
-    await page.locator('.cds--table-toolbar').getByRole('button', { name: 'Add machine' }).click();
+    await page.getByRole('button', { name: 'Add machine' }).click();
     await checkDialog(page, page.getByRole('dialog', { name: 'Add machine' }));
   });
 
   test('add machine wizard, printer type', async ({ page }) => {
     await page.goto(`${base}/machines`);
-    await page.locator('.cds--table-toolbar').getByRole('button', { name: 'Add machine' }).click();
+    await page.getByRole('button', { name: 'Add machine' }).click();
     const dialog = page.getByRole('dialog', { name: 'Add machine' });
     await dialog.getByLabel('Process').selectOption({ label: '3D printer' });
     await expect(dialog.getByRole('radio', { name: /Bambu Lab H2D/ })).toBeVisible();
@@ -321,15 +326,22 @@ test.describe('navigation and former URLs', () => {
     await page.goto('/machine-logbook/jobs?status=unassigned');
     await expect(page).toHaveURL(`${base}/jobs?status=unassigned`);
     await page.goto(`/machine-logbook/machines/${ids.bambu}?tab=printer`);
-    await expect(page).toHaveURL(`${base}/machines/${ids.bambu}/printer`);
+    await expect(page).toHaveURL(new RegExp(`${base}/machines/${ids.bambu}`));
+    await expect(page.getByRole('heading', { name: 'Bambu H2D #1', level: 1 })).toBeVisible();
   });
 
   test('older inventory and printer URLs land on the new pages', async ({ page }) => {
     await page.goto(`${base}/inventory/${ids.pla}`);
     await expect(page).toHaveURL(`${base}/inventory/materials/${ids.pla}`);
-    await page.goto(`${base}/machines/${ids.bambu}?tab=printer`);
-    await expect(page).toHaveURL(`${base}/machines/${ids.bambu}/printer`);
-    await expect(page.getByRole('tab', { name: 'Printer setup', selected: true })).toBeVisible();
+    await page.goto(`${base}/machines/${ids.bambu}/printer`);
+    await expect(page).toHaveURL(`${base}/machines/${ids.bambu}`);
+    await expect(page.getByRole('table', { name: 'Filament' })).toBeVisible();
+    await page.goto(`${base}/machines/${ids.bambu}?tab=jobs`);
+    await expect(page.getByRole('tab', { name: 'Runs', selected: true })).toBeVisible();
+    await page.goto(`${base}/machines?tab=processes`);
+    await expect(page).toHaveURL('/settings/machines');
+    await page.goto(`${base}/machines?tab=printers`);
+    await expect(page).toHaveURL('/settings/machines?tab=errors');
     await page.goto(`${base}/spools`);
     await expect(page).toHaveURL(`${base}/inventory?tab=spools`);
   });
@@ -389,14 +401,14 @@ test.describe('read-only role', () => {
     await expect(page.getByRole('button', { name: /^Restore/ })).toHaveCount(0);
   });
 
-  test('offers no machine changes: Add machine, New job, Printer setup', async ({ page }) => {
+  test('offers no machine changes: Add machine, Change status, Settings', async ({ page }) => {
     await page.goto(`${base}/machines`);
     await expect(page.getByRole('table', { name: 'Machines' }).getByText('Bambu H2D #1')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add machine' })).toHaveCount(0);
     await page.goto(`${base}/machines/${ids.laser}`);
     await expect(page.getByRole('heading', { name: 'Laser cutter', level: 1 })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'New job' })).toHaveCount(0);
-    await expect(page.getByRole('tab', { name: 'Printer setup' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Change status' })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Settings' })).toHaveCount(0);
   });
 
   test('every page of the area stays readable and passes axe', async ({ page, world }) => {

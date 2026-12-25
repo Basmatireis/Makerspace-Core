@@ -83,8 +83,13 @@ type Machine struct {
 	Version, JobCount, RuntimeSeconds int64
 	FailureRate                       string
 	// Attention is filled by the machine endpoints; it stays empty where a machine is embedded in a job.
-	Attention            []Attention
-	CreatedAt, UpdatedAt time.Time
+	Attention []Attention
+	// The working group that looks after the machine, if any.
+	WorkingGroupID                *uuid.UUID
+	WorkingGroupName              string
+	SerialNumber, InventoryNumber *string
+	BoughtOn, WarrantyUntil       *time.Time
+	CreatedAt, UpdatedAt          time.Time
 }
 
 type Organization struct {

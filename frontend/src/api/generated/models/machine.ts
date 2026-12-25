@@ -22,6 +22,7 @@ import type { Decimal } from './decimal';
 import type { MachineAttention } from './machineAttention';
 import type { MachineCondition } from './machineCondition';
 import type { MachineStatus } from './machineStatus';
+import type { MachineWorkingGroup } from './machineWorkingGroup';
 import type { Process } from './process';
 import type { UUIDv7 } from './uUIDv7';
 import type { Version } from './version';
@@ -37,6 +38,12 @@ export interface Machine {
   automaticCollectionEnabled: boolean;
   /** @nullable */
   lastIngestedAt?: string | null;
+  /** The working group that looks after the machine. Absent when nobody does. */
+  workingGroup?: MachineWorkingGroup;
+  serialNumber?: string;
+  inventoryNumber?: string;
+  boughtOn?: string;
+  warrantyUntil?: string;
   /** @minimum 0 */
   jobCount: number;
   /** @minimum 0 */

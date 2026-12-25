@@ -121,6 +121,8 @@ type Querier interface {
 	EnableInventoryPurge(ctx context.Context) error
 	// Lets this transaction rewrite the quantities and unit costs of ledger rows; the immutability trigger checks the setting.
 	EnableInventoryUnitConversion(ctx context.Context) error
+	// Ends a recorded run whose printer went silent. The result is unknown.
+	EndSilentRun(ctx context.Context, arg EndSilentRunParams) (MachineRun, error)
 	FilamentSpoolIdentifierInUse(ctx context.Context, arg FilamentSpoolIdentifierInUseParams) (bool, error)
 	FilamentSpoolMounted(ctx context.Context, spoolID *uuid.UUID) (bool, error)
 	FindFilamentSpoolByIdentifier(ctx context.Context, arg FindFilamentSpoolByIdentifierParams) (uuid.UUID, error)
@@ -308,6 +310,8 @@ type Querier interface {
 	LockRolePricingGroups(ctx context.Context) error
 	// Serializes label numbering per prefix so two registrations cannot pick the same free number.
 	LockSpoolLabelPrefix(ctx context.Context, prefix string) error
+	// Whether a connector assigned to the machine has reported since a moment.
+	MachineConnectorHeardSince(ctx context.Context, arg MachineConnectorHeardSinceParams) (bool, error)
 	MachineHasActiveWork(ctx context.Context, machineID uuid.UUID) (bool, error)
 	MachineHasConnectorAssignments(ctx context.Context, machineID uuid.UUID) (bool, error)
 	MachineHasMountedSpool(ctx context.Context, machineID uuid.UUID) (bool, error)

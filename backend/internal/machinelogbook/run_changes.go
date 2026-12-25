@@ -519,6 +519,67 @@ func (s *Service) replaceLockedRunUsages(
 	return updated, nil
 }
 
+// EndSilentRun ends a recorded run that still counts as running although its printer has not been heard of any more, as of
+// the last report. How it went is unknown. While the printer still reports, the run ends by itself.
+func (s *Service) EndSilentRun(
+	ctx context.Context,
+	p authorization.Principal,
+	id uuid.UUID,
+	expected int64,
+	requestID *uuid.UUID,
+) (MachineRun, error) {
+	if err := require(p, authorization.MachineJobsEdit); err != nil {
+		return MachineRun{}, err
+	}
+	if expected < 1 {
+		return MachineRun{}, apperror.Invalid("expectedVersion must be positive")
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return MachineRun{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := machinelogbookdb.New(tx)
+	run, _, err := s.lockedRun(ctx, tx, id)
+	if err != nil {
+		return MachineRun{}, err
+	}
+	if run.Version != expected {
+		return MachineRun{}, apperror.StaleWrite
+	}
+	if RunSource(run.Source) != RunSourceRecorded || run.State == nil || RunState(*run.State) != RunStateRunning {
+		return MachineRun{}, apperror.Conflicting("run_not_running", "Only a running recorded run can be ended")
+	}
+	heard, err := q.MachineConnectorHeardSince(ctx, machinelogbookdb.MachineConnectorHeardSinceParams{
+		MachineID: run.MachineID, Since: s.now().Add(-ConnectorHeartbeatStale),
+	})
+	if err != nil {
+		return MachineRun{}, err
+	}
+	if heard {
+		return MachineRun{}, apperror.Conflicting("run_still_reported", "The printer still reports; the run ends by itself")
+	}
+	endedAt := run.LastObservedAt.Time
+	if run.StartedAt.Valid && endedAt.Before(run.StartedAt.Time) {
+		endedAt = run.StartedAt.Time
+	}
+	updated, err := q.EndSilentRun(ctx, machinelogbookdb.EndSilentRunParams{EndedAt: pgTime(&endedAt), ID: id, ExpectedVersion: expected})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return MachineRun{}, apperror.StaleWrite
+	}
+	if err != nil {
+		return MachineRun{}, err
+	}
+	if err = s.finishRunChange(ctx, tx, q, p, updated, "machine_run.ended", []string{"endedAt", "state"}, requestID); err != nil {
+		return MachineRun{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return MachineRun{}, err
+	}
+	result, err := s.runResult(ctx, id)
+	return result.Run, err
+}
+
 // CancelRun ends a running manual run now and records it as cancelled.
 func (s *Service) CancelRun(
 	ctx context.Context,

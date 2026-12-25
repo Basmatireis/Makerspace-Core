@@ -70,7 +70,7 @@ func taskLink(kind string, id uuid.UUID, title, status string) *TaskLink {
 
 // checkLinkTarget validates the target of a link: at most one, one the caller may see (404 otherwise) and one of the
 // same group (422 working_group_link_other_group).
-func checkLinkTarget(ctx context.Context, q *workinggroupsdb.Queries, p authorization.Principal, groupID uuid.UUID, input LinkInput) error {
+func checkLinkTarget(ctx context.Context, q *workinggroupsdb.Queries, p authorization.Principal, groupID *uuid.UUID, input LinkInput) error {
 	if input.PurchaseID != nil && input.ProjectID != nil {
 		return apperror.New(http.StatusUnprocessableEntity, "working_group_link_ambiguous", "Link a purchase or a project, not both")
 	}
@@ -96,7 +96,7 @@ func checkLinkTarget(ctx context.Context, q *workinggroupsdb.Queries, p authoriz
 			return apperror.NotFound
 		}
 	}
-	if target != groupID {
+	if groupID == nil || target != *groupID {
 		return apperror.New(http.StatusUnprocessableEntity, "working_group_link_other_group", "The purchase or project belongs to another group")
 	}
 	return nil
@@ -111,7 +111,7 @@ func (s *Service) SetTicketLink(
 	requestID *uuid.UUID,
 ) (TicketDetail, error) {
 	return s.changeTicket(ctx, p, id, func(q *workinggroupsdb.Queries, tx pgx.Tx, core workinggroupsdb.GetWorkingGroupTicketCoreRow) error {
-		if err := requireInside(ctx, q, p, core.GroupID); err != nil {
+		if err := requireInsideTicket(ctx, q, p, core.GroupID); err != nil {
 			return err
 		}
 		if err := checkLinkTarget(ctx, q, p, core.GroupID, input); err != nil {
@@ -146,7 +146,7 @@ func (s *Service) SetTodoLink(
 	requestID *uuid.UUID,
 ) (TodoDetail, error) {
 	return s.changeTodo(ctx, p, id, func(q *workinggroupsdb.Queries, tx pgx.Tx, core workinggroupsdb.GetWorkingGroupTodoCoreRow) error {
-		if err := checkLinkTarget(ctx, q, p, core.GroupID, input); err != nil {
+		if err := checkLinkTarget(ctx, q, p, &core.GroupID, input); err != nil {
 			return err
 		}
 		if input.ExpectedVersion < 1 {
@@ -263,9 +263,11 @@ func (s *Service) notifyTicket(
 	if len(author) == 0 && len(followers) == 0 {
 		return nil
 	}
-	groupName, err := q.GetWorkingGroupName(ctx, core.GroupID)
-	if err != nil {
-		return noRows(err)
+	groupName := "Management"
+	if core.GroupID != nil {
+		if groupName, err = q.GetWorkingGroupName(ctx, *core.GroupID); err != nil {
+			return noRows(err)
+		}
 	}
 	return s.notifier.WorkingGroupTicketUpdated(ctx, tx, notifyrules.WorkingGroupTicketChange{
 		TicketID: core.ID, Subject: core.Subject, GroupName: groupName, Change: change, Internal: internal,
@@ -303,7 +305,7 @@ func (s *Service) ListActivity(ctx context.Context, p authorization.Principal, g
 		}
 	}
 	events, err := q.ListWorkingGroupActivity(ctx, workinggroupsdb.ListWorkingGroupActivityParams{
-		GroupID: groupID, Inside: inside, SeeMoney: seeMoney, RowLimit: int32(rows),
+		GroupID: &groupID, Inside: inside, SeeMoney: seeMoney, RowLimit: int32(rows),
 	})
 	if err != nil {
 		return nil, err

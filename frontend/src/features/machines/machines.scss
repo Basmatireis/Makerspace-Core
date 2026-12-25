@@ -1,0 +1,892 @@
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/type' as *;
+@use '@carbon/styles/scss/theme' as theme;
+@use '@carbon/styles/scss/colors';
+
+// Workshop > Machines. Controls are Carbon components; this lays them out.
+
+@mixin line-above {
+  border-block-start: 1px solid theme.$border-subtle-01;
+
+  &:first-child {
+    border: 0;
+  }
+}
+
+@mixin plain-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid theme.$focus;
+    outline-offset: 2px;
+  }
+}
+
+.mc-quiet {
+  color: theme.$text-secondary;
+}
+
+.mc-help {
+  @include type-style('helper-text-01');
+  color: theme.$text-secondary;
+}
+
+.mc-error,
+.mc-help.mc-late {
+  color: theme.$text-error;
+}
+
+.mc-error {
+  @include type-style('body-compact-01');
+  margin-block-start: $spacing-05;
+}
+
+.mc-pad {
+  padding: 0 $spacing-05 $spacing-05;
+}
+
+.mc-between {
+  @include type-style('body-compact-01');
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-05;
+}
+
+.mc-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+
+.mc-buttons--two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+
+  .cds--btn {
+    inline-size: 100%;
+    max-inline-size: none;
+  }
+}
+
+.mc-two,
+.mc-three {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: $spacing-05;
+}
+
+.mc-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-block-start: $spacing-03;
+}
+
+.mc-plain,
+.mc-inline {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.mc-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03 $spacing-05;
+
+  .cds--label {
+    inline-size: 100%;
+    margin: 0;
+  }
+
+  .cds--form-item {
+    flex: none;
+  }
+}
+
+.mc-gap {
+  margin-block-start: $spacing-03;
+}
+
+.mc-art {
+  flex: none;
+  color: theme.$icon-primary;
+}
+
+.mc-lines {
+  display: grid;
+  gap: $spacing-01;
+  min-inline-size: 0;
+
+  > span {
+    overflow-wrap: anywhere;
+  }
+}
+
+.mc-facts {
+  @include type-style('body-compact-01');
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  row-gap: $spacing-02;
+  margin: 0;
+
+  dt {
+    color: theme.$text-secondary;
+  }
+
+  dd {
+    margin: 0;
+  }
+
+  .mc-help {
+    display: block;
+  }
+}
+
+// A small action inside a line of text.
+.mc-textlink.mc-textlink {
+  @include plain-button;
+  margin-inline-start: $spacing-03;
+  color: theme.$link-primary;
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: nowrap;
+
+  &:hover {
+    color: theme.$link-primary-hover;
+    text-decoration: underline;
+  }
+}
+
+// Status: only the icon has a colour. ------------------------------------------------
+
+.mc-status {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+
+  svg {
+    flex: none;
+    fill: theme.$icon-secondary;
+  }
+}
+
+.mc-status--small {
+  @include type-style('helper-text-01');
+  gap: $spacing-02;
+  color: theme.$text-secondary;
+
+  svg {
+    inline-size: 0.875rem;
+  }
+}
+
+.mc-status--free svg {
+  fill: theme.$support-success;
+}
+
+.mc-status--running svg {
+  fill: theme.$support-info;
+}
+
+.mc-status--out_of_order svg,
+.mc-status--late svg {
+  fill: theme.$support-error;
+}
+
+.mc-status--check svg {
+  fill: theme.$support-caution-undefined;
+}
+
+.mc-status--limited svg,
+.mc-grams svg {
+  fill: theme.$support-warning;
+
+  [data-icon-path='inner-path'] {
+    fill: colors.$gray-100;
+    opacity: 1;
+  }
+}
+
+.mc-bar {
+  display: block;
+  block-size: 0.25rem;
+  background: theme.$border-subtle-02;
+
+  i {
+    display: block;
+    block-size: 100%;
+    background: theme.$border-interactive;
+  }
+}
+
+.mc-bar--soon i {
+  background: theme.$support-warning;
+}
+
+.mc-bar--late i {
+  background: theme.$support-error;
+}
+
+// Tables ----------------------------------------------------------------------------
+
+.mc-list {
+  container: list / inline-size;
+  min-inline-size: 0;
+  background: theme.$layer-01;
+}
+
+.mc-toolbar.cds--toolbar-content {
+  inline-size: 100%;
+
+  > .cds--search,
+  > .cds--toolbar-search-container-persistent {
+    flex: 1;
+    min-inline-size: 8rem;
+  }
+
+  > .cds--btn,
+  > .app-batch-filter {
+    flex: none;
+  }
+}
+
+.mc-empty {
+  @include type-style('body-compact-01');
+  padding: $spacing-07 $spacing-05;
+  color: theme.$text-secondary;
+}
+
+.mc-table.cds--data-table {
+  inline-size: 100%;
+  table-layout: fixed;
+
+  td {
+    padding-block: $spacing-03;
+    vertical-align: middle;
+  }
+
+  thead tr {
+    block-size: 3rem;
+  }
+
+  thead th {
+    padding-block: 0;
+    vertical-align: middle;
+  }
+
+  tbody tr:last-child td {
+    border-block-end-color: transparent;
+  }
+
+  button:not(.cds--btn, .cds--overflow-menu) {
+    @include type-style('heading-compact-01');
+    @include plain-button;
+    color: theme.$text-primary;
+    text-align: start;
+  }
+
+  // What is over steps back behind what is still to come.
+  button.mc-past:not(.cds--btn) {
+    @include type-style('body-compact-01');
+  }
+
+  // A group starts on the ground of the page, so that its rows read as a block of their own.
+  .mc-group,
+  .mc-group th {
+    block-size: 3rem;
+  }
+
+  .mc-group th,
+  .mc-group:hover th {
+    @include type-style('heading-compact-01');
+    padding: $spacing-05 $spacing-05 $spacing-03;
+    border: 0;
+    background: theme.$background;
+    color: theme.$text-primary;
+    text-align: start;
+    vertical-align: bottom;
+  }
+
+  .mc-group span {
+    margin-inline-start: $spacing-03;
+    color: theme.$text-secondary;
+    font-weight: 400;
+  }
+
+  // The last column is as narrow as its content and ends at the edge.
+  .mc-c-flags {
+    inline-size: 6.5rem;
+    text-align: end;
+  }
+
+  .mc-c-slotact {
+    inline-size: 8.5rem;
+    padding-inline-start: 0;
+  }
+
+  .mc-c-who {
+    inline-size: 11rem;
+  }
+}
+
+.mc-pick {
+  cursor: pointer;
+}
+
+.mc-name {
+  display: flex;
+  align-items: center;
+  gap: $spacing-05;
+  min-inline-size: 0;
+}
+
+.mc-c-name {
+  inline-size: 38%;
+}
+
+.mc-c-status {
+  inline-size: 9.5rem;
+}
+
+.mc-c-slot {
+  inline-size: 5rem;
+}
+
+.mc-c-seen {
+  inline-size: 30%;
+}
+
+.mc-c-left {
+  inline-size: 7rem;
+}
+
+.mc-flags {
+  display: flex;
+  justify-content: flex-end;
+  gap: $spacing-04;
+
+  > span {
+    display: inline-flex;
+    align-items: center;
+    gap: $spacing-02;
+  }
+}
+
+.mc-details {
+  display: grid;
+  gap: $spacing-02;
+}
+
+.mc-clip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+// Detail panel and status --------------------------------------------------------------
+
+.mc-panel.detail-panel {
+  gap: $spacing-06;
+}
+
+.mc-panel p.mc-quiet,
+.stack-card p.mc-quiet {
+  @include type-style('body-compact-01');
+}
+
+.mc-panel__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: $spacing-05;
+
+  h2 {
+    @include type-style('heading-03');
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  p {
+    @include type-style('body-compact-01');
+    color: theme.$text-secondary;
+  }
+}
+
+.mc-now {
+  display: grid;
+  align-content: start;
+  gap: $spacing-03;
+
+  h3 {
+    @include type-style('heading-compact-01');
+  }
+
+  p:not(.mc-help) {
+    @include type-style('body-compact-01');
+    max-inline-size: 60ch;
+  }
+}
+
+.mc-now--large {
+  h3 {
+    @include type-style('heading-04');
+  }
+
+  p:not(.mc-help) {
+    @include type-style('body-01');
+  }
+
+  .mc-bar {
+    block-size: 0.5rem;
+  }
+}
+
+.mc-job {
+  display: grid;
+  gap: $spacing-03;
+}
+
+.mc-todo li {
+  @include type-style('body-compact-01');
+  @include line-above;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: $spacing-04;
+  padding-block: $spacing-04;
+
+  &:first-child {
+    padding-block-start: 0;
+  }
+
+  &:last-child {
+    padding-block-end: 0;
+  }
+
+  .cds--btn {
+    margin-block: -$spacing-03;
+    margin-inline-end: -$spacing-05;
+  }
+}
+
+.mc-mark {
+  margin-block-start: 1px;
+  fill: theme.$icon-secondary;
+}
+
+.mc-mark--out_of_order {
+  fill: theme.$support-error;
+}
+
+.mc-mark--limited {
+  fill: theme.$support-warning;
+}
+
+.mc-known ul,
+.mc-steps {
+  @include type-style('body-compact-01');
+  padding-inline-start: $spacing-05;
+  list-style: disc;
+}
+
+.mc-steps {
+  display: grid;
+  gap: $spacing-03;
+  list-style: decimal;
+}
+
+.mc-before li {
+  @include type-style('body-compact-01');
+  @include line-above;
+  display: flex;
+  justify-content: space-between;
+  gap: $spacing-05;
+  padding-block: $spacing-03;
+}
+
+// Filament ----------------------------------------------------------------------------
+
+.mc-filament {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-04;
+  min-inline-size: 0;
+}
+
+// The number of a spool stays on one line.
+.mc-spoolline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: $spacing-04;
+  white-space: nowrap;
+}
+
+.mc-grams,
+.mc-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+  min-inline-size: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-tag {
+  svg {
+    flex: none;
+  }
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.mc-left {
+  display: grid;
+  gap: $spacing-02;
+}
+
+.mc-slotact {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+
+  .cds--btn {
+    white-space: nowrap;
+  }
+}
+
+.mc-only-narrow {
+  display: none;
+}
+
+.mc-slots li {
+  @include type-style('body-compact-01');
+  @include line-above;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: $spacing-04;
+  min-block-size: 2.5rem;
+  padding-block: $spacing-02;
+}
+
+.mc-reads {
+  @include type-style('body-compact-01');
+  display: grid;
+  gap: $spacing-03;
+  padding: $spacing-04 $spacing-05;
+  background: theme.$layer-02;
+}
+
+.mc-shelf {
+  .cds--radio-button-wrapper.cds--radio-button-wrapper {
+    margin: 0;
+    border-block-start: 1px solid theme.$border-subtle-01;
+  }
+
+  fieldset,
+  .cds--radio-button-wrapper,
+  .cds--radio-button__label,
+  .cds--radio-button__label > span:last-child {
+    inline-size: 100%;
+  }
+
+  .cds--radio-button__label {
+    align-items: center;
+    padding-block: $spacing-03;
+  }
+}
+
+.mc-shelf__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: $spacing-04;
+}
+
+// The machine page ----------------------------------------------------------------------
+
+.mc-page {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: $spacing-05;
+}
+
+.mc-page--settings {
+  align-items: start;
+}
+
+.mc-main {
+  display: grid;
+  align-content: start;
+  gap: $spacing-05;
+  min-inline-size: 0;
+}
+
+.mc-full,
+.mc-band {
+  grid-column: 1 / -1;
+}
+
+.mc-band {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 23rem;
+  align-items: center;
+  gap: $spacing-07;
+  padding: $spacing-06 $spacing-05;
+  background: theme.$layer-01;
+}
+
+.mc-band__side {
+  display: grid;
+  align-content: center;
+  align-self: stretch;
+  padding-inline-start: $spacing-07;
+  border-inline-start: 1px solid theme.$border-subtle-01;
+}
+
+// Tables and long names inside a card shrink instead of widening it.
+.mc-page .stack-card > *,
+.mc-main > * {
+  min-inline-size: 0;
+}
+
+// A card whose table reaches its edges.
+.stack-card.mc-flush {
+  padding-inline: 0;
+  padding-block-end: 0;
+
+  > .stack-card__head {
+    padding-inline: $spacing-05;
+  }
+}
+
+.mc-days {
+  position: relative;
+  block-size: 1.5rem;
+  background: theme.$border-subtle-02;
+
+  i {
+    position: absolute;
+    inset-block: 0;
+    min-inline-size: 3px;
+    background: theme.$support-error;
+  }
+
+  .mc-days__limited {
+    background: theme.$support-warning;
+  }
+}
+
+.mc-fields {
+  gap: $spacing-06 $spacing-05;
+
+  .cds--text-input,
+  .cds--select-input,
+  .cds--date-picker__input {
+    background-color: theme.$field-02;
+  }
+
+  .cds--date-picker,
+  .cds--date-picker-container,
+  .cds--date-picker__input.cds--date-picker__input {
+    inline-size: 100%;
+    max-inline-size: none;
+  }
+}
+
+.mc-save {
+  margin-block-start: $spacing-06;
+}
+
+.mc-setrows > li {
+  @include line-above;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-05;
+  min-block-size: 3.5rem;
+  padding-block: $spacing-03;
+
+  > span {
+    display: grid;
+    gap: $spacing-01;
+  }
+
+  strong {
+    @include type-style('body-compact-01');
+  }
+
+  > .cds--btn {
+    flex: none;
+    margin-inline-end: -$spacing-05;
+  }
+
+  > .cds--toggle {
+    flex: none;
+  }
+}
+
+// Elsewhere: the machines of a working group ------------------------------------------------
+
+.mc-states li {
+  @include type-style('body-compact-01');
+  @include line-above;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: $spacing-04;
+  min-block-size: 3rem;
+  padding-block: $spacing-03;
+}
+
+// Narrow windows ------------------------------------------------------------------------
+
+@media (max-width: 82rem) {
+  .mc-band {
+    grid-template-columns: auto minmax(0, 1fr) 18rem;
+  }
+
+  .mc-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container list (max-width: 36rem) {
+  .mc-table.cds--data-table {
+    table-layout: auto;
+
+    .mc-c-name {
+      inline-size: auto;
+    }
+
+    .mc-c-status {
+      white-space: nowrap;
+    }
+
+    .mc-c-flags,
+    .mc-c-details {
+      display: none;
+    }
+  }
+}
+
+@media (max-width: 42rem) {
+  // What somebody in front of the machine needs comes first.
+  .mc-page {
+    > * {
+      order: 2;
+    }
+
+    > .mc-band {
+      order: 0;
+    }
+
+    > .mc-first {
+      order: 1;
+    }
+  }
+
+  .mc-two,
+  .mc-three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mc-band {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: $spacing-05;
+
+    .mc-art {
+      inline-size: 3rem;
+      block-size: 3rem;
+    }
+  }
+
+  .mc-band__side {
+    grid-column: 1 / -1;
+    padding: 0;
+    border: 0;
+  }
+
+  .cds--table-toolbar:has(.mc-toolbar) {
+    block-size: auto;
+  }
+
+  .mc-toolbar.cds--toolbar-content {
+    flex-wrap: wrap;
+    block-size: auto;
+
+    > .cds--search,
+    > .cds--toolbar-search-container-persistent {
+      flex: 1 1 calc(100% - 3rem);
+      min-inline-size: 0;
+    }
+
+    > .cds--btn {
+      flex: 1 1 100%;
+      max-inline-size: none;
+      white-space: nowrap;
+    }
+  }
+
+  .mc-only-narrow {
+    display: block;
+  }
+
+  // Filament: every slot becomes a small card, what the printer reads moves below the spool.
+  .mc-table:has(.mc-c-seen) {
+    &,
+    tbody {
+      display: block;
+      inline-size: 100%;
+    }
+
+    thead,
+    .mc-c-seen {
+      display: none;
+    }
+
+    tr:not(.mc-group) {
+      display: grid;
+      grid-template-columns: 4rem minmax(0, 1fr) auto;
+      gap: $spacing-02 $spacing-03;
+      block-size: auto;
+      padding: $spacing-04 $spacing-05;
+      border-block-end: 1px solid theme.$border-subtle-01;
+    }
+
+    td {
+      inline-size: auto;
+      block-size: auto;
+      padding: 0;
+      border: 0;
+      background: none;
+    }
+
+    .mc-c-slotact {
+      grid-column: 2 / -1;
+    }
+
+    .mc-slotact {
+      justify-content: flex-start;
+      margin-inline-start: -$spacing-05;
+    }
+  }
+}

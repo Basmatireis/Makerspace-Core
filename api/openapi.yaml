@@ -9003,21 +9003,6 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
-  /working-groups/machines:
-    get:
-      tags: [Working groups]
-      operationId: listWorkingGroupMachines
-      summary: List machines a working group can look after
-      description: >-
-        Requires `working_groups.read` and either `working_groups.manage` or leading at least one working group. Every
-        machine with the working group it is already assigned to, if any.
-      security: [{sessionCookie: []}]
-      responses:
-        "200": {description: Assignable machines., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupMachineOptionList"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
   /working-groups/{groupId}:
     parameters:
       - {$ref: "#/components/parameters/WorkingGroupId"}
@@ -9120,27 +9105,6 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
-  /working-groups/{groupId}/machines:
-    parameters:
-      - {$ref: "#/components/parameters/WorkingGroupId"}
-    put:
-      tags: [Working groups]
-      operationId: setWorkingGroupMachines
-      summary: Set the machines a group looks after
-      description: >-
-        Requires `working_groups.manage` or leading this group. Replaces the set. A machine that belongs to another
-        group answers 409 `machine_in_other_working_group` with `details.machineId`.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SetWorkingGroupMachinesRequest"}}}}
-      responses:
-        "200": {description: Working group with its machines., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroup"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
   /working-groups/{groupId}/places:
     parameters:
       - {$ref: "#/components/parameters/WorkingGroupId"}
@@ -9148,7 +9112,7 @@ paths:
       tags: [Working groups]
       operationId: addWorkingGroupPlace
       summary: Add a place
-      description: Requires `working_groups.manage` or leading this group. A place is free text without a machine.
+      description: Requires `working_groups.manage`. A place is free text without a machine.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupPlaceInput"}}}}
       responses:
@@ -9168,7 +9132,7 @@ paths:
       tags: [Working groups]
       operationId: removeWorkingGroupPlace
       summary: Remove a place
-      description: Requires `working_groups.manage` or leading this group.
+      description: Requires `working_groups.manage`.
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         "200": {description: Working group without the place., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroup"}}}}
@@ -10567,7 +10531,7 @@ paths:
       tags: [Working groups]
       operationId: createWorkingGroupTicket
       summary: Write a ticket
-      description: Requires `working_groups.read`. The machine, when given, must belong to the group (422 `machine_not_in_working_group`).
+      description: "Requires `working_groups.read`. A ticket for a machine or place goes to the group that looks after it, so groupId may be left out; a groupId that is not that group answers 422 `machine_not_in_working_group`. useStatus also sets the status of the machine or place."
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateWorkingGroupTicketRequest"}}}}
       responses:
@@ -10799,7 +10763,7 @@ paths:
       tags: [Working groups]
       operationId: createWorkingGroupTodo
       summary: Add a to-do
-      description: "Requires being inside the group. Without a column the to-do goes to the group's first column. A machine must belong to the group (422 `machine_not_in_working_group`); usage thresholds need a machine (422 `machine_required`)."
+      description: "Requires being inside the group. Without a column the to-do goes to the group's first column. A machine must belong to the group (422 `machine_not_in_working_group`). Maintenance that comes back is a plan of `/machine-maintenance` instead."
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateWorkingGroupTodoRequest"}}}}
       responses:
@@ -10860,7 +10824,7 @@ paths:
       tags: [Working groups]
       operationId: markWorkingGroupTodoDone
       summary: Mark a to-do as done
-      description: Requires being inside the group (404 otherwise). A repeating to-do (by days, operating hours or runs) creates the next open one in the same transaction; `nextTodoId` names it. Its due date is today plus the interval in days, or without one the day its usage threshold is expected at the use so far (a year without use to go by); counting starts again now.
+      description: Requires being inside the group (404 otherwise). A repeating to-do creates the next open one in the same transaction, due after its interval from today; `nextTodoId` names it.
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         "200": {description: To-do done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupTodoDetail"}}}}
@@ -12126,6 +12090,246 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /machines/{machineId}/working-group:
+    parameters:
+      - {name: machineId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Machines]
+      operationId: setMachineWorkingGroup
+      summary: Set the working group that looks after a machine
+      description: >-
+        Requires `machines.manage` or `working_groups.manage`; `null` means nobody looks after it. Problems reported on
+        the machine while it had no group go to the new group. The maintenance of the machine stays with it; an assignee who is
+        not a member of the new group is cleared.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SetMachineWorkingGroupRequest"}}}}
+      responses:
+        "204": {description: Group saved.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /machines/{machineId}/hours:
+    parameters:
+      - {name: machineId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    get:
+      tags: [Machines]
+      operationId: getMachineHours
+      summary: Operating hours of a machine
+      description: >-
+        Requires `machines.read`. The last reading plus the hours of the runs since then; without a reading only the runs
+        the application knows.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: Operating hours., content: {application/json: {schema: {$ref: "#/components/schemas/MachineHours"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    post:
+      tags: [Machines]
+      operationId: readMachineHours
+      summary: Set the operating hours to what the machine shows
+      description: >-
+        Requires `machines.manage`, `working_groups.manage`, or `working_groups.read` and being a member of the working group that looks after the machine.
+        The application adds the runs from now on to this number. What it had counted too little or too much also counts
+        towards the maintenance due by hours.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/ReadMachineHoursRequest"}}}}
+      responses:
+        "200": {description: Operating hours., content: {application/json: {schema: {$ref: "#/components/schemas/MachineHours"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /machines/{machineId}/history:
+    parameters:
+      - {name: machineId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    get:
+      tags: [Machines]
+      operationId: getMachineHistory
+      summary: What has happened to a machine
+      description: >-
+        Requires `machines.read`. Status changes, maintenance and repairs, hour readings, reported problems and errors of the
+        printer, newest first, at most 500; and the status periods of the last 90 days. Reported problems, the notes of
+        status changes and the people are only included with `working_groups.read`, and entries of kind `note` (comments
+        of former to-dos) only for people who may change the maintenance of the machine.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: History., content: {application/json: {schema: {$ref: "#/components/schemas/MachineHistory"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /machines/{machineId}/history/{entryId}:
+    parameters:
+      - {name: machineId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+      - {name: entryId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    delete:
+      tags: [Machines]
+      operationId: removeMachineHistoryEntry
+      summary: Remove a text from the history of a machine
+      description: >-
+        Requires `machines.manage` or `working_groups.manage`. A maintenance, repair or note is deleted for good. A status
+        change stays without its note, because the days out of use are counted from it. Any other entry answers 404.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "204": {description: Removed.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /machines/{machineId}/repairs:
+    parameters:
+      - {name: machineId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Machines]
+      operationId: logMachineRepair
+      summary: Record something done on a machine without a plan
+      description: >-
+        Requires `machines.manage`, `working_groups.manage`, or `working_groups.read` and being a member of the working group that looks after the machine.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/LogMachineRepairRequest"}}}}
+      responses:
+        "204": {description: Repair recorded.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /machine-maintenance:
+    get:
+      tags: [Machines]
+      operationId: listMaintenancePlans
+      summary: Maintenance plans by when they are due
+      description: >-
+        Requires `machines.read` or `working_groups.read`. With `machines.read` every plan, otherwise the plans of the
+        machines the caller's working groups look after, without the figures of the machine's use. Retired machines are left
+        out unless `machineId` names one. People and notes are only included with `working_groups.read` or for a plan
+        the caller may change.
+      security: [{sessionCookie: []}]
+      parameters:
+        - {name: machineId, in: query, required: false, schema: {$ref: "#/components/schemas/UUIDv7"}}
+      responses:
+        "200": {description: Maintenance plans., content: {application/json: {schema: {$ref: "#/components/schemas/MaintenancePlanList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    post:
+      tags: [Machines]
+      operationId: createMaintenancePlans
+      summary: Plan a maintenance for one or several machines
+      description: >-
+        Requires `machines.manage`, `working_groups.manage`, or `working_groups.read` and being a member of the working group that looks after the machine. That has to be so for every machine named. Each machine gets a plan of its own.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateMaintenancePlansRequest"}}}}
+      responses:
+        "201": {description: Maintenance plans., content: {application/json: {schema: {$ref: "#/components/schemas/MaintenancePlanList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /machine-maintenance/{planId}:
+    parameters:
+      - {name: planId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Machines]
+      operationId: updateMaintenancePlan
+      summary: Change a maintenance plan
+      description: >-
+        Requires `machines.manage`, `working_groups.manage`, or `working_groups.read` and being a member of the working group that looks after the machine. What was counted so far stays; an interval in days that is new or different counts from the last time.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateMaintenancePlanRequest"}}}}
+      responses:
+        "200": {description: Maintenance plan., content: {application/json: {schema: {$ref: "#/components/schemas/MaintenancePlan"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    delete:
+      tags: [Machines]
+      operationId: deleteMaintenancePlan
+      summary: Delete a maintenance plan
+      description: >-
+        Requires `machines.manage`, `working_groups.manage`, or `working_groups.read` and being a member of the working group that looks after the machine. What was done stays in the history of the machine. Work in progress ends.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "204": {description: Plan deleted.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /machine-maintenance/{planId}/start:
+    parameters:
+      - {name: planId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Machines]
+      operationId: startMaintenance
+      summary: Start working on a maintenance
+      description: >-
+        Requires `machines.manage`, `working_groups.manage`, or `working_groups.read` and being a member of the working group that looks after the machine.
+        A plan that takes the machine out of use sets its status to `maintenance` until the work is done or stopped, and the
+        status from before comes back. Another such work in progress on the machine answers 409 `machine_maintenance_running`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "200": {description: Maintenance plan., content: {application/json: {schema: {$ref: "#/components/schemas/MaintenancePlan"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /machine-maintenance/{planId}/stop:
+    parameters:
+      - {name: planId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Machines]
+      operationId: stopMaintenance
+      summary: Stop working on a maintenance without finishing it
+      description: >-
+        Requires `machines.manage`, `working_groups.manage`, or `working_groups.read` and being a member of the working group that looks after the machine.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "200": {description: Maintenance plan., content: {application/json: {schema: {$ref: "#/components/schemas/MaintenancePlan"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /machine-maintenance/{planId}/done:
+    parameters:
+      - {name: planId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Machines]
+      operationId: finishMaintenance
+      summary: Record a maintenance as done
+      description: >-
+        Requires `machines.manage`, `working_groups.manage`, or `working_groups.read` and being a member of the working group that looks after the machine. Counting starts again now.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/FinishMaintenanceRequest"}}}}
+      responses:
+        "200": {description: Maintenance plan., content: {application/json: {schema: {$ref: "#/components/schemas/MaintenancePlan"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /machines/{machineId}/printer:
     parameters:
       - {name: machineId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
@@ -12772,6 +12976,28 @@ paths:
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}
       responses:
         "200": {description: Run cancelled; returns its job., content: {application/json: {schema: {$ref: "#/components/schemas/MachineJob"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /machine-runs/{runId}/end:
+    parameters:
+      - {name: runId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Machine Runs]
+      operationId: endMachineRun
+      summary: End a recorded run the printer no longer reports
+      description: >-
+        Requires `machine_jobs.edit`. For a run that is still running although its printer has gone silent: it ends when the
+        printer was last heard of, with an unknown result. A run whose printer still reports answers 409 `run_still_reported`.
+        When the printer comes back and knows better, its report wins.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}
+      responses:
+        "200": {description: Run ended., content: {application/json: {schema: {$ref: "#/components/schemas/MachineRun"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
@@ -23462,13 +23688,6 @@ components:
       properties:
         personId: {$ref: "#/components/schemas/UUIDv7"}
 
-    SetWorkingGroupMachinesRequest:
-      type: object
-      additionalProperties: false
-      required: [machineIds]
-      properties:
-        machineIds: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/UUIDv7"}}
-
     WorkingGroupPlaceInput:
       type: object
       additionalProperties: false
@@ -23507,25 +23726,31 @@ components:
       type: string
       enum: [new, planned, done, declined]
 
+    WorkingGroupTicketUse:
+      type: string
+      enum: [limited, out_of_order]
+
     WorkingGroupTicket:
       type: object
       additionalProperties: false
-      required: [id, groupId, groupName, kind, subject, body, blocksUse, status, followerCount, isFollowing, isMine, commentCount, inside, version, createdAt, updatedAt]
+      required: [id, kind, subject, body, status, followerCount, isFollowing, isMine, commentCount, inside, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
-        groupId: {$ref: "#/components/schemas/UUIDv7"}
-        groupName: {type: string}
+        groupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: "Absent for a problem on a machine nobody looks after; management takes care of it."}
+        groupName: {type: string, description: Absent without a group.}
         machineId: {$ref: "#/components/schemas/UUIDv7"}
         machineName: {type: string, description: Absent for a general ticket without a machine.}
+        placeId: {$ref: "#/components/schemas/UUIDv7"}
+        placeName: {type: string, description: Absent for a ticket that is not about a place.}
         kind: {$ref: "#/components/schemas/WorkingGroupTicketKind"}
         subject: {type: string}
         body: {type: string}
-        blocksUse: {type: boolean, description: The machine or place cannot be used right now.}
+        useStatus: {allOf: [{$ref: "#/components/schemas/WorkingGroupTicketUse"}], description: "How the machine or place can be used according to the report; absent when it can be used as usual."}
         status: {$ref: "#/components/schemas/WorkingGroupTicketStatus"}
         author: {allOf: [{$ref: "#/components/schemas/WorkingGroupPerson"}], description: Absent when the author's person record was deleted (a former member).}
         assignee: {allOf: [{$ref: "#/components/schemas/WorkingGroupPerson"}], description: Only while planned; absent when nobody is assigned.}
         dueOn: {type: string, format: date, description: Only while planned.}
-        columnId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: Only while planned.}
+        columnId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: Only while planned in a group.}
         followerCount: {type: integer, format: int64, minimum: 0}
         isFollowing: {type: boolean}
         isMine: {type: boolean, description: The caller wrote the ticket or is its assignee.}
@@ -24321,22 +24546,22 @@ components:
     CreateWorkingGroupTicketRequest:
       type: object
       additionalProperties: false
-      required: [groupId, kind, subject, blocksUse]
+      required: [kind, subject]
       properties:
-        groupId: {$ref: "#/components/schemas/UUIDv7"}
+        groupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: "Required without a machine. A ticket about a machine goes to the group that looks after it, or to management when nobody does."}
         machineId: {$ref: "#/components/schemas/UUIDv7"}
+        placeId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: A place of the group.}
         kind: {$ref: "#/components/schemas/WorkingGroupTicketKind"}
         subject: {type: string, minLength: 1, maxLength: 120}
         body: {type: string, maxLength: 2000}
-        blocksUse: {type: boolean}
+        useStatus: {allOf: [{$ref: "#/components/schemas/WorkingGroupTicketUse"}], description: "Only for a problem on a machine or place. The report also sets its status, with the subject as the note, unless the status is already as bad or worse."}
 
     PlanWorkingGroupTicketRequest:
       type: object
       additionalProperties: false
-      required: [columnId]
       properties:
-        columnId: {$ref: "#/components/schemas/UUIDv7"}
-        assigneePersonId: {$ref: "#/components/schemas/UUIDv7"}
+        columnId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: The first column of the group when absent; a ticket without a group has none.}
+        assigneePersonId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: "A member of the group, or the caller."}
         dueOn: {type: string, format: date}
 
     UpdateWorkingGroupTicketRequest:
@@ -24381,9 +24606,6 @@ components:
         repeatEveryDays: {type: integer, format: int32, minimum: 1, maximum: 730}
         machineId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: "The machine of the group the to-do is about; absent without one or after the machine was deleted."}
         machineName: {type: string, description: Absent without a machine.}
-        repeatEveryRunHours: {type: integer, format: int32, minimum: 1, maximum: 100000, description: "Falls due after this many operating hours of the machine, or earlier by its date."}
-        repeatEveryRuns: {type: integer, format: int32, minimum: 1, maximum: 100000, description: "Falls due after this many runs of the machine, or earlier by its date."}
-        usage: {allOf: [{$ref: "#/components/schemas/WorkingGroupTodoUsage"}], description: "How far the machine is towards the usage thresholds; only for an open to-do with a machine and a usage threshold."}
         done: {type: boolean}
         doneAt: {type: string, format: date-time}
         isMine: {type: boolean, description: The caller is the assignee.}
@@ -24393,17 +24615,6 @@ components:
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
         link: {allOf: [{$ref: "#/components/schemas/WorkingGroupTaskLink"}], description: The purchase or project the to-do is linked to; absent without a link and for a caller who may not see the target.}
-
-    WorkingGroupTodoUsage:
-      type: object
-      additionalProperties: false
-      required: [since, runHours, runs]
-      properties:
-        since: {type: string, format: date-time, description: "When counting started: creation of the to-do, the previous one of the series being done, or a change of the machine."}
-        runHours: {type: number, format: double, minimum: 0, description: "Operating hours of the machine since then, to one decimal."}
-        runs: {type: integer, format: int64, minimum: 0, description: Runs of the machine that started since then.}
-        reached: {type: string, enum: [run_hours, runs], description: "The threshold that made the to-do due today; absent while none was reached."}
-        estimatedOn: {type: string, format: date, description: "The day the first usage threshold is expected to be reached at the use so far; absent without enough use to tell or once reached."}
 
     WorkingGroupTaskLink:
       type: object
@@ -24479,9 +24690,7 @@ components:
         dueOn: {type: string, format: date}
         columnId: {$ref: "#/components/schemas/UUIDv7"}
         repeatEveryDays: {type: integer, format: int32, minimum: 1, maximum: 730}
-        machineId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: A machine of the group; required for usage thresholds.}
-        repeatEveryRunHours: {type: integer, format: int32, minimum: 1, maximum: 100000}
-        repeatEveryRuns: {type: integer, format: int32, minimum: 1, maximum: 100000}
+        machineId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: A machine of the group.}
 
     UpdateWorkingGroupTodoRequest:
       type: object
@@ -24494,9 +24703,7 @@ components:
         dueOn: {type: string, format: date}
         columnId: {$ref: "#/components/schemas/UUIDv7"}
         repeatEveryDays: {type: integer, format: int32, minimum: 1, maximum: 730, nullable: true, description: "`null` stops the repetition."}
-        machineId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "`null` removes the machine and its usage thresholds. A different machine starts counting again."}
-        repeatEveryRunHours: {type: integer, format: int32, minimum: 1, maximum: 100000, nullable: true, description: "`null` removes the threshold."}
-        repeatEveryRuns: {type: integer, format: int32, minimum: 1, maximum: 100000, nullable: true, description: "`null` removes the threshold."}
+        machineId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "`null` removes the machine."}
 
     WorkingGroupPersonOption:
       type: object
@@ -24512,23 +24719,6 @@ components:
       required: [items]
       properties:
         items: {type: array, items: {$ref: "#/components/schemas/WorkingGroupPersonOption"}}
-
-    WorkingGroupMachineOption:
-      type: object
-      additionalProperties: false
-      required: [id, name]
-      properties:
-        id: {$ref: "#/components/schemas/UUIDv7"}
-        name: {type: string}
-        workingGroupId: {$ref: "#/components/schemas/UUIDv7"}
-        workingGroupName: {type: string}
-
-    WorkingGroupMachineOptionList:
-      type: object
-      additionalProperties: false
-      required: [items]
-      properties:
-        items: {type: array, items: {$ref: "#/components/schemas/WorkingGroupMachineOption"}}
 
     Training:
       type: object
@@ -24629,6 +24819,18 @@ components:
         externalIdentifier: {type: string, nullable: true}
         automaticCollectionEnabled: {type: boolean}
         lastIngestedAt: {type: string, format: date-time, nullable: true}
+        workingGroup:
+          description: The working group that looks after the machine. Absent when nobody does.
+          type: object
+          additionalProperties: false
+          required: [id, name]
+          properties:
+            id: {$ref: "#/components/schemas/UUIDv7"}
+            name: {type: string}
+        serialNumber: {type: string}
+        inventoryNumber: {type: string}
+        boughtOn: {type: string, format: date}
+        warrantyUntil: {type: string, format: date}
         jobCount: {type: integer, format: int64, minimum: 0}
         runtimeSeconds: {type: integer, format: int64, minimum: 0}
         failureRate: {$ref: "#/components/schemas/Decimal"}
@@ -24636,6 +24838,190 @@ components:
         version: {$ref: "#/components/schemas/Version"}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
+
+    SetMachineWorkingGroupRequest:
+      type: object
+      additionalProperties: false
+      required: [groupId]
+      properties:
+        groupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+
+    MachineHours:
+      type: object
+      additionalProperties: false
+      required: [hours, runHours]
+      properties:
+        hours: {type: number, format: double, minimum: 0, description: "Operating hours now, to one decimal."}
+        runHours: {type: number, format: double, minimum: 0, description: "The part of them from runs since the last reading, or from all runs without one."}
+        reading:
+          description: The last time somebody read the hours off the machine.
+          type: object
+          additionalProperties: false
+          required: [hours, readAt]
+          properties:
+            hours: {type: number, format: double, minimum: 0}
+            readAt: {type: string, format: date-time}
+
+    ReadMachineHoursRequest:
+      type: object
+      additionalProperties: false
+      required: [hours]
+      properties:
+        hours: {type: number, format: double, minimum: 0, maximum: 1000000}
+
+    LogMachineRepairRequest:
+      type: object
+      additionalProperties: false
+      required: [task]
+      properties:
+        task: {type: string, minLength: 1, maxLength: 160}
+
+    MachineHistoryKind:
+      type: string
+      enum: [status, problem, maintenance, repair, note, hours, printer]
+
+    MachineHistoryEntry:
+      type: object
+      additionalProperties: false
+      required: [id, kind, at, text]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        kind: {$ref: "#/components/schemas/MachineHistoryKind"}
+        at: {type: string, format: date-time}
+        text: {type: string, description: "What was reported, done or shown; empty for a status change without a note."}
+        note: {type: string}
+        status: {allOf: [{$ref: "#/components/schemas/WorkingGroupStatus"}], description: Only for a status change.}
+        ticketStatus: {allOf: [{$ref: "#/components/schemas/WorkingGroupTicketStatus"}], description: Only for a reported problem.}
+        hours: {type: number, format: double, minimum: 0, description: "The hours read off, or the hours of the machine when the maintenance was done."}
+        person: {$ref: "#/components/schemas/WorkingGroupPerson"}
+
+    MachineStatusPeriod:
+      type: object
+      additionalProperties: false
+      required: [status, from, to]
+      properties:
+        status: {$ref: "#/components/schemas/WorkingGroupStatus"}
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time}
+
+    MachineHistory:
+      type: object
+      additionalProperties: false
+      required: [items, windowStart, periods]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/MachineHistoryEntry"}}
+        windowStart: {type: string, format: date-time, description: Start of the first of the last 90 days.}
+        periods: {type: array, description: "When the machine was not ok within the last 90 days, oldest first.", items: {$ref: "#/components/schemas/MachineStatusPeriod"}}
+
+    MaintenanceDue:
+      type: object
+      additionalProperties: false
+      required: [state, by]
+      properties:
+        state: {type: string, enum: [late, soon, later], description: "late: due today or before; soon: within the days the plan shows it ahead."}
+        by: {type: string, enum: [days, run_hours, runs], description: The interval that comes first.}
+        days: {type: integer, format: int32, description: "Days until it is due, negative when it is late; for hours and runs at the pace since the last time. Absent while there is too little use to tell."}
+        used: {type: number, format: double, minimum: 0, description: "Days, hours or runs since the last time. Absent without `machines.read`."}
+        limit: {type: integer, format: int32, minimum: 1}
+
+    MaintenanceRecord:
+      type: object
+      additionalProperties: false
+      required: [id, kind, at, note]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        kind: {type: string, enum: [maintenance, note]}
+        at: {type: string, format: date-time}
+        note: {type: string}
+        person: {$ref: "#/components/schemas/WorkingGroupPerson"}
+
+    MaintenancePlan:
+      type: object
+      additionalProperties: false
+      required: [id, machineId, machineName, task, steps, blocksUse, aheadDays, due, records, isMine, canChange, version]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        machineId: {$ref: "#/components/schemas/UUIDv7"}
+        machineName: {type: string}
+        workingGroup:
+          description: The working group that looks after the machine.
+          type: object
+          additionalProperties: false
+          required: [id, name]
+          properties:
+            id: {$ref: "#/components/schemas/UUIDv7"}
+            name: {type: string}
+        task: {type: string, minLength: 1, maxLength: 160}
+        everyDays: {type: integer, format: int32, minimum: 1, maximum: 3650}
+        everyRunHours: {type: integer, format: int32, minimum: 1, maximum: 100000, description: Operating hours of the machine.}
+        everyRuns: {type: integer, format: int32, minimum: 1, maximum: 100000}
+        steps: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 300}}
+        minutes: {type: integer, format: int32, minimum: 1, maximum: 10000, description: About how long it takes.}
+        part: {type: string, maxLength: 160, description: What is needed for it.}
+        blocksUse: {type: boolean, description: The machine is in maintenance while somebody works on it.}
+        aheadDays: {type: integer, format: int32, minimum: 0, maximum: 365, description: From how many days before it is due it shows in the to-dos.}
+        assignee: {allOf: [{$ref: "#/components/schemas/WorkingGroupPerson"}], description: "Absent: whoever has time."}
+        due: {$ref: "#/components/schemas/MaintenanceDue"}
+        working:
+          description: Somebody is working on it right now.
+          type: object
+          additionalProperties: false
+          required: [since]
+          properties:
+            since: {type: string, format: date-time}
+            person: {$ref: "#/components/schemas/WorkingGroupPerson"}
+        records: {type: array, maxItems: 10, description: "The last times it was done and the comments on it, newest first.", items: {$ref: "#/components/schemas/MaintenanceRecord"}}
+        isMine: {type: boolean, description: The caller is the assignee.}
+        canChange: {type: boolean, description: Whether the caller may work on the plan and change it.}
+        version: {$ref: "#/components/schemas/Version"}
+
+    MaintenancePlanList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/MaintenancePlan"}}
+
+    CreateMaintenancePlansRequest:
+      type: object
+      additionalProperties: false
+      required: [machineIds, task, steps, blocksUse, aheadDays]
+      properties:
+        machineIds: {type: array, minItems: 1, maxItems: 50, items: {$ref: "#/components/schemas/UUIDv7"}}
+        task: {type: string, minLength: 1, maxLength: 160}
+        everyDays: {type: integer, format: int32, minimum: 1, maximum: 3650}
+        everyRunHours: {type: integer, format: int32, minimum: 1, maximum: 100000, description: Operating hours of the machine.}
+        everyRuns: {type: integer, format: int32, minimum: 1, maximum: 100000}
+        steps: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 300}}
+        minutes: {type: integer, format: int32, minimum: 1, maximum: 10000, description: About how long it takes.}
+        part: {type: string, maxLength: 160, description: What is needed for it.}
+        blocksUse: {type: boolean, description: The machine is in maintenance while somebody works on it.}
+        aheadDays: {type: integer, format: int32, minimum: 0, maximum: 365, description: From how many days before it is due it shows in the to-dos.}
+        assigneePersonId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: "A member of the group that looks after the machine, or the caller. Machines it does not fit get the plan without an assignee."}
+
+    UpdateMaintenancePlanRequest:
+      type: object
+      description: Replaces the plan; an absent optional field is cleared.
+      additionalProperties: false
+      required: [expectedVersion, task, steps, blocksUse, aheadDays]
+      properties:
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+        task: {type: string, minLength: 1, maxLength: 160}
+        everyDays: {type: integer, format: int32, minimum: 1, maximum: 3650}
+        everyRunHours: {type: integer, format: int32, minimum: 1, maximum: 100000, description: Operating hours of the machine.}
+        everyRuns: {type: integer, format: int32, minimum: 1, maximum: 100000}
+        steps: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 300}}
+        minutes: {type: integer, format: int32, minimum: 1, maximum: 10000, description: About how long it takes.}
+        part: {type: string, maxLength: 160, description: What is needed for it.}
+        blocksUse: {type: boolean, description: The machine is in maintenance while somebody works on it.}
+        aheadDays: {type: integer, format: int32, minimum: 0, maximum: 365, description: From how many days before it is due it shows in the to-dos.}
+        assigneePersonId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: "A member of the group that looks after the machine, or the caller."}
+
+    FinishMaintenanceRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        note: {type: string, maxLength: 2000}
 
     MachineAttention:
       type: object
@@ -24686,6 +25072,10 @@ components:
         status: {$ref: "#/components/schemas/MachineStatus"}
         externalIdentifier: {type: string, maxLength: 200, nullable: true}
         automaticCollectionEnabled: {type: boolean}
+        serialNumber: {type: string, maxLength: 100, nullable: true, description: "Absent keeps the value, `null` or blank clears it."}
+        inventoryNumber: {type: string, maxLength: 100, nullable: true, description: "Absent keeps the value, `null` or blank clears it."}
+        boughtOn: {type: string, format: date, nullable: true, description: "Absent keeps the value, `null` clears it."}
+        warrantyUntil: {type: string, format: date, nullable: true, description: "Absent keeps the value, `null` clears it."}
         expectedVersion: {$ref: "#/components/schemas/Version"}
 
     OrganizationKind:

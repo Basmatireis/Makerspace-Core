@@ -7,14 +7,10 @@ import {
   Flag,
   InProgress,
   Misuse,
-  PauseFilled,
   WarningAltFilled,
-  WarningFilled,
 } from '@carbon/icons-react';
 import type {
   JobBillingState,
-  MachineAvailability,
-  MachineConnectorState,
   MachineCurrentItem,
   MachineJob,
   MachineJobOutcome,
@@ -304,52 +300,6 @@ export function replaceChangesAnything(
       Number(usages[0].quantity) === Number(reported.quantity) &&
       usages[0].materialName === reported.materialName);
   return start !== new Date(run.startedAt).getTime() || duration !== run.durationSeconds || !sameUsage;
-}
-
-// ---------------------------------------------------------------------------
-// Machine availability
-// ---------------------------------------------------------------------------
-
-const availabilityMeta: Record<
-  MachineAvailability,
-  { label: string; type: 'blue' | 'green' | 'warm-gray' | 'gray'; icon: typeof InProgress }
-> = {
-  in_use: { label: 'In use', type: 'blue', icon: InProgress },
-  available: { label: 'Available', type: 'green', icon: CheckmarkFilled },
-  maintenance: { label: 'Maintenance', type: 'warm-gray', icon: PauseFilled },
-  retired: { label: 'Retired', type: 'gray', icon: CircleDash },
-};
-
-export const availabilityLabel = (availability: MachineAvailability) => availabilityMeta[availability].label;
-
-export function AvailabilityTag({
-  availability,
-  size = 'md',
-}: {
-  availability: MachineAvailability;
-  size?: 'sm' | 'md';
-}) {
-  const meta = availabilityMeta[availability];
-  return (
-    <Tag type={meta.type} size={size} renderIcon={meta.icon}>
-      {meta.label}
-    </Tag>
-  );
-}
-
-/** Text of a connector problem ("Connector degraded · E42"), or null when the connector is fine or absent. */
-export function connectorIssue(connector: MachineConnectorState | undefined): string | null {
-  if (!connector?.runtimeState || !['disconnected', 'degraded'].includes(connector.runtimeState)) return null;
-  return `Connector ${connector.runtimeState}${connector.runtimeErrorCode ? ` · ${connector.runtimeErrorCode}` : ''}`;
-}
-
-export function ConnectorIssueTag({ issue }: { issue: string | null }) {
-  if (!issue) return null;
-  return (
-    <Tag type="red" size="sm" renderIcon={WarningFilled} title={issue}>
-      Connector issue
-    </Tag>
-  );
 }
 
 // ---------------------------------------------------------------------------

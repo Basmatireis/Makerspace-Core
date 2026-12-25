@@ -49,7 +49,9 @@ export function TaskLinkLine({
       ? setWorkingGroupTicketLink(task.id, { expectedVersion: task.version, ...body })
       : setWorkingGroupTodoLink(task.id, { expectedVersion: task.version, ...body }),
   );
-  if (!link && !canEdit) return null;
+  // Purchases and projects belong to a group.
+  const groupId = task.groupId;
+  if (!groupId || (!link && !canEdit)) return null;
   const error = saveErrorText(save.error);
   // The Link and Unlink buttons replace each other, so focus moves to the stable line, not to a vanished button.
   const settle = () => window.setTimeout(() => line.current?.focus(), 0);
@@ -60,10 +62,7 @@ export function TaskLinkLine({
         {link ? (
           <>
             Belongs to:{' '}
-            <CarbonLink
-              as={Link}
-              to={link.kind === 'purchase' ? purchaseLink(task.groupId, link.id) : projectLink(link.id)}
-            >
+            <CarbonLink as={Link} to={link.kind === 'purchase' ? purchaseLink(groupId, link.id) : projectLink(link.id)}>
               {link.title}
             </CarbonLink>{' '}
             <span className="wg-muted">({statusText(link)})</span>
@@ -89,7 +88,7 @@ export function TaskLinkLine({
         ))}
       {picking && (
         <LinkDialog
-          groupId={task.groupId}
+          groupId={groupId}
           canSeeTargets={canSeeTargets}
           pending={save.isPending}
           onClose={() => {

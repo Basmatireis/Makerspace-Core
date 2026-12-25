@@ -16,7 +16,6 @@ import {
   activeRuns,
   adjustmentSummary,
   billingStateOptions,
-  connectorIssue,
   displayName,
   isRunLive,
   jobRowStatusOptions,
@@ -197,12 +196,6 @@ describe('Machines & Jobs shared helpers', () => {
     expect(adjustmentSummary({ kind: 'discount_percent', value: '20.00' })).toBe('Discount 20 %');
     expect(adjustmentSummary({ kind: 'multiplier', value: '0.6700' })).toBe('Multiplier ×0.67');
     expect(adjustmentSummary({ kind: 'fixed', value: '5.00' })).toBe('Fixed price €5.00');
-  });
-
-  it('reports connector issues only for disconnected or degraded connectors', () => {
-    expect(connectorIssue({ runtimeState: 'degraded', runtimeErrorCode: 'E42' })).toBe('Connector degraded · E42');
-    expect(connectorIssue({ runtimeState: 'connected' })).toBeNull();
-    expect(connectorIssue(null)).toBeNull();
   });
 
   it('offers every unified status and billing state as a filter option', () => {

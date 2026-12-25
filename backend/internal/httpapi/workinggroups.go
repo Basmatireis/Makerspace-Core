@@ -154,24 +154,6 @@ func (s *Server) SetWorkingGroupLead(
 	return openapi.SetWorkingGroupLead200JSONResponse(workingGroupDTO(group)), nil
 }
 
-func (s *Server) SetWorkingGroupMachines(
-	ctx context.Context,
-	r openapi.SetWorkingGroupMachinesRequestObject,
-) (openapi.SetWorkingGroupMachinesResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if r.Body == nil {
-		return nil, invalidRequest("request body is required")
-	}
-	group, err := s.workingGroups.SetMachines(ctx, p, r.GroupId, r.Body.MachineIds, requestIDPointer(ctx))
-	if err != nil {
-		return nil, err
-	}
-	return openapi.SetWorkingGroupMachines200JSONResponse(workingGroupDTO(group)), nil
-}
-
 func (s *Server) AddWorkingGroupPlace(
 	ctx context.Context,
 	r openapi.AddWorkingGroupPlaceRequestObject,
@@ -226,27 +208,6 @@ func (s *Server) ListWorkingGroupPeople(
 		out = append(out, openapi.WorkingGroupPersonOption{Id: item.ID, DisplayName: item.DisplayName})
 	}
 	return openapi.ListWorkingGroupPeople200JSONResponse{Items: out}, nil
-}
-
-func (s *Server) ListWorkingGroupMachines(
-	ctx context.Context,
-	_ openapi.ListWorkingGroupMachinesRequestObject,
-) (openapi.ListWorkingGroupMachinesResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	items, err := s.workingGroups.ListMachineOptions(ctx, p)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]openapi.WorkingGroupMachineOption, 0, len(items))
-	for _, item := range items {
-		out = append(out, openapi.WorkingGroupMachineOption{
-			Id: item.ID, Name: item.Name, WorkingGroupId: item.GroupID, WorkingGroupName: item.GroupName,
-		})
-	}
-	return openapi.ListWorkingGroupMachines200JSONResponse{Items: out}, nil
 }
 
 func workingGroupSummaryDTO(item workinggroups.Summary) openapi.WorkingGroupSummary {

@@ -13,6 +13,7 @@ import {
   QuestionAnswering,
   Receipt,
   Security,
+  Tools,
   VideoChat,
 } from '@carbon/icons-react';
 import type { ComponentType } from 'react';
@@ -27,6 +28,7 @@ export type SettingsPageId =
   | 'single-sign-on'
   | 'devices-sessions'
   | 'trainings'
+  | 'machines'
   | 'working-groups'
   | 'laborordnung'
   | 'surveys'
@@ -119,6 +121,15 @@ export const settingsItems: readonly SettingsItem[] = [
     ],
   },
   {
+    id: 'machines',
+    group: 'lab',
+    title: 'Machine setup',
+    description: 'Processes the machines belong to and the error codes of the 3D printers.',
+    path: '/settings/machines',
+    icon: Tools,
+    permissions: [PermissionId.machinesmanage],
+  },
+  {
     id: 'trainings',
     group: 'lab',
     title: 'Trainings & competencies',
@@ -131,7 +142,7 @@ export const settingsItems: readonly SettingsItem[] = [
     id: 'working-groups',
     group: 'lab',
     title: 'Working groups',
-    description: 'The machines, places, people and chat link of each working group.',
+    description: 'The people, description and chat link of each working group.',
     path: '/settings/working-groups',
     icon: Group,
     permissions: [PermissionId.working_groupsmanage],

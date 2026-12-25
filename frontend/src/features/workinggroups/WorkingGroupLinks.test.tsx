@@ -43,7 +43,6 @@ const ticket = (over: Partial<WorkingGroupTicket> = {}): WorkingGroupTicket => (
   kind: 'problem',
   subject: 'Printer jams',
   body: '',
-  blocksUse: false,
   status: 'new',
   author: grace,
   followerCount: 0,

@@ -53,7 +53,6 @@ const ticket: WorkingGroupTicket = {
   kind: 'problem',
   subject: 'Printer jams',
   body: '',
-  blocksUse: false,
   status: 'new',
   author: grace,
   followerCount: 0,
@@ -214,10 +213,7 @@ function serve(options: { group?: WorkingGroup; notes?: WorkingGroupNote[]; perm
       record('note', await request.json());
       return HttpResponse.json(groupNote, { status: 201 });
     }),
-    http.put(`*/api/v1/machines/${machineId}/condition`, async ({ request }) => {
-      record('status', await request.json());
-      return new HttpResponse(null, { status: 204 });
-    }),
+    http.get('*/api/v1/machine-maintenance', () => HttpResponse.json({ items: [] })),
   );
   return bodies;
 }
@@ -290,13 +286,14 @@ describe('working group overview for people inside', () => {
     expect(await screen.findByText('Budget free')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /120\.00 spent and .*30\.00 reserved of .*500\.00/ })).toBeInTheDocument();
 
-    // Machines and places: usable share of the 90 days, days off, the status note and open tickets per machine.
-    const machines = screen.getByRole('list', { name: 'Machines and places, last 90 days' });
-    expect(within(machines).getByRole('img', { name: /9 days of 90 not fully usable/ })).toBeInTheDocument();
-    expect(within(machines).getByText('9 d off')).toBeInTheDocument();
-    expect(within(machines).getByText('always on')).toBeInTheDocument();
-    expect(within(machines).getByText(/Limited · Nozzle worn · back around 3 Dec/)).toBeInTheDocument();
-    expect(screen.getByText('9 days not fully usable in total')).toBeInTheDocument();
+    // The machines and places with their status; it is set in Workshop.
+    const machines = screen.getByRole('region', { name: /^Our machines/ });
+    expect(await within(machines).findByText('Prusa CORE One')).toBeInTheDocument();
+    expect(within(machines).getByText('With limits')).toBeInTheDocument();
+    expect(within(machines).getByText(/Nozzle worn, back around 3 Dec/)).toBeInTheDocument();
+    expect(within(machines).getByText('Filament shelf')).toBeInTheDocument();
+    // Without machines.read there is no page to link to.
+    expect(within(machines).queryByRole('link')).not.toBeInTheDocument();
 
     // The side column is separate tiles: next to-dos, people with their open work, and the activity.
     const next = screen.getByRole('generic', { name: 'Next to-dos' });
@@ -366,27 +363,6 @@ describe('working group overview for people inside', () => {
       expect(bodies.note).toEqual([{ groupId: printId, public: true, text: 'Bring your own gloves' }]),
     );
   });
-
-  it('changes a status and hides the note field for Working', async () => {
-    const user = userEvent.setup();
-    const bodies = serve();
-    renderRoute(<App />, '/working-groups');
-    await user.click(await screen.findByRole('button', { name: 'Change status of Prusa CORE One' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByLabelText('Note')).toHaveValue('Nozzle worn');
-
-    await user.click(within(dialog).getByLabelText('Working'));
-    expect(within(dialog).queryByLabelText('Note')).not.toBeInTheDocument();
-    expect(within(dialog).queryByLabelText('Back around')).not.toBeInTheDocument();
-
-    await user.click(within(dialog).getByLabelText('Maintenance'));
-    const noteField = within(dialog).getByLabelText('Note');
-    await user.clear(noteField);
-    await user.type(noteField, 'New hotend');
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(bodies.status).toHaveLength(1));
-    expect(bodies.status[0]).toMatchObject({ status: 'maintenance', note: 'New hotend' });
-  });
 });
 
 describe('working group overview for people outside', () => {
@@ -401,12 +377,11 @@ describe('working group overview for people outside', () => {
     expect(within(table).queryByText('Team meeting on Friday')).not.toBeInTheDocument();
     expect(screen.queryByText('Open tickets')).not.toBeInTheDocument();
     expect(screen.queryByText('Budget free')).not.toBeInTheDocument();
-    // The machines tile shows the status to everybody, without ticket counts or a way to change it.
-    const machines = await screen.findByRole('list', { name: 'Machines and places, last 90 days' });
-    expect(within(machines).queryByText(/ticket/)).not.toBeInTheDocument();
+    // The machines tile shows the status to everybody.
+    const machines = await screen.findByRole('region', { name: /^Machines/ });
+    expect(await within(machines).findByText('With limits')).toBeInTheDocument();
     expect(screen.getByText('Looks after the 3D printers.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Pin a note' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Change status of/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Write a ticket' })).toBeInTheDocument();
   });
 });
