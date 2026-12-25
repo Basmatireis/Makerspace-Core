@@ -378,7 +378,13 @@ const publicEvent = {
   ],
 };
 
-type Mock = { permissions?: string[]; signedOut?: boolean; event?: Record<string, unknown>; onJoin?: () => void };
+type Mock = {
+  permissions?: string[];
+  signedOut?: boolean;
+  event?: Record<string, unknown>;
+  participation?: Record<string, unknown>;
+  onJoin?: () => void;
+};
 
 async function mockApi(page: Page, options: Mock = {}) {
   await page.route('**/api/v1/**', async (route) => {
@@ -405,9 +411,10 @@ async function mockApi(page: Page, options: Mock = {}) {
     if (path === '/api/v1/events')
       return json(route, { items: [event(options.event)], page: 1, pageSize: 25, total: 1 });
     if (path === `/api/v1/events/${eventId}`) return json(route, event(options.event));
-    if (path === `/api/v1/events/${eventId}/participation`) return json(route, participation);
-    if (path === '/api/v1/event-participation') return json(route, { items: [participation] });
-    if (path === `/api/v1/events/${eventId}/attendance`) return json(route, { items: [] });
+    if (path === `/api/v1/events/${eventId}/participation`) return json(route, options.participation ?? participation);
+    if (path === '/api/v1/event-participation') return json(route, { items: [options.participation ?? participation] });
+    if (path === `/api/v1/events/${eventId}/attendance`)
+      return json(route, { items: options.participation?.attendance ?? [] });
     if (path === `/api/v1/events/${eventId}/invitations`) return json(route, { items: [] });
     if (path === '/api/v1/event-trainings') return json(route, { items: [] });
     if (path === `/api/v1/public/events/${publicId}/email-codes` && method === 'POST')
@@ -678,3 +685,75 @@ test('captures desktop and narrow screenshots for review', async ({ page }) => {
     }
   }
 });
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`shows Register and Join alike and readable in ${colorScheme} mode`, async ({ page }, testInfo) => {
+    await page.clock.setFixedTime('2026-10-01T10:00:00Z');
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    const registration = (id: string, overrides: Record<string, unknown> = {}) => ({
+      id,
+      eventId,
+      sessionId: null,
+      shiftId: null,
+      capacity: 12,
+      eligibilityMode: 'anyone',
+      roles: [],
+      trainings: [],
+      publicSignup: 'none',
+      isPublic: false,
+      attendeeCount: 3,
+      myAttendeeId: null,
+      missingRoles: false,
+      missingTrainings: [],
+      invitation: null,
+      attendees: null,
+      version: 1,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      ...overrides,
+    });
+    await mockApi(page, {
+      permissions: ['events.read', 'events.signup'],
+      participation: {
+        ...participation,
+        attendance: [
+          registration('0192f6f8-743e-7c77-a349-cd07c3e8c020'),
+          registration('0192f6f8-743e-7c77-a349-cd07c3e8c021', { sessionId, myAttendeeId: personId }),
+        ],
+      },
+    });
+    await page.goto('/events');
+    const register = page.getByRole('button', { name: 'Register' });
+    const join = page.getByRole('button', { name: 'Join' }).first();
+    await expect(register).toBeVisible();
+    await expect(join).toBeVisible();
+    const look = (button: typeof join) =>
+      button.evaluate((element) => {
+        const { color, borderColor, backgroundColor, textAlign } = getComputedStyle(element);
+        const { right, width } = element.getBoundingClientRect();
+        return { color, borderColor, backgroundColor, textAlign, right, width };
+      });
+    expect(await look(register)).toEqual(await look(join));
+    await expectAccessible(page);
+    await page.screenshot({ path: testInfo.outputPath(`events-${colorScheme}.png`) });
+    await register.hover();
+    await expectAccessible(page);
+    await page.screenshot({ path: testInfo.outputPath(`events-${colorScheme}-hover.png`) });
+
+    await page.goto(`/events/${eventId}`);
+    await expect(register).toBeVisible();
+    await expect(join).toBeVisible();
+    expect(await look(register)).toEqual(await look(join));
+    await expectAccessible(page);
+    await page.screenshot({ path: testInfo.outputPath(`schedule-${colorScheme}.png`), fullPage: true });
+
+    await page.goto('/events');
+    await expect(register).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await expect(register).toBeVisible();
+    await expectAccessible(page);
+    await page.screenshot({ path: testInfo.outputPath(`events-${colorScheme}-narrow.png`), fullPage: true });
+  });
+}

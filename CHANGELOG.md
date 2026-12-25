@@ -27,6 +27,8 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ### Fixed
 
+- **Register looks like Join in the event lists, and outlined buttons are readable in dark mode.** Register had a frame while Join beside it had none. In dark mode the label and frame of outlined buttons across the app (also Edit details, Mark completed and Change status) had too little contrast; they now use a lighter tone of the brand colour.
+
 - **A print that never ended no longer keeps a machine "in use" on the public website.** When the connector goes offline during a print, its run stays open. `GET /public/website/machines` now ignores such a run once its estimated end is more than 12 hours past and the connector is offline or disconnected from the printer. The run stays open in the logbook.
 
 - **A printer that refuses file access says why, and is left alone for longer.** When a Bambu printer rejects the connector because too many connections are open, Core now shows `ftps_connection_limit` and advises a restart instead of reporting a TLS problem (`ftps_control_tls_failed`). While a printer's storage does not respond, the connector pauses all file access for 1 minute, doubling up to 15 minutes, instead of opening a new session for every retry, and it now ends each session with `QUIT`.
