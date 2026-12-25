@@ -32,8 +32,7 @@ import { useNow } from './preview';
 import { PairDisplayModal } from './PairDisplayModal';
 import { signagePaths } from './paths';
 import { toPlaybackRule } from './publishedView';
-import { displaysQuery, embedsQuery, groupsQuery, rulesQuery, scenesQuery } from './queries';
-import { memberSummary } from './webEmbeds';
+import { displaysQuery, groupsQuery, rulesQuery, scenesQuery } from './queries';
 
 /** What the display reported it plays (heartbeat), with names; a rule is spelled out from the display's rule list. */
 function NowShowing({ display }: { display: SignageDisplay }) {
@@ -66,7 +65,6 @@ function GroupsSection({ canManage }: { canManage: boolean }) {
   const [creating, setCreating] = useState(false);
   const query = useQuery(groupsQuery());
   const displayItems = useQuery(displaysQuery()).data?.items;
-  const embedItems = useQuery(embedsQuery()).data?.items;
   const groups: SignageDisplayGroup[] = query.data?.items ?? [];
   const newButton = canManage ? (
     <Button kind="tertiary" size="md" renderIcon={Add} onClick={() => setCreating(true)}>
@@ -120,9 +118,9 @@ function GroupsSection({ canManage }: { canManage: boolean }) {
                     </TableCell>
                     <TableCell className="sg-hide-narrow">{aspectLabel(group.aspectRatio)}</TableCell>
                     <TableCell>
-                      {memberSummary(
+                      {pluralize(
                         displayItems?.filter((item) => item.groupId === group.id).length ?? group.displayIds.length,
-                        embedItems?.filter((item) => item.groupId === group.id).length ?? 0,
+                        'display',
                       )}
                     </TableCell>
                     <TableCell>

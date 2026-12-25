@@ -199,7 +199,7 @@ func TestSignageAssetDeleteIsBlockedByAnnouncementLooks(t *testing.T) {
 	expectInUse(t, f.service.DeleteAsset(ctx, f.admin, unused.ID, nil), "template")
 }
 
-// lookEnv is a player display, a second one, a web embed and a template with an image, for the access tests.
+// lookEnv is a player display, a second one and a template with an image, for the access tests.
 type lookEnv struct {
 	*signageEnv
 	staff        staffSession
@@ -210,10 +210,6 @@ type lookEnv struct {
 	player       *http.Client
 	other        map[string]any
 	otherPlayer  *http.Client
-	embed        map[string]any
-	embedBase    string
-	otherEmbed   map[string]any
-	otherBase    string
 	displayAsset func(a signage.Asset) string
 }
 
@@ -232,10 +228,6 @@ func newLookEnv(t *testing.T) lookEnv {
 	}
 	l.display, l.player = e.pair(staff, "Entrance", defaults)
 	l.other, l.otherPlayer = e.pair(staff, "Workshop", defaults)
-	l.embed = e.createEmbed(staff, "Site", defaults)
-	l.otherEmbed = e.createEmbed(staff, "Other site", defaults)
-	l.embedBase = "/public/signage/embeds/" + l.embed["embedKey"].(string)
-	l.otherBase = "/public/signage/embeds/" + l.otherEmbed["embedKey"].(string)
 	l.displayAsset = func(a signage.Asset) string { return "/signage/player/assets/" + a.ID.String() + "/" + a.SHA256 }
 	return l
 }
@@ -361,26 +353,20 @@ func TestSignageLiveAnnouncementsCarryTheEffectiveLook(t *testing.T) {
 	}
 }
 
-func TestSignagePlayerAndEmbedAssetAccessFollowsAnnouncementsInForce(t *testing.T) {
+func TestSignagePlayerAssetAccessFollowsAnnouncementsInForce(t *testing.T) {
 	l := newLookEnv(t)
 	displayID, otherID := uuid.MustParse(l.display["id"].(string)), uuid.MustParse(l.other["id"].(string))
-	embedID := uuid.MustParse(l.embed["id"].(string))
 	sha := func(a signage.Asset) string { return a.ID.String() + "/" + a.SHA256 }
 	wrongSHA := l.templateImg.ID.String() + "/" + strings.Repeat("0", 64)
 	player := func(client *http.Client, path string) int { return l.playerGet(client, "/signage/player/assets/"+path) }
-	embedAsset := func(base, path string) int {
-		response := l.publicGet(base + "/assets/" + path)
-		response.Body.Close()
-		return response.StatusCode
-	}
 
 	// Nothing is in force yet: the image of the template is unreachable, though the template names it.
 	if got := player(l.player, sha(l.templateImg)); got != http.StatusNotFound {
 		t.Fatalf("image without an announcement = %d", got)
 	}
 
-	// One announcement for the entrance display and one embed.
-	inherited := l.start(signage.AnnouncementInput{DisplayIDs: []uuid.UUID{displayID, embedID}})
+	// One announcement for the entrance display.
+	inherited := l.start(signage.AnnouncementInput{DisplayIDs: []uuid.UUID{displayID}})
 	if got := player(l.player, sha(l.templateImg)); got != http.StatusOK {
 		t.Fatalf("template image of an announcement in force = %d", got)
 	}
@@ -393,24 +379,10 @@ func TestSignagePlayerAndEmbedAssetAccessFollowsAnnouncementsInForce(t *testing.
 	if got := player(l.otherPlayer, sha(l.templateImg)); got != http.StatusNotFound {
 		t.Fatalf("other display = %d", got)
 	}
-	if got := embedAsset(l.embedBase, sha(l.templateImg)); got != http.StatusOK {
-		t.Fatalf("embed named by the announcement = %d", got)
-	}
-	if got := embedAsset(l.embedBase, wrongSHA); got != http.StatusNotFound {
-		t.Fatalf("embed, wrong checksum = %d", got)
-	}
-	if got := embedAsset(l.otherBase, sha(l.templateImg)); got != http.StatusNotFound {
-		t.Fatalf("embed not named = %d", got)
-	}
-	// The embed's live data names the image under the embed's path.
-	liveEmbed := l.liveAnnouncements(l.newPlayer(), l.embedBase+"/live")
-	if len(liveEmbed) != 1 || liveEmbed[0].(map[string]any)["image"].(map[string]any)["url"] != "/api/v1"+l.embedBase+"/assets/"+sha(l.templateImg) {
-		t.Fatalf("embed live = %v", liveEmbed)
-	}
 
 	// An own look replaces the template's image: the new one is reachable, the old one no longer.
 	changed, err := l.fixture.service.UpdateAnnouncement(testContext(t), l.fixture.admin, inherited.ID, inherited.Version,
-		signage.AnnouncementInput{DisplayIDs: []uuid.UUID{displayID, embedID}, StartsAt: &inherited.StartsAt, OwnLook: true, ImageAssetID: &l.ownImg.ID}, nil)
+		signage.AnnouncementInput{DisplayIDs: []uuid.UUID{displayID}, StartsAt: &inherited.StartsAt, OwnLook: true, ImageAssetID: &l.ownImg.ID}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,11 +392,8 @@ func TestSignagePlayerAndEmbedAssetAccessFollowsAnnouncementsInForce(t *testing.
 	if got := player(l.player, sha(l.templateImg)); got != http.StatusNotFound {
 		t.Fatalf("replaced template image = %d", got)
 	}
-	if got := embedAsset(l.embedBase, sha(l.ownImg)); got != http.StatusOK {
-		t.Fatalf("embed own image = %d", got)
-	}
 
-	// A broadcast reaches displays but never a web embed.
+	// A broadcast reaches every display.
 	if err := l.fixture.service.StopAnnouncement(testContext(t), l.fixture.admin, changed.ID, changed.Version, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -436,9 +405,6 @@ func TestSignagePlayerAndEmbedAssetAccessFollowsAnnouncementsInForce(t *testing.
 		if got != http.StatusOK {
 			t.Fatalf("broadcast, %s = %d", name, got)
 		}
-	}
-	if got := embedAsset(l.embedBase, sha(l.templateImg)); got != http.StatusNotFound {
-		t.Fatalf("broadcast must not reach an embed = %d", got)
 	}
 
 	// A scheduled announcement shows nothing yet; an ended one nothing any more.
@@ -470,11 +436,7 @@ func TestSignagePlayerAndEmbedAssetAccessFollowsAnnouncementsInForce(t *testing.
 		t.Fatalf("display outside the group = %d", got)
 	}
 
-	// A switched-off embed serves nothing, and a revoked or unknown credential never reaches the asset.
-	l.expect(l.patchEmbed(l.staff, l.embed["id"].(string), map[string]any{"enabled": false}), http.StatusOK)
-	if got := embedAsset(l.embedBase, sha(l.ownImg)); got != http.StatusNotFound {
-		t.Fatalf("switched-off embed = %d", got)
-	}
+	// An unknown credential never reaches the asset.
 	if got := l.playerGet(l.newPlayer(), "/signage/player/assets/"+sha(l.templateImg)); got != http.StatusUnauthorized {
 		t.Fatalf("unpaired client = %d", got)
 	}

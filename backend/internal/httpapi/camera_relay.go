@@ -31,11 +31,6 @@ func (u websocketUpgrade) VisitStreamSignagePlayerCameraResponse(w http.Response
 	return nil
 }
 
-func (u websocketUpgrade) VisitStreamSignageEmbedCameraResponse(w http.ResponseWriter) error {
-	u(w)
-	return nil
-}
-
 func (u websocketUpgrade) VisitConnectPrinterConnectorStreamControlResponse(w http.ResponseWriter) error {
 	u(w)
 	return nil

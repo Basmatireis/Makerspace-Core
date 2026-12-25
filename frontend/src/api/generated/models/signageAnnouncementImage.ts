@@ -21,7 +21,7 @@
 import type { UUIDv7 } from './uUIDv7';
 
 /**
- * The background image of an announcement. `url` is content-addressed and served for the caller (staff session, player device or web embed).
+ * The background image of an announcement. `url` is content-addressed and served for the caller (staff session or player device).
  */
 export interface SignageAnnouncementImage {
   assetId: UUIDv7;
