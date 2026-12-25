@@ -211,7 +211,7 @@ func TestWorkingGroupTicketNotificationsReachAuthorAndFollowersNotTheActor(t *te
 	mergeExec(t, f.pool, `INSERT INTO working_group_ticket_followers (ticket_id, person_id) VALUES ($1, $2)`, id, noReadSeeded.personID)
 
 	// Planning by the lead tells the author and the follower, not the lead and not people who follow nothing.
-	if _, err := f.service.PlanTicket(ctx, f.lead, id, workinggroups.PlanTicketInput{ColumnID: f.columnTodo}, nil); err != nil {
+	if _, err := f.service.PlanTicket(ctx, f.lead, id, workinggroups.PlanTicketInput{ColumnID: &f.columnTodo}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if count(f.outsider) != 1 || count(f.third) != 1 || count(f.lead) != 0 || count(f.member) != 0 {
@@ -259,7 +259,7 @@ func TestWorkingGroupActivityFollowsTheVisibilityOfItsRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	planned := f.newTicket(t, f.outsider, "Loose cable")
-	if _, err := f.service.PlanTicket(ctx, f.lead, planned.Ticket.ID, workinggroups.PlanTicketInput{ColumnID: f.columnTodo}, nil); err != nil {
+	if _, err := f.service.PlanTicket(ctx, f.lead, planned.Ticket.ID, workinggroups.PlanTicketInput{ColumnID: &f.columnTodo}, nil); err != nil {
 		t.Fatal(err)
 	}
 	f.newTodo(t, f.member, "Sweep")

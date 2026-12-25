@@ -147,7 +147,7 @@ type Querier interface {
 	NeutralizePrivacyRetentionHolds(ctx context.Context) error
 	// Item texts, shop links, decline reasons, shop names and booking texts often name people and shops.
 	NeutralizeWorkingGroupFinances(ctx context.Context) error
-	// Ticket subjects, descriptions, to-do titles, comments, pinboard notes and status notes often name people.
+	// Ticket subjects, descriptions, to-do titles, comments, pinboard notes, status notes and maintenance often name people.
 	NeutralizeWorkingGroupTasks(ctx context.Context) error
 	// The SMTP password is encrypted with production's keys and staging must never reach real inboxes.
 	PointMailAtMailpit(ctx context.Context, baseUrl string) error

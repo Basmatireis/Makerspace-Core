@@ -187,6 +187,24 @@ func (s *Server) CancelMachineRun(
 	return openapi.CancelMachineRun200JSONResponse(mlJobDTO(item)), nil
 }
 
+func (s *Server) EndMachineRun(
+	ctx context.Context,
+	r openapi.EndMachineRunRequestObject,
+) (openapi.EndMachineRunResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	item, err := s.machineLogbook.EndSilentRun(ctx, p, r.RunId, r.Body.ExpectedVersion, requestIDPointer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return openapi.EndMachineRun200JSONResponse(mlRunBase(item)), nil
+}
+
 func (s *Server) SetMachineRunSignageVisibility(
 	ctx context.Context,
 	r openapi.SetMachineRunSignageVisibilityRequestObject,

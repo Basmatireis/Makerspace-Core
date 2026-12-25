@@ -67,7 +67,7 @@ func mlMachineConditionDTO(item machinelogbook.MachineCondition) openapi.Machine
 	return out
 }
 func mlMachineDTO(item machinelogbook.Machine) openapi.Machine {
-	return openapi.Machine{
+	result := openapi.Machine{
 		Id:                         item.ID,
 		Process:                    mlProcessDTO(item.Process),
 		Name:                       item.Name,
@@ -83,7 +83,18 @@ func mlMachineDTO(item machinelogbook.Machine) openapi.Machine {
 		Attention:                  mlMachineAttentionDTO(item.Attention),
 		CreatedAt:                  item.CreatedAt,
 		UpdatedAt:                  item.UpdatedAt,
+		SerialNumber:               item.SerialNumber,
+		InventoryNumber:            item.InventoryNumber,
+		BoughtOn:                   dateDTO(item.BoughtOn),
+		WarrantyUntil:              dateDTO(item.WarrantyUntil),
 	}
+	if item.WorkingGroupID != nil {
+		result.WorkingGroup = &struct {
+			Id   openapi.UUIDv7 `json:"id"`
+			Name string         `json:"name"`
+		}{Id: *item.WorkingGroupID, Name: item.WorkingGroupName}
+	}
+	return result
 }
 func mlPricingSummaryDTO(item *machinelogbook.PricingGroupSummary) nullable.Nullable[openapi.PricingGroupSummary] {
 	if item == nil {

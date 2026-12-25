@@ -786,7 +786,7 @@ func applyMachines(r *run, items *[]machineEntry) (func() error, error) {
 			if machineChanged {
 				if _, err := r.svc.MachineLogbook.UpdateMachineTx(
 					r.ctx, tx, r.p, current.ID, current.Version, typeID, item.Name, status, item.ExternalIdentifier,
-					item.AutomaticCollectionEnabled, r.requestID,
+					item.AutomaticCollectionEnabled, machinelogbook.MachineDetails{}, r.requestID,
 				); err != nil {
 					return err
 				}
@@ -835,7 +835,7 @@ func applyMachines(r *run, items *[]machineEntry) (func() error, error) {
 					}
 					_, err := r.svc.MachineLogbook.UpdateMachineTx(
 						r.ctx, tx, r.p, row.ID, row.Version, typeID, row.Name, machinelogbook.MachineStatusRetired,
-						row.ExternalIdentifier, row.AutomaticCollectionEnabled, r.requestID,
+						row.ExternalIdentifier, row.AutomaticCollectionEnabled, machinelogbook.MachineDetails{}, r.requestID,
 					)
 					return err
 				},

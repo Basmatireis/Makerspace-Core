@@ -19,9 +19,14 @@ type Querier interface {
 	AddWorkingGroupPlace(ctx context.Context, arg AddWorkingGroupPlaceParams) error
 	AddWorkingGroupProjectHistory(ctx context.Context, arg AddWorkingGroupProjectHistoryParams) error
 	AddWorkingGroupTicketFollower(ctx context.Context, arg AddWorkingGroupTicketFollowerParams) (int64, error)
+	// Problems reported while nobody looked after the machine go to its new group; planned ones into its first column.
+	AdoptMachineTickets(ctx context.Context, arg AdoptMachineTicketsParams) error
 	ApproveWorkingGroupPurchase(ctx context.Context, id uuid.UUID) error
 	ChooseWorkingGroupProjectOffer(ctx context.Context, arg ChooseWorkingGroupProjectOfferParams) error
+	// An assignee who is not a member of the machine's (new) group no longer carries its maintenance.
+	ClearMachinePlanAssignees(ctx context.Context, machineID uuid.UUID) error
 	ClearWorkingGroupLead(ctx context.Context, groupID uuid.UUID) error
+	ClearWorkingGroupPlanAssignments(ctx context.Context, arg ClearWorkingGroupPlanAssignmentsParams) error
 	// A person who leaves a group no longer carries its tickets and to-dos.
 	ClearWorkingGroupTicketAssignments(ctx context.Context, arg ClearWorkingGroupTicketAssignmentsParams) error
 	ClearWorkingGroupTodoAssignments(ctx context.Context, arg ClearWorkingGroupTodoAssignmentsParams) error
@@ -30,8 +35,10 @@ type Querier interface {
 	CopyWorkingGroupBudgetShares(ctx context.Context, arg CopyWorkingGroupBudgetSharesParams) error
 	// Purchases, bookings and shares of a group, and how many of them lie in a closed period.
 	CountWorkingGroupFinanceRecords(ctx context.Context, targetGroup uuid.UUID) (CountWorkingGroupFinanceRecordsRow, error)
+	CountWorkingGroupMachines(ctx context.Context, groupID uuid.UUID) (int64, error)
 	CountWorkingGroupProjectItems(ctx context.Context, projectID uuid.UUID) (int64, error)
 	CountWorkingGroupProjectOffers(ctx context.Context, itemID uuid.UUID) (int64, error)
+	CreateMachinePlan(ctx context.Context, arg CreateMachinePlanParams) error
 	CreateWorkingGroup(ctx context.Context, arg CreateWorkingGroupParams) error
 	CreateWorkingGroupBooking(ctx context.Context, arg CreateWorkingGroupBookingParams) error
 	CreateWorkingGroupBudgetPeriod(ctx context.Context, arg CreateWorkingGroupBudgetPeriodParams) error
@@ -50,12 +57,12 @@ type Querier interface {
 	// Like CurrentWorkingGroupBudgetPeriod, without the lock, for reads.
 	CurrentWorkingGroupBudgetPeriodRead(ctx context.Context, today pgtype.Date) (uuid.UUID, error)
 	DeclineWorkingGroupPurchase(ctx context.Context, arg DeclineWorkingGroupPurchaseParams) error
+	DeleteMachinePlan(ctx context.Context, id uuid.UUID) error
 	DeleteWorkingGroup(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWorkingGroupBooking(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWorkingGroupColumn(ctx context.Context, arg DeleteWorkingGroupColumnParams) error
 	DeleteWorkingGroupFinanceSignature(ctx context.Context, personID uuid.UUID) (uuid.UUID, error)
 	DeleteWorkingGroupIncome(ctx context.Context, id uuid.UUID) (int64, error)
-	DeleteWorkingGroupMachine(ctx context.Context, arg DeleteWorkingGroupMachineParams) error
 	DeleteWorkingGroupMember(ctx context.Context, arg DeleteWorkingGroupMemberParams) (int64, error)
 	DeleteWorkingGroupNote(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWorkingGroupPlace(ctx context.Context, arg DeleteWorkingGroupPlaceParams) (int64, error)
@@ -71,6 +78,10 @@ type Querier interface {
 	DeleteWorkingGroupTodo(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWorkingGroupTodoComment(ctx context.Context, arg DeleteWorkingGroupTodoCommentParams) (int64, error)
 	FindWorkingGroupPeople(ctx context.Context, arg FindWorkingGroupPeopleParams) ([]FindWorkingGroupPeopleRow, error)
+	// The last reading and the operating seconds since then, or of all runs without a reading.
+	GetMachineHours(ctx context.Context, machineID uuid.UUID) (GetMachineHoursRow, error)
+	GetMachinePlan(ctx context.Context, id uuid.UUID) (MachineMaintenancePlan, error)
+	GetMachinePlanMachine(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	GetWorkingGroup(ctx context.Context, arg GetWorkingGroupParams) (GetWorkingGroupRow, error)
 	GetWorkingGroupBookingPeriod(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	GetWorkingGroupBudgetPeriod(ctx context.Context, id uuid.UUID) (GetWorkingGroupBudgetPeriodRow, error)
@@ -99,6 +110,8 @@ type Querier interface {
 	GetWorkingGroupTicketCore(ctx context.Context, id uuid.UUID) (GetWorkingGroupTicketCoreRow, error)
 	GetWorkingGroupTodoCore(ctx context.Context, id uuid.UUID) (GetWorkingGroupTodoCoreRow, error)
 	HandInWorkingGroupPurchaseReceipt(ctx context.Context, arg HandInWorkingGroupPurchaseReceiptParams) error
+	InsertMachineHourReading(ctx context.Context, arg InsertMachineHourReadingParams) error
+	InsertMachineRecord(ctx context.Context, arg InsertMachineRecordParams) error
 	InsertWorkingGroupColumn(ctx context.Context, arg InsertWorkingGroupColumnParams) error
 	InsertWorkingGroupIncome(ctx context.Context, arg InsertWorkingGroupIncomeParams) error
 	InsertWorkingGroupStatusChange(ctx context.Context, arg InsertWorkingGroupStatusChangeParams) error
@@ -112,8 +125,15 @@ type Querier interface {
 	LinkWorkingGroupPurchaseToProject(ctx context.Context, arg LinkWorkingGroupPurchaseToProjectParams) error
 	// A purchase added to a running project keeps its status and only records the project.
 	LinkWorkingGroupRunningPurchase(ctx context.Context, arg LinkWorkingGroupRunningPurchaseParams) error
-	ListExistingMachineIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
-	ListMachineGroupAssignments(ctx context.Context, ids []uuid.UUID) ([]ListMachineGroupAssignmentsRow, error)
+	// What has happened to a machine, newest first. Tickets only with include_tickets.
+	ListMachineHistory(ctx context.Context, arg ListMachineHistoryParams) ([]ListMachineHistoryRow, error)
+	// The newest ten records of each plan.
+	ListMachinePlanRecords(ctx context.Context, planIds []uuid.UUID) ([]ListMachinePlanRecordsRow, error)
+	// Every plan, or only those of the machines the caller's groups look after. Corrections from hour readings count towards
+	// the hours since the last time.
+	ListMachinePlans(ctx context.Context, arg ListMachinePlansParams) ([]ListMachinePlansRow, error)
+	// The status changes of one machine since the window started and the last one before it, oldest first.
+	ListMachineStatusPoints(ctx context.Context, arg ListMachineStatusPointsParams) ([]ListMachineStatusPointsRow, error)
 	// The recent events of a group, built from the tables themselves. Tickets are public; everything else is for people
 	// inside the group (inside = true); purchases and projects are money matters and need see_money (a member of the group or a finance manager).
 	ListWorkingGroupActivity(ctx context.Context, arg ListWorkingGroupActivityParams) ([]ListWorkingGroupActivityRow, error)
@@ -136,7 +156,6 @@ type Querier interface {
 	// Tickets and to-dos linked to the given purchases and projects, for people inside the group (a member or
 	// working_groups.manage) only.
 	ListWorkingGroupLinkedTasks(ctx context.Context, arg ListWorkingGroupLinkedTasksParams) ([]ListWorkingGroupLinkedTasksRow, error)
-	ListWorkingGroupMachineOptions(ctx context.Context) ([]ListWorkingGroupMachineOptionsRow, error)
 	ListWorkingGroupMachines(ctx context.Context, groupID uuid.UUID) ([]ListWorkingGroupMachinesRow, error)
 	ListWorkingGroupMembers(ctx context.Context, groupID uuid.UUID) ([]ListWorkingGroupMembersRow, error)
 	ListWorkingGroupNotes(ctx context.Context, arg ListWorkingGroupNotesParams) ([]ListWorkingGroupNotesRow, error)
@@ -183,32 +202,35 @@ type Querier interface {
 	LockWorkingGroupPurchase(ctx context.Context, id uuid.UUID) (LockWorkingGroupPurchaseRow, error)
 	LockWorkingGroupPurchaseOrder(ctx context.Context, id uuid.UUID) (LockWorkingGroupPurchaseOrderRow, error)
 	LockWorkingGroupPurchasesForOrder(ctx context.Context, ids []string) ([]LockWorkingGroupPurchasesForOrderRow, error)
+	// Serializes changes of one ticket; a ticket without a group has no group lock.
+	LockWorkingGroupTicket(ctx context.Context, id uuid.UUID) error
 	MachineBelongsToWorkingGroup(ctx context.Context, arg MachineBelongsToWorkingGroupParams) (bool, error)
+	MachineHasHoldingWork(ctx context.Context, arg MachineHasHoldingWorkParams) (bool, error)
 	MarkWorkingGroupLead(ctx context.Context, arg MarkWorkingGroupLeadParams) error
 	MarkWorkingGroupPurchaseOrderArrived(ctx context.Context, id uuid.UUID) error
 	MarkWorkingGroupPurchasesOrdered(ctx context.Context, arg MarkWorkingGroupPurchasesOrderedParams) (int64, error)
-	// The usage threshold was reached: the to-do is due today at the latest.
-	MarkWorkingGroupTodoUsageReached(ctx context.Context, arg MarkWorkingGroupTodoUsageReachedParams) (int64, error)
 	MoveWorkingGroupIncomeToBank(ctx context.Context, arg MoveWorkingGroupIncomeToBankParams) error
 	MoveWorkingGroupTicketsToColumn(ctx context.Context, arg MoveWorkingGroupTicketsToColumnParams) error
 	MoveWorkingGroupTodosToColumn(ctx context.Context, arg MoveWorkingGroupTodosToColumnParams) error
-	// Whether an open to-do with the same group, title, machine and repeat rules exists besides the one just done.
+	// Whether an open to-do with the same group, title, machine and interval exists besides the one just done.
 	OpenWorkingGroupTodoSuccessorExists(ctx context.Context, arg OpenWorkingGroupTodoSuccessorExistsParams) (bool, error)
 	// Gives a column a name nobody else can want, so renames and swaps never meet the unique name index halfway.
 	ParkWorkingGroupColumnName(ctx context.Context, arg ParkWorkingGroupColumnNameParams) error
 	PersonExists(ctx context.Context, id uuid.UUID) (bool, error)
 	// Whether the person holds the permission through a role (master holds every permission).
 	PersonHoldsPermission(ctx context.Context, arg PersonHoldsPermissionParams) (bool, error)
-	// Open to-dos whose machine reached one of their usage thresholds and whose due date was not pulled forward yet.
-	// Operating hours are checked first: they name the reason when both are reached.
-	ReachedWorkingGroupTodoUsage(ctx context.Context, arg ReachedWorkingGroupTodoUsageParams) ([]ReachedWorkingGroupTodoUsageRow, error)
 	ReceiveWorkingGroupOrderPurchases(ctx context.Context, orderID *uuid.UUID) ([]uuid.UUID, error)
 	ReceiveWorkingGroupPurchase(ctx context.Context, id uuid.UUID) error
 	RedactWorkingGroupBooking(ctx context.Context, id uuid.UUID) (int64, error)
 	RedactWorkingGroupPurchase(ctx context.Context, arg RedactWorkingGroupPurchaseParams) error
 	ReduceWorkingGroupIncome(ctx context.Context, arg ReduceWorkingGroupIncomeParams) error
 	RefundWorkingGroupPurchase(ctx context.Context, id uuid.UUID) error
+	// Machines: the group that looks after them, their maintenance, their operating hours and their history.
+	RemoveMachineFromWorkingGroup(ctx context.Context, machineID uuid.UUID) (int64, error)
+	// The plan was done: counting starts again.
+	RestartMachinePlan(ctx context.Context, arg RestartMachinePlanParams) error
 	SetMachineCondition(ctx context.Context, arg SetMachineConditionParams) (int64, error)
+	SetMachinePlanWork(ctx context.Context, arg SetMachinePlanWorkParams) error
 	SetWorkingGroupPlaceStatus(ctx context.Context, arg SetWorkingGroupPlaceStatusParams) (int64, error)
 	SetWorkingGroupProjectAdvance(ctx context.Context, arg SetWorkingGroupProjectAdvanceParams) error
 	SetWorkingGroupProjectAdvanceAsked(ctx context.Context, id uuid.UUID) error
@@ -234,6 +256,7 @@ type Querier interface {
 	// A project that starts running turns its planned purchases into approved ones, in the period open today.
 	StartWorkingGroupProjectPurchases(ctx context.Context, arg StartWorkingGroupProjectPurchasesParams) error
 	TouchWorkingGroupProject(ctx context.Context, id uuid.UUID) error
+	UpdateMachinePlan(ctx context.Context, arg UpdateMachinePlanParams) error
 	UpdateWorkingGroup(ctx context.Context, arg UpdateWorkingGroupParams) (int64, error)
 	UpdateWorkingGroupBudgetPeriod(ctx context.Context, arg UpdateWorkingGroupBudgetPeriodParams) (int64, error)
 	UpdateWorkingGroupColumn(ctx context.Context, arg UpdateWorkingGroupColumnParams) error

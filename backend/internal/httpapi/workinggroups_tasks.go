@@ -73,13 +73,19 @@ func (s *Server) CreateWorkingGroupTicket(
 	if r.Body.Body != nil {
 		body = *r.Body.Body
 	}
+	var use *workinggroups.Usage
+	if r.Body.UseStatus != nil {
+		value := workinggroups.Usage(*r.Body.UseStatus)
+		use = &value
+	}
 	detail, err := s.workingGroups.CreateTicket(ctx, p, workinggroups.CreateTicketInput{
 		GroupID:   r.Body.GroupId,
 		MachineID: r.Body.MachineId,
 		Kind:      workinggroups.TicketKind(r.Body.Kind),
 		Subject:   r.Body.Subject,
 		Body:      body,
-		BlocksUse: r.Body.BlocksUse,
+		PlaceID:   r.Body.PlaceId,
+		UseStatus: use,
 	}, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
@@ -318,8 +324,6 @@ func (s *Server) CreateWorkingGroupTodo(
 		MachineID:        r.Body.MachineId,
 	}
 	input.RepeatEveryDays = intFromInt32(r.Body.RepeatEveryDays)
-	input.RepeatEveryRunHours = intFromInt32(r.Body.RepeatEveryRunHours)
-	input.RepeatEveryRuns = intFromInt32(r.Body.RepeatEveryRuns)
 	detail, err := s.workingGroups.CreateTodo(ctx, p, input, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
@@ -365,8 +369,6 @@ func (s *Server) UpdateWorkingGroupTodo(
 		input.DueOn = &due
 	}
 	input.RepeatEveryDays = optionalInt(r.Body.RepeatEveryDays)
-	input.RepeatEveryRunHours = optionalInt(r.Body.RepeatEveryRunHours)
-	input.RepeatEveryRuns = optionalInt(r.Body.RepeatEveryRuns)
 	detail, err := s.workingGroups.UpdateTodo(ctx, p, r.TodoId, input, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
@@ -504,13 +506,13 @@ func workingGroupTicketDTO(item workinggroups.Ticket) openapi.WorkingGroupTicket
 	result := openapi.WorkingGroupTicket{
 		Id:            item.ID,
 		GroupId:       item.GroupID,
-		GroupName:     item.GroupName,
 		MachineId:     item.MachineID,
 		MachineName:   item.MachineName,
+		PlaceId:       item.PlaceID,
+		PlaceName:     item.PlaceName,
 		Kind:          openapi.WorkingGroupTicketKind(item.Kind),
 		Subject:       item.Subject,
 		Body:          item.Body,
-		BlocksUse:     item.BlocksUse,
 		Status:        openapi.WorkingGroupTicketStatus(item.Status),
 		Author:        workingGroupPersonDTO(item.Author),
 		Assignee:      workingGroupPersonDTO(item.Assignee),
@@ -526,6 +528,13 @@ func workingGroupTicketDTO(item workinggroups.Ticket) openapi.WorkingGroupTicket
 		UpdatedAt:     item.UpdatedAt,
 		ClosedAt:      item.ClosedAt,
 		Link:          taskLinkDTO(item.Link),
+	}
+	if item.GroupID != nil {
+		result.GroupName = &item.GroupName
+	}
+	if item.UseStatus != nil {
+		use := openapi.WorkingGroupTicketUse(*item.UseStatus)
+		result.UseStatus = &use
 	}
 	if item.LatestComments != nil {
 		latest := workingGroupCommentsDTO(item.LatestComments)
@@ -581,23 +590,10 @@ func workingGroupTodoDTO(item workinggroups.Todo) openapi.WorkingGroupTodo {
 		result.LatestComments = &latest
 	}
 	result.RepeatEveryDays = int32FromInt(item.RepeatEveryDays)
-	result.RepeatEveryRunHours = int32FromInt(item.RepeatEveryRunHours)
-	result.RepeatEveryRuns = int32FromInt(item.RepeatEveryRuns)
 	if item.MachineID != nil {
 		result.MachineId = item.MachineID
 		name := item.MachineName
 		result.MachineName = &name
-	}
-	if item.Usage != nil {
-		usage := openapi.WorkingGroupTodoUsage{Since: item.Usage.Since, RunHours: item.Usage.RunHours, Runs: item.Usage.Runs}
-		if item.Usage.Reached != "" {
-			reached := openapi.WorkingGroupTodoUsageReached(item.Usage.Reached)
-			usage.Reached = &reached
-		}
-		if item.Usage.EstimatedOn != nil {
-			usage.EstimatedOn = &openapi_types.Date{Time: *item.Usage.EstimatedOn}
-		}
-		result.Usage = &usage
 	}
 	return result
 }

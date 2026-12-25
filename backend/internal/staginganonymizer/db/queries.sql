@@ -311,7 +311,7 @@ UPDATE events SET internal_description = NULL WHERE internal_description IS NOT 
 UPDATE event_tasks SET title = 'Task', description = NULL;
 
 -- name: NeutralizeWorkingGroupTasks :exec
--- Ticket subjects, descriptions, to-do titles, comments, pinboard notes and status notes often name people.
+-- Ticket subjects, descriptions, to-do titles, comments, pinboard notes, status notes and maintenance often name people.
 WITH tickets AS (
     UPDATE working_group_tickets SET subject = 'Ticket', body = '' RETURNING 1
 ), todos AS (
@@ -322,6 +322,13 @@ WITH tickets AS (
     UPDATE machines SET condition_note = 'Status note' WHERE condition_note IS NOT NULL RETURNING 1
 ), place_status AS (
     UPDATE working_group_places SET status_note = 'Status note' WHERE status_note IS NOT NULL RETURNING 1
+), status_changes AS (
+    UPDATE working_group_status_changes SET note = 'Status note' WHERE note IS NOT NULL RETURNING 1
+), plans AS (
+    UPDATE machine_maintenance_plans SET task = 'Maintenance', steps = '{}', part = NULL,
+        held_condition_note = CASE WHEN held_condition_note IS NOT NULL THEN 'Status note' END RETURNING 1
+), records AS (
+    UPDATE machine_maintenance_records SET task = 'Maintenance', note = '' RETURNING 1
 )
 UPDATE working_group_comments SET text = 'Comment';
 

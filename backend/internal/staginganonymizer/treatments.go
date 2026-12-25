@@ -224,6 +224,7 @@ var Tables = []Table{
 		"human_revision": Catalog,
 		"pdf_sha256":     System,
 	}},
+	{Name: "machine_hour_readings"},
 	{Name: "machine_job_pricing_snapshot_rules", Columns: map[string]Treatment{
 		"kind":     System,
 		"label":    Catalog,
@@ -245,6 +246,10 @@ var Tables = []Table{
 		"price_adjustment_kind":   System,
 		"outcome_override":        System,
 	}},
+	{Name: "machine_maintenance_plans", Columns: map[string]Treatment{
+		"task": Neutral, "steps": Cleared, "part": Cleared, "held_condition": System, "held_condition_note": Neutral,
+	}},
+	{Name: "machine_maintenance_records", Columns: map[string]Treatment{"kind": System, "task": Neutral, "note": Cleared}},
 	{Name: "machine_run_commands", Columns: map[string]Treatment{
 		"kind":        System,
 		"state":       System,
@@ -295,6 +300,7 @@ var Tables = []Table{
 	}},
 	{Name: "machines", Columns: map[string]Treatment{
 		"name": Catalog, "status": System, "external_identifier": System, "condition": System, "condition_note": Neutral,
+		"serial_number": System, "inventory_number": System,
 	}},
 	{Name: "mail_configuration", Columns: map[string]Treatment{
 		"provider":                System,
@@ -766,12 +772,12 @@ var Tables = []Table{
 	{Name: "working_group_purchases", Columns: map[string]Treatment{
 		"item": Neutral, "link": Cleared, "how": System, "status": System, "decline_reason": Cleared,
 	}},
-	{Name: "working_group_status_changes", Columns: map[string]Treatment{"status": System}},
+	{Name: "working_group_status_changes", Columns: map[string]Treatment{"status": System, "note": Neutral}},
 	{Name: "working_group_ticket_followers"},
 	{Name: "working_group_tickets", Columns: map[string]Treatment{
-		"kind": System, "status": System, "subject": Neutral, "body": Neutral,
+		"kind": System, "status": System, "subject": Neutral, "body": Neutral, "use_status": System,
 	}},
-	{Name: "working_group_todos", Columns: map[string]Treatment{"title": Neutral, "usage_reached": System}},
+	{Name: "working_group_todos", Columns: map[string]Treatment{"title": Neutral}},
 	{Name: "working_group_places", Columns: map[string]Treatment{"name": Catalog, "status": System, "status_note": Neutral}},
 	{Name: "working_groups", Columns: map[string]Treatment{"name": Catalog, "description": Catalog, "chat_url": Cleared}},
 }

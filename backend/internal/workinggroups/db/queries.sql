@@ -129,25 +129,6 @@ SELECT EXISTS (
     WHERE pr.person_id = sqlc.arg(person_id) AND r.system_key = 'visitor'
 );
 
--- name: ListWorkingGroupMachineOptions :many
-SELECT mc.id, mc.name, wm.group_id AS working_group_id, g.name AS working_group_name
-FROM machines mc
-LEFT JOIN working_group_machines wm ON wm.machine_id = mc.id
-LEFT JOIN working_groups g ON g.id = wm.group_id
-ORDER BY lower(mc.name), mc.id;
-
--- name: ListExistingMachineIDs :many
-SELECT id FROM machines WHERE id = ANY(sqlc.arg(ids)::uuid[]);
-
--- name: ListMachineGroupAssignments :many
-SELECT machine_id, group_id FROM working_group_machines WHERE machine_id = ANY(sqlc.arg(ids)::uuid[]);
-
--- name: DeleteWorkingGroupMachine :exec
-DELETE FROM working_group_machines WHERE group_id = sqlc.arg(group_id) AND machine_id = sqlc.arg(machine_id);
-
--- name: AddWorkingGroupMachine :exec
-INSERT INTO working_group_machines (group_id, machine_id) VALUES (sqlc.arg(group_id), sqlc.arg(machine_id));
-
 -- name: AddWorkingGroupPlace :exec
 INSERT INTO working_group_places (id, group_id, name) VALUES (sqlc.arg(id), sqlc.arg(group_id), sqlc.arg(name));
 
@@ -200,14 +181,18 @@ WHERE group_id = sqlc.arg(group_id) AND column_id = sqlc.arg(from_column_id);
 DELETE FROM working_group_columns WHERE id = sqlc.arg(id) AND group_id = sqlc.arg(group_id);
 
 -- name: GetWorkingGroupTicketCore :one
-SELECT id, group_id, machine_id, status, author_person_id, assignee_person_id, due_on, column_id, version,
+SELECT id, group_id, machine_id, place_id, status, author_person_id, assignee_person_id, due_on, column_id, version,
        subject, purchase_id, project_id
 FROM working_group_tickets WHERE id = sqlc.arg(id);
 
+-- name: LockWorkingGroupTicket :exec
+-- Serializes changes of one ticket; a ticket without a group has no group lock.
+SELECT id FROM working_group_tickets WHERE id = sqlc.arg(id) FOR UPDATE;
+
 -- name: CreateWorkingGroupTicket :exec
-INSERT INTO working_group_tickets (id, group_id, machine_id, kind, subject, body, blocks_use, author_person_id)
-VALUES (sqlc.arg(id), sqlc.arg(group_id), sqlc.narg(machine_id), sqlc.arg(kind), sqlc.arg(subject), sqlc.arg(body),
-        sqlc.arg(blocks_use), sqlc.arg(author_person_id));
+INSERT INTO working_group_tickets (id, group_id, machine_id, place_id, kind, subject, body, use_status, author_person_id)
+VALUES (sqlc.arg(id), sqlc.narg(group_id), sqlc.narg(machine_id), sqlc.narg(place_id), sqlc.arg(kind), sqlc.arg(subject), sqlc.arg(body),
+        sqlc.narg(use_status), sqlc.arg(author_person_id));
 
 -- name: SetWorkingGroupTicketState :execrows
 UPDATE working_group_tickets
@@ -223,8 +208,8 @@ WHERE id = sqlc.arg(id);
 
 -- name: ListWorkingGroupTickets :many
 -- One query for the list and the single ticket: id, group and status are optional filters.
-SELECT t.id, t.group_id, g.name AS group_name, t.machine_id, mc.name AS machine_name, t.kind, t.subject, t.body,
-       t.blocks_use, t.status,
+SELECT t.id, t.group_id, COALESCE(g.name, '')::text AS group_name, t.machine_id, mc.name AS machine_name,
+       t.place_id, pl.name AS place_name, t.kind, t.subject, t.body, t.use_status, t.status,
        t.author_person_id, COALESCE(btrim(author.first_name || ' ' || author.last_name), '')::text AS author_name,
        t.assignee_person_id, COALESCE(btrim(assignee.first_name || ' ' || assignee.last_name), '')::text AS assignee_name,
        t.due_on, t.column_id,
@@ -247,13 +232,14 @@ SELECT t.id, t.group_id, g.name AS group_name, t.machine_id, mc.name AS machine_
        (CASE WHEN lv.ok THEN COALESCE(lpu.item, lpr.title, '') ELSE '' END)::text AS link_title,
        (CASE WHEN lv.ok THEN COALESCE(lpu.status, lpr.status, '') ELSE '' END)::text AS link_status
 FROM working_group_tickets t
-JOIN working_groups g ON g.id = t.group_id
+LEFT JOIN working_groups g ON g.id = t.group_id
 CROSS JOIN LATERAL (SELECT (sqlc.arg(caller_finance)::boolean OR EXISTS (
     SELECT 1 FROM working_group_members me WHERE me.group_id = t.group_id AND me.person_id = sqlc.arg(caller_person_id)
 )) AS ok) lv
 LEFT JOIN working_group_purchases lpu ON lpu.id = t.purchase_id
 LEFT JOIN working_group_projects lpr ON lpr.id = t.project_id
 LEFT JOIN machines mc ON mc.id = t.machine_id
+LEFT JOIN working_group_places pl ON pl.id = t.place_id
 LEFT JOIN people author ON author.id = t.author_person_id
 LEFT JOIN people assignee ON assignee.id = t.assignee_person_id
 WHERE (sqlc.narg(id)::uuid IS NULL OR t.id = sqlc.narg(id)::uuid)
@@ -272,51 +258,14 @@ DELETE FROM working_group_comments WHERE id = sqlc.arg(id) AND ticket_id = sqlc.
 DELETE FROM working_group_comments WHERE id = sqlc.arg(id) AND todo_id = sqlc.arg(todo_id);
 
 -- name: OpenWorkingGroupTodoSuccessorExists :one
--- Whether an open to-do with the same group, title, machine and repeat rules exists besides the one just done.
+-- Whether an open to-do with the same group, title, machine and interval exists besides the one just done.
 SELECT EXISTS (
     SELECT 1 FROM working_group_todos
     WHERE group_id = sqlc.arg(group_id) AND title = sqlc.arg(title)
       AND repeat_every_days IS NOT DISTINCT FROM sqlc.narg(repeat_every_days)::integer
       AND machine_id IS NOT DISTINCT FROM sqlc.narg(machine_id)::uuid
-      AND repeat_every_run_hours IS NOT DISTINCT FROM sqlc.narg(repeat_every_run_hours)::integer
-      AND repeat_every_runs IS NOT DISTINCT FROM sqlc.narg(repeat_every_runs)::integer
       AND done_at IS NULL AND id <> sqlc.arg(id)
 );
-
--- name: ReachedWorkingGroupTodoUsage :many
--- Open to-dos whose machine reached one of their usage thresholds and whose due date was not pulled forward yet.
--- Operating hours are checked first: they name the reason when both are reached.
-SELECT id, group_id,
-       (CASE WHEN t.repeat_every_run_hours IS NOT NULL AND u.run_seconds >= t.repeat_every_run_hours::bigint * 3600
-             THEN 'run_hours' ELSE 'runs' END)::text AS reached
-FROM working_group_todos t
-LEFT JOIN LATERAL (
-    -- Operating seconds of the machine since usage_since (runs that started before count from then on) and the runs
-    -- that started since. Replaced and deleted runs and cancelled manual runs never happened on the machine. A running
-    -- recorded run counts up to 15 minutes after the printer was last heard of, so a lost connector does not add hours.
-    SELECT COALESCE(sum(GREATEST(0, extract(epoch FROM (
-               LEAST(now(), CASE WHEN r.source = 'manual' THEN r.ended_at ELSE COALESCE(r.ended_at, CASE WHEN r.state = 'running' THEN LEAST(now(), r.last_observed_at + interval '15 minutes') ELSE r.last_observed_at END) END) - GREATEST(COALESCE(r.started_at, r.first_observed_at), t.usage_since)
-           )))), 0)::bigint AS run_seconds,
-           (count(*) FILTER (WHERE COALESCE(r.started_at, r.first_observed_at) >= t.usage_since))::bigint AS runs
-    FROM machine_runs r
-    WHERE t.done_at IS NULL AND t.usage_since IS NOT NULL
-      AND r.machine_id = t.machine_id AND r.deleted_at IS NULL
-      AND r.state IS DISTINCT FROM 'replaced' AND NOT (r.source = 'manual' AND r.state IS NOT DISTINCT FROM 'cancelled')
-      AND COALESCE(r.started_at, r.first_observed_at) >= t.usage_since - interval '30 days'
-      AND COALESCE(r.started_at, r.first_observed_at) <= now()
-) u ON true
-WHERE t.done_at IS NULL AND t.usage_reached IS NULL AND t.machine_id IS NOT NULL AND t.usage_since IS NOT NULL
-  AND (sqlc.narg(id)::uuid IS NULL OR t.id = sqlc.narg(id)::uuid)
-  AND ((t.repeat_every_run_hours IS NOT NULL AND u.run_seconds >= t.repeat_every_run_hours::bigint * 3600)
-       OR (t.repeat_every_runs IS NOT NULL AND u.runs >= t.repeat_every_runs::bigint))
-ORDER BY t.id
-LIMIT sqlc.arg(row_limit);
-
--- name: MarkWorkingGroupTodoUsageReached :execrows
--- The usage threshold was reached: the to-do is due today at the latest.
-UPDATE working_group_todos
-SET usage_reached = sqlc.arg(reached)::text, due_on = LEAST(due_on, sqlc.arg(today)::date), version = version + 1, updated_at = now()
-WHERE id = sqlc.arg(id) AND done_at IS NULL AND usage_reached IS NULL;
 
 -- name: ListWorkingGroupTicketFollowers :many
 SELECT f.person_id, COALESCE(btrim(p.first_name || ' ' || p.last_name), '')::text AS display_name
@@ -370,16 +319,15 @@ ORDER BY c.created_at, c.id;
 
 -- name: GetWorkingGroupTodoCore :one
 SELECT id, group_id, title, assignee_person_id, due_on, column_id, repeat_every_days, done_at, version,
-       purchase_id, project_id, machine_id, repeat_every_run_hours, repeat_every_runs, usage_since, usage_reached
+       purchase_id, project_id, machine_id
 FROM working_group_todos WHERE id = sqlc.arg(id);
 
 -- name: CreateWorkingGroupTodo :exec
 INSERT INTO working_group_todos (id, group_id, title, assignee_person_id, due_on, column_id, repeat_every_days, created_by_person_id,
-                                 machine_id, repeat_every_run_hours, repeat_every_runs, usage_since)
+                                 machine_id)
 VALUES (sqlc.arg(id), sqlc.arg(group_id), sqlc.arg(title), sqlc.narg(assignee_person_id), sqlc.arg(due_on)::date,
         sqlc.arg(column_id), sqlc.narg(repeat_every_days)::integer, sqlc.narg(created_by_person_id),
-        sqlc.narg(machine_id)::uuid, sqlc.narg(repeat_every_run_hours)::integer, sqlc.narg(repeat_every_runs)::integer,
-        sqlc.narg(usage_since)::timestamptz);
+        sqlc.narg(machine_id)::uuid);
 
 -- name: UpdateWorkingGroupTodo :execrows
 UPDATE working_group_todos
@@ -389,10 +337,6 @@ SET title = sqlc.arg(title),
     column_id = sqlc.arg(column_id),
     repeat_every_days = sqlc.narg(repeat_every_days)::integer,
     machine_id = sqlc.narg(machine_id)::uuid,
-    repeat_every_run_hours = sqlc.narg(repeat_every_run_hours)::integer,
-    repeat_every_runs = sqlc.narg(repeat_every_runs)::integer,
-    usage_since = sqlc.narg(usage_since)::timestamptz,
-    usage_reached = sqlc.narg(usage_reached)::text,
     version = version + 1,
     updated_at = now()
 WHERE id = sqlc.arg(id);
@@ -411,9 +355,7 @@ SELECT t.id, t.group_id, g.name AS group_name, t.title,
        t.assignee_person_id, COALESCE(btrim(assignee.first_name || ' ' || assignee.last_name), '')::text AS assignee_name,
        t.created_by_person_id, COALESCE(btrim(creator.first_name || ' ' || creator.last_name), '')::text AS creator_name,
        t.due_on, t.column_id, t.repeat_every_days, t.done_at,
-       t.machine_id, COALESCE(m.name, '')::text AS machine_name, t.repeat_every_run_hours, t.repeat_every_runs,
-       t.usage_since, COALESCE(t.usage_reached, '')::text AS usage_reached,
-       COALESCE(u.run_seconds, 0)::bigint AS usage_run_seconds, COALESCE(u.runs, 0)::bigint AS usage_runs,
+       t.machine_id, COALESCE(m.name, '')::text AS machine_name,
        COALESCE(t.assignee_person_id = sqlc.arg(caller_person_id), false)::boolean AS is_mine,
        (SELECT count(*) FROM working_group_comments c WHERE c.todo_id = t.id)::bigint AS comment_count,
        t.version, t.created_at, t.updated_at,
@@ -431,21 +373,6 @@ LEFT JOIN working_group_projects lpr ON lpr.id = t.project_id
 LEFT JOIN people assignee ON assignee.id = t.assignee_person_id
 LEFT JOIN people creator ON creator.id = t.created_by_person_id
 LEFT JOIN machines m ON m.id = t.machine_id
-LEFT JOIN LATERAL (
-    -- Operating seconds of the machine since usage_since (runs that started before count from then on) and the runs
-    -- that started since. Replaced and deleted runs and cancelled manual runs never happened on the machine. A running
-    -- recorded run counts up to 15 minutes after the printer was last heard of, so a lost connector does not add hours.
-    SELECT COALESCE(sum(GREATEST(0, extract(epoch FROM (
-               LEAST(now(), CASE WHEN r.source = 'manual' THEN r.ended_at ELSE COALESCE(r.ended_at, CASE WHEN r.state = 'running' THEN LEAST(now(), r.last_observed_at + interval '15 minutes') ELSE r.last_observed_at END) END) - GREATEST(COALESCE(r.started_at, r.first_observed_at), t.usage_since)
-           )))), 0)::bigint AS run_seconds,
-           (count(*) FILTER (WHERE COALESCE(r.started_at, r.first_observed_at) >= t.usage_since))::bigint AS runs
-    FROM machine_runs r
-    WHERE t.done_at IS NULL AND t.usage_since IS NOT NULL
-      AND r.machine_id = t.machine_id AND r.deleted_at IS NULL
-      AND r.state IS DISTINCT FROM 'replaced' AND NOT (r.source = 'manual' AND r.state IS NOT DISTINCT FROM 'cancelled')
-      AND COALESCE(r.started_at, r.first_observed_at) >= t.usage_since - interval '30 days'
-      AND COALESCE(r.started_at, r.first_observed_at) <= now()
-) u ON true
 WHERE (sqlc.arg(caller_manage)::boolean OR EXISTS (
           SELECT 1 FROM working_group_members me WHERE me.group_id = t.group_id AND me.person_id = sqlc.arg(caller_person_id)
       ))
@@ -519,8 +446,9 @@ SET status = sqlc.arg(status), status_note = sqlc.narg(status_note), status_unti
 WHERE group_id = sqlc.arg(group_id) AND id = sqlc.arg(place_id);
 
 -- name: InsertWorkingGroupStatusChange :exec
-INSERT INTO working_group_status_changes (id, group_id, machine_id, place_id, status, changed_at)
-VALUES (sqlc.arg(id), sqlc.narg(group_id), sqlc.narg(machine_id), sqlc.narg(place_id), sqlc.arg(status), sqlc.arg(changed_at));
+INSERT INTO working_group_status_changes (id, group_id, machine_id, place_id, status, changed_at, note, changed_by_person_id)
+VALUES (sqlc.arg(id), sqlc.narg(group_id), sqlc.narg(machine_id), sqlc.narg(place_id), sqlc.arg(status), sqlc.arg(changed_at),
+        sqlc.narg(note), sqlc.narg(changed_by_person_id));
 
 -- name: ListWorkingGroupItemStatuses :many
 -- Every machine that is not retired, with or without a working group, and every place. caller_is_member says whether
@@ -1212,7 +1140,7 @@ ORDER BY x.created_at, x.id;
 -- name: ListWorkingGroupTicketRecipients :many
 -- The author and the followers of a ticket, each with whether they are a member of the ticket's group.
 SELECT r.person_id, EXISTS (
-    SELECT 1 FROM working_group_members me WHERE me.group_id = sqlc.arg(group_id) AND me.person_id = r.person_id
+    SELECT 1 FROM working_group_members me WHERE me.group_id = sqlc.narg(group_id)::uuid AND me.person_id = r.person_id
 ) AS inside
 FROM (
     SELECT t.author_person_id AS person_id FROM working_group_tickets t WHERE t.id = sqlc.arg(ticket_id) AND t.author_person_id IS NOT NULL
@@ -1262,3 +1190,171 @@ FROM (
 LEFT JOIN people ap ON ap.id = ev.actor_person_id
 ORDER BY at DESC, target_id DESC, kind
 LIMIT sqlc.arg(row_limit);
+
+-- Machines: the group that looks after them, their maintenance, their operating hours and their history.
+
+-- name: RemoveMachineFromWorkingGroup :execrows
+DELETE FROM working_group_machines WHERE machine_id = sqlc.arg(machine_id);
+
+-- name: AddWorkingGroupMachine :exec
+INSERT INTO working_group_machines (group_id, machine_id) VALUES (sqlc.arg(group_id), sqlc.arg(machine_id));
+
+-- name: CountWorkingGroupMachines :one
+SELECT count(*) FROM working_group_machines WHERE group_id = sqlc.arg(group_id);
+
+-- name: AdoptMachineTickets :exec
+-- Problems reported while nobody looked after the machine go to its new group; planned ones into its first column.
+UPDATE working_group_tickets t
+SET group_id = sqlc.arg(group_id),
+    column_id = CASE WHEN t.status = 'planned' THEN (
+        SELECT c.id FROM working_group_columns c WHERE c.group_id = sqlc.arg(group_id) ORDER BY c.position, c.id LIMIT 1
+    ) END,
+    version = t.version + 1, updated_at = now()
+WHERE t.machine_id = sqlc.arg(machine_id) AND t.group_id IS NULL;
+
+-- name: ClearMachinePlanAssignees :exec
+-- An assignee who is not a member of the machine's (new) group no longer carries its maintenance.
+UPDATE machine_maintenance_plans p SET assignee_person_id = NULL, version = version + 1, updated_at = now()
+WHERE p.machine_id = sqlc.arg(machine_id) AND p.assignee_person_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM working_group_machines wm JOIN working_group_members m ON m.group_id = wm.group_id
+    WHERE wm.machine_id = p.machine_id AND m.person_id = p.assignee_person_id
+);
+
+-- name: ClearWorkingGroupPlanAssignments :exec
+UPDATE machine_maintenance_plans p SET assignee_person_id = NULL, version = version + 1, updated_at = now()
+FROM working_group_machines wm
+WHERE wm.machine_id = p.machine_id AND wm.group_id = sqlc.arg(group_id) AND p.assignee_person_id = sqlc.arg(person_id);
+
+-- name: GetMachinePlanMachine :one
+SELECT machine_id FROM machine_maintenance_plans WHERE id = sqlc.arg(id);
+
+-- name: GetMachinePlan :one
+SELECT * FROM machine_maintenance_plans WHERE id = sqlc.arg(id);
+
+-- name: CreateMachinePlan :exec
+INSERT INTO machine_maintenance_plans (id, machine_id, task, every_days, every_run_hours, every_runs, steps, minutes, part, blocks_use,
+                                       ahead_days, assignee_person_id, counting_since, due_on, created_by_person_id)
+VALUES (sqlc.arg(id), sqlc.arg(machine_id), sqlc.arg(task), sqlc.narg(every_days), sqlc.narg(every_run_hours), sqlc.narg(every_runs),
+        sqlc.arg(steps)::text[], sqlc.narg(minutes), sqlc.narg(part), sqlc.arg(blocks_use), sqlc.arg(ahead_days),
+        sqlc.narg(assignee_person_id), sqlc.arg(counting_since), sqlc.narg(due_on)::date, sqlc.arg(created_by_person_id));
+
+-- name: UpdateMachinePlan :exec
+UPDATE machine_maintenance_plans
+SET task = sqlc.arg(task), every_days = sqlc.narg(every_days), every_run_hours = sqlc.narg(every_run_hours), every_runs = sqlc.narg(every_runs),
+    steps = sqlc.arg(steps)::text[], minutes = sqlc.narg(minutes), part = sqlc.narg(part), blocks_use = sqlc.arg(blocks_use),
+    ahead_days = sqlc.arg(ahead_days), assignee_person_id = sqlc.narg(assignee_person_id), due_on = sqlc.narg(due_on)::date,
+    version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id);
+
+-- name: SetMachinePlanWork :exec
+UPDATE machine_maintenance_plans
+SET working_since = sqlc.narg(working_since), working_by_person_id = sqlc.narg(working_by_person_id),
+    held_condition = sqlc.narg(held_condition), held_condition_note = sqlc.narg(held_condition_note),
+    held_condition_until = sqlc.narg(held_condition_until)::date, version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id);
+
+-- name: MachineHasHoldingWork :one
+SELECT EXISTS (
+    SELECT 1 FROM machine_maintenance_plans WHERE machine_id = sqlc.arg(machine_id) AND held_condition IS NOT NULL AND id <> sqlc.arg(plan_id)
+);
+
+-- name: RestartMachinePlan :exec
+-- The plan was done: counting starts again.
+UPDATE machine_maintenance_plans
+SET counting_since = sqlc.arg(counting_since), due_on = sqlc.narg(due_on)::date, version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id);
+
+-- name: DeleteMachinePlan :exec
+DELETE FROM machine_maintenance_plans WHERE id = sqlc.arg(id);
+
+-- name: ListMachinePlans :many
+-- Every plan, or only those of the machines the caller's groups look after. Corrections from hour readings count towards
+-- the hours since the last time.
+SELECT p.id, p.machine_id, m.name AS machine_name, wm.group_id, COALESCE(g.name, '')::text AS group_name, p.task,
+       p.every_days, p.every_run_hours, p.every_runs, p.steps, p.minutes, p.part, p.blocks_use, p.ahead_days,
+       p.assignee_person_id, COALESCE(btrim(ap.first_name || ' ' || ap.last_name), '')::text AS assignee_name,
+       p.counting_since, p.due_on, p.working_since, p.working_by_person_id,
+       COALESCE(btrim(wp.first_name || ' ' || wp.last_name), '')::text AS working_by_name, p.version,
+       (CASE WHEN p.every_run_hours IS NULL THEN 0 ELSE GREATEST(0,
+           machine_run_seconds(p.machine_id, p.counting_since) + 3600 * COALESCE((
+               SELECT sum(h.correction) FROM machine_hour_readings h WHERE h.machine_id = p.machine_id AND h.read_at > p.counting_since
+           ), 0)) END)::bigint AS used_seconds,
+       (CASE WHEN p.every_runs IS NULL THEN 0 ELSE machine_run_count(p.machine_id, p.counting_since) END)::bigint AS used_runs,
+       EXISTS (SELECT 1 FROM working_group_members me WHERE me.group_id = wm.group_id AND me.person_id = sqlc.arg(caller_person_id)) AS caller_is_member
+FROM machine_maintenance_plans p
+JOIN machines m ON m.id = p.machine_id
+LEFT JOIN working_group_machines wm ON wm.machine_id = p.machine_id
+LEFT JOIN working_groups g ON g.id = wm.group_id
+LEFT JOIN people ap ON ap.id = p.assignee_person_id
+LEFT JOIN people wp ON wp.id = p.working_by_person_id
+WHERE (sqlc.narg(id)::uuid IS NULL OR p.id = sqlc.narg(id)::uuid)
+  AND (sqlc.narg(ids)::uuid[] IS NULL OR p.id = ANY(sqlc.narg(ids)::uuid[]))
+  AND (sqlc.narg(machine_id)::uuid IS NULL OR p.machine_id = sqlc.narg(machine_id)::uuid)
+  AND (m.status <> 'retired' OR sqlc.narg(machine_id)::uuid IS NOT NULL OR sqlc.narg(id)::uuid IS NOT NULL)
+  AND (sqlc.arg(all_plans)::boolean OR EXISTS (
+      SELECT 1 FROM working_group_members me WHERE me.group_id = wm.group_id AND me.person_id = sqlc.arg(caller_person_id)
+  ))
+ORDER BY lower(m.name), lower(p.task), p.id;
+
+-- name: ListMachinePlanRecords :many
+-- The newest ten records of each plan.
+SELECT id, plan_id, kind, note, done_at, done_by_person_id, done_by_name FROM (
+    SELECT r.id, r.plan_id, r.kind, r.note, r.done_at, r.done_by_person_id,
+           COALESCE(btrim(p.first_name || ' ' || p.last_name), '')::text AS done_by_name,
+           row_number() OVER (PARTITION BY r.plan_id ORDER BY r.done_at DESC, r.id DESC) AS rn
+    FROM machine_maintenance_records r
+    LEFT JOIN people p ON p.id = r.done_by_person_id
+    WHERE r.plan_id = ANY(sqlc.arg(plan_ids)::uuid[])
+) newest
+WHERE rn <= 10
+ORDER BY done_at DESC, id DESC;
+
+-- name: InsertMachineRecord :exec
+INSERT INTO machine_maintenance_records (id, machine_id, plan_id, kind, task, note, done_at, done_by_person_id, machine_hours)
+VALUES (sqlc.arg(id), sqlc.arg(machine_id), sqlc.narg(plan_id), sqlc.arg(kind), sqlc.arg(task), sqlc.arg(note), sqlc.arg(done_at),
+        sqlc.arg(done_by_person_id), sqlc.narg(machine_hours)::float8::numeric);
+
+-- name: GetMachineHours :one
+-- The last reading and the operating seconds since then, or of all runs without a reading.
+SELECT (r.id IS NOT NULL)::boolean AS has_reading, COALESCE(r.hours, 0)::float8 AS reading_hours, COALESCE(r.read_at, now())::timestamptz AS read_at,
+       machine_run_seconds(m.id, COALESCE(r.read_at, '-infinity'::timestamptz))::bigint AS run_seconds
+FROM machines m
+LEFT JOIN LATERAL (
+    SELECT id, hours, read_at FROM machine_hour_readings WHERE machine_id = m.id ORDER BY read_at DESC, id DESC LIMIT 1
+) r ON true
+WHERE m.id = sqlc.arg(machine_id);
+
+-- name: InsertMachineHourReading :exec
+INSERT INTO machine_hour_readings (id, machine_id, hours, correction, read_at, read_by_person_id)
+VALUES (sqlc.arg(id), sqlc.arg(machine_id), sqlc.arg(hours)::float8::numeric, sqlc.arg(correction)::float8::numeric, sqlc.arg(read_at), sqlc.arg(read_by_person_id));
+
+-- name: ListMachineHistory :many
+-- What has happened to a machine, newest first. Tickets only with include_tickets.
+SELECT h.id, h.kind, h.at, h.text, h.note, h.status, h.hours, h.person_id,
+       COALESCE(btrim(p.first_name || ' ' || p.last_name), '')::text AS person_name
+FROM (
+    SELECT c.id, 'status'::text AS kind, c.changed_at AS at, COALESCE(c.note, '')::text AS text, ''::text AS note, c.status,
+           NULL::float8 AS hours, c.changed_by_person_id AS person_id
+    FROM working_group_status_changes c WHERE c.machine_id = sqlc.arg(machine_id)
+    UNION ALL
+    SELECT t.id, 'problem', t.created_at, t.subject, t.body, t.status, NULL, t.author_person_id
+    FROM working_group_tickets t WHERE t.machine_id = sqlc.arg(machine_id) AND t.kind = 'problem' AND sqlc.arg(include_tickets)::boolean
+    UNION ALL
+    SELECT r.id, r.kind, r.done_at, r.task, r.note, '', r.machine_hours::float8, r.done_by_person_id
+    FROM machine_maintenance_records r WHERE r.machine_id = sqlc.arg(machine_id)
+    UNION ALL
+    SELECT o.id, 'hours', o.read_at, '', '', '', o.hours::float8, o.read_by_person_id
+    FROM machine_hour_readings o WHERE o.machine_id = sqlc.arg(machine_id)
+) h
+LEFT JOIN people p ON p.id = h.person_id
+ORDER BY h.at DESC, h.id DESC
+LIMIT sqlc.arg(row_limit);
+
+-- name: ListMachineStatusPoints :many
+-- The status changes of one machine since the window started and the last one before it, oldest first.
+SELECT status, changed_at FROM working_group_status_changes c
+WHERE c.machine_id = sqlc.arg(machine_id) AND c.changed_at >= COALESCE((
+    SELECT max(b.changed_at) FROM working_group_status_changes b
+    WHERE b.machine_id = sqlc.arg(machine_id) AND b.changed_at < sqlc.arg(window_start)::timestamptz
+), '-infinity'::timestamptz)
+ORDER BY c.changed_at, c.id;

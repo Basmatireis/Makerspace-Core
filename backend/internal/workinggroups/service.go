@@ -1,12 +1,10 @@
 package workinggroups
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -337,11 +335,16 @@ func (s *Service) RemoveMember(
 		}
 		// Tickets and to-dos assigned to the person go back to nobody.
 		if err := q.ClearWorkingGroupTicketAssignments(ctx, workinggroupsdb.ClearWorkingGroupTicketAssignmentsParams{
-			GroupID: groupID, PersonID: &personID,
+			GroupID: &groupID, PersonID: &personID,
 		}); err != nil {
 			return err
 		}
 		if err := q.ClearWorkingGroupTodoAssignments(ctx, workinggroupsdb.ClearWorkingGroupTodoAssignmentsParams{
+			GroupID: groupID, PersonID: &personID,
+		}); err != nil {
+			return err
+		}
+		if err := q.ClearWorkingGroupPlanAssignments(ctx, workinggroupsdb.ClearWorkingGroupPlanAssignmentsParams{
 			GroupID: groupID, PersonID: &personID,
 		}); err != nil {
 			return err
@@ -390,83 +393,7 @@ func (s *Service) SetLead(
 	})
 }
 
-// SetMachines replaces the machines the group looks after. A machine of another group answers 409.
-func (s *Service) SetMachines(
-	ctx context.Context,
-	p authorization.Principal,
-	groupID uuid.UUID,
-	machineIDs []uuid.UUID,
-	requestID *uuid.UUID,
-) (Group, error) {
-	return s.mutate(ctx, p, groupID, false, func(q *workinggroupsdb.Queries, tx pgx.Tx) error {
-		wanted := uniqueIDs(machineIDs)
-		if len(wanted) > MaxMachines {
-			return apperror.Invalid("too many machines")
-		}
-		// Inserting in id order keeps two groups that assign overlapping machines from deadlocking.
-		slices.SortFunc(wanted, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
-		existing, err := q.ListExistingMachineIDs(ctx, wanted)
-		if err != nil {
-			return err
-		}
-		for _, id := range wanted {
-			if !slices.Contains(existing, id) {
-				return withDetail(
-					apperror.New(http.StatusUnprocessableEntity, "machine_not_found", "A machine does not exist"),
-					"machineId", id,
-				)
-			}
-		}
-		assignments, err := q.ListMachineGroupAssignments(ctx, wanted)
-		if err != nil {
-			return err
-		}
-		for _, assignment := range assignments {
-			if assignment.GroupID != groupID {
-				return machineTaken(assignment.MachineID)
-			}
-		}
-		current, err := q.ListWorkingGroupMachines(ctx, groupID)
-		if err != nil {
-			return err
-		}
-		unchanged := len(current) == len(wanted)
-		for _, machine := range current {
-			unchanged = unchanged && slices.Contains(wanted, machine.ID)
-		}
-		if unchanged {
-			return nil
-		}
-		// Only machines that leave or join change. The status of a machine belongs to the machine and stays with it.
-		for _, machine := range current {
-			if slices.Contains(wanted, machine.ID) {
-				continue
-			}
-			if err := q.DeleteWorkingGroupMachine(ctx, workinggroupsdb.DeleteWorkingGroupMachineParams{
-				GroupID: groupID, MachineID: machine.ID,
-			}); err != nil {
-				return err
-			}
-		}
-		for _, id := range wanted {
-			if slices.ContainsFunc(current, func(m workinggroupsdb.ListWorkingGroupMachinesRow) bool { return m.ID == id }) {
-				continue
-			}
-			if err := q.AddWorkingGroupMachine(ctx, workinggroupsdb.AddWorkingGroupMachineParams{
-				GroupID: groupID, MachineID: id,
-			}); err != nil {
-				// Another group took the machine between the check and the insert.
-				if isUniqueViolation(err) {
-					return machineTaken(id)
-				}
-				return err
-			}
-		}
-		return writeAudit(ctx, tx, p, "working_group_machines.changed", groupID, requestID, []string{"machineIds"})
-	})
-}
-
-// AddPlace adds a free-text place.
+// AddPlace adds a free-text place. Only working_groups.manage may, like assigning a machine.
 func (s *Service) AddPlace(
 	ctx context.Context,
 	p authorization.Principal,
@@ -474,7 +401,7 @@ func (s *Service) AddPlace(
 	name string,
 	requestID *uuid.UUID,
 ) (Group, error) {
-	return s.mutate(ctx, p, groupID, false, func(q *workinggroupsdb.Queries, tx pgx.Tx) error {
+	return s.mutate(ctx, p, groupID, true, func(q *workinggroupsdb.Queries, tx pgx.Tx) error {
 		clean, err := validateName(name)
 		if err != nil {
 			return err
@@ -488,14 +415,14 @@ func (s *Service) AddPlace(
 	})
 }
 
-// RemovePlace removes a place of the group.
+// RemovePlace removes a place of the group. Only working_groups.manage may.
 func (s *Service) RemovePlace(
 	ctx context.Context,
 	p authorization.Principal,
 	groupID, placeID uuid.UUID,
 	requestID *uuid.UUID,
 ) (Group, error) {
-	return s.mutate(ctx, p, groupID, false, func(q *workinggroupsdb.Queries, tx pgx.Tx) error {
+	return s.mutate(ctx, p, groupID, true, func(q *workinggroupsdb.Queries, tx pgx.Tx) error {
 		removed, err := q.DeleteWorkingGroupPlace(ctx, workinggroupsdb.DeleteWorkingGroupPlaceParams{
 			ID: placeID, GroupID: groupID,
 		})
@@ -531,26 +458,6 @@ func (s *Service) FindPeople(ctx context.Context, p authorization.Principal, sea
 	items := make([]PersonOption, 0, len(rows))
 	for _, row := range rows {
 		items = append(items, PersonOption{ID: row.ID, DisplayName: row.DisplayName})
-	}
-	return items, nil
-}
-
-// ListMachineOptions lists every machine with the group it already belongs to, for the machine picker.
-func (s *Service) ListMachineOptions(ctx context.Context, p authorization.Principal) ([]MachineOption, error) {
-	if err := requireRead(p); err != nil {
-		return nil, err
-	}
-	q := workinggroupsdb.New(s.pool)
-	if err := requireManageOrLeadOfAny(ctx, q, p); err != nil {
-		return nil, err
-	}
-	rows, err := q.ListWorkingGroupMachineOptions(ctx)
-	if err != nil {
-		return nil, err
-	}
-	items := make([]MachineOption, 0, len(rows))
-	for _, row := range rows {
-		items = append(items, MachineOption{ID: row.ID, Name: row.Name, GroupID: row.WorkingGroupID, GroupName: row.WorkingGroupName})
 	}
 	return items, nil
 }
@@ -814,23 +721,6 @@ func sameText(a, b *string) bool {
 		return a == nil && b == nil
 	}
 	return *a == *b
-}
-
-func uniqueIDs(values []uuid.UUID) []uuid.UUID {
-	result := make([]uuid.UUID, 0, len(values))
-	for _, value := range values {
-		if !slices.Contains(result, value) {
-			result = append(result, value)
-		}
-	}
-	return result
-}
-
-func machineTaken(machineID uuid.UUID) error {
-	return withDetail(
-		apperror.Conflicting("machine_in_other_working_group", "A machine already belongs to another working group"),
-		"machineId", machineID,
-	)
 }
 
 func withDetail(err *apperror.Error, key string, id uuid.UUID) *apperror.Error {

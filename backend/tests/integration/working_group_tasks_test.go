@@ -48,9 +48,7 @@ func newTaskFixture(t *testing.T, pool *pgxpool.Pool, tag string) taskFixture {
 		t.Fatal(err)
 	}
 	f.machine = insertWorkingGroupMachine(t, pool, "Cutter "+tag)
-	if _, err := f.service.SetMachines(ctx, f.manager, group.ID, []uuid.UUID{f.machine}, nil); err != nil {
-		t.Fatal(err)
-	}
+	setGroupMachines(t, f.service, f.manager, group.ID, f.machine)
 	f.group, err = f.service.Get(ctx, f.manager, group.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -66,8 +64,8 @@ func (f taskFixture) newTicket(t *testing.T, p authorization.Principal, subject 
 	t.Helper()
 	machine := f.machine
 	detail, err := f.service.CreateTicket(testContext(t), p, workinggroups.CreateTicketInput{
-		GroupID: f.group.ID, MachineID: &machine, Kind: workinggroups.KindProblem, Subject: subject,
-		Body: "The lens is dirty", BlocksUse: true,
+		GroupID: &f.group.ID, MachineID: &machine, Kind: workinggroups.KindProblem, Subject: subject,
+		Body: "The lens is dirty", UseStatus: ptr(workinggroups.UsageOutOfOrder),
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -99,9 +97,9 @@ func TestWorkingGroupTasksRequireReadPermissionEverywhere(t *testing.T) {
 		check("list tickets", err)
 		_, err = service.GetTicket(ctx, p, id)
 		check("get ticket", err)
-		_, err = service.CreateTicket(ctx, p, workinggroups.CreateTicketInput{GroupID: group, Kind: workinggroups.KindProblem, Subject: "x"}, nil)
+		_, err = service.CreateTicket(ctx, p, workinggroups.CreateTicketInput{GroupID: &group, Kind: workinggroups.KindProblem, Subject: "x"}, nil)
 		check("create ticket", err)
-		_, err = service.PlanTicket(ctx, p, id, workinggroups.PlanTicketInput{ColumnID: id}, nil)
+		_, err = service.PlanTicket(ctx, p, id, workinggroups.PlanTicketInput{ColumnID: &id}, nil)
 		check("plan", err)
 		_, err = service.UpdateTicket(ctx, p, id, workinggroups.UpdateTicketInput{ExpectedVersion: 1}, nil)
 		check("update ticket", err)
@@ -149,7 +147,7 @@ func TestWorkingGroupTicketsOutsidersWriteReadAndFollowButNeverWorkOnThem(t *tes
 	// An outsider writes a ticket for the group's machine and sees it.
 	ticket := f.newTicket(t, f.outsider, "Lens is dirty")
 	if ticket.Ticket.Status != workinggroups.StatusNew || ticket.Ticket.Author == nil || ticket.Ticket.Author.ID != f.outsiderID ||
-		ticket.Ticket.Inside || !ticket.Ticket.IsMine || ticket.Ticket.MachineName == nil || !ticket.Ticket.BlocksUse {
+		ticket.Ticket.Inside || !ticket.Ticket.IsMine || ticket.Ticket.MachineName == nil || ticket.Ticket.UseStatus == nil {
 		t.Fatalf("ticket = %+v", ticket.Ticket)
 	}
 
@@ -167,14 +165,14 @@ func TestWorkingGroupTicketsOutsidersWriteReadAndFollowButNeverWorkOnThem(t *tes
 	// The machine must belong to the group; an unknown group is 404; a bad kind is 422 only after the group exists.
 	foreign := insertWorkingGroupMachine(t, pool, "Foreign machine")
 	_, err = f.service.CreateTicket(ctx, f.outsider, workinggroups.CreateTicketInput{
-		GroupID: f.group.ID, MachineID: &foreign, Kind: workinggroups.KindRequest, Subject: "x",
+		GroupID: &f.group.ID, MachineID: &foreign, Kind: workinggroups.KindRequest, Subject: "x",
 	}, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "machine_not_in_working_group")
-	_, err = f.service.CreateTicket(ctx, f.outsider, workinggroups.CreateTicketInput{GroupID: ids.New(), Kind: workinggroups.KindRequest, Subject: "x"}, nil)
+	_, err = f.service.CreateTicket(ctx, f.outsider, workinggroups.CreateTicketInput{GroupID: ptr(ids.New()), Kind: workinggroups.KindRequest, Subject: "x"}, nil)
 	requireAppError(t, err, http.StatusNotFound, "")
-	_, err = f.service.CreateTicket(ctx, f.outsider, workinggroups.CreateTicketInput{GroupID: f.group.ID, Kind: "wish", Subject: "x"}, nil)
+	_, err = f.service.CreateTicket(ctx, f.outsider, workinggroups.CreateTicketInput{GroupID: &f.group.ID, Kind: "wish", Subject: "x"}, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "")
-	_, err = f.service.CreateTicket(ctx, f.outsider, workinggroups.CreateTicketInput{GroupID: f.group.ID, Kind: workinggroups.KindQuestion, Subject: "  "}, nil)
+	_, err = f.service.CreateTicket(ctx, f.outsider, workinggroups.CreateTicketInput{GroupID: &f.group.ID, Kind: workinggroups.KindQuestion, Subject: "  "}, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "")
 
 	// Following and public comments are open to outsiders.
@@ -189,7 +187,7 @@ func TestWorkingGroupTicketsOutsidersWriteReadAndFollowButNeverWorkOnThem(t *tes
 
 	// Outsiders cannot work on the ticket or write internal comments.
 	column := f.columnTodo
-	_, err = f.service.PlanTicket(ctx, f.outsider, ticket.Ticket.ID, workinggroups.PlanTicketInput{ColumnID: column}, nil)
+	_, err = f.service.PlanTicket(ctx, f.outsider, ticket.Ticket.ID, workinggroups.PlanTicketInput{ColumnID: &column}, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	_, err = f.service.UpdateTicket(ctx, f.outsider, ticket.Ticket.ID, workinggroups.UpdateTicketInput{ExpectedVersion: 1, ColumnID: &column}, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
@@ -320,29 +318,29 @@ func TestWorkingGroupTicketPlanningPatchCloseAndReopen(t *testing.T) {
 	due := day(2027, 2, 1)
 
 	// Planning needs a member as assignee and a column of this very group.
-	_, err := f.service.PlanTicket(ctx, f.member, id, workinggroups.PlanTicketInput{AssigneePersonID: &f.outsiderID, ColumnID: f.columnTodo}, nil)
+	_, err := f.service.PlanTicket(ctx, f.member, id, workinggroups.PlanTicketInput{AssigneePersonID: &f.outsiderID, ColumnID: &f.columnTodo}, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "assignee_not_in_group")
 	otherGroup, err := f.service.Create(ctx, f.manager, workinggroups.CreateInput{Name: "Other wgt-plan", LeadPersonID: &f.leadID}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = f.service.PlanTicket(ctx, f.member, id, workinggroups.PlanTicketInput{ColumnID: otherGroup.Columns[0].ID}, nil)
+	_, err = f.service.PlanTicket(ctx, f.member, id, workinggroups.PlanTicketInput{ColumnID: &otherGroup.Columns[0].ID}, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "working_group_column_not_found")
-	_, err = f.service.PlanTicket(ctx, f.member, id, workinggroups.PlanTicketInput{ColumnID: ids.New()}, nil)
+	_, err = f.service.PlanTicket(ctx, f.member, id, workinggroups.PlanTicketInput{ColumnID: ptr(ids.New())}, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "working_group_column_not_found")
 	// A ticket that is not planned cannot be patched.
 	_, err = f.service.UpdateTicket(ctx, f.member, id, workinggroups.UpdateTicketInput{ExpectedVersion: 1, ColumnID: &f.columnProgress}, nil)
 	requireAppError(t, err, http.StatusConflict, "working_group_task_state")
 
 	planned, err := f.service.PlanTicket(ctx, f.member, id, workinggroups.PlanTicketInput{
-		AssigneePersonID: &f.memberID, DueOn: &due, ColumnID: f.columnTodo,
+		AssigneePersonID: &f.memberID, DueOn: &due, ColumnID: &f.columnTodo,
 	}, nil)
 	if err != nil || planned.Ticket.Status != workinggroups.StatusPlanned || planned.Ticket.Assignee == nil ||
 		planned.Ticket.Assignee.ID != f.memberID || planned.Ticket.DueOn == nil || !planned.Ticket.DueOn.Equal(due) ||
 		planned.Ticket.ColumnID == nil || *planned.Ticket.ColumnID != f.columnTodo || planned.Ticket.Version != 2 {
 		t.Fatalf("planned = %+v, %v", planned.Ticket, err)
 	}
-	_, err = f.service.PlanTicket(ctx, f.member, id, workinggroups.PlanTicketInput{ColumnID: f.columnTodo}, nil)
+	_, err = f.service.PlanTicket(ctx, f.member, id, workinggroups.PlanTicketInput{ColumnID: &f.columnTodo}, nil)
 	requireAppError(t, err, http.StatusConflict, "working_group_task_state")
 	assertCount(t, pool, `SELECT count(*) FROM audit_events WHERE action = 'working_group_ticket.planned' AND resource_id = $1 AND actor_account_id = $2`,
 		1, id, f.member.AccountID)
@@ -532,7 +530,7 @@ func TestWorkingGroupTodosRepeatAndLifecycle(t *testing.T) {
 
 	// A member who leaves the group no longer carries its to-dos and tickets.
 	ticket := f.newTicket(t, f.outsider, "Fan noise")
-	if _, err := f.service.PlanTicket(ctx, f.lead, ticket.Ticket.ID, workinggroups.PlanTicketInput{AssigneePersonID: &f.memberID, ColumnID: f.columnTodo}, nil); err != nil {
+	if _, err := f.service.PlanTicket(ctx, f.lead, ticket.Ticket.ID, workinggroups.PlanTicketInput{AssigneePersonID: &f.memberID, ColumnID: &f.columnTodo}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.service.RemoveMember(ctx, f.manager, f.group.ID, f.memberID, nil); err != nil {
@@ -553,7 +551,7 @@ func TestWorkingGroupColumns(t *testing.T) {
 	f := newTaskFixture(t, pool, "wgt-columns")
 	due := day(2027, 1, 10)
 	ticket := f.newTicket(t, f.outsider, "Sort me")
-	if _, err := f.service.PlanTicket(ctx, f.member, ticket.Ticket.ID, workinggroups.PlanTicketInput{ColumnID: f.columnProgress}, nil); err != nil {
+	if _, err := f.service.PlanTicket(ctx, f.member, ticket.Ticket.ID, workinggroups.PlanTicketInput{ColumnID: &f.columnProgress}, nil); err != nil {
 		t.Fatal(err)
 	}
 	todo, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: f.group.ID, Title: "Sort me too", DueOn: due, ColumnID: &f.columnProgress}, nil)
@@ -642,7 +640,7 @@ func TestWorkingGroupTicketsOutliveTheirAuthors(t *testing.T) {
 	if _, err := f.service.FollowTicket(ctx, f.member, ticket.Ticket.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.service.PlanTicket(ctx, f.lead, ticket.Ticket.ID, workinggroups.PlanTicketInput{AssigneePersonID: &f.memberID, ColumnID: f.columnTodo}, nil); err != nil {
+	if _, err := f.service.PlanTicket(ctx, f.lead, ticket.Ticket.ID, workinggroups.PlanTicketInput{AssigneePersonID: &f.memberID, ColumnID: &f.columnTodo}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `DELETE FROM people WHERE id = $1`, f.outsiderID); err != nil {
@@ -682,7 +680,7 @@ func TestPeopleMergeMovesWorkingGroupTasks(t *testing.T) {
 	bothID := insertTicket("Followed by both", f.outsiderID)
 	byTargetID := insertTicket("Written by target", target)
 	assigned := f.newTicket(t, f.outsider, "Assigned to source")
-	if _, err := f.service.PlanTicket(ctx, f.manager, assigned.Ticket.ID, workinggroups.PlanTicketInput{AssigneePersonID: &source, ColumnID: f.columnTodo}, nil); err != nil {
+	if _, err := f.service.PlanTicket(ctx, f.manager, assigned.Ticket.ID, workinggroups.PlanTicketInput{AssigneePersonID: &source, ColumnID: &f.columnTodo}, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, follow := range []struct{ person, ticket uuid.UUID }{{source, bothID}, {target, bothID}, {source, byTargetID}} {
@@ -747,7 +745,7 @@ func TestSubjectRequestWorkingGroupTasksExport(t *testing.T) {
 
 	queries := requestsdb.New(pool)
 	count, err := queries.CountWorkingGroupTasks(ctx, f.outsiderID)
-	if err != nil || count != 3 { // ticket + follow + comment
+	if err != nil || count != 5 { // ticket + follow + comment + status note + status change
 		t.Fatalf("count = %d, %v", count, err)
 	}
 	document, err := queries.ExportWorkingGroupTasks(ctx, f.outsiderID)
@@ -807,7 +805,7 @@ func TestWorkingGroupRemovedMemberLosesInsideRightsAtOnce(t *testing.T) {
 	if err != nil || view.Ticket.Inside || len(view.Comments) != 0 {
 		t.Fatalf("former member view = %+v, %v", view, err)
 	}
-	_, err = f.service.PlanTicket(ctx, f.member, ticket.Ticket.ID, workinggroups.PlanTicketInput{ColumnID: f.columnTodo}, nil)
+	_, err = f.service.PlanTicket(ctx, f.member, ticket.Ticket.ID, workinggroups.PlanTicketInput{ColumnID: &f.columnTodo}, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	_, err = f.service.AddTicketComment(ctx, f.member, ticket.Ticket.ID, workinggroups.CommentInput{Text: "x", Internal: true}, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
@@ -825,7 +823,7 @@ func TestWorkingGroupReferencesToOtherGroupsAreRefused(t *testing.T) {
 	due := day(2027, 1, 1)
 
 	ticket := f.newTicket(t, f.outsider, "In A")
-	planned, err := f.service.PlanTicket(ctx, f.member, ticket.Ticket.ID, workinggroups.PlanTicketInput{ColumnID: f.columnTodo}, nil)
+	planned, err := f.service.PlanTicket(ctx, f.member, ticket.Ticket.ID, workinggroups.PlanTicketInput{ColumnID: &f.columnTodo}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -853,7 +851,7 @@ func TestWorkingGroupReferencesToOtherGroupsAreRefused(t *testing.T) {
 	// The lead and the member of B have no rights in A.
 	_, err = f.service.SetColumns(ctx, leadB, f.group.ID, []workinggroups.ColumnInput{{Name: "x"}}, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
-	_, err = f.service.PlanTicket(ctx, memberB, ticket.Ticket.ID, workinggroups.PlanTicketInput{ColumnID: f.columnTodo}, nil)
+	_, err = f.service.PlanTicket(ctx, memberB, ticket.Ticket.ID, workinggroups.PlanTicketInput{ColumnID: &f.columnTodo}, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	_, err = f.service.AddTicketComment(ctx, memberB, ticket.Ticket.ID, workinggroups.CommentInput{Text: "x", Internal: true}, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
@@ -999,7 +997,7 @@ func TestSubjectRequestExportHidesTextOfTicketsOnlyAssignedToTheSubject(t *testi
 	ctx := testContext(t)
 	f := newTaskFixture(t, pool, "wgt-assigned")
 	ticket := f.newTicket(t, f.outsider, "Written by somebody else")
-	if _, err := f.service.PlanTicket(ctx, f.lead, ticket.Ticket.ID, workinggroups.PlanTicketInput{AssigneePersonID: &f.memberID, ColumnID: f.columnTodo}, nil); err != nil {
+	if _, err := f.service.PlanTicket(ctx, f.lead, ticket.Ticket.ID, workinggroups.PlanTicketInput{AssigneePersonID: &f.memberID, ColumnID: &f.columnTodo}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.service.AddTicketComment(ctx, f.member, ticket.Ticket.ID, workinggroups.CommentInput{Text: "On it", Internal: true}, nil); err != nil {
@@ -1017,7 +1015,7 @@ func TestSubjectRequestExportHidesTextOfTicketsOnlyAssignedToTheSubject(t *testi
 		export["tickets"][0]["kind"] != "problem" || export["tickets"][0]["status"] != "planned" {
 		t.Fatalf("export = %s", document)
 	}
-	for _, leaked := range []string{"subject", "body", "blocksUse"} {
+	for _, leaked := range []string{"subject", "body", "useStatus"} {
 		if _, ok := export["tickets"][0][leaked]; ok {
 			t.Fatalf("export holds %s of somebody else's ticket: %s", leaked, document)
 		}

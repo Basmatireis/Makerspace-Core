@@ -261,6 +261,12 @@ SELECT
         + (SELECT count(*) FROM working_group_notes WHERE author_person_id = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM machines WHERE condition_changed_by = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_places WHERE status_changed_by = ANY(($1::text[])::uuid[]))
+        + (SELECT count(*) FROM working_group_status_changes WHERE changed_by_person_id = ANY(($1::text[])::uuid[]))
+        + (SELECT count(*) FROM machine_maintenance_plans
+            WHERE assignee_person_id = ANY(($1::text[])::uuid[]) OR working_by_person_id = ANY(($1::text[])::uuid[])
+               OR created_by_person_id = ANY(($1::text[])::uuid[]))
+        + (SELECT count(*) FROM machine_maintenance_records WHERE done_by_person_id = ANY(($1::text[])::uuid[]))
+        + (SELECT count(*) FROM machine_hour_readings WHERE read_by_person_id = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_purchases WHERE requester_person_id = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_projects WHERE requester_person_id = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_income WHERE created_by_person_id = ANY(($1::text[])::uuid[]))
@@ -2074,6 +2080,23 @@ WITH tickets_moved AS (
 ), place_status_moved AS (
     UPDATE working_group_places AS pl SET status_changed_by = $2::uuid
     WHERE pl.status_changed_by = $1 RETURNING 1
+), status_changes_moved AS (
+    UPDATE working_group_status_changes AS sc SET changed_by_person_id = $2::uuid
+    WHERE sc.changed_by_person_id = $1 RETURNING 1
+), plans_moved AS (
+    UPDATE machine_maintenance_plans AS mp SET
+        assignee_person_id = CASE WHEN mp.assignee_person_id = $1 THEN $2::uuid ELSE mp.assignee_person_id END,
+        working_by_person_id = CASE WHEN mp.working_by_person_id = $1 THEN $2::uuid ELSE mp.working_by_person_id END,
+        created_by_person_id = CASE WHEN mp.created_by_person_id = $1 THEN $2::uuid ELSE mp.created_by_person_id END
+    WHERE mp.assignee_person_id = $1 OR mp.working_by_person_id = $1
+       OR mp.created_by_person_id = $1
+    RETURNING 1
+), records_moved AS (
+    UPDATE machine_maintenance_records AS mr SET done_by_person_id = $2::uuid
+    WHERE mr.done_by_person_id = $1 RETURNING 1
+), readings_moved AS (
+    UPDATE machine_hour_readings AS hr SET read_by_person_id = $2::uuid
+    WHERE hr.read_by_person_id = $1 RETURNING 1
 ), purchases_moved AS (
     UPDATE working_group_purchases AS pu SET requester_person_id = $2::uuid
     WHERE pu.requester_person_id = $1 RETURNING 1
@@ -2101,6 +2124,8 @@ SELECT ((SELECT count(*) FROM tickets_moved) + (SELECT count(*) FROM followers_m
       + (SELECT count(*) FROM todos_moved) + (SELECT count(*) FROM comments_moved)
       + (SELECT count(*) FROM notes_moved) + (SELECT count(*) FROM machine_status_moved)
       + (SELECT count(*) FROM place_status_moved) + (SELECT count(*) FROM purchases_moved)
+      + (SELECT count(*) FROM status_changes_moved) + (SELECT count(*) FROM plans_moved)
+      + (SELECT count(*) FROM records_moved) + (SELECT count(*) FROM readings_moved)
       + (SELECT count(*) FROM projects_moved) + (SELECT count(*) FROM income_moved) + (SELECT count(*) FROM signed_moved) + (SELECT count(*) FROM project_history_moved)
       + (SELECT count(*) FROM finance_rules_moved) + (SELECT count(*) FROM signatures_moved))::bigint AS moved
 `
@@ -2110,7 +2135,7 @@ type MoveMergeWorkingGroupTasksParams struct {
 	TargetPersonID uuid.UUID
 }
 
-// Moves the source's tickets, assignments, follows, to-dos, comments, pinboard notes, status notes and purchases to the target;
+// Moves the source's tickets, assignments, follows, to-dos, comments, pinboard notes, status notes, machine maintenance and purchases to the target;
 // returns how many rows moved.
 func (q *Queries) MoveMergeWorkingGroupTasks(ctx context.Context, arg MoveMergeWorkingGroupTasksParams) (int64, error) {
 	row := q.db.QueryRow(ctx, moveMergeWorkingGroupTasks, arg.SourcePersonID, arg.TargetPersonID)

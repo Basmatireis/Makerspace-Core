@@ -2,12 +2,12 @@ package integration_test
 
 import (
 	"encoding/json"
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -70,6 +70,38 @@ func insertWorkingGroupMachine(t *testing.T, pool *pgxpool.Pool, name string) uu
 	return machineID
 }
 
+// setGroupMachines makes the machines the ones the group looks after and returns the group.
+func setGroupMachines(
+	t *testing.T,
+	service *workinggroups.Service,
+	p authorization.Principal,
+	groupID uuid.UUID,
+	machineIDs ...uuid.UUID,
+) workinggroups.Group {
+	t.Helper()
+	ctx := testContext(t)
+	group, err := service.Get(ctx, p, groupID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, machine := range group.Machines {
+		if !slices.Contains(machineIDs, machine.ID) {
+			if err := service.SetMachineGroup(ctx, p, machine.ID, nil, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, id := range machineIDs {
+		if err := service.SetMachineGroup(ctx, p, id, &groupID, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if group, err = service.Get(ctx, p, groupID); err != nil {
+		t.Fatal(err)
+	}
+	return group
+}
+
 func TestWorkingGroupsRequireReadPermissionEverywhere(t *testing.T) {
 	pool := statementPool(t)
 	ctx := testContext(t)
@@ -101,16 +133,12 @@ func TestWorkingGroupsRequireReadPermissionEverywhere(t *testing.T) {
 		check("remove member", err)
 		_, err = service.SetLead(ctx, p, group, person, nil)
 		check("set lead", err)
-		_, err = service.SetMachines(ctx, p, group, nil, nil)
-		check("set machines", err)
 		_, err = service.AddPlace(ctx, p, group, "Corner", nil)
 		check("add place", err)
 		_, err = service.RemovePlace(ctx, p, group, ids.New(), nil)
 		check("remove place", err)
 		_, err = service.FindPeople(ctx, p, "")
 		check("find people", err)
-		_, err = service.ListMachineOptions(ctx, p)
-		check("machine options", err)
 	}
 	assertCount(t, pool, `SELECT count(*) FROM working_groups`, 0)
 }
@@ -188,8 +216,8 @@ func TestWorkingGroupsManageLifecycle(t *testing.T) {
 	requireAppError(t, err, http.StatusNotFound, "not_found")
 	_, err = service.SetLead(ctx, manager, missing, leadPerson, nil)
 	requireAppError(t, err, http.StatusNotFound, "not_found")
-	_, err = service.SetMachines(ctx, manager, missing, nil, nil)
-	requireAppError(t, err, http.StatusNotFound, "not_found")
+	requireAppError(t, service.SetMachineGroup(ctx, manager, insertWorkingGroupMachine(t, pool, "Lonely"), &missing, nil), http.StatusNotFound, "not_found")
+	requireAppError(t, service.SetMachineGroup(ctx, manager, missing, &laser.ID, nil), http.StatusNotFound, "not_found")
 	_, err = service.AddPlace(ctx, manager, missing, "Corner", nil)
 	requireAppError(t, err, http.StatusNotFound, "not_found")
 	requireAppError(t, service.Delete(ctx, manager, missing, nil), http.StatusNotFound, "not_found")
@@ -258,9 +286,7 @@ func TestWorkingGroupLeadScopeAndDenials(t *testing.T) {
 	}
 	ownMachine := insertWorkingGroupMachine(t, pool, "Table saw")
 	foreignMachine := insertWorkingGroupMachine(t, pool, "Sewing machine")
-	if _, err := service.SetMachines(ctx, manager, foreign.ID, []uuid.UUID{foreignMachine}, nil); err != nil {
-		t.Fatal(err)
-	}
+	setGroupMachines(t, service, manager, foreign.ID, foreignMachine)
 	if _, err := service.AddMember(ctx, manager, own.ID, extra, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -279,8 +305,7 @@ func TestWorkingGroupLeadScopeAndDenials(t *testing.T) {
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	_, err = service.SetLead(ctx, reader, own.ID, extra, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
-	_, err = service.SetMachines(ctx, reader, own.ID, []uuid.UUID{ownMachine}, nil)
-	requireAppError(t, err, http.StatusForbidden, "permission_denied")
+	requireAppError(t, service.SetMachineGroup(ctx, reader, ownMachine, &own.ID, nil), http.StatusForbidden, "permission_denied")
 	_, err = service.AddPlace(ctx, reader, own.ID, "Corner", nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	_, err = service.RemovePlace(ctx, reader, foreign.ID, foreignPlace.Places[0].ID, nil)
@@ -290,10 +315,8 @@ func TestWorkingGroupLeadScopeAndDenials(t *testing.T) {
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	_, err = service.FindPeople(ctx, reader, "")
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
-	_, err = service.ListMachineOptions(ctx, reader)
-	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 
-	// The lead edits the own group: description, chat link, members, machines and places.
+	// The lead edits the own group: description, chat link and members.
 	chat := "https://chat.example.test/wood"
 	updated, err := service.Update(ctx, lead, own.ID, workinggroups.UpdateInput{
 		ExpectedVersion: 1, Description: &text, ChatURL: workinggroups.OptionalText{Set: true, Value: &chat},
@@ -317,21 +340,27 @@ func TestWorkingGroupLeadScopeAndDenials(t *testing.T) {
 	}
 	_, err = service.RemoveMember(ctx, lead, own.ID, leadAccount.personID, nil)
 	requireAppError(t, err, http.StatusConflict, "working_group_lead_required")
-	withMachine, err := service.SetMachines(ctx, lead, own.ID, []uuid.UUID{ownMachine, ownMachine}, nil)
-	if err != nil || len(withMachine.Machines) != 1 || withMachine.MachineCount != 1 {
-		t.Fatalf("with machine = %+v, %v", withMachine, err)
+	// Machines and places are management's: the lead only looks after what the group has.
+	requireAppError(t, service.SetMachineGroup(ctx, lead, ownMachine, &own.ID, nil), http.StatusForbidden, "permission_denied")
+	_, err = service.AddPlace(ctx, lead, own.ID, "Sawdust corner", nil)
+	requireAppError(t, err, http.StatusForbidden, "permission_denied")
+	withMachine := setGroupMachines(t, service, manager, own.ID, ownMachine)
+	if len(withMachine.Machines) != 1 || withMachine.MachineCount != 1 {
+		t.Fatalf("with machine = %+v", withMachine)
 	}
-	withPlace, err := service.AddPlace(ctx, lead, own.ID, "Sawdust corner", nil)
+	withPlace, err := service.AddPlace(ctx, manager, own.ID, "Sawdust corner", nil)
 	if err != nil || len(withPlace.Places) != 1 {
 		t.Fatalf("with place = %+v, %v", withPlace, err)
 	}
-	_, err = service.AddPlace(ctx, lead, own.ID, "SAWDUST corner", nil)
+	_, err = service.AddPlace(ctx, manager, own.ID, "SAWDUST corner", nil)
 	requireAppError(t, err, http.StatusConflict, "working_group_place_exists")
-	withoutPlace, err := service.RemovePlace(ctx, lead, own.ID, withPlace.Places[0].ID, nil)
+	_, err = service.RemovePlace(ctx, lead, own.ID, withPlace.Places[0].ID, nil)
+	requireAppError(t, err, http.StatusForbidden, "permission_denied")
+	withoutPlace, err := service.RemovePlace(ctx, manager, own.ID, withPlace.Places[0].ID, nil)
 	if err != nil || len(withoutPlace.Places) != 0 {
 		t.Fatalf("without place = %+v, %v", withoutPlace, err)
 	}
-	_, err = service.RemovePlace(ctx, lead, own.ID, withPlace.Places[0].ID, nil)
+	_, err = service.RemovePlace(ctx, manager, own.ID, withPlace.Places[0].ID, nil)
 	requireAppError(t, err, http.StatusNotFound, "not_found")
 
 	// ... but not the name, the lead or the group itself.
@@ -351,8 +380,7 @@ func TestWorkingGroupLeadScopeAndDenials(t *testing.T) {
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	_, err = service.RemoveMember(ctx, lead, foreign.ID, otherAccount.personID, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
-	_, err = service.SetMachines(ctx, lead, foreign.ID, nil, nil)
-	requireAppError(t, err, http.StatusForbidden, "permission_denied")
+	requireAppError(t, service.SetMachineGroup(ctx, lead, foreignMachine, nil, nil), http.StatusForbidden, "permission_denied")
 	_, err = service.AddPlace(ctx, lead, foreign.ID, "Corner", nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	_, err = service.RemovePlace(ctx, lead, foreign.ID, foreignPlace.Places[0].ID, nil)
@@ -380,29 +408,18 @@ func TestWorkingGroupLeadScopeAndDenials(t *testing.T) {
 		t.Fatalf("lead list = %+v, %v", listed, err)
 	}
 
-	// A machine belongs to at most one group; the machine picker shows where it is.
-	_, err = service.SetMachines(ctx, lead, own.ID, []uuid.UUID{ownMachine, foreignMachine}, nil)
-	requireAppError(t, err, http.StatusConflict, "machine_in_other_working_group")
-	var appErr *apperror.Error
-	if !errors.As(err, &appErr) || appErr.Details["machineId"] != foreignMachine.String() {
-		t.Fatalf("details = %v", err)
+	// A machine belongs to at most one group: giving it to another one takes it from the first. machines.manage may too.
+	machineManager, _ := groupPrincipal(t, pool, "wg-scope-machines", "machines.manage")
+	if err := service.SetMachineGroup(ctx, machineManager, foreignMachine, &own.ID, nil); err != nil {
+		t.Fatal(err)
 	}
-	_, err = service.SetMachines(ctx, manager, own.ID, []uuid.UUID{ids.New()}, nil)
-	requireAppError(t, err, http.StatusUnprocessableEntity, "machine_not_found")
-	assertCount(t, pool, `SELECT count(*) FROM working_group_machines WHERE group_id = $1`, 1, own.ID)
-	options, err := service.ListMachineOptions(ctx, lead)
-	if err != nil || len(options) != 2 {
-		t.Fatalf("machine options = %+v, %v", options, err)
+	assertCount(t, pool, `SELECT count(*) FROM working_group_machines WHERE group_id = $1`, 2, own.ID)
+	assertCount(t, pool, `SELECT count(*) FROM working_group_machines WHERE group_id = $1`, 0, foreign.ID)
+	if err := service.SetMachineGroup(ctx, machineManager, foreignMachine, nil, nil); err != nil {
+		t.Fatal(err)
 	}
-	for _, option := range options {
-		wantGroup, wantName := own.ID, "Wood"
-		if option.ID == foreignMachine {
-			wantGroup, wantName = foreign.ID, "Textile"
-		}
-		if option.GroupID == nil || *option.GroupID != wantGroup || option.GroupName == nil || *option.GroupName != wantName {
-			t.Fatalf("option = %+v", option)
-		}
-	}
+	assertCount(t, pool, `SELECT count(*) FROM working_group_machines WHERE machine_id = $1`, 0, foreignMachine)
+	assertCount(t, pool, `SELECT count(*) FROM audit_events WHERE action = 'machine.working_group_changed' AND resource_id = $1`, 3, foreignMachine)
 
 	// The people picker is for managers and leads and offers names only.
 	people, err := service.FindPeople(ctx, lead, "")
@@ -490,20 +507,111 @@ func TestWorkingGroupsOverHTTP(t *testing.T) {
 	if len(people.Items) == 0 {
 		t.Fatalf("people = %+v", people)
 	}
-	response = doJSON(t, client, http.MethodGet, api+"/machines", "", "", nil)
-	assertStatus(t, response, http.StatusOK)
-	var machines openapi.WorkingGroupMachineOptionList
-	decodeResponse(t, response, &machines)
-	if len(machines.Items) != 1 || machines.Items[0].Id != machine || machines.Items[0].WorkingGroupId != nil {
-		t.Fatalf("machines = %+v", machines)
-	}
-
-	response = doJSON(t, client, http.MethodPut, groupURL+"/machines", origin, csrf,
-		map[string]any{"machineIds": []uuid.UUID{machine}})
+	machineURL := server.URL + "/api/v1/machines/" + machine.String()
+	response = doJSON(t, client, http.MethodPut, machineURL+"/working-group", origin, csrf, map[string]any{})
+	assertStatus(t, response, http.StatusBadRequest)
+	response.Body.Close()
+	response = doJSON(t, client, http.MethodPut, machineURL+"/working-group", origin, csrf, map[string]any{"groupId": group.Id})
+	assertStatus(t, response, http.StatusNoContent)
+	response.Body.Close()
+	response = doJSON(t, client, http.MethodGet, groupURL, "", "", nil)
 	assertStatus(t, response, http.StatusOK)
 	decodeResponse(t, response, &group)
 	if len(group.Machines) != 1 || group.MachineCount != 1 {
 		t.Fatalf("machines of group = %+v", group)
+	}
+	response = doJSON(t, client, http.MethodGet, machineURL, "", "", nil)
+	assertStatus(t, response, http.StatusOK)
+	var withGroup openapi.Machine
+	decodeResponse(t, response, &withGroup)
+	if withGroup.WorkingGroup == nil || withGroup.WorkingGroup.Id != group.Id || withGroup.WorkingGroup.Name != "Vinyl" {
+		t.Fatalf("group of machine = %+v", withGroup)
+	}
+
+	// The details of a machine: absent keeps, null clears.
+	update := map[string]any{
+		"expectedVersion": withGroup.Version, "name": withGroup.Name, "processId": withGroup.Process.Id, "status": "active",
+		"automaticCollectionEnabled": false, "serialNumber": " SN-1 ", "inventoryNumber": "INV-7", "boughtOn": "2024-03-01", "warrantyUntil": "2027-03-01",
+	}
+	response = doJSON(t, client, http.MethodPatch, machineURL, origin, csrf, update)
+	assertStatus(t, response, http.StatusOK)
+	decodeResponse(t, response, &withGroup)
+	for _, field := range []string{"serialNumber", "boughtOn"} {
+		delete(update, field)
+	}
+	update["expectedVersion"], update["warrantyUntil"] = withGroup.Version, nil
+	response = doJSON(t, client, http.MethodPatch, machineURL, origin, csrf, update)
+	assertStatus(t, response, http.StatusOK)
+	var detailed openapi.Machine
+	decodeResponse(t, response, &detailed)
+	if detailed.SerialNumber == nil || *detailed.SerialNumber != "SN-1" || detailed.BoughtOn == nil || detailed.WarrantyUntil != nil ||
+		detailed.InventoryNumber == nil || detailed.WorkingGroup == nil {
+		t.Fatalf("machine details = %+v", detailed)
+	}
+
+	// The maintenance of the machine, once through.
+	plans := server.URL + "/api/v1/machine-maintenance"
+	response = doJSON(t, client, http.MethodPost, plans, origin, csrf, map[string]any{
+		"machineIds": []uuid.UUID{machine}, "task": "Change the blade", "steps": []string{"Unscrew"}, "blocksUse": true, "aheadDays": 7, "everyDays": 30,
+	})
+	assertStatus(t, response, http.StatusCreated)
+	var created openapi.MaintenancePlanList
+	decodeResponse(t, response, &created)
+	if len(created.Items) != 1 || created.Items[0].WorkingGroup == nil || created.Items[0].Due.State != "later" || *created.Items[0].Due.Limit != 30 {
+		t.Fatalf("plans = %+v", created)
+	}
+	planURL := plans + "/" + created.Items[0].Id.String()
+	var plan openapi.MaintenancePlan
+	for _, step := range []struct {
+		path string
+		body any
+	}{{"/start", nil}, {"/stop", nil}, {"/done", map[string]any{"note": "Sharp again"}}} {
+		response = doJSON(t, client, http.MethodPost, planURL+step.path, origin, csrf, step.body)
+		assertStatus(t, response, http.StatusOK)
+		plan = openapi.MaintenancePlan{}
+		decodeResponse(t, response, &plan)
+		if (plan.Working != nil) != (step.path == "/start") {
+			t.Fatalf("after %s: %+v", step.path, plan)
+		}
+	}
+	if len(plan.Records) != 1 || plan.Records[0].Note != "Sharp again" || plan.Records[0].Person == nil {
+		t.Fatalf("records = %+v", plan.Records)
+	}
+	response = doJSON(t, client, http.MethodPut, planURL, origin, csrf, map[string]any{
+		"expectedVersion": plan.Version, "task": "Change the blade", "steps": []string{}, "blocksUse": false, "aheadDays": 3, "everyRuns": 200,
+	})
+	assertStatus(t, response, http.StatusOK)
+	response.Body.Close()
+	response = doJSON(t, client, http.MethodPost, machineURL+"/hours", origin, csrf, map[string]any{"hours": 42.5})
+	assertStatus(t, response, http.StatusOK)
+	response.Body.Close()
+	response = doJSON(t, client, http.MethodGet, machineURL+"/hours", "", "", nil)
+	assertStatus(t, response, http.StatusOK)
+	var hours openapi.MachineHours
+	decodeResponse(t, response, &hours)
+	if hours.Hours != 42.5 || hours.Reading == nil || hours.Reading.Hours != 42.5 {
+		t.Fatalf("hours = %+v", hours)
+	}
+	response = doJSON(t, client, http.MethodPost, machineURL+"/repairs", origin, csrf, map[string]any{"task": "New belt"})
+	assertStatus(t, response, http.StatusNoContent)
+	response.Body.Close()
+	response = doJSON(t, client, http.MethodGet, machineURL+"/history", "", "", nil)
+	assertStatus(t, response, http.StatusOK)
+	var history openapi.MachineHistory
+	decodeResponse(t, response, &history)
+	// Repair, reading, maintenance, and in and out of maintenance.
+	if len(history.Items) != 5 || history.Items[0].Kind != "repair" || history.Items[1].Kind != "hours" || history.Items[2].Kind != "maintenance" {
+		t.Fatalf("history = %+v", history.Items)
+	}
+	response = doJSON(t, client, http.MethodDelete, planURL, origin, csrf, nil)
+	assertStatus(t, response, http.StatusNoContent)
+	response.Body.Close()
+	response = doJSON(t, client, http.MethodGet, plans+"?machineId="+machine.String(), "", "", nil)
+	assertStatus(t, response, http.StatusOK)
+	created = openapi.MaintenancePlanList{}
+	decodeResponse(t, response, &created)
+	if len(created.Items) != 0 {
+		t.Fatalf("plans after deleting = %+v", created)
 	}
 
 	// Omitting chatUrl keeps it, a value sets it and null clears it.
@@ -595,8 +703,7 @@ func TestWorkingGroupsCheckPermissionsBeforeInput(t *testing.T) {
 	for _, p := range []authorization.Principal{reader, nobody} {
 		_, err = service.AddPlace(ctx, p, group.ID, "  ", nil)
 		requireAppError(t, err, http.StatusForbidden, "permission_denied")
-		_, err = service.SetMachines(ctx, p, group.ID, []uuid.UUID{ids.New()}, nil)
-		requireAppError(t, err, http.StatusForbidden, "permission_denied")
+		requireAppError(t, service.SetMachineGroup(ctx, p, ids.New(), &group.ID, nil), http.StatusForbidden, "permission_denied")
 		bad := strings.Repeat("x", 600)
 		_, err = service.Update(ctx, p, group.ID, workinggroups.UpdateInput{ExpectedVersion: 1, Description: &bad}, nil)
 		requireAppError(t, err, http.StatusForbidden, "permission_denied")
@@ -619,20 +726,21 @@ func TestWorkingGroupLeadChangesAreAuditedAndFormerLeadLosesRights(t *testing.T)
 	if _, err := service.AddMember(ctx, lead, group.ID, extra, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.SetMachines(ctx, lead, group.ID, []uuid.UUID{machine}, nil); err != nil {
-		t.Fatal(err)
-	}
-	withPlace, err := service.AddPlace(ctx, lead, group.ID, "Bench", nil)
+	setGroupMachines(t, service, manager, group.ID, machine)
+	withPlace, err := service.AddPlace(ctx, manager, group.ID, "Bench", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.RemovePlace(ctx, lead, group.ID, withPlace.Places[0].ID, nil); err != nil {
+	if _, err := service.RemovePlace(ctx, manager, group.ID, withPlace.Places[0].ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	for _, action := range []string{"working_group_member.added", "working_group_machines.changed", "working_group_place.removed"} {
+	for action, actor := range map[string]uuid.UUID{
+		"working_group_member.added": leadAccount.accountID, "working_group_machines.changed": manager.AccountID,
+		"working_group_place.removed": manager.AccountID,
+	} {
 		assertCount(t, pool,
 			`SELECT count(*) FROM audit_events WHERE action = $1 AND actor_account_id = $2 AND resource_id = $3`,
-			1, action, leadAccount.accountID, group.ID)
+			1, action, actor, group.ID)
 	}
 
 	// After the lead moved to someone else the former lead is an ordinary member without edit rights.
@@ -644,8 +752,7 @@ func TestWorkingGroupLeadChangesAreAuditedAndFormerLeadLosesRights(t *testing.T)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	_, err = service.AddMember(ctx, lead, group.ID, insertGroupPerson(t, pool, "wg-audit-late@example.test"), nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
-	_, err = service.SetMachines(ctx, lead, group.ID, nil, nil)
-	requireAppError(t, err, http.StatusForbidden, "permission_denied")
+	requireAppError(t, service.SetMachineGroup(ctx, lead, machine, nil, nil), http.StatusForbidden, "permission_denied")
 	_, err = service.FindPeople(ctx, lead, "")
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 }

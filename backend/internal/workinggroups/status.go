@@ -31,50 +31,121 @@ func (s *Service) SetMachineCondition(
 	input StatusInput,
 	requestID *uuid.UUID,
 ) error {
-	// Nobody without any of the three permissions learns whether the machine exists.
-	if !p.Has(authorization.MachinesManage) && !p.Has(authorization.WorkingGroupsManage) && !p.Has(authorization.WorkingGroupsRead) {
-		return apperror.PermissionDenied
-	}
 	return database.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := workinggroupsdb.New(tx)
-		row, err := q.LockMachineCondition(ctx, machineID)
-		if err != nil {
-			return noRows(err)
-		}
-		// The group lock serializes the membership check with members leaving and machines changing group.
-		if row.GroupID != nil {
-			if _, err := q.LockWorkingGroup(ctx, *row.GroupID); err != nil {
-				return noRows(err)
-			}
-		}
-		allowed, err := mayChangeMachine(ctx, q, p, row.GroupID)
+		row, err := lockOwnMachine(ctx, q, p, machineID)
 		if err != nil {
 			return err
-		}
-		if !allowed {
-			return apperror.PermissionDenied
 		}
 		if row.MachineStatus == "retired" {
 			return apperror.Conflicting("machine_retired", "A retired machine has no status to set")
 		}
 		before := current{row.Status, row.StatusNote, dateValue(row.StatusUntil)}
-		return applyStatus(ctx, tx, p, input, requestID, "machine", machineID, before,
-			func(next current, at time.Time, by uuid.UUID) error {
-				changed, err := q.SetMachineCondition(ctx, workinggroupsdb.SetMachineConditionParams{
-					Status: next.status, StatusNote: next.note, StatusUntil: dateParam(next.until),
-					ChangedAt: pgtype.Timestamptz{Time: at, Valid: true}, ChangedBy: &by, MachineID: machineID,
-				})
-				if err != nil {
-					return err
-				}
-				if changed == 0 {
-					return apperror.NotFound
-				}
-				return q.InsertWorkingGroupStatusChange(ctx, workinggroupsdb.InsertWorkingGroupStatusChangeParams{
-					ID: ids.New(), MachineID: &machineID, Status: next.status, ChangedAt: at,
-				})
-			})
+		return setMachineCondition(ctx, tx, q, p, machineID, before, input, requestID)
 	})
+}
+
+// lockOwnMachine locks a machine and its group and checks that the caller may look after it: machines.manage,
+// working_groups.manage, or working_groups.read and membership in the machine's group.
+func lockOwnMachine(
+	ctx context.Context,
+	q *workinggroupsdb.Queries,
+	p authorization.Principal,
+	machineID uuid.UUID,
+) (workinggroupsdb.LockMachineConditionRow, error) {
+	// Nobody without any of the three permissions learns whether the machine exists.
+	if !maySeeMachineWork(p) {
+		return workinggroupsdb.LockMachineConditionRow{}, apperror.PermissionDenied
+	}
+	row, err := q.LockMachineCondition(ctx, machineID)
+	if err != nil {
+		return row, noRows(err)
+	}
+	// The group lock serializes the membership check with members leaving and machines changing group.
+	if row.GroupID != nil {
+		if _, err := q.LockWorkingGroup(ctx, *row.GroupID); err != nil {
+			return row, noRows(err)
+		}
+	}
+	allowed, err := mayChangeMachine(ctx, q, p, row.GroupID)
+	if err != nil {
+		return row, err
+	}
+	if !allowed {
+		return row, apperror.PermissionDenied
+	}
+	return row, nil
+}
+
+// setMachineCondition stores a new status of a locked machine with its history. The caller has checked who may.
+func setMachineCondition(
+	ctx context.Context,
+	tx pgx.Tx,
+	q *workinggroupsdb.Queries,
+	p authorization.Principal,
+	machineID uuid.UUID,
+	before current,
+	input StatusInput,
+	requestID *uuid.UUID,
+) error {
+	return applyStatus(ctx, tx, p, input, requestID, "machine", machineID, before,
+		func(next current, at time.Time, by uuid.UUID) error {
+			changed, err := q.SetMachineCondition(ctx, workinggroupsdb.SetMachineConditionParams{
+				Status: next.status, StatusNote: next.note, StatusUntil: dateParam(next.until),
+				ChangedAt: pgtype.Timestamptz{Time: at, Valid: true}, ChangedBy: &by, MachineID: machineID,
+			})
+			if err != nil {
+				return err
+			}
+			if changed == 0 {
+				return apperror.NotFound
+			}
+			return q.InsertWorkingGroupStatusChange(ctx, workinggroupsdb.InsertWorkingGroupStatusChangeParams{
+				ID: ids.New(), MachineID: &machineID, Status: next.status, ChangedAt: at, Note: next.note, ChangedByPersonID: &by,
+			})
+		})
+}
+
+// setPlaceStatus stores a new status of a place whose group is locked. The caller has checked who may.
+func setPlaceStatus(
+	ctx context.Context,
+	tx pgx.Tx,
+	q *workinggroupsdb.Queries,
+	p authorization.Principal,
+	groupID, placeID uuid.UUID,
+	before current,
+	input StatusInput,
+	requestID *uuid.UUID,
+) error {
+	return applyStatus(ctx, tx, p, input, requestID, "working_group_place", placeID, before,
+		func(next current, at time.Time, by uuid.UUID) error {
+			changed, err := q.SetWorkingGroupPlaceStatus(ctx, workinggroupsdb.SetWorkingGroupPlaceStatusParams{
+				Status: next.status, StatusNote: next.note, StatusUntil: dateParam(next.until),
+				ChangedAt: pgtype.Timestamptz{Time: at, Valid: true}, ChangedBy: &by, GroupID: groupID, PlaceID: placeID,
+			})
+			if err != nil {
+				return err
+			}
+			if changed == 0 {
+				return apperror.NotFound
+			}
+			return q.InsertWorkingGroupStatusChange(ctx, workinggroupsdb.InsertWorkingGroupStatusChangeParams{
+				ID: ids.New(), GroupID: &groupID, PlaceID: &placeID, Status: next.status, ChangedAt: at, Note: next.note,
+				ChangedByPersonID: &by,
+			})
+		})
+}
+
+// worse says whether a reported status is worse than the one an item has.
+func worse(reported, now Usage) bool {
+	rank := map[Usage]int{UsageOK: 0, UsageLimited: 1, UsageMaintenance: 2, UsageOutOfOrder: 3}
+	return rank[reported] > rank[now]
+}
+
+// maySeeMachineWork is the least a caller needs to change a machine of their group; without it nobody learns whether a
+// machine or plan exists.
+func maySeeMachineWork(p authorization.Principal) bool {
+	return p.Has(authorization.MachinesManage) || p.Has(authorization.WorkingGroupsManage) || p.Has(authorization.WorkingGroupsRead)
 }
 
 // mayChangeMachine says whether the caller may set the status of a machine looked after by groupID (nil: no group).
@@ -115,22 +186,7 @@ func (s *Service) SetPlaceStatus(
 			return noRows(err)
 		}
 		before := current{row.Status, row.StatusNote, dateValue(row.StatusUntil)}
-		err = applyStatus(ctx, tx, p, input, requestID, "working_group_place", placeID, before,
-			func(next current, at time.Time, by uuid.UUID) error {
-				changed, err := q.SetWorkingGroupPlaceStatus(ctx, workinggroupsdb.SetWorkingGroupPlaceStatusParams{
-					Status: next.status, StatusNote: next.note, StatusUntil: dateParam(next.until),
-					ChangedAt: pgtype.Timestamptz{Time: at, Valid: true}, ChangedBy: &by, GroupID: groupID, PlaceID: placeID,
-				})
-				if err != nil {
-					return err
-				}
-				if changed == 0 {
-					return apperror.NotFound
-				}
-				return q.InsertWorkingGroupStatusChange(ctx, workinggroupsdb.InsertWorkingGroupStatusChangeParams{
-					ID: ids.New(), GroupID: &groupID, PlaceID: &placeID, Status: next.status, ChangedAt: at,
-				})
-			})
+		err = setPlaceStatus(ctx, tx, q, p, groupID, placeID, before, input, requestID)
 		if err != nil {
 			return err
 		}

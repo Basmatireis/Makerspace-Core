@@ -24,15 +24,18 @@ RETURNING *;
 -- name: GetMachine :one
 SELECT m.*, mt.name AS process_name, mt.active AS process_active, mt.integration AS process_integration, mt.version AS process_version,
        mt.created_at AS process_created_at, mt.updated_at AS process_updated_at,
+       wg.id AS working_group_id, COALESCE(wg.name, '')::text AS working_group_name,
        count(j.id)::bigint AS job_count,
        COALESCE(sum(s.runtime_seconds)::bigint, 0)::bigint AS runtime_seconds,
        COALESCE(round(100.0 * count(j.id) FILTER (WHERE NOT s.running AND COALESCE(j.outcome_override, s.derived_outcome) IN ('failed', 'partial_failure')) / NULLIF(count(j.id), 0), 2), 0)::numeric AS failure_rate
 FROM machines m
 JOIN processes mt ON mt.id = m.process_id
+LEFT JOIN working_group_machines wm ON wm.machine_id = m.id
+LEFT JOIN working_groups wg ON wg.id = wm.group_id
 LEFT JOIN machine_jobs j ON j.machine_id = m.id AND j.deleted_at IS NULL
 LEFT JOIN machine_job_run_summaries s ON s.job_id = j.id
 WHERE m.id = sqlc.arg(id)
-GROUP BY m.id, mt.id;
+GROUP BY m.id, mt.id, wg.id;
 
 -- name: GetMachineForUpdate :one
 SELECT * FROM machines WHERE id = sqlc.arg(id) FOR UPDATE;
@@ -40,17 +43,20 @@ SELECT * FROM machines WHERE id = sqlc.arg(id) FOR UPDATE;
 -- name: ListMachines :many
 SELECT m.*, mt.name AS process_name, mt.active AS process_active, mt.integration AS process_integration, mt.version AS process_version,
        mt.created_at AS process_created_at, mt.updated_at AS process_updated_at,
+       wg.id AS working_group_id, COALESCE(wg.name, '')::text AS working_group_name,
        count(j.id)::bigint AS job_count,
        COALESCE(sum(s.runtime_seconds)::bigint, 0)::bigint AS runtime_seconds,
        COALESCE(round(100.0 * count(j.id) FILTER (WHERE NOT s.running AND COALESCE(j.outcome_override, s.derived_outcome) IN ('failed', 'partial_failure')) / NULLIF(count(j.id), 0), 2), 0)::numeric AS failure_rate
 FROM machines m
 JOIN processes mt ON mt.id = m.process_id
+LEFT JOIN working_group_machines wm ON wm.machine_id = m.id
+LEFT JOIN working_groups wg ON wg.id = wm.group_id
 LEFT JOIN machine_jobs j ON j.machine_id = m.id AND j.deleted_at IS NULL
 LEFT JOIN machine_job_run_summaries s ON s.job_id = j.id
 WHERE (sqlc.arg(search)::text = '' OR lower(m.name) LIKE '%' || lower(sqlc.arg(search)::text) || '%' OR lower(mt.name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
        OR lower(COALESCE(m.external_identifier, '')) LIKE '%' || lower(sqlc.arg(search)::text) || '%')
   AND (sqlc.narg(status)::text IS NULL OR m.status = sqlc.narg(status)::text)
-GROUP BY m.id, mt.id
+GROUP BY m.id, mt.id, wg.id
 ORDER BY CASE m.status WHEN 'active' THEN 0 ELSE 1 END, lower(m.name), m.id
 LIMIT sqlc.arg(page_limit) OFFSET sqlc.arg(page_offset);
 
@@ -63,6 +69,8 @@ WHERE (sqlc.arg(search)::text = '' OR lower(m.name) LIKE '%' || lower(sqlc.arg(s
 -- name: UpdateMachine :one
 UPDATE machines SET process_id = sqlc.arg(process_id), name = sqlc.arg(name), status = sqlc.arg(status),
     external_identifier = sqlc.narg(external_identifier), automatic_collection_enabled = sqlc.arg(automatic_collection_enabled),
+    serial_number = sqlc.narg(serial_number), inventory_number = sqlc.narg(inventory_number),
+    bought_on = sqlc.narg(bought_on)::date, warranty_until = sqlc.narg(warranty_until)::date,
     version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version)
 RETURNING *;
@@ -901,6 +909,19 @@ RETURNING *;
 UPDATE machine_runs SET ended_at = sqlc.arg(ended_at), state = 'cancelled', outcome = 'cancelled', version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND source = 'manual' AND state IS NULL AND version = sqlc.arg(expected_version)
 RETURNING *;
+
+-- name: EndSilentRun :one
+-- Ends a recorded run whose printer went silent. The result is unknown.
+UPDATE machine_runs SET state = 'unknown', ended_at = sqlc.arg(ended_at), version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id) AND source = 'recorded' AND state = 'running' AND version = sqlc.arg(expected_version)
+RETURNING *;
+
+-- name: MachineConnectorHeardSince :one
+-- Whether a connector assigned to the machine has reported since a moment.
+SELECT EXISTS (
+    SELECT 1 FROM printer_connector_assignments a JOIN printer_connectors c ON c.id = a.connector_id
+    WHERE a.machine_id = sqlc.arg(machine_id) AND a.ended_at IS NULL AND c.last_heartbeat_at >= sqlc.arg(since)::timestamptz
+);
 
 -- name: MarkManualRunReplaced :exec
 UPDATE machine_runs SET state = 'replaced', version = version + 1, updated_at = now()

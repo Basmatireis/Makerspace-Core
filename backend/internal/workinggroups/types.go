@@ -70,14 +70,6 @@ type PersonOption struct {
 	DisplayName string
 }
 
-// MachineOption is a machine that can be assigned; GroupID and GroupName name the group it already belongs to.
-type MachineOption struct {
-	ID        uuid.UUID
-	Name      string
-	GroupID   *uuid.UUID
-	GroupName *string
-}
-
 // CreateInput creates a group; a lead, when given, becomes its first member.
 type CreateInput struct {
 	Name         string

@@ -82,7 +82,7 @@ type Querier interface {
 	// not the reasons other people gave when declining).
 	ExportWorkingGroupFinances(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
 	ExportWorkingGroupMemberships(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
-	// The subject's own tickets (text only when they wrote them), assignments, to-dos, comments, pinboard notes and status notes. Follows name only the group and the time: the ticket text
+	// The subject's own tickets (text only when they wrote them), assignments, to-dos, comments, pinboard notes, status notes and machine maintenance. Follows name only the group and the time: the ticket text
 	// belongs to its author.
 	ExportWorkingGroupTasks(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
 	GetProcessingActivity(ctx context.Context, id uuid.UUID) (PrivacyProcessingActivity, error)
