@@ -86,7 +86,7 @@ button.mc-textlink.mc-textlink { padding: 0; border: 0; background: none; color:
 .mc-page { display: grid; grid-template-columns: minmax(0, 1fr) 25rem; gap: $spacing-05; align-items: start; }
 .mc-main { display: grid; gap: $spacing-05; align-content: start; min-inline-size: 0; }
 .mc-band { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr) 23rem; gap: $spacing-07; align-items: center; padding: $spacing-06 $spacing-05; background: theme.$layer-01; }
-.mc-band__side { display: grid; justify-items: start; gap: $spacing-03; padding-inline-start: $spacing-07; border-inline-start: 1px solid theme.$border-subtle-01; align-self: stretch; align-content: center; .cds--btn--ghost { margin-inline-start: -$spacing-05; } }
+.mc-band__side { display: grid; justify-items: start; gap: $spacing-05; padding-inline-start: $spacing-07; border-inline-start: 1px solid theme.$border-subtle-01; align-self: stretch; align-content: center; }
 .mc-flush { padding-inline: 0 !important; padding-block-end: 0 !important; > .stack-card__head { padding-inline: $spacing-05; } .stack-card__action { margin-inline-end: -$spacing-05; } }
 .mc-links { display: flex; flex-wrap: wrap; gap: $spacing-03 $spacing-05; }
 .mc-days { position: relative; block-size: 1.5rem; background: theme.$border-subtle-02; i { position: absolute; inset-block: 0; min-inline-size: 3px; background: theme.$support-error; } i.limits { background: theme.$support-warning; } }

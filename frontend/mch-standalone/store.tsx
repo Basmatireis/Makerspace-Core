@@ -2,11 +2,11 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { initialMachines, initialPlans, ME, newId, type Entry, type Machine, type Plan, type Use } from './model';
 
-type State = { machines: Machine[]; plans: Plan[]; manager: boolean; watching: string[] };
+type State = { machines: Machine[]; plans: Plan[]; manager: boolean };
 const Context = createContext<{ state: State; set: (change: (state: State) => Partial<State>) => void } | null>(null);
 
 export function Store({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<State>({ machines: initialMachines, plans: initialPlans, manager: true, watching: [] });
+  const [state, setState] = useState<State>({ machines: initialMachines, plans: initialPlans, manager: true });
   return <Context value={{ state, set: (change) => setState((now) => ({ ...now, ...change(now) })) }}>{children}</Context>;
 }
 const log = (kind: Entry['kind'], text: string): Entry => ({ id: newId(), at: 'just now', kind, text, by: ME });

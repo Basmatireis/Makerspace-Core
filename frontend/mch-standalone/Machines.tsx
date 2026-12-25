@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, Select, SelectItem, Stack, TableToolbar, TableToolbarContent, TableToolbarSearch, TextInput } from '@carbon/react';
-import { Add, ArrowRight, Notification, Tools, WarningAlt } from '@carbon/icons-react';
+import { Add, ArrowRight, Tools, WarningAlt } from '@carbon/icons-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageShell } from '../src/app/PageShell';
 import { DetailPanel, DetailPanelSection } from '../src/app/components/DetailPanel';
@@ -14,19 +14,6 @@ import { GROUPS, progressOf, stateOf, type Machine } from './model';
 import { Bar, Now, reason, ReportDialog, Rows, Status, StatusButton, StatusDialog, ToDo, Two } from './parts';
 import { useStore } from './store';
 import { Slots } from './Slots';
-
-export function WatchButton({ machine, size = 'md' }: { machine: Machine; size?: 'sm' | 'md' }) {
-  const { watching, set } = useStore();
-  const notify = useNotify();
-  const on = watching.includes(machine.id);
-  if (machine.retired || ['free', 'limits', 'check'].includes(stateOf(machine))) return null;
-  return (
-    <Button kind="ghost" size={size} renderIcon={Notification} aria-pressed={on} className="mc-toggle" onClick={() => {
-      set((now) => ({ watching: on ? now.watching.filter((id) => id !== machine.id) : [...now.watching, machine.id] }));
-      if (!on) notify({ kind: 'success', title: `You get a message when ${machine.name} is free` });
-    }}>{on ? 'You will be told' : 'Tell me when it is free'}</Button>
-  );
-}
 
 /** Always beside the list, in the order of the machine page: status, what to do, filament */
 function Panel({ machine: m }: { machine: Machine }) {

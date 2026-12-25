@@ -22,7 +22,6 @@ const ROWS = [
 ] as const;
 const NEW = [
   ['Schild mit QR-Code', 'Klebt an der Maschine. Am Handy sieht man damit den Zustand und meldet in zwei Schritten ein Problem.', '/scan/laser'],
-  ['„Tell me when it is free“', 'Eine Nachricht, sobald die Maschine frei ist. Ohne Regel in den Einstellungen.', `${M}/embroidery`],
   ['Ein Verlauf', 'Zustand, Probleme, Wartung und Druckerfehler in einer Liste, darüber die letzten 90 Tage.', `${M}/x1c-01?tab=history`],
   ['Filament mit Abgleich', 'Pro Slot: was der Drucker liest, welche Spule eingetragen ist und ob beides passt. Beim Wechseln stehen passende Spulen oben.', `${M}/x1c-01`],
   ['Gleicher Plan für mehrere', 'Ein Wartungsplan lässt sich beim Anlegen auf baugleiche Maschinen übernehmen.', `${M}?tab=maintenance`],
@@ -66,7 +65,7 @@ export function AuditPage() {
           <ul className="mc-bullets mc-bullets--two">
             <li>Hilfe an der Maschine: wer eingeschult und gerade da ist, ein kurzer Hinweis und Anleitungen.</li>
             <li>Kamerabild auf der Maschinenseite. Heute gibt es das nur für die Bildschirme.</li>
-            <li>Eine Maschine für einen Workshop reservieren, direkt aus dem Event.</li>
+            <li>Eine Maschine für einen Workshop reservieren, direkt aus dem Event. Dann lohnt sich auch eine Nachricht, sobald eine Maschine frei ist.</li>
             <li>Ersatzteile beim Erledigen einer Wartung aus dem Bestand abbuchen und bei „None left“ einen Einkauf anlegen.</li>
             <li>Nach drei Fehldrucken hintereinander fragen, ob etwas nicht stimmt.</li>
           </ul>

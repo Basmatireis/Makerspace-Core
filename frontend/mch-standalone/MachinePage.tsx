@@ -9,7 +9,6 @@ import { useNotify } from '../src/app/toasts';
 import { PageSectionTabs } from '../src/features/machinelogbook/components/machineParts';
 import { Picture } from './art';
 import { LogDialog, Plans } from './Maintenance';
-import { WatchButton } from './Machines';
 import { canSet, GROUPS, stateOf, type Entry, type Machine } from './model';
 import { Now, ReportDialog, Rows, StatusButton, StatusDialog, ToDo, Two } from './parts';
 import { Slots } from './Slots';
@@ -47,7 +46,7 @@ function Overview({ machine: m, onReport, onStatus }: { machine: Machine; onRepo
       <section className="mc-band" aria-label="Status">
         <Picture art={m.art} size={96} />
         <Now machine={m} large />
-        <div className="mc-band__side"><StatusButton machine={m} onClick={onStatus} /><WatchButton machine={m} />{facts.length > 0 && <dl className="mc-facts">{facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl>}</div>
+        <div className="mc-band__side"><StatusButton machine={m} onClick={onStatus} />{facts.length > 0 && <dl className="mc-facts">{facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl>}</div>
       </section>
       {m.slots && <StackCard title="Filament" className="mc-flush mc-full"><Slots machine={m} /></StackCard>}
       <StackCard title="To do" className="mc-full" action={<Button kind="ghost" size="sm" onClick={onReport}>Report a problem</Button>}><ToDo machine={m} /></StackCard>
