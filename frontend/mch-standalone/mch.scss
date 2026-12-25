@@ -67,11 +67,17 @@ small { color: theme.$text-secondary; @include type-style('helper-text-01'); }
 // Filament
 .mc-filament { display: inline-flex; align-items: center; gap: $spacing-04; min-inline-size: 0; }
 .mc-grams { display: inline-flex; align-items: center; gap: $spacing-02; font-variant-numeric: tabular-nums; }
+.mc-full { grid-column: 1 / -1; }
+.mc-c-seen { inline-size: 23%; } .mc-c-match { inline-size: 10rem; } .mc-c-slotact { inline-size: 16.5rem; } th.mc-c-slotact .cds--table-header-label { visibility: hidden; }
+.mc-slotact { display: flex; justify-content: flex-end; align-items: center; .cds--btn { white-space: nowrap; } }
+.mc-nfc { display: inline-flex; align-items: center; gap: $spacing-02; font-variant-numeric: tabular-nums; }
+.mc-reads { display: grid; gap: $spacing-03; padding: $spacing-04 $spacing-05; background: theme.$layer-02; @include type-style('body-compact-01'); }
+.mc-slots small .mc-status { gap: $spacing-02; svg { inline-size: 0.875rem; } }
 .mc-left { display: grid; gap: $spacing-02; }
 .mc-slots li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; gap: $spacing-03; align-items: center; min-block-size: 2rem; border-block-start: 1px solid theme.$border-subtle-01; @include type-style('body-compact-01'); &:first-child { border: 0; } }
 .mc-shelf .cds--radio-button-wrapper { margin: 0 !important; border-block-start: 1px solid theme.$border-subtle-01; } .mc-shelf .cds--radio-button-wrapper, .mc-shelf .cds--radio-button__label, .mc-shelf .cds--radio-button__label > span:last-child, .mc-shelf fieldset { inline-size: 100%; }
 .mc-shelf .cds--radio-button__label { align-items: center; padding-block: $spacing-03; }
-.mc-shelf__row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: $spacing-04; align-items: center; small { display: block; } }
+.mc-shelf__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: $spacing-04; align-items: center; }
 
 // The machine page
 .mc-page { display: grid; grid-template-columns: minmax(0, 1fr) 25rem; gap: $spacing-05; align-items: start; }
@@ -111,12 +117,14 @@ small { color: theme.$text-secondary; @include type-style('helper-text-01'); }
   .mc-half { grid-template-columns: minmax(0, 1fr); } .mc-places, .mc-new { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mc-rest { min-block-size: 5rem; }
 }
+@media (max-width: 82rem) { .mc-c-left { display: none; } }
 @media (max-width: 66rem) { .wx-sample { display: none; } .mc-page { grid-template-columns: minmax(0, 1fr); } }
 @container list (max-width: 36rem) { .mc-table.cds--data-table { table-layout: auto; } .mc-c-status { white-space: nowrap; } .mc-c-flags, .mc-c-details { display: none; } .mc-c-name { inline-size: auto; } }
 @media (max-width: 42rem) {
   .mc-toolbar.cds--toolbar-content { flex-wrap: wrap; block-size: auto; > .cds--search, > .cds--toolbar-search-container-persistent { flex-basis: 100%; } > .cds--btn { flex: 1; max-inline-size: none; white-space: nowrap; } > .cds--btn--primary { flex-basis: 100%; } }
   .cds--table-toolbar:has(.mc-toolbar) { block-size: auto; }
   .mc-wide { display: none; }
+  .mc-table:has(.mc-c-seen) { display: block; thead { display: none; } tbody { display: block; inline-size: 100%; } tr { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: $spacing-02 $spacing-03; block-size: auto; padding: $spacing-04 $spacing-05; border-block-end: 1px solid theme.$border-subtle-01; } td { block-size: auto; inline-size: auto; padding: 0; border: 0; background: none; } .mc-c-seen { display: none; } .mc-c-slotact { grid-column: 2 / -1; } .mc-slotact { justify-content: flex-start; margin-inline-start: -$spacing-05; } }
   .mc-places, .mc-new, .mc-bullets--two, .mc-two, .mc-form > section { grid-template-columns: minmax(0, 1fr); } .mc-form > section { gap: $spacing-05; }
   .mc-band { grid-template-columns: auto minmax(0, 1fr); gap: $spacing-05; align-items: start; .mc-art { inline-size: 3rem; block-size: 3rem; } } .mc-band__side { grid-column: 1 / -1; padding: 0; border: 0; }
   .mc-c-left { inline-size: 5.5rem; } .mc-c-slot { inline-size: 3.5rem; } .mc-c-date { inline-size: 5rem; }

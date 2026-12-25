@@ -49,8 +49,8 @@ function Overview({ machine: m, onReport, onStatus, onTab }: { machine: Machine;
         <Now machine={m} large />
         <div className="mc-band__side"><StatusButton machine={m} onClick={onStatus} /><WatchButton machine={m} />{facts.length > 0 && <dl className="mc-facts">{facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl>}</div>
       </section>
+      {m.slots && <StackCard title="Filament" className="mc-flush mc-full"><Slots machine={m} /></StackCard>}
       <div className="mc-main">
-        {m.slots && <StackCard title="Filament" className="mc-flush"><Slots machine={m} /></StackCard>}
         {!m.place && <StackCard title="Latest jobs" className="mc-flush" action={<Button kind="ghost" size="sm" onClick={() => onTab('jobs')}>All jobs</Button>}><Jobs machine={m} count={5} /></StackCard>}
         {m.place && <StackCard title="Latest" className="mc-flush"><Log machine={m} rows={m.log.slice(0, 5)} /></StackCard>}
       </div>

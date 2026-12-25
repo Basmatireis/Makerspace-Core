@@ -4,7 +4,10 @@ import type { Art } from './art';
 export type Use = 'yes' | 'limits' | 'no';
 export type Problem = { id: string; text: string; by: string; at: string; use: Use; owner: string | null; also: number };
 export type Entry = { id: string; at: string; kind: 'status' | 'problem' | 'maintenance' | 'printer'; text: string; by?: string };
-export type Slot = { name: string; spool: string | null; color?: string; grams?: number };
+/** What the printer reports for a slot; `spool` when Core knows the tag */
+export type Seen = { name: string; color: string; tag?: string; spool?: string };
+/** `spool` is the name of the mounted filament, `id` its spool number, `tag` the NFC tag stored with it */
+export type Slot = { name: string; spool: string | null; id?: string; color?: string; grams?: number; tag?: string; customer?: boolean; seen?: Seen };
 export type Now = { job: string; person: string; progress: number; ends: string; left: string; overdue?: string };
 export type Machine = {
   id: string;
@@ -67,15 +70,16 @@ const problem = (text: string, by: string, at: string, use: Use, owner: string |
 const entry = (at: string, kind: Entry['kind'], text: string, by?: string): Entry => ({ id: newId(), at, kind, text, by });
 const runs = (text: string) => [...text].map((c) => c === 'o');
 const FDM = 'FDM 3D printer';
-const ams = (...rows: [string, string, number][]): Slot[] =>
-  rows.map(([spool, color, grams], i) => ({ name: `${i + 1}`, spool, color, grams }));
+/** Spools the printer reads as mounted; those with a tag are known by it */
+const ams = (...rows: [spool: string, color: string, grams: number, id: string, tag?: string][]): Slot[] =>
+  rows.map(([spool, color, grams, id, tag], i) => ({ name: `${i + 1}`, spool, color, grams, id, tag, seen: { name: spool, color, tag, spool: tag && id } }));
 
 export const initialMachines: Machine[] = [
   {
     id: 'h2d', name: 'Bambulab H2D', art: 'bambu', process: FDM, group: '3D printing', use: 'yes', idle: 'Last job 1 Dec',
     now: { job: 'print-210ded0a', person: 'Jonas Bauer', progress: 0.98, ends: '1 Dec, 17:50', left: '', overdue: 'Should have ended on 1 Dec. The printer has not reported since.' },
     problems: [], runs: runs('ooxooooooo'), hours: 820, off: [[61, 3, 'no']], connection: 'offline',
-    slots: [...ams(['ABS Red', '#d4202c', 640], ['ABS Black', '#111111', 310], ['PLA Matte Ivory', '#f3efe2', 905], ['PLA Basic Blue', '#0a2989', 88]), { name: 'HT', spool: 'PLA Basic Black', color: '#000000', grams: 720 }],
+    slots: [...ams(['ABS Red', '#d4202c', 640, 'S-0101', '04:A1:22:9F'], ['ABS Black', '#111111', 310, 'S-0102', '04:A1:23:07'], ['PLA Matte Ivory', '#f3efe2', 905, 'S-0133'], ['PLA Basic Blue', '#0a2989', 88, 'S-0087', '04:3D:70:C5']), { name: 'HT', spool: 'PLA Basic Black', id: 'S-0140', color: '#000000', grams: 720 }],
     helpers: [{ name: 'Jana Lehner', here: true }, { name: 'Nico Maier', here: false }], links: ['Manual', 'Clean the nozzle'], tip: 'Wipe the plate with isopropanol, never with acetone.',
     log: [entry('1 Dec, 08:48', 'printer', 'Connection lost'), entry('24 Oct', 'status', 'Can be used again', 'Jana Lehner'), entry('21 Oct', 'problem', 'Left nozzle clogged', 'Nico Maier')], device: 'Bambu Lab H2D',
   },
@@ -83,20 +87,24 @@ export const initialMachines: Machine[] = [
     id: 'x1c-01', name: 'Bambulab X1C 01', art: 'bambu', process: FDM, group: '3D printing', use: 'yes', idle: '',
     now: { job: 'Gearbox housing', person: 'Alex Brunner', progress: 0.62, ends: 'today, 16:20', left: '1 h 35 min' },
     problems: [problem('Squeaks when the bed moves down', 'Nico Maier', '22 Dec', 'yes', null, 2)], runs: runs('oooxoooooo'), hours: 1310, off: [[33, 2, 'limits']], connection: 'online', temps: 'Nozzle 220 °C, bed 55 °C',
-    slots: ams(['PLA Basic Orange', '#ff6a13', 412], ['PLA Basic Jade White', '#ffffff', 960], ['PETG HF Blue', '#002e96', 55], ['Support for PLA', '#e9e9e9', 230]),
+    slots: [
+      ...ams(['PLA Basic Orange', '#ff6a13', 412, 'S-0121', '04:5B:9A:1E'], ['PLA Basic Jade White', '#ffffff', 960, 'S-0144']),
+      { name: '3', spool: 'PETG HF Blue', id: 'S-0093', color: '#002e96', grams: 55, tag: '04:66:0F:B8', seen: { name: 'PETG HF Red', color: '#bc0900', tag: '04:E2:90:3B', spool: 'S-0151' } },
+      { name: '4', spool: null, seen: { name: 'PLA Silk Gold', color: '#e4bd68', tag: '04:9D:41:7A' } },
+    ],
     helpers: [{ name: 'Jana Lehner', here: true }, { name: 'Alex Brunner', here: true }, { name: 'Nico Maier', here: false }], links: ['Manual', 'Load a spool'], tip: 'TPU only on the external spool, never in the AMS.',
     log: [entry('22 Dec', 'problem', 'Squeaks when the bed moves down', 'Nico Maier'), entry('12 Dec', 'maintenance', 'Rods cleaned and greased', 'Jana Lehner'), entry('9 Dec, 18:02', 'printer', 'Filament ran out in slot 3'), entry('24 Nov', 'status', 'Can be used again', 'Jana Lehner'), entry('22 Nov', 'status', 'With limits: only PLA, enclosure fan broken', 'Jana Lehner')], device: 'Bambu Lab X1 Carbon',
   },
   {
     id: 'x1c-02', name: 'Bambulab X1C 02', art: 'bambu', process: FDM, group: '3D printing', use: 'limits', note: 'No multi-colour prints, the AMS jams', setBy: 'Jana Lehner, 23 Dec', idle: 'Last job yesterday',
     problems: [problem('AMS pulls the filament back and jams', 'Alex Brunner', '23 Dec', 'limits', 'Jana Lehner', 1)], runs: runs('ooxoxoxxoo'), hours: 990, off: [[2, 3, 'limits'], [48, 6, 'no']], connection: 'online', temps: 'Nozzle 24 °C, bed 22 °C',
-    slots: ams(['PLA Basic Black', '#000000', 540], ['PLA Basic Red', '#c12e1f', 330]).concat([{ name: '3', spool: null }, { name: '4', spool: null }]),
+    slots: ams(['PLA Basic Black', '#000000', 540, 'S-0112', '04:0C:88:E1'], ['PLA Basic Red', '#c12e1f', 330, 'S-0109', '04:0C:91:4D']).concat([{ name: '3', spool: null }, { name: '4', spool: null }]),
     helpers: [{ name: 'Jana Lehner', here: true }, { name: 'Nico Maier', here: false }], links: ['Manual', 'Clear an AMS jam'],
     log: [entry('23 Dec', 'status', 'With limits: no multi-colour prints, the AMS jams', 'Jana Lehner'), entry('23 Dec', 'problem', 'AMS pulls the filament back and jams', 'Alex Brunner'), entry('14 Nov', 'maintenance', 'Hotend replaced', 'Jana Lehner')], device: 'Bambu Lab X1 Carbon',
   },
   {
     id: 'prusa', name: 'Prusa Core One', art: 'prusa', process: FDM, group: '3D printing', use: 'yes', idle: 'Last job 2 days ago', problems: [], runs: runs('oooooooxoo'), hours: 260, off: [],
-    slots: [{ name: '1', spool: 'PETG Basic Black', color: '#000000', grams: 480 }],
+    slots: [{ name: '1', spool: 'PETG Basic Black', id: 'S-0077', color: '#000000', grams: 480 }],
     helpers: [{ name: 'Alex Brunner', here: true }], links: ['Manual'], log: [entry('3 Dec', 'maintenance', 'Belts checked', 'Alex Brunner')], device: 'Prusa Core One',
   },
   {

@@ -7,7 +7,7 @@ import { StackCard as Card } from '../src/app/components/CardList';
 const M = '/workshop/machines';
 const PLACES = [
   ['Machines', 'Eine Tabelle nach Arbeitsgruppen. Jede Maschine hat ihren festen Platz, die Details stehen immer daneben.', M],
-  ['Eine Maschine', 'Oben, was sie gerade macht. Links Filament und Jobs, rechts was zu tun ist und wer hilft.', `${M}/x1c-01`],
+  ['Eine Maschine', 'Oben, was sie gerade macht. Darunter das Filament, dann Jobs, was zu tun ist und wer hilft.', `${M}/x1c-01`],
   ['Wartung', 'Pläne nach Fälligkeit, gezählt in Tagen, Stunden oder Läufen. Schritte und Verlauf stehen daneben.', `${M}?tab=maintenance`],
   ['To-dos', 'Bald fällige Wartung taucht hier von selbst auf und wird hier oder bei der Maschine erledigt.', '/working-groups/tasks'],
 ] as const;
@@ -25,7 +25,7 @@ const NEW = [
   ['Wer kann helfen', 'Kommt aus den Schulungen, mit „Here now“ aus der Anwesenheit.', `${M}/laser`],
   ['„Tell me when it is free“', 'Eine Nachricht, sobald die Maschine frei ist. Ohne Regel in den Einstellungen.', `${M}/embroidery`],
   ['Ein Verlauf', 'Zustand, Probleme, Wartung und Druckerfehler in einer Liste, darüber die letzten 90 Tage.', `${M}/x1c-01?tab=history`],
-  ['Filament wechseln', 'Direkt auf der Maschinenseite, mit Suche im Lager. In der App geht das bisher nur in der Einrichtung.', `${M}/h2d`],
+  ['Filament mit Abgleich', 'Pro Slot: was der Drucker liest, welche Spule eingetragen ist und ob beides passt. Beim Wechseln stehen passende Spulen oben.', `${M}/x1c-01`],
   ['Gleicher Plan für mehrere', 'Ein Wartungsplan lässt sich beim Anlegen auf baugleiche Maschinen übernehmen.', `${M}?tab=maintenance`],
 ] as const;
 
