@@ -38,6 +38,7 @@ export const postFixture = (patch: Partial<WebsitePost> = {}): WebsitePost => ({
   linkUrl: null,
   bannerImageId: null,
   coverImageId: null,
+  pattern: null,
   colorId: ids.purple,
   publishedAt: null,
   version: 3,

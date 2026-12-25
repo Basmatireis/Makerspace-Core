@@ -69,7 +69,8 @@ func (s *Server) GetPublicWebsiteNews(
 		Posts: convertAll(posts, func(post website.PublicPost) openapi.PublicWebsitePostSummary {
 			return openapi.PublicWebsitePostSummary{
 				Slug: post.Slug, Title: websiteTextDTO(post.Title), Summary: websiteTextDTO(post.Summary), Color: post.Color,
-				CoverImage: publicWebsiteImage(post.Cover), PublishedAt: *post.PublishedAt,
+				CoverImage: publicWebsiteImage(post.Cover), Pattern: websitePatternDTO(post.Pattern),
+				PublishedAt: *post.PublishedAt,
 			}
 		}),
 	}
@@ -97,8 +98,9 @@ func (s *Server) GetPublicWebsitePost(
 	return openapi.GetPublicWebsitePost200JSONResponse{
 		Slug: post.Slug, Title: websiteTextDTO(post.Title), Summary: websiteTextDTO(post.Summary), Body: websiteTextDTO(post.Body),
 		LinkLabel: websiteTextNullable(post.LinkLabel), LinkUrl: nullableValue(post.LinkURL), Color: post.Color,
-		BannerImage: publicWebsiteImage(post.Banner), CoverImage: publicWebsiteImage(post.Cover), PublishedAt: *post.PublishedAt,
-		UpdatedAt: post.UpdatedAt,
+		BannerImage: publicWebsiteImage(post.Banner), CoverImage: publicWebsiteImage(post.Cover), Pattern: websitePatternDTO(post.Pattern),
+		PublishedAt: *post.PublishedAt,
+		UpdatedAt:   post.UpdatedAt,
 	}, nil
 }
 
