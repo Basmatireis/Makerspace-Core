@@ -4,12 +4,12 @@ Every signed-in person can subscribe to their own commitments in a calendar appl
 
 ## Endpoints
 
-| Endpoint                        | Access        | Behaviour                                                                                                                                                                  |
-| ------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /me/calendar-feed`         | staff session | `{active, createdAt, lastUsedAt}`. Never the link.                                                                                                                         |
-| `POST /me/calendar-feed`        | staff session | Creates the subscription or rotates it (the old link stops working at once) and returns `{url, createdAt}`. The link is shown only here. Audit `calendar_feed.created` / `calendar_feed.rotated`. |
-| `DELETE /me/calendar-feed`      | staff session | Revokes it. Audit `calendar_feed.revoked`; without a subscription nothing happens.                                                                                          |
-| `GET /calendar/{token}.ics`     | the token     | `text/calendar`, `Cache-Control: no-store`, rate limited per source address (120 per minute). Unknown, revoked and inactive links answer `404`.                              |
+| Endpoint                    | Access        | Behaviour                                                                                                                                                                                         |
+| --------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /me/calendar-feed`     | staff session | `{active, createdAt, lastUsedAt}`. Never the link.                                                                                                                                                |
+| `POST /me/calendar-feed`    | staff session | Creates the subscription or rotates it (the old link stops working at once) and returns `{url, createdAt}`. The link is shown only here. Audit `calendar_feed.created` / `calendar_feed.rotated`. |
+| `DELETE /me/calendar-feed`  | staff session | Revokes it. Audit `calendar_feed.revoked`; without a subscription nothing happens.                                                                                                                |
+| `GET /calendar/{token}.ics` | the token     | `text/calendar`, `Cache-Control: no-store`, rate limited per source address (120 per minute). Unknown, revoked and inactive links answer `404`.                                                   |
 
 ## Storage and privacy
 

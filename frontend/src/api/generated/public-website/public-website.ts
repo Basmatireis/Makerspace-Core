@@ -23,7 +23,6 @@ import type {
   GetPublicWebsiteNewsParams,
   ListPublicWebsiteEventsParams,
   PublicWebsiteCalendar,
-  PublicWebsiteDevices,
   PublicWebsiteEvents,
   PublicWebsiteMachines,
   PublicWebsiteMaterial,
@@ -103,29 +102,6 @@ export const getGetPublicWebsiteMaterialUrl = () => {
 export const getPublicWebsiteMaterial = async ( options?: Parameters<typeof apiFetch>[1]): Promise<PublicWebsiteMaterial> => {
 
   return apiFetch<PublicWebsiteMaterial>(getGetPublicWebsiteMaterialUrl(),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-export const getGetPublicWebsiteDevicesUrl = () => {
-
-
-
-
-  return `/api/v1/public/website/devices`
-}
-
-/**
- * @summary The published devices
- */
-export const getPublicWebsiteDevices = async ( options?: Parameters<typeof apiFetch>[1]): Promise<PublicWebsiteDevices> => {
-
-  return apiFetch<PublicWebsiteDevices>(getGetPublicWebsiteDevicesUrl(),
   {
     ...options,
     method: 'GET'

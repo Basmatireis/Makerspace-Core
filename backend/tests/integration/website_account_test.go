@@ -168,6 +168,34 @@ func TestWebsiteSignInLinkWorksOnceAndOnlyForTheWebsitesServer(t *testing.T) {
 	e.want(http.StatusUnauthorized, http.MethodPost, "/website-account/sessions", e.key, "", `{"token":"`+latest+`"}`)
 }
 
+func TestOnlyTheWebsitesServerTellsItsPlaces(t *testing.T) {
+	e := newWebsiteAccountEnv(t)
+	body := `{"devices":[{"slug":"drehbank","name":{"de":"Drehbank","en":"Lathe"}}],"materialGroups":[]}`
+	e.want(http.StatusUnauthorized, http.MethodPut, "/website/places", "", "", body)
+	e.want(http.StatusUnauthorized, http.MethodPut, "/website/places", "wrong", "", body)
+	events := func() (count int) {
+		t.Helper()
+		if err := e.g.pool.QueryRow(testContext(t), `SELECT count(*) FROM audit_events WHERE action = 'website_places.updated'`).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
+	// Telling the same again is no change.
+	for range 2 {
+		e.want(http.StatusNoContent, http.MethodPut, "/website/places", e.key, "", body)
+	}
+	if got := events(); got != 1 {
+		t.Fatalf("audit events = %d", got)
+	}
+	reader, _ := signageActor(t, e.g.pool, "website-places-reader", authorization.WebsiteRead)
+	devices, _, err := e.website.ReadMachines(testContext(t), reader)
+	if err != nil || len(devices) != 1 || devices[0].Slug != "drehbank" || devices[0].Name.En == nil {
+		t.Fatalf("devices = %+v, %v", devices, err)
+	}
+	// The key opens nothing else in the website area.
+	e.want(http.StatusUnauthorized, http.MethodGet, "/website/machines", e.key, "", "")
+}
+
 func TestWebsiteSessionReachesOnlyTheVisitorsOwnThings(t *testing.T) {
 	e := newWebsiteAccountEnv(t)
 	suffix := uuid.NewString()[:8]

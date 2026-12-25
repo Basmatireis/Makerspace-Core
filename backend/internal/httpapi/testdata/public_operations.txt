@@ -30,7 +30,6 @@ GET /public/surveys/{token} GetPublicSurvey
 GET /public/visit-uploads/{token} GetPublicVisitUpload
 GET /public/visit-uploads/{token}/files ListPublicVisitUploadFiles
 GET /public/website/calendar GetPublicWebsiteCalendar
-GET /public/website/devices GetPublicWebsiteDevices
 GET /public/website/events ListPublicWebsiteEvents
 GET /public/website/images/{imageId}/{sha256} GetPublicWebsiteImage
 GET /public/website/machines GetPublicWebsiteMachines
@@ -135,3 +134,4 @@ PUT /scim/v2/Users/{scimUserId} ReplaceSCIMUser
 PUT /terminal/camera-calibration SaveTerminalCameraCalibration
 PUT /terminal/staff/jobs/{jobId} UpdateTerminalStaffJob
 PUT /terminal/staff/jobs/{jobId}/runs/{runId} UpdateTerminalStaffRun
+PUT /website/places SetWebsitePlaces

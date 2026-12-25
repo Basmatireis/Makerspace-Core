@@ -41,15 +41,14 @@ function mockConnection(initial: WebsiteConnection) {
 describe('Website connection', () => {
   it('needs its own permission', async () => {
     mockWebsite([PermissionId.websiteread]);
-    renderRoute(<App />, '/website/connection');
-    expect(await screen.findByRole('link', { name: 'Images & colours' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Connection' })).not.toBeInTheDocument();
+    renderRoute(<App />, '/settings/website');
+    expect(await screen.findByRole('link', { name: 'Website' })).toHaveAttribute('href', '/website/posts');
     expect(screen.queryByLabelText('Address of the website')).not.toBeInTheDocument();
   });
 
   it('saves the first address at once and asks before removing it', async () => {
     const calls = mockConnection(connectionFixture({ address: null }));
-    renderRoute(<App />, '/website/connection');
+    renderRoute(<App />, '/settings/website');
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText('Address of the website'), 'www.example.org');
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -70,7 +69,7 @@ describe('Website connection', () => {
 
   it('shows a new key until it is stored and withdraws it', async () => {
     const calls = mockConnection(connectionFixture());
-    renderRoute(<App />, '/website/connection');
+    renderRoute(<App />, '/settings/website');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Replace key' }));
     expect(calls).toEqual([]);

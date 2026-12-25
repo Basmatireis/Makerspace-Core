@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isButtonTarget, optionalTextRequest, postStatus, shownChoice, textRequest } from './model';
+import { isButtonTarget, optionalTextRequest, postStatus, textRequest } from './model';
 
 const now = Date.parse('2026-12-24T12:00:00Z');
 
@@ -12,14 +12,7 @@ describe('website model', () => {
   it('tells drafts, planned and published posts apart', () => {
     expect(postStatus({ publishedAt: null }, now).label).toBe('Draft');
     expect(postStatus({ publishedAt: '2026-12-25T00:00:00Z' }, now).label).toBe('Planned');
-    expect(postStatus({ publishedAt: '2026-12-24T12:00:00Z' }, now).label).toBe('Published');
-  });
-
-  it('stores a choice only where an article differs from its type', () => {
-    expect(shownChoice(true, true)).toBeNull();
-    expect(shownChoice(false, true)).toBe(false);
-    expect(shownChoice(true, false)).toBe(true);
-    expect(shownChoice(false, false)).toBeNull();
+    expect(postStatus({ publishedAt: '2026-12-24T12:00:00Z' }, now).label).toBe('Online');
   });
 
   it('accepts the same button targets as the server', () => {

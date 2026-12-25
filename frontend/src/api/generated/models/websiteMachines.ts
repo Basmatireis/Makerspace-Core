@@ -18,20 +18,11 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { WebsiteMaterialShape } from './websiteMaterialShape';
-import type { WebsiteSlug } from './websiteSlug';
-import type { WebsiteText } from './websiteText';
+import type { WebsiteMachine } from './websiteMachine';
+import type { WebsitePlace } from './websitePlace';
 
-export interface UpdateWebsiteMaterialGroupRequest {
-  /** @minimum 1 */
-  expectedVersion: number;
-  name: WebsiteText;
-  description: WebsiteText | null;
-  shape: WebsiteMaterialShape;
-  /**
-     * @minimum 0
-     * @maximum 100000
-     */
-  position: number;
-  slug?: WebsiteSlug;
+export interface WebsiteMachines {
+  devices: WebsitePlace[];
+  /** Only machines with a device. */
+  machines: WebsiteMachine[];
 }

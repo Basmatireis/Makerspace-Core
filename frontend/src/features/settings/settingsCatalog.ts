@@ -2,6 +2,7 @@ import {
   Devices,
   Document,
   DocumentPdf,
+  Earth,
   Education,
   Email,
   Group,
@@ -32,6 +33,7 @@ export type SettingsPageId =
   | 'mail'
   | 'notification-center'
   | 'branding-legal'
+  | 'website'
   | 'invoicing'
   | 'pdf-templates'
   | 'local-services'
@@ -182,6 +184,15 @@ export const settingsItems: readonly SettingsItem[] = [
     path: '/settings/branding-legal',
     icon: PaintBrush,
     permissions: [PermissionId.brandingmanage],
+  },
+  {
+    id: 'website',
+    group: 'communication',
+    title: 'Website',
+    description: 'The address of the public website and the key of its server.',
+    path: '/settings/website',
+    icon: Earth,
+    permissions: [PermissionId.websiteconnectionmanage],
   },
   {
     id: 'invoicing',

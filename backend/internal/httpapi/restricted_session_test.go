@@ -96,7 +96,8 @@ func TestWebsiteSessionsReachOnlyTheirOperations(t *testing.T) {
 		switch {
 		case access.only:
 			own = append(own, key)
-			if !access.session && !strings.HasSuffix(key, "/sign-in-links") && !strings.HasSuffix(key, "/sessions") {
+			if !access.session && !strings.HasSuffix(key, "/sign-in-links") && !strings.HasSuffix(key, "/sessions") &&
+				key != "PUT /website/places" {
 				t.Errorf("%s needs no visitor session", key)
 			}
 		case access.key && !access.session && slices.Contains(signups, key):
@@ -122,7 +123,7 @@ func TestWebsiteSessionsReachOnlyTheirOperations(t *testing.T) {
 		"POST /website-account/event-signups/{signupId}/cancel",
 		"POST /website-account/events/{publicId}/attendance/{eventAttendanceId}/registrations",
 		"POST /website-account/events/{publicId}/signups", "POST /website-account/sessions",
-		"POST /website-account/sign-in-links",
+		"POST /website-account/sign-in-links", "PUT /website/places",
 	}
 	if !slices.Equal(withoutAccount, signups) {
 		t.Fatalf("signup operations with the website's key = %v", withoutAccount)

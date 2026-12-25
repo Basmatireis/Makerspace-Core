@@ -18,8 +18,10 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { UUIDv7 } from './uUIDv7';
+import type { WebsiteText } from './websiteText';
 
-export type DeleteWebsiteDeviceParams = {
-  /** @minimum 1 */
-  expectedVersion: number;
-};
+export interface WebsiteArticleName {
+  id: UUIDv7;
+  publicName: WebsiteText;
+}

@@ -13,17 +13,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const addWebsiteDeviceMachine = `-- name: AddWebsiteDeviceMachine :exec
-INSERT INTO website_device_machines (machine_id, device_id) VALUES ($1, $2)
+const addWebsitePlace = `-- name: AddWebsitePlace :exec
+INSERT INTO website_places (kind, slug, name, position)
+VALUES ($1, $2, $3, $4)
 `
 
-type AddWebsiteDeviceMachineParams struct {
-	MachineID uuid.UUID
-	DeviceID  uuid.UUID
+type AddWebsitePlaceParams struct {
+	Kind     string
+	Slug     string
+	Name     []byte
+	Position int32
 }
 
-func (q *Queries) AddWebsiteDeviceMachine(ctx context.Context, arg AddWebsiteDeviceMachineParams) error {
-	_, err := q.db.Exec(ctx, addWebsiteDeviceMachine, arg.MachineID, arg.DeviceID)
+func (q *Queries) AddWebsitePlace(ctx context.Context, arg AddWebsitePlaceParams) error {
+	_, err := q.db.Exec(ctx, addWebsitePlace,
+		arg.Kind,
+		arg.Slug,
+		arg.Name,
+		arg.Position,
+	)
 	return err
 }
 
@@ -70,77 +78,6 @@ func (q *Queries) CreateWebsiteColor(ctx context.Context, arg CreateWebsiteColor
 	return i, err
 }
 
-const createWebsiteDevice = `-- name: CreateWebsiteDevice :one
-INSERT INTO website_devices (id, slug, name, category, kind, summary, specs, ideas, steps, image_id, scene_image_id, material_group_id, published, show_live, on_start_page, position)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-        $9, $10, $11, $12, $13, $14,
-        $15, $16)
-RETURNING id, slug, name, category, kind, summary, specs, ideas, steps, image_id, scene_image_id, material_group_id, published, show_live, position, version, created_at, updated_at, on_start_page
-`
-
-type CreateWebsiteDeviceParams struct {
-	ID              uuid.UUID
-	Slug            string
-	Name            string
-	Category        []byte
-	Kind            []byte
-	Summary         []byte
-	Specs           []byte
-	Ideas           []byte
-	Steps           []byte
-	ImageID         *uuid.UUID
-	SceneImageID    *uuid.UUID
-	MaterialGroupID *uuid.UUID
-	Published       bool
-	ShowLive        bool
-	OnStartPage     bool
-	Position        int32
-}
-
-func (q *Queries) CreateWebsiteDevice(ctx context.Context, arg CreateWebsiteDeviceParams) (WebsiteDevice, error) {
-	row := q.db.QueryRow(ctx, createWebsiteDevice,
-		arg.ID,
-		arg.Slug,
-		arg.Name,
-		arg.Category,
-		arg.Kind,
-		arg.Summary,
-		arg.Specs,
-		arg.Ideas,
-		arg.Steps,
-		arg.ImageID,
-		arg.SceneImageID,
-		arg.MaterialGroupID,
-		arg.Published,
-		arg.ShowLive,
-		arg.OnStartPage,
-		arg.Position,
-	)
-	var i WebsiteDevice
-	err := row.Scan(
-		&i.ID,
-		&i.Slug,
-		&i.Name,
-		&i.Category,
-		&i.Kind,
-		&i.Summary,
-		&i.Specs,
-		&i.Ideas,
-		&i.Steps,
-		&i.ImageID,
-		&i.SceneImageID,
-		&i.MaterialGroupID,
-		&i.Published,
-		&i.ShowLive,
-		&i.Position,
-		&i.Version,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.OnStartPage,
-	)
-	return i, err
-}
-
 const createWebsiteImage = `-- name: CreateWebsiteImage :exec
 INSERT INTO website_images (id, file_id, name, width, height)
 VALUES ($1, $2, $3, $4, $5)
@@ -163,44 +100,6 @@ func (q *Queries) CreateWebsiteImage(ctx context.Context, arg CreateWebsiteImage
 		arg.Height,
 	)
 	return err
-}
-
-const createWebsiteMaterialGroup = `-- name: CreateWebsiteMaterialGroup :one
-INSERT INTO website_material_groups (id, slug, name, description, shape, position)
-VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, slug, name, description, shape, position, version, created_at, updated_at
-`
-
-type CreateWebsiteMaterialGroupParams struct {
-	ID          uuid.UUID
-	Slug        string
-	Name        []byte
-	Description []byte
-	Shape       string
-	Position    int32
-}
-
-func (q *Queries) CreateWebsiteMaterialGroup(ctx context.Context, arg CreateWebsiteMaterialGroupParams) (WebsiteMaterialGroup, error) {
-	row := q.db.QueryRow(ctx, createWebsiteMaterialGroup,
-		arg.ID,
-		arg.Slug,
-		arg.Name,
-		arg.Description,
-		arg.Shape,
-		arg.Position,
-	)
-	var i WebsiteMaterialGroup
-	err := row.Scan(
-		&i.ID,
-		&i.Slug,
-		&i.Name,
-		&i.Description,
-		&i.Shape,
-		&i.Position,
-		&i.Version,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
 }
 
 const createWebsitePost = `-- name: CreateWebsitePost :one
@@ -271,21 +170,12 @@ func (q *Queries) DeleteWebsiteColor(ctx context.Context, id uuid.UUID) (int64, 
 	return result.RowsAffected(), nil
 }
 
-const deleteWebsiteDevice = `-- name: DeleteWebsiteDevice :exec
-DELETE FROM website_devices WHERE id = $1
+const deleteWebsiteColorName = `-- name: DeleteWebsiteColorName :exec
+DELETE FROM website_color_names WHERE color = lower(btrim($1::text))
 `
 
-func (q *Queries) DeleteWebsiteDevice(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteWebsiteDevice, id)
-	return err
-}
-
-const deleteWebsiteDeviceMachines = `-- name: DeleteWebsiteDeviceMachines :exec
-DELETE FROM website_device_machines WHERE device_id = $1
-`
-
-func (q *Queries) DeleteWebsiteDeviceMachines(ctx context.Context, deviceID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteWebsiteDeviceMachines, deviceID)
+func (q *Queries) DeleteWebsiteColorName(ctx context.Context, color string) error {
+	_, err := q.db.Exec(ctx, deleteWebsiteColorName, color)
 	return err
 }
 
@@ -300,6 +190,15 @@ func (q *Queries) DeleteWebsiteImage(ctx context.Context, id uuid.UUID) (uuid.UU
 	return file_id, err
 }
 
+const deleteWebsiteMachine = `-- name: DeleteWebsiteMachine :exec
+DELETE FROM website_machines WHERE machine_id = $1
+`
+
+func (q *Queries) DeleteWebsiteMachine(ctx context.Context, machineID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteWebsiteMachine, machineID)
+	return err
+}
+
 const deleteWebsiteMaterial = `-- name: DeleteWebsiteMaterial :exec
 DELETE FROM website_materials WHERE material_id = $1
 `
@@ -307,18 +206,6 @@ DELETE FROM website_materials WHERE material_id = $1
 func (q *Queries) DeleteWebsiteMaterial(ctx context.Context, materialID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteWebsiteMaterial, materialID)
 	return err
-}
-
-const deleteWebsiteMaterialGroup = `-- name: DeleteWebsiteMaterialGroup :execrows
-DELETE FROM website_material_groups WHERE id = $1
-`
-
-func (q *Queries) DeleteWebsiteMaterialGroup(ctx context.Context, id uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteWebsiteMaterialGroup, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const deleteWebsiteMaterialType = `-- name: DeleteWebsiteMaterialType :exec
@@ -345,6 +232,15 @@ DELETE FROM website_material_variant_names WHERE variant_id = $1
 
 func (q *Queries) DeleteWebsiteMaterialVariantName(ctx context.Context, variantID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteWebsiteMaterialVariantName, variantID)
+	return err
+}
+
+const deleteWebsitePlaces = `-- name: DeleteWebsitePlaces :exec
+DELETE FROM website_places
+`
+
+func (q *Queries) DeleteWebsitePlaces(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteWebsitePlaces)
 	return err
 }
 
@@ -428,37 +324,6 @@ func (q *Queries) GetWebsiteConnection(ctx context.Context) (WebsiteConnection, 
 	return i, err
 }
 
-const getWebsiteDeviceForUpdate = `-- name: GetWebsiteDeviceForUpdate :one
-SELECT id, slug, name, category, kind, summary, specs, ideas, steps, image_id, scene_image_id, material_group_id, published, show_live, position, version, created_at, updated_at, on_start_page FROM website_devices WHERE id = $1 FOR UPDATE
-`
-
-func (q *Queries) GetWebsiteDeviceForUpdate(ctx context.Context, id uuid.UUID) (WebsiteDevice, error) {
-	row := q.db.QueryRow(ctx, getWebsiteDeviceForUpdate, id)
-	var i WebsiteDevice
-	err := row.Scan(
-		&i.ID,
-		&i.Slug,
-		&i.Name,
-		&i.Category,
-		&i.Kind,
-		&i.Summary,
-		&i.Specs,
-		&i.Ideas,
-		&i.Steps,
-		&i.ImageID,
-		&i.SceneImageID,
-		&i.MaterialGroupID,
-		&i.Published,
-		&i.ShowLive,
-		&i.Position,
-		&i.Version,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.OnStartPage,
-	)
-	return i, err
-}
-
 const getWebsiteImage = `-- name: GetWebsiteImage :one
 SELECT i.id, i.file_id, i.name, i.width, i.height, i.alt, i.credit, i.credit_url, i.license, i.license_url, i.version, i.created_at, i.updated_at, f.content_type, f.size_bytes, f.sha256 FROM website_images i JOIN files f ON f.id = i.file_id
 WHERE i.id = $1
@@ -503,27 +368,6 @@ func (q *Queries) GetWebsiteImage(ctx context.Context, id uuid.UUID) (GetWebsite
 		&i.ContentType,
 		&i.SizeBytes,
 		&i.Sha256,
-	)
-	return i, err
-}
-
-const getWebsiteMaterialGroupForUpdate = `-- name: GetWebsiteMaterialGroupForUpdate :one
-SELECT id, slug, name, description, shape, position, version, created_at, updated_at FROM website_material_groups WHERE id = $1 FOR UPDATE
-`
-
-func (q *Queries) GetWebsiteMaterialGroupForUpdate(ctx context.Context, id uuid.UUID) (WebsiteMaterialGroup, error) {
-	row := q.db.QueryRow(ctx, getWebsiteMaterialGroupForUpdate, id)
-	var i WebsiteMaterialGroup
-	err := row.Scan(
-		&i.ID,
-		&i.Slug,
-		&i.Name,
-		&i.Description,
-		&i.Shape,
-		&i.Position,
-		&i.Version,
-		&i.CreatedAt,
-		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -607,6 +451,71 @@ func (q *Queries) LatestWebsiteColor(ctx context.Context) ([]uuid.UUID, error) {
 	return items, nil
 }
 
+const listPublicWebsiteMaterials = `-- name: ListPublicWebsiteMaterials :many
+SELECT wt.group_slug, t.name AS type_name, m.name, m.color_name, m.color_hex, m.variant, m.manufacturer,
+       (b.quantity > 0)::boolean AS available, cn.name AS color_public_name, w.name AS public_name,
+       tn.name AS type_public_name, vn.name AS variant_public_name
+FROM materials m
+JOIN material_types t ON t.id = m.material_type_id
+JOIN website_material_types wt ON wt.material_type_id = m.material_type_id
+JOIN material_balances b ON b.material_id = m.id
+LEFT JOIN website_color_names cn ON cn.color = lower(btrim(m.color_name))
+LEFT JOIN website_materials w ON w.material_id = m.id
+LEFT JOIN website_material_type_names tn ON tn.material_type_id = m.material_type_id
+LEFT JOIN website_material_variant_names vn ON vn.variant_id = m.variant_id
+WHERE m.active AND m.deleted_at IS NULL
+ORDER BY lower(t.name), lower(COALESCE(m.color_name, m.name)), m.id
+`
+
+type ListPublicWebsiteMaterialsRow struct {
+	GroupSlug         string
+	TypeName          string
+	Name              string
+	ColorName         *string
+	ColorHex          *string
+	Variant           *string
+	Manufacturer      *string
+	Available         bool
+	ColorPublicName   []byte
+	PublicName        []byte
+	TypePublicName    []byte
+	VariantPublicName []byte
+}
+
+// Active articles of the types on the website, without quantities: only whether there is any.
+func (q *Queries) ListPublicWebsiteMaterials(ctx context.Context) ([]ListPublicWebsiteMaterialsRow, error) {
+	rows, err := q.db.Query(ctx, listPublicWebsiteMaterials)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublicWebsiteMaterialsRow{}
+	for rows.Next() {
+		var i ListPublicWebsiteMaterialsRow
+		if err := rows.Scan(
+			&i.GroupSlug,
+			&i.TypeName,
+			&i.Name,
+			&i.ColorName,
+			&i.ColorHex,
+			&i.Variant,
+			&i.Manufacturer,
+			&i.Available,
+			&i.ColorPublicName,
+			&i.PublicName,
+			&i.TypePublicName,
+			&i.VariantPublicName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPublicWebsitePosts = `-- name: ListPublicWebsitePosts :many
 SELECT id, slug, title, summary, body, link_label, link_url, color_id, banner_image_id, cover_image_id, published_at, version, created_at, updated_at, pattern FROM website_posts WHERE published_at <= $1::timestamptz
 ORDER BY published_at DESC, id DESC LIMIT $3 OFFSET $2
@@ -655,21 +564,12 @@ func (q *Queries) ListPublicWebsitePosts(ctx context.Context, arg ListPublicWebs
 }
 
 const listTakenWebsiteSlugs = `-- name: ListTakenWebsiteSlugs :many
-SELECT x.slug FROM (
-    SELECT 'post'::text AS kind, p.id, p.slug FROM website_posts p
-    UNION ALL SELECT 'device'::text, d.id, d.slug FROM website_devices d
-    UNION ALL SELECT 'group'::text, g.id, g.slug FROM website_material_groups g
-) x WHERE x.kind = $1::text AND (x.slug = $2::text OR x.slug LIKE $2::text || '-%')
+SELECT slug FROM website_posts WHERE slug = $1::text OR slug LIKE $1::text || '-%'
 `
 
-type ListTakenWebsiteSlugsParams struct {
-	Kind string
-	Slug string
-}
-
-// The addresses of one kind (post, device, group) that are the wanted one or a numbered form of it.
-func (q *Queries) ListTakenWebsiteSlugs(ctx context.Context, arg ListTakenWebsiteSlugsParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, listTakenWebsiteSlugs, arg.Kind, arg.Slug)
+// The addresses of posts that are the wanted one or a numbered form of it.
+func (q *Queries) ListTakenWebsiteSlugs(ctx context.Context, slug string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listTakenWebsiteSlugs, slug)
 	if err != nil {
 		return nil, err
 	}
@@ -681,6 +581,54 @@ func (q *Queries) ListTakenWebsiteSlugs(ctx context.Context, arg ListTakenWebsit
 			return nil, err
 		}
 		items = append(items, slug)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWebsiteArticleNames = `-- name: ListWebsiteArticleNames :many
+SELECT material_id, name FROM website_materials ORDER BY material_id
+`
+
+func (q *Queries) ListWebsiteArticleNames(ctx context.Context) ([]WebsiteMaterial, error) {
+	rows, err := q.db.Query(ctx, listWebsiteArticleNames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WebsiteMaterial{}
+	for rows.Next() {
+		var i WebsiteMaterial
+		if err := rows.Scan(&i.MaterialID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWebsiteColorNames = `-- name: ListWebsiteColorNames :many
+SELECT color, name FROM website_color_names ORDER BY color
+`
+
+func (q *Queries) ListWebsiteColorNames(ctx context.Context) ([]WebsiteColorName, error) {
+	rows, err := q.db.Query(ctx, listWebsiteColorNames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WebsiteColorName{}
+	for rows.Next() {
+		var i WebsiteColorName
+		if err := rows.Scan(&i.Color, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -752,90 +700,12 @@ func (q *Queries) ListWebsiteColors(ctx context.Context) ([]WebsiteColor, error)
 	return items, nil
 }
 
-const listWebsiteDeviceMachines = `-- name: ListWebsiteDeviceMachines :many
-SELECT l.device_id, l.machine_id, m.name FROM website_device_machines l JOIN machines m ON m.id = l.machine_id ORDER BY lower(m.name), m.id
-`
-
-type ListWebsiteDeviceMachinesRow struct {
-	DeviceID  uuid.UUID
-	MachineID uuid.UUID
-	Name      string
-}
-
-func (q *Queries) ListWebsiteDeviceMachines(ctx context.Context) ([]ListWebsiteDeviceMachinesRow, error) {
-	rows, err := q.db.Query(ctx, listWebsiteDeviceMachines)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListWebsiteDeviceMachinesRow{}
-	for rows.Next() {
-		var i ListWebsiteDeviceMachinesRow
-		if err := rows.Scan(&i.DeviceID, &i.MachineID, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listWebsiteDevices = `-- name: ListWebsiteDevices :many
-
-SELECT id, slug, name, category, kind, summary, specs, ideas, steps, image_id, scene_image_id, material_group_id, published, show_live, position, version, created_at, updated_at, on_start_page FROM website_devices WHERE published OR NOT $1::boolean ORDER BY position, created_at, id
-`
-
-// Devices -----------------------------------------------------------------------------------------------------
-func (q *Queries) ListWebsiteDevices(ctx context.Context, onlyPublished bool) ([]WebsiteDevice, error) {
-	rows, err := q.db.Query(ctx, listWebsiteDevices, onlyPublished)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []WebsiteDevice{}
-	for rows.Next() {
-		var i WebsiteDevice
-		if err := rows.Scan(
-			&i.ID,
-			&i.Slug,
-			&i.Name,
-			&i.Category,
-			&i.Kind,
-			&i.Summary,
-			&i.Specs,
-			&i.Ideas,
-			&i.Steps,
-			&i.ImageID,
-			&i.SceneImageID,
-			&i.MaterialGroupID,
-			&i.Published,
-			&i.ShowLive,
-			&i.Position,
-			&i.Version,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.OnStartPage,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listWebsiteImageUses = `-- name: ListWebsiteImageUses :many
 SELECT 'color'::text AS kind, c.id, c.name FROM website_colors c WHERE c.default_image_id = $1::uuid
 UNION ALL
 SELECT 'post'::text, p.id, (p.title->>'de')::text FROM website_posts p WHERE p.banner_image_id = $1::uuid OR p.cover_image_id = $1::uuid
 UNION ALL
 SELECT 'announcement'::text, a.id, (CASE WHEN a.on_website THEN a.title->>'de' ELSE 'Announcement' END)::text FROM announcements a WHERE a.image_id = $1::uuid
-UNION ALL
-SELECT 'device'::text, d.id, d.name FROM website_devices d WHERE d.image_id = $1::uuid OR d.scene_image_id = $1::uuid
 `
 
 type ListWebsiteImageUsesRow struct {
@@ -929,7 +799,7 @@ func (q *Queries) ListWebsiteImages(ctx context.Context) ([]ListWebsiteImagesRow
 }
 
 const listWebsiteLiveMachines = `-- name: ListWebsiteLiveMachines :many
-SELECT l.machine_id, d.slug, d.on_start_page, m.condition, m.condition_until,
+SELECT l.machine_id, m.name, l.device_slug, m.condition, m.condition_until,
        EXISTS (SELECT 1 FROM machine_runs r WHERE r.machine_id = m.id AND r.deleted_at IS NULL
                AND ((r.source = 'manual' AND r.state IS NULL AND r.ended_at > $1::timestamptz)
                     OR (r.source = 'recorded' AND r.state = 'running'
@@ -938,9 +808,11 @@ SELECT l.machine_id, d.slug, d.on_start_page, m.condition, m.condition_until,
                                         WHERE a.machine_id = m.id AND a.ended_at IS NULL
                                           AND a.runtime_state IS DISTINCT FROM 'disconnected'
                                           AND c.last_heartbeat_at > $3::timestamptz)))))::boolean AS running
-FROM website_device_machines l JOIN website_devices d ON d.id = l.device_id JOIN machines m ON m.id = l.machine_id
-WHERE d.published AND d.show_live AND m.status <> 'retired'
-ORDER BY d.position, d.created_at, lower(m.name), m.id
+FROM website_machines l
+JOIN machines m ON m.id = l.machine_id
+JOIN website_places p ON p.kind = 'device' AND p.slug = l.device_slug
+WHERE m.status <> 'retired'
+ORDER BY p.position, lower(m.name), m.id
 `
 
 type ListWebsiteLiveMachinesParams struct {
@@ -951,17 +823,17 @@ type ListWebsiteLiveMachinesParams struct {
 
 type ListWebsiteLiveMachinesRow struct {
 	MachineID      uuid.UUID
-	Slug           string
-	OnStartPage    bool
+	Name           string
+	DeviceSlug     string
 	Condition      string
 	ConditionUntil pgtype.Date
 	Running        bool
 }
 
-// Machines of published descriptions with show_live, with what decides whether a visitor can use them. The note of the
-// machine's status is internal and not selected. A manual run is running until its planned end. A recorded run ends when
-// the connector says so; one whose estimated end is before overdue_before no longer counts while no connector that was
-// heard from after online_since is connected to the printer, because nobody would report its end.
+// Machines with a device of the website, with what decides whether a visitor can use them. The note of the machine's
+// status is internal and not selected. A manual run is running until its planned end. A recorded run ends when the
+// connector says so; one whose estimated end is before overdue_before no longer counts while no connector that was heard
+// from after online_since is connected to the printer, because nobody would report its end.
 func (q *Queries) ListWebsiteLiveMachines(ctx context.Context, arg ListWebsiteLiveMachinesParams) ([]ListWebsiteLiveMachinesRow, error) {
 	rows, err := q.db.Query(ctx, listWebsiteLiveMachines, arg.Now, arg.OverdueBefore, arg.OnlineSince)
 	if err != nil {
@@ -973,8 +845,8 @@ func (q *Queries) ListWebsiteLiveMachines(ctx context.Context, arg ListWebsiteLi
 		var i ListWebsiteLiveMachinesRow
 		if err := rows.Scan(
 			&i.MachineID,
-			&i.Slug,
-			&i.OnStartPage,
+			&i.Name,
+			&i.DeviceSlug,
 			&i.Condition,
 			&i.ConditionUntil,
 			&i.Running,
@@ -989,89 +861,25 @@ func (q *Queries) ListWebsiteLiveMachines(ctx context.Context, arg ListWebsiteLi
 	return items, nil
 }
 
-const listWebsiteMachineChoices = `-- name: ListWebsiteMachineChoices :many
-SELECT id, name FROM machines WHERE status <> 'retired' ORDER BY lower(name), id
-`
-
-type ListWebsiteMachineChoicesRow struct {
-	ID   uuid.UUID
-	Name string
-}
-
-func (q *Queries) ListWebsiteMachineChoices(ctx context.Context) ([]ListWebsiteMachineChoicesRow, error) {
-	rows, err := q.db.Query(ctx, listWebsiteMachineChoices)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListWebsiteMachineChoicesRow{}
-	for rows.Next() {
-		var i ListWebsiteMachineChoicesRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listWebsiteMaterialGroups = `-- name: ListWebsiteMaterialGroups :many
-
-SELECT id, slug, name, description, shape, position, version, created_at, updated_at FROM website_material_groups ORDER BY position, created_at, id
-`
-
-// Material ----------------------------------------------------------------------------------------------------
-func (q *Queries) ListWebsiteMaterialGroups(ctx context.Context) ([]WebsiteMaterialGroup, error) {
-	rows, err := q.db.Query(ctx, listWebsiteMaterialGroups)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []WebsiteMaterialGroup{}
-	for rows.Next() {
-		var i WebsiteMaterialGroup
-		if err := rows.Scan(
-			&i.ID,
-			&i.Slug,
-			&i.Name,
-			&i.Description,
-			&i.Shape,
-			&i.Position,
-			&i.Version,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listWebsiteMaterialTypes = `-- name: ListWebsiteMaterialTypes :many
-SELECT t.id, t.name, w.group_id, COALESCE(w.show_all, false)::boolean AS show_all, n.name AS public_name
+
+SELECT t.id, t.name, w.group_slug, n.name AS public_name
 FROM material_types t
 LEFT JOIN website_material_types w ON w.material_type_id = t.id
 LEFT JOIN website_material_type_names n ON n.material_type_id = t.id
-WHERE t.active OR w.group_id IS NOT NULL
+WHERE t.active OR w.group_slug IS NOT NULL
 ORDER BY lower(t.name), t.id
 `
 
 type ListWebsiteMaterialTypesRow struct {
 	ID         uuid.UUID
 	Name       string
-	GroupID    *uuid.UUID
-	ShowAll    bool
+	GroupSlug  *string
 	PublicName []byte
 }
 
-// Active material types and those already in a group.
+// Material ----------------------------------------------------------------------------------------------------
+// Active material types and those on the website.
 func (q *Queries) ListWebsiteMaterialTypes(ctx context.Context) ([]ListWebsiteMaterialTypesRow, error) {
 	rows, err := q.db.Query(ctx, listWebsiteMaterialTypes)
 	if err != nil {
@@ -1084,8 +892,7 @@ func (q *Queries) ListWebsiteMaterialTypes(ctx context.Context) ([]ListWebsiteMa
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
-			&i.GroupID,
-			&i.ShowAll,
+			&i.GroupSlug,
 			&i.PublicName,
 		); err != nil {
 			return nil, err
@@ -1160,65 +967,26 @@ func (q *Queries) ListWebsiteMaterialVariants(ctx context.Context) ([]ListWebsit
 	return items, nil
 }
 
-const listWebsiteMaterials = `-- name: ListWebsiteMaterials :many
-SELECT m.id, m.material_type_id, t.name AS type_name, m.name, m.color_name, m.color_hex, m.variant, m.manufacturer,
-       (b.quantity > 0)::boolean AS available, w.shown, w.name AS public_name, tn.name AS type_public_name, vn.name AS variant_public_name, wt.group_id,
-       (wt.group_id IS NOT NULL AND COALESCE(w.shown, wt.show_all))::boolean AS public
-FROM materials m
-JOIN material_types t ON t.id = m.material_type_id
-JOIN material_balances b ON b.material_id = m.id
-LEFT JOIN website_material_types wt ON wt.material_type_id = m.material_type_id
-LEFT JOIN website_materials w ON w.material_id = m.id
-LEFT JOIN website_material_type_names tn ON tn.material_type_id = m.material_type_id
-LEFT JOIN website_material_variant_names vn ON vn.variant_id = m.variant_id
-WHERE m.active AND m.deleted_at IS NULL AND (t.active OR wt.group_id IS NOT NULL)
-ORDER BY lower(t.name), lower(COALESCE(m.color_name, m.name)), m.id
+const listWebsitePlaces = `-- name: ListWebsitePlaces :many
+
+SELECT kind, slug, name, position FROM website_places WHERE kind = $1 ORDER BY position, slug
 `
 
-type ListWebsiteMaterialsRow struct {
-	ID                uuid.UUID
-	MaterialTypeID    uuid.UUID
-	TypeName          string
-	Name              string
-	ColorName         *string
-	ColorHex          *string
-	Variant           *string
-	Manufacturer      *string
-	Available         bool
-	Shown             *bool
-	PublicName        []byte
-	TypePublicName    []byte
-	VariantPublicName []byte
-	GroupID           *uuid.UUID
-	Public            bool
-}
-
-// Active articles, without quantities: only whether there is any.
-func (q *Queries) ListWebsiteMaterials(ctx context.Context) ([]ListWebsiteMaterialsRow, error) {
-	rows, err := q.db.Query(ctx, listWebsiteMaterials)
+// Places of the website ---------------------------------------------------------------------------------------
+func (q *Queries) ListWebsitePlaces(ctx context.Context, kind string) ([]WebsitePlace, error) {
+	rows, err := q.db.Query(ctx, listWebsitePlaces, kind)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListWebsiteMaterialsRow{}
+	items := []WebsitePlace{}
 	for rows.Next() {
-		var i ListWebsiteMaterialsRow
+		var i WebsitePlace
 		if err := rows.Scan(
-			&i.ID,
-			&i.MaterialTypeID,
-			&i.TypeName,
+			&i.Kind,
+			&i.Slug,
 			&i.Name,
-			&i.ColorName,
-			&i.ColorHex,
-			&i.Variant,
-			&i.Manufacturer,
-			&i.Available,
-			&i.Shown,
-			&i.PublicName,
-			&i.TypePublicName,
-			&i.VariantPublicName,
-			&i.GroupID,
-			&i.Public,
+			&i.Position,
 		); err != nil {
 			return nil, err
 		}
@@ -1308,36 +1076,73 @@ func (q *Queries) LockWebsiteImage(ctx context.Context, id uuid.UUID) (uuid.UUID
 	return id_2, err
 }
 
+const lockWebsitePlaces = `-- name: LockWebsitePlaces :exec
+LOCK TABLE website_places IN SHARE ROW EXCLUSIVE MODE
+`
+
+// Two starting servers replace the places one after the other; readers are not held up.
+func (q *Queries) LockWebsitePlaces(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockWebsitePlaces)
+	return err
+}
+
+const putWebsiteColorName = `-- name: PutWebsiteColorName :exec
+INSERT INTO website_color_names (color, name) VALUES (lower(btrim($1::text)), $2)
+ON CONFLICT (color) DO UPDATE SET name = EXCLUDED.name
+`
+
+type PutWebsiteColorNameParams struct {
+	Color string
+	Name  []byte
+}
+
+func (q *Queries) PutWebsiteColorName(ctx context.Context, arg PutWebsiteColorNameParams) error {
+	_, err := q.db.Exec(ctx, putWebsiteColorName, arg.Color, arg.Name)
+	return err
+}
+
+const putWebsiteMachine = `-- name: PutWebsiteMachine :exec
+INSERT INTO website_machines (machine_id, device_slug) VALUES ($1, $2)
+ON CONFLICT (machine_id) DO UPDATE SET device_slug = EXCLUDED.device_slug
+`
+
+type PutWebsiteMachineParams struct {
+	MachineID  uuid.UUID
+	DeviceSlug string
+}
+
+func (q *Queries) PutWebsiteMachine(ctx context.Context, arg PutWebsiteMachineParams) error {
+	_, err := q.db.Exec(ctx, putWebsiteMachine, arg.MachineID, arg.DeviceSlug)
+	return err
+}
+
 const putWebsiteMaterial = `-- name: PutWebsiteMaterial :exec
-INSERT INTO website_materials (material_id, shown, name) VALUES ($1, $2, $3)
-ON CONFLICT (material_id) DO UPDATE SET shown = EXCLUDED.shown, name = EXCLUDED.name
+INSERT INTO website_materials (material_id, name) VALUES ($1, $2)
+ON CONFLICT (material_id) DO UPDATE SET name = EXCLUDED.name
 `
 
 type PutWebsiteMaterialParams struct {
 	MaterialID uuid.UUID
-	Shown      *bool
 	Name       []byte
 }
 
 func (q *Queries) PutWebsiteMaterial(ctx context.Context, arg PutWebsiteMaterialParams) error {
-	_, err := q.db.Exec(ctx, putWebsiteMaterial, arg.MaterialID, arg.Shown, arg.Name)
+	_, err := q.db.Exec(ctx, putWebsiteMaterial, arg.MaterialID, arg.Name)
 	return err
 }
 
 const putWebsiteMaterialType = `-- name: PutWebsiteMaterialType :exec
-INSERT INTO website_material_types (material_type_id, group_id, show_all)
-VALUES ($1, $2, $3)
-ON CONFLICT (material_type_id) DO UPDATE SET group_id = EXCLUDED.group_id, show_all = EXCLUDED.show_all
+INSERT INTO website_material_types (material_type_id, group_slug) VALUES ($1, $2)
+ON CONFLICT (material_type_id) DO UPDATE SET group_slug = EXCLUDED.group_slug
 `
 
 type PutWebsiteMaterialTypeParams struct {
 	MaterialTypeID uuid.UUID
-	GroupID        uuid.UUID
-	ShowAll        bool
+	GroupSlug      string
 }
 
 func (q *Queries) PutWebsiteMaterialType(ctx context.Context, arg PutWebsiteMaterialTypeParams) error {
-	_, err := q.db.Exec(ctx, putWebsiteMaterialType, arg.MaterialTypeID, arg.GroupID, arg.ShowAll)
+	_, err := q.db.Exec(ctx, putWebsiteMaterialType, arg.MaterialTypeID, arg.GroupSlug)
 	return err
 }
 
@@ -1485,78 +1290,6 @@ func (q *Queries) UpdateWebsiteColor(ctx context.Context, arg UpdateWebsiteColor
 	return i, err
 }
 
-const updateWebsiteDevice = `-- name: UpdateWebsiteDevice :one
-UPDATE website_devices SET slug = $1, name = $2, category = $3, kind = $4, summary = $5,
-    specs = $6, ideas = $7, steps = $8, image_id = $9, scene_image_id = $10,
-    material_group_id = $11, published = $12, show_live = $13,
-    on_start_page = $14, position = $15,
-    version = version + 1, updated_at = now()
-WHERE id = $16 RETURNING id, slug, name, category, kind, summary, specs, ideas, steps, image_id, scene_image_id, material_group_id, published, show_live, position, version, created_at, updated_at, on_start_page
-`
-
-type UpdateWebsiteDeviceParams struct {
-	Slug            string
-	Name            string
-	Category        []byte
-	Kind            []byte
-	Summary         []byte
-	Specs           []byte
-	Ideas           []byte
-	Steps           []byte
-	ImageID         *uuid.UUID
-	SceneImageID    *uuid.UUID
-	MaterialGroupID *uuid.UUID
-	Published       bool
-	ShowLive        bool
-	OnStartPage     bool
-	Position        int32
-	ID              uuid.UUID
-}
-
-func (q *Queries) UpdateWebsiteDevice(ctx context.Context, arg UpdateWebsiteDeviceParams) (WebsiteDevice, error) {
-	row := q.db.QueryRow(ctx, updateWebsiteDevice,
-		arg.Slug,
-		arg.Name,
-		arg.Category,
-		arg.Kind,
-		arg.Summary,
-		arg.Specs,
-		arg.Ideas,
-		arg.Steps,
-		arg.ImageID,
-		arg.SceneImageID,
-		arg.MaterialGroupID,
-		arg.Published,
-		arg.ShowLive,
-		arg.OnStartPage,
-		arg.Position,
-		arg.ID,
-	)
-	var i WebsiteDevice
-	err := row.Scan(
-		&i.ID,
-		&i.Slug,
-		&i.Name,
-		&i.Category,
-		&i.Kind,
-		&i.Summary,
-		&i.Specs,
-		&i.Ideas,
-		&i.Steps,
-		&i.ImageID,
-		&i.SceneImageID,
-		&i.MaterialGroupID,
-		&i.Published,
-		&i.ShowLive,
-		&i.Position,
-		&i.Version,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.OnStartPage,
-	)
-	return i, err
-}
-
 const updateWebsiteImage = `-- name: UpdateWebsiteImage :execrows
 UPDATE website_images SET name = $1, alt = $2, credit = $3, credit_url = $4,
     license = $5, license_url = $6, version = version + 1, updated_at = now()
@@ -1589,45 +1322,6 @@ func (q *Queries) UpdateWebsiteImage(ctx context.Context, arg UpdateWebsiteImage
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const updateWebsiteMaterialGroup = `-- name: UpdateWebsiteMaterialGroup :one
-UPDATE website_material_groups SET slug = $1, name = $2, description = $3, shape = $4,
-    position = $5, version = version + 1, updated_at = now()
-WHERE id = $6 RETURNING id, slug, name, description, shape, position, version, created_at, updated_at
-`
-
-type UpdateWebsiteMaterialGroupParams struct {
-	Slug        string
-	Name        []byte
-	Description []byte
-	Shape       string
-	Position    int32
-	ID          uuid.UUID
-}
-
-func (q *Queries) UpdateWebsiteMaterialGroup(ctx context.Context, arg UpdateWebsiteMaterialGroupParams) (WebsiteMaterialGroup, error) {
-	row := q.db.QueryRow(ctx, updateWebsiteMaterialGroup,
-		arg.Slug,
-		arg.Name,
-		arg.Description,
-		arg.Shape,
-		arg.Position,
-		arg.ID,
-	)
-	var i WebsiteMaterialGroup
-	err := row.Scan(
-		&i.ID,
-		&i.Slug,
-		&i.Name,
-		&i.Description,
-		&i.Shape,
-		&i.Position,
-		&i.Version,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
 }
 
 const updateWebsitePost = `-- name: UpdateWebsitePost :one
@@ -1687,14 +1381,49 @@ func (q *Queries) UpdateWebsitePost(ctx context.Context, arg UpdateWebsitePostPa
 	return i, err
 }
 
+const websiteDeviceIsAllowed = `-- name: WebsiteDeviceIsAllowed :one
+SELECT (EXISTS (SELECT 1 FROM website_places WHERE kind = 'device' AND slug = $1::text)
+     OR EXISTS (SELECT 1 FROM website_machines WHERE machine_id = $2 AND device_slug = $1::text))::boolean AS allowed
+`
+
+type WebsiteDeviceIsAllowedParams struct {
+	Slug      string
+	MachineID uuid.UUID
+}
+
+// A machine may take a device the website has, or keep the one it has.
+func (q *Queries) WebsiteDeviceIsAllowed(ctx context.Context, arg WebsiteDeviceIsAllowedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, websiteDeviceIsAllowed, arg.Slug, arg.MachineID)
+	var allowed bool
+	err := row.Scan(&allowed)
+	return allowed, err
+}
+
+const websiteGroupIsAllowed = `-- name: WebsiteGroupIsAllowed :one
+SELECT (EXISTS (SELECT 1 FROM website_places WHERE kind = 'material_group' AND slug = $1::text)
+     OR EXISTS (SELECT 1 FROM website_material_types WHERE material_type_id = $2 AND group_slug = $1::text))::boolean AS allowed
+`
+
+type WebsiteGroupIsAllowedParams struct {
+	Slug           string
+	MaterialTypeID uuid.UUID
+}
+
+// A material type may take a group the website has, or keep the one it has.
+func (q *Queries) WebsiteGroupIsAllowed(ctx context.Context, arg WebsiteGroupIsAllowedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, websiteGroupIsAllowed, arg.Slug, arg.MaterialTypeID)
+	var allowed bool
+	err := row.Scan(&allowed)
+	return allowed, err
+}
+
 const websiteImageIsPublic = `-- name: WebsiteImageIsPublic :one
 SELECT (EXISTS (SELECT 1 FROM website_posts p JOIN website_colors c ON c.id = p.color_id
                 WHERE p.published_at <= $1::timestamptz
                   AND (p.banner_image_id = $2::uuid OR p.cover_image_id = $2::uuid
                        OR (p.cover_image_id IS NULL AND c.default_image_id = $2::uuid)))
      OR EXISTS (SELECT 1 FROM announcements a WHERE a.image_id = $2::uuid AND a.on_website
-                AND a.starts_at <= $1::timestamptz AND (a.ends_at IS NULL OR a.ends_at > $1::timestamptz))
-     OR EXISTS (SELECT 1 FROM website_devices d WHERE d.published AND (d.image_id = $2::uuid OR d.scene_image_id = $2::uuid)))::boolean AS public
+                AND a.starts_at <= $1::timestamptz AND (a.ends_at IS NULL OR a.ends_at > $1::timestamptz)))::boolean AS public
 `
 
 type WebsiteImageIsPublicParams struct {
@@ -1715,16 +1444,28 @@ SELECT (EXISTS (SELECT 1 FROM website_posts p JOIN website_colors c ON c.id = p.
                 WHERE p.published_at IS NOT NULL
                   AND (p.banner_image_id = $1::uuid OR p.cover_image_id = $1::uuid
                        OR (p.cover_image_id IS NULL AND c.default_image_id = $1::uuid)))
-     OR EXISTS (SELECT 1 FROM announcements a WHERE a.image_id = $1::uuid AND a.on_website)
-     OR EXISTS (SELECT 1 FROM website_devices d WHERE d.published AND (d.image_id = $1::uuid OR d.scene_image_id = $1::uuid)))::boolean AS public
+     OR EXISTS (SELECT 1 FROM announcements a WHERE a.image_id = $1::uuid AND a.on_website))::boolean AS public
 `
 
-// True while a published or planned post, an announcement on the website (in any period) or a published device uses the image.
+// True while a published or planned post or an announcement on the website (in any period) uses the image.
 func (q *Queries) WebsiteImageIsPublicOrPlanned(ctx context.Context, id uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, websiteImageIsPublicOrPlanned, id)
 	var public bool
 	err := row.Scan(&public)
 	return public, err
+}
+
+const websiteMachineExists = `-- name: WebsiteMachineExists :one
+
+SELECT EXISTS (SELECT 1 FROM machines WHERE id = $1)::boolean AS found
+`
+
+// Machines ----------------------------------------------------------------------------------------------------
+func (q *Queries) WebsiteMachineExists(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, websiteMachineExists, id)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
 }
 
 const websiteMaterialExists = `-- name: WebsiteMaterialExists :one

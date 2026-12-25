@@ -19,14 +19,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PublicWebsiteMaterialItem } from './publicWebsiteMaterialItem';
-import type { WebsiteMaterialShape } from './websiteMaterialShape';
 import type { WebsiteSlug } from './websiteSlug';
 import type { WebsiteText } from './websiteText';
 
 export interface PublicWebsiteMaterialGroup {
   slug: WebsiteSlug;
   name: WebsiteText;
-  description: WebsiteText | null;
-  shape: WebsiteMaterialShape;
   items: PublicWebsiteMaterialItem[];
 }
