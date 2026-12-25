@@ -287,7 +287,7 @@ describe('working group overview for people inside', () => {
     expect(screen.getByRole('img', { name: /120\.00 spent and .*30\.00 reserved of .*500\.00/ })).toBeInTheDocument();
 
     // The machines and places with their status; it is set in Workshop.
-    const machines = screen.getByRole('region', { name: /^Our machines/ });
+    const machines = screen.getByRole('region', { name: /^Machines/ });
     expect(await within(machines).findByText('Prusa CORE One')).toBeInTheDocument();
     expect(within(machines).getByText('With limits')).toBeInTheDocument();
     expect(within(machines).getByText(/Nozzle worn, back around 3 Dec/)).toBeInTheDocument();
@@ -378,7 +378,7 @@ describe('working group overview for people outside', () => {
     expect(screen.queryByText('Open tickets')).not.toBeInTheDocument();
     expect(screen.queryByText('Budget free')).not.toBeInTheDocument();
     // The machines tile shows the status to everybody.
-    const machines = await screen.findByRole('region', { name: /^Our machines/ });
+    const machines = await screen.findByRole('region', { name: /^Machines/ });
     expect(await within(machines).findByText('With limits')).toBeInTheDocument();
     expect(screen.getByText('Looks after the 3D printers.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Pin a note' })).not.toBeInTheDocument();
