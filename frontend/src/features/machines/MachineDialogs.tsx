@@ -19,27 +19,13 @@ import {
   createWorkingGroupTicket,
   setWorkingGroupPlaceStatus,
 } from '../../api/generated/working-groups/working-groups';
-import { apiErrorCode } from '../../api/http-client';
 import { DateInput } from '../../app/DateInput';
 import { DecimalField } from '../../app/DecimalField';
 import { decimalNumber } from '../../app/decimalInput';
 import { useNotify } from '../../app/toasts';
-import { taskErrorText } from '../workinggroups/useWgMutation';
-import { openTicketsOf, type MachineItem } from './machineModel';
+import { formatWholeHours, machineErrorText, openTicketsOf, type MachineItem } from './machineModel';
 import { machineHoursOptions, useMachineMutation, useTickets } from './queries';
 import { Overlay } from './Overlay';
-
-const ERROR_TEXT: Record<string, string> = {
-  machine_maintenance_running: 'Another maintenance is being done on this machine. Finish or stop it first.',
-  machine_retired: 'This machine is retired.',
-  assignee_not_in_group: 'This person is not in the working group of the machine.',
-};
-
-/** The message of a failed change to a machine or its maintenance. */
-export function machineErrorText(error: unknown): string {
-  const code = apiErrorCode(error);
-  return (code && ERROR_TEXT[code]) || taskErrorText(error, 'Check the fields and your connection, then try again.');
-}
 
 /**
  * The dialog of this area. It is placed on the page body: opened from a detail panel it would otherwise stay inside
@@ -358,9 +344,6 @@ export function ReportProblemDialog({ item, onClose }: { item: MachineItem; onCl
     </MachineDialog>
   );
 }
-
-const hoursText = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
-export const formatWholeHours = (hours: number) => `${hoursText.format(hours)} h`;
 
 /** Now and then somebody types in what the counter of the machine says; from there the application goes on counting. */
 export function HoursDialog({ item, onClose }: { item: MachineItem; onClose: () => void }) {

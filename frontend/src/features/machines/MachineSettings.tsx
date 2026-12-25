@@ -23,10 +23,8 @@ import { useCan } from '../machinelogbook/shared/useCan';
 import { MachineOnWebsite } from '../website/MachineOnWebsite';
 import { workingGroupsOptions } from '../workinggroups/queries';
 import { plural } from '../workinggroups/taskModel';
-import { useDetection } from './Filament';
-import { machineErrorText } from './MachineDialogs';
-import type { MachineItem } from './machineModel';
-import { useMachineMutation, useMachineRights } from './queries';
+import { machineErrorText, type MachineItem } from './machineModel';
+import { useDetection, useMachineMutation, useMachineRights } from './queries';
 
 /** The body of an update that leaves everything as it is; an omitted field would be cleared. */
 const asUpdate = (machine: Machine): UpdateMachineRequest => ({

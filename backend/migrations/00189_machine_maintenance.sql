@@ -150,10 +150,16 @@ ALTER TABLE working_group_tickets
     ADD CONSTRAINT working_group_tickets_column_check CHECK (group_id IS NULL AND column_id IS NULL OR group_id IS NOT NULL AND (status = 'planned') = (column_id IS NOT NULL));
 
 -- Open repeating to-dos about a machine become plans with the interval, the assignee, the date and what was counted so
--- far. The id stays, so the comments and the done to-dos of the series find their plan.
+-- far. The id stays, so the comments find their plan; the done to-dos of a series find it by machine, title and
+-- interval. Somebody who is not in the group that looks after the machine now does not stay assigned.
+--
+-- Two things have no place on a plan and end here: the link of such a to-do to a purchase or project, and the due date of
+-- one that repeats only by hours or runs (it was an estimate).
 INSERT INTO machine_maintenance_plans (id, machine_id, task, every_days, every_run_hours, every_runs, assignee_person_id,
                                        counting_since, due_on, created_by_person_id, created_at, updated_at)
-SELECT t.id, t.machine_id, t.title, t.repeat_every_days, t.repeat_every_run_hours, t.repeat_every_runs, t.assignee_person_id,
+SELECT t.id, t.machine_id, t.title, t.repeat_every_days, t.repeat_every_run_hours, t.repeat_every_runs,
+       (SELECT mb.person_id FROM working_group_machines wm JOIN working_group_members mb ON mb.group_id = wm.group_id
+        WHERE wm.machine_id = t.machine_id AND mb.person_id = t.assignee_person_id),
        COALESCE(t.usage_since, t.created_at), CASE WHEN t.repeat_every_days IS NOT NULL THEN t.due_on END,
        t.created_by_person_id, t.created_at, t.updated_at
 FROM working_group_todos t
@@ -163,7 +169,9 @@ WHERE t.machine_id IS NOT NULL AND t.done_at IS NULL
 -- The done ones become the history of the machine. Who did them was never recorded.
 INSERT INTO machine_maintenance_records (id, machine_id, plan_id, kind, task, done_at, created_at)
 SELECT t.id, t.machine_id,
-       (SELECT p.id FROM machine_maintenance_plans p WHERE p.machine_id = t.machine_id AND p.task = t.title ORDER BY p.created_at DESC, p.id DESC LIMIT 1),
+       (SELECT p.id FROM machine_maintenance_plans p WHERE p.machine_id = t.machine_id AND p.task = t.title
+        ORDER BY (p.every_days IS NOT DISTINCT FROM t.repeat_every_days AND p.every_run_hours IS NOT DISTINCT FROM t.repeat_every_run_hours
+                  AND p.every_runs IS NOT DISTINCT FROM t.repeat_every_runs) DESC, p.created_at DESC, p.id DESC LIMIT 1),
        'maintenance', t.title, t.done_at, t.done_at
 FROM working_group_todos t
 WHERE t.machine_id IS NOT NULL AND t.done_at IS NOT NULL
@@ -172,7 +180,9 @@ WHERE t.machine_id IS NOT NULL AND t.done_at IS NOT NULL
 -- Their comments stay with their author and time.
 INSERT INTO machine_maintenance_records (id, machine_id, plan_id, kind, task, note, done_at, done_by_person_id, created_at)
 SELECT c.id, t.machine_id,
-       (SELECT p.id FROM machine_maintenance_plans p WHERE p.machine_id = t.machine_id AND p.task = t.title ORDER BY (p.id = t.id) DESC, p.created_at DESC, p.id DESC LIMIT 1),
+       (SELECT p.id FROM machine_maintenance_plans p WHERE p.machine_id = t.machine_id AND p.task = t.title
+        ORDER BY (p.id = t.id) DESC, (p.every_days IS NOT DISTINCT FROM t.repeat_every_days AND p.every_run_hours IS NOT DISTINCT FROM t.repeat_every_run_hours
+                  AND p.every_runs IS NOT DISTINCT FROM t.repeat_every_runs) DESC, p.created_at DESC, p.id DESC LIMIT 1),
        'note', t.title, c.text, c.created_at, c.author_person_id, c.created_at
 FROM working_group_comments c
 JOIN working_group_todos t ON t.id = c.todo_id
@@ -204,13 +214,13 @@ INSERT INTO working_group_todos (id, group_id, title, assignee_person_id, due_on
                                  machine_id, repeat_every_run_hours, repeat_every_runs, usage_since, created_at, updated_at)
 SELECT p.id, wm.group_id, p.task, p.assignee_person_id, COALESCE(p.due_on, current_date + 365),
        (SELECT c.id FROM working_group_columns c WHERE c.group_id = wm.group_id ORDER BY c.position, c.id LIMIT 1),
-       LEAST(p.every_days, 730), p.created_by_person_id, p.machine_id, p.every_run_hours, p.every_runs, p.counting_since, p.created_at, p.updated_at
+       CASE WHEN p.every_days IS NOT NULL THEN LEAST(p.every_days, 730) END, p.created_by_person_id, p.machine_id, p.every_run_hours, p.every_runs, p.counting_since, p.created_at, p.updated_at
 FROM machine_maintenance_plans p JOIN working_group_machines wm ON wm.machine_id = p.machine_id;
 
 INSERT INTO working_group_comments (id, todo_id, author_person_id, text, internal, created_at)
 SELECT r.id, r.plan_id, r.done_by_person_id, r.note, true, r.done_at
 FROM machine_maintenance_records r JOIN working_group_todos t ON t.id = r.plan_id
-WHERE r.kind = 'note';
+WHERE r.kind = 'note' AND r.note <> '';
 
 DELETE FROM working_group_tickets WHERE group_id IS NULL;
 ALTER TABLE working_group_tickets DROP CONSTRAINT working_group_tickets_column_check;
@@ -231,7 +241,8 @@ ALTER TABLE working_group_status_changes DROP COLUMN changed_by_person_id, DROP 
 UPDATE machines m SET condition = p.held_condition, condition_note = p.held_condition_note, condition_until = p.held_condition_until,
     condition_changed_at = now()
 FROM machine_maintenance_plans p
-WHERE p.machine_id = m.id AND p.held_condition IS NOT NULL AND m.condition = 'maintenance';
+WHERE p.machine_id = m.id AND p.held_condition IS NOT NULL AND m.condition = 'maintenance'
+  AND m.condition_note IS NOT DISTINCT FROM p.task;
 
 DROP TABLE machine_hour_readings;
 DROP TABLE machine_maintenance_records;

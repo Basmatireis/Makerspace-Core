@@ -60,6 +60,7 @@ export function MachineStatus({ item, size = 16 }: { item: Pick<MachineItem, 'ki
   );
 }
 
+/** A thin bar in a table row or a line of text; Carbon's ProgressBar brings its own label and height. */
 export function Bar({ percent, tone, label }: { percent: number; tone?: 'soon' | 'late'; label: string }) {
   const value = Math.round(Math.max(0, Math.min(100, percent)));
   return (
@@ -227,7 +228,7 @@ export function GroupedTable<T extends { id: string }>({
             <TableRow
               key={row.id}
               isSelected={selected === row.id}
-              aria-selected={selected === row.id || undefined}
+              aria-current={selected === row.id || undefined}
               className={onSelect && 'mc-pick'}
               onClick={
                 onSelect &&

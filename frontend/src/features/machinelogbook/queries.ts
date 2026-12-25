@@ -7,7 +7,6 @@ import {
 import {
   getMachineJob,
   listMachineJobRecordings,
-  listMachineJobs,
   searchMachineJobOperators,
 } from '../../api/generated/machine-jobs/machine-jobs';
 import { getMachine, listMachines, listProcesses } from '../../api/generated/machines/machines';
@@ -36,7 +35,6 @@ import { getPrintArtifact } from '../../api/generated/print-artifacts/print-arti
 import type {
   GetMachineLogbookStatisticsParams,
   ListFilamentSpoolsParams,
-  ListMachineJobsParams,
   ListMachineLogbookWorkItemsParams,
   ListMachinesParams,
   ListPrinterErrorCodesParams,
@@ -46,7 +44,6 @@ import type {
 
 export const machineLogbookKeys = {
   all: ['machine-logbook'] as const,
-  jobs: (params: ListMachineJobsParams) => [...machineLogbookKeys.all, 'jobs', params] as const,
   job: (id: string) => [...machineLogbookKeys.all, 'job', id] as const,
   machines: (params: ListMachinesParams) => [...machineLogbookKeys.all, 'machines', params] as const,
   machine: (id: string) => [...machineLogbookKeys.all, 'machine', id] as const,
@@ -79,8 +76,6 @@ export const machineLogbookKeys = {
 
 export const recycleBinQuery = () =>
   queryOptions({ queryKey: machineLogbookKeys.recycleBin(), queryFn: () => getRecycleBin() });
-export const jobsQuery = (params: ListMachineJobsParams) =>
-  queryOptions({ queryKey: machineLogbookKeys.jobs(params), queryFn: () => listMachineJobs(params) });
 export const jobQuery = (id: string) =>
   queryOptions({ queryKey: machineLogbookKeys.job(id), queryFn: () => getMachineJob(id) });
 export const machinesQuery = (params: ListMachinesParams) =>

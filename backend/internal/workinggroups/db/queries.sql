@@ -251,6 +251,20 @@ LIMIT sqlc.arg(row_limit);
 -- name: DeleteWorkingGroupTicket :execrows
 DELETE FROM working_group_tickets WHERE id = sqlc.arg(id);
 
+-- name: ClearTicketStatusNotes :exec
+-- A report that set the status left its subject there as the reason; it goes with the ticket.
+WITH changes AS (
+    UPDATE working_group_status_changes c SET note = NULL
+    WHERE c.note = sqlc.arg(subject)::text AND (c.machine_id = sqlc.narg(machine_id) OR c.place_id = sqlc.narg(place_id)) RETURNING 1
+), held AS (
+    UPDATE machine_maintenance_plans p SET held_condition_note = NULL
+    WHERE p.machine_id = sqlc.narg(machine_id) AND p.held_condition_note = sqlc.arg(subject)::text RETURNING 1
+), places AS (
+    UPDATE working_group_places w SET status_note = NULL
+    WHERE w.id = sqlc.narg(place_id) AND w.status_note = sqlc.arg(subject)::text RETURNING 1
+)
+UPDATE machines m SET condition_note = NULL WHERE m.id = sqlc.narg(machine_id) AND m.condition_note = sqlc.arg(subject)::text;
+
 -- name: DeleteWorkingGroupTicketComment :execrows
 DELETE FROM working_group_comments WHERE id = sqlc.arg(id) AND ticket_id = sqlc.arg(ticket_id);
 
@@ -1224,6 +1238,36 @@ WHERE p.machine_id = sqlc.arg(machine_id) AND p.assignee_person_id IS NOT NULL A
 UPDATE machine_maintenance_plans p SET assignee_person_id = NULL, version = version + 1, updated_at = now()
 FROM working_group_machines wm
 WHERE wm.machine_id = p.machine_id AND wm.group_id = sqlc.arg(group_id) AND p.assignee_person_id = sqlc.arg(person_id);
+
+-- name: ClearGroupPlanAssignees :exec
+-- The group is deleted: nobody of it carries the maintenance of its machines any more.
+UPDATE machine_maintenance_plans p SET assignee_person_id = NULL, version = version + 1, updated_at = now()
+FROM working_group_machines wm
+WHERE wm.machine_id = p.machine_id AND wm.group_id = sqlc.arg(group_id) AND p.assignee_person_id IS NOT NULL;
+
+-- name: LimitHeldCondition :exec
+-- A problem reported during maintenance: the machine comes back with limits instead of as working.
+UPDATE machine_maintenance_plans
+SET held_condition = 'limited', held_condition_note = sqlc.arg(note)::text, held_condition_until = NULL
+WHERE machine_id = sqlc.arg(machine_id) AND held_condition = 'ok';
+
+-- name: GetMachineGroupID :one
+SELECT wm.group_id FROM machines m LEFT JOIN working_group_machines wm ON wm.machine_id = m.id WHERE m.id = sqlc.arg(machine_id);
+
+-- name: DeleteMachineRecord :execrows
+DELETE FROM machine_maintenance_records WHERE id = sqlc.arg(id) AND machine_id = sqlc.arg(machine_id);
+
+-- name: ClearMachineStatusNote :execrows
+-- The change itself stays, because the days out of use are counted from it. The note goes from the machine too while the
+-- change is its latest one.
+WITH latest AS (
+    UPDATE machines m SET condition_note = NULL
+    FROM working_group_status_changes c
+    WHERE c.id = sqlc.arg(id) AND c.machine_id = m.id AND m.id = sqlc.arg(machine_id) AND c.changed_at = m.condition_changed_at
+    RETURNING 1
+)
+UPDATE working_group_status_changes SET note = NULL
+WHERE working_group_status_changes.id = sqlc.arg(id) AND working_group_status_changes.machine_id = sqlc.arg(machine_id)::uuid;
 
 -- name: GetMachinePlanMachine :one
 SELECT machine_id FROM machine_maintenance_plans WHERE id = sqlc.arg(id);

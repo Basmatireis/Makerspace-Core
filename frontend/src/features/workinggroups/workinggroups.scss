@@ -4,14 +4,6 @@
 @use '@carbon/styles/scss/theme' as theme;
 
 // Application-specific layout for the working-group pages; every control is a Carbon component.
-.wg-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: $spacing-03;
-  margin-block-end: $spacing-03;
-}
-
 .wg-add {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -707,30 +699,6 @@
 .wg-actions {
   display: inline-flex;
   justify-content: flex-end;
-}
-
-.wg-hint--error {
-  color: theme.$support-error;
-}
-
-.wg-facts {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: $spacing-02 $spacing-05;
-  margin: $spacing-03 0 0;
-  @include type-style('body-compact-01');
-
-  dt {
-    color: theme.$text-secondary;
-  }
-
-  dd {
-    margin: 0;
-  }
-}
-
-.wg-facts__action {
-  grid-column: 1 / -1;
 }
 
 .wg-all {

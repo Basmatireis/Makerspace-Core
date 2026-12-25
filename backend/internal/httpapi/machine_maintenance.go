@@ -101,6 +101,20 @@ func (s *Server) GetMachineHistory(
 	return openapi.GetMachineHistory200JSONResponse(result), nil
 }
 
+func (s *Server) RemoveMachineHistoryEntry(
+	ctx context.Context,
+	r openapi.RemoveMachineHistoryEntryRequestObject,
+) (openapi.RemoveMachineHistoryEntryResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.workingGroups.RemoveHistoryEntry(ctx, p, r.MachineId, r.EntryId, requestIDPointer(ctx)); err != nil {
+		return nil, err
+	}
+	return openapi.RemoveMachineHistoryEntry204Response{}, nil
+}
+
 func (s *Server) LogMachineRepair(
 	ctx context.Context,
 	r openapi.LogMachineRepairRequestObject,

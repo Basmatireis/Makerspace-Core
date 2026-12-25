@@ -20,9 +20,9 @@ A plan (`/machine-maintenance`) belongs to one machine and has
 
 Creating a plan for several machines (`machineIds`) makes one plan for each of them.
 
-`due` says when: `state` is `late`, `soon` or `later`, `by` the interval that comes first, `used` and `limit` how far it is. For hours and runs `days` is an estimate from the pace so far. It is worked out on reading, no job runs for it.
+`due` says when: `state` is `late`, `soon` or `later`, `by` the interval that comes first, `used` and `limit` how far it is. For hours and runs `days` is an estimate from the pace so far, left out without `machines.read`. It is worked out on reading, no job runs for it.
 
-**Working on it.** `start` notes who began. A plan with `blocksUse` also sets the status of the machine to `maintenance` and remembers the status from before; `done` and `stop` bring it back, unless somebody changed the status in between. Only one such work can run on a machine at a time (409 `machine_maintenance_running`). `done` writes a record, and every interval counts from then on.
+**Working on it.** `start` notes who began. A plan with `blocksUse` also sets the status of the machine to `maintenance` and remembers the status from before; `done` and `stop` bring it back, unless somebody changed the status in between. A problem with limits reported meanwhile is kept: the machine comes back as `limited`. Only one such work can run on a machine at a time (409 `machine_maintenance_running`). `done` writes a record, and every interval counts from then on.
 
 ## Hours
 
@@ -34,8 +34,10 @@ Runs count like this: replaced and deleted runs and cancelled manual runs never 
 
 `GET /machines/{machineId}/history` puts together status changes with note and person, maintenance and repairs, hour readings, reported problems and printer errors, newest first and at most 500, and the status periods of the last 90 days. `POST /machines/{machineId}/repairs` logs something that was done without a plan.
 
+Entries of kind `note` are the comments of former to-dos and stay visible only to people who may change the maintenance of the machine. `DELETE /machines/{machineId}/history/{entryId}` (`machines.manage` or `working_groups.manage`) removes a text that should not be there: a record for good, a status change only loses its note. Deleting a ticket also removes its subject where it had become the reason of a status.
+
 Records stay when a plan is deleted and go with the machine. When a person is deleted, their records stay without the name. The person references are part of the privacy catalog, the people merge and the staging anonymizer.
 
 ## Former to-dos
 
-Migration 00189 turns the open to-dos of a working group that repeat and name a machine into plans, with interval, assignee, date and what was counted so far. The done ones become records of the machine, their comments become notes. To-dos without a machine, and those that do not repeat, stay as they are. `repeatEveryRunHours`, `repeatEveryRuns` and `usage` are gone from to-dos. Rolling the migration back loses steps, records and readings.
+Migration 00189 turns the open to-dos of a working group that repeat and name a machine into plans, with interval, assignee, date and what was counted so far. The done ones become records of the machine, their comments become notes. An assignee who is not in the group of the machine is cleared. The link of such a to-do to a purchase or project ends, and so does the estimated due date of one that repeats only by hours or runs. To-dos without a machine, and those that do not repeat, stay as they are. `repeatEveryRunHours`, `repeatEveryRuns` and `usage` are gone from to-dos. Rolling the migration back loses steps, records and readings.

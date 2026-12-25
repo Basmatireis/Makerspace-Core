@@ -266,6 +266,37 @@ describe('Maintenance of one machine', () => {
     expect(screen.queryByRole('button', { name: 'Log a repair' })).not.toBeInTheDocument();
   });
 
+  it('lets management remove an entry, but nobody from the group', async () => {
+    auth.permissions = member;
+    serveWorld({ mayChange: [bambu.id] });
+    let removed = '';
+    const handlers = [
+      http.get(`*/api/v1/machines/${bambu.id}/history`, () => HttpResponse.json(history)),
+      http.delete(`*/api/v1/machines/${bambu.id}/history/:entry`, ({ params }) => {
+        removed = String(params.entry);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    ];
+    server.use(...handlers);
+    const user = userEvent.setup();
+    const { unmount } = renderPage(`/workshop/machines/${bambu.id}?tab=maintenance`);
+    await table();
+    await user.click(screen.getByRole('button', { name: 'New nozzle' }));
+    expect(screen.queryByRole('button', { name: 'Remove entry' })).not.toBeInTheDocument();
+    unmount();
+
+    auth.permissions = [...member, PermissionId.working_groupsmanage];
+    renderPage(`/workshop/machines/${bambu.id}?tab=maintenance`);
+    await table();
+    // A status change without a note has nothing to remove.
+    expect(within(panel()).queryByRole('button', { name: 'Remove note' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'New nozzle' }));
+    await user.click(within(panel()).getByRole('button', { name: 'Remove entry' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Remove this entry?' });
+    await user.click(within(dialog).getByRole('button', { name: /Remove entry/ }));
+    await waitFor(() => expect(removed).toBe('h2'));
+  });
+
   it('lets the group log a repair', async () => {
     auth.permissions = member;
     serveWorld({ mayChange: [bambu.id] });

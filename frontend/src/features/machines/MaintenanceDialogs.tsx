@@ -20,8 +20,8 @@ import { useNotify } from '../../app/toasts';
 import { useCurrentUser } from '../auth/auth';
 import { machinesQuery } from '../machinelogbook/queries';
 import { workingGroupStatusOptions } from '../workinggroups/queries';
-import { MachineDialog, machineErrorText } from './MachineDialogs';
-import { everyText } from './machineModel';
+import { MachineDialog } from './MachineDialogs';
+import { everyText, machineErrorText } from './machineModel';
 import { useGroupMembers, useMachineMutation, useMachineRights, usePlans } from './queries';
 
 /** Doing a maintenance: tick off the steps, note what was found, done. The next one counts from now. */

@@ -12154,13 +12154,34 @@ paths:
       description: >-
         Requires `machines.read`. Status changes, maintenance and repairs, hour readings, reported problems and errors of the
         printer, newest first, at most 500; and the status periods of the last 90 days. Reported problems, the notes of
-        status changes and the people are only included with `working_groups.read`.
+        status changes and the people are only included with `working_groups.read`, and entries of kind `note` (comments
+        of former to-dos) only for people who may change the maintenance of the machine.
       security: [{sessionCookie: []}]
       responses:
         "200": {description: History., content: {application/json: {schema: {$ref: "#/components/schemas/MachineHistory"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /machines/{machineId}/history/{entryId}:
+    parameters:
+      - {name: machineId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+      - {name: entryId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    delete:
+      tags: [Machines]
+      operationId: removeMachineHistoryEntry
+      summary: Remove a text from the history of a machine
+      description: >-
+        Requires `machines.manage` or `working_groups.manage`. A maintenance, repair or note is deleted for good. A status
+        change stays without its note, because the days out of use are counted from it. Any other entry answers 404.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "204": {description: Removed.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /machines/{machineId}/repairs:

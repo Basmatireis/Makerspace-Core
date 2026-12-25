@@ -27,14 +27,12 @@ import {
   spoolPercent,
   trayIdentifier,
 } from '../machinelogbook/components/spoolShared';
-import { liveStatusQuery } from '../machinelogbook/connectorQueries';
 import { MountCustomerFilamentModal } from '../machinelogbook/dialogs/MountCustomerFilamentModal';
 import { RegisterSlotSpoolModal } from '../machinelogbook/dialogs/RegisterSlotSpoolModal';
 import { nozzleIndexLabel } from '../machinelogbook/printerSetup';
 import { spoolsQuery } from '../machinelogbook/queries';
 import { machineLogbookPaths } from '../machinelogbook/shared/paths';
 import { useCan } from '../machinelogbook/shared/useCan';
-import { useNow } from '../machinelogbook/shared/useNow';
 import { allSpoolsQuery, spoolErrorMessage, useRefreshInventory } from '../machinelogbook/spoolData';
 import {
   byFit,
@@ -48,21 +46,12 @@ import {
   type SlotRow,
 } from './filamentModel';
 import { MachineDialog } from './MachineDialogs';
-import { connectorSilent, type MachineItem } from './machineModel';
+import type { MachineItem } from './machineModel';
 import { Bar, GroupedTable } from './MachineParts';
+import { useDetection } from './queries';
 import '../machinelogbook/styles/inventory.scss';
 
 const REFRESH_MS = 5000;
-
-/** What the printer reports right now; nothing while its connector is silent. */
-export function useDetection(item: MachineItem) {
-  const now = useNow();
-  const connected = Boolean(item.connector);
-  const live = useQuery({ ...liveStatusQuery(item.id), enabled: connected, refetchInterval: REFRESH_MS });
-  const offline =
-    connected && (item.connector?.runtimeState === 'disconnected' || connectorSilent(item.connector, now));
-  return { connected, offline, detection: offline ? null : (live.data?.status ?? null) };
-}
 
 const FilamentName = ({ name, color, children }: { name: string; color?: string | null; children?: ReactNode }) => (
   <span className="mc-filament">
@@ -134,7 +123,7 @@ export function Filament({ item, profile, short }: { item: MachineItem; profile:
   const hasTags = rows.some(({ tray }) => isLoaded(tray) && trayIdentifier(tray));
   const stored = useQuery({
     ...allSpoolsQuery({ consumable: true, mounted: false }),
-    enabled: !short && canAssign && canReadInventory && (hasTags || open?.what === 'mount'),
+    enabled: !short && (canAssign || canRegister) && canReadInventory && (hasTags || open?.what === 'mount'),
   });
 
   const change = useMutation({

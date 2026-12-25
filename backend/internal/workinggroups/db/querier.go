@@ -23,8 +23,15 @@ type Querier interface {
 	AdoptMachineTickets(ctx context.Context, arg AdoptMachineTicketsParams) error
 	ApproveWorkingGroupPurchase(ctx context.Context, id uuid.UUID) error
 	ChooseWorkingGroupProjectOffer(ctx context.Context, arg ChooseWorkingGroupProjectOfferParams) error
+	// The group is deleted: nobody of it carries the maintenance of its machines any more.
+	ClearGroupPlanAssignees(ctx context.Context, groupID uuid.UUID) error
 	// An assignee who is not a member of the machine's (new) group no longer carries its maintenance.
 	ClearMachinePlanAssignees(ctx context.Context, machineID uuid.UUID) error
+	// The change itself stays, because the days out of use are counted from it. The note goes from the machine too while the
+	// change is its latest one.
+	ClearMachineStatusNote(ctx context.Context, arg ClearMachineStatusNoteParams) (int64, error)
+	// A report that set the status left its subject there as the reason; it goes with the ticket.
+	ClearTicketStatusNotes(ctx context.Context, arg ClearTicketStatusNotesParams) error
 	ClearWorkingGroupLead(ctx context.Context, groupID uuid.UUID) error
 	ClearWorkingGroupPlanAssignments(ctx context.Context, arg ClearWorkingGroupPlanAssignmentsParams) error
 	// A person who leaves a group no longer carries its tickets and to-dos.
@@ -58,6 +65,7 @@ type Querier interface {
 	CurrentWorkingGroupBudgetPeriodRead(ctx context.Context, today pgtype.Date) (uuid.UUID, error)
 	DeclineWorkingGroupPurchase(ctx context.Context, arg DeclineWorkingGroupPurchaseParams) error
 	DeleteMachinePlan(ctx context.Context, id uuid.UUID) error
+	DeleteMachineRecord(ctx context.Context, arg DeleteMachineRecordParams) (int64, error)
 	DeleteWorkingGroup(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWorkingGroupBooking(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWorkingGroupColumn(ctx context.Context, arg DeleteWorkingGroupColumnParams) error
@@ -78,6 +86,7 @@ type Querier interface {
 	DeleteWorkingGroupTodo(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWorkingGroupTodoComment(ctx context.Context, arg DeleteWorkingGroupTodoCommentParams) (int64, error)
 	FindWorkingGroupPeople(ctx context.Context, arg FindWorkingGroupPeopleParams) ([]FindWorkingGroupPeopleRow, error)
+	GetMachineGroupID(ctx context.Context, machineID uuid.UUID) (*uuid.UUID, error)
 	// The last reading and the operating seconds since then, or of all runs without a reading.
 	GetMachineHours(ctx context.Context, machineID uuid.UUID) (GetMachineHoursRow, error)
 	GetMachinePlan(ctx context.Context, id uuid.UUID) (MachineMaintenancePlan, error)
@@ -122,6 +131,8 @@ type Querier interface {
 	IsWorkingGroupLead(ctx context.Context, arg IsWorkingGroupLeadParams) (bool, error)
 	IsWorkingGroupMember(ctx context.Context, arg IsWorkingGroupMemberParams) (bool, error)
 	LeadsAnyWorkingGroup(ctx context.Context, personID uuid.UUID) (bool, error)
+	// A problem reported during maintenance: the machine comes back with limits instead of as working.
+	LimitHeldCondition(ctx context.Context, arg LimitHeldConditionParams) error
 	LinkWorkingGroupPurchaseToProject(ctx context.Context, arg LinkWorkingGroupPurchaseToProjectParams) error
 	// A purchase added to a running project keeps its status and only records the project.
 	LinkWorkingGroupRunningPurchase(ctx context.Context, arg LinkWorkingGroupRunningPurchaseParams) error

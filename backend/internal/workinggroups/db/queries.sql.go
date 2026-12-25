@@ -179,6 +179,18 @@ func (q *Queries) ChooseWorkingGroupProjectOffer(ctx context.Context, arg Choose
 	return err
 }
 
+const clearGroupPlanAssignees = `-- name: ClearGroupPlanAssignees :exec
+UPDATE machine_maintenance_plans p SET assignee_person_id = NULL, version = version + 1, updated_at = now()
+FROM working_group_machines wm
+WHERE wm.machine_id = p.machine_id AND wm.group_id = $1 AND p.assignee_person_id IS NOT NULL
+`
+
+// The group is deleted: nobody of it carries the maintenance of its machines any more.
+func (q *Queries) ClearGroupPlanAssignees(ctx context.Context, groupID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearGroupPlanAssignees, groupID)
+	return err
+}
+
 const clearMachinePlanAssignees = `-- name: ClearMachinePlanAssignees :exec
 UPDATE machine_maintenance_plans p SET assignee_person_id = NULL, version = version + 1, updated_at = now()
 WHERE p.machine_id = $1 AND p.assignee_person_id IS NOT NULL AND NOT EXISTS (
@@ -190,6 +202,58 @@ WHERE p.machine_id = $1 AND p.assignee_person_id IS NOT NULL AND NOT EXISTS (
 // An assignee who is not a member of the machine's (new) group no longer carries its maintenance.
 func (q *Queries) ClearMachinePlanAssignees(ctx context.Context, machineID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, clearMachinePlanAssignees, machineID)
+	return err
+}
+
+const clearMachineStatusNote = `-- name: ClearMachineStatusNote :execrows
+WITH latest AS (
+    UPDATE machines m SET condition_note = NULL
+    FROM working_group_status_changes c
+    WHERE c.id = $1 AND c.machine_id = m.id AND m.id = $2 AND c.changed_at = m.condition_changed_at
+    RETURNING 1
+)
+UPDATE working_group_status_changes SET note = NULL
+WHERE working_group_status_changes.id = $1 AND working_group_status_changes.machine_id = $2::uuid
+`
+
+type ClearMachineStatusNoteParams struct {
+	ID        uuid.UUID
+	MachineID uuid.UUID
+}
+
+// The change itself stays, because the days out of use are counted from it. The note goes from the machine too while the
+// change is its latest one.
+func (q *Queries) ClearMachineStatusNote(ctx context.Context, arg ClearMachineStatusNoteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, clearMachineStatusNote, arg.ID, arg.MachineID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const clearTicketStatusNotes = `-- name: ClearTicketStatusNotes :exec
+WITH changes AS (
+    UPDATE working_group_status_changes c SET note = NULL
+    WHERE c.note = $2::text AND (c.machine_id = $1 OR c.place_id = $3) RETURNING 1
+), held AS (
+    UPDATE machine_maintenance_plans p SET held_condition_note = NULL
+    WHERE p.machine_id = $1 AND p.held_condition_note = $2::text RETURNING 1
+), places AS (
+    UPDATE working_group_places w SET status_note = NULL
+    WHERE w.id = $3 AND w.status_note = $2::text RETURNING 1
+)
+UPDATE machines m SET condition_note = NULL WHERE m.id = $1 AND m.condition_note = $2::text
+`
+
+type ClearTicketStatusNotesParams struct {
+	MachineID *uuid.UUID
+	Subject   string
+	PlaceID   *uuid.UUID
+}
+
+// A report that set the status left its subject there as the reason; it goes with the ticket.
+func (q *Queries) ClearTicketStatusNotes(ctx context.Context, arg ClearTicketStatusNotesParams) error {
+	_, err := q.db.Exec(ctx, clearTicketStatusNotes, arg.MachineID, arg.Subject, arg.PlaceID)
 	return err
 }
 
@@ -813,6 +877,23 @@ func (q *Queries) DeleteMachinePlan(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const deleteMachineRecord = `-- name: DeleteMachineRecord :execrows
+DELETE FROM machine_maintenance_records WHERE id = $1 AND machine_id = $2
+`
+
+type DeleteMachineRecordParams struct {
+	ID        uuid.UUID
+	MachineID uuid.UUID
+}
+
+func (q *Queries) DeleteMachineRecord(ctx context.Context, arg DeleteMachineRecordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteMachineRecord, arg.ID, arg.MachineID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteWorkingGroup = `-- name: DeleteWorkingGroup :execrows
 DELETE FROM working_groups WHERE id = $1
 `
@@ -1100,6 +1181,17 @@ func (q *Queries) FindWorkingGroupPeople(ctx context.Context, arg FindWorkingGro
 		return nil, err
 	}
 	return items, nil
+}
+
+const getMachineGroupID = `-- name: GetMachineGroupID :one
+SELECT wm.group_id FROM machines m LEFT JOIN working_group_machines wm ON wm.machine_id = m.id WHERE m.id = $1
+`
+
+func (q *Queries) GetMachineGroupID(ctx context.Context, machineID uuid.UUID) (*uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getMachineGroupID, machineID)
+	var group_id *uuid.UUID
+	err := row.Scan(&group_id)
+	return group_id, err
 }
 
 const getMachineHours = `-- name: GetMachineHours :one
@@ -2026,6 +2118,23 @@ func (q *Queries) LeadsAnyWorkingGroup(ctx context.Context, personID uuid.UUID) 
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const limitHeldCondition = `-- name: LimitHeldCondition :exec
+UPDATE machine_maintenance_plans
+SET held_condition = 'limited', held_condition_note = $1::text, held_condition_until = NULL
+WHERE machine_id = $2 AND held_condition = 'ok'
+`
+
+type LimitHeldConditionParams struct {
+	Note      string
+	MachineID uuid.UUID
+}
+
+// A problem reported during maintenance: the machine comes back with limits instead of as working.
+func (q *Queries) LimitHeldCondition(ctx context.Context, arg LimitHeldConditionParams) error {
+	_, err := q.db.Exec(ctx, limitHeldCondition, arg.Note, arg.MachineID)
+	return err
 }
 
 const linkWorkingGroupPurchaseToProject = `-- name: LinkWorkingGroupPurchaseToProject :exec

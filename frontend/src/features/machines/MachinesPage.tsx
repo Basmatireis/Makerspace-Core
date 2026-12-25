@@ -29,8 +29,9 @@ import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
 import { workingGroupsOptions } from '../workinggroups/queries';
 import { Filament } from './Filament';
 import { MachineArt } from './MachineArt';
-import { MachineDialog, machineErrorText, MachineStatusDialog, ReportProblemDialog } from './MachineDialogs';
+import { MachineDialog, MachineStatusDialog, ReportProblemDialog } from './MachineDialogs';
 import {
+  machineErrorText,
   openTicketsOf,
   printerNotices,
   reasonOf,
@@ -231,7 +232,6 @@ function MachineList() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterValues>({});
   const [adding, setAdding] = useState<'machine' | 'place' | null>(null);
-  const [placeOpen, setPlaceOpen] = useState<string | null>(null);
 
   const problemsOf = (item: MachineItem) =>
     openTicketsOf(tickets, item.id).length + printerNotices(item).filter((n) => n.code !== 'runs_unassigned').length;
@@ -267,17 +267,19 @@ function MachineList() {
   ];
   const first = groups.flatMap((group) => group.rows)[0];
   const selected = shown.find((item) => item.id === params.get('machine')) ?? first;
-  const openPlace = !fits ? items.find((item) => item.id === placeOpen) : undefined;
+  // A place has no page of its own: without room beside the list its details open in a dialog, also from a link.
+  const openPlace = fits ? undefined : items.find((item) => item.kind === 'place' && item.id === params.get('machine'));
+  const select = (id: string | null) =>
+    setParams(
+      (previous) => {
+        if (id) previous.set('machine', id);
+        else previous.delete('machine');
+        return previous;
+      },
+      { replace: true },
+    );
   const open = (item: MachineItem) => {
-    if (fits) {
-      setParams(
-        (previous) => {
-          previous.set('machine', item.id);
-          return previous;
-        },
-        { replace: true },
-      );
-    } else if (item.kind === 'place') setPlaceOpen(item.id);
+    if (fits || item.kind === 'place') select(item.id);
     else void navigate(machineLogbookPaths.machine(item.id));
   };
   const processes = [...new Set(items.map((item) => item.what))].sort((a, b) => a.localeCompare(b));
@@ -411,7 +413,7 @@ function MachineList() {
         </div>
       </ListWithPanel>
       {openPlace && (
-        <PanelDialog title={openPlace.name} onClose={() => setPlaceOpen(null)}>
+        <PanelDialog title={openPlace.name} onClose={() => select(null)}>
           <MachinePanel item={openPlace} now={now} />
         </PanelDialog>
       )}

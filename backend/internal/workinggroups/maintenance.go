@@ -652,10 +652,12 @@ func (s *Service) loadPlans(
 	for _, row := range records {
 		plan := &plans[index[*row.PlanID]]
 		record := PlanRecord{ID: row.ID, Kind: row.Kind, At: row.DoneAt.UTC()}
+		// Notes were comments of the group's to-dos, which only the group and management see.
+		if row.Kind == "note" && !plan.CanChange {
+			continue
+		}
 		if plan.CanChange || p.Has(authorization.WorkingGroupsRead) {
 			record.Note, record.Person = row.Note, personRef(row.DoneByPersonID, row.DoneByName)
-		} else if row.Kind == "note" {
-			continue
 		}
 		plan.Records = append(plan.Records, record)
 	}
@@ -665,6 +667,14 @@ func (s *Service) loadPlans(
 		}
 		return strings.Compare(strings.ToLower(a.MachineName), strings.ToLower(b.MachineName))
 	})
+	// The estimated day of a plan by use would tell how much the machine runs.
+	if !p.Has(authorization.MachinesRead) {
+		for i := range plans {
+			if plans[i].Due.By != ByDays {
+				plans[i].Due.Days = nil
+			}
+		}
+	}
 	return plans, nil
 }
 

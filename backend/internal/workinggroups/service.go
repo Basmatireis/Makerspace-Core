@@ -267,6 +267,9 @@ func (s *Service) Delete(ctx context.Context, p authorization.Principal, id uuid
 			return err
 		}
 		stored = fileIDs
+		if err := q.ClearGroupPlanAssignees(ctx, id); err != nil {
+			return err
+		}
 		if _, err := q.DeleteWorkingGroup(ctx, id); err != nil {
 			return err
 		}

@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MaintenancePlan, WorkingGroupTicket } from '../../api/generated/models';
 import { getMachineHistory, getMachineHours, listMaintenancePlans } from '../../api/generated/machines/machines';
+import { liveStatusQuery } from '../machinelogbook/connectorQueries';
 import {
   machineActivityQuery,
   machineLogbookKeys,
@@ -18,7 +19,7 @@ import {
   workingGroupStatusOptions,
   workingGroupTicketsOptions,
 } from '../workinggroups/queries';
-import { machineItem, placeItem, type MachineItem } from './machineModel';
+import { connectorSilent, machineItem, placeItem, type MachineItem } from './machineModel';
 
 // What a machine does changes without anybody touching the page.
 const ACTIVITY_REFRESH_MS = 10_000;
@@ -75,10 +76,15 @@ export function useMachineMutation<Variables = void, Result = unknown>(run: (var
       running.current = false;
     },
   });
-  const mutate: typeof mutation.mutate = (...args) => {
+  // The callbacks also run when the change made the component go away, for example with the last thing to do; those of
+  // TanStack's `mutate` would not, and nobody would hear how it ended.
+  const mutate = (
+    variables: Variables,
+    on: { onSuccess?: (result: Result) => void; onError?: (error: Error) => void; onSettled?: () => void } = {},
+  ) => {
     if (running.current) return;
     running.current = true;
-    mutation.mutate(...args);
+    void mutation.mutateAsync(variables).then(on.onSuccess, on.onError).finally(on.onSettled);
   };
   return { ...mutation, mutate };
 }
@@ -134,7 +140,8 @@ export function useMachineItems() {
     ...(machines.data?.items ?? []).map((machine) => machineItem(machine, about(machine.id))),
     ...(status.data?.items ?? []).filter((item) => !seesMachines || item.kind === 'place').map(placeItem),
   ].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
-  const failed = machines.isError || activity.isError || status.isError;
+  // A refresh that failed leaves what was read before on the page.
+  const failed = [machines, activity, status].some((query) => query.isError && !query.data);
   const pending = (seesMachines && (machines.isPending || activity.isPending)) || (readGroups && status.isPending);
   return {
     now,
@@ -155,11 +162,31 @@ export function useMachineItem(machineId: string) {
   };
 }
 
+/** What the printer reports right now; nothing while its connector is silent. */
+export function useDetection(item: MachineItem) {
+  const now = useNow();
+  const connected = Boolean(item.connector);
+  const live = useQuery({ ...liveStatusQuery(item.id), enabled: connected, refetchInterval: SLOTS_REFRESH_MS });
+  const offline =
+    connected && (item.connector?.runtimeState === 'disconnected' || connectorSilent(item.connector, now));
+  return { connected, offline, detection: offline ? null : (live.data?.status ?? null) };
+}
+
 /** The open tickets the caller may see; none without `working_groups.read`. */
 export function useTickets(): WorkingGroupTicket[] {
   const { readGroups } = useMachineRights();
   const tickets = useQuery({ ...workingGroupTicketsOptions, enabled: readGroups });
   return tickets.data?.items ?? [];
+}
+
+/** Whether the open tickets and the maintenance are known, so that an empty list means that nothing is to do. */
+export function useToDoStatus(): 'pending' | 'error' | 'success' {
+  const { readGroups } = useMachineRights();
+  const tickets = useQuery({ ...workingGroupTicketsOptions, enabled: readGroups });
+  const plans = useQuery(maintenancePlansOptions());
+  const asked = readGroups ? [tickets, plans] : [plans];
+  if (asked.some((query) => query.isError && !query.data)) return 'error';
+  return asked.every((query) => query.data) ? 'success' : 'pending';
 }
 
 const NO_PLANS: MaintenancePlan[] = [];

@@ -17,14 +17,14 @@ import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
 import { useCan } from '../machinelogbook/shared/useCan';
 import { useWebsiteRights } from '../website/model';
 import { machinesQuery as websiteMachinesQuery } from '../website/queries';
-import { Filament, useDetection } from './Filament';
+import { Filament } from './Filament';
 import { MachineArt } from './MachineArt';
-import { formatWholeHours, HoursDialog, MachineStatusDialog, ReportProblemDialog } from './MachineDialogs';
-import type { MachineItem } from './machineModel';
+import { HoursDialog, MachineStatusDialog, ReportProblemDialog } from './MachineDialogs';
+import { formatWholeHours, type MachineItem } from './machineModel';
 import { MachineNow } from './MachineParts';
 import { MachineSettings } from './MachineSettings';
 import { Availability, MaintenanceTable } from './Maintenance';
-import { machineHoursOptions, slotsOptions, useMachineItem, useMachineRights } from './queries';
+import { machineHoursOptions, slotsOptions, useDetection, useMachineItem, useMachineRights } from './queries';
 import { MachineRuns } from './Runs';
 import { MachineToDo } from './ToDo';
 

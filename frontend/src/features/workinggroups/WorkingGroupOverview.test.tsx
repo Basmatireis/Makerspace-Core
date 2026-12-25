@@ -287,7 +287,7 @@ describe('working group overview for people inside', () => {
     expect(screen.getByRole('img', { name: /120\.00 spent and .*30\.00 reserved of .*500\.00/ })).toBeInTheDocument();
 
     // The machines and places with their status; it is set in Workshop.
-    const machines = screen.getByRole('region', { name: /^Machines/ });
+    const machines = screen.getByRole('region', { name: /^Our machines/ });
     expect(await within(machines).findByText('Prusa CORE One')).toBeInTheDocument();
     expect(within(machines).getByText('With limits')).toBeInTheDocument();
     expect(within(machines).getByText(/Nozzle worn, back around 3 Dec/)).toBeInTheDocument();

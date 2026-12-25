@@ -279,6 +279,50 @@ describe('Workshop › Machines', () => {
     await waitFor(() => expect(body).toEqual({ expectedVersion: 6 }));
   });
 
+  it('opens a linked place on narrow screens', async () => {
+    wideScreen(false);
+    auth.permissions = reader;
+    serveWorld();
+    renderPage(`/workshop/machines?machine=${booth.id}`);
+    expect(await screen.findByRole('dialog', { name: 'Paint booth' }, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  it('says that a problem was not reported although the last thing to do is gone', async () => {
+    auth.permissions = reader;
+    serveWorld({ plans: [planOf()] });
+    let done = false;
+    server.use(
+      http.get('*/api/v1/machine-maintenance', () => HttpResponse.json({ items: done ? [] : [planOf()] })),
+      http.post('*/api/v1/machine-maintenance/:id/done', () => {
+        done = true;
+        return HttpResponse.json(planOf());
+      }),
+      http.post('*/api/v1/working-group-tickets', () => HttpResponse.json({ code: 'internal' }, { status: 500 })),
+    );
+    const user = userEvent.setup();
+    renderPage('/workshop/machines');
+    await table();
+    await user.click(await within(panel()).findByRole('button', { name: 'Start: Grease the screws' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Grease the screws' });
+    await user.click(within(dialog).getByRole('checkbox', { name: 'I found a problem' }));
+    await user.type(within(dialog).getByLabelText('What is wrong?'), 'Screw is bent');
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }));
+    expect(await screen.findByText('Problem not reported')).toBeInTheDocument();
+    expect(await within(panel()).findByText(/Nothing to do/)).toBeInTheDocument();
+  });
+
+  it('does not claim that nothing is to do when the tickets could not be read', async () => {
+    auth.permissions = reader;
+    serveWorld();
+    server.use(
+      http.get('*/api/v1/working-group-tickets', () => HttpResponse.json({ code: 'internal' }, { status: 500 })),
+    );
+    renderPage('/workshop/machines');
+    await table();
+    expect(await within(panel()).findByText(/Not everything could be loaded/)).toBeInTheDocument();
+    expect(within(panel()).queryByText(/Nothing to do/)).not.toBeInTheDocument();
+  });
+
   it('adds and removes places with working_groups.manage only', async () => {
     auth.permissions = [...reader, PermissionId.working_groupsmanage];
     serveWorld({ places: [{ ...booth, canChange: true }] });

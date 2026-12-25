@@ -581,3 +581,98 @@ func TestSilentRunCanBeEnded(t *testing.T) {
 	_, err = service.EndSilentRun(ctx, editor, id, version+1, nil)
 	requireAppError(t, err, http.StatusConflict, "run_not_running")
 }
+
+// What people wrote is visible to those it was meant for, and can be taken out of the history again.
+func TestMachineHistoryTextsAreGuardedAndCanBeRemoved(t *testing.T) {
+	pool := statementPool(t)
+	ctx := testContext(t)
+	f := newTaskFixture(t, pool, "mm-texts")
+	insider, _ := groupPrincipal(t, pool, "mm-texts-other-group", "machines.read", "working_groups.read")
+	member, seeded := groupPrincipal(t, pool, "mm-texts-inside", "machines.read", "working_groups.read")
+	if _, err := f.service.AddMember(ctx, f.manager, f.group.ID, seeded.personID, nil); err != nil {
+		t.Fatal(err)
+	}
+	plan := f.newPlan(t, planInput("Oil the rails", 30))
+	noteID := ids.New()
+	if _, err := pool.Exec(ctx, `INSERT INTO machine_maintenance_records (id, machine_id, plan_id, kind, task, note, done_at)
+		VALUES ($1, $2, $3, 'note', 'Oil the rails', 'Internal remark', now())`, noteID, f.machine, plan.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, reader := range []struct {
+		p    authorization.Principal
+		sees int
+	}{{insider, 0}, {member, 1}} {
+		history, err := f.service.GetMachineHistory(ctx, reader.p, f.machine)
+		if err != nil || len(history.Items) != reader.sees {
+			t.Fatalf("history = %+v, %v; want %d entries", history.Items, err, reader.sees)
+		}
+		plans, err := f.service.ListPlans(ctx, reader.p, &f.machine)
+		if err != nil || len(plans) != 1 || len(plans[0].Records) != reader.sees {
+			t.Fatalf("plans = %+v, %v; want %d records", plans, err, reader.sees)
+		}
+	}
+	requireAppError(t, f.service.RemoveHistoryEntry(ctx, member, f.machine, noteID, nil), http.StatusForbidden, "permission_denied")
+	if err := f.service.RemoveHistoryEntry(ctx, f.manager, f.machine, noteID, nil); err != nil {
+		t.Fatal(err)
+	}
+	requireAppError(t, f.service.RemoveHistoryEntry(ctx, f.manager, f.machine, noteID, nil), http.StatusNotFound, "not_found")
+
+	// A status change stays without its note, on the machine as well.
+	note := "Ada broke it"
+	if err := f.service.SetMachineCondition(ctx, member, f.machine, workinggroups.StatusInput{Usage: workinggroups.UsageLimited, Note: &note}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var change uuid.UUID
+	if err := pool.QueryRow(ctx, `SELECT id FROM working_group_status_changes WHERE machine_id = $1`, f.machine).Scan(&change); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.RemoveHistoryEntry(ctx, f.manager, f.machine, change, nil); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(t, pool, `SELECT count(*) FROM working_group_status_changes WHERE id = $1 AND note IS NULL AND status = 'limited'`, 1, change)
+	assertCount(t, pool, `SELECT count(*) FROM machines WHERE id = $1 AND condition = 'limited' AND condition_note IS NULL`, 1, f.machine)
+
+	// The subject of a report goes with its ticket, also where it became the reason of a status.
+	broken := workinggroups.UsageOutOfOrder
+	ticket, err := f.service.CreateTicket(ctx, f.outsider, workinggroups.CreateTicketInput{
+		MachineID: &f.machine, Kind: workinggroups.KindProblem, Subject: "Max broke the lens", UseStatus: &broken,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.DeleteTicket(ctx, f.manager, ticket.Ticket.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(t, pool, `SELECT count(*) FROM working_group_status_changes WHERE note IS NOT NULL`, 0)
+	assertCount(t, pool, `SELECT count(*) FROM machines WHERE id = $1 AND condition = 'out_of_order' AND condition_note IS NULL`, 1, f.machine)
+}
+
+func TestMachineMaintenanceKeepsLimitsReportedMeanwhile(t *testing.T) {
+	pool := statementPool(t)
+	ctx := testContext(t)
+	f := newTaskFixture(t, pool, "mm-meanwhile")
+	input := planInput("Oil the rails", 30)
+	input.BlocksUse = true
+	input.AssigneePersonID = &f.memberID
+	plan := f.newPlan(t, input)
+	if _, err := f.service.StartPlan(ctx, f.member, plan.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	limited := workinggroups.UsageLimited
+	if _, err := f.service.CreateTicket(ctx, f.outsider, workinggroups.CreateTicketInput{
+		MachineID: &f.machine, Kind: workinggroups.KindProblem, Subject: "Left corner is dull", UseStatus: &limited,
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(t, pool, `SELECT count(*) FROM machines WHERE id = $1 AND condition = 'maintenance'`, 1, f.machine)
+	if _, err := f.service.FinishPlan(ctx, f.member, plan.ID, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(t, pool, `SELECT count(*) FROM machines WHERE id = $1 AND condition = 'limited' AND condition_note = 'Left corner is dull'`, 1, f.machine)
+
+	// Without the group nobody of it carries the maintenance.
+	if err := f.service.Delete(ctx, f.manager, f.group.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(t, pool, `SELECT count(*) FROM machine_maintenance_plans WHERE id = $1 AND assignee_person_id IS NULL`, 1, plan.ID)
+}

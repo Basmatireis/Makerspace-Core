@@ -1,24 +1,37 @@
 import { useState } from 'react';
 import { Button, Link as CarbonLink, TableToolbar, TableToolbarContent, TableToolbarSearch } from '@carbon/react';
-import { Add } from '@carbon/icons-react';
+import { Add, TrashCan } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { MachineHistoryEntry, MachineHistoryKind, MaintenancePlan } from '../../api/generated/models';
+import { removeMachineHistoryEntry } from '../../api/generated/machines/machines';
 import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
 import { DetailPanel, DetailPanelSection } from '../../app/components/DetailPanel';
 import { StackCard } from '../../app/components/CardList';
 import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
 import { formatDate, formatDateTime } from '../../app/dateTime';
+import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
+import { useNotify } from '../../app/toasts';
 import { useCurrentUser } from '../auth/auth';
 import { machineLogbookPaths } from '../machinelogbook/shared/paths';
 import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
 import { STATUS_WINDOW_DAYS } from '../workinggroups/statusModel';
 import { plural } from '../workinggroups/taskModel';
-import { formatWholeHours, RepairDialog } from './MachineDialogs';
-import { artOf, byDue, everyText, STATE_TEXT, usedText, type MachineItem } from './machineModel';
+import { RepairDialog } from './MachineDialogs';
+import {
+  artOf,
+  byDue,
+  entryText,
+  everyText,
+  formatWholeHours,
+  machineErrorText,
+  usedText,
+  type MachineItem,
+} from './machineModel';
 import { Bar, DueStatus, GroupedTable, PanelDialog, PanelTitle, TwoLines } from './MachineParts';
 import { DoMaintenanceDialog, PlanDialog } from './MaintenanceDialogs';
-import { machineHistoryOptions, maintenancePlansOptions, useMachineRights } from './queries';
+import { Overlay } from './Overlay';
+import { machineHistoryOptions, maintenancePlansOptions, useMachineMutation, useMachineRights } from './queries';
 
 const machineLink = (plan: MaintenancePlan) => (
   <CarbonLink as={Link} to={machineLogbookPaths.machine(plan.machineId)}>
@@ -134,20 +147,55 @@ const KIND_TEXT: Record<MachineHistoryKind, string> = {
   printer: 'Printer',
 };
 
-/** What an entry of the history says in one line. */
-export function entryText(entry: MachineHistoryEntry): string {
-  if (entry.kind === 'status' && entry.status) {
-    return entry.status === 'ok'
-      ? 'Can be used again'
-      : STATE_TEXT[entry.status === 'limited' ? 'limited' : entry.status];
-  }
-  if (entry.kind === 'hours') return `Hours read off: ${formatWholeHours(entry.hours ?? 0)}`;
-  return entry.text;
-}
 const entryNote = (entry: MachineHistoryEntry) =>
   [entry.kind === 'status' ? entry.text : '', entry.note].filter(Boolean).join(', ');
 
+/** For a text that should not be there, for example the name of somebody. */
+function RemoveEntryButton({ entry, item }: { entry: MachineHistoryEntry; item: MachineItem }) {
+  const notify = useNotify();
+  const [open, setOpen] = useState(false);
+  const remove = useMachineMutation(() => removeMachineHistoryEntry(item.id, entry.id));
+  const isStatus = entry.kind === 'status';
+  const label = isStatus ? 'Remove note' : 'Remove entry';
+  return (
+    <div>
+      <Button kind="danger--ghost" size="md" renderIcon={TrashCan} onClick={() => setOpen(true)}>
+        {label}
+      </Button>
+      {open && (
+        <Overlay>
+          <DestructiveActionDialog
+            open
+            title={isStatus ? 'Remove this note?' : 'Remove this entry?'}
+            fate="permanent"
+            confirmLabel={label}
+            pending={remove.isPending}
+            error={remove.isError ? machineErrorText(remove.error) : undefined}
+            onClose={() => setOpen(false)}
+            onConfirm={() =>
+              remove.mutate(undefined, {
+                onSuccess: () => {
+                  setOpen(false);
+                  notify({ kind: 'success', title: isStatus ? 'Note removed' : 'Entry removed', subtitle: item.name });
+                },
+              })
+            }
+          >
+            <p>
+              {isStatus
+                ? 'The status change stays in the history, without its note.'
+                : `“${entryText(entry)}” leaves the history of ${item.name}.`}
+            </p>
+          </DestructiveActionDialog>
+        </Overlay>
+      )}
+    </div>
+  );
+}
+
 function EntryPanel({ entry, item }: { entry: MachineHistoryEntry; item: MachineItem }) {
+  const { manageMachines, manageGroups } = useMachineRights();
+  const removable = ['maintenance', 'repair', 'note'].includes(entry.kind) || (entry.kind === 'status' && entry.text);
   const note = entryNote(entry);
   return (
     <DetailPanel className="mc-panel">
@@ -178,6 +226,7 @@ function EntryPanel({ entry, item }: { entry: MachineHistoryEntry; item: Machine
           </>
         )}
       </dl>
+      {(manageMachines || manageGroups) && removable && <RemoveEntryButton entry={entry} item={item} />}
     </DetailPanel>
   );
 }
@@ -435,7 +484,7 @@ export function MaintenanceTable({ item }: { item?: MachineItem }) {
           />
         </div>
       </ListWithPanel>
-      {!fits && picked && selected && !doing && !editing && (
+      {!fits && selected?.id === picked && !doing && !editing && (
         <PanelDialog
           title={selected.plan ? selected.plan.task : entryText(selected.entry!)}
           onClose={() => setPicked('')}

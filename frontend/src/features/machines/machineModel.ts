@@ -4,16 +4,19 @@ import type {
   MachineCondition,
   MachineConnectorState,
   MachineCurrentItem,
+  MachineHistoryEntry,
   MaintenancePlan,
   WorkingGroupPerson,
   WorkingGroupStatusItem,
   WorkingGroupTicket,
   WorkItem,
 } from '../../api/generated/models';
+import { apiErrorCode } from '../../api/http-client';
 import { formatDuration, formatRelative } from '../machinelogbook/shared/format';
 import { currentItemName } from '../machinelogbook/shared/status';
 import { backAround } from '../workinggroups/statusModel';
 import { plural } from '../workinggroups/taskModel';
+import { taskErrorText } from '../workinggroups/useWgMutation';
 
 /** The kinds of machine there is a drawing for. */
 export type Art =
@@ -256,3 +259,28 @@ export function usedText({ due }: Pick<MaintenancePlan, 'due'>): string {
 
 /** Plans that belong in the to-dos: late, or due within the days the plan names. */
 export const isDue = (plan: MaintenancePlan) => plan.due.state !== 'later';
+
+const hoursText = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
+export const formatWholeHours = (hours: number) => `${hoursText.format(hours)} h`;
+
+/** What an entry of the history says in one line. */
+export function entryText(entry: MachineHistoryEntry): string {
+  if (entry.kind === 'status' && entry.status) {
+    return entry.status === 'ok'
+      ? 'Can be used again'
+      : STATE_TEXT[entry.status === 'limited' ? 'limited' : entry.status];
+  }
+  if (entry.kind === 'hours') return `Hours read off: ${formatWholeHours(entry.hours ?? 0)}`;
+  return entry.text;
+}
+const ERROR_TEXT: Record<string, string> = {
+  machine_maintenance_running: 'Another maintenance is being done on this machine. Finish or stop it first.',
+  machine_retired: 'This machine is retired.',
+  assignee_not_in_group: 'This person is not in the working group of the machine.',
+};
+
+/** The message of a failed change to a machine or its maintenance. */
+export function machineErrorText(error: unknown): string {
+  const code = apiErrorCode(error);
+  return (code && ERROR_TEXT[code]) || taskErrorText(error, 'Check the fields and your connection, then try again.');
+}

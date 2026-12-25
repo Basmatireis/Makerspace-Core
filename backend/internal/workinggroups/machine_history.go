@@ -119,14 +119,20 @@ type History struct {
 	WindowStart time.Time
 }
 
-// GetMachineHistory needs machines.read. Reported problems, notes and people are only included with working_groups.read.
+// GetMachineHistory needs machines.read. Reported problems, notes and people are only included with working_groups.read,
+// and the comments of former to-dos (kind note) only for people who may change the maintenance of the machine.
 func (s *Service) GetMachineHistory(ctx context.Context, p authorization.Principal, machineID uuid.UUID) (History, error) {
 	if !p.Has(authorization.MachinesRead) {
 		return History{}, apperror.PermissionDenied
 	}
 	q := workinggroupsdb.New(s.pool)
-	if _, err := q.GetMachineHours(ctx, machineID); err != nil {
+	groupID, err := q.GetMachineGroupID(ctx, machineID)
+	if err != nil {
 		return History{}, noRows(err)
+	}
+	inside, err := mayChangeMachine(ctx, q, p, groupID)
+	if err != nil {
+		return History{}, err
 	}
 	internal := p.Has(authorization.WorkingGroupsRead)
 	rows, err := q.ListMachineHistory(ctx, workinggroupsdb.ListMachineHistoryParams{
@@ -143,6 +149,9 @@ func (s *Service) GetMachineHistory(ctx context.Context, p authorization.Princip
 	}
 	result := History{Items: make([]HistoryEntry, 0, len(rows)), Periods: statusPeriods(points, start, now), WindowStart: start.UTC()}
 	for _, row := range rows {
+		if row.Kind == "note" && !inside {
+			continue
+		}
 		entry := HistoryEntry{ID: row.ID, Kind: row.Kind, At: row.At.UTC(), Text: row.Text, Note: row.Note, Hours: row.Hours}
 		switch row.Kind {
 		case "status":
@@ -155,9 +164,6 @@ func (s *Service) GetMachineHistory(ctx context.Context, p authorization.Princip
 		if internal {
 			entry.Person = personRef(row.PersonID, row.PersonName)
 		} else {
-			if row.Kind == "note" {
-				continue
-			}
 			entry.Note = ""
 			if row.Kind == "status" {
 				entry.Text = ""
@@ -166,6 +172,35 @@ func (s *Service) GetMachineHistory(ctx context.Context, p authorization.Princip
 		result.Items = append(result.Items, entry)
 	}
 	return result, nil
+}
+
+// RemoveHistoryEntry removes what somebody wrote in the history of a machine, for texts that should not be there. A
+// record goes for good; a status change stays without its note, because the days out of use are counted from it. Needs
+// machines.manage or working_groups.manage.
+func (s *Service) RemoveHistoryEntry(ctx context.Context, p authorization.Principal, machineID, entryID uuid.UUID, requestID *uuid.UUID) error {
+	if !p.Has(authorization.MachinesManage) && !p.Has(authorization.WorkingGroupsManage) {
+		return apperror.PermissionDenied
+	}
+	return database.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := workinggroupsdb.New(tx)
+		if _, err := q.LockMachineCondition(ctx, machineID); err != nil {
+			return noRows(err)
+		}
+		removed, err := q.DeleteMachineRecord(ctx, workinggroupsdb.DeleteMachineRecordParams{ID: entryID, MachineID: machineID})
+		if err != nil {
+			return err
+		}
+		if removed == 0 {
+			removed, err = q.ClearMachineStatusNote(ctx, workinggroupsdb.ClearMachineStatusNoteParams{ID: entryID, MachineID: machineID})
+			if err != nil {
+				return err
+			}
+		}
+		if removed == 0 {
+			return apperror.NotFound
+		}
+		return writeTaskAudit(ctx, tx, p, "machine.history_entry_removed", "machine", machineID, requestID, []string{"history"})
+	})
 }
 
 // statusPeriods turns the status changes since the window started, and the last one before it, into the times the

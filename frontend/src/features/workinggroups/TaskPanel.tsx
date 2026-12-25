@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
 import { TrashCan } from '@carbon/icons-react';
-import { Button, Checkbox, InlineNotification, ProgressBar, Select, SelectItem, Tag, TextArea } from '@carbon/react';
+import { Button, Checkbox, InlineNotification, Select, SelectItem, Tag, TextArea } from '@carbon/react';
 import { useQuery } from '@tanstack/react-query';
-import type { WorkingGroup, WorkingGroupComment, WorkingGroupTodo } from '../../api/generated/models';
+import type { WorkingGroup, WorkingGroupComment } from '../../api/generated/models';
 import {
   addWorkingGroupTicketComment,
   addWorkingGroupTodoComment,
@@ -29,7 +29,7 @@ import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { canManageWorkingGroups, workingGroupTicketOptions, workingGroupTodoOptions } from './queries';
 import { formatDate } from '../../app/dateTime';
-import { firstName, formatDateOnly, kindLine, personName, plural, repeatLabel, type Task } from './taskModel';
+import { firstName, formatDateOnly, kindLine, personName, repeatLabel, type Task } from './taskModel';
 import { saveErrorText, taskErrorText, useWgMutation } from './useWgMutation';
 
 interface Props {

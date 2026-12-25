@@ -124,6 +124,11 @@ func (s *Service) CreateTicket(
 				return err
 			}
 		}
+		if input.UseStatus != nil && *input.UseStatus == UsageLimited && input.MachineID != nil {
+			if err := q.LimitHeldCondition(ctx, workinggroupsdb.LimitHeldConditionParams{Note: subject, MachineID: *input.MachineID}); err != nil {
+				return err
+			}
+		}
 		result, err = loadTicketDetail(ctx, q, p, id)
 		return err
 	})
@@ -420,9 +425,14 @@ func (s *Service) AddTicketComment(
 
 // DeleteTicket removes a ticket with its followers and comments for good. Only working_groups.manage may.
 func (s *Service) DeleteTicket(ctx context.Context, p authorization.Principal, id uuid.UUID, requestID *uuid.UUID) error {
-	_, err := s.changeTicket(ctx, p, id, func(q *workinggroupsdb.Queries, tx pgx.Tx, _ workinggroupsdb.GetWorkingGroupTicketCoreRow) error {
+	_, err := s.changeTicket(ctx, p, id, func(q *workinggroupsdb.Queries, tx pgx.Tx, core workinggroupsdb.GetWorkingGroupTicketCoreRow) error {
 		if !p.Has(authorization.WorkingGroupsManage) {
 			return apperror.PermissionDenied
+		}
+		if err := q.ClearTicketStatusNotes(ctx, workinggroupsdb.ClearTicketStatusNotesParams{
+			Subject: core.Subject, MachineID: core.MachineID, PlaceID: core.PlaceID,
+		}); err != nil {
+			return err
 		}
 		if _, err := q.DeleteWorkingGroupTicket(ctx, id); err != nil {
 			return err

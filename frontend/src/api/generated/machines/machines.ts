@@ -369,7 +369,7 @@ export const getGetMachineHistoryUrl = (machineId: UUIDv7,) => {
 }
 
 /**
- * Requires `machines.read`. Status changes, maintenance and repairs, hour readings, reported problems and errors of the printer, newest first, at most 500; and the status periods of the last 90 days. Reported problems, the notes of status changes and the people are only included with `working_groups.read`.
+ * Requires `machines.read`. Status changes, maintenance and repairs, hour readings, reported problems and errors of the printer, newest first, at most 500; and the status periods of the last 90 days. Reported problems, the notes of status changes and the people are only included with `working_groups.read`, and entries of kind `note` (comments of former to-dos) only for people who may change the maintenance of the machine.
  * @summary What has happened to a machine
  */
 export const getMachineHistory = async (machineId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<MachineHistory> => {
@@ -378,6 +378,32 @@ export const getMachineHistory = async (machineId: UUIDv7, options?: Parameters<
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+export const getRemoveMachineHistoryEntryUrl = (machineId: UUIDv7,
+    entryId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/machines/${machineId}/history/${entryId}`
+}
+
+/**
+ * Requires `machines.manage` or `working_groups.manage`. A maintenance, repair or note is deleted for good. A status change stays without its note, because the days out of use are counted from it. Any other entry answers 404.
+ * @summary Remove a text from the history of a machine
+ */
+export const removeMachineHistoryEntry = async (machineId: UUIDv7,
+    entryId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getRemoveMachineHistoryEntryUrl(machineId,entryId),
+  {
+    ...options,
+    method: 'DELETE'
 
 
   }
