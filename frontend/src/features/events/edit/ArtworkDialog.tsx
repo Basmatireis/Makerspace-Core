@@ -29,7 +29,9 @@ import {
   DARK_TEXT,
   eventImageQueryOptions,
   hardToRead,
+  luminanceOf,
   measureImage,
+  textOn,
   textOnImage,
   WHITE_TEXT,
 } from './artwork';
@@ -58,6 +60,9 @@ export function ArtworkDialog({
   // Whether the image stands behind the text, and the text colour picked for it; null is the one that suits it.
   const [filled, setFilled] = useState(current?.kind !== 'image' || initialColor !== null);
   const [picked, setPicked] = useState(initialColor);
+  const initialBox = (initialColor && current?.kind === 'image' && current.file.bannerBackgroundColor) || null;
+  // Colour of the box behind the text; null for text right on the image.
+  const [box, setBox] = useState(initialBox);
   const [own, setOwn] = useState(isOwn(initialColor));
   const [refused, setRefused] = useState('');
   const images = files.filter((file) => IMAGE_TYPES.includes(file.contentType));
@@ -70,14 +75,19 @@ export function ArtworkDialog({
     staleTime: Infinity,
     retry: false,
   });
-  const textColor = picked ?? (points.data ? textOnImage(points.data) : look.color);
+  const textColor = picked ?? (box ? textOn(box) : points.data ? textOnImage(points.data) : look.color);
+  const poor = box
+    ? hardToRead([luminanceOf(box)], textColor, 4.5) > 0
+    : hardToRead(points.data ?? [], textColor) > 0.25;
   const sentColor = image && filled ? textColor : null;
-  const unchanged = value === initial && sentColor === initialColor;
+  const sentBox = sentColor && box;
+  const unchanged = value === initial && sentColor === initialColor && sentBox === initialBox;
   const select = (next: string) => {
     setValue(next);
     setFilled(next !== initial || current?.kind !== 'image' || initialColor !== null);
     setPicked(next === initial ? initialColor : null);
     setOwn(next === initial && isOwn(initialColor));
+    setBox(next === initial ? initialBox : null);
   };
   const save = useMutation({
     mutationFn: () =>
@@ -85,6 +95,7 @@ export function ArtworkDialog({
         drawing: value in DRAWING_LABELS ? (value as EventDrawing) : null,
         eventFileId: images.some((file) => file.id === value) ? value : null,
         textColor: sentColor,
+        backgroundColor: sentBox,
         expectedVersion: event.version,
       }),
     onSuccess: async () => {
@@ -179,7 +190,10 @@ export function ArtworkDialog({
                 style={{ ...look, ...(filled && { color: textColor }) }}
                 aria-hidden="true"
               >
-                <div className="evw-site__text">
+                <div
+                  className={`evw-site__text${sentBox ? ' evw-site__text--box' : ''}`}
+                  style={sentBox ? { background: sentBox } : undefined}
+                >
                   <h3>{event.publicTitle || event.name}</h3>
                 </div>
                 <ArtworkView artwork={{ kind: 'image', file: image }} />
@@ -214,14 +228,33 @@ export function ArtworkDialog({
                     {own && <ColorPicker label="Text colour" value={textColor} onChange={setPicked} />}
                   </div>
                 )}
+                {filled && (
+                  <div className="evw-text-color">
+                    <RadioButtonGroup
+                      legendText="Text background"
+                      name="event-artwork-box"
+                      orientation="vertical"
+                      valueSelected={box ? 'box' : 'none'}
+                      onChange={(next) => setBox(next === 'box' ? look.backgroundColor : null)}
+                    >
+                      <RadioButton id="event-artwork-box-none" value="none" labelText="None" />
+                      <RadioButton id="event-artwork-box" value="box" labelText="Colour" />
+                    </RadioButtonGroup>
+                    {box && <ColorPicker label="Text background" value={box} onChange={setBox} />}
+                  </div>
+                )}
               </Stack>
-              {filled && points.data && hardToRead(points.data, textColor) > 0.25 && (
+              {filled && poor && (
                 <InlineNotification
                   kind="warning"
                   lowContrast
                   hideCloseButton
                   title="Text may be hard to read"
-                  subtitle="Much of the image behind the text is close to this text colour."
+                  subtitle={
+                    box
+                      ? 'The text colour is close to the colour behind it.'
+                      : 'Much of the image behind the text is close to this text colour. A text background helps.'
+                  }
                 />
               )}
             </div>

@@ -163,10 +163,30 @@ func TestEventBannersPerPlace(t *testing.T) {
 		t.Fatal("another image took over the text colour")
 	}
 	mustSet(events.BannerPlacePage, "", nil)
+	setBox := func(text *string) error {
+		t.Helper()
+		box := "#70D9D6"
+		updated, err := e.events.SetBanner(ctx, e.master, event.ID, events.BannerPlacePage,
+			events.BannerInput{EventFileID: &first, TextColor: text, BackgroundColor: &box, ExpectedVersion: event.Version}, nil)
+		if err == nil {
+			event = updated
+		}
+		return err
+	}
+	dark := "#171131"
+	if err = setBox(&dark); err != nil {
+		t.Fatal(err)
+	}
+	if public, err := e.events.GetPublic(ctx, event.PublicID); err != nil ||
+		public.BannerBackgroundColor == nil || *public.BannerBackgroundColor != "#70d9d6" {
+		t.Fatalf("background colour = %+v, err=%v", public.BannerBackgroundColor, err)
+	}
+	mustSet(events.BannerPlacePage, "", nil)
 	for _, refused := range []error{
 		setColor(events.BannerPlaceOverview, &first, "#ffffff"),
 		setColor(events.BannerPlacePage, nil, "#ffffff"),
 		setColor(events.BannerPlacePage, &first, "white"),
+		setBox(nil),
 	} {
 		if refused == nil {
 			t.Fatal("a text colour was accepted where it makes no sense")
@@ -180,7 +200,7 @@ func TestEventBannersPerPlace(t *testing.T) {
 	}
 	for _, file := range files {
 		if file.Visibility != events.FileVisibilityInternal || file.IsBanner || file.IsOverviewBanner ||
-			file.BannerTextColor != nil {
+			file.BannerTextColor != nil || file.BannerBackgroundColor != nil {
 			t.Fatalf("released image = %+v", file)
 		}
 	}

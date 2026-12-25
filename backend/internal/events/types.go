@@ -417,6 +417,8 @@ type PublicEvent struct {
 	HasBanner           bool
 	// BannerTextColor is set when the banner fills the head of the page behind the text; nil puts it beside the text.
 	BannerTextColor *string
+	// BannerBackgroundColor fills a box behind the text on the banner; nil for text right on the image.
+	BannerBackgroundColor *string
 	// Drawing is shown when there is no banner; nil leaves the choice to the website.
 	Drawing    *string
 	Sessions   []Session
@@ -437,12 +439,14 @@ type EventFile struct {
 	IsBanner            bool
 	IsOverviewBanner    bool
 	// BannerTextColor is set when the image fills the head of the event's page behind the text.
-	BannerTextColor      *string
-	OriginalFilename     string
-	ContentType          string
-	SizeBytes            int64
-	Version              int64
-	CreatedAt, UpdatedAt time.Time
+	BannerTextColor *string
+	// BannerBackgroundColor fills a box behind the text on the banner; nil for text right on the image.
+	BannerBackgroundColor *string
+	OriginalFilename      string
+	ContentType           string
+	SizeBytes             int64
+	Version               int64
+	CreatedAt, UpdatedAt  time.Time
 }
 
 type Role struct {

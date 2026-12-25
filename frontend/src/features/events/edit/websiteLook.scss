@@ -60,17 +60,30 @@
   block-size: 100%;
   object-fit: cover;
 }
+@media (width < 42rem) {
+  .evw-site--filled {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.evw-site__text--box {
+  align-self: center;
+  padding: $spacing-06;
+}
 .evw-image {
   display: grid;
   gap: $spacing-06;
   align-items: start;
 }
 .evw-image > .evw-site {
+  aspect-ratio: auto;
   min-block-size: 14rem;
 }
 @media (width >= 42rem) {
   .evw-image {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  .evw-image > .evw-site {
+    aspect-ratio: 2.6;
   }
 }
 .evw-image > .cds--inline-notification {

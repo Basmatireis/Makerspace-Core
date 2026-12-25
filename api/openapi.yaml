@@ -20439,6 +20439,7 @@ components:
         drawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true}
         eventFileId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "An image attached to the event, in place of a drawing."}
         textColor: {allOf: [{$ref: "#/components/schemas/EventColor"}], nullable: true, description: "Only for an image on the event's page: the image fills the head of the page and the text on it has this colour. Without one the image stands beside the text."}
+        backgroundColor: {allOf: [{$ref: "#/components/schemas/EventColor"}], nullable: true, description: "Fills a box behind the text on the image; needs `textColor`. Without one the text stands right on the image."}
         expectedVersion: {allOf: [{$ref: "#/components/schemas/Version"}], description: Version of the event.}
 
     Event:
@@ -21079,6 +21080,7 @@ components:
         isBanner: {type: boolean, description: Image of the event's own page.}
         isOverviewBanner: {type: boolean, description: Image of the event in the overview of the website.}
         bannerTextColor: {allOf: [{$ref: "#/components/schemas/EventColor"}], nullable: true, description: "Set when the image fills the head of the event's page behind the text; null when it stands beside the text."}
+        bannerBackgroundColor: {allOf: [{$ref: "#/components/schemas/EventColor"}], nullable: true, description: "Colour of a box behind the text on the banner. Null for text right on the image."}
         originalFilename: {type: string, maxLength: 255}
         contentType: {type: string, maxLength: 255}
         sizeBytes: {type: integer, format: int64, minimum: 0}
@@ -21382,6 +21384,7 @@ components:
         publicSignupEnabled: {type: boolean}
         hasBanner: {type: boolean}
         bannerTextColor: {allOf: [{$ref: "#/components/schemas/EventColor"}], nullable: true, description: "Colour of the text on the banner, which then fills the head of the page. Null when the banner stands beside the text."}
+        bannerBackgroundColor: {allOf: [{$ref: "#/components/schemas/EventColor"}], nullable: true, description: "Colour of a box behind the text on the banner. Null for text right on the image."}
         drawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true, description: Shown when there is no banner. Null when the website picks one.}
         sessions: {type: array, items: {$ref: "#/components/schemas/PublicEventSession"}}
         shifts: {type: array, items: {$ref: "#/components/schemas/PublicEventShift"}}

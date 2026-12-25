@@ -7,7 +7,7 @@ import { APP_TIME_ZONE } from '../../../app/dateTime';
 import { SectionHeading } from '../components/Layout';
 import { DRAWING_LABELS } from '../drawings';
 import { ArtworkView } from './ArtworkView';
-import { chosenArtwork, colours, filledTextColor, shownArtwork } from './artwork';
+import { boxColor, chosenArtwork, colours, filledTextColor, shownArtwork } from './artwork';
 
 const ArtworkDialog = lazy(() => import('./ArtworkDialog').then((module) => ({ default: module.ArtworkDialog })));
 
@@ -34,13 +34,17 @@ export function WebsitePreview({
   const text = shown.description?.trim().split(/\n\s*\n/)[0];
   const artwork = shownArtwork(event, files, place);
   const textColor = filledTextColor(artwork, place);
+  const box = boxColor(artwork, place);
   return (
     <div
       className={`evw-site evw-site--${place}${textColor ? ' evw-site--filled' : ''}`}
       style={{ ...colours(event), ...(textColor && { color: textColor }) }}
       lang="de"
     >
-      <div className="evw-site__text">
+      <div
+        className={`evw-site__text${box ? ' evw-site__text--box' : ''}`}
+        style={box ? { background: box } : undefined}
+      >
         {place === 'overview' && <p className="evw-site__mono">{date}</p>}
         <h3>{shown.title.trim() || 'Noch kein Titel'}</h3>
         {place === 'overview' && text && <p className="evw-site__intro">{text}</p>}

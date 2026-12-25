@@ -593,11 +593,25 @@ describe('Event page', () => {
     await user.click(await screen.findByRole('radio', { name: 'poster.png' }));
     expect(screen.getByRole('radio', { name: 'Fills the whole banner' })).toBeChecked();
     await user.click(screen.getByRole('radio', { name: 'Dark' }));
+    await user.click(screen.getByRole('radio', { name: 'Colour' }));
+    fireEvent.change(screen.getByLabelText('Choose text background'), { target: { value: '#70d9d6' } });
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(sent).toEqual([
-        { place: 'overview', body: { drawing: 'lathe', eventFileId: null, textColor: null, expectedVersion: 3 } },
-        { place: 'page', body: { drawing: null, eventFileId: image.id, textColor: '#171131', expectedVersion: 3 } },
+        {
+          place: 'overview',
+          body: { drawing: 'lathe', eventFileId: null, textColor: null, backgroundColor: null, expectedVersion: 3 },
+        },
+        {
+          place: 'page',
+          body: {
+            drawing: null,
+            eventFileId: image.id,
+            textColor: '#171131',
+            backgroundColor: '#70d9d6',
+            expectedVersion: 3,
+          },
+        },
       ]),
     );
   });

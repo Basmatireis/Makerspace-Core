@@ -29,6 +29,8 @@ export interface SetEventBannerRequest {
   eventFileId?: UUIDv7 | null;
   /** Only for an image on the event's page: the image fills the head of the page and the text on it has this colour. Without one the image stands beside the text. */
   textColor?: EventColor | null;
+  /** Fills a box behind the text on the image; needs `textColor`. Without one the text stands right on the image. */
+  backgroundColor?: EventColor | null;
   /** Version of the event. */
   expectedVersion: Version;
 }

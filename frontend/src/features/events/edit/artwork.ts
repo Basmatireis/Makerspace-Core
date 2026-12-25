@@ -24,7 +24,8 @@ export const WHITE_TEXT = '#ffffff';
 
 const linear = (value: number) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
 const channel = (hex: string, at: number) => linear(parseInt(hex.slice(at, at + 2), 16) / 255);
-const luminanceOf = (hex: string) => 0.2126 * channel(hex, 1) + 0.7152 * channel(hex, 3) + 0.0722 * channel(hex, 5);
+export const luminanceOf = (hex: string) =>
+  0.2126 * channel(hex, 1) + 0.7152 * channel(hex, 3) + 0.0722 * channel(hex, 5);
 /** Dark or white text on an event colour, whichever has more contrast, like on the website. */
 export function textOn(hex: string): string {
   const luminance = luminanceOf(hex);
@@ -42,6 +43,10 @@ export const filledTextColor = (artwork: Artwork | null, place: EventBannerPlace
   place === 'page' && artwork?.kind === 'image' && artwork.file.isBanner
     ? (artwork.file.bannerTextColor ?? null)
     : null;
+
+/** Colour of the box behind that text; null for text right on the image. */
+export const boxColor = (artwork: Artwork | null, place: EventBannerPlace) =>
+  filledTextColor(artwork, place) && artwork?.kind === 'image' ? (artwork.file.bannerBackgroundColor ?? null) : null;
 
 /** Internal images have no address of their own that an <img> could show, so the file is fetched. */
 export const eventImageQueryOptions = (file: EventFile) =>
@@ -73,10 +78,10 @@ export async function measureImage(image: Blob, background: string): Promise<num
   });
 }
 
-/** Share of the points on which text in this colour is hard to read (less than 3:1, the limit for large text). */
-export function hardToRead(points: number[], color: string): number {
+/** Share of the points on which text in this colour is hard to read (by default less than 3:1, the limit for large text). */
+export function hardToRead(points: number[], color: string, contrast = 3): number {
   const text = luminanceOf(color);
-  const poor = points.filter((point) => (Math.max(point, text) + 0.05) / (Math.min(point, text) + 0.05) < 3);
+  const poor = points.filter((point) => (Math.max(point, text) + 0.05) / (Math.min(point, text) + 0.05) < contrast);
   return points.length ? poor.length / points.length : 0;
 }
 

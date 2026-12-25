@@ -153,7 +153,7 @@ func (s *Service) GetPublic(ctx context.Context, publicID string) (PublicEvent, 
 			if FileVisibility(row.Visibility) == FileVisibilityPublic && (row.IsBanner || event.PageDrawing == nil) {
 				result.HasBanner = true
 				if row.IsBanner {
-					result.BannerTextColor = row.BannerTextColor
+					result.BannerTextColor, result.BannerBackgroundColor = row.BannerTextColor, row.BannerBackgroundColor
 				}
 			}
 			continue

@@ -39,6 +39,8 @@ export interface EventFile {
   isOverviewBanner: boolean;
   /** Set when the image fills the head of the event's page behind the text; null when it stands beside the text. */
   bannerTextColor?: EventColor | null;
+  /** Colour of a box behind the text on the banner. Null for text right on the image. */
+  bannerBackgroundColor?: EventColor | null;
   /** @maxLength 255 */
   originalFilename: string;
   /** @maxLength 255 */

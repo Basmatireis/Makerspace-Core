@@ -26,7 +26,9 @@ type BannerInput struct {
 	EventFileID *uuid.UUID
 	// TextColor lets the image fill the head of the event's page, with the text on it in this colour. Without one the
 	// image stands beside the text.
-	TextColor       *string
+	TextColor *string
+	// BackgroundColor fills a box behind that text.
+	BackgroundColor *string
 	ExpectedVersion int64
 }
 
@@ -61,6 +63,16 @@ func (s *Service) SetBanner(
 			return Event{}, err
 		}
 		input.TextColor = color
+	}
+	if input.BackgroundColor != nil {
+		if input.TextColor == nil {
+			return Event{}, apperror.Invalid("a background colour needs a text colour")
+		}
+		color, err := validateEventColor(input.BackgroundColor)
+		if err != nil {
+			return Event{}, err
+		}
+		input.BackgroundColor = color
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -102,7 +114,9 @@ func (s *Service) SetBanner(
 	if input.EventFileID != nil {
 		if err = q.UseEventFileAsBanner(
 			ctx,
-			eventsdb.UseEventFileAsBannerParams{OfPage: ofPage, TextColor: input.TextColor, ID: kept, EventID: eventID},
+			eventsdb.UseEventFileAsBannerParams{
+				OfPage: ofPage, TextColor: input.TextColor, BackgroundColor: input.BackgroundColor, ID: kept, EventID: eventID,
+			},
 		); err != nil {
 			return Event{}, databaseError(err)
 		}

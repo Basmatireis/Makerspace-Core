@@ -413,7 +413,7 @@ SELECT EXISTS (
 
 -- name: ClearOtherEventBanners :exec
 UPDATE event_files
-SET is_banner = false, banner_text_color = NULL, version = version + 1, updated_at = now()
+SET is_banner = false, banner_text_color = NULL, banner_background_color = NULL, version = version + 1, updated_at = now()
 WHERE event_id = sqlc.arg(event_id) AND is_banner AND id <> sqlc.arg(excluded_id);
 
 -- name: SetEventDrawings :one
@@ -429,6 +429,7 @@ UPDATE event_files
 SET is_banner = is_banner AND NOT sqlc.arg(of_page)::boolean,
     is_overview_banner = is_overview_banner AND sqlc.arg(of_page)::boolean,
     banner_text_color = CASE WHEN sqlc.arg(of_page)::boolean THEN NULL ELSE banner_text_color END,
+    banner_background_color = CASE WHEN sqlc.arg(of_page)::boolean THEN NULL ELSE banner_background_color END,
     visibility = CASE WHEN is_banner AND is_overview_banner THEN visibility ELSE 'internal' END,
     version = version + 1, updated_at = now()
 WHERE event_id = sqlc.arg(event_id) AND id <> sqlc.arg(excluded_id)
@@ -439,6 +440,8 @@ UPDATE event_files
 SET is_banner = is_banner OR sqlc.arg(of_page)::boolean,
     is_overview_banner = is_overview_banner OR NOT sqlc.arg(of_page)::boolean,
     banner_text_color = CASE WHEN sqlc.arg(of_page)::boolean THEN sqlc.narg(text_color) ELSE banner_text_color END,
+    banner_background_color = CASE WHEN sqlc.arg(of_page)::boolean THEN sqlc.narg(background_color)
+                                   ELSE banner_background_color END,
     visibility = 'public', version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id);
 
@@ -472,6 +475,7 @@ UPDATE event_files
 SET description = sqlc.narg(description), visibility = sqlc.arg(visibility), is_banner = sqlc.arg(is_banner),
     is_overview_banner = is_overview_banner AND sqlc.arg(visibility) = 'public',
     banner_text_color = CASE WHEN sqlc.arg(is_banner) THEN banner_text_color END,
+    banner_background_color = CASE WHEN sqlc.arg(is_banner) THEN banner_background_color END,
     version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) AND version = sqlc.arg(expected_version)
 RETURNING *;

@@ -196,7 +196,8 @@ func (s *Server) SetEventBanner(
 		return nil, invalidRequest("request body is required")
 	}
 	input := events.BannerInput{
-		EventFileID: nullableUUID(r.Body.EventFileId), TextColor: nullableToPointer(r.Body.TextColor), ExpectedVersion: r.Body.ExpectedVersion,
+		EventFileID: nullableUUID(r.Body.EventFileId), TextColor: nullableToPointer(r.Body.TextColor),
+		BackgroundColor: nullableToPointer(r.Body.BackgroundColor), ExpectedVersion: r.Body.ExpectedVersion,
 	}
 	if drawing, drawingErr := r.Body.Drawing.Get(); drawingErr == nil {
 		value := string(drawing)
@@ -211,20 +212,21 @@ func (s *Server) SetEventBanner(
 
 func eventFileDTO(v events.EventFile) openapi.EventFile {
 	return openapi.EventFile{
-		Id:               v.ID,
-		EventId:          v.EventID,
-		FileId:           v.FileID,
-		Description:      nullablePointer[string](v.Description, func(x string) string { return x }),
-		Visibility:       openapi.EventFileVisibility(v.Visibility),
-		IsBanner:         v.IsBanner,
-		IsOverviewBanner: v.IsOverviewBanner,
-		BannerTextColor:  eventColorDTO(v.BannerTextColor),
-		OriginalFilename: v.OriginalFilename,
-		ContentType:      v.ContentType,
-		SizeBytes:        v.SizeBytes,
-		Version:          v.Version,
-		CreatedAt:        v.CreatedAt,
-		UpdatedAt:        v.UpdatedAt,
+		Id:                    v.ID,
+		EventId:               v.EventID,
+		FileId:                v.FileID,
+		Description:           nullablePointer[string](v.Description, func(x string) string { return x }),
+		Visibility:            openapi.EventFileVisibility(v.Visibility),
+		IsBanner:              v.IsBanner,
+		IsOverviewBanner:      v.IsOverviewBanner,
+		BannerTextColor:       eventColorDTO(v.BannerTextColor),
+		BannerBackgroundColor: eventColorDTO(v.BannerBackgroundColor),
+		OriginalFilename:      v.OriginalFilename,
+		ContentType:           v.ContentType,
+		SizeBytes:             v.SizeBytes,
+		Version:               v.Version,
+		CreatedAt:             v.CreatedAt,
+		UpdatedAt:             v.UpdatedAt,
 	}
 }
 
