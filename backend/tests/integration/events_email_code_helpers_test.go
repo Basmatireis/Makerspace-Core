@@ -15,6 +15,8 @@ type codeMailer struct {
 	mu    sync.Mutex
 	codes map[string]string
 	sent  []mail.Message
+	// fail refuses every message.
+	fail error
 }
 
 var mailedCode = regexp.MustCompile(`\b[0-9]{6}\b`)
@@ -22,6 +24,9 @@ var mailedCode = regexp.MustCompile(`\b[0-9]{6}\b`)
 func (m *codeMailer) Send(_ context.Context, message mail.Message) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.fail != nil {
+		return m.fail
+	}
 	if m.codes == nil {
 		m.codes = map[string]string{}
 	}

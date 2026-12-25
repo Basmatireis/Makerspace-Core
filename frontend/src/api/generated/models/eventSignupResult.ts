@@ -24,4 +24,6 @@ export interface EventSignupResult {
   assignment: EventSignup;
   /** @nullable */
   managementUrl?: string | null;
+  /** Whether `managementUrl` was also sent by e-mail. False when nothing was sent or the delivery failed. */
+  confirmationSent?: boolean;
 }

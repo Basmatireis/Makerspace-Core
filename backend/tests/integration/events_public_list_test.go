@@ -237,21 +237,27 @@ func TestWebsiteEventsOverHTTP(t *testing.T) {
 		t.Helper()
 		// The code is mailed by this test's own service, which shares the database and the HMAC key with the API.
 		code := *emailCode(t, service, fixture.event.PublicID, &email)
-		answer := e.want(status, http.MethodPost, path, key, "",
+		answer := e.want(status, http.MethodPost, path+"?language=de", key, "",
 			`{"anonymous":false,"firstName":"Lab","lastName":"Visitor","email":"`+email+`","emailCode":"`+code+`"}`)
 		var result struct {
-			ManagementURL string `json:"managementUrl"`
+			ManagementURL    string `json:"managementUrl"`
+			ConfirmationSent *bool  `json:"confirmationSent"`
 		}
 		if err := json.Unmarshal(answer, &result); err != nil {
 			t.Fatal(err)
 		}
+		// Mail delivery is off in this API, which must not cost the registration.
+		if status == http.StatusCreated && (result.ConfirmationSent == nil || *result.ConfirmationSent) {
+			t.Fatalf("registration without mail delivery = %s", answer)
+		}
 		return result.ManagementURL
 	}
 	link := register("website.visitor@example.test", e.key, http.StatusCreated)
-	if !strings.HasPrefix(link, testWebsite+"/events/registration/manage#token=") {
+	if !strings.HasPrefix(link, testWebsite+"/events/registration/manage?lang=de#token=") {
 		t.Fatalf("management link through the website = %q", link)
 	}
 	register("wrong.key@example.test", strings.Repeat("x", 43), http.StatusUnauthorized)
+	e.want(http.StatusBadRequest, http.MethodPost, path+"?language=fr", e.key, "", `{"anonymous":true}`)
 
 	// The website's server cancels with the token and its key; like every call of it, without an Origin.
 	cancel := func(key string, status int) {

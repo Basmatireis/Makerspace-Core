@@ -30,7 +30,7 @@ func (s *Server) CreatePublicEventSignup(
 	result, err := s.events.SignupAnonymous(
 		ctx,
 		r.PublicId,
-		eventCaller(ctx),
+		eventCaller(ctx, r.Params.Language),
 		eventSignupInput(*r.Body),
 		requestIDPointer(ctx),
 	)
@@ -281,9 +281,13 @@ func (s *Server) GetPublicEventBanner(
 
 // eventCaller says where a signup without an account comes from. The address of the website is only there when the
 // request carried the website's key (serveWebsite).
-func eventCaller(ctx context.Context) events.Caller {
+func eventCaller(ctx context.Context, language *openapi.EventMailLanguage) events.Caller {
 	address, _ := ctx.Value(websiteAddressContextKey).(string)
-	return events.Caller{IP: sourceAddress(ctx), WebsiteAddress: address}
+	caller := events.Caller{IP: sourceAddress(ctx), WebsiteAddress: address}
+	if language != nil {
+		caller.Language = events.MailLanguage(*language)
+	}
+	return caller
 }
 
 func eventSignupInput(v openapi.EventSignupRequest) events.AssignmentInput {
@@ -336,8 +340,9 @@ func eventSignupDTO(v events.Assignment) openapi.EventSignup {
 }
 func eventSignupResultDTO(v events.SignupResult) openapi.EventSignupResult {
 	return openapi.EventSignupResult{
-		Assignment:    eventSignupDTO(v.Assignment),
-		ManagementUrl: nullablePointer[string](v.ManagementURL, func(x string) string { return x }),
+		Assignment:       eventSignupDTO(v.Assignment),
+		ManagementUrl:    nullablePointer[string](v.ManagementURL, func(x string) string { return x }),
+		ConfirmationSent: &v.ConfirmationSent,
 	}
 }
 func publicEventDTO(v events.PublicEvent) openapi.PublicEvent {

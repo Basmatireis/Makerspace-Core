@@ -104,6 +104,8 @@ type PublicRegistrationInput struct {
 type PublicRegistrationResult struct {
 	Attendee      Attendee
 	ManagementURL *string
+	// ConfirmationSent is whether ManagementURL was also mailed.
+	ConfirmationSent bool
 }
 
 // PublicAttendance is what the public page shows about a listed registration.
@@ -669,8 +671,11 @@ func (s *Service) RegisterPublic(
 		s.releaseEmailCode(ctx, codeID)
 		return PublicRegistrationResult{}, err
 	}
-	url := s.managementURL(caller.WebsiteAddress, "/events/registration/manage", rawToken)
-	return PublicRegistrationResult{Attendee: attendee, ManagementURL: &url}, nil
+	url := s.managementURL(caller, "/events/registration/manage", rawToken)
+	sent := s.sendSignupConfirmation(ctx, publicID, caller, signupConfirmation{
+		email: *input.Email, managementURL: url, sessionID: attendance.SessionID, shiftID: attendance.ShiftID,
+	}, requestID)
+	return PublicRegistrationResult{Attendee: attendee, ManagementURL: &url, ConfirmationSent: sent}, nil
 }
 
 // CancelPublicRegistration ends a registration made on the public page, by its management token.

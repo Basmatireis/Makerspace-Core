@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -26,7 +25,7 @@ const (
 	emailCodeKind        = "event_signup_email"
 )
 
-// Mailer sends the e-mails of the events feature: the codes that confirm an address for a signup without an account.
+// Mailer sends the e-mails of the events feature to people without an account: codes and signup confirmations.
 type Mailer interface {
 	Send(ctx context.Context, message mail.Message) error
 }
@@ -86,16 +85,8 @@ func (s *Service) RequestEmailCode(ctx context.Context, publicID string, caller 
 	}); err != nil {
 		return err
 	}
-	title := *event.PublicTitle
-	if err = s.mailer.Send(ctx, mail.Message{
-		To:      display,
-		Subject: fmt.Sprintf("Your code for %s: %s", title, code),
-		Text: fmt.Sprintf(
-			"Enter this code on the page of %s to confirm your e-mail address:\n\n%s\n\n"+
-				"The code is valid for %d minutes. If you did not ask for it, ignore this e-mail.\n",
-			title, code, int(emailCodeTTL/time.Minute),
-		),
-	}); err != nil {
+	title := caller.Language.text(event.PublicTitle, event.PublicTitleEn)
+	if err = s.mailer.Send(ctx, emailCodeMessage(caller.Language, display, title, code)); err != nil {
 		return apperror.New(http.StatusServiceUnavailable, "mail_unavailable", "The code could not be sent")
 	}
 	return nil

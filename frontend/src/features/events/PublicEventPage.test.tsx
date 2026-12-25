@@ -130,6 +130,7 @@ describe('Public event page', () => {
               updatedAt: timestamp,
             },
             managementUrl: '/events/signup/manage#token=one-time-secret',
+            confirmationSent: true,
           },
           { status: 201 },
         );
@@ -149,7 +150,7 @@ describe('Public event page', () => {
     expect(codeRequest).toEqual({ email: 'grace@example.test' });
     await user.click(within(dialog).getByRole('button', { name: 'Confirm signup' }));
     expect(await screen.findByDisplayValue(/#token=one-time-secret$/)).toBeInTheDocument();
-    expect(screen.getByText(/shown only once/)).toBeInTheDocument();
+    expect(screen.getByText(/We sent you an e-mail/)).toBeInTheDocument();
     expect(submitted).toMatchObject({
       shiftId,
       requirementId,
