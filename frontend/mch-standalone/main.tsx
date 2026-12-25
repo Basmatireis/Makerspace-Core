@@ -43,7 +43,8 @@ import './mch.scss';
 import { AuditPage } from './Audit';
 import { MachinesPage } from './Machines';
 import { MachinePage } from './MachinePage';
-import { DashboardPage, GroupPage, ScanPage, SetupPage, TasksPage } from './Elsewhere';
+import { DashboardPage, StaysPage } from './Dashboard';
+import { GroupPage, SetupPage, TasksPage } from './Elsewhere';
 import { Store, useStore } from './store';
 import logo from '../public/brand/htumkr-symbol.png';
 import background from '../public/brand/bg-makerspace.webp';
@@ -235,7 +236,7 @@ const START: Record<string, string> = {
   machine: '/workshop/machines/x1c-01',
   maintenance: '/workshop/machines?tab=maintenance',
   todos: '/working-groups/tasks',
-  scan: '/scan/laser',
+  dashboard: '/dashboard',
 };
 const router = createMemoryRouter(
   [
@@ -245,12 +246,11 @@ const router = createMemoryRouter(
         { path: '/entwurf', element: <AuditPage /> },
         { path: '/workshop/machines', element: <MachinesPage /> },
         { path: '/workshop/machines/:id', element: <MachinePage /> },
-        { path: '/scan/:id', element: <ScanPage /> },
         { path: '/working-groups/tasks', element: <TasksPage /> },
         { path: '/working-groups', element: <GroupPage /> },
         { path: '/dashboard', element: <DashboardPage /> },
         { path: '/settings/machines', element: <SetupPage /> },
-        { path: '*', element: <AuditPage /> },
+        { path: '*', element: <StaysPage /> },
       ],
     },
   ],

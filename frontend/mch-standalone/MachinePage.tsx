@@ -26,7 +26,7 @@ function Overview({ machine: m, onReport }: { machine: Machine; onReport: () => 
         {facts.length > 0 && <div className="mc-band__side"><dl className="mc-facts">{facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl></div>}
       </section>
       {m.slots && <StackCard title="Filament" className="mc-flush"><Slots machine={m} /></StackCard>}
-      <StackCard title="To do" className={m.slots ? undefined : 'mc-full'} action={<Button kind="ghost" size="sm" onClick={onReport}>Report a problem</Button>}><ToDo machine={m} /></StackCard>
+      <StackCard title="To do" className={m.slots ? 'mc-first' : 'mc-full'} action={<Button kind="ghost" size="sm" onClick={onReport}>Report a problem</Button>}><ToDo machine={m} /></StackCard>
     </div>
   );
 }
@@ -48,12 +48,12 @@ function Availability({ machine: m }: { machine: Machine }) {
 function Label({ machine: m }: { machine: Machine }) {
   const [url, setUrl] = useState('');
   const notify = useNotify();
-  const navigate = useNavigate();
-  useEffect(() => { void toDataURL(`https://app.makerspace.htugraz.at/m/${m.id}`, { margin: 0, width: 256 }).then(setUrl); }, [m.id]);
+  useEffect(() => { void toDataURL(`https://app.makerspace.htugraz.at/workshop/machines/${m.id}`, { margin: 0, width: 256 }).then(setUrl); }, [m.id]);
   return (
-    <StackCard title="Label" action={<Button size="sm" kind="ghost" onClick={() => void navigate(`/scan/${m.id}`)}>Preview on a phone</Button>}>
+    <StackCard title="Label">
       <div className="mc-label">
         <div className="mc-label__paper">{url && <img src={url} alt="QR code of this machine" />}<div><strong>{m.name}</strong><span>Scan to see its status or report a problem</span></div></div>
+        <p className="mc-quiet">The code opens the Overview of this machine. Who is not signed in signs in first.</p>
         <Button size="md" kind="tertiary" renderIcon={Printer} onClick={() => notify({ kind: 'info', title: 'Prints like the spool labels' })}>Print label</Button>
       </div>
     </StackCard>

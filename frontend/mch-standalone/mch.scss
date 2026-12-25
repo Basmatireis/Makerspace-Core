@@ -107,7 +107,12 @@ button.mc-textlink.mc-textlink { padding: 0; border: 0; background: none; color:
 .mc-rest { display: grid; place-items: center; align-self: stretch; min-block-size: 10rem; padding: $spacing-05; border: 1px dashed theme.$border-strong-01; color: theme.$text-secondary; text-align: center; }
 .mc-states li { display: flex; align-items: center; gap: $spacing-05; min-block-size: 3.5rem; padding-block: $spacing-03; border-block-start: 1px solid theme.$border-subtle-01; @include type-style('body-compact-01'); > span:nth-child(2) { flex: 1; min-inline-size: 0; display: grid; } }
 .mc-states--plain li { justify-content: space-between; }
-.mc-phone { display: grid; gap: $spacing-05; inline-size: min(100%, 24rem); margin-inline: auto; padding: $spacing-06 $spacing-05; background: theme.$layer-01; border: 0.5rem solid theme.$border-strong-01; border-radius: 2rem; h2 { @include type-style('heading-04'); } h3 { margin-block-end: $spacing-03; @include type-style('heading-compact-01'); } > .cds--btn { inline-size: 100%; max-inline-size: none; } p, li { @include type-style('body-compact-01'); } }
+
+// Dashboard: today and new
+.mc-mode { display: flex; flex-wrap: wrap; align-items: center; gap: $spacing-04 $spacing-05; margin-block-end: $spacing-05; .cds--content-switcher { inline-size: 14rem; } p { color: theme.$text-secondary; @include type-style('body-compact-01'); } }
+.mc-pb__foot { display: flex; align-items: center; justify-content: space-between; gap: $spacing-05; padding: $spacing-03 $spacing-03 $spacing-03 $spacing-05; @include type-style('body-compact-01'); }
+.mc-pb .mc-table.cds--data-table { th.mc-wide { inline-size: 7.5rem; } th.mc-wide + th.mc-wide { inline-size: 10rem; } .mc-c-open.mc-c-open { inline-size: 5rem; text-align: end; } }
+.mc-stays { margin-block-end: $spacing-05; }
 
 // Overview of the proposal
 .mc-audit { display: grid; gap: $spacing-05; }
@@ -131,6 +136,7 @@ button.mc-textlink.mc-textlink { padding: 0; border: 0; background: none; color:
 @media (max-width: 66rem) { .wx-sample { display: none; } }
 @container list (max-width: 36rem) { .mc-table.cds--data-table { table-layout: auto; } .mc-c-status { white-space: nowrap; } .mc-c-flags, .mc-c-details { display: none; } .mc-c-name { inline-size: auto; } }
 @media (max-width: 42rem) {
+  .mc-page { > * { order: 2; } > .mc-band { order: 0; } > .mc-first { order: 1; } }
   .mc-toolbar.cds--toolbar-content { flex-wrap: wrap; block-size: auto; > .cds--search, > .cds--toolbar-search-container-persistent { flex: 1 1 calc(100% - 3rem); min-inline-size: 0; } > .cds--btn { flex: 1; max-inline-size: none; white-space: nowrap; } > .cds--btn--primary { flex-basis: 100%; } }
   .cds--table-toolbar:has(.mc-toolbar) { block-size: auto; }
   .mc-wide { display: none; }

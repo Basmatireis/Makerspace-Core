@@ -2,15 +2,14 @@
 import { useState } from 'react';
 import { Button, Link as CarbonLink } from '@carbon/react';
 import { ArrowRight, Tools, WarningAltFilled } from '@carbon/icons-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { PageShell } from '../src/app/PageShell';
-import { useNotify } from '../src/app/toasts';
 import { PageSectionTabs } from '../src/features/machinelogbook/components/machineParts';
 import { Picture } from './art';
 import { DoDialog } from './Maintenance';
-import { byDue, canSet, GROUPS, progressOf, stateOf, type Machine, type Plan, type Problem } from './model';
+import { byDue, canSet, GROUPS, ME, progressOf, type Machine, type Plan, type Problem } from './model';
 import { StackCard as Card } from '../src/app/components/CardList';
-import { Due, Now, ReportDialog, Rows, Status, TicketAction, TicketOwner, Two } from './parts';
+import { Due, Rows, Status, TicketAction, TicketOwner, Two } from './parts';
 import { useStore } from './store';
 
 const to = (m: Machine) => `/workshop/machines/${m.id}`;
@@ -24,23 +23,6 @@ function States({ items }: { items: Machine[] }) {
   );
 }
 const Rest = ({ children }: { children: string }) => <p className="mc-rest">{children}</p>;
-
-export function DashboardPage() {
-  const { machines } = useStore();
-  const live = machines.filter((m) => !m.retired);
-  const attention = live.filter((m) => m.use !== 'yes' || stateOf(m) === 'check');
-  return (
-    <PageShell title="Dashboard" width="wide">
-      <div className="mc-half">
-        <Card title="Machines" action={<Button as={Link} to="/workshop/machines" kind="ghost" size="sm" renderIcon={ArrowRight}>All machines</Button>}>
-          <p>{live.filter((m) => !m.place && ['free', 'limits'].includes(stateOf(m))).length} free, {live.filter((m) => stateOf(m) === 'running').length} in use</p>
-          <States items={attention} />
-        </Card>
-        <Rest>The rest of the dashboard stays as it is.</Rest>
-      </div>
-    </PageShell>
-  );
-}
 
 export function GroupPage() {
   const { machines } = useStore();
@@ -58,6 +40,7 @@ export function GroupPage() {
 }
 
 const TODOS = [
+  { id: 't0', title: 'Prepare the soldering course', due: 'In 3 days', days: 3, who: ME, tone: 'soon' },
   { id: 't1', title: 'Order PLA black and white', due: 'In 2 days', days: 2, who: 'Alex Brunner', tone: 'soon' },
   { id: 't2', title: 'Sort the box with failed prints', due: 'In 9 days', days: 9, who: null, tone: 'ok' },
 ];
@@ -82,28 +65,6 @@ export function TasksPage() {
         ]} />
       </div>
       {doing && <DoDialog plan={doing} onClose={() => setDoing(null)} />}
-    </PageShell>
-  );
-}
-
-/** What opens on a phone after scanning the label on the machine */
-export function ScanPage() {
-  const { id } = useParams();
-  const { machines } = useStore();
-  const [reporting, setReporting] = useState(false);
-  const notify = useNotify();
-  const m = machines.find((item) => item.id === id)!;
-  return (
-    <PageShell title="After scanning the label" width="wide" breadcrumbs={[{ label: 'Machines', to: '/workshop/machines' }, { label: m.name, to: to(m) }, { label: 'Phone' }]}>
-      <div className="mc-phone">
-        <Picture art={m.art} size={64} />
-        <h2>{m.name}</h2>
-        <Now machine={m} />
-        <Button onClick={() => setReporting(true)}>Report a problem</Button>
-        {!m.place && m.use !== 'no' && <Button kind="tertiary" onClick={() => notify({ kind: 'info', title: 'The job form stays as it is' })}>New job</Button>}
-        {m.problems.length > 0 && <div className="mc-phone__problems"><h3>Already reported</h3><ul>{m.problems.map((p) => <li key={p.id}>{p.text}</li>)}</ul></div>}
-      </div>
-      {reporting && <ReportDialog machine={m} onClose={() => setReporting(false)} />}
     </PageShell>
   );
 }
