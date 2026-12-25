@@ -181,11 +181,113 @@ $site-quiet: #6b6785;
   object-fit: cover;
 }
 .ws-pattern {
-  padding: $spacing-06;
+  background-position: center;
+  background-size: 760px;
+}
+.ws-sample {
+  display: block;
+  padding: $spacing-04;
   background: $site-ink;
 }
-.ws-pattern > div {
+.ws-sample > span {
+  display: block;
   block-size: 100%;
+}
+.ws-sample--automatic {
+  display: grid;
+  place-items: center;
+  color: #fff;
+  @include type-style('label-01');
+}
+.ws-pattern-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: $spacing-04;
+}
+.ws-pattern-field > .ws-sample {
+  inline-size: 5rem;
+  block-size: 3.5rem;
+  padding: $spacing-02;
+}
+.ws-pattern-field > .cds--btn {
+  grid-column: 1 / -1;
+}
+
+// The patterns as tiles beside the chosen one, which stays in view.
+.ws-chooser {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+  gap: $spacing-06;
+  align-items: start;
+}
+.ws-chooser__preview {
+  position: sticky;
+  z-index: 1;
+  inset-block-start: 0;
+  order: 1;
+  margin: 0;
+  background: theme.$layer-01;
+}
+.ws-chooser__preview > .ws-pattern {
+  aspect-ratio: 3 / 2;
+}
+.ws-chooser__preview > figcaption {
+  display: grid;
+  gap: $spacing-02;
+  padding-block: $spacing-04;
+}
+.ws-choices > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: $spacing-04;
+}
+.ws-choices .cds--tile {
+  display: grid;
+  gap: $spacing-03;
+  align-content: start;
+  min-inline-size: 0;
+  padding: $spacing-04;
+}
+.ws-choices .ws-sample {
+  block-size: 5.5rem;
+}
+// Stands on the dark ground of the pattern in every theme.
+.ws-choices .cds--tile__checkmark svg {
+  fill: #fff;
+}
+.ws-choices__label {
+  overflow-wrap: anywhere;
+  @include type-style('label-01');
+}
+
+// The post in the list of the website.
+.ws-card {
+  display: grid;
+  gap: $spacing-04;
+  padding: $spacing-05;
+  background: $site-ground;
+  color: $site-ink;
+}
+.ws-card__cover {
+  inline-size: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+}
+.ws-card__title {
+  font-family: 'Sofia Sans Extra Condensed', 'Arial Narrow', sans-serif;
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 0.95;
+  overflow-wrap: anywhere;
+  text-transform: uppercase;
+}
+.ws-error {
+  color: theme.$text-error;
+  @include type-style('helper-text-01');
+}
+.ws-actions {
+  text-align: end;
 }
 .ws-site__mono {
   font-family: 'IBM Plex Mono', monospace;
@@ -207,9 +309,6 @@ $site-quiet: #6b6785;
 .ws-site__text > div {
   inline-size: 100%;
   max-inline-size: 44rem;
-}
-.ws-site__summary > .ws-site__mono {
-  color: $site-accent;
 }
 .ws-site__error {
   padding: $spacing-02 $spacing-03;
@@ -368,6 +467,15 @@ $site-quiet: #6b6785;
   }
 }
 @include breakpoint-down('md') {
+  .ws-chooser {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ws-chooser__preview {
+    order: 0;
+  }
+  .ws-chooser__preview > .ws-pattern {
+    aspect-ratio: 5 / 2;
+  }
   .ws-hide-narrow {
     display: none;
   }

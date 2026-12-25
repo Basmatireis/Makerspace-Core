@@ -18,7 +18,6 @@ import { useNavigate, useParams } from 'react-router-dom';
 import type { WebsiteColor, WebsiteImage, WebsitePost, WebsitePostPattern } from '../../api/generated/models';
 import {
   createWebsitePost,
-  deleteWebsitePost,
   setWebsitePostPublication,
   updateWebsiteImage,
   updateWebsitePost,
@@ -49,13 +48,16 @@ import {
   useWebsiteRights,
   type TextDraft,
 } from './model';
-import { DeleteDialog, Panel, PublishRightNote, QueryBoundary, SaveError } from './parts';
-import { ButtonPanel, ColorSwatches, PictureField } from './PostPanels';
-import { PatternSample, PatternSelect } from './PatternSelect';
+import { DeletePostDialog } from './DeletePostDialog';
+import { Panel, PublishRightNote, QueryBoundary, SaveError } from './parts';
+import { ButtonPanel, ColorSwatches, CoverField, PictureField } from './PostPanels';
+import { PatternField } from './PatternField';
+import { PatternView } from './PatternView';
 import { websitePaths } from './paths';
 import { colorsQuery, imagesQuery, postQuery, websiteKeys } from './queries';
 
 export type Lang = 'de' | 'en';
+export type CoverMode = 'same' | 'pattern' | 'image';
 export type PostValues = {
   title: TextDraft;
   summary: TextDraft;
@@ -66,18 +68,21 @@ export type PostValues = {
   imageId: string | null;
   imageAlt: TextDraft;
   imageCredit: string;
+  /** What the overview shows: the picture of the post, its pattern, or the picture `coverId`. */
+  coverMode: CoverMode;
+  coverId: string | null;
   pattern: WebsitePostPattern | null;
 };
 
-/** The one picture of a post. Posts from before may have two different ones, which stay until the picture changes. */
-const pictureOf = (post?: WebsitePost) => post?.coverImageId ?? post?.bannerImageId ?? null;
+const coverModeOf = (post?: WebsitePost): CoverMode =>
+  !post || post.coverImageId === post.bannerImageId ? 'same' : post.coverImageId ? 'image' : 'pattern';
 
 function valuesOf(
   post: WebsitePost | undefined,
   colors: readonly WebsiteColor[],
   images: readonly WebsiteImage[],
 ): PostValues {
-  const image = images.find((item) => item.id === pictureOf(post));
+  const image = images.find((item) => item.id === post?.bannerImageId);
   return {
     title: textDraft(post?.title),
     summary: textDraft(post?.summary),
@@ -86,27 +91,29 @@ function valuesOf(
     linkUrl: post?.linkUrl ?? '',
     // A new post starts with any colour, so that they do not all look the same.
     colorId: post?.colorId ?? colors[Math.floor(Math.random() * colors.length)]?.id ?? '',
-    imageId: pictureOf(post),
+    imageId: post?.bannerImageId ?? null,
     imageAlt: textDraft(image?.alt),
     imageCredit: image?.credit ?? '',
+    coverMode: coverModeOf(post),
+    coverId: coverModeOf(post) === 'image' ? (post?.coverImageId ?? null) : null,
     pattern: post?.pattern ?? null,
   };
 }
 
-const requestOf = (values: PostValues, post?: WebsitePost) => {
-  const same = post !== undefined && values.imageId === pictureOf(post);
-  return {
-    title: textRequest(values.title),
-    summary: textRequest(values.summary),
-    body: textRequest(values.body),
-    linkLabel: optionalTextRequest(values.linkLabel),
-    linkUrl: optionalLine(values.linkUrl),
-    colorId: values.colorId,
-    bannerImageId: same ? post.bannerImageId : values.imageId,
-    coverImageId: same ? post.coverImageId : values.imageId,
-    pattern: values.pattern,
-  };
-};
+const coverIdOf = ({ coverMode, coverId, imageId }: PostValues) =>
+  ({ same: imageId, pattern: null, image: coverId })[coverMode];
+
+const requestOf = (values: PostValues) => ({
+  title: textRequest(values.title),
+  summary: textRequest(values.summary),
+  body: textRequest(values.body),
+  linkLabel: optionalTextRequest(values.linkLabel),
+  linkUrl: optionalLine(values.linkUrl),
+  colorId: values.colorId,
+  bannerImageId: values.imageId,
+  coverImageId: coverIdOf(values),
+  pattern: values.pattern,
+});
 
 /** `/website/posts/new` and `/website/posts/:postId`. */
 export function PostEditorPage() {
@@ -194,7 +201,7 @@ function PostEditor({
       });
       await queryClient.invalidateQueries({ queryKey: websiteKeys.images() });
     }
-    const request = requestOf(values, post);
+    const request = requestOf(values);
     const saved = post
       ? await updateWebsitePost(post.id, { expectedVersion: post.version, ...request })
       : await createWebsitePost(request);
@@ -234,16 +241,6 @@ function PostEditor({
       settle(saved);
     },
   });
-  const remove = useMutation({
-    mutationFn: () => deleteWebsitePost(post?.id ?? '', { expectedVersion: post?.version ?? 0 }),
-    onSuccess: () => {
-      form.reset(form.getValues());
-      queryClient.removeQueries({ queryKey: websiteKeys.post(post?.id ?? '') });
-      void queryClient.invalidateQueries({ queryKey: websiteKeys.posts() });
-      void discardImages([post?.bannerImageId, post?.coverImageId].filter((id): id is string => Boolean(id)));
-      guard.bypassAfterSubmit(() => void navigate(websitePaths.posts));
-    },
-  });
   /** Runs with valid texts; otherwise the page shows the German side, where the missing one is. */
   const withValid = (run: (values: PostValues) => void) =>
     void form.handleSubmit(run, (errors) => {
@@ -253,18 +250,29 @@ function PostEditor({
 
   const color = colors.find((entry) => entry.id === watched.colorId);
   const hex = color?.hex ?? '#ffffff';
-  // Without a picture of its own a post shows the default picture of its colour, if that has one.
-  const picture = watched.imageId ?? color?.defaultImageId ?? null;
+  // Without a picture of its own the overview shows the default picture of the colour, if that has one.
+  const cover = coverIdOf(watched) ?? color?.defaultImageId ?? null;
   const pending = save.isPending || publication.isPending;
   const texts = [watched.title, watched.summary, watched.body];
   const englishMissing = watched.title.de.trim() !== '' && texts.some((text) => !text.en.trim());
-  const day = new Intl.DateTimeFormat('de-AT', { dateStyle: 'long', timeZone: APP_TIME_ZONE });
+  const publicationDay = new Intl.DateTimeFormat('de-AT', { dateStyle: 'long', timeZone: APP_TIME_ZONE }).format(
+    post?.publishedAt ? new Date(post.publishedAt) : undefined,
+  );
+  const patternField = (
+    <Controller
+      control={control}
+      name="pattern"
+      render={({ field }) => (
+        <PatternField value={field.value} hex={hex} readOnly={readOnly} onChange={field.onChange} />
+      )}
+    />
+  );
 
   const actions = (
     <div className="ws-editor__bar">
       {post && canManage && (canPublish || !online) && (
         <Button kind="danger--ghost" onClick={() => setDialog('delete')}>
-          Delete
+          Delete post
         </Button>
       )}
       {!readOnly && (
@@ -313,9 +321,7 @@ function PostEditor({
             <div className="ws-site__page" lang={lang}>
               <div className="ws-site__head" style={{ background: hex, color: textOn(hex) } as CSSProperties}>
                 <div>
-                  <p className="ws-site__mono">
-                    {day.format(post?.publishedAt ? new Date(post.publishedAt) : undefined)}
-                  </p>
+                  <p className="ws-site__mono">{publicationDay}</p>
                   <InlineText
                     control={control}
                     name="title"
@@ -328,26 +334,13 @@ function PostEditor({
                     className="ws-site__title"
                   />
                 </div>
-                {picture ? (
-                  <img src={imageUrl(picture)} alt="" />
+                {watched.imageId ? (
+                  <img src={imageUrl(watched.imageId)} alt="" />
                 ) : (
-                  <PatternSample pattern={watched.pattern ?? 'machines'} hex={hex} />
+                  <PatternView pattern={watched.pattern} hex={hex} />
                 )}
               </div>
               <div className="ws-site__text">
-                <div className="ws-site__summary">
-                  <span className="ws-site__mono">In der Übersicht</span>
-                  <InlineText
-                    control={control}
-                    name="summary"
-                    lang={lang}
-                    label="Short text for the overview"
-                    missing="Enter the German short text"
-                    placeholder="Ein, zwei Sätze"
-                    maxLength={500}
-                    readOnly={readOnly}
-                  />
-                </div>
                 <BodyField
                   key={lang}
                   control={control}
@@ -380,15 +373,31 @@ function PostEditor({
                   <ColorSwatches colors={colors} value={field.value} readOnly={readOnly} onChange={field.onChange} />
                 )}
               />
-              {!picture && (
-                <Controller
+              {!watched.imageId && patternField}
+            </Panel>
+            <Panel>
+              <h2 className="ws-section-title">In the overview</h2>
+              <div className="ws-card" lang={lang}>
+                {cover ? (
+                  <img className="ws-card__cover" src={imageUrl(cover)} alt="" />
+                ) : (
+                  <PatternView className="ws-card__cover" pattern={watched.pattern} hex={hex} />
+                )}
+                <p className="ws-site__mono">{publicationDay}</p>
+                <p className="ws-card__title">{(lang === 'en' && watched.title.en) || watched.title.de || 'Titel'}</p>
+                <InlineText
                   control={control}
-                  name="pattern"
-                  render={({ field }) => (
-                    <PatternSelect value={field.value} readOnly={readOnly} onChange={field.onChange} />
-                  )}
+                  name="summary"
+                  lang={lang}
+                  label="Short text for the overview"
+                  missing="Enter the German short text"
+                  placeholder="Ein, zwei Sätze"
+                  maxLength={500}
+                  readOnly={readOnly}
                 />
-              )}
+              </div>
+              <CoverField form={form} readOnly={readOnly} onUploaded={(id) => uploaded.current.push(id)} />
+              {watched.imageId && watched.coverMode === 'pattern' && patternField}
             </Panel>
             <Panel>
               <h2 className="ws-section-title">Button</h2>
@@ -439,16 +448,14 @@ function PostEditor({
         />
       )}
       {dialog === 'delete' && post && (
-        <DeleteDialog
-          title="Delete post"
-          mutation={remove}
-          onClose={() => {
-            remove.reset();
-            setDialog(null);
+        <DeletePostDialog
+          post={post}
+          onClose={() => setDialog(null)}
+          onDeleted={() => {
+            form.reset(form.getValues());
+            guard.bypassAfterSubmit(() => void navigate(websitePaths.posts));
           }}
-        >
-          <p>“{post.title.de}” disappears from the website and from this list.</p>
-        </DeleteDialog>
+        />
       )}
       <UnsavedChangesDialog guard={guard} />
     </PageShell>

@@ -28,7 +28,10 @@ export function useWebsiteRights() {
 
 export type Status = { label: string; type: 'green' | 'blue' | 'gray'; detail?: string };
 
-export function postStatus(post: Pick<WebsitePost, 'publishedAt'>, now: number): Status {
+export function postStatus(
+  post: Pick<WebsitePost, 'publishedAt'>,
+  now: number,
+): Status & { label: 'Draft' | 'Planned' | 'Online' } {
   if (!post.publishedAt) return { label: 'Draft', type: 'gray' };
   const detail = formatDateTime(post.publishedAt);
   return Date.parse(post.publishedAt) > now

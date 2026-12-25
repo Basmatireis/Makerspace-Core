@@ -71,7 +71,7 @@ describe('Website area', () => {
   it('shows one new picture everywhere and deletes the old one', async () => {
     const old = '0192f6f8-743e-7c77-a349-cd07c3e8b132';
     const images = [imageFixture(), imageFixture({ id: old, name: 'alt.jpg' })];
-    mockWebsite(editor, { posts: [postFixture({ coverImageId: old })], images });
+    mockWebsite(editor, { posts: [postFixture({ bannerImageId: old, coverImageId: old })], images });
     let body: Record<string, unknown> = {};
     let described: Record<string, unknown> = {};
     const deleted: unknown[] = [];
@@ -93,7 +93,7 @@ describe('Website area', () => {
     renderRoute(<App />, `/website/posts/${ids.post}`);
     const user = userEvent.setup();
     const file = new File(['x'], 'neu.jpg', { type: 'image/jpeg' });
-    await user.upload(await screen.findByLabelText('Picture file'), file);
+    await user.upload(await screen.findByLabelText('Add a picture: file'), file);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled());
     await user.type(screen.getByLabelText('What the picture shows'), 'Ein Drucker');
     await user.click(screen.getByRole('button', { name: 'Save draft' }));
@@ -114,12 +114,85 @@ describe('Website area', () => {
     );
     renderRoute(<App />, `/website/posts/${ids.post}`);
     const user = userEvent.setup();
-    const select = await screen.findByRole('combobox', { name: /Pattern/ });
-    expect(select).toHaveTextContent('Automatic, by title');
-    await user.click(select);
-    await user.click(screen.getByRole('option', { name: 'Community' }));
+    const field = await screen.findByRole('group', { name: 'Pattern' });
+    expect(field).toHaveTextContent('Automatic, by title');
+    const choose = within(field).getByRole('button', { name: 'Choose pattern' });
+    await user.click(choose);
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('radio', { name: 'Automatic, by title' })).toBeChecked();
+    // Cancel keeps the pattern.
+    await user.click(within(dialog).getByRole('radio', { name: 'Lathe' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(field).toHaveTextContent('Automatic, by title');
+    await user.click(choose);
+    dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('radio', { name: 'Lathe' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Community' }));
+    expect(within(dialog).getByRole('radio', { name: 'Lathe' })).not.toBeChecked();
+    expect(within(dialog).getByRole('figure')).toHaveTextContent('Community');
+    await user.click(within(dialog).getByRole('button', { name: 'Use pattern' }));
+    expect(field).toHaveTextContent('Community');
     await user.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(body.pattern).toBe('community'));
+  });
+
+  it('gives the overview a pattern or a picture of its own', async () => {
+    const own = '0192f6f8-743e-7c77-a349-cd07c3e8b133';
+    mockWebsite(editor, { posts: [postFixture({ bannerImageId: ids.image, coverImageId: ids.image })] });
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.post('*/api/v1/website/images', () => HttpResponse.json(imageFixture({ id: own }), { status: 201 })),
+      http.put('*/api/v1/website/posts/:id', async ({ request }) => {
+        const body = (await request.json()) as { coverImageId: string | null };
+        bodies.push(body);
+        return HttpResponse.json(postFixture({ version: 4, bannerImageId: ids.image, ...body }));
+      }),
+    );
+    renderRoute(<App />, `/website/posts/${ids.post}`);
+    const user = userEvent.setup();
+    expect(await screen.findByRole('radio', { name: 'Same as on the page of the post' })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: 'Pattern' }));
+    expect(screen.getByRole('button', { name: 'Choose pattern' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(bodies[0]).toMatchObject({ bannerImageId: ids.image, coverImageId: null }));
+    await user.click(screen.getByRole('radio', { name: 'Own picture' }));
+    // Without the picture there is nothing to save yet.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByText(/^Add a picture for the overview/)).toBeInTheDocument();
+    const file = new File(['x'], 'vorschau.jpg', { type: 'image/jpeg' });
+    await user.upload(screen.getByLabelText('Add a preview picture: file'), file);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(2));
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(bodies[1]).toMatchObject({ bannerImageId: ids.image, coverImageId: own }));
+  });
+
+  it('deletes a published post from the list after asking', async () => {
+    mockWebsite(publisher, { posts: [postFixture({ publishedAt: '2026-10-19T08:00:00Z' })] });
+    let version: string | null = null;
+    server.use(
+      http.delete('*/api/v1/website/posts/:id', ({ request }) => {
+        version = new URL(request.url).searchParams.get('expectedVersion');
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderRoute(<App />, '/website/posts');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Actions for Neuer Drucker' }));
+    await user.click(await screen.findByText('Delete', { selector: '.cds--overflow-menu-options__option-content' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('It disappears from the website at once');
+    expect(version).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(version).toBe('3'));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+  });
+
+  it('offers no deletion of a published post without the right to publish', async () => {
+    mockWebsite(editor, { posts: [postFixture({ publishedAt: '2026-10-19T08:00:00Z' })] });
+    renderRoute(<App />, '/website/posts');
+    await screen.findByRole('link', { name: 'Neuer Drucker' });
+    expect(screen.queryByRole('button', { name: /Actions for/ })).not.toBeInTheDocument();
   });
 
   it('publishes a post with its version', async () => {
