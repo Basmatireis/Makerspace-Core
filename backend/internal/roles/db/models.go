@@ -2793,6 +2793,7 @@ type WebsitePost struct {
 	Version       int64
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	Pattern       *string
 }
 
 type WirefDeliverySetting struct {
