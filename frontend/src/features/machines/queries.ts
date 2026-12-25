@@ -84,7 +84,11 @@ export function useMachineMutation<Variables = void, Result = unknown>(run: (var
   ) => {
     if (running.current) return;
     running.current = true;
-    void mutation.mutateAsync(variables).then(on.onSuccess, on.onError).finally(on.onSettled);
+    // Without `onError` the component shows `mutation.error` itself.
+    void mutation
+      .mutateAsync(variables)
+      .then(on.onSuccess, on.onError ?? (() => undefined))
+      .finally(on.onSettled);
   };
   return { ...mutation, mutate };
 }
