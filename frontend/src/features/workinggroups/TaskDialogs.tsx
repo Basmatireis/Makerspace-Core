@@ -1,12 +1,10 @@
 import type { ReactNode } from 'react';
-import { Controller, useFieldArray, useForm, type Control } from 'react-hook-form';
+import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import {
   Button,
-  Checkbox,
   IconButton,
   InlineNotification,
   Modal,
-  NumberInput,
   RadioButton,
   RadioButtonGroup,
   Select,
@@ -16,8 +14,13 @@ import {
   TextInput,
 } from '@carbon/react';
 import { Add, ArrowDown, ArrowUp, TrashCan } from '@carbon/icons-react';
-import { useQuery } from '@tanstack/react-query';
-import type { WorkingGroup, WorkingGroupSummary, WorkingGroupTicketKind } from '../../api/generated/models';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type {
+  WorkingGroup,
+  WorkingGroupSummary,
+  WorkingGroupTicketKind,
+  WorkingGroupTicketUse,
+} from '../../api/generated/models';
 import {
   closeWorkingGroupTicket,
   createWorkingGroupTicket,
@@ -28,6 +31,8 @@ import {
 import { apiErrorCode } from '../../api/http-client';
 import { DateInput } from '../../app/DateInput';
 import { useNotify } from '../../app/toasts';
+import { useCurrentUser } from '../auth/auth';
+import { machineLogbookKeys } from '../machinelogbook/queries';
 import { workingGroupOptions } from './queries';
 import { REPEAT_CHOICES, addDays, firstName, todayOn, type Task } from './taskModel';
 import { taskErrorText, useWgMutation } from './useWgMutation';
@@ -109,7 +114,7 @@ interface TicketValues {
   kind: WorkingGroupTicketKind;
   subject: string;
   body: string;
-  blocksUse: boolean;
+  useStatus: '' | WorkingGroupTicketUse;
 }
 
 export function WriteTicketDialog({
@@ -129,21 +134,30 @@ export function WriteTicketDialog({
       kind: 'problem',
       subject: '',
       body: '',
-      blocksUse: false,
+      useStatus: '',
     },
   });
   const groupId = watch('groupId');
   const detail = useQuery({ ...workingGroupOptions(groupId), enabled: groupId !== '' });
-  const create = useWgMutation((values: TicketValues) =>
-    createWorkingGroupTicket({
+  const places = detail.data?.places ?? [];
+  const about = watch('machineId');
+  const kind = watch('kind');
+  // Only a problem can keep something from being used, and only something that has a status.
+  const asksForUse = kind === 'problem' && about !== '';
+  const client = useQueryClient();
+  const create = useWgMutation((values: TicketValues) => {
+    const isPlace = places.some((place) => place.id === values.machineId);
+    return createWorkingGroupTicket({
       groupId: values.groupId,
-      machineId: values.machineId || undefined,
+      machineId: (!isPlace && values.machineId) || undefined,
+      placeId: isPlace ? values.machineId : undefined,
       kind: values.kind,
       subject: values.subject.trim(),
       body: values.body.trim() || undefined,
-      blocksUse: values.blocksUse,
-    }),
-  );
+      useStatus: (asksForUse && values.useStatus) || undefined,
+      // The report may have changed the status that the machine pages show.
+    }).finally(() => client.invalidateQueries({ queryKey: machineLogbookKeys.all }));
+  });
   const submit = handleSubmit((values) =>
     create.mutate(values, {
       onSuccess: () => {
@@ -180,8 +194,8 @@ export function WriteTicketDialog({
         )}
         <Select id="wg-ticket-machine" labelText="Machine or place" {...register('machineId')}>
           <SelectItem value="" text="In general" />
-          {(detail.data?.machines ?? []).map((machine) => (
-            <SelectItem key={machine.id} value={machine.id} text={machine.name} />
+          {[...(detail.data?.machines ?? []), ...places].map((item) => (
+            <SelectItem key={item.id} value={item.id} text={item.name} />
           ))}
         </Select>
       </div>
@@ -232,18 +246,24 @@ export function WriteTicketDialog({
           />
         )}
       />
-      <Controller
-        control={control}
-        name="blocksUse"
-        render={({ field }) => (
-          <Checkbox
-            id="wg-ticket-blocks"
-            labelText="It cannot be used right now"
-            checked={field.value}
-            onChange={(_, { checked }) => field.onChange(checked)}
-          />
-        )}
-      />
+      {asksForUse && (
+        <Controller
+          control={control}
+          name="useStatus"
+          render={({ field }) => (
+            <RadioButtonGroup
+              legendText="Can it still be used?"
+              name="wg-ticket-use"
+              valueSelected={field.value}
+              onChange={(value) => field.onChange(value)}
+            >
+              <RadioButton id="wg-use-yes" labelText="Yes" value="" />
+              <RadioButton id="wg-use-limited" labelText="With limits" value="limited" />
+              <RadioButton id="wg-use-no" labelText="No" value="out_of_order" />
+            </RadioButtonGroup>
+          )}
+        />
+      )}
     </DialogShell>
   );
 }
@@ -258,17 +278,7 @@ interface TodoValues {
   assigneePersonId: string;
   dueOn: string;
   repeat: string;
-  machineId: string;
-  runHours: string;
-  runs: string;
 }
-
-/** A usage threshold field: empty, or a whole number from 1 to 100000. */
-const USAGE_MAX = 100_000;
-const validUsage = (value: string) =>
-  value === '' ||
-  (/^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= USAGE_MAX) ||
-  `Enter a whole number from 1 to ${USAGE_MAX.toLocaleString('en')}.`;
 
 export function NewTodoDialog({
   groups,
@@ -280,16 +290,13 @@ export function NewTodoDialog({
   onClose: () => void;
 }) {
   const notify = useNotify();
-  const { clearErrors, control, handleSubmit, register, setValue, watch } = useForm<TodoValues>({
+  const { control, handleSubmit, register, setValue, watch } = useForm<TodoValues>({
     defaultValues: {
       groupId: initialGroupId || groups[0]?.id || '',
       title: '',
       assigneePersonId: '',
       dueOn: addDays(todayOn(), 7),
       repeat: '',
-      machineId: '',
-      runHours: '',
-      runs: '',
     },
   });
   const groupId = watch('groupId');
@@ -301,19 +308,8 @@ export function NewTodoDialog({
       assigneePersonId: values.assigneePersonId || undefined,
       dueOn: values.dueOn,
       repeatEveryDays: values.repeat ? Number(values.repeat) : undefined,
-      machineId: values.machineId || undefined,
-      repeatEveryRunHours: values.machineId && values.runHours ? Number(values.runHours) : undefined,
-      repeatEveryRuns: values.machineId && values.runs ? Number(values.runs) : undefined,
     }),
   );
-  const machines = detail.data?.machines ?? [];
-  const machineId = watch('machineId');
-  // Thresholds only exist with a machine: without one they are cleared, so a hidden invalid value cannot block Add.
-  const clearUsage = () => {
-    setValue('runHours', '');
-    setValue('runs', '');
-    clearErrors(['runHours', 'runs']);
-  };
   const submit = handleSubmit((values) =>
     create.mutate(values, {
       onSuccess: () => {
@@ -339,11 +335,7 @@ export function NewTodoDialog({
           id="wg-todo-group"
           labelText="Working group"
           {...register('groupId', {
-            onChange: () => {
-              setValue('assigneePersonId', '');
-              setValue('machineId', '');
-              clearUsage();
-            },
+            onChange: () => setValue('assigneePersonId', ''),
           })}
         >
           {groups.map((group) => (
@@ -396,68 +388,7 @@ export function NewTodoDialog({
           <SelectItem key={choice.days} value={String(choice.days)} text={choice.label} />
         ))}
       </Select>
-      {machines.length > 0 && (
-        <>
-          <Select
-            id="wg-todo-machine"
-            labelText="Machine"
-            helperText="Optional. With a machine, the to-do can also fall due by its use."
-            {...register('machineId', { onChange: clearUsage })}
-          >
-            <SelectItem value="" text="No machine" />
-            {machines.map((machine) => (
-              <SelectItem key={machine.id} value={machine.id} text={machine.name} />
-            ))}
-          </Select>
-          {machineId !== '' && (
-            <>
-              <div className="wg-grid2">
-                <UsageField control={control} name="runHours" label="After operating hours (optional)" />
-                <UsageField control={control} name="runs" label="After runs (optional)" />
-              </div>
-              <p className="wg-muted">
-                Whichever comes first, the date or one of these, makes the to-do due. Counting starts now and again each
-                time it is done.
-              </p>
-            </>
-          )}
-        </>
-      )}
     </DialogShell>
-  );
-}
-
-function UsageField({
-  control,
-  name,
-  label,
-}: {
-  control: Control<TodoValues>;
-  name: 'runHours' | 'runs';
-  label: string;
-}) {
-  return (
-    <Controller
-      control={control}
-      name={name}
-      rules={{ validate: validUsage }}
-      render={({ field, fieldState }) => (
-        <NumberInput
-          id={`wg-todo-${name}`}
-          label={label}
-          min={1}
-          max={USAGE_MAX}
-          step={1}
-          allowEmpty
-          hideSteppers
-          value={field.value}
-          invalid={Boolean(fieldState.error)}
-          invalidText={fieldState.error?.message}
-          onChange={(_event, state) => field.onChange(String(state.value ?? ''))}
-          onBlur={field.onBlur}
-        />
-      )}
-    />
   );
 }
 
@@ -482,8 +413,8 @@ export function PlanDialog({
   me: string;
   onClose: () => void;
 }) {
-  const detail = useQuery(workingGroupOptions(task.groupId));
-  if (!detail.data) return null;
+  const detail = useQuery({ ...workingGroupOptions(task.groupId ?? ''), enabled: Boolean(task.groupId) });
+  if (task.groupId && !detail.data) return null;
   return <PlanForm task={task} group={detail.data} columnId={columnId} me={me} onClose={onClose} />;
 }
 
@@ -495,23 +426,27 @@ function PlanForm({
   onClose,
 }: {
   task: Task;
-  group: WorkingGroup;
+  /** Absent when no group looks after the machine; management then plans it for themselves. */
+  group?: WorkingGroup;
   columnId?: string;
   me: string;
   onClose: () => void;
 }) {
   const notify = useNotify();
-  const member = group.members.some((candidate) => candidate.personId === me);
+  const { person } = useCurrentUser();
+  const myself = { personId: me, displayName: `${person.firstName} ${person.lastName}` };
+  const members = group?.members ?? [myself];
+  const member = members.some((candidate) => candidate.personId === me);
   const { control, handleSubmit, register } = useForm<PlanValues>({
     defaultValues: {
-      assigneePersonId: member ? me : (group.lead?.personId ?? ''),
+      assigneePersonId: member ? me : (group?.lead?.personId ?? ''),
       dueOn: addDays(todayOn(), 7),
-      columnId: columnId ?? group.columns[0]?.id ?? '',
+      columnId: columnId ?? group?.columns[0]?.id ?? '',
     },
   });
   const plan = useWgMutation((values: PlanValues) =>
     planWorkingGroupTicket(task.id, {
-      columnId: values.columnId,
+      columnId: values.columnId || undefined,
       assigneePersonId: values.assigneePersonId || undefined,
       dueOn: values.dueOn || undefined,
     }),
@@ -527,7 +462,7 @@ function PlanForm({
   return (
     <DialogShell
       heading="Plan it"
-      label={group.name}
+      label={group?.name ?? 'No working group'}
       size="md"
       primary="Plan it"
       pending={plan.isPending}
@@ -541,7 +476,7 @@ function PlanForm({
       <div className="wg-grid2">
         <Select id="wg-plan-who" labelText="Who" {...register('assigneePersonId')}>
           <SelectItem value="" text="Unassigned" />
-          {group.members.map((candidate) => (
+          {members.map((candidate) => (
             <SelectItem key={candidate.personId} value={candidate.personId} text={candidate.displayName} />
           ))}
         </Select>
@@ -553,11 +488,13 @@ function PlanForm({
           )}
         />
       </div>
-      <Select id="wg-plan-column" labelText="Column" {...register('columnId')}>
-        {group.columns.map((column) => (
-          <SelectItem key={column.id} value={column.id} text={column.name} />
-        ))}
-      </Select>
+      {group && (
+        <Select id="wg-plan-column" labelText="Column" {...register('columnId')}>
+          {group.columns.map((column) => (
+            <SelectItem key={column.id} value={column.id} text={column.name} />
+          ))}
+        </Select>
+      )}
     </DialogShell>
   );
 }

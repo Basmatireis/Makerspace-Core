@@ -29,7 +29,7 @@ import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { canManageWorkingGroups, workingGroupTicketOptions, workingGroupTodoOptions } from './queries';
 import { formatDate } from '../../app/dateTime';
-import { firstName, formatDateOnly, kindLine, personName, plural, repeatRuleLabel, type Task } from './taskModel';
+import { firstName, formatDateOnly, kindLine, personName, plural, repeatLabel, type Task } from './taskModel';
 import { saveErrorText, taskErrorText, useWgMutation } from './useWgMutation';
 
 interface Props {
@@ -93,7 +93,7 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
     <DetailPanel>
       <DetailPanelHead
         title={task.title}
-        meta={`${isTicket ? 'Ticket' : 'To-do'} · ${task.groupName}`}
+        meta={`${isTicket ? 'Ticket' : 'To-do'} · ${task.groupName ?? 'No working group'}`}
         secondary={kindLine(task).split(' · ').slice(1).join(' · ')}
         helper={
           <Tag size="sm" type={status.type}>
@@ -188,7 +188,11 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
       />
 
       {ticket?.body && <p className="wg-panel-body">{ticket.body}</p>}
-      {ticket?.blocksUse && <p className="wg-panel-body wg-panel-blocks">It cannot be used right now.</p>}
+      {ticket?.useStatus && (
+        <p className="wg-panel-body wg-panel-blocks">
+          {ticket.useStatus === 'limited' ? 'It can only be used with limits.' : 'It cannot be used right now.'}
+        </p>
+      )}
 
       <FactsGrid columns={2}>
         {isTicket && (
@@ -250,29 +254,30 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
                 'No due date'
               )}
             </Fact>
-            <Fact label="Column">
-              {inside ? (
-                <Select
-                  id={`wg-col-${task.key}`}
-                  labelText="Column"
-                  hideLabel
-                  size="sm"
-                  value={task.columnId ?? ''}
-                  disabled={patch.isPending || columns.length === 0}
-                  onChange={(event) => event.target.value && patch.mutate({ columnId: event.target.value })}
-                >
-                  {columns.map((column) => (
-                    <SelectItem key={column.id} value={column.id} text={column.name} />
-                  ))}
-                </Select>
-              ) : (
-                (columns.find((column) => column.id === task.columnId)?.name ?? '–')
-              )}
-            </Fact>
+            {task.groupId && (
+              <Fact label="Column">
+                {inside ? (
+                  <Select
+                    id={`wg-col-${task.key}`}
+                    labelText="Column"
+                    hideLabel
+                    size="sm"
+                    value={task.columnId ?? ''}
+                    disabled={patch.isPending || columns.length === 0}
+                    onChange={(event) => event.target.value && patch.mutate({ columnId: event.target.value })}
+                  >
+                    {columns.map((column) => (
+                      <SelectItem key={column.id} value={column.id} text={column.name} />
+                    ))}
+                  </Select>
+                ) : (
+                  (columns.find((column) => column.id === task.columnId)?.name ?? '–')
+                )}
+              </Fact>
+            )}
           </>
         )}
-        {!isTicket && <Fact label="Repeats">{repeatRuleLabel(task)}</Fact>}
-        {!isTicket && task.todo?.usage && <UsageFact todo={task.todo} />}
+        {!isTicket && <Fact label="Repeats">{repeatLabel(task.repeatEveryDays)}</Fact>}
         {isTicket && !open && ticket?.closedAt && <Fact label="Closed">{formatDate(ticket.closedAt)}</Fact>}
       </FactsGrid>
 
@@ -410,58 +415,5 @@ function Comments({
         </Button>
       </div>
     </DetailPanelSection>
-  );
-}
-
-/** How far the to-do's machine is towards its operating hours and runs, and when the first is expected. */
-function UsageFact({ todo }: { todo: WorkingGroupTodo }) {
-  const usage = todo.usage;
-  if (!usage) return null;
-  const machine = todo.machineName ?? 'the machine';
-  const reached =
-    usage.reached === 'run_hours'
-      ? `${plural(todo.repeatEveryRunHours ?? 0, 'operating hour')}`
-      : usage.reached === 'runs'
-        ? `${plural(todo.repeatEveryRuns ?? 0, 'run')}`
-        : undefined;
-  const helper = reached
-    ? `Due because ${machine} reached ${reached}.`
-    : usage.estimatedOn
-      ? `At the use so far, due around ${formatDateOnly(usage.estimatedOn)}.`
-      : `Counting since ${formatDate(usage.since)}.`;
-  const bars: { key: string; value: number; max: number; text: string; label: string }[] = [];
-  if (todo.repeatEveryRunHours) {
-    bars.push({
-      key: 'hours',
-      value: usage.runHours,
-      max: todo.repeatEveryRunHours,
-      text: `${usage.runHours.toLocaleString('en', { maximumFractionDigits: 1 })} of ${plural(todo.repeatEveryRunHours, 'operating hour')}`,
-      label: `Operating hours of ${machine}`,
-    });
-  }
-  if (todo.repeatEveryRuns) {
-    bars.push({
-      key: 'runs',
-      value: usage.runs,
-      max: todo.repeatEveryRuns,
-      text: `${usage.runs} of ${plural(todo.repeatEveryRuns, 'run')}`,
-      label: `Runs of ${machine}`,
-    });
-  }
-  return (
-    <Fact label={`Use of ${machine}`} helper={helper}>
-      {bars.map((bar) => (
-        <ProgressBar
-          key={bar.key}
-          label={bar.label}
-          hideLabel
-          size="small"
-          value={Math.min(bar.value, bar.max)}
-          max={bar.max}
-          helperText={bar.text}
-          status={bar.value >= bar.max ? 'finished' : 'active'}
-        />
-      ))}
-    </Fact>
   );
 }

@@ -3,7 +3,7 @@ import { Controller, useForm } from 'react-hook-form';
 import {
   Button,
   InlineNotification,
-  MultiSelect,
+  Link as CarbonLink,
   Stack,
   Table,
   TableBody,
@@ -15,22 +15,20 @@ import {
   TextInput,
 } from '@carbon/react';
 import { Add, TrashCan } from '@carbon/icons-react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { WorkingGroup, WorkingGroupMachineOption } from '../../api/generated/models';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import type { WorkingGroup } from '../../api/generated/models';
 import {
   addWorkingGroupMember,
-  addWorkingGroupPlace,
   removeWorkingGroupMember,
-  removeWorkingGroupPlace,
   setWorkingGroupLead,
-  setWorkingGroupMachines,
   updateWorkingGroup,
 } from '../../api/generated/working-groups/working-groups';
 import { ApiError, apiErrorCode } from '../../api/http-client';
 import { useNotify } from '../../app/toasts';
 import { SettingsSection } from '../settings/SettingsPageLayout';
 import { WorkingGroupPersonCombo, type PersonChoice } from './WorkingGroupPersonCombo';
-import { workingGroupKeys, workingGroupMachinesOptions } from './queries';
+import { workingGroupKeys } from './queries';
 import { fieldErrorText } from './useWgMutation';
 import './workinggroups.scss';
 
@@ -289,144 +287,20 @@ export function PeopleSection({ group }: { group: WorkingGroup }) {
   );
 }
 
-type MachineItem = WorkingGroupMachineOption & { disabled: boolean };
-
-/** The machines of the group (a replace-all selection) and its places (added and removed one by one). */
+/** What the group looks after. Which group a machine or place belongs to is set in Workshop. */
 export function MachinesAndPlacesSection({ group }: { group: WorkingGroup }) {
-  const invalidate = useInvalidate();
-  const notify = useNotify();
-  const options = useQuery(workingGroupMachinesOptions);
-  const [selected, setSelected] = useState<string[]>(() => group.machines.map((machine) => machine.id));
-  const items: MachineItem[] = (options.data?.items ?? []).map((option) => ({
-    ...option,
-    disabled: option.workingGroupId !== undefined && option.workingGroupId !== group.id,
-  }));
-  const saveMachines = useMutation({
-    mutationFn: () => setWorkingGroupMachines(group.id, { machineIds: selected }),
-    onSuccess: async () => {
-      await invalidate();
-      notify({ kind: 'success', title: 'Machines saved' });
-    },
-    onError: () => void invalidate(),
-  });
-  const addPlace = useMutation({
-    mutationFn: (name: string) => addWorkingGroupPlace(group.id, { name }),
-    onSettled: () => invalidate(),
-  });
-  const removePlace = useMutation({
-    mutationFn: (placeId: string) => removeWorkingGroupPlace(group.id, placeId),
-    onSettled: () => invalidate(),
-  });
-  const { control, handleSubmit, reset } = useForm<{ name: string }>({ defaultValues: { name: '' } });
+  const names = [...group.machines, ...group.places].map((item) => item.name).sort((a, b) => a.localeCompare(b));
   return (
     <SettingsSection title="Machines and places">
-      <Stack gap={6}>
-        <Failure
-          title="Machines not saved"
-          error={saveMachines.error}
-          specific={{
-            machine_in_other_working_group:
-              'A selected machine already belongs to another working group. Release it there first.',
-          }}
-        />
-        <div className="wg-form">
-          <MultiSelect<MachineItem>
-            autoAlign
-            id={`wg-machines-${group.id}`}
-            titleText="Machines"
-            label="Choose machines"
-            helperText="A machine belongs to one group at a time."
-            items={items}
-            itemToString={(item) =>
-              item
-                ? item.disabled && item.workingGroupName
-                  ? `${item.name} (${item.workingGroupName})`
-                  : item.name
-                : ''
-            }
-            selectedItems={items.filter((item) => selected.includes(item.id))}
-            onChange={({ selectedItems }) => setSelected((selectedItems ?? []).map((item) => item.id))}
-          />
-        </div>
-        <div>
-          <Button disabled={saveMachines.isPending || options.isPending} onClick={() => saveMachines.mutate()}>
-            {saveMachines.isPending ? 'Saving…' : 'Save machines'}
-          </Button>
-        </div>
-        <Failure
-          title="Place not changed"
-          error={addPlace.error ?? removePlace.error}
-          specific={{ working_group_place_exists: 'This name is taken.' }}
-        />
-        <Table aria-label="Places" size="md">
-          <TableHead>
-            <TableRow>
-              <TableHeader>Place</TableHeader>
-              <TableHeader>
-                <span className="cds--visually-hidden">Actions</span>
-              </TableHeader>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {group.places.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={2}>No places yet.</TableCell>
-              </TableRow>
-            )}
-            {group.places.map((place) => (
-              <TableRow key={place.id}>
-                <TableCell>{place.name}</TableCell>
-                <TableCell>
-                  <Button
-                    kind="ghost"
-                    size="sm"
-                    hasIconOnly
-                    renderIcon={TrashCan}
-                    iconDescription={`Remove ${place.name}`}
-                    tooltipPosition="left"
-                    disabled={removePlace.isPending}
-                    onClick={() => {
-                      removePlace.reset();
-                      removePlace.mutate(place.id);
-                    }}
-                  />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        <form
-          className="wg-add"
-          onSubmit={(event) =>
-            void handleSubmit((values) => {
-              addPlace.reset();
-              addPlace.mutate(values.name.trim(), { onSuccess: () => reset({ name: '' }) });
-            })(event)
-          }
-        >
-          <Controller
-            control={control}
-            name="name"
-            rules={{
-              validate: (value) =>
-                (value.trim() !== '' && value.trim().length <= 80) || 'Enter a name of up to 80 characters.',
-            }}
-            render={({ field, fieldState }) => (
-              <TextInput
-                id={`wg-place-${group.id}`}
-                labelText="Add a place"
-                helperText="A room or area without a machine."
-                invalid={Boolean(fieldState.error)}
-                invalidText={fieldState.error?.message}
-                {...field}
-              />
-            )}
-          />
-          <Button type="submit" renderIcon={Add} disabled={addPlace.isPending}>
-            Add place
-          </Button>
-        </form>
-      </Stack>
+      <p>{names.length > 0 ? names.join(', ') : 'No machines or places yet.'}</p>
+      <p className="wg-muted">
+        {group.canManage
+          ? 'Choose the group of a machine in its settings, and add places in the list of machines.'
+          : 'Management assigns machines and places.'}{' '}
+        <CarbonLink as={Link} to="/workshop/machines">
+          Open Machines
+        </CarbonLink>
+      </p>
     </SettingsSection>
   );
 }

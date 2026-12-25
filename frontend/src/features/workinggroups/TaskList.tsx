@@ -65,7 +65,7 @@ export function TaskList({ tasks, today, groups, selectedKey, onSelect }: Props)
                     task={task}
                     bucket={section.key}
                     today={today}
-                    columns={groups.get(task.groupId)?.columns}
+                    columns={groups.get(task.groupId ?? '')?.columns}
                     selected={task.key === selectedKey}
                     onSelect={onSelect}
                   />
@@ -141,7 +141,9 @@ function TaskRow({
         )}
       </span>
       <span className="wg-lfrom">
-        {task.kind === 'todo' ? (
+        {task.kind === 'maintenance' ? (
+          'Workshop'
+        ) : task.kind === 'todo' ? (
           'The group'
         ) : (
           <>
@@ -150,7 +152,7 @@ function TaskRow({
           </>
         )}
       </span>
-      {columns ? <Track task={task} columns={columns} /> : <span />}
+      {columns && !task.plan ? <Track task={task} columns={columns} /> : <span />}
       <span className={`wg-ldue${hint ? ` is-${hint.tone}` : ''}`}>{hint?.text}</span>
     </button>
   );

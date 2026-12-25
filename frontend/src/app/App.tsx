@@ -37,8 +37,9 @@ import {
   LegalPage,
   LocalServicesPage,
   ConfigurationTransferPage,
-  MachineDetailPage,
   MachineLogbookLayout,
+  MachinePage,
+  MachineSetupPage,
   MachinesPage,
   MailSettingsPage,
   CategoryRetentionPage,
@@ -334,7 +335,7 @@ export function App() {
                 path="machines/:machineId"
                 element={
                   <PermissionRoute allOf={['machines.read']}>
-                    <MachineDetailPage />
+                    <MachinePage />
                   </PermissionRoute>
                 }
               />
@@ -387,11 +388,7 @@ export function App() {
               <Route path="spools/:spoolId" element={<IdRedirect param="spoolId" to={machineLogbookPaths.spool} />} />
               <Route
                 path="machines/:machineId/printer"
-                element={
-                  <PermissionRoute allOf={['machines.read']}>
-                    <MachineDetailPage section="printer" />
-                  </PermissionRoute>
-                }
+                element={<IdRedirect param="machineId" to={machineLogbookPaths.machine} />}
               />
             </Route>
             <Route path="supervisors" element={<LegacyRedirect from="/supervisors" to="/people/staffing" />} />
@@ -588,6 +585,14 @@ export function App() {
               element={<Navigate to="/settings/devices-sessions?tab=managed-devices" replace />}
             />
             <Route path="settings/open-days" element={<Navigate to="/people/staffing?tab=rules" replace />} />
+            <Route
+              path="settings/machines"
+              element={
+                <PermissionRoute allOf={['machines.read', 'machines.manage']}>
+                  <MachineSetupPage />
+                </PermissionRoute>
+              }
+            />
             <Route
               path="settings/trainings"
               element={

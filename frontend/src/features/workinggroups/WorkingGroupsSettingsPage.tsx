@@ -95,7 +95,7 @@ function GroupPanel({ groupId }: { groupId: string }) {
         <Stack gap={8}>
           <GroupForm key={group.version} group={group} />
           <PeopleSection group={group} />
-          <MachinesAndPlacesSection key={group.machines.map((machine) => machine.id).join()} group={group} />
+          <MachinesAndPlacesSection group={group} />
           {group.canManage && <DeleteGroupSection group={group} />}
         </Stack>
       )}

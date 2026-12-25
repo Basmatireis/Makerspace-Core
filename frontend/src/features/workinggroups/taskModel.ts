@@ -1,24 +1,27 @@
 import { addCalendarDays, dateInAppTimeZone } from '../../app/dateTime';
 import type {
+  MaintenancePlan,
   WorkingGroupPerson,
   WorkingGroupTicket,
   WorkingGroupTicketKind,
   WorkingGroupTodo,
 } from '../../api/generated/models';
 
-export type TaskKind = 'ticket' | 'todo';
+/** `maintenance` is a machine's maintenance that is due; it lives in Workshop and is only shown among the to-dos. */
+export type TaskKind = 'ticket' | 'todo' | 'maintenance';
 /** `new` is a ticket in the inbox, `open` a planned ticket or an undone to-do. */
 export type TaskState = 'new' | 'open' | 'done' | 'declined';
 export type StatusKey = 'inbox' | 'overdue' | 'week' | 'later';
 export type Bucket = 'inbox' | 'overdue' | 'week' | 'nextWeek' | 'later' | 'none' | 'done';
 
-/** One row of the combined list: a ticket or a to-do, flattened to what the page needs. */
+/** One row of the combined list: a ticket, a to-do or due maintenance, flattened to what the page needs. */
 export interface Task {
   key: string;
   kind: TaskKind;
   id: string;
-  groupId: string;
-  groupName: string;
+  /** Absent for a machine that no group looks after: management takes care of it. */
+  groupId?: string;
+  groupName?: string;
   title: string;
   state: TaskState;
   columnId?: string;
@@ -37,6 +40,7 @@ export interface Task {
   repeatEveryDays?: number;
   ticket?: WorkingGroupTicket;
   todo?: WorkingGroupTodo;
+  plan?: MaintenancePlan;
 }
 
 export function ticketTask(ticket: WorkingGroupTicket): Task {
@@ -87,6 +91,31 @@ export function todoTask(todo: WorkingGroupTodo): Task {
     updatedAt: todo.updatedAt,
     repeatEveryDays: todo.repeatEveryDays,
     todo,
+  };
+}
+
+/** Maintenance that is due or nearly due, on the day it is expected. */
+export function maintenanceTask(plan: MaintenancePlan, today: string): Task {
+  const days = plan.due.state === 'late' ? Math.min(0, plan.due.days ?? 0) : plan.due.days;
+  return {
+    key: `maintenance:${plan.id}`,
+    kind: 'maintenance',
+    id: plan.id,
+    groupId: plan.workingGroup?.id,
+    groupName: plan.workingGroup?.name,
+    title: plan.task,
+    state: 'open',
+    dueOn: days === undefined ? undefined : addDays(today, days),
+    assignee: plan.assignee,
+    followerCount: 0,
+    commentCount: 0,
+    isMine: plan.isMine,
+    isFollowing: false,
+    inside: plan.canChange,
+    version: plan.version,
+    createdAt: '',
+    updatedAt: '',
+    plan,
   };
 }
 
@@ -197,42 +226,21 @@ export function repeatLabel(days: number | undefined): string {
   return REPEAT_CHOICES.find((choice) => choice.days === days)?.label ?? `Every ${plural(days, 'day')}`;
 }
 
-/** "500 operating hours or 50 runs of H2D"; undefined for a to-do without usage thresholds. */
-export function usageRuleLabel(todo: WorkingGroupTodo | undefined, short = false): string | undefined {
-  if (!todo?.machineId) return undefined;
-  const parts: string[] = [];
-  if (todo.repeatEveryRunHours)
-    parts.push(short ? `${todo.repeatEveryRunHours} h` : plural(todo.repeatEveryRunHours, 'operating hour'));
-  if (todo.repeatEveryRuns) parts.push(plural(todo.repeatEveryRuns, 'run'));
-  if (parts.length === 0) return undefined;
-  return `${parts.join(' or ')} of ${todo.machineName ?? 'the machine'}`;
-}
-
-/** Whether marking the to-do as done creates the next one: by days, operating hours or runs. */
-export const isRepeating = (task: Task) => Boolean(task.repeatEveryDays || usageRuleLabel(task.todo));
-
-/** "Every 6 months", "Every 6 months or after 500 operating hours of H2D", "After 50 runs of H2D". */
-export function repeatRuleLabel(task: Task): string {
-  const usage = usageRuleLabel(task.todo);
-  if (!usage) return repeatLabel(task.repeatEveryDays);
-  return task.repeatEveryDays ? `${repeatLabel(task.repeatEveryDays)} or after ${usage}` : `After ${usage}`;
-}
+/** Whether marking the to-do as done creates the next one. */
+export const isRepeating = (task: Task) => Boolean(task.repeatEveryDays);
 
 /** The second line of a row: "Ticket · Problem · Prusa CORE One" or "To-do · repeats every 7 days". */
 export function kindLine(task: Task): string {
   if (task.ticket) {
-    return `Ticket · ${TICKET_KIND_LABEL[task.ticket.kind]} · ${task.ticket.machineName ?? 'General'}`;
+    return `Ticket · ${TICKET_KIND_LABEL[task.ticket.kind]} · ${task.ticket.machineName ?? task.ticket.placeName ?? 'General'}`;
   }
-  const rule = shortRepeatRule(task);
-  return rule ? `To-do · repeats ${rule}` : 'To-do';
+  if (task.plan) return `Maintenance · ${task.plan.machineName}`;
+  return task.repeatEveryDays ? `To-do · repeats ${shortRepeatRule(task)}` : 'To-do';
 }
 
-/** "every 7 days", "every 7 days or 500 h of H2D", "every 50 runs of H2D"; empty for a to-do that does not repeat. */
-export function shortRepeatRule(task: Task): string {
-  const usage = usageRuleLabel(task.todo, true);
-  const days = task.repeatEveryDays ? `every ${plural(task.repeatEveryDays, 'day')}` : '';
-  return [days, usage && `${days ? 'or ' : 'every '}${usage}`].filter(Boolean).join(' ');
-}
+/** "every 7 days"; empty for a to-do that does not repeat. */
+export const shortRepeatRule = (task: Task) =>
+  task.repeatEveryDays ? `every ${plural(task.repeatEveryDays, 'day')}` : '';
 
 export interface Stage {
   steps: string[];

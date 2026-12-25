@@ -5,7 +5,7 @@ import { ErrorState } from '../../../app/PageState';
 import './shared.scss';
 
 type Props<T> = {
-  query: Pick<UseQueryResult<T>, 'status' | 'data' | 'refetch'>;
+  query: Pick<UseQueryResult<T>, 'status' | 'data'> & { refetch: () => unknown };
   loading?: ReactNode;
   errorMessage?: string;
   /** Rendered once the query has data; a function receives the loaded data. */

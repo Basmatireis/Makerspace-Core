@@ -1,25 +1,30 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button, Link as CarbonLink, Tag, Tile } from '@carbon/react';
-import { Add, Checkmark, Document, Launch, Tools, TrashCan, UserMultiple, Wallet } from '@carbon/icons-react';
+import { Add, ArrowRight, Checkmark, Document, Launch, TrashCan, UserMultiple, Wallet } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type {
   WorkingGroup,
   WorkingGroupNote,
   WorkingGroupPerson,
-  WorkingGroupStatus,
-  WorkingGroupStatusItem,
   WorkingGroupSummary,
 } from '../../api/generated/models';
+import { StackCard } from '../../app/components/CardList';
 import { dateInAppTimeZone } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { DirectoryTable, type Column } from '../machinelogbook/shared/DirectoryTable';
 import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
+import { machineLogbookPaths } from '../machinelogbook/shared/paths';
+import { useCan } from '../machinelogbook/shared/useCan';
+import { MachineArt } from '../machines/MachineArt';
+import { isDue } from '../machines/machineModel';
+import { MachineStatus, TwoLines } from '../machines/MachineParts';
+import { useMachineItems, usePlans } from '../machines/queries';
 import { formatMoney } from '../orders/formatting';
 import { toCents } from '../orders/money';
 import { budgetOptions } from './financeQueries';
-import { ChangeStatusDialog, PinNoteDialog } from './StatusParts';
+import { PinNoteDialog } from './PinNoteDialog';
 import { WriteTicketDialog } from './TaskDialogs';
 import {
   LATELY_FIRST,
@@ -27,17 +32,17 @@ import {
   workingGroupActivityOptions,
   workingGroupNotesOptions,
   workingGroupOptions,
-  workingGroupStatusOptions,
   workingGroupTicketsOptions,
   workingGroupTodosOptions,
 } from './queries';
-import { STATUS_LABEL, STATUS_WINDOW_DAYS, backAround, taskLink, type StatusTarget } from './statusModel';
+import { backAround, taskLink } from './statusModel';
 import {
   bucketOf,
   dateParts,
   daysBetween,
   firstName,
   isOpen,
+  maintenanceTask,
   personName,
   plural,
   ticketTask,
@@ -290,123 +295,71 @@ function StatTile({
   );
 }
 
-/** Per machine and place: how long it was usable in the last 90 days and its open tickets; a click changes the status. */
-function MachinesTile({
-  groupId,
-  items,
-  tickets,
-  onChangeStatus,
-}: {
-  groupId: string;
-  items: MachineRow[];
-  /** Open tickets of the group; without them (people outside) the ticket counts are left out. */
-  tickets?: Task[];
-  onChangeStatus?: (target: StatusTarget) => void;
-}) {
-  const places = items.some((item) => item.kind === 'place');
-  const total = items.reduce((sum, item) => sum + (item.daysOff ?? 0), 0);
-  const loaded = items.some((item) => item.daysOff !== undefined);
-  const title = `${places ? 'Machines and places' : 'Machines'}, last ${STATUS_WINDOW_DAYS} days`;
+const MACHINES_SHOWN = 8;
+
+/** The machines and places of the group with their status. It is changed in Workshop, where every line leads. */
+function MachinesCard({ groupId, title }: { groupId: string; title: string }) {
+  const { items, status } = useMachineItems();
+  const can = useCan();
+  const [all, setAll] = useState(false);
+  const mine = items.filter((item) => item.group?.id === groupId && item.state !== 'retired');
+  const linked = can('machines.read');
   return (
-    <Tile className={`wg-ov-stat wg-ov-machines${tickets ? '' : ' wg-ov-machines--plain'}`}>
-      <Tools size={20} aria-hidden />
-      <span className="wg-ov-stat__label">{title}</span>
-      {items.length === 0 ? (
-        <span className="wg-muted">No machines or places yet.</span>
+    <StackCard
+      title={title}
+      count={mine.length || undefined}
+      action={
+        linked && (
+          <Button as={Link} to={machineLogbookPaths.machines()} kind="ghost" size="sm" renderIcon={ArrowRight}>
+            Open in Workshop
+          </Button>
+        )
+      }
+    >
+      {mine.length === 0 ? (
+        <p className="wg-muted">
+          {status === 'error'
+            ? 'The machines could not be loaded.'
+            : status === 'success' && 'No machines or places yet.'}
+        </p>
       ) : (
-        <ul className="wg-rank" aria-label={title}>
-          {items.map((item) => {
-            const open = tickets?.filter((task) => task.ticket?.machineId === item.id).length;
-            const off = item.daysOff;
-            // The off share of the 90 days, at least a visible sliver when there was any day off.
-            const offShare = off ? Math.max(12, Math.round((off / STATUS_WINDOW_DAYS) * 100)) : 0;
-            const detail =
-              item.status === 'ok'
-                ? null
-                : [STATUS_LABEL[item.status], item.note, backAround(item.until)].filter(Boolean).join(' · ');
+        <ul className="mc-states">
+          {(all ? mine : mine.slice(0, MACHINES_SHOWN)).map((item) => {
+            const reason = [item.condition.note, backAround(item.condition.until)].filter(Boolean).join(', ');
             return (
-              <li key={item.id} className={`wg-rank__row wg-rank__row--${item.status}`}>
-                <span className="wg-rank__name">
-                  {onChangeStatus ? (
-                    <Button
-                      kind="ghost"
-                      size="sm"
-                      className="wg-rank__btn"
-                      title={item.name}
-                      aria-label={`Change status of ${item.name}`}
-                      onClick={() =>
-                        onChangeStatus({
-                          kind: item.kind,
-                          id: item.id,
-                          groupId,
-                          name: item.name,
-                          status: item.status,
-                          note: item.note,
-                          until: item.until,
-                        })
+              <li key={item.id}>
+                <MachineArt art={item.art} />
+                <TwoLines sub={reason}>
+                  {linked ? (
+                    <CarbonLink
+                      as={Link}
+                      to={
+                        item.kind === 'machine'
+                          ? machineLogbookPaths.machine(item.id)
+                          : `${machineLogbookPaths.machines()}?machine=${item.id}`
                       }
                     >
                       {item.name}
-                    </Button>
+                    </CarbonLink>
                   ) : (
-                    <span>{item.name}</span>
+                    item.name
                   )}
-                  {detail && <small title={detail}>{detail}</small>}
-                </span>
-                {off === undefined ? (
-                  <span className="wg-rank__bar wg-rank__bar--unknown" />
-                ) : (
-                  <span
-                    className="wg-rank__bar"
-                    role="img"
-                    aria-label={`${item.name}: ${plural(off, 'day')} of ${STATUS_WINDOW_DAYS} not fully usable`}
-                  >
-                    {offShare > 0 && <i style={{ inlineSize: `${offShare}%` }} />}
-                  </span>
-                )}
-                <span className="wg-rank__v">{off === undefined ? '–' : off === 0 ? 'always on' : `${off} d off`}</span>
-                {open !== undefined && <span className="wg-rank__j">{open > 0 ? plural(open, 'ticket') : '–'}</span>}
+                </TwoLines>
+                <MachineStatus item={item} />
               </li>
             );
           })}
         </ul>
       )}
-      {loaded && <span className="wg-ov-stat__foot">{plural(total, 'day')} not fully usable in total</span>}
-    </Tile>
+      {!all && mine.length > MACHINES_SHOWN && (
+        <div>
+          <Button kind="ghost" size="sm" onClick={() => setAll(true)}>
+            Show all {mine.length}
+          </Button>
+        </div>
+      )}
+    </StackCard>
   );
-}
-
-interface MachineRow {
-  kind: 'machine' | 'place';
-  id: string;
-  name: string;
-  status: WorkingGroupStatus;
-  note?: string;
-  until?: string;
-  /** Absent until the status list has loaded. */
-  daysOff?: number;
-}
-
-/** The group's machines, then its places, each with its status and, from the status list, the days it was not ok. */
-function machineRows(group: WorkingGroup, status: WorkingGroupStatusItem[] | undefined): MachineRow[] {
-  const byId = new Map((status ?? []).map((item) => [item.id, item]));
-  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-  const row = (kind: MachineRow['kind'], item: WorkingGroup['machines'][number]): MachineRow => {
-    const known = byId.get(item.id);
-    return {
-      kind,
-      id: item.id,
-      name: item.name,
-      status: known?.status ?? item.status ?? 'ok',
-      note: known?.note ?? item.note,
-      until: known?.until ?? item.until,
-      daysOff: known?.daysNotOkLast90,
-    };
-  };
-  return [
-    ...[...group.machines].sort(byName).map((item) => row('machine', item)),
-    ...[...group.places].sort(byName).map((item) => row('place', item)),
-  ];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -452,7 +405,7 @@ function NextTodos({ todos, today }: { todos: Task[]; today: string }) {
                   </CarbonLink>
                   <small>
                     {task.assignee ? personName(task.assignee) : 'Unassigned'}
-                    {ruleSuffix(shortRepeatRule(task))}
+                    {task.plan ? ` · ${task.plan.machineName}` : ruleSuffix(shortRepeatRule(task))}
                   </small>
                 </span>
                 <span className={`wg-when${tone}`}>
@@ -535,8 +488,8 @@ function InsideOverview({ summary, group }: { summary: WorkingGroupSummary; grou
   const today = todayOn();
   const tickets = useQuery(workingGroupTicketsOptions);
   const todos = useQuery(workingGroupTodosOptions);
+  const plans = usePlans();
   const notes = useQuery(workingGroupNotesOptions(group.id));
-  const status = useQuery(workingGroupStatusOptions);
   const activity = useQuery(workingGroupActivityOptions(group.id, LATELY_FIRST));
   // The budget lists the groups the caller is a member of; finance managers see every group.
   const budget = useQuery({
@@ -548,7 +501,6 @@ function InsideOverview({ summary, group }: { summary: WorkingGroupSummary; grou
       hasPermission(currentUser, PermissionId.working_group_financesmanage),
   });
   const pin = useDialogOpener();
-  const change = useDialogOpener<StatusTarget>();
 
   const groupTickets = (tickets.data?.items ?? [])
     .filter((ticket) => ticket.groupId === group.id)
@@ -558,6 +510,9 @@ function InsideOverview({ summary, group }: { summary: WorkingGroupSummary; grou
     .filter((todo) => todo.groupId === group.id)
     .map(todoTask)
     .filter(isOpen);
+  const maintenance = plans
+    .filter((plan) => isDue(plan) && plan.workingGroup?.id === group.id)
+    .map((plan) => maintenanceTask(plan, today));
   const unassignedTickets = groupTickets.filter((task) => !task.assignee);
   const unassignedTodos = groupTodos.filter((task) => !task.assignee);
   const overdueTodos = groupTodos.filter((task) => bucketOf(task, today) === 'overdue');
@@ -607,7 +562,6 @@ function InsideOverview({ summary, group }: { summary: WorkingGroupSummary; grou
   const attention = rows.filter((row) => row.task).length;
   const noteCount = rows.length - attention;
 
-  const machines = machineRows(group, status.data?.items);
   const share = budget.data?.groups.find((entry) => entry.groupId === group.id);
   const used = share ? toCents(share.spent) + toCents(share.reserved) : 0;
   const given = share ? toCents(share.given) : 0;
@@ -680,13 +634,12 @@ function InsideOverview({ summary, group }: { summary: WorkingGroupSummary; grou
         />
       </div>
       <aside className="wg-ov-side-col" aria-label="Group details">
-        <MachinesTile groupId={group.id} items={machines} tickets={groupTickets} onChangeStatus={change.open} />
-        <NextTodos todos={groupTodos} today={today} />
+        <MachinesCard groupId={group.id} title="Our machines" />
+        <NextTodos todos={[...groupTodos, ...maintenance]} today={today} />
         <People group={group} open={[...groupTodos, ...groupTickets]} inside />
         <Lately groupId={group.id} />
       </aside>
       {pin.value && <PinNoteDialog groupId={group.id} onClose={pin.close} />}
-      {change.value && <ChangeStatusDialog target={change.value} onClose={change.close} />}
     </div>
   );
 }
@@ -697,8 +650,6 @@ function InsideOverview({ summary, group }: { summary: WorkingGroupSummary; grou
 
 function OutsideOverview({ summary, group }: { summary: WorkingGroupSummary; group: WorkingGroup }) {
   const notes = useQuery(workingGroupNotesOptions(group.id));
-  const status = useQuery(workingGroupStatusOptions);
-  const machines = machineRows(group, status.data?.items);
   const write = useDialogOpener();
   const rows = [...(notes.data?.items ?? [])]
     .filter((note) => note.public)
@@ -732,7 +683,7 @@ function OutsideOverview({ summary, group }: { summary: WorkingGroupSummary; gro
         />
       </div>
       <aside className="wg-ov-side-col" aria-label="Group details">
-        <MachinesTile groupId={group.id} items={machines} />
+        <MachinesCard groupId={group.id} title="Machines" />
         <People group={group} inside={false} />
         <Lately groupId={group.id} />
       </aside>
