@@ -72,3 +72,6 @@
   .sx-table .cds--batch-summary { min-inline-size: 0; padding-inline: $spacing-03; }
   .sx-table .cds--data-table :is(td, th):not(.cds--table-column-checkbox) { padding-inline: $spacing-03; }
 }
+
+.sx-promote { display: grid; gap: $spacing-05; fieldset { display: grid; gap: $spacing-04; } }
+@media (max-width: 42rem) { .sx-table .cds--action-list { overflow-x: auto; } }

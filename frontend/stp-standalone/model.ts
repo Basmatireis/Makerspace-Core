@@ -27,6 +27,8 @@ export type AccessRules = { trainees: boolean; minimum: boolean; labRules: boole
 
 export const TODAY = '2026-12-25';
 export const DEADLINE = '2026-12-15';
+/** Open days as trainee before someone is ready, from the existing rules. */
+export const READY_AFTER = 3;
 export const ME = 'Noel';
 export const initialRules: AccessRules = { trainees: true, minimum: true, labRules: true, photo: false };
 
@@ -39,7 +41,7 @@ export const accessOf = (person: Person): AccessEntry | null => person.access[0]
 export const stateOf = (person: Person): AccessState => accessOf(person)?.state ?? 'unknown';
 export const signedUp = (person: Person) => person.staffed.length + person.booked.length;
 export const missing = (person: Person) => (person.excused || person.role === 'visitor' ? 0 : Math.max(0, person.minimum - signedUp(person)));
-export const readyForSupervisor = (person: Person) => person.role === 'trainee' && person.asTrainee >= 3;
+export const readyForSupervisor = (person: Person) => person.role === 'trainee' && person.asTrainee >= READY_AFTER;
 export const roleLabel = (role: Role) => ({ supervisor: 'Supervisor', trainee: 'Trainee', visitor: 'Visitor' })[role];
 
 export type Condition = { id: string; label: string; met: boolean; detail: string };
@@ -147,4 +149,6 @@ export const people: Person[] = [
   person('Zeynep Kaya', { trainings: [T.print, T.scan, T.resin], lastStaffed: '2026-05-23', past: past(2, 2) }),
   person('Oliver Thaler', { lastStaffed: '2026-06-13', past: past(2, 1) }),
   person('Ronja Leitner', { trainings: [T.solder, T.elec], staffed: ['2026-10-31'], past: past(2) }),
+  person('Matteo Berger', { role: 'trainee', since: '2026-10-08', trainings: [T.laser], staffed: ['2026-10-24', '2026-11-14', '2026-12-05'], asTrainee: 3 }),
+  person('Ida Novak', { role: 'trainee', since: '2026-10-15', trainings: [T.elec, T.print], staffed: ['2026-10-31', '2026-11-07', '2026-11-28', '2026-12-12'], asTrainee: 4 }),
 ];

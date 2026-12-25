@@ -1,7 +1,7 @@
 /* eslint-disable react-refresh/only-export-components -- PROTOTYPE */
 import { useRef, useState } from 'react';
 import {
-  Button, Checkbox, Table, TableBatchAction, TableBatchActions, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow,
+  Button, Checkbox, Modal, Table, TableBatchAction, TableBatchActions, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow,
   TableSelectAll, TableSelectRow, TableToolbar, TableToolbarContent, TableToolbarSearch, Tab, TabList, TabPanel, TabPanels, Tabs, Tag, Tile,
 } from '@carbon/react';
 import { ArrowDown, Close, Locked, Unlocked, UserFollow, WarningFilled, Unknown } from '@carbon/icons-react';
@@ -12,7 +12,7 @@ import { TableFilters } from '../src/app/components/TableFilters';
 import { useNotify } from '../src/app/toasts';
 import { PersonPanel } from './PersonPanel';
 import {
-  accessOf, day, DEADLINE, initialRules, ME, missing, people as samplePeople, readyForSupervisor, reason, roleLabel, signedUp, stateOf,
+  accessOf, day, DEADLINE, initialRules, ME, missing, people as samplePeople, READY_AFTER, readyForSupervisor, reason, roleLabel, signedUp, stateOf,
   TODAY, todoOf, weekday, type AccessRules, type AccessState, type Person, type Role,
 } from './model';
 
@@ -101,6 +101,30 @@ function Pips({ person }: { person: Person }) {
 export const daysText = (person: Person) =>
   person.role === 'visitor' ? '–' : person.excused ? 'Excused' : person.minimum === 0 ? `${signedUp(person)}, no minimum` : `${signedUp(person)} of ${person.minimum}`;
 
+/** Only trainees can be promoted. Those who are ready are ticked; anyone else needs a deliberate tick. */
+function PromoteDialog({ people, onClose, onPromote }: { people: Person[]; onClose: () => void; onPromote: (ids: string[]) => void }) {
+  const trainees = people.filter((item) => item.role === 'trainee').sort((a, b) => Number(readyForSupervisor(b)) - Number(readyForSupervisor(a)));
+  const others = people.length - trainees.length;
+  const [ticked, setTicked] = useState(() => trainees.filter(readyForSupervisor).map((item) => item.id));
+  return (
+    <Modal open size="sm" modalHeading="Make trainees supervisors" primaryButtonText={ticked.length === 1 ? 'Make 1 supervisor' : `Make ${ticked.length} supervisors`} primaryButtonDisabled={ticked.length === 0}
+      secondaryButtonText="Cancel" onRequestClose={onClose} onRequestSubmit={() => onPromote(ticked)}>
+      <div className="sx-promote">
+        <p>They take supervisor places from now on. Open days already staffed still count.</p>
+        <fieldset>
+          <legend className="cds--visually-hidden">Trainees</legend>
+          {trainees.map((item) => (
+            <Checkbox key={item.id} id={`promote-${item.id}`} labelText={item.name} checked={ticked.includes(item.id)}
+              helperText={`${readyForSupervisor(item) ? 'Ready' : 'Not ready yet'}, ${item.asTrainee} of ${READY_AFTER} open days as trainee`}
+              onChange={(_event, { checked }) => setTicked(checked ? [...ticked, item.id] : ticked.filter((id) => id !== item.id))} />
+          ))}
+        </fieldset>
+        {others > 0 && <p className="sx-quiet">{others === 1 ? '1 selected person is not a trainee and stays as they are.' : `${others} selected people are not trainees and stay as they are.`}</p>}
+      </div>
+    </Modal>
+  );
+}
+
 function PeopleTab({ rules }: { rules: AccessRules }) {
   const notify = useNotify();
   const [list, setList] = useState(samplePeople);
@@ -108,6 +132,8 @@ function PeopleTab({ rules }: { rules: AccessRules }) {
   const [filters, setFilters] = useState<Filters>({});
   const [openId, setOpenId] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
+  /** The people chosen when the promotion dialog was opened. */
+  const [promoting, setPromoting] = useState<Person[] | null>(null);
 
   const table = useRef<HTMLDivElement>(null);
   /** Saves the list and drops a to-do filter that has nobody left, so the table does not end up empty. */
@@ -130,6 +156,14 @@ function PeopleTab({ rules }: { rules: AccessRules }) {
     setPicked([]);
     const who = ids.length === 1 ? list.find((item) => item.id === ids[0])?.name : `${ids.length} people`;
     notify({ kind: 'success', title: `${who}: ${state === 'yes' ? 'access given' : 'access taken away'}`, action: { label: 'Undo', run: () => setList(before) } });
+  };
+  const promote = (ids: string[]) => {
+    const before = list;
+    update(list.map((item) => (ids.includes(item.id) ? { ...item, role: 'supervisor' as const } : item)));
+    setPicked([]);
+    setPromoting(null);
+    const who = ids.length === 1 ? `${list.find((item) => item.id === ids[0])?.name} is now supervisor` : `${ids.length} trainees are now supervisors`;
+    notify({ kind: 'success', title: who, action: { label: 'Undo', run: () => setList(before) } });
   };
   const setRole = (person: Person, role: Role) => {
     const before = list;
@@ -161,6 +195,7 @@ function PeopleTab({ rules }: { rules: AccessRules }) {
   );
   const open = list.find((item) => item.id === openId) ?? null;
   const chosen = visible.filter((item) => picked.includes(item.id));
+  const chosenTrainees = chosen.filter((item) => item.role === 'trainee').length;
   const allTrainings = [...new Set(list.flatMap((item) => item.trainings))].sort();
 
   return (
@@ -179,6 +214,7 @@ function PeopleTab({ rules }: { rules: AccessRules }) {
               translateWithId={(id, state) => id === 'carbon.table.batch.cancel' ? 'Cancel' : `${state?.totalSelected ?? 0} selected`}>
               <TableBatchAction tabIndex={chosen.length ? 0 : -1} renderIcon={Unlocked} onClick={() => record(chosen.map((item) => item.id), 'yes')}>Access given</TableBatchAction>
               <TableBatchAction tabIndex={chosen.length ? 0 : -1} renderIcon={Locked} onClick={() => record(chosen.map((item) => item.id), 'no')}>Access taken away</TableBatchAction>
+              {chosenTrainees > 0 && <TableBatchAction renderIcon={UserFollow} onClick={() => setPromoting(chosen)}>{`Make supervisor (${chosenTrainees})`}</TableBatchAction>}
             </TableBatchActions>
             <TableToolbarContent aria-hidden={chosen.length > 0}>
               <TableToolbarSearch persistent id="sx-search" labelText="Search people" placeholder="Name, group or training" value={search} onChange={(_event, value) => setSearch(value ?? '')} onClear={() => setSearch('')} />
@@ -246,6 +282,7 @@ function PeopleTab({ rules }: { rules: AccessRules }) {
           {open && <PersonPanel key={open.id} person={open} rules={rules} onRecord={(state, note) => record([open.id], state, note)} onRole={(role) => setRole(open, role)} onClose={() => setOpenId(null)} />}
         </PanelFrame>
       </div>
+      {promoting && <PromoteDialog people={promoting} onClose={() => setPromoting(null)} onPromote={promote} />}
     </div>
   );
 }
