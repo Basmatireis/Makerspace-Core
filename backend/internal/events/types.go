@@ -381,8 +381,8 @@ type AssignmentInput struct {
 	EmailCode *string
 	// Anonymous signs up without any details on a position that takes anonymous helpers.
 	Anonymous bool
-	// websiteAddress is where the management link leads instead of the app (Caller.WebsiteAddress).
-	websiteAddress string
+	// caller decides where the management link leads.
+	caller Caller
 }
 
 type AssignmentUpdateInput struct {
@@ -400,6 +400,8 @@ type AssignmentUpdateInput struct {
 type SignupResult struct {
 	Assignment    Assignment
 	ManagementURL *string
+	// ConfirmationSent is whether ManagementURL was also mailed.
+	ConfirmationSent bool
 }
 
 type PublicEvent struct {

@@ -20,6 +20,8 @@
  */
 import type {
   AuthenticatedEventSignupRequest,
+  CreatePublicEventRegistrationParams,
+  CreatePublicEventSignupParams,
   EventEmailCodeRequest,
   EventSignup,
   EventSignupList,
@@ -29,6 +31,7 @@ import type {
   PublicEvent,
   PublicEventRegistrationRequest,
   PublicEventRegistrationResult,
+  RequestPublicEventEmailCodeParams,
   UpdateEventSignupRequest,
   VersionRequest
 } from '../models';
@@ -75,21 +78,30 @@ export const getPublicEvent = async (publicId: string, options?: Parameters<type
 );}
 
 
-export const getCreatePublicEventSignupUrl = (publicId: string,) => {
+export const getCreatePublicEventSignupUrl = (publicId: string,
+    params?: CreatePublicEventSignupParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/public/events/${publicId}/signups`
+  return stringifiedParams.length > 0 ? `/api/v1/public/events/${publicId}/signups?${stringifiedParams}` : `/api/v1/public/events/${publicId}/signups`
 }
 
 /**
- * With the website's key (`X-Website-Key`) the call counts as the website's server: all its visitors share a higher limit, and `managementUrl` leads to `/events/signup/manage` on the website. A wrong key is 401.
+ * With the website's key (`X-Website-Key`) the call counts as the website's server: all its visitors share a higher limit, and `managementUrl` leads to `/events/signup/manage` on the website. A wrong key is 401. A signup with an e-mail address is confirmed by e-mail with the event, time, place and `managementUrl`; the signup counts also when that e-mail fails (`confirmationSent`).
  */
 export const createPublicEventSignup = async (publicId: string,
-    eventSignupRequest: EventSignupRequest, options?: Parameters<typeof apiFetch>[1]): Promise<EventSignupResult> => {
+    eventSignupRequest: EventSignupRequest,
+    params?: CreatePublicEventSignupParams, options?: Parameters<typeof apiFetch>[1]): Promise<EventSignupResult> => {
 
-  return apiFetch<EventSignupResult>(getCreatePublicEventSignupUrl(publicId),
+  return apiFetch<EventSignupResult>(getCreatePublicEventSignupUrl(publicId,params),
   {
     ...options,
     method: 'POST',
@@ -213,12 +225,20 @@ export const cancelCurrentEventSignup = async (versionRequest: VersionRequest, o
 );}
 
 
-export const getRequestPublicEventEmailCodeUrl = (publicId: string,) => {
+export const getRequestPublicEventEmailCodeUrl = (publicId: string,
+    params?: RequestPublicEventEmailCodeParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/public/events/${publicId}/email-codes`
+  return stringifiedParams.length > 0 ? `/api/v1/public/events/${publicId}/email-codes?${stringifiedParams}` : `/api/v1/public/events/${publicId}/email-codes`
 }
 
 /**
@@ -228,9 +248,10 @@ export const getRequestPublicEventEmailCodeUrl = (publicId: string,) => {
  * limit. A wrong key is 401.
  */
 export const requestPublicEventEmailCode = async (publicId: string,
-    eventEmailCodeRequest: EventEmailCodeRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+    eventEmailCodeRequest: EventEmailCodeRequest,
+    params?: RequestPublicEventEmailCodeParams, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
 
-  return apiFetch<void>(getRequestPublicEventEmailCodeUrl(publicId),
+  return apiFetch<void>(getRequestPublicEventEmailCodeUrl(publicId,params),
   {
     ...options,
     method: 'POST',
@@ -241,12 +262,20 @@ export const requestPublicEventEmailCode = async (publicId: string,
 
 
 export const getCreatePublicEventRegistrationUrl = (publicId: string,
-    eventAttendanceId: string,) => {
+    eventAttendanceId: string,
+    params?: CreatePublicEventRegistrationParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/public/events/${publicId}/attendance/${eventAttendanceId}/registrations`
+  return stringifiedParams.length > 0 ? `/api/v1/public/events/${publicId}/attendance/${eventAttendanceId}/registrations?${stringifiedParams}` : `/api/v1/public/events/${publicId}/attendance/${eventAttendanceId}/registrations`
 }
 
 /**
@@ -256,12 +285,15 @@ export const getCreatePublicEventRegistrationUrl = (publicId: string,
  * With the website's key (`X-Website-Key`) the call counts as the website's server: all its visitors share a higher
  * limit, and `managementUrl` leads to
  * `/events/registration/manage` on the website. A wrong key is 401.
+ * A registration with an e-mail address is confirmed by e-mail with the event, time, place and `managementUrl`; it
+ * counts also when that e-mail fails (`confirmationSent`).
  */
 export const createPublicEventRegistration = async (publicId: string,
     eventAttendanceId: string,
-    publicEventRegistrationRequest: PublicEventRegistrationRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PublicEventRegistrationResult> => {
+    publicEventRegistrationRequest: PublicEventRegistrationRequest,
+    params?: CreatePublicEventRegistrationParams, options?: Parameters<typeof apiFetch>[1]): Promise<PublicEventRegistrationResult> => {
 
-  return apiFetch<PublicEventRegistrationResult>(getCreatePublicEventRegistrationUrl(publicId,eventAttendanceId),
+  return apiFetch<PublicEventRegistrationResult>(getCreatePublicEventRegistrationUrl(publicId,eventAttendanceId,params),
   {
     ...options,
     method: 'POST',
