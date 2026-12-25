@@ -109,6 +109,7 @@ func (s *Service) Anonymize(ctx context.Context, baseURL string) (Result, error)
 		{"delete notification mail outbox", q.DeleteNotificationMailOutbox},
 		{"delete kiosk rule notices", q.DeleteKioskRuleNotices},
 		{"delete signage rule notices", q.DeleteSignageRuleNotices},
+		{"delete announcements in the app", q.DeleteAppAnnouncements},
 		{"delete inbox notifications", q.DeleteInboxNotifications},
 		{"delete notification firings", q.DeleteNotificationFirings},
 		{"delete notification rule runs", q.DeleteNotificationRuleRuns},

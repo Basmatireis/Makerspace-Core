@@ -33,6 +33,8 @@ type Service struct {
 	location *time.Location
 	now      func() time.Time
 	calendar PublicCalendar
+	// announcements is nil without WithAnnouncements.
+	announcements AnnouncementSource
 
 	pairingRequests *ratelimit.Limiter // pairing codes handed out per client IP
 	claimFailures   *ratelimit.Limiter // wrong pairing codes entered per staff account
@@ -46,6 +48,11 @@ type Option func(*Service)
 // Without it those lists stay empty.
 func WithPublicCalendar(calendar PublicCalendar) Option {
 	return func(s *Service) { s.calendar = calendar }
+}
+
+// WithAnnouncements adds what the page Announcements shows on the displays.
+func WithAnnouncements(source AnnouncementSource) Option {
+	return func(s *Service) { s.announcements = source }
 }
 
 // NewService builds the service. Announcement times are rendered in the makerspace time zone.

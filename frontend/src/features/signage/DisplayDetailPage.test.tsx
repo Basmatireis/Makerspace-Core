@@ -7,7 +7,6 @@ import { App } from '../../app/App';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
 import {
-  announcementFixture,
   displayFixture,
   groupFixture,
   ids,
@@ -375,15 +374,6 @@ describe('Display detail', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(deleted).toEqual({ expectedVersion: 5 }));
     expect(await screen.findByRole('heading', { name: 'Displays' })).toBeInTheDocument();
-  });
-
-  it('lists a started announcement on this display', async () => {
-    mockSignage([PermissionId.signageread, PermissionId.signageoverride], {
-      displays: [displayFixture()],
-      announcements: [announcementFixture()],
-    });
-    renderRoute(<App />, route);
-    expect(await screen.findByRole('button', { name: 'Show announcement' })).toBeInTheDocument();
   });
 
   it('shows the rules of a member read-only with a link to its group', async () => {

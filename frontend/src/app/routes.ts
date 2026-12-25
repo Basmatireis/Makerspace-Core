@@ -97,9 +97,6 @@ export const SignageDisplayDetailPage = lazy(() =>
 export const SignageGroupDetailPage = lazy(() =>
   import('../features/signage/GroupDetailPage').then(({ GroupDetailPage }) => ({ default: GroupDetailPage })),
 );
-export const SignageAnnouncementsPage = lazy(() =>
-  import('../features/signage/AnnouncementsPage').then(({ AnnouncementsPage }) => ({ default: AnnouncementsPage })),
-);
 export const SignageContentPage = lazy(() =>
   import('../features/signage/ContentPage').then(({ ContentPage }) => ({ default: ContentPage })),
 );
@@ -114,9 +111,6 @@ export const WebsitePostsPage = lazy(() =>
 );
 export const WebsitePostEditorPage = lazy(() =>
   import('../features/website/PostEditorPage').then(({ PostEditorPage }) => ({ default: PostEditorPage })),
-);
-export const WebsiteNoticesPage = lazy(() =>
-  import('../features/website/NoticesPage').then(({ NoticesPage }) => ({ default: NoticesPage })),
 );
 export const WebsiteMaterialPage = lazy(() =>
   import('../features/website/MaterialPage').then(({ MaterialPage }) => ({ default: MaterialPage })),
@@ -146,9 +140,6 @@ export const OpenDayBreaksRedirect = lazy(() =>
   import('../features/opendays/OpenDayRedirect').then(({ OpenDayBreaksRedirect }) => ({
     default: OpenDayBreaksRedirect,
   })),
-);
-export const MessagesPage = lazy(() =>
-  import('../features/notifications/MessagesPage').then(({ MessagesPage }) => ({ default: MessagesPage })),
 );
 export const WorkingGroupsPage = lazy(() =>
   import('../features/workinggroups/WorkingGroupsPage').then(({ WorkingGroupsPage }) => ({
@@ -337,5 +328,10 @@ export const MyNotificationsPage = lazy(() =>
 export const SubscriptionPage = lazy(() =>
   import('../features/mynotifications/SubscriptionPage').then(({ SubscriptionPage }) => ({
     default: SubscriptionPage,
+  })),
+);
+export const AnnouncementsPage = lazy(() =>
+  import('../features/announcements/AnnouncementsPage').then(({ AnnouncementsPage }) => ({
+    default: AnnouncementsPage,
   })),
 );

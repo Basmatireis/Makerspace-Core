@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/announcements"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/auth"
@@ -197,6 +198,17 @@ func NewApplicationWithRelay(
 			},
 		})
 	}
+	jobs.Add(scheduler.Job{
+		ID: "announcements.app", Interval: announcements.DeliveryInterval, RunAtStart: true,
+		Run: func(ctx context.Context) (scheduler.Summary, error) {
+			sent, err := server.announcements.DeliverPlanned(ctx)
+			if sent == 0 {
+				// Most runs send nothing; only sent ones are worth a log line.
+				return scheduler.Summary{}, err
+			}
+			return scheduler.Summary{"sent": sent}, err
+		},
+	})
 	jobs.Add(scheduler.Job{
 		ID: "laborordnung.announce", Interval: laborordnung.AnnounceInterval, RunAtStart: true,
 		Run: func(ctx context.Context) (scheduler.Summary, error) {

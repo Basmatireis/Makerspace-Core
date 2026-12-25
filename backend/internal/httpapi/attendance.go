@@ -40,6 +40,7 @@ func (s *Server) GetTerminalContext(
 	notices := s.kioskNotices(ctx, func(n *notifyrules.Notices) ([]notifyrules.KioskNotice, error) {
 		return n.ForDevice(ctx, device.ID)
 	})
+	notices = s.withKioskAnnouncements(ctx, notices)
 	camera, err := s.managedDevices.KioskCamera(ctx, device.ID)
 	if err != nil {
 		return nil, err
@@ -74,6 +75,37 @@ func (s *Server) kioskNotices(
 		items = append(items, openapi.KioskNotice{
 			Id: notice.ID, Mode: openapi.KioskNoticeMode(notice.Mode), Title: notice.Title, Body: notice.Body,
 			Level: openapi.KioskNoticeLevel(notice.Level), MustTap: notice.MustTap,
+		})
+	}
+	return &items
+}
+
+// maxKioskNotices is the most the contract lets a tablet show.
+const maxKioskNotices = 50
+
+// withKioskAnnouncements adds the announcements for the entrance tablets after the notices of the tablet itself. Like
+// those they never fail the response.
+func (s *Server) withKioskAnnouncements(ctx context.Context, notices *[]openapi.KioskNotice) *[]openapi.KioskNotice {
+	shown, err := s.announcements.ForKiosk(ctx)
+	if err != nil {
+		s.logger.WarnContext(ctx, "read announcements for the tablet", "error", err)
+		return notices
+	}
+	items := []openapi.KioskNotice{}
+	if notices != nil {
+		items = *notices
+	}
+	for _, notice := range shown {
+		if len(items) == maxKioskNotices {
+			break
+		}
+		mode := openapi.KioskNoticeModeBanner
+		if notice.AfterCheckIn {
+			mode = openapi.KioskNoticeModeEveryoneToday
+		}
+		items = append(items, openapi.KioskNotice{
+			Id: notice.ID, Mode: mode, Title: notice.Title, Body: notice.Body, Level: openapi.KioskNoticeLevel(notice.Level),
+			MustTap: notice.MustTap,
 		})
 	}
 	return &items

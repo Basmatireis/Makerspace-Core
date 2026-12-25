@@ -171,6 +171,10 @@ DELETE FROM kiosk_rule_notices;
 -- name: DeleteSignageRuleNotices :exec
 DELETE FROM signage_rule_notices;
 
+-- name: DeleteAppAnnouncements :exec
+-- They were written to people like the messages in the app; those only for the website, screens and tablets stay.
+DELETE FROM announcements WHERE on_app;
+
 -- name: DeleteInboxNotifications :exec
 DELETE FROM inbox_notifications;
 

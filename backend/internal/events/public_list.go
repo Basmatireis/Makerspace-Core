@@ -6,6 +6,7 @@ import (
 
 	eventsdb "github.com/Basmatireis/Makerspace-Core/backend/internal/events/db"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
+	"github.com/google/uuid"
 )
 
 // MaxPublicPageSize bounds one page of ListPublic.
@@ -151,4 +152,35 @@ func summarizeRegistrations(items []PublicAttendance) *PublicRegistrationSummary
 		return &PublicRegistrationSummary{State: PublicRegistrationFull, FreePlaces: &free}
 	}
 	return &PublicRegistrationSummary{State: PublicRegistrationClosed}
+}
+
+// ComingEvent is what an event with a public page says about itself when it is announced.
+type ComingEvent struct {
+	ID                   uuid.UUID
+	PublicID, Title      string
+	TitleEn              *string
+	Location, LocationEn *string
+	StartsAt, EndsAt     time.Time
+}
+
+// ListComing returns the events of the website's list that have not ended, earliest first, without the cancelled ones.
+func (s *Service) ListComing(ctx context.Context, now time.Time, limit int) ([]ComingEvent, error) {
+	rows, err := eventsdb.New(s.pool).ListPublicEventPage(ctx, eventsdb.ListPublicEventPageParams{
+		Past: false, Now: now, PageLimit: int32(limit), PageOffset: 0,
+	})
+	if err != nil {
+		return nil, err
+	}
+	result := make([]ComingEvent, 0, len(rows))
+	for _, row := range rows {
+		event := row.Event
+		if EventStatus(event.Status) == EventStatusCancelled {
+			continue
+		}
+		result = append(result, ComingEvent{
+			ID: event.ID, PublicID: event.PublicID, Title: *event.PublicTitle, TitleEn: event.PublicTitleEn,
+			Location: event.PublicLocation, LocationEn: event.PublicLocationEn, StartsAt: row.StartsAt.UTC(), EndsAt: row.EndsAt.UTC(),
+		})
+	}
+	return result, nil
 }

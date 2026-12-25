@@ -10,6 +10,7 @@ import (
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/accountpreferences"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/accounts"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/announcements"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/attendance"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/audit"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/auth"
@@ -101,6 +102,7 @@ type Server struct {
 	branding           *branding.Service
 	signage            *signage.Service
 	website            *website.Service
+	announcements      *announcements.Service
 	attendance         *attendance.Service
 	surveys            *surveys.Service
 	inbox              *inbox.Service
@@ -206,11 +208,14 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		return nil, fmt.Errorf("initialize printer connectors: %w", err)
 	}
 	printerConnectorService.SetErrorCodeSource(cfg.PrinterErrorCodeSourceURL)
+	publicCalendar := publicCalendar{openDays: openDaysService, events: eventService}
+	announcementService := announcements.NewService(pool, fileService, announcementCalendar(publicCalendar), location)
 	signageService, err := signage.NewService(
 		pool,
 		cfg,
 		fileService,
-		signage.WithPublicCalendar(publicCalendar{openDays: openDaysService, events: eventService}),
+		signage.WithPublicCalendar(publicCalendar),
+		signage.WithAnnouncements(announcementService),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("initialize signage: %w", err)
@@ -309,6 +314,7 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		branding:           brandingService,
 		signage:            signageService,
 		website:            websiteService,
+		announcements:      announcementService,
 		surveys:            surveyService,
 		inbox:              inbox.NewService(pool).WithWaitingDelivery(notifyDispatcher),
 		notifyRules:        notifyRulesService,
