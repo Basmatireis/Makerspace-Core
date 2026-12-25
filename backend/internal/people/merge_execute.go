@@ -432,6 +432,12 @@ func moveMergePerson(
 	}); err != nil {
 		return err
 	}
+	// Both histories stay; the newest entry of either decides the current room access.
+	if _, err := queries.MoveMergeRoomAccess(ctx, peopledb.MoveMergeRoomAccessParams{
+		SourcePersonID: source, TargetPersonID: target,
+	}); err != nil {
+		return err
+	}
 	type dedupeMove struct {
 		category MergeCategory
 		dedupe   func() (int64, error)

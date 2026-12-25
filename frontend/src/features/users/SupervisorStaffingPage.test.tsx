@@ -16,9 +16,25 @@ const rules = {
   countBy: 'timeslot',
   defaultDeadline: 'period_end',
   exceptions: [],
+  roomAccess: { trainees: true, openDays: true, labRules: true, profilePhoto: false },
   version: 7,
   updatedAt: '2026-10-01T00:00:00Z',
 };
+
+function access(hasAccess: boolean | null, todo: 'none' | 'give' | 'take' = 'none') {
+  return {
+    hasAccess,
+    since: hasAccess === null ? null : '2026-10-05T10:00:00Z',
+    earned: todo !== 'take',
+    todo,
+    conditions: [
+      { id: 'membership', met: true },
+      { id: 'open_days', met: todo !== 'take' },
+    ],
+    openDays: { semester: 'Autumn', signedUp: todo === 'take' ? 1 : 2, minimum: 2, excused: false },
+    missedSemester: null,
+  };
+}
 
 function member(index: number, overrides: Record<string, unknown> = {}) {
   return {
@@ -43,6 +59,8 @@ function member(index: number, overrides: Record<string, unknown> = {}) {
     lastOpenDayAt: null,
     nextAssignment: null,
     memberSince: '2026-01-01',
+    workingGroups: [],
+    roomAccess: access(true),
     ...overrides,
   };
 }
@@ -64,6 +82,23 @@ function serve(rows: ReturnType<typeof member>[], permissions: PermissionId[]) {
         totals: { supervisors: rows.length, profileImagesComplete: 0, laborordnungCurrent: 0, laborordnungOutdated: 0 },
       }),
     ),
+    http.get('*/api/v1/supervisor-dashboard/people/:personId', () =>
+      HttpResponse.json({
+        email: null,
+        roomAccessHistory: [
+          {
+            id: '0192f6f8-743e-7c77-a349-cd07c3e8a999',
+            hasAccess: false,
+            note: 'Semester abroad',
+            recordedAt: '2026-10-05T10:00:00Z',
+            recordedBy: 'Grace Hopper',
+          },
+        ],
+        earlierSemesters: [
+          { periodId: '0192f6f8-743e-7c77-a349-cd07c3e8a998', name: 'Summer', staffed: 3, excused: false },
+        ],
+      }),
+    ),
     http.get('*/api/v1/staffing-rules', () => HttpResponse.json(rules)),
   );
 }
@@ -74,41 +109,143 @@ const members = [
   member(3, { membership: 'trainee', status: 'ready', staffedAsTrainee: 3 }),
 ];
 const bodyRows = () => screen.getAllByRole('row').slice(1);
+/** The table's button that opens the person; a to-do card may offer the same person too. */
+const rowButton = async (name: string) =>
+  within(await screen.findByRole('table', { name: 'People this semester' })).findByRole('button', {
+    name: new RegExp(`^${name}`),
+  });
 const read = [PermissionId.supervisor_dashboardread];
 
 describe('Staffing people', () => {
-  it('lists people, filters them with the glance tiles and counts the filters in the toolbar', async () => {
+  it('lists people with their access first where something is to do, and filters them', async () => {
     const user = userEvent.setup();
-    serve(members, read);
+    serve([...members, member(4, { roomAccess: access(false, 'give') })], read);
     renderRoute(<App />, '/people/staffing');
 
     expect(await screen.findByRole('heading', { name: 'Staffing' })).toBeInTheDocument();
-    expect(await screen.findByText('Member 03')).toBeInTheDocument();
-    // People who need action come first.
-    expect(within(bodyRows()[0]).getByText('Member 01')).toBeInTheDocument();
-    expect(within(bodyRows()[1]).getByText('Member 03')).toBeInTheDocument();
+    const table = await screen.findByRole('table', { name: 'People this semester' });
+    expect(within(bodyRows()[0]).getByText('Member 04')).toBeInTheDocument();
+    expect(within(bodyRows()[0]).getByText('Has earned it')).toBeInTheDocument();
+    // Without open_days.manage or people.roles.assign the page only informs.
+    expect(within(table).queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Give room access/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Mark as given/ })).not.toBeInTheDocument();
 
-    const tiles = within(screen.getByLabelText('At a glance'));
-    const below = tiles.getByRole('button', { name: /^Below minimum/ });
+    const below = screen.getByRole('button', { name: 'Below minimum' });
     await user.click(below);
     expect(below).toHaveAttribute('aria-pressed', 'true');
     expect(bodyRows()).toHaveLength(1);
-    expect(screen.getByRole('button', { name: /Filters/ })).toHaveTextContent('1');
+    expect(screen.getByRole('button', { name: /^Filters/ })).toHaveTextContent('1');
+    await user.click(below);
+    expect(bodyRows()).toHaveLength(4);
+  });
 
-    await user.click(tiles.getByRole('button', { name: /Lab rules not confirmed/ }));
-    expect(within(bodyRows()[0]).getByText('Member 02')).toBeInTheDocument();
-    await user.click(tiles.getByRole('button', { name: /Lab rules not confirmed/ }));
-    expect(bodyRows()).toHaveLength(3);
+  it('shows three people of a to-do and the rest in the table', async () => {
+    const user = userEvent.setup();
+    const waiting = [4, 5, 6, 7].map((index) => member(index, { roomAccess: access(true, 'take') }));
+    serve([...members, ...waiting], read);
+    renderRoute(<App />, '/people/staffing');
+    const card = within(await screen.findByRole('region', { name: /Take room access away/ }));
+    expect(card.getAllByText('1 of 2 open days')).toHaveLength(3);
+    await user.click(card.getByRole('button', { name: 'Show all 4 in the table' }));
+    expect(bodyRows()).toHaveLength(4);
+    await user.click(card.getByRole('button', { name: 'Show everyone again' }));
+    expect(bodyRows()).toHaveLength(7);
+  });
+
+  it('records access from a to-do and undoes it from the confirmation', async () => {
+    const user = userEvent.setup();
+    const bodies: unknown[] = [];
+    const entryId = '0192f6f8-743e-7c77-a349-cd07c3e8a997';
+    const waiting = member(4, { roomAccess: access(false, 'give') });
+    serve([...members, waiting], [...read, PermissionId.open_daysmanage]);
+    server.use(
+      http.get('*/api/v1/open-day-periods', () => HttpResponse.json({ items: [] })),
+      http.post('*/api/v1/room-access-entries', async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ entryIds: [entryId] });
+      }),
+      http.post('*/api/v1/room-access-entries/withdraw', async ({ request }) => {
+        bodies.push(await request.json());
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderRoute(<App />, '/people/staffing');
+    await user.click(await screen.findByRole('button', { name: 'Mark as given: Member 04' }));
+    expect(await screen.findByText('Member 04: access given')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() =>
+      expect(bodies).toEqual([{ personIds: [waiting.personId], hasAccess: true }, { entryIds: [entryId] }]),
+    );
+  });
+
+  it('records access for the selected people and keeps the note with a single person', async () => {
+    const user = userEvent.setup();
+    const bodies: unknown[] = [];
+    serve(members, [...read, PermissionId.open_daysmanage]);
+    server.use(
+      http.get('*/api/v1/open-day-periods', () => HttpResponse.json({ items: [] })),
+      http.post('*/api/v1/room-access-entries', async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ entryIds: [] });
+      }),
+    );
+    renderRoute(<App />, '/people/staffing');
+    await user.click(await screen.findByRole('checkbox', { name: 'Select Member 01' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select Member 02' }));
+    expect(screen.queryByRole('button', { name: /Make supervisor/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Access taken away' }));
+    await waitFor(() =>
+      expect(bodies).toEqual([{ personIds: [members[0].personId, members[1].personId], hasAccess: false }]),
+    );
+
+    await user.click(await rowButton('Member 02'));
+    expect(await screen.findByText('Grace Hopper: Semester abroad')).toBeInTheDocument();
+    expect(screen.getByText('Summer')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Note (optional)'), ' Card 12 ');
+    await user.click(screen.getByRole('button', { name: 'Mark as taken away' }));
+    await waitFor(() =>
+      expect(bodies[1]).toEqual({ personIds: [members[1].personId], hasAccess: false, note: 'Card 12' }),
+    );
+  });
+
+  it('makes several trainees supervisors, only the ready ones without a deliberate tick', async () => {
+    const user = userEvent.setup();
+    const changed: unknown[] = [];
+    const trainees = [
+      member(3, { membership: 'trainee', status: 'ready', staffedAsTrainee: 3 }),
+      member(4, { membership: 'trainee', staffedAsTrainee: 1 }),
+      member(5, { membership: 'trainee', status: 'ready', staffedAsTrainee: 4, personVersion: 8 }),
+    ];
+    serve([members[0], ...trainees], [...read, PermissionId.peoplerolesassign]);
+    server.use(
+      http.put('*/api/v1/people/:personId/membership', async ({ request, params }) => {
+        if (params.personId === trainees[2].personId)
+          return HttpResponse.json({ code: 'stale_write', message: 'Changed meanwhile.' }, { status: 409 });
+        changed.push([params.personId, await request.json()]);
+        return HttpResponse.json({});
+      }),
+    );
+    renderRoute(<App />, '/people/staffing');
+    await user.click(await screen.findByRole('checkbox', { name: 'Select everyone on this page' }));
+    await user.click(screen.getByRole('button', { name: 'Make supervisor (3)' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Make trainees supervisors' }));
+    expect(dialog.getByRole('checkbox', { name: /Member 04/ })).not.toBeChecked();
+    expect(dialog.getByText('Not ready yet, 1 of 3 open days as trainee')).toBeInTheDocument();
+    expect(dialog.getByText('1 selected person is not a trainee and stays as they are.')).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Make 2 supervisors' }));
+    expect(await dialog.findByText('Not changed: Member 05')).toBeInTheDocument();
+    expect(changed).toEqual([[trainees[0].personId, { membership: 'supervisor', expectedVersion: 3 }]]);
   });
 
   it('sorts a column and searches', async () => {
     const user = userEvent.setup();
     serve(members, read);
     renderRoute(<App />, '/people/staffing');
-    await screen.findByText('Member 03');
+    await rowButton('Member 03');
 
-    await user.click(screen.getByRole('button', { name: /^Name/ }));
-    await user.click(screen.getByRole('button', { name: /^Name/ }));
+    await user.click(screen.getByRole('button', { name: /^Person/ }));
+    await user.click(screen.getByRole('button', { name: /^Person/ }));
     expect(within(bodyRows()[0]).getByText('Member 03')).toBeInTheDocument();
     await user.type(screen.getByRole('searchbox', { name: 'Search people' }), 'Member 02');
     expect(bodyRows()).toHaveLength(1);
@@ -118,17 +255,17 @@ describe('Staffing people', () => {
     const user = userEvent.setup();
     serve(members, read);
     const view = renderRoute(<App />, '/people/staffing');
-    await user.click(await screen.findByRole('button', { name: /Member 03/ }));
+    await user.click(await rowButton('Member 03'));
     expect(await screen.findByRole('heading', { name: 'Member 03' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Actions for Member 03' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Assign to an open day' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Assign' })).not.toBeInTheDocument();
     view.unmount();
 
     serve(members, [...read, PermissionId.peoplerolesassign, PermissionId.open_daysmanage]);
     renderRoute(<App />, '/people/staffing');
-    await user.click(await screen.findByRole('button', { name: /Member 03/ }));
+    await user.click(await rowButton('Member 03'));
     await user.click(await screen.findByRole('button', { name: 'Actions for Member 03' }));
-    expect(screen.getByText('Make supervisor')).toBeInTheDocument();
+    expect(screen.getByText('Make supervisor', { selector: '[role="menu"] *' })).toBeInTheDocument();
     expect(screen.queryByText('Make trainee')).not.toBeInTheDocument();
     expect(screen.getByText('Make visitor')).toBeInTheDocument();
     expect(screen.getByText('Excuse for this semester')).toBeInTheDocument();
@@ -145,9 +282,9 @@ describe('Staffing people', () => {
       }),
     );
     renderRoute(<App />, '/people/staffing');
-    await user.click(await screen.findByRole('button', { name: /Member 03/ }));
+    await user.click(await rowButton('Member 03'));
     await user.click(await screen.findByRole('button', { name: 'Actions for Member 03' }));
-    await user.click(screen.getByText('Make supervisor'));
+    await user.click(screen.getByText('Make supervisor', { selector: '[role="menu"] *' }));
     await user.click(await screen.findByRole('button', { name: 'Make supervisor' }));
     await waitFor(() => expect(body).toEqual({ membership: 'supervisor', expectedVersion: 3 }));
   });
@@ -183,12 +320,20 @@ describe('Staffing rules', () => {
     expect(save).toBeDisabled();
     fireEvent.change(field, { target: { value: '4' } });
     expect(save).toBeEnabled();
+    await user.click(screen.getByRole('checkbox', { name: /Profile photo uploaded/ }));
     expect(screen.getByRole('button', { name: 'Discard' })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: 'Discard' }));
     expect(save).toBeDisabled();
     fireEvent.change(field, { target: { value: '4' } });
+    await user.click(screen.getByRole('checkbox', { name: /Profile photo uploaded/ }));
     await user.click(save);
-    await waitFor(() => expect(body).toMatchObject({ supervisorMinimum: 4, expectedVersion: 7 }));
+    await waitFor(() =>
+      expect(body).toMatchObject({
+        supervisorMinimum: 4,
+        roomAccess: { trainees: true, openDays: true, labRules: true, profilePhoto: true },
+        expectedVersion: 7,
+      }),
+    );
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save rules' })).toBeDisabled());
   });
 

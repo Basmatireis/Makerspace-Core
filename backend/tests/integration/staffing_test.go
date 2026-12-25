@@ -48,7 +48,11 @@ type staffingEnv struct {
 
 func newStaffingEnv(t *testing.T) *staffingEnv {
 	t.Helper()
-	pool := migratedPool(t)
+	return newStaffingEnvWith(t, migratedPool(t))
+}
+
+func newStaffingEnvWith(t *testing.T, pool *pgxpool.Pool) *staffingEnv {
+	t.Helper()
 	account := seedAccount(t, pool, "staffing-master", true)
 	baseURL, _ := url.Parse("https://makerspace.example.test")
 	cfg := config.Config{

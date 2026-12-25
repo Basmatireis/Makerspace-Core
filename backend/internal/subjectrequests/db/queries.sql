@@ -295,6 +295,13 @@ FROM staffing_excusals e JOIN open_day_periods p ON p.id = e.period_id WHERE e.p
 -- name: CountStaffingExcusals :one
 SELECT count(*)::bigint FROM staffing_excusals WHERE person_id = sqlc.arg(subject_person)::uuid;
 
+-- name: ExportRoomAccess :one
+SELECT COALESCE(jsonb_agg(jsonb_build_object('hasAccess', e.has_access, 'note', e.note, 'recordedAt', e.recorded_at) ORDER BY e.recorded_at), '[]'::jsonb)::jsonb AS document
+FROM room_access_entries e WHERE e.person_id = sqlc.arg(subject_person)::uuid;
+
+-- name: CountRoomAccess :one
+SELECT count(*)::bigint FROM room_access_entries WHERE person_id = sqlc.arg(subject_person)::uuid;
+
 -- name: ExportWorkingGroupMemberships :one
 SELECT COALESCE(jsonb_agg(jsonb_build_object('group', g.name, 'isLead', m.is_lead, 'joinedAt', m.joined_at) ORDER BY g.name), '[]'::jsonb)::jsonb AS document
 FROM working_group_members m JOIN working_groups g ON g.id = m.group_id WHERE m.person_id = sqlc.arg(subject_person)::uuid;

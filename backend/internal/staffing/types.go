@@ -64,6 +64,7 @@ type Rules struct {
 	CountBy           CountBy
 	DefaultDeadline   DefaultDeadline
 	Exceptions        []Exception
+	RoomAccess        RoomAccessRules
 	Version           int64
 	UpdatedAt         time.Time
 }
@@ -112,6 +113,8 @@ type UpdateInput struct {
 	CountBy           CountBy
 	DefaultDeadline   DefaultDeadline
 	Exceptions        []ExceptionInput
+	// RoomAccess stays unchanged when nil.
+	RoomAccess *RoomAccessRules
 }
 
 // Limits of the rules, mirrored by the table constraints.

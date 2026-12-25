@@ -12,6 +12,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getStaffingPerson = `-- name: GetStaffingPerson :one
+SELECT p.id, p.email
+FROM people p
+JOIN person_roles mp ON mp.person_id = p.id
+JOIN roles membership ON membership.id = mp.role_id AND membership.system_key IN ('supervisor', 'trainee', 'visitor')
+WHERE p.id = $1
+  AND (membership.system_key <> 'visitor' OR COALESCE((
+        SELECT e.has_access FROM room_access_entries e
+        WHERE e.person_id = p.id ORDER BY e.recorded_at DESC, e.id DESC LIMIT 1
+    ), false))
+`
+
+type GetStaffingPersonRow struct {
+	ID    uuid.UUID
+	Email *string
+}
+
+// A person ListStaffingPeople lists; no row for everyone else.
+func (q *Queries) GetStaffingPerson(ctx context.Context, id uuid.UUID) (GetStaffingPersonRow, error) {
+	row := q.db.QueryRow(ctx, getStaffingPerson, id)
+	var i GetStaffingPersonRow
+	err := row.Scan(&i.ID, &i.Email)
+	return i, err
+}
+
 const listStaffingPeople = `-- name: ListStaffingPeople :many
 WITH current_version AS (
     SELECT id FROM laborordnung_versions
@@ -22,7 +47,11 @@ WITH current_version AS (
         membership.system_key AS membership
     FROM people p
     JOIN person_roles mp ON mp.person_id = p.id
-    JOIN roles membership ON membership.id = mp.role_id AND membership.system_key IN ('supervisor', 'trainee')
+    JOIN roles membership ON membership.id = mp.role_id AND membership.system_key IN ('supervisor', 'trainee', 'visitor')
+    WHERE membership.system_key <> 'visitor' OR COALESCE((
+        SELECT e.has_access FROM room_access_entries e
+        WHERE e.person_id = p.id ORDER BY e.recorded_at DESC, e.id DESC LIMIT 1
+    ), false)
 ), modes AS (
     SELECT p.id AS person_id,
         COALESCE(max(CASE r.laborordnung_mode WHEN 'blocking' THEN 2 WHEN 'warning' THEN 1 ELSE 0 END), 0)::integer AS mode_rank
@@ -39,6 +68,11 @@ SELECT sp.id AS person_id, sp.version AS person_version, sp.first_name, sp.last_
         FROM person_roles pr JOIN roles r ON r.id = pr.role_id
         WHERE pr.person_id = sp.id AND r.system_key IS NULL
     ), '{}')::text[] AS extra_roles,
+    COALESCE((
+        SELECT array_agg(g.name ORDER BY lower(g.name), g.id)
+        FROM working_group_members gm JOIN working_groups g ON g.id = gm.group_id
+        WHERE gm.person_id = sp.id
+    ), '{}')::text[] AS working_groups,
     CASE
       WHEN m.mode_rank = 0 THEN 'not_required'
       WHEN NOT EXISTS (SELECT 1 FROM current_version) THEN 'no_published_version'
@@ -62,10 +96,12 @@ type ListStaffingPeopleRow struct {
 	MemberSince       pgtype.Date
 	HasProfileImage   bool
 	ExtraRoles        []string
+	WorkingGroups     []string
 	LaborordnungState string
 }
 
-// Everyone with the supervisor or trainee membership, with the names of their extra roles.
+// Everyone with the supervisor or trainee membership, and visitors whose latest room access entry says they still have
+// access, with the names of their extra roles and working groups.
 func (q *Queries) ListStaffingPeople(ctx context.Context) ([]ListStaffingPeopleRow, error) {
 	rows, err := q.db.Query(ctx, listStaffingPeople)
 	if err != nil {
@@ -84,6 +120,7 @@ func (q *Queries) ListStaffingPeople(ctx context.Context) ([]ListStaffingPeopleR
 			&i.MemberSince,
 			&i.HasProfileImage,
 			&i.ExtraRoles,
+			&i.WorkingGroups,
 			&i.LaborordnungState,
 		); err != nil {
 			return nil, err

@@ -2087,6 +2087,15 @@ type RolePricingGroup struct {
 	UpdatedAt          time.Time
 }
 
+type RoomAccessEntry struct {
+	ID                  uuid.UUID
+	PersonID            uuid.UUID
+	HasAccess           bool
+	Note                string
+	RecordedByAccountID *uuid.UUID
+	RecordedAt          time.Time
+}
+
 type RunRecordingSetting struct {
 	Singleton              bool
 	TimelapseEnabled       bool
@@ -2394,16 +2403,20 @@ type StaffingExcusal struct {
 }
 
 type StaffingRule struct {
-	Singleton          bool
-	SupervisorMinimum  int32
-	TraineeMinimum     int32
-	TraineeReadyAfter  int32
-	WarningWindowDays  int32
-	CountBy            string
-	DefaultDeadline    string
-	Version            int64
-	UpdatedByAccountID *uuid.UUID
-	UpdatedAt          time.Time
+	Singleton              bool
+	SupervisorMinimum      int32
+	TraineeMinimum         int32
+	TraineeReadyAfter      int32
+	WarningWindowDays      int32
+	CountBy                string
+	DefaultDeadline        string
+	Version                int64
+	UpdatedByAccountID     *uuid.UUID
+	UpdatedAt              time.Time
+	RoomAccessTrainees     bool
+	RoomAccessOpenDays     bool
+	RoomAccessLabRules     bool
+	RoomAccessProfilePhoto bool
 }
 
 type StaffingRuleException struct {

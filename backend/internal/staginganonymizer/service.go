@@ -144,6 +144,7 @@ func (s *Service) Anonymize(ctx context.Context, baseURL string) (Result, error)
 		{"neutralize lab rules confirmations", q.NeutralizeLabRulesConfirmations},
 		{"clear open day notes", q.ClearOpenDayNotes},
 		{"clear excusal reasons", q.ClearStaffingExcusalReasons},
+		{"clear room access notes", q.ClearRoomAccessNotes},
 		{"clear visit corrections", q.ClearVisitCorrectionReasons},
 		{"anonymize machine jobs", q.AnonymizeMachineJobs},
 		{"anonymize run file names", q.AnonymizeMachineRunFileNames},

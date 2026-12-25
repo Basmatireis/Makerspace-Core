@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { InlineNotification, Modal, TextArea } from '@carbon/react';
+import { Checkbox, FormGroup, InlineNotification, Modal, TextArea } from '@carbon/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Membership, SupervisorRow } from '../../api/generated/models';
 import { changePersonMembership } from '../../api/generated/people/people';
 import { setStaffingExcusal } from '../../api/generated/supervisors/supervisors';
 import { ApiError } from '../../api/http-client';
-import { membershipLabel } from './staffing';
+import { plural } from '../dashboard/format';
+import { isTodo, membershipLabel } from './staffing';
 import { staffingKeys } from './staffingQueries';
 
 const errorText = (error: unknown) =>
@@ -85,6 +86,114 @@ export function MembershipDialog({
           )}
         </>
       )}
+    </Modal>
+  );
+}
+
+/**
+ * Several trainees become supervisors at once. Those who are ready are ticked, anyone else needs a deliberate tick,
+ * and selected people who are not trainees stay as they are. Each change is guarded by that person's version; when one
+ * fails, the dialog stays open with the people who are left and their reloaded versions.
+ */
+export function PromoteDialog({
+  members,
+  readyAfter,
+  onClose,
+  onPromoted,
+}: {
+  members: SupervisorRow[];
+  readyAfter: number;
+  onClose: () => void;
+  onPromoted: (message: string) => void;
+}) {
+  const client = useQueryClient();
+  const trainees = members
+    .filter((row) => row.membership === 'trainee')
+    .sort((a, b) => Number(isTodo(b, 'ready')) - Number(isTodo(a, 'ready')) || a.name.localeCompare(b.name));
+  // Whoever is promoted here is no trainee afterwards, so the note keeps the count from the start.
+  const [others] = useState(members.length - trainees.length);
+  const [ticked, setTicked] = useState(() => trainees.filter((row) => isTodo(row, 'ready')).map((row) => row.personId));
+  const chosen = trainees.filter((row) => ticked.includes(row.personId));
+  const promote = useMutation({
+    mutationFn: async (rows: SupervisorRow[]) => {
+      const failed: Array<{ row: SupervisorRow; error: unknown }> = [];
+      for (const row of rows) {
+        try {
+          await changePersonMembership(row.personId, { membership: 'supervisor', expectedVersion: row.personVersion });
+        } catch (error) {
+          failed.push({ row, error });
+        }
+      }
+      return failed;
+    },
+    onSuccess: async (failed, rows) => {
+      const changed = rows.filter((row) => !failed.some((item) => item.row === row));
+      await Promise.all([
+        client.invalidateQueries({ queryKey: staffingKeys.dashboards }),
+        client.invalidateQueries({ queryKey: ['open-days'] }),
+        client.invalidateQueries({ queryKey: ['dashboard'] }),
+      ]);
+      if (changed.length > 0)
+        onPromoted(
+          changed.length === 1
+            ? `${changed[0].name} is now supervisor`
+            : `${changed.length} trainees are now supervisors`,
+        );
+      if (failed.length === 0) onClose();
+    },
+  });
+  const failed = promote.data ?? [];
+
+  return (
+    <Modal
+      open
+      size="sm"
+      modalHeading="Make trainees supervisors"
+      primaryButtonText={
+        promote.isPending ? 'Saving…' : chosen.length === 1 ? 'Make 1 supervisor' : `Make ${chosen.length} supervisors`
+      }
+      primaryButtonDisabled={promote.isPending || chosen.length === 0}
+      secondaryButtonText="Cancel"
+      onRequestClose={onClose}
+      onRequestSubmit={() => {
+        if (chosen.length > 0 && !promote.isPending) promote.mutate(chosen);
+      }}
+    >
+      <div className="st-promote">
+        <p>They take supervisor places from now on. Open days already staffed still count. Extra roles stay.</p>
+        <FormGroup legendText="Trainees">
+          {trainees.map((row) => (
+            <Checkbox
+              key={row.personId}
+              id={`staffing-promote-${row.personId}`}
+              labelText={row.name}
+              helperText={`${isTodo(row, 'ready') ? 'Ready' : 'Not ready yet'}, ${row.staffedAsTrainee} of ${plural(readyAfter, 'open day')} as trainee`}
+              checked={ticked.includes(row.personId)}
+              onChange={(_event, { checked }) =>
+                setTicked((current) =>
+                  checked ? [...current, row.personId] : current.filter((id) => id !== row.personId),
+                )
+              }
+            />
+          ))}
+        </FormGroup>
+        {others > 0 && (
+          <p className="st-secondary">
+            {others === 1
+              ? '1 selected person is not a trainee and stays as they are.'
+              : `${others} selected people are not trainees and stay as they are.`}
+          </p>
+        )}
+        {failed.length > 0 && (
+          <InlineNotification
+            kind="error"
+            lowContrast
+            hideCloseButton
+            title={`Not changed: ${failed.map((item) => item.row.name).join(', ')}`}
+            subtitle={errorText(failed[0].error)}
+          />
+        )}
+      </div>
     </Modal>
   );
 }

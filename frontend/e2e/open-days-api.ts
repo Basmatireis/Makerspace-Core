@@ -433,6 +433,7 @@ export async function installOpenDaysApi(page: Page, world: World) {
           countBy: 'timeslot',
           defaultDeadline: 'period_end',
           exceptions: [],
+          roomAccess: { trainees: true, openDays: true, labRules: true, profilePhoto: false },
           version: 1,
           updatedAt: timestamp,
         },

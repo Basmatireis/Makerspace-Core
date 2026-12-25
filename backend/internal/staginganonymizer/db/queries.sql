@@ -358,6 +358,9 @@ UPDATE open_days SET internal_note = NULL WHERE internal_note IS NOT NULL;
 -- name: ClearStaffingExcusalReasons :exec
 UPDATE staffing_excusals SET reason = '';
 
+-- name: ClearRoomAccessNotes :exec
+UPDATE room_access_entries SET note = '' WHERE note <> '';
+
 -- name: ClearVisitCorrectionReasons :exec
 UPDATE visits SET correction_reason = CASE WHEN status = 'voided' THEN 'Voided' END
 WHERE correction_reason IS NOT NULL;

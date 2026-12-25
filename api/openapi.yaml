@@ -5472,7 +5472,8 @@ paths:
       operationId: getSupervisorDashboard
       summary: Evaluate every supervisor and trainee against the staffing rules of a semester
       description: |
-        Requires `supervisor_dashboard.read`. `periodId` picks the semester (draft periods only with
+        Requires `supervisor_dashboard.read`. Visitors are listed only while they are recorded to have room access.
+        Room access is always evaluated against the current semester. `periodId` picks the semester (draft periods only with
         `open_days.manage`, otherwise `404`); without it the current semester applies.
       security: [{sessionCookie: []}]
       parameters:
@@ -5483,6 +5484,66 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /supervisor-dashboard/people/{personId}:
+    parameters: [{$ref: "#/components/parameters/PersonId"}]
+    get:
+      tags: [Supervisors]
+      operationId: getStaffingPerson
+      summary: Read the room access history and earlier semesters of a listed person
+      description: |
+        Requires `supervisor_dashboard.read`. Answers `404` for everyone the supervisor dashboard does not list.
+        `email` is null unless the caller may read the person.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: Details of the person., content: {application/json: {schema: {$ref: "#/components/schemas/StaffingPerson"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /room-access-entries:
+    post:
+      tags: [Supervisors]
+      operationId: recordRoomAccess
+      summary: Record that room access was given or taken away
+      description: |
+        Requires `open_days.manage`. The makerspace only records what was done in the separate access system. All people
+        are recorded or none (`404` when one does not exist); a person whose recorded state already equals `hasAccess`
+        is left unchanged and gets no entry. Writes the audit event
+        `room_access.given` or `room_access.taken_away` per entry, without the note.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/RecordRoomAccessRequest"}}}}
+      responses:
+        "200": {description: The new entries., content: {application/json: {schema: {$ref: "#/components/schemas/RecordedRoomAccess"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /room-access-entries/withdraw:
+    post:
+      tags: [Supervisors]
+      operationId: withdrawRoomAccess
+      summary: Withdraw entries recorded by mistake
+      description: |
+        Requires `open_days.manage`. Only the latest entry of a person can be withdrawn (`409` otherwise); the entry
+        before it applies again. All entries are withdrawn or none. Writes the audit event `room_access.withdrawn` per
+        entry.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WithdrawRoomAccessRequest"}}}}
+      responses:
+        "204": {description: Entries withdrawn.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /auth/oidc/providers:
@@ -19116,7 +19177,7 @@ components:
     StaffingRules:
       type: object
       additionalProperties: false
-      required: [supervisorMinimum, traineeMinimum, traineeReadyAfter, warningWindowDays, countBy, defaultDeadline, exceptions, version, updatedAt]
+      required: [supervisorMinimum, traineeMinimum, traineeReadyAfter, warningWindowDays, countBy, defaultDeadline, exceptions, roomAccess, version, updatedAt]
       properties:
         supervisorMinimum: {type: integer, minimum: 0, maximum: 20}
         traineeMinimum: {type: integer, minimum: 0, maximum: 20}
@@ -19128,6 +19189,7 @@ components:
           type: array
           items: {$ref: "#/components/schemas/StaffingException"}
           description: A person's minimum is the membership minimum, or the lowest exception among their extra roles when it is lower.
+        roomAccess: {$ref: "#/components/schemas/RoomAccessRules"}
         version: {$ref: "#/components/schemas/Version"}
         updatedAt: {type: string, format: date-time}
     UpdateStaffingRulesRequest:
@@ -19145,6 +19207,9 @@ components:
           type: array
           maxItems: 200
           items: {$ref: "#/components/schemas/StaffingExceptionInput"}
+        roomAccess:
+          allOf: [{$ref: "#/components/schemas/RoomAccessRules"}]
+          description: Unchanged when absent.
         expectedVersion: {$ref: "#/components/schemas/Version"}
     StaffingExcusal:
       type: object
@@ -19190,12 +19255,12 @@ components:
     SupervisorRow:
       type: object
       additionalProperties: false
-      required: [personId, personVersion, name, membership, extraRoles, competencies, hasProfileImage, laborordnungState, staffed, booked, staffedAsTrainee, minimum, minimumSource, minimumExceptionRole, excused, excusalReason, status, missing, lastOpenDayAt, nextAssignment, memberSince]
+      required: [personId, personVersion, name, membership, extraRoles, competencies, hasProfileImage, laborordnungState, staffed, booked, staffedAsTrainee, minimum, minimumSource, minimumExceptionRole, excused, excusalReason, status, missing, lastOpenDayAt, nextAssignment, memberSince, workingGroups, roomAccess]
       properties:
         personId: {$ref: "#/components/schemas/UUIDv7"}
         personVersion: {$ref: "#/components/schemas/Version"}
         name: {type: string}
-        membership: {$ref: "#/components/schemas/StaffingKind"}
+        membership: {$ref: "#/components/schemas/Membership"}
         extraRoles: {type: array, items: {type: string}, description: "Names of the person's roles besides the system roles."}
         competencies:
           type: array
@@ -19223,6 +19288,119 @@ components:
           nullable: true
           description: The next open day the person is assigned to, in any semester.
         memberSince: {type: string, format: date}
+        workingGroups:
+          type: array
+          items: {type: string}
+          description: Names of the person's working groups; empty without `working_groups.read`.
+        roomAccess: {$ref: "#/components/schemas/StaffingRoomAccess"}
+    StaffingRoomAccess:
+      type: object
+      additionalProperties: false
+      description: The room access recorded by hand and whether the person has earned it in the current semester.
+      required: [hasAccess, since, earned, todo, conditions, openDays, missedSemester]
+      properties:
+        hasAccess: {type: boolean, nullable: true, description: The latest recorded state; null when nothing is recorded.}
+        since: {type: string, format: date-time, nullable: true, description: When the latest state was recorded.}
+        earned: {type: boolean, description: Every condition of the rules is met.}
+        todo: {$ref: "#/components/schemas/RoomAccessTodo"}
+        conditions:
+          type: array
+          items: {$ref: "#/components/schemas/RoomAccessCondition"}
+          description: The conditions the rules ask for; a visitor only has `membership`.
+        openDays:
+          allOf: [{$ref: "#/components/schemas/RoomAccessOpenDays"}]
+          nullable: true
+          description: The open days in the current semester, the basis of the `open_days` condition.
+        missedSemester:
+          allOf: [{$ref: "#/components/schemas/RoomAccessOpenDays"}]
+          nullable: true
+          description: The last ended semester when its missed minimum is why access should be taken away.
+    RoomAccessTodo:
+      type: string
+      enum: [none, give, take]
+      description: |
+        What to do in the access system. `give`: no access is recorded and it is earned. `take`: access is recorded and
+        no longer earned; missing open days only count after the sign-up deadline or when the last ended semester was
+        missed. `none` also applies while nothing is recorded.
+    RoomAccessCondition:
+      type: object
+      additionalProperties: false
+      required: [id, met]
+      properties:
+        id: {type: string, enum: [membership, open_days, lab_rules, profile_photo]}
+        met: {type: boolean}
+    RoomAccessOpenDays:
+      type: object
+      additionalProperties: false
+      required: [semester, signedUp, minimum, excused]
+      properties:
+        semester: {type: string}
+        signedUp: {type: integer, minimum: 0, description: Staffed plus booked open days.}
+        minimum: {type: integer, minimum: 0, maximum: 20}
+        excused: {type: boolean}
+    RoomAccessRules:
+      type: object
+      additionalProperties: false
+      description: What a person needs to earn room access. Supervisors can always earn it.
+      required: [trainees, openDays, labRules, profilePhoto]
+      properties:
+        trainees: {type: boolean, description: Trainees can earn it too.}
+        openDays: {type: boolean, description: The person's open-day minimum is reached; excused people count as reached.}
+        labRules: {type: boolean, description: The current Lab Rules are confirmed when they are required.}
+        profilePhoto: {type: boolean}
+    StaffingPerson:
+      type: object
+      additionalProperties: false
+      required: [email, roomAccessHistory, earlierSemesters]
+      properties:
+        email: {type: string, nullable: true}
+        roomAccessHistory:
+          type: array
+          items: {$ref: "#/components/schemas/RoomAccessEntry"}
+          description: Newest first.
+        earlierSemesters:
+          type: array
+          items: {$ref: "#/components/schemas/StaffingEarlierSemester"}
+          description: Up to four ended semesters before the current one, newest first.
+    RoomAccessEntry:
+      type: object
+      additionalProperties: false
+      required: [id, hasAccess, note, recordedAt, recordedBy]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        hasAccess: {type: boolean}
+        note: {type: string, maxLength: 200}
+        recordedAt: {type: string, format: date-time}
+        recordedBy: {type: string, nullable: true, description: Name of the person who recorded it; null when their account is gone.}
+    StaffingEarlierSemester:
+      type: object
+      additionalProperties: false
+      required: [periodId, name, staffed, excused]
+      properties:
+        periodId: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        staffed: {type: integer, minimum: 0}
+        excused: {type: boolean}
+    RecordRoomAccessRequest:
+      type: object
+      additionalProperties: false
+      required: [personIds, hasAccess]
+      properties:
+        personIds: {type: array, minItems: 1, maxItems: 200, items: {$ref: "#/components/schemas/UUIDv7"}}
+        hasAccess: {type: boolean}
+        note: {type: string, maxLength: 200}
+    RecordedRoomAccess:
+      type: object
+      additionalProperties: false
+      required: [entryIds]
+      properties:
+        entryIds: {type: array, items: {$ref: "#/components/schemas/UUIDv7"}}
+    WithdrawRoomAccessRequest:
+      type: object
+      additionalProperties: false
+      required: [entryIds]
+      properties:
+        entryIds: {type: array, minItems: 1, maxItems: 200, items: {$ref: "#/components/schemas/UUIDv7"}}
     PersonalDashboard:
       type: object
       additionalProperties: false

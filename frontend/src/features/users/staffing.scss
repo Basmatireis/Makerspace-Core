@@ -19,43 +19,101 @@
   display: none;
 }
 
+.st-people small,
+.st-people .st-lines small {
+  display: block;
+  color: theme.$text-secondary;
+  @include type-style('helper-text-01');
+}
+
 .st-period {
   display: flex;
   justify-content: flex-end;
+  // "Show all in the table" scrolls here, below the fixed header.
+  scroll-margin-block-start: 4rem;
 }
 
-// The four glance tiles are one-click filter presets; the active one carries the interactive accent.
-.st-glance {
+.st-avatar {
+  flex: none;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: 50%;
+  background: var(--app-brand-primary);
+  color: #fff;
+  @include type-style('label-01');
+}
+
+// What is waiting: lists with the one action each person needs.
+.st-todos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
   gap: $spacing-05;
+  align-items: start;
 }
 
-.st-glance__tile.cds--tile {
-  display: grid;
-  align-content: start;
-  gap: $spacing-02;
-  min-block-size: 6rem;
+.st-todo {
+  min-inline-size: 0;
+  background: theme.$layer-01;
+
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: $spacing-03;
+    padding: $spacing-05;
+    @include type-style('heading-compact-02');
+  }
+
+  h2 span {
+    margin-inline-start: auto;
+    font-variant-numeric: tabular-nums;
+  }
+
+  li {
+    display: flex;
+    border-block-start: 1px solid theme.$border-subtle-01;
+  }
+
+  li > .cds--btn {
+    flex: none;
+    align-items: center;
+    min-block-size: 3.5rem;
+    padding: 0 $spacing-05;
+  }
 }
 
-.st-glance__tile.is-active.cds--tile {
-  box-shadow: inset 0 -3px 0 theme.$border-interactive;
-  background: theme.$layer-selected-01;
-}
-
-.st-glance__label {
-  @include type-style('heading-compact-01');
-}
-
-.st-glance__value {
-  @include type-style('productive-heading-05');
-  font-variant-numeric: tabular-nums;
-}
-
-.st-glance__value small {
-  margin-inline-start: $spacing-03;
-  color: theme.$text-secondary;
+.st-todo__who {
+  all: unset;
+  box-sizing: border-box;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+  min-inline-size: 0;
+  padding: $spacing-03 $spacing-03 $spacing-03 $spacing-05;
+  cursor: pointer;
+  color: theme.$text-primary;
   @include type-style('body-compact-01');
+
+  > span:last-child {
+    min-inline-size: 0;
+  }
+
+  &:hover {
+    background: theme.$layer-hover-01;
+  }
+
+  &:focus-visible {
+    outline: 2px solid theme.$focus;
+    outline-offset: -2px;
+  }
+}
+
+.st-todo__all.cds--btn {
+  inline-size: 100%;
+  max-inline-size: none;
+  border-block-start: 1px solid theme.$border-subtle-01;
 }
 
 // The table and the person panel. From 92 rem the panel sits beside the table.
@@ -81,13 +139,52 @@
 }
 
 // Table cells.
-.st-table .cds--data-table tbody tr {
-  cursor: pointer;
+.st-table {
+  tbody tr {
+    cursor: pointer;
+  }
+
+  .cds--data-table--xl :is(td, th) {
+    vertical-align: middle;
+    padding-block: $spacing-03;
+  }
+
+  .cds--data-table--xl thead :is(tr, th) {
+    block-size: 3rem;
+    padding-block: 0;
+  }
+
+  .cds--table-header-label {
+    padding-block: 0;
+  }
+
+  .cds--toolbar-search-container-persistent {
+    flex: 1;
+    min-inline-size: 8rem;
+  }
+
+  .st-tags {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+}
+
+.st-quick.cds--btn {
+  flex: none;
+  padding-inline: $spacing-05;
+  color: theme.$text-primary;
+
+  &[aria-pressed='true'] {
+    background: theme.$layer-selected-01;
+    box-shadow: inset 0 -2px 0 theme.$border-interactive;
+  }
 }
 
 .st-row-button {
   all: unset;
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
   inline-size: 100%;
   cursor: pointer;
   color: theme.$text-primary;
@@ -99,75 +196,233 @@
 }
 
 .st-name {
-  display: grid;
-  line-height: 1.25;
   min-inline-size: 0;
 }
 
-.st-name small {
-  color: theme.$text-secondary;
-  @include type-style('helper-text-01');
+.st-people .st-warn {
+  display: flex;
+  align-items: center;
+  gap: $spacing-02;
+  color: theme.$text-error;
+
+  svg {
+    flex: none;
+    inline-size: 0.75rem;
+  }
 }
 
-.st-name__phone {
-  display: none;
+.st-access {
+  display: flex;
+  align-items: flex-start;
+  gap: $spacing-03;
+  white-space: nowrap;
+
+  svg {
+    flex: none;
+    margin-block-start: 1px;
+    fill: theme.$icon-secondary;
+  }
+}
+
+.st-access--yes svg {
+  fill: theme.$support-success;
+}
+
+.st-access--unknown {
+  color: theme.$text-secondary;
+}
+
+.st-people .st-hint {
+  margin-inline-start: $spacing-06;
+  color: theme.$link-primary;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .st-count {
   display: grid;
   gap: $spacing-02;
-  min-inline-size: 7rem;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 41.98rem) {
-  .st-table .st-col--role,
-  .st-table .st-col--next,
-  .st-table .st-col--lab {
+.st-pips {
+  display: inline-flex;
+  gap: 3px;
+
+  i {
+    inline-size: 1rem;
+    block-size: 0.375rem;
+    border: 1px solid theme.$border-strong-01;
+  }
+
+  .is-staffed,
+  .is-booked {
+    border-color: theme.$support-success;
+  }
+
+  .is-staffed {
+    background: theme.$support-success;
+  }
+
+  .is-booked {
+    background: repeating-linear-gradient(135deg, theme.$support-success 0 2px, transparent 2px 4px);
+  }
+}
+
+.st-when {
+  white-space: nowrap;
+}
+
+.st-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-02;
+
+  .cds--tag {
+    margin: 0;
+  }
+}
+
+.st-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+  padding: $spacing-04 $spacing-05;
+  color: theme.$text-secondary;
+  @include type-style('helper-text-01');
+}
+
+.st-promote {
+  display: grid;
+  gap: $spacing-05;
+}
+
+@media (max-width: 66rem) {
+  .st-table .st-col--trainings {
     display: none;
   }
+}
 
-  .st-name__phone {
-    display: block;
+@media (max-width: 48rem) {
+  .st-table .st-col--when,
+  .st-quick.cds--btn {
+    display: none;
   }
+}
 
+@media (max-width: 41.98rem) {
+  .st-table .st-avatar,
   .st-export {
     display: none;
   }
 
-  .st-glance {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: $spacing-03;
+  .st-count {
+    white-space: normal;
+  }
+
+  .st-table .cds--data-table :is(td, th):not(.cds--table-column-checkbox),
+  .st-table .cds--data-table .cds--table-sort {
+    padding-inline: $spacing-03;
+  }
+
+  .st-table .cds--data-table th.cds--table-sort__header {
+    padding-inline: 0;
+  }
+
+  .st-table .cds--action-list {
+    overflow-x: auto;
+  }
+
+  .st-table .cds--batch-summary {
+    min-inline-size: 0;
+    padding-inline: $spacing-03;
+  }
+
+  .st-table .cds--batch-actions .cds--btn {
+    padding-inline: $spacing-03;
+
+    svg {
+      display: none;
+    }
   }
 }
 
 // Person panel.
-.st-days,
+.st-key {
+  display: grid;
+  gap: $spacing-05;
+  padding: $spacing-05;
+  background: theme.$layer-02;
+
+  .cds--text-input {
+    background: theme.$field-01;
+  }
+}
+
+.st-key__state {
+  display: flex;
+  justify-content: space-between;
+  gap: $spacing-05;
+
+  strong {
+    text-align: end;
+  }
+}
+
+.st-key__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+
+.st-conditions li {
+  display: grid;
+  grid-template-columns: 1rem 1fr auto;
+  align-items: center;
+  gap: $spacing-03;
+  min-block-size: 2rem;
+  border-block-start: 1px solid theme.$border-subtle-02;
+
+  svg {
+    fill: theme.$support-error;
+  }
+
+  &.is-met svg {
+    fill: theme.$support-success;
+  }
+
+  > :last-child {
+    color: theme.$text-secondary;
+  }
+}
+
+.st-lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: $spacing-05;
+  padding-block: $spacing-03;
+  border-block-start: 1px solid theme.$border-subtle-01;
+  font-variant-numeric: tabular-nums;
+  @include type-style('body-compact-01');
+
+  > :last-child {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: $spacing-03;
+    color: theme.$text-secondary;
+  }
+}
+
 .st-places {
   display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
-.st-days li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  min-block-size: 2.5rem;
-  border-block-start: 1px solid theme.$border-subtle;
-  font-variant-numeric: tabular-nums;
-}
-
-.st-days li > span,
 .st-place > span {
   display: grid;
-}
-
-.st-days small,
-.st-place small {
-  color: theme.$text-secondary;
-  @include type-style('helper-text-01');
 }
 
 .st-place {

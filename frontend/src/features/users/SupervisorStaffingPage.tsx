@@ -1,43 +1,35 @@
-import { useState } from 'react';
-import {
-  ClickableTile,
-  InlineNotification,
-  Select,
-  SelectItem,
-  Tab,
-  TabList,
-  TabPanel,
-  TabPanels,
-  Tabs,
-} from '@carbon/react';
+import { useRef, useState } from 'react';
+import { InlineNotification, Select, SelectItem, Tab, TabList, TabPanel, TabPanels, Tabs } from '@carbon/react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import type { Membership, OpenDayPeriod } from '../../api/generated/models';
+import type { Membership, OpenDayPeriod, SupervisorRow } from '../../api/generated/models';
 import { PageShell } from '../../app/PageShell';
 import { ErrorState, FullPageLoading } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { hasAnyPermission, hasPermission, PermissionId } from '../auth/permissions';
 import { saveBlob } from '../configtransfer/helpers';
-import { plural, shortDate } from '../dashboard/format';
-import { ExcuseDialog, MembershipDialog } from './StaffingDialogs';
+import { useNotify } from '../../app/toasts';
+import { shortDate } from '../dashboard/format';
+import { ExcuseDialog, MembershipDialog, PromoteDialog } from './StaffingDialogs';
 import { StaffingPanel, type PanelCan } from './StaffingPanel';
 import { PanelFrame } from '../../app/components/PanelFrame';
 import { StaffingRulesTab } from './StaffingRulesTab';
 import { StaffingTable } from './StaffingTable';
+import { StaffingTodos } from './StaffingTodos';
 import {
+  accessState,
+  dropDoneTodos,
   filterDefs,
   filterRows,
-  glanceCount,
-  GLANCE_PRESETS,
-  isPresetActive,
   sortRows,
   staffingCsv,
-  type GlanceTileId,
   type SortKey,
   type SortState,
   type StaffingFilterValues,
+  type TodoKind,
 } from './staffing';
 import { staffingDashboardOptions, staffingPeriodsOptions } from './staffingQueries';
+import { useRoomAccess } from './useRoomAccess';
 import './staffing.scss';
 
 const TABS = [
@@ -46,38 +38,6 @@ const TABS = [
 ] as const;
 
 type TabId = (typeof TABS)[number]['id'];
-
-function GlanceTile({
-  label,
-  value,
-  unit,
-  helper,
-  active,
-  onClick,
-}: {
-  label: string;
-  value: number;
-  unit: string;
-  helper: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <ClickableTile
-      className={`st-glance__tile${active ? ' is-active' : ''}`}
-      onClick={onClick}
-      role="button"
-      aria-pressed={active}
-    >
-      <span className="st-glance__label">{label}</span>
-      <span className="st-glance__value">
-        {value}
-        <small>{unit}</small>
-      </span>
-      <span className="st-secondary">{helper}</span>
-    </ClickableTile>
-  );
-}
 
 function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDayPeriod[] }) {
   const currentUser = useCurrentUser();
@@ -88,9 +48,14 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [membershipChange, setMembershipChange] = useState<Membership | null>(null);
+  const [membershipChange, setMembershipChange] = useState<{ personId: string; target: Membership } | null>(null);
+  const [chosenIds, setChosenIds] = useState<string[]>([]);
+  /** The people chosen when the promotion dialog was opened. */
+  const [promoting, setPromoting] = useState<string[] | null>(null);
   const [excusing, setExcusing] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const table = useRef<HTMLDivElement>(null);
+  const notify = useNotify();
+  const record = useRoomAccess();
   const query = useQuery({ ...staffingDashboardOptions(periodId), placeholderData: keepPreviousData });
 
   if (query.isPending) return <FullPageLoading label="Loading staffing" />;
@@ -108,7 +73,10 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
   const selectedPeriodId = periodId ?? semester?.periodId ?? '';
   const period = periods.find((item) => item.id === semester?.periodId);
   const defs = filterDefs(supervisors);
-  const visible = sortRows(filterRows(supervisors, search, filters), sort);
+  const applied = dropDoneTodos(filters, supervisors);
+  const visible = sortRows(filterRows(supervisors, search, applied), sort);
+  // Only people the table shows can be chosen: whoever a filter hides must not change unseen.
+  const chosen = visible.filter((row) => chosenIds.includes(row.personId));
   const selected = supervisors.find((row) => row.personId === selectedId) ?? null;
 
   const can: PanelCan = {
@@ -116,6 +84,7 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
     manage: canManage,
     membership: hasPermission(currentUser, PermissionId.peoplerolesassign),
     openPerson: hasPermission(currentUser, PermissionId.peoplereadall),
+    groups: hasPermission(currentUser, PermissionId.working_groupsread),
     schedule: hasAnyPermission(currentUser, [PermissionId.open_daysread, PermissionId.open_daysmanage]),
   };
 
@@ -129,17 +98,45 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
       return current.direction === 'asc' ? { key, direction: 'desc' } : null;
     });
   };
-  const glance = (id: GlanceTileId) => ({
-    value: glanceCount(supervisors, id),
-    active: isPresetActive(filters, id),
-    onClick: () => applyFilters(isPresetActive(filters, id) ? {} : GLANCE_PRESETS[id]),
-  });
-  const deadline = semester ? `Sign-up deadline ${shortDate(semester.signUpBy)}` : 'No open-day period';
+  const confirm = (title: string) => notify({ kind: 'success', title });
+  const recordFor = (rows: SupervisorRow[], hasAccess: boolean) =>
+    record.mutate({ rows, hasAccess }, { onSuccess: () => setChosenIds([]) });
+  const onTodo = (kind: TodoKind, row: SupervisorRow) => {
+    if (kind === 'ready') setMembershipChange({ personId: row.personId, target: 'supervisor' });
+    else recordFor([row], kind === 'give');
+  };
+  const todoShown = (kind: TodoKind) => Boolean(applied.todo?.includes(kind));
+  const showTodo = (kind: TodoKind) => {
+    const shown = todoShown(kind);
+    setSearch('');
+    setChosenIds([]);
+    applyFilters(shown ? {} : { todo: [kind] });
+    if (!shown) table.current?.scrollIntoView({ block: 'start' });
+  };
+  const changing = supervisors.find((row) => row.personId === membershipChange?.personId) ?? null;
   const closePanel = () => setSelectedId(null);
 
   return (
     <div className="st-people">
-      <div className="st-period">
+      <StaffingTodos
+        rows={supervisors}
+        can={{ give: canManage, take: canManage, ready: can.membership }}
+        pending={record.isPending}
+        shown={todoShown}
+        onAction={onTodo}
+        onOpen={setSelectedId}
+        onShowAll={showTodo}
+      />
+      {semester === null && (
+        <InlineNotification
+          kind="info"
+          lowContrast
+          hideCloseButton
+          title="No open-day period"
+          subtitle="Supervisors and trainees are shown without open-day counts."
+        />
+      )}
+      <div className="st-period" ref={table}>
         {periods.length > 0 && (
           <Select
             id="staffing-period"
@@ -157,51 +154,25 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
           </Select>
         )}
       </div>
-      {notice && (
-        <InlineNotification kind="success" lowContrast title={notice} onCloseButtonClick={() => setNotice(null)} />
-      )}
-      {semester === null && (
-        <InlineNotification
-          kind="info"
-          lowContrast
-          hideCloseButton
-          title="No open-day period"
-          subtitle="Supervisors and trainees are shown without open-day counts."
-        />
-      )}
-      <section aria-label="At a glance" className="st-glance">
-        <GlanceTile label="Below minimum" unit="people" helper={deadline} {...glance('below')} />
-        <GlanceTile
-          label="Ready for supervisor"
-          unit="trainees"
-          helper={`${plural(rules.traineeReadyAfter, 'open day')} as trainee`}
-          {...glance('ready')}
-        />
-        <GlanceTile
-          label="Nothing coming up"
-          unit="below minimum"
-          helper="Below minimum and not signed up for anything"
-          {...glance('idle')}
-        />
-        <GlanceTile
-          label="Lab rules not confirmed"
-          unit="people"
-          helper="They confirm the Lab Rules themselves"
-          {...glance('labRules')}
-        />
-      </section>
       <div className="st-split">
         <div className="st-split__list">
           <StaffingTable
             rows={visible}
             filterDefs={defs}
             search={search}
-            filters={filters}
+            filters={applied}
             sort={sort}
             page={page}
             pageSize={pageSize}
             selectedId={selected?.personId ?? null}
             hasAnyRows={supervisors.length > 0}
+            unrecorded={supervisors.filter((row) => accessState(row) === 'unknown').length}
+            chosen={chosen}
+            can={{ access: canManage, promote: can.membership }}
+            pending={record.isPending}
+            onChoose={setChosenIds}
+            onRecord={(hasAccess) => recordFor(chosen, hasAccess)}
+            onPromote={() => setPromoting(chosen.map((row) => row.personId))}
             onSearch={(value) => {
               setSearch(value);
               setPage(1);
@@ -223,11 +194,25 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
               )
             }
           />
+          <p className="st-legend">
+            <span className="st-pips" aria-hidden="true">
+              <i className="is-staffed" />
+            </span>
+            staffed
+            <span className="st-pips" aria-hidden="true">
+              <i className="is-booked" />
+            </span>
+            signed up
+            <span className="st-pips" aria-hidden="true">
+              <i />
+            </span>
+            missing.{semester && ` Sign-up deadline ${shortDate(semester.signUpBy)}.`}
+          </p>
         </div>
         <PanelFrame
           label="Person details"
           open={selected !== null}
-          placeholder="Pick a person to see their open days."
+          placeholder="Pick a person to see their access and open days."
           onClose={closePanel}
         >
           {selected && (
@@ -237,34 +222,46 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
               semester={semester}
               period={period}
               warningWindowDays={rules.warningWindowDays}
+              traineeReadyAfter={rules.traineeReadyAfter}
               currentPersonId={currentUser.person.id}
               can={can}
               onClose={closePanel}
-              onMembership={setMembershipChange}
+              onMembership={(target) => setMembershipChange({ personId: selected.personId, target })}
               onExcuse={() => setExcusing(true)}
-              onNotify={setNotice}
+              onNotify={confirm}
             />
           )}
         </PanelFrame>
       </div>
       <MembershipDialog
-        member={selected}
-        target={membershipChange}
+        member={changing}
+        target={membershipChange?.target ?? null}
         onClose={() => setMembershipChange(null)}
-        onChanged={setNotice}
+        onChanged={confirm}
       />
+      {promoting && (
+        <PromoteDialog
+          members={supervisors.filter((row) => promoting.includes(row.personId))}
+          readyAfter={rules.traineeReadyAfter}
+          onClose={() => {
+            setPromoting(null);
+            setChosenIds([]);
+          }}
+          onPromoted={confirm}
+        />
+      )}
       <ExcuseDialog
         member={excusing ? selected : null}
         periodId={semester?.periodId ?? null}
         periodName={semester?.name ?? ''}
         onClose={() => setExcusing(false)}
-        onExcused={setNotice}
+        onExcused={confirm}
       />
     </div>
   );
 }
 
-/** Staffing: who staffs open days against their minimum (People), and the rules behind it (Rules). */
+/** Staffing: who staffs open days and has room access (People), and the rules behind it (Rules). */
 export function SupervisorStaffingPage() {
   const currentUser = useCurrentUser();
   const [params, setParams] = useSearchParams();

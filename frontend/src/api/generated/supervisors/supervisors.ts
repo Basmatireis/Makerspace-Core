@@ -20,11 +20,15 @@
  */
 import type {
   GetSupervisorDashboardParams,
+  RecordRoomAccessRequest,
+  RecordedRoomAccess,
   SetStaffingExcusalRequest,
   StaffingExcusal,
+  StaffingPerson,
   StaffingRules,
   SupervisorDashboard,
-  UpdateStaffingRulesRequest
+  UpdateStaffingRulesRequest,
+  WithdrawRoomAccessRequest
 } from '../models';
 
 import { apiFetch } from '../../http-client';
@@ -168,7 +172,8 @@ export const getGetSupervisorDashboardUrl = (params?: GetSupervisorDashboardPara
 }
 
 /**
- * Requires `supervisor_dashboard.read`. `periodId` picks the semester (draft periods only with
+ * Requires `supervisor_dashboard.read`. Visitors are listed only while they are recorded to have room access.
+ * Room access is always evaluated against the current semester. `periodId` picks the semester (draft periods only with
  * `open_days.manage`, otherwise `404`); without it the current semester applies.
  * @summary Evaluate every supervisor and trainee against the staffing rules of a semester
  */
@@ -180,6 +185,84 @@ export const getSupervisorDashboard = async (params?: GetSupervisorDashboardPara
     method: 'GET'
 
 
+  }
+);}
+
+
+export const getGetStaffingPersonUrl = (personId: string,) => {
+
+
+
+
+  return `/api/v1/supervisor-dashboard/people/${personId}`
+}
+
+/**
+ * Requires `supervisor_dashboard.read`. Answers `404` for everyone the supervisor dashboard does not list.
+ * `email` is null unless the caller may read the person.
+ * @summary Read the room access history and earlier semesters of a listed person
+ */
+export const getStaffingPerson = async (personId: string, options?: Parameters<typeof apiFetch>[1]): Promise<StaffingPerson> => {
+
+  return apiFetch<StaffingPerson>(getGetStaffingPersonUrl(personId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getRecordRoomAccessUrl = () => {
+
+
+
+
+  return `/api/v1/room-access-entries`
+}
+
+/**
+ * Requires `open_days.manage`. The makerspace only records what was done in the separate access system. All people
+ * are recorded or none (`404` when one does not exist); a person whose recorded state already equals `hasAccess`
+ * is left unchanged and gets no entry. Writes the audit event
+ * `room_access.given` or `room_access.taken_away` per entry, without the note.
+ * @summary Record that room access was given or taken away
+ */
+export const recordRoomAccess = async (recordRoomAccessRequest: RecordRoomAccessRequest, options?: Parameters<typeof apiFetch>[1]): Promise<RecordedRoomAccess> => {
+
+  return apiFetch<RecordedRoomAccess>(getRecordRoomAccessUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(recordRoomAccessRequest)
+  }
+);}
+
+
+export const getWithdrawRoomAccessUrl = () => {
+
+
+
+
+  return `/api/v1/room-access-entries/withdraw`
+}
+
+/**
+ * Requires `open_days.manage`. Only the latest entry of a person can be withdrawn (`409` otherwise); the entry
+ * before it applies again. All entries are withdrawn or none. Writes the audit event `room_access.withdrawn` per
+ * entry.
+ * @summary Withdraw entries recorded by mistake
+ */
+export const withdrawRoomAccess = async (withdrawRoomAccessRequest: WithdrawRoomAccessRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getWithdrawRoomAccessUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(withdrawRoomAccessRequest)
   }
 );}
 

@@ -600,6 +600,7 @@ var Tables = []Table{
 		"system_key":        System,
 		"laborordnung_mode": System,
 	}},
+	{Name: "room_access_entries", Columns: map[string]Treatment{"note": Cleared}},
 	{Name: "run_recording_settings"},
 	{Name: "scim_connector_tokens", Emptied: EmptiedCredential},
 	{Name: "scim_connectors", Emptied: EmptiedIdentityProvider},

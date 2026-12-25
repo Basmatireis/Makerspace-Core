@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { RoomAccessRules } from './roomAccessRules';
 import type { StaffingCountBy } from './staffingCountBy';
 import type { StaffingDefaultDeadline } from './staffingDefaultDeadline';
 import type { StaffingException } from './staffingException';
@@ -50,6 +51,7 @@ export interface StaffingRules {
   defaultDeadline: StaffingDefaultDeadline;
   /** A person's minimum is the membership minimum, or the lowest exception among their extra roles when it is lower. */
   exceptions: StaffingException[];
+  roomAccess: RoomAccessRules;
   version: Version;
   updatedAt: string;
 }

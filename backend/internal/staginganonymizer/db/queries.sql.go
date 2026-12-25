@@ -312,6 +312,15 @@ func (q *Queries) ClearPrivacyContact(ctx context.Context) error {
 	return err
 }
 
+const clearRoomAccessNotes = `-- name: ClearRoomAccessNotes :exec
+UPDATE room_access_entries SET note = '' WHERE note <> ''
+`
+
+func (q *Queries) ClearRoomAccessNotes(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, clearRoomAccessNotes)
+	return err
+}
+
 const clearSpoolTexts = `-- name: ClearSpoolTexts :exec
 UPDATE filament_spools SET notes = NULL, acquisition_reference = NULL
 WHERE notes IS NOT NULL OR acquisition_reference IS NOT NULL
