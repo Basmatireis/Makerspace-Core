@@ -1,7 +1,7 @@
 /* PROTOTYPE */
-import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Button, Checkbox, ContentSwitcher, RadioButton, RadioButtonGroup, Search, Select, SelectItem, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, TableToolbar, TableToolbarContent, Tag, TextArea, TextInput } from '@carbon/react';
-import { Add, Image } from '@carbon/icons-react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Button, Checkbox, ContentSwitcher, MultiSelect, Search, Select, SelectItem, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, TableToolbar, TableToolbarContent, Tag, TextArea, TextInput } from '@carbon/react';
+import { Add, Image, Link as LinkIcon } from '@carbon/icons-react';
 import { DetailPanel } from '../src/app/components/DetailPanel';
 import { DestructiveActionDialog } from '../src/app/DestructiveActionDialog';
 import { PageShell } from '../src/app/PageShell';
@@ -12,9 +12,9 @@ import { APP_AS, AUTO, initial, KIOSK_AS, LOOK, NOW, PLACES, ROLES, say, SCREENS
 const STATUS = { live: ['Showing', 'green'], planned: ['Planned', 'blue'], ended: ['Ended', 'gray'] } as const;
 const ORDER = { live: 0, planned: 1, ended: 2 };
 const AUTO_PLACES: Place[] = ['website', 'screens', 'kiosk'];
-const SOURCES: { id: Source; label: string; from: string }[] = [
-  { id: 'breaks', label: 'Breaks', from: 'from Open Days' },
-  { id: 'events', label: 'Events', from: 'with a public page' },
+const SOURCES: { id: Source; label: string }[] = [
+  { id: 'breaks', label: 'Breaks' },
+  { id: 'events', label: 'Events' },
 ];
 const placeText = (item: Announcement) =>
   PLACES.filter(({ id }) => item.places.includes(id))
@@ -49,18 +49,15 @@ export function AnnouncementsPage() {
     setAuto((now) => ({ ...now, [source]: on ? [...now[source], place] : now[source].filter((id) => id !== place) }));
   const selected = rows.find(({ id }) => id === selectedId);
   const settings = (
-    <section className="wx-panel mx-settings" aria-label="Automatic announcements">
-      <h2>Automatic announcements</h2>
-      <div className="mx-sources">{SOURCES.map(({ id: source, label, from }) => (
+    <section className="wx-panel mx-sources" aria-label="Automatic announcements">
+      {SOURCES.map(({ id: source, label }) => (
         <fieldset key={source}>
-          <legend>{label} <span className="wx-quiet">{from}</span></legend>
-          <div>
-            {AUTO_PLACES.map((place) => (
-              <Checkbox key={place} id={`${source}-${place}`} labelText={PLACES.find(({ id }) => id === place)!.label} checked={auto[source].includes(place)} onChange={(_, { checked }) => toggle(source, place, checked)} />
-            ))}
-          </div>
+          <legend>Show {label.toLowerCase()} on</legend>
+          {AUTO_PLACES.map((place) => (
+            <Checkbox key={place} id={`${source}-${place}`} labelText={PLACES.find(({ id }) => id === place)!.label} checked={auto[source].includes(place)} onChange={(_, { checked }) => toggle(source, place, checked)} />
+          ))}
         </fieldset>
-      ))}</div>
+      ))}
     </section>
   );
   let detail = null;
@@ -70,18 +67,13 @@ export function AnnouncementsPage() {
     const source = AUTO.find(({ id }) => id === selected.id)!.source;
     detail = (
       <DetailPanel>
-        <p className="wx-quiet">{source === 'breaks' ? 'Text and dates come from the break in Open Days. The places count for all breaks.' : 'Text and dates come from the event. The places count for all events.'}</p>
-        <div className="pv pv--row">
-          {AUTO_PLACES.map((id) => {
-            const on = auto[source].includes(id);
-            const name = PLACES.find((place) => place.id === id)!.label;
-            return (
-              <figure key={id} className={on ? undefined : 'pv-off'}>
-                <Checkbox id={`row-${id}`} labelText={on ? name : <s>{name}</s>} checked={on} onChange={(_, { checked }) => toggle(source, id, checked)} />
-                <Preview place={id} title={selected.title} text={selected.text} look={LOOK} />
-              </figure>
-            );
-          })}
+        <div className="mx-cols">
+          <div className="mx-fields">
+            <h2>{selected.title}</h2>
+            <p>{selected.text}</p>
+            <p className="wx-quiet">{source === 'breaks' ? 'From the break in Open Days' : 'From the event'}</p>
+          </div>
+          <Places places={AUTO_PLACES} chosen={auto[source]} onToggle={(place, on) => toggle(source, place, on)} title={selected.title} text={selected.text} look={LOOK} />
         </div>
       </DetailPanel>
     );
@@ -154,7 +146,7 @@ function Editor({ entry, onCancel, onDirty, onSave }: { entry?: Announcement; on
     id: `n${Date.now()}`, title: { de: '', en: '' }, text: { de: '', en: '' }, link: '', look: LOOK,
     places: ['website', 'screens', 'kiosk'], screens: [], roles: ['Supervisor'], from: NOW, until: '2026-12-28T20:00',
   });
-  const [someScreens, setSomeScreens] = useState(value.screens.length > 0);
+  const [linked, setLinked] = useState(false);
   const put = (change: Partial<Announcement>) => setValue((now) => ({ ...now, ...change }));
   const write = (key: 'title' | 'text') => (event: { target: { value: string } }) => put({ [key]: { ...value[key], [lang]: event.target.value } });
   const has = (place: Place) => value.places.includes(place);
@@ -162,80 +154,78 @@ function Editor({ entry, onCancel, onDirty, onSave }: { entry?: Announcement; on
   const errors = {
     title: !value.title.de.trim() && 'Enter a German title',
     places: !value.places.length && 'Choose at least one place',
-    screens: has('screens') && someScreens && !value.screens.length && 'Choose at least one screen',
     roles: has('app') && !value.roles.length && 'Choose at least one role',
     until: Boolean(value.until) && value.until <= value.from && 'The end must be after the start',
   };
-  const result = { ...value, screens: has('screens') && someScreens ? value.screens : [] };
   const dirty = entry
-    ? JSON.stringify(result) !== JSON.stringify(entry) || (has('screens') && someScreens && !value.screens.length)
+    ? JSON.stringify(value) !== JSON.stringify(entry)
     : Boolean(value.title.de || value.title.en || value.text.de || value.text.en);
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
-  const discard = () => { setValue(entry!); setSomeScreens(entry!.screens.length > 0); setTried(false); };
+  const discard = () => { setValue(entry!); setLinked(false); setTried(false); };
   const stop = () => { put({ until: NOW }); onSave({ ...entry!, until: NOW }); };
   const submit = () => {
     setTried(true);
     if (Object.values(errors).some(Boolean)) { if (errors.title) setLang('de'); return; }
-    onSave(result);
+    onSave(value);
     setTried(false);
   };
   const look = (change: Partial<Look>) => put({ look: { ...value.look, ...change } });
   const title = say(value.title, lang) || 'Titel';
+  const live = entry && statusOf(entry) === 'live';
+  const options = (place: Place) => {
+    if (place === 'screens')
+      return (
+        <>
+          <ShowAs id="screens" options={SCREENS_AS} value={value.look.screens} onChange={(screens) => look({ screens })} />
+          <MultiSelect id="a-screens" size="md" titleText="Which screens" label={value.screens.join(', ') || 'All screens'} items={SCREENS} itemToString={(name) => name ?? ''} selectedItems={value.screens} onChange={({ selectedItems }) => put({ screens: selectedItems ?? [] })} />
+        </>
+      );
+    if (place === 'kiosk')
+      return (
+        <>
+          <ShowAs id="kiosk" options={KIOSK_AS} value={value.look.kiosk} onChange={(kiosk) => look({ kiosk })} />
+          {value.look.kiosk === 'checkin' && <Checkbox id="k-tap" labelText="Must be tapped away" checked={value.look.mustTap} onChange={(_, { checked }) => look({ mustTap: checked })} />}
+        </>
+      );
+    if (place === 'app')
+      return (
+        <>
+          <ShowAs id="app" options={APP_AS} value={value.look.app} onChange={(app) => look({ app })} />
+          <MultiSelect id="a-roles" size="md" titleText="Who sees it" label={value.roles.join(', ') || 'Choose roles'} items={ROLES} itemToString={(name) => name ?? ''} selectedItems={value.roles} invalid={tried && Boolean(errors.roles)} invalidText={errors.roles} onChange={({ selectedItems }) => put({ roles: selectedItems ?? [] })} />
+          {(value.look.app === 'banner' || value.look.app === 'dialog') && <Checkbox id="p-later" labelText="Offer “Remind me later”" checked={value.look.later} onChange={(_, { checked }) => look({ later: checked })} />}
+        </>
+      );
+    return null;
+  };
   return (
     <DetailPanel className="mx-form">
-      {!entry && <h2>New announcement</h2>}
       <div className="mx-cols">
-      <div className="mx-fields">
-      <ContentSwitcher size="sm" aria-label="Language" selectedIndex={lang === 'de' ? 0 : 1} onChange={({ name }) => setLang(name as Lang)}>
-        <Switch name="de" text="Deutsch" />
-        <Switch name="en" text="English" />
-      </ContentSwitcher>
-      <TextInput id="a-title" labelText="Title" placeholder={lang === 'en' ? value.title.de : ''} value={value.title[lang]} onChange={write('title')} invalid={tried && lang === 'de' && Boolean(errors.title)} invalidText={errors.title} />
-      <TextArea id="a-text" labelText="Text (optional)" rows={2} placeholder={lang === 'en' ? value.text.de : ''} value={value.text[lang]} onChange={write('text')} />
-      <LookFields look={value.look} onChange={look} />
-      <TextInput id="a-from" type="datetime-local" labelText="From" value={value.from} onChange={(event) => put({ from: event.target.value || NOW })} />
-      <TextInput id="a-until" type="datetime-local" labelText="Until (optional)" value={value.until} onChange={(event) => put({ until: event.target.value })} invalid={tried && Boolean(errors.until)} invalidText={errors.until} />
-      <TextInput id="a-link" labelText="Link (optional)" placeholder="https://…" value={value.link} onChange={(event) => put({ link: event.target.value })} />
+        <div className="mx-fields">
+          <div className="mx-title">
+            <TextInput id="a-title" labelText="Title" placeholder={lang === 'en' ? value.title.de : ''} value={value.title[lang]} onChange={write('title')} invalid={tried && lang === 'de' && Boolean(errors.title)} invalidText={errors.title} />
+            <ContentSwitcher size="md" aria-label="Language" selectedIndex={lang === 'de' ? 0 : 1} onChange={({ name }) => setLang(name as Lang)}>
+              <Switch name="de" text="DE" />
+              <Switch name="en" text="EN" />
+            </ContentSwitcher>
+          </div>
+          <TextArea id="a-text" labelText="Text" rows={2} placeholder={lang === 'en' ? value.text.de : ''} value={value.text[lang]} onChange={write('text')} />
+          <div className="mx-times">
+            <TextInput id="a-from" type="datetime-local" labelText="From" value={value.from} onChange={(event) => put({ from: event.target.value || NOW })} />
+            <TextInput id="a-until" type="datetime-local" labelText="Until" value={value.until} onChange={(event) => put({ until: event.target.value })} invalid={tried && Boolean(errors.until)} invalidText={errors.until} />
+          </div>
+          <LookFields look={value.look} onChange={look} />
+          {linked || value.link
+            ? <TextInput id="a-link" labelText="Link" placeholder="https://…" value={value.link} onChange={(event) => put({ link: event.target.value })} />
+            : <Button className="mx-link" kind="ghost" size="sm" renderIcon={LinkIcon} onClick={() => setLinked(true)}>Add link</Button>}
+        </div>
+        <div>
+          <Places places={PLACES.map(({ id }) => id)} chosen={value.places} onToggle={(place, on) => put({ places: flip(value.places, place, on) })} title={title} text={say(value.text, lang)} look={value.look} options={options} force={tried && errors.roles ? 'app' : undefined} />
+          {tried && errors.places && <p className="mx-error">{errors.places}</p>}
+        </div>
       </div>
-      <fieldset className="pv">
-        <legend className="cds--label">Where</legend>
-        {PLACES.map(({ id, label }) => (
-          <figure key={id} className={has(id) ? undefined : 'pv-off'}>
-            <Checkbox id={`a-${id}`} labelText={has(id) ? label : <s>{label}</s>} checked={has(id)} onChange={(_, { checked }) => put({ places: flip(value.places, id, checked) })} />
-            <Preview place={id} title={title} text={say(value.text, lang)} look={value.look} />
-            {id === 'screens' && has(id) && (
-              <section className="mx-sub">
-                <ShowAs id="screens" options={SCREENS_AS} value={value.look.screens} onChange={(screens) => look({ screens })} />
-                <RadioButtonGroup legendText="" name="a-screens" valueSelected={someScreens ? 'some' : 'all'} onChange={(next) => setSomeScreens(next === 'some')}>
-                  <RadioButton id="a-all" value="all" labelText="All screens" />
-                  <RadioButton id="a-some" value="some" labelText="Only some" />
-                </RadioButtonGroup>
-                {someScreens && <div className="mx-options">{SCREENS.map((name) => <Checkbox key={name} id={`s-${name}`} labelText={name} checked={value.screens.includes(name)} onChange={(_, { checked }) => put({ screens: flip(value.screens, name, checked) })} />)}</div>}
-                {tried && errors.screens && <p className="mx-error">{errors.screens}</p>}
-              </section>
-            )}
-            {id === 'kiosk' && has(id) && (
-              <section className="mx-sub">
-                <ShowAs id="kiosk" options={KIOSK_AS} value={value.look.kiosk} onChange={(kiosk) => look({ kiosk })} />
-                {value.look.kiosk === 'checkin' && <Checkbox id="k-tap" labelText="Must be tapped away" checked={value.look.mustTap} onChange={(_, { checked }) => look({ mustTap: checked })} />}
-              </section>
-            )}
-            {id === 'app' && has(id) && (
-              <section className="mx-sub">
-                <ShowAs id="app" options={APP_AS} value={value.look.app} onChange={(app) => look({ app })} />
-                {(value.look.app === 'banner' || value.look.app === 'dialog') && <Checkbox id="p-later" labelText="Offer “Remind me later”" checked={value.look.later} onChange={(_, { checked }) => look({ later: checked })} />}
-                <div className="mx-options">{ROLES.map((name) => <Checkbox key={name} id={`r-${name}`} labelText={name} checked={value.roles.includes(name)} onChange={(_, { checked }) => put({ roles: flip(value.roles, name, checked) })} />)}</div>
-                {tried && errors.roles && <p className="mx-error">{errors.roles}</p>}
-              </section>
-            )}
-          </figure>
-        ))}
-        {tried && errors.places && <p className="mx-error">{errors.places}</p>}
-      </fieldset>
-      </div>
-      {(!entry || dirty || statusOf(entry) === 'live') && (
+      {(!entry || dirty || live) && (
         <div className="mx-form__actions">
-          {entry && !dirty && statusOf(entry) === 'live' && <Button kind="danger--ghost" onClick={stop}>Stop now</Button>}
+          {live && !dirty && <Button kind="danger--ghost" size="md" onClick={stop}>Stop now</Button>}
           <span />
           {(!entry || dirty) && (
             <div className="mx-save">
@@ -249,39 +239,56 @@ function Editor({ entry, onCancel, onDirty, onSave }: { entry?: Announcement; on
   );
 }
 
+/** One line of places to tick, and below it only the place that was picked last: its preview and its options. */
+function Places({ places, chosen, onToggle, title, text, look, options, force }: { places: Place[]; chosen: Place[]; onToggle: (place: Place, on: boolean) => void; title: string; text: string; look: Look; options?: (place: Place) => ReactNode; force?: Place }) {
+  const [picked, setShown] = useState<Place>(places.find((id) => chosen.includes(id)) ?? places[0]);
+  const shown = force ?? picked;
+  const on = chosen.includes(shown);
+  return (
+    <div className="mx-where">
+      <div className="mx-tabs" role="group" aria-label="Where" style={{ '--count': places.length } as CSSProperties}>
+        {places.map((id) => {
+          const name = PLACES.find((place) => place.id === id)!.label;
+          const active = chosen.includes(id);
+          return (
+            <div key={id} className={shown === id ? 'is-shown' : undefined}>
+              <Checkbox id={`on-${id}`} labelText={`Show on ${name}`} hideLabel checked={active} onChange={(_, { checked }) => { setShown(id); onToggle(id, checked); }} />
+              <button type="button" aria-pressed={shown === id} onClick={() => setShown(id)}>{active ? name : <s>{name}</s>}</button>
+            </div>
+          );
+        })}
+      </div>
+      <div className={`pv${on ? '' : ' pv-off'}`}><Preview place={shown} title={title} text={text} look={look} /></div>
+      {on && options?.(shown) && <div className="mx-options">{options(shown)}</div>}
+    </div>
+  );
+}
+
 function ShowAs<T extends string>({ id, options, value, onChange }: { id: string; options: readonly (readonly [T, string])[]; value: T; onChange: (value: T) => void }) {
   return (
-    <Select id={`as-${id}`} labelText="Shows as" value={value} onChange={(event) => onChange(event.target.value as T)}>
+    <Select size="md" id={`as-${id}`} labelText="Shows as" value={value} onChange={(event) => onChange(event.target.value as T)}>
       {options.map(([key, label]) => <SelectItem key={key} value={key} text={label} />)}
     </Select>
   );
 }
 
-/** Colour and picture. The tone counts everywhere, an own colour and a picture on the website and the screens. */
+/** One row: colour of the tone, own colour, picture. Own colour and picture count on the website and the screens. */
 function LookFields({ look, onChange }: { look: Look; onChange: (change: Partial<Look>) => void }) {
   const file = useRef<HTMLInputElement>(null);
   const tone = TONES.find(({ id }) => id === look.tone)!;
   return (
-    <fieldset className="mx-look">
-      <legend className="cds--label">Look</legend>
-      <div className="mx-tones">
-        {TONES.map(({ id, label, color }) => (
-          <button key={id} type="button" aria-pressed={look.tone === id} onClick={() => onChange({ tone: id })}><i style={{ background: color }} />{label}</button>
-        ))}
-      </div>
-      <div className="mx-own">
-        <label htmlFor="a-color">Own colour</label>
-        <input id="a-color" type="color" value={look.color ?? tone.color} onChange={(event) => onChange({ color: event.target.value })} />
-        {look.color && <Button kind="ghost" size="sm" onClick={() => onChange({ color: null })}>Reset</Button>}
-      </div>
-      <div className="mx-own">
-        <span>Image</span>
-        <Button kind="ghost" size="sm" renderIcon={Image} onClick={() => file.current?.click()}>{look.image ? 'Replace' : 'Choose'}</Button>
-        {look.image && <Button kind="ghost" size="sm" onClick={() => onChange({ image: null })}>Remove</Button>}
-        <input ref={file} hidden type="file" accept="image/*" aria-label="Background image" onChange={(event) => { const chosen = event.target.files?.[0]; if (chosen) onChange({ image: URL.createObjectURL(chosen) }); event.target.value = ''; }} />
-      </div>
-      <p className="wx-quiet">Own colour and image show on the website and the screens.</p>
-    </fieldset>
+    <div className="mx-look" role="group" aria-label="Colour">
+      {TONES.map(({ id, label, color }) => (
+        <button key={id} type="button" title={label} aria-label={label} aria-pressed={!look.color && look.tone === id} style={{ background: color }} onClick={() => onChange({ tone: id, color: null })} />
+      ))}
+      <label className="mx-own" title="Own colour" data-on={look.color ? '' : undefined} style={look.color ? { background: look.color } : undefined}>
+        {!look.color && <Add />}
+        <input type="color" id="a-color" aria-label="Own colour" value={look.color ?? tone.color} onChange={(event) => onChange({ color: event.target.value })} />
+      </label>
+      <span className="wx-quiet">{look.color ? 'Own colour' : tone.label}</span>
+      <Button kind="ghost" size="sm" renderIcon={Image} onClick={() => (look.image ? onChange({ image: null }) : file.current?.click())}>{look.image ? 'Remove image' : 'Add image'}</Button>
+      <input ref={file} hidden type="file" accept="image/*" aria-label="Background image" onChange={(event) => { const chosen = event.target.files?.[0]; if (chosen) onChange({ image: URL.createObjectURL(chosen) }); event.target.value = ''; }} />
+    </div>
   );
 }
 
