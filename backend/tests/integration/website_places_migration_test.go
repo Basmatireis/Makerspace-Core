@@ -50,11 +50,12 @@ func TestWebsitePlacesMigrationKeepsWhatIsPublic(t *testing.T) {
 	for slug, machine := range map[string]struct {
 		id              any
 		published, live bool
-	}{"live": {live, true, true}, "silent": {silent, true, false}, "draft": {draft, false, true}} {
+		position        int
+	}{"live": {live, true, true, 0}, "silent": {silent, true, false, 1}, "draft": {draft, false, true, 2}} {
 		device := ids.New()
 		exec(`INSERT INTO machines (id, process_id, name) VALUES ($1, $2, $3)`, machine.id, process, slug)
-		exec(`INSERT INTO website_devices (id, slug, name, category, kind, summary, published, show_live)
-			VALUES ($1, $2, $2, '{}', '{}', '{}', $3, $4)`, device, slug, machine.published, machine.live)
+		exec(`INSERT INTO website_devices (id, slug, name, category, kind, summary, published, show_live, position)
+			VALUES ($1, $2, $2, '{}', '{}', '{}', $3, $4, $5)`, device, slug, machine.published, machine.live, machine.position)
 		exec(`INSERT INTO website_device_machines (machine_id, device_id) VALUES ($1, $2)`, machine.id, device)
 	}
 
