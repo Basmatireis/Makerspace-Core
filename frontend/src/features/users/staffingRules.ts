@@ -1,4 +1,5 @@
 import type {
+  RoomAccessRules,
   StaffingCountBy,
   StaffingDefaultDeadline,
   StaffingRules,
@@ -17,6 +18,7 @@ export type RulesDraft = {
   countBy: StaffingCountBy;
   defaultDeadline: StaffingDefaultDeadline;
   exceptions: ExceptionDraft[];
+  roomAccess: RoomAccessRules;
 };
 
 export type NumberField = 'supervisorMinimum' | 'traineeMinimum' | 'traineeReadyAfter' | 'warningWindowDays';
@@ -44,6 +46,12 @@ export function toDraft(rules: StaffingRules): RulesDraft {
       roleName: exception.roleName,
       minimum: String(exception.minimum),
     })),
+    roomAccess: {
+      trainees: rules.roomAccess.trainees,
+      openDays: rules.roomAccess.openDays,
+      labRules: rules.roomAccess.labRules,
+      profilePhoto: rules.roomAccess.profilePhoto,
+    },
   };
 }
 
@@ -98,6 +106,7 @@ export function toRequest(draft: RulesDraft, expectedVersion: number): UpdateSta
       roleId: exception.roleId,
       minimum: Number(exception.minimum),
     })),
+    roomAccess: draft.roomAccess,
     expectedVersion,
   };
 }
@@ -111,7 +120,7 @@ export function exceptionNote(
   rows: readonly SupervisorRow[],
   draft: Pick<RulesDraft, 'supervisorMinimum' | 'traineeMinimum'>,
 ): string {
-  const holders = rows.filter((row) => row.extraRoles.includes(exception.roleName));
+  const holders = rows.filter((row) => row.membership !== 'visitor' && row.extraRoles.includes(exception.roleName));
   if (holders.length === 0) return 'Nobody has this role yet.';
   const minimum = wholeNumber(exception.minimum);
   const base = (row: SupervisorRow) =>

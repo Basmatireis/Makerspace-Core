@@ -198,6 +198,15 @@ func registerBuiltinHandlers(service *privacy.Service, fileService *files.Servic
 		},
 		outcome: privacy.OutcomeErased,
 	})
+	register(privacycatalog.RoomAccess, builtin{
+		export: func(ctx context.Context, q *requestsdb.Queries, s privacy.DataSubject) ([]byte, error) {
+			return q.ExportRoomAccess(ctx, s.PersonID)
+		},
+		count: func(ctx context.Context, q *requestsdb.Queries, s privacy.DataSubject) (int64, error) {
+			return q.CountRoomAccess(ctx, s.PersonID)
+		},
+		outcome: privacy.OutcomeErased,
+	})
 	register(privacycatalog.TrainingRecords, builtin{
 		export: func(ctx context.Context, q *requestsdb.Queries, s privacy.DataSubject) ([]byte, error) {
 			return q.ExportTrainingRecords(ctx, s.PersonID)

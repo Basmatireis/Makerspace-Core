@@ -62,6 +62,7 @@ type Querier interface {
 	TransferExternalIdentities(ctx context.Context, arg TransferExternalIdentitiesParams) error
 	TransferPersonRoles(ctx context.Context, arg TransferPersonRolesParams) error
 	TransferProfileImage(ctx context.Context, arg TransferProfileImageParams) error
+	TransferRoomAccessEntries(ctx context.Context, arg TransferRoomAccessEntriesParams) error
 	TransferSCIMMappings(ctx context.Context, arg TransferSCIMMappingsParams) error
 	UpdateConnector(ctx context.Context, arg UpdateConnectorParams) (ScimConnector, error)
 	UpdateProvisionedPerson(ctx context.Context, arg UpdateProvisionedPersonParams) error

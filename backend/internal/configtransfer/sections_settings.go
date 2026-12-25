@@ -43,6 +43,15 @@ type staffingRulesEntry struct {
 	CountBy           string                   `json:"countBy"`
 	DefaultDeadline   string                   `json:"defaultDeadline"`
 	Exceptions        []staffingExceptionEntry `json:"exceptions"`
+	// RoomAccess is absent in files of releases before it; an import then keeps the current conditions.
+	RoomAccess *roomAccessRulesEntry `json:"roomAccess,omitempty"`
+}
+
+type roomAccessRulesEntry struct {
+	Trainees     bool `json:"trainees"`
+	OpenDays     bool `json:"openDays"`
+	LabRules     bool `json:"labRules"`
+	ProfilePhoto bool `json:"profilePhoto"`
 }
 
 func staffingRulesSection() section {
@@ -73,6 +82,10 @@ func exportStaffingRules(ctx context.Context, q *configtransferdb.Queries) (staf
 		CountBy:           row.CountBy,
 		DefaultDeadline:   row.DefaultDeadline,
 		Exceptions:        make([]staffingExceptionEntry, 0, len(exceptions)),
+		RoomAccess: &roomAccessRulesEntry{
+			Trainees: row.RoomAccessTrainees, OpenDays: row.RoomAccessOpenDays,
+			LabRules: row.RoomAccessLabRules, ProfilePhoto: row.RoomAccessProfilePhoto,
+		},
 	}
 	for _, exception := range exceptions {
 		entry.Exceptions = append(entry.Exceptions, staffingExceptionEntry{
@@ -126,6 +139,10 @@ func applyStaffingRules(r *run, entry *staffingRulesEntry) (func() error, error)
 		CountBy:           staffing.CountBy(entry.CountBy),
 		DefaultDeadline:   staffing.DefaultDeadline(entry.DefaultDeadline),
 	}
+	if entry.RoomAccess != nil {
+		conditions := staffing.RoomAccessRules(*entry.RoomAccess)
+		input.RoomAccess = &conditions
+	}
 	for _, exception := range entry.Exceptions {
 		roleID, problem, err := roleIDByName(r.ctx, r.q, &exception.Role)
 		if err != nil {
@@ -153,6 +170,9 @@ func sameStaffingRules(a, b staffingRulesEntry) bool {
 	if a.SupervisorMinimum != b.SupervisorMinimum || a.TraineeMinimum != b.TraineeMinimum ||
 		a.TraineeReadyAfter != b.TraineeReadyAfter || a.WarningWindowDays != b.WarningWindowDays ||
 		a.CountBy != b.CountBy || a.DefaultDeadline != b.DefaultDeadline || len(a.Exceptions) != len(b.Exceptions) {
+		return false
+	}
+	if a.RoomAccess != nil && b.RoomAccess != nil && *a.RoomAccess != *b.RoomAccess {
 		return false
 	}
 	minimums := make(map[string]int, len(a.Exceptions))

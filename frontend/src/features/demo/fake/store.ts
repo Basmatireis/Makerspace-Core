@@ -20,6 +20,7 @@ import type {
   Process,
   Role,
   RolePricingGroup,
+  RoomAccessEntry,
   StaffingRules,
 } from '../../../api/generated/models';
 import { createdDemoId } from './ids';
@@ -53,6 +54,8 @@ export type DemoStore = {
   openDays: OpenDay[];
   series: OpenDaySeries[];
   staffingRules: StaffingRules;
+  /** Room access recorded by hand, newest first. */
+  roomAccess: Array<RoomAccessEntry & { personId: string }>;
   guideProgress: GuideProgress[];
   /** Stored interface preferences of the demo account, so demo mode never writes to the real one. */
   accountPreferences: AccountPreference[];

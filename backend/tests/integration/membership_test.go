@@ -212,6 +212,9 @@ func TestPeopleMergeKeepsTheHighestMembership(t *testing.T) {
 	source := e.person("membership-merge-source", e.membershipRole(roles.MembershipTrainee).ID)
 	period := e.period
 	e.exec(`INSERT INTO staffing_excusals(period_id,person_id,reason) VALUES($1,$2,'source')`, period, source.PersonID)
+	recorder := e.person("membership-merge-recorder")
+	e.exec(`INSERT INTO room_access_entries(id,person_id,has_access,recorded_by_account_id) VALUES($1,$2,true,$3),($4,$5,true,$6)`,
+		ids.New(), source.PersonID, recorder.AccountID, ids.New(), recorder.PersonID, source.AccountID)
 	service := people.NewService(e.pool, nil)
 	result, err := service.Merge(ctx, actor, people.MergeInput{
 		MergeSelection:   people.MergeSelection{TargetPersonID: target, SourcePersonIDs: []uuid.UUID{source.PersonID}},
@@ -224,6 +227,9 @@ func TestPeopleMergeKeepsTheHighestMembership(t *testing.T) {
 		t.Fatalf("merged membership = %s, want trainee", got)
 	}
 	assertCount(t, e.pool, `SELECT count(*) FROM staffing_excusals WHERE person_id=$1 AND reason='source'`, 1, target)
+	assertCount(t, e.pool, `SELECT count(*) FROM room_access_entries WHERE person_id=$1`, 1, target)
+	assertCount(t, e.pool, `SELECT count(*) FROM room_access_entries e JOIN accounts a ON a.id=e.recorded_by_account_id
+		WHERE a.person_id=$1`, 1, target)
 }
 
 // Migration 00109 chooses the membership roles from the staffing data, gives every person one membership and turns
