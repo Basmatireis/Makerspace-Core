@@ -29,7 +29,7 @@ import {
   type TodoKind,
 } from './staffing';
 import { staffingDashboardOptions, staffingPeriodsOptions } from './staffingQueries';
-import { useRoomAccess } from './useRoomAccess';
+import { focusIfLost, useRoomAccess } from './useRoomAccess';
 import './staffing.scss';
 
 const TABS = [
@@ -74,6 +74,8 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
   const period = periods.find((item) => item.id === semester?.periodId);
   const defs = filterDefs(supervisors);
   const applied = dropDoneTodos(filters, supervisors);
+  // Forget a finished to-do list for good, so that an Undo does not filter the table again.
+  if (applied.todo?.length !== filters.todo?.length) setFilters(applied);
   const visible = sortRows(filterRows(supervisors, search, applied), sort);
   // Only people the table shows can be chosen: whoever a filter hides must not change unseen.
   const chosen = visible.filter((row) => chosenIds.includes(row.personId));
@@ -100,7 +102,15 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
   };
   const confirm = (title: string) => notify({ kind: 'success', title });
   const recordFor = (rows: SupervisorRow[], hasAccess: boolean) =>
-    record.mutate({ rows, hasAccess }, { onSuccess: () => setChosenIds([]) });
+    record.mutate(
+      { rows, hasAccess },
+      {
+        onSuccess: () => {
+          setChosenIds([]);
+          focusIfLost(table.current);
+        },
+      },
+    );
   const onTodo = (kind: TodoKind, row: SupervisorRow) => {
     if (kind === 'ready') setMembershipChange({ personId: row.personId, target: 'supervisor' });
     else recordFor([row], kind === 'give');
@@ -136,7 +146,7 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
           subtitle="Supervisors and trainees are shown without open-day counts."
         />
       )}
-      <div className="st-period" ref={table}>
+      <div className="st-period" ref={table} tabIndex={-1} role="group" aria-label="People and semester">
         {periods.length > 0 && (
           <Select
             id="staffing-period"
@@ -246,6 +256,7 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
           onClose={() => {
             setPromoting(null);
             setChosenIds([]);
+            focusIfLost(table.current);
           }}
           onPromoted={confirm}
         />

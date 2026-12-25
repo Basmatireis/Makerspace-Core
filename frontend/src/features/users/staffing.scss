@@ -41,7 +41,7 @@
   block-size: 2rem;
   border-radius: 50%;
   background: var(--app-brand-primary);
-  color: #fff;
+  color: theme.$text-on-color;
   @include type-style('label-01');
 }
 

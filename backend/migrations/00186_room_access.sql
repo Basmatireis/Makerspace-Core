@@ -22,6 +22,7 @@ ALTER TABLE staffing_rules
     ADD COLUMN room_access_profile_photo boolean NOT NULL DEFAULT false;
 
 -- +goose Down
+-- Drops the recorded access history for good; the access system itself is not affected.
 ALTER TABLE staffing_rules
     DROP COLUMN room_access_profile_photo,
     DROP COLUMN room_access_lab_rules,

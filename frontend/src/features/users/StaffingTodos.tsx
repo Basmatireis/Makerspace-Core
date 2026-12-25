@@ -73,7 +73,7 @@ export function StaffingTodos({
                 </li>
               ))}
             </ul>
-            {people.length > SHOWN && (
+            {(people.length > SHOWN || shown(id)) && (
               <Button
                 kind="ghost"
                 size="md"

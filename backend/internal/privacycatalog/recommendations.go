@@ -83,7 +83,7 @@ var recommendations = map[privacy.CategoryID]privacy.Recommendation{
 	RoomAccess: {
 		Trigger: privacy.TriggerCreatedAt, PeriodDays: 0, Action: privacy.ActionRetainWithReview,
 		Purpose: "Know who can enter the rooms and who should get or lose access", LegalBasis: basisLabUse,
-		Reason: "The latest entry is the current state; deleted with the person. Review whether old notes can go.",
+		Reason: "The latest entry is the current state; notes and history are deleted with the person.",
 	},
 	TrainingRecords: {
 		Trigger: privacy.TriggerAccountClosedAt, PeriodDays: 0, Action: privacy.ActionRetainWithReview,

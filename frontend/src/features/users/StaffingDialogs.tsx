@@ -154,7 +154,10 @@ export function PromoteDialog({
       }
       primaryButtonDisabled={promote.isPending || chosen.length === 0}
       secondaryButtonText="Cancel"
-      onRequestClose={onClose}
+      onRequestClose={() => {
+        // Closing would hide who could not be changed.
+        if (!promote.isPending) onClose();
+      }}
       onRequestSubmit={() => {
         if (chosen.length > 0 && !promote.isPending) promote.mutate(chosen);
       }}

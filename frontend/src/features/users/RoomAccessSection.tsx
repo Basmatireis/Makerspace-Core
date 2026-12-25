@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button, TextInput } from '@carbon/react';
 import { CheckmarkFilled, ErrorFilled, Locked, Unlocked } from '@carbon/icons-react';
 import type { RoomAccessEntry, SupervisorRow } from '../../api/generated/models';
@@ -6,20 +6,29 @@ import { formatDate } from '../../app/dateTime';
 import { DetailPanelSection } from '../../app/components/DetailPanel';
 import { AccessLabel } from './StaffingParts';
 import { accessConditions, accessState, accessVerdict } from './staffing';
-import { useRoomAccess } from './useRoomAccess';
+import { focusIfLost, useRoomAccess } from './useRoomAccess';
 
 const NOTE_LIMIT = 200;
 
 /** Whether the person has room access right now, whether they have earned it, and the buttons to record a change. */
 export function RoomAccessSection({ row, canRecord }: { row: SupervisorRow; canRecord: boolean }) {
   const [note, setNote] = useState('');
+  const section = useRef<HTMLElement>(null);
   const record = useRoomAccess();
   const state = accessState(row);
   const { todo } = row.roomAccess;
   const save = (hasAccess: boolean) =>
-    record.mutate({ rows: [row], hasAccess, note }, { onSuccess: () => setNote('') });
+    record.mutate(
+      { rows: [row], hasAccess, note },
+      {
+        onSuccess: () => {
+          setNote('');
+          focusIfLost(section.current);
+        },
+      },
+    );
   return (
-    <section className="st-key" aria-label="Room access">
+    <section className="st-key" aria-label="Room access" ref={section} tabIndex={-1}>
       <div className="st-key__state">
         <AccessLabel row={row} />
         <strong>{accessVerdict(row)}</strong>

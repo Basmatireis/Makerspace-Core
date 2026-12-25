@@ -10,6 +10,14 @@ type RecordRequest = { rows: SupervisorRow[]; hasAccess: boolean; note?: string 
 const errorText = (error: unknown) =>
   error instanceof ApiError ? error.message : 'Check the connection and try again.';
 
+/** After a change the used button is often gone; keyboard users then continue at `target`, not at the page's top. */
+export function focusIfLost(target: HTMLElement | null) {
+  window.setTimeout(() => {
+    if (document.activeElement === null || document.activeElement === document.body)
+      target?.focus({ preventScroll: true });
+  });
+}
+
 /** Records by hand that room access was given or taken away. The confirmation toast can undo it. */
 export function useRoomAccess() {
   const client = useQueryClient();
