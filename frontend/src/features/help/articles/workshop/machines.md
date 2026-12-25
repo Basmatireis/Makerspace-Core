@@ -1,32 +1,42 @@
-The **Machines** page lists everything that can do work in the makerspace. Open it under **Workshop > Machines**.
+The **Machines** page lists everything that can do work in the makerspace, and the rooms and areas somebody looks after. Open it under **Workshop > Machines**.
 
 ## The machine list
 
-Each row shows one machine:
+The list is sorted by the working group that looks after a machine. Each row shows:
 
-- **Availability** is worked out from what the machine is doing: available, in use, in maintenance or retired. Retired machines are hidden until you filter for them.
-- **Activity** shows the job or run that is running now, or when the machine was last used.
-- **Jobs** and **Failure rate** summarize its history.
-- **Connector** tells you whether a printer connection is working. It stays empty for machines without one.
-- The last column flags machines that need attention, such as an offline connector, a printer error, maintenance or runs that still need a job.
+- **Status**: whether you can use the machine. It is free, running, usable with limits, in maintenance or out of order.
+- **Details**: the print or job that is running now, or why the machine cannot be used.
+- **To do**: how many problems are open and how much maintenance is due.
 
-Search by name, process or status. The filter button narrows the list by availability, process, collection and connector state.
+Search by name, process or note. The filter button narrows the list by status, process, working group and what is to do. Retired machines are hidden until you filter for them.
 
-## The machine panel
+On a wide screen the details of the selected machine stand next to the list. On a narrow screen a click opens the machine page.
 
-On a wide screen, click a machine to see its panel next to the list. It shows the process, whether runs are collected automatically or entered by hand, the connector state, the latest jobs and, for printers, the live status and the mounted spools. From the panel you can start a **New job** for that machine. On a narrow screen a click opens the machine page instead.
+## Something is broken
 
-## Processes and printers
+Click **Report a problem** in the details or on the machine page and say whether the machine can still be used. The report goes to the working group of the machine, and the status changes at once so nobody else runs into the problem.
 
-The tabs at the top hold more:
+Members of the working group change the status themselves with **Change status**. A note and a date tell everybody else what is going on.
 
-- **Processes** are the kinds of work, such as 3D printing or laser cutting. A process decides which materials fit and what a run records.
-- **Printers** collects the 3D printer connections and their notifications.
+## The machine page
 
-People with the permission to manage machines can also add machines here with **Add machine**. A guided setup walks through the printer connection.
+- **Overview** shows the status, the operating hours, what is to do and, for 3D printers, the filament in each slot. Mount, unmount or register a spool right in the table.
+- **Runs** lists everything the machine has made.
+- **Maintenance** shows what has to be done regularly, and below it everything that has happened to the machine.
+- **Settings** holds its name, working group and process, and for 3D printers the connection.
 
-## Automatic and manual collection
+## Operating hours
 
-A machine with **automatic** collection receives its runs from a connector. They show up in the strip of unassigned runs on the Jobs page until someone claims them. A **manual** machine only has runs that people enter.
+The app adds up the hours of all runs. If the machine has its own counter, click **Update** beside the hours now and then and enter what it says. The app goes on counting from there.
+
+## Maintenance
+
+A maintenance plan says what has to be done and how often: after a number of days, operating hours or runs, whichever comes first. The **Maintenance** tab lists the plans of all machines, the ones that are due first. Maintenance that is due soon also appears in the to-dos of the working group.
+
+Click **Start**, tick off the steps and click **Done**. The next one counts from then on. If the plan takes the machine out of use, its status is Maintenance until you are done.
+
+## Automatic and manual runs
+
+A machine with a connector reports its runs by itself. They wait in the strip of unassigned runs on the Jobs page until someone claims them. All other machines only have runs that people enter.
 
 Read _Jobs and runs_ for what happens next.

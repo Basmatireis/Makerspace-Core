@@ -1,1 +1,0 @@
-{"extends":"/home/user/Makerspace-Core/frontend/tsconfig.app.json","compilerOptions":{"composite":false,"incremental":false,"noEmit":true,"tsBuildInfoFile":null,"rootDir":"/home/user/Makerspace-Core/frontend","types":["vite/client"]},"include":["/home/user/Makerspace-Core/frontend/mch-standalone/*","/home/user/Makerspace-Core/frontend/src/vite-env.d.ts"]}

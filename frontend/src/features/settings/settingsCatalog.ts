@@ -142,7 +142,7 @@ export const settingsItems: readonly SettingsItem[] = [
     id: 'working-groups',
     group: 'lab',
     title: 'Working groups',
-    description: 'The machines, places, people and chat link of each working group.',
+    description: 'The people, description and chat link of each working group.',
     path: '/settings/working-groups',
     icon: Group,
     permissions: [PermissionId.working_groupsmanage],
