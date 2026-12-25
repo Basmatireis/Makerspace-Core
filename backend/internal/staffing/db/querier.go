@@ -12,6 +12,7 @@ import (
 
 type Querier interface {
 	DeleteExcusal(ctx context.Context, arg DeleteExcusalParams) (int64, error)
+	DeleteRoomAccessEntry(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteStaffingRuleExceptions(ctx context.Context) error
 	// Locks the period so it cannot be deleted while an excusal for it is written.
 	GetPeriodForShare(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
@@ -23,14 +24,22 @@ type Querier interface {
 	GetSemesterPeriod(ctx context.Context, id uuid.UUID) (GetSemesterPeriodRow, error)
 	GetStaffingRules(ctx context.Context) (StaffingRule, error)
 	GetStaffingRulesForUpdate(ctx context.Context) (StaffingRule, error)
+	// clock_timestamp() instead of now(): a transaction that waited for the lock must sort after the one it waited for.
+	InsertRoomAccessEntry(ctx context.Context, arg InsertRoomAccessEntryParams) error
 	InsertStaffingRuleException(ctx context.Context, arg InsertStaffingRuleExceptionParams) error
+	// The latest ended semesters before a date, newest first; drafts never were a semester.
+	ListEndedPeriods(ctx context.Context, arg ListEndedPeriodsParams) ([]ListEndedPeriodsRow, error)
 	ListExcusals(ctx context.Context, arg ListExcusalsParams) ([]ListExcusalsRow, error)
 	// Start of the last ended timeslot each person staffed in any semester.
 	ListLastStaffed(ctx context.Context, arg ListLastStaffedParams) ([]ListLastStaffedRow, error)
+	// The state each person has right now: their latest entry. People without an entry are absent.
+	ListLatestRoomAccess(ctx context.Context, personIds []uuid.UUID) ([]ListLatestRoomAccessRow, error)
 	// The next upcoming timeslot each person is assigned to, in any semester.
 	ListNextAssignments(ctx context.Context, arg ListNextAssignmentsParams) ([]ListNextAssignmentsRow, error)
 	// The exceptions of each person's extra roles; only_person_id narrows it to one person.
 	ListPersonExceptions(ctx context.Context, onlyPersonID *uuid.UUID) ([]ListPersonExceptionsRow, error)
+	ListRoomAccessEntryPeople(ctx context.Context, ids []uuid.UUID) ([]ListRoomAccessEntryPeopleRow, error)
+	ListRoomAccessHistory(ctx context.Context, personID uuid.UUID) ([]ListRoomAccessHistoryRow, error)
 	// Periods a semester can be resolved from: neither draft nor archived.
 	ListSemesterCandidates(ctx context.Context) ([]ListSemesterCandidatesRow, error)
 	// Staffing per person in one period: ended (staffed), upcoming (booked) and ended as trainee. count_by 'timeslot'
@@ -39,6 +48,8 @@ type Querier interface {
 	// person_id narrows the result to one person.
 	ListStaffingCounts(ctx context.Context, arg ListStaffingCountsParams) ([]ListStaffingCountsRow, error)
 	ListStaffingRuleExceptions(ctx context.Context) ([]ListStaffingRuleExceptionsRow, error)
+	// Serializes changes of the same people's room access, so the latest entry cannot change while one is written.
+	LockPeopleForRoomAccess(ctx context.Context, personIds []uuid.UUID) ([]uuid.UUID, error)
 	UpdateStaffingRules(ctx context.Context, arg UpdateStaffingRulesParams) (StaffingRule, error)
 	UpsertExcusal(ctx context.Context, arg UpsertExcusalParams) (UpsertExcusalRow, error)
 }

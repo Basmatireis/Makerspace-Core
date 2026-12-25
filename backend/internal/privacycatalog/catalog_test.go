@@ -51,6 +51,7 @@ var personalDataColumns = []string{
 	"machine_run_timelapses.file_id", "signage_announcement_values.value", "managed_devices.token_digest",
 	"kiosk_staff_unlocks.token_digest", "files.original_filename", "audit_events.actor_account_id", "mail_configuration.from_address",
 	"wiref_delivery_settings.recipient_email", "order_operations.request_fingerprint",
+	"room_access_entries.note",
 }
 
 func TestEveryPersonalDataColumnBelongsToACategory(t *testing.T) {

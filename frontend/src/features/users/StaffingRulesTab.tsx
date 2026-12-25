@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import {
   Button,
+  Checkbox,
+  FormGroup,
   IconButton,
   InlineNotification,
   NumberInput,
@@ -13,7 +15,7 @@ import {
 } from '@carbon/react';
 import { Add, TrashCan } from '@carbon/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { StaffingRules } from '../../api/generated/models';
+import type { RoomAccessRules, StaffingRules } from '../../api/generated/models';
 import { listOpenDayEligibilityRoles } from '../../api/generated/open-days/open-days';
 import { updateStaffingRules } from '../../api/generated/supervisors/supervisors';
 import { ApiError } from '../../api/http-client';
@@ -155,6 +157,17 @@ export function StaffingRulesTab({ canEdit }: { canEdit: boolean }) {
     />
   );
 
+  const accessBox = (key: keyof RoomAccessRules, label: string, helperText?: string) => (
+    <Checkbox
+      id={`staffing-access-${key}`}
+      labelText={label}
+      helperText={helperText}
+      readOnly={!canEdit}
+      checked={draft.roomAccess[key]}
+      onChange={(_event, { checked }) => change({ roomAccess: { ...draft.roomAccess, [key]: checked } })}
+    />
+  );
+
   return (
     <form
       className="st-rules"
@@ -238,6 +251,24 @@ export function StaffingRulesTab({ canEdit }: { canEdit: boolean }) {
               />
             </RadioButtonGroup>
           </div>
+        </Card>
+        <Card
+          title="Room access"
+          description="Who has earned access to the rooms. The app only compares this with what you record by hand; it does not open or lock any door."
+        >
+          <FormGroup legendText="A person needs all of these">
+            {accessBox(
+              'openDays',
+              'Open days of the semester reached',
+              'Signing up is enough and excused people count as reached. Nobody is listed for losing access over open days before the sign-up deadline.',
+            )}
+            {accessBox('labRules', 'Current Lab Rules confirmed')}
+            {accessBox('profilePhoto', 'Profile photo uploaded')}
+          </FormGroup>
+          <FormGroup legendText="Who can get it">
+            <Checkbox id="staffing-access-supervisors" labelText="Supervisors" checked readOnly />
+            {accessBox('trainees', 'Trainees')}
+          </FormGroup>
         </Card>
         <Card
           title="Exceptions by extra role"

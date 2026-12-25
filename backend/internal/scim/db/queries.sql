@@ -239,6 +239,9 @@ WHERE source.person_id = sqlc.arg(source_person_id) AND target.person_id = sqlc.
 -- name: TransferExcusals :exec
 UPDATE staffing_excusals SET person_id = sqlc.arg(target_person_id) WHERE person_id = sqlc.arg(source_person_id);
 
+-- name: TransferRoomAccessEntries :exec
+UPDATE room_access_entries SET person_id = sqlc.arg(target_person_id) WHERE person_id = sqlc.arg(source_person_id);
+
 -- name: BumpReconciledPersonVersion :exec
 UPDATE people SET version=version+1, updated_at=now() WHERE id=sqlc.arg(id);
 
