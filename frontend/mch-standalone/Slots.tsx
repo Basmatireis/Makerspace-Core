@@ -51,7 +51,7 @@ const Filament = ({ name, color, children }: { name: string; color?: string; chi
 const Grams = ({ grams }: { grams: number }) => <span className="mc-grams">{grams < LOW && <WarningAltFilled aria-label="Nearly empty" />}{grams} g</span>;
 
 type Open = { slot: Slot; what: 'mount' | 'register' | 'weigh' };
-/** What the printer reads next to what is mounted in Core, whether both fit, and what to do about it, slot by slot. */
+/** What the printer reads next to what is mounted in Core, slot by slot. Whether both fit is only said where they do not. */
 export function Slots({ machine: m, short }: { machine: Machine; short?: boolean }) {
   const { edit } = useStore();
   const notify = useNotify();
@@ -82,31 +82,36 @@ export function Slots({ machine: m, short }: { machine: Machine; short?: boolean
     );
 
   const known = (s: Slot) => SHELF.find((x) => x.id === s.seen?.spool);
-  /** The one action that fits what is going on in this slot */
+  const isNew = (s: Slot) => m.connection === 'online' && Boolean(s.seen?.tag && !s.seen.spool);
+  /** One button for what comes next in this slot; everything else is in its menu. */
   const main = (s: Slot) => {
+    if (s.spool) return <Button kind="ghost" size="sm" onClick={() => change(s, nothing, s.id ? `${s.id} unmounted` : 'Unmounted')}>Unmount</Button>;
+    if (isNew(s)) return <Button kind="ghost" size="sm" onClick={() => setOpen({ slot: s, what: 'register' })}>Register</Button>;
+    return <Button kind="ghost" size="sm" onClick={() => setOpen({ slot: s, what: 'mount' })}>Mount</Button>;
+  };
+  const more = (s: Slot) => {
     const spool = known(s);
-    if (checkOf(m, s)?.tone === 'warn' && spool) return <Button kind="ghost" size="sm" onClick={() => mount(s, spool)}>{s.spool ? 'Use' : 'Mount'} {spool.id}</Button>;
-    if (checkOf(m, s)?.tone === 'warn' && s.seen?.tag && !s.seen.spool) return <Button kind="ghost" size="sm" onClick={() => setOpen({ slot: s, what: 'register' })}>Register</Button>;
-    return <Button kind="ghost" size="sm" onClick={() => setOpen({ slot: s, what: 'mount' })}>{s.spool ? 'Change' : 'Mount'}</Button>;
+    const items: [string, () => void, unknown][] = [
+      [`Use ${spool?.id}`, () => mount(s, spool!), s.spool && spool && checkOf(m, s)?.tone === 'warn'],
+      [s.spool ? 'Change spool' : 'Mount from storage', () => setOpen({ slot: s, what: 'mount' }), s.spool || isNew(s)],
+      ['Register new tag', () => setOpen({ slot: s, what: 'register' }), s.spool && isNew(s)],
+      ['Link tag to this spool', () => change(s, { tag: s.seen!.tag, seen: { ...s.seen!, spool: s.id } }, `Tag linked to ${s.id}`), s.id && !s.tag && isNew(s)],
+      ['Weigh', () => setOpen({ slot: s, what: 'weigh' }), s.spool && !s.customer],
+      ['Customer filament', () => change(s, { ...nothing, customer: true, spool: s.seen?.name ?? 'Own filament', color: s.seen?.color }, 'Customer filament mounted'), !s.spool],
+    ];
+    return items.filter(([, , fits]) => fits).map(([text, onClick]) => <OverflowMenuItem key={text} itemText={text} onClick={onClick} />);
   };
   return (
     <>
       <Rows size="lg" label="Filament" groups={[{ rows: m.slots!.map((s) => ({ id: s.name, slot: s })) }]} cols={[
         { header: 'Slot', className: 'mc-c-slot', cell: ({ slot: s }) => s.name },
         { header: 'Printer reads', className: 'mc-c-seen', cell: ({ slot: s }) => m.connection !== 'online' ? <span className="mc-quiet">{m.connection ? 'Offline' : 'Not connected'}</span> : s.seen ? <Filament name={s.seen.name} color={s.seen.color}><Tag tag={s.seen.tag} /></Filament> : <span className="mc-quiet">Empty</span> },
-        { header: 'Mounted spool', cell: ({ slot: s }) => s.customer ? <Filament name={s.spool!} color={s.color}><small>Customer filament, not from stock</small></Filament> : s.spool ? <Filament name={s.spool} color={s.color}><CarbonLink size="sm" href="#" onClick={(event: React.MouseEvent) => event.preventDefault()}>{s.id}</CarbonLink></Filament> : <span className="mc-quiet">None</span> },
-        { header: 'Match', className: 'mc-c-match', cell: ({ slot: s }) => <Match check={checkOf(m, s)} /> },
+        { header: 'Mounted spool', cell: ({ slot: s }) => s.customer ? <Filament name={s.spool!} color={s.color}><small>Customer filament, not from stock</small></Filament> : s.spool ? <Filament name={s.spool} color={s.color}><span className="mc-spoolline"><CarbonLink size="sm" href="#" onClick={(event: React.MouseEvent) => event.preventDefault()}>{s.id}</CarbonLink>{checkOf(m, s)?.tone === 'warn' && <small><Match check={checkOf(m, s)} /></small>}</span></Filament> : <><span className="mc-quiet">None</span>{isNew(s) && <small className="mj-show-narrow">, new tag {s.seen!.tag}</small>}</> },
         { header: 'Remaining', className: 'mc-c-left', cell: ({ slot: s }) => s.grams !== undefined && <span className="mc-left"><Grams grams={s.grams} /><Bar share={s.grams / FULL} label={`${s.spool}, remaining`} /></span> },
         { header: 'Action', className: 'mc-c-slotact', cell: ({ slot: s }) => (
             <span className="mc-slotact">
               {main(s)}
-              {s.spool && <Button kind="ghost" size="sm" onClick={() => change(s, nothing, 'Spool taken out')}>Take out</Button>}
-              <OverflowMenu size="sm" flipped aria-label={`More for slot ${s.name}`} iconDescription="More">
-                <OverflowMenuItem itemText={s.spool ? 'Change spool' : 'Mount from storage'} onClick={() => setOpen({ slot: s, what: 'mount' })} />
-                <OverflowMenuItem itemText="Weigh" disabled={!s.spool || s.customer} onClick={() => setOpen({ slot: s, what: 'weigh' })} />
-                <OverflowMenuItem itemText="Link this tag" disabled={!s.id || !s.seen?.tag || !!s.tag || !!s.seen.spool} onClick={() => change(s, { tag: s.seen!.tag, seen: { ...s.seen!, spool: s.id } }, `Tag linked to ${s.id}`)} />
-                <OverflowMenuItem itemText="Customer filament" disabled={!!s.spool} onClick={() => change(s, { ...nothing, customer: true, spool: s.seen?.name ?? 'Own filament', color: s.seen?.color }, 'Customer filament mounted')} />
-              </OverflowMenu>
+              <OverflowMenu size="sm" flipped aria-label={`More for slot ${s.name}`} iconDescription="More">{more(s)}</OverflowMenu>
             </span>
           ) },
       ]} />
@@ -122,7 +127,7 @@ function MountDialog({ machine: m, slot, onMount, onClose }: { machine: Machine;
   const seen = m.connection === 'online' ? slot.seen : undefined;
   const fits = (s: Spool) => seen && compare(seen, s);
   const rank = (s: Spool) => { const check = fits(s); return !check || check.tone === 'ok' ? 0 : check.text === 'Other material' ? 2 : 1; };
-  const [choice, setChoice] = useState('');
+  const [choice, setChoice] = useState(SHELF.find((s) => s.id === seen?.spool)?.id ?? '');
   const [query, setQuery] = useState('');
   const found = SHELF.filter((s) => s.id !== slot.id && `${s.id} ${s.name} ${s.where} ${s.tag ?? ''}`.toLowerCase().includes(query.toLowerCase())).sort((a, b) => rank(a) - rank(b));
   return (

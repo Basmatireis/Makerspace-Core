@@ -34,8 +34,8 @@ function Overview({ machine: m, onReport }: { machine: Machine; onReport: () => 
         <Now machine={m} large />
         {facts.length > 0 && <div className="mc-band__side"><dl className="mc-facts">{facts.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}</dl></div>}
       </section>
-      {m.slots && <StackCard title="Filament" className="mc-flush mc-full"><Slots machine={m} /></StackCard>}
-      <StackCard title="To do" className="mc-full" action={<Button kind="ghost" size="sm" onClick={onReport}>Report a problem</Button>}><ToDo machine={m} /></StackCard>
+      {m.slots && <StackCard title="Filament" className="mc-flush"><Slots machine={m} /></StackCard>}
+      <StackCard title="To do" className={m.slots ? undefined : 'mc-full'} action={<Button kind="ghost" size="sm" onClick={onReport}>Report a problem</Button>}><ToDo machine={m} /></StackCard>
     </div>
   );
 }

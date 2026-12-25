@@ -23,7 +23,7 @@ const ROWS = [
 const NEW = [
   ['Schild mit QR-Code', 'Klebt an der Maschine. Am Handy sieht man damit den Zustand und meldet in zwei Schritten ein Problem.', '/scan/laser'],
   ['Ein Verlauf', 'Zustand, Probleme, Wartung und Druckerfehler in einer Liste, darüber die letzten 90 Tage.', `${M}/x1c-01?tab=history`],
-  ['Filament mit Abgleich', 'Pro Slot: was der Drucker liest, welche Spule eingetragen ist und ob beides passt. Beim Wechseln stehen passende Spulen oben.', `${M}/x1c-01`],
+  ['Filament mit Abgleich', 'Pro Slot: was der Drucker liest, welche Spule eingetragen ist und eine Warnung, wenn beides nicht passt. Beim Wechseln stehen passende Spulen oben.', `${M}/x1c-01`],
   ['Gleicher Plan für mehrere', 'Ein Wartungsplan lässt sich beim Anlegen auf baugleiche Maschinen übernehmen.', `${M}?tab=maintenance`],
 ] as const;
 
