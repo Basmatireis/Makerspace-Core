@@ -60,6 +60,9 @@ status=$?
 set -e
 if [ "$status" -ne 0 ]; then
 	# The stack's own logs say whether a page failed or the server behind it went away.
-	docker compose logs --tail=300 backend frontend >&2
+	docker compose ps --all backend frontend >&2
+	docker compose logs --tail=300 backend >&2
+	# In full: when Node aborts, the reason stands above a dump of several hundred lines.
+	docker compose logs frontend >&2
 fi
 exit "$status"
