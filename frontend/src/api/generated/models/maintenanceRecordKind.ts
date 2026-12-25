@@ -18,11 +18,11 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { UUIDv7 } from './uUIDv7';
 
-export interface WorkingGroupMachineOption {
-  id: UUIDv7;
-  name: string;
-  workingGroupId?: UUIDv7;
-  workingGroupName?: string;
-}
+export type MaintenanceRecordKind = typeof MaintenanceRecordKind[keyof typeof MaintenanceRecordKind];
+
+
+export const MaintenanceRecordKind = {
+  maintenance: 'maintenance',
+  note: 'note',
+} as const;

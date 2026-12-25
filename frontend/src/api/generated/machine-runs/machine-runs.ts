@@ -328,6 +328,31 @@ export const cancelMachineRun = async (runId: UUIDv7,
 );}
 
 
+export const getEndMachineRunUrl = (runId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/machine-runs/${runId}/end`
+}
+
+/**
+ * Requires `machine_jobs.edit`. For a run that is still running although its printer has gone silent: it ends when the printer was last heard of, with an unknown result. A run whose printer still reports answers 409 `run_still_reported`. When the printer comes back and knows better, its report wins.
+ * @summary End a recorded run the printer no longer reports
+ */
+export const endMachineRun = async (runId: UUIDv7,
+    versionRequest: VersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<MachineRun> => {
+
+  return apiFetch<MachineRun>(getEndMachineRunUrl(runId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(versionRequest)
+  }
+);}
+
+
 export const getCreateMachineJobFromRunUrl = (runId: UUIDv7,) => {
 
 

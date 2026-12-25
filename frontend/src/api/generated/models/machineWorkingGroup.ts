@@ -20,7 +20,10 @@
  */
 import type { UUIDv7 } from './uUIDv7';
 
-export interface SetWorkingGroupMachinesRequest {
-  /** @maxItems 200 */
-  machineIds: UUIDv7[];
-}
+/**
+ * The working group that looks after the machine. Absent when nobody does.
+ */
+export type MachineWorkingGroup = {
+  id: UUIDv7;
+  name: string;
+};

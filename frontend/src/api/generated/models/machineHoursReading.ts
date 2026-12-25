@@ -20,12 +20,10 @@
  */
 
 /**
- * The threshold that made the to-do due today; absent while none was reached.
+ * The last time somebody read the hours off the machine.
  */
-export type WorkingGroupTodoUsageReached = typeof WorkingGroupTodoUsageReached[keyof typeof WorkingGroupTodoUsageReached];
-
-
-export const WorkingGroupTodoUsageReached = {
-  run_hours: 'run_hours',
-  runs: 'runs',
-} as const;
+export type MachineHoursReading = {
+  /** @minimum 0 */
+  hours: number;
+  readAt: string;
+};

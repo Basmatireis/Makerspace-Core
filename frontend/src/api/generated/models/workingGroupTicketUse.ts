@@ -18,8 +18,11 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { WorkingGroupMachineOption } from './workingGroupMachineOption';
 
-export interface WorkingGroupMachineOptionList {
-  items: WorkingGroupMachineOption[];
-}
+export type WorkingGroupTicketUse = typeof WorkingGroupTicketUse[keyof typeof WorkingGroupTicketUse];
+
+
+export const WorkingGroupTicketUse = {
+  limited: 'limited',
+  out_of_order: 'out_of_order',
+} as const;

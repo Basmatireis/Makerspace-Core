@@ -21,7 +21,9 @@
 import type { UUIDv7 } from './uUIDv7';
 
 export interface PlanWorkingGroupTicketRequest {
-  columnId: UUIDv7;
+  /** The first column of the group when absent; a ticket without a group has none. */
+  columnId?: UUIDv7;
+  /** A member of the group, or the caller. */
   assigneePersonId?: UUIDv7;
   dueOn?: string;
 }

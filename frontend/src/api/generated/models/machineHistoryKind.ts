@@ -18,23 +18,16 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { WorkingGroupTodoUsageReached } from './workingGroupTodoUsageReached';
 
-export interface WorkingGroupTodoUsage {
-  /** When counting started: creation of the to-do, the previous one of the series being done, or a change of the machine. */
-  since: string;
-  /**
-     * Operating hours of the machine since then, to one decimal.
-     * @minimum 0
-     */
-  runHours: number;
-  /**
-     * Runs of the machine that started since then.
-     * @minimum 0
-     */
-  runs: number;
-  /** The threshold that made the to-do due today; absent while none was reached. */
-  reached?: WorkingGroupTodoUsageReached;
-  /** The day the first usage threshold is expected to be reached at the use so far; absent without enough use to tell or once reached. */
-  estimatedOn?: string;
-}
+export type MachineHistoryKind = typeof MachineHistoryKind[keyof typeof MachineHistoryKind];
+
+
+export const MachineHistoryKind = {
+  status: 'status',
+  problem: 'problem',
+  maintenance: 'maintenance',
+  repair: 'repair',
+  note: 'note',
+  hours: 'hours',
+  printer: 'printer',
+} as const;

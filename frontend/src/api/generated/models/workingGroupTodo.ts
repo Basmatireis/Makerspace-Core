@@ -23,7 +23,6 @@ import type { Version } from './version';
 import type { WorkingGroupComment } from './workingGroupComment';
 import type { WorkingGroupPerson } from './workingGroupPerson';
 import type { WorkingGroupTaskLink } from './workingGroupTaskLink';
-import type { WorkingGroupTodoUsage } from './workingGroupTodoUsage';
 
 export interface WorkingGroupTodo {
   id: UUIDv7;
@@ -45,20 +44,6 @@ export interface WorkingGroupTodo {
   machineId?: UUIDv7;
   /** Absent without a machine. */
   machineName?: string;
-  /**
-     * Falls due after this many operating hours of the machine, or earlier by its date.
-     * @minimum 1
-     * @maximum 100000
-     */
-  repeatEveryRunHours?: number;
-  /**
-     * Falls due after this many runs of the machine, or earlier by its date.
-     * @minimum 1
-     * @maximum 100000
-     */
-  repeatEveryRuns?: number;
-  /** How far the machine is towards the usage thresholds; only for an open to-do with a machine and a usage threshold. */
-  usage?: WorkingGroupTodoUsage;
   done: boolean;
   doneAt?: string;
   /** The caller is the assignee. */
