@@ -24,7 +24,11 @@ INSERT INTO website_machines (machine_id, device_slug)
 SELECT l.machine_id, d.slug FROM website_device_machines l JOIN website_devices d ON d.id = l.device_id
 WHERE d.published AND d.show_live;
 
+-- Every link that showed a state moved to website_machines above.
+-- squawk-ignore ban-drop-table
 DROP TABLE website_device_machines;
+-- The descriptions are in the repository of the website now (src/data/devices.json there), which is their only reader.
+-- squawk-ignore ban-drop-table
 DROP TABLE website_devices;
 
 -- A material type is on the website with all its articles or not at all. Types that showed only single articles leave the
@@ -33,7 +37,17 @@ ALTER TABLE website_material_types
     ADD COLUMN group_slug text CHECK (group_slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND length(group_slug) <= 100);
 DELETE FROM website_material_types WHERE NOT show_all;
 UPDATE website_material_types t SET group_slug = g.slug FROM website_material_groups g WHERE g.id = t.group_id;
-ALTER TABLE website_material_types ALTER COLUMN group_slug SET NOT NULL, DROP COLUMN group_id, DROP COLUMN show_all;
+-- Every row has a slug now: group_id was required and pointed to a group.
+-- squawk-ignore adding-not-nullable-field
+ALTER TABLE website_material_types ALTER COLUMN group_slug SET NOT NULL;
+-- The slug replaces the group.
+-- squawk-ignore ban-drop-column
+ALTER TABLE website_material_types DROP COLUMN group_id;
+-- It is true in every row that is left.
+-- squawk-ignore ban-drop-column
+ALTER TABLE website_material_types DROP COLUMN show_all;
+-- Slugs and names moved to website_places; the texts are in the repository of the website now.
+-- squawk-ignore ban-drop-table
 DROP TABLE website_material_groups;
 
 -- One name per colour for all articles that have it. The key is the colour of the inventory in lower case.
@@ -53,7 +67,11 @@ SELECT DISTINCT ON (color) color, name FROM (
 -- Articles without a colour keep a name of their own.
 DELETE FROM website_materials w USING materials m
 WHERE m.id = w.material_id AND (w.name IS NULL OR btrim(m.color_name) <> '');
+-- Whether a single article is shown is no longer a choice.
+-- squawk-ignore ban-drop-column
 ALTER TABLE website_materials DROP COLUMN shown;
+-- Rows without a name were deleted above.
+-- squawk-ignore adding-not-nullable-field
 ALTER TABLE website_materials ALTER COLUMN name SET NOT NULL;
 
 -- +goose Down
