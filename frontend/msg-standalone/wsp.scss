@@ -92,3 +92,6 @@
 .pv-app { display: grid; padding: $spacing-04; background: theme.$background; border: 1px solid theme.$border-subtle-01; @include type-style('body-compact-01'); strong { font-weight: 600; } small { color: theme.$text-secondary; } overflow-wrap: anywhere; }
 @media (max-width: 60rem) { .mx-editor { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 42rem) { .wx-toolbar.cds--toolbar-content > .cds--btn { flex: 1 0 100%; max-inline-size: none; } }
+.pv figure > div { transition: opacity 110ms, filter 110ms; }
+.pv-off > div { opacity: 0.4; filter: grayscale(1); strong, span { text-decoration: line-through; } .pv-tile { text-decoration: none; } }
+@media (prefers-reduced-motion: reduce) { .pv figure > div { transition: none; } }

@@ -184,19 +184,17 @@ function Previews({ value, lang }: { value: Announcement; lang: Lang }) {
   const title = say(value.title, lang) || 'Titel';
   const text = say(value.text, lang);
   const band = `pv-band${value.important ? ' pv-band--important' : ''}`;
-  const shown = PLACES.filter(({ id }) => value.places.includes(id));
   return (
     <div className="pv" aria-label="Preview" role="group">
-      {shown.map(({ id, label }) => (
-        <figure key={id}>
-          <figcaption>{label}</figcaption>
+      {PLACES.map(({ id, label }) => (
+        <figure key={id} className={value.places.includes(id) ? undefined : 'pv-off'}>
+          <figcaption>{value.places.includes(id) ? label : <><s>{label}</s> <span>not shown here</span></>}</figcaption>
           {id === 'website' && <div className="pv-site"><div className={band}><strong>{title}</strong><span>{text}</span></div><b>Einfach mal machen</b></div>}
           {id === 'screens' && <div className="pv-screen"><div className={band}><strong>{title}</strong><span>{text}</span></div><b>16:30</b></div>}
           {id === 'kiosk' && <div className="pv-kiosk"><div className={band}><strong>{title}</strong><span>{text}</span></div><span className="pv-tile">Check in</span><span className="pv-tile">Check out</span></div>}
           {id === 'app' && <div className="pv-app"><strong>{title}</strong><span>{text}</span><small>just now</small></div>}
         </figure>
       ))}
-      {!shown.length && <p className="wx-quiet">Choose where it appears</p>}
     </div>
   );
 }
