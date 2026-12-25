@@ -331,6 +331,8 @@ test.describe('navigation and former URLs', () => {
   });
 
   test('older inventory and printer URLs land on the new pages', async ({ page }) => {
+    // Six full page loads take almost the whole default timeout on a CI runner.
+    test.slow();
     await page.goto(`${base}/inventory/${ids.pla}`);
     await expect(page).toHaveURL(`${base}/inventory/materials/${ids.pla}`);
     await page.goto(`${base}/machines/${ids.bambu}/printer`);
