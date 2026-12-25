@@ -18,6 +18,8 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { EventColor } from './eventColor';
+import type { EventDrawing } from './eventDrawing';
 import type { EventStatus } from './eventStatus';
 import type { PublicEventAttendance } from './publicEventAttendance';
 import type { PublicEventFile } from './publicEventFile';
@@ -39,11 +41,37 @@ export interface PublicEvent {
      * @nullable
      */
   location?: string | null;
+  /**
+     * Null without an English version; show the German text then.
+     * @maxLength 200
+     * @nullable
+     */
+  titleEn?: string | null;
+  /**
+     * Null without an English version; show the German text then.
+     * @maxLength 10000
+     * @nullable
+     */
+  descriptionEn?: string | null;
+  /**
+     * Null without an English version; show the German text then.
+     * @maxLength 500
+     * @nullable
+     */
+  locationEn?: string | null;
+  /** The chosen colour, else the one the app derives. */
+  color: EventColor;
   status: EventStatus;
   /** @maxLength 100 */
   timeZone: string;
   publicSignupEnabled: boolean;
   hasBanner: boolean;
+  /** Colour of the text on the banner, which then fills the head of the page. Null when the banner stands beside the text. */
+  bannerTextColor?: EventColor | null;
+  /** Colour of a box behind the text on the banner. Null for text right on the image. */
+  bannerBackgroundColor?: EventColor | null;
+  /** Shown when there is no banner. Null when the website picks one. */
+  drawing?: EventDrawing | null;
   sessions: PublicEventSession[];
   shifts: PublicEventShift[];
   files: PublicEventFile[];

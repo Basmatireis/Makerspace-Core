@@ -30,7 +30,7 @@ func (s *Server) CreatePublicEventSignup(
 	result, err := s.events.SignupAnonymous(
 		ctx,
 		r.PublicId,
-		sourceAddress(ctx),
+		eventCaller(ctx),
 		eventSignupInput(*r.Body),
 		requestIDPointer(ctx),
 	)
@@ -239,7 +239,7 @@ func (s *Server) GetPublicEventBanner(
 	ctx context.Context,
 	r openapi.GetPublicEventBannerRequestObject,
 ) (openapi.GetPublicEventBannerResponseObject, error) {
-	file, reader, err := s.events.OpenPublicBanner(ctx, r.PublicId)
+	file, reader, err := s.events.OpenPublicBanner(ctx, r.PublicId, eventBannerPlace(r.Params.Place))
 	if err != nil {
 		return nil, err
 	}
@@ -277,6 +277,13 @@ func (s *Server) GetPublicEventBanner(
 		_ = reader.Close()
 		return nil, invalidRequest("stored public Event banner content type is invalid")
 	}
+}
+
+// eventCaller says where a signup without an account comes from. The address of the website is only there when the
+// request carried the website's key (serveWebsite).
+func eventCaller(ctx context.Context) events.Caller {
+	address, _ := ctx.Value(websiteAddressContextKey).(string)
+	return events.Caller{IP: sourceAddress(ctx), WebsiteAddress: address}
 }
 
 func eventSignupInput(v openapi.EventSignupRequest) events.AssignmentInput {
@@ -339,12 +346,15 @@ func publicEventDTO(v events.PublicEvent) openapi.PublicEvent {
 		sessions = append(
 			sessions,
 			openapi.PublicEventSession{
-				Id:          item.ID,
-				Name:        nullablePointer[string](item.Name, func(x string) string { return x }),
-				Location:    nullablePointer[string](item.Location, func(x string) string { return x }),
-				Description: nullablePointer[string](item.Description, func(x string) string { return x }),
-				StartsAt:    item.StartsAt,
-				EndsAt:      item.EndsAt,
+				Id:            item.ID,
+				Name:          nullablePointer[string](item.Name, func(x string) string { return x }),
+				Location:      nullablePointer[string](item.Location, func(x string) string { return x }),
+				Description:   nullablePointer[string](item.Description, func(x string) string { return x }),
+				NameEn:        nullableValue(item.NameEn),
+				LocationEn:    nullableValue(item.LocationEn),
+				DescriptionEn: nullableValue(item.DescriptionEn),
+				StartsAt:      item.StartsAt,
+				EndsAt:        item.EndsAt,
 			},
 		)
 	}
@@ -400,17 +410,24 @@ func publicEventDTO(v events.PublicEvent) openapi.PublicEvent {
 		)
 	}
 	return openapi.PublicEvent{
-		PublicId:            v.PublicID,
-		Title:               v.Title,
-		Description:         nullablePointer[string](v.Description, func(x string) string { return x }),
-		Location:            nullablePointer[string](v.Location, func(x string) string { return x }),
-		Status:              openapi.EventStatus(v.Status),
-		TimeZone:            v.TimeZone,
-		PublicSignupEnabled: v.PublicSignupEnabled,
-		HasBanner:           v.HasBanner,
-		Sessions:            sessions,
-		Shifts:              shifts,
-		Files:               files,
-		Attendance:          publicAttendanceDTOs(v.Attendance),
+		PublicId:              v.PublicID,
+		Title:                 v.Title,
+		Description:           nullablePointer[string](v.Description, func(x string) string { return x }),
+		Location:              nullablePointer[string](v.Location, func(x string) string { return x }),
+		TitleEn:               nullableValue(v.TitleEn),
+		DescriptionEn:         nullableValue(v.DescriptionEn),
+		LocationEn:            nullableValue(v.LocationEn),
+		Color:                 v.Color,
+		Status:                openapi.EventStatus(v.Status),
+		TimeZone:              v.TimeZone,
+		PublicSignupEnabled:   v.PublicSignupEnabled,
+		HasBanner:             v.HasBanner,
+		BannerTextColor:       eventColorDTO(v.BannerTextColor),
+		BannerBackgroundColor: eventColorDTO(v.BannerBackgroundColor),
+		Drawing:               eventDrawingDTO(v.Drawing),
+		Sessions:              sessions,
+		Shifts:                shifts,
+		Files:                 files,
+		Attendance:            publicAttendanceDTOs(v.Attendance),
 	}
 }

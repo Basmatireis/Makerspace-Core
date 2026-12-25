@@ -23,6 +23,9 @@ import type {
   ListWebsiteAccountJobsParams,
   UUIDv7,
   WebsiteAccountCosts,
+  WebsiteAccountEventSignup,
+  WebsiteAccountEventSignups,
+  WebsiteAccountHelperSignupRequest,
   WebsiteAccountJobDetail,
   WebsiteAccountJobList,
   WebsiteAccountProfile,
@@ -197,6 +200,105 @@ export const getWebsiteAccountCosts = async ( options?: Parameters<typeof apiFet
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+export const getListWebsiteAccountEventSignupsUrl = () => {
+
+
+
+
+  return `/api/v1/website-account/event-signups`
+}
+
+/**
+ * Registrations and helpers' places of the visitor's account. `upcoming` is what is not over yet, earliest first, `past` the last 20 others, latest first. Cancelled signups are left out; when the event itself is cancelled they stay, with `cancelled` true and `canCancel` false. Signups made without an account are managed with the link they came with and are not listed.
+ * @summary What the signed-in visitor signed up for
+ */
+export const listWebsiteAccountEventSignups = async ( options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteAccountEventSignups> => {
+
+  return apiFetch<WebsiteAccountEventSignups>(getListWebsiteAccountEventSignupsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getCancelWebsiteAccountEventSignupUrl = (signupId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/website-account/event-signups/${signupId}/cancel`
+}
+
+/**
+ * 409 `signup_closed` when `canCancel` is false. A signup that is not the visitor's own answers 404.
+ * @summary Cancel a signup of the signed-in visitor
+ */
+export const cancelWebsiteAccountEventSignup = async (signupId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getCancelWebsiteAccountEventSignupUrl(signupId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+export const getCreateWebsiteAccountEventSignupUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/v1/website-account/events/${publicId}/signups`
+}
+
+/**
+ * With the name and address of the account, so without a code. Takes the positions that people without an account can take; others answer 409 `signup_unavailable`. Further 409 codes: `signup_not_open`, `signup_closed`, `already_assigned`, `requirement_full`, `training_missing`, `assignment_conflict` (another shift at the same time).
+ * @summary Sign the visitor up as a helper
+ */
+export const createWebsiteAccountEventSignup = async (publicId: string,
+    websiteAccountHelperSignupRequest: WebsiteAccountHelperSignupRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteAccountEventSignup> => {
+
+  return apiFetch<WebsiteAccountEventSignup>(getCreateWebsiteAccountEventSignupUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(websiteAccountHelperSignupRequest)
+  }
+);}
+
+
+export const getCreateWebsiteAccountEventRegistrationUrl = (publicId: string,
+    eventAttendanceId: string,) => {
+
+
+
+
+  return `/api/v1/website-account/events/${publicId}/attendance/${eventAttendanceId}/registrations`
+}
+
+/**
+ * With the name of the account, so without a code. Takes the registrations that are open to people without an account; others answer 409 `signup_unavailable`. Further 409 codes: `registration_closed`, `registration_full`, `already_registered`, `event_read_only`.
+ * @summary Register the visitor for an event or programme item
+ */
+export const createWebsiteAccountEventRegistration = async (publicId: string,
+    eventAttendanceId: string, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteAccountEventSignup> => {
+
+  return apiFetch<WebsiteAccountEventSignup>(getCreateWebsiteAccountEventRegistrationUrl(publicId,eventAttendanceId),
+  {
+    ...options,
+    method: 'POST'
 
 
   }

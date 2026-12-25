@@ -84,7 +84,14 @@ func TestWebsiteSessionsReachOnlyTheirOperations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var shared, own []string
+	// Signups without an account: the key only says that the website's server calls, these need no session at all.
+	signups := []string{
+		"GET /public/event-signups/current", "PATCH /public/event-signups/current",
+		"POST /public/event-registrations/current/cancel", "POST /public/event-signups/current/cancel",
+		"POST /public/events/{publicId}/attendance/{eventAttendanceId}/registrations",
+		"POST /public/events/{publicId}/email-codes", "POST /public/events/{publicId}/signups",
+	}
+	var shared, own, withoutAccount []string
 	for key, access := range newRoutePolicy(spec).website {
 		switch {
 		case access.only:
@@ -92,6 +99,8 @@ func TestWebsiteSessionsReachOnlyTheirOperations(t *testing.T) {
 			if !access.session && !strings.HasSuffix(key, "/sign-in-links") && !strings.HasSuffix(key, "/sessions") {
 				t.Errorf("%s needs no visitor session", key)
 			}
+		case access.key && !access.session && slices.Contains(signups, key):
+			withoutAccount = append(withoutAccount, key)
 		case access.key:
 			shared = append(shared, key)
 			if !access.session {
@@ -101,14 +110,22 @@ func TestWebsiteSessionsReachOnlyTheirOperations(t *testing.T) {
 	}
 	slices.Sort(shared)
 	slices.Sort(own)
+	slices.Sort(withoutAccount)
 	wantShared := []string{
 		"GET /me/notifications/settings", "GET /print-pages/{runId}", "GET /print-pages/{runId}/file/content",
 		"GET /print-pages/{runId}/previews/{previewId}/content", "GET /print-pages/{runId}/timelapse/content",
 		"POST /auth/logout", "PUT /me/notifications/consents", "PUT /me/notifications/rules/{ruleId}/preference",
 	}
 	wantOwn := []string{
-		"GET /website-account/costs", "GET /website-account/jobs", "GET /website-account/jobs/{jobId}",
-		"GET /website-account/profile", "POST /website-account/sessions", "POST /website-account/sign-in-links",
+		"GET /website-account/costs", "GET /website-account/event-signups", "GET /website-account/jobs",
+		"GET /website-account/jobs/{jobId}", "GET /website-account/profile",
+		"POST /website-account/event-signups/{signupId}/cancel",
+		"POST /website-account/events/{publicId}/attendance/{eventAttendanceId}/registrations",
+		"POST /website-account/events/{publicId}/signups", "POST /website-account/sessions",
+		"POST /website-account/sign-in-links",
+	}
+	if !slices.Equal(withoutAccount, signups) {
+		t.Fatalf("signup operations with the website's key = %v", withoutAccount)
 	}
 	if !slices.Equal(shared, wantShared) || !slices.Equal(own, wantOwn) {
 		t.Fatalf("website operations = %v and %v", shared, own)

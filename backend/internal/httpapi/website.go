@@ -240,6 +240,7 @@ func websitePostDTO(post website.Post) openapi.WebsitePost {
 		Id: post.ID, Slug: post.Slug, Title: websiteTextDTO(post.Title), Summary: websiteTextDTO(post.Summary),
 		Body: websiteTextDTO(post.Body), LinkLabel: websiteTextNullable(post.LinkLabel), LinkUrl: nullableValue(post.LinkURL),
 		ColorId: post.ColorID, BannerImageId: nullableUUIDValue(post.BannerImageID), CoverImageId: nullableUUIDValue(post.CoverImageID),
+		Pattern:     websitePatternDTO(post.Pattern),
 		PublishedAt: nullableValue(post.PublishedAt), Version: post.Version, CreatedAt: post.CreatedAt, UpdatedAt: post.UpdatedAt,
 	}
 }
@@ -274,6 +275,22 @@ func (s *Server) GetWebsitePost(
 	return openapi.GetWebsitePost200JSONResponse(websitePostDTO(post)), nil
 }
 
+func websitePatternDTO(value *string) nullable.Nullable[openapi.WebsitePostPattern] {
+	if value == nil {
+		return nullable.NewNullNullable[openapi.WebsitePostPattern]()
+	}
+	return nullable.NewNullableWithValue(openapi.WebsitePostPattern(*value))
+}
+
+func websitePattern(value nullable.Nullable[openapi.WebsitePostPattern]) *string {
+	pattern, err := value.Get()
+	if err != nil {
+		return nil
+	}
+	name := string(pattern)
+	return &name
+}
+
 func (s *Server) CreateWebsitePost(
 	ctx context.Context,
 	r openapi.CreateWebsitePostRequestObject,
@@ -286,6 +303,7 @@ func (s *Server) CreateWebsitePost(
 		Slug: r.Body.Slug, Title: websiteText(r.Body.Title), Summary: websiteText(r.Body.Summary), Body: websiteText(r.Body.Body),
 		LinkLabel: websiteTextPointer(r.Body.LinkLabel), LinkURL: optionalValue(r.Body.LinkUrl), ColorID: r.Body.ColorId,
 		BannerImageID: uuidNullable(r.Body.BannerImageId), CoverImageID: uuidNullable(r.Body.CoverImageId),
+		Pattern: websitePattern(r.Body.Pattern),
 	}, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
@@ -305,6 +323,7 @@ func (s *Server) UpdateWebsitePost(
 		Slug: r.Body.Slug, Title: websiteText(r.Body.Title), Summary: websiteText(r.Body.Summary), Body: websiteText(r.Body.Body),
 		LinkLabel: websiteTextPointer(r.Body.LinkLabel), LinkURL: optionalValue(r.Body.LinkUrl), ColorID: r.Body.ColorId,
 		BannerImageID: uuidNullable(r.Body.BannerImageId), CoverImageID: uuidNullable(r.Body.CoverImageId),
+		Pattern: websitePattern(r.Body.Pattern),
 	}, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
@@ -447,6 +466,12 @@ func (s *Server) GetWebsiteMaterial(
 		Types: convertAll(material.Types, func(item website.MaterialType) openapi.WebsiteMaterialType {
 			return openapi.WebsiteMaterialType{
 				Id: item.ID, Name: item.Name, GroupId: nullableUUIDValue(item.GroupID), ShowAll: item.ShowAll,
+				PublicName: websiteTextNullable(item.PublicName),
+				Variants: convertAll(item.Variants, func(variant website.MaterialVariant) openapi.WebsiteMaterialVariant {
+					return openapi.WebsiteMaterialVariant{
+						Id: variant.ID, Name: variant.Name, PublicName: websiteTextNullable(variant.PublicName),
+					}
+				}),
 			}
 		}),
 		Articles: convertAll(material.Articles, func(item website.MaterialArticle) openapi.WebsiteMaterialArticle {
@@ -524,6 +549,26 @@ func (s *Server) SetWebsiteMaterialType(
 	return openapi.SetWebsiteMaterialType204Response{}, nil
 }
 
+func (s *Server) SetWebsiteMaterialTypeNames(
+	ctx context.Context,
+	r openapi.SetWebsiteMaterialTypeNamesRequestObject,
+) (openapi.SetWebsiteMaterialTypeNamesResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	variants := convertAll(r.Body.Variants, func(item openapi.WebsiteMaterialVariantName) website.VariantName {
+		return website.VariantName{ID: item.Id, Name: websiteTextPointer(item.PublicName)}
+	})
+	err = s.website.SetMaterialNames(
+		ctx, p, r.MaterialTypeId, websiteTextPointer(r.Body.PublicName), variants, requestIDPointer(ctx),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.SetWebsiteMaterialTypeNames204Response{}, nil
+}
+
 func (s *Server) SetWebsiteMaterialArticle(
 	ctx context.Context,
 	r openapi.SetWebsiteMaterialArticleRequestObject,
@@ -557,7 +602,8 @@ func websiteDeviceDTO(device website.Device) openapi.WebsiteDevice {
 		Summary: websiteTextDTO(device.Summary), Specs: convertAll(device.Specs, websiteSpecDTO), Ideas: convertAll(device.Ideas, websiteTextDTO),
 		Steps: convertAll(device.Steps, websiteTextDTO), ImageId: nullableUUIDValue(device.ImageID),
 		SceneImageId: nullableUUIDValue(device.SceneImageID), MaterialGroupId: nullableUUIDValue(device.MaterialGroupID),
-		MachineIds: device.MachineIDs, Published: device.Published, ShowLive: device.ShowLive, Position: device.Position, Version: device.Version,
+		MachineIds: device.MachineIDs, Published: device.Published, ShowLive: device.ShowLive, OnStartPage: *device.OnStartPage,
+		Position: device.Position, Version: device.Version,
 	}
 }
 
@@ -566,7 +612,7 @@ func websiteDeviceInput(body openapi.WebsiteDeviceInput) website.DeviceInput {
 		Slug: body.Slug, Name: body.Name, Category: websiteText(body.Category), Kind: websiteText(body.Kind), Summary: websiteText(body.Summary),
 		Specs: convertAll(body.Specs, websiteSpec), Ideas: convertAll(body.Ideas, websiteText), Steps: convertAll(body.Steps, websiteText),
 		ImageID: uuidNullable(body.ImageId), SceneImageID: uuidNullable(body.SceneImageId), MaterialGroupID: uuidNullable(body.MaterialGroupId),
-		MachineIDs: body.MachineIds, Published: body.Published, ShowLive: body.ShowLive, Position: body.Position,
+		MachineIDs: body.MachineIds, Published: body.Published, ShowLive: body.ShowLive, OnStartPage: body.OnStartPage, Position: body.Position,
 	}
 }
 
@@ -617,7 +663,7 @@ func (s *Server) UpdateWebsiteDevice(
 	device, err := s.website.UpdateDevice(ctx, p, r.DeviceId, b.ExpectedVersion, websiteDeviceInput(openapi.WebsiteDeviceInput{
 		Slug: b.Slug, Name: b.Name, Category: b.Category, Kind: b.Kind, Summary: b.Summary, Specs: b.Specs, Ideas: b.Ideas, Steps: b.Steps,
 		ImageId: b.ImageId, SceneImageId: b.SceneImageId, MaterialGroupId: b.MaterialGroupId, MachineIds: b.MachineIds,
-		Published: b.Published, ShowLive: b.ShowLive, Position: b.Position,
+		Published: b.Published, ShowLive: b.ShowLive, OnStartPage: b.OnStartPage, Position: b.Position,
 	}), requestIDPointer(ctx))
 	if err != nil {
 		return nil, err

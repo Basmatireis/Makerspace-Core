@@ -117,6 +117,9 @@ func (s *Server) UpdateEvent(
 			PublicTitle:         nullableStringPointer(r.Body.PublicTitle),
 			PublicDescription:   nullableStringPointer(r.Body.PublicDescription),
 			PublicLocation:      nullableStringPointer(r.Body.PublicLocation),
+			PublicTitleEn:       nullableStringPointer(r.Body.PublicTitleEn),
+			PublicDescriptionEn: nullableStringPointer(r.Body.PublicDescriptionEn),
+			PublicLocationEn:    nullableStringPointer(r.Body.PublicLocationEn),
 			PublicSignupEnabled: r.Body.PublicSignupEnabled,
 			Pinned:              r.Body.Pinned,
 			ExpectedVersion:     r.Body.ExpectedVersion,
@@ -288,10 +291,15 @@ func eventDTO(item events.Event) openapi.Event {
 		PublicTitle:          nullablePointer[string](item.PublicTitle, func(v string) string { return v }),
 		PublicDescription:    nullablePointer[string](item.PublicDescription, func(v string) string { return v }),
 		PublicLocation:       nullablePointer[string](item.PublicLocation, func(v string) string { return v }),
+		PublicTitleEn:        nullableValue(item.PublicTitleEn),
+		PublicDescriptionEn:  nullableValue(item.PublicDescriptionEn),
+		PublicLocationEn:     nullableValue(item.PublicLocationEn),
 		PublicId:             item.PublicID,
 		IsPublic:             item.IsPublic,
 		PublicSignupEnabled:  item.PublicSignupEnabled,
 		HasBanner:            item.HasBanner,
+		OverviewDrawing:      eventDrawingDTO(item.OverviewDrawing),
+		PageDrawing:          eventDrawingDTO(item.PageDrawing),
 		ClosedAt:             nullablePointer(item.ClosedAt, func(v time.Time) time.Time { return v }),
 		RangeStartsAt:        nullablePointer(item.RangeStartsAt, func(v time.Time) time.Time { return v }),
 		RangeEndsAt:          nullablePointer(item.RangeEndsAt, func(v time.Time) time.Time { return v }),
@@ -352,6 +360,13 @@ func eventColorInput(value nullable.Nullable[openapi.EventColor]) *string {
 	}
 	color := value.MustGet()
 	return &color
+}
+
+func eventDrawingDTO(value *string) nullable.Nullable[openapi.EventDrawing] {
+	if value == nil {
+		return nullable.NewNullNullable[openapi.EventDrawing]()
+	}
+	return nullable.NewNullableWithValue(openapi.EventDrawing(*value))
 }
 
 func eventColorDTO(value *string) nullable.Nullable[openapi.EventColor] {

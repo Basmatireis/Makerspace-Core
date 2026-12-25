@@ -6,14 +6,16 @@ The public website is a separate application in its own repository. Core owns it
 
 Texts are German with an optional English version. Without one the API returns `en: null` and the website shows the German text. Post bodies are Markdown; the website must not render raw HTML from them.
 
-| Content  | Meaning                                                                                                                                                                                                                 |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Post     | A contribution with its own page. `publishedAt` null is a draft, a future moment a planned post that appears by itself.                                                                                                 |
-| Notice   | Not a post: a banner with a short text beside it, on top of the news, for a period. The public API returns one, the active notice that started last.                                                                    |
-| Device   | The description of a machine or workplace. It may stand for several machines; a machine belongs to at most one description.                                                                                             |
-| Material | Groups (the sections of the material page), the material types in them, and per article whether it is shown and under which name. New material is never public by itself, unless its type is set to show every article. |
-| Image    | PNG, JPEG or WebP up to 20 MiB, with description, credit and licence. Metadata such as the place is removed on upload; only the orientation stays.                                                                      |
-| Colour   | Fills the banner of a post or notice without a banner image. Its default image is the cover of posts that have none.                                                                                                    |
+| Content  | Meaning                                                                                                                                                                                                                                                         |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Post     | A contribution with its own page. `publishedAt` null is a draft, a future moment a planned post that appears by itself.                                                                                                                                         |
+| Notice   | Not a post: a banner with a short text beside it, on top of the news, for a period. The public API returns one, the active notice that started last.                                                                                                            |
+| Device   | The description of a machine or workplace. It may stand for several machines; a machine belongs to at most one description.                                                                                                                                     |
+| Material | Groups (the sections of the material page), the material types in them, per article whether it is shown and under which name, and names for the types and their variants. New material is never public by itself, unless its type is set to show every article. |
+| Image    | PNG, JPEG or WebP up to 20 MiB, with description, credit and licence. Metadata such as the place is removed on upload; only the orientation stays.                                                                                                              |
+| Colour   | Fills the banner of a post or notice without a banner image. Its default image is the cover of posts that have none; without a default image the website shows a pattern.                                                                                       |
+
+A post without a picture gets a pattern in its colour on the website. `pattern` names the one chosen for the post: a machine that stands out among the others, or a general one (`WebsitePostPattern` in the contract). When it is null, or a name the website does not know, the website picks one by the title.
 
 A new post or notice without a chosen colour gets a random one that differs from the newest entry's. At least one colour always exists. Images and colours in use cannot be deleted (409 `website_in_use` lists where).
 
@@ -37,22 +39,38 @@ A new post or notice without a chosen colour gets a random one that differs from
 | `GET /public/website/material`                  | The groups with what is in them; articles that look the same to a visitor are one entry              |
 | `GET /public/website/devices`                   | The published devices                                                                                |
 | `GET /public/website/machines`                  | Status, expected return and, for connected printers, state and progress of machines (see below)      |
-| `GET /public/website/calendar`                  | Breaks, public holidays and public events of up to 400 days                                          |
+| `GET /public/website/calendar`                  | Breaks, public holidays, public events of up to 400 days and all competencies to show                |
+| `GET /public/website/events`                    | The published events, upcoming or past (`scope`, `limit`, `offset`, `hasMore`)                       |
 | `GET /public/website/images/{imageId}/{sha256}` | The bytes of an image that something public uses; the address changes with the content, so it caches |
 
-Open days come from the existing `GET /public/open-days`.
+Open days come from the existing `GET /public/open-days`, one event with its programme, files and places from `GET /public/events/{publicId}`.
 
 The API is stable for the website: fields are added, not renamed or removed. It never returns quantities, prices, manufacturers, storage places, jobs or names of people. Machines whose running job was hidden from signage are left out. Everything not public answers 404, like something that does not exist.
 
 **Machine status.** A machine is listed only when it belongs to a published device with the switch "Show whether the machines are free or out of order, when they are back, and their progress", which is off for a new device. `status` comes from the machine's one status ([working-groups.md](working-groups.md#status-of-machines-and-places)) and its runs, the first that applies:
 
 1. `out_of_order` or `maintenance`, the machine's status. `availableFrom` is its "back around" date, null without one or once the day has passed.
-2. `in_use` while a run is running, recorded or entered by hand (until its planned end), or while the printer itself reports a print.
-3. `available`. The status `limited` is not shown separately and counts as usable.
+2. `in_use` while a run is running, recorded or entered by hand (until its planned end), or while the printer itself reports a print. A recorded run whose estimated end passed more than 12 hours ago no longer counts while the connector is offline or disconnected from the printer, because nothing would report its end. The run itself stays open in the logbook.
+3. `available`.
+
+`limited` is true while the machine has the status `limited`: it can be used, so `status` is `available` or `in_use`.
 
 `state`, `progressPercent` and `remainingMinutes` come from the printer connector; without one `state` is `unknown`, while `status` is still right. The note of a status is never returned.
 
-An article is shown under its name for the website, else its colour, else its name in the inventory. Names the inventory builds itself contain the manufacturer; then the material type is shown. A manufacturer that staff typed into a colour or a website name is not recognised.
+`onStartPage` says whether the home page lists the machine under what is running. It is a second switch of the device and only counts together with the first one. It is off for a new device; migration 00181 switched it on for devices with 3D printers.
+
+An article is shown under its name for the website, else its colour, else its name in the inventory. Names the inventory builds itself contain the manufacturer; then the material type is shown. Material types and variants have names for the website too (`typeName`, `variantName`), else those of the inventory (`type`, `variant`). A manufacturer that staff typed into a colour or a website name is not recognised.
+
+## Events
+
+Events are planned in the app under Events ([events.md](events.md)). The website gets every event whose public page is on, so an event that must not be listed must not be published. Nothing names helpers or attendees.
+
+- **List.** `scope=upcoming` returns what has not ended, cancelled events included (`status`), earliest first; `scope=past` completed events and confirmed ones that have ended, latest first. The time is that of the public programme, or of the public shifts when there is no public programme. `description` is the full text; the website shortens it for cards.
+- **Colour.** `color` is always set: the chosen colour, else the one the app derives.
+- **Registration.** `registration` is null when nobody has to register. Its `state` is about people without an account: `open`, `full`, `members_only` or `closed`; `freePlaces` adds up the registrations that are open.
+- **Banners.** An event has a banner for the overview (`hasBanner` and `drawing` in the list) and one for its own page (the same fields in `/public/events/{publicId}`). With `hasBanner` the image is at `/public/events/{publicId}/banner`, with `?place=overview` for the overview. Without one `drawing` names the drawing to show (`EventDrawing` in the contract); when that is null, or a name the website does not know, the website chooses. `bannerTextColor` of the page is set when the image is meant to fill the whole head of the page: the text on it then has this colour, and with `bannerBackgroundColor` it stands in a box of that colour. When it is null, or missing in an older version, the image stands beside the text. The page's fields already contain the choice for the overview when none was made for the page.
+- **English.** Titles, descriptions and places of events and programme items have an optional English version. Shifts, positions and file descriptions have none.
+- **Signing up.** The server of the website calls `POST /public/events/{publicId}/email-codes`, `…/signups` and `…/attendance/{eventAttendanceId}/registrations` with `X-Website-Key`. All its visitors then share a limit of 500 signups and codes within 15 minutes instead of the 20 of one address, so the website has to limit requests per client itself. `managementUrl` leads to `<address>/events/signup/manage#token=<token>` for helpers and `<address>/events/registration/manage#token=<token>` for registrations; the website has to serve both pages. Their server passes the token as `X-Event-Signup-Token`, together with the key, to `/public/event-signups/current` (read, change, `/cancel`) and `/public/event-registrations/current/cancel`. Without the key these calls work only from the app's own pages, and the links lead to the app.
 
 ## Visitor accounts
 
@@ -75,10 +93,14 @@ Visitors sign in on the website with their account of the app and see their jobs
 | `GET /website-account/jobs`, `GET /website-account/jobs/{jobId}`                    | The visitor's jobs; one with material, prints and the order it is on       |
 | `GET /website-account/costs`                                                        | Jobs not on an order yet, open and finished orders                         |
 | `GET /print-pages/{runId}` and its timelapse, file and preview content              | A recorded print                                                           |
+| `GET /website-account/event-signups`, `POST …/{signupId}/cancel`                    | What the visitor signed up for at events, upcoming and past; cancels one   |
+| `POST /website-account/events/{publicId}/signups`, `…/registrations`                | Signs the visitor up as a helper or registers them, without a code         |
 | `GET /me/notifications/settings` and the `PUT` operations for consents and channels | The visitor's notification settings                                        |
 | `POST /auth/logout`                                                                 | Ends the session                                                           |
 
 Everything is limited to jobs and orders whose recipient is the visitor as a person; jobs for an organization are left out. Anything else answers 404. Mails link prints to `<address>/account/prints/{runId}` for people who cannot sign in to the app with a password. The website has to serve these two pages.
+
+**Events.** A visitor signs up with the name of their account, so without a code. A website session has no permissions, whatever the account's roles are: it takes only what people without an account can take on the public page, everything else is 409 `signup_unavailable`. Members register for the rest in the app. The app shows these signups like those of any member. Signups made with an emailed code belong to no account: they are not listed and are managed with their link.
 
 ## Data
 

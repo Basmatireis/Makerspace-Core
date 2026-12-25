@@ -25,6 +25,7 @@ import type {
   EventSignupList,
   EventSignupRequest,
   EventSignupResult,
+  GetPublicEventBannerParams,
   PublicEvent,
   PublicEventRegistrationRequest,
   PublicEventRegistrationResult,
@@ -82,6 +83,9 @@ export const getCreatePublicEventSignupUrl = (publicId: string,) => {
   return `/api/v1/public/events/${publicId}/signups`
 }
 
+/**
+ * With the website's key (`X-Website-Key`) the call counts as the website's server: all its visitors share a higher limit, and `managementUrl` leads to `/events/signup/manage` on the website. A wrong key is 401.
+ */
 export const createPublicEventSignup = async (publicId: string,
     eventSignupRequest: EventSignupRequest, options?: Parameters<typeof apiFetch>[1]): Promise<EventSignupResult> => {
 
@@ -117,17 +121,29 @@ export const downloadPublicEventFile = async (publicId: string,
 );}
 
 
-export const getGetPublicEventBannerUrl = (publicId: string,) => {
+export const getGetPublicEventBannerUrl = (publicId: string,
+    params?: GetPublicEventBannerParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/public/events/${publicId}/banner`
+  return stringifiedParams.length > 0 ? `/api/v1/public/events/${publicId}/banner?${stringifiedParams}` : `/api/v1/public/events/${publicId}/banner`
 }
 
-export const getPublicEventBanner = async (publicId: string, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
+/**
+ * The image of an event on the website. `overview` is the one of the list (`hasBanner` in `/public/website/events`), `page` the one of its own page (`hasBanner` in `/public/events/{publicId}`), which is that of the overview when nothing was chosen for the page.
+ */
+export const getPublicEventBanner = async (publicId: string,
+    params?: GetPublicEventBannerParams, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
 
-  return apiFetch<Blob>(getGetPublicEventBannerUrl(publicId),
+  return apiFetch<Blob>(getGetPublicEventBannerUrl(publicId,params),
   {
     ...options,
     method: 'GET'
@@ -208,6 +224,8 @@ export const getRequestPublicEventEmailCodeUrl = (publicId: string,) => {
 /**
  * Mails a six-digit code that confirms an e-mail address for a helper signup or a registration without an
  * account. The code is valid for 15 minutes and five attempts. 503 `mail_unavailable` without mail delivery.
+ * With the website's key (`X-Website-Key`) the call counts as the website's server: all its visitors share a higher
+ * limit. A wrong key is 401.
  */
 export const requestPublicEventEmailCode = async (publicId: string,
     eventEmailCodeRequest: EventEmailCodeRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
@@ -235,6 +253,9 @@ export const getCreatePublicEventRegistrationUrl = (publicId: string,
  * Registers on the public page without an account: with a name and an e-mail address confirmed by `emailCode`
  * where the registration takes `verified` signups, or with `anonymous: true` where it takes `anonymous` ones.
  * Every refusal is 409 `signup_unavailable`; a wrong code is 422 `email_code_invalid`.
+ * With the website's key (`X-Website-Key`) the call counts as the website's server: all its visitors share a higher
+ * limit, and `managementUrl` leads to
+ * `/events/registration/manage` on the website. A wrong key is 401.
  */
 export const createPublicEventRegistration = async (publicId: string,
     eventAttendanceId: string,

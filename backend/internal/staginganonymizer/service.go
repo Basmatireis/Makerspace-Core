@@ -99,7 +99,6 @@ func (s *Service) Anonymize(ctx context.Context, baseURL string) (Result, error)
 		{"delete kiosk staff unlocks", q.DeleteKioskStaffUnlocks},
 		{"delete visit upload links", q.DeleteVisitUploadLinks},
 		{"replace device tokens", q.ReplaceManagedDeviceTokens},
-		{"disable signage web embeds", q.DisableSignageWebEmbeds},
 		{"clear printer secrets", q.ClearPrinterConnectorSecrets},
 		{"clear website connection", q.ClearWebsiteConnection},
 

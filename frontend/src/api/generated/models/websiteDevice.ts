@@ -48,6 +48,8 @@ export interface WebsiteDevice {
   published: boolean;
   /** Shows the live state and progress of the linked machines. */
   showLive: boolean;
+  /** Lists the linked machines among what is running on the home page; only counts with showLive. */
+  onStartPage: boolean;
   /**
      * @minimum 0
      * @maximum 100000

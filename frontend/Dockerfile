@@ -3,7 +3,7 @@
 # The dependency install and the Vite build run once on the build platform: the static output does
 # not depend on the target architecture, so only the final nginx stage is per platform (and it only
 # copies files).
-FROM --platform=$BUILDPLATFORM node:26.13.1-alpine3.24 AS base
+FROM --platform=$BUILDPLATFORM node:26.14.0-alpine3.24 AS base
 
 WORKDIR /workspace/frontend
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml frontend/.pnpmfile.cjs ./
@@ -35,7 +35,7 @@ COPY frontend/nginx/default.conf /etc/nginx/conf.d/default.conf
 # The entrypoint script rewrites allowed-clients.conf at start (/etc/nginx is writable by the nginx user).
 COPY frontend/nginx/allowed-clients.conf /etc/nginx/allowed-clients.conf
 COPY --chmod=755 frontend/nginx/40-allowed-clients.sh /docker-entrypoint.d/40-allowed-clients.sh
-COPY frontend/nginx/security-headers.conf frontend/nginx/security-headers-embed.conf frontend/nginx/csp-app.conf frontend/nginx/csp-player.conf frontend/nginx/csp-embed.conf /etc/nginx/snippets/
+COPY frontend/nginx/security-headers.conf frontend/nginx/csp-app.conf frontend/nginx/csp-player.conf /etc/nginx/snippets/
 COPY --from=build /workspace/frontend/dist/ /usr/share/nginx/html/
 COPY LICENSE NOTICE /licenses/
 

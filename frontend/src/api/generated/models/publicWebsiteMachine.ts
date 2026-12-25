@@ -25,7 +25,11 @@ import type { WebsiteSlug } from './websiteSlug';
 export interface PublicWebsiteMachine {
   name: string;
   device: WebsiteSlug;
+  /** Whether the home page lists it among what is running; the switch of its device. */
+  onStartPage: boolean;
   status: PublicWebsiteMachineStatus;
+  /** The machine works with limits; only with available and in_use. */
+  limited: boolean;
   /**
      * Expected day the machine works again; only with maintenance and out_of_order, null when unknown or already past.
      * @nullable

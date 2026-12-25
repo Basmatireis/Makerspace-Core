@@ -6,7 +6,7 @@ import { PermissionId } from '../../api/generated/models';
 import { App } from '../../app/App';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
-import { ids, materialFixture, mockWebsite, postFixture } from './testFixtures';
+import { colorFixture, ids, materialFixture, mockWebsite, postFixture } from './testFixtures';
 
 const editor = [PermissionId.websiteread, PermissionId.websitemanage];
 const publisher = [...editor, PermissionId.websitepublish];
@@ -53,6 +53,7 @@ describe('Website area', () => {
         linkUrl: null,
         bannerImageId: null,
         coverImageId: null,
+        pattern: null,
       }),
     );
     // Without the right to publish the draft can be saved but not published.
@@ -66,6 +67,26 @@ describe('Website area', () => {
       { timeout: 5000 },
     );
     expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+  });
+
+  it('chooses the pattern of a post without a picture', async () => {
+    mockWebsite(editor);
+    let body: { pattern?: unknown } = {};
+    server.use(
+      http.get('*/api/v1/website/colors', () => HttpResponse.json({ items: [colorFixture({ defaultImageId: null })] })),
+      http.put('*/api/v1/website/posts/:id', async ({ request }) => {
+        body = (await request.json()) as typeof body;
+        return HttpResponse.json(postFixture({ version: 4, pattern: 'community' }));
+      }),
+    );
+    renderRoute(<App />, `/website/posts/${ids.post}`);
+    const user = userEvent.setup();
+    const select = await screen.findByRole('combobox', { name: /Pattern/ });
+    expect(select).toHaveTextContent('Automatic, by title');
+    await user.click(select);
+    await user.click(screen.getByRole('option', { name: 'Community' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(body.pattern).toBe('community'));
   });
 
   it('publishes a post with its version', async () => {
@@ -135,6 +156,31 @@ describe('Website area', () => {
     await waitFor(() => expect(body).toEqual({ id: ids.red, shown: false, publicName: null }));
   });
 
+  it('translates a material type and its variants', async () => {
+    mockWebsite(publisher, { material: materialFixture(true) });
+    let body: unknown;
+    server.use(
+      http.put('*/api/v1/website/material/types/:id/names', async ({ request, params }) => {
+        body = { id: params.id, ...((await request.json()) as object) };
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderRoute(<App />, '/website/material');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /PLA.*on the website/ }));
+    await user.click(screen.getByRole('button', { name: 'Names of the type and its variants' }));
+    await user.type(await screen.findByLabelText('Matte (German)'), 'Matt');
+    await user.type(screen.getByLabelText('Matte (English, optional)'), 'Matte');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(body).toEqual({
+        id: ids.type,
+        publicName: null,
+        variants: [{ id: ids.variant, publicName: { de: 'Matt', en: 'Matte' } }],
+      }),
+    );
+  });
+
   it('does not let somebody without the right to publish change the material', async () => {
     mockWebsite(editor);
     renderRoute(<App />, '/website/material');
@@ -142,6 +188,7 @@ describe('Website area', () => {
     await user.click(await screen.findByRole('button', { name: /PLA.*on the website/ }));
     expect(screen.getByRole('checkbox', { name: 'Rot · Maker' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'New group' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Names? of the type/ })).not.toBeInTheDocument();
   });
 
   it('saves a device with its linked machine and material group', async () => {

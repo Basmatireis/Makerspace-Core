@@ -184,29 +184,29 @@ func TestEventAttendancePublicRegistration(t *testing.T) {
 		t.Fatalf("public attendance = %#v, err=%v", public.Attendance, err)
 	}
 
-	result, err := e.events.RegisterPublic(ctx, fixture.event.PublicID, "203.0.113.10", anonymous.ID,
+	result, err := e.events.RegisterPublic(ctx, fixture.event.PublicID, events.Caller{IP: "203.0.113.10"}, anonymous.ID,
 		events.PublicRegistrationInput{Anonymous: true}, nil)
 	if err != nil || !result.Attendee.IsAnonymous || result.ManagementURL != nil {
 		t.Fatalf("anonymous registration = %#v, err=%v", result, err)
 	}
 	// An anonymous registration is refused where only confirmed addresses are taken.
-	_, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, "203.0.113.11", verified.ID,
+	_, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, events.Caller{IP: "203.0.113.11"}, verified.ID,
 		events.PublicRegistrationInput{Anonymous: true}, nil)
 	expectCode(t, err, "signup_unavailable", "anonymous on verified")
 
 	email := "lab.visitor@example.test"
-	_, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, "203.0.113.12", verified.ID,
+	_, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, events.Caller{IP: "203.0.113.12"}, verified.ID,
 		events.PublicRegistrationInput{FirstName: "Lab", LastName: "Visitor", Email: &email,
 			EmailCode: stringPointer("000000")}, nil)
 	expectCode(t, err, "email_code_invalid", "wrong code")
 	code := emailCode(t, e.events, fixture.event.PublicID, &email)
-	registered, err := e.events.RegisterPublic(ctx, fixture.event.PublicID, "203.0.113.12", verified.ID,
+	registered, err := e.events.RegisterPublic(ctx, fixture.event.PublicID, events.Caller{IP: "203.0.113.12"}, verified.ID,
 		events.PublicRegistrationInput{FirstName: "Lab", LastName: "Visitor", Email: &email, EmailCode: code}, nil)
 	if err != nil || registered.ManagementURL == nil || registered.Attendee.Source != events.AttendeeSourcePublic {
 		t.Fatalf("verified registration = %#v, err=%v", registered, err)
 	}
 	// A code works once.
-	_, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, "203.0.113.13", verified.ID,
+	_, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, events.Caller{IP: "203.0.113.13"}, verified.ID,
 		events.PublicRegistrationInput{FirstName: "Lab", LastName: "Visitor", Email: &email, EmailCode: code}, nil)
 	expectCode(t, err, "email_code_invalid", "reused code")
 	assertCount(t, e.pool, `SELECT count(*) FROM event_attendees WHERE management_token_digest IS NOT NULL`, 1)
@@ -231,7 +231,7 @@ func TestEventAttendancePublicRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, "203.0.113.14", members.ID,
+	_, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, events.Caller{IP: "203.0.113.14"}, members.ID,
 		events.PublicRegistrationInput{Anonymous: true}, nil)
 	expectCode(t, err, "signup_unavailable", "unlisted registration")
 	public, err = e.events.GetPublic(ctx, fixture.event.PublicID)
@@ -282,13 +282,13 @@ func TestEventPositionSignupRules(t *testing.T) {
 			t.Fatalf("public positions = %#v", item.Requirements)
 		}
 	}
-	anonymous, err := e.events.SignupAnonymous(ctx, fixture.event.PublicID, "203.0.113.30", events.AssignmentInput{
+	anonymous, err := e.events.SignupAnonymous(ctx, fixture.event.PublicID, events.Caller{IP: "203.0.113.30"}, events.AssignmentInput{
 		ShiftID: shift.ID, RequirementID: greeter, Anonymous: true,
 	}, nil)
 	if err != nil || !anonymous.Assignment.IsAnonymous || anonymous.ManagementURL != nil {
 		t.Fatalf("anonymous helper = %#v, err=%v", anonymous, err)
 	}
-	_, err = e.events.SignupAnonymous(ctx, fixture.event.PublicID, "203.0.113.31", events.AssignmentInput{
+	_, err = e.events.SignupAnonymous(ctx, fixture.event.PublicID, events.Caller{IP: "203.0.113.31"}, events.AssignmentInput{
 		ShiftID: shift.ID, RequirementID: laser, Anonymous: true,
 	}, nil)
 	expectCode(t, err, "signup_unavailable", "anonymous on members-only position")
@@ -347,7 +347,7 @@ func TestEventAttendancePublicRegistrationLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.exec(`UPDATE event_sessions SET is_public = false WHERE id = $1`, sessions[0].ID)
-	_, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, "203.0.113.40", onSession.ID,
+	_, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, events.Caller{IP: "203.0.113.40"}, onSession.ID,
 		events.PublicRegistrationInput{Anonymous: true}, nil)
 	expectCode(t, err, "signup_unavailable", "registration on an internal programme item")
 
@@ -364,7 +364,7 @@ func TestEventAttendancePublicRegistrationLimits(t *testing.T) {
 	results := make(chan error, 2)
 	for _, ip := range []string{"203.0.113.41", "203.0.113.42"} {
 		go func(ip string) {
-			_, raceErr := e.events.RegisterPublic(ctx, fixture.event.PublicID, ip, whole.ID, input, nil)
+			_, raceErr := e.events.RegisterPublic(ctx, fixture.event.PublicID, events.Caller{IP: ip}, whole.ID, input, nil)
 			results <- raceErr
 		}(ip)
 	}
@@ -381,7 +381,7 @@ func TestEventAttendancePublicRegistrationLimits(t *testing.T) {
 	var managementToken string
 	{
 		other := "repair.second@example.test"
-		registered, regErr := e.events.RegisterPublic(ctx, fixture.event.PublicID, "203.0.113.43", whole.ID,
+		registered, regErr := e.events.RegisterPublic(ctx, fixture.event.PublicID, events.Caller{IP: "203.0.113.43"}, whole.ID,
 			events.PublicRegistrationInput{FirstName: "Second", LastName: "Visitor", Email: &other,
 				EmailCode: emailCode(t, e.events, fixture.event.PublicID, &other)}, nil)
 		if regErr != nil {
@@ -570,7 +570,7 @@ func TestEventRegistrationWithoutHelperSignup(t *testing.T) {
 	if err != nil || public.PublicSignupEnabled || len(public.Attendance) != 1 || !public.Attendance[0].Open {
 		t.Fatalf("public = %#v, err=%v", public.Attendance, err)
 	}
-	if _, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, "203.0.113.40", attendance.ID,
+	if _, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, events.Caller{IP: "203.0.113.40"}, attendance.ID,
 		events.PublicRegistrationInput{Anonymous: true}, nil); err != nil {
 		t.Fatal(err)
 	}

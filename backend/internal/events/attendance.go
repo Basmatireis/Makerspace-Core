@@ -115,6 +115,8 @@ type PublicAttendance struct {
 	FreePlaces   *int
 	PublicSignup PublicSignup
 	Open         bool
+	// Full: it would take registrations without an account, but no place is left.
+	Full bool
 }
 
 func canManageAttendees(principal authorization.Principal) bool {
@@ -514,10 +516,22 @@ func (s *Service) CancelAttendee(
 	eventID, attendeeID uuid.UUID,
 	requestID *uuid.UUID,
 ) error {
-	manage := canManageAttendees(principal)
-	if !manage && !principal.Has(authorization.EventsSignup) {
+	if !canManageAttendees(principal) && !principal.Has(authorization.EventsSignup) {
 		return apperror.PermissionDenied
 	}
+	return s.cancelAttendee(ctx, principal, eventID, attendeeID, false, requestID)
+}
+
+// cancelAttendee is CancelAttendee without its permission check. With accountOnly, for a visitor of the website, it ends
+// only the principal's own, also while the published event is a draft again.
+func (s *Service) cancelAttendee(
+	ctx context.Context,
+	principal authorization.Principal,
+	eventID, attendeeID uuid.UUID,
+	accountOnly bool,
+	requestID *uuid.UUID,
+) error {
+	manage := !accountOnly && canManageAttendees(principal)
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -531,7 +545,7 @@ func (s *Service) CancelAttendee(
 	if err != nil {
 		return err
 	}
-	if EventStatus(event.Status) == EventStatusDraft && !canSeeDrafts(principal) {
+	if EventStatus(event.Status) == EventStatusDraft && (!accountOnly || !event.IsPublic) && !canSeeDrafts(principal) {
 		return apperror.NotFound
 	}
 	row, err := q.GetEventAttendeeForUpdate(ctx, eventsdb.GetEventAttendeeForUpdateParams{ID: attendeeID, EventID: eventID})
@@ -576,7 +590,8 @@ func (s *Service) CancelAttendee(
 // code where the registration takes verified signups, or without any details where it takes anonymous ones.
 func (s *Service) RegisterPublic(
 	ctx context.Context,
-	publicID, clientIP string,
+	publicID string,
+	caller Caller,
 	attendanceID uuid.UUID,
 	input PublicRegistrationInput,
 	requestID *uuid.UUID,
@@ -592,7 +607,7 @@ func (s *Service) RegisterPublic(
 		}
 		emailNormalized = &normalized
 	}
-	if !s.limiter.allow(clientIP, publicID, emailNormalized) {
+	if !s.limiter.allow(caller, publicID, emailNormalized) {
 		return PublicRegistrationResult{}, apperror.RateLimited(
 			"signup_rate_limited",
 			"Too many signup attempts",
@@ -654,7 +669,7 @@ func (s *Service) RegisterPublic(
 		s.releaseEmailCode(ctx, codeID)
 		return PublicRegistrationResult{}, err
 	}
-	url := strings.TrimRight(s.cfg.PublicBaseURL.String(), "/") + "/events/registration/manage#token=" + rawToken
+	url := s.managementURL(caller.WebsiteAddress, "/events/registration/manage", rawToken)
 	return PublicRegistrationResult{Attendee: attendee, ManagementURL: &url}, nil
 }
 
@@ -756,7 +771,8 @@ func publicAttendance(
 			if err != nil {
 				return nil, err
 			}
-			item.Open = block == "" && (item.FreePlaces == nil || *item.FreePlaces > 0)
+			hasRoom := item.FreePlaces == nil || *item.FreePlaces > 0
+			item.Open, item.Full = block == "" && hasRoom, block == "" && !hasRoom
 		}
 		result = append(result, item)
 	}
@@ -773,7 +789,7 @@ type attendeeRecord struct {
 	// checkRules applies the roles and trainings of the registration (a member registering themselves).
 	checkRules bool
 	// publicFlow is a registration on the public page: it needs a listed registration open to people without an
-	// account, and every refusal reads the same.
+	// account. Without a person every refusal reads the same.
 	publicFlow bool
 }
 
@@ -807,7 +823,7 @@ func (s *Service) createAttendee(
 		}
 	}
 	refuse := func(code, message string) error {
-		if record.publicFlow {
+		if record.publicFlow && record.personID == nil {
 			return signupUnavailable()
 		}
 		return apperror.New(http.StatusConflict, code, message)
@@ -897,15 +913,6 @@ func (s *Service) createAttendee(
 			return Attendee{}, refuse("training_missing", "A required training is missing")
 		}
 	}
-	if attendance.Capacity != nil {
-		count, err := q.CountActiveEventAttendees(ctx, attendanceID)
-		if err != nil {
-			return Attendee{}, err
-		}
-		if count >= int64(*attendance.Capacity) {
-			return Attendee{}, refuse("registration_full", "Registration is full")
-		}
-	}
 	if record.personID != nil {
 		exists, err := q.PersonHasActiveAttendee(
 			ctx,
@@ -927,6 +934,15 @@ func (s *Service) createAttendee(
 		}
 		if exists {
 			return Attendee{}, refuse("already_registered", "Already registered")
+		}
+	}
+	if attendance.Capacity != nil {
+		count, err := q.CountActiveEventAttendees(ctx, attendanceID)
+		if err != nil {
+			return Attendee{}, err
+		}
+		if count >= int64(*attendance.Capacity) {
+			return Attendee{}, refuse("registration_full", "Registration is full")
 		}
 	}
 	var creator *uuid.UUID

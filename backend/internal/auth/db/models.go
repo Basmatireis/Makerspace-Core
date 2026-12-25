@@ -199,14 +199,15 @@ type CashRegisterEntry struct {
 }
 
 type CompetencyCategory struct {
-	ID          uuid.UUID
-	Name        string
-	Description *string
-	Active      bool
-	SortOrder   int32
-	Version     int64
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID            uuid.UUID
+	Name          string
+	Description   *string
+	Active        bool
+	SortOrder     int32
+	Version       int64
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	ShowOnWebsite bool
 }
 
 type DeviceType struct {
@@ -244,6 +245,11 @@ type Event struct {
 	UpdatedAt           time.Time
 	Color               *string
 	PinnedAt            pgtype.Timestamptz
+	PublicTitleEn       *string
+	PublicDescriptionEn *string
+	PublicLocationEn    *string
+	OverviewDrawing     *string
+	PageDrawing         *string
 }
 
 type EventAttendance struct {
@@ -304,15 +310,18 @@ type EventEmailCode struct {
 }
 
 type EventFile struct {
-	ID          uuid.UUID
-	EventID     uuid.UUID
-	FileID      uuid.UUID
-	Description *string
-	Visibility  string
-	Version     int32
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	IsBanner    bool
+	ID                    uuid.UUID
+	EventID               uuid.UUID
+	FileID                uuid.UUID
+	Description           *string
+	Visibility            string
+	Version               int32
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	IsBanner              bool
+	IsOverviewBanner      bool
+	BannerTextColor       *string
+	BannerBackgroundColor *string
 }
 
 type EventInvitation struct {
@@ -327,18 +336,21 @@ type EventInvitation struct {
 }
 
 type EventSession struct {
-	ID          uuid.UUID
-	EventID     uuid.UUID
-	Name        *string
-	Location    *string
-	Description *string
-	StartsAt    time.Time
-	EndsAt      time.Time
-	IsPublic    bool
-	Status      string
-	Version     int32
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID            uuid.UUID
+	EventID       uuid.UUID
+	Name          *string
+	Location      *string
+	Description   *string
+	StartsAt      time.Time
+	EndsAt        time.Time
+	IsPublic      bool
+	Status        string
+	Version       int32
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	NameEn        *string
+	LocationEn    *string
+	DescriptionEn *string
 }
 
 type EventShift struct {
@@ -2252,7 +2264,7 @@ type SignageDefaultScene struct {
 
 type SignageDisplay struct {
 	ID                 uuid.UUID
-	ManagedDeviceID    *uuid.UUID
+	ManagedDeviceID    uuid.UUID
 	Name               string
 	Location           string
 	VisibleFromOutside bool
@@ -2264,7 +2276,6 @@ type SignageDisplay struct {
 	AspectWidth        int16
 	AspectHeight       int16
 	GroupID            *uuid.UUID
-	Kind               string
 	AllRuleNotices     bool
 }
 
@@ -2372,24 +2383,6 @@ type SignageScene struct {
 	FontFamily        string
 	FontAssetID       *uuid.UUID
 	Blocks            []byte
-}
-
-type SignageWebEmbed struct {
-	DisplayID           uuid.UUID
-	DisplayKind         string
-	EmbedKey            string
-	AllowedOrigins      []string
-	OpenDirectly        bool
-	Enabled             bool
-	CameraEnabled       bool
-	CameraMachineIds    []uuid.UUID
-	CameraViewerLimit   int16
-	TimelapseEnabled    bool
-	TimelapseCount      int16
-	TimelapseMaxAgeDays int16
-	LastLoadedAt        pgtype.Timestamptz
-	LoadsDay            pgtype.Date
-	LoadsCount          int32
 }
 
 type StaffingExcusal struct {
@@ -2711,6 +2704,7 @@ type WebsiteDevice struct {
 	Version         int64
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	OnStartPage     bool
 }
 
 type WebsiteDeviceMachine struct {
@@ -2758,6 +2752,16 @@ type WebsiteMaterialType struct {
 	ShowAll        bool
 }
 
+type WebsiteMaterialTypeName struct {
+	MaterialTypeID uuid.UUID
+	Name           []byte
+}
+
+type WebsiteMaterialVariantName struct {
+	VariantID uuid.UUID
+	Name      []byte
+}
+
 type WebsiteNotice struct {
 	ID            uuid.UUID
 	Title         []byte
@@ -2789,6 +2793,7 @@ type WebsitePost struct {
 	Version       int64
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	Pattern       *string
 }
 
 type WirefDeliverySetting struct {

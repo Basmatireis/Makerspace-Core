@@ -243,6 +243,18 @@ func (s *Service) Update(
 	if err != nil {
 		return Event{}, err
 	}
+	publicTitleEn, err := cleanEnglish(input.PublicTitleEn, publicTitle, "publicTitle", 200)
+	if err != nil {
+		return Event{}, err
+	}
+	publicDescriptionEn, err := cleanEnglish(input.PublicDescriptionEn, publicDescription, "publicDescription", 10000)
+	if err != nil {
+		return Event{}, err
+	}
+	publicLocationEn, err := cleanEnglish(input.PublicLocationEn, publicLocation, "publicLocation", 500)
+	if err != nil {
+		return Event{}, err
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return Event{}, err
@@ -284,6 +296,9 @@ func (s *Service) Update(
 			PublicTitle:         publicTitle,
 			PublicDescription:   publicDescription,
 			PublicLocation:      publicLocation,
+			PublicTitleEn:       publicTitleEn,
+			PublicDescriptionEn: publicDescriptionEn,
+			PublicLocationEn:    publicLocationEn,
 			PublicSignupEnabled: input.PublicSignupEnabled,
 			Pinned:              input.Pinned,
 			ID:                  id,
@@ -314,6 +329,9 @@ func (s *Service) Update(
 			"publicTitle",
 			"publicDescription",
 			"publicLocation",
+			"publicTitleEn",
+			"publicDescriptionEn",
+			"publicLocationEn",
 			"publicSignupEnabled",
 			"pinned",
 		},
@@ -653,9 +671,14 @@ func eventFromRow(row eventsdb.Event) Event {
 		PublicTitle:         row.PublicTitle,
 		PublicDescription:   row.PublicDescription,
 		PublicLocation:      row.PublicLocation,
+		PublicTitleEn:       row.PublicTitleEn,
+		PublicDescriptionEn: row.PublicDescriptionEn,
+		PublicLocationEn:    row.PublicLocationEn,
 		PublicID:            row.PublicID,
 		IsPublic:            row.IsPublic,
 		PublicSignupEnabled: row.PublicSignupEnabled,
+		OverviewDrawing:     row.OverviewDrawing,
+		PageDrawing:         row.PageDrawing,
 		ClosedAt:            pgTime(row.ClosedAt),
 		Version:             int64(row.Version),
 		CreatedAt:           row.CreatedAt,

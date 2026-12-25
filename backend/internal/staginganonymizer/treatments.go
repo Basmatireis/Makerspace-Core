@@ -15,7 +15,6 @@ const (
 	Neutral       Treatment = "replaced by a neutral text"
 	FileName      Treatment = "replaced by a neutral name that keeps the extension"
 	RandomToken   Treatment = "replaced by the digest of a random value"
-	RandomKey     Treatment = "replaced by a new random key"
 	Mailpit       Treatment = "pointed at staging's Mailpit"
 	ProductionKey Treatment = "cleared: encrypted with production's keys"
 )
@@ -107,10 +106,13 @@ var Tables = []Table{
 	}},
 	{Name: "event_email_codes", Emptied: EmptiedSignInState},
 	{Name: "event_sessions", Columns: map[string]Treatment{
-		"name":        Catalog,
-		"location":    Catalog,
-		"description": Catalog,
-		"status":      System,
+		"name":           Catalog,
+		"location":       Catalog,
+		"description":    Catalog,
+		"name_en":        Catalog,
+		"location_en":    Catalog,
+		"description_en": Catalog,
+		"status":         System,
 	}},
 	{Name: "event_shift_assignments", Columns: map[string]Treatment{
 		"first_name_snapshot":     FakeName,
@@ -133,15 +135,20 @@ var Tables = []Table{
 	{Name: "event_task_lists", Columns: map[string]Treatment{"name": Catalog, "description": Catalog}},
 	{Name: "event_tasks", Columns: map[string]Treatment{"title": Neutral, "description": Cleared, "status": System}},
 	{Name: "events", Columns: map[string]Treatment{
-		"name":                 Catalog,
-		"internal_description": Cleared,
-		"location":             Catalog,
-		"status":               System,
-		"public_title":         Catalog,
-		"public_description":   Catalog,
-		"public_location":      Catalog,
-		"public_id":            System,
-		"color":                System,
+		"name":                  Catalog,
+		"internal_description":  Cleared,
+		"location":              Catalog,
+		"status":                System,
+		"public_title":          Catalog,
+		"public_description":    Catalog,
+		"public_location":       Catalog,
+		"public_title_en":       Catalog,
+		"public_description_en": Catalog,
+		"public_location_en":    Catalog,
+		"public_id":             System,
+		"color":                 System,
+		"overview_drawing":      System,
+		"page_drawing":          System,
 	}},
 	{Name: "external_invoice_request_deliveries", Columns: map[string]Treatment{
 		"status":       System,
@@ -636,7 +643,7 @@ var Tables = []Table{
 		"player_version": System,
 		"errors":         System,
 	}},
-	{Name: "signage_displays", Columns: map[string]Treatment{"name": Catalog, "location": Catalog, "kind": System}},
+	{Name: "signage_displays", Columns: map[string]Treatment{"name": Catalog, "location": Catalog}},
 	{Name: "signage_notice_opt_ins"},
 	{Name: "signage_pairing_requests", Emptied: EmptiedSignInState},
 	{Name: "signage_publications", Columns: map[string]Treatment{"manifest": Catalog, "manifest_sha256": System}},
@@ -657,13 +664,6 @@ var Tables = []Table{
 		"theme":            System,
 		"blocks":           Catalog,
 		"font_family":      Catalog,
-	}},
-	// Embeds are switched off on staging and get a new key, so production embed codes do not reach staging.
-	{Name: "signage_web_embeds", Columns: map[string]Treatment{
-		"display_kind":       System,
-		"embed_key":          RandomKey,
-		"allowed_origins":    Catalog,
-		"camera_machine_ids": System,
 	}},
 	{Name: "staffing_excusals", Columns: map[string]Treatment{"reason": Cleared}},
 	{Name: "staffing_rule_exceptions"},
@@ -728,13 +728,16 @@ var Tables = []Table{
 	{Name: "website_material_groups", Columns: map[string]Treatment{
 		"slug": Catalog, "name": Catalog, "description": Catalog, "shape": System,
 	}},
+	{Name: "website_material_type_names", Columns: map[string]Treatment{"name": Catalog}},
 	{Name: "website_material_types"},
+	{Name: "website_material_variant_names", Columns: map[string]Treatment{"name": Catalog}},
 	{Name: "website_materials", Columns: map[string]Treatment{"name": Catalog}},
 	{Name: "website_notices", Columns: map[string]Treatment{
 		"title": Catalog, "description": Catalog, "link_label": Catalog, "link_url": Catalog,
 	}},
 	{Name: "website_posts", Columns: map[string]Treatment{
 		"slug": Catalog, "title": Catalog, "summary": Catalog, "body": Catalog, "link_label": Catalog, "link_url": Catalog,
+		"pattern": System,
 	}},
 	{Name: "working_group_columns", Columns: map[string]Treatment{"name": Catalog}},
 	{Name: "working_group_comments", Columns: map[string]Treatment{"text": Neutral}},

@@ -171,10 +171,15 @@ type Event struct {
 	PublicTitle          *string
 	PublicDescription    *string
 	PublicLocation       *string
+	PublicTitleEn        *string
+	PublicDescriptionEn  *string
+	PublicLocationEn     *string
 	PublicID             string
 	IsPublic             bool
 	PublicSignupEnabled  bool
 	HasBanner            bool
+	OverviewDrawing      *string
+	PageDrawing          *string
 	ClosedAt             *time.Time
 	Version              int64
 	CreatedAt            time.Time
@@ -205,6 +210,10 @@ type EventInput struct {
 	PublicTitle         *string
 	PublicDescription   *string
 	PublicLocation      *string
+	// The English texts need the German one; the website falls back to that.
+	PublicTitleEn       *string
+	PublicDescriptionEn *string
+	PublicLocationEn    *string
 	PublicSignupEnabled bool
 	// Pinned pins or unpins the event on the dashboard; nil leaves it as it is.
 	Pinned *bool
@@ -217,6 +226,8 @@ type Session struct {
 	ID, EventID          uuid.UUID
 	Name, Location       *string
 	Description          *string
+	NameEn, LocationEn   *string
+	DescriptionEn        *string
 	StartsAt, EndsAt     time.Time
 	IsPublic             bool
 	Status               SessionStatus
@@ -226,10 +237,12 @@ type Session struct {
 
 type SessionInput struct {
 	Name, Location, Description *string
-	StartsAt, EndsAt            time.Time
-	IsPublic                    bool
-	Status                      SessionStatus
-	ExpectedVersion             int64
+	// The English texts need the German one; the website falls back to that.
+	NameEn, LocationEn, DescriptionEn *string
+	StartsAt, EndsAt                  time.Time
+	IsPublic                          bool
+	Status                            SessionStatus
+	ExpectedVersion                   int64
 }
 
 type TaskList struct {
@@ -368,6 +381,8 @@ type AssignmentInput struct {
 	EmailCode *string
 	// Anonymous signs up without any details on a position that takes anonymous helpers.
 	Anonymous bool
+	// websiteAddress is where the management link leads instead of the app (Caller.WebsiteAddress).
+	websiteAddress string
 }
 
 type AssignmentUpdateInput struct {
@@ -392,14 +407,24 @@ type PublicEvent struct {
 	Title               string
 	Description         *string
 	Location            *string
+	TitleEn             *string
+	DescriptionEn       *string
+	LocationEn          *string
+	Color               string
 	Status              EventStatus
 	TimeZone            string
 	PublicSignupEnabled bool
 	HasBanner           bool
-	Sessions            []Session
-	Shifts              []PublicShift
-	Files               []EventFile
-	Attendance          []PublicAttendance
+	// BannerTextColor is set when the banner fills the head of the page behind the text; nil puts it beside the text.
+	BannerTextColor *string
+	// BannerBackgroundColor fills a box behind the text on the banner; nil for text right on the image.
+	BannerBackgroundColor *string
+	// Drawing is shown when there is no banner; nil leaves the choice to the website.
+	Drawing    *string
+	Sessions   []Session
+	Shifts     []PublicShift
+	Files      []EventFile
+	Attendance []PublicAttendance
 }
 
 type PublicShift struct {
@@ -408,15 +433,20 @@ type PublicShift struct {
 }
 
 type EventFile struct {
-	ID, EventID, FileID  uuid.UUID
-	Description          *string
-	Visibility           FileVisibility
-	IsBanner             bool
-	OriginalFilename     string
-	ContentType          string
-	SizeBytes            int64
-	Version              int64
-	CreatedAt, UpdatedAt time.Time
+	ID, EventID, FileID uuid.UUID
+	Description         *string
+	Visibility          FileVisibility
+	IsBanner            bool
+	IsOverviewBanner    bool
+	// BannerTextColor is set when the image fills the head of the event's page behind the text.
+	BannerTextColor *string
+	// BannerBackgroundColor fills a box behind the text on the banner; nil for text right on the image.
+	BannerBackgroundColor *string
+	OriginalFilename      string
+	ContentType           string
+	SizeBytes             int64
+	Version               int64
+	CreatedAt, UpdatedAt  time.Time
 }
 
 type Role struct {

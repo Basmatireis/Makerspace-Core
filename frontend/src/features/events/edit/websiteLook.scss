@@ -1,0 +1,190 @@
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/type' as *;
+@use '@carbon/styles/scss/theme' as theme;
+
+// How an event looks on the public website, and the choice of its banners.
+@font-face {
+  font-family: 'Sofia Sans Extra Condensed';
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url('~@fontsource/sofia-sans-extra-condensed/files/sofia-sans-extra-condensed-latin-900-normal.woff2')
+    format('woff2');
+}
+
+.evw-art {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.evw-art--drawing {
+  background: currentcolor;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}
+.evw-art--auto {
+  display: grid;
+  place-items: center;
+  border: 1px dashed currentcolor;
+  text-align: center;
+  @include type-style('label-01');
+}
+
+.evw-site {
+  display: grid;
+  gap: $spacing-06;
+  align-items: center;
+  padding: $spacing-07;
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+}
+.evw-site > .evw-art {
+  block-size: clamp(9rem, 26cqi, 16rem);
+}
+.evw-site--page > img.evw-art {
+  object-fit: contain;
+}
+// The image stands behind the text and fills the head of the page.
+.evw-site--filled {
+  position: relative;
+  align-items: stretch;
+  aspect-ratio: 2.6;
+  isolation: isolate;
+}
+.evw-site--filled > img.evw-art {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  block-size: 100%;
+  object-fit: cover;
+}
+@media (width < 42rem) {
+  .evw-site--filled {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.evw-site__text--box {
+  align-self: center;
+  padding: $spacing-06;
+}
+.evw-image {
+  display: grid;
+  gap: $spacing-06;
+  align-items: start;
+}
+.evw-image > .evw-site {
+  aspect-ratio: auto;
+  min-block-size: 14rem;
+}
+@media (width >= 42rem) {
+  .evw-image {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  .evw-image > .evw-site {
+    aspect-ratio: 2.6;
+  }
+}
+.evw-image > .cds--inline-notification {
+  grid-column: 1 / -1;
+  max-inline-size: none;
+}
+.evw-text-color {
+  display: flex;
+  gap: $spacing-05;
+  align-items: end;
+}
+.evw-text-color > .cds--form-item {
+  flex: none;
+}
+
+.evw-site__text {
+  display: grid;
+  gap: $spacing-05;
+  align-content: space-between;
+}
+.evw-site h3 {
+  font-family: 'Sofia Sans Extra Condensed', 'Arial Narrow', sans-serif;
+  font-size: clamp(2.5rem, 9cqi, 5.5rem);
+  font-weight: 900;
+  line-height: 0.88;
+  overflow-wrap: anywhere;
+  text-transform: uppercase;
+}
+.evw-site__mono {
+  font-family: monospace;
+  font-weight: 600;
+}
+.evw-site__intro {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.evw-site dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-05 $spacing-07;
+}
+.evw-site dd {
+  font-weight: 600;
+}
+
+.evl-public-tab__side {
+  align-content: start;
+  min-inline-size: 0;
+}
+
+.evw-places {
+  display: grid;
+  gap: $spacing-05;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  justify-self: stretch;
+}
+.evw-place {
+  display: grid;
+  gap: $spacing-04;
+  align-content: start;
+  justify-items: start;
+}
+.evw-place__art {
+  padding: $spacing-05;
+  aspect-ratio: 2;
+  inline-size: 100%;
+}
+.evw-place__art:has(> img) {
+  padding: 0;
+}
+.evw-place__text {
+  display: grid;
+  gap: $spacing-01;
+  overflow-wrap: anywhere;
+}
+
+.evw-upload {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-05;
+  align-items: center;
+  justify-content: space-between;
+}
+.evw-choices > div {
+  display: grid;
+  gap: $spacing-04;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+}
+.evw-choices .cds--tile {
+  display: grid;
+  gap: $spacing-03;
+  align-content: start;
+  padding: $spacing-04;
+  min-inline-size: 0;
+}
+.evw-choices .cds--tile .evw-art {
+  block-size: 6rem;
+}
+.evw-choices__label {
+  overflow-wrap: anywhere;
+  @include type-style('label-01');
+}
