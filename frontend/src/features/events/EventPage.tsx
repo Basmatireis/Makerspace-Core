@@ -349,10 +349,9 @@ export function EventPage() {
         {tab === 'tasks' && <TasksTab event={event} now={now} canManage={access.manage} />}
         {tab === 'invitations' && <InvitationsTab event={event} />}
         {tab === 'properties' && (
-          <div className="ev-stack">
-            <PublicPageTab event={event} now={now} canManage={access.manage} aside={eventCard} />
+          <PublicPageTab event={event} now={now} canManage={access.manage} aside={eventCard}>
             <EventFilesPanel eventId={event.id} canManage={access.manage} archived={false} />
-          </div>
+          </PublicPageTab>
         )}
       </div>
 

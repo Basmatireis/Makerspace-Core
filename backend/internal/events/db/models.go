@@ -248,6 +248,8 @@ type Event struct {
 	PublicTitleEn       *string
 	PublicDescriptionEn *string
 	PublicLocationEn    *string
+	OverviewDrawing     *string
+	PageDrawing         *string
 }
 
 type EventAttendance struct {
@@ -308,15 +310,18 @@ type EventEmailCode struct {
 }
 
 type EventFile struct {
-	ID          uuid.UUID
-	EventID     uuid.UUID
-	FileID      uuid.UUID
-	Description *string
-	Visibility  string
-	Version     int32
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	IsBanner    bool
+	ID                    uuid.UUID
+	EventID               uuid.UUID
+	FileID                uuid.UUID
+	Description           *string
+	Visibility            string
+	Version               int32
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	IsBanner              bool
+	IsOverviewBanner      bool
+	BannerTextColor       *string
+	BannerBackgroundColor *string
 }
 
 type EventInvitation struct {

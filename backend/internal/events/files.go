@@ -51,18 +51,21 @@ func (s *Service) ListFiles(
 		result = append(
 			result,
 			EventFile{
-				ID:               row.ID,
-				EventID:          row.EventID,
-				FileID:           row.FileID,
-				Description:      row.Description,
-				Visibility:       FileVisibility(row.Visibility),
-				IsBanner:         row.IsBanner,
-				OriginalFilename: row.OriginalFilename,
-				ContentType:      row.ContentType,
-				SizeBytes:        row.SizeBytes,
-				Version:          int64(row.Version),
-				CreatedAt:        row.CreatedAt,
-				UpdatedAt:        row.UpdatedAt,
+				ID:                    row.ID,
+				EventID:               row.EventID,
+				FileID:                row.FileID,
+				Description:           row.Description,
+				Visibility:            FileVisibility(row.Visibility),
+				IsBanner:              row.IsBanner,
+				IsOverviewBanner:      row.IsOverviewBanner,
+				BannerTextColor:       row.BannerTextColor,
+				BannerBackgroundColor: row.BannerBackgroundColor,
+				OriginalFilename:      row.OriginalFilename,
+				ContentType:           row.ContentType,
+				SizeBytes:             row.SizeBytes,
+				Version:               int64(row.Version),
+				CreatedAt:             row.CreatedAt,
+				UpdatedAt:             row.UpdatedAt,
 			},
 		)
 	}
@@ -171,18 +174,21 @@ func (s *Service) AttachFile(
 	}
 	attached = true
 	return EventFile{
-		ID:               row.ID,
-		EventID:          row.EventID,
-		FileID:           row.FileID,
-		Description:      row.Description,
-		Visibility:       FileVisibility(row.Visibility),
-		IsBanner:         row.IsBanner,
-		OriginalFilename: stored.OriginalFilename,
-		ContentType:      stored.ContentType,
-		SizeBytes:        stored.Size,
-		Version:          int64(row.Version),
-		CreatedAt:        row.CreatedAt,
-		UpdatedAt:        row.UpdatedAt,
+		ID:                    row.ID,
+		EventID:               row.EventID,
+		FileID:                row.FileID,
+		Description:           row.Description,
+		Visibility:            FileVisibility(row.Visibility),
+		IsBanner:              row.IsBanner,
+		IsOverviewBanner:      row.IsOverviewBanner,
+		BannerTextColor:       row.BannerTextColor,
+		BannerBackgroundColor: row.BannerBackgroundColor,
+		OriginalFilename:      stored.OriginalFilename,
+		ContentType:           stored.ContentType,
+		SizeBytes:             stored.Size,
+		Version:               int64(row.Version),
+		CreatedAt:             row.CreatedAt,
+		UpdatedAt:             row.UpdatedAt,
 	}, nil
 }
 
@@ -327,18 +333,21 @@ func (s *Service) UpdateFile(
 		return EventFile{}, err
 	}
 	return EventFile{
-		ID:               row.ID,
-		EventID:          row.EventID,
-		FileID:           row.FileID,
-		Description:      row.Description,
-		Visibility:       FileVisibility(row.Visibility),
-		IsBanner:         row.IsBanner,
-		OriginalFilename: current.OriginalFilename,
-		ContentType:      current.ContentType,
-		SizeBytes:        current.SizeBytes,
-		Version:          int64(row.Version),
-		CreatedAt:        row.CreatedAt,
-		UpdatedAt:        row.UpdatedAt,
+		ID:                    row.ID,
+		EventID:               row.EventID,
+		FileID:                row.FileID,
+		Description:           row.Description,
+		Visibility:            FileVisibility(row.Visibility),
+		IsBanner:              row.IsBanner,
+		IsOverviewBanner:      row.IsOverviewBanner,
+		BannerTextColor:       row.BannerTextColor,
+		BannerBackgroundColor: row.BannerBackgroundColor,
+		OriginalFilename:      current.OriginalFilename,
+		ContentType:           current.ContentType,
+		SizeBytes:             current.SizeBytes,
+		Version:               int64(row.Version),
+		CreatedAt:             row.CreatedAt,
+		UpdatedAt:             row.UpdatedAt,
 	}, nil
 }
 
@@ -422,18 +431,21 @@ func (s *Service) OpenFile(
 	}
 	file, reader, err := s.files.Open(ctx, row.FileID)
 	return EventFile{
-		ID:               row.ID,
-		EventID:          row.EventID,
-		FileID:           row.FileID,
-		Description:      row.Description,
-		Visibility:       FileVisibility(row.Visibility),
-		IsBanner:         row.IsBanner,
-		OriginalFilename: row.OriginalFilename,
-		ContentType:      row.ContentType,
-		SizeBytes:        row.SizeBytes,
-		Version:          int64(row.Version),
-		CreatedAt:        row.CreatedAt,
-		UpdatedAt:        row.UpdatedAt,
+		ID:                    row.ID,
+		EventID:               row.EventID,
+		FileID:                row.FileID,
+		Description:           row.Description,
+		Visibility:            FileVisibility(row.Visibility),
+		IsBanner:              row.IsBanner,
+		IsOverviewBanner:      row.IsOverviewBanner,
+		BannerTextColor:       row.BannerTextColor,
+		BannerBackgroundColor: row.BannerBackgroundColor,
+		OriginalFilename:      row.OriginalFilename,
+		ContentType:           row.ContentType,
+		SizeBytes:             row.SizeBytes,
+		Version:               int64(row.Version),
+		CreatedAt:             row.CreatedAt,
+		UpdatedAt:             row.UpdatedAt,
 	}, file, reader, err
 }
 
@@ -452,18 +464,21 @@ func (s *Service) OpenPublicFile(
 	}
 	file, reader, err := s.files.Open(ctx, row.FileID)
 	return EventFile{
-		ID:               row.ID,
-		EventID:          uuid.Nil,
-		FileID:           uuid.Nil,
-		Description:      row.Description,
-		Visibility:       FileVisibilityPublic,
-		IsBanner:         row.IsBanner,
-		OriginalFilename: row.OriginalFilename,
-		ContentType:      row.ContentType,
-		SizeBytes:        row.SizeBytes,
-		Version:          int64(row.Version),
-		CreatedAt:        row.CreatedAt,
-		UpdatedAt:        row.UpdatedAt,
+		ID:                    row.ID,
+		EventID:               uuid.Nil,
+		FileID:                uuid.Nil,
+		Description:           row.Description,
+		Visibility:            FileVisibilityPublic,
+		IsBanner:              row.IsBanner,
+		IsOverviewBanner:      row.IsOverviewBanner,
+		BannerTextColor:       row.BannerTextColor,
+		BannerBackgroundColor: row.BannerBackgroundColor,
+		OriginalFilename:      row.OriginalFilename,
+		ContentType:           row.ContentType,
+		SizeBytes:             row.SizeBytes,
+		Version:               int64(row.Version),
+		CreatedAt:             row.CreatedAt,
+		UpdatedAt:             row.UpdatedAt,
 	}, file, reader, err
 }
 
@@ -471,12 +486,13 @@ func (s *Service) OpenBanner(
 	ctx context.Context,
 	principal authorization.Principal,
 	eventID uuid.UUID,
+	place BannerPlace,
 ) (files.File, io.ReadCloser, error) {
 	q := eventsdb.New(s.pool)
 	if _, err := visibleEvent(ctx, q, principal, eventID); err != nil {
 		return files.File{}, nil, err
 	}
-	row, err := q.GetEventBanner(ctx, eventID)
+	row, err := q.GetEventBanner(ctx, eventsdb.GetEventBannerParams{EventID: eventID, OfPage: place == BannerPlacePage})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return files.File{}, nil, apperror.NotFound
 	}
@@ -487,8 +503,15 @@ func (s *Service) OpenBanner(
 	return file, reader, err
 }
 
-func (s *Service) OpenPublicBanner(ctx context.Context, publicID string) (files.File, io.ReadCloser, error) {
-	row, err := eventsdb.New(s.pool).GetPublicEventBanner(ctx, publicID)
+func (s *Service) OpenPublicBanner(
+	ctx context.Context,
+	publicID string,
+	place BannerPlace,
+) (files.File, io.ReadCloser, error) {
+	row, err := eventsdb.New(s.pool).GetPublicEventBanner(
+		ctx,
+		eventsdb.GetPublicEventBannerParams{PublicID: publicID, OfPage: place == BannerPlacePage},
+	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return files.File{}, nil, apperror.NotFound
 	}

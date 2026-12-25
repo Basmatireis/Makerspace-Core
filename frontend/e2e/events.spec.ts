@@ -509,6 +509,10 @@ test('walks through the event page tabs at desktop and narrow widths', async ({ 
   await expect(page.getByRole('heading', { name: 'Event', exact: true })).toBeVisible();
   await expect(page.getByLabel('Preview of the public page')).toBeVisible();
   await expectAccessible(page);
+  await page.getByRole('button', { name: 'Change banner in the overview' }).click();
+  await expect(page.getByRole('radio', { name: 'Automatic' })).toBeChecked();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Cancel' }).click();
   await expectNoHorizontalOverflow(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('tab', { name: 'Schedule' }).click();

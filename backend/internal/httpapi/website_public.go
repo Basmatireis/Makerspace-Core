@@ -283,7 +283,8 @@ func publicWebsiteEventListItem(item events.PublicListItem) openapi.PublicWebsit
 		PublicId: item.PublicID, Title: openapi.WebsiteText{De: item.Title, En: nullableValue(item.TitleEn)},
 		Description: optionalWebsiteText(item.Description, item.DescriptionEn),
 		Location:    optionalWebsiteText(item.Location, item.LocationEn),
-		Color:       item.Color, Status: openapi.EventStatus(item.Status), StartsAt: item.StartsAt, EndsAt: item.EndsAt,
+		Color:       item.Color, HasBanner: item.HasBanner, Drawing: eventDrawingDTO(item.Drawing),
+		Status: openapi.EventStatus(item.Status), StartsAt: item.StartsAt, EndsAt: item.EndsAt,
 		Registration: nullable.NewNullNullable[openapi.PublicWebsiteEventRegistration](),
 	}
 	if item.Registration != nil {

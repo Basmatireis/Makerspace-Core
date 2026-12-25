@@ -19,6 +19,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EventColor } from './eventColor';
+import type { EventDrawing } from './eventDrawing';
 import type { EventStatus } from './eventStatus';
 import type { PublicEventAttendance } from './publicEventAttendance';
 import type { PublicEventFile } from './publicEventFile';
@@ -65,6 +66,12 @@ export interface PublicEvent {
   timeZone: string;
   publicSignupEnabled: boolean;
   hasBanner: boolean;
+  /** Colour of the text on the banner, which then fills the head of the page. Null when the banner stands beside the text. */
+  bannerTextColor?: EventColor | null;
+  /** Colour of a box behind the text on the banner. Null for text right on the image. */
+  bannerBackgroundColor?: EventColor | null;
+  /** Shown when there is no banner. Null when the website picks one. */
+  drawing?: EventDrawing | null;
   sessions: PublicEventSession[];
   shifts: PublicEventShift[];
   files: PublicEventFile[];

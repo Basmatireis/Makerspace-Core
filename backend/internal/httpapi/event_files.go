@@ -152,7 +152,7 @@ func (s *Server) GetEventBanner(
 	if err != nil {
 		return nil, err
 	}
-	file, reader, err := s.events.OpenBanner(ctx, p, r.EventId)
+	file, reader, err := s.events.OpenBanner(ctx, p, r.EventId, eventBannerPlace(r.Params.Place))
 	if err != nil {
 		return nil, err
 	}
@@ -176,20 +176,57 @@ func (s *Server) GetEventBanner(
 	}
 }
 
+// eventBannerPlace is the place asked for; clients from before there were two get the event's page.
+func eventBannerPlace(place *openapi.EventBannerPlace) events.BannerPlace {
+	if place == nil {
+		return events.BannerPlacePage
+	}
+	return events.BannerPlace(*place)
+}
+
+func (s *Server) SetEventBanner(
+	ctx context.Context,
+	r openapi.SetEventBannerRequestObject,
+) (openapi.SetEventBannerResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	input := events.BannerInput{
+		EventFileID: nullableUUID(r.Body.EventFileId), TextColor: nullableToPointer(r.Body.TextColor),
+		BackgroundColor: nullableToPointer(r.Body.BackgroundColor), ExpectedVersion: r.Body.ExpectedVersion,
+	}
+	if drawing, drawingErr := r.Body.Drawing.Get(); drawingErr == nil {
+		value := string(drawing)
+		input.Drawing = &value
+	}
+	item, err := s.events.SetBanner(ctx, p, r.EventId, events.BannerPlace(r.Place), input, requestIDPointer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return openapi.SetEventBanner200JSONResponse(eventDTO(item)), nil
+}
+
 func eventFileDTO(v events.EventFile) openapi.EventFile {
 	return openapi.EventFile{
-		Id:               v.ID,
-		EventId:          v.EventID,
-		FileId:           v.FileID,
-		Description:      nullablePointer[string](v.Description, func(x string) string { return x }),
-		Visibility:       openapi.EventFileVisibility(v.Visibility),
-		IsBanner:         v.IsBanner,
-		OriginalFilename: v.OriginalFilename,
-		ContentType:      v.ContentType,
-		SizeBytes:        v.SizeBytes,
-		Version:          v.Version,
-		CreatedAt:        v.CreatedAt,
-		UpdatedAt:        v.UpdatedAt,
+		Id:                    v.ID,
+		EventId:               v.EventID,
+		FileId:                v.FileID,
+		Description:           nullablePointer[string](v.Description, func(x string) string { return x }),
+		Visibility:            openapi.EventFileVisibility(v.Visibility),
+		IsBanner:              v.IsBanner,
+		IsOverviewBanner:      v.IsOverviewBanner,
+		BannerTextColor:       eventColorDTO(v.BannerTextColor),
+		BannerBackgroundColor: eventColorDTO(v.BannerBackgroundColor),
+		OriginalFilename:      v.OriginalFilename,
+		ContentType:           v.ContentType,
+		SizeBytes:             v.SizeBytes,
+		Version:               v.Version,
+		CreatedAt:             v.CreatedAt,
+		UpdatedAt:             v.UpdatedAt,
 	}
 }
 

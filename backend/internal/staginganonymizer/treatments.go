@@ -147,6 +147,8 @@ var Tables = []Table{
 		"public_location_en":    Catalog,
 		"public_id":             System,
 		"color":                 System,
+		"overview_drawing":      System,
+		"page_drawing":          System,
 	}},
 	{Name: "external_invoice_request_deliveries", Columns: map[string]Treatment{
 		"status":       System,

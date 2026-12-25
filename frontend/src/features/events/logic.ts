@@ -181,7 +181,9 @@ export function previewPublicEvent(
     status: event.status,
     timeZone: APP_TIME_ZONE,
     publicSignupEnabled: signupEnabled,
-    hasBanner: files.some((file) => file.isBanner && file.visibility === 'public'),
+    hasBanner: files.some(
+      (file) => (file.isBanner || (file.isOverviewBanner && !event.pageDrawing)) && file.visibility === 'public',
+    ),
     sessions: sessions
       .filter((session) => session.isPublic && session.status === 'scheduled')
       .map((session) => ({
@@ -232,7 +234,7 @@ export function previewPublicEvent(
         };
       }),
     files: files
-      .filter((file) => !file.isBanner && file.visibility === 'public')
+      .filter((file) => !file.isBanner && !file.isOverviewBanner && file.visibility === 'public')
       .map((file) => ({
         id: file.id,
         description: file.description ?? null,

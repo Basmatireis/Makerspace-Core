@@ -138,9 +138,14 @@ export function EventFilesPanel({
                 <TableRow key={item.id}>
                   <TableCell>
                     <strong>{item.originalFilename}</strong>
+                    {item.isOverviewBanner && (
+                      <Tag size="sm" type="purple">
+                        overview banner
+                      </Tag>
+                    )}
                     {item.isBanner && (
                       <Tag size="sm" type="purple">
-                        banner
+                        event page banner
                       </Tag>
                     )}
                     {item.description && <p>{item.description}</p>}
