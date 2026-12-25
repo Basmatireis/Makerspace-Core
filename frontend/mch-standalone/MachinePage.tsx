@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
-import { Button, Link as CarbonLink, Select, SelectItem, TableToolbar, TableToolbarContent, TextInput, Toggle } from '@carbon/react';
+import { Button, Select, SelectItem, TextInput, Toggle } from '@carbon/react';
 import { Printer, TrashCan } from '@carbon/icons-react';
 import { toDataURL } from 'qrcode';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -8,21 +8,12 @@ import { StackCard } from '../src/app/components/CardList';
 import { useNotify } from '../src/app/toasts';
 import { PageSectionTabs } from '../src/features/machinelogbook/components/machineParts';
 import { Picture } from './art';
-import { LogDialog, Plans } from './Maintenance';
-import { canSet, GROUPS, stateOf, type Entry, type Machine } from './model';
-import { Now, ReportDialog, Rows, StatusButton, StatusDialog, ToDo, Two } from './parts';
+import { Plans } from './Maintenance';
+import { GROUPS, type Machine } from './model';
+import { Now, ReportDialog, StatusButton, StatusDialog, ToDo } from './parts';
 import { Runs } from './Runs';
 import { Slots } from './Slots';
 import { useStore } from './store';
-
-const KINDS: Record<Entry['kind'], string> = { status: 'Status', problem: 'Problem', maintenance: 'Maintenance', printer: 'Printer' };
-function Log({ rows }: { machine: Machine; rows: Entry[] }) {
-  return <Rows size="lg" label="History" empty="Nothing yet." groups={[{ rows }]} cols={[
-    { header: 'When', className: 'mc-c-when', cell: (e) => e.at },
-    { header: 'What', cell: (e) => <Two sub={KINDS[e.kind]}>{e.text}</Two> },
-    { header: 'Who', className: 'mc-wide', cell: (e) => e.by ?? '' },
-  ]} />;
-}
 
 /** In this order: what is it doing, what is in it, what has to be done. */
 function Overview({ machine: m, onReport }: { machine: Machine; onReport: () => void }) {
@@ -41,29 +32,15 @@ function Overview({ machine: m, onReport }: { machine: Machine; onReport: () => 
 }
 
 const DAYS = 90;
-function History({ machine: m }: { machine: Machine }) {
-  const { manager } = useStore();
-  const [kind, setKind] = useState<string>('Everything');
-  const [logging, setLogging] = useState(false);
+/** On which of the last days it could not be used, or only with limits */
+function Availability({ machine: m }: { machine: Machine }) {
   const lost = m.off.filter(([, , use]) => use === 'no').reduce((sum, [, days]) => sum + days, 0);
   const limited = m.off.filter(([, , use]) => use === 'limits').reduce((sum, [, days]) => sum + days, 0);
-  const rows = m.log.filter((e) => kind === 'Everything' || KINDS[e.kind] === kind);
   return (
-    <div className="mc-main">
-      <StackCard title="Last 90 days">
-        <div className="mc-days" role="img" aria-label={`${lost} days out of use, ${limited} days with limits`}>{m.off.map(([ago, days, use]) => <i key={ago} className={use} style={{ insetInlineEnd: `${(Math.max(0, ago - days + 1) / DAYS) * 100}%`, inlineSize: `${(days / DAYS) * 100}%` }} />)}</div>
-        <div className="mc-between mc-quiet"><span>26 Sep</span><span>{lost || limited ? [lost && `${lost} ${lost === 1 ? 'day' : 'days'} out of use`, limited && `${limited} ${limited === 1 ? 'day' : 'days'} with limits`].filter(Boolean).join(', ') : 'Usable every day'}</span><span>Today</span></div>
-      </StackCard>
-      <div className="mc-list">
-        <TableToolbar aria-label="History"><TableToolbarContent className="mc-toolbar">
-          <span className="mc-grow" />
-          {Object.entries(KINDS).filter(([id]) => id !== 'printer' || m.slots).map(([id, text]) => <Button key={id} kind="ghost" className="mc-toggle" aria-pressed={kind === text} onClick={() => setKind(kind === text ? 'Everything' : text)}>{text}</Button>)}
-          {canSet(m, manager) && <Button onClick={() => setLogging(true)}>Log a repair</Button>}
-        </TableToolbarContent></TableToolbar>
-        <Log machine={m} rows={rows} />
-      </div>
-      {logging && <LogDialog machine={m.id} onClose={() => setLogging(false)} />}
-    </div>
+    <StackCard title="Last 90 days">
+      <div className="mc-days" role="img" aria-label={`${lost} days out of use, ${limited} days with limits`}>{m.off.map(([ago, days, use]) => <i key={ago} className={use} style={{ insetInlineEnd: `${(Math.max(0, ago - days + 1) / DAYS) * 100}%`, inlineSize: `${(days / DAYS) * 100}%` }} />)}</div>
+      <div className="mc-between mc-quiet"><span>26 Sep</span><span>{lost || limited ? [lost && `${lost} ${lost === 1 ? 'day' : 'days'} out of use`, limited && `${limited} ${limited === 1 ? 'day' : 'days'} with limits`].filter(Boolean).join(', ') : 'Usable every day'}</span><span>Today</span></div>
+    </StackCard>
   );
 }
 
@@ -121,7 +98,7 @@ function SettingsTab({ machine: m }: { machine: Machine }) {
   );
 }
 
-const TABS = { overview: 'Overview', runs: 'Runs', maintenance: 'Maintenance', history: 'History', settings: 'Settings' };
+const TABS = { overview: 'Overview', runs: 'Runs', maintenance: 'Maintenance', settings: 'Settings' };
 export function MachinePage() {
   const { id } = useParams();
   const { machines, manager } = useStore();
@@ -129,7 +106,6 @@ export function MachinePage() {
   const [reporting, setReporting] = useState(false);
   const [changing, setChanging] = useState(false);
   const go = (t: string) => setParams(t === 'overview' ? {} : { tab: t }, { replace: true });
-  const notify = useNotify();
   const m = machines.find((item) => item.id === id);
   if (!m) return <PageShell title="Machine not found" breadcrumbs={[{ label: 'Workshop' }, { label: 'Machines', to: '/workshop/machines' }]}><Button as={Link} to="/workshop/machines">Back to machines</Button></PageShell>;
   const tabs = (Object.keys(TABS) as (keyof typeof TABS)[]).filter((t) => (t !== 'runs' || !m.place) && (t !== 'settings' || manager));
@@ -140,8 +116,7 @@ export function MachinePage() {
       tabs={<PageSectionTabs label="Machine" selected={tab} sections={tabs.map((t) => ({ id: t, label: TABS[t] }))} onChange={go} />}>
       {tab === 'overview' && <Overview machine={m} onReport={() => setReporting(true)} />}
       {tab === 'runs' && <Runs machine={m} />}
-      {tab === 'maintenance' && <Plans machine={m.id} />}
-      {tab === 'history' && <History machine={m} />}
+      {tab === 'maintenance' && <div className="mc-main"><Availability machine={m} /><Plans machine={m.id} /></div>}
       {tab === 'settings' && <SettingsTab machine={m} />}
       {changing && <StatusDialog machine={m} onClose={() => setChanging(false)} />}
       {reporting && <ReportDialog machine={m} onClose={() => setReporting(false)} />}

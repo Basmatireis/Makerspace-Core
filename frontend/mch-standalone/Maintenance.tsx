@@ -7,7 +7,7 @@ import { DetailPanel, DetailPanelSection } from '../src/app/components/DetailPan
 import { ListWithPanel, useListPanelLayout } from '../src/app/components/ListWithPanel';
 import { Bar, Due, Rows, Two } from './parts';
 import { Picture } from './art';
-import { byDue, canSet, everyText, ME, newId, progressOf, type Interval, type Plan } from './model';
+import { byDue, canSet, everyText, ME, newId, progressOf, type Entry, type Interval, type Machine, type Plan } from './model';
 import { useStore } from './store';
 
 const PEOPLE = ['Alex Brunner', 'Hannah Fischer', 'Jana Lehner', 'Lea Winter', 'Mia Gruber', 'Nico Maier'];
@@ -141,7 +141,21 @@ function PlanPanel({ plan: p, onDo, onEdit }: { plan: Plan; onDo: () => void; on
   );
 }
 
-/** The plans by when they are due, with the selected one always beside them; for all machines or for one. */
+const KINDS: Record<Entry['kind'], string> = { status: 'Status', problem: 'Problem', maintenance: 'Maintenance', printer: 'Printer' };
+function EntryPanel({ entry: e, machine: m }: { entry: Entry; machine: Machine }) {
+  return (
+    <DetailPanel className="mc-panel">
+      <header className="mc-panel__head"><Picture art={m.art} size={48} /><div><h2 title={e.text}>{e.text}</h2><p>{m.name}</p></div></header>
+      <dl className="mc-facts"><dt>What</dt><dd>{KINDS[e.kind]}</dd><dt>When</dt><dd>{e.at}</dd><dt>Who</dt><dd>{e.by ?? 'Reported by the printer'}</dd></dl>
+    </DetailPanel>
+  );
+}
+
+type Row = { id: string; plan?: Plan; entry?: Entry };
+/**
+ * The plans by when they are due, with the selected row always beside them; for all machines or for one. The table of
+ * one machine goes on below the plans with everything that has happened to it.
+ */
 export function Plans({ machine }: { machine?: string }) {
   const { plans, machines, manager } = useStore();
   const fits = useListPanelLayout();
@@ -152,13 +166,23 @@ export function Plans({ machine }: { machine?: string }) {
   const [editing, setEditing] = useState<{ plan?: Plan } | null>(null);
   const [logging, setLogging] = useState(false);
   const of = (plan: Plan) => machines.find((m) => m.id === plan.machine)!;
-  const rows = plans
-    .filter((p) => (!machine || p.machine === machine) && (!mine || p.who === ME || (!p.who && canSet(of(p), false))) && `${p.task} ${of(p).name} ${p.who ?? ''}`.toLowerCase().includes(query.toLowerCase()))
+  const own = machines.find((m) => m.id === machine);
+  const found = (text: string) => text.toLowerCase().includes(query.toLowerCase());
+  const due = plans
+    .filter((p) => (!machine || p.machine === machine) && (!mine || p.who === ME || (!p.who && canSet(of(p), false))) && found(`${p.task} ${of(p).name} ${p.who ?? ''}`))
     .sort(byDue);
+  const past = (own?.log ?? []).filter((e) => found(`${e.text} ${KINDS[e.kind]} ${e.at} ${e.by ?? ''}`));
   const tones = [['late', 'Due'], ['soon', 'Soon'], ['ok', 'Later']] as const;
-  const selected = rows.find((p) => p.id === picked) ?? rows[0];
-  const may = machine ? canSet(machines.find((m) => m.id === machine)!, manager) : true;
-  const panel = selected && <PlanPanel plan={selected} onDo={() => setDoing(selected)} onEdit={() => setEditing({ plan: selected })} />;
+  const groups: { title: string; rows: Row[] }[] = [
+    ...tones.map(([tone, title]) => ({ title, rows: due.filter((p) => progressOf(p).tone === tone).map((p) => ({ id: p.id, plan: p })) })),
+    { title: 'History', rows: past.map((e) => ({ id: e.id, entry: e })) },
+  ];
+  const rows = groups.flatMap((g) => g.rows);
+  const selected = rows.find((r) => r.id === picked) ?? rows[0];
+  const plan = selected?.plan;
+  const may = own ? canSet(own, manager) : true;
+  const panel = plan ? <PlanPanel plan={plan} onDo={() => setDoing(plan)} onEdit={() => setEditing({ plan })} /> : selected?.entry && own ? <EntryPanel entry={selected.entry} machine={own} /> : <DetailPanel><p className="mc-quiet">{query ? 'Nothing found.' : 'Nothing planned yet.'}</p></DetailPanel>;
+  const titleOf = (r: Row) => r.plan?.task ?? r.entry!.text;
   const list = (
     <div className="mc-list">
       <TableToolbar aria-label="Maintenance">
@@ -169,19 +193,18 @@ export function Plans({ machine }: { machine?: string }) {
           {may && <Button renderIcon={Add} onClick={() => setEditing({})}>New plan</Button>}
         </TableToolbarContent>
       </TableToolbar>
-      <Rows label="Maintenance" empty={machine ? 'No maintenance planned for this machine.' : 'Nothing found.'} selected={fits ? selected?.id : undefined} onSelect={(p) => setPicked(p.id)}
-        groups={tones.map(([tone, title]) => ({ title, rows: rows.filter((p) => progressOf(p).tone === tone) }))}
+      <Rows label="Maintenance" empty={own && !query ? 'No maintenance planned, and nothing has happened yet.' : 'Nothing found.'} selected={fits ? selected?.id : undefined} onSelect={(r) => setPicked(r.id)} groups={groups}
         cols={[
-          { header: 'Task', className: 'mc-c-name', cell: (p) => <Two sub={machine ? everyText(p.every) : of(p).name}><button type="button" onClick={() => setPicked(p.id)}>{p.task}</button></Two> },
-          { header: 'Due', className: 'mc-c-status', cell: (p) => <Due plan={p} /> },
-          { header: 'Who', className: 'mc-c-details', cell: (p) => (of(p).working?.plan === p.id ? `${of(p).working!.by} is on it` : (p.who ?? <span className="mc-quiet">Whoever has time</span>)) },
+          { header: own ? 'What' : 'Task', className: 'mc-c-name', cell: (r) => <Two sub={r.entry ? KINDS[r.entry.kind] : own ? everyText(r.plan!.every) : of(r.plan!).name}><button type="button" onClick={() => setPicked(r.id)}>{titleOf(r)}</button></Two> },
+          { header: own ? 'When' : 'Due', className: 'mc-c-status', cell: ({ plan: p, entry: e }) => (p ? <Due plan={p} /> : e!.at) },
+          { header: 'Who', className: 'mc-c-details', cell: ({ plan: p, entry: e }) => (e ? e.by : of(p!).working?.plan === p!.id ? `${of(p!).working!.by} is on it` : (p!.who ?? <span className="mc-quiet">Whoever has time</span>)) },
         ]} />
     </div>
   );
   return (
     <>
-      <ListWithPanel panelLabel="Maintenance details" panel={panel ?? null}>{list}</ListWithPanel>
-      {!fits && picked && selected && !doing && !editing && <Dialog open passiveModal modalHeading="" aria-label={selected.task} onRequestClose={() => setPicked('')}>{panel}</Dialog>}
+      <ListWithPanel panelLabel="Maintenance details" panel={panel}>{list}</ListWithPanel>
+      {!fits && picked && selected && !doing && !editing && <Dialog open passiveModal modalHeading="" aria-label={titleOf(selected)} onRequestClose={() => setPicked('')}>{panel}</Dialog>}
       {doing && <DoDialog plan={doing} onClose={() => setDoing(null)} />}
       {editing && <PlanDialog plan={editing.plan} machine={machine} onClose={() => setEditing(null)} />}
       {logging && machine && <LogDialog machine={machine} onClose={() => setLogging(false)} />}

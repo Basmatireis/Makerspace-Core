@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- PROTOTYPE */
 import { useState, type MouseEvent, type ReactNode } from 'react';
-import { Button, Checkbox, FormLabel, RadioButton, RadioButtonGroup, Select, SelectItem, Stack, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TextInput } from '@carbon/react';
+import { Button, Checkbox, FormLabel, RadioButton, RadioButtonGroup, Stack, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TextInput } from '@carbon/react';
 import { CheckmarkFilled, CircleDash, ErrorFilled, InProgress, Tools, UnknownFilled, WarningAltFilled, WarningFilled } from '@carbon/icons-react';
 import { useNotify } from '../src/app/toasts';
 import { Dialog } from './Dialog';

@@ -116,7 +116,7 @@ export function SetupPage() {
     <PageShell title="Machine setup" width="wide" breadcrumbs={[{ label: 'Settings' }, { label: 'Machine setup' }]}>
       <div className="mc-half">
         <Card title="Processes" count={processes.length}><ul className="mc-states mc-states--plain">{processes.map((p) => <li key={p}><span>{p}</span><small>{machines.filter((m) => m.process === p && !m.retired).length || 'No'} {machines.filter((m) => m.process === p && !m.retired).length === 1 ? 'machine' : 'machines'}</small></li>)}</ul></Card>
-        <Card title="Printer error codes"><p>The catalogue of error codes and its download move here from the “Printers” tab. The errors of one printer are in its history.</p></Card>
+        <Card title="Printer error codes"><p>The catalogue of error codes and its download move here from the “Printers” tab. The errors of one printer are in its Maintenance tab.</p></Card>
       </div>
     </PageShell>
   );
