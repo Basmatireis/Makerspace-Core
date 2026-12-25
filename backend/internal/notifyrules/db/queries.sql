@@ -165,8 +165,7 @@ SELECT id FROM roles WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]);
 SELECT id FROM people WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]);
 
 -- name: ListExistingDisplayIDs :many
--- Only screens with a device take rule notices; web embeds show public information only.
-SELECT id FROM signage_displays WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]) AND kind = 'device';
+SELECT id FROM signage_displays WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]);
 
 -- name: ListExistingDeviceIDs :many
 SELECT id FROM managed_devices WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]);
@@ -958,7 +957,7 @@ VALUES (sqlc.arg(id), sqlc.narg(firing_id), sqlc.arg(rule_id), sqlc.arg(title), 
 -- Screens that show the rule's notices now: the display or its group opted in to the rule or to all notices.
 SELECT count(*) FROM signage_displays d
 LEFT JOIN signage_display_groups g ON g.id = d.group_id
-WHERE d.kind = 'device' AND d.revoked_at IS NULL
+WHERE d.revoked_at IS NULL
   AND (d.all_rule_notices OR COALESCE(g.all_rule_notices, false)
        OR EXISTS (SELECT 1 FROM signage_notice_opt_ins o
                   WHERE o.rule_id = sqlc.arg(rule_id) AND (o.display_id = d.id OR o.group_id = d.group_id)));
@@ -966,7 +965,7 @@ WHERE d.kind = 'device' AND d.revoked_at IS NULL
 -- name: ListSignageDisplaysShowingRule :many
 -- The displays that chose the rule or all notices themselves; members of a group appear through ListSignageGroupsShowingRule.
 SELECT d.id, d.name, d.all_rule_notices FROM signage_displays d
-WHERE d.kind = 'device' AND d.revoked_at IS NULL
+WHERE d.revoked_at IS NULL
   AND (d.all_rule_notices OR EXISTS (SELECT 1 FROM signage_notice_opt_ins o WHERE o.rule_id = sqlc.arg(rule_id) AND o.display_id = d.id))
 ORDER BY lower(d.name), d.id;
 

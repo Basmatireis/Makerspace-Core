@@ -21,10 +21,8 @@ const onlineWindow = 90 * time.Second
 
 // Display is a physical screen with its draft settings, publication state and health.
 type Display struct {
-	ID uuid.UUID
-	// ManagedDeviceID is uuid.Nil for a web embed.
+	ID                 uuid.UUID
 	ManagedDeviceID    uuid.UUID
-	Kind               DisplayKind
 	Name, Location     string
 	AspectRatio        AspectRatio
 	VisibleFromOutside bool
@@ -79,7 +77,7 @@ func (s *Service) displayFromView(row viewRow) (Display, error) {
 	}
 	display := Display{
 		ID:                 row.ID,
-		Kind:               DisplayKind(row.Kind),
+		ManagedDeviceID:    row.ManagedDeviceID,
 		Name:               row.Name,
 		Location:           row.Location,
 		AspectRatio:        aspectRatioOf(row.AspectWidth, row.AspectHeight),
@@ -96,9 +94,6 @@ func (s *Service) displayFromView(row viewRow) (Display, error) {
 		CacheQuotaBytes: row.CacheQuotaBytes,
 		Errors:          []string{},
 		Version:         row.Version, CreatedAt: row.CreatedAt.UTC(), UpdatedAt: row.UpdatedAt.UTC(), Status: DisplayOffline,
-	}
-	if row.ManagedDeviceID != nil {
-		display.ManagedDeviceID = *row.ManagedDeviceID
 	}
 	if revoked := fromPgTime(row.RevokedAt); revoked != nil {
 		display.RevokedAt = revoked
@@ -168,16 +163,6 @@ func (s *Service) loadDisplays(ctx context.Context, q *signagedb.Queries, rows [
 		}
 		published[publication.DisplayID] = manifest
 	}
-	var embedIDs []uuid.UUID
-	for _, display := range displays {
-		if display.Kind == DisplayKindWebEmbed {
-			embedIDs = append(embedIDs, display.ID)
-		}
-	}
-	media, err := embedMediaOf(ctx, q, embedIDs)
-	if err != nil {
-		return nil, err
-	}
 	drafts := make([]displayDraft, 0, len(published))
 	for _, display := range displays {
 		if _, ok := published[display.ID]; ok {
@@ -186,7 +171,6 @@ func (s *Service) loadDisplays(ctx context.Context, q *signagedb.Queries, rows [
 				VisibleFromOutside: display.VisibleFromOutside,
 				DefaultScenes:      display.DefaultScenes,
 				Rules:              rules[display.ID],
-				EmbedMedia:         media[display.ID],
 			}
 			if display.GroupID != nil {
 				group := groups[*display.GroupID]
@@ -321,7 +305,7 @@ func (s *Service) ListDisplays(ctx context.Context, principal authorization.Prin
 		return nil, err
 	}
 	q := signagedb.New(s.pool)
-	rows, err := q.ListSignageDisplayViews(ctx, string(DisplayKindDevice))
+	rows, err := q.ListSignageDisplayViews(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -340,19 +324,9 @@ func (s *Service) GetDisplay(ctx context.Context, principal authorization.Princi
 	return s.getDisplay(ctx, signagedb.New(s.pool), id)
 }
 
-// getDisplay reads a display of kind device; a web embed is not found here.
 func (s *Service) getDisplay(ctx context.Context, q *signagedb.Queries, id uuid.UUID) (Display, error) {
-	return s.getDisplayOfKind(ctx, q, id, DisplayKindDevice)
-}
-
-func (s *Service) getDisplayOfKind(
-	ctx context.Context,
-	q *signagedb.Queries,
-	id uuid.UUID,
-	kind DisplayKind,
-) (Display, error) {
 	row, err := q.GetSignageDisplayView(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && DisplayKind(row.Kind) != kind) {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return Display{}, apperror.NotFound
 	}
 	if err != nil {
@@ -473,7 +447,7 @@ func (s *Service) UpdateDisplay(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := signagedb.New(tx)
-	current, err := lockDisplayOfKind(ctx, q, id, DisplayKindDevice)
+	current, err := lockDisplay(ctx, q, id)
 	if err != nil {
 		return Display{}, err
 	}
@@ -506,22 +480,20 @@ func (s *Service) UpdateDisplay(
 	return result, tx.Commit(ctx)
 }
 
-// lockDisplayOfKind locks a display row and answers 404 when it is missing or of the other kind, so the device
-// endpoints never touch web embeds and the embed endpoints never touch devices.
-func lockDisplayOfKind(
+// lockDisplay locks a display row and answers 404 when it is missing.
+func lockDisplay(
 	ctx context.Context,
 	q *signagedb.Queries,
 	id uuid.UUID,
-	kind DisplayKind,
 ) (signagedb.GetSignageDisplayForUpdateRow, error) {
 	current, err := q.GetSignageDisplayForUpdate(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && DisplayKind(current.Kind) != kind) {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return signagedb.GetSignageDisplayForUpdateRow{}, apperror.NotFound
 	}
 	return current, err
 }
 
-// applyDisplayDraft writes the draft settings of a locked display or web embed whose version the caller checked and
+// applyDisplayDraft writes the draft settings of a locked display whose version the caller checked and
 // returns the changed field names. Joining a group deletes the own rules; leaving one copies the group's rules and,
 // when the input's default list is empty, its default list.
 func applyDisplayDraft(
@@ -663,7 +635,7 @@ func (s *Service) RevokeDisplay(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := signagedb.New(tx)
-	current, err := lockDisplayOfKind(ctx, q, id, DisplayKindDevice)
+	current, err := lockDisplay(ctx, q, id)
 	if err != nil {
 		return Display{}, err
 	}
@@ -683,7 +655,7 @@ func (s *Service) RevokeDisplay(
 		ctx,
 		tx,
 		principal,
-		deviceIDOf(current.ManagedDeviceID),
+		current.ManagedDeviceID,
 		requestID,
 	); err != nil {
 		return Display{}, err
@@ -727,7 +699,7 @@ func (s *Service) DeleteDisplay(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := signagedb.New(tx)
-	current, err := lockDisplayOfKind(ctx, q, id, DisplayKindDevice)
+	current, err := lockDisplay(ctx, q, id)
 	if err != nil {
 		return err
 	}
@@ -739,7 +711,7 @@ func (s *Service) DeleteDisplay(
 		ctx,
 		tx,
 		principal,
-		deviceIDOf(current.ManagedDeviceID),
+		current.ManagedDeviceID,
 		requestID,
 	); err != nil {
 		return err
@@ -767,12 +739,4 @@ func (s *Service) DeleteDisplay(
 		return err
 	}
 	return tx.Commit(ctx)
-}
-
-// deviceIDOf unwraps the managed device of a display of kind device; callers have refused web embeds before.
-func deviceIDOf(id *uuid.UUID) uuid.UUID {
-	if id == nil {
-		return uuid.Nil
-	}
-	return *id
 }

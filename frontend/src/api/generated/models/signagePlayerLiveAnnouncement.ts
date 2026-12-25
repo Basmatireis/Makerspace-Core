@@ -44,7 +44,7 @@ export interface SignagePlayerLiveAnnouncement {
      * @pattern ^#[0-9a-f]{6}$
      */
   textColor: string | null;
-  /** Effective background image; `url` is the asset path of the calling player or web embed. It is only served while the announcement is in force for that display or embed. */
+  /** Effective background image; `url` is the asset path of the calling player. It is only served while the announcement is in force for that display. */
   image: SignageAnnouncementImage | null;
   startsAt: string;
   /** @nullable */

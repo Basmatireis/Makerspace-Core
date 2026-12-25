@@ -118,8 +118,6 @@ type Server struct {
 	surveyLinkSubmits *ratelimit.Limiter
 	// calendarFeedReads bounds reads of the public calendar feeds per client address.
 	calendarFeedReads *ratelimit.Limiter
-	// signageEmbedReads bounds requests to the public web embed endpoints per client address.
-	signageEmbedReads *ratelimit.Limiter
 	// websiteReads bounds requests to the public website API per client address.
 	websiteReads *ratelimit.Limiter
 	// notifyRules owns the notification categories, consents and rules.
@@ -326,7 +324,6 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		surveyLinkSubmits:  ratelimit.New(surveyLinkSubmitsPerWindow, surveyLinkWindow),
 		calendarFeed:       calendarFeedService,
 		calendarFeedReads:  ratelimit.New(calendarFeedReadsPerWindow, calendarFeedWindow),
-		signageEmbedReads:  ratelimit.New(signageEmbedRequestsPerWindow, signageEmbedWindow),
 		websiteReads:       ratelimit.New(websiteRequestsPerWindow, websiteWindow),
 		attendance:         attendanceService,
 		visitFiles: visitfiles.NewService(pool, fileService, cfg.PublicBaseURL).
