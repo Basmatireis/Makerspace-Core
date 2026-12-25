@@ -26,9 +26,11 @@ type Post struct {
 	LinkURL                     *string
 	ColorID                     uuid.UUID
 	BannerImageID, CoverImageID *uuid.UUID
-	PublishedAt                 *time.Time
-	Version                     int64
-	CreatedAt, UpdatedAt        time.Time
+	// Pattern is what the website shows without a picture; nil leaves the choice to it.
+	Pattern              *string
+	PublishedAt          *time.Time
+	Version              int64
+	CreatedAt, UpdatedAt time.Time
 }
 
 // PostInput is the editable content of a post. Without Slug or ColorID a new post gets them chosen, an existing one keeps
@@ -40,6 +42,8 @@ type PostInput struct {
 	LinkURL                     *string
 	ColorID                     *uuid.UUID
 	BannerImageID, CoverImageID *uuid.UUID
+	// Pattern is what the website shows without a picture; nil leaves the choice to it.
+	Pattern *string
 }
 
 func postFrom(row websitedb.WebsitePost) (Post, error) {
@@ -49,7 +53,7 @@ func postFrom(row websitedb.WebsitePost) (Post, error) {
 	label, labelErr := decodeOptional(row.LinkLabel)
 	return Post{
 		ID: row.ID, Slug: row.Slug, Title: title, Summary: summary, Body: body, LinkLabel: label, LinkURL: row.LinkUrl,
-		ColorID: row.ColorID, BannerImageID: row.BannerImageID, CoverImageID: row.CoverImageID,
+		ColorID: row.ColorID, BannerImageID: row.BannerImageID, CoverImageID: row.CoverImageID, Pattern: row.Pattern,
 		PublishedAt: fromPgTime(row.PublishedAt), Version: row.Version,
 		CreatedAt: row.CreatedAt.UTC(), UpdatedAt: row.UpdatedAt.UTC(),
 	}, errors.Join(titleErr, summaryErr, bodyErr, labelErr)
@@ -137,7 +141,7 @@ func (s *Service) CreatePost(
 		row, err := q.CreateWebsitePost(ctx, websitedb.CreateWebsitePostParams{
 			ID: id, Slug: slug, Title: encode(input.Title), Summary: encode(input.Summary), Body: encode(input.Body),
 			LinkLabel: encodeOptional(input.LinkLabel), LinkUrl: input.LinkURL, ColorID: color,
-			BannerImageID: input.BannerImageID, CoverImageID: input.CoverImageID,
+			BannerImageID: input.BannerImageID, CoverImageID: input.CoverImageID, Pattern: input.Pattern,
 		})
 		if err != nil {
 			return audit.Event{}, err
@@ -223,13 +227,13 @@ func (s *Service) UpdatePost(
 		row, err := q.UpdateWebsitePost(ctx, websitedb.UpdateWebsitePostParams{
 			ID: id, Slug: slug, Title: encode(input.Title), Summary: encode(input.Summary), Body: encode(input.Body),
 			LinkLabel: encodeOptional(input.LinkLabel), LinkUrl: input.LinkURL, ColorID: color,
-			BannerImageID: input.BannerImageID, CoverImageID: input.CoverImageID,
+			BannerImageID: input.BannerImageID, CoverImageID: input.CoverImageID, Pattern: input.Pattern,
 		})
 		if err != nil {
 			return audit.Event{}, err
 		}
 		result, err = postFrom(row)
-		return auditEvent("website_post.updated", "website_post", id, "slug", "title", "summary", "body", "link", "banner", "cover"), err
+		return auditEvent("website_post.updated", "website_post", id, "slug", "title", "summary", "body", "link", "banner", "cover", "pattern"), err
 	})
 	return result, err
 }
