@@ -1,9 +1,9 @@
 /* PROTOTYPE */
-import { Fragment, useRef, useState, type CSSProperties } from 'react';
-import { Button, Checkbox, ContentSwitcher, ButtonSet, RadioButton, RadioButtonGroup, Search, Select, SelectItem, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, TableToolbar, TableToolbarContent, Tag, TextArea, TextInput } from '@carbon/react';
-import { Add, Edit, Image } from '@carbon/icons-react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Button, Checkbox, ContentSwitcher, RadioButton, RadioButtonGroup, Search, Select, SelectItem, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, TableToolbar, TableToolbarContent, Tag, TextArea, TextInput } from '@carbon/react';
+import { Add, Image } from '@carbon/icons-react';
 import { DetailPanel } from '../src/app/components/DetailPanel';
-import { Fact, FactsGrid } from '../src/app/components/Facts';
+import { DestructiveActionDialog } from '../src/app/DestructiveActionDialog';
 import { PageShell } from '../src/app/PageShell';
 import { useNotify } from '../src/app/toasts';
 import { announcementTextColor } from '../src/features/signage/announcementLook';
@@ -27,20 +27,23 @@ export function AnnouncementsPage() {
   const [auto, setAuto] = useState<Record<Source, Place[]>>({ breaks: ['website'], events: ['website'] });
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [mode, setMode] = useState<'view' | 'edit' | 'new'>('view');
-  const pick = (id: string | null) => { setSelectedId(id); setMode('view'); };
+  // 'new' is the form of a new announcement on top of the list, otherwise the id of the open row.
+  const [dirty, setDirty] = useState(false);
+  const [asking, setAsking] = useState<{ next: string | null } | null>(null);
+  const go = (id: string | null) => { setDirty(false); setAsking(null); setSelectedId(id); };
+  const pick = (id: string | null) => (dirty ? setAsking({ next: id }) : go(id));
   const rows = [
     ...items.map((item) => ({ id: item.id, title: item.title.de, text: item.text.de, places: placeText(item), from: item.from, until: item.until, item })),
-    ...AUTO.filter(({ source }) => auto[source].length).map((entry) => ({
+    ...AUTO.filter(({ id, source }) => auto[source].length || id === selectedId).map((entry) => ({
       ...entry, item: null, places: PLACES.filter(({ id }) => auto[entry.source].includes(id)).map(({ label }) => label).join(' · '),
     })),
   ]
-    .filter((row) => `${row.title} ${row.text}`.toLowerCase().includes(query.trim().toLowerCase()))
+    .filter((row) => row.id === selectedId || `${row.title} ${row.text}`.toLowerCase().includes(query.trim().toLowerCase()))
     .sort((a, b) => ORDER[statusOf(a)] - ORDER[statusOf(b)] || a.from.localeCompare(b.from));
   const save = (item: Announcement) => {
     setItems((now) => (now.some(({ id }) => id === item.id) ? now.map((old) => (old.id === item.id ? item : old)) : [item, ...now]));
-    pick(item.id);
-    notify({ kind: 'success', title: statusOf(item) === 'planned' ? 'Announcement planned' : 'Announcement saved' });
+    go(item.id);
+    notify({ kind: 'success', title: { planned: 'Announcement planned', live: 'Announcement saved', ended: 'Announcement stopped' }[statusOf(item)] });
   };
   const toggle = (source: Source, place: Place, on: boolean) =>
     setAuto((now) => ({ ...now, [source]: on ? [...now[source], place] : now[source].filter((id) => id !== place) }));
@@ -60,31 +63,24 @@ export function AnnouncementsPage() {
       ))}</div>
     </section>
   );
-  const close = () => pick(null);
   let detail = null;
-  if (mode === 'new') detail = <Editor key="new" onClose={close} onSave={save} />;
-  else if (selected?.item && mode === 'edit') detail = <Editor key={selected.id} entry={selected.item} onClose={() => setMode('view')} onSave={save} />;
+  if (selectedId === 'new') detail = <Editor key="new" onCancel={() => go(null)} onDirty={setDirty} onSave={save} />;
+  else if (selected?.item) detail = <Editor key={selected.id} entry={selected.item} onDirty={setDirty} onSave={save} />;
   else if (selected) {
-    const { item } = selected;
-    const source = AUTO.find(({ id }) => id === selected.id)?.source;
+    const source = AUTO.find(({ id }) => id === selected.id)!.source;
     detail = (
       <DetailPanel>
-        <div className="mx-bar">
-          <span className="wx-quiet">{source ? (source === 'breaks' ? 'From Open Days' : 'From Events') : TONES.find(({ id }) => id === item?.look.tone)?.label}</span>
-          {item && statusOf(item) === 'live' && <Button kind="danger--ghost" size="md" onClick={() => save({ ...item, until: NOW })}>Stop now</Button>}
-          {item && <Button kind="ghost" size="md" renderIcon={Edit} onClick={() => setMode('edit')}>Edit</Button>}
-        </div>
-        {item && (item.screens.length > 0 || item.places.includes('app') || item.link) && (
-          <FactsGrid columns={3}>
-            {item.places.includes('screens') && <Fact label="Screens">{item.screens.join(', ') || 'All'}</Fact>}
-            {item.places.includes('app') && <Fact label="App">{item.roles.join(', ')}</Fact>}
-            {item.link && <Fact label="Link">{item.link}</Fact>}
-          </FactsGrid>
-        )}
+        <p className="wx-quiet">{source === 'breaks' ? 'Text and dates come from the break in Open Days. The places count for all breaks.' : 'Text and dates come from the event. The places count for all events.'}</p>
         <div className="pv pv--row">
-          {PLACES.map(({ id, label: name }) => {
-            const on = item ? item.places.includes(id) : Boolean(source && auto[source].includes(id));
-            return <figure key={id} className={on ? undefined : 'pv-off'}><figcaption>{on ? name : <s>{name}</s>}</figcaption><Preview place={id} title={selected.title} text={selected.text} look={item?.look ?? LOOK} /></figure>;
+          {AUTO_PLACES.map((id) => {
+            const on = auto[source].includes(id);
+            const name = PLACES.find((place) => place.id === id)!.label;
+            return (
+              <figure key={id} className={on ? undefined : 'pv-off'}>
+                <Checkbox id={`row-${id}`} labelText={on ? name : <s>{name}</s>} checked={on} onChange={(_, { checked }) => toggle(source, id, checked)} />
+                <Preview place={id} title={selected.title} text={selected.text} look={LOOK} />
+              </figure>
+            );
           })}
         </div>
       </DetailPanel>
@@ -96,7 +92,7 @@ export function AnnouncementsPage() {
           <TableToolbar aria-label="Announcements">
             <TableToolbarContent className="wx-toolbar">
               <Search size="lg" labelText="Search announcements" placeholder="Search" value={query} onChange={(event) => setQuery(event.target.value)} />
-              <Button size="lg" renderIcon={Add} onClick={() => { setSelectedId(null); setMode('new'); }}>New announcement</Button>
+              <Button size="lg" renderIcon={Add} onClick={() => selectedId !== 'new' && pick('new')}>New announcement</Button>
             </TableToolbarContent>
           </TableToolbar>
           <Table aria-label="Announcements" size="xl">
@@ -109,9 +105,9 @@ export function AnnouncementsPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {mode === 'new' && expansion}
+              {selectedId === 'new' && expansion}
               {rows.map((row) => {
-                const [label, type] = STATUS[statusOf(row)];
+                const [label, type] = row.places ? STATUS[statusOf(row)] : (['Off', 'gray'] as const);
                 return (
                   <Fragment key={row.id}>
                   <TableRow className="wx-row" isSelected={row.id === selectedId} onClick={() => pick(row.id === selectedId ? null : row.id)}>
@@ -143,14 +139,18 @@ export function AnnouncementsPage() {
         {settings}
         {list}
       </div>
+      <DestructiveActionDialog open={asking !== null} title="Discard unsaved changes?" fate="none" confirmLabel="Discard changes" cancelLabel="Keep editing" onClose={() => setAsking(null)} onConfirm={() => go(asking?.next ?? null)}>
+        <p>Your changes have not been saved.</p>
+      </DestructiveActionDialog>
     </PageShell>
   );
 }
 
-function Editor({ entry, onClose, onSave }: { entry?: Announcement; onClose: () => void; onSave: (item: Announcement) => void }) {
+/** The open row is the form: nothing to switch on first. Changes go live with Save, because half a sentence must not reach the screens. */
+function Editor({ entry, onCancel, onDirty, onSave }: { entry?: Announcement; onCancel?: () => void; onDirty: (dirty: boolean) => void; onSave: (item: Announcement) => void }) {
   const [lang, setLang] = useState<Lang>('de');
   const [tried, setTried] = useState(false);
-  const [value, setValue] = useState<Announcement>(entry ?? {
+  const [value, setValue] = useState<Announcement>(() => entry ?? {
     id: `n${Date.now()}`, title: { de: '', en: '' }, text: { de: '', en: '' }, link: '', look: LOOK,
     places: ['website', 'screens', 'kiosk'], screens: [], roles: ['Supervisor'], from: NOW, until: '2026-12-28T20:00',
   });
@@ -166,10 +166,18 @@ function Editor({ entry, onClose, onSave }: { entry?: Announcement; onClose: () 
     roles: has('app') && !value.roles.length && 'Choose at least one role',
     until: Boolean(value.until) && value.until <= value.from && 'The end must be after the start',
   };
+  const result = { ...value, screens: has('screens') && someScreens ? value.screens : [] };
+  const dirty = entry
+    ? JSON.stringify(result) !== JSON.stringify(entry) || (has('screens') && someScreens && !value.screens.length)
+    : Boolean(value.title.de || value.title.en || value.text.de || value.text.en);
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
+  const discard = () => { setValue(entry!); setSomeScreens(entry!.screens.length > 0); setTried(false); };
+  const stop = () => { put({ until: NOW }); onSave({ ...entry!, until: NOW }); };
   const submit = () => {
     setTried(true);
     if (Object.values(errors).some(Boolean)) { if (errors.title) setLang('de'); return; }
-    onSave({ ...value, screens: has('screens') && someScreens ? value.screens : [] });
+    onSave(result);
+    setTried(false);
   };
   const look = (change: Partial<Look>) => put({ look: { ...value.look, ...change } });
   const title = say(value.title, lang) || 'Titel';
@@ -225,10 +233,18 @@ function Editor({ entry, onClose, onSave }: { entry?: Announcement; onClose: () 
         {tried && errors.places && <p className="mx-error">{errors.places}</p>}
       </fieldset>
       </div>
-      <ButtonSet className="mx-form__actions">
-        <Button kind="secondary" size="xl" onClick={onClose}>Cancel</Button>
-        <Button size="xl" onClick={submit}>{entry ? 'Save' : value.from > NOW ? 'Plan' : 'Show now'}</Button>
-      </ButtonSet>
+      {(!entry || dirty || statusOf(entry) === 'live') && (
+        <div className="mx-form__actions">
+          {entry && !dirty && statusOf(entry) === 'live' && <Button kind="danger--ghost" onClick={stop}>Stop now</Button>}
+          <span />
+          {(!entry || dirty) && (
+            <div className="mx-save">
+              <Button kind="secondary" onClick={entry ? discard : onCancel}>{entry ? 'Discard' : 'Cancel'}</Button>
+              <Button onClick={submit}>{entry ? 'Save' : value.from > NOW ? 'Plan' : 'Show now'}</Button>
+            </div>
+          )}
+        </div>
+      )}
     </DetailPanel>
   );
 }

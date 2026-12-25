@@ -92,7 +92,7 @@
 @container (max-width: 48rem) { .mx-col { display: none; } .mx-narrow { display: block !important; } }
 .mx-settings { gap: $spacing-04; h2 { @include type-style('heading-compact-01'); } fieldset { border: 0; } legend { @include type-style('body-compact-01'); margin-block-end: $spacing-02; } fieldset > div { display: flex; flex-wrap: wrap; gap: 0 $spacing-05; } .cds--form-item { flex: none; } }
 .mx-form .cds--text-input, .mx-form .cds--text-area { background-color: theme.$field-02; }
-.mx-form__actions { justify-content: flex-end; }
+.mx-form__actions { position: sticky; inset-block-end: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; min-block-size: 3rem; margin-block-end: -$spacing-06; padding-block: $spacing-03; background: theme.$layer-01; > span { flex: 1; } }
 .pv figure > .cds--form-item { margin-block-end: $spacing-03; }
 .pv .mx-sub { padding: $spacing-03 0 0; }
 
@@ -115,10 +115,12 @@
 .mx-sources { display: flex; flex-wrap: wrap; gap: $spacing-04 $spacing-08; }
 .cds--data-table .mx-open > td, .cds--data-table .mx-open:hover > td { padding: 0 !important; background: theme.$layer-01; border-block-start: 0; }
 .mx-open .detail-panel { padding: $spacing-05 $spacing-05 $spacing-06; h2 { @include type-style('heading-03'); } }
-.mx-bar { display: flex; align-items: center; gap: $spacing-03; > span { flex: 1; } }
 .pv--row, .mx-cols > .pv { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; legend { grid-column: 1 / -1; } }
 .mx-cols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: $spacing-07; align-items: start; }
 .mx-fields { display: grid; gap: $spacing-05; }
-@container (min-width: 62rem) { .pv--row { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (min-width: 46rem) { .pv--row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @container (max-width: 44rem) { .mx-cols { grid-template-columns: minmax(0, 1fr); } }
 @container (max-width: 30rem) { .pv--row, .mx-cols > .pv { grid-template-columns: minmax(0, 1fr); } }
+.mx-save { display: flex; gap: 1px; }
+.mx-list .cds--data-table-container, .mx-list .cds--data-table-content, .mx-open, .mx-open > td { overflow: visible !important; }
+@container (max-width: 30rem) { .mx-save { inline-size: 100%; .cds--btn { flex: 1; } } }
