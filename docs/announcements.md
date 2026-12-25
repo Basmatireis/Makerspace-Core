@@ -1,6 +1,6 @@
 # Announcements
 
-Everything the makerspace tells people is written once, on the page **Announcements** (`/announcements`), and shows on the places chosen there: the website, the screens, the entrance tablets (kiosk) and the app. Breaks and public events come by themselves. The feature lives in `backend/internal/announcements` (HTTP tag _Announcements_, migration 00185) and `frontend/src/features/announcements`.
+Everything the makerspace tells people is written once, on the page **Announcements** (`/announcements`), and shows on the places chosen there: the website, the screens, the entrance tablets (kiosk) and the app. Breaks and public events come by themselves. The feature lives in `backend/internal/announcements` (HTTP tag _Announcements_, migration 00186) and `frontend/src/features/announcements`.
 
 It replaces Directory › Messages, Signage › Announcements and Website › Notices. Their old addresses lead to the new page.
 
