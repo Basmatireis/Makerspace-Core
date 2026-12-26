@@ -17,7 +17,7 @@ import (
 func (e *signageEnv) uploadFont(staff staffSession, name string) map[string]any {
 	e.t.Helper()
 	font := append([]byte("wOF2"), bytes.Repeat([]byte{0}, 200)...)
-	return e.expect(e.doRaw(staff.client, staff.csrf, http.MethodPost, "/signage/assets", font,
+	return e.expect(e.doRaw(staff.client, staff.csrf, http.MethodPost, "/media", font,
 		"X-File-Name", url.PathEscape(name), "X-File-Content-Type", "font/woff2"), http.StatusCreated)
 }
 
@@ -99,9 +99,9 @@ func TestSignageSceneFontRoundTripManifestAndDelete(t *testing.T) {
 	}
 
 	// The font cannot be deleted while the scene uses it; the scene is listed as a reference.
-	blocked := e.expect(e.as(staff, http.MethodDelete, "/signage/assets/"+fontID, nil), http.StatusConflict)
+	blocked := e.expect(e.as(staff, http.MethodDelete, "/media/"+fontID, nil), http.StatusConflict)
 	references := blocked["details"].(map[string]any)["references"].([]any)
-	if blocked["code"] != "signage_in_use" || len(references) != 1 ||
+	if blocked["code"] != "media_in_use" || len(references) != 1 ||
 		references[0].(map[string]any)["kind"] != "scene" || references[0].(map[string]any)["id"] != scene["id"] {
 		t.Fatalf("blocked = %v", blocked)
 	}
@@ -114,7 +114,7 @@ func TestSignageSceneFontRoundTripManifestAndDelete(t *testing.T) {
 	if updated["fontFamily"] != "mono" || updated["fontAssetId"] != nil {
 		t.Fatalf("updated scene = %v", updated)
 	}
-	e.expect(e.as(staff, http.MethodDelete, "/signage/assets/"+fontID, nil), http.StatusNoContent)
+	e.expect(e.as(staff, http.MethodDelete, "/media/"+fontID, nil), http.StatusNoContent)
 }
 
 func TestSignageClockDateMode(t *testing.T) {

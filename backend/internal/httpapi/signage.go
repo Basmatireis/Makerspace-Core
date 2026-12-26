@@ -3,14 +3,11 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"net/http"
 	"net/url"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/optional"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/signage"
 	"github.com/google/uuid"
 	"github.com/oapi-codegen/nullable"
@@ -45,173 +42,6 @@ func (s *Server) ListSignageMachines(
 		)
 	}
 	return openapi.ListSignageMachines200JSONResponse{Items: items}, nil
-}
-
-// Assets ------------------------------------------------------------------------------------------------------
-
-func signageAssetDTO(asset signage.Asset) openapi.SignageAsset {
-	result := openapi.SignageAsset{
-		Id: asset.ID, Kind: openapi.SignageAssetKind(asset.Kind), Name: asset.Name,
-		Width: nullableValue(
-			asset.Width,
-		), Height: nullableValue(asset.Height), DurationMs: nullableValue(asset.DurationMs),
-		ContentType: asset.ContentType, SizeBytes: asset.SizeBytes, Sha256: asset.SHA256, CreatedAt: asset.CreatedAt,
-	}
-	if asset.CreatedByAccountID != nil {
-		result.CreatedByAccountId = nullable.NewNullableWithValue(*asset.CreatedByAccountID)
-	}
-	result.CreatedByName = nullableString(asset.CreatedByName)
-	return result
-}
-
-func (s *Server) ListSignageAssets(
-	ctx context.Context,
-	r openapi.ListSignageAssetsRequestObject,
-) (openapi.ListSignageAssetsResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	assets, err := s.signage.ListAssets(ctx, p, optional.Convert[signage.AssetKind](r.Params.Kind))
-	if err != nil {
-		return nil, err
-	}
-	items := make([]openapi.SignageAsset, 0, len(assets))
-	for _, asset := range assets {
-		items = append(items, signageAssetDTO(asset))
-	}
-	return openapi.ListSignageAssets200JSONResponse{Items: items}, nil
-}
-
-func (s *Server) UploadSignageAsset(
-	ctx context.Context,
-	r openapi.UploadSignageAssetRequestObject,
-) (openapi.UploadSignageAssetResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if r.Body == nil {
-		return nil, invalidRequest("asset body is required")
-	}
-	name, err := decodeUploadFileName(r.Params.XFileName)
-	if err != nil {
-		return nil, err
-	}
-	asset, err := s.signage.UploadAsset(ctx, p, signage.UploadInput{
-		Name: name, ContentType: string(r.Params.XFileContentType),
-		Width: r.Params.XAssetWidth, Height: r.Params.XAssetHeight, DurationMs: r.Params.XAssetDurationMs, Body: r.Body,
-	}, requestIDPointer(ctx))
-	if err != nil {
-		return nil, err
-	}
-	return openapi.UploadSignageAsset201JSONResponse(signageAssetDTO(asset)), nil
-}
-
-func (s *Server) GetSignageAsset(
-	ctx context.Context,
-	r openapi.GetSignageAssetRequestObject,
-) (openapi.GetSignageAssetResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	asset, err := s.signage.GetAsset(ctx, p, r.AssetId)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.GetSignageAsset200JSONResponse(signageAssetDTO(asset)), nil
-}
-
-func (s *Server) RenameSignageAsset(
-	ctx context.Context,
-	r openapi.RenameSignageAssetRequestObject,
-) (openapi.RenameSignageAssetResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if r.Body == nil {
-		return nil, invalidRequest("request body is required")
-	}
-	asset, err := s.signage.RenameAsset(ctx, p, r.AssetId, r.Body.Name, requestIDPointer(ctx))
-	if err != nil {
-		return nil, err
-	}
-	return openapi.RenameSignageAsset200JSONResponse(signageAssetDTO(asset)), nil
-}
-
-func (s *Server) DeleteSignageAsset(
-	ctx context.Context,
-	r openapi.DeleteSignageAssetRequestObject,
-) (openapi.DeleteSignageAssetResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.signage.DeleteAsset(ctx, p, r.AssetId, requestIDPointer(ctx)); err != nil {
-		return nil, err
-	}
-	return openapi.DeleteSignageAsset204Response{}, nil
-}
-
-func (s *Server) DownloadSignageAsset(
-	ctx context.Context,
-	r openapi.DownloadSignageAssetRequestObject,
-) (openapi.DownloadSignageAssetResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	opened, err := s.signage.OpenAsset(ctx, p, r.AssetId)
-	if err != nil {
-		return nil, err
-	}
-	// The URL is content-addressed when the caller passes the asset's current digest, so the bytes never change under it.
-	cacheControl := "private, no-store"
-	if r.Params.V != nil && *r.Params.V == opened.Asset.SHA256 {
-		cacheControl = "private, max-age=31536000, immutable"
-	}
-	headers := openapi.DownloadSignageAsset200ResponseHeaders{
-		CacheControl:          cacheControl,
-		XContentTypeOptions:   "nosniff",
-		ContentSecurityPolicy: signageAssetCSP,
-	}
-	switch opened.Asset.ContentType {
-	case "image/png":
-		return openapi.DownloadSignageAsset200ImagepngResponse{
-			Body:          opened.Reader,
-			ContentLength: opened.Asset.SizeBytes,
-			Headers:       headers,
-		}, nil
-	case "image/jpeg":
-		return openapi.DownloadSignageAsset200ImagejpegResponse{
-			Body:          opened.Reader,
-			ContentLength: opened.Asset.SizeBytes,
-			Headers:       headers,
-		}, nil
-	case "image/webp":
-		return openapi.DownloadSignageAsset200ImagewebpResponse{
-			Body:          opened.Reader,
-			ContentLength: opened.Asset.SizeBytes,
-			Headers:       headers,
-		}, nil
-	case "video/mp4":
-		return openapi.DownloadSignageAsset200Videomp4Response{
-			Body:          opened.Reader,
-			ContentLength: opened.Asset.SizeBytes,
-			Headers:       headers,
-		}, nil
-	case "font/woff2":
-		return openapi.DownloadSignageAsset200Fontwoff2Response{
-			Body:          opened.Reader,
-			ContentLength: opened.Asset.SizeBytes,
-			Headers:       headers,
-		}, nil
-	default:
-		_ = opened.Reader.Close()
-		return nil, apperror.New(http.StatusInternalServerError, "internal_error", "Stored asset content type is invalid")
-	}
 }
 
 // Scenes ------------------------------------------------------------------------------------------------------
@@ -439,7 +269,7 @@ func signageImageDTO(
 
 // signageAdminImageURL is the staff asset download of an image, content-addressed like the admin media previews.
 func signageAdminImageURL(image signage.AnnouncementImage) string {
-	return apiBasePath + "/signage/assets/" + image.AssetID.String() + "/content?v=" + image.SHA256
+	return apiBasePath + "/media/" + image.AssetID.String() + "/content?v=" + image.SHA256
 }
 
 func signageTemplateDTO(template signage.Template) openapi.SignageAnnouncementTemplate {

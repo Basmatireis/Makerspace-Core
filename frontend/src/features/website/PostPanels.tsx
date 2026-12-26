@@ -1,111 +1,93 @@
-import { useRef } from 'react';
-import { Button, InlineLoading, InlineNotification, RadioButton, RadioButtonGroup, TextInput } from '@carbon/react';
+import { useState } from 'react';
+import { Button, RadioButton, RadioButtonGroup, TextInput } from '@carbon/react';
 import { Image, TrashCan } from '@carbon/icons-react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Controller, useWatch, type UseFormReturn } from 'react-hook-form';
 import type { WebsiteColor } from '../../api/generated/models';
-import { IMAGE_TYPES, imageUrl, uploadImageFile } from './imageUpload';
-import { emptyText, errorMessage, isButtonTarget } from './model';
+import { mediaQuery, useMediaUrl } from '../media/library';
+import { PickDialog } from '../media/PickDialog';
+import { useMediaUpload } from '../media/UploadButton';
+import { emptyText, isButtonTarget, textDraft, useWebsiteRights } from './model';
 import type { Lang, PostValues } from './PostEditorPage';
-import { websiteKeys } from './queries';
 
 type PanelProps = { form: UseFormReturn<PostValues>; lang: Lang; readOnly: boolean };
 
-/** Shows a picture and uploads another one, dropped or chosen here. */
-function PictureUpload({
+/** Chooses a picture from Media, where a new one is uploaded too. */
+function PictureChoice({
   imageId,
   addLabel,
   readOnly,
-  onUploaded,
   onChange,
 }: {
   imageId: string | null;
   addLabel: string;
   readOnly: boolean;
-  onUploaded: (id: string) => void;
   onChange: (id: string | null) => void;
 }) {
-  const queryClient = useQueryClient();
-  const input = useRef<HTMLInputElement>(null);
-  const upload = useMutation({
-    mutationFn: uploadImageFile,
-    onSuccess: async (image) => {
-      onUploaded(image.id);
-      // The list is refreshed first: saving reads the version of the picture from it.
-      await queryClient.invalidateQueries({ queryKey: websiteKeys.images() });
-      onChange(image.id);
-    },
-  });
-  const take = (file?: File) => file && upload.mutate(file);
+  const [picking, setPicking] = useState(false);
+  const upload = useMediaUpload('image', ([item]) => onChange(item.id));
+  if (readOnly) return null;
   return (
     <>
-      {!readOnly && (
-        <div className="ws-editor__bar">
-          <button
-            type="button"
-            className="ws-drop"
-            disabled={upload.isPending}
-            onClick={() => input.current?.click()}
-            onDragOver={(event) => event.preventDefault()}
-            onDrop={(event) => {
-              event.preventDefault();
-              take(event.dataTransfer.files[0]);
-            }}
-          >
-            <Image size={20} />
-            {imageId ? 'Replace picture' : addLabel}
-          </button>
-          {imageId && (
-            <Button kind="ghost" size="md" renderIcon={TrashCan} onClick={() => onChange(null)}>
-              Remove
-            </Button>
-          )}
-          <input
-            ref={input}
-            type="file"
-            hidden
-            tabIndex={-1}
-            aria-label={`${addLabel}: file`}
-            accept={IMAGE_TYPES.join(',')}
-            onChange={(event) => {
-              take(event.target.files?.[0]);
-              event.target.value = '';
-            }}
-          />
-        </div>
-      )}
-      {upload.isPending && <InlineLoading description={`Uploading ${upload.variables.name}…`} status="active" />}
-      {upload.isError && (
-        <InlineNotification
-          kind="error"
-          lowContrast
-          hideCloseButton
-          title="Picture not uploaded"
-          subtitle={errorMessage(upload.error)}
+      <div className="ws-editor__bar">
+        <button
+          type="button"
+          className="ws-drop"
+          disabled={upload.progress !== null}
+          onClick={() => setPicking(true)}
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => {
+            event.preventDefault();
+            void upload.start([...event.dataTransfer.files].slice(0, 1), null);
+          }}
+        >
+          <Image size={20} />
+          {upload.progress ?? (imageId ? 'Replace picture' : addLabel)}
+        </button>
+        {imageId && (
+          <Button kind="ghost" size="md" renderIcon={TrashCan} onClick={() => onChange(null)}>
+            Remove
+          </Button>
+        )}
+      </div>
+      {picking && (
+        <PickDialog
+          title={addLabel}
+          chosen={imageId ? [imageId] : []}
+          onDone={([id]) => id !== imageId && onChange(id)}
+          onClose={() => setPicking(false)}
         />
       )}
     </>
   );
 }
 
+const USED_ELSEWHERE = 'The website uses this picture elsewhere too, so changing it needs the right to publish';
+
 /** The picture of a post with its description and credit. */
-export function PictureField({ form, lang, readOnly, onUploaded }: PanelProps & { onUploaded: (id: string) => void }) {
+export function PictureField({ form, lang, readOnly, postId }: PanelProps & { postId?: string }) {
   const [imageId, alt] = useWatch({ control: form.control, name: ['imageId', 'imageAlt'] });
+  const imageUrl = useMediaUrl();
+  const queryClient = useQueryClient();
+  const { canPublish } = useWebsiteRights();
+  const items = useQuery(mediaQuery()).data?.items;
+  // Description and credit show wherever the picture does, and somewhere else they may be public already.
+  const elsewhere =
+    !canPublish &&
+    items
+      ?.find((entry) => entry.id === imageId)
+      ?.uses.some(({ kind, id }) => id !== postId && ['post', 'color', 'announcement'].includes(kind));
   const put = (id: string | null) => {
+    // Description and credit belong to the picture, so another one brings its own.
+    const item = queryClient.getQueryData(mediaQuery().queryKey)?.items.find((entry) => entry.id === id);
     form.setValue('imageId', id, { shouldDirty: true });
-    form.setValue('imageAlt', emptyText(), { shouldDirty: true });
-    form.setValue('imageCredit', '', { shouldDirty: true });
+    form.setValue('imageAlt', textDraft(item?.alt), { shouldDirty: true });
+    form.setValue('imageCredit', item?.credit ?? '', { shouldDirty: true });
   };
   return (
     <>
       {imageId && <img className="ws-picture" src={imageUrl(imageId)} alt="" />}
-      <PictureUpload
-        imageId={imageId}
-        addLabel="Add a picture"
-        readOnly={readOnly}
-        onUploaded={onUploaded}
-        onChange={put}
-      />
+      <PictureChoice imageId={imageId} addLabel="Add a picture" readOnly={readOnly} onChange={put} />
       {imageId && (
         <>
           <Controller
@@ -118,10 +100,10 @@ export function PictureField({ form, lang, readOnly, onUploaded }: PanelProps & 
               <TextInput
                 id="post-picture-alt"
                 labelText="What the picture shows"
-                helperText="Read out to people who cannot see it"
+                helperText={elsewhere ? USED_ELSEWHERE : 'Read out to people who cannot see it'}
                 placeholder={lang === 'en' ? alt.de : ''}
                 maxLength={300}
-                readOnly={readOnly}
+                readOnly={readOnly || elsewhere}
                 invalid={fieldState.invalid}
                 invalidText={fieldState.error?.message}
                 ref={field.ref}
@@ -134,9 +116,9 @@ export function PictureField({ form, lang, readOnly, onUploaded }: PanelProps & 
           <TextInput
             id="post-picture-credit"
             labelText="Photo by"
-            helperText="Empty: no credit"
+            helperText={elsewhere ? USED_ELSEWHERE : 'Empty: no credit'}
             maxLength={150}
-            readOnly={readOnly}
+            readOnly={readOnly || elsewhere}
             {...form.register('imageCredit')}
           />
         </>
@@ -146,11 +128,7 @@ export function PictureField({ form, lang, readOnly, onUploaded }: PanelProps & 
 }
 
 /** What the overview shows of a post: the same as its page, or something else. */
-export function CoverField({
-  form,
-  readOnly,
-  onUploaded,
-}: Omit<PanelProps, 'lang'> & { onUploaded: (id: string) => void }) {
+export function CoverField({ form, readOnly }: Omit<PanelProps, 'lang'>) {
   const { control } = form;
   const [imageId, mode] = useWatch({ control, name: ['imageId', 'coverMode'] });
   return (
@@ -189,11 +167,10 @@ export function CoverField({
           }}
           render={({ field, fieldState }) => (
             <>
-              <PictureUpload
+              <PictureChoice
                 imageId={field.value}
                 addLabel="Add a preview picture"
                 readOnly={readOnly}
-                onUploaded={onUploaded}
                 onChange={(id) => {
                   form.clearErrors('coverId');
                   field.onChange(id);

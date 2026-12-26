@@ -18,10 +18,12 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/files"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/httpapi"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/media"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/signage"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/storage"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/website"
 	"github.com/google/uuid"
@@ -30,6 +32,7 @@ import (
 )
 
 type websiteFixture struct {
+	media                             *media.Service
 	pool                              *pgxpool.Pool
 	service                           *website.Service
 	reader, editor, publisher, nobody authorization.Principal
@@ -42,7 +45,14 @@ func newWebsiteFixture(t *testing.T) websiteFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := websiteFixture{pool: pool, service: website.NewService(pool, files.NewService(pool, store))}
+	signageService, err := signage.NewService(pool, config.Config{MakerspaceTimeZone: "Europe/Vienna"}, files.NewService(pool, store))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := websiteFixture{
+		pool: pool, service: website.NewService(pool, files.NewService(pool, store)),
+		media: media.NewService(pool, files.NewService(pool, store), signageService),
+	}
 	f.reader, _ = signageActor(t, pool, "website-reader", authorization.WebsiteRead)
 	f.editor, _ = signageActor(t, pool, "website-editor", authorization.WebsiteRead, authorization.WebsiteManage)
 	f.publisher, _ = signageActor(
@@ -63,9 +73,11 @@ func wantWebsiteError(t *testing.T, err error, want *apperror.Error) {
 	wantAppError(t, err, want.HTTPStatus, want.Code)
 }
 
-func (f websiteFixture) uploadImage(t *testing.T, name string) website.Image {
+func (f websiteFixture) uploadImage(t *testing.T, name string) media.Item {
 	t.Helper()
-	image, err := f.service.UploadImage(testContext(t), f.editor, name, "image/jpeg", bytes.NewReader(signageJPEG(t, 64, 48)), nil)
+	image, err := f.media.Upload(testContext(t), f.editor, media.UploadInput{
+		Name: name, ContentType: "image/jpeg", Body: bytes.NewReader(signageJPEG(t, 64, 48)),
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +163,7 @@ func TestWebsitePostsNeedThePublishRightForWhatIsPublic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = f.service.UpdateImage(ctx, f.editor, banner.ID, banner.Version, website.ImageInput{Name: "x"}, nil)
+	_, err = f.media.Update(ctx, f.editor, banner.ID, banner.Version, media.ItemInput{Name: "x", Credit: ptr("Jemand")}, nil)
 	wantWebsiteError(t, err, apperror.PermissionDenied)
 	publishOnly, _ := signageActor(t, f.pool, "website-publish-only", authorization.WebsitePublish)
 	_, err = f.service.SetPostPublication(ctx, publishOnly, post.ID, planned.Version, nil, nil)
@@ -194,8 +206,8 @@ func TestWebsiteReadsNeedTheReadPermission(t *testing.T) {
 	}
 	for name, read := range map[string]func() error{
 		"post":       func() error { _, err := f.service.GetPost(ctx, f.nobody, post.ID); return err },
-		"images":     func() error { _, err := f.service.ListImages(ctx, f.nobody); return err },
-		"image data": func() error { _, err := f.service.OpenImage(ctx, f.nobody, image.ID); return err },
+		"images":     func() error { _, err := f.media.List(ctx, f.nobody); return err },
+		"image data": func() error { _, err := f.media.Open(ctx, f.nobody, image.ID); return err },
 		"colours":    func() error { _, err := f.service.ListColors(ctx, f.nobody); return err },
 		"material":   func() error { _, err := f.service.ReadMaterial(ctx, f.nobody); return err },
 		"machines":   func() error { _, _, err := f.service.ReadMachines(ctx, f.nobody); return err },
@@ -207,9 +219,13 @@ func TestWebsiteReadsNeedTheReadPermission(t *testing.T) {
 func TestWebsiteImagesArePublicOnlyWhileUsed(t *testing.T) {
 	f := newWebsiteFixture(t)
 	ctx := testContext(t)
-	_, err := f.service.UploadImage(ctx, f.reader, "x.jpg", "image/jpeg", bytes.NewReader(signageJPEG(t, 8, 8)), nil)
+	_, err := f.media.Upload(ctx, f.reader, media.UploadInput{
+		Name: "x.jpg", ContentType: "image/jpeg", Body: bytes.NewReader(signageJPEG(t, 8, 8)),
+	}, nil)
 	wantWebsiteError(t, err, apperror.PermissionDenied)
-	_, err = f.service.UploadImage(ctx, f.editor, "x.png", "image/png", bytes.NewReader(signageJPEG(t, 8, 8)), nil)
+	_, err = f.media.Upload(ctx, f.editor, media.UploadInput{
+		Name: "x.png", ContentType: "image/png", Body: bytes.NewReader(signageJPEG(t, 8, 8)),
+	}, nil)
 	wantAppError(t, err, http.StatusUnprocessableEntity, "validation_failed")
 
 	image := f.uploadImage(t, "standard.jpg")
@@ -248,14 +264,14 @@ func TestWebsiteImagesArePublicOnlyWhileUsed(t *testing.T) {
 	_ = opened.Reader.Close()
 	_, err = f.service.PublicImage(ctx, image.ID, strings.Repeat("0", 64))
 	wantWebsiteError(t, err, apperror.NotFound)
-	_, err = f.service.UpdateImage(ctx, f.editor, image.ID, image.Version, website.ImageInput{Name: "x"}, nil)
+	_, err = f.media.Update(ctx, f.editor, image.ID, image.Version, media.ItemInput{Name: "x", Credit: ptr("Jemand")}, nil)
 	wantWebsiteError(t, err, apperror.PermissionDenied)
 
-	wantAppError(t, f.service.DeleteImage(ctx, f.publisher, image.ID, nil), http.StatusConflict, "website_in_use")
+	wantAppError(t, f.media.Delete(ctx, f.publisher, image.ID, nil), http.StatusConflict, "media_in_use")
 	wantAppError(t, f.service.DeleteColor(ctx, f.publisher, colors[0].ID, nil), http.StatusConflict, "website_in_use")
 	wantWebsiteError(t, f.service.DeleteColor(ctx, f.editor, colors[1].ID, nil), apperror.PermissionDenied)
 	unused := f.uploadImage(t, "frei.jpg")
-	if err := f.service.DeleteImage(ctx, f.editor, unused.ID, nil); err != nil {
+	if err := f.media.Delete(ctx, f.editor, unused.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, color := range colors[1:] {

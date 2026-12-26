@@ -5,7 +5,6 @@ import {
   getWebsiteMaterial,
   getWebsitePost,
   listWebsiteColors,
-  listWebsiteImages,
   listWebsitePosts,
 } from '../../api/generated/website/website';
 
@@ -15,7 +14,6 @@ export const websiteKeys = {
   post: (id: string) => [...websiteKeys.all, 'post', id] as const,
   material: () => [...websiteKeys.all, 'material'] as const,
   machines: () => [...websiteKeys.all, 'machines'] as const,
-  images: () => [...websiteKeys.all, 'images'] as const,
   colors: () => [...websiteKeys.all, 'colors'] as const,
   connection: () => [...websiteKeys.all, 'connection'] as const,
 };
@@ -29,8 +27,6 @@ export const materialQuery = () =>
 /** The devices of the website and the machines whose state they show. */
 export const machinesQuery = () =>
   queryOptions({ queryKey: websiteKeys.machines(), queryFn: ({ signal }) => getWebsiteMachines({ signal }) });
-export const imagesQuery = () =>
-  queryOptions({ queryKey: websiteKeys.images(), queryFn: ({ signal }) => listWebsiteImages({ signal }) });
 export const colorsQuery = () =>
   queryOptions({ queryKey: websiteKeys.colors(), queryFn: ({ signal }) => listWebsiteColors({ signal }) });
 export const connectionQuery = () =>

@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { Button, ComposedModal, ModalBody, ModalFooter, ModalHeader, RadioTile, TileGroup } from '@carbon/react';
 import type { WebsitePostPattern } from '../../api/generated/models';
-import { useReturnFocus } from './model';
+import { useReturnFocus } from '../../app/useReturnFocus';
 import { PatternSample, PatternView } from './PatternView';
 import { GENERAL_PATTERNS, MACHINE_PATTERNS, patternHint, patternLabel } from './patterns';
 

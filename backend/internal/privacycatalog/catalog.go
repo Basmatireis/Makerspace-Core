@@ -603,6 +603,7 @@ func declarations() []privacy.Definition {
 				"privacy_subject_requests.identity_verified_by_account_id", "privacy_subject_requests.approved_by_account_id",
 				"privacy_subject_requests.executed_by_account_id", "privacy_subject_requests.created_by_account_id",
 				"privacy_subject_request_steps.actor_account_id", "pdf_template_versions.created_by_account_id",
+				"media_items.created_by_account_id",
 				"pdf_template_versions.published_by_account_id", "pdf_template_assets.created_by_account_id",
 				"room_access_entries.recorded_by_account_id",
 			},

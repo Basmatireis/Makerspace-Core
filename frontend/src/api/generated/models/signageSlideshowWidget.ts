@@ -23,7 +23,12 @@ import type { UUIDv7 } from './uUIDv7';
 
 export interface SignageSlideshowWidget {
   type: SignageSlideshowWidgetType;
-  /** @maxItems 50 */
+  /** Shows the images of this folder of the media library by name instead of single ones; `mediaIds` is empty then. A publication carries the images the folder holds (the first 100) in `mediaIds`; when they change, the displays get a new publication by themselves. */
+  folderId?: UUIDv7;
+  /**
+     * Single images, at most 50.
+     * @maxItems 100
+     */
   mediaIds: UUIDv7[];
   /**
      * @minimum 3

@@ -209,7 +209,8 @@ describe('AppNavigation', () => {
       '/website/posts',
     );
     expect(screen.getByRole('button', { name: 'Communication' })).toHaveAttribute('aria-expanded', 'true');
-    expect(links()).toEqual(['Announcements', 'Website']);
+    // The pictures of posts are in Media.
+    expect(links()).toEqual(['Announcements', 'Website', 'Media']);
   });
 
   it('exposes stable guide hooks on the groups and on every item', async () => {

@@ -12,7 +12,7 @@ import {
 } from '@carbon/react';
 import { useMutation, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import type { SignageAsset } from '../../api/generated/models';
+import type { MediaItem } from '../../api/generated/models';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { ErrorState, InlineLoadingState } from '../../app/PageState';
 import {
@@ -83,7 +83,7 @@ export function AssetPicker({
   id: string;
   label: string;
   kind: 'image' | 'video' | 'font';
-  assets: readonly SignageAsset[];
+  assets: readonly MediaItem[];
   value: string | null;
   onChange: (id: string | null) => void;
   disabledHint?: string;
@@ -91,7 +91,7 @@ export function AssetPicker({
   const items = assets.filter((item) => item.kind === kind);
   const selected = items.find((item) => item.id === value) ?? null;
   return (
-    <ComboBox<SignageAsset>
+    <ComboBox<MediaItem>
       autoAlign
       id={id}
       titleText={label}

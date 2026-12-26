@@ -196,41 +196,6 @@ func (q *Queries) CreateSignageAnnouncement(ctx context.Context, arg CreateSigna
 	return i, err
 }
 
-const createSignageAsset = `-- name: CreateSignageAsset :one
-
-INSERT INTO signage_assets (id, file_id, kind, name, width, height, duration_ms, created_by_account_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id
-`
-
-type CreateSignageAssetParams struct {
-	ID                 uuid.UUID
-	FileID             uuid.UUID
-	Kind               string
-	Name               string
-	Width              *int32
-	Height             *int32
-	DurationMs         *int32
-	CreatedByAccountID *uuid.UUID
-}
-
-// Assets ------------------------------------------------------------------------------------------------------
-func (q *Queries) CreateSignageAsset(ctx context.Context, arg CreateSignageAssetParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, createSignageAsset,
-		arg.ID,
-		arg.FileID,
-		arg.Kind,
-		arg.Name,
-		arg.Width,
-		arg.Height,
-		arg.DurationMs,
-		arg.CreatedByAccountID,
-	)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
 const createSignageDisplay = `-- name: CreateSignageDisplay :one
 
 INSERT INTO signage_displays (id, managed_device_id, name, location, aspect_width, aspect_height, visible_from_outside, allow_camera_outside, group_id)
@@ -318,7 +283,6 @@ func (q *Queries) CreateSignagePairingRequest(ctx context.Context, arg CreateSig
 }
 
 const createSignageScene = `-- name: CreateSignageScene :one
-
 INSERT INTO signage_scenes (id, name, aspect_width, aspect_height, background_color, background_asset_id, background_fit, background_dim, theme, font_family, font_asset_id, blocks)
 VALUES ($1, $2, $3, $4, $5, $6,
         $7, $8, $9, $10, $11, $12::text::jsonb)
@@ -340,7 +304,6 @@ type CreateSignageSceneParams struct {
 	Blocks            string
 }
 
-// Scenes ------------------------------------------------------------------------------------------------------
 func (q *Queries) CreateSignageScene(ctx context.Context, arg CreateSignageSceneParams) (SignageScene, error) {
 	row := q.db.QueryRow(ctx, createSignageScene,
 		arg.ID,
@@ -532,17 +495,6 @@ type DeleteSignageAnnouncementValuesNotInParams struct {
 func (q *Queries) DeleteSignageAnnouncementValuesNotIn(ctx context.Context, arg DeleteSignageAnnouncementValuesNotInParams) error {
 	_, err := q.db.Exec(ctx, deleteSignageAnnouncementValuesNotIn, arg.TemplateID, arg.Keys)
 	return err
-}
-
-const deleteSignageAsset = `-- name: DeleteSignageAsset :one
-DELETE FROM signage_assets WHERE id = $1 RETURNING file_id
-`
-
-func (q *Queries) DeleteSignageAsset(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, deleteSignageAsset, id)
-	var file_id uuid.UUID
-	err := row.Scan(&file_id)
-	return file_id, err
 }
 
 const deleteSignageDefaultScenes = `-- name: DeleteSignageDefaultScenes :exec
@@ -794,31 +746,25 @@ func (q *Queries) GetSignageAnnouncementForUpdate(ctx context.Context, id uuid.U
 }
 
 const getSignageAsset = `-- name: GetSignageAsset :one
-SELECT a.id, a.file_id, a.kind, a.name, a.width, a.height, a.duration_ms, a.created_by_account_id, a.created_at,
-       f.content_type, f.size_bytes, f.sha256,
-       COALESCE(NULLIF(btrim(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')), ''), '')::text AS created_by_name
-FROM signage_assets a JOIN files f ON f.id = a.file_id
-LEFT JOIN accounts acc ON acc.id = a.created_by_account_id
-LEFT JOIN people p ON p.id = acc.person_id
-WHERE a.id = $1
+
+SELECT a.id, a.file_id, a.kind, a.name, a.width, a.height, a.duration_ms, f.content_type, f.size_bytes, f.sha256
+FROM media_items a JOIN files f ON f.id = a.file_id WHERE a.id = $1
 `
 
 type GetSignageAssetRow struct {
-	ID                 uuid.UUID
-	FileID             uuid.UUID
-	Kind               string
-	Name               string
-	Width              *int32
-	Height             *int32
-	DurationMs         *int32
-	CreatedByAccountID *uuid.UUID
-	CreatedAt          time.Time
-	ContentType        string
-	SizeBytes          int64
-	Sha256             []byte
-	CreatedByName      string
+	ID          uuid.UUID
+	FileID      uuid.UUID
+	Kind        string
+	Name        string
+	Width       *int32
+	Height      *int32
+	DurationMs  *int32
+	ContentType string
+	SizeBytes   int64
+	Sha256      []byte
 }
 
+// Assets ------------------------------------------------------------------------------------------------------
 func (q *Queries) GetSignageAsset(ctx context.Context, id uuid.UUID) (GetSignageAssetRow, error) {
 	row := q.db.QueryRow(ctx, getSignageAsset, id)
 	var i GetSignageAssetRow
@@ -830,35 +776,9 @@ func (q *Queries) GetSignageAsset(ctx context.Context, id uuid.UUID) (GetSignage
 		&i.Width,
 		&i.Height,
 		&i.DurationMs,
-		&i.CreatedByAccountID,
-		&i.CreatedAt,
 		&i.ContentType,
 		&i.SizeBytes,
 		&i.Sha256,
-		&i.CreatedByName,
-	)
-	return i, err
-}
-
-const getSignageAssetForUpdate = `-- name: GetSignageAssetForUpdate :one
-SELECT id, file_id, kind, name FROM signage_assets WHERE id = $1 FOR UPDATE
-`
-
-type GetSignageAssetForUpdateRow struct {
-	ID     uuid.UUID
-	FileID uuid.UUID
-	Kind   string
-	Name   string
-}
-
-func (q *Queries) GetSignageAssetForUpdate(ctx context.Context, id uuid.UUID) (GetSignageAssetForUpdateRow, error) {
-	row := q.db.QueryRow(ctx, getSignageAssetForUpdate, id)
-	var i GetSignageAssetForUpdateRow
-	err := row.Scan(
-		&i.ID,
-		&i.FileID,
-		&i.Kind,
-		&i.Name,
 	)
 	return i, err
 }
@@ -1587,6 +1507,35 @@ func (q *Queries) ListChoosableNotificationRuleIDs(ctx context.Context, arg List
 	return items, nil
 }
 
+const listDisplaysShowingFolders = `-- name: ListDisplaysShowingFolders :many
+SELECT d.id FROM signage_displays d
+JOIN LATERAL (SELECT manifest FROM signage_publications p WHERE p.display_id = d.id ORDER BY p.revision DESC LIMIT 1) l ON true
+WHERE d.revoked_at IS NULL
+  AND EXISTS (SELECT 1 FROM unnest($1::text[]) AS f(id) WHERE position(f.id IN l.manifest::text) > 0)
+ORDER BY d.id
+`
+
+// Displays whose latest publication shows one of the folders.
+func (q *Queries) ListDisplaysShowingFolders(ctx context.Context, folderIds []string) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listDisplaysShowingFolders, folderIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDisplaysWithDefaultScene = `-- name: ListDisplaysWithDefaultScene :many
 SELECT d.id, d.name FROM signage_displays d
 WHERE EXISTS (SELECT 1 FROM signage_default_scenes ds WHERE ds.display_id = d.id AND ds.scene_id = $1)
@@ -1711,43 +1660,6 @@ func (q *Queries) ListLiveAnnouncementImageIDsForDisplay(ctx context.Context, ar
 			return nil, err
 		}
 		items = append(items, asset_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listLiveAnnouncementsUsingImage = `-- name: ListLiveAnnouncementsUsingImage :many
-SELECT a.id, t.name FROM signage_announcements a JOIN signage_announcement_templates t ON t.id = a.template_id
-WHERE a.own_look AND a.image_asset_id = $1 AND (a.ends_at IS NULL OR a.ends_at > $2::timestamptz)
-ORDER BY a.starts_at, a.id
-`
-
-type ListLiveAnnouncementsUsingImageParams struct {
-	ID  *uuid.UUID
-	Now time.Time
-}
-
-type ListLiveAnnouncementsUsingImageRow struct {
-	ID   uuid.UUID
-	Name string
-}
-
-// Active or scheduled announcements with their own look that show the image.
-func (q *Queries) ListLiveAnnouncementsUsingImage(ctx context.Context, arg ListLiveAnnouncementsUsingImageParams) ([]ListLiveAnnouncementsUsingImageRow, error) {
-	rows, err := q.db.Query(ctx, listLiveAnnouncementsUsingImage, arg.ID, arg.Now)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListLiveAnnouncementsUsingImageRow{}
-	for rows.Next() {
-		var i ListLiveAnnouncementsUsingImageRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1981,37 +1893,6 @@ func (q *Queries) ListRulesReferencingScene(ctx context.Context, sceneID uuid.UU
 	return items, nil
 }
 
-const listScenesReferencingAsset = `-- name: ListScenesReferencingAsset :many
-SELECT id, name FROM signage_scenes
-WHERE background_asset_id = $1::uuid OR font_asset_id = $1::uuid OR position(($1::uuid)::text in blocks::text) > 0
-ORDER BY lower(name), id
-`
-
-type ListScenesReferencingAssetRow struct {
-	ID   uuid.UUID
-	Name string
-}
-
-func (q *Queries) ListScenesReferencingAsset(ctx context.Context, id uuid.UUID) ([]ListScenesReferencingAssetRow, error) {
-	rows, err := q.db.Query(ctx, listScenesReferencingAsset, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListScenesReferencingAssetRow{}
-	for rows.Next() {
-		var i ListScenesReferencingAssetRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listScenesReferencingTemplate = `-- name: ListScenesReferencingTemplate :many
 SELECT id, name FROM signage_scenes WHERE position(($1::uuid)::text in blocks::text) > 0 ORDER BY lower(name), id
 `
@@ -2114,7 +1995,7 @@ func (q *Queries) ListSignageAnnouncementValues(ctx context.Context, announcemen
 }
 
 const listSignageAssetDigests = `-- name: ListSignageAssetDigests :many
-SELECT a.id, a.kind, f.sha256 FROM signage_assets a JOIN files f ON f.id = a.file_id WHERE a.id = ANY($1::text[]::uuid[])
+SELECT a.id, a.kind, f.sha256 FROM media_items a JOIN files f ON f.id = a.file_id WHERE a.id = ANY($1::text[]::uuid[])
 `
 
 type ListSignageAssetDigestsRow struct {
@@ -2144,7 +2025,7 @@ func (q *Queries) ListSignageAssetDigests(ctx context.Context, ids []string) ([]
 }
 
 const listSignageAssetKinds = `-- name: ListSignageAssetKinds :many
-SELECT id, kind FROM signage_assets WHERE id = ANY($1::text[]::uuid[]) FOR SHARE
+SELECT id, kind FROM media_items WHERE id = ANY($1::text[]::uuid[]) FOR SHARE
 `
 
 type ListSignageAssetKindsRow struct {
@@ -2172,70 +2053,9 @@ func (q *Queries) ListSignageAssetKinds(ctx context.Context, ids []string) ([]Li
 	return items, nil
 }
 
-const listSignageAssets = `-- name: ListSignageAssets :many
-SELECT a.id, a.file_id, a.kind, a.name, a.width, a.height, a.duration_ms, a.created_by_account_id, a.created_at,
-       f.content_type, f.size_bytes, f.sha256,
-       COALESCE(NULLIF(btrim(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')), ''), '')::text AS created_by_name
-FROM signage_assets a JOIN files f ON f.id = a.file_id
-LEFT JOIN accounts acc ON acc.id = a.created_by_account_id
-LEFT JOIN people p ON p.id = acc.person_id
-WHERE ($1::text IS NULL OR a.kind = $1::text)
-ORDER BY a.created_at DESC, a.id DESC
-`
-
-type ListSignageAssetsRow struct {
-	ID                 uuid.UUID
-	FileID             uuid.UUID
-	Kind               string
-	Name               string
-	Width              *int32
-	Height             *int32
-	DurationMs         *int32
-	CreatedByAccountID *uuid.UUID
-	CreatedAt          time.Time
-	ContentType        string
-	SizeBytes          int64
-	Sha256             []byte
-	CreatedByName      string
-}
-
-func (q *Queries) ListSignageAssets(ctx context.Context, kind *string) ([]ListSignageAssetsRow, error) {
-	rows, err := q.db.Query(ctx, listSignageAssets, kind)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListSignageAssetsRow{}
-	for rows.Next() {
-		var i ListSignageAssetsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.FileID,
-			&i.Kind,
-			&i.Name,
-			&i.Width,
-			&i.Height,
-			&i.DurationMs,
-			&i.CreatedByAccountID,
-			&i.CreatedAt,
-			&i.ContentType,
-			&i.SizeBytes,
-			&i.Sha256,
-			&i.CreatedByName,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listSignageAssetsByIDs = `-- name: ListSignageAssetsByIDs :many
 SELECT a.id, a.kind, a.name, a.width, a.height, a.duration_ms, f.content_type, f.size_bytes, f.sha256
-FROM signage_assets a JOIN files f ON f.id = a.file_id
+FROM media_items a JOIN files f ON f.id = a.file_id
 WHERE a.id = ANY($1::text[]::uuid[]) ORDER BY a.id
 `
 
@@ -2487,6 +2307,44 @@ func (q *Queries) ListSignageDisplayViews(ctx context.Context) ([]ListSignageDis
 			&i.PublishedRevision,
 			&i.PublishedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSignageFolderImages = `-- name: ListSignageFolderImages :many
+SELECT n.folder_id::uuid AS folder_id, n.id FROM (
+    SELECT folder_id, id, name, row_number() OVER (PARTITION BY folder_id ORDER BY lower(name), id) AS position
+    FROM media_items WHERE kind = 'image' AND folder_id = ANY($1::text[]::uuid[])
+) n WHERE n.position <= $2::int ORDER BY n.folder_id, n.position
+`
+
+type ListSignageFolderImagesParams struct {
+	FolderIds []string
+	MaxImages int32
+}
+
+type ListSignageFolderImagesRow struct {
+	FolderID uuid.UUID
+	ID       uuid.UUID
+}
+
+// The first images of each folder in the order in which a slideshow shows them.
+func (q *Queries) ListSignageFolderImages(ctx context.Context, arg ListSignageFolderImagesParams) ([]ListSignageFolderImagesRow, error) {
+	rows, err := q.db.Query(ctx, listSignageFolderImages, arg.FolderIds, arg.MaxImages)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSignageFolderImagesRow{}
+	for rows.Next() {
+		var i ListSignageFolderImagesRow
+		if err := rows.Scan(&i.FolderID, &i.ID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -3179,33 +3037,15 @@ func (q *Queries) ListSignageTimelapses(ctx context.Context, arg ListSignageTime
 	return items, nil
 }
 
-const listTemplatesUsingImage = `-- name: ListTemplatesUsingImage :many
-SELECT id, name FROM signage_announcement_templates WHERE image_asset_id = $1 ORDER BY lower(name), id
+const lockMediaFoldersForPublishing = `-- name: LockMediaFoldersForPublishing :exec
+LOCK TABLE media_folders IN SHARE MODE
 `
 
-type ListTemplatesUsingImageRow struct {
-	ID   uuid.UUID
-	Name string
-}
-
-func (q *Queries) ListTemplatesUsingImage(ctx context.Context, id *uuid.UUID) ([]ListTemplatesUsingImageRow, error) {
-	rows, err := q.db.Query(ctx, listTemplatesUsingImage, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListTemplatesUsingImageRow{}
-	for rows.Next() {
-		var i ListTemplatesUsingImageRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+// Must be the first statement of a publishing transaction: LOCK TABLE takes no snapshot, so what follows sees every
+// change to a folder that was committed before, and later changes wait for the new publication and then refresh it.
+func (q *Queries) LockMediaFoldersForPublishing(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockMediaFoldersForPublishing)
+	return err
 }
 
 const lockSignageDisplay = `-- name: LockSignageDisplay :one
@@ -3228,6 +3068,30 @@ func (q *Queries) LockSignageDisplayGroup(ctx context.Context, id uuid.UUID) (uu
 	var id_2 uuid.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const lockSignageMediaFolders = `-- name: LockSignageMediaFolders :many
+SELECT id FROM media_folders WHERE id = ANY($1::text[]::uuid[]) FOR KEY SHARE
+`
+
+func (q *Queries) LockSignageMediaFolders(ctx context.Context, ids []string) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockSignageMediaFolders, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockSignageScenesForShare = `-- name: LockSignageScenesForShare :many
@@ -3285,23 +3149,6 @@ type PruneSignagePublicationsParams struct {
 func (q *Queries) PruneSignagePublications(ctx context.Context, arg PruneSignagePublicationsParams) error {
 	_, err := q.db.Exec(ctx, pruneSignagePublications, arg.DisplayID, arg.MaxRevision)
 	return err
-}
-
-const renameSignageAsset = `-- name: RenameSignageAsset :execrows
-UPDATE signage_assets SET name = $1 WHERE id = $2
-`
-
-type RenameSignageAssetParams struct {
-	Name string
-	ID   uuid.UUID
-}
-
-func (q *Queries) RenameSignageAsset(ctx context.Context, arg RenameSignageAssetParams) (int64, error) {
-	result, err := q.db.Exec(ctx, renameSignageAsset, arg.Name, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const revokeSignageDisplay = `-- name: RevokeSignageDisplay :one

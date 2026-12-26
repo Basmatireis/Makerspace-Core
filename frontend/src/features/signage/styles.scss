@@ -137,11 +137,7 @@
   inline-size: 100%;
   flex: 1 1 auto;
 }
-.sg-tile-grid--media {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
-}
-.sg-scene-tile.cds--tile,
-.sg-media-tile.cds--tile {
+.sg-scene-tile.cds--tile {
   display: flex;
   flex-direction: column;
   gap: $spacing-04;
@@ -166,52 +162,6 @@
   display: grid;
   gap: $spacing-02;
   min-inline-size: 0;
-}
-.sg-media-tile__image {
-  display: block;
-  inline-size: 100%;
-  aspect-ratio: 16 / 10;
-  object-fit: cover;
-  background: theme.$layer-accent-01;
-}
-.sg-media-tile__image--video {
-  display: grid;
-  place-items: center;
-  color: theme.$icon-secondary;
-}
-.sg-media-tile__name {
-  overflow-wrap: anywhere;
-}
-.sg-media-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: $spacing-05;
-}
-.sg-media-filters > .cds--search {
-  flex: 1 1 16rem;
-}
-.sg-media-filters > .cds--form-item {
-  flex: 0 0 12rem;
-}
-.sg-media-detail {
-  display: grid;
-  gap: $spacing-05;
-}
-.sg-media-detail__image {
-  max-inline-size: 100%;
-  max-block-size: 16rem;
-  justify-self: center;
-  object-fit: contain;
-  background: theme.$layer-accent-01;
-}
-.sg-media-detail__rename {
-  display: flex;
-  align-items: flex-end;
-  gap: $spacing-04;
-}
-.sg-media-detail__rename > .cds--form-item {
-  flex: 1 1 auto;
 }
 .sg-slide-row {
   display: flex;
@@ -504,13 +454,6 @@
 .sg-starter__label {
   @include type-style('label-01');
   text-align: center;
-}
-
-// Media picker
-.sg-media-picker {
-  display: grid;
-  gap: $spacing-03;
-  min-inline-size: 0;
 }
 
 // Colour and image of an announcement (template and start dialogs)

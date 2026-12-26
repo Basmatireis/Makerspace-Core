@@ -181,6 +181,8 @@ export function AppNavigation({ currentUser, legal, onNavigate }: AppNavigationP
       to: '/signage/content',
       active: pathname.startsWith('/signage/content') || pathname.startsWith('/signage/scenes'),
     });
+  }
+  if (canReadSignage || hasPermission(currentUser, 'website.read')) {
     communication.push({ label: 'Media', to: '/signage/media', active: pathname.startsWith('/signage/media') });
   }
 

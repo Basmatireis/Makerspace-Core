@@ -66,15 +66,15 @@ func (q *Queries) DeleteAnnouncementsEndedBefore(ctx context.Context, cutoff tim
 
 const getAnnouncementImage = `-- name: GetAnnouncementImage :one
 SELECT i.id, i.name, i.width, i.height, i.file_id, f.content_type, f.size_bytes, f.sha256
-FROM website_images i JOIN files f ON f.id = i.file_id
-WHERE i.id = $1
+FROM media_items i JOIN files f ON f.id = i.file_id
+WHERE i.id = $1 AND i.kind = 'image'
 `
 
 type GetAnnouncementImageRow struct {
 	ID          uuid.UUID
 	Name        string
-	Width       int32
-	Height      int32
+	Width       *int32
+	Height      *int32
 	FileID      uuid.UUID
 	ContentType string
 	SizeBytes   int64
@@ -378,7 +378,7 @@ func (q *Queries) ListDueAppAnnouncements(ctx context.Context, now time.Time) ([
 }
 
 const listImageDigests = `-- name: ListImageDigests :many
-SELECT i.id, f.sha256 FROM website_images i JOIN files f ON f.id = i.file_id
+SELECT i.id, f.sha256 FROM media_items i JOIN files f ON f.id = i.file_id
 WHERE i.id = ANY($1::text[]::uuid[])
 `
 

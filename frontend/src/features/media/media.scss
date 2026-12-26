@@ -1,0 +1,258 @@
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/type' as *;
+@use '@carbon/styles/scss/theme' as theme;
+
+.md-stack {
+  display: grid;
+  gap: $spacing-05;
+  align-content: start;
+  min-inline-size: 0;
+  min-block-size: 100%;
+}
+.md-quiet {
+  color: theme.$text-secondary;
+  @include type-style('body-compact-01');
+}
+.md-body {
+  @include type-style('body-compact-01');
+}
+.md-error {
+  color: theme.$text-error;
+  @include type-style('helper-text-01');
+}
+.md-uploading {
+  inline-size: auto;
+  padding-inline: $spacing-05;
+}
+.md-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: $spacing-05;
+}
+.md-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 11rem;
+  gap: 1px;
+}
+.md-batch {
+  display: flex;
+  align-items: center;
+  block-size: 3rem;
+  background: theme.$background-brand;
+  color: theme.$text-on-color;
+
+  > span {
+    flex: 1;
+    padding-inline: $spacing-05;
+    @include type-style('body-compact-01');
+  }
+}
+.md-empty {
+  padding: $spacing-09 $spacing-05;
+  background: theme.$layer-01;
+  color: theme.$text-secondary;
+  @include type-style('body-compact-01');
+}
+
+.md-folders,
+.md-files {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: $spacing-03;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.md-files {
+  grid-template-columns: repeat(auto-fill, minmax(min(46%, 10.5rem), 1fr));
+  gap: $spacing-05;
+}
+.md-folder {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: $spacing-04 $spacing-05;
+  border: 0;
+  background: theme.$layer-01;
+  color: theme.$text-primary;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover {
+    background: theme.$layer-hover-01;
+  }
+
+  &:focus-visible {
+    outline: 2px solid theme.$focus;
+    outline-offset: -2px;
+  }
+
+  svg {
+    flex: none;
+    fill: theme.$icon-secondary;
+  }
+
+  > span {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  strong {
+    display: block;
+    overflow-wrap: anywhere;
+    @include type-style('heading-compact-01');
+  }
+}
+// Dialogs have the ground of the page's tiles, so tiles are one layer higher there.
+.cds--modal .md-folder,
+.cds--modal .md-file {
+  background: theme.$layer-02;
+}
+.md-folder--over {
+  outline: 2px solid theme.$focus;
+  outline-offset: -2px;
+  background: theme.$layer-hover-01;
+}
+.md-folder small,
+.md-file small,
+.md-uses small {
+  display: block;
+  color: theme.$text-secondary;
+  @include type-style('helper-text-01');
+}
+
+.md-thumb {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  background: theme.$layer-accent-01;
+}
+.md-thumb--icon {
+  display: grid;
+  place-items: center;
+  color: theme.$icon-secondary;
+}
+.md-font {
+  font-size: 2rem;
+  line-height: 1.2;
+}
+.md-file {
+  position: relative;
+  background: theme.$layer-01;
+}
+.md-file__open {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: theme.$text-primary;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover {
+    background: theme.$layer-hover-01;
+  }
+
+  &:focus-visible {
+    outline: 2px solid theme.$focus;
+    outline-offset: 2px;
+  }
+}
+.md-file__text {
+  display: block;
+  padding: $spacing-03 $spacing-04 $spacing-04;
+
+  strong {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    @include type-style('heading-compact-01');
+  }
+}
+.md-file--current,
+.md-file--checked {
+  outline: 2px solid theme.$border-interactive;
+}
+.md-file__check {
+  position: absolute;
+  inset-block-start: $spacing-03;
+  inset-inline-start: $spacing-03;
+  padding: $spacing-01 $spacing-01 $spacing-01 $spacing-02;
+  background: theme.$layer-01;
+  opacity: 0;
+
+  .cds--form-item {
+    margin: 0;
+  }
+}
+.md-file:hover .md-file__check,
+.md-file:focus-within .md-file__check,
+.md-file--checked .md-file__check {
+  opacity: 1;
+}
+@media (hover: none) {
+  .md-file__check {
+    opacity: 1;
+  }
+}
+
+.md-preview .md-thumb {
+  object-fit: contain;
+}
+.md-uses {
+  display: grid;
+  gap: $spacing-03;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  @include type-style('body-compact-01');
+}
+.md-shown {
+  display: flex;
+  gap: $spacing-03;
+  @include type-style('body-compact-01');
+
+  svg {
+    flex: none;
+  }
+}
+
+// The form field for one picture or video, and the pictures of a slideshow.
+.md-field {
+  display: grid;
+  gap: $spacing-03;
+  justify-items: start;
+}
+.md-field > .cds--label {
+  margin: 0;
+}
+.md-field__chosen {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: $spacing-04;
+  align-items: center;
+  inline-size: 100%;
+  overflow-wrap: anywhere;
+  @include type-style('body-compact-01');
+}
+.md-field__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+.md-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+  gap: $spacing-02;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

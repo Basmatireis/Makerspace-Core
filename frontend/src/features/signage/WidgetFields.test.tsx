@@ -4,9 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { SignageWidget } from '../../api/generated/models';
 import { renderRoute } from '../../test/render';
-import { assetFixture, ids, mockSignage } from './testFixtures';
+import { assetFixture, folderFixture, ids, mockSignage } from './testFixtures';
 import { WidgetFields } from './WidgetFields';
-import { defaultWidget, widgetAssetIds, widgetError } from './widgets';
+import { defaultWidget, widgetError } from './widgets';
 
 vi.mock('../auth/auth', () => ({
   useCurrentUser: () => ({ permissions: [], authentication: { reauthenticationRequired: [] } }),
@@ -31,9 +31,9 @@ function Harness({ initial, onWidget }: { initial: SignageWidget; onWidget: (wid
   );
 }
 
-function setup(initial: SignageWidget) {
+function setup(initial: SignageWidget, content: Parameters<typeof mockSignage>[1] = {}) {
   const seen: { current: SignageWidget } = { current: initial };
-  mockSignage([]);
+  mockSignage([], content);
   renderRoute(<Harness initial={initial} onWidget={(widget) => (seen.current = widget)} />);
   return seen;
 }
@@ -64,11 +64,32 @@ describe('Widget fields', () => {
     const user = userEvent.setup();
     await user.click(screen.getAllByRole('button', { name: 'Move down' })[0]);
     expect(seen.current).toMatchObject({ mediaIds: [second, ids.asset] });
-    await user.click(screen.getAllByRole('button', { name: 'Remove slide' })[0]);
-    expect(seen.current).toMatchObject({ mediaIds: [ids.asset] });
-    await user.click(await screen.findByRole('combobox', { name: 'Add slide' }));
-    await user.click(await screen.findByRole('option', { name: 'poster.png' }));
-    expect(seen.current).toMatchObject({ mediaIds: [ids.asset, ids.asset] });
+    await user.click(screen.getAllByRole('button', { name: 'Remove slide' })[1]);
+    expect(seen.current).toMatchObject({ mediaIds: [second] });
+    await user.click(screen.getByRole('button', { name: 'Choose pictures' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByRole('button', { name: /^poster.png/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Use 2 pictures' }));
+    expect(seen.current).toMatchObject({ mediaIds: [second, ids.asset] });
+  });
+
+  it('shows a folder in a slideshow and goes back to single pictures', async () => {
+    const seen = setup({ ...defaultWidget('slideshow'), mediaIds: [ids.asset] } as SignageWidget, {
+      assets: [assetFixture({ folderId: ids.folder }), font],
+      folders: [folderFixture()],
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('radio', { name: 'From a folder' }));
+    await user.click(await screen.findByRole('combobox', { name: 'Folder' }));
+    await user.click(await screen.findByRole('option', { name: 'Open lab' }));
+    expect(seen.current).toEqual({ type: 'slideshow', folderId: ids.folder, mediaIds: [], seconds: 8 });
+    expect(within(screen.getByRole('list', { name: 'Pictures of the folder' })).getAllByRole('listitem')).toHaveLength(
+      1,
+    );
+    expect(screen.getByText(/the displays follow by themselves/)).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Single pictures' }));
+    // The server takes a folder only with an id, so the field is gone, not empty.
+    expect(seen.current).toEqual({ type: 'slideshow', mediaIds: [], seconds: 8 });
   });
 
   it('has no size or style fields: those live in the style sections', () => {
@@ -89,7 +110,7 @@ describe('Widget fields', () => {
     await user.click(screen.getByRole('combobox', { name: /Fonts used in CSS/ }));
     await user.click(await screen.findByRole('option', { name: 'Space Grotesk' }));
     expect(seen.current).toMatchObject({ css: 'h1 { color: red; }', fontAssetIds: [ids.video] });
-    expect(widgetAssetIds(seen.current)).toEqual([ids.video]);
+    expect(seen.current).toMatchObject({ fontAssetIds: [ids.video] });
   });
 
   it('accepts text up to 20 000 characters and rejects more', () => {

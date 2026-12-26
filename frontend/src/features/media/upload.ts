@@ -1,5 +1,5 @@
-import type { SignageAsset } from '../../api/generated/models';
-import { getUploadSignageAssetUrl } from '../../api/generated/signage/signage';
+import type { MediaItem } from '../../api/generated/models';
+import { getUploadMediaUrl } from '../../api/generated/media/media';
 import { apiFetch } from '../../api/http-client';
 import { contentTypeOf, VIDEO_TYPES } from './uploadValidation';
 import { readVideoMetadata } from './videoMetadata';
@@ -13,7 +13,7 @@ const encodedName = (name: string) =>
   );
 
 /** Sends the raw bytes with the headers the API expects. Images are measured by the server, videos by the browser. */
-export async function uploadAssetFile(file: File): Promise<SignageAsset> {
+export async function uploadMediaFile(file: File, folderId: string | null = null): Promise<MediaItem> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/octet-stream',
     'X-File-Name': encodedName(file.name),
@@ -25,5 +25,9 @@ export async function uploadAssetFile(file: File): Promise<SignageAsset> {
     headers['X-Asset-Height'] = String(metadata.height);
     headers['X-Asset-Duration-Ms'] = String(metadata.durationMs);
   }
-  return apiFetch<SignageAsset>(getUploadSignageAssetUrl(), { method: 'POST', headers, body: file });
+  return apiFetch<MediaItem>(getUploadMediaUrl(folderId ? { folderId } : undefined), {
+    method: 'POST',
+    headers,
+    body: file,
+  });
 }

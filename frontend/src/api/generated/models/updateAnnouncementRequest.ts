@@ -43,7 +43,7 @@ export interface UpdateAnnouncementRequest {
      * @pattern ^#[0-9a-fA-F]{6}$
      */
   color: string | null;
-  /** Background on the website and the screens, uploaded with `POST /website/images`. */
+  /** Background on the website and the screens, an image of the media library (`POST /media`). */
   imageId: UUIDv7 | null;
   /**
      * Null is now.

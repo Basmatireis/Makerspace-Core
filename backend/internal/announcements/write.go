@@ -149,6 +149,13 @@ func params(id uuid.UUID, content Content, startsAt time.Time) announcementsdb.I
 }
 
 func writeChoices(ctx context.Context, q *announcementsdb.Queries, id uuid.UUID, content Content) error {
+	if content.ImageID != nil { // the media library also holds videos and fonts
+		if _, err := q.GetAnnouncementImage(ctx, *content.ImageID); errors.Is(err, pgx.ErrNoRows) {
+			return validation("the chosen image does not exist")
+		} else if err != nil {
+			return err
+		}
+	}
 	if err := q.DeleteAnnouncementDisplays(ctx, id); err != nil {
 		return err
 	}

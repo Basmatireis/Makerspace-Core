@@ -189,9 +189,6 @@ $dark: #171131;
     margin-inline-start: $spacing-02;
     @include type-style('body-compact-01');
   }
-  .an-uploading {
-    inline-size: auto;
-  }
 }
 .an-own {
   position: relative;

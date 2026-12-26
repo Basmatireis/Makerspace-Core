@@ -86,7 +86,7 @@ import {
   SignageDisplayDetailPage,
   SignageGroupDetailPage,
   SignageDisplaysPage,
-  SignageMediaPage,
+  MediaPage,
   SignageSceneEditorPage,
   WebsiteConnectionPage,
   WebsitePostEditorPage,
@@ -507,8 +507,8 @@ export function App() {
             <Route
               path="signage/media"
               element={
-                <PermissionRoute allOf={['signage.read']}>
-                  <SignageMediaPage />
+                <PermissionRoute anyOf={['signage.read', 'website.read']}>
+                  <MediaPage />
                 </PermissionRoute>
               }
             />

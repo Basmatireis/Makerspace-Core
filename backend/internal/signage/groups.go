@@ -468,6 +468,9 @@ func (s *Service) publishGroup(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := signagedb.New(tx)
+	if err := q.LockMediaFoldersForPublishing(ctx); err != nil {
+		return Group{}, err
+	}
 	if _, err := q.GetSignageDisplayGroupForUpdate(ctx, id); errors.Is(err, pgx.ErrNoRows) {
 		return Group{}, apperror.NotFound
 	} else if err != nil {

@@ -138,6 +138,9 @@ func (s *Service) CreatePost(
 		if err != nil {
 			return audit.Event{}, err
 		}
+		if err := requireImages(ctx, q, input.BannerImageID, input.CoverImageID); err != nil {
+			return audit.Event{}, err
+		}
 		row, err := q.CreateWebsitePost(ctx, websitedb.CreateWebsitePostParams{
 			ID: id, Slug: slug, Title: encode(input.Title), Summary: encode(input.Summary), Body: encode(input.Body),
 			LinkLabel: encodeOptional(input.LinkLabel), LinkUrl: input.LinkURL, ColorID: color,
@@ -223,6 +226,9 @@ func (s *Service) UpdatePost(
 		}
 		if input.ColorID != nil {
 			color = *input.ColorID
+		}
+		if err := requireImages(ctx, q, input.BannerImageID, input.CoverImageID); err != nil {
+			return audit.Event{}, err
 		}
 		row, err := q.UpdateWebsitePost(ctx, websitedb.UpdateWebsitePostParams{
 			ID: id, Slug: slug, Title: encode(input.Title), Summary: encode(input.Summary), Body: encode(input.Body),

@@ -11,11 +11,10 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/events"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/laborordnung"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/manageddevices"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/media"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/people"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/printartifacts"
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/signage"
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/website"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/workinggroups"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/go-chi/chi/v5"
@@ -39,10 +38,9 @@ const (
 // oversized upload from one that is exactly at the limit.
 var requestBodyLimits = map[string]int64{
 	routeKey(http.MethodPost, "/notification-rules"): maxNotificationRuleBodyBytes,
-	// A post has up to 20,000 characters in each of two languages; an image is checked against website.MaxImageBytes.
+	// A post has up to 20,000 characters in each of two languages.
 	routeKey(http.MethodPost, "/website/posts"):         maxWebsitePostBodyBytes,
 	routeKey(http.MethodPut, "/website/posts/{postId}"): maxWebsitePostBodyBytes,
-	routeKey(http.MethodPost, "/website/images"):        website.MaxImageBytes + 1,
 	// 2 MiB asset plus one byte (pdftemplates.MaxAssetBytes in phase 2); the preview and draft documents are JSON up to 256 KiB.
 	routeKey(http.MethodPost, "/pdf-templates/assets"): 2<<20 + 1,
 	// 10 MiB file plus one byte (workinggroups.MaxFinanceFileBytes): offers, receipts and invoices of working group purchases.
@@ -88,8 +86,8 @@ var requestBodyLimits = map[string]int64{
 	): branding.MaxAssetBytes + 1,
 	routeKey(
 		http.MethodPost,
-		"/signage/assets",
-	): signage.MaxVideoBytes + 1,
+		"/media",
+	): media.MaxVideoBytes + 1,
 	routeKey(
 		http.MethodPost,
 		"/laborordnung/versions",

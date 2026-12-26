@@ -1,6 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
 import {
-  getSignageAsset,
   getSignageCalendar,
   getSignageDisplay,
   getSignageDisplayNotices,
@@ -11,7 +10,6 @@ import {
   getSignageScene,
   listSignageAnnouncementTemplates,
   listSignageAnnouncements,
-  listSignageAssets,
   listSignageDisplayGroups,
   listSignageDisplays,
   listSignageGroupRules,
@@ -27,8 +25,6 @@ export const signageKeys = {
   scene: (id: string) => [...signageKeys.all, 'scene', id] as const,
   templates: () => [...signageKeys.all, 'templates'] as const,
   announcements: () => [...signageKeys.all, 'announcements'] as const,
-  assets: () => [...signageKeys.all, 'assets'] as const,
-  asset: (id: string) => [...signageKeys.all, 'asset', id] as const,
   machines: () => [...signageKeys.all, 'machines'] as const,
   calendar: () => [...signageKeys.all, 'calendar'] as const,
   displays: () => [...signageKeys.all, 'displays'] as const,
@@ -58,10 +54,6 @@ export const announcementsQuery = () =>
     queryKey: signageKeys.announcements(),
     queryFn: ({ signal }) => listSignageAnnouncements({ signal }),
   });
-export const assetsQuery = () =>
-  queryOptions({ queryKey: signageKeys.assets(), queryFn: ({ signal }) => listSignageAssets(undefined, { signal }) });
-export const assetQuery = (id: string) =>
-  queryOptions({ queryKey: signageKeys.asset(id), queryFn: ({ signal }) => getSignageAsset(id, { signal }) });
 
 /** Machines for widget pickers: id, name and kind only. Any signage permission is enough (no `machines.read` needed). */
 export const machinesQuery = (enabled: boolean) =>

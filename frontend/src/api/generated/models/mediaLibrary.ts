@@ -18,40 +18,10 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { UUIDv7 } from './uUIDv7';
-import type { WebsiteText } from './websiteText';
+import type { MediaFolder } from './mediaFolder';
+import type { MediaItem } from './mediaItem';
 
-export interface WebsiteImage {
-  id: UUIDv7;
-  /** @maxLength 150 */
-  name: string;
-  width: number;
-  height: number;
-  contentType: string;
-  sizeBytes: number;
-  sha256: string;
-  alt: WebsiteText | null;
-  /**
-     * @maxLength 150
-     * @nullable
-     */
-  credit: string | null;
-  /**
-     * @maxLength 500
-     * @nullable
-     */
-  creditUrl: string | null;
-  /**
-     * @maxLength 100
-     * @nullable
-     */
-  license: string | null;
-  /**
-     * @maxLength 500
-     * @nullable
-     */
-  licenseUrl: string | null;
-  /** @minimum 1 */
-  version: number;
-  createdAt: string;
+export interface MediaLibrary {
+  items: MediaItem[];
+  folders: MediaFolder[];
 }

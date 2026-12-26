@@ -840,7 +840,7 @@ WITH c01 AS (
     UPDATE role_pricing_groups SET updated_by_account_id = sqlc.arg(target_account_id)::uuid
     WHERE updated_by_account_id = sqlc.arg(source_account_id)::uuid RETURNING 1
 ), c35 AS (
-    UPDATE signage_assets SET created_by_account_id = sqlc.arg(target_account_id)::uuid
+    UPDATE media_items SET created_by_account_id = sqlc.arg(target_account_id)::uuid
     WHERE created_by_account_id = sqlc.arg(source_account_id)::uuid RETURNING 1
 ), c36 AS (
     UPDATE signage_announcements SET created_by_account_id = sqlc.arg(target_account_id)::uuid

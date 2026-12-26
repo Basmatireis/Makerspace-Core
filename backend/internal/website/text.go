@@ -58,6 +58,20 @@ func CleanOptionalText(text *Text, label string, max int, multiline bool) (*Text
 	return cleanOptionalText(text, label, max, multiline)
 }
 
+// CleanOptionalLine and CleanWebURL are the rules for credits of an image, for the media library.
+func CleanOptionalLine(value *string, label string, max int) (*string, error) {
+	return cleanOptionalLine(value, label, max)
+}
+
+// CleanWebURL accepts absolute https addresses only; empty is nil.
+func CleanWebURL(value *string, label string) (*string, error) { return cleanWebURL(value, label) }
+
+// EncodeOptionalText and DecodeOptionalText are how a text is stored.
+func EncodeOptionalText(text *Text) []byte { return encodeOptional(text) }
+
+// DecodeOptionalText reads a stored text; nil stays nil.
+func DecodeOptionalText(raw []byte) (*Text, error) { return decodeOptional(raw) }
+
 func cleanOptionalText(text *Text, label string, max int, multiline bool) (*Text, error) {
 	if text == nil || (strings.TrimSpace(text.De) == "" && (text.En == nil || strings.TrimSpace(*text.En) == "")) {
 		return nil, nil

@@ -18,38 +18,9 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { SignageAssetKind } from './signageAssetKind';
 import type { UUIDv7 } from './uUIDv7';
 
-export interface SignageAsset {
-  id: UUIDv7;
-  kind: SignageAssetKind;
-  /**
-     * @minLength 1
-     * @maxLength 150
-     */
-  name: string;
-  /**
-     * Always set for images; null for fonts and for videos uploaded without dimensions.
-     * @nullable
-     */
-  width: number | null;
-  /** @nullable */
-  height: number | null;
-  /** @nullable */
-  durationMs: number | null;
-  /** @maxLength 255 */
-  contentType: string;
-  /** @minimum 0 */
-  sizeBytes: number;
-  /** @pattern ^[0-9a-f]{64}$ */
-  sha256: string;
-  createdByAccountId?: UUIDv7 | null;
-  /**
-     * Display name of the uploader; null once the account is deleted.
-     * @maxLength 255
-     * @nullable
-     */
-  createdByName?: string | null;
-  createdAt: string;
-}
+export type UploadMediaParams = {
+  /** The folder to put it in; the top level without. */
+  folderId?: UUIDv7;
+};

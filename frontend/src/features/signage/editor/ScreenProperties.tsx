@@ -4,8 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { AspectRatioInput } from '../AspectRatioInput';
 import { ratioOfParts, ratioPartsError, ratioPartsOf, type RatioParts } from '../aspectFields';
 import { AssetPicker, FitField } from '../components';
-import { MediaPicker } from '../MediaPicker';
-import { assetsQuery } from '../queries';
+import { MediaPicker } from '../../media/MediaPicker';
+import { mediaQuery } from '../../media/library';
 import { sceneGridSize } from '../render/aspect';
 import type { Draft } from '../sceneDraft';
 import { replaceScreenColor, screenColors } from '../widgetColors';
@@ -44,7 +44,7 @@ export function ScreenProperties({
   onSnappingChange: (on: boolean) => void;
   onChange: Change;
 }) {
-  const fonts = (useQuery(assetsQuery()).data?.items ?? []).filter((asset) => asset.kind === 'font');
+  const fonts = (useQuery(mediaQuery()).data?.items ?? []).filter((asset) => asset.kind === 'font');
   const [parts, setParts] = useState<RatioParts>(() => ratioPartsOf(draft.aspectRatio));
   // Follows the screen's shape when it changes elsewhere (undo, redo).
   const [seen, setSeen] = useState(draft.aspectRatio);

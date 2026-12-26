@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
-import { getDownloadSignageAssetUrl, getDownloadSignageTimelapseUrl } from '../../api/generated/signage/signage';
-import type { SignagePlayerCalendar } from '../../api/generated/models';
+import { getDownloadSignageTimelapseUrl } from '../../api/generated/signage/signage';
+import type { MediaItem, SignagePlayerCalendar } from '../../api/generated/models';
 import type { RenderAnnouncement, RenderData, RenderMachine } from './render/types';
 import { publicConfigurationOptions } from '../branding/branding';
 import type { PosterBrand } from './poster';
-import { assetsQuery, calendarQuery, machinesQuery } from './queries';
+import { mediaContentUrl, mediaQuery } from '../media/library';
+import { calendarQuery, machinesQuery } from './queries';
 
 // Data for the admin previews (editor canvas, thumbnails, scene list preview). Machine states and announcements are
 // simulated (the editor lets people check fallbacks by picking a "Preview as" situation); open days, events and the
@@ -23,10 +24,6 @@ export const PREVIEW_PRESETS: { id: PreviewPresetId; label: string }[] = [
   { id: 'stale', label: 'Live data stale' },
   { id: 'announcement', label: 'Announcement active' },
 ];
-
-/** Content-addressed URL: the digest lets the browser cache the bytes for a year. Without a known digest the URL is uncached. */
-export const assetContentUrl = (assetId: string, sha256?: string) =>
-  getDownloadSignageAssetUrl(assetId, sha256 ? { v: sha256 } : undefined);
 
 /** A timelapse clip for staff previews; content-addressed by the video's digest like assets. */
 export const timelapseContentUrl = (runId: string, sha256: string) =>
@@ -81,7 +78,7 @@ export type PreviewInput = {
   /** Machines the scene mentions; they appear even when the person cannot list machines. */
   referencedMachineIds?: readonly string[];
   /** Known digests turn asset URLs into cacheable, content-addressed ones; names register custom fonts. */
-  assets?: readonly { id: string; sha256: string; name?: string }[];
+  assets?: readonly Pick<MediaItem, 'id' | 'sha256' | 'name' | 'kind' | 'folderId'>[];
   /** The real upcoming public open days and events. */
   openDays?: RenderData['openDays'];
   events?: RenderData['events'];
@@ -116,7 +113,7 @@ export function buildPreviewData({
     };
   });
   const digests = new Map(assets.map((asset) => [asset.id, asset.sha256]));
-  const assetNames = new Map(assets.map((asset) => [asset.id, asset.name ?? null]));
+  const assetNames = new Map(assets.map((asset) => [asset.id, asset.name]));
   let announcements: RenderAnnouncement[] = [];
   if (preset === 'announcement') {
     announcements = [
@@ -143,7 +140,9 @@ export function buildPreviewData({
     openDays,
     events,
     calendar,
-    assetUrl: (assetId) => assetContentUrl(assetId, digests.get(assetId)),
+    assetUrl: (assetId) => mediaContentUrl(assetId, digests.get(assetId)),
+    folderImages: (folderId) =>
+      assets.filter((asset) => asset.folderId === folderId && asset.kind === 'image').map((asset) => asset.id),
     assetName: (assetId) => assetNames.get(assetId) ?? null,
     still,
   };
@@ -155,7 +154,7 @@ export function usePreviewData(
   options: { now: number; referencedMachineIds?: readonly string[]; still?: boolean },
 ): RenderData {
   const { machines } = useMachineOptions();
-  const assets = useQuery(assetsQuery()).data?.items;
+  const assets = useQuery(mediaQuery()).data?.items;
   const user = useCurrentUser();
   const canRead = [PermissionId.signageread, PermissionId.signagemanage, PermissionId.signagecontentmanage].some(
     (permission) => hasPermission(user, permission),

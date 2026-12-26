@@ -15,13 +15,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm, useWatch, type Control } from 'react-hook-form';
 import ReactMarkdown from 'react-markdown';
 import { useNavigate, useParams } from 'react-router-dom';
-import type { WebsiteColor, WebsiteImage, WebsitePost, WebsitePostPattern } from '../../api/generated/models';
-import {
-  createWebsitePost,
-  setWebsitePostPublication,
-  updateWebsiteImage,
-  updateWebsitePost,
-} from '../../api/generated/website/website';
+import type { MediaItem, WebsiteColor, WebsitePost, WebsitePostPattern } from '../../api/generated/models';
+import { updateMedia } from '../../api/generated/media/media';
+import { createWebsitePost, setWebsitePostPublication, updateWebsitePost } from '../../api/generated/website/website';
 import { DateTimeInput } from '../../app/DateInput';
 import {
   APP_TIME_ZONE,
@@ -34,9 +30,10 @@ import { PageShell } from '../../app/PageShell';
 import { InlineLoadingState } from '../../app/PageState';
 import { useNotify } from '../../app/toasts';
 import { UnsavedChangesDialog } from '../../app/UnsavedChangesDialog';
+import { useReturnFocus } from '../../app/useReturnFocus';
 import { useUnsavedChanges } from '../../app/useUnsavedChanges';
 import { textOn } from '../events/edit/artwork';
-import { discardImages, imageUrl } from './imageUpload';
+import { mediaKeys, mediaQuery, useMediaUrl } from '../media/library';
 import {
   errorMessage,
   optionalLine,
@@ -44,7 +41,6 @@ import {
   postStatus,
   textDraft,
   textRequest,
-  useReturnFocus,
   useWebsiteRights,
   type TextDraft,
 } from './model';
@@ -54,7 +50,7 @@ import { ButtonPanel, ColorSwatches, CoverField, PictureField } from './PostPane
 import { PatternField } from './PatternField';
 import { PatternView } from './PatternView';
 import { websitePaths } from './paths';
-import { colorsQuery, imagesQuery, postQuery, websiteKeys } from './queries';
+import { colorsQuery, postQuery, websiteKeys } from './queries';
 
 export type Lang = 'de' | 'en';
 export type CoverMode = 'same' | 'pattern' | 'image';
@@ -80,7 +76,7 @@ const coverModeOf = (post?: WebsitePost): CoverMode =>
 function valuesOf(
   post: WebsitePost | undefined,
   colors: readonly WebsiteColor[],
-  images: readonly WebsiteImage[],
+  images: readonly MediaItem[],
 ): PostValues {
   const image = images.find((item) => item.id === post?.bannerImageId);
   return {
@@ -121,7 +117,7 @@ export function PostEditorPage() {
   // The form starts from fresh data, not from what an earlier visit left in the cache.
   const post = useQuery({ ...postQuery(postId ?? ''), enabled: postId !== undefined, refetchOnMount: 'always' });
   const colors = useQuery(colorsQuery());
-  const images = useQuery(imagesQuery());
+  const images = useQuery(mediaQuery());
   // Loading the current version after a conflict starts the editor again.
   const [round, setRound] = useState(0);
   const page = (
@@ -157,20 +153,19 @@ function PostEditor({
 }: {
   loaded?: WebsitePost;
   colors: readonly WebsiteColor[];
-  images: readonly WebsiteImage[];
+  images: readonly MediaItem[];
   onReload: () => void;
 }) {
   const navigate = useNavigate();
   const notify = useNotify();
   const queryClient = useQueryClient();
+  const imageUrl = useMediaUrl();
   const { canManage, canPublish } = useWebsiteRights();
   // The version these edits started from; a refetch in the background must not replace it.
   const [post, setPost] = useState(loaded);
   const [lang, setLang] = useState<Lang>('de');
   const [writing, setWriting] = useState(false);
   const [dialog, setDialog] = useState<'publish' | 'delete' | null>(null);
-  // Pictures uploaded here and not used in the end are deleted again.
-  const uploaded = useRef<string[]>([]);
   const [initial] = useState(() => valuesOf(post, colors, images));
   const form = useForm<PostValues>({ defaultValues: initial });
   const { control } = form;
@@ -188,30 +183,25 @@ function PostEditor({
   /** Stores what is on screen; a post without changes stays as it is. */
   const store = async (values: PostValues) => {
     if (post && !form.formState.isDirty) return post;
-    const image = queryClient
-      .getQueryData(imagesQuery().queryKey)
-      ?.items.find((item: WebsiteImage) => item.id === values.imageId);
+    const image = queryClient.getQueryData(mediaQuery().queryKey)?.items.find((item) => item.id === values.imageId);
     const alt = optionalTextRequest(values.imageAlt);
     const credit = optionalLine(values.imageCredit);
     if (image && (alt?.de !== image.alt?.de || alt?.en !== image.alt?.en || credit !== image.credit)) {
       const { name, creditUrl, license, licenseUrl, version } = image;
-      await updateWebsiteImage(image.id, {
+      await updateMedia(image.id, {
         ...{ name, creditUrl, license, licenseUrl, alt, credit },
         expectedVersion: version,
       });
-      await queryClient.invalidateQueries({ queryKey: websiteKeys.images() });
+      await queryClient.invalidateQueries({ queryKey: mediaKeys.all });
     }
     const request = requestOf(values);
     const saved = post
       ? await updateWebsitePost(post.id, { expectedVersion: post.version, ...request })
       : await createWebsitePost(request);
-    const unused = [post?.bannerImageId, post?.coverImageId, ...uploaded.current].filter(
-      (id): id is string => Boolean(id) && id !== saved.bannerImageId && id !== saved.coverImageId,
-    );
-    uploaded.current = [];
     await stored(saved);
     form.reset(values);
-    if (unused.length) void discardImages(unused).then(() => queryClient.invalidateQueries(imagesQuery()));
+    // Media shows where a picture is used.
+    void queryClient.invalidateQueries({ queryKey: mediaKeys.all });
     return saved;
   };
   /** A new post has its own address once it exists. */
@@ -360,12 +350,7 @@ function PostEditor({
           <Stack gap={6}>
             <Panel>
               <h2 className="ws-section-title">Picture</h2>
-              <PictureField
-                form={form}
-                lang={lang}
-                readOnly={readOnly}
-                onUploaded={(id) => uploaded.current.push(id)}
-              />
+              <PictureField postId={post?.id} form={form} lang={lang} readOnly={readOnly} />
               <Controller
                 control={control}
                 name="colorId"
@@ -396,7 +381,7 @@ function PostEditor({
                   readOnly={readOnly}
                 />
               </div>
-              <CoverField form={form} readOnly={readOnly} onUploaded={(id) => uploaded.current.push(id)} />
+              <CoverField form={form} readOnly={readOnly} />
               {watched.imageId && watched.coverMode === 'pattern' && patternField}
             </Panel>
             <Panel>

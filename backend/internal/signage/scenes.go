@@ -163,6 +163,16 @@ func (s *Service) verifyReferences(
 	if background != nil {
 		images = append(append([]uuid.UUID{}, images...), *background)
 	}
+	// Folders before files, like a folder that is being removed.
+	if folders := distinct(refs.Folders); len(folders) > 0 {
+		found, err := q.LockSignageMediaFolders(ctx, uuidStrings(folders))
+		if err != nil {
+			return err
+		}
+		if len(found) != len(folders) {
+			return validation("a chosen folder does not exist")
+		}
+	}
 	if all := distinct(append(append(append([]uuid.UUID{}, images...), videos...), fonts...)); len(all) > 0 {
 		rows, err := q.ListSignageAssetKinds(ctx, uuidStrings(all))
 		if err != nil {

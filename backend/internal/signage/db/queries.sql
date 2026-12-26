@@ -1,37 +1,31 @@
 -- Assets ------------------------------------------------------------------------------------------------------
 
--- name: CreateSignageAsset :one
-INSERT INTO signage_assets (id, file_id, kind, name, width, height, duration_ms, created_by_account_id)
-VALUES (sqlc.arg(id), sqlc.arg(file_id), sqlc.arg(kind), sqlc.arg(name), sqlc.narg(width), sqlc.narg(height), sqlc.narg(duration_ms), sqlc.narg(created_by_account_id))
-RETURNING id;
-
 -- name: GetSignageAsset :one
-SELECT a.id, a.file_id, a.kind, a.name, a.width, a.height, a.duration_ms, a.created_by_account_id, a.created_at,
-       f.content_type, f.size_bytes, f.sha256,
-       COALESCE(NULLIF(btrim(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')), ''), '')::text AS created_by_name
-FROM signage_assets a JOIN files f ON f.id = a.file_id
-LEFT JOIN accounts acc ON acc.id = a.created_by_account_id
-LEFT JOIN people p ON p.id = acc.person_id
-WHERE a.id = sqlc.arg(id);
+SELECT a.id, a.file_id, a.kind, a.name, a.width, a.height, a.duration_ms, f.content_type, f.size_bytes, f.sha256
+FROM media_items a JOIN files f ON f.id = a.file_id WHERE a.id = sqlc.arg(id);
 
--- name: GetSignageAssetForUpdate :one
-SELECT id, file_id, kind, name FROM signage_assets WHERE id = sqlc.arg(id) FOR UPDATE;
+-- name: LockMediaFoldersForPublishing :exec
+-- Must be the first statement of a publishing transaction: LOCK TABLE takes no snapshot, so what follows sees every
+-- change to a folder that was committed before, and later changes wait for the new publication and then refresh it.
+LOCK TABLE media_folders IN SHARE MODE;
 
--- name: ListSignageAssets :many
-SELECT a.id, a.file_id, a.kind, a.name, a.width, a.height, a.duration_ms, a.created_by_account_id, a.created_at,
-       f.content_type, f.size_bytes, f.sha256,
-       COALESCE(NULLIF(btrim(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')), ''), '')::text AS created_by_name
-FROM signage_assets a JOIN files f ON f.id = a.file_id
-LEFT JOIN accounts acc ON acc.id = a.created_by_account_id
-LEFT JOIN people p ON p.id = acc.person_id
-WHERE (sqlc.narg(kind)::text IS NULL OR a.kind = sqlc.narg(kind)::text)
-ORDER BY a.created_at DESC, a.id DESC;
+-- name: LockSignageMediaFolders :many
+SELECT id FROM media_folders WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]) FOR KEY SHARE;
 
--- name: RenameSignageAsset :execrows
-UPDATE signage_assets SET name = sqlc.arg(name) WHERE id = sqlc.arg(id);
+-- name: ListSignageFolderImages :many
+-- The first images of each folder in the order in which a slideshow shows them.
+SELECT n.folder_id::uuid AS folder_id, n.id FROM (
+    SELECT folder_id, id, name, row_number() OVER (PARTITION BY folder_id ORDER BY lower(name), id) AS position
+    FROM media_items WHERE kind = 'image' AND folder_id = ANY(sqlc.arg(folder_ids)::text[]::uuid[])
+) n WHERE n.position <= sqlc.arg(max_images)::int ORDER BY n.folder_id, n.position;
 
--- name: DeleteSignageAsset :one
-DELETE FROM signage_assets WHERE id = sqlc.arg(id) RETURNING file_id;
+-- name: ListDisplaysShowingFolders :many
+-- Displays whose latest publication shows one of the folders.
+SELECT d.id FROM signage_displays d
+JOIN LATERAL (SELECT manifest FROM signage_publications p WHERE p.display_id = d.id ORDER BY p.revision DESC LIMIT 1) l ON true
+WHERE d.revoked_at IS NULL
+  AND EXISTS (SELECT 1 FROM unnest(sqlc.arg(folder_ids)::text[]) AS f(id) WHERE position(f.id IN l.manifest::text) > 0)
+ORDER BY d.id;
 
 -- name: ListSignageMachines :many
 SELECT m.id, m.name, mt.name AS kind
@@ -103,26 +97,10 @@ WHERE r.id = sqlc.arg(run_id) AND r.source = 'recorded' AND r.state = 'finished'
   AND NOT r.hidden_from_signage AND NOT COALESCE(j.hidden_from_signage, false) AND r.ended_at IS NOT NULL;
 
 -- name: ListSignageAssetDigests :many
-SELECT a.id, a.kind, f.sha256 FROM signage_assets a JOIN files f ON f.id = a.file_id WHERE a.id = ANY(sqlc.arg(ids)::text[]::uuid[]);
-
--- name: ListTemplatesUsingImage :many
-SELECT id, name FROM signage_announcement_templates WHERE image_asset_id = sqlc.arg(id) ORDER BY lower(name), id;
-
--- name: ListLiveAnnouncementsUsingImage :many
--- Active or scheduled announcements with their own look that show the image.
-SELECT a.id, t.name FROM signage_announcements a JOIN signage_announcement_templates t ON t.id = a.template_id
-WHERE a.own_look AND a.image_asset_id = sqlc.arg(id) AND (a.ends_at IS NULL OR a.ends_at > sqlc.arg(now)::timestamptz)
-ORDER BY a.starts_at, a.id;
+SELECT a.id, a.kind, f.sha256 FROM media_items a JOIN files f ON f.id = a.file_id WHERE a.id = ANY(sqlc.arg(ids)::text[]::uuid[]);
 
 -- name: ListSignageAssetKinds :many
-SELECT id, kind FROM signage_assets WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]) FOR SHARE;
-
--- name: ListScenesReferencingAsset :many
-SELECT id, name FROM signage_scenes
-WHERE background_asset_id = sqlc.arg(id)::uuid OR font_asset_id = sqlc.arg(id)::uuid OR position((sqlc.arg(id)::uuid)::text in blocks::text) > 0
-ORDER BY lower(name), id;
-
--- Scenes ------------------------------------------------------------------------------------------------------
+SELECT id, kind FROM media_items WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]) FOR SHARE;
 
 -- name: CreateSignageScene :one
 INSERT INTO signage_scenes (id, name, aspect_width, aspect_height, background_color, background_asset_id, background_fit, background_dim, theme, font_family, font_asset_id, blocks)
@@ -498,7 +476,7 @@ SELECT * FROM signage_scenes WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]) ORDER
 
 -- name: ListSignageAssetsByIDs :many
 SELECT a.id, a.kind, a.name, a.width, a.height, a.duration_ms, f.content_type, f.size_bytes, f.sha256
-FROM signage_assets a JOIN files f ON f.id = a.file_id
+FROM media_items a JOIN files f ON f.id = a.file_id
 WHERE a.id = ANY(sqlc.arg(ids)::text[]::uuid[]) ORDER BY a.id;
 
 -- name: NextSignagePublicationRevision :one

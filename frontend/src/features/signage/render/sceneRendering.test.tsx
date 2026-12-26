@@ -18,8 +18,7 @@ const data = (patch: Partial<RenderData> = {}): RenderData => ({
   openDays: [],
   events: [],
   timeZone: 'Europe/Vienna',
-  assetUrl: (id) =>
-    id === FONT ? '/api/v1/signage/assets/font/content?v=abc' : id === IMAGE ? '/media/photo.png' : null,
+  assetUrl: (id) => (id === FONT ? '/api/v1/media/font/content?v=abc' : id === IMAGE ? '/media/photo.png' : null),
   assetName: (id) => (id === FONT ? 'Fira "Sans"' : null),
   ...patch,
 });
@@ -258,7 +257,7 @@ describe('block style', () => {
     const rules = [...document.head.querySelectorAll('style[data-signage-fonts]')].map((item) => item.textContent);
     expect(rules).toHaveLength(1);
     expect(rules[0]).toContain('font-family: "Fira \\"Sans\\""');
-    expect(rules[0]).toContain('url("/api/v1/signage/assets/font/content?v=abc")');
+    expect(rules[0]).toContain('url("/api/v1/media/font/content?v=abc")');
     expect(rules[0]).toContain('format("woff2")');
     expect(blockEl(container).style.fontFamily).toContain('Fira');
   });
@@ -324,7 +323,7 @@ describe('fonts', () => {
       preset: 'idle',
       now: NOW,
       machines: [],
-      assets: [{ id, sha256: 'a'.repeat(64), name: 'Preview Display' }],
+      assets: [{ id, sha256: 'a'.repeat(64), name: 'Preview Display', kind: 'font', folderId: null }],
     });
     const { container } = render(
       <SceneRenderer
@@ -332,7 +331,7 @@ describe('fonts', () => {
         data={preview}
       />,
     );
-    expect(fontRules()).toContain(`font-family: "Preview Display"; src: url("/api/v1/signage/assets/${id}/content?v=`);
+    expect(fontRules()).toContain(`font-family: "Preview Display"; src: url("/api/v1/media/${id}/content?v=`);
     // jsdom 31 serializes the family without the quotes the renderer writes; both name the same font.
     expect(blockEl(container).style.fontFamily).toMatch(/^"?Preview Display"?, /);
   });
@@ -340,7 +339,7 @@ describe('fonts', () => {
   it('gives the scene root the scene font and lets blocks inherit it', () => {
     const id = '0192f6f8-743e-7c77-a349-cd07c3e8f0a2';
     const withFont = data({
-      assetUrl: (asset) => (asset === id ? `/api/v1/signage/assets/${id}/content?v=abc` : null),
+      assetUrl: (asset) => (asset === id ? `/api/v1/media/${id}/content?v=abc` : null),
       assetName: (asset) => (asset === id ? 'Scene Display' : null),
     });
     const { container } = render(

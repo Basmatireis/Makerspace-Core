@@ -1162,6 +1162,35 @@ type MaterialTypeVariant struct {
 	UpdatedAt      time.Time
 }
 
+type MediaFolder struct {
+	ID        uuid.UUID
+	Name      string
+	ParentID  *uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type MediaItem struct {
+	ID                 uuid.UUID
+	FileID             uuid.UUID
+	Kind               string
+	Name               string
+	Width              *int32
+	Height             *int32
+	DurationMs         *int32
+	CreatedByAccountID *uuid.UUID
+	CreatedAt          time.Time
+	FolderID           *uuid.UUID
+	Alt                []byte
+	Credit             *string
+	CreditUrl          *string
+	License            *string
+	LicenseUrl         *string
+	MetadataRemoved    bool
+	Version            int64
+	UpdatedAt          time.Time
+}
+
 type MfaRecoveryCode struct {
 	ID         uuid.UUID
 	AccountID  uuid.UUID
@@ -2345,18 +2374,6 @@ type SignageAnnouncementValue struct {
 	Value          string
 }
 
-type SignageAsset struct {
-	ID                 uuid.UUID
-	FileID             uuid.UUID
-	Kind               string
-	Name               string
-	Width              *int32
-	Height             *int32
-	DurationMs         *int32
-	CreatedByAccountID *uuid.UUID
-	CreatedAt          time.Time
-}
-
 type SignageDefaultScene struct {
 	DisplayID  *uuid.UUID
 	Position   int32
@@ -2796,22 +2813,6 @@ type WebsiteConnection struct {
 	KeyCreatedAt pgtype.Timestamptz
 	Version      int64
 	UpdatedAt    time.Time
-}
-
-type WebsiteImage struct {
-	ID         uuid.UUID
-	FileID     uuid.UUID
-	Name       string
-	Width      int32
-	Height     int32
-	Alt        []byte
-	Credit     *string
-	CreditUrl  *string
-	License    *string
-	LicenseUrl *string
-	Version    int64
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
 }
 
 type WebsiteMachine struct {

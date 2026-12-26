@@ -18,8 +18,14 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { SignageAsset } from './signageAsset';
+import type { UUIDv7 } from './uUIDv7';
 
-export interface SignageAssetList {
-  items: SignageAsset[];
+export interface CreateMediaFolderRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  /** Null is the top level. */
+  parentId: UUIDv7 | null;
 }

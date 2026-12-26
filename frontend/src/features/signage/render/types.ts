@@ -87,6 +87,8 @@ export type RenderData = {
   timelapseUrl?: (clip: RenderTimelapse) => string | null;
   /** Asset id to URL; null when the asset is unknown (it renders as a placeholder). */
   assetUrl: (assetId: string) => string | null;
+  /** The images of a media folder, for a slideshow in a draft; a publication lists them itself. */
+  folderImages?: (folderId: string) => string[];
   /** Asset id to name; fonts are registered under their asset name, so CSS can use it as `font-family`. */
   assetName?: (assetId: string) => string | null;
   /** The live picture of a machine's camera (the player's camera source); null keeps the neutral frame. */

@@ -58,6 +58,8 @@ tags:
     description: Content of the public website and what it shows of the inventory and the machines (docs/website.md).
   - name: Public Website
     description: Stable public read API for a website; fields are added, never changed or removed silently.
+  - name: Media
+    description: Images, videos and fonts that screens, the website and announcements show, in folders (docs/media.md).
   - name: Signage
   - name: Signage Player
   - name: Notifications
@@ -6242,93 +6244,6 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
-  /website/images:
-    get:
-      tags: [Website]
-      operationId: listWebsiteImages
-      summary: Images of the website, newest first
-      security: [{sessionCookie: []}]
-      responses:
-        "200": {description: "Images of the website, newest first.", content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteImageList"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-    post:
-      tags: [Website]
-      operationId: uploadWebsiteImage
-      summary: Upload a PNG, JPEG or WebP image (20 MiB)
-      description: Needs `website.manage` or, for the picture of an announcement, `signage.override`. Images may be up to 8192 px per side and 40 megapixels. `X-File-Name` is the percent-encoded UTF-8 file name.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      parameters:
-        - {name: X-File-Name, in: header, required: true, description: "Percent-encoded UTF-8 file name.", schema: {type: string, minLength: 1, maxLength: 2048}}
-        - {name: X-File-Content-Type, in: header, required: true, schema: {type: string, enum: [image/png, image/jpeg, image/webp], x-enum-varnames: [UploadWebsiteImageContentTypePng, UploadWebsiteImageContentTypeJpeg, UploadWebsiteImageContentTypeWebp]}}
-      requestBody: {required: true, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
-      responses:
-        "201": {description: Image stored., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteImage"}}}}
-        "400": {$ref: "#/components/responses/BadRequest"}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "413": {$ref: "#/components/responses/PayloadTooLarge"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /website/images/{imageId}:
-    parameters:
-      - {name: imageId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
-    put:
-      tags: [Website]
-      operationId: updateWebsiteImage
-      summary: Change the name, description and credit of an image
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateWebsiteImageRequest"}}}}
-      responses:
-        "200": {description: "Change the name, description and credit of an image.", content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteImage"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-    delete:
-      tags: [Website]
-      operationId: deleteWebsiteImage
-      summary: Delete an image that nothing uses
-      description: >-
-        Answers 409 `website_in_use` with `details.references` while a colour, post, announcement or device uses the image.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      responses:
-        "204": {description: Done.}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /website/images/{imageId}/content:
-    parameters:
-      - {name: imageId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
-    get:
-      tags: [Website]
-      operationId: downloadWebsiteImage
-      summary: Image bytes for the admin preview
-      description: Needs `website.read`, `signage.read` or `signage.override`.
-      security: [{sessionCookie: []}]
-      responses:
-        "200":
-          description: Image bytes. The bytes behind an id never change, so they are cached privately.
-          headers:
-            Cache-Control: {schema: {type: string}}
-            X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}
-            Content-Security-Policy: {schema: {type: string}}
-          content:
-            image/png: {schema: {type: string, format: binary}}
-            image/jpeg: {schema: {type: string, format: binary}}
-            image/webp: {schema: {type: string, format: binary}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
   /website/connection:
     get:
       tags: [Website]
@@ -6924,35 +6839,38 @@ paths:
         "429": {$ref: "#/components/responses/TooManyRequests"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
-  /signage/assets:
+  /media:
     get:
-      tags: [Signage]
-      operationId: listSignageAssets
-      summary: List uploaded images, videos and fonts
+      tags: [Media]
+      operationId: listMedia
+      summary: All images, videos and fonts with their folders and what uses them
+      description: Needs `website.read`, `signage.read` or `signage.override`. Items come in the order in which a slideshow shows a folder (by name).
       security: [{sessionCookie: []}]
-      parameters:
-        - {name: kind, in: query, schema: {$ref: "#/components/schemas/SignageAssetKind"}}
       responses:
-        "200": {description: "Media assets, newest first.", content: {application/json: {schema: {$ref: "#/components/schemas/SignageAssetList"}}}}
+        "200": {description: "The library.", content: {application/json: {schema: {$ref: "#/components/schemas/MediaLibrary"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
     post:
-      tags: [Signage]
-      operationId: uploadSignageAsset
-      summary: Upload a PNG, JPEG, WebP image (20 MiB), an MP4 video (200 MiB) or a WOFF2 font (2 MiB)
-      description: Images may be up to 8192 px per side and 40 megapixels. Fonts must be WOFF2 (magic bytes `wOF2`) and become assets of kind `font` without dimensions. `X-File-Name` is the percent-encoded UTF-8 file name (as produced by `encodeURIComponent`); invalid encodings and control characters are rejected with 400.
+      tags: [Media]
+      operationId: uploadMedia
+      summary: Upload a PNG, JPEG or WebP image (20 MiB), an MP4 video (200 MiB) or a WOFF2 font (2 MiB)
+      description: >-
+        Images need `signage.content.manage`, `website.manage` or `signage.override`; videos and fonts need `signage.content.manage`.
+        Images may be up to 8192 px per side and 40 megapixels; where, when and with what a photo was taken is removed from the file.
+        `X-File-Name` is the percent-encoded UTF-8 file name (as produced by `encodeURIComponent`); invalid encodings and control characters are rejected with 400.
+        An image for a folder that a slideshow shows needs `signage.content.manage` and reaches the displays at once.
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
+        - {name: folderId, in: query, description: "The folder to put it in; the top level without.", schema: {$ref: "#/components/schemas/UUIDv7"}}
         - {name: X-File-Name, in: header, required: true, description: "Percent-encoded UTF-8 file name.", schema: {type: string, minLength: 1, maxLength: 2048}}
-        - {name: X-File-Content-Type, in: header, required: true, schema: {type: string, enum: [image/png, image/jpeg, image/webp, video/mp4, font/woff2], x-enum-varnames: [UploadSignageAssetContentTypeImagePng, UploadSignageAssetContentTypeImageJpeg, UploadSignageAssetContentTypeImageWebp, UploadSignageAssetContentTypeVideoMp4, UploadSignageAssetContentTypeFontWoff2]}}
+        - {name: X-File-Content-Type, in: header, required: true, schema: {type: string, enum: [image/png, image/jpeg, image/webp, video/mp4, font/woff2], x-enum-varnames: [UploadMediaContentTypeImagePng, UploadMediaContentTypeImageJpeg, UploadMediaContentTypeImageWebp, UploadMediaContentTypeVideoMp4, UploadMediaContentTypeFontWoff2]}}
         - {name: X-Asset-Width, in: header, description: "Video only: pixel width.", schema: {type: integer, minimum: 1, maximum: 20000}}
         - {name: X-Asset-Height, in: header, description: "Video only: pixel height.", schema: {type: integer, minimum: 1, maximum: 20000}}
         - {name: X-Asset-Duration-Ms, in: header, description: "Video only: duration in milliseconds.", schema: {type: integer, minimum: 1, maximum: 86400000}}
       requestBody: {required: true, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
       responses:
-        "201": {description: Asset stored., content: {application/json: {schema: {$ref: "#/components/schemas/SignageAsset"}}}}
+        "201": {description: "The stored item.", content: {application/json: {schema: {$ref: "#/components/schemas/MediaItem"}}}}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
@@ -6960,57 +6878,71 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
-  /signage/assets/{assetId}:
-    parameters: [{$ref: "#/components/parameters/SignageAssetId"}]
-    get:
-      tags: [Signage]
-      operationId: getSignageAsset
-      security: [{sessionCookie: []}]
-      responses:
-        "200": {description: Media asset., content: {application/json: {schema: {$ref: "#/components/schemas/SignageAsset"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-    patch:
-      tags: [Signage]
-      operationId: renameSignageAsset
+  /media/move:
+    post:
+      tags: [Media]
+      operationId: moveMedia
+      summary: Put items into a folder or on the top level
+      description: Needs `signage.content.manage` or `website.manage`. Images that enter or leave a folder shown by a slideshow need `signage.content.manage` and reach the displays at once.
       security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/RenameSignageAssetRequest"}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/MoveMediaRequest"}}}}
       responses:
-        "200": {description: Renamed asset., content: {application/json: {schema: {$ref: "#/components/schemas/SignageAsset"}}}}
+        "204": {description: Done.}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /media/{mediaId}:
+    parameters: [{$ref: "#/components/parameters/MediaId"}]
+    put:
+      tags: [Media]
+      operationId: updateMedia
+      summary: Change the name, description and credit of an item
+      description: >-
+        Needs `signage.content.manage` or `website.manage`. The description and credit of an image that the public website shows, or will show, need
+        `website.manage` and `website.publish`. The name decides the order in a slideshow, so a new name in a folder shown by one needs `signage.content.manage`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateMediaRequest"}}}}
+      responses:
+        "200": {description: "The changed item.", content: {application/json: {schema: {$ref: "#/components/schemas/MediaItem"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
     delete:
-      tags: [Signage]
-      operationId: deleteSignageAsset
-      summary: Delete an asset that no draft scene references
-      description: Answers 409 `signage_in_use` with `details.references` while a scene uses the asset as background or in a widget (reference kind `scene`), an announcement template uses it as its image (kind `template`) or an active or scheduled announcement with its own look shows it (kind `announcement`). Ended announcements just lose the image.
+      tags: [Media]
+      operationId: deleteMedia
+      summary: Delete an item that nothing uses
+      description: >-
+        Needs `signage.content.manage` or `website.manage`. Answers 409 `media_in_use` with `details.references` (kind, id and name) while something uses the item (see
+        MediaUseKind). Ended announcements of a template just lose the image. An image that is only shown because its folder is a slideshow
+        leaves the displays at once; that needs `signage.content.manage`.
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
-        "204": {description: Asset and stored bytes deleted.}
+        "204": {description: Item and stored bytes deleted.}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
-  /signage/assets/{assetId}/content:
-    parameters: [{$ref: "#/components/parameters/SignageAssetId"}]
+  /media/{mediaId}/content:
+    parameters: [{$ref: "#/components/parameters/MediaId"}]
     get:
-      tags: [Signage]
-      operationId: downloadSignageAsset
-      summary: Download the asset bytes for the admin preview
-      description: With `v` equal to the asset's current `sha256` the response is cacheable for a year (the URL is content-addressed); otherwise it is never cached.
+      tags: [Media]
+      operationId: downloadMedia
+      summary: Bytes of an item for the app
+      description: Needs `website.read`, `signage.read` or `signage.override`. With `v` equal to the item's `sha256` the response is cacheable for a year (the URL is content-addressed); otherwise it is never cached.
       security: [{sessionCookie: []}]
       parameters:
-        - {name: v, in: query, description: "The asset's sha256; enables long-lived private caching when it matches.", schema: {type: string, pattern: "^[0-9a-f]{64}$"}}
+        - {name: v, in: query, description: "The item's sha256; enables long-lived private caching when it matches.", schema: {type: string, pattern: "^[0-9a-f]{64}$"}}
       responses:
         "200":
-          description: Asset bytes, private; immutable-cached only when `v` matches the sha256, otherwise no-store.
+          description: The bytes, private; immutable-cached only when `v` matches the sha256, otherwise no-store.
           headers:
             Cache-Control: {schema: {type: string}}
             X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}
@@ -7024,6 +6956,56 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /media/folders:
+    post:
+      tags: [Media]
+      operationId: createMediaFolder
+      summary: Create a folder
+      description: Needs `signage.content.manage` or `website.manage`. Answers 409 `media_folder_name_taken` when a folder there has this name.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateMediaFolderRequest"}}}}
+      responses:
+        "201": {description: "The new folder.", content: {application/json: {schema: {$ref: "#/components/schemas/MediaFolder"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /media/folders/{folderId}:
+    parameters:
+      - {name: folderId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Media]
+      operationId: renameMediaFolder
+      summary: Rename a folder
+      description: Needs `signage.content.manage` or `website.manage`. Answers 409 `media_folder_name_taken` when another folder there has this name.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/RenameMediaFolderRequest"}}}}
+      responses:
+        "200": {description: "The renamed folder.", content: {application/json: {schema: {$ref: "#/components/schemas/MediaFolder"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    delete:
+      tags: [Media]
+      operationId: deleteMediaFolder
+      summary: Remove a folder and move what is in it one level up
+      description: >-
+        Needs `signage.content.manage` or `website.manage`. No file is deleted. Answers 409 `media_in_use` with `details.references` while a slideshow shows
+        the folder, and 409 `media_folder_name_taken` when a folder inside has the name of one a level up.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "204": {description: Done.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /signage/timelapses/{runId}/content:
@@ -16784,6 +16766,11 @@ components:
 
     NotificationId:
       name: notificationId
+      in: path
+      required: true
+      schema: {$ref: "#/components/schemas/UUIDv7"}
+    MediaId:
+      name: mediaId
       in: path
       required: true
       schema: {$ref: "#/components/schemas/UUIDv7"}
@@ -30212,7 +30199,7 @@ components:
         linkLabel: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "Text of the button on the website; without it the website gets a general one."}
         tone: {$ref: "#/components/schemas/SignageTone"}
         color: {type: string, nullable: true, pattern: "^#[0-9a-fA-F]{6}$", description: "Own colour on the website and the screens; null is the colour of the tone. White or dark text has to be readable on it."}
-        imageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Background on the website and the screens, uploaded with `POST /website/images`."}
+        imageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Background on the website and the screens, an image of the media library (`POST /media`)."}
         startsAt: {type: string, format: date-time, nullable: true, description: "Null is now."}
         endsAt: {type: string, format: date-time, nullable: true, description: "Null runs until it is stopped. An announcement for the app alone ends after 90 days at the latest."}
         website: {type: boolean}
@@ -30231,7 +30218,7 @@ components:
         linkLabel: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "Text of the button on the website; without it the website gets a general one."}
         tone: {$ref: "#/components/schemas/SignageTone"}
         color: {type: string, nullable: true, pattern: "^#[0-9a-fA-F]{6}$", description: "Own colour on the website and the screens; null is the colour of the tone. White or dark text has to be readable on it."}
-        imageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Background on the website and the screens, uploaded with `POST /website/images`."}
+        imageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Background on the website and the screens, an image of the media library (`POST /media`)."}
         startsAt: {type: string, format: date-time, nullable: true, description: "Null is now."}
         endsAt: {type: string, format: date-time, nullable: true, description: "Null runs until it is stopped. An announcement for the app alone ends after 90 days at the latest."}
         website: {type: boolean}
@@ -30259,7 +30246,7 @@ components:
         linkLabel: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "Text of the button on the website; without it the website gets a general one."}
         tone: {$ref: "#/components/schemas/SignageTone"}
         color: {type: string, nullable: true, pattern: "^#[0-9a-fA-F]{6}$", description: "Own colour on the website and the screens; null is the colour of the tone. White or dark text has to be readable on it."}
-        imageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Background on the website and the screens, uploaded with `POST /website/images`."}
+        imageId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Background on the website and the screens, an image of the media library (`POST /media`)."}
         startsAt: {type: string, format: date-time}
         endsAt: {type: string, format: date-time, nullable: true, description: "Null runs until it is stopped. An announcement for the app alone ends after 90 days at the latest."}
         website: {type: boolean}
@@ -30344,43 +30331,6 @@ components:
       properties:
         de: {type: string, minLength: 1, maxLength: 20000}
         en: {type: string, nullable: true, maxLength: 20000}
-    WebsiteImage:
-      type: object
-      additionalProperties: false
-      required: [id, name, width, height, contentType, sizeBytes, sha256, alt, credit, creditUrl, license, licenseUrl, version, createdAt]
-      properties:
-        id: {$ref: "#/components/schemas/UUIDv7"}
-        name: {type: string, maxLength: 150}
-        width: {type: integer}
-        height: {type: integer}
-        contentType: {type: string}
-        sizeBytes: {type: integer, format: int64}
-        sha256: {type: string}
-        alt: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
-        credit: {type: string, nullable: true, maxLength: 150}
-        creditUrl: {type: string, nullable: true, maxLength: 500}
-        license: {type: string, nullable: true, maxLength: 100}
-        licenseUrl: {type: string, nullable: true, maxLength: 500}
-        version: {type: integer, format: int64, minimum: 1}
-        createdAt: {type: string, format: date-time}
-    WebsiteImageList:
-      type: object
-      additionalProperties: false
-      required: [items]
-      properties:
-        items: {type: array, items: {$ref: "#/components/schemas/WebsiteImage"}}
-    UpdateWebsiteImageRequest:
-      type: object
-      additionalProperties: false
-      required: [expectedVersion, name, alt, credit, creditUrl, license, licenseUrl]
-      properties:
-        expectedVersion: {type: integer, format: int64, minimum: 1}
-        name: {type: string, minLength: 1, maxLength: 150}
-        alt: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "What the image shows, for people who cannot see it."}
-        credit: {type: string, nullable: true, maxLength: 150}
-        creditUrl: {type: string, nullable: true, maxLength: 500}
-        license: {type: string, nullable: true, maxLength: 100}
-        licenseUrl: {type: string, nullable: true, maxLength: 500}
     WebsiteConnection:
       type: object
       additionalProperties: false
@@ -30949,23 +30899,97 @@ components:
           type: array
           items: {$ref: "#/components/schemas/OpenDayCompetency"}
           description: Every active competency that may appear on the website, in order, whether or not an open day in the range offers it.
-    SignageAsset:
+    MediaKind:
+      type: string
+      enum: [image, video, font]
+      x-enum-varnames: [MediaKindImage, MediaKindVideo, MediaKindFont]
+    MediaUseKind:
+      type: string
+      description: >-
+        What uses an item: a screen (`scene`), an announcement template of signage (`template`), a colour or post of the website (`color`, `post`) or
+        an announcement. A folder is used by a `scene` whose slideshow shows it and by a `display` that plays such a screen as it was published.
+      enum: [scene, template, color, post, announcement, display]
+      x-enum-varnames: [MediaUseKindScene, MediaUseKindTemplate, MediaUseKindColor, MediaUseKindPost, MediaUseKindAnnouncement, MediaUseKindDisplay]
+    MediaUse:
       type: object
       additionalProperties: false
-      required: [id, kind, name, width, height, durationMs, contentType, sizeBytes, sha256, createdAt]
+      required: [kind, id, name]
+      properties:
+        kind: {$ref: "#/components/schemas/MediaUseKind"}
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string, description: "Empty when the caller may not see it."}
+    MediaItem:
+      type: object
+      additionalProperties: false
+      required: [id, kind, name, folderId, width, height, durationMs, contentType, sizeBytes, sha256, alt, credit, creditUrl, license, licenseUrl, version, createdAt, createdByName, uses]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
-        kind: {$ref: "#/components/schemas/SignageAssetKind"}
+        kind: {$ref: "#/components/schemas/MediaKind"}
         name: {type: string, minLength: 1, maxLength: 150}
+        folderId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Null on the top level."}
         width: {type: integer, nullable: true, description: "Always set for images; null for fonts and for videos uploaded without dimensions."}
         height: {type: integer, nullable: true}
         durationMs: {type: integer, nullable: true}
         contentType: {type: string, maxLength: 255}
         sizeBytes: {type: integer, format: int64, minimum: 0}
         sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
-        createdByAccountId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
-        createdByName: {type: string, nullable: true, maxLength: 255, description: "Display name of the uploader; null once the account is deleted."}
+        alt: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
+        credit: {type: string, nullable: true, maxLength: 150}
+        creditUrl: {type: string, nullable: true, maxLength: 500}
+        license: {type: string, nullable: true, maxLength: 100}
+        licenseUrl: {type: string, nullable: true, maxLength: 500}
+        version: {type: integer, format: int64, minimum: 1}
         createdAt: {type: string, format: date-time}
+        createdByName: {type: string, nullable: true, maxLength: 255, description: "Who uploaded it; null without `signage.read`, for images of the website from before the library, and once the account is deleted."}
+        uses: {type: array, items: {$ref: "#/components/schemas/MediaUse"}}
+    MediaFolder:
+      type: object
+      additionalProperties: false
+      required: [id, name, parentId, uses]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string, minLength: 1, maxLength: 100}
+        parentId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Null on the top level."}
+        uses: {type: array, items: {$ref: "#/components/schemas/MediaUse"}}
+    MediaLibrary:
+      type: object
+      additionalProperties: false
+      required: [items, folders]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/MediaItem"}}
+        folders: {type: array, items: {$ref: "#/components/schemas/MediaFolder"}}
+    UpdateMediaRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, name, alt, credit, creditUrl, license, licenseUrl]
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 1}
+        name: {type: string, minLength: 1, maxLength: 150}
+        alt: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "What the image shows, for people who cannot see it."}
+        credit: {type: string, nullable: true, maxLength: 150}
+        creditUrl: {type: string, nullable: true, maxLength: 500}
+        license: {type: string, nullable: true, maxLength: 100}
+        licenseUrl: {type: string, nullable: true, maxLength: 500}
+    MoveMediaRequest:
+      type: object
+      additionalProperties: false
+      required: [ids, folderId]
+      properties:
+        ids: {type: array, minItems: 1, maxItems: 200, uniqueItems: true, items: {$ref: "#/components/schemas/UUIDv7"}}
+        folderId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Null is the top level."}
+    CreateMediaFolderRequest:
+      type: object
+      additionalProperties: false
+      required: [name, parentId]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        parentId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Null is the top level."}
+    RenameMediaFolderRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
     SignageMachine:
       type: object
       additionalProperties: false
@@ -30980,18 +31004,6 @@ components:
       additionalProperties: false
       required: [items]
       properties: {items: {type: array, items: {$ref: "#/components/schemas/SignageMachine"}}}
-    SignageAssetList:
-      type: object
-      additionalProperties: false
-      required: [items]
-      properties: {items: {type: array, items: {$ref: "#/components/schemas/SignageAsset"}}}
-    RenameSignageAssetRequest:
-      type: object
-      additionalProperties: false
-      required: [name]
-      properties:
-        name: {type: string, minLength: 1, maxLength: 150}
-
     SignageFit:
       type: string
       enum: [contain, cover]
@@ -31100,7 +31112,12 @@ components:
       required: [type, mediaIds, seconds]
       properties:
         type: {type: string, enum: [slideshow], x-enum-varnames: [SignageSlideshowWidgetTypeSlideshow]}
-        mediaIds: {type: array, maxItems: 50, items: {$ref: "#/components/schemas/UUIDv7"}}
+        folderId:
+          allOf: [{$ref: "#/components/schemas/UUIDv7"}]
+          description: >-
+            Shows the images of this folder of the media library by name instead of single ones; `mediaIds` is empty then. A publication carries the images the
+            folder holds (the first 100) in `mediaIds`; when they change, the displays get a new publication by themselves.
+        mediaIds: {type: array, maxItems: 100, items: {$ref: "#/components/schemas/UUIDv7"}, description: "Single images, at most 50."}
         seconds: {type: integer, minimum: 3, maximum: 3600}
     SignageTextWidget:
       type: object
@@ -31558,7 +31575,7 @@ components:
         image:
           allOf: [{$ref: "#/components/schemas/SignageAnnouncementImage"}]
           nullable: true
-          description: Effective background image (the announcement's own, else the template's); null means none. In admin responses `url` is `/api/v1/signage/assets/{assetId}/content?v={sha256}`.
+          description: Effective background image (the announcement's own, else the template's); null means none. In admin responses `url` is `/api/v1/media/{assetId}/content?v={sha256}`.
     SignageAnnouncementStatus:
       type: string
       enum: [scheduled, active]

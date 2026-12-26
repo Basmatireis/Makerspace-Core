@@ -219,11 +219,3 @@ func intPointer(value *int32) *int {
 	converted := int(*value)
 	return &converted
 }
-
-func int32Pointer(value *int) *int32 {
-	if value == nil {
-		return nil
-	}
-	converted := int32(*value)
-	return &converted
-}

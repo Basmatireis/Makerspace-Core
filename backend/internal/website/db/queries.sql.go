@@ -46,6 +46,18 @@ func (q *Queries) CountPublicWebsitePosts(ctx context.Context, now time.Time) (i
 	return count, err
 }
 
+const countWebsiteImages = `-- name: CountWebsiteImages :one
+SELECT count(*) FROM media_items WHERE kind = 'image' AND id = ANY($1::text[]::uuid[])
+`
+
+// How many of the ids are images of the media library.
+func (q *Queries) CountWebsiteImages(ctx context.Context, ids []string) (int64, error) {
+	row := q.db.QueryRow(ctx, countWebsiteImages, ids)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createWebsiteColor = `-- name: CreateWebsiteColor :one
 INSERT INTO website_colors (id, name, hex, default_image_id)
 VALUES ($1, $2, $3, $4) RETURNING id, name, hex, default_image_id, version, created_at, updated_at
@@ -76,30 +88,6 @@ func (q *Queries) CreateWebsiteColor(ctx context.Context, arg CreateWebsiteColor
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const createWebsiteImage = `-- name: CreateWebsiteImage :exec
-INSERT INTO website_images (id, file_id, name, width, height)
-VALUES ($1, $2, $3, $4, $5)
-`
-
-type CreateWebsiteImageParams struct {
-	ID     uuid.UUID
-	FileID uuid.UUID
-	Name   string
-	Width  int32
-	Height int32
-}
-
-func (q *Queries) CreateWebsiteImage(ctx context.Context, arg CreateWebsiteImageParams) error {
-	_, err := q.db.Exec(ctx, createWebsiteImage,
-		arg.ID,
-		arg.FileID,
-		arg.Name,
-		arg.Width,
-		arg.Height,
-	)
-	return err
 }
 
 const createWebsitePost = `-- name: CreateWebsitePost :one
@@ -177,17 +165,6 @@ DELETE FROM website_color_names WHERE color = lower(btrim($1::text))
 func (q *Queries) DeleteWebsiteColorName(ctx context.Context, color string) error {
 	_, err := q.db.Exec(ctx, deleteWebsiteColorName, color)
 	return err
-}
-
-const deleteWebsiteImage = `-- name: DeleteWebsiteImage :one
-DELETE FROM website_images WHERE id = $1 RETURNING file_id
-`
-
-func (q *Queries) DeleteWebsiteImage(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, deleteWebsiteImage, id)
-	var file_id uuid.UUID
-	err := row.Scan(&file_id)
-	return file_id, err
 }
 
 const deleteWebsiteMachine = `-- name: DeleteWebsiteMachine :exec
@@ -325,27 +302,32 @@ func (q *Queries) GetWebsiteConnection(ctx context.Context) (WebsiteConnection, 
 }
 
 const getWebsiteImage = `-- name: GetWebsiteImage :one
-SELECT i.id, i.file_id, i.name, i.width, i.height, i.alt, i.credit, i.credit_url, i.license, i.license_url, i.version, i.created_at, i.updated_at, f.content_type, f.size_bytes, f.sha256 FROM website_images i JOIN files f ON f.id = i.file_id
-WHERE i.id = $1
+SELECT i.id, i.file_id, i.kind, i.name, i.width, i.height, i.duration_ms, i.created_by_account_id, i.created_at, i.folder_id, i.alt, i.credit, i.credit_url, i.license, i.license_url, i.metadata_removed, i.version, i.updated_at, f.content_type, f.size_bytes, f.sha256 FROM media_items i JOIN files f ON f.id = i.file_id
+WHERE i.id = $1 AND i.kind = 'image'
 `
 
 type GetWebsiteImageRow struct {
-	ID          uuid.UUID
-	FileID      uuid.UUID
-	Name        string
-	Width       int32
-	Height      int32
-	Alt         []byte
-	Credit      *string
-	CreditUrl   *string
-	License     *string
-	LicenseUrl  *string
-	Version     int64
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	ContentType string
-	SizeBytes   int64
-	Sha256      []byte
+	ID                 uuid.UUID
+	FileID             uuid.UUID
+	Kind               string
+	Name               string
+	Width              *int32
+	Height             *int32
+	DurationMs         *int32
+	CreatedByAccountID *uuid.UUID
+	CreatedAt          time.Time
+	FolderID           *uuid.UUID
+	Alt                []byte
+	Credit             *string
+	CreditUrl          *string
+	License            *string
+	LicenseUrl         *string
+	MetadataRemoved    bool
+	Version            int64
+	UpdatedAt          time.Time
+	ContentType        string
+	SizeBytes          int64
+	Sha256             []byte
 }
 
 func (q *Queries) GetWebsiteImage(ctx context.Context, id uuid.UUID) (GetWebsiteImageRow, error) {
@@ -354,16 +336,21 @@ func (q *Queries) GetWebsiteImage(ctx context.Context, id uuid.UUID) (GetWebsite
 	err := row.Scan(
 		&i.ID,
 		&i.FileID,
+		&i.Kind,
 		&i.Name,
 		&i.Width,
 		&i.Height,
+		&i.DurationMs,
+		&i.CreatedByAccountID,
+		&i.CreatedAt,
+		&i.FolderID,
 		&i.Alt,
 		&i.Credit,
 		&i.CreditUrl,
 		&i.License,
 		&i.LicenseUrl,
+		&i.MetadataRemoved,
 		&i.Version,
-		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ContentType,
 		&i.SizeBytes,
@@ -700,67 +687,39 @@ func (q *Queries) ListWebsiteColors(ctx context.Context) ([]WebsiteColor, error)
 	return items, nil
 }
 
-const listWebsiteImageUses = `-- name: ListWebsiteImageUses :many
-SELECT 'color'::text AS kind, c.id, c.name FROM website_colors c WHERE c.default_image_id = $1::uuid
-UNION ALL
-SELECT 'post'::text, p.id, (p.title->>'de')::text FROM website_posts p WHERE p.banner_image_id = $1::uuid OR p.cover_image_id = $1::uuid
-UNION ALL
-SELECT 'announcement'::text, a.id, (CASE WHEN a.on_website THEN a.title->>'de' ELSE 'Announcement' END)::text FROM announcements a WHERE a.image_id = $1::uuid
-`
-
-type ListWebsiteImageUsesRow struct {
-	Kind string
-	ID   uuid.UUID
-	Name string
-}
-
-// One that is not on the website keeps its title to itself: who manages images may not see it.
-func (q *Queries) ListWebsiteImageUses(ctx context.Context, id uuid.UUID) ([]ListWebsiteImageUsesRow, error) {
-	rows, err := q.db.Query(ctx, listWebsiteImageUses, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListWebsiteImageUsesRow{}
-	for rows.Next() {
-		var i ListWebsiteImageUsesRow
-		if err := rows.Scan(&i.Kind, &i.ID, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listWebsiteImages = `-- name: ListWebsiteImages :many
 
-SELECT i.id, i.file_id, i.name, i.width, i.height, i.alt, i.credit, i.credit_url, i.license, i.license_url, i.version, i.created_at, i.updated_at, f.content_type, f.size_bytes, f.sha256 FROM website_images i JOIN files f ON f.id = i.file_id
-ORDER BY i.created_at DESC, i.id DESC
+SELECT i.id, i.file_id, i.kind, i.name, i.width, i.height, i.duration_ms, i.created_by_account_id, i.created_at, i.folder_id, i.alt, i.credit, i.credit_url, i.license, i.license_url, i.metadata_removed, i.version, i.updated_at, f.content_type, f.size_bytes, f.sha256 FROM media_items i JOIN files f ON f.id = i.file_id
+WHERE i.id IN (SELECT banner_image_id FROM website_posts UNION SELECT cover_image_id FROM website_posts
+               UNION SELECT default_image_id FROM website_colors)
 `
 
 type ListWebsiteImagesRow struct {
-	ID          uuid.UUID
-	FileID      uuid.UUID
-	Name        string
-	Width       int32
-	Height      int32
-	Alt         []byte
-	Credit      *string
-	CreditUrl   *string
-	License     *string
-	LicenseUrl  *string
-	Version     int64
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	ContentType string
-	SizeBytes   int64
-	Sha256      []byte
+	ID                 uuid.UUID
+	FileID             uuid.UUID
+	Kind               string
+	Name               string
+	Width              *int32
+	Height             *int32
+	DurationMs         *int32
+	CreatedByAccountID *uuid.UUID
+	CreatedAt          time.Time
+	FolderID           *uuid.UUID
+	Alt                []byte
+	Credit             *string
+	CreditUrl          *string
+	License            *string
+	LicenseUrl         *string
+	MetadataRemoved    bool
+	Version            int64
+	UpdatedAt          time.Time
+	ContentType        string
+	SizeBytes          int64
+	Sha256             []byte
 }
 
 // Images ------------------------------------------------------------------------------------------------------
+// The images that posts and colours use.
 func (q *Queries) ListWebsiteImages(ctx context.Context) ([]ListWebsiteImagesRow, error) {
 	rows, err := q.db.Query(ctx, listWebsiteImages)
 	if err != nil {
@@ -773,16 +732,21 @@ func (q *Queries) ListWebsiteImages(ctx context.Context) ([]ListWebsiteImagesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.FileID,
+			&i.Kind,
 			&i.Name,
 			&i.Width,
 			&i.Height,
+			&i.DurationMs,
+			&i.CreatedByAccountID,
+			&i.CreatedAt,
+			&i.FolderID,
 			&i.Alt,
 			&i.Credit,
 			&i.CreditUrl,
 			&i.License,
 			&i.LicenseUrl,
+			&i.MetadataRemoved,
 			&i.Version,
-			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ContentType,
 			&i.SizeBytes,
@@ -1065,17 +1029,6 @@ func (q *Queries) LockWebsiteColors(ctx context.Context) ([]uuid.UUID, error) {
 	return items, nil
 }
 
-const lockWebsiteImage = `-- name: LockWebsiteImage :one
-SELECT id FROM website_images WHERE id = $1 FOR UPDATE
-`
-
-func (q *Queries) LockWebsiteImage(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, lockWebsiteImage, id)
-	var id_2 uuid.UUID
-	err := row.Scan(&id_2)
-	return id_2, err
-}
-
 const lockWebsitePlaces = `-- name: LockWebsitePlaces :exec
 LOCK TABLE website_places IN SHARE ROW EXCLUSIVE MODE
 `
@@ -1290,40 +1243,6 @@ func (q *Queries) UpdateWebsiteColor(ctx context.Context, arg UpdateWebsiteColor
 	return i, err
 }
 
-const updateWebsiteImage = `-- name: UpdateWebsiteImage :execrows
-UPDATE website_images SET name = $1, alt = $2, credit = $3, credit_url = $4,
-    license = $5, license_url = $6, version = version + 1, updated_at = now()
-WHERE id = $7 AND version = $8
-`
-
-type UpdateWebsiteImageParams struct {
-	Name            string
-	Alt             []byte
-	Credit          *string
-	CreditUrl       *string
-	License         *string
-	LicenseUrl      *string
-	ID              uuid.UUID
-	ExpectedVersion int64
-}
-
-func (q *Queries) UpdateWebsiteImage(ctx context.Context, arg UpdateWebsiteImageParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateWebsiteImage,
-		arg.Name,
-		arg.Alt,
-		arg.Credit,
-		arg.CreditUrl,
-		arg.License,
-		arg.LicenseUrl,
-		arg.ID,
-		arg.ExpectedVersion,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const updateWebsitePost = `-- name: UpdateWebsitePost :one
 UPDATE website_posts SET slug = $1, title = $2, summary = $3, body = $4,
     link_label = $5, link_url = $6, color_id = $7,
@@ -1434,22 +1353,6 @@ type WebsiteImageIsPublicParams struct {
 // True while something the public website shows uses the image.
 func (q *Queries) WebsiteImageIsPublic(ctx context.Context, arg WebsiteImageIsPublicParams) (bool, error) {
 	row := q.db.QueryRow(ctx, websiteImageIsPublic, arg.Now, arg.ID)
-	var public bool
-	err := row.Scan(&public)
-	return public, err
-}
-
-const websiteImageIsPublicOrPlanned = `-- name: WebsiteImageIsPublicOrPlanned :one
-SELECT (EXISTS (SELECT 1 FROM website_posts p JOIN website_colors c ON c.id = p.color_id
-                WHERE p.published_at IS NOT NULL
-                  AND (p.banner_image_id = $1::uuid OR p.cover_image_id = $1::uuid
-                       OR (p.cover_image_id IS NULL AND c.default_image_id = $1::uuid)))
-     OR EXISTS (SELECT 1 FROM announcements a WHERE a.image_id = $1::uuid AND a.on_website))::boolean AS public
-`
-
-// True while a published or planned post or an announcement on the website (in any period) uses the image.
-func (q *Queries) WebsiteImageIsPublicOrPlanned(ctx context.Context, id uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, websiteImageIsPublicOrPlanned, id)
 	var public bool
 	err := row.Scan(&public)
 	return public, err
