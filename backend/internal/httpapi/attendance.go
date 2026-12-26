@@ -357,6 +357,10 @@ func (s *Server) GetAttendanceStatistics(
 }
 
 func visitDTO(value attendance.Visit) openapi.Visit {
+	var membership *openapi.Membership
+	if value.Membership != "" {
+		membership = new(openapi.Membership(value.Membership))
+	}
 	return openapi.Visit{
 		Id:          value.ID,
 		PersonId:    value.PersonID,
@@ -374,6 +378,8 @@ func visitDTO(value attendance.Visit) openapi.Visit {
 		),
 		CorrectionReason: nullablePointer[string](value.CorrectionReason, func(v string) string { return v }),
 		Version:          value.Version,
+		Membership:       membership,
+		LabRulesOpen:     value.LabRulesOpen,
 		SurveyOffer:      surveyOfferDTO(value.SurveyOffer),
 	}
 }

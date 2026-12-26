@@ -340,23 +340,6 @@ body.panel-sheet-open .app-main > * {
   background-color: var(--app-brand-primary);
 }
 
-.profile-panel.cds--header-panel--expanded {
-  inline-size: min(22rem, 100vw);
-}
-
-.profile-panel:not(.cds--header-panel--expanded) {
-  overflow: hidden;
-}
-
-.profile-panel__content {
-  padding: $spacing-06;
-}
-
-.profile-panel__name {
-  @include type-style('heading-compact-01');
-}
-
-.profile-panel__email,
 .section-description,
 .auth-card__subtitle,
 .auth-card__help {
@@ -364,13 +347,99 @@ body.panel-sheet-open .app-main > * {
   color: theme.$text-secondary;
 }
 
-.header-account__name {
+.account-menu {
+  position: relative;
+  display: flex;
+}
+
+.account-menu__button {
   display: flex;
   align-items: center;
-  padding-inline: $spacing-05 $spacing-03;
-  color: theme.$text-on-color;
+  gap: $spacing-03;
+  padding-inline: $spacing-05;
+  border: 0;
+  background: none;
+  color: theme.$text-primary;
   white-space: nowrap;
+  cursor: pointer;
+
   @include type-style('body-compact-01');
+
+  &:hover,
+  &[aria-expanded='true'] {
+    background: theme.$layer-01;
+  }
+
+  &:focus-visible {
+    outline: 2px solid theme.$focus;
+    outline-offset: -2px;
+  }
+
+  .person-avatar {
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+  }
+}
+
+.account-menu__chevron {
+  fill: currentcolor;
+}
+
+.account-menu__panel {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 100%;
+  inset-inline-end: 0;
+  inline-size: min(19rem, 100vw);
+  background: theme.$layer-01;
+  box-shadow: 0 2px 6px theme.$shadow;
+
+  > nav {
+    border-block-end: 1px solid theme.$border-subtle-01;
+  }
+}
+
+.account-menu__item {
+  display: flex;
+  align-items: center;
+  gap: $spacing-05;
+  inline-size: 100%;
+  min-block-size: 3rem;
+  padding: $spacing-03 $spacing-05;
+  border: 0;
+  background: none;
+  color: theme.$text-primary;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+
+  @include type-style('body-compact-01');
+
+  > svg {
+    flex: none;
+    fill: theme.$icon-secondary;
+  }
+
+  > .warning-note {
+    margin-inline-start: auto;
+    color: theme.$text-secondary;
+
+    @include type-style('label-01');
+  }
+
+  &:hover {
+    background: theme.$layer-hover-01;
+  }
+
+  &:focus-visible {
+    outline: 2px solid theme.$focus;
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    color: theme.$text-disabled;
+    cursor: default;
+  }
 }
 
 // The header notification panel (Carbon HeaderPanel + ContainedList): application-specific layout only.
@@ -462,31 +531,26 @@ body.panel-sheet-open .app-main > * {
   block-size: 8rem;
 }
 
+.person-avatar--fallback::before {
+  content: attr(data-initials);
+}
+
 .person-avatar--fallback {
   display: grid;
   place-items: center;
-  color: theme.$icon-secondary;
+  border: 1px solid theme.$border-subtle-01;
   background: theme.$layer-02;
-  border: 1px solid var(--cds-border-subtle);
+  color: theme.$text-secondary;
+
+  @include type-style('label-01');
 }
 
-.person-avatar--sm svg {
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
-}
-.person-avatar--md svg {
-  inline-size: 2rem;
-  block-size: 2rem;
-}
-.person-avatar--lg svg {
-  inline-size: 4rem;
-  block-size: 4rem;
+.person-avatar--md.person-avatar--fallback {
+  @include type-style('heading-02');
 }
 
-.cds--header__action .person-avatar--sm {
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
-  border: 1px solid theme.$border-inverse;
+.person-avatar--lg.person-avatar--fallback {
+  @include type-style('heading-05');
 }
 
 .page-shell {
@@ -516,8 +580,7 @@ body.panel-sheet-open .app-main > * {
 
 .page-header,
 .form-tile,
-.secret-tile,
-.danger-zone {
+.secret-tile {
   width: 100%;
   max-width: 100rem;
 }
@@ -571,8 +634,23 @@ body.panel-sheet-open .app-main > * {
   gap: $spacing-06;
 }
 
+.page-shell .page-header__row--media {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+}
+
 .page-header__title {
   min-inline-size: 0;
+}
+
+.page-header__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-02 $spacing-06;
+  margin-block-start: $spacing-02;
+  color: theme.$text-secondary;
+
+  @include type-style('body-01');
 }
 
 .page-header__heading {
@@ -583,7 +661,11 @@ body.panel-sheet-open .app-main > * {
 }
 
 // Long titles (such as print file names) stay on one line and end in an ellipsis; the full title is its tooltip.
-.page-header__title h1 {
+.page-header__row--media .page-header__title h1 {
+  overflow-wrap: anywhere;
+}
+
+.page-header__row:not(.page-header__row--media) .page-header__title h1 {
   min-inline-size: 0;
   max-inline-size: 100%;
   overflow: hidden;
@@ -749,55 +831,9 @@ body.panel-sheet-open .app-main > * {
   color: theme.$text-secondary;
 }
 
-.person-detail-page {
-  min-inline-size: 0;
-}
-
-.person-detail-layout {
-  display: grid;
-  width: 100%;
-  gap: $spacing-07;
-}
-
-.person-detail-layout {
-  max-width: none;
-}
-
-.person-detail-grid {
-  align-items: start;
-  width: 100%;
-  row-gap: $spacing-06;
-}
-
-.person-detail-grid--overview,
-.person-detail-grid--personal {
-  align-items: stretch;
-}
-
-.person-detail-grid__stretch-cell {
-  display: flex;
-  align-self: stretch;
-}
-
-.person-detail-grid__stretch-cell > .person-detail-card {
+.person-detail-card {
   flex: 1 1 auto;
   block-size: 100%;
-}
-
-.person-detail-overview__stack > .cds--stack {
-  inline-size: 100%;
-}
-
-.person-detail-tab-panel {
-  padding: $spacing-06 0 0;
-}
-
-.person-detail-tab-panel[hidden] {
-  display: none;
-}
-
-.person-detail-grid > .cds--col > .cds--stack {
-  inline-size: 100%;
 }
 
 .person-detail-card {
@@ -813,8 +849,7 @@ body.panel-sheet-open .app-main > * {
 
 .person-detail-card__heading,
 .person-detail-card__actions,
-.person-detail-row__value,
-.authentication-method__actions {
+.person-detail-row__value {
   display: flex;
   align-items: center;
 }
@@ -828,69 +863,6 @@ body.panel-sheet-open .app-main > * {
 .person-detail-card__actions {
   flex: 0 0 auto;
   gap: $spacing-03;
-}
-
-.person-profile-card .person-detail-card__heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: start;
-  flex: 1 1 auto;
-  min-block-size: 8rem;
-}
-
-.person-profile-card > .person-detail-card__content {
-  block-size: 100%;
-}
-
-.person-profile-card .person-detail-card__actions {
-  justify-self: end;
-}
-
-.person-profile-card .person-detail-card__heading-content {
-  align-self: center;
-  justify-self: center;
-}
-
-.person-profile-card .person-avatar--lg {
-  inline-size: 9rem;
-  block-size: 9rem;
-}
-
-.person-profile-card .person-avatar--lg svg {
-  inline-size: 4.5rem;
-  block-size: 4.5rem;
-}
-
-.person-profile-card__identity {
-  display: grid;
-  justify-items: center;
-}
-
-.profile-picture-editor {
-  inline-size: fit-content;
-}
-
-.profile-picture-editor__trigger.cds--btn {
-  position: relative;
-  inline-size: 8rem;
-  min-block-size: 8rem;
-  max-inline-size: 8rem;
-  padding: 0;
-  overflow: visible;
-  border-radius: 50%;
-}
-
-.profile-picture-editor__trigger.cds--btn:focus {
-  outline-offset: $spacing-02;
-}
-
-.profile-picture-editor__badge {
-  position: absolute;
-  inset-block-end: -$spacing-02;
-  inset-inline-start: 50%;
-  margin: 0;
-  pointer-events: none;
-  transform: translateX(-50%);
 }
 
 .profile-picture-editor__modal-preview {
@@ -918,79 +890,6 @@ body.panel-sheet-open .app-main > * {
 
 .person-detail-row__value code {
   overflow-wrap: anywhere;
-}
-
-.authentication-methods {
-  display: grid;
-  border: 1px solid var(--cds-border-subtle);
-}
-
-.authentication-method {
-  display: grid;
-  gap: $spacing-04;
-  padding: $spacing-05;
-  border-block-end: 1px solid var(--cds-border-subtle);
-}
-
-.authentication-method:last-child {
-  border-block-end: 0;
-}
-
-.authentication-method__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: $spacing-05;
-}
-
-.authentication-method__actions {
-  flex: 0 0 auto;
-  gap: $spacing-02;
-}
-
-.authentication-method__summary,
-.authentication-method__identity-summary {
-  display: grid;
-  gap: $spacing-02;
-}
-
-.authentication-method__header span,
-.authentication-method__identity code,
-.person-open-days__time {
-  color: theme.$text-secondary;
-  @include type-style('body-compact-01');
-}
-
-.authentication-method__identity {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: $spacing-04;
-  padding-inline-start: $spacing-05;
-}
-
-.person-makerspace-card h3 {
-  margin: 0;
-  @include type-style('heading-compact-01');
-}
-
-.lab-rules-overview,
-.person-open-days {
-  display: grid;
-  gap: $spacing-05;
-  padding-block-start: $spacing-05;
-  border-block-start: 1px solid var(--cds-border-subtle);
-}
-
-.lab-rules-overview__versions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: $spacing-05;
-}
-
-.person-open-days__time {
-  display: block;
-  margin-block-start: $spacing-02;
 }
 
 .people-table__avatar-cell {
@@ -1067,27 +966,6 @@ body.panel-sheet-open .app-main > * {
 .supervisor-staffing-period-selector {
   inline-size: 18rem;
   min-inline-size: 14rem;
-}
-
-.danger-zone {
-  max-width: none;
-  padding: $spacing-06;
-  background: transparent;
-  border: 0;
-  border-block-start: 1px solid var(--cds-border-subtle);
-}
-
-.danger-zone__description {
-  margin-top: $spacing-03;
-  @include type-style('body-compact-01');
-}
-
-.danger-zone .button-cluster {
-  gap: 0;
-}
-
-.danger-zone .cds--btn {
-  min-inline-size: 8.75rem;
 }
 
 .label {
@@ -2497,20 +2375,15 @@ body.panel-sheet-open .app-main > * {
     padding: $spacing-06 $spacing-05 $spacing-08;
   }
 
-  .header-account__name {
+  .account-menu__name,
+  .account-menu__chevron {
     display: none;
   }
 
-  .lab-rules-overview__versions {
-    grid-template-columns: 1fr;
+  .account-menu__button {
+    padding-inline: $spacing-04;
   }
 
-  .authentication-method__header {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .authentication-method__actions,
   .person-detail-card__actions {
     justify-content: space-between;
   }
@@ -2518,23 +2391,6 @@ body.panel-sheet-open .app-main > * {
   .person-detail-card__heading {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .person-profile-card .person-detail-card__heading {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: auto 1fr;
-    align-items: start;
-  }
-
-  .person-profile-card .person-detail-card__heading-content {
-    grid-row: 2;
-    grid-column: 1 / -1;
-    justify-self: center;
-  }
-
-  .person-profile-card .person-detail-card__actions {
-    grid-row: 1;
-    grid-column: 2;
   }
 
   .person-detail-row__value {
@@ -2672,19 +2528,6 @@ body.panel-sheet-open .app-main > * {
     margin: 0;
     max-width: 100%;
   }
-}
-
-.training-records {
-  .cds--structured-list-td {
-    vertical-align: middle;
-  }
-}
-
-.training-records__name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: $spacing-03;
 }
 
 .legal-document-modal__external {

@@ -20,10 +20,22 @@
  */
 import type { LaborordnungStatus } from './laborordnungStatus';
 import type { PersonOpenDayAssignmentSummary } from './personOpenDayAssignmentSummary';
+import type { SupervisorRow } from './supervisorRow';
 
 export interface PersonMakerspaceStatus {
   /** Omitted unless the caller may read Open Day assignment identities. */
   upcomingOpenDayAssignments?: PersonOpenDayAssignmentSummary[];
   /** Omitted unless the caller may read Lab Rules confirmations. */
   laborordnungStatus?: LaborordnungStatus;
+  /**
+     * UTC day of the person's last completed visit, the only trace a visit leaves on a person; null before the first.
+     * @nullable
+     */
+  lastVisitOn?: string | null;
+  /** Open days of the current semester and room access; null for a person who does not staff open days and holds no room access. `excusalReason` is null without `supervisor_dashboard.read`. */
+  staffing?: SupervisorRow | null;
+  /** Names of the person's working groups. */
+  workingGroups?: string[];
+  /** Names of the active organizations the person belongs to. */
+  organizations?: string[];
 }

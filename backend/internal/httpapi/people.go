@@ -236,6 +236,32 @@ func (s *Server) GetPersonMakerspaceStatus(
 		value := laborordnungStatusDTO(status)
 		response.LaborordnungStatus = &value
 	}
+	affiliations, err := s.people.Affiliations(ctx, principal, request.PersonId)
+	if err != nil {
+		return nil, err
+	}
+	if affiliations.VisitsVisible {
+		response.LastVisitOn = nullable.NewNullNullable[openapi_types.Date]()
+		if affiliations.LastVisitOn != nil {
+			response.LastVisitOn = nullable.NewNullableWithValue(openapi_types.Date{Time: *affiliations.LastVisitOn})
+		}
+	}
+	if affiliations.WorkingGroups != nil {
+		response.WorkingGroups = &affiliations.WorkingGroups
+	}
+	if affiliations.Organizations != nil {
+		response.Organizations = &affiliations.Organizations
+	}
+	if principal.PersonID == request.PersonId || principal.Has(authorization.SupervisorDashboardRead) {
+		standing, err := s.supervisors.Standing(ctx, principal, request.PersonId)
+		if err != nil {
+			return nil, err
+		}
+		response.Staffing = nullable.NewNullNullable[openapi.SupervisorRow]()
+		if standing != nil {
+			response.Staffing = nullable.NewNullableWithValue(supervisorRowDTO(*standing))
+		}
+	}
 	return openapi.GetPersonMakerspaceStatus200JSONResponse(response), nil
 }
 

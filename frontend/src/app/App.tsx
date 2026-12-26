@@ -62,7 +62,6 @@ import {
   PublicEventPage,
   NotificationCenterPage,
   NotificationSettingsPage,
-  MyNotificationsPage,
   SubscriptionPage,
   PublicSurveyPage,
   PhoneUploadPage,
@@ -239,7 +238,7 @@ export function App() {
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />
             <Route path="profile" element={<ProfilePage />} />
-            <Route path="profile/notifications" element={<MyNotificationsPage />} />
+            <Route path="profile/notifications" element={<Navigate to="/profile?tab=notifications" replace />} />
             <Route path="profile/notifications/subscriptions/new" element={<SubscriptionPage />} />
             <Route path="profile/notifications/subscriptions/:subscriptionId" element={<SubscriptionPage />} />
             <Route

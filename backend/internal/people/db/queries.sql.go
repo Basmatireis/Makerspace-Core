@@ -983,6 +983,34 @@ func (q *Queries) GetPerson(ctx context.Context, id uuid.UUID) (Person, error) {
 	return i, err
 }
 
+const getPersonAffiliations = `-- name: GetPersonAffiliations :one
+SELECT p.last_visit_on,
+    COALESCE((
+        SELECT array_agg(g.name ORDER BY lower(g.name), g.id)
+        FROM working_group_members m JOIN working_groups g ON g.id = m.group_id WHERE m.person_id = p.id
+    ), '{}')::text[] AS working_groups,
+    COALESCE((
+        SELECT array_agg(o.name ORDER BY lower(o.name), o.id)
+        FROM organization_members m JOIN organizations o ON o.id = m.organization_id
+        WHERE m.person_id = p.id AND o.active
+    ), '{}')::text[] AS organizations
+FROM people p WHERE p.id = $1
+`
+
+type GetPersonAffiliationsRow struct {
+	LastVisitOn   pgtype.Date
+	WorkingGroups []string
+	Organizations []string
+}
+
+// What ties a person to the makerspace: the day of their last completed visit, working groups and active organizations.
+func (q *Queries) GetPersonAffiliations(ctx context.Context, id uuid.UUID) (GetPersonAffiliationsRow, error) {
+	row := q.db.QueryRow(ctx, getPersonAffiliations, id)
+	var i GetPersonAffiliationsRow
+	err := row.Scan(&i.LastVisitOn, &i.WorkingGroups, &i.Organizations)
+	return i, err
+}
+
 const getPersonForDeletion = `-- name: GetPersonForDeletion :one
 SELECT id, first_name, last_name, email, phone, matriculation_number, photo_reference, version, created_at, updated_at, profile_image_file_id, profile_image_source, member_since, last_visit_on FROM people WHERE id = $1 FOR UPDATE
 `

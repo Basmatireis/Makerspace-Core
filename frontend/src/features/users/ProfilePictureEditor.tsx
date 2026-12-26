@@ -7,9 +7,7 @@ import {
   ModalFooter,
   ModalHeader,
   Stack,
-  Tag,
 } from '@carbon/react';
-import { Edit } from '@carbon/icons-react';
 import type { Person } from '../../api/generated/models';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { useLatestCallback } from '../../app/useLatestCallback';
@@ -26,11 +24,13 @@ type ProfilePictureEditorProps = {
   isUploading: boolean;
   isRemoving: boolean;
   removeError?: Error | null;
-  trigger?: 'avatar' | 'button';
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onUpload: (file: File) => void;
   onRemove: () => void;
 };
 
+/** The dialog that adds, replaces or removes a profile picture. Whoever renders it decides when it is open. */
 export function ProfilePictureEditor({
   id,
   firstName,
@@ -41,16 +41,15 @@ export function ProfilePictureEditor({
   isUploading,
   isRemoving,
   removeError,
-  trigger = 'avatar',
+  open,
+  onOpenChange: setOpen,
   onUpload,
   onRemove,
 }: ProfilePictureEditorProps) {
-  const [open, setOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   // Object URL of the chosen picture while it is positioned under the mask; revoked when it is dropped.
   const [chosen, setChosen] = useState<string>();
   const fullName = `${firstName} ${lastName}`;
-  const canEdit = canUpdate || Boolean(profileImage && canRemove);
   const pending = isUploading || isRemoving;
   const closeEditor = useLatestCallback(() => {
     if (!pending) {
@@ -70,41 +69,10 @@ export function ProfilePictureEditor({
       setConfirmRemove(false);
       setOpen(false);
     }
-  }, [confirmRemove, isRemoving, profileImage]);
+  }, [confirmRemove, isRemoving, profileImage, setOpen]);
 
   return (
     <>
-      <div className="profile-picture-editor">
-        {canEdit ? (
-          trigger === 'button' ? (
-            <Button kind="ghost" size="sm" renderIcon={Edit} disabled={pending} onClick={() => setOpen(true)}>
-              Edit
-            </Button>
-          ) : (
-            <Button
-              kind="ghost"
-              className="profile-picture-editor__trigger"
-              aria-label={`Edit profile picture for ${fullName}`}
-              disabled={pending}
-              onClick={() => setOpen(true)}
-            >
-              <PersonAvatar
-                firstName={firstName}
-                lastName={lastName}
-                profileImage={profileImage}
-                size="lg"
-                decorative
-              />
-              <Tag type="cool-gray" size="sm" className="profile-picture-editor__badge">
-                Edit
-              </Tag>
-            </Button>
-          )
-        ) : trigger === 'avatar' ? (
-          <PersonAvatar firstName={firstName} lastName={lastName} profileImage={profileImage} size="lg" />
-        ) : null}
-      </div>
-
       <ComposedModal open={open && !confirmRemove} aria-label="Edit profile picture" onClose={closeEditor} size="sm">
         <ModalHeader title="Edit profile picture" />
         <ModalBody>

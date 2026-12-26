@@ -201,6 +201,45 @@ func (s *Service) Get(ctx context.Context, principal authorization.Principal, id
 	return loadPerson(ctx, peopledb.New(s.pool), row, true, principal.Has(authorization.PeopleReadMatriculation))
 }
 
+// Affiliations are a person's last visit, working groups and organizations. A field is nil when the principal may not
+// see it; everybody sees their own.
+type Affiliations struct {
+	// VisitsVisible tells a person without a visit from a caller who may not see the date.
+	VisitsVisible bool
+	LastVisitOn   *time.Time
+	WorkingGroups []string
+	Organizations []string
+}
+
+func (s *Service) Affiliations(
+	ctx context.Context,
+	principal authorization.Principal,
+	id uuid.UUID,
+) (Affiliations, error) {
+	if !principal.CanReadPerson(id) {
+		return Affiliations{}, apperror.PermissionDenied
+	}
+	row, err := peopledb.New(s.pool).GetPersonAffiliations(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Affiliations{}, apperror.NotFound
+	}
+	if err != nil {
+		return Affiliations{}, err
+	}
+	own := principal.PersonID == id
+	result := Affiliations{VisitsVisible: own || principal.Has(authorization.AttendanceRead)}
+	if result.VisitsVisible && row.LastVisitOn.Valid {
+		result.LastVisitOn = &row.LastVisitOn.Time
+	}
+	if own || principal.Has(authorization.WorkingGroupsRead) {
+		result.WorkingGroups = row.WorkingGroups
+	}
+	if own || principal.Has(authorization.OrganizationsRead) {
+		result.Organizations = row.Organizations
+	}
+	return result, nil
+}
+
 func (s *Service) GetCurrent(ctx context.Context, principal authorization.Principal) (Person, error) {
 	row, err := peopledb.New(s.pool).GetPerson(ctx, principal.PersonID)
 	if errors.Is(err, pgx.ErrNoRows) {

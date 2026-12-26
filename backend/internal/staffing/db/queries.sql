@@ -124,11 +124,12 @@ WHERE t.ends_at <= sqlc.arg(now)
 ORDER BY a.person_id, t.starts_at DESC, d.id;
 
 -- name: ListNextAssignments :many
--- The next upcoming timeslot each person is assigned to, in any semester.
+-- The next upcoming timeslot each person is assigned to, in any semester that is not a draft.
 SELECT DISTINCT ON (a.person_id) a.person_id, d.id AS open_day_id, t.starts_at, t.ends_at
 FROM open_day_assignments a
 JOIN open_days d ON d.id = a.open_day_id AND d.status = 'scheduled'
 JOIN open_day_timeslots t ON t.id = a.timeslot_id
+JOIN open_day_periods p ON p.id = d.period_id AND p.status <> 'draft'
 WHERE t.ends_at > sqlc.arg(now)
   AND (sqlc.narg(only_person_id)::uuid IS NULL OR a.person_id = sqlc.narg(only_person_id))
 ORDER BY a.person_id, t.starts_at, d.id;

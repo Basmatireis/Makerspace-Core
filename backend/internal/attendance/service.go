@@ -20,6 +20,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/manageddevices"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/optional"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/roles"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/security"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -212,6 +213,10 @@ type Visit struct {
 	AdmissionDecision AdmissionDecision
 	CorrectionReason  *string
 	Version           int64
+	// Membership and LabRulesOpen are only set in the list of open visits; Membership is empty without a membership role,
+	// LabRulesOpen without laborordnung.confirmations.read.
+	Membership   roles.Membership
+	LabRulesOpen *bool
 	// SurveyOffer is only set on the answer of a tablet check-out (self or tap) that offers a survey.
 	SurveyOffer *surveys.Offer
 }
@@ -774,9 +779,15 @@ func (s *Service) List(ctx context.Context, principal authorization.Principal) (
 	if err != nil {
 		return nil, err
 	}
+	labRulesVisible := principal.Has(authorization.LaborordnungConfirmationsRead)
 	result := make([]Visit, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, visitFromList(row))
+		visit := visitFromList(row)
+		visit.Membership = roles.Membership(row.Membership)
+		if labRulesVisible {
+			visit.LabRulesOpen = &row.LabRulesOpen
+		}
+		result = append(result, visit)
 	}
 	return result, nil
 }

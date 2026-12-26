@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/supervisors"
 	"time"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
@@ -24,52 +25,7 @@ func (s *Server) GetSupervisorDashboard(
 	}
 	rows := make([]openapi.SupervisorRow, 0, len(dashboard.Supervisors))
 	for _, supervisor := range dashboard.Supervisors {
-		row := openapi.SupervisorRow{
-			PersonId:             supervisor.PersonID,
-			PersonVersion:        supervisor.PersonVersion,
-			Name:                 supervisor.Name,
-			Membership:           openapi.Membership(supervisor.Membership),
-			ExtraRoles:           supervisor.ExtraRoles,
-			Competencies:         competencyDTOs(supervisor.Competencies),
-			HasProfileImage:      supervisor.HasProfileImage,
-			LaborordnungState:    openapi.SupervisorRowLaborordnungState(supervisor.LaborordnungState),
-			Staffed:              supervisor.Counts.Staffed,
-			Booked:               supervisor.Counts.Booked,
-			StaffedAsTrainee:     supervisor.Counts.StaffedAsTrainee,
-			Minimum:              supervisor.Minimum.Value,
-			MinimumSource:        openapi.StaffingMinimumSource(supervisor.Minimum.Source),
-			MinimumExceptionRole: nullable.NewNullNullable[string](),
-			Excused:              supervisor.Excusal != nil,
-			ExcusalReason:        nullable.NewNullNullable[string](),
-			Status:               openapi.StaffingStatus(supervisor.Standing.Status),
-			Missing:              supervisor.Standing.Missing,
-			MemberSince:          openapi_types.Date{Time: supervisor.MemberSince},
-			LastOpenDayAt:        nullable.NewNullNullable[time.Time](),
-			NextAssignment:       nullable.NewNullNullable[openapi.StaffingNextAssignment](),
-			WorkingGroups:        supervisor.WorkingGroups,
-			RoomAccess:           roomAccessDTO(supervisor.RoomAccess),
-		}
-		if row.WorkingGroups == nil {
-			row.WorkingGroups = []string{}
-		}
-		if row.ExtraRoles == nil {
-			row.ExtraRoles = []string{}
-		}
-		if supervisor.Minimum.ExceptionRole != nil {
-			row.MinimumExceptionRole = nullable.NewNullableWithValue(*supervisor.Minimum.ExceptionRole)
-		}
-		if supervisor.Excusal != nil {
-			row.ExcusalReason = nullable.NewNullableWithValue(supervisor.Excusal.Reason)
-		}
-		if supervisor.LastOpenDayAt != nil {
-			row.LastOpenDayAt = nullable.NewNullableWithValue(*supervisor.LastOpenDayAt)
-		}
-		if next := supervisor.NextAssignment; next != nil {
-			row.NextAssignment = nullable.NewNullableWithValue(openapi.StaffingNextAssignment{
-				OpenDayId: next.OpenDayID, StartsAt: next.StartsAt, EndsAt: next.EndsAt,
-			})
-		}
-		rows = append(rows, row)
+		rows = append(rows, supervisorRowDTO(supervisor))
 	}
 	return openapi.GetSupervisorDashboard200JSONResponse{
 		Semester:    semesterDTO(dashboard.Semester),
@@ -82,6 +38,55 @@ func (s *Server) GetSupervisorDashboard(
 			LaborordnungOutdated:  dashboard.Totals.LaborordnungOutdated,
 		},
 	}, nil
+}
+
+func supervisorRowDTO(supervisor supervisors.Row) openapi.SupervisorRow {
+	row := openapi.SupervisorRow{
+		PersonId:             supervisor.PersonID,
+		PersonVersion:        supervisor.PersonVersion,
+		Name:                 supervisor.Name,
+		Membership:           openapi.Membership(supervisor.Membership),
+		ExtraRoles:           supervisor.ExtraRoles,
+		Competencies:         competencyDTOs(supervisor.Competencies),
+		HasProfileImage:      supervisor.HasProfileImage,
+		LaborordnungState:    openapi.SupervisorRowLaborordnungState(supervisor.LaborordnungState),
+		Staffed:              supervisor.Counts.Staffed,
+		Booked:               supervisor.Counts.Booked,
+		StaffedAsTrainee:     supervisor.Counts.StaffedAsTrainee,
+		Minimum:              supervisor.Minimum.Value,
+		MinimumSource:        openapi.StaffingMinimumSource(supervisor.Minimum.Source),
+		MinimumExceptionRole: nullable.NewNullNullable[string](),
+		Excused:              supervisor.Excusal != nil,
+		ExcusalReason:        nullable.NewNullNullable[string](),
+		Status:               openapi.StaffingStatus(supervisor.Standing.Status),
+		Missing:              supervisor.Standing.Missing,
+		MemberSince:          openapi_types.Date{Time: supervisor.MemberSince},
+		LastOpenDayAt:        nullable.NewNullNullable[time.Time](),
+		NextAssignment:       nullable.NewNullNullable[openapi.StaffingNextAssignment](),
+		WorkingGroups:        supervisor.WorkingGroups,
+		RoomAccess:           roomAccessDTO(supervisor.RoomAccess),
+	}
+	if row.WorkingGroups == nil {
+		row.WorkingGroups = []string{}
+	}
+	if row.ExtraRoles == nil {
+		row.ExtraRoles = []string{}
+	}
+	if supervisor.Minimum.ExceptionRole != nil {
+		row.MinimumExceptionRole = nullable.NewNullableWithValue(*supervisor.Minimum.ExceptionRole)
+	}
+	if supervisor.Excusal != nil && supervisor.Excusal.Reason != "" {
+		row.ExcusalReason = nullable.NewNullableWithValue(supervisor.Excusal.Reason)
+	}
+	if supervisor.LastOpenDayAt != nil {
+		row.LastOpenDayAt = nullable.NewNullableWithValue(*supervisor.LastOpenDayAt)
+	}
+	if next := supervisor.NextAssignment; next != nil {
+		row.NextAssignment = nullable.NewNullableWithValue(openapi.StaffingNextAssignment{
+			OpenDayId: next.OpenDayID, StartsAt: next.StartsAt, EndsAt: next.EndsAt,
+		})
+	}
+	return row
 }
 
 func (s *Server) GetStaffingPerson(

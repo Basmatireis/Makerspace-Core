@@ -114,34 +114,28 @@ test('runs the bootstrapped administration, redaction, self-service, and hard-de
     await expect(page.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([]);
 
-    await page.getByRole('button', { name: 'Actions', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Manage roles' }).click();
+    await page.getByRole('tab', { name: 'Account & roles' }).click();
+    await page.getByRole('button', { name: 'Add role' }).click();
     const assignRoleDialog = page.getByRole('dialog');
     await assignRoleDialog.getByText('Choose a role').click();
     await page.getByRole('option', { name: 'E2E workshop supervisors' }).click();
-    await assignRoleDialog.getByRole('button', { name: 'Assign role' }).click();
+    await assignRoleDialog.getByRole('button', { name: 'Add role' }).click();
     await expect(
       page.getByLabel('Assigned roles').getByText('E2E workshop supervisors', { exact: true }),
     ).toBeVisible();
 
-    await page.getByRole('button', { name: 'Actions', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Create account' }).click();
+    await page.getByRole('button', { name: 'Create account' }).click();
     const createAccountDialog = page.getByRole('dialog', {
       name: 'Katherine Johnson',
     });
     await createAccountDialog.getByLabel('Email', { exact: true }).fill(memberLogin);
     await createAccountDialog.getByRole('button', { name: 'Create account' }).click();
     await expect(createAccountDialog).toBeHidden();
-    await expect(page.getByText('Active', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('No login methods', { exact: true })).toBeVisible();
-    await expect(
-      page.getByRole('tabpanel', { name: 'Account access' }).getByText(memberLogin, { exact: true }),
-    ).toBeVisible();
-    await page.getByRole('tab', { name: 'Roles & permissions' }).click();
+    await expect(page.getByText('No way to sign in is set up')).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Sign-in' }).getByText(memberLogin, { exact: true })).toBeVisible();
     await expect(
       page.getByLabel('Assigned roles').getByText('E2E workshop supervisors', { exact: true }),
     ).toBeVisible();
-    await page.getByRole('tab', { name: 'Account access' }).click();
 
     // Direct administrator password setting is an emergency API operation and
     // intentionally no longer appears in normal UI workflows. Exercise it
@@ -159,10 +153,8 @@ test('runs the bootstrapped administration, redaction, self-service, and hard-de
     });
     expect(passwordResponse.ok()).toBeTruthy();
     await page.reload();
-    await page.getByRole('button', { name: 'Actions for Local password' }).click();
-    await expect(page.getByRole('menuitem', { name: 'Send reset code' })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: 'Disable account' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Send reset code' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Block', exact: true })).toBeVisible();
   });
 
   await test.step('provision a phone-only Account without login methods', async () => {
@@ -175,29 +167,24 @@ test('runs the bootstrapped administration, redaction, self-service, and hard-de
     phoneOnlyPersonPath = new URL(page.url()).pathname;
 
     // A Visitor alone may not sign in to the web app; the custom role grants web.sign_in.
-    await page.getByRole('button', { name: 'Actions', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Manage roles' }).click();
+    await page.getByRole('tab', { name: 'Account & roles' }).click();
+    await page.getByRole('button', { name: 'Add role' }).click();
     const phoneOnlyRoleDialog = page.getByRole('dialog');
     await phoneOnlyRoleDialog.getByText('Choose a role').click();
     await page.getByRole('option', { name: 'E2E workshop supervisors' }).click();
-    await phoneOnlyRoleDialog.getByRole('button', { name: 'Assign role' }).click();
+    await phoneOnlyRoleDialog.getByRole('button', { name: 'Add role' }).click();
     await expect(
       page.getByLabel('Assigned roles').getByText('E2E workshop supervisors', { exact: true }),
     ).toBeVisible();
 
-    await page.getByRole('button', { name: 'Actions', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Create account' }).click();
+    await page.getByRole('button', { name: 'Create account' }).click();
     const createAccountDialog = page.getByRole('dialog', { name: 'Phone Only' });
     await expect(createAccountDialog.getByLabel('Email', { exact: true })).toHaveValue('');
     await createAccountDialog.getByLabel('Email', { exact: true }).fill('phone-only-login@example.test');
     await createAccountDialog.getByRole('button', { name: 'Create account' }).click();
     await expect(createAccountDialog).toBeHidden();
-    await expect(page.getByText('Active', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('No login methods', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Activate account' })).toHaveCount(0);
-
-    // Username and PIN is no longer a sign-in method, so administrators cannot configure one.
-    await expect(page.getByRole('button', { name: 'Actions for Username and PIN' })).toHaveCount(0);
+    await expect(page.getByText('No way to sign in is set up')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Unblock' })).toHaveCount(0);
   });
 
   await test.step('verify supervisor redaction and self-only profile editing', async () => {
@@ -212,31 +199,29 @@ test('runs the bootstrapped administration, redaction, self-service, and hard-de
     await expect(page.getByText('E2E-MAT-2042')).toHaveCount(0);
 
     await page.getByRole('link', { name: 'E2E Administrator' }).click();
-    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('form', { name: 'Details' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
 
     await page.goto('/profile');
-    const personalInformationCard = page
-      .getByRole('heading', { name: 'Personal information', exact: true })
-      .locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " person-detail-card ")][1]');
-    await personalInformationCard.getByRole('button', { name: 'Edit', exact: true }).click();
     await page.getByLabel('Phone').fill('+43 316 555 2042');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByText('+43 316 555 2042')).toBeVisible();
-    await expect(page.getByText('Matriculation number')).toHaveCount(0);
+    await expect(page.getByText('Details saved')).toBeVisible();
+    await expect(page.getByLabel('Phone')).toHaveValue('+43 316 555 2042');
+    await expect(page.getByLabel('Matriculation number')).toHaveCount(0);
   });
 
   await test.step('hard-delete the Person and delete the custom Role', async () => {
     await signOut(page);
     await signIn(page, masterLogin, masterPassword);
 
-    await page.goto(personPath);
+    await page.goto(`${personPath}?tab=account`);
     await page.getByRole('button', { name: 'Delete person' }).click();
     await expect(page.getByText('Delete person permanently?')).toBeVisible();
     await page.getByRole('button', { name: 'Delete person' }).last().click();
     await expect(page).toHaveURL(/\/people$/);
     await expect(page.getByText('Katherine Johnson')).toHaveCount(0);
 
-    await page.goto(phoneOnlyPersonPath);
+    await page.goto(`${phoneOnlyPersonPath}?tab=account`);
     await page.getByRole('button', { name: 'Delete person' }).click();
     await page.getByRole('button', { name: 'Delete person' }).last().click();
     await expect(page).toHaveURL(/\/people$/);

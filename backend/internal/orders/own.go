@@ -77,6 +77,7 @@ func (s *Service) ownOrders(
 	ctx context.Context,
 	q *db.Queries,
 	p authorization.Principal,
+	personID uuid.UUID,
 	orderIDs []uuid.UUID,
 ) ([]OwnOrder, error) {
 	result := make([]OwnOrder, 0, len(orderIDs))
@@ -85,7 +86,7 @@ func (s *Service) ownOrders(
 		if err != nil {
 			return nil, err
 		}
-		if o.Customer != nil && o.Customer.Kind == CustomerPerson && o.Customer.ID == p.PersonID {
+		if o.Customer != nil && o.Customer.Kind == CustomerPerson && o.Customer.ID == personID {
 			result = append(result, ownOrder(o, p))
 		}
 	}
@@ -94,15 +95,24 @@ func (s *Service) ownOrders(
 
 // OwnUnpaidOrders lists the principal's own orders with an outstanding balance, newest first.
 func (s *Service) OwnUnpaidOrders(ctx context.Context, p authorization.Principal) ([]OwnOrder, error) {
+	return s.UnpaidOrdersOf(ctx, p, p.PersonID)
+}
+
+// UnpaidOrdersOf lists a person's orders with an outstanding balance, newest first.
+func (s *Service) UnpaidOrdersOf(
+	ctx context.Context,
+	p authorization.Principal,
+	personID uuid.UUID,
+) ([]OwnOrder, error) {
 	if err := require(p, authorization.OrdersRead); err != nil {
 		return nil, err
 	}
 	q := db.New(s.pool)
-	orderIDs, err := q.ListOwnUnpaidOrderIDs(ctx, &p.PersonID)
+	orderIDs, err := q.ListOwnUnpaidOrderIDs(ctx, &personID)
 	if err != nil {
 		return nil, err
 	}
-	return s.ownOrders(ctx, q, p, orderIDs)
+	return s.ownOrders(ctx, q, p, personID, orderIDs)
 }
 
 // OwnRecentOrders lists the principal's latest finalized or reversed orders, newest first.
@@ -118,5 +128,5 @@ func (s *Service) OwnRecentOrders(ctx context.Context, p authorization.Principal
 	if err != nil {
 		return nil, err
 	}
-	return s.ownOrders(ctx, q, p, orderIDs)
+	return s.ownOrders(ctx, q, p, p.PersonID, orderIDs)
 }

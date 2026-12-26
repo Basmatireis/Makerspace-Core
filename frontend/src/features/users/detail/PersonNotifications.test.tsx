@@ -104,10 +104,10 @@ describe('Notifications on the person detail page', () => {
     renderRoute(<App />, `/people/${otherPersonId}?tab=notifications`);
     await tab();
     expect(await screen.findByText('Monthly newsletter')).toBeInTheDocument();
-    expect(screen.getByText('Allowed')).toBeInTheDocument();
-    expect(screen.getByText(/Answered/)).toBeInTheDocument();
+    expect(screen.getByText('Yes')).toBeInTheDocument();
+    expect(screen.getByText('01.10.2026')).toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: 'Allow News & events' })).not.toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: 'Monthly newsletter: in the app' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'Monthly newsletter: in the app' })).toBeDisabled();
   });
 
   it('saves channel choices with the manage permission', async () => {
@@ -124,12 +124,12 @@ describe('Notifications on the person detail page', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, `/people/${otherPersonId}?tab=notifications`);
-    await user.click(await screen.findByRole('switch', { name: 'Monthly newsletter: in the app' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Monthly newsletter: in the app' }));
     await waitFor(() => expect(bodies).toContainEqual({ ruleId: optionalRuleId, inApp: true, email: true }));
     // Consent answers stay the person's own.
     expect(screen.queryByRole('switch', { name: 'Allow News & events' })).not.toBeInTheDocument();
     // A required rule keeps its last channel.
-    expect(screen.getByRole('switch', { name: 'Printer error: by e-mail' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'Printer error: by email' })).toBeDisabled();
   });
 
   it('shows the backend message when a required rule is refused', async () => {
@@ -144,7 +144,7 @@ describe('Notifications on the person detail page', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, `/people/${otherPersonId}?tab=notifications`);
-    await user.click(await screen.findByRole('switch', { name: 'Monthly newsletter: by e-mail' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Monthly newsletter: by email' }));
     expect(await screen.findByText('This notification is required.')).toBeInTheDocument();
   });
 
@@ -152,6 +152,6 @@ describe('Notifications on the person detail page', () => {
     setup(['notification_settings.manage.all'], fixture(false));
     renderRoute(<App />, `/people/${otherPersonId}?tab=notifications`);
     expect(await screen.findByText('No account')).toBeInTheDocument();
-    expect(screen.queryByText('Rules that reach this person')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 });

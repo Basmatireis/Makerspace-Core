@@ -3,6 +3,7 @@ import type { SupervisorRow } from '../../api/generated/models';
 import { recordRoomAccess, withdrawRoomAccess } from '../../api/generated/supervisors/supervisors';
 import { ApiError } from '../../api/http-client';
 import { useNotify } from '../../app/toasts';
+import { peopleKeys } from './queries';
 import { staffingKeys } from './staffingQueries';
 
 type RecordRequest = { rows: SupervisorRow[]; hasAccess: boolean; note?: string };
@@ -22,7 +23,12 @@ export function focusIfLost(target: HTMLElement | null) {
 export function useRoomAccess() {
   const client = useQueryClient();
   const notify = useNotify();
-  const refresh = () => client.invalidateQueries({ queryKey: staffingKeys.dashboards });
+  const refresh = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: staffingKeys.dashboards }),
+      // The person page shows the same state.
+      client.invalidateQueries({ queryKey: peopleKeys.details() }),
+    ]);
 
   const withdraw = useMutation({
     mutationFn: (entryIds: string[]) => withdrawRoomAccess({ entryIds }),

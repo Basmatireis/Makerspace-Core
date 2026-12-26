@@ -30,6 +30,13 @@ func TestPayOwnSettlesOrdersAndJobsInOneTransaction(t *testing.T) {
 	jobB := f.personJob(t, member.PersonID, f.person, uuid.Nil, "", "failed", 20)
 
 	balanceOrders, e := f.s.OwnUnpaidOrders(ctx, member)
+	if e == nil {
+		// Someone else who may read orders sees the same balance of the person.
+		seen, seenErr := f.s.UnpaidOrdersOf(ctx, f.principal(t, authorization.OrdersRead), member.PersonID)
+		if seenErr != nil || len(seen) != len(balanceOrders) || len(seen) == 0 {
+			t.Fatalf("unpaid orders seen by another reader = %+v, %v", seen, seenErr)
+		}
+	}
 	if e != nil {
 		t.Fatal(e)
 	}

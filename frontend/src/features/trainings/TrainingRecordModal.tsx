@@ -1,64 +1,49 @@
+import { type RefObject, useEffect } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { InlineNotification, Modal, RadioButton, RadioButtonGroup, Stack, TextArea } from '@carbon/react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { TrainingRecord, TrainingStatus } from '../../api/generated/models';
-import { setPersonTrainingRecord } from '../../api/generated/trainings/trainings';
-import { ApiError } from '../../api/http-client';
 import { DateInput } from '../../app/DateInput';
-import { trainingKeys, trainingStatusLabels } from './queries';
+import { trainingStatusLabels } from './queries';
+import { trainingSaveError, useSaveTrainingRecord } from './useSaveTrainingRecord';
 
 type Values = { status: TrainingStatus; completedOn: string; notes: string };
 
 const statuses: TrainingStatus[] = ['not_trained', 'trained', 'trainer'];
 
-function saveError(error: unknown): string {
-  if (error instanceof ApiError) {
-    if (error.data?.code === 'stale_write') return 'Someone else changed this status. Close the dialog and try again.';
-    if (error.data?.code === 'training_inactive')
-      return 'This training is inactive: you can remove the status or correct its date and notes, but not change it.';
-    if (error.data?.code === 'training_record_self')
-      return 'Changing the own training status needs its own permission.';
-    if (error.status === 422) return 'Check the date: it cannot lie in the future.';
-  }
-  return 'Check your connection and try again.';
-}
-
 /** Sets one person's status for one training: a single three-state choice, plus date and internal notes. */
 export function TrainingRecordModal({
   personId,
   record,
+  launcher,
   onClose,
 }: {
   personId: string;
   record: TrainingRecord;
+  /** The button that opened the dialog; it gets the focus back. */
+  launcher: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
-  const client = useQueryClient();
   const { control, handleSubmit, watch } = useForm<Values>({
     defaultValues: { status: record.status, completedOn: record.completedOn ?? '', notes: record.notes ?? '' },
   });
   const status = watch('status');
-  const save = useMutation({
-    mutationFn: (values: Values) =>
-      setPersonTrainingRecord(personId, record.trainingId, {
-        status: values.status,
-        ...(values.status === 'not_trained'
-          ? {}
-          : { completedOn: values.completedOn || null, notes: values.notes.trim() || null }),
-        expectedVersion: record.version ?? null,
-      }),
-    onSuccess: async () => {
-      await Promise.all([
-        client.invalidateQueries({ queryKey: trainingKeys.records(personId) }),
-        client.invalidateQueries({ queryKey: trainingKeys.catalogue() }),
-        // Open days derive their planned competencies from these records.
-        client.invalidateQueries({ queryKey: ['open-days'] }),
-        client.invalidateQueries({ queryKey: ['dashboard'] }),
-      ]);
-      onClose();
-    },
-  });
-  const submit = handleSubmit((values) => save.mutate(values));
+  useEffect(() => {
+    const button = launcher.current;
+    return () => button?.focus();
+  }, [launcher]);
+  const save = useSaveTrainingRecord(personId);
+  const submit = handleSubmit((values) =>
+    save.mutate(
+      {
+        record,
+        values:
+          values.status === 'not_trained'
+            ? { status: values.status }
+            : { status: values.status, completedOn: values.completedOn || null, notes: values.notes.trim() || null },
+      },
+      { onSuccess: onClose },
+    ),
+  );
 
   return (
     <Modal
@@ -89,7 +74,7 @@ export function TrainingRecordModal({
               lowContrast
               hideCloseButton
               title="Status not saved"
-              subtitle={saveError(save.error)}
+              subtitle={trainingSaveError(save.error)}
             />
           )}
           <Controller

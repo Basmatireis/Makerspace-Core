@@ -47,7 +47,9 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
   const [sort, setSort] = useState<SortState>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // The person page links here with the person to assign.
+  const [params] = useSearchParams();
+  const [selectedId, setSelectedId] = useState<string | null>(() => params.get('person'));
   const [membershipChange, setMembershipChange] = useState<{ personId: string; target: Membership } | null>(null);
   const [chosenIds, setChosenIds] = useState<string[]>([]);
   /** The people chosen when the promotion dialog was opened. */

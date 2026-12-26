@@ -35,7 +35,7 @@ export const welcome: GuideDefinition = {
     {
       id: 'profile',
       title: 'Your profile menu',
-      body: 'Open your profile, switch between the light and dark theme or sign out.',
+      body: 'Your profile, how you sign in and your notifications. You can also switch to dark mode or sign out here.',
       target: '[data-guide="header-profile"]',
       placement: 'bottom',
     },

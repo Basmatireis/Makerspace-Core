@@ -1,109 +1,250 @@
-import { Button, InlineNotification, Stack } from '@carbon/react';
-import { UserFollow } from '@carbon/icons-react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { supervisedVisitCheckOut } from '../../api/generated/attendance/attendance';
+import { InlineNotification, Search } from '@carbon/react';
+import { useQueries, useQuery } from '@tanstack/react-query';
+import { useDeferredValue, useState } from 'react';
 import type { Visit } from '../../api/generated/models';
+import { DetailPanel } from '../../app/components/DetailPanel';
+import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
+import { PanelFrame } from '../../app/components/PanelFrame';
+import { formatTime } from '../../app/dateTime';
 import { ErrorState, InlineLoadingState } from '../../app/PageState';
 import { PageShell } from '../../app/PageShell';
+import { useNow } from '../../app/useNow';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
-import { CurrentlyHere } from './components/CurrentlyHere';
-import { StatTile } from './components/StatTiles';
-import { CheckInDialog } from './dialogs/CheckInDialog';
+import { dayLabel } from '../dashboard/format';
+import { toCents } from '../orders/money';
+import { personBalanceOptions } from '../users/queries';
+import { AttendeePanel } from './components/AttendeePanel';
+import { AttendeeTable, type AttendeeGroup } from './components/AttendeeTable';
 import { VoidVisitDialog } from './dialogs/VoidVisitDialog';
-import { attendanceKeys, statisticsOptions, visitFilesOptions, visitsOptions } from './queries';
+import { candidatesOptions, statisticsOptions, visitsOptions } from './queries';
+import { isTeam, membershipOf, mergeTeam, useTodaysOpenDay, type Attendee } from './today';
+import { useVisitActions } from './useVisitActions';
 import './attendance.scss';
 
+const attendeeOf = (visit: Visit): Attendee => ({
+  personId: visit.personId,
+  name: visit.displayName,
+  membership: visit.membership,
+  visit,
+});
+
+const byName = (a: Attendee, b: Attendee) => a.name.localeCompare(b.name);
+
+/** Who is in the lab right now and who of the team is expected today, with one search that finds everybody else. */
 export function AttendancePage() {
   const user = useCurrentUser();
-  const queryClient = useQueryClient();
+  const docked = useListPanelLayout();
+  const now = useNow(30_000);
   const canRead = hasPermission(user, PermissionId.attendanceread);
   const canAssist = hasPermission(user, PermissionId.attendanceassist);
   const canCorrect = hasPermission(user, PermissionId.attendancecorrect);
-  const canStats = hasPermission(user, PermissionId.attendancestatisticsread);
   const canSearchPeople = hasPermission(user, PermissionId.peoplereadall);
-  const canReadFiles = hasPermission(user, PermissionId.visit_filesread);
-  const [dialog, setDialog] = useState(false);
-  const [visitToVoid, setVisitToVoid] = useState<Visit | null>(null);
-  const visits = useQuery(visitsOptions(canRead));
-  const stats = useQuery(statisticsOptions(canStats));
-  const files = useQuery(visitFilesOptions(canRead && canReadFiles));
-  const refresh = () => queryClient.invalidateQueries({ queryKey: attendanceKeys.all });
-  const checkOut = useMutation({ mutationFn: (id: string) => supervisedVisitCheckOut(id), onSuccess: refresh });
+  const canReadBalances = canSearchPeople && hasPermission(user, PermissionId.ordersread);
+  const canCountOnly = !canRead && hasPermission(user, PermissionId.attendancestatisticsread);
 
-  const hereCount = canRead ? visits.data?.items.length : stats.data?.currentOccupancy;
-  const excludedPersonIds = new Set((visits.data?.items ?? []).map((visit) => visit.personId));
-  const showTiles = hereCount !== undefined || (canStats && stats.data);
+  const [query, setQuery] = useState('');
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [visitToVoid, setVisitToVoid] = useState<Visit | null>(null);
+
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const searching = words.length > 0;
+  const deferredQuery = useDeferredValue(query);
+
+  const visits = useQuery(visitsOptions(canRead));
+  const statistics = useQuery(statisticsOptions(canCountOnly));
+  const candidates = useQuery(candidatesOptions(deferredQuery, canSearchPeople && searching));
+  const { day, next, team } = useTodaysOpenDay(user, now);
+
+  const here = (visits.data?.items ?? [])
+    .map(attendeeOf)
+    .sort((a, b) => (a.visit?.checkedInAt ?? '').localeCompare(b.visit?.checkedInAt ?? ''));
+  const hereIds = new Set(here.map((person) => person.personId));
+  const everybodyToday = mergeTeam(team, here);
+  const matches = (person: Attendee) => words.every((word) => person.name.toLowerCase().includes(word));
+
+  const balancePeople = canReadBalances ? here : [];
+  const balances = useQueries({
+    queries: balancePeople.map((person) => personBalanceOptions(person.personId)),
+  });
+  const balanceOf = (person: Attendee) =>
+    balances[balancePeople.findIndex((other) => other.personId === person.personId)]?.data;
+
+  let groups: AttendeeGroup[];
+  if (searching) {
+    // The server also finds people by email, phone and matriculation number.
+    const foundIds = new Set((candidates.data?.items ?? []).map((person) => person.id));
+    const duty = new Map(team.map((person) => [person.personId, person.duty]));
+    const away = (candidates.data?.items ?? [])
+      .filter((person) => !hereIds.has(person.id))
+      .map((person): Attendee => ({
+        personId: person.id,
+        name: `${person.firstName} ${person.lastName}`,
+        membership: membershipOf(person),
+        imageUrl: person.profileImage?.downloadUrl,
+        duty: duty.get(person.id),
+      }))
+      .sort(byName);
+    groups = [
+      { title: 'Here', rows: here.filter((person) => matches(person) || foundIds.has(person.personId)) },
+      { title: 'Not here', rows: away.filter((person) => !isTeam(person)) },
+      // Without the right to search people, today's team is still found.
+      { title: 'Team', rows: canSearchPeople ? away.filter(isTeam) : team.filter(matches) },
+    ];
+  } else {
+    groups = [
+      { title: 'Team today', rows: everybodyToday },
+      { title: 'Visitors', rows: here.filter((person) => !isTeam(person)) },
+    ];
+  }
+  groups = groups.filter((group) => group.rows.length > 0);
+  const listed = groups.flatMap((group) => group.rows);
+  const selected =
+    listed.find((person) => person.personId === pickedId) ??
+    (docked ? (listed.find((person) => person.visit) ?? listed[0]) : undefined);
+
+  const actions = useVisitActions({
+    enabled: canRead,
+    onCheckedIn: (person) => {
+      setQuery('');
+      setPickedId(person.personId);
+    },
+    onCheckedOut: (person) => setPickedId((current) => (current === person.personId ? null : current)),
+  });
+
+  const panel = selected && (
+    <AttendeePanel
+      key={selected.personId}
+      person={selected}
+      now={now}
+      files={selected.visit && actions.files.data ? actions.filesOf(selected) : undefined}
+      filesFailed={actions.filesFailed}
+      balance={balanceOf(selected)}
+      canAssist={canAssist}
+      canCorrect={canCorrect}
+      pending={actions.pendingId === selected.personId}
+      onCheckIn={() => actions.checkIn(selected)}
+      onCheckOut={() => actions.checkOut(selected)}
+      onVoid={() => setVisitToVoid(selected.visit ?? null)}
+      onClose={docked ? undefined : () => setPickedId(null)}
+    />
+  );
+  const count = canRead ? visits.data?.items.length : statistics.data?.currentOccupancy;
+  const loading = (canRead && visits.isPending) || (searching && canSearchPeople && candidates.isPending);
+  const canFind = canRead || canSearchPeople;
 
   return (
-    <PageShell
-      title="Attendance"
-      width="wide"
-      actions={
-        canAssist && canSearchPeople ? (
-          <Button renderIcon={UserFollow} onClick={() => setDialog(true)}>
-            Check someone in
-          </Button>
-        ) : undefined
-      }
-    >
-      <Stack gap={7}>
-        {showTiles && (
-          <div className="attendance-stats">
-            {hereCount !== undefined && <StatTile value={hereCount} label="Currently here" />}
-            {canStats && stats.data && (
-              <>
-                <StatTile value={stats.data.visitorCount} label="Visits in 30 days" />
-                <StatTile value={stats.data.uniqueVisitors} label="Visitor days in 30 days" />
-              </>
+    <PageShell title="Attendance" width="wide">
+      <ListWithPanel
+        panelLabel="Person"
+        panel={
+          panel ?? (
+            <DetailPanel className="attendance-panel">
+              <p className="attendance-quiet">Choose somebody in the list to see their details.</p>
+            </DetailPanel>
+          )
+        }
+      >
+        <div className="attendance-list">
+          <div className="attendance-find">
+            {canFind && (
+              <Search
+                size="lg"
+                labelText="Find a person"
+                placeholder={canAssist && canSearchPeople ? 'Find somebody or check them in' : 'Find somebody'}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
             )}
+            <p>
+              {count !== undefined && (
+                <span>
+                  <strong>{count}</strong> checked in
+                </span>
+              )}
+              {day && (
+                <span className="attendance-quiet">
+                  Open day {formatTime(day.startsAt)}–{formatTime(day.endsAt)}
+                </span>
+              )}
+            </p>
           </div>
-        )}
-        {canRead && (
-          <section>
-            {visits.isPending && <InlineLoadingState label="Loading attendance" />}
-            {visits.isError && (
-              <ErrorState
-                title="Unable to load attendance"
-                message="Check the connection and try again."
-                onRetry={() => void visits.refetch()}
-              />
-            )}
-            {checkOut.isError && (
-              <InlineNotification
-                kind="error"
-                lowContrast
-                hideCloseButton
-                title="Check-out failed"
-                subtitle={checkOut.error.message}
-              />
-            )}
-            {canReadFiles && files.isError && (
-              <InlineNotification
-                kind="warning"
-                lowContrast
-                hideCloseButton
-                title="Uploaded files could not be loaded"
-                subtitle="The Files column shows — until they load. Reload the page to try again."
-              />
-            )}
-            {visits.data && (
-              <CurrentlyHere
-                visits={visits.data.items}
-                files={canReadFiles ? (files.data?.items ?? []) : undefined}
-                filesUnknown={canReadFiles && !files.data}
-                canAssist={canAssist}
-                canCorrect={canCorrect}
-                onCheckOut={(visit) => checkOut.mutate(visit.id)}
-                onVoid={setVisitToVoid}
-              />
-            )}
-          </section>
-        )}
-      </Stack>
-
-      <CheckInDialog open={dialog} excludedPersonIds={excludedPersonIds} onClose={() => setDialog(false)} />
+          {actions.filesFailed && (
+            <InlineNotification
+              kind="warning"
+              lowContrast
+              hideCloseButton
+              title="Uploaded files could not be loaded"
+              subtitle="Check with the person before checking them out: their files are deleted then."
+            />
+          )}
+          {searching && candidates.isError && (
+            <InlineNotification
+              kind="error"
+              lowContrast
+              hideCloseButton
+              title="People could not be searched"
+              subtitle={candidates.error.message}
+            />
+          )}
+          {visits.isError && !visits.data ? (
+            <ErrorState
+              title="Unable to load attendance"
+              message="Check the connection and try again."
+              onRetry={() => void visits.refetch()}
+            />
+          ) : listed.length > 0 ? (
+            <AttendeeTable
+              groups={groups}
+              selectedId={selected?.personId}
+              now={now}
+              canAssist={canAssist}
+              pendingId={actions.pendingId}
+              filesOf={(person) => actions.filesOf(person).length}
+              openAmountOf={(person) => {
+                const total = balanceOf(person)?.total;
+                return total && toCents(total) > 0 ? total : undefined;
+              }}
+              onSelect={(person) => setPickedId(person.personId)}
+              onCheckIn={actions.checkIn}
+              onCheckOut={actions.checkOut}
+            />
+          ) : loading ? (
+            <InlineLoadingState label="Loading attendance" />
+          ) : (
+            <div className="attendance-empty">
+              {searching ? (
+                <>
+                  <h2>No one called “{query.trim()}”</h2>
+                  <p>New visitors register at the kiosk and are checked in with it.</p>
+                </>
+              ) : canRead ? (
+                <>
+                  <h2>Nobody is here</h2>
+                  {next && (
+                    <p>
+                      The next open day is {dayLabel(next.startsAt, now)}, {formatTime(next.startsAt)}–
+                      {formatTime(next.endsAt)}.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p>
+                  {canSearchPeople
+                    ? 'Search for a name to check somebody in.'
+                    : 'You can see how many people are here, not who they are.'}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      </ListWithPanel>
+      {!docked && (
+        <PanelFrame label="Person" open={Boolean(panel)} placeholder={null} onClose={() => setPickedId(null)}>
+          {panel}
+        </PanelFrame>
+      )}
+      {actions.dialog}
       <VoidVisitDialog visit={visitToVoid} onClose={() => setVisitToVoid(null)} />
     </PageShell>
   );

@@ -2,93 +2,56 @@
 @use '@carbon/styles/scss/theme' as theme;
 @use '@carbon/styles/scss/type' as *;
 
-// Application-specific layout for My notifications and the consent question; every control is a Carbon component.
-.mn-intro {
-  margin-block-end: $spacing-06;
-  color: theme.$text-secondary;
-  max-inline-size: 52rem;
-}
+// Application-specific layout for the notifications tab and the consent question; every control is a Carbon component.
+.mn-table.cds--data-table {
+  inline-size: 100%;
+  table-layout: fixed;
 
-.mn-page {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-09;
-}
-
-.mn-section-head {
-  margin-block-end: $spacing-05;
-
-  h2 {
-    @include type-style('heading-03');
+  td {
+    padding-block: $spacing-04;
+    vertical-align: middle;
   }
 
-  p {
-    @include type-style('body-compact-01');
+  .mn-table__channel {
+    inline-size: 5.5rem;
 
-    margin-block-start: $spacing-02;
-    color: theme.$text-secondary;
-    max-inline-size: 48rem;
+    .cds--checkbox-wrapper {
+      margin: 0;
+    }
   }
-}
 
-.mn-section-head--action {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: $spacing-05;
-}
+  .mn-table__own > span {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $spacing-02;
+  }
 
-.mn-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
-  gap: $spacing-05;
-}
+  .mn-table__group th {
+    padding: $spacing-05 $spacing-05 $spacing-03;
+    border: 0;
+    background: theme.$background;
+    color: theme.$text-primary;
+    text-align: start;
 
-.mn-card {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-03;
-  min-inline-size: 0;
-
-  h3 {
     @include type-style('heading-compact-01');
   }
 }
 
-.mn-card--starter {
-  border: 1px dashed theme.$border-strong-01;
-}
+.mn-rule {
+  display: grid;
+  gap: $spacing-01;
+  color: theme.$text-primary;
+  overflow-wrap: anywhere;
 
-.mn-card__top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: $spacing-04;
-}
+  small {
+    color: theme.$text-secondary;
 
-.mn-card__state {
-  @include type-style('helper-text-01');
-
-  color: theme.$text-secondary;
-}
-
-.mn-card__text {
-  @include type-style('body-compact-01');
-
-  color: theme.$text-secondary;
-}
-
-.mn-card__footer {
-  display: flex;
-  gap: $spacing-03;
-  margin-block-start: auto;
-  padding-block-start: $spacing-03;
+    @include type-style('helper-text-01');
+  }
 }
 
 .mn-locked {
-  @include type-style('label-01');
-
   display: inline-flex;
   align-items: center;
   gap: $spacing-02;
@@ -96,49 +59,15 @@
   white-space: nowrap;
 }
 
-.mn-sub {
-  @include type-style('helper-text-01');
+.mn-answer {
+  display: grid;
+  justify-items: end;
 
-  color: theme.$text-secondary;
-}
+  small {
+    color: theme.$text-secondary;
 
-.mn-rule-name {
-  @include type-style('body-compact-01');
-}
-
-.mn-dim {
-  opacity: 0.6;
-}
-
-.mn-why {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-02;
-
-  li {
-    @include type-style('body-compact-01');
+    @include type-style('helper-text-01');
   }
-}
-
-.mn-channel {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-02;
-}
-
-.mn-channel__switch {
-  display: flex;
-  align-items: center;
-  gap: $spacing-03;
-}
-
-.mn-channel__state {
-  @include type-style('label-01');
-
-  display: inline-flex;
-  align-items: center;
-  gap: $spacing-02;
-  color: theme.$text-secondary;
 }
 
 // The consent question: a centred card in place of the application.
@@ -228,6 +157,17 @@
 }
 
 @media (max-width: 41.98rem) {
+  .mn-table.cds--data-table {
+    td,
+    th {
+      padding-inline: $spacing-04;
+    }
+
+    .mn-table__channel {
+      inline-size: 3.75rem;
+    }
+  }
+
   .mn-gate {
     padding: $spacing-05 $spacing-03;
   }

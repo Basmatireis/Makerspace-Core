@@ -118,17 +118,17 @@ const profileMenuButton = () =>
     return button;
   });
 
-describe('My notifications page', () => {
+describe('Notifications tab of the profile', () => {
   it('lists the categories, the rules that reach the person and their subscriptions', async () => {
     signedIn();
-    renderRoute(<App />, '/profile/notifications');
-    expect(await screen.findByRole('heading', { name: 'My notifications' })).toBeInTheDocument();
-    expect(await screen.findByText('Always on')).toBeInTheDocument();
+    renderRoute(<App />, '/profile?tab=notifications');
+    expect(await screen.findByText('Always')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Allow Surveys & feedback' })).toBeChecked();
     expect(screen.getByRole('switch', { name: 'Allow News & events' })).not.toBeChecked();
     expect(screen.getByText('Printer error')).toBeInTheDocument();
-    expect(screen.getByText('Service & safety · When a printer reports an error')).toBeInTheDocument();
-    expect(screen.getByText("You don't get this: News & events is not allowed above.")).toBeInTheDocument();
+    expect(screen.getByText(/^When a printer reports an error\. You hold the role Supervisor/)).toBeInTheDocument();
+    // Its category is not allowed, so there is nothing to choose.
+    expect(screen.queryByText('Monthly newsletter')).not.toBeInTheDocument();
     expect(screen.getByText('My machine alert')).toBeInTheDocument();
     // The catalog offers none of the events the ready-made subscriptions need.
     expect(screen.queryByText('When a machine is free')).not.toBeInTheDocument();
@@ -147,14 +147,16 @@ describe('My notifications page', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, '/profile/notifications');
-    await user.click(await screen.findByRole('switch', { name: 'Open balance reminder: in the app' }));
+    renderRoute(<App />, '/profile?tab=notifications');
+    await user.click(await screen.findByRole('checkbox', { name: 'Open balance reminder: in the app' }));
     await waitFor(() => expect(body).toBeDefined());
     expect(body).toEqual({ ruleId: balanceRuleId, inApp: true, email: true });
-    expect(await screen.findByText('Added')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: 'Open balance reminder: in the app' })).toBeChecked(),
+    );
   });
 
-  it('shows a rule as muted when both channels are off', async () => {
+  it('lets a person turn both channels of an optional rule off', async () => {
     signedIn();
     const settings = settingsFixture();
     server.use(
@@ -165,19 +167,20 @@ describe('My notifications page', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, '/profile/notifications');
-    await user.click(await screen.findByRole('switch', { name: 'Open balance reminder: by e-mail' }));
-    // The toast says "Muted for you" as well, so look only at the rule's row.
-    const row = screen.getByRole('row', { name: /Open balance reminder/ });
-    expect(await within(row).findByText('Muted for you')).toBeInTheDocument();
+    renderRoute(<App />, '/profile?tab=notifications');
+    await user.click(await screen.findByRole('checkbox', { name: 'Open balance reminder: by email' }));
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: 'Open balance reminder: by email' })).not.toBeChecked(),
+    );
+    expect(screen.getByRole('checkbox', { name: 'Open balance reminder: in the app' })).not.toBeChecked();
   });
 
   it('keeps the last channel of a required rule switched on', async () => {
     signedIn();
-    renderRoute(<App />, '/profile/notifications');
-    expect(await screen.findByRole('switch', { name: 'Printer error: in the app' })).toBeDisabled();
-    expect(screen.getByRole('switch', { name: 'Printer error: by e-mail' })).toBeEnabled();
-    expect(screen.getByText('Required: keep at least one')).toBeInTheDocument();
+    renderRoute(<App />, '/profile?tab=notifications');
+    expect(await screen.findByRole('checkbox', { name: 'Printer error: in the app' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'Printer error: by email' })).toBeEnabled();
+    expect(screen.getByText(/Required: one of the two has to stay on/)).toBeInTheDocument();
   });
 
   it('withdraws a consent for the profile', async () => {
@@ -192,7 +195,7 @@ describe('My notifications page', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, '/profile/notifications');
+    renderRoute(<App />, '/profile?tab=notifications');
     await user.click(await screen.findByRole('switch', { name: 'Allow Surveys & feedback' }));
     await waitFor(() => expect(body).toBeDefined());
     expect(body).toEqual({ answers: [{ categoryId: surveysId, granted: false }], place: 'profile' });
@@ -204,8 +207,8 @@ describe('My notifications page', () => {
     const user = userEvent.setup();
     renderRoute(<App />, '/dashboard');
     await user.click(await profileMenuButton());
-    await user.click(screen.getByRole('button', { name: 'My notifications' }));
-    expect(await screen.findByRole('heading', { name: 'My notifications' })).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Notifications' }));
+    expect(await screen.findByRole('tab', { name: 'Notifications', selected: true })).toBeInTheDocument();
   });
 });
 
@@ -240,7 +243,7 @@ describe('personal subscriptions', () => {
         actions: [{ channel: 'in_app', recipients: ['me'], title: 'Printer failed' }],
       },
     });
-    expect(await screen.findByRole('heading', { name: 'My notifications' })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Notifications', selected: true })).toBeInTheDocument();
   });
 
   it('sends a test of a saved subscription to the person, but not while changes are unsaved', async () => {

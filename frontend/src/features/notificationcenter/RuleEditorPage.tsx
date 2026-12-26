@@ -67,8 +67,8 @@ import './notificationcenter.scss';
 
 const listPath = '/settings/notifications';
 /** Where the personal editor returns to and where its subscriptions live. */
-export const personalListPath = '/profile/notifications';
-export const personalSubscriptionPath = `${personalListPath}/subscriptions`;
+export const personalListPath = '/profile?tab=notifications';
+export const personalSubscriptionPath = '/profile/notifications/subscriptions';
 const kinds: readonly RuleKind[] = ['event', 'schedule', 'loop', 'manual'];
 
 function categoryHint(category: NotificationCategory | undefined): string {
@@ -230,7 +230,7 @@ export function RuleEditor({
   const breadcrumbs = personal
     ? [
         { label: 'Your account', to: '/profile' },
-        { label: 'My notifications', to: personalListPath },
+        { label: 'Notifications', to: personalListPath },
       ]
     : [
         { label: 'Settings', to: '/settings' },

@@ -1,0 +1,207 @@
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/type' as *;
+@use '@carbon/styles/scss/theme' as theme;
+
+// Layout glue for the person page and the own profile, which share their cards.
+
+.person-page {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr);
+  align-items: start;
+  gap: $spacing-05;
+}
+
+.person-page__main,
+.person-page__side {
+  display: grid;
+  gap: $spacing-05;
+  min-inline-size: 0;
+}
+
+.person-page__pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $spacing-05;
+
+  // A card without a neighbour uses the whole width.
+  > :only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.person-page .stack-card p {
+  @include type-style('body-compact-01');
+}
+
+.person-page .stack-card .person-quiet {
+  color: theme.$text-secondary;
+}
+
+.person-page__more.cds--btn {
+  justify-self: start;
+  margin-inline-start: -$spacing-05;
+}
+
+.person-icon--ok {
+  fill: theme.$support-success;
+}
+
+.person-icon--bad {
+  fill: theme.$support-error;
+}
+
+.person-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+  min-block-size: 2rem;
+}
+
+// One segment per open day of the minimum: staffed, signed up or still missing.
+.person-pips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+
+  i {
+    inline-size: 1.25rem;
+    block-size: 0.5rem;
+    border: 1px solid theme.$border-strong-01;
+  }
+
+  .is-staffed {
+    border-color: theme.$support-success;
+    background: theme.$support-success;
+  }
+
+  .is-booked {
+    border-color: theme.$support-success;
+    background: repeating-linear-gradient(135deg, theme.$support-success 0 2px, transparent 2px 4px);
+  }
+}
+
+// The details card: both names share a line, everything else is as wide as the card.
+.person-details {
+  display: grid;
+  gap: $spacing-05;
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: $spacing-05;
+
+    > * {
+      grid-column: 1 / -1;
+      margin: 0;
+    }
+
+    > :nth-child(-n + 2) {
+      grid-column: auto;
+    }
+  }
+}
+
+.person-details__email {
+  p {
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    color: theme.$text-secondary;
+
+    @include type-style('helper-text-01');
+  }
+
+  // Carbon's link leaves the browser's own look on a button.
+  button.cds--link {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+}
+
+.person-details__buttons {
+  display: flex;
+  gap: $spacing-03;
+}
+
+.action-rows__end .training-status {
+  .cds--select-input {
+    inline-size: 10rem;
+  }
+}
+
+.person-photo {
+  position: relative;
+
+  .person-avatar--lg {
+    inline-size: 5rem;
+    block-size: 5rem;
+  }
+}
+
+.person-photo__edit {
+  position: absolute;
+  inset-block-end: -$spacing-02;
+  inset-inline-end: -$spacing-03;
+
+  .cds--btn {
+    border-radius: 50%;
+  }
+}
+
+@media (max-width: 84rem) {
+  .person-page__pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 66rem) {
+  .person-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .person-page__pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 42rem) {
+  .person-page__pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .person-photo .person-avatar--lg {
+    inline-size: 4rem;
+    block-size: 4rem;
+  }
+
+  .page-shell .page-header__row--media {
+    grid-template-columns: auto minmax(0, 1fr);
+
+    .page-header__actions {
+      grid-column: 1 / -1;
+      max-inline-size: none;
+      justify-content: flex-start;
+    }
+  }
+}
+
+.person-tab.cds--tab-content {
+  padding: 0;
+}
+
+// The notice fills its column like everything around it.
+.person-notice.cds--inline-notification {
+  max-inline-size: none;
+  margin-block-end: $spacing-05;
+}
+
+// A long name wraps on a phone instead of being cut off.
+@media (max-width: 42rem) {
+  .page-shell .page-header__row--media h1 {
+    @include type-style('heading-05');
+  }
+}

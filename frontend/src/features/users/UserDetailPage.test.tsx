@@ -36,7 +36,7 @@ describe('User detail page', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/people/${otherPersonId}?tab=roles-permissions`);
+    renderRoute(<App />, `/people/${otherPersonId}?tab=account`);
 
     await user.click(await screen.findByRole('button', { name: `Remove ${role.name} role` }, { timeout: 5000 }));
     const dialog = screen.getByRole('alertdialog', { name: `Remove ${role.name}?` });
@@ -46,31 +46,48 @@ describe('User detail page', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Remove role' }));
     await waitFor(() => expect(removalBody).toEqual({ expectedVersion: 1 }));
-    await waitFor(() => expect(screen.getByText('0 assigned')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('No roles yet.')).toBeInTheDocument());
   });
 
-  it('starts person editing from the page header action', async () => {
+  it('edits the details in place and saves only what changed', async () => {
+    let request: unknown;
     server.use(
       http.get('*/api/v1/auth/me', () =>
         HttpResponse.json(currentUserFixture([PermissionId.peoplereadall, PermissionId.peopleupdateall])),
       ),
       http.get(`*/api/v1/people/${otherPersonId}`, () => HttpResponse.json(personFixture())),
+      http.patch(`*/api/v1/people/${otherPersonId}`, async ({ request: sent }) => {
+        request = await sent.json();
+        return HttpResponse.json(personFixture({ phone: '+43 660 1', version: 2 }));
+      }),
     );
     const user = userEvent.setup();
+    renderRoute(<App />, `/people/${otherPersonId}`);
 
-    const { router } = renderRoute(<App />, `/people/${otherPersonId}`);
-
-    const actions = await screen.findByRole('button', { name: 'Actions' });
-    const shell = actions.closest('[data-page-shell]');
-    expect(shell).toHaveAttribute('data-page-width', 'standard');
-    expect(shell?.querySelector('.page-header__tabs')).toContainElement(
-      screen.getByRole('tablist', { name: 'Person detail sections' }),
-    );
-    await user.click(actions);
-    await user.click(await screen.findByRole('menuitem', { name: 'Edit person' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Grace Hopper' })).toBeInTheDocument();
     expect(within(screen.getByLabelText('Breadcrumb')).getByText('Grace Hopper')).toBeInTheDocument();
-    expect(router.state.location.search).toBe('?tab=personal-information');
-    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    const details = screen.getByRole('form', { name: 'Details' });
+    expect(within(details).getByRole('button', { name: 'Save' })).toBeDisabled();
+    const phone = within(details).getByLabelText('Phone');
+    await user.clear(phone);
+    await user.type(phone, '+43 660 1');
+    await user.click(within(details).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(request).toEqual({ expectedVersion: 1, phone: '+43 660 1' }));
+    expect(await screen.findByText('Details saved')).toBeInTheDocument();
+  });
+
+  it('shows the details read-only without people.update.all', async () => {
+    server.use(
+      http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture([PermissionId.peoplereadall]))),
+      http.get(`*/api/v1/people/${otherPersonId}`, () => HttpResponse.json(personFixture())),
+    );
+    renderRoute(<App />, `/people/${otherPersonId}`);
+
+    const details = await screen.findByRole('form', { name: 'Details' });
+    expect(within(details).getByLabelText('First name')).toHaveAttribute('readonly');
+    expect(within(details).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(within(details).queryByLabelText('Matriculation number')).not.toBeInTheDocument();
   });
 
   it('shows a recipient-owned invitation link in a modal when the person has no email yet', async () => {
@@ -132,10 +149,9 @@ describe('User detail page', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/people/${otherPersonId}`);
+    renderRoute(<App />, `/people/${otherPersonId}?tab=account`);
 
-    await user.click(await screen.findByRole('button', { name: 'Actions' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Create account' }));
+    await user.click(await screen.findByRole('button', { name: 'Create account' }));
     const createDialog = screen.getByRole('dialog');
     const loginEmail = within(createDialog).getByLabelText('Email');
     await user.clear(loginEmail);
@@ -148,18 +164,9 @@ describe('User detail page', () => {
         expectedVersion: 1,
       }),
     );
-    const accountSection = (await screen.findByRole('heading', { name: 'Account access' })).closest(
-      '.person-detail-card',
-    );
-    expect(accountSection).toBeInstanceOf(HTMLElement);
-    expect(within(accountSection as HTMLElement).queryByText('member@example.test')).not.toBeInTheDocument();
-    const authenticationSection = screen
-      .getByRole('heading', { name: 'Authentication methods' })
-      .closest('.person-detail-card');
-    expect(within(authenticationSection as HTMLElement).getByText('member@example.test')).toBeInTheDocument();
+    expect((await screen.findAllByText('member@example.test')).length).toBeGreaterThan(0);
 
-    await user.click(screen.getByRole('button', { name: 'Actions' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Send invitation' }));
+    await user.click(screen.getByRole('button', { name: 'Send invitation' }));
     const invitationDialog = screen.getByRole('dialog');
     await user.click(within(invitationDialog).getByRole('button', { name: 'Send invitation' }));
 
@@ -190,10 +197,9 @@ describe('User detail page', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/people/${otherPersonId}`);
+    renderRoute(<App />, `/people/${otherPersonId}?tab=account`);
 
-    await user.click(await screen.findByRole('button', { name: 'Actions' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Create account' }));
+    await user.click(await screen.findByRole('button', { name: 'Create account' }));
     const createDialog = screen.getByRole('dialog');
     expect(within(createDialog).getByLabelText('Email')).toHaveValue('grace@example.test');
     await user.click(within(createDialog).getByRole('button', { name: 'Create account' }));
@@ -218,10 +224,9 @@ describe('User detail page', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/people/${otherPersonId}`);
+    renderRoute(<App />, `/people/${otherPersonId}?tab=account`);
 
-    await user.click(await screen.findByRole('button', { name: 'Actions' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Create account' }));
+    await user.click(await screen.findByRole('button', { name: 'Create account' }));
     const createDialog = screen.getByRole('dialog');
     await user.click(within(createDialog).getByRole('button', { name: 'Create account' }));
 
@@ -244,7 +249,7 @@ describe('User detail page', () => {
       http.get(`*/api/v1/people/${otherPersonId}`, () => HttpResponse.json(personFixture({ account }))),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/people/${otherPersonId}?tab=personal-information`);
+    renderRoute(<App />, `/people/${otherPersonId}`);
 
     expect(await screen.findByText('This account has no login email')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Set login email' }));
@@ -278,13 +283,14 @@ describe('User detail page', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/people/${otherPersonId}?tab=personal-information`);
+    renderRoute(<App />, `/people/${otherPersonId}`);
 
-    await user.click(await screen.findByRole('button', { name: 'Edit' }));
-    const email = screen.getByLabelText('Email', { selector: '#person-email' });
+    await user.click(await screen.findByRole('button', { name: 'Change email' }));
+    const dialog = await screen.findByRole('dialog');
+    const email = within(dialog).getByRole('textbox');
     await user.clear(email);
     await user.type(email, 'new@example.test');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(loginEmailRequest).toEqual({ loginEmail: 'new@example.test', expectedVersion: 1 }));
     expect(personRequest).toBeUndefined();
@@ -301,11 +307,12 @@ describe('User detail page', () => {
         HttpResponse.json(personFixture({ account: accountFixture() })),
       ),
     );
-    const user = userEvent.setup();
-    renderRoute(<App />, `/people/${otherPersonId}?tab=personal-information`);
+    renderRoute(<App />, `/people/${otherPersonId}`);
 
-    await user.click(await screen.findByRole('button', { name: 'Edit' }));
-    expect(screen.getByLabelText('Email', { selector: '#person-email' })).toBeDisabled();
+    const details = await screen.findByRole('form', { name: 'Details' });
+    expect(within(details).getByText('They sign in with it.')).toBeInTheDocument();
+    expect(within(details).queryByRole('textbox', { name: 'Email' })).not.toBeInTheDocument();
+    expect(within(details).queryByRole('button', { name: 'Change email' })).not.toBeInTheDocument();
   });
 
   it('lets only people.update.all holders edit the member-since date', async () => {
@@ -315,14 +322,11 @@ describe('User detail page', () => {
       ),
       http.get(`*/api/v1/people/${otherPersonId}`, () => HttpResponse.json(personFixture())),
     );
-    const user = userEvent.setup();
-    renderRoute(<App />, `/people/${otherPersonId}?tab=personal-information`);
-    expect(await screen.findByText('Member since')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
-    expect(screen.getByLabelText('Member since')).toHaveValue('01.01.2026');
+    renderRoute(<App />, `/people/${otherPersonId}`);
+    expect(await screen.findByLabelText('Member since')).toHaveValue('01.01.2026');
   });
 
-  it('activates an identity-free Account and shows missing login methods separately', async () => {
+  it('activates an identity-free Account and keeps saying that no sign-in is set up', async () => {
     let account = accountFixture({
       loginEmail: null,
       status: 'disabled',
@@ -342,17 +346,15 @@ describe('User detail page', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/people/${otherPersonId}?tab=account-access`);
+    renderRoute(<App />, `/people/${otherPersonId}?tab=account`);
 
-    const activateButton = await screen.findByRole('button', { name: 'Activate account' });
-    expect(activateButton).toBeEnabled();
-    expect(screen.getByText('No login methods')).toBeInTheDocument();
-    expect(screen.getAllByText('Inactive').length).toBeGreaterThan(0);
-    await user.click(activateButton);
-    await waitFor(() => expect(screen.getAllByText('Active').length).toBeGreaterThan(0));
-    expect(screen.queryByRole('button', { name: 'Activate account' })).not.toBeInTheDocument();
-    expect(screen.getByText('No login methods')).toBeInTheDocument();
-    expect(screen.queryByText(/local login email/i)).not.toBeInTheDocument();
+    const unblock = await screen.findByRole('button', { name: 'Unblock' });
+    expect(screen.getByText('No way to sign in is set up')).toBeInTheDocument();
+    expect(screen.getByText(/^Blocked, cannot sign in\./)).toBeInTheDocument();
+    await user.click(unblock);
+    await waitFor(() => expect(screen.queryByText(/^Blocked/)).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Unblock' })).not.toBeInTheDocument();
+    expect(screen.getByText('No way to sign in is set up')).toBeInTheDocument();
   });
 
   it('keeps activation available when a usable OIDC identity exists', async () => {
@@ -381,11 +383,11 @@ describe('User detail page', () => {
       ),
       http.get(`*/api/v1/people/${otherPersonId}`, () => HttpResponse.json(personFixture({ account }))),
     );
-    renderRoute(<App />, `/people/${otherPersonId}?tab=account-access`);
+    renderRoute(<App />, `/people/${otherPersonId}?tab=account`);
 
     expect(await screen.findByText('Phone Only · TU Graz')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Activate account' })).toBeEnabled();
-    expect(screen.queryByText('No login methods')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Unblock' })).toBeEnabled();
+    expect(screen.queryByText('No way to sign in is set up')).not.toBeInTheDocument();
   });
 
   it('removes an authentication method without changing the account lifecycle state', async () => {
@@ -419,20 +421,20 @@ describe('User detail page', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/people/${otherPersonId}?tab=account-access`);
+    renderRoute(<App />, `/people/${otherPersonId}?tab=account`);
 
-    await user.click(await screen.findByRole('button', { name: 'Actions for Local password' }));
-    await user.click(await screen.findByText('Remove password method'));
+    await user.click(await screen.findByRole('button', { name: 'More for the password' }));
+    await user.click(await screen.findByText('Remove password'));
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText('Remove local password?')).toBeInTheDocument();
-    expect(within(dialog).getByText(/account remains active or inactive independently/i)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Remove method' }));
+    expect(within(dialog).getByText(/^Remove .*password.*\?$/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/The account itself stays/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
 
     await waitFor(() => expect(removedIdentityId).toBe('0192f6f8-743e-7c77-a349-cd07c3e8a906'));
     expect(removalBody).toEqual({ expectedVersion: 1 });
     await waitFor(() => expect(screen.queryByText('grace.login@example.test')).not.toBeInTheDocument());
-    expect(screen.getByText('No login methods')).toBeInTheDocument();
-    expect(screen.getAllByText('Active').length).toBeGreaterThan(0);
+    expect(screen.getByText('No way to sign in is set up')).toBeInTheDocument();
+    expect(screen.queryByText(/^Blocked/)).not.toBeInTheDocument();
   });
 
   it('switches sign-in with an emailed code for an account with accounts.email_code.manage.all only', async () => {
@@ -457,9 +459,9 @@ describe('User detail page', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/people/${otherPersonId}?tab=account-access`);
+    renderRoute(<App />, `/people/${otherPersonId}?tab=account`);
 
-    await user.click(await screen.findByRole('button', { name: 'Turn on' }));
+    await user.click(await screen.findByRole('switch', { name: 'Code by email' }));
     await waitFor(() => expect(body).toEqual({ expectedVersion: account.version }));
   });
 
@@ -471,10 +473,10 @@ describe('User detail page', () => {
       ),
       http.get(`*/api/v1/people/${otherPersonId}`, () => HttpResponse.json(personFixture({ account }))),
     );
-    renderRoute(<App />, `/people/${otherPersonId}?tab=account-access`);
+    renderRoute(<App />, `/people/${otherPersonId}?tab=account`);
 
-    expect(await screen.findByText('Email code')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Turn on' })).not.toBeInTheDocument();
+    expect(await screen.findByText('Code by email')).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Code by email' })).not.toBeInTheDocument();
   });
 
   describe('sending a sign-in code', () => {
@@ -483,7 +485,7 @@ describe('User detail page', () => {
         http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture(permissions))),
         http.get(`*/api/v1/people/${otherPersonId}`, () => HttpResponse.json(personFixture({ account }))),
       );
-      renderRoute(<App />, `/people/${otherPersonId}?tab=account-access`);
+      renderRoute(<App />, `/people/${otherPersonId}?tab=account`);
     };
     const manage = [PermissionId.peoplereadall, PermissionId.accountsread, PermissionId.accountsemail_codemanageall];
 
@@ -525,18 +527,18 @@ describe('User detail page', () => {
 
     it('is hidden without the permission and while the method is off', async () => {
       arrange([PermissionId.peoplereadall, PermissionId.accountsread]);
-      expect(await screen.findByText('Email code')).toBeInTheDocument();
+      expect(await screen.findByText('Code by email')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Send sign-in code' })).not.toBeInTheDocument();
     });
 
     it('is hidden while the method is off', async () => {
       arrange(manage, accountFixture({ emailCodeEnabled: false }));
-      expect(await screen.findByRole('button', { name: 'Turn on' })).toBeInTheDocument();
+      expect(await screen.findByRole('switch', { name: 'Code by email' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Send sign-in code' })).not.toBeInTheDocument();
     });
   });
 
-  it('separates account, authentication, personal, role, and Makerspace information', async () => {
+  it('collects what is missing, the open days and the way to sign in on their tabs', async () => {
     const account = accountFixture({
       authIdentities: [
         {
@@ -643,30 +645,25 @@ describe('User detail page', () => {
 
     renderRoute(<App />, `/people/${otherPersonId}`);
 
-    const accountHeading = await screen.findByRole('heading', { name: 'Account access' });
-    const authenticationHeading = screen.getByRole('heading', { name: 'Authentication methods' });
-    expect(accountHeading).toBeInTheDocument();
-    expect(authenticationHeading).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Personal information' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Profile picture' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Roles' })).toBeInTheDocument();
+    const missing = (await screen.findByRole('heading', { name: 'Missing' })).closest('section, .stack-card')!;
+    expect(within(missing as HTMLElement).getByText('Lab Rules not confirmed')).toBeInTheDocument();
     expect(
-      within(accountHeading.closest('.person-detail-card') as HTMLElement).queryByText('grace.login@example.test'),
-    ).not.toBeInTheDocument();
-    expect(
-      within(authenticationHeading.closest('.person-detail-card') as HTMLElement).getByText('grace.login@example.test'),
+      within(missing as HTMLElement).getByText('Only the older revision 2025-09 is confirmed'),
     ).toBeInTheDocument();
+    // Nobody confirms the Lab Rules for somebody else.
+    expect(within(missing as HTMLElement).queryByRole('button')).not.toBeInTheDocument();
+    const openDays = screen.getByRole('list', { name: 'Open days' });
+    expect(within(openDays).getByText(/10 Oct, 10:00–14:00/)).toBeInTheDocument();
+    expect(within(openDays).getByText(/5 Dec, 10:00–14:00/)).toBeInTheDocument();
+    // Assigning opens the Staffing page, which needs its own permissions.
+    expect(screen.queryByRole('link', { name: 'Assign' })).not.toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Account & roles' }));
+    expect((await screen.findAllByText('grace.login@example.test')).length).toBeGreaterThan(0);
     expect(screen.getByText('Grace Hopper · TU Graz')).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'Makerspace status' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Lab Rules' })).toBeInTheDocument();
-    expect(screen.getByText('2026-09')).toBeInTheDocument();
-    expect(screen.getByText('2025-09')).toBeInTheDocument();
-    expect(screen.getByText('Autumn Open Days')).toBeInTheDocument();
-    expect(screen.getByText('Winter Open Days')).toBeInTheDocument();
-    expect(screen.getByText('Supervisor')).toBeInTheDocument();
-    expect(screen.queryByText(/Included in supervisor staffing through/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Supervisor staffing' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Manage roles' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Lab Rules confirmations' })).toBeInTheDocument();
+    expect(screen.getByText('Workshop supervisors')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add role' })).toBeInTheDocument();
   });
 
   it('uses URL-backed focused tabs and preserves unrelated query parameters', async () => {
@@ -695,40 +692,36 @@ describe('User detail page', () => {
     const user = userEvent.setup();
     const { router } = renderRoute(<App />, `/people/${otherPersonId}?tab=account-access&from=directory`);
 
-    expect(await screen.findByRole('tab', { name: 'Account access' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('heading', { name: 'Authentication methods' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Profile picture' })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('tab', { name: 'Personal information' }));
-    await waitFor(() => expect(router.state.location.search).toBe('?tab=personal-information&from=directory'));
-    const profileHeading = screen.getByRole('heading', { name: 'Profile picture' });
-    const profileSection = profileHeading.closest('.person-detail-card') as HTMLElement;
-    expect(within(profileSection).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Personal information' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Account access' })).not.toBeInTheDocument();
+    // The tab had this name before.
+    expect(await screen.findByRole('tab', { name: 'Account & roles' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { name: 'Sign-in' })).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Details' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'Overview' }));
     await waitFor(() => expect(router.state.location.search).toBe('?from=directory'));
-    expect(screen.getByRole('heading', { name: 'Account access' })).toBeInTheDocument();
+    expect(screen.getByRole('form', { name: 'Details' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Sign-in' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Account & roles' }));
+    await waitFor(() => expect(router.state.location.search).toBe('?from=directory&tab=account'));
   });
 
-  it('keeps Person roles visible while hiding Account-only tabs and normalizes an unauthorized deep link', async () => {
+  it('keeps the roles visible without account permissions and opens the overview for an unknown tab', async () => {
     server.use(
       http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture([PermissionId.peoplereadall]))),
       http.get(`*/api/v1/people/${otherPersonId}`, () => HttpResponse.json(personFixture({ account: undefined }))),
     );
-    const { router } = renderRoute(<App />, `/people/${otherPersonId}?tab=account-access&keep=1`);
+    const user = userEvent.setup();
+    renderRoute(<App />, `/people/${otherPersonId}?tab=notifications`);
 
     expect(await screen.findByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Personal information' })).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'Account access' })).not.toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Roles & permissions' })).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'Makerspace status' })).not.toBeInTheDocument();
-    expect(await screen.findByText('Account details unavailable')).toBeInTheDocument();
-    await waitFor(() => expect(router.state.location.search).toBe('?keep=1'));
+    expect(screen.queryByRole('tab', { name: 'Notifications' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Account & roles' }));
+    expect(await screen.findByText('Your permissions do not include account details.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Roles' })).toBeInTheDocument();
   });
 
-  it('copies the account ID and exposes only supported authentication action menus', async () => {
+  it('copies the account ID and offers only the supported actions of each way to sign in', async () => {
     const account = accountFixture({
       authIdentities: [
         ...accountFixture().authIdentities,
@@ -759,15 +752,14 @@ describe('User detail page', () => {
       http.get(`*/api/v1/people/${otherPersonId}`, () => HttpResponse.json(personFixture({ account }))),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/people/${otherPersonId}?tab=account-access`);
+    renderRoute(<App />, `/people/${otherPersonId}?tab=account`);
 
     const copyButton = await screen.findByRole('button', { name: 'Copy account ID' });
     await user.click(copyButton);
     expect(await navigator.clipboard.readText()).toBe(account.id);
 
-    expect(screen.getByRole('button', { name: 'Actions for Local password' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Actions for Username and PIN' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Actions for Grace Hopper · TU Graz' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'More for the password' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Disconnect Grace Hopper · TU Graz' })).toBeInTheDocument();
   });
 
   it('sets a password directly and asks for a login email first when the account has none', async () => {
@@ -797,9 +789,9 @@ describe('User detail page', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, `/people/${otherPersonId}?tab=account-access`);
+    renderRoute(<App />, `/people/${otherPersonId}?tab=account`);
 
-    await user.click(await screen.findByRole('button', { name: 'Actions for Local password' }));
+    await user.click(await screen.findByRole('button', { name: 'More for the password' }));
     const items = await screen.findAllByText('Set password');
     await user.click(items.at(-1)!);
     const dialog = await screen.findByRole('dialog');
@@ -809,13 +801,6 @@ describe('User detail page', () => {
     await user.type(within(dialog).getByLabelText('New password'), 'Workbench aurora circuit 58');
     await user.type(within(dialog).getByLabelText('Confirm password'), 'Workbench aurora circuit 58');
     await user.click(within(dialog).getByRole('button', { name: 'Set password' }));
-    console.log(
-      'DBG',
-      requests,
-      Array.from(document.querySelectorAll('input')).map((i) => i.id + '=' + i.value),
-      document.querySelectorAll('[role=alert],.cds--form-requirement,.cds--inline-notification').length,
-      document.body.textContent?.match(/Password not set.{0,100}/),
-    );
 
     await waitFor(() =>
       expect(passwordRequest).toEqual({ newPassword: 'Workbench aurora circuit 58', expectedVersion: 2 }),
@@ -832,9 +817,53 @@ describe('User detail page', () => {
         HttpResponse.json(personFixture({ account: accountFixture() })),
       ),
     );
-    renderRoute(<App />, `/people/${otherPersonId}?tab=account-access`);
-    await screen.findByText('Authentication methods');
-    expect(screen.queryByRole('button', { name: 'Actions for Local password' })).not.toBeInTheDocument();
+    renderRoute(<App />, `/people/${otherPersonId}?tab=account`);
+    await screen.findByRole('heading', { name: 'Sign-in' });
+    expect(screen.queryByRole('button', { name: 'More for the password' })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Set password' })).not.toBeInTheDocument();
+  });
+
+  describe('room access', () => {
+    const staffing = {
+      personId: otherPersonId,
+      name: 'Grace Hopper',
+      membership: 'supervisor',
+      staffed: 1,
+      booked: 1,
+      missing: 0,
+      minimum: 2,
+      excused: false,
+      roomAccess: {
+        hasAccess: false,
+        since: null,
+        todo: 'give',
+        earned: true,
+        conditions: [{ id: 'membership', met: true }],
+      },
+    };
+    const arrange = (permissions: PermissionId[]) => {
+      server.use(
+        http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture(permissions))),
+        http.get(`*/api/v1/people/${otherPersonId}`, () => HttpResponse.json(personFixture())),
+        http.get(`*/api/v1/people/${otherPersonId}/makerspace-status`, () =>
+          HttpResponse.json({ staffing, workingGroups: ['3D printing'], organizations: [], lastVisitOn: '2026-10-01' }),
+        ),
+      );
+      renderRoute(<App />, `/people/${otherPersonId}`);
+    };
+
+    it('says when access was earned and records it with one button', async () => {
+      arrange([PermissionId.peoplereadall, PermissionId.supervisor_dashboardread, PermissionId.open_daysmanage]);
+      expect(await screen.findByText('Room access earned, not given yet')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Mark as given' })).toBeInTheDocument();
+      expect(screen.getByText('Last visit 01.10.2026')).toBeInTheDocument();
+      expect(screen.getByText('3D printing')).toBeInTheDocument();
+    });
+
+    it('offers no button without open_days.manage', async () => {
+      arrange([PermissionId.peoplereadall, PermissionId.supervisor_dashboardread]);
+      expect(await screen.findByText('Room access earned, not given yet')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Mark as given' })).not.toBeInTheDocument();
+    });
   });
 });

@@ -22,8 +22,8 @@ import type { PersonDetailActions } from './usePersonDetailActions';
 /** Dialogs for assigning and removing roles, showing a manual setup link, and confirming destructive account actions. */
 export function RoleAndConfirmationDialogs({ person, ctrl }: { person: Person; ctrl: PersonDetailActions }) {
   const {
-    assignRoleOpen,
-    setAssignRoleOpen,
+    roleChoice,
+    setRoleChoice,
     selectedRole,
     setSelectedRole,
     rolesQuery,
@@ -49,13 +49,16 @@ export function RoleAndConfirmationDialogs({ person, ctrl }: { person: Person; c
   return (
     <>
       <ComposedModal
-        open={assignRoleOpen}
+        open={roleChoice !== null}
         onClose={() => {
           setSelectedRole(null);
-          setAssignRoleOpen(false);
+          setRoleChoice(null);
         }}
       >
-        <ModalHeader title="Assign role" label={`${person.firstName} ${person.lastName}`} />
+        <ModalHeader
+          title={roleChoice === 'membership' ? 'Change membership' : 'Add role'}
+          label={`${person.firstName} ${person.lastName}`}
+        />
         <ModalBody>
           <Stack gap={5}>
             {rolesQuery.isPending && <InlineLoadingState label="Loading role catalog" />}
@@ -68,7 +71,7 @@ export function RoleAndConfirmationDialogs({ person, ctrl }: { person: Person; c
                 subtitle="Reload the person and try again."
               />
             )}
-            {rolesQuery.data && assignableRoles.length === 0 && <p>No additional roles are available.</p>}
+            {rolesQuery.data && assignableRoles.length === 0 && <p>There is no other role you may give.</p>}
             {rolesQuery.data && assignableRoles.length > 0 && (
               <Dropdown
                 autoAlign
@@ -88,7 +91,7 @@ export function RoleAndConfirmationDialogs({ person, ctrl }: { person: Person; c
             kind="secondary"
             onClick={() => {
               setSelectedRole(null);
-              setAssignRoleOpen(false);
+              setRoleChoice(null);
             }}
           >
             Cancel
@@ -97,7 +100,7 @@ export function RoleAndConfirmationDialogs({ person, ctrl }: { person: Person; c
             disabled={!selectedRole || roleMutation.isPending}
             onClick={() => selectedRole && roleMutation.mutate({ roleId: selectedRole.id, remove: false })}
           >
-            {roleMutation.isPending ? 'Assigning…' : 'Assign role'}
+            {roleMutation.isPending ? 'Saving…' : roleChoice === 'membership' ? 'Change membership' : 'Add role'}
           </Button>
         </ModalFooter>
       </ComposedModal>
