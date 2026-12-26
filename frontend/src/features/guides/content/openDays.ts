@@ -52,7 +52,7 @@ export const openDaysGuides: GuideDefinition[] = [
       {
         id: 'nav-open-days',
         title: 'Go to Open Days',
-        body: 'Open Days is in the Operations menu. Click it to continue.',
+        body: 'Open Days is in the “Open days & events” menu. Click it to continue.',
         target: '[data-guide="nav-open-days"]',
         placement: 'right',
         advance: { kind: 'route', pattern: /^\/open-days/ },

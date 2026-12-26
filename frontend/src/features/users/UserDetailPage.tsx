@@ -333,11 +333,7 @@ function UserDetailContent({ person }: { person: Person }) {
     >
       <PageShell
         title={`${person.firstName} ${person.lastName}`}
-        breadcrumbs={[
-          { label: 'Directory' },
-          { label: 'People', to: '/people' },
-          { label: `${person.firstName} ${person.lastName}` },
-        ]}
+        breadcrumbs={[{ label: 'People', to: '/people' }, { label: `${person.firstName} ${person.lastName}` }]}
         actions={
           hasPersonActions ? (
             <MenuButton label="Actions" kind="primary" menuAlignment="bottom-end" size="md">

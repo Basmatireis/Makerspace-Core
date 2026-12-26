@@ -17,14 +17,14 @@ const renderNavigation = (permissions: PermissionId[], route = '/dashboard') =>
   );
 
 describe('Signage navigation', () => {
-  it('shows no Signage group without signage.read', () => {
+  it('shows no Communication group without signage.read', () => {
     renderNavigation([PermissionId.signagecontentmanage, PermissionId.signagemanage]);
-    expect(screen.queryByRole('button', { name: 'Signage' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Communication' })).not.toBeInTheDocument();
   });
 
   it('lists Displays, Screens and Media for signage.read and opens the group on signage pages', () => {
     renderNavigation([PermissionId.signageread], '/signage/scenes/some-scene');
-    expect(screen.getByRole('button', { name: 'Signage' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Communication' })).toHaveAttribute('aria-expanded', 'true');
     const links = screen.getAllByRole('link').filter((link) => link.getAttribute('href')?.startsWith('/signage'));
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
       ['Displays', '/signage'],
@@ -37,7 +37,7 @@ describe('Signage navigation', () => {
 
   it('keeps Screens active on scene pages', () => {
     renderNavigation([PermissionId.signageread], '/signage/scenes/some-scene');
-    expect(screen.getByRole('button', { name: 'Signage' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Communication' })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('link', { name: 'Screens' })).toHaveAttribute('aria-current', 'page');
   });
 
@@ -47,7 +47,7 @@ describe('Signage navigation', () => {
     expect(screen.getByRole('link', { name: 'Announcements' })).not.toHaveAttribute('aria-current');
   });
 
-  it('shows Announcements on its own to everybody who may see one of its places', () => {
+  it('shows Announcements to everybody who may see one of its places', () => {
     for (const permission of [PermissionId.signageoverride, PermissionId.notificationssend, PermissionId.websiteread]) {
       const { unmount } = renderNavigation([permission], '/announcements');
       expect(screen.getByRole('link', { name: 'Announcements' })).toHaveAttribute('aria-current', 'page');
@@ -59,6 +59,6 @@ describe('Signage navigation', () => {
 
   it('hides Displays, Screens and Media for signage.manage alone', () => {
     renderNavigation([PermissionId.signagemanage]);
-    expect(screen.queryByRole('button', { name: 'Signage' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Communication' })).not.toBeInTheDocument();
   });
 });

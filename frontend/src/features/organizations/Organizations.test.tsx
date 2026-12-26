@@ -70,7 +70,7 @@ describe('Organizations list', () => {
     );
     expect(screen.queryByRole('button', { name: 'New organization' })).not.toBeInTheDocument();
     const breadcrumbs = within(screen.getByLabelText('Breadcrumb'));
-    expect(breadcrumbs.getByText('Directory')).toBeInTheDocument();
+    expect(breadcrumbs.getByText('People')).toBeInTheDocument();
 
     await user.click(
       screen

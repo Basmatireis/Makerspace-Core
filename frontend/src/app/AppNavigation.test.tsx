@@ -20,11 +20,11 @@ describe('AppNavigation', () => {
       '/dashboard',
     );
 
-    expect(screen.queryByRole('button', { name: 'Operations' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open days & events' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Workshop' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sales & payments' })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Directory' }));
+    await user.click(screen.getByRole('button', { name: 'People' }));
     expect(screen.getByRole('link', { name: 'Staffing' })).toHaveAttribute('href', '/people/staffing');
     expect(screen.queryByRole('link', { name: 'People' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Organizations' })).not.toBeInTheDocument();
@@ -118,9 +118,9 @@ describe('AppNavigation', () => {
       '/dashboard',
     );
 
-    expect(screen.getByRole('button', { name: 'Operations' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Open days & events' })).toHaveAttribute('aria-expanded', 'false');
     await user.click(screen.getByRole('link', { name: 'Navigate to events' }));
-    expect(screen.getByRole('button', { name: 'Operations' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Open days & events' })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('link', { name: 'Events' })).toHaveAttribute('aria-current', 'page');
   });
 
@@ -138,7 +138,7 @@ describe('AppNavigation', () => {
       '/dashboard',
     );
 
-    const operations = screen.getByRole('button', { name: 'Operations' });
+    const operations = screen.getByRole('button', { name: 'Open days & events' });
     operations.focus();
     await user.keyboard('{Enter}');
     expect(operations).toHaveFocus();
@@ -177,6 +177,39 @@ describe('AppNavigation', () => {
     expect(onNavigate).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('link', { name: 'Imprint' })).toHaveAttribute('href', 'https://example.test/imprint');
     expect(screen.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', '/legal/privacy');
+  });
+
+  it('groups Announcements, Website and signage under Communication and gates each by its permission', () => {
+    const { unmount } = renderRoute(
+      <AppNavigation
+        currentUser={currentUserFixture([PermissionId.websiteread, PermissionId.signageread])}
+        legal={defaultPublicConfiguration.legal}
+        onNavigate={vi.fn()}
+      />,
+      '/signage/media',
+    );
+
+    expect(screen.getByRole('button', { name: 'Communication' })).toHaveAttribute('aria-expanded', 'true');
+    const labels = ['Announcements', 'Website', 'Displays', 'Screens', 'Media'];
+    const links = () =>
+      screen
+        .getAllByRole('link')
+        .map((link) => link.textContent ?? '')
+        .filter((label) => labels.includes(label));
+    expect(links()).toEqual(labels);
+    expect(screen.getByRole('link', { name: 'Media' })).toHaveAttribute('aria-current', 'page');
+    unmount();
+
+    renderRoute(
+      <AppNavigation
+        currentUser={currentUserFixture([PermissionId.websiteread])}
+        legal={defaultPublicConfiguration.legal}
+        onNavigate={vi.fn()}
+      />,
+      '/website/posts',
+    );
+    expect(screen.getByRole('button', { name: 'Communication' })).toHaveAttribute('aria-expanded', 'true');
+    expect(links()).toEqual(['Announcements', 'Website']);
   });
 
   it('exposes stable guide hooks on the groups and on every item', async () => {

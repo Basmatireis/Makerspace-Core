@@ -162,7 +162,7 @@ export function DisplaysPage() {
   ) : undefined;
 
   return (
-    <PageShell title="Displays" width="wide" breadcrumbs={[{ label: 'Signage' }]} actions={pairButton}>
+    <PageShell title="Displays" width="wide" breadcrumbs={[{ label: 'Communication' }]} actions={pairButton}>
       <QueryBoundary query={query} label="displays">
         {displays.length === 0 ? (
           <EmptyState

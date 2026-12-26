@@ -784,7 +784,7 @@ for (const [colorScheme, width] of [
   });
 }
 
-test('shows promoted Directory navigation and exposes self-service profile access', async ({ page }) => {
+test('shows the People navigation and exposes self-service profile access', async ({ page }) => {
   await installApi(page, {
     authenticated: true,
     user: currentUser(['people.read.all', 'people.update.self']),

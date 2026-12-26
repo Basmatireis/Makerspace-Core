@@ -105,7 +105,7 @@ export function PeopleMergePage() {
   return (
     <PageShell
       title="Merge people"
-      breadcrumbs={[{ label: 'Directory' }, { label: 'People', to: '/people' }, { label: 'Merge people' }]}
+      breadcrumbs={[{ label: 'People', to: '/people' }, { label: 'Merge people' }]}
       width="wide"
     >
       <Stack gap={6}>

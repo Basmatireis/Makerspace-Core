@@ -59,7 +59,7 @@ describe('protected application routing', () => {
     expect(settingsHeading.closest('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
     expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Directory' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'People' })).not.toBeInTheDocument();
   });
 
   it.each(['/settings/single-sign-on', '/settings/mail', '/settings/branding-legal'])(
@@ -193,7 +193,7 @@ describe('protected application routing', () => {
     expect(visitRequests).toBe(0);
   });
 
-  it('promotes Directory without granting access to Settings', async () => {
+  it('shows People without granting access to Settings', async () => {
     server.use(
       http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture([PermissionId.peoplereadall]))),
       http.get('*/api/v1/people', () => HttpResponse.json({ items: [], page: 1, pageSize: 25, total: 0 })),
@@ -215,7 +215,7 @@ describe('protected application routing', () => {
 
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Directory' }));
+    await user.click(screen.getByRole('button', { name: 'People' }));
     expect(screen.getByRole('link', { name: 'Staffing' })).toHaveAttribute('href', '/people/staffing');
     expect(screen.queryByRole('link', { name: 'People' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
@@ -255,9 +255,11 @@ describe('protected application routing', () => {
       .getAllByRole('button')
       .map((button) => button.textContent?.trim());
     expect(
-      groupOrder.filter((name) => ['Workshop', 'Sales & payments', 'Operations', 'Directory'].includes(name ?? '')),
-    ).toEqual(['Workshop', 'Sales & payments', 'Operations', 'Directory']);
-    for (const group of ['Operations', 'Directory', 'Workshop', 'Sales & payments']) {
+      groupOrder.filter((name) =>
+        ['Workshop', 'Sales & payments', 'Open days & events', 'People'].includes(name ?? ''),
+      ),
+    ).toEqual(['Workshop', 'Sales & payments', 'Open days & events', 'People']);
+    for (const group of ['Open days & events', 'People', 'Workshop', 'Sales & payments']) {
       await user.click(within(navigation).getByRole('button', { name: group }));
     }
     for (const name of [
@@ -306,7 +308,7 @@ describe('protected application routing', () => {
     for (const name of ['Dashboard', 'Statistics', 'Settings', 'Audit Log', 'About', 'Imprint', 'Privacy policy']) {
       expect(within(navigation).getByRole('link', { name }).querySelector('svg')).toBeInTheDocument();
     }
-    for (const group of ['Operations', 'Directory', 'Workshop', 'Sales & payments']) {
+    for (const group of ['Open days & events', 'People', 'Workshop', 'Sales & payments']) {
       expect(within(navigation).getByRole('button', { name: group }).querySelectorAll('svg')).toHaveLength(2);
     }
   });
@@ -353,7 +355,7 @@ describe('protected application routing', () => {
     renderRoute(<App />, '/settings');
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Devices & sessions' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Directory' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'People' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Roles' })).not.toBeInTheDocument();
   });
 
