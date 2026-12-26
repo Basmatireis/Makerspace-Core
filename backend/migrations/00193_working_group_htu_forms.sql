@@ -181,9 +181,14 @@ SELECT file_id FROM working_group_finance_signatures
 UNION SELECT request_signature_file_id FROM working_group_projects WHERE request_signature_file_id IS NOT NULL
 UNION SELECT request_pdf_file_id FROM working_group_projects p WHERE request_pdf_file_id IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM working_group_forms f WHERE f.signed_file_id = p.request_pdf_file_id);
+-- squawk-ignore ban-drop-table
 DROP TABLE working_group_finance_signatures;
-ALTER TABLE working_group_projects
-    DROP COLUMN paid_from, DROP COLUMN benefit, DROP COLUMN advance_amount, DROP COLUMN advance_status, DROP COLUMN wiref_request_sent_at,
+-- What still counts was copied above: the budget, the text, requests and advances.
+-- squawk-ignore ban-drop-column
+ALTER TABLE working_group_projects DROP COLUMN paid_from, DROP COLUMN benefit, DROP COLUMN advance_amount, DROP COLUMN advance_status,
+    -- squawk-ignore ban-drop-column
+    DROP COLUMN wiref_request_sent_at,
+    -- squawk-ignore ban-drop-column
     DROP COLUMN request_form, DROP COLUMN request_signature_file_id, DROP COLUMN request_pdf_file_id, DROP COLUMN request_signed_by;
 WITH deleted AS (DELETE FROM files WHERE id IN (SELECT file_id FROM dropped_signature_files) RETURNING storage_key)
 INSERT INTO file_blob_deletions (storage_key) SELECT storage_key FROM deleted;
