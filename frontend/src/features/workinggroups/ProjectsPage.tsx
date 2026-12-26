@@ -14,26 +14,20 @@ import { PageSectionTabs } from '../machinelogbook/components/machineParts';
 import { formatCents, toCents } from '../orders/money';
 import { BudgetCard, type Figures } from './BudgetParts';
 import { ProjectDialog } from './ProjectDialogs';
-import { ProjectPanel } from './ProjectParts';
-import { PurchaseTrack } from './PurchaseList';
+import { ProjectPanel } from './ProjectPanel';
+import { PurchaseSubRow } from './PurchaseList';
 import { PurchasePanel } from './PurchasePanel';
-import {
-  PROJECT_BUCKETS,
-  PROJECT_STATUS_LABEL,
-  PROJECT_STEPS,
-  dateRange,
-  paidFromLabel,
-  projectBucket,
-  projectStage,
-  who,
-} from './projectModel';
+import { PROJECT_BUCKETS, budgetLabel, dateRange, projectBucket, projectSteps, requestForm, who } from './projectModel';
 import { projectsOptions } from './projectQueries';
-import { COUNTS_LABEL, amountCents, countsAs, sortPeriods } from './financeModel';
+import type { Viewer } from './purchaseModel';
+import { sortPeriods } from './financeModel';
 import { budgetOptions, budgetPeriodsOptions, purchasesOptions } from './financeQueries';
-import { actsAsGroupLead, canManageWorkingGroups, orderGroups, workingGroupsOptions } from './queries';
+import { canManageWorkingGroups, orderGroups, workingGroupsOptions } from './queries';
 import { Tile } from './TaskSummary';
-import { formatDateOnly, personName } from './taskModel';
+import { formatDateOnly } from './taskModel';
 import { useDialogOpener } from './useDialogOpener';
+import { usePurchaseActions, type PurchaseActions } from './usePurchaseActions';
+import { WayTrack } from './Way';
 import './workinggroups.scss';
 
 const ALL = 'all';
@@ -57,8 +51,11 @@ export function ProjectsPage() {
   const visibleGroups = everyGroup ? groups : own;
   const leadable = manage ? groups : own;
   const requested = params.get('group');
+  // A project without a working group is only found under "All groups".
+  const mineQuery = useQuery({ ...projectsOptions({}), enabled: !everyGroup && own.length > 0 });
+  const showAll = everyGroup || (mineQuery.data?.items ?? []).some((project) => !project.groupId);
   const scope =
-    everyGroup && requested === ALL
+    showAll && requested === ALL
       ? ALL
       : visibleGroups.some((group) => group.id === requested)
         ? (requested as string)
@@ -89,6 +86,8 @@ export function ProjectsPage() {
 
   const projects = useMemo(() => projectsQuery.data?.items ?? [], [projectsQuery.data]);
   const purchases = useMemo(() => purchasesQuery.data?.items ?? [], [purchasesQuery.data]);
+  const viewer = useMemo(() => ({ personId: currentUser.person.id, finance }), [currentUser.person.id, finance]);
+  const actions = usePurchaseActions({ all: purchases, viewer, onGone: () => setSelected(null) });
   const byProject = useMemo(() => {
     const map = new Map<string, WorkingGroupPurchase[]>();
     for (const purchase of purchases) {
@@ -106,10 +105,10 @@ export function ProjectsPage() {
     ) {
       return false;
     }
-    const status = filters.status ?? [];
-    const paid = filters.paidFrom ?? [];
-    if (status.length > 0 && !status.includes(project.status)) return false;
-    if (paid.length > 0 && !paid.includes(project.paidFrom ?? 'undecided')) return false;
+    const budget = filters.budget ?? [];
+    const event = filters.event ?? [];
+    if (budget.length > 0 && !budget.includes(project.budgetSource)) return false;
+    if (event.length > 0 && !event.includes(project.eventId ? 'yes' : 'no')) return false;
     if (focus === 'waiting' && projectBucket(project) !== 'waiting') return false;
     if (focus === 'running' && project.status !== 'running') return false;
     return true;
@@ -172,21 +171,28 @@ export function ProjectsPage() {
   }
 
   const waiting = projects.filter((project) => projectBucket(project) === 'waiting');
-  const toDecide = waiting.filter((project) => project.canDecide);
+  const toDecide = waiting.filter((project) => project.status === 'submitted' && project.canDecide);
+  const toSign = waiting.filter((project) => {
+    const form = requestForm(project);
+    return form && (form.canSign || form.canSend);
+  });
   const running = projects.filter((project) => project.status === 'running');
   const filterCategories: FilterCategory[] = [
     {
-      key: 'status',
-      label: 'Status',
-      options: Object.entries(PROJECT_STATUS_LABEL).map(([id, label]) => ({ id, label })),
-    },
-    {
-      key: 'paidFrom',
+      key: 'budget',
       label: 'Paid from',
       options: [
-        { id: 'group', label: 'Group budget' },
-        { id: 'external', label: 'External source' },
-        { id: 'undecided', label: 'Not decided yet' },
+        { id: 'group', label: 'The budget of a group' },
+        { id: 'shared', label: 'Shared budget' },
+        { id: 'external', label: 'HTU, not from our budget' },
+      ],
+    },
+    {
+      key: 'event',
+      label: 'Event',
+      options: [
+        { id: 'yes', label: 'Belongs to an event' },
+        { id: 'no', label: 'No event' },
       ],
     },
   ];
@@ -196,22 +202,19 @@ export function ProjectsPage() {
   const panel = selectedPurchase ? (
     <PurchasePanel
       key={selectedPurchase.id}
-      me={currentUser.person.id}
-      isLead={actsAsGroupLead(
-        currentUser,
-        groups.find((group) => group.id === selectedPurchase.groupId),
-      )}
-      finance={finance}
       purchase={selectedPurchase}
-      onGone={() => setSelected(null)}
+      viewer={viewer}
+      actions={actions}
       onClose={panelFits ? () => setSelected(null) : undefined}
     />
   ) : selectedProject ? (
     <ProjectPanel
       key={selectedProject.id}
       project={selectedProject}
-      purchases={byProject.get(selectedProject.id) ?? []}
-      onSelectPurchase={(id) => setSelected({ kind: 'purchase', id })}
+      onGone={() => {
+        setSelected(null);
+        listRef.current?.focus();
+      }}
       onClose={panelFits ? () => setSelected(null) : undefined}
     />
   ) : (
@@ -244,7 +247,7 @@ export function ProjectsPage() {
         <PageSectionTabs
           label="Working groups"
           sections={[
-            ...(finance ? [{ id: ALL, label: 'All groups' }] : []),
+            ...(showAll ? [{ id: ALL, label: 'All groups' }] : []),
             ...visibleGroups.map((group) => ({ id: group.id, label: group.name })),
           ]}
           selected={scope}
@@ -268,19 +271,23 @@ export function ProjectsPage() {
           />
         ) : (
           <section className="wg-sbar" aria-label="Budget">
-            {budgetQuery.isError ? <p>The budget could not be loaded.</p> : <p className="wg-muted">Loading…</p>}
+            {budgetQuery.isError ? (
+              <p>The budget could not be loaded.</p>
+            ) : (
+              <p className="wg-muted">{budgetQuery.isPending ? 'Loading…' : 'Choose a group to see its budget.'}</p>
+            )}
           </section>
         )}
         <Tile
           title={finance ? 'Waiting for you' : 'Waiting for approval'}
-          count={finance ? toDecide.length : waiting.length}
+          count={finance ? toDecide.length + toSign.length : waiting.length}
           pressed={focus === 'waiting'}
           onClick={() => setFocus(focus === 'waiting' ? null : 'waiting')}
           rows={
             finance
               ? [
-                  ['To decide', String(waiting.filter((p) => p.status === 'submitted').length)],
-                  ['To send to the WiRef', String(waiting.filter((p) => p.wirefRequestPending).length)],
+                  ['To decide', String(toDecide.length)],
+                  ['To sign', String(toSign.length)],
                 ]
               : [
                   ['Projects', String(waiting.length)],
@@ -300,6 +307,9 @@ export function ProjectsPage() {
         />
       </div>
 
+      {actions.error && !selectedPurchase && (
+        <InlineNotification kind="error" lowContrast hideCloseButton title="Not saved" subtitle={actions.error} />
+      )}
       <ListWithPanel panel={panel} panelLabel="Project details">
         <div className="wg-card-list" ref={listRef} tabIndex={-1}>
           <div className="wg-toolbar">
@@ -356,7 +366,7 @@ export function ProjectsPage() {
               </div>
               {sections.map((section) => (
                 <section key={section.key} aria-labelledby={`wg-jgroup-${section.key}`}>
-                  <h3 id={`wg-jgroup-${section.key}`} className="wg-lweek">
+                  <h3 id={`wg-jgroup-${section.key}`} className={`wg-lweek ${section.tone}`}>
                     {section.label} <small>{section.items.length}</small>
                   </h3>
                   <ul className="wg-llist">
@@ -365,7 +375,10 @@ export function ProjectsPage() {
                         key={project.id}
                         project={project}
                         showGroup={groupId === undefined}
+                        tone={section.tone}
                         purchases={byProject.get(project.id) ?? []}
+                        viewer={viewer}
+                        actions={actions}
                         selected={selected}
                         onSelect={select}
                       />
@@ -393,6 +406,7 @@ export function ProjectsPage() {
         </Modal>
       )}
 
+      {actions.dialogs}
       {start.value && startGroups.length > 0 && (
         <ProjectDialog
           groups={startGroups}
@@ -407,28 +421,33 @@ export function ProjectsPage() {
 
 function ProjectRow({
   project,
+  tone,
   showGroup,
   purchases,
+  viewer,
+  actions,
   selected,
   onSelect,
 }: {
   project: WorkingGroupProject;
+  tone: string;
   showGroup: boolean;
   purchases: readonly WorkingGroupPurchase[];
+  viewer: Viewer;
+  actions: PurchaseActions;
   selected: { kind: string; id: string } | null;
   onSelect: (kind: 'project' | 'purchase', id: string) => void;
 }) {
-  const stage = projectStage(project);
   const running = project.status === 'running' || project.status === 'completed';
   const isSelected = selected?.kind === 'project' && selected.id === project.id;
-  const detail = [who(project), dateRange(project, formatDateOnly), showGroup ? project.groupName : '']
+  const detail = [who(project), dateRange(project, formatDateOnly), showGroup ? project.groupName || 'No group' : '']
     .filter(Boolean)
     .join(' · ');
   return (
     <li>
       <button
         type="button"
-        className={`wg-lrow wg-prow wg-prow--group${isSelected ? ' is-selected' : ''}`}
+        className={`wg-lrow wg-prow wg-prow--group ${tone}${isSelected ? ' is-selected' : ''}`}
         aria-pressed={isSelected}
         onClick={() => onSelect('project', project.id)}
       >
@@ -440,53 +459,21 @@ function ProjectRow({
           <span className="wg-lwhat__title">{project.title}</span>
           <small>{detail}</small>
         </span>
-        <span className="wg-lfrom">{paidFromLabel(project)}</span>
-        <span
-          className={`wg-track${stage.declined ? ' is-declined' : ''}${stage.index === PROJECT_STEPS.length - 1 && !stage.declined ? ' is-done' : ''}`}
-          role="img"
-          aria-label={`Stage: ${stage.label}, step ${stage.index + 1} of ${PROJECT_STEPS.length}`}
-        >
-          <span className="wg-track__bar wg-track__bar--5" aria-hidden="true">
-            {PROJECT_STEPS.map((step, index) => (
-              <i key={step} className={index < stage.index ? 'is-past' : index === stage.index ? 'is-now' : ''} />
-            ))}
-          </span>
-          <span className="wg-track__l" aria-hidden="true">
-            {stage.label}
-          </span>
-        </span>
+        <span className="wg-lfrom">{budgetLabel(project)}</span>
+        <WayTrack steps={projectSteps(project)} />
       </button>
       {purchases.length > 0 && (
         <ul className="wg-sublist">
-          {purchases.map((purchase) => {
-            const picked = selected?.kind === 'purchase' && selected.id === purchase.id;
-            return (
-              <li key={purchase.id}>
-                <button
-                  type="button"
-                  className={`wg-lrow wg-prow wg-prow--group wg-subrow${picked ? ' is-selected' : ''}`}
-                  aria-pressed={picked}
-                  onClick={() => onSelect('purchase', purchase.id)}
-                >
-                  <span className="wg-pamount">
-                    <strong>{formatCents(amountCents(purchase))}</strong>
-                    <small>{COUNTS_LABEL[countsAs(purchase)]}</small>
-                  </span>
-                  <span className="wg-lwhat wg-tree">
-                    <span className="wg-lwhat__title">{purchase.item}</span>
-                    <small>
-                      Purchase · {purchase.quantity} × ·{' '}
-                      {purchase.requester ? personName(purchase.requester) : 'Former member'}
-                    </small>
-                  </span>
-                  <span className="wg-lfrom">
-                    {purchase.how === 'self' ? 'Bought by a member' : 'Collective order'}
-                  </span>
-                  <PurchaseTrack purchase={purchase} />
-                </button>
-              </li>
-            );
-          })}
+          {purchases.map((purchase) => (
+            <PurchaseSubRow
+              key={purchase.id}
+              purchase={purchase}
+              viewer={viewer}
+              actions={actions}
+              selected={selected?.kind === 'purchase' && selected.id === purchase.id}
+              onSelect={(id) => onSelect('purchase', id)}
+            />
+          ))}
         </ul>
       )}
     </li>

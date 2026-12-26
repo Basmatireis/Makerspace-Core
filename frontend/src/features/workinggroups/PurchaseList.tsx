@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import { Button } from '@carbon/react';
 import type { WorkingGroupBooking, WorkingGroupPurchase } from '../../api/generated/models';
 import { formatCents, toCents } from '../orders/money';
 import {
@@ -6,20 +8,25 @@ import {
   amountCents,
   bucketOf,
   countsAs,
-  stageOf,
   type FinanceRow,
   type PurchaseBucket,
 } from './financeModel';
+import { HOW_LABEL, nextPurchase, purchaseSteps, stageLabel, type Viewer } from './purchaseModel';
 import { firstName, formatDateOnly } from './taskModel';
+import type { PurchaseActions } from './usePurchaseActions';
+import { WayTrack } from './Way';
 
 interface Props {
   rows: readonly FinanceRow[];
   showGroup: boolean;
+  viewer: Viewer;
+  actions: PurchaseActions;
   selectedId: string | null;
   onSelect: (id: string) => void;
 }
 
 const BUCKET_CLASS: Record<PurchaseBucket, string> = {
+  back: 'wg-bk-overdue',
   wanted: 'wg-bk-inbox',
   approved: 'wg-bk-week',
   running: '',
@@ -31,8 +38,8 @@ const bucketOfRow = (row: FinanceRow): PurchaseBucket =>
 
 const sortKey = (row: FinanceRow) => (row.kind === 'purchase' ? row.purchase.createdAt : row.booking.bookedOn);
 
-/** Rows grouped under Waiting for approval … Finished; fixed columns, no buttons in the rows. */
-export function PurchaseList({ rows, showGroup, selectedId, onSelect }: Props) {
+/** Rows grouped under Declined … Finished; the next step stands at the end of a row when it is the viewer's turn. */
+export function PurchaseList({ rows, showGroup, viewer, actions, selectedId, onSelect }: Props) {
   const sections = PURCHASE_BUCKETS.map((bucket) => ({
     ...bucket,
     items: rows.filter((row) => bucketOfRow(row) === bucket.key).sort((a, b) => sortKey(b).localeCompare(sortKey(a))),
@@ -42,11 +49,14 @@ export function PurchaseList({ rows, showGroup, selectedId, onSelect }: Props) {
   const modifier = showGroup ? ' wg-prow--group' : '';
   return (
     <div className="wg-list">
-      <div className={`wg-lrow wg-prow wg-lrow--head${modifier}`} aria-hidden="true">
-        <span>Amount</span>
-        <span>What</span>
-        {showGroup && <span>Group</span>}
-        <span>Stage</span>
+      <div className="wg-line wg-line--head" aria-hidden="true">
+        <div className={`wg-lrow wg-prow wg-lrow--head${modifier}`}>
+          <span>Amount</span>
+          <span>What</span>
+          {showGroup && <span>Group</span>}
+          <span>Stage</span>
+        </div>
+        <span className="wg-line__do">Next step</span>
       </div>
       {sections.map((section) => (
         <section key={section.key} aria-labelledby={`wg-pgroup-${section.key}`}>
@@ -55,7 +65,15 @@ export function PurchaseList({ rows, showGroup, selectedId, onSelect }: Props) {
           </h3>
           <ul className="wg-llist">
             {section.items.map((row) => (
-              <li key={row.id}>
+              <RowLine
+                key={row.id}
+                selected={row.id === selectedId}
+                next={
+                  row.kind === 'purchase' && (
+                    <NextStepButton purchase={row.purchase} viewer={viewer} actions={actions} />
+                  )
+                }
+              >
                 {row.kind === 'purchase' ? (
                   <PurchaseRow
                     purchase={row.purchase}
@@ -72,12 +90,59 @@ export function PurchaseList({ rows, showGroup, selectedId, onSelect }: Props) {
                     onSelect={onSelect}
                   />
                 )}
-              </li>
+              </RowLine>
             ))}
           </ul>
         </section>
       ))}
     </div>
+  );
+}
+
+/** A row of a list and, beside it, what the viewer does next with it. */
+export function RowLine({
+  selected,
+  sub,
+  next,
+  children,
+}: {
+  selected: boolean;
+  sub?: boolean;
+  next: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <li className={`wg-line${sub ? ' wg-line--sub' : ''}${selected ? ' is-selected' : ''}`}>
+      {children}
+      <span className="wg-line__do">{next}</span>
+    </li>
+  );
+}
+
+/** The next step of a purchase as a button, when it is the viewer's turn. */
+export function NextStepButton({
+  purchase,
+  viewer,
+  actions,
+}: {
+  purchase: WorkingGroupPurchase;
+  viewer: Viewer;
+  actions: PurchaseActions;
+}) {
+  const next = nextPurchase(purchase, viewer);
+  const { action } = next;
+  if (!next.mine || !action) return null;
+  const label = actions.label(purchase, action);
+  return (
+    <Button
+      kind="ghost"
+      size="sm"
+      aria-label={`${label}: ${purchase.item}`}
+      disabled={actions.busy}
+      onClick={() => actions.run(purchase, action)}
+    >
+      {label}
+    </Button>
   );
 }
 
@@ -96,7 +161,6 @@ function PurchaseRow({
 }) {
   const counts = countsAs(purchase);
   const who = purchase.requester ? firstName(purchase.requester) : 'Former member';
-  const how = purchase.how === 'self' ? 'buys it, gets the money back' : 'collective order';
   return (
     <button
       type="button"
@@ -111,8 +175,7 @@ function PurchaseRow({
       <span className="wg-lwhat">
         <span className="wg-lwhat__title">{purchase.item}</span>
         <small>
-          {purchase.quantity} × · {who} · {how}
-          {purchase.hasReceipt ? ' · receipt attached' : ''}
+          {purchase.quantity} × · {who} · {HOW_LABEL[purchase.how]}
         </small>
       </span>
       {showGroup && <span className="wg-lfrom">{purchase.groupName}</span>}
@@ -121,26 +184,49 @@ function PurchaseRow({
   );
 }
 
-/** The stage bar of a purchase: Requested → Approved → Bought or Ordered → Money back or Arrived. */
-export function PurchaseTrack({ purchase }: { purchase: WorkingGroupPurchase }) {
-  const stage = stageOf(purchase);
+/** A purchase below the project or the cost plan item it belongs to. */
+export function PurchaseSubRow({
+  purchase,
+  viewer,
+  actions,
+  selected,
+  onSelect,
+}: {
+  purchase: WorkingGroupPurchase;
+  viewer: Viewer;
+  actions: PurchaseActions;
+  selected: boolean;
+  onSelect: (id: string) => void;
+}) {
+  const who = purchase.requester ? firstName(purchase.requester) : 'Former member';
   return (
-    <span
-      className={`wg-track${stage.declined ? ' is-declined' : ''}${stage.index === stage.steps.length - 1 && !stage.declined ? ' is-done' : ''}`}
-      role="img"
-      aria-label={`Stage: ${stage.label}, step ${stage.index + 1} of ${stage.steps.length}`}
-    >
-      <span className="wg-track__bar" aria-hidden="true">
-        {stage.steps.map((step, index) => (
-          <i key={step} className={index < stage.index ? 'is-past' : index === stage.index ? 'is-now' : ''} />
-        ))}
-      </span>
-      <span className="wg-track__l" aria-hidden="true">
-        {stage.label}
-      </span>
-    </span>
+    <RowLine sub selected={selected} next={<NextStepButton purchase={purchase} viewer={viewer} actions={actions} />}>
+      <button
+        type="button"
+        className={`wg-lrow wg-prow wg-prow--group wg-subrow${selected ? ' is-selected' : ''}`}
+        aria-pressed={selected}
+        onClick={() => onSelect(purchase.id)}
+      >
+        <span className="wg-pamount">
+          <strong>{formatCents(amountCents(purchase))}</strong>
+          <small>{COUNTS_LABEL[countsAs(purchase)]}</small>
+        </span>
+        <span className="wg-lwhat wg-tree">
+          <span className="wg-lwhat__title">{purchase.item}</span>
+          <small>
+            {purchase.quantity} × · {who}
+          </small>
+        </span>
+        <span className="wg-lfrom">{HOW_LABEL[purchase.how]}</span>
+        <PurchaseTrack purchase={purchase} />
+      </button>
+    </RowLine>
   );
 }
+
+const PurchaseTrack = ({ purchase }: { purchase: WorkingGroupPurchase }) => (
+  <WayTrack steps={purchaseSteps(purchase)} label={stageLabel(purchase)} />
+);
 
 function BookingRow({
   booking,

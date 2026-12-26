@@ -19,11 +19,10 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { Version } from './version';
-import type { WorkingGroupProjectPaidFrom } from './workingGroupProjectPaidFrom';
-import type { WorkingGroupProjectRequestFormInput } from './workingGroupProjectRequestFormInput';
+import type { WorkingGroupBudgetChoice } from './workingGroupBudgetChoice';
 
 export interface ApproveWorkingGroupProjectRequest {
   expectedVersion: Version;
-  paidFrom: WorkingGroupProjectPaidFrom;
-  form?: WorkingGroupProjectRequestFormInput;
+  /** Left out: the budget the project asks for. */
+  budget?: WorkingGroupBudgetChoice;
 }

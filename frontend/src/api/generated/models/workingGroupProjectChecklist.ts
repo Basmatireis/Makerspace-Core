@@ -21,6 +21,6 @@
 
 export interface WorkingGroupProjectChecklist {
   complete: boolean;
-  /** Stable codes: goal_missing, benefit_missing, items_missing, item_needs_purchase:<itemId>, item_needs_offers:<itemId>. */
+  /** Stable codes: goal_missing, dates_missing, items_missing, item_needs_offers:<itemId>. */
   open: string[];
 }

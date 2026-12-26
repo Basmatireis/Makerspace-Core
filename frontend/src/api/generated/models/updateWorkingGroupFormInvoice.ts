@@ -19,25 +19,12 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { Money } from './money';
-import type { WorkingGroupProjectUnitKind } from './workingGroupProjectUnitKind';
+import type { UUIDv7 } from './uUIDv7';
+import type { WorkingGroupInvoiceOriginal } from './workingGroupInvoiceOriginal';
 
-export interface WorkingGroupProjectRequestForm {
-  unitKind: WorkingGroupProjectUnitKind;
-  unitName: string;
-  number: string;
-  projectName: string;
-  alcohol: boolean;
-  /** @nullable */
-  startsOn?: string | null;
-  /** @nullable */
-  endsOn?: string | null;
-  people: number;
-  advance: boolean;
-  description: string;
-  maxExpenses: Money;
-  maxIncome: Money;
-  responsibleFirstName: string;
-  responsibleLastName: string;
-  place: string;
+export interface UpdateWorkingGroupFormInvoice {
+  id: UUIDv7;
   date: string;
+  amount: Money;
+  original: WorkingGroupInvoiceOriginal;
 }

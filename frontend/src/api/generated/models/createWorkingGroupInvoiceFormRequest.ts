@@ -19,41 +19,27 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { Money } from './money';
-import type { WorkingGroupProjectUnitKind } from './workingGroupProjectUnitKind';
+import type { UUIDv7 } from './uUIDv7';
+import type { WorkingGroupFormPay } from './workingGroupFormPay';
+import type { WorkingGroupIban } from './workingGroupIban';
+import type { WorkingGroupInvoiceOriginal } from './workingGroupInvoiceOriginal';
 
-/**
- * Every field is optional; a missing field takes the default of the rules and the project.
- */
-export interface WorkingGroupProjectRequestFormInput {
-  unitKind?: WorkingGroupProjectUnitKind;
-  /** @maxLength 120 */
-  unitName?: string;
-  /** @maxLength 120 */
-  projectName?: string;
-  alcohol?: boolean;
-  startsOn?: string;
-  endsOn?: string;
+export interface CreateWorkingGroupInvoiceFormRequest {
   /**
-     * @minimum 0
-     * @maximum 100000
+     * @minItems 1
+     * @maxItems 50
      */
-  people?: number;
-  advance?: boolean;
-  /** @maxLength 2000 */
-  description?: string;
-  maxExpenses?: Money;
-  maxIncome?: Money;
-  /** @maxLength 80 */
-  responsibleFirstName?: string;
-  /** @maxLength 80 */
-  responsibleLastName?: string;
-  /** @maxLength 80 */
-  place?: string;
-  date?: string;
+  purchaseIds: UUIDv7[];
+  invoiceDate: string;
+  amount: Money;
+  original: WorkingGroupInvoiceOriginal;
+  pay: WorkingGroupFormPay;
   /**
-     * A PNG image, base64 encoded (at most 512 KiB). Takes precedence over the saved signature.
-     * @maxLength 700000
+     * The company of the invoice; needed for `supplier`. A refund goes to the requester of the purchases.
+     * @maxLength 120
      */
-  signature?: string;
-  useSavedSignature?: boolean;
+  payeeName?: string;
+  /** Needed for `refund` and `supplier`, not used for `advance` or with `joinFormId`. */
+  iban?: WorkingGroupIban;
+  joinFormId?: UUIDv7;
 }

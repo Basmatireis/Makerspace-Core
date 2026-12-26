@@ -6,9 +6,12 @@ import './pdf.scss';
 /** Shows a same-origin PDF as canvases; the pdf.js renderer is imported only when this mounts (when it is shown). */
 export function PdfPages({
   url,
+  name = 'Lab Rules',
   onDone,
 }: {
   url: string;
+  /** What the document is called in the messages: "Loading …", "The … could not be displayed." */
+  name?: string;
   /** Called once every page is rendered (true), or when the document could not be shown (false). */
   onDone?: (ok: boolean) => void;
 }) {
@@ -39,13 +42,13 @@ export function PdfPages({
 
   return (
     <div className="pdf-viewer">
-      {status === 'loading' && <InlineLoading description="Loading Lab Rules…" />}
+      {status === 'loading' && <InlineLoading description={`Loading ${name}…`} />}
       {status === 'intercepted' && (
         <InlineNotification
           kind="error"
           lowContrast
           hideCloseButton
-          title="The Lab Rules could not be displayed."
+          title={`The ${name} could not be displayed.`}
           subtitle="This browser replaced the PDF with a page of its own. In Fully Kiosk, set View Remote PDF Files to Disabled."
         />
       )}
@@ -56,7 +59,7 @@ export function PdfPages({
             kind="error"
             lowContrast
             hideCloseButton
-            title="The Lab Rules could not be displayed."
+            title={`The ${name} could not be displayed.`}
             subtitle="Try again, or open the document in a separate tab."
           />
           <Link href={url} target="_blank" rel="noreferrer">

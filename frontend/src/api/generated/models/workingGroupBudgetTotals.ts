@@ -25,8 +25,11 @@ export interface WorkingGroupBudgetTotals {
   /** The budget of the period: the total from HTU plus the income from the cash register. */
   totalAmount: Money;
   givenSum: Money;
+  /** What was not given to a group, minus what projects paid from the shared part spent or reserved. */
   keptBack: SignedMoney;
+  /** The groups and the shared part. */
   spentSum: Money;
+  /** The groups and the shared part. */
   reservedSum: Money;
   freeSum: SignedMoney;
 }

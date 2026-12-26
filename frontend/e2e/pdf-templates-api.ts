@@ -52,7 +52,7 @@ export function builtinDocument(kind: Kind = 'wiref'): Doc {
       wiref: 'wiRef invoice request',
       cashbook: 'Cashbook',
       receipt: 'Order receipt',
-      projektantrag: 'Projektantrag',
+      projektantrag: 'Cost plan (attached to a Projektantrag)',
     }[kind],
     export: kind,
     page: {

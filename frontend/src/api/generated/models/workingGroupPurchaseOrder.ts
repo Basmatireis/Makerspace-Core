@@ -21,6 +21,7 @@
 import type { Money } from './money';
 import type { UUIDv7 } from './uUIDv7';
 import type { Version } from './version';
+import type { WorkingGroupForm } from './workingGroupForm';
 import type { WorkingGroupPurchaseOrderStatus } from './workingGroupPurchaseOrderStatus';
 
 export interface WorkingGroupPurchaseOrder {
@@ -34,10 +35,14 @@ export interface WorkingGroupPurchaseOrder {
   totalAmount: Money;
   status: WorkingGroupPurchaseOrderStatus;
   projectRequestId?: UUIDv7;
+  projectId?: UUIDv7 | null;
   /** @maxLength 40 */
   projectNumber?: string;
   purchaseIds: UUIDv7[];
+  /** An invoice file from before the HTU forms. */
   hasInvoice: boolean;
+  /** The form for HTU its invoice is on. */
+  form?: WorkingGroupForm | null;
   createdAt: string;
   arrivedAt?: string;
   version: Version;

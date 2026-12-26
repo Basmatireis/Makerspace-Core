@@ -43,20 +43,6 @@
   @include type-style('heading-02');
 }
 
-// Muted status colours: the support colours mixed into the layer colour.
-.wg-st-inbox {
-  --wg-st: #{theme.$support-info};
-}
-.wg-st-overdue {
-  --wg-st: #{theme.$support-error};
-}
-.wg-st-week {
-  --wg-st: #{theme.$support-warning};
-}
-.wg-st-later {
-  --wg-st: #{theme.$support-success};
-}
-
 .wg-summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -701,26 +687,6 @@
   justify-content: flex-end;
 }
 
-.wg-all {
-  display: grid;
-  gap: $spacing-04;
-}
-
-.wg-all__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
-  gap: $spacing-03;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.wg-all__tile.cds--tile {
-  display: grid;
-  gap: $spacing-02;
-  block-size: 100%;
-}
-
 // Purchases and budget.
 .wg-summary--two {
   @media (min-width: 66rem) {
@@ -746,25 +712,15 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+@media (max-width: 42rem) {
+  .wg-sbar__cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .wg-sbar__ch {
   @include type-style('helper-text-01');
   color: theme.$text-secondary;
-}
-
-.wg-fin-spent {
-  --wg-st: #{theme.$support-info};
-}
-
-.wg-fin-reserved {
-  --wg-st: #{theme.$support-warning};
-}
-
-.wg-fin-free {
-  --wg-st: #{theme.$support-success};
-}
-
-.wg-fin-kept {
-  --wg-st: #{theme.$border-strong-01};
 }
 
 .wg-subhead {
@@ -784,10 +740,6 @@
     @include type-style('helper-text-01');
     color: theme.$text-secondary;
   }
-}
-
-.wg-prow--static {
-  cursor: default;
 }
 
 .wg-bused {
@@ -889,18 +841,6 @@
   margin-inline: auto;
 }
 
-.wg-preview--pdf {
-  inline-size: 100%;
-  block-size: 70vh;
-  border: 0;
-}
-
-.wg-receipt {
-  display: flex;
-  align-items: center;
-  gap: $spacing-04;
-}
-
 .wg-collective {
   display: grid;
   gap: $spacing-05;
@@ -988,41 +928,6 @@
   padding: 0;
 }
 
-.wg-track__bar--5 i {
-  inline-size: 0.75rem;
-}
-
-.wg-plist {
-  display: grid;
-  gap: $spacing-03;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.wg-plist li {
-  display: flex;
-  justify-content: space-between;
-  gap: $spacing-04;
-  align-items: center;
-}
-
-.wg-plist__main {
-  display: grid;
-  gap: $spacing-01;
-  min-inline-size: 0;
-
-  small {
-    color: theme.$text-secondary;
-    @include type-style('helper-text-01');
-  }
-}
-
-.wg-plist__amount {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-
 .wg-reason {
   margin: 0 0 $spacing-04;
   padding: $spacing-03 $spacing-04;
@@ -1036,10 +941,9 @@
 
 .wg-pj-grid {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr);
+  grid-template-columns: minmax(0, 1fr) 25rem;
   gap: $spacing-05;
   align-items: start;
-  margin-block-start: $spacing-04;
 }
 
 .wg-pj-main,
@@ -1049,28 +953,16 @@
   min-inline-size: 0;
 }
 
-// Each column stacks its own tiles, so the project header is only as tall as its content. In one column the tiles
-// of both columns join one stack, with "What happens next" right below the header.
+// Where it stands comes first; on a wide screen it moves beside the plan.
+@media (min-width: 66rem) {
+  .wg-pj-side {
+    order: 1;
+  }
+}
+
 @media (max-width: 65.98rem) {
   .wg-pj-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .wg-pj-main,
-  .wg-pj-side {
-    display: contents;
-  }
-
-  .wg-pj-grid .wg-tile {
-    order: 2;
-  }
-
-  .wg-pj-grid .wg-phead {
-    order: 0;
-  }
-
-  .wg-pj-grid .wg-pj-next {
-    order: 1;
   }
 }
 
@@ -1100,99 +992,6 @@
   justify-content: flex-end;
 }
 
-.wg-phead__row,
-.wg-pj-cardhead {
-  min-inline-size: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: $spacing-04;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.wg-pj-cardhead {
-  margin-block-end: $spacing-04;
-}
-
-.wg-pj-cardhead h3 {
-  @include type-style('heading-02');
-  margin: 0;
-}
-
-.wg-hsteps {
-  display: flex;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.wg-hsteps li {
-  position: relative;
-  flex: 1;
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: $spacing-01;
-  text-align: center;
-  @include type-style('label-01');
-  color: theme.$text-secondary;
-}
-
-.wg-hsteps li::before {
-  content: '';
-  position: absolute;
-  inset-block-start: 0.4375rem;
-  // The line runs between the dots and stops short of them, so it never shows through a dot or its check mark.
-  inset-inline: calc(-50% + 0.75rem) calc(50% + 0.75rem);
-  block-size: 2px;
-  background: theme.$border-subtle-01;
-}
-
-.wg-hsteps li:first-child::before {
-  display: none;
-}
-
-.wg-hsteps li.is-past::before,
-.wg-hsteps li.is-now::before {
-  background: theme.$support-success;
-}
-
-// The dot sits above the connecting line; a finished step shows Carbon's own check-mark outline.
-.wg-hsteps__dot {
-  position: relative;
-  display: grid;
-  place-items: center;
-  inline-size: 1rem;
-  block-size: 1rem;
-  border-radius: 50%;
-  border: 2px solid theme.$border-strong-01;
-}
-
-.wg-hsteps li.is-past .wg-hsteps__dot {
-  border: 0;
-
-  svg {
-    fill: theme.$support-success;
-  }
-}
-
-.wg-hsteps li.is-now {
-  color: theme.$text-primary;
-}
-
-.wg-hsteps li.is-now .wg-hsteps__dot {
-  border-color: theme.$support-success;
-}
-
-.wg-hsteps li.is-declined .wg-hsteps__dot {
-  border-color: theme.$support-error;
-}
-
-.wg-hsteps small {
-  @include type-style('helper-text-01');
-  color: theme.$text-secondary;
-}
-
 .wg-todo-list {
   display: grid;
   gap: $spacing-03;
@@ -1212,7 +1011,7 @@
 }
 
 .wg-todo-list .is-open svg {
-  fill: theme.$support-error;
+  fill: theme.$icon-secondary;
 }
 
 .wg-pbar {
@@ -1265,149 +1064,6 @@
   @include type-style('label-01');
 }
 
-.wg-cplan__row {
-  all: unset;
-  box-sizing: border-box;
-  display: grid;
-  grid-template-columns: minmax(8rem, 3fr) 6rem 6rem minmax(7rem, 1.4fr);
-
-  @media (max-width: 40rem) {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  gap: $spacing-04;
-  align-items: center;
-  inline-size: 100%;
-  padding: $spacing-03 $spacing-04;
-  border-block-end: 1px solid theme.$border-subtle-01;
-  cursor: pointer;
-  @include type-style('body-compact-01');
-}
-
-.wg-cplan__row:hover {
-  background: theme.$layer-hover-02;
-}
-
-.wg-cplan__row:focus-visible {
-  outline: 2px solid theme.$focus;
-  outline-offset: -2px;
-}
-
-.wg-cplan__row.is-selected {
-  background: theme.$layer-selected-02;
-}
-
-.wg-cplan__row small {
-  display: block;
-  color: theme.$text-secondary;
-}
-
-.wg-cplan__row--head,
-.wg-cplan__row--total {
-  cursor: default;
-  font-weight: 600;
-}
-
-.wg-cplan__row--sub {
-  padding-inline-start: $spacing-07;
-  background: theme.$layer-01;
-}
-
-.wg-cplan__group {
-  margin: $spacing-04 0 $spacing-02;
-  @include type-style('label-01');
-}
-
-.wg-cplan__hint {
-  margin-block-end: $spacing-03;
-  @include type-style('helper-text-01');
-}
-
-.wg-pa-facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: $spacing-02 $spacing-05;
-  margin: 0;
-}
-
-.wg-pa-facts dt {
-  color: theme.$text-secondary;
-}
-
-.wg-pa-facts dd {
-  margin: 0;
-}
-
-.wg-pa-label {
-  @include type-style('label-01');
-}
-
-.wg-pa-attachments {
-  margin: 0;
-  padding-inline-start: $spacing-05;
-}
-
-.wg-pa-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  gap: $spacing-05;
-
-  > * {
-    min-inline-size: 0;
-  }
-
-  // Date pickers keep their own fixed width otherwise and push the grid wider than the modal.
-  .cds--date-picker,
-  .cds--date-picker-container,
-  .cds--date-picker__input {
-    inline-size: 100%;
-  }
-}
-
-.wg-sig {
-  display: grid;
-  gap: $spacing-04;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.wg-sig legend {
-  @include type-style('label-01');
-  margin-block-end: $spacing-03;
-}
-
-.wg-sig__box {
-  position: relative;
-  inline-size: 100%;
-  max-inline-size: 25rem;
-  aspect-ratio: 400 / 150;
-  overflow: hidden;
-  border: 1px dashed theme.$border-strong-01;
-  background: #fff;
-  touch-action: none;
-}
-
-.wg-sig__canvas {
-  position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  touch-action: none;
-}
-
-.wg-sig__img {
-  position: absolute;
-  user-select: none;
-  cursor: grab;
-  max-inline-size: none;
-}
-
-.wg-sig__saved {
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: contain;
-}
-
 // Links between tickets, to-dos, purchases and projects
 .wg-linkline {
   display: flex;
@@ -1457,10 +1113,6 @@
   display: flex;
   justify-content: space-between;
   gap: $spacing-03;
-}
-
-.wg-pj-cardhead .wg-toolbar__actions {
-  margin-inline-start: 0;
 }
 
 .wg-focus {
@@ -1520,57 +1172,6 @@
   @include type-style('helper-text-01');
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Project page
-// ---------------------------------------------------------------------------------------------------------------
-
-.wg-label {
-  margin: 0 0 $spacing-02;
-  @include type-style('label-01');
-  color: theme.$text-secondary;
-}
-
-.wg-phead {
-  display: grid;
-  gap: $spacing-05;
-  align-items: center;
-}
-
-@media (min-width: 56rem) {
-  .wg-phead {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-    gap: $spacing-07;
-  }
-}
-
-.wg-phead__id {
-  min-inline-size: 0;
-
-  p {
-    margin: 0;
-  }
-}
-
-.wg-phead__title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: $spacing-03;
-  margin-block-end: $spacing-02;
-
-  h2 {
-    @include type-style('heading-04');
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .cds--tag {
-    flex: none;
-    margin: 0;
-    max-inline-size: none;
-  }
-}
-
 .wg-pbar__legend {
   align-items: center;
 
@@ -1581,105 +1182,10 @@
   }
 }
 
-.wg-cplan__row--sub {
-  position: relative;
-  background: transparent;
-  padding-inline-start: $spacing-08;
-
-  &::before {
-    content: '';
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-start: $spacing-06;
-    inline-size: $spacing-04;
-    block-size: 50%;
-    border-inline-start: 1px solid theme.$border-strong-01;
-    border-block-end: 1px solid theme.$border-strong-01;
-  }
-}
-
-.wg-cplan__row--sub .wg-track {
-  min-inline-size: 0;
-}
-
-.wg-cplan__row--total {
-  border-block-end: 0;
-}
-
 .wg-cplan__detail {
   padding: $spacing-03 $spacing-04;
   background: theme.$layer-01;
   border-block-end: 1px solid theme.$border-subtle-01;
-}
-
-.wg-next__actions {
-  display: grid;
-  gap: $spacing-02;
-  margin-block-start: $spacing-04;
-
-  .cds--btn {
-    inline-size: 100%;
-    max-inline-size: none;
-  }
-
-  .cds--btn--ghost,
-  .cds--btn--danger--ghost {
-    justify-content: space-between;
-  }
-}
-
-.wg-docs {
-  margin-block-end: $spacing-03;
-}
-
-.wg-about {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: $spacing-05 $spacing-05;
-  margin: 0;
-
-  > div {
-    min-inline-size: 0;
-  }
-
-  dt {
-    @include type-style('label-01');
-    color: theme.$text-secondary;
-    margin-block-end: $spacing-02;
-  }
-
-  dd {
-    margin: 0;
-    @include type-style('body-compact-01');
-  }
-
-  dd small {
-    display: block;
-    margin-block-start: $spacing-02;
-    @include type-style('helper-text-01');
-    color: theme.$text-secondary;
-  }
-}
-
-.wg-about__full {
-  grid-column: 1 / -1;
-}
-
-@media (max-width: 41.98rem) {
-  .wg-hsteps small {
-    display: none;
-  }
-
-  .wg-hsteps li {
-    min-inline-size: 0;
-    padding-inline: $spacing-01;
-    font-size: 0.6875rem;
-    overflow-wrap: anywhere;
-  }
-
-  .wg-cplan__row--head {
-    display: none;
-  }
 }
 
 // Above a list with a panel: the two small tiles together are exactly as wide as the panel column below them.
@@ -2152,13 +1658,6 @@
   margin: (-$spacing-03) (-$spacing-03) 0 0;
 }
 
-.wg-panel__note {
-  margin: 0;
-  color: theme.$text-secondary;
-  white-space: pre-wrap;
-  @include type-style('body-compact-01');
-}
-
 .wg-panel__actions {
   display: flex;
   flex-wrap: wrap;
@@ -2192,43 +1691,655 @@
   }
 }
 
-// Compact detail row under a cost plan row: one meta line, then the facts and the actions on one band.
-.wg-inline {
-  display: grid;
-  gap: $spacing-03;
-  min-inline-size: 0;
+// ---------------------------------------------------------------------------------------------------------------
+// The way of a purchase, a form or a project, with the next step on it
+// ---------------------------------------------------------------------------------------------------------------
+
+.wg-track.is-bad .wg-track__bar i.is-now {
+  background: theme.$support-error;
 }
 
-.wg-inline__meta {
+.wg-track.is-ask .wg-track__bar i.is-now {
+  background: theme.$support-warning;
+}
+
+.wg-way {
+  list-style: none;
   margin: 0;
-  color: theme.$text-secondary;
-  @include type-style('label-01');
+  padding: 0;
+
+  > li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1.25rem minmax(0, 1fr);
+    gap: $spacing-04;
+    padding-block-end: $spacing-05;
+  }
+
+  > li:last-child {
+    padding-block-end: 0;
+  }
+
+  > li > svg {
+    position: relative;
+    fill: theme.$icon-disabled;
+  }
+
+  > li:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    inset-block: 1.375rem 0.125rem;
+    inset-inline-start: 0.5625rem;
+    inline-size: 2px;
+    background: theme.$border-subtle-02;
+  }
+
+  > .is-done > svg {
+    fill: theme.$support-success;
+  }
+
+  > .is-done:not(:last-child)::before {
+    background: theme.$support-success;
+  }
+
+  > .is-now > svg {
+    fill: theme.$interactive;
+  }
+
+  > .is-bad > svg {
+    fill: theme.$support-error;
+  }
+
+  > .is-ask > svg {
+    fill: theme.$support-warning;
+  }
+
+  > .is-todo {
+    color: theme.$text-secondary;
+  }
+
+  > .is-todo strong {
+    font-weight: 400;
+  }
 }
 
-.wg-inline__band {
+.wg-way__head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
   justify-content: space-between;
-  gap: $spacing-03 $spacing-06;
+  gap: 0 $spacing-04;
+  margin: 0;
+  min-block-size: 1.25rem;
+  @include type-style('body-compact-01');
+
+  strong {
+    font-weight: 600;
+  }
+
+  span {
+    @include type-style('helper-text-01');
+    color: theme.$text-secondary;
+    line-height: 1.25rem;
+  }
 }
 
-.wg-inline .facts-grid {
+.wg-way__body {
+  display: grid;
+  gap: $spacing-04;
+  margin-block-start: $spacing-03;
+  @include type-style('body-compact-01');
+
+  > p,
+  > ul,
+  > blockquote {
+    margin: 0;
+    @include type-style('body-compact-01');
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Rows with the next step at their end
+// ---------------------------------------------------------------------------------------------------------------
+
+.wg-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 11rem;
+  align-items: stretch;
+  background: theme.$layer-02;
+
+  &:hover {
+    background: theme.$layer-hover-02;
+  }
+
+  &.is-selected {
+    background: theme.$layer-selected-02;
+  }
+
+  > .wg-lrow {
+    background: none;
+  }
+}
+
+.wg-line__do {
   display: flex;
-  flex: 0 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  border-block-end: 1px solid theme.$border-subtle-01;
+
+  .cds--btn {
+    white-space: nowrap;
+  }
+}
+
+.wg-line--sub {
+  background: theme.$layer-01;
+}
+
+.wg-line--head,
+.wg-line--head:hover {
+  background: theme.$layer-accent-01;
+}
+
+.wg-line--head .wg-line__do {
+  @include type-style('heading-compact-01');
+  padding-inline-end: $spacing-05;
+}
+
+@media (max-width: 65.98rem) {
+  .wg-line {
+    grid-template-columns: minmax(0, 1fr);
+    border-block-end: 1px solid theme.$border-subtle-01;
+
+    > .wg-lrow {
+      border-block-end: 0;
+    }
+  }
+
+  .wg-line__do {
+    justify-content: flex-start;
+    border-block-end: 0;
+  }
+
+  .wg-line__do:empty,
+  .wg-line--head .wg-line__do {
+    display: none;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Forms for HTU and invoices
+// ---------------------------------------------------------------------------------------------------------------
+
+.wg-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid theme.$border-subtle-01;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $spacing-03 $spacing-04;
+    padding-block: $spacing-03;
+    border-block-end: 1px solid theme.$border-subtle-01;
+    @include type-style('body-compact-01');
+  }
+
+  li > svg {
+    flex: none;
+  }
+
+  li > svg + span,
+  li > span:first-child {
+    flex: 1 1 10rem;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    display: block;
+    @include type-style('helper-text-01');
+    color: theme.$text-secondary;
+  }
+
+  .wg-buyrow__error {
+    color: theme.$text-error;
+  }
+}
+
+.wg-links {
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: $spacing-03 $spacing-06;
+  gap: $spacing-02 $spacing-05;
 }
 
-.wg-inline .facts-grid__fact {
-  min-inline-size: 4.5rem;
+.wg-textbtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-align: start;
 }
 
-.wg-inline__actions {
+.stack-card__action > .wg-textbtn {
+  margin-inline-end: $spacing-03;
+}
+
+.wg-do {
+  counter-reset: step;
+  display: grid;
+  gap: $spacing-05;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  > li {
+    counter-increment: step;
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+    gap: $spacing-04;
+    align-items: start;
+  }
+
+  > li::before {
+    content: counter(step);
+    display: grid;
+    place-items: center;
+    inline-size: 2rem;
+    block-size: 2rem;
+    border: 1px solid theme.$border-strong-01;
+    border-radius: 50%;
+    @include type-style('heading-compact-01');
+  }
+
+  > .is-done::before {
+    content: '✓';
+    border-color: theme.$support-success;
+    background: theme.$support-success;
+    color: theme.$text-inverse;
+  }
+
+  > li > div {
+    display: grid;
+    gap: $spacing-02;
+    padding-block-start: $spacing-02;
+  }
+
+  p {
+    @include type-style('body-compact-01');
+    color: theme.$text-secondary;
+  }
+
+  .wg-buyrow__error {
+    color: theme.$text-error;
+  }
+}
+
+@media (max-width: 41.98rem) {
+  .wg-do > li {
+    grid-template-columns: 2rem minmax(0, 1fr);
+
+    > :nth-child(n + 2) {
+      grid-column: 2;
+    }
+  }
+}
+
+.wg-picklabel {
+  margin-block-end: $spacing-03;
+  @include type-style('label-01');
+  color: theme.$text-secondary;
+}
+
+.wg-drop {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+  inline-size: 100%;
+  min-block-size: 3.5rem;
+  margin-block-end: $spacing-02;
+  padding: $spacing-04 $spacing-05;
+  border: 1px dashed theme.$border-strong-01;
+  background: none;
+  color: theme.$text-primary;
+  text-align: start;
+  cursor: pointer;
+  @include type-style('body-compact-01');
+
+  svg {
+    flex: none;
+  }
+
+  span {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    color: theme.$link-primary;
+  }
+
+  &:hover,
+  &.is-over {
+    background: theme.$layer-hover-01;
+  }
+
+  &:focus-visible {
+    outline: 2px solid theme.$focus;
+  }
+
+  &.is-invalid {
+    border-color: theme.$support-error;
+  }
+}
+
+.wg-picks > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-04;
+  min-block-size: 2.5rem;
+  border-block-end: 1px solid theme.$border-subtle-01;
+  @include type-style('body-compact-01');
+
+  .cds--form-item {
+    flex: 1;
+  }
+
+  > span {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.wg-invoice {
+  display: grid;
+  gap: $spacing-05;
+}
+
+.wg-invoice + .wg-invoice {
+  padding-block-start: $spacing-05;
+  border-block-start: 1px solid theme.$border-subtle-01;
+}
+
+.wg-invoice__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-04;
+}
+
+.wg-under {
+  margin-block-start: $spacing-03;
+}
+
+.wg-bigsum {
+  margin: 0;
+  @include type-style('heading-05');
+  font-variant-numeric: tabular-nums;
+
+  small {
+    margin-inline-start: $spacing-04;
+    @include type-style('body-compact-01');
+    color: theme.$text-secondary;
+  }
+}
+
+.wg-formline {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 16rem);
+  align-items: center;
+  @include type-style('body-compact-01');
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-rules-hint {
+  margin-block-end: $spacing-05;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Project page
+// ---------------------------------------------------------------------------------------------------------------
+
+.wg-pj-grid {
+  .stack-card > p + .wg-panel__actions,
+  .stack-card > .wg-pbar + p {
+    margin-block-start: $spacing-04;
+  }
+}
+
+.wg-pbar--thin {
+  block-size: 0.5rem;
+  margin-block-start: 0;
+}
+
+.wg-goal {
+  max-inline-size: 65ch;
+  margin-block-end: $spacing-05;
+  @include type-style('body-01');
+  overflow-wrap: anywhere;
+}
+
+.wg-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-04 $spacing-07;
+  margin: 0 0 $spacing-05;
+  @include type-style('body-compact-01');
+
+  dt {
+    @include type-style('label-01');
+    color: theme.$text-secondary;
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.wg-plan {
+  list-style: none;
+  margin: 0 0 $spacing-04;
+  padding: 0;
+
+  > li {
+    padding-block: $spacing-03;
+    border-block-start: 1px solid theme.$border-subtle-01;
+    @include type-style('body-compact-01');
+  }
+}
+
+.wg-plan__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6.5rem 10rem;
+  gap: $spacing-04;
+  align-items: center;
+  min-block-size: 2rem;
+}
+
+.wg-plan__what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 $spacing-04;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+
+  strong {
+    font-weight: 400;
+  }
+
+  small {
+    @include type-style('helper-text-01');
+    color: theme.$text-secondary;
+  }
+}
+
+.wg-plan__sum {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-plan__row--total .wg-plan__sum {
+  font-weight: 600;
+}
+
+.wg-plan__do {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.wg-plan__note {
+  max-inline-size: 65ch;
+}
+
+.wg-offers {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
+  gap: $spacing-03;
+  margin-block: $spacing-02 $spacing-03;
+}
+
+.wg-offer {
+  display: inline-flex;
+  align-items: center;
   gap: $spacing-02;
-  margin-inline-start: auto;
+  min-block-size: 2rem;
+  padding: $spacing-02 $spacing-04;
+  border: 1px solid theme.$border-subtle-02;
+  background: none;
+  color: theme.$text-primary;
+  @include type-style('label-01');
+
+  &.is-chosen {
+    border-color: theme.$support-success;
+  }
+
+  &.is-missing {
+    border: 1px dashed theme.$border-strong-01;
+    color: theme.$text-secondary;
+  }
+
+  svg {
+    fill: currentcolor;
+  }
+
+  button:not(.wg-textbtn) {
+    display: inline-flex;
+    padding: $spacing-01;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+}
+
+button.wg-offer.is-missing {
+  color: theme.$link-primary;
+  cursor: pointer;
+}
+
+.wg-offer:focus-visible,
+.wg-offer button:focus-visible {
+  outline: 2px solid theme.$focus;
+}
+
+.wg-cplan__under {
+  margin-block-start: $spacing-03;
+
+  > li:last-child {
+    border-block-end: 0;
+  }
+}
+
+.wg-log {
+  padding: $spacing-04 $spacing-05;
+  background: theme.$layer-01;
+  @include type-style('body-compact-01');
+
+  summary {
+    cursor: pointer;
+  }
+
+  ol {
+    list-style: none;
+    margin: $spacing-04 0 0;
+    padding: 0;
+  }
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 $spacing-05;
+    padding-block: $spacing-03;
+    border-block-start: 1px solid theme.$border-subtle-01;
+  }
+
+  li > span + span,
+  small {
+    color: theme.$text-secondary;
+  }
+
+  small {
+    display: block;
+    @include type-style('helper-text-01');
+  }
+}
+
+@media (max-width: 41.98rem) {
+  .wg-plan__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .wg-plan__do {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    margin-inline-start: -$spacing-05;
+  }
+
+  .wg-plan__do:empty,
+  .wg-plan__row--total > span:last-child {
+    display: none;
+  }
+}
+
+// The segments and dots of the summary bars.
+.wg-st-inbox {
+  --wg-st: #{theme.$support-info};
+}
+
+.wg-st-overdue {
+  --wg-st: #{theme.$support-error};
+}
+
+.wg-st-week {
+  --wg-st: #{theme.$support-warning};
+}
+
+.wg-st-later {
+  --wg-st: #{theme.$support-success};
+}
+
+.wg-fin-spent {
+  --wg-st: #{theme.$support-info};
+}
+
+.wg-fin-reserved {
+  --wg-st: #{theme.$support-warning};
+}
+
+.wg-fin-free {
+  --wg-st: #{theme.$support-success};
+}
+
+.wg-fin-kept {
+  --wg-st: #{theme.$border-strong-01};
+}
+
+.wg-formstack {
+  display: grid;
+  gap: $spacing-05;
 }

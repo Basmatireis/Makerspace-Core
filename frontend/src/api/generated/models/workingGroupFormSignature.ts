@@ -19,10 +19,13 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type WorkingGroupProjectPaidFrom = typeof WorkingGroupProjectPaidFrom[keyof typeof WorkingGroupProjectPaidFrom];
-
-
-export const WorkingGroupProjectPaidFrom = {
-  group: 'group',
-  external: 'external',
-} as const;
+export interface WorkingGroupFormSignature {
+  signer: string;
+  issuer: string;
+  /** The document was not changed after this signature. */
+  intact: boolean;
+  /** The certificate says it is a qualified one, such as ID Austria. */
+  qualified: boolean;
+  /** @nullable */
+  signedAt?: string | null;
+}

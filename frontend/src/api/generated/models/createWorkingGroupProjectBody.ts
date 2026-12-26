@@ -20,18 +20,22 @@
  */
 import type { Money } from './money';
 import type { UUIDv7 } from './uUIDv7';
+import type { WorkingGroupBudgetSource } from './workingGroupBudgetSource';
 
 export interface CreateWorkingGroupProjectBody {
-  groupId: UUIDv7;
+  groupId?: UUIDv7 | null;
+  /** The event the project is for. */
+  eventId?: UUIDv7 | null;
   /**
      * @minLength 1
      * @maxLength 120
      */
   title: string;
-  /** @maxLength 1000 */
+  /** @maxLength 2000 */
   goal: string;
-  /** @maxLength 1000 */
-  benefit: string;
+  budgetSource: WorkingGroupBudgetSource;
+  /** The group whose budget pays; needed for `group`, otherwise empty. */
+  budgetGroupId?: UUIDv7 | null;
   /** @nullable */
   startsOn?: string | null;
   /** @nullable */
@@ -43,7 +47,6 @@ export interface CreateWorkingGroupProjectBody {
   people: number;
   plannedIncome: Money;
   alcohol: boolean;
+  /** Tells HTU on the Projektantrag that an advance will be asked for. */
   advanceRequested: boolean;
-  /** Null: the whole planned amount. */
-  advanceAmount?: Money | null;
 }

@@ -18,14 +18,11 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { Version } from './version';
+import type { UUIDv7 } from './uUIDv7';
+import type { WorkingGroupBudgetChoice } from './workingGroupBudgetChoice';
 
-export interface SendWorkingGroupProjectToWiRefRequest {
-  expectedVersion: Version;
-  /**
-     * A PNG image, base64 encoded (at most 512 KiB); needed when the project has no stored signature.
-     * @maxLength 700000
-     */
-  signature?: string;
-  useSavedSignature?: boolean;
+export interface SetEventMoneyRequest {
+  workingGroupId?: UUIDv7 | null;
+  budget: WorkingGroupBudgetChoice;
+  projectRequestNeeded: boolean;
 }

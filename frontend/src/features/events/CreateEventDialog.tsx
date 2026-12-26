@@ -1,13 +1,18 @@
-import { InlineNotification, Modal, TextInput, TimePicker } from '@carbon/react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Checkbox, InlineNotification, Modal, Select, SelectItem, TextInput, TimePicker } from '@carbon/react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
 import { createEvent } from '../../api/generated/events/events';
+import { setEventMoney } from '../../api/generated/working-groups/working-groups';
 import { DateInput } from '../../app/DateInput';
 import { dateInAppTimeZone } from '../../app/dateTime';
+import { useNotify } from '../../app/toasts';
 import { UnsavedChangesDialog } from '../../app/UnsavedChangesDialog';
 import { useLatestCallback } from '../../app/useLatestCallback';
 import { useUnsavedChanges } from '../../app/useUnsavedChanges';
+import { useCurrentUser } from '../auth/auth';
+import { hasPermission, PermissionId } from '../auth/permissions';
+import { orderGroups, workingGroupsOptions } from '../workinggroups/queries';
 import { ColorPicker } from './components/ColorPicker';
 import { FieldRow, FormSection, FormSections, OvernightHint } from './components/FormSection';
 import { PersonCombo, type PersonChoice } from './components/PersonCombo';
@@ -23,6 +28,8 @@ type Values = {
   end: string;
   color: string | null;
   owner: PersonChoice | null;
+  groupId: string;
+  startRequest: boolean;
 };
 
 const inOneWeek = () => dateInAppTimeZone(new Date(Date.now() + 7 * 86_400_000));
@@ -31,6 +38,9 @@ const inOneWeek = () => dateInAppTimeZone(new Date(Date.now() + 7 * 86_400_000))
 export function CreateEventDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const client = useQueryClient();
+  const notify = useNotify();
+  const withMoney = hasPermission(useCurrentUser(), PermissionId.working_groupsread);
+  const groups = useQuery({ ...workingGroupsOptions, enabled: open && withMoney });
   const form = useForm<Values>({
     defaultValues: {
       name: '',
@@ -40,13 +50,15 @@ export function CreateEventDialog({ open, onClose }: { open: boolean; onClose: (
       end: '14:00',
       color: null,
       owner: null,
+      groupId: '',
+      startRequest: true,
     },
   });
   const guard = useUnsavedChanges({ isDirty: form.formState.isDirty, onDiscard: () => form.reset() });
   const create = useMutation({
-    mutationFn: (value: Values) => {
+    mutationFn: async (value: Values) => {
       const location = value.location.trim() || null;
-      return createEvent({
+      const event = await createEvent({
         name: value.name.trim(),
         location,
         ownerPersonId: value.owner?.id ?? null,
@@ -59,10 +71,28 @@ export function CreateEventDialog({ open, onClose }: { open: boolean; onClose: (
           isPublic: true,
         },
       });
+      if (value.groupId) {
+        try {
+          await setEventMoney(event.id, {
+            workingGroupId: value.groupId,
+            budget: { source: 'group', groupId: value.groupId },
+            projectRequestNeeded: true,
+          });
+        } catch {
+          // The event exists; the group can still be chosen on its Money tab.
+          notify({ kind: 'warning', title: 'The working group was not saved', subtitle: 'Choose it under Money.' });
+        }
+      }
+      return event;
     },
-    onSuccess: async (event) => {
+    onSuccess: async (event, value) => {
       await invalidateEvents(client);
-      guard.bypassAfterSubmit(() => void navigate(`/events/${event.id}`, { replace: true }));
+      guard.bypassAfterSubmit(
+        () =>
+          void navigate(`/events/${event.id}${withMoney && value.startRequest ? '?tab=money&request=new' : ''}`, {
+            replace: true,
+          }),
+      );
     },
   });
   const requestClose = useLatestCallback(() => {
@@ -172,6 +202,29 @@ export function CreateEventDialog({ open, onClose }: { open: boolean; onClose: (
               )}
             />
           </FormSection>
+          {withMoney && (
+            <FormSection title="Money">
+              <Select id="ev-new-group" labelText="Working group (optional)" {...form.register('groupId')}>
+                <SelectItem value="" text="No working group" />
+                {orderGroups(groups.data?.items ?? []).map((group) => (
+                  <SelectItem key={group.id} value={group.id} text={group.name} />
+                ))}
+              </Select>
+              <Controller
+                name="startRequest"
+                control={form.control}
+                render={({ field }) => (
+                  <Checkbox
+                    id="ev-new-request"
+                    labelText="Start a project request for it"
+                    helperText="You can also do that later, or not at all."
+                    checked={field.value}
+                    onChange={(_, { checked }) => field.onChange(checked)}
+                  />
+                )}
+              />
+            </FormSection>
+          )}
         </FormSections>
       </Modal>
       <UnsavedChangesDialog guard={guard} />

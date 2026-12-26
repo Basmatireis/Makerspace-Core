@@ -30,4 +30,9 @@ export interface WorkingGroupRequestDefaultsInput {
   responsiblePersonId?: UUIDv7 | null;
   /** @maxLength 80 */
   place: string;
+  /**
+     * Gets the awareness concepts besides the wiRef address; empty: nobody else.
+     * @maxLength 200
+     */
+  awarenessEmail?: string;
 }

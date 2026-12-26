@@ -1,115 +1,153 @@
-import { useEffect, useRef, useState } from 'react';
-import { Button, Checkbox, Select, SelectItem, TextArea, TextInput } from '@carbon/react';
-import { Attachment } from '@carbon/icons-react';
+import { useState } from 'react';
+import { Checkbox, Select, SelectItem, TextArea, TextInput } from '@carbon/react';
+import { useQuery } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
-import type { WorkingGroupProject, WorkingGroupProjectItem, WorkingGroupSummary } from '../../api/generated/models';
+import type { WorkingGroupBudgetChoice, WorkingGroupProject, WorkingGroupSummary } from '../../api/generated/models';
 import {
   completeWorkingGroupProject,
   createWorkingGroupProject,
-  createWorkingGroupProjectItem,
-  createWorkingGroupProjectOffer,
-  declineWorkingGroupProject,
-  putWorkingGroupFinanceSignature,
-  recordWorkingGroupProjectWiRefDecision,
-  sendWorkingGroupProjectToWiRef,
-  returnWorkingGroupProject,
+  setWorkingGroupProjectBudget,
   updateWorkingGroupProject,
-  updateWorkingGroupProjectItem,
-  uploadWorkingGroupProjectOfferFile,
+  uploadWorkingGroupProjectAwarenessConcept,
 } from '../../api/generated/working-groups/working-groups';
-import { DateInput } from '../../app/DateInput';
-import { fromCents, moneyInputText, parseMoneyInput, toCents } from '../orders/money';
-import { formatMoney } from '../orders/formatting';
-import { ACCEPTED_FILES, fileProblem } from './financeModel';
-import { Shell } from './PurchaseDialogs';
-import { SignatureField, type SignatureValue } from './SignatureField';
-import { SIGNATURE_REQUIRED, createErrorText, fieldErrorText, taskErrorText, useWgMutation } from './useWgMutation';
 import { ApiError } from '../../api/http-client';
 import { refusedFieldOf } from '../../api/refusedField';
+import { DateInput } from '../../app/DateInput';
+import { useNotify } from '../../app/toasts';
+import { fromCents, moneyInputText, parseMoneyInput, toCents } from '../orders/money';
+import { BudgetSelect } from './BudgetSelect';
+import { budgetChoice, budgetValue } from './budgetModel';
+import { FilePick, Shell } from './DialogShell';
+import { fileHeaders, fileProblem } from './financeModel';
+import { conceptDue, conceptHint } from './formModel';
+import { orderGroups, workingGroupsOptions } from './queries';
+import { formatDateOnly } from './taskModel';
+import { createErrorText, fieldErrorText, taskErrorText, useWgMutation } from './useWgMutation';
 
-const MARKED_PROJECT_FIELDS = ['title', 'endsOn', 'people', 'plannedIncome', 'advanceAmount'] as const;
+const MARKED_FIELDS = ['title', 'endsOn', 'people', 'plannedIncome'] as const;
 
-const moneyRule = (value: string) => parseMoneyInput(value) !== null || 'Enter an amount.';
+const pdfProblem = (file: File | null) => (file && file.type !== 'application/pdf' ? 'Only a PDF.' : fileProblem(file));
+
+/** The event a new project is for: it brings its name, its days, its group and its budget. */
+export interface ProjectEvent {
+  id: string;
+  name: string;
+  startsOn: string;
+  endsOn: string;
+  groupId?: string | null;
+  budget: WorkingGroupBudgetChoice;
+}
 
 interface ProjectValues {
   groupId: string;
+  budget: string;
   title: string;
   goal: string;
-  benefit: string;
   startsOn: string;
   endsOn: string;
   people: string;
   plannedIncome: string;
   alcohol: boolean;
   advanceRequested: boolean;
-  advanceAmount: string;
+  concept: File | null;
 }
 
-/** "Start a project" and "Edit": no cost plan and no "Paid from" here. */
+function startValues(
+  project: WorkingGroupProject | undefined,
+  event: ProjectEvent | undefined,
+  groupId: string,
+): ProjectValues {
+  return {
+    groupId: project ? (project.groupId ?? '') : event ? (event.groupId ?? '') : groupId,
+    budget: project
+      ? budgetValue(project.budgetSource, project.budgetGroupId)
+      : event
+        ? budgetValue(event.budget.source, event.budget.groupId)
+        : groupId || 'shared',
+    title: project?.title ?? event?.name ?? '',
+    goal: project?.goal ?? '',
+    startsOn: project?.startsOn ?? event?.startsOn ?? '',
+    endsOn: project?.endsOn ?? event?.endsOn ?? '',
+    people: String(project?.people ?? (event ? '' : 0)),
+    plannedIncome: moneyInputText(toCents(project?.plannedIncome ?? '0')),
+    alcohol: project?.alcohol ?? false,
+    advanceRequested: project?.advanceRequested ?? false,
+    concept: null,
+  };
+}
+
+/** "Start a project" and "Edit". The costs are planned on the project's own page. */
 export function ProjectDialog({
   groups,
   initialGroupId,
   project,
+  event,
   onClose,
   onSaved,
 }: {
-  groups: readonly WorkingGroupSummary[];
+  /** The groups the viewer may start a project in. */
+  groups: readonly Pick<WorkingGroupSummary, 'id' | 'name'>[];
   initialGroupId: string;
   project?: WorkingGroupProject;
+  event?: ProjectEvent;
   onClose: () => void;
   onSaved?: (project: WorkingGroupProject) => void;
 }) {
-  const { control, register, handleSubmit, watch, formState, setError } = useForm<ProjectValues>({
-    defaultValues: {
-      groupId: project?.groupId ?? (initialGroupId || groups[0]?.id || ''),
-      title: project?.title ?? '',
-      goal: project?.goal ?? '',
-      benefit: project?.benefit ?? '',
-      startsOn: project?.startsOn ?? '',
-      endsOn: project?.endsOn ?? '',
-      people: String(project?.people ?? 1),
-      plannedIncome: moneyInputText(toCents(project?.plannedIncome ?? '0')),
-      alcohol: project?.alcohol ?? false,
-      advanceRequested: project?.advanceRequested ?? false,
-      advanceAmount: project?.advanceAmount ? moneyInputText(toCents(project.advanceAmount)) : '',
-    },
+  const notify = useNotify();
+  const allGroups = useQuery(workingGroupsOptions);
+  const { control, register, handleSubmit, watch, formState, setError, getValues, setValue } = useForm<ProjectValues>({
+    defaultValues: startValues(project, event, initialGroupId),
   });
-  const advance = watch('advanceRequested');
+  const people = Number(watch('people')) || 0;
+  const startsOn = watch('startsOn');
+  const concept = conceptHint(people, watch('alcohol'));
   const save = useWgMutation(async (values: ProjectValues) => {
+    const budget = budgetChoice(values.budget);
+    const count = Number(values.people);
     const body = {
       title: values.title.trim(),
       goal: values.goal.trim(),
-      benefit: values.benefit.trim(),
+      budgetSource: budget.source,
+      budgetGroupId: budget.groupId ?? null,
       startsOn: values.startsOn || null,
       endsOn: values.endsOn || null,
-      people: Number(values.people),
-      plannedIncome: fromCents(parseMoneyInput(values.plannedIncome) ?? 0),
-      alcohol: values.alcohol,
+      people: count,
+      plannedIncome: fromCents(count > 0 ? (parseMoneyInput(values.plannedIncome) ?? 0) : 0),
+      alcohol: count > 0 && values.alcohol,
       advanceRequested: values.advanceRequested,
-      advanceAmount:
-        values.advanceRequested && values.advanceAmount.trim() !== ''
-          ? fromCents(parseMoneyInput(values.advanceAmount) ?? 0)
-          : null,
     };
     const saved = project
       ? await updateWorkingGroupProject(project.id, { ...body, expectedVersion: project.version })
-      : await createWorkingGroupProject({ ...body, groupId: values.groupId });
+      : await createWorkingGroupProject({ ...body, groupId: values.groupId || null, eventId: event?.id ?? null });
+    if (count > 0 && values.concept) {
+      try {
+        await uploadWorkingGroupProjectAwarenessConcept(saved.id, values.concept, {
+          headers: fileHeaders(values.concept),
+        });
+      } catch {
+        // The project itself is saved; the concept can be attached on its page.
+        notify({ kind: 'warning', title: 'The awareness concept was not attached', subtitle: 'Try it again below.' });
+      }
+    }
     onSaved?.(saved);
   });
-  const submit = handleSubmit((values) => save.mutate(values, { onSuccess: onClose }));
   // A field the server refused is marked at the field, too.
-  useEffect(() => {
-    const field = save.error instanceof ApiError ? refusedFieldOf(save.error.data) : undefined;
-    const message = fieldErrorText(save.error);
-    if (field && message && (MARKED_PROJECT_FIELDS as readonly string[]).includes(field)) {
-      setError(field as (typeof MARKED_PROJECT_FIELDS)[number], { type: 'server', message });
-    }
-  }, [save.error, setError]);
+  const submit = handleSubmit((values) =>
+    save.mutate(values, {
+      onSuccess: onClose,
+      onError: (error) => {
+        const field = error instanceof ApiError ? refusedFieldOf(error.data) : undefined;
+        const marked = MARKED_FIELDS.find((name) => name === field);
+        const message = fieldErrorText(error);
+        if (marked && message) setError(marked, { type: 'server', message });
+      },
+    }),
+  );
 
   return (
     <Shell
       heading={project ? 'Edit project' : 'New project'}
-      label={groups.length === 1 || project ? (project?.groupName ?? groups[0]?.name) : undefined}
+      label={event?.name ?? project?.groupName}
       primary={project ? 'Save' : 'Start project'}
       size="md"
       pending={save.isPending}
@@ -121,452 +159,246 @@ export function ProjectDialog({
       onClose={onClose}
       onSubmit={() => void submit()}
     >
-      {!project && groups.length > 1 && (
-        <Select id="wg-pj-group" labelText="Working group" {...register('groupId')}>
-          {groups.map((group) => (
-            <SelectItem key={group.id} value={group.id} text={group.name} />
-          ))}
-        </Select>
-      )}
       <TextInput
         id="wg-pj-title"
         labelText="Title"
         invalid={Boolean(formState.errors.title)}
         invalidText={formState.errors.title?.message}
-        {...register('title', { validate: (v) => v.trim() !== '' || 'Enter a title.' })}
+        {...register('title', { validate: (value) => value.trim() !== '' || 'Enter a title.' })}
       />
-      <TextArea id="wg-pj-goal" labelText="What we want to do" rows={2} {...register('goal')} />
-      <TextArea id="wg-pj-benefit" labelText="What it improves" rows={2} {...register('benefit')} />
+      <TextArea
+        id="wg-pj-goal"
+        labelText="What is it for?"
+        helperText="Short. This text goes on the form for HTU."
+        rows={3}
+        {...register('goal')}
+      />
       <div className="wg-grid2">
+        {!project && (
+          <Select
+            id="wg-pj-group"
+            labelText="Working group"
+            {...register('groupId', {
+              // The budget follows the group until somebody chooses another one.
+              onChange: (change: { target: { value: string } }) => {
+                if (!formState.dirtyFields.budget) {
+                  setValue('budget', change.target.value || 'shared', { shouldDirty: false });
+                }
+              },
+            })}
+          >
+            <SelectItem value="" text="No working group" />
+            {groups.map((group) => (
+              <SelectItem key={group.id} value={group.id} text={group.name} />
+            ))}
+          </Select>
+        )}
         <Controller
           control={control}
-          name="startsOn"
+          name="budget"
+          rules={{ required: true }}
           render={({ field }) => (
-            <DateInput id="wg-pj-from" labelText="From" value={field.value} onChange={field.onChange} />
-          )}
-        />
-        <Controller
-          control={control}
-          name="endsOn"
-          rules={{
-            validate: (v, values) => !v || !values.startsOn || v >= values.startsOn || 'Until must not be before From.',
-          }}
-          render={({ field, fieldState }) => (
-            <DateInput
-              id="wg-pj-until"
-              labelText="Until"
+            <BudgetSelect
+              id="wg-pj-budget"
+              groups={orderGroups(allGroups.data?.items ?? [])}
               value={field.value}
               onChange={field.onChange}
-              invalid={Boolean(fieldState.error)}
-              invalidText={fieldState.error?.message}
             />
           )}
         />
       </div>
+      {event && !project ? (
+        <p className="wg-helper">
+          Date from the event: {formatDateOnly(event.startsOn)}
+          {event.endsOn !== event.startsOn && ` to ${formatDateOnly(event.endsOn)}`}
+        </p>
+      ) : (
+        <div className="wg-grid2">
+          <Controller
+            control={control}
+            name="startsOn"
+            render={({ field }) => (
+              <DateInput id="wg-pj-from" labelText="From" value={field.value} onChange={field.onChange} />
+            )}
+          />
+          <Controller
+            control={control}
+            name="endsOn"
+            rules={{
+              validate: (value) =>
+                !value || !getValues('startsOn') || value >= getValues('startsOn') || 'Until must not be before From.',
+            }}
+            render={({ field, fieldState }) => (
+              <DateInput
+                id="wg-pj-until"
+                labelText="Until"
+                value={field.value}
+                onChange={field.onChange}
+                invalid={Boolean(fieldState.error)}
+                invalidText={fieldState.error?.message}
+              />
+            )}
+          />
+        </div>
+      )}
       <div className="wg-grid2">
         <TextInput
           id="wg-pj-people"
           labelText="People taking part"
+          helperText={event ? undefined : '0 if it is not an event'}
           inputMode="numeric"
           invalid={Boolean(formState.errors.people)}
           invalidText={formState.errors.people?.message}
           {...register('people', {
-            validate: (v) =>
-              (v.trim() !== '' && Number.isInteger(Number(v)) && Number(v) >= 0) ||
-              'Enter a whole number of 0 or more.',
+            validate: (value) =>
+              (/^\d+$/.test(value.trim()) && (!event || Number(value) > 0)) ||
+              (event ? 'Enter how many people you expect.' : 'Enter a whole number of 0 or more.'),
           })}
         />
-        <TextInput
-          id="wg-pj-income"
-          labelText="Planned income"
-          inputMode="decimal"
-          invalid={Boolean(formState.errors.plannedIncome)}
-          invalidText={formState.errors.plannedIncome?.message}
-          {...register('plannedIncome', { validate: moneyRule })}
-        />
-      </div>
-      <Controller
-        control={control}
-        name="alcohol"
-        render={({ field }) => (
-          <Checkbox
-            id="wg-pj-alcohol"
-            labelText="Alcohol is served"
-            checked={field.value}
-            onChange={(_, { checked }) => field.onChange(checked)}
+        {people > 0 && (
+          <TextInput
+            id="wg-pj-income"
+            labelText="Expected income"
+            inputMode="decimal"
+            invalid={Boolean(formState.errors.plannedIncome)}
+            invalidText={formState.errors.plannedIncome?.message}
+            {...register('plannedIncome', {
+              validate: (value) => parseMoneyInput(value) !== null || 'Enter an amount.',
+            })}
           />
         )}
-      />
-      <Controller
+      </div>
+      {people > 0 && (
+        <>
+          <CheckField control={control} name="alcohol" id="wg-pj-alcohol" label="There is alcohol" />
+          <Controller
+            control={control}
+            name="concept"
+            rules={{ validate: (value) => pdfProblem(value) ?? true }}
+            render={({ field, fieldState }) => (
+              <FilePick
+                label="Awareness concept (PDF)"
+                accept="application/pdf"
+                hint={
+                  concept.advised && startsOn
+                    ? `${concept.text} HTU wants it by ${formatDateOnly(conceptDue(startsOn))}.`
+                    : concept.text
+                }
+                file={field.value}
+                current={project?.hasAwarenessConcept ? 'Attached' : undefined}
+                invalidText={fieldState.error?.message}
+                onPick={field.onChange}
+              />
+            )}
+          />
+        </>
+      )}
+      <CheckField
         control={control}
         name="advanceRequested"
-        render={({ field }) => (
-          <Checkbox
-            id="wg-pj-advance"
-            labelText="Ask HTU for an advance"
-            checked={field.value}
-            onChange={(_, { checked }) => field.onChange(checked)}
-          />
-        )}
+        id="wg-pj-advance"
+        label="We need an advance"
+        helperText="Only a note on the form. You ask for the money once HTU has approved the project."
       />
-      {advance && (
-        <TextInput
-          id="wg-pj-advance-amount"
-          labelText="Advance amount"
-          helperText="Empty = whole planned amount."
-          inputMode="decimal"
-          invalid={Boolean(formState.errors.advanceAmount)}
-          invalidText={formState.errors.advanceAmount?.message}
-          {...register('advanceAmount', {
-            validate: (v) => v.trim() === '' || parseMoneyInput(v) !== null || 'Enter an amount.',
-          })}
+    </Shell>
+  );
+}
+
+function CheckField({
+  control,
+  name,
+  id,
+  label,
+  helperText,
+}: {
+  control: ReturnType<typeof useForm<ProjectValues>>['control'];
+  name: 'alcohol' | 'advanceRequested';
+  id: string;
+  label: string;
+  helperText?: string;
+}) {
+  return (
+    <Controller
+      control={control}
+      name={name}
+      render={({ field }) => (
+        <Checkbox
+          id={id}
+          labelText={label}
+          helperText={helperText}
+          checked={field.value}
+          onChange={(_, { checked }) => field.onChange(checked)}
         />
       )}
-      {!project && (
-        <p className="wg-helper">You plan the costs on the next page. Nothing is sent before you hand it in.</p>
-      )}
-    </Shell>
+    />
   );
 }
 
-interface ItemValues {
-  text: string;
-  amount: string;
-  link: string;
-  note: string;
-}
-
-export function ItemDialog({
-  project,
-  item,
-  onClose,
-}: {
-  project: WorkingGroupProject;
-  item?: WorkingGroupProjectItem;
-  onClose: () => void;
-}) {
-  const { register, handleSubmit, formState } = useForm<ItemValues>({
-    defaultValues: {
-      text: item?.text ?? '',
-      amount: item ? moneyInputText(toCents(item.plannedAmount)) : '',
-      link: item?.link ?? '',
-      note: item?.note ?? '',
-    },
-  });
-  const save = useWgMutation((values: ItemValues) => {
-    const body = {
-      text: values.text.trim(),
-      plannedAmount: fromCents(parseMoneyInput(values.amount) ?? 0),
-      link: values.link.trim() || undefined,
-      note: values.note.trim() || undefined,
-    };
-    return item
-      ? updateWorkingGroupProjectItem(project.id, item.id, { ...body, expectedVersion: project.version })
-      : createWorkingGroupProjectItem(project.id, body);
-  });
-  const submit = handleSubmit((values) => save.mutate(values, { onSuccess: onClose }));
-  return (
-    <Shell
-      heading={item ? 'Edit item' : 'Add item'}
-      label={project.title}
-      size="md"
-      primary="Save"
-      pending={save.isPending}
-      error={save.isError ? taskErrorText(save.error, 'Check the fields and try again.') : undefined}
-      onClose={onClose}
-      onSubmit={() => void submit()}
-    >
-      <TextInput
-        id="wg-item-text"
-        labelText="Item"
-        invalid={Boolean(formState.errors.text)}
-        invalidText={formState.errors.text?.message}
-        {...register('text', { validate: (v) => v.trim() !== '' || 'Enter the item.' })}
-      />
-      <div className="wg-grid2">
-        <TextInput
-          id="wg-item-amount"
-          labelText="Planned cost"
-          helperText="In total, not per piece."
-          inputMode="decimal"
-          invalid={Boolean(formState.errors.amount)}
-          invalidText={formState.errors.amount?.message}
-          {...register('amount', { validate: moneyRule })}
-        />
-        <TextInput id="wg-item-link" labelText="Link" {...register('link')} />
-      </div>
-      <TextArea id="wg-item-note" labelText="Note" rows={2} {...register('note')} />
-    </Shell>
-  );
-}
-
-export function OfferDialog({
-  project,
-  item,
-  onClose,
-}: {
-  project: WorkingGroupProject;
-  item: WorkingGroupProjectItem;
-  onClose: () => void;
-}) {
-  const [shop, setShop] = useState('');
-  const [price, setPrice] = useState('');
-  const [file, setFile] = useState<File | null>(null);
-  const [touched, setTouched] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const cents = parseMoneyInput(price);
-  const save = useWgMutation(async () => {
-    const saved = await createWorkingGroupProjectOffer(project.id, item.id, {
-      expectedVersion: project.version,
-      shop: shop.trim(),
-      price: fromCents(cents ?? 0),
-    });
-    if (file) {
-      const offer = saved.items
-        .find((i) => i.id === item.id)
-        ?.offers.find((o) => !item.offers.some((x) => x.id === o.id));
-      if (offer) {
-        await uploadWorkingGroupProjectOfferFile(project.id, offer.id, file, {
-          headers: { 'Content-Type': file.type || 'application/octet-stream' },
-        });
-      }
-    }
-  });
-  const problem = fileProblem(file);
-  return (
-    <Shell
-      heading="Add an offer"
-      label={project.title}
-      size="md"
-      primary="Add"
-      pending={save.isPending}
-      error={save.isError ? taskErrorText(save.error, 'The offer was not saved.') : undefined}
-      onClose={onClose}
-      onSubmit={() => {
-        setTouched(true);
-        if (shop.trim() !== '' && cents !== null && cents > 0 && !problem)
-          save.mutate(undefined, { onSuccess: onClose });
-      }}
-    >
-      <p>{item.text}</p>
-      <div className="wg-grid2">
-        <TextInput
-          id="wg-offer-shop"
-          labelText="Shop"
-          value={shop}
-          invalid={touched && shop.trim() === ''}
-          invalidText="Enter the shop."
-          onChange={(e) => setShop(e.target.value)}
-        />
-        <TextInput
-          id="wg-offer-price"
-          labelText="Price"
-          inputMode="decimal"
-          value={price}
-          invalid={touched && (cents === null || cents <= 0)}
-          invalidText="Enter the price."
-          onChange={(e) => setPrice(e.target.value)}
-        />
-      </div>
-      <div>
-        <input
-          ref={input}
-          type="file"
-          className="wg-visually-hidden"
-          tabIndex={-1}
-          accept={ACCEPTED_FILES}
-          aria-label="Offer file"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-        />
-        <Button kind="tertiary" size="md" renderIcon={Attachment} onClick={() => input.current?.click()}>
-          {file ? file.name : 'Choose the offer file'}
-        </Button>
-        {problem && <p className="wg-buyrow__error">{problem}</p>}
-      </div>
-    </Shell>
-  );
-}
-
-/** "Return with a comment" and "Decline": the reason is required. */
-export function ReasonDialog({
-  project,
-  mode,
-  onClose,
-}: {
-  project: WorkingGroupProject;
-  mode: 'return' | 'decline' | 'wiref-decline';
-  onClose: () => void;
-}) {
-  const [reason, setReason] = useState('');
-  const [touched, setTouched] = useState(false);
-  const save = useWgMutation(() => {
-    const body = { expectedVersion: project.version, reason: reason.trim() };
-    return mode === 'return'
-      ? returnWorkingGroupProject(project.id, body)
-      : declineWorkingGroupProject(project.id, body);
-  });
-  const heading = { return: 'Return with a comment', decline: 'Decline', 'wiref-decline': 'The WiRef declined it' }[
-    mode
-  ];
-  return (
-    <Shell
-      heading={heading}
-      primary={mode === 'return' ? 'Return' : 'Decline'}
-      pending={save.isPending}
-      error={save.isError ? taskErrorText(save.error, 'It could not be saved. Reload and try again.') : undefined}
-      onClose={onClose}
-      onSubmit={() => {
-        setTouched(true);
-        if (reason.trim() !== '') save.mutate(undefined, { onSuccess: onClose });
-      }}
-    >
-      <p>{project.title}</p>
-      <TextArea
-        id="wg-pj-reason"
-        labelText={mode === 'return' ? 'Comment' : 'Reason'}
-        rows={3}
-        maxCount={500}
-        enableCounter={false}
-        value={reason}
-        invalid={touched && reason.trim() === ''}
-        invalidText="Write a reason."
-        onChange={(e) => setReason(e.target.value)}
-      />
-    </Shell>
-  );
-}
-
-/** "WiRef approved it": the number and, per item that needs offers, the offer the WiRef chose. */
-export function WiRefDecisionDialog({ project, onClose }: { project: WorkingGroupProject; onClose: () => void }) {
-  const [number, setNumber] = useState(project.wirefNumber ?? '');
-  const [chosen, setChosen] = useState<Record<string, string>>(() =>
-    Object.fromEntries(project.items.filter((i) => i.chosenOfferId).map((i) => [i.id, i.chosenOfferId as string])),
-  );
-  const [touched, setTouched] = useState(false);
-  const needing = project.items.filter((item) => item.needsOffers);
-  const missing = needing.some((item) => !chosen[item.id]);
-  const save = useWgMutation(() =>
-    recordWorkingGroupProjectWiRefDecision(project.id, {
-      expectedVersion: project.version,
-      number: number.trim(),
-      chosenOffers: needing.map((item) => ({ itemId: item.id, offerId: chosen[item.id] })),
-    }),
-  );
-  return (
-    <Shell
-      heading="WiRef approved it"
-      primary="Save"
-      pending={save.isPending}
-      error={save.isError ? taskErrorText(save.error, 'It could not be saved. Check the fields.') : undefined}
-      onClose={onClose}
-      onSubmit={() => {
-        setTouched(true);
-        if (number.trim() !== '' && !missing) save.mutate(undefined, { onSuccess: onClose });
-      }}
-    >
-      <TextInput
-        id="wg-wiref-number"
-        labelText="WiRef number"
-        value={number}
-        invalid={touched && number.trim() === ''}
-        invalidText="Enter the number."
-        onChange={(e) => setNumber(e.target.value)}
-      />
-      {needing.map((item) => (
-        <Select
-          key={item.id}
-          id={`wg-wiref-offer-${item.id}`}
-          labelText={`Offer for ${item.text}`}
-          value={chosen[item.id] ?? ''}
-          invalid={touched && !chosen[item.id]}
-          invalidText="Choose an offer."
-          onChange={(e) => setChosen({ ...chosen, [item.id]: e.target.value })}
-        >
-          <SelectItem value="" text="Choose an offer" />
-          {item.offers.map((offer) => (
-            <SelectItem key={offer.id} value={offer.id} text={`${offer.shop} · ${formatMoney(offer.price)}`} />
-          ))}
-        </Select>
-      ))}
-    </Shell>
-  );
-}
-
-export function CompleteDialog({ project, onClose }: { project: WorkingGroupProject; onClose: () => void }) {
+/** Closing a project, with a few words on how it went. */
+export function CloseProjectDialog({ project, onClose }: { project: WorkingGroupProject; onClose: () => void }) {
   const [report, setReport] = useState(project.completionReport ?? '');
   const save = useWgMutation(() =>
     completeWorkingGroupProject(project.id, { expectedVersion: project.version, report: report.trim() || undefined }),
   );
   return (
     <Shell
-      heading="Complete the project"
-      primary="Complete"
+      heading="Close the project"
+      label={project.title}
+      primary="Close project"
       pending={save.isPending}
-      error={save.isError ? taskErrorText(save.error, 'It could not be completed.') : undefined}
+      error={save.isError ? taskErrorText(save.error, 'It could not be closed.') : undefined}
       onClose={onClose}
       onSubmit={() => save.mutate(undefined, { onSuccess: onClose })}
     >
+      {!project.settled && <p>Not everything is paid yet. Nothing more can be bought once the project is closed.</p>}
       <TextArea
         id="wg-pj-report"
-        labelText="Report"
-        rows={5}
+        labelText="How did it go? (optional)"
+        rows={4}
         maxCount={2000}
         enableCounter={false}
         value={report}
-        onChange={(e) => setReport(e.target.value)}
+        onChange={(event) => setReport(event.target.value)}
       />
     </Shell>
   );
 }
 
-/** Sending the request to the WiRef when the project has no stored signature: sign here, optionally keep it. */
-export function SendToWiRefDialog({ project, onClose }: { project: WorkingGroupProject; onClose: () => void }) {
-  const [signature, setSignature] = useState<SignatureValue>(null);
-  const [savedAvailable, setSavedAvailable] = useState(false);
-  const [keep, setKeep] = useState(false);
-  const [touched, setTouched] = useState(false);
-  const drawn = signature && 'png' in signature ? signature : null;
-  const send = useWgMutation(async () => {
-    if (!signature) return;
-    if (keep && drawn) {
-      const bytes = Uint8Array.from(atob(drawn.png), (c) => c.charCodeAt(0));
-      await putWorkingGroupFinanceSignature(new Blob([bytes], { type: 'image/png' }));
-    }
-    await sendWorkingGroupProjectToWiRef(project.id, {
+/** Management may let another budget pay, at any time. */
+export function ProjectBudgetDialog({ project, onClose }: { project: WorkingGroupProject; onClose: () => void }) {
+  const groups = useQuery(workingGroupsOptions);
+  const [value, setValue] = useState(budgetValue(project.budgetSource, project.budgetGroupId));
+  const [reason, setReason] = useState('');
+  const save = useWgMutation(() =>
+    setWorkingGroupProjectBudget(project.id, {
       expectedVersion: project.version,
-      ...(drawn ? { signature: drawn.png } : { useSavedSignature: true }),
-    });
-  });
+      budget: budgetChoice(value),
+      reason: reason.trim() || undefined,
+    }),
+  );
   return (
     <Shell
-      heading="Send to the WiRef"
-      primary="Send to the WiRef"
-      size="md"
-      pending={send.isPending}
-      error={
-        send.isError
-          ? taskErrorText(send.error, 'It could not be sent. Reload and try again.')
-          : touched && !signature
-            ? SIGNATURE_REQUIRED
-            : undefined
-      }
+      heading="Change the budget"
+      label={project.title}
+      primary="Save"
+      pending={save.isPending}
+      error={save.isError ? taskErrorText(save.error, 'It could not be saved.') : undefined}
       onClose={onClose}
-      onSubmit={() => {
-        setTouched(true);
-        if (signature) send.mutate(undefined, { onSuccess: onClose });
-      }}
+      onSubmit={() => save.mutate(undefined, { onSuccess: onClose })}
     >
-      <p>{project.title}</p>
-      <SignatureField onChange={setSignature} onSavedAvailable={setSavedAvailable} />
-      {!savedAvailable || drawn ? (
-        <Checkbox
-          id="wg-send-keep"
-          labelText="Keep this signature for my next requests"
-          checked={keep}
-          disabled={!drawn}
-          onChange={(_, { checked }) => setKeep(checked)}
-        />
-      ) : null}
+      <BudgetSelect
+        id="wg-pj-other-budget"
+        groups={orderGroups(groups.data?.items ?? [])}
+        value={value}
+        onChange={setValue}
+      />
+      <TextInput
+        id="wg-pj-budget-why"
+        labelText="Reason (optional)"
+        maxLength={500}
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+      />
     </Shell>
   );
 }
