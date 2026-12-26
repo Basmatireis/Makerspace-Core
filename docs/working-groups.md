@@ -114,29 +114,90 @@ The orders and the working groups do not depend on each other: the orders declar
 
 ## Purchases
 
-Members write down what the group wants as one or more items (item, link to the shop, amount, price each, optionally an offer or cart file) and say who buys it: **management** (a collective order) or **the requester** (buys it and gets the money back). A purchase moves from Waiting for approval to Approved (reserved), then to Ordered or Bought (spent) and to Arrived or Money returned; it can be declined with a reason. A purchase that reaches the **project threshold** "needs a project" and can only be declined or deleted. Whoever may act is told by the `can*` flags of the purchase: management approves and declines; the requester (or the group's lead) hands in the receipt of a purchase they bought themselves, with the actual amount (an amount that reaches the project threshold is refused); finance managers mark the money as returned. Offer, cart and receipt files are PDF, JPEG, PNG, GIF or WebP up to 10 MiB. While a purchase is waiting, its requester or the group's lead can attach or replace the offer or cart file. A finance manager can remove a purchase's personal data (`redactWorkingGroupPurchase`: the item text and link, the files, or both) in any status and in closed periods; no figure changes.
+Members write down what the group wants as one or more items (item, link to the shop, number of pieces, price of one piece, optionally an offer or cart file) and say how it is bought (`how`): by the **requester** (`self`, who gets the money back), by the requester **on an invoice to HTU** (`direct`, HTU pays the company) or by the **management** (`central`, a collective order). A purchase may belong to a project; purchases without one belong to a group.
+
+| Status                | Meaning                                                       |
+| --------------------- | ------------------------------------------------------------- |
+| `planned`             | part of a project that is not running yet                     |
+| `wanted`              | waits for the management                                      |
+| `returned`            | the management asks for a change, with a reason               |
+| `approved`            | may be bought; counts as Reserved                             |
+| `declined`            | not approved, optionally with a reason                        |
+| `ordered`, `received` | collective order; counts as Spent                             |
+| `bought`, `refunded`  | the invoice was handed in; the money arrived. Counts as Spent |
+
+- **Below the project threshold** (€100 in total by default) the management's approval in the app is enough. A purchase that reaches it "needs a project" and cannot be approved; "Turn into a project" makes a draft of it.
+- **Nothing is a dead end.** Until something is bought, the requester, the lead and finance managers change a purchase and the requester deletes it. A returned or declined one is asked for again by saving it. An approved one is asked for again when the item changes or the total grows, unless the plan of its running project covers it or a finance manager makes the change.
+- In a running project a purchase that fits into what is left of the plan is approved at once.
+- The buttons a person sees come from the `can*` flags of the purchase; the API enforces the same rules.
+- Offer, cart and invoice files are PDF, JPEG, PNG, GIF or WebP up to 10 MiB. A finance manager can remove a purchase's personal data (`redactWorkingGroupPurchase`: the item text and link, the files, or both) in any status and in closed periods; no figure changes.
 
 ## Collective orders
 
-Finance managers combine approved purchases of one period into a **collective order** (shop, optional invoice file, a project request when the total reaches the project threshold) and mark it as ordered; the purchases become ordered and count as spent. The invoice can be uploaded afterwards and deleted for good (`deleteWorkingGroupPurchaseOrderInvoice`, also in a closed period), and "It arrived" marks the order and its purchases as arrived.
+Finance managers combine approved `central` purchases of one period into a **collective order** and mark it as ordered; the purchases become ordered and count as spent. An order whose total reaches the project threshold names a running project or one of the standing project numbers of the rules. "It arrived" marks the order and its purchases as arrived. Its invoice goes to HTU like every other one, on an Eingangsrechnung (see [Forms of HTU](#forms-of-htu)). Invoice files from before these forms can still be downloaded and deleted.
 
 ## Rules
 
-Finance managers set two limits: the **project threshold** (from this amount a purchase or order needs a project) and the **offers threshold**, and keep the standing **project requests** (number and label) an order can refer to. Writes are guarded by a version (`expectedVersion`), so a stale save is refused.
+Finance managers set (Purchases › All groups › Rules and limits):
+
+- the **project threshold**: from this **total** a purchase or an order needs a project request (default €100),
+- the **offers threshold**: from this price **of one piece** an item needs three offers (default €500). Forty spools at €15 cost €600: that needs a project request, but no offers,
+- what stands on the Projektantrag for the unit and the responsible person,
+- the **awareness address**, which gets the awareness concepts of projects besides the wiRef,
+- the standing **project numbers** (number and label) of requests that were made outside the app,
+- the **PDFs of HTU** the app fills in, see [Forms of HTU](#forms-of-htu).
+
+Writes are guarded by a version (`expectedVersion`), so a stale save is refused.
 
 ## Projects
 
-A **project** is the plan for a larger spend of one group: title, what the group wants to do, what it improves, from and until, people taking part, planned income, alcohol, an optional advance from HTU, and a **cost plan** of items (text, planned cost in total, link, note). Items that reach the offers threshold need **three offers** (shop, price, file); the other items need a purchase with a link or a file. A finance manager can make an **exception** for a single item (`setWorkingGroupProjectItemOffersWaiver`, until the project is completed or declined, recorded in the history as `offers_waived` or `offers_required`): the item then has `offersWaived` set, does not need three offers and, like an item below the threshold, needs a purchase with a link or a file; the WiRef decision asks for no offer for it. When the lead or requester later changes the text or amount of an exempt item, the exception ends and the item needs its offers again. Members of the group see their projects, finance managers see all of them; for everybody else a project does not exist.
+A **project** is the plan for a larger spend: title, one text about what it is for, from and until, people taking part, planned income, alcohol, the budget that pays, optionally a working group and an event, and a **cost plan** of items (text, pieces, price of one piece, link, note). Members see the projects of their groups, a project without a group is seen by its requester, and finance managers and `working_groups.manage` see all; for everybody else a project does not exist (404).
 
-Status flow: Draft → Waiting for approval → (At the WiRef →) Running → Completed. Management can **return** a project with a comment (it becomes "Changes asked for" and is edited and handed in again) or **decline** it with a reason. The lead or requester edits the plan while the project is a draft or returned; finance managers may change it until it is completed or declined. The **checklist** of the API (`checklist.open`: `goal_missing`, `benefit_missing`, `items_missing`, `item_needs_purchase:<id>`, `item_needs_offers:<id>`) must be empty before the project can be handed in. A purchase of a group that reaches the project threshold can be turned into a draft project (`convertWorkingGroupPurchaseToProject`) that contains it as its first item. A purchase added to a draft or returned project without naming a cost plan item brings its own item (its text, estimated total and link). A purchase of the project that belongs to no item is listed under **Not in the plan**; whoever may edit the plan puts it into the plan with one click (`addWorkingGroupProjectPurchaseToPlan`), which adds such an item and links the purchase. Shop links may be typed without `https://` (`3djake.com` is stored as `https://3djake.com`); `http://` links are refused.
+- **Budget.** `budget` is a group's budget (not necessarily the group that does the project), the money kept back for everybody (`shared`) or money from elsewhere (`external`, which counts in no group). A finance manager changes it at any time (`setWorkingGroupProjectBudget`), but not while a counted purchase is in a closed period (409 `budget_period_closed`).
+- **Offers.** An item whose price of one piece reaches the offers threshold needs **three offers** (shop, price, file). A finance manager can make an exception for a single item (`setWorkingGroupProjectItemOffersWaiver`, recorded in the history); it ends when the lead or the requester later changes the text or price. The other items need a purchase with a link or a file.
+- **Checklist.** `checklist.open` must be empty before the project can be handed in (409 `project_checklist_open`).
+- **Purchases outside the plan** are listed under "Not in the plan"; whoever may edit the plan puts them in with one click (`addWorkingGroupProjectPurchaseToPlan`).
 
-Only finance managers decide. On approval they say **where the money comes from**: the group budget or an external source (for example HTU, which always goes to the WiRef). This can be changed later (`setWorkingGroupProjectPaidFrom`, recorded in the history), but not once a counted purchase of the project is in a closed period (409 `budget_period_closed`), because purchases of an externally paid project do not count in the group budget. A project goes to the WiRef when it is paid from an external source or its planned total reaches the project threshold; the WiRef decision records its number and, for each item that needs offers, the offer the WiRef chose (the item then keeps that price). If the WiRef declines, the project is declined. Running projects are completed with a report; a requested advance is marked as arrived by a finance manager.
+```
+draft → submitted → (wiref →) running → completed
+```
 
-## Projektantrag
+- Finance managers **approve**, **return** with a comment or **decline** with a reason. The lead or the requester takes a submitted or declined project back to draft (`reopenWorkingGroupProject`), changes it and hands it in again.
+- On approval a project goes to HTU (`wiref`) when its planned total reaches the project threshold or the money comes from elsewhere. Otherwise it runs at once.
+- At HTU the plan is locked, because it stands on the signed form. The decision records HTU's number and the offer it chose for each item with offers; the item then costs that offer. HTU can also send the request back (the project becomes `returned`) or decline it.
+- When a running project needs HTU only since its budget or plan changed, `requestMissing` says so and a finance manager prepares the Projektantrag (`createWorkingGroupProjectRequestForm`).
+- The lead and the requester change the plan while it is a draft or returned; finance managers also while it is submitted or running.
+- **Stop** (`stopped`) ends a project in `wiref` or `running`: what was not bought yet is declined, unsent forms are removed, what was bought is still paid.
+- **Complete** needs every purchase and the advance to be settled (409 `project_unsettled`); a finance manager may complete it anyway and can reopen it.
+- **Delete** works for draft, returned, declined and stopped projects in which nothing was bought. Purchases, forms and files are deleted with it.
 
-For the WiRef the server renders the **Projektantrag** PDF from the rules (kind and name of the unit, place, default responsible person), the project and the fields a finance manager edits in the approve dialog: kind of unit (Stv, UV, Referat/Studi-Lab), name of the unit, project name, from, until, description, people, planned maximum expenses and income, alcohol, advance, the Kostenstellenverantwortliche Person, place and date. `requestForm` of a project carries the prefilled values (finance managers only); `previewWorkingGroupProjectRequest` renders a preview without storing or sending anything. The PDF is rendered with the effective **Projektantrag template** of the PDF template editor (Settings › PDF templates, `pdf_templates.manage`; published version, else the built-in default, see [pdf-templates.md](pdf-templates.md)): one document with the form and the signature, the Vorschussantrag when an advance is requested, the cost plan with the comparison offers of the items that need them, and the planned purchases. The mail to the WiRef carries this one PDF (named by the template, `Projektantrag.pdf` by default) and the files of the offers and of the purchases; it is sent on approval or, when it was held back, with "Send to the WiRef" (`wirefRequestPending`). The sent PDF is stored once at send time and stays available (`downloadWorkingGroupProjectRequestPdf`); publishing a new template later does not change it. The signature is only placed into the rendered PDF; nothing new is stored for the template.
+**Awareness concept.** A project with people taking part can carry an awareness concept as PDF. The app points to it from 100 people or with alcohol, because the statutes of HTU ask for one then, but does not block. It goes to HTU with the Projektantrag and to the awareness address; attached later, it is mailed right away.
 
-The form needs a **signature**: drawn on screen, an uploaded PNG or JPEG image (placed and sized freely in the signature box, sent as a PNG of at most 512 KiB, base64) or the **saved signature** of the finance manager. "Keep this signature for my next requests" stores it (`putWorkingGroupFinanceSignature`). A saved signature can only be read, replaced and deleted by its owner and is never part of another person's data. Without a signature the request is refused with `signature_required`.
+## Forms of HTU
+
+HTU Graz pays only against its own signed forms. The app fills in HTU's **original PDFs** (embedded in `backend/internal/htuforms/originals`):
+
+| Form (`kind`)                         | When                                                       | Signatures                                  |
+| ------------------------------------- | ---------------------------------------------------------- | ------------------------------------------- |
+| Projektantrag (`project_request`)     | a project that HTU decides                                 | management                                  |
+| Eingangsrechnung (`incoming_invoice`) | every invoice: money back, paid by HTU, or from an advance | management                                  |
+| Vorschussantrag (`advance`)           | an advance for a running project                           | whoever gets the money, then the management |
+
+**The way of a form** is `sign` → `sent` → `done`, or `returned` / `declined` by HTU.
+
+1. **Download, sign, upload.** The app never draws a signature. The person downloads the filled PDF, signs it with an official digital signature (ID Austria) and uploads it. The upload is refused without a signature (`form_not_signed`), with a changed file (`form_signature_broken`) and when the values on it are not those of the form (`form_does_not_match`). A signature that is not a qualified one is accepted with a warning. The check reads what the file itself says; it does not ask the issuer whether a certificate was revoked. "The management" is any holder of `working_group_finances.manage`.
+2. **Send.** After a confirmation the app mails the signed form with its attachments to the wiRef address (Settings › Sales & invoicing › Invoicing; 409 `wiref_not_configured` without one). Attachments of a Projektantrag are the cost plan ([PDF template](pdf-templates.md)), the offers, the files of the planned purchases and the awareness concept; those of an Eingangsrechnung are the invoices. A form can also be signed and handed in **on paper** (`onPaper`); then nothing is mailed.
+3. **Answer.** HTU's answer comes by e-mail or bank transfer, so a finance manager records it: the money arrived, sent back with a reason (correct it, sign it again), or declined.
+
+**Invoices.** "Hand in the invoice" makes an Eingangsrechnung from one invoice and the purchases it covers. A person's invoices for the same project can share a form (up to 8) while it is unsigned. The **original** is the form in which the invoice arrived: a mail or PDF is the original as a file, a paper invoice has to be handed in on paper, and the app says so until it is done. Withdrawing a form opens its purchases again.
+
+**Newer versions.** When HTU publishes a new form, a finance manager uploads it in the rules (`uploadWorkingGroupFormTemplate`). The app checks that every field it fills in still exists (422 `form_fields_missing` lists the missing ones). The built-in form can be restored at any time. PDFs people upload are read with a time limit and without network access.
+
+**Account numbers.** An IBAN is typed for each form and never filled in from an earlier one. Only the payee, whoever created the form and finance managers see it and the PDF that shows it. When the money arrived or HTU declined, the IBAN and the signed copy that shows it are deleted; the same happens when the person is deleted.
+
+## Money of an event
+
+An event can have a working group, a budget and a project, each optional and independent of the others (`GET`/`PUT /events/{eventId}/money`, tab **Money** of the event). Most events need a project request, but not all: an organizer can say "Not needed". An event has at most one project. Whoever may see the event but not the project only learns that there is one.
 
 ## Data protection
 
@@ -148,8 +209,8 @@ Tickets, to-dos and comments are one privacy category ("Working group tickets an
 - **Dashboard** (people with `working_groups.read`): a lazily loaded **Pinboard** with three groups: **For you** (open tickets, to-dos and maintenance of the signed-in person that are overdue or due soon), **Machines that need attention** (every machine and place that is not ok; the status is read-only and links to the machine) and **Pinned** (makerspace notes, public notes, the group notes of the person's own groups and pinned events). A line below says how many machines are free and in use and links to the list.
 - **Working groups → Tickets & to-dos** (`/working-groups/tasks`, needs `working_groups.read`): one combined list of tickets, to-dos and maintenance that is due with the tabs "All groups" and one per group (`?group=<id>`, default the caller's first own group). The top row counts the open items (inbox, overdue, due this week, later) and shows the unassigned and the caller's own items; each of its columns and tiles filters the list. The list groups items by Inbox, Overdue, This week, Next week, Later, No due date and Done; on a group tab `?view=board` shows the board (Inbox, the group's columns, Done) whose cards people inside the group drag between columns (the detail panel's Column field does the same without dragging). The side panel plans, answers, closes and reopens tickets, edits assignee, due date and column inline (`expectedVersion`), shows comments and, for people outside, follows a ticket. Anybody writes a ticket; "New to-do" and the to-do list appear only for people inside a group; the lead and management edit the columns of a group.
 - **Settings → Working groups** (`/settings/working-groups`, needs `working_groups.read`): the tile appears only for people who can edit at least one group, which are those with `working_groups.manage` and the leads of a group. Leads see a tab for each group they lead and reach it with "Manage group" on the overview; management sees every group and can also create a group, rename it, choose the lead and delete it. Each tab edits the description, chat link and members, and names the machines and places. Those are assigned under Workshop › Machines.
-- **Working groups → Purchases** (`/working-groups/purchases`, for members of a group and for finance managers): tabs "All groups" (finance managers only) and one per group (`?group=<id>`); a budget card (free of given, period, Spent | Reserved | Free, Kept back on All groups) whose Spent and Reserved columns filter the list, the tiles "Waiting for approval" and "Your turn" (finance managers on All groups: "Collective order"), a searchable and filterable list grouped by stage with a detail panel, "Add purchases" and, for finance managers on All groups, "Rules and limits".
-- **Working groups → Projects** (`/working-groups/projects`, same visibility as Purchases; non-members get a short empty state): the same tabs and budget card, the tiles "Waiting for approval" (finance managers: "Waiting for you") and "Running", a list grouped by Waiting for approval, Drafts, Running and Finished with the planned amount, the paid-from source and a five-step stage track; the purchases of a project are indented sub-rows, and selecting one shows the purchase in the panel. "Start a project" opens the project dialog. **Project page** (`/working-groups/projects/:projectId`): header with stepper, "What happens next" (checklist and "Hand in for approval"; for finance managers Approve, Return with a comment, Decline, "WiRef approved it", "WiRef declined it", "Advance arrived"; "Complete the project"), the cost plan table with bar, item and purchase rows and a detail panel for the selected item (offers, "Make a purchase"), and the cards "Request for the WiRef" (preview, send), "About" (finance managers change "Paid from" inline) and "History". The approve dialog contains the whole Projektantrag and the signature field. A purchase that needs a project has "Turn into a project" in its panel.
+- **Working groups → Purchases** (`/working-groups/purchases`, for members of a group and for finance managers): tabs "All groups" (finance managers only) and one per group (`?group=<id>`); a budget card whose Spent and Reserved columns filter the list, tiles for what waits, a searchable list grouped by stage with a detail panel, "Add purchases" and, for finance managers on All groups, the collective order and "Rules and limits". Every row shows the stage and, for whoever has to act, the next step as a button.
+- **Working groups → Projects** (`/working-groups/projects`, same visibility): the same tabs and budget card, and the projects grouped by stage with planned amount, budget and a stage track. **Project page** (`/working-groups/projects/:projectId`): "What happens next" with the one step that is due, the cost plan with offers and purchases, the forms for HTU, the advance, the awareness concept, About and History.
 - **Working groups → Budget** (`/working-groups/budget`, finance managers only): the budget of the period, the tile "From HTU", the list of groups with their share and use, a panel to change a share, "Edit period" (with "Close this period") and "New budget period".
 - The screens only hide what the person cannot do; the API enforces every rule above again.
 
@@ -206,23 +267,23 @@ Tickets, to-dos and comments are one privacy category ("Working group tickets an
 | `setWorkingGroupBudgetShare` | `PUT /working-group-budget-periods/{periodId}/shares/{groupId}` | finance manager |
 | `getWorkingGroupBudget` | `GET /working-group-budget?periodId=` | member (own groups), finance manager (all groups and totals); others: 404 |
 | `listWorkingGroupPurchases` | `GET /working-group-purchases?groupId=&periodId=&status=` | member (own groups), finance manager (all) |
-| `createWorkingGroupPurchases` | `POST /working-group-purchases` | member of the group or `working_groups.manage` |
+| `createWorkingGroupPurchases` | `POST /working-group-purchases` | member of the group; for a project also its requester |
 | `getWorkingGroupPurchase` | `GET /working-group-purchases/{purchaseId}` | member, finance manager; others: 404 |
-| `deleteWorkingGroupPurchase` | `DELETE /working-group-purchases/{purchaseId}` | requester while wanted; finance manager while wanted or declined |
+| `updateWorkingGroupPurchase` | `PATCH /working-group-purchases/{purchaseId}` | requester, lead or finance manager while nothing was bought |
+| `deleteWorkingGroupPurchase` | `DELETE /working-group-purchases/{purchaseId}` | requester or finance manager while nothing was bought |
 | `approveWorkingGroupPurchase` | `POST /working-group-purchases/{purchaseId}/approve` | finance manager (wanted; not above the project threshold) |
+| `returnWorkingGroupPurchase` | `POST /working-group-purchases/{purchaseId}/return` | finance manager (wanted; reason) |
 | `declineWorkingGroupPurchase` | `POST /working-group-purchases/{purchaseId}/decline` | finance manager (wanted) |
 | `arrivedWorkingGroupPurchase` | `POST /working-group-purchases/{purchaseId}/arrived` | member of the group or finance manager (ordered) |
-| `refundedWorkingGroupPurchase` | `POST /working-group-purchases/{purchaseId}/refunded` | finance manager (bought) |
-| `handInWorkingGroupPurchaseReceipt` | `POST /working-group-purchases/{purchaseId}/receipt` (raw body, `X-Receipt-Amount`, `X-Expected-Version`) | requester of an approved purchase bought by themselves, lead or finance manager |
+| `refundedWorkingGroupPurchase` | `POST /working-group-purchases/{purchaseId}/refunded` | finance manager (bought, handed in without a form) |
 | `downloadWorkingGroupPurchaseReceipt` | `GET /working-group-purchases/{purchaseId}/receipt` | member, finance manager |
-| `uploadWorkingGroupPurchaseAttachment` | `PUT /working-group-purchases/{purchaseId}/attachment` | requester, lead or finance manager (wanted or approved) |
+| `uploadWorkingGroupPurchaseAttachment` | `PUT /working-group-purchases/{purchaseId}/attachment` | requester, lead or finance manager (not once approved) |
 | `downloadWorkingGroupPurchaseAttachment` | `GET /working-group-purchases/{purchaseId}/attachment` | member, finance manager |
 | `redactWorkingGroupPurchase` | `POST /working-group-purchases/{purchaseId}/redact` | finance manager (any status, also closed periods) |
 | `listWorkingGroupPurchaseOrders` | `GET /working-group-purchase-orders` | finance manager |
 | `createWorkingGroupPurchaseOrder` | `POST /working-group-purchase-orders` | finance manager |
 | `getWorkingGroupPurchaseOrder` | `GET /working-group-purchase-orders/{orderId}` | finance manager |
 | `arrivedWorkingGroupPurchaseOrder` | `POST /working-group-purchase-orders/{orderId}/arrived` | finance manager |
-| `uploadWorkingGroupPurchaseOrderInvoice` | `PUT /working-group-purchase-orders/{orderId}/invoice` | finance manager |
 | `downloadWorkingGroupPurchaseOrderInvoice` | `GET /working-group-purchase-orders/{orderId}/invoice` | finance manager |
 | `deleteWorkingGroupPurchaseOrderInvoice` | `DELETE /working-group-purchase-orders/{orderId}/invoice` | finance manager (also in a closed period) |
 | `listWorkingGroupBookings` | `GET /working-group-bookings?groupId=&periodId=` | member (own groups), finance manager (all) |
@@ -235,10 +296,10 @@ Tickets, to-dos and comments are one privacy category ("Working group tickets an
 | `updateWorkingGroupProjectRequest` | `PUT /working-group-project-requests/{requestId}` | finance manager |
 | `deleteWorkingGroupProjectRequest` | `DELETE /working-group-project-requests/{requestId}` | finance manager |
 | `listWorkingGroupProjects` | `GET /working-group-projects?groupId=&status=` | member (own groups), `working_groups.manage` and finance manager (all) |
-| `createWorkingGroupProject` | `POST /working-group-projects` | member of the group or `working_groups.manage` |
+| `createWorkingGroupProject` | `POST /working-group-projects` | member of the group; without a group: any member, finance manager, for an event also `events.manage` |
 | `getWorkingGroupProject` | `GET /working-group-projects/{projectId}` | member, finance manager; others: 404 |
-| `updateWorkingGroupProject` | `PATCH /working-group-projects/{projectId}` | lead or requester (draft, returned); finance manager |
-| `deleteWorkingGroupProject` | `DELETE /working-group-projects/{projectId}` | see the contract |
+| `updateWorkingGroupProject` | `PATCH /working-group-projects/{projectId}` | lead or requester (draft, returned) |
+| `deleteWorkingGroupProject` | `DELETE /working-group-projects/{projectId}` | lead, requester or finance manager while nothing was bought |
 | `createWorkingGroupProjectItem` | `POST /working-group-projects/{projectId}/items` | lead or requester (draft, returned); finance manager |
 | `reorderWorkingGroupProjectItems` | `PUT /working-group-projects/{projectId}/items/order` | as adding an item |
 | `updateWorkingGroupProjectItem` | `PATCH /working-group-projects/{projectId}/items/{itemId}` | as adding an item |
@@ -251,17 +312,38 @@ Tickets, to-dos and comments are one privacy category ("Working group tickets an
 | `submitWorkingGroupProject` | `POST /working-group-projects/{projectId}/submit` | lead or requester (checklist complete) |
 | `returnWorkingGroupProject` | `POST /working-group-projects/{projectId}/return` | finance manager (reason) |
 | `declineWorkingGroupProject` | `POST /working-group-projects/{projectId}/decline` | finance manager (reason) |
-| `approveWorkingGroupProject` | `POST /working-group-projects/{projectId}/approve` | finance manager (paid from, form, signature) |
+| `approveWorkingGroupProject` | `POST /working-group-projects/{projectId}/approve` | finance manager |
 | `recordWorkingGroupProjectWiRefDecision` | `POST /working-group-projects/{projectId}/wiref-decision` | finance manager (number, chosen offers) |
-| `setWorkingGroupProjectPaidFrom` | `POST /working-group-projects/{projectId}/paid-from` | finance manager |
-| `sendWorkingGroupProjectToWiRef` | `POST /working-group-projects/{projectId}/send-to-wiref` | finance manager |
-| `markWorkingGroupProjectAdvanceReceived` | `POST /working-group-projects/{projectId}/advance-received` | finance manager |
-| `completeWorkingGroupProject` | `POST /working-group-projects/{projectId}/complete` | lead, requester or finance manager (running) |
-| `previewWorkingGroupProjectRequest` | `POST /working-group-projects/{projectId}/request-preview` | finance manager |
-| `downloadWorkingGroupProjectRequestPdf` | `GET /working-group-projects/{projectId}/request-pdf` | finance manager |
+| `completeWorkingGroupProject` | `POST /working-group-projects/{projectId}/complete` | lead (everything settled) or finance manager (running) |
+| `reopenWorkingGroupProject` | `POST /working-group-projects/{projectId}/reopen` | lead or requester (submitted, declined); finance manager (completed) |
+| `stopWorkingGroupProject` | `POST /working-group-projects/{projectId}/stop` | lead or finance manager (at HTU, running) |
+| `setWorkingGroupProjectBudget` | `PUT /working-group-projects/{projectId}/budget` | finance manager |
+| `setWorkingGroupProjectEvent` | `PUT /working-group-projects/{projectId}/event` | `events.manage`, and requester, lead or finance manager |
+| `createWorkingGroupProjectRequestForm` | `POST /working-group-projects/{projectId}/request-form` | finance manager |
+| `requestWorkingGroupProjectAdvance` | `POST /working-group-projects/{projectId}/advance` | requester, lead or finance manager (running) |
+| `returnWorkingGroupProjectAdvance` | `POST /working-group-projects/{projectId}/advance-returned` | finance manager |
+| `uploadWorkingGroupProjectAwarenessConcept` | `PUT /working-group-projects/{projectId}/awareness-concept` | requester, lead or finance manager |
+| `downloadWorkingGroupProjectAwarenessConcept` | `GET /working-group-projects/{projectId}/awareness-concept` | whoever sees the project |
+| `deleteWorkingGroupProjectAwarenessConcept` | `DELETE /working-group-projects/{projectId}/awareness-concept` | requester, lead or finance manager |
+| `createWorkingGroupInvoiceForm` | `POST /working-group-forms` | requester, lead or finance manager (collective: finance manager) |
+| `getWorkingGroupForm` | `GET /working-group-forms/{formId}` | whoever sees the project or a purchase of it (IBAN: payee, creator, finance manager) |
+| `updateWorkingGroupForm` | `PATCH /working-group-forms/{formId}` | creator, payee or finance manager (unsigned or sent back) |
+| `deleteWorkingGroupForm` | `DELETE /working-group-forms/{formId}` | creator or finance manager (not while it is at HTU) |
+| `downloadWorkingGroupFormPdf` | `GET /working-group-forms/{formId}/pdf` | whoever sees the form; with an account number: payee, creator, finance manager |
+| `uploadWorkingGroupFormSigned` | `PUT /working-group-forms/{formId}/signed` | payee (first signature of an advance), else finance manager |
+| `sendWorkingGroupForm` | `POST /working-group-forms/{formId}/send` | finance manager |
+| `returnWorkingGroupForm` | `POST /working-group-forms/{formId}/returned` | finance manager |
+| `declineWorkingGroupForm` | `POST /working-group-forms/{formId}/declined` | finance manager |
+| `finishWorkingGroupForm` | `POST /working-group-forms/{formId}/done` | finance manager |
+| `deleteWorkingGroupFormInvoice` | `DELETE /working-group-forms/{formId}/invoices/{invoiceId}` | as correcting the form |
+| `uploadWorkingGroupFormInvoiceFile` | `PUT /working-group-forms/{formId}/invoices/{invoiceId}/file` | as correcting the form |
+| `downloadWorkingGroupFormInvoiceFile` | `GET /working-group-forms/{formId}/invoices/{invoiceId}/file` | whoever sees the form |
+| `listWorkingGroupFormTemplates` | `GET /working-group-form-templates` | finance manager |
+| `uploadWorkingGroupFormTemplate` | `PUT /working-group-form-templates/{formKind}` | finance manager |
+| `resetWorkingGroupFormTemplate` | `DELETE /working-group-form-templates/{formKind}` | finance manager |
+| `downloadWorkingGroupFormTemplate` | `GET /working-group-form-templates/{formKind}` | finance manager |
+| `getEventMoney` | `GET /events/{eventId}/money` | `events.read` |
+| `setEventMoney` | `PUT /events/{eventId}/money` | `events.manage` |
 | `convertWorkingGroupPurchaseToProject` | `POST /working-group-purchases/{purchaseId}/to-project` | lead of the group or requester of a wanted purchase |
-| `putWorkingGroupFinanceSignature` | `PUT /working-group-finance-signature` | finance manager (own signature) |
-| `downloadWorkingGroupFinanceSignature` | `GET /working-group-finance-signature` | finance manager (own signature; 404 when none) |
-| `deleteWorkingGroupFinanceSignature` | `DELETE /working-group-finance-signature` | finance manager (own signature) |
 
 All operations also need `working_groups.read`. The two picker lists return the minimum: people as id and display name (no e-mail, no matriculation number), machines with the group they already belong to.
