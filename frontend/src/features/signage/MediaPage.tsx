@@ -43,7 +43,7 @@ export function MediaPage() {
   ) : undefined;
 
   return (
-    <PageShell title="Media" width="wide" breadcrumbs={[{ label: 'Signage' }]} actions={upload}>
+    <PageShell title="Media" width="wide" breadcrumbs={[{ label: 'Communication' }]} actions={upload}>
       <div className="sg-stack">
         <div className="sg-media-filters">
           <Search

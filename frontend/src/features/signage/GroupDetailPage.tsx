@@ -58,7 +58,7 @@ import { PlaybackTab } from './PlaybackTab';
 export function GroupDetailPage() {
   const { groupId = '' } = useParams();
   const query = useQuery(groupQuery(groupId));
-  const crumbs = [{ label: 'Signage' }, { label: 'Displays', to: signagePaths.displays }];
+  const crumbs = [{ label: 'Communication' }, { label: 'Displays', to: signagePaths.displays }];
   if (query.isPending)
     return (
       <PageShell title="Group" width="wide" breadcrumbs={crumbs}>

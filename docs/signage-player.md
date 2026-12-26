@@ -15,7 +15,7 @@ The player is a small web app served by Makerspace Core at `https://<core>/playe
 See also [Signage](signage.md) for the content model and [Printer connector](printer-connector.md#camera-streaming) and [Signage](signage.md#cameras-relayed-by-core) for live printer cameras. Hosting and setup of the services around Core: [Hosting](hosting.md).
 
 1. Start the browser on the display. It shows **This display is not paired** and a six-character code with a countdown (codes are valid for 15 minutes; a new one appears by itself).
-2. In Makerspace Core open **Signage > Displays > Pair display**, enter the code and fill in name, location, aspect ratio and, optionally, a display group.
+2. In Makerspace Core open **Communication > Displays > Pair display**, enter the code and fill in name, location, aspect ratio and, optionally, a display group.
 3. Within a few seconds the display reloads and plays. Until the first publication it shows "Waiting for content"; publish the display from its detail page.
 
 Restarting the browser while a code is open is safe. If staff already claimed the code, the display says "Finishing set-up" and collects its credential.

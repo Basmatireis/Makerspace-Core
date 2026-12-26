@@ -367,7 +367,7 @@ function DisplayTargets({
 }
 
 /**
- * Displays and groups choose the rules they show themselves (Signage › Displays), so the rule only lists them, as
+ * Displays and groups choose the rules they show themselves (Communication › Displays), so the rule only lists them, as
  * saved: removing the signage action in the editor shows here only after saving.
  */
 function ShownOn({ id, shownOn, links }: { id: string; shownOn?: NotificationRuleSignageShownOn; links: boolean }) {
@@ -375,7 +375,7 @@ function ShownOn({ id, shownOn, links }: { id: string; shownOn?: NotificationRul
     return (
       <p className="nc-note">
         Displays and display groups choose which rules they show. Once the rule is saved, signage managers can select it
-        under Signage › Displays.
+        under Communication › Displays.
       </p>
     );
   const targets = [
@@ -389,7 +389,7 @@ function ShownOn({ id, shownOn, links }: { id: string; shownOn?: NotificationRul
       </h4>
       {targets.length === 0 ? (
         <p className="nc-note">
-          No display shows this rule's notices yet. Signage managers choose them under Signage › Displays.
+          No display shows this rule's notices yet. Signage managers choose them under Communication › Displays.
         </p>
       ) : (
         <UnorderedList aria-labelledby={`${id}-shown-on`}>

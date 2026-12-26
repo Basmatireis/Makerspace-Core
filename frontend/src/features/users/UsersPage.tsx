@@ -254,7 +254,7 @@ export function UsersPage() {
   };
 
   return (
-    <PageShell title="People" breadcrumbs={[{ label: 'Directory' }, { label: 'People' }]} width="wide">
+    <PageShell title="People" width="wide">
       {peopleQuery.isPending && <InlineLoadingState label="Loading people" />}
       {peopleQuery.isError && (
         <ErrorState

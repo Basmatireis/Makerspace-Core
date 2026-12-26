@@ -5,7 +5,7 @@ This page explains how the application is laid out, so you can find your way aro
 The navigation on the left is your map of the application. It is built from your permissions: you only see the groups and pages you are allowed to use, so two people can see different navigation. If you expect a page that is missing, ask someone who manages roles to check your permissions.
 
 - **Dashboard** is your starting page.
-- **Workshop**, **Sales & payments**, **Operations**, **Signage** and **Directory** group the pages of one area. Click a group to open or close it; the group of the page you are on opens by itself.
+- **Workshop**, **Sales & payments**, **Open days & events**, **People**, **Working groups** and **Communication** group the pages of one area. Click a group to open or close it; the group of the page you are on opens by itself.
 - **Administration** appears when you can see statistics, settings or the audit log.
 - **Help**, **About**, the imprint and the privacy policy sit at the bottom.
 

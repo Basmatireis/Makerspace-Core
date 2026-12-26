@@ -41,7 +41,7 @@ export function UserCreatePage() {
   });
 
   return (
-    <PageShell title="Add person" breadcrumbs={[{ label: 'Directory' }, { label: 'People', to: '/people' }]}>
+    <PageShell title="Add person" breadcrumbs={[{ label: 'People', to: '/people' }]}>
       <Tile className="form-tile">
         <Form onSubmit={(event) => void onSubmit(event)}>
           <Stack gap={7}>

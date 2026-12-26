@@ -564,7 +564,7 @@ export function OrganizationDetailPage() {
           </Tag>
         )
       }
-      breadcrumbs={[{ label: 'Directory' }, { label: 'Organizations', to: organizationPaths.list() }]}
+      breadcrumbs={[{ label: 'People' }, { label: 'Organizations', to: organizationPaths.list() }]}
     >
       <QueryBoundary query={query} errorMessage="The organization could not be loaded.">
         {(data) => (
