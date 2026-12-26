@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"io"
 )
 
 var errImageStructure = errors.New("the image is damaged")
@@ -24,6 +25,24 @@ func Strip(contentType string, data []byte) ([]byte, int, error) {
 		return clean, 1, err
 	}
 	return nil, 1, errImageStructure
+}
+
+type cleanReader struct{ *bytes.Reader }
+
+func (cleanReader) Close() error { return nil }
+
+// StripReader reads a stored file, closes it and returns it without metadata, with its new size.
+func StripReader(contentType string, file io.ReadCloser) (io.ReadCloser, int64, error) {
+	defer func() { _ = file.Close() }()
+	data, err := io.ReadAll(file)
+	if err != nil {
+		return nil, 0, err
+	}
+	clean, _, err := Strip(contentType, data)
+	if err != nil {
+		return nil, 0, err
+	}
+	return cleanReader{bytes.NewReader(clean)}, int64(len(clean)), nil
 }
 
 func stripJPEG(data []byte) ([]byte, int, error) {
@@ -167,7 +186,7 @@ func stripPNG(data []byte) ([]byte, error) {
 		}
 		kind := string(data[position+4 : position+8])
 		switch kind {
-		case "eXIf", "tEXt", "zTXt", "iTXt", "tIME":
+		case "eXIf", "tEXt", "zTXt", "iTXt", "tIME", "caBX":
 		default:
 			out.Write(data[position:end])
 		}
@@ -194,7 +213,7 @@ func stripWebP(data []byte) ([]byte, error) {
 		}
 		end = min(end, stop)
 		switch string(data[position : position+4]) {
-		case "EXIF", "XMP ":
+		case "EXIF", "XMP ", "C2PA":
 		case "VP8X":
 			chunk := bytes.Clone(data[position:end])
 			if len(chunk) > 8 {

@@ -23,13 +23,13 @@ Publishing resolves the folder into the pictures it has at that moment. When the
 | Change the pictures of a folder that a screen shows       | `signage.content.manage` (else 403 `media_folder_on_screens`)  |
 | Change description, credit or licence of a public picture | `website.manage` and `website.publish`                         |
 
-The library shows where each file is used. The names of screens, displays and templates appear only with `signage.read`, those of posts, colours and announcements only with `website.read`; without it only the kind of use is shown. The name of the uploader needs `signage.read`.
+The library shows where each file is used. The names of screens, displays and templates appear only with `signage.read`, those of posts, colours and announcements only with `website.read`; without it the app shows only the kind of use. The name of the uploader needs `signage.read`.
 
 ## Files
 
-- Pictures: PNG, JPEG or WebP up to 20 MiB, at most 8192 px per side and 40 megapixels. Metadata such as the place and the camera is removed on upload; only the orientation stays. Pictures uploaded to signage before the library existed keep their metadata in storage; it is removed when the bytes are served to the public website.
+- Pictures: PNG, JPEG or WebP up to 20 MiB, at most 8192 px per side and 40 megapixels. Metadata such as the place and the camera is removed on upload; only the orientation stays. Pictures uploaded to signage before the library existed keep their metadata in storage; it is removed whenever the app or the public website opens them.
 - Videos: MP4 up to 200 MiB. Fonts: WOFF2 up to 2 MiB.
-- A file in use cannot be deleted: 409 `media_in_use` lists where. A deleted file is gone for good.
+- A file in use cannot be deleted: 409 `media_in_use` lists where. A deleted file is gone for good. Deleting one that a display still plays although no screen uses it any more needs `signage.content.manage` (else 403 `media_on_screens`).
 - `GET /media/{mediaId}/content?v=<sha256>` is cacheable for a year when `v` is the digest of the file, otherwise `no-store`.
 
 The public website gets a picture only at `/public/website/images/{imageId}/{sha256}` and only while something public uses it; players only at `/signage/player/assets/{assetId}/{sha256}` and only while their publication or a current announcement shows it.

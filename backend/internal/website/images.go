@@ -1,7 +1,6 @@
 package website
 
 import (
-	"bytes"
 	"context"
 	"encoding/hex"
 	"io"
@@ -136,15 +135,9 @@ func (s *Service) openImage(ctx context.Context, id uuid.UUID) (OpenedImage, err
 	}
 	// Uploaded to signage before the media library: the file may still say where the photo was taken. The address keeps
 	// the checksum of the stored file.
-	defer func() { _ = reader.Close() }()
-	data, err := io.ReadAll(reader)
-	if err != nil {
-		return OpenedImage{}, err
-	}
-	clean, _, err := imagemeta.Strip(item.ContentType, data)
+	reader, item.SizeBytes, err = imagemeta.StripReader(item.ContentType, reader)
 	if err != nil {
 		return OpenedImage{}, apperror.NotFound
 	}
-	item.SizeBytes = int64(len(clean))
-	return OpenedImage{Image: item, Reader: io.NopCloser(bytes.NewReader(clean))}, nil
+	return OpenedImage{Image: item, Reader: reader}, nil
 }

@@ -2,6 +2,7 @@ package media
 
 import (
 	"context"
+	"slices"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	mediadb "github.com/Basmatireis/Makerspace-Core/backend/internal/media/db"
@@ -174,14 +175,22 @@ func (s *Service) DeleteFolder(ctx context.Context, principal authorization.Prin
 			if len(uses[id]) > 0 {
 				return inUse("The folder", uses[id])
 			}
+			// A folder inside may have the same name and takes its place.
+			if _, err := q.RenameMediaFolder(ctx, mediadb.RenameMediaFolderParams{ID: id, Name: id.String()}); err != nil {
+				return err
+			}
 			if err := q.MoveMediaSubfolders(ctx, mediadb.MoveMediaSubfoldersParams{ID: id, ParentID: folder.ParentID}); err != nil {
 				return err
 			}
-			if err := q.MoveMediaFolderContents(ctx, mediadb.MoveMediaFolderContentsParams{ID: id, ParentID: folder.ParentID}); err != nil {
+			moved, err := q.MoveMediaFolderContents(ctx, mediadb.MoveMediaFolderContentsParams{ID: id, ParentID: folder.ParentID})
+			if err != nil {
 				return err
 			}
 			if err := q.DeleteMediaFolder(ctx, id); err != nil {
 				return err
+			}
+			if !slices.Contains(moved, string(KindImage)) {
+				return nil
 			}
 			return s.foldersChanged(ctx, tx, principal, requestID, folder.ParentID)
 		})

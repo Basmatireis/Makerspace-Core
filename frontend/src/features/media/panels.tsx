@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button, CodeSnippet, Link as CarbonLink, TextInput } from '@carbon/react';
 import { FolderMoveTo, PresentationFile, TrashCan } from '@carbon/icons-react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { deleteMediaFolder, renameMediaFolder, updateMedia } from '../../api/generated/media/media';
 import type { MediaItem, MediaUse } from '../../api/generated/models';
@@ -16,6 +16,7 @@ import {
   isStaleWrite,
   kindOfUse,
   mediaContentUrl,
+  mediaQuery,
   pageOfUse,
   ROOT_LABEL,
   useMediaRights,
@@ -105,20 +106,30 @@ export function FilePanel({
   onDelete: () => void;
 }) {
   const { canManage } = useMediaRights();
+  const queryClient = useQueryClient();
   const notify = useNotify();
   const refresh = useRefreshMedia();
   const update = useMutation({
-    mutationFn: (change: { name?: string; credit?: string | null }) =>
-      updateMedia(item.id, {
-        expectedVersion: item.version,
-        name: item.name,
-        alt: item.alt,
-        credit: item.credit,
-        creditUrl: item.creditUrl,
-        license: item.license,
-        licenseUrl: item.licenseUrl,
+    // One change after the other, each on what the one before stored.
+    scope: { id: `media-${item.id}` },
+    mutationFn: async (change: { name?: string; credit?: string | null }) => {
+      const current =
+        queryClient.getQueryData(mediaQuery().queryKey)?.items.find((entry) => entry.id === item.id) ?? item;
+      const stored = await updateMedia(item.id, {
+        expectedVersion: current.version,
+        name: current.name,
+        alt: current.alt,
+        credit: current.credit,
+        creditUrl: current.creditUrl,
+        license: current.license,
+        licenseUrl: current.licenseUrl,
         ...change,
-      }),
+      });
+      queryClient.setQueryData(
+        mediaQuery().queryKey,
+        (all) => all && { ...all, items: all.items.map((entry) => (entry.id === stored.id ? stored : entry)) },
+      );
+    },
     onSuccess: () => notify({ kind: 'success', title: 'Saved' }),
     onError: (error) =>
       notify({

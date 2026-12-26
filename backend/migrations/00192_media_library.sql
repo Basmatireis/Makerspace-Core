@@ -11,6 +11,7 @@ CREATE TABLE media_folders (
 );
 CREATE UNIQUE INDEX media_folders_name_idx ON media_folders (parent_id, lower(name)) NULLS NOT DISTINCT;
 
+-- squawk-ignore renaming-table -- the backend is stopped while it updates; no older release runs beside it
 ALTER TABLE signage_assets RENAME TO media_items;
 ALTER INDEX signage_assets_created_idx RENAME TO media_items_created_idx;
 -- metadata_removed: false for images uploaded to signage before, whose files may still say where a photo was taken.
@@ -43,11 +44,13 @@ ALTER TABLE website_posts DROP CONSTRAINT website_posts_banner_image_id_fkey,
     ADD CONSTRAINT website_posts_cover_image_id_fkey FOREIGN KEY (cover_image_id) REFERENCES media_items(id) ON DELETE RESTRICT;
 ALTER TABLE announcements DROP CONSTRAINT announcements_image_id_fkey,
     ADD CONSTRAINT announcements_image_id_fkey FOREIGN KEY (image_id) REFERENCES media_items(id) ON DELETE RESTRICT;
+-- squawk-ignore ban-drop-table -- its rows are in media_items now
 DROP TABLE website_images;
 
 -- +goose Down
 -- Folders are lost. Images of posts, colours and announcements and those with a description or credit go back to the
--- website. An image that screens use as well cannot be in both tables: choose another one there first.
+-- website. An image that screens use as well cannot be in both tables, and one that may still say where it was taken must
+-- not become public: the migration stops then.
 CREATE TABLE website_images (
     id uuid PRIMARY KEY,
     file_id uuid NOT NULL UNIQUE REFERENCES files(id) ON DELETE RESTRICT,
@@ -85,25 +88,39 @@ UPDATE signage_publications p SET manifest = jsonb_set(p.manifest, '{scenes}', (
 WHERE position('"folderId"' IN p.manifest::text) > 0;
 DROP FUNCTION media_blocks_without_folders(jsonb);
 
-CREATE TEMPORARY TABLE media_back ON COMMIT DROP AS
+CREATE TEMPORARY TABLE media_on_screens ON COMMIT DROP AS
 SELECT m.id FROM media_items m
-WHERE m.kind = 'image' AND (m.alt IS NOT NULL OR m.credit IS NOT NULL OR m.license IS NOT NULL
-    OR EXISTS (SELECT 1 FROM website_colors c WHERE c.default_image_id = m.id)
-    OR EXISTS (SELECT 1 FROM website_posts p WHERE p.banner_image_id = m.id OR p.cover_image_id = m.id)
-    OR EXISTS (SELECT 1 FROM announcements a WHERE a.image_id = m.id));
+WHERE EXISTS (SELECT 1 FROM signage_scenes s WHERE s.background_asset_id = m.id OR position(m.id::text IN s.blocks::text) > 0)
+   OR EXISTS (SELECT 1 FROM signage_announcement_templates t WHERE t.image_asset_id = m.id)
+   OR EXISTS (SELECT 1 FROM signage_announcements a WHERE a.image_asset_id = m.id)
+   OR EXISTS (
+        SELECT 1 FROM signage_displays d
+        JOIN LATERAL (SELECT manifest FROM signage_publications p WHERE p.display_id = d.id ORDER BY p.revision DESC LIMIT 1) l
+            ON position(m.id::text IN l.manifest::text) > 0
+        WHERE d.revoked_at IS NULL);
+CREATE TEMPORARY TABLE media_on_website ON COMMIT DROP AS
+SELECT m.id FROM media_items m
+WHERE EXISTS (SELECT 1 FROM website_colors c WHERE c.default_image_id = m.id)
+   OR EXISTS (SELECT 1 FROM website_posts p WHERE p.banner_image_id = m.id OR p.cover_image_id = m.id)
+   OR EXISTS (SELECT 1 FROM announcements a WHERE a.image_id = m.id);
 -- +goose StatementBegin
 DO $$
 BEGIN
-    IF EXISTS (
-        SELECT 1 FROM media_back b WHERE EXISTS (
-            SELECT 1 FROM signage_scenes s WHERE s.background_asset_id = b.id OR position(b.id::text IN s.blocks::text) > 0
-        ) OR EXISTS (SELECT 1 FROM signage_announcement_templates t WHERE t.image_asset_id = b.id)
-          OR EXISTS (SELECT 1 FROM signage_announcements a WHERE a.image_asset_id = b.id)
-    ) THEN
-        RAISE EXCEPTION 'an image is used by a screen and by the website: choose another one on one side first';
+    IF EXISTS (SELECT 1 FROM media_on_website JOIN media_on_screens USING (id)) THEN
+        RAISE EXCEPTION 'an image is used by a screen or display and by the website: choose another one on one side first';
+    END IF;
+    -- The release before would serve such a file as it is, with the place where the photo was taken.
+    IF EXISTS (SELECT 1 FROM media_on_website JOIN media_items m USING (id) WHERE NOT m.metadata_removed) THEN
+        RAISE EXCEPTION 'the website uses an image uploaded to signage before the media library: upload it again and choose the new one first';
     END IF;
 END $$;
 -- +goose StatementEnd
+CREATE TEMPORARY TABLE media_back ON COMMIT DROP AS
+SELECT id FROM media_on_website
+UNION
+SELECT m.id FROM media_items m
+WHERE m.kind = 'image' AND m.metadata_removed AND m.id NOT IN (SELECT id FROM media_on_screens)
+  AND (m.alt IS NOT NULL OR m.credit IS NOT NULL OR m.credit_url IS NOT NULL OR m.license IS NOT NULL OR m.license_url IS NOT NULL);
 INSERT INTO website_images (id, file_id, name, width, height, alt, credit, credit_url, license, license_url, version, created_at, updated_at)
 SELECT m.id, m.file_id, m.name, m.width, m.height, m.alt, m.credit, m.credit_url, m.license, m.license_url, m.version,
        m.created_at, m.updated_at

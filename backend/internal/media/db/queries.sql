@@ -54,6 +54,14 @@ UNION ALL
 SELECT a.image_id::uuid, 'announcement'::text, a.id, (CASE WHEN a.on_website THEN a.title->>'de' ELSE '' END)::text
 FROM announcements a WHERE a.image_id IS NOT NULL AND (sqlc.narg(id)::uuid IS NULL OR a.image_id = sqlc.narg(id)::uuid);
 
+-- name: MediaItemIsPlayed :one
+-- True while a display plays the item: a screen may have dropped it in a draft that is not published yet.
+SELECT EXISTS (
+    SELECT 1 FROM signage_displays d
+    JOIN LATERAL (SELECT manifest FROM signage_publications p WHERE p.display_id = d.id ORDER BY p.revision DESC LIMIT 1) l
+        ON position(sqlc.arg(id)::uuid::text IN l.manifest::text) > 0
+    WHERE d.revoked_at IS NULL)::boolean AS played;
+
 -- name: MediaItemIsPublicOrPlanned :one
 -- True while a published or planned post or an announcement on the website (in any period) uses the image.
 SELECT (EXISTS (SELECT 1 FROM website_posts p JOIN website_colors c ON c.id = p.color_id
@@ -82,8 +90,8 @@ INSERT INTO media_folders (id, name, parent_id) VALUES (sqlc.arg(id), sqlc.arg(n
 -- name: RenameMediaFolder :execrows
 UPDATE media_folders SET name = sqlc.arg(name), updated_at = now() WHERE id = sqlc.arg(id);
 
--- name: MoveMediaFolderContents :exec
-UPDATE media_items SET folder_id = sqlc.narg(parent_id), updated_at = now() WHERE folder_id = sqlc.arg(id)::uuid;
+-- name: MoveMediaFolderContents :many
+UPDATE media_items SET folder_id = sqlc.narg(parent_id), updated_at = now() WHERE folder_id = sqlc.arg(id)::uuid RETURNING kind;
 
 -- name: MoveMediaSubfolders :exec
 UPDATE media_folders SET parent_id = sqlc.narg(parent_id), updated_at = now() WHERE parent_id = sqlc.arg(id)::uuid;

@@ -5,6 +5,7 @@ import { Folder as FolderIcon, PresentationFile, VideoFilled } from '@carbon/ico
 import { useMutation } from '@tanstack/react-query';
 import { createMediaFolder } from '../../api/generated/media/media';
 import type { MediaItem } from '../../api/generated/models';
+import { useReturnFocus } from '../../app/useReturnFocus';
 import { FontSample } from './FontSample';
 import { countOf, errorMessage, factsOf, mediaContentUrl, ROOT_LABEL, useRefreshMedia, type Library } from './library';
 
@@ -178,6 +179,7 @@ export function NewFolderDialog({
   onClose: () => void;
   onCreated: (id: string) => void;
 }) {
+  useReturnFocus();
   const refresh = useRefreshMedia();
   const [name, setName] = useState('');
   const create = useMutation({

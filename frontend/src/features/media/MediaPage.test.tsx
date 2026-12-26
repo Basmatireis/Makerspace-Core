@@ -90,6 +90,24 @@ describe('Media page', () => {
     expect(details().getByRole('button', { name: 'Delete' })).toBeDisabled();
   });
 
+  it('stores a new name when the details of a narrow window are closed with Escape', async () => {
+    const user = await open(manager);
+    let sent: unknown;
+    server.use(
+      http.put('*/api/v1/media/:id', async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json(assetFixture({ name: 'open-day.png', version: 2 }));
+      }),
+    );
+    await user.click(files().getByRole('button', { name: /^poster.png/ }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.clear(dialog.getByLabelText('Name'));
+    await user.type(dialog.getByLabelText('Name'), 'open-day.png{Escape}');
+    await waitFor(() => expect(sent).toMatchObject({ name: 'open-day.png' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(files().getByRole('button', { name: /^poster.png/ })).toHaveFocus();
+  });
+
   it('moves the selected files and says that displays follow', async () => {
     const user = await open(manager);
     let body: unknown;

@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Button, RadioButton, RadioButtonGroup, TextInput } from '@carbon/react';
 import { Image, TrashCan } from '@carbon/icons-react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Controller, useWatch, type UseFormReturn } from 'react-hook-form';
 import type { WebsiteColor } from '../../api/generated/models';
 import { mediaQuery, useMediaUrl } from '../media/library';
 import { PickDialog } from '../media/PickDialog';
-import { emptyText, isButtonTarget, textDraft } from './model';
+import { useMediaUpload } from '../media/UploadButton';
+import { emptyText, isButtonTarget, textDraft, useWebsiteRights } from './model';
 import type { Lang, PostValues } from './PostEditorPage';
 
 type PanelProps = { form: UseFormReturn<PostValues>; lang: Lang; readOnly: boolean };
@@ -24,13 +25,24 @@ function PictureChoice({
   onChange: (id: string | null) => void;
 }) {
   const [picking, setPicking] = useState(false);
+  const upload = useMediaUpload('image', ([item]) => onChange(item.id));
   if (readOnly) return null;
   return (
     <>
       <div className="ws-editor__bar">
-        <button type="button" className="ws-drop" onClick={() => setPicking(true)}>
+        <button
+          type="button"
+          className="ws-drop"
+          disabled={upload.progress !== null}
+          onClick={() => setPicking(true)}
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => {
+            event.preventDefault();
+            void upload.start([...event.dataTransfer.files].slice(0, 1), null);
+          }}
+        >
           <Image size={20} />
-          {imageId ? 'Replace picture' : addLabel}
+          {upload.progress ?? (imageId ? 'Replace picture' : addLabel)}
         </button>
         {imageId && (
           <Button kind="ghost" size="md" renderIcon={TrashCan} onClick={() => onChange(null)}>
@@ -50,11 +62,21 @@ function PictureChoice({
   );
 }
 
+const USED_ELSEWHERE = 'The website uses this picture elsewhere too, so changing it needs the right to publish';
+
 /** The picture of a post with its description and credit. */
-export function PictureField({ form, lang, readOnly }: PanelProps) {
+export function PictureField({ form, lang, readOnly, postId }: PanelProps & { postId?: string }) {
   const [imageId, alt] = useWatch({ control: form.control, name: ['imageId', 'imageAlt'] });
   const imageUrl = useMediaUrl();
   const queryClient = useQueryClient();
+  const { canPublish } = useWebsiteRights();
+  const items = useQuery(mediaQuery()).data?.items;
+  // Description and credit show wherever the picture does, and somewhere else they may be public already.
+  const elsewhere =
+    !canPublish &&
+    items
+      ?.find((entry) => entry.id === imageId)
+      ?.uses.some(({ kind, id }) => id !== postId && ['post', 'color', 'announcement'].includes(kind));
   const put = (id: string | null) => {
     // Description and credit belong to the picture, so another one brings its own.
     const item = queryClient.getQueryData(mediaQuery().queryKey)?.items.find((entry) => entry.id === id);
@@ -78,10 +100,10 @@ export function PictureField({ form, lang, readOnly }: PanelProps) {
               <TextInput
                 id="post-picture-alt"
                 labelText="What the picture shows"
-                helperText="Read out to people who cannot see it"
+                helperText={elsewhere ? USED_ELSEWHERE : 'Read out to people who cannot see it'}
                 placeholder={lang === 'en' ? alt.de : ''}
                 maxLength={300}
-                readOnly={readOnly}
+                readOnly={readOnly || elsewhere}
                 invalid={fieldState.invalid}
                 invalidText={fieldState.error?.message}
                 ref={field.ref}
@@ -94,9 +116,9 @@ export function PictureField({ form, lang, readOnly }: PanelProps) {
           <TextInput
             id="post-picture-credit"
             labelText="Photo by"
-            helperText="Empty: no credit"
+            helperText={elsewhere ? USED_ELSEWHERE : 'Empty: no credit'}
             maxLength={150}
-            readOnly={readOnly}
+            readOnly={readOnly || elsewhere}
             {...form.register('imageCredit')}
           />
         </>

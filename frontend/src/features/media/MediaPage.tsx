@@ -1,5 +1,5 @@
 import './media.scss';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Button, Dropdown, Modal, RadioButton, RadioButtonGroup, Search } from '@carbon/react';
 import { FolderAdd, FolderMoveTo, TrashCan } from '@carbon/icons-react';
 import { useMutation } from '@tanstack/react-query';
@@ -9,7 +9,8 @@ import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWith
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { PageShell } from '../../app/PageShell';
 import { useNotify } from '../../app/toasts';
-import { QueryBoundary } from '../signage/components';
+import { useReturnFocus } from '../../app/useReturnFocus';
+import { QueryBoundary } from '../website/parts';
 import { errorMessage, ROOT_LABEL, useLibrary, useMediaRights, useRefreshMedia, type Library } from './library';
 import { FilePanel, FolderPanel } from './panels';
 import { FileTiles, FolderPath, FolderTiles, NewFolderDialog } from './parts';
@@ -39,6 +40,7 @@ function MoveDialog({
   onClose: () => void;
   onMove: (to: string | null) => void;
 }) {
+  useReturnFocus();
   const origins = new Set(library.items.filter((item) => ids.includes(item.id)).map((item) => item.folderId ?? ROOT));
   const from = origins.size === 1 ? [...origins][0] : null;
   const [to, setTo] = useState(from ?? '');
@@ -62,9 +64,36 @@ function MoveDialog({
         onChange={(value) => setTo(String(value))}
       >
         {[{ id: ROOT, name: ROOT_LABEL }, ...library.places()].map((place) => (
-          <RadioButton key={place.id} id={`media-to-${place.id}`} value={place.id} labelText={place.name} />
+          <RadioButton
+            key={place.id}
+            data-modal-primary-focus={place.id === (from ?? ROOT) ? true : undefined}
+            id={`media-to-${place.id}`}
+            value={place.id}
+            labelText={place.name}
+          />
         ))}
       </RadioButtonGroup>
+    </Modal>
+  );
+}
+
+/** The details of a file where no panel fits beside the list. */
+function DetailsDialog({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+  useReturnFocus();
+  return (
+    <Modal
+      open
+      passiveModal
+      size="sm"
+      modalHeading=""
+      aria-label="Details"
+      onRequestClose={() => {
+        // Leaving a field stores it, also with Escape.
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        onClose();
+      }}
+    >
+      {children}
     </Modal>
   );
 }
@@ -157,6 +186,8 @@ export function MediaPage() {
   );
   const item = library.items.find((entry) => entry.id === current);
   const selected = library.items.filter((entry) => checked.includes(entry.id));
+  // Without what is gone in the meantime.
+  const selectedIds = selected.map((entry) => entry.id);
   const filePanel = item && (
     <FilePanel
       key={item.id}
@@ -209,13 +240,13 @@ export function MediaPage() {
             {selected.length > 0 ? (
               <div className="md-batch" role="toolbar" aria-label="Selected files">
                 <span>{selected.length} selected</span>
-                <Button renderIcon={FolderMoveTo} onClick={() => ask('move', checked)}>
+                <Button renderIcon={FolderMoveTo} onClick={() => ask('move', selectedIds)}>
                   Move
                 </Button>
                 <Button
                   renderIcon={TrashCan}
                   disabled={selected.some((entry) => entry.uses.length > 0)}
-                  onClick={() => ask('delete', checked)}
+                  onClick={() => ask('delete', selectedIds)}
                 >
                   Delete
                 </Button>
@@ -260,7 +291,7 @@ export function MediaPage() {
                       ? (to, event) => {
                           const id = dragged.current;
                           dragged.current = null;
-                          if (id) move.mutate({ ids: checked.includes(id) ? checked : [id], to });
+                          if (id) move.mutate({ ids: selectedIds.includes(id) ? selectedIds : [id], to });
                           else if (mayUploadTo(to)) void upload.start([...event.dataTransfer.files], to);
                         }
                       : undefined
@@ -298,16 +329,7 @@ export function MediaPage() {
           </div>
         </ListWithPanel>
         {!wide && item && dialog === null && (
-          <Modal
-            open
-            passiveModal
-            size="sm"
-            modalHeading=""
-            aria-label="Details"
-            onRequestClose={() => setCurrent(null)}
-          >
-            {filePanel}
-          </Modal>
+          <DetailsDialog onClose={() => setCurrent(null)}>{filePanel}</DetailsDialog>
         )}
       </QueryBoundary>
       {dialog === 'folder' && (

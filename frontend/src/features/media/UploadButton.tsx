@@ -23,7 +23,11 @@ export function useMediaUpload(kind: UploadKind, onUploaded: (items: MediaItem[]
   const refresh = useRefreshMedia();
   const [progress, setProgress] = useState<string | null>(null);
   const start = async (files: readonly File[], folder: string | null) => {
-    if (files.length === 0 || progress) return;
+    if (files.length === 0) return;
+    if (progress) {
+      notify({ kind: 'error', title: 'Not uploaded', subtitle: 'Wait until the current upload is done.' });
+      return;
+    }
     const done: MediaItem[] = [];
     const failed: string[] = [];
     for (const [index, file] of files.entries()) {

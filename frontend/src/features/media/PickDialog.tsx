@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Modal, Search } from '@carbon/react';
 import type { MediaItem } from '../../api/generated/models';
+import { useReturnFocus } from '../../app/useReturnFocus';
 import { QueryBoundary } from '../signage/components';
 import { useLibrary, useMediaRights, type Library } from './library';
 import { FileTiles, FolderPath, FolderTiles } from './parts';
@@ -43,6 +44,7 @@ function Picker({
   onClose,
   library,
 }: Props & { library: Library }) {
+  useReturnFocus();
   const rights = useMediaRights();
   const [folder, setFolder] = useState(() => library.items.find((item) => item.id === chosen[0])?.folderId ?? null);
   const [picked, setPicked] = useState<readonly string[]>(chosen);
@@ -79,6 +81,7 @@ function Picker({
       <div className="md-stack">
         <Search
           id="media-pick-search"
+          data-modal-primary-focus
           size="lg"
           labelText="Search media"
           placeholder="Search in all folders"

@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"io"
 	"net/http"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/storage"
 )
 
 func (e *signageEnv) uploadPicture(staff staffSession, name string, folder any) *http.Response {
@@ -91,7 +93,10 @@ func TestMediaFolders(t *testing.T) {
 	outer := e.mediaFolder(editor, "Outer", nil)
 	e.mediaFolder(editor, "Summer party", outer)
 	e.expectCode(e.as(editor, http.MethodDelete, "/media/folders/"+outer, nil), http.StatusConflict, "media_folder_name_taken")
-	if e.countAudit("media_folder.deleted") != 1 || e.countAudit("media_item.moved") != 1 {
+	same := e.mediaFolder(editor, "Same", nil)
+	e.mediaFolder(editor, "Same", same)
+	e.expect(e.as(editor, http.MethodDelete, "/media/folders/"+same, nil), http.StatusNoContent)
+	if e.countAudit("media_folder.deleted") != 2 || e.countAudit("media_item.moved") != 1 {
 		t.Fatal("folder changes are not audited once each")
 	}
 }
@@ -224,6 +229,12 @@ func TestSignageSlideshowOfAFolderFollowsIt(t *testing.T) {
 	e.expect(e.as(website, http.MethodPut, "/media/"+first["id"].(string), mediaUpdate(first, "0.jpg", "Somebody")), http.StatusForbidden)
 	shows("refused", false, first)
 
+	inner := e.mediaFolder(website, "Inner", folder)
+	e.expect(e.as(website, http.MethodDelete, "/media/folders/"+inner, nil), http.StatusNoContent)
+	inner = e.mediaFolder(website, "Inner", folder)
+	e.expect(e.uploadPicture(website, "inner.jpg", inner), http.StatusCreated)
+	e.expectCode(e.as(website, http.MethodDelete, "/media/folders/"+inner, nil), http.StatusForbidden, "media_folder_on_screens")
+
 	// The folder stays while a screen shows it; the website's staff learn that, not which screen.
 	blocked := e.expect(e.as(website, http.MethodDelete, "/media/folders/"+folder, nil), http.StatusConflict)
 	references := blocked["details"].(map[string]any)["references"].([]any)
@@ -234,6 +245,62 @@ func TestSignageSlideshowOfAFolderFollowsIt(t *testing.T) {
 	if len(uses) != 2 || uses[0].(map[string]any)["kind"] != "scene" || uses[0].(map[string]any)["name"] != scene["name"] ||
 		uses[1].(map[string]any)["kind"] != "display" {
 		t.Fatalf("uses = %v", uses)
+	}
+}
+
+// A screen that dropped a picture in its draft is still played as it was published.
+func TestMediaThatADisplayStillPlays(t *testing.T) {
+	e := newSignageEnv(t)
+	staff := e.allStaff()
+	website := e.staff("website-only", authorization.WebsiteRead, authorization.WebsiteManage)
+	picture := e.expect(e.uploadPicture(staff, "a.jpg", nil), http.StatusCreated)
+	path := "/media/" + picture["id"].(string)
+	scene := e.createScene(staff, sceneBody(map[string]any{"main": map[string]any{
+		"type": "slideshow", "mediaIds": []any{picture["id"]}, "seconds": 8,
+	}}))
+	_, seed := e.seedContent("Seed")
+	display, _ := e.pair(staff, "Entrance", seed)
+	displayPath := "/signage/displays/" + display["id"].(string)
+	list := []any{map[string]any{"sceneId": scene["id"], "seconds": 10, "transition": "cut"}}
+	e.expect(e.as(staff, http.MethodPut, displayPath, displayUpdate(display, e.displayVersion(staff, display["id"].(string)), nil, list, 16, 9)), http.StatusOK)
+	e.expect(e.as(staff, http.MethodPost, displayPath+"/publish", nil), http.StatusOK)
+	e.expectCode(e.as(website, http.MethodDelete, path, nil), http.StatusConflict, "media_in_use")
+	if _, err := e.pool.Exec(testContext(t), `UPDATE signage_scenes SET blocks = '[]' WHERE id = $1`, scene["id"]); err != nil {
+		t.Fatal(err)
+	}
+	e.expectCode(e.as(website, http.MethodDelete, path, nil), http.StatusForbidden, "media_on_screens")
+	e.expect(e.as(staff, http.MethodDelete, path, nil), http.StatusNoContent)
+}
+
+// Pictures uploaded to signage before the library may still say where they were taken; nobody gets that any more.
+func TestMediaFromBeforeTheLibrary(t *testing.T) {
+	e := newSignageEnv(t)
+	staff := e.allStaff()
+	picture := e.expect(e.uploadPicture(staff, "old.jpg", nil), http.StatusCreated)
+	id := picture["id"].(string)
+	secret := []byte("Exif\x00\x00GPS-SECRET")
+	photo := signageJPEG(t, 16, 9)
+	photo = slices.Concat(photo[:2], []byte{0xff, 0xe1, 0, byte(len(secret) + 2)}, secret, photo[2:])
+	ctx := testContext(t)
+	var key string
+	if err := e.pool.QueryRow(ctx, `UPDATE media_items m SET metadata_removed = false FROM files f WHERE f.id = m.file_id AND m.id = $1 RETURNING f.storage_key`, id).Scan(&key); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.fixture.store.Delete(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.fixture.store.Put(ctx, key, bytes.NewReader(photo), storage.Metadata{Size: int64(len(photo)), SHA256: sha256.Sum256(photo)}); err != nil {
+		t.Fatal(err)
+	}
+	color := `UPDATE website_colors SET default_image_id = $1 WHERE id = (SELECT id FROM website_colors LIMIT 1)`
+	if _, err := e.pool.Exec(ctx, color, id); err != nil {
+		t.Fatal(err)
+	}
+	response := e.as(staff, http.MethodGet, "/media/"+id+"/content", nil)
+	served, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK || len(served) == 0 || bytes.Contains(served, []byte("GPS-SECRET")) {
+		t.Fatalf("served %d bytes with status %d", len(served), response.StatusCode)
 	}
 }
 
@@ -286,6 +353,12 @@ func TestMediaLibraryMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	down := bytes.SplitN(source, []byte("-- +goose Down"), 2)[1]
+	// A file that may still say where a photo was taken does not become public by going back.
+	exec(`UPDATE website_colors SET default_image_id = $1 WHERE default_image_id = $2`, poster, website)
+	if _, err := pool.Exec(ctx, string(down)); err == nil {
+		t.Fatal("going back publishes a file with its metadata")
+	}
+	exec(`UPDATE website_colors SET default_image_id = $1 WHERE default_image_id = $2`, website, poster)
 	exec(string(down))
 	expect("poster", `SELECT string_agg(name, ',') FROM signage_assets`)
 	expect("cover/Somebody", `SELECT i.name || '/' || i.credit FROM website_colors c JOIN website_images i ON i.id = c.default_image_id`)

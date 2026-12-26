@@ -3,10 +3,12 @@ package signage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"slices"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	signagedb "github.com/Basmatireis/Makerspace-Core/backend/internal/signage/db"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -80,7 +82,9 @@ func (s *Service) FoldersChanged(
 		return err
 	}
 	for _, id := range displays {
-		if _, err := lockDisplay(ctx, q, id); err != nil {
+		if _, err := lockDisplay(ctx, q, id); errors.Is(err, apperror.NotFound) {
+			continue // deleted in the meantime
+		} else if err != nil {
 			return err
 		}
 		manifest, ok, err := s.latestManifest(ctx, q, id)

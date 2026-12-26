@@ -30,6 +30,7 @@ import { PageShell } from '../../app/PageShell';
 import { InlineLoadingState } from '../../app/PageState';
 import { useNotify } from '../../app/toasts';
 import { UnsavedChangesDialog } from '../../app/UnsavedChangesDialog';
+import { useReturnFocus } from '../../app/useReturnFocus';
 import { useUnsavedChanges } from '../../app/useUnsavedChanges';
 import { textOn } from '../events/edit/artwork';
 import { mediaKeys, mediaQuery, useMediaUrl } from '../media/library';
@@ -40,7 +41,6 @@ import {
   postStatus,
   textDraft,
   textRequest,
-  useReturnFocus,
   useWebsiteRights,
   type TextDraft,
 } from './model';
@@ -350,7 +350,7 @@ function PostEditor({
           <Stack gap={6}>
             <Panel>
               <h2 className="ws-section-title">Picture</h2>
-              <PictureField form={form} lang={lang} readOnly={readOnly} />
+              <PictureField postId={post?.id} form={form} lang={lang} readOnly={readOnly} />
               <Controller
                 control={control}
                 name="colorId"

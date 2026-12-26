@@ -31,9 +31,11 @@ type Querier interface {
 	// folders (see LockMediaFoldersForPublishing of signage).
 	LockMediaFolders(ctx context.Context) error
 	LockMediaItems(ctx context.Context, ids []string) ([]LockMediaItemsRow, error)
+	// True while a display plays the item: a screen may have dropped it in a draft that is not published yet.
+	MediaItemIsPlayed(ctx context.Context, id uuid.UUID) (bool, error)
 	// True while a published or planned post or an announcement on the website (in any period) uses the image.
 	MediaItemIsPublicOrPlanned(ctx context.Context, id uuid.UUID) (bool, error)
-	MoveMediaFolderContents(ctx context.Context, arg MoveMediaFolderContentsParams) error
+	MoveMediaFolderContents(ctx context.Context, arg MoveMediaFolderContentsParams) ([]string, error)
 	MoveMediaItems(ctx context.Context, arg MoveMediaItemsParams) error
 	MoveMediaSubfolders(ctx context.Context, arg MoveMediaSubfoldersParams) error
 	RenameMediaFolder(ctx context.Context, arg RenameMediaFolderParams) (int64, error)

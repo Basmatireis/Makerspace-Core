@@ -366,6 +366,22 @@ func (q *Queries) LockMediaItems(ctx context.Context, ids []string) ([]LockMedia
 	return items, nil
 }
 
+const mediaItemIsPlayed = `-- name: MediaItemIsPlayed :one
+SELECT EXISTS (
+    SELECT 1 FROM signage_displays d
+    JOIN LATERAL (SELECT manifest FROM signage_publications p WHERE p.display_id = d.id ORDER BY p.revision DESC LIMIT 1) l
+        ON position($1::uuid::text IN l.manifest::text) > 0
+    WHERE d.revoked_at IS NULL)::boolean AS played
+`
+
+// True while a display plays the item: a screen may have dropped it in a draft that is not published yet.
+func (q *Queries) MediaItemIsPlayed(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, mediaItemIsPlayed, id)
+	var played bool
+	err := row.Scan(&played)
+	return played, err
+}
+
 const mediaItemIsPublicOrPlanned = `-- name: MediaItemIsPublicOrPlanned :one
 SELECT (EXISTS (SELECT 1 FROM website_posts p JOIN website_colors c ON c.id = p.color_id
                 WHERE p.published_at IS NOT NULL
@@ -382,8 +398,8 @@ func (q *Queries) MediaItemIsPublicOrPlanned(ctx context.Context, id uuid.UUID) 
 	return public, err
 }
 
-const moveMediaFolderContents = `-- name: MoveMediaFolderContents :exec
-UPDATE media_items SET folder_id = $1, updated_at = now() WHERE folder_id = $2::uuid
+const moveMediaFolderContents = `-- name: MoveMediaFolderContents :many
+UPDATE media_items SET folder_id = $1, updated_at = now() WHERE folder_id = $2::uuid RETURNING kind
 `
 
 type MoveMediaFolderContentsParams struct {
@@ -391,9 +407,24 @@ type MoveMediaFolderContentsParams struct {
 	ID       uuid.UUID
 }
 
-func (q *Queries) MoveMediaFolderContents(ctx context.Context, arg MoveMediaFolderContentsParams) error {
-	_, err := q.db.Exec(ctx, moveMediaFolderContents, arg.ParentID, arg.ID)
-	return err
+func (q *Queries) MoveMediaFolderContents(ctx context.Context, arg MoveMediaFolderContentsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, moveMediaFolderContents, arg.ParentID, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var kind string
+		if err := rows.Scan(&kind); err != nil {
+			return nil, err
+		}
+		items = append(items, kind)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const moveMediaItems = `-- name: MoveMediaItems :exec

@@ -10,6 +10,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	mediadb "github.com/Basmatireis/Makerspace-Core/backend/internal/media/db"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/imagemeta"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/website"
 	"github.com/google/uuid"
 )
@@ -223,6 +224,12 @@ func (s *Service) Open(ctx context.Context, principal authorization.Principal, i
 		return OpenedItem{}, err
 	}
 	_, reader, err := s.files.Open(ctx, rows[0].FileID)
+	if err != nil || rows[0].MetadataRemoved || item.Kind != KindImage {
+		return OpenedItem{Item: item, Reader: reader}, err
+	}
+	// Uploaded to signage before the library: only those who work on the screens could open it, and it may still say
+	// where the photo was taken.
+	reader, item.SizeBytes, err = imagemeta.StripReader(item.ContentType, reader)
 	return OpenedItem{Item: item, Reader: reader}, err
 }
 
@@ -416,6 +423,15 @@ func (s *Service) Delete(ctx context.Context, principal authorization.Principal,
 	}
 	if len(uses[id]) > 0 {
 		return inUse("The file", uses[id])
+	}
+	if !principal.Has(authorization.SignageContentManage) {
+		played, err := q.MediaItemIsPlayed(ctx, id)
+		if err != nil {
+			return err
+		}
+		if played {
+			return apperror.New(http.StatusForbidden, "media_on_screens", "A display still shows this file; deleting it needs the right to edit screens")
+		}
 	}
 	if err := q.DeleteMediaItem(ctx, id); err != nil {
 		return databaseError(err)
