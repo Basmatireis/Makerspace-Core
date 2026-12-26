@@ -3,7 +3,8 @@ import type {
   PermissionId,
   SignageAnnouncement,
   SignageAnnouncementTemplate,
-  SignageAsset,
+  MediaFolder,
+  MediaItem,
   SignageCalendar,
   SignageDisplay,
   SignageDisplayGroup,
@@ -25,6 +26,7 @@ export const ids = {
   scene: '0192f6f8-743e-7c77-a349-cd07c3e8a111',
   scene2: '0192f6f8-743e-7c77-a349-cd07c3e8a112',
   template: '0192f6f8-743e-7c77-a349-cd07c3e8a131',
+  folder: '0192f6f8-743e-7c77-a349-cd07c3e8a1f0',
   asset: '0192f6f8-743e-7c77-a349-cd07c3e8a141',
   video: '0192f6f8-743e-7c77-a349-cd07c3e8a142',
   display: '0192f6f8-743e-7c77-a349-cd07c3e8a151',
@@ -113,8 +115,9 @@ export const templateFixture = (overrides: Partial<SignageAnnouncementTemplate> 
   ...overrides,
 });
 
-export const assetFixture = (overrides: Partial<SignageAsset> = {}): SignageAsset => ({
+export const assetFixture = (overrides: Partial<MediaItem> = {}): MediaItem => ({
   id: ids.asset,
+  folderId: null,
   kind: 'image',
   name: 'poster.png',
   width: 1080,
@@ -123,8 +126,23 @@ export const assetFixture = (overrides: Partial<SignageAsset> = {}): SignageAsse
   contentType: 'image/png',
   sizeBytes: 2_097_152,
   sha256: 'a'.repeat(64),
+  alt: null,
+  credit: null,
+  creditUrl: null,
+  license: null,
+  licenseUrl: null,
+  version: 1,
+  uses: [],
   createdByName: 'Ada Lovelace',
   createdAt: stamp,
+  ...overrides,
+});
+
+export const folderFixture = (overrides: Partial<MediaFolder> = {}): MediaFolder => ({
+  id: ids.folder,
+  name: 'Open lab',
+  parentId: null,
+  uses: [],
   ...overrides,
 });
 
@@ -250,7 +268,8 @@ type Content = {
   preview?: SignageDisplayPreview;
   scenes?: SignageScene[];
   templates?: SignageAnnouncementTemplate[];
-  assets?: SignageAsset[];
+  assets?: MediaItem[];
+  folders?: MediaFolder[];
   announcements?: SignageAnnouncement[];
   machines?: SignageMachine[];
   calendar?: SignageCalendar;
@@ -265,6 +284,7 @@ export function mockSignage(permissions: PermissionId[], content: Content = {}) 
     scenes = [sceneFixture()],
     templates = [templateFixture()],
     assets = [assetFixture()],
+    folders = [],
     announcements = [],
     machines = [],
     displays = [],
@@ -319,7 +339,7 @@ export function mockSignage(permissions: PermissionId[], content: Content = {}) 
     http.get('*/api/v1/signage/groups/:id/notices', noticesOf),
     http.get('*/api/v1/signage/groups/:id/preview', () => HttpResponse.json(preview)),
     http.get('*/api/v1/signage/displays/:id/preview', () => HttpResponse.json(preview)),
-    http.get('*/api/v1/signage/assets', () => HttpResponse.json({ items: assets })),
-    http.get('*/api/v1/signage/assets/:id/content', () => new HttpResponse(null, { status: 404 })),
+    http.get('*/api/v1/media', () => HttpResponse.json({ items: assets, folders })),
+    http.get('*/api/v1/media/:id/content', () => new HttpResponse(null, { status: 404 })),
   );
 }

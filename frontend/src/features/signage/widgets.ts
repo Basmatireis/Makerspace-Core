@@ -217,47 +217,6 @@ export function withRichText<W extends RichTextWidget>(
   return next;
 }
 
-/** Asset ids a widget points at, fonts of its rich text CSS included (a font cannot be deleted while it is referenced). */
-export function widgetAssetIds(widget: SignageWidget): string[] {
-  const fonts = isRichTextWidget(widget) ? (widget.fontAssetIds ?? []) : [];
-  switch (widget.type) {
-    case 'image':
-    case 'video':
-      return [...(widget.mediaId ? [widget.mediaId] : []), ...fonts];
-    case 'slideshow':
-      return [...widget.mediaIds, ...fonts];
-    case 'camera':
-      return [...(widget.fallback === 'image' && widget.fallbackMediaId ? [widget.fallbackMediaId] : []), ...fonts];
-    case 'poster':
-      return [...(widget.logoMediaId ? [widget.logoMediaId] : []), ...widget.photos.map((photo) => photo.mediaId)];
-    default:
-      return fonts;
-  }
-}
-
-/** Asset ids of a block: its widget's and its style's background image and custom font. */
-export const blockAssetIds = (block: Pick<SignageBlock, 'widget' | 'style'>): string[] => [
-  ...widgetAssetIds(block.widget),
-  ...(block.style.backgroundAssetId ? [block.style.backgroundAssetId] : []),
-  ...(block.style.fontAssetId ? [block.style.fontAssetId] : []),
-];
-
-/**
- * Asset ids a scene points at: background, scene font and every block, hidden ones included (the scene still
- * references them, so they cannot be deleted).
- */
-export const sceneAssetIds = (scene: {
-  backgroundAssetId: string | null;
-  fontAssetId?: string | null;
-  blocks: readonly Pick<SignageBlock, 'widget' | 'style'>[];
-}): string[] => [
-  ...new Set([
-    ...(scene.backgroundAssetId ? [scene.backgroundAssetId] : []),
-    ...(scene.fontAssetId ? [scene.fontAssetId] : []),
-    ...scene.blocks.flatMap(blockAssetIds),
-  ]),
-];
-
 /** Widgets of the blocks a display shows (hidden blocks are left out). */
 export const visibleWidgets = (blocks: readonly Pick<SignageBlock, 'widget' | 'hidden'>[]): SignageWidget[] =>
   blocks.filter((block) => !block.hidden).map((block) => block.widget);

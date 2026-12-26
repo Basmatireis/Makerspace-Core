@@ -23,15 +23,12 @@ import type {
   UUIDv7,
   UpdateWebsiteColorRequest,
   UpdateWebsiteConnectionRequest,
-  UpdateWebsiteImageRequest,
   UpdateWebsitePostRequest,
   WebsiteColor,
   WebsiteColorInput,
   WebsiteColorList,
   WebsiteColorName,
   WebsiteConnection,
-  WebsiteImage,
-  WebsiteImageList,
   WebsiteKey,
   WebsiteMachineRequest,
   WebsiteMachines,
@@ -66,125 +63,6 @@ const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string 
   }
   return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
 };
-
-export const getListWebsiteImagesUrl = () => {
-
-
-
-
-  return `/api/v1/website/images`
-}
-
-/**
- * @summary Images of the website, newest first
- */
-export const listWebsiteImages = async ( options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteImageList> => {
-
-  return apiFetch<WebsiteImageList>(getListWebsiteImagesUrl(),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-export const getUploadWebsiteImageUrl = () => {
-
-
-
-
-  return `/api/v1/website/images`
-}
-
-/**
- * Needs `website.manage` or, for the picture of an announcement, `signage.override`. Images may be up to 8192 px per side and 40 megapixels. `X-File-Name` is the percent-encoded UTF-8 file name.
- * @summary Upload a PNG, JPEG or WebP image (20 MiB)
- */
-export const uploadWebsiteImage = async (uploadWebsiteImageBody: Blob, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteImage> => {
-
-  return apiFetch<WebsiteImage>(getUploadWebsiteImageUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
-    body: uploadWebsiteImageBody
-  }
-);}
-
-
-export const getUpdateWebsiteImageUrl = (imageId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/website/images/${imageId}`
-}
-
-/**
- * @summary Change the name, description and credit of an image
- */
-export const updateWebsiteImage = async (imageId: UUIDv7,
-    updateWebsiteImageRequest: UpdateWebsiteImageRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteImage> => {
-
-  return apiFetch<WebsiteImage>(getUpdateWebsiteImageUrl(imageId),
-  {
-    ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(updateWebsiteImageRequest)
-  }
-);}
-
-
-export const getDeleteWebsiteImageUrl = (imageId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/website/images/${imageId}`
-}
-
-/**
- * Answers 409 `website_in_use` with `details.references` while a colour, post, announcement or device uses the image.
- * @summary Delete an image that nothing uses
- */
-export const deleteWebsiteImage = async (imageId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
-
-  return apiFetch<void>(getDeleteWebsiteImageUrl(imageId),
-  {
-    ...options,
-    method: 'DELETE'
-
-
-  }
-);}
-
-
-export const getDownloadWebsiteImageUrl = (imageId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/website/images/${imageId}/content`
-}
-
-/**
- * Needs `website.read`, `signage.read` or `signage.override`.
- * @summary Image bytes for the admin preview
- */
-export const downloadWebsiteImage = async (imageId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
-
-  return apiFetch<Blob>(getDownloadWebsiteImageUrl(imageId),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
 
 export const getGetWebsiteConnectionUrl = () => {
 

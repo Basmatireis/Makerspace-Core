@@ -18,36 +18,11 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { WebsiteText } from './websiteText';
 
-export interface UpdateWebsiteImageRequest {
-  /** @minimum 1 */
-  expectedVersion: number;
+export type DownloadMediaParams = {
   /**
-     * @minLength 1
-     * @maxLength 150
-     */
-  name: string;
-  /** What the image shows, for people who cannot see it. */
-  alt: WebsiteText | null;
-  /**
-     * @maxLength 150
-     * @nullable
-     */
-  credit: string | null;
-  /**
-     * @maxLength 500
-     * @nullable
-     */
-  creditUrl: string | null;
-  /**
-     * @maxLength 100
-     * @nullable
-     */
-  license: string | null;
-  /**
-     * @maxLength 500
-     * @nullable
-     */
-  licenseUrl: string | null;
-}
+   * The item's sha256; enables long-lived private caching when it matches.
+   * @pattern ^[0-9a-f]{64}$
+   */
+  v?: string;
+};

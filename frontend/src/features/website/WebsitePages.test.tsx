@@ -68,22 +68,16 @@ describe('Website area', () => {
     expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
   });
 
-  it('shows one new picture everywhere and deletes the old one', async () => {
+  it('takes another picture from Media with its credit and describes it there', async () => {
     const old = '0192f6f8-743e-7c77-a349-cd07c3e8b132';
-    const images = [imageFixture(), imageFixture({ id: old, name: 'alt.jpg' })];
+    const images = [imageFixture({ credit: 'Ada Lovelace' }), imageFixture({ id: old, name: 'alt.jpg' })];
     mockWebsite(editor, { posts: [postFixture({ bannerImageId: old, coverImageId: old })], images });
     let body: Record<string, unknown> = {};
     let described: Record<string, unknown> = {};
-    const deleted: unknown[] = [];
     server.use(
-      http.post('*/api/v1/website/images', () => HttpResponse.json(imageFixture(), { status: 201 })),
-      http.put('*/api/v1/website/images/:id', async ({ request }) => {
+      http.put('*/api/v1/media/:id', async ({ request }) => {
         described = (await request.json()) as typeof described;
         return HttpResponse.json(imageFixture({ version: 2 }));
-      }),
-      http.delete('*/api/v1/website/images/:id', ({ params }) => {
-        deleted.push(params.id);
-        return new HttpResponse(null, { status: 204 });
       }),
       http.put('*/api/v1/website/posts/:id', async ({ request }) => {
         body = (await request.json()) as typeof body;
@@ -92,14 +86,20 @@ describe('Website area', () => {
     );
     renderRoute(<App />, `/website/posts/${ids.post}`);
     const user = userEvent.setup();
-    const file = new File(['x'], 'neu.jpg', { type: 'image/jpeg' });
-    await user.upload(await screen.findByLabelText('Add a picture: file'), file);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled());
+    await user.click(await screen.findByRole('button', { name: 'Replace picture' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByRole('button', { name: /^purple.jpg/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Use picture' }));
+    expect(screen.getByLabelText('Photo by')).toHaveValue('Ada Lovelace');
     await user.type(screen.getByLabelText('What the picture shows'), 'Ein Drucker');
     await user.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(body).toMatchObject({ bannerImageId: ids.image, coverImageId: ids.image }));
-    expect(described).toMatchObject({ expectedVersion: 1, name: 'purple.jpg', alt: { de: 'Ein Drucker', en: null } });
-    await waitFor(() => expect(deleted).toEqual([old]));
+    expect(described).toMatchObject({
+      expectedVersion: 1,
+      name: 'purple.jpg',
+      alt: { de: 'Ein Drucker', en: null },
+      credit: 'Ada Lovelace',
+    });
   });
 
   it('chooses the pattern of a post without a picture', async () => {
@@ -141,7 +141,17 @@ describe('Website area', () => {
     mockWebsite(editor, { posts: [postFixture({ bannerImageId: ids.image, coverImageId: ids.image })] });
     const bodies: Record<string, unknown>[] = [];
     server.use(
-      http.post('*/api/v1/website/images', () => HttpResponse.json(imageFixture({ id: own }), { status: 201 })),
+      http.post('*/api/v1/media', () => {
+        server.use(
+          http.get('*/api/v1/media', () =>
+            HttpResponse.json({
+              items: [imageFixture(), imageFixture({ id: own, name: 'vorschau.jpg' })],
+              folders: [],
+            }),
+          ),
+        );
+        return HttpResponse.json(imageFixture({ id: own, name: 'vorschau.jpg' }), { status: 201 });
+      }),
       http.put('*/api/v1/website/posts/:id', async ({ request }) => {
         const body = (await request.json()) as { coverImageId: string | null };
         bodies.push(body);
@@ -161,7 +171,11 @@ describe('Website area', () => {
     await user.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(await screen.findByText(/^Add a picture for the overview/)).toBeInTheDocument();
     const file = new File(['x'], 'vorschau.jpg', { type: 'image/jpeg' });
-    await user.upload(screen.getByLabelText('Add a preview picture: file'), file);
+    await user.click(screen.getByRole('button', { name: 'Add a preview picture' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.upload(await within(dialog).findByLabelText('Upload here: files'), file);
+    expect(await within(dialog).findByRole('button', { name: /^vorschau.jpg/, pressed: true })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Use picture' }));
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(2));
     await user.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(bodies[1]).toMatchObject({ bannerImageId: ids.image, coverImageId: own }));

@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { WebsitePost } from '../../api/generated/models';
 import { deleteWebsitePost } from '../../api/generated/website/website';
 import { useNotify } from '../../app/toasts';
-import { discardImages } from './imageUpload';
+import { mediaKeys } from '../media/library';
 import { postStatus } from './model';
 import { DeleteDialog } from './parts';
 import { websiteKeys } from './queries';
@@ -13,7 +13,7 @@ const CONSEQUENCE = {
   Online: 'It disappears from the website at once, and links to it stop working.',
 };
 
-/** Asks before a post is deleted for good, whatever state it is in. Its pictures go with it. */
+/** Asks before a post is deleted for good, whatever state it is in. Its pictures stay in Media. */
 export function DeletePostDialog({
   post,
   onClose,
@@ -30,7 +30,8 @@ export function DeletePostDialog({
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: websiteKeys.post(post.id) });
       void queryClient.invalidateQueries({ queryKey: websiteKeys.posts() });
-      void discardImages([post.bannerImageId, post.coverImageId].filter((id): id is string => Boolean(id)));
+      // Media shows where its pictures are used.
+      void queryClient.invalidateQueries({ queryKey: mediaKeys.all });
       notify({ kind: 'success', title: 'Post deleted' });
       onClose();
       onDeleted?.();

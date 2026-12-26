@@ -18,8 +18,12 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { WebsiteImage } from './websiteImage';
 
-export interface WebsiteImageList {
-  items: WebsiteImage[];
-}
+export type MediaKind = typeof MediaKind[keyof typeof MediaKind];
+
+
+export const MediaKind = {
+  MediaKindImage: 'image',
+  MediaKindVideo: 'video',
+  MediaKindFont: 'font',
+} as const;

@@ -19,10 +19,17 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type DownloadSignageAssetParams = {
-  /**
-   * The asset's sha256; enables long-lived private caching when it matches.
-   * @pattern ^[0-9a-f]{64}$
-   */
-  v?: string;
-};
+/**
+ * What uses an item: a screen (`scene`), an announcement template of signage (`template`), a colour or post of the website (`color`, `post`) or an announcement. A folder is used by a `scene` whose slideshow shows it and by a `display` that plays such a screen as it was published.
+ */
+export type MediaUseKind = typeof MediaUseKind[keyof typeof MediaUseKind];
+
+
+export const MediaUseKind = {
+  MediaUseKindScene: 'scene',
+  MediaUseKindTemplate: 'template',
+  MediaUseKindColor: 'color',
+  MediaUseKindPost: 'post',
+  MediaUseKindAnnouncement: 'announcement',
+  MediaUseKindDisplay: 'display',
+} as const;

@@ -370,7 +370,8 @@ function WidgetView({ block, data }: { block: SignageBlock; data: RenderData }) 
       return <video className="sg-media" src={url} style={{ objectFit: widget.fit }} muted loop autoPlay playsInline />;
     }
     case 'slideshow': {
-      const urls = widget.mediaIds.map((id) => data.assetUrl(id)).filter((url): url is string => Boolean(url));
+      const ids = (widget.folderId && data.folderImages?.(widget.folderId)) || widget.mediaIds;
+      const urls = ids.map((id) => data.assetUrl(id)).filter((url): url is string => Boolean(url));
       if (urls.length === 0) return <div className="sg-placeholder">No slides</div>;
       const index = data.still ? 0 : Math.floor(data.now / 1000 / Math.max(1, widget.seconds)) % urls.length;
       return (

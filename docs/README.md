@@ -25,6 +25,7 @@
 - [Machine logbook, pricing, and inventory](machine-logbook.md)
 - [Filament spools and generic printer integration](filament-printing.md)
 - [Docker printer connector and camera streaming](printer-connector.md)
+- [Media: one library with folders for screens, website and announcements](media.md)
 - [Digital signage: displays, content, publishing, and live data](signage.md)
 - [Signage player: kiosk setup](signage-player.md)
 - [Public website: content, permissions and the public API](website.md)

@@ -8,7 +8,7 @@ import { defaultPoster, posterError } from './poster';
 import { starterBlocks, STARTERS } from './sceneStarters';
 import { assetFixture, ids, mockSignage } from './testFixtures';
 import { WidgetFields } from './WidgetFields';
-import { sceneAssetIds, usesCameraContent } from './widgets';
+import { usesCameraContent } from './widgets';
 
 vi.mock('../auth/auth', () => ({
   useCurrentUser: () => ({ permissions: [], authentication: { reauthenticationRequired: [] } }),
@@ -97,14 +97,8 @@ describe('poster settings', () => {
     expect(posterError({ ...defaultPoster(brand), ...patch })).not.toBeNull();
   });
 
-  it('counts logo and photos as used media, and the livestream as camera content', () => {
-    const widget = { ...defaultPoster(brand), logoMediaId: ids.video, photos: [photo('')] };
-    const [block] = starterBlocks(
-      STARTERS.find(({ id }) => id === 'poster')!,
-      { width: 9, height: 16 },
-      brand,
-    );
-    expect(sceneAssetIds({ backgroundAssetId: null, blocks: [{ ...block, widget }] })).toEqual([ids.video, ids.asset]);
+  it('counts the livestream as camera content', () => {
+    const widget = defaultPoster(brand);
     expect(usesCameraContent(widget)).toBe(true);
     expect(usesCameraContent({ ...widget, scenes: [{ kind: 'photos', seconds: 10 }] })).toBe(false);
   });

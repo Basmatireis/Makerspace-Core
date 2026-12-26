@@ -1,7 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Checkbox } from '@carbon/react';
 import { announcementTextColor, TONE_COLORS } from '../signage/announcementLook';
-import { imageUrl } from '../website/imageUpload';
+import { useMediaUrl } from '../media/library';
 import { placeLabel, type Look, type Place } from './model';
 
 /**
@@ -82,6 +82,7 @@ export function Places({
 
 /** The announcement in the look of one place. A sketch: the website, the player and the tablet draw the real one. */
 function Preview({ place, title, text, look }: { place: Place; title: string; text: string; look: Look }) {
+  const imageUrl = useMediaUrl();
   const own = place === 'website' || place === 'screens';
   const color = (own && look.color) || TONE_COLORS[look.tone];
   const style: CSSProperties = {

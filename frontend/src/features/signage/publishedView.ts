@@ -5,7 +5,8 @@ import type {
   SignagePlayerScene,
   SignageTransition,
 } from '../../api/generated/models';
-import { assetContentUrl, timelapseContentUrl } from './preview';
+import { mediaContentUrl } from '../media/library';
+import { timelapseContentUrl } from './preview';
 import {
   sceneListPosition,
   resolvePlayback,
@@ -66,7 +67,7 @@ export function resolvePublished(preview: SignageDisplayPreview, options: Publis
       color: item.color,
       textColor: item.textColor,
       // The preview payload carries the player's asset path; staff read assets by their own, content-addressed one.
-      imageUrl: item.image ? assetContentUrl(item.image.assetId, item.image.sha256) : null,
+      imageUrl: item.image ? mediaContentUrl(item.image.assetId, item.image.sha256) : null,
       startsAt: Date.parse(item.startsAt),
     })),
   ];
@@ -96,7 +97,7 @@ export function resolvePublished(preview: SignageDisplayPreview, options: Publis
     timeZone,
     multiMode: result.multiMode,
     alternateSeconds: result.alternateSeconds,
-    assetUrl: (assetId) => (digests.has(assetId) ? assetContentUrl(assetId, digests.get(assetId)) : null),
+    assetUrl: (assetId) => (digests.has(assetId) ? mediaContentUrl(assetId, digests.get(assetId)) : null),
     assetName: (assetId) => assetNames.get(assetId) ?? null,
   };
   let scene: SignagePlayerScene | null = null;

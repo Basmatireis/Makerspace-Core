@@ -3,7 +3,7 @@ import type {
   PermissionId,
   WebsiteColor,
   WebsiteConnection,
-  WebsiteImage,
+  MediaItem,
   WebsiteMachines,
   WebsitePost,
 } from '../../api/generated/models';
@@ -45,8 +45,10 @@ export const colorFixture = (patch: Partial<WebsiteColor> = {}): WebsiteColor =>
   ...patch,
 });
 
-export const imageFixture = (patch: Partial<WebsiteImage> = {}): WebsiteImage => ({
+export const imageFixture = (patch: Partial<MediaItem> = {}): MediaItem => ({
   id: ids.image,
+  folderId: null,
+  kind: 'image',
   name: 'purple.jpg',
   width: 1600,
   height: 1000,
@@ -59,6 +61,9 @@ export const imageFixture = (patch: Partial<WebsiteImage> = {}): WebsiteImage =>
   license: null,
   licenseUrl: null,
   version: 1,
+  durationMs: null,
+  createdByName: null,
+  uses: [],
   createdAt: stamp,
   ...patch,
 });
@@ -83,7 +88,7 @@ export function mockWebsite(
   permissions: PermissionId[],
   content: {
     posts?: WebsitePost[];
-    images?: WebsiteImage[];
+    images?: MediaItem[];
   } = {},
 ) {
   const posts = content.posts ?? [postFixture()];
@@ -97,6 +102,6 @@ export function mockWebsite(
         : HttpResponse.json({ code: 'not_found', message: 'Not found' }, { status: 404 });
     }),
     http.get('*/api/v1/website/colors', () => HttpResponse.json({ items: [colorFixture()] })),
-    http.get('*/api/v1/website/images', () => HttpResponse.json({ items: content.images ?? [imageFixture()] })),
+    http.get('*/api/v1/media', () => HttpResponse.json({ items: content.images ?? [imageFixture()], folders: [] })),
   );
 }

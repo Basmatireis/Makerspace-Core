@@ -16,13 +16,13 @@ import {
 import { ArrowDown, ArrowUp, TrashCan } from '@carbon/icons-react';
 import type { ReactNode } from 'react';
 import type {
-  SignageAsset,
+  MediaItem,
   SignagePosterSceneKind,
   SignagePosterText,
   SignagePosterWidget,
 } from '../../api/generated/models';
 import { ColorFieldRow, ColorPicker } from '../../app/ColorPicker';
-import { MediaPicker } from './MediaPicker';
+import { MediaPicker } from '../media/MediaPicker';
 import {
   POSTER_DRAWING_LABELS,
   POSTER_DRAWINGS,
@@ -37,7 +37,7 @@ import { clampInt } from './widgets';
 type Option = { id: string; label: string };
 type Props = {
   widget: SignagePosterWidget;
-  assets: readonly SignageAsset[];
+  assets: readonly MediaItem[];
   machines: readonly MachineOption[];
   onChange: (widget: SignagePosterWidget) => void;
 };

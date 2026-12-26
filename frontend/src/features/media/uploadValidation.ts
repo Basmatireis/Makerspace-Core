@@ -1,4 +1,4 @@
-import { formatBytes } from './helpers';
+import { formatBytes } from '../signage/helpers';
 
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const VIDEO_TYPES = ['video/mp4'];

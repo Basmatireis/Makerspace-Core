@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import type { SignageAsset } from '../../api/generated/models';
-import { assetContentUrl } from './preview';
-import { cssString, registerFontFaces } from './render/style';
+import type { MediaItem } from '../../api/generated/models';
+import { mediaContentUrl } from './library';
+import { cssString, registerFontFaces } from '../signage/render/style';
 
 /**
  * A sample of an uploaded font. The font is registered under its asset name, exactly as scenes do, so what the sample
@@ -12,11 +12,11 @@ export function FontSample({
   text,
   className,
 }: {
-  asset: Pick<SignageAsset, 'id' | 'name' | 'sha256'>;
+  asset: Pick<MediaItem, 'id' | 'name' | 'sha256'>;
   text: string;
   className?: string;
 }) {
-  const url = assetContentUrl(asset.id, asset.sha256);
+  const url = mediaContentUrl(asset.id, asset.sha256);
   useEffect(() => {
     registerFontFaces([{ family: asset.name, url }]);
   }, [asset.name, url]);

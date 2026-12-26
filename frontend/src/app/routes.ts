@@ -104,8 +104,8 @@ export const SignageContentPage = lazy(() =>
 export const SignageSceneEditorPage = lazy(() =>
   import('../features/signage/SceneEditorPage').then(({ SceneEditorPage }) => ({ default: SceneEditorPage })),
 );
-export const SignageMediaPage = lazy(() =>
-  import('../features/signage/MediaPage').then(({ MediaPage }) => ({ default: MediaPage })),
+export const MediaPage = lazy(() =>
+  import('../features/media/MediaPage').then(({ MediaPage: Page }) => ({ default: Page })),
 );
 export const WebsitePostsPage = lazy(() =>
   import('../features/website/PostsPage').then(({ PostsPage }) => ({ default: PostsPage })),

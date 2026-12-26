@@ -18,8 +18,17 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { SignageAssetKind } from './signageAssetKind';
+import type { MediaUse } from './mediaUse';
+import type { UUIDv7 } from './uUIDv7';
 
-export type ListSignageAssetsParams = {
-  kind?: SignageAssetKind;
-};
+export interface MediaFolder {
+  id: UUIDv7;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  /** Null on the top level. */
+  parentId: UUIDv7 | null;
+  uses: MediaUse[];
+}

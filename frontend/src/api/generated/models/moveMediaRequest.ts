@@ -18,11 +18,14 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { UUIDv7 } from './uUIDv7';
 
-export interface RenameSignageAssetRequest {
+export interface MoveMediaRequest {
   /**
-     * @minLength 1
-     * @maxLength 150
+     * @minItems 1
+     * @maxItems 200
      */
-  name: string;
+  ids: UUIDv7[];
+  /** Null is the top level. */
+  folderId: UUIDv7 | null;
 }

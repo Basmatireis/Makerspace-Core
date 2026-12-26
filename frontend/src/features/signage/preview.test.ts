@@ -1,19 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { assetContentUrl, buildPreviewData } from './preview';
+import { mediaContentUrl } from '../media/library';
+import { buildPreviewData } from './preview';
 import { resolvePublished } from './publishedView';
-import { previewFixture } from './testFixtures';
+import { assetFixture, previewFixture } from './testFixtures';
 
 const now = new Date('2026-10-20T22:30:00Z');
 
 describe('signage preview helpers', () => {
   it('adds the content digest to asset URLs when it is known', () => {
-    expect(assetContentUrl('abc', 'f'.repeat(64))).toBe(`/api/v1/signage/assets/abc/content?v=${'f'.repeat(64)}`);
-    expect(assetContentUrl('abc')).toBe('/api/v1/signage/assets/abc/content');
+    expect(mediaContentUrl('abc', 'f'.repeat(64))).toBe(`/api/v1/media/abc/content?v=${'f'.repeat(64)}`);
+    expect(mediaContentUrl('abc')).toBe('/api/v1/media/abc/content');
     const data = buildPreviewData({
       preset: 'idle',
       now: now.getTime(),
       machines: [],
-      assets: [{ id: 'abc', sha256: 'f'.repeat(64) }],
+      assets: [assetFixture({ id: 'abc', sha256: 'f'.repeat(64) })],
     });
     expect(data.assetUrl('abc')).toContain(`?v=${'f'.repeat(64)}`);
     expect(data.assetUrl('other')).not.toContain('?v=');
@@ -60,7 +61,7 @@ describe('signage preview helpers', () => {
     const data = buildPreviewData({
       ...base,
       calendar,
-      assets: [{ id: 'font-1', sha256: 'e'.repeat(64), name: 'Fira Sans' }],
+      assets: [assetFixture({ id: 'font-1', kind: 'font', name: 'Fira Sans' })],
     });
     expect(data.calendar).toEqual(calendar);
     expect(data.assetName?.('font-1')).toBe('Fira Sans');

@@ -36,7 +36,7 @@ Breaks of the open days and events with a public page are announced from a week 
 | Screens and kiosk | `signage.override`                     |
 | App               | `notifications.send`                   |
 
-An announcement can be changed, stopped or deleted only by somebody who may use all of its places, and the form offers only the places the user may use. Who may read a place's area (`website.read`, `signage.read`) sees its announcements without changing them. The background image is uploaded with `POST /website/images`, which `signage.override` allows as well.
+An announcement can be changed, stopped or deleted only by somebody who may use all of its places, and the form offers only the places the user may use. Who may read a place's area (`website.read`, `signage.read`) sees its announcements without changing them. The background image comes from [Media](media.md); `signage.override` is enough to choose and upload one.
 
 ## Privacy and retention
 
