@@ -180,7 +180,7 @@ export const openDaysGuides: GuideDefinition[] = [
       {
         id: 'calendar-subscription',
         title: 'Your open days in your calendar',
-        body: 'Open your profile menu and choose "Calendar subscription" to create a private link. Add it to your calendar app and your open days appear there, and update when they change.',
+        body: 'Open your profile from this menu and choose "Add to calendar" to create a private link. Add it to your calendar app and your open days appear there, and update when they change.',
         target: '[data-guide="header-profile"]',
         placement: 'bottom',
         requires: canAccessOpenDays,

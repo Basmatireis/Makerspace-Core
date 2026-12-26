@@ -444,6 +444,11 @@ a.card-list__row:focus-visible {
   outline: none;
 }
 
+// Carbon puts overflow menus at the end of the body, below the level of the sheet that opened them.
+body.panel-sheet-open .cds--overflow-menu-options {
+  z-index: 8002;
+}
+
 // TableFilters: the "Filters" button of a table toolbar with a red count, and its popover panel.
 .table-filters {
   position: relative;
@@ -492,4 +497,60 @@ a.card-list__row:focus-visible {
   display: flex;
   justify-content: flex-end;
   gap: $spacing-03;
+}
+
+// ActionRows: compact lines of a card or detail panel, with a state or one action at the end.
+.action-rows {
+  display: grid;
+}
+
+.action-rows__row {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+  min-block-size: 3rem;
+  padding-block: $spacing-03;
+  border-block-start: 1px solid theme.$border-subtle-01;
+
+  @include type-style('body-compact-01');
+
+  &:first-child {
+    border-block-start: 0;
+  }
+
+  > svg {
+    flex: none;
+  }
+}
+
+.action-rows__main {
+  display: grid;
+  flex: 1;
+  gap: $spacing-01;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+
+  small {
+    color: theme.$text-secondary;
+
+    @include type-style('helper-text-01');
+  }
+}
+
+.action-rows__end {
+  display: flex;
+  flex: none;
+  align-items: center;
+
+  // Buttons without a ground align with the text above them.
+  > .cds--btn--ghost:last-child,
+  > .cds--btn--danger--ghost:last-child {
+    margin-inline-end: -$spacing-05;
+  }
+
+  > .cds--btn--icon-only:last-child,
+  > .cds--popover-container:last-child,
+  > .cds--overflow-menu:last-child {
+    margin-inline-end: -$spacing-03;
+  }
 }

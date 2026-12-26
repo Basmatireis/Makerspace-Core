@@ -54,7 +54,7 @@ Public output never contains people, training names or IDs, notes, or whether so
 
 ## User interface
 
-- **People › person › Trainings**: status per training. With `training_records.update` an edit button opens a dialog with the three-state choice (Not trained / Trained / Can train others), completion date and internal notes. On the own person the button needs `training_records.update.self` instead.
+- **People › person**: a card lists what the person is trained on. With `training_records.update` the status is changed in the list, "Record training" adds one, and "Date and notes" opens the completion date and internal notes. Setting a training back to Not trained asks first, because it deletes the record. For oneself this needs `training_records.update.self` instead.
 - **Profile**: the own trainings, read-only with `training_records.read.self`, editable with `training_records.update.self`.
 - **Settings › Lab operations › Trainings & competencies** (`trainings.manage`): the trainings with their competencies and processes, and the competencies with public label, sort order and active flag.
 

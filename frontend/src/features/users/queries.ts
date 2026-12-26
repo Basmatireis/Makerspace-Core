@@ -1,6 +1,12 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import type { ListPeopleParams } from '../../api/generated/models';
-import { getPerson, listPeople, listPeopleRoleOptions } from '../../api/generated/people/people';
+import {
+  getPerson,
+  getPersonBalance,
+  getPersonMakerspaceStatus,
+  listPeople,
+  listPeopleRoleOptions,
+} from '../../api/generated/people/people';
 
 export const peopleKeys = {
   all: ['people'] as const,
@@ -29,6 +35,23 @@ export function personOptions(personId: string) {
   return queryOptions({
     queryKey: peopleKeys.detail(personId),
     queryFn: ({ signal }) => getPerson(personId, { signal }),
+  });
+}
+
+/** What ties a person to the makerspace: open days, room access, Lab Rules, last visit, groups. */
+export function personStatusOptions(personId: string) {
+  return queryOptions({
+    queryKey: [...peopleKeys.detail(personId), 'makerspace-status'],
+    queryFn: ({ signal }) => getPersonMakerspaceStatus(personId, { signal }),
+  });
+}
+
+/** What a person still has to pay. Needs `orders.read`. */
+export function personBalanceOptions(personId: string) {
+  return queryOptions({
+    queryKey: [...peopleKeys.detail(personId), 'balance'],
+    queryFn: ({ signal }) => getPersonBalance(personId, { signal }),
+    staleTime: 60_000,
   });
 }
 

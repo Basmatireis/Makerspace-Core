@@ -12,6 +12,8 @@ export type PageShellProps = PageHeaderProps & {
 export function PageShell({
   title,
   titleAdornment,
+  media,
+  meta,
   breadcrumbs,
   actions,
   tabs,
@@ -26,6 +28,8 @@ export function PageShell({
       <PageHeader
         title={title}
         titleAdornment={titleAdornment}
+        media={media}
+        meta={meta}
         breadcrumbs={breadcrumbs}
         actions={actions}
         tabs={tabs}

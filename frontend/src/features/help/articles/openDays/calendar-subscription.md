@@ -2,7 +2,7 @@ The calendar subscription puts your open days into the calendar app on your phon
 
 ## Setting it up
 
-1. Open the profile menu at the top right and choose **Calendar subscription**.
+1. Open your profile from the menu at the top right and choose **Add to calendar** on the card with your open days.
 2. Click **Create link** and then **Copy**. The link is shown only once.
 3. In your calendar app, add a new calendar from a link or URL and paste it.
 

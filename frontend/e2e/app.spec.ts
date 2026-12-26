@@ -602,8 +602,8 @@ async function installApi(page: Page, state: ApiState) {
       makerspaceStatusPersonId &&
       (state.person?.id === makerspaceStatusPersonId ||
         state.people?.some((person) => person.id === makerspaceStatusPersonId));
-    if (state.makerspaceStatus && mayReturnMakerspaceStatus && request.method() === 'GET') {
-      await json(route, state.makerspaceStatus);
+    if (makerspaceStatusPersonId && request.method() === 'GET') {
+      await json(route, mayReturnMakerspaceStatus && state.makerspaceStatus ? state.makerspaceStatus : {});
       return;
     }
 
@@ -801,45 +801,24 @@ test('shows the People navigation and exposes self-service profile access', asyn
   });
   await profileMenuButton.click();
   await expect(page.getByRole('button', { name: 'Close profile menu for Ada Lovelace' })).toBeVisible();
-  await expect(page.getByText('ada@example.test')).toBeVisible();
-  await page.getByRole('button', { name: 'View profile' }).focus();
+  await page.getByRole('link', { name: 'Profile', exact: true }).focus();
   await page.keyboard.press('Escape');
   await expect(profileMenuButton).toBeFocused();
 
   await profileMenuButton.click();
-  await page.getByRole('button', { name: 'View profile' }).click();
+  await page.getByRole('link', { name: 'Profile', exact: true }).click();
 
   await expect(page).toHaveURL(/\/profile$/);
-  await expect(page.getByRole('heading', { name: 'Profile', exact: true })).toBeVisible();
-  const profileCard = page
-    .getByRole('heading', { name: 'Profile picture', exact: true })
-    .locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " person-detail-card ")][1]');
-  const personalInformationCard = page
-    .getByRole('heading', { name: 'Personal information', exact: true })
-    .locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " person-detail-card ")][1]');
-  await expect(profileCard.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
-  await expect(personalInformationCard.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Authentication methods' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ada Lovelace', level: 1 })).toBeVisible();
+  // Changing the picture has its own permission.
+  await expect(page.getByRole('button', { name: /(Add|Change) picture/ })).toHaveCount(0);
+  await expect(page.getByRole('form', { name: 'Details' }).getByLabel('Phone')).toBeEditable();
+  await expect(page.getByLabel('Matriculation number')).toHaveCount(0);
+  await expectNoSeriousAccessibilityViolations(page);
 
-  const cardBounds = async (heading: string) => {
-    const bounds = await page
-      .getByRole('heading', { name: heading, exact: true })
-      .locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " person-detail-card ")][1]')
-      .boundingBox();
-    if (!bounds) throw new Error(`Could not measure the ${heading} profile card.`);
-    return bounds;
-  };
-  const [profile, accountAccess, personalInformation, authenticationMethods] = await Promise.all([
-    cardBounds('Profile picture'),
-    cardBounds('Account access'),
-    cardBounds('Personal information'),
-    cardBounds('Authentication methods'),
-  ]);
-  expect(Math.abs(profile.y - accountAccess.y)).toBeLessThanOrEqual(1);
-  expect(Math.abs(profile.y + profile.height - (accountAccess.y + accountAccess.height))).toBeLessThanOrEqual(1);
-  expect(Math.abs(profile.x - personalInformation.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(accountAccess.x - authenticationMethods.x)).toBeLessThanOrEqual(1);
-  await expect(page.getByText('Matriculation number')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Sign-in & security' }).click();
+  await expect(page).toHaveURL(/\/profile\?tab=security$/);
+  await expect(page.getByRole('heading', { name: 'How you sign in' })).toBeVisible();
   await expectNoSeriousAccessibilityViolations(page);
 });
 
@@ -1060,8 +1039,8 @@ test('shows the whole role menu above the Assign role modal instead of clipping 
     user: currentUser(['people.read.all', 'people.roles.assign', 'roles.read', 'roles.manage']),
   });
 
-  await page.goto(`/people/${person.id}`);
-  await page.getByRole('button', { name: 'Manage roles' }).first().click();
+  await page.goto(`/people/${person.id}?tab=account`);
+  await page.getByRole('button', { name: 'Add role' }).click();
   await page.locator('#assign-role').click();
   const options = page.getByRole('option');
   await expect(options).toHaveCount(extraRoles.length);
@@ -1109,108 +1088,43 @@ test('renders the responsive person detail hierarchy and functional tabs', async
   await expect(
     page.locator('.page-header__tabs').getByRole('tablist', { name: 'Person detail sections' }),
   ).toBeVisible();
-  await expect(page.locator('.page-shell__content').locator('.cds--tab-content')).toHaveCount(5);
   await expect(page.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('tab', { name: 'Overview' }).focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('tab', { name: 'Personal information' })).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('tab', { name: 'Overview' }).click();
-  await expect(page.getByRole('heading', { name: 'Profile picture', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Account access' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Makerspace status' })).toBeVisible();
-  await expect(page.getByText(/Included in supervisor staffing through/)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Supervisor staffing' })).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Open days' })).toBeVisible();
 
-  const cardBounds = async (heading: string) => {
-    const headingLocator = page.getByRole('heading', { name: heading, exact: true });
-    const card = headingLocator.locator(
-      'xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " person-detail-card ")][1]',
-    );
-    return visibleBoundingBox(card, `${heading} card`);
-  };
-  const [profile, accountAccess, personalInformation, authenticationMethods, roles] = await Promise.all([
-    cardBounds('Profile picture'),
-    cardBounds('Account access'),
-    cardBounds('Personal information'),
-    cardBounds('Authentication methods'),
-    cardBounds('Roles'),
-  ]);
-  expect(Math.abs(profile.y - accountAccess.y)).toBeLessThanOrEqual(1);
-  expect(Math.abs(profile.y + profile.height - (accountAccess.y + accountAccess.height))).toBeLessThanOrEqual(1);
-  expect(profile.height).toBeLessThanOrEqual(260);
-  const actionsButton = await visibleBoundingBox(
-    page.getByRole('button', { name: 'Actions', exact: true }),
-    'page Actions button',
-  );
-  expect(Math.abs(actionsButton.x + actionsButton.width - (accountAccess.x + accountAccess.width))).toBeLessThanOrEqual(
-    1,
-  );
-  expect(accountAccess.x - (profile.x + profile.width)).toBeGreaterThanOrEqual(16);
-  expect(Math.abs(profile.x - personalInformation.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(accountAccess.x - authenticationMethods.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(personalInformation.y - authenticationMethods.y)).toBeLessThanOrEqual(1);
-  expect(Math.abs(personalInformation.y + personalInformation.height - (roles.y + roles.height))).toBeLessThanOrEqual(
-    1,
-  );
-
-  const profileCard = page
-    .getByRole('heading', { name: 'Profile picture', exact: true })
-    .locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " person-detail-card ")][1]');
-  const [profileHeading, profileAvatar, profileEdit, accountHeading] = await Promise.all([
-    visibleBoundingBox(
-      profileCard.getByRole('heading', { name: 'Profile picture', exact: true }),
-      'Profile picture heading',
-    ),
-    visibleBoundingBox(
-      profileCard.locator('.person-detail-card__heading-content .person-avatar'),
-      'Profile picture avatar',
-    ),
-    visibleBoundingBox(profileCard.getByRole('button', { name: 'Edit', exact: true }), 'Profile picture Edit button'),
-    visibleBoundingBox(page.getByRole('heading', { name: 'Account access', exact: true }), 'Account access heading'),
-  ]);
-  const profileHeadingCenter = profileHeading.x + profileHeading.width / 2;
-  const profileAvatarCenter = profileAvatar.x + profileAvatar.width / 2;
-  const profileAvatarMiddle = profileAvatar.y + profileAvatar.height / 2;
-  const profileEditCenter = profileEdit.x + profileEdit.width / 2;
-  expect(profileHeadingCenter).toBeLessThan(profileAvatarCenter);
-  expect(profileAvatarCenter).toBeLessThan(profileEditCenter);
-  expect(Math.abs(profileAvatarCenter - (profile.x + profile.width / 2))).toBeLessThanOrEqual(1);
-  expect(Math.abs(profileAvatarMiddle - (profile.y + profile.height / 2))).toBeLessThanOrEqual(1);
-  await expect(profileCard.getByText('Grace Hopper', { exact: true })).toHaveCount(0);
-  expect(Math.abs(profileHeading.y - accountHeading.y)).toBeLessThanOrEqual(1);
-  expect(
-    Math.abs(profileEdit.y + profileEdit.height / 2 - (accountHeading.y + accountHeading.height / 2)),
-  ).toBeLessThanOrEqual(8);
-
-  await page.getByRole('tab', { name: 'Personal information' }).click();
-  await expect(page.getByRole('heading', { name: 'Profile picture', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Personal information', exact: true })).toBeVisible();
-  const [focusedProfile, focusedPersonalInformation] = await Promise.all([
-    cardBounds('Profile picture'),
-    cardBounds('Personal information'),
-  ]);
-  expect(Math.abs(focusedProfile.x - profile.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(focusedProfile.width - profile.width)).toBeLessThanOrEqual(1);
-  expect(Math.abs(focusedPersonalInformation.x - accountAccess.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(focusedPersonalInformation.width - accountAccess.width)).toBeLessThanOrEqual(1);
-  expect(Math.abs(focusedProfile.y - focusedPersonalInformation.y)).toBeLessThanOrEqual(1);
-  expect(
-    Math.abs(
-      focusedProfile.y + focusedProfile.height - (focusedPersonalInformation.y + focusedPersonalInformation.height),
-    ),
-  ).toBeLessThanOrEqual(1);
-
-  await page.getByRole('tab', { name: 'Account access' }).click();
-  await expect(page).toHaveURL(new RegExp(`/people/${person.id}\\?tab=account-access$`));
-  await page.getByRole('button', { name: 'Actions for Local password' }).click();
-  await expect(page.getByRole('menuitem', { name: 'Send reset code' })).toBeVisible();
-  await page.keyboard.press('Escape');
-
-  await page.getByRole('tab', { name: 'Makerspace status' }).click();
-  await expect(page.getByRole('heading', { name: 'Lab Rules', exact: true })).toBeVisible();
-  await expect(page.getByText('Autumn Open Days')).toBeVisible();
+  // The details stand beside the rest on a wide screen and below it on a phone.
+  const main = page.locator('.person-page__main');
+  const details = page.getByRole('form', { name: 'Details' });
+  const [mainWide, detailsWide] = [
+    await visibleBoundingBox(main, 'main column'),
+    await visibleBoundingBox(details, 'details'),
+  ];
+  expect(detailsWide.x).toBeGreaterThanOrEqual(mainWide.x + mainWide.width);
+  await expect(details.getByLabel('Phone')).toBeEditable();
   await expectNoHorizontalPageOverflow(page);
   await expectNoSeriousAccessibilityViolations(page);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The columns take a moment to follow the new width.
+  await expect
+    .poll(async () => {
+      const mainPhone = await visibleBoundingBox(main, 'main column on a phone');
+      const detailsPhone = await visibleBoundingBox(details, 'details on a phone');
+      return detailsPhone.y - (mainPhone.y + mainPhone.height);
+    })
+    .toBeGreaterThanOrEqual(0);
+  await expect(page.locator('.app-main')).toHaveCSS('margin-left', '0px');
+  await expectNoHorizontalPageOverflow(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await page.getByRole('tab', { name: 'Overview' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'Account & roles' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(new RegExp(`/people/${person.id}\\?tab=account$`));
+  await expect(page.getByRole('heading', { name: 'Lab Rules confirmations' })).toBeVisible();
+  await expectNoHorizontalPageOverflow(page);
+  await expectNoSeriousAccessibilityViolations(page);
+  await page.getByRole('button', { name: 'Send reset code' }).click();
+  await expect(page.getByRole('dialog').getByText('Send a password reset code?')).toBeVisible();
 });
 
 function openDayPeriod() {
@@ -1231,6 +1145,58 @@ function openDayPeriod() {
     createdAt: '2026-09-01T10:00:00Z',
     updatedAt: '2026-09-01T10:00:00Z',
   };
+}
+
+for (const width of [390, 1440]) {
+  test(`shows who is here and their details at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await installApi(page, {
+      authenticated: true,
+      user: currentUser(['attendance.read', 'attendance.assist', 'attendance.correct']),
+    });
+    await page.route('**/api/v1/visits*', (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            {
+              id: '0192f6f8-743e-7c77-a349-cd07c3e8a961',
+              personId: '0192f6f8-743e-7c77-a349-cd07c3e8a962',
+              displayName: 'Grace Hopper',
+              checkedInAt: new Date().toISOString(),
+              checkedOutAt: null,
+              status: 'checked_in',
+              checkInMethod: 'pin',
+              checkOutMethod: null,
+              admissionDecision: 'admitted',
+              correctionReason: null,
+              membership: 'visitor',
+              labRulesOpen: true,
+              version: 1,
+            },
+          ],
+        },
+      }),
+    );
+
+    await page.goto('/attendance');
+    await expect(page.getByText('Lab Rules open')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Check out Grace Hopper' })).toBeVisible();
+    await expectNoHorizontalPageOverflow(page);
+    await expectNoSeriousAccessibilityViolations(page);
+
+    // Beside the list the details are always there; on a phone they open as a sheet.
+    if (width === 390)
+      await page
+        .getByRole('cell', { name: /Grace Hopper/ })
+        .getByRole('button')
+        .first()
+        .click();
+    const panel = page.locator('.attendance-panel');
+    await expect(panel.getByRole('heading', { name: 'Grace Hopper' })).toBeVisible();
+    await panel.getByRole('button', { name: 'More for Grace Hopper' }).click();
+    await page.getByRole('menuitem', { name: 'Remove check-in' }).click();
+    await expect(page.getByRole('dialog', { name: 'Remove the check-in of Grace Hopper?' })).toBeVisible();
+  });
 }
 
 test('puts the period actions into the table toolbar next to the Periods and Breaks tabs', async ({ page }) => {
@@ -1288,7 +1254,7 @@ test('renders Open Day periods as an accessible table with a panel and without o
   await expect(page.getByRole('button', { name: 'New period' })).toBeVisible();
 });
 
-test('wraps a long breadcrumb title and action menu at 390px without page overflow', async ({ page }) => {
+test('wraps a long name in the page header at 390px without page overflow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const person = {
     ...managedPerson(),
@@ -1302,13 +1268,11 @@ test('wraps a long breadcrumb title and action menu at 390px without page overfl
   });
 
   await page.goto(`/people/${person.id}`);
-  const title = page.locator('.page-header__title');
-  const actions = page.locator('.page-header__actions');
-  const [titleBounds, actionsBounds] = await Promise.all([title.boundingBox(), actions.boundingBox()]);
-  if (!titleBounds || !actionsBounds) throw new Error('Could not measure the mobile page header.');
-  expect(actionsBounds.y).toBeGreaterThanOrEqual(titleBounds.y + titleBounds.height);
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toBeVisible();
+  // The whole name can be read: it wraps instead of ending in an ellipsis.
+  expect(await heading.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await expect(page.getByLabel('Breadcrumb').getByText(/Grace Alexandra/)).toBeVisible();
-  await expect(actions.getByRole('button', { name: 'Actions' })).toBeVisible();
   await expectNoHorizontalPageOverflow(page);
 });
 
@@ -1650,9 +1614,8 @@ test('redirects to sign in when an authenticated request reports session expiry'
   };
   await installApi(page, state);
 
-  await page.goto('/profile');
-  await page.getByRole('button', { name: 'Actions for Local password' }).click();
-  await page.getByRole('menuitem', { name: 'Change password' }).click();
+  await page.goto('/profile?tab=security');
+  await page.getByRole('button', { name: 'Change password' }).click();
   const passwordModal = page.getByRole('dialog', { name: 'Change password' });
   await expect(passwordModal).toBeVisible();
   await passwordModal.getByLabel('Current password').fill('old password value');

@@ -49,8 +49,8 @@ function serveRecords(personId: string, permissions: PermissionId[], items: Trai
   );
 }
 
-describe('training records on the person page', () => {
-  it('sets one of three states for another person', async () => {
+describe('trainings on the person page', () => {
+  it('records a new training from a search', async () => {
     const user = userEvent.setup();
     let body: SetTrainingRecordRequest | undefined;
     serveRecords(otherPersonId, [PermissionId.peoplereadall, PermissionId.training_recordsupdate]);
@@ -60,26 +60,44 @@ describe('training records on the person page', () => {
         return HttpResponse.json({ ...records[0], status: body.status, version: 1 });
       }),
     );
-    renderRoute(<App />, `/people/${otherPersonId}?tab=trainings`);
+    renderRoute(<App />, `/people/${otherPersonId}`);
 
-    const list = await screen.findByRole('table', { name: 'Trainings' });
-    expect(within(list).getByText('Not trained')).toBeInTheDocument();
-    expect(within(list).getByText('Can train others')).toBeInTheDocument();
-    expect(within(list).getByText('14.09.2026')).toBeInTheDocument();
-    expect(within(list).getByText('Gave the October session')).toBeInTheDocument();
+    // Only what the person has is listed.
+    const list = await screen.findByRole('list', { name: 'Trainings' });
+    expect(within(list).getByText('Trotec Speedy')).toBeInTheDocument();
+    expect(within(list).getByText('Since 14.09.2026 · Gave the October session')).toBeInTheDocument();
+    expect(within(list).queryByText('Bambu Lab H2D')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Change status for Bambu Lab H2D' }));
-    const dialog = await screen.findByRole('dialog');
-    const radios = within(dialog).getAllByRole('radio');
-    expect(radios.map((radio) => radio.getAttribute('value'))).toEqual(['not_trained', 'trained', 'trainer']);
-    await user.click(within(dialog).getByRole('radio', { name: 'Trained' }));
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Record training' }));
+    await user.click(screen.getByRole('combobox', { name: 'Training' }));
+    await user.click(await screen.findByRole('option', { name: 'Bambu Lab H2D' }));
+    await waitFor(() => expect(body).toMatchObject({ status: 'trained', notes: null, expectedVersion: null }));
+    expect(body?.completedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('changes a status in the list and keeps the date and the notes', async () => {
+    const user = userEvent.setup();
+    let body: SetTrainingRecordRequest | undefined;
+    serveRecords(otherPersonId, [PermissionId.peoplereadall, PermissionId.training_recordsupdate]);
+    server.use(
+      http.put(`*/api/v1/people/${otherPersonId}/training-records/${laserId}`, async ({ request }) => {
+        body = (await request.json()) as SetTrainingRecordRequest;
+        return HttpResponse.json({ ...records[1], status: body.status, version: 4 });
+      }),
+    );
+    renderRoute(<App />, `/people/${otherPersonId}`);
+    await user.selectOptions(await screen.findByLabelText('Status for Trotec Speedy'), 'trained');
     await waitFor(() =>
-      expect(body).toEqual({ status: 'trained', completedOn: null, notes: null, expectedVersion: null }),
+      expect(body).toEqual({
+        status: 'trained',
+        completedOn: '2026-09-14',
+        notes: 'Gave the October session',
+        expectedVersion: 3,
+      }),
     );
   });
 
-  it('removing a status sends only the version', async () => {
+  it('asks before removing a training and sends only the version', async () => {
     const user = userEvent.setup();
     let body: SetTrainingRecordRequest | undefined;
     serveRecords(otherPersonId, [PermissionId.peoplereadall, PermissionId.training_recordsupdate]);
@@ -89,42 +107,43 @@ describe('training records on the person page', () => {
         return HttpResponse.json({ ...records[1], status: 'not_trained', version: null });
       }),
     );
-    renderRoute(<App />, `/people/${otherPersonId}?tab=trainings`);
-    await user.click(await screen.findByRole('button', { name: 'Change status for Trotec Speedy' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('radio', { name: 'Not trained' }));
-    expect(within(dialog).queryByLabelText(/Internal notes/)).not.toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    renderRoute(<App />, `/people/${otherPersonId}`);
+    await user.selectOptions(await screen.findByLabelText('Status for Trotec Speedy'), 'not_trained');
+    const dialog = await screen.findByRole('alertdialog', { name: 'Remove Trotec Speedy?' });
+    expect(body).toBeUndefined();
+    await user.click(within(dialog).getByRole('button', { name: 'Remove training' }));
     await waitFor(() => expect(body).toEqual({ status: 'not_trained', expectedVersion: 3 }));
   });
 
-  it('shows the tab read-only to readers and hides it from others', async () => {
+  const expectReadOnly = async () => {
+    const list = await screen.findByRole('list', { name: 'Trainings' });
+    expect(within(list).getByText('Can train others')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Status for/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Record training' })).not.toBeInTheDocument();
+  };
+
+  it('shows the card read-only to readers and hides it from others', async () => {
     serveRecords(otherPersonId, [PermissionId.peoplereadall, PermissionId.training_recordsreadall]);
-    const { unmount } = renderRoute(<App />, `/people/${otherPersonId}?tab=trainings`);
-    expect(await screen.findByRole('table', { name: 'Trainings' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Change status/ })).not.toBeInTheDocument();
+    const { unmount } = renderRoute(<App />, `/people/${otherPersonId}`);
+    await expectReadOnly();
     unmount();
 
     serveRecords(otherPersonId, [PermissionId.peoplereadall, PermissionId.training_recordsreadself]);
     renderRoute(<App />, `/people/${otherPersonId}`);
-    expect(await screen.findByRole('tablist', { name: 'Person detail sections' })).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'Trainings' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('form', { name: 'Details' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Trainings' })).not.toBeInTheDocument();
   });
 
   it('does not offer to change the own status with only the update permission', async () => {
     serveRecords(fixturePersonId, [PermissionId.training_recordsupdate]);
     renderRoute(<App />, '/profile');
-    const section = await screen.findByRole('table', { name: 'Trainings' });
-    expect(within(section).getByText('Can train others')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Change status/ })).not.toBeInTheDocument();
+    await expectReadOnly();
   });
 
   it('offers to change the own status with the self permission', async () => {
     serveRecords(fixturePersonId, [PermissionId.training_recordsupdateself]);
     renderRoute(<App />, '/profile');
-    const section = await screen.findByRole('table', { name: 'Trainings' });
-    expect(within(section).getByText('Can train others')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /Change status/ }).length).toBeGreaterThan(0);
+    expect(await screen.findByLabelText('Status for Trotec Speedy')).toBeEnabled();
   });
 
   it('does not offer to change others with only the self permission', async () => {
@@ -133,9 +152,8 @@ describe('training records on the person page', () => {
       PermissionId.training_recordsreadall,
       PermissionId.training_recordsupdateself,
     ]);
-    renderRoute(<App />, `/people/${otherPersonId}?tab=trainings`);
-    expect(await screen.findByRole('table', { name: 'Trainings' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Change status/ })).not.toBeInTheDocument();
+    renderRoute(<App />, `/people/${otherPersonId}`);
+    await expectReadOnly();
   });
 });
 

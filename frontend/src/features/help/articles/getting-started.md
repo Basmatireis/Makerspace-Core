@@ -17,7 +17,9 @@ The dark bar at the top is always available and has these actions on the right:
 
 - **Help** opens the help center with tours and articles.
 - **Notifications** shows messages from the team and system reminders. A badge counts the ones you have not read yet.
-- **Profile menu** opens a panel with your name and status. From there you can open your profile, switch between the light and the dark theme, and sign out.
+- **Profile menu**, your name at the far right, leads to your profile, to how you sign in and to your notifications. You can also switch between light and dark mode there and sign out.
+
+Your profile lists what is still missing, your open days, your trainings and your details. Change a field and choose **Save**.
 
 Choose **Sign out** when you leave a shared computer. If you signed in at the lab kiosk, the same button returns you to the public kiosk screen.
 

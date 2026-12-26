@@ -34,7 +34,7 @@ Leaving can lower your count below the minimum. The semester tile shows it right
 
 ## Open days in your calendar
 
-Choose **Calendar subscription** in the profile menu at the top right to create a private link. Add it to your calendar app and your open days appear there and follow every change. Anyone who has the link can see your open days, so keep it to yourself. You can create a new link at any time, which stops the old one, or revoke it.
+Open your profile from the menu at the top right and choose **Add to calendar** on the card with your open days to create a private link. Add it to your calendar app and your open days appear there and follow every change. Anyone who has the link can see your open days, so keep it to yourself. You can create a new link at any time, which stops the old one, or revoke it.
 
 ## Try it
 

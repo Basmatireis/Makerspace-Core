@@ -1,14 +1,12 @@
-import { UserAvatar } from '@carbon/icons-react';
-import type { Person } from '../../api/generated/models';
-
 type PersonAvatarProps = {
   firstName: string;
   lastName: string;
-  profileImage?: Person['profileImage'];
+  profileImage?: { downloadUrl: string } | null;
   size?: 'sm' | 'md' | 'lg';
   decorative?: boolean;
 };
 
+/** The profile image, or the initials where there is none. */
 export function PersonAvatar({
   firstName,
   lastName,
@@ -29,8 +27,8 @@ export function PersonAvatar({
       aria-hidden={decorative || undefined}
       aria-label={decorative ? undefined : `${name} has no profile image`}
       role={decorative ? undefined : 'img'}
-    >
-      <UserAvatar />
-    </span>
+      // Drawn by the stylesheet, so the initials are part of the picture and not of the text around it.
+      data-initials={`${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase()}
+    />
   );
 }

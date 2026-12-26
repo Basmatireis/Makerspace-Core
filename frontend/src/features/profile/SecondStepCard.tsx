@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Button, InlineNotification, Modal, Stack, Tag, TextInput } from '@carbon/react';
-import { Add } from '@carbon/icons-react';
+import { Button, InlineNotification, Modal, OverflowMenu, OverflowMenuItem, Stack, TextInput } from '@carbon/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Passkey, SecondFactorEnrollmentResult } from '../../api/generated/models';
 import {
@@ -11,12 +10,13 @@ import {
   renamePasskey,
 } from '../../api/generated/authentication/authentication';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
-import { formatDateTime } from '../../app/dateTime';
+import { ActionRow, ActionRows } from '../../app/components/ActionRows';
+import { StackCard } from '../../app/components/CardList';
+import { formatDate, formatDateTime } from '../../app/dateTime';
 import { ApiError } from '../../api/http-client';
 import { PasskeyRegistrationPanel, RecoveryCodesPanel, TotpEnrollmentPanel } from '../auth/mfa/EnrollmentPanels';
 import { canUsePasskeys } from '../auth/mfa/webauthn';
 import { authQueryKey } from '../auth/auth';
-import { AuthenticationMethod, DetailSection } from '../users/PersonDetailComponents';
 
 const secondFactorsQueryKey = ['auth', 'second-factors'] as const;
 
@@ -37,7 +37,7 @@ function errorText(error: unknown): string | undefined {
 }
 
 /** Self-service second factors: authenticator app, passkeys and recovery codes. */
-export function SecondFactorsSection() {
+export function SecondStepCard() {
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [passkeyName, setPasskeyName] = useState('');
@@ -79,90 +79,97 @@ export function SecondFactorsSection() {
 
   const summary = factors.data;
   return (
-    <DetailSection
-      title="Two-factor authentication"
-      description="A second factor protects your account if your password is stolen."
-      meta={summary && <Tag type={summary.enrolled ? 'green' : 'gray'}>{summary.enrolled ? 'On' : 'Off'}</Tag>}
-    >
+    <StackCard title="Second step">
+      <p className="person-quiet">Asked for after your password, so that a stolen password is not enough.</p>
       {factors.isError && (
         <InlineNotification
           kind="error"
           lowContrast
           hideCloseButton
-          title="Unable to load second factors"
+          title="Unable to load your second step"
           subtitle="Reload the page to try again."
         />
       )}
       {summary && (
-        <div className="authentication-methods">
-          <AuthenticationMethod
-            label="Authenticator app"
-            status={summary.totp ? 'Active' : 'Not set up'}
-            detail={
+        <ActionRows label="Second step">
+          <ActionRow
+            title="Authenticator app"
+            text={
               summary.totp
-                ? `Added ${formatDateTime(summary.totp.confirmedAt)}${
+                ? `On since ${formatDate(summary.totp.confirmedAt)}${
                     summary.totp.lastUsedAt ? `, last used ${formatDateTime(summary.totp.lastUsedAt)}` : ''
                   }`
-                : undefined
-            }
-            active={Boolean(summary.totp)}
-            action={
-              summary.totp ? (
-                <Button kind="danger--ghost" size="sm" onClick={() => open({ kind: 'remove-totp' })}>
-                  Remove
-                </Button>
-              ) : (
-                <Button kind="tertiary" size="sm" onClick={() => open({ kind: 'totp' })}>
-                  Set up
-                </Button>
-              )
-            }
-          />
-          <AuthenticationMethod
-            label="Passkeys"
-            status={summary.passkeys.length ? `${summary.passkeys.length} registered` : 'None'}
-            active={summary.passkeys.length > 0}
-            action={
-              canUsePasskeys() ? (
-                <Button kind="tertiary" size="sm" renderIcon={Add} onClick={() => open({ kind: 'passkey' })}>
-                  Add passkey
-                </Button>
-              ) : undefined
+                : 'Not set up'
             }
           >
-            {summary.passkeys.map((passkey) => (
-              <div className="authentication-method__identity" key={passkey.id}>
-                <div className="authentication-method__identity-summary">
-                  <span>{passkey.name}</span>
-                  <span>Added {formatDateTime(passkey.createdAt)}</span>
-                  <span>{passkey.lastUsedAt ? `Last used ${formatDateTime(passkey.lastUsedAt)}` : 'Never used'}</span>
-                </div>
-                <div className="button-cluster">
-                  <Button kind="ghost" size="sm" onClick={() => open({ kind: 'rename', passkey })}>
-                    Rename
-                  </Button>
-                  <Button kind="danger--ghost" size="sm" onClick={() => open({ kind: 'remove-passkey', passkey })}>
-                    Remove
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </AuthenticationMethod>
-          <AuthenticationMethod
-            label="Recovery codes"
-            status={summary.enrolled ? `${summary.recoveryCodesRemaining} remaining` : 'Not available'}
-            detail="Single-use codes for when you lose your second factor."
-            active={summary.enrolled && summary.recoveryCodesRemaining > 0}
-            warning={summary.enrolled && summary.recoveryCodesRemaining === 0}
-            action={
-              summary.enrolled ? (
-                <Button kind="tertiary" size="sm" onClick={() => open({ kind: 'regenerate' })}>
-                  Regenerate
-                </Button>
-              ) : undefined
+            {summary.totp ? (
+              <Button
+                kind="danger--ghost"
+                size="md"
+                aria-label="Remove authenticator app"
+                onClick={() => open({ kind: 'remove-totp' })}
+              >
+                Remove
+              </Button>
+            ) : (
+              <Button
+                kind="ghost"
+                size="md"
+                aria-label="Set up authenticator app"
+                onClick={() => open({ kind: 'totp' })}
+              >
+                Set up
+              </Button>
+            )}
+          </ActionRow>
+          <ActionRow
+            title="Passkeys"
+            text={
+              summary.passkeys.length > 0
+                ? `${summary.passkeys.length} registered`
+                : 'None. Confirm with your fingerprint, face or a security key'
             }
-          />
-        </div>
+          >
+            {canUsePasskeys() && (
+              <Button kind="ghost" size="md" onClick={() => open({ kind: 'passkey' })}>
+                Add passkey
+              </Button>
+            )}
+          </ActionRow>
+          {summary.passkeys.map((passkey) => (
+            <ActionRow
+              key={passkey.id}
+              title={passkey.name}
+              text={`Passkey added ${formatDate(passkey.createdAt)}, ${
+                passkey.lastUsedAt ? `last used ${formatDateTime(passkey.lastUsedAt)}` : 'never used'
+              }`}
+            >
+              <OverflowMenu size="md" flipped iconDescription={`More for ${passkey.name}`}>
+                <OverflowMenuItem itemText="Rename" onClick={() => open({ kind: 'rename', passkey })} />
+                <OverflowMenuItem
+                  isDelete
+                  hasDivider
+                  itemText="Remove"
+                  onClick={() => open({ kind: 'remove-passkey', passkey })}
+                />
+              </OverflowMenu>
+            </ActionRow>
+          ))}
+          {summary.enrolled && (
+            <ActionRow
+              title="Recovery codes"
+              text={
+                summary.recoveryCodesRemaining > 0
+                  ? `${summary.recoveryCodesRemaining} left, for when you lose your second step`
+                  : 'None left. Create new ones, or you may lock yourself out'
+              }
+            >
+              <Button kind="ghost" size="md" onClick={() => open({ kind: 'regenerate' })}>
+                New codes
+              </Button>
+            </ActionRow>
+          )}
+        </ActionRows>
       )}
 
       {(dialog?.kind === 'totp' || dialog?.kind === 'passkey') && (
@@ -244,6 +251,6 @@ export function SecondFactorsSection() {
             : 'Your other sessions are signed out. If this is your last second factor, your recovery codes are deleted and some roles may require you to set one up again.'}
         </p>
       </DestructiveActionDialog>
-    </DetailSection>
+    </StackCard>
   );
 }

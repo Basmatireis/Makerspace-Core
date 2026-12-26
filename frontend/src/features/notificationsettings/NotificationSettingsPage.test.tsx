@@ -94,7 +94,7 @@ describe('notification settings page', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, '/notification-settings');
-    await user.click(await screen.findByRole('switch', { name: 'Monthly newsletter: in the app' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Monthly newsletter: in the app' }));
     await waitFor(() => expect(body).toEqual({ inApp: true, email: true }));
   });
 
@@ -102,7 +102,7 @@ describe('notification settings page', () => {
     signedIn(currentUserFixture());
     renderRoute(<App />, '/notification-settings');
     const link = await screen.findByRole('link', { name: 'Open in the app' });
-    expect(link).toHaveAttribute('href', '/profile/notifications');
+    expect(link).toHaveAttribute('href', '/profile?tab=notifications');
     expect(await screen.findByRole('switch', { name: 'Allow News & events' })).toBeInTheDocument();
   });
 

@@ -62,6 +62,15 @@ Doors are opened by a separate access system that the app is not connected to. T
 
 The history is part of the person's data export, moves with a people merge and is deleted with the person.
 
+## Person page and own profile
+
+`/people/{personId}` and `/profile` share one layout with three tabs. Overview collects what matters at a glance: what is missing (room access earned and not given, no way to sign in, a required picture, Lab Rules to confirm), each with the one button that settles it; the open days of the semester and room access; trainings; the latest jobs (not on the own profile); and the details, which are edited in place. The second tab holds the account and roles, on the own profile the ways to sign in. The third holds the [notification settings](notifications.md).
+
+- `GET /people/{personId}/makerspace-status` also returns `staffing` (the person's row of the Staffing page), `workingGroups`, `organizations` and `lastVisitOn`. People see all of it about themselves; about somebody else `staffing` needs `supervisor_dashboard.read`, `workingGroups` needs `working_groups.read`, `organizations` needs `organizations.read` and `lastVisitOn` needs `attendance.read`. A part the caller may not see is left out.
+- `GET /people/{personId}/balance` (`orders.read` with `people.read.all`, or `people.read.self` for oneself) returns what somebody still has to pay, in the shape of the own balance below. The Attendance page shows it for the people who are here.
+- Visits are deleted at check-out, so there is no history of visits, only the date of the last one.
+- The own profile shows no statistics; they are on the personal dashboard.
+
 ## Personal dashboard
 
 The dashboard (`/dashboard`, the landing page) is about the signed-in person and comes from `GET /me/dashboard`, which is always scoped to the session. A section is present only when the person may see it:

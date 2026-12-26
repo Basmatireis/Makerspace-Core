@@ -42,19 +42,20 @@ export function VoidVisitDialog({ visit, onClose }: { visit: Visit | null; onClo
       danger
       size="sm"
       selectorPrimaryFocus=".cds--btn--secondary"
+      aria-label={`Remove the check-in of ${visit?.displayName ?? ''}?`}
       preventCloseOnClickOutside
       onClose={close}
     >
-      <ModalHeader title={`Void attendance record for ${visit?.displayName ?? ''}?`} />
+      <ModalHeader title={`Remove the check-in of ${visit?.displayName ?? ''}?`} />
       <ModalBody>
         <Stack gap={5}>
           <p>
-            The visit is deleted and does not count in the statistics. The audit log records that you voided a visit,
-            but not whose.
+            The visit and its files are deleted and it does not count in the statistics. The audit log records that you
+            removed a check-in, but not whose.
           </p>
           <TextArea
             id="void-visit-reason"
-            labelText="Correction reason"
+            labelText="Reason"
             helperText="Confirms the correction; it is not stored."
             maxLength={500}
             value={reason}
@@ -65,7 +66,7 @@ export function VoidVisitDialog({ visit, onClose }: { visit: Visit | null; onClo
               kind="error"
               lowContrast
               hideCloseButton
-              title="Attendance record not voided"
+              title="Check-in not removed"
               subtitle={voidMutation.error.message}
             />
           )}
@@ -80,7 +81,7 @@ export function VoidVisitDialog({ visit, onClose }: { visit: Visit | null; onClo
           disabled={!reason.trim() || voidMutation.isPending}
           onClick={() => visit && voidMutation.mutate({ target: visit, text: reason.trim() })}
         >
-          {voidMutation.isPending ? 'Voiding…' : 'Void record'}
+          {voidMutation.isPending ? 'Removing…' : 'Remove check-in'}
         </Button>
       </ModalFooter>
     </ComposedModal>

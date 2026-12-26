@@ -53,7 +53,7 @@ Academic breaks are versioned database records managed by `open_days.manage`. Pu
 
 Changes to a schedule that touch a person's places notify them (in the app, and by e-mail while mail delivery is on): `open_day_timeslot_changed`, `open_day_timeslot_removed`, `open_day_cancelled`, `open_day_assigned_by_other` and `open_day_unassigned_by_other`, at most one per person and open day and save, never to the person who made the change. The first two and the cancellation take effect in the same transaction as the schedule save. The kinds, recipients and links are listed in [notifications.md](notifications.md).
 
-Every signed-in person can subscribe to their own open-day timeslots and event shifts in a calendar application; see [calendar-feed.md](calendar-feed.md). The Open Days page links to it from the profile menu entry "Calendar subscription".
+Every signed-in person can subscribe to their own open-day timeslots and event shifts in a calendar application; see [calendar-feed.md](calendar-feed.md). The own profile opens it with "Add to calendar" on the open days card (`/profile?calendar=subscription`).
 
 ## Public privacy
 

@@ -2,15 +2,15 @@ import { Button, Link as CarbonLink } from '@carbon/react';
 import { Logout } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import type { NotificationSettings } from '../../api/generated/models';
 import { BrandMark } from '../../app/BrandMark';
 import { ErrorState, FullPageLoading } from '../../app/PageState';
 import { ToastProvider } from '../../app/toasts';
 import { isRestrictedSession, useCurrentUser, useLogout } from '../auth/auth';
 import { useBranding, usePageTitle } from '../branding/branding';
-import { ConsentCards } from '../mynotifications/ConsentCards';
+import { useChangeConsent, useChangeRulePreference } from '../mynotifications/mutations';
+import { NotificationsView } from '../mynotifications/NotificationsView';
 import { ownSettingsQuery } from '../mynotifications/queries';
-import { ReachingRulesTable } from '../mynotifications/ReachingRulesTable';
-import '../mynotifications/mynotifications.scss';
 import './notificationSettingsPage.scss';
 
 /**
@@ -33,12 +33,12 @@ export default function NotificationSettingsPage() {
           <div className="ns-page__intro">
             <h1>Your notification settings</h1>
             <p>
-              What we may send you, which rules reach you and how. Changes are saved as soon as you make them.
+              What reaches you and how, and what we may send you at all. Changes are saved as soon as you make them.
               {!restricted && (
                 <>
                   {' '}
-                  Your own subscriptions are in the app:{' '}
-                  <CarbonLink as={Link} to="/profile/notifications">
+                  The rules you made for yourself are in the app:{' '}
+                  <CarbonLink as={Link} to="/profile?tab=notifications">
                     Open in the app
                   </CarbonLink>
                   .
@@ -55,14 +55,24 @@ export default function NotificationSettingsPage() {
           ) : !settings.data ? (
             <FullPageLoading label="Loading your notification settings" />
           ) : (
-            <div className="mn-page">
-              <ConsentCards settings={settings.data} />
-              <ReachingRulesTable settings={settings.data} />
-            </div>
+            <OwnSettings settings={settings.data} />
           )}
         </main>
       </div>
     </ToastProvider>
+  );
+}
+
+/** Inside the toast provider, because the changes report how they went. */
+function OwnSettings({ settings }: { settings: NotificationSettings }) {
+  const consent = useChangeConsent();
+  const preference = useChangeRulePreference();
+  return (
+    <NotificationsView
+      settings={settings}
+      onConsent={(change) => consent.mutate(change)}
+      onRule={(change) => preference.mutate(change)}
+    />
   );
 }
 

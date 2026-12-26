@@ -11,12 +11,16 @@ export type PageCrumb = {
 export type PageHeaderProps = {
   title: string;
   titleAdornment?: ReactNode;
+  /** Shown before the title, such as a person's picture. */
+  media?: ReactNode;
+  /** A line of facts below the title. */
+  meta?: ReactNode;
   breadcrumbs?: PageCrumb[];
   actions?: ReactNode;
   tabs?: ReactNode;
 };
 
-export function PageHeader({ title, titleAdornment, breadcrumbs = [], actions, tabs }: PageHeaderProps) {
+export function PageHeader({ title, titleAdornment, media, meta, breadcrumbs = [], actions, tabs }: PageHeaderProps) {
   usePageTitle(title);
   const titleId = useId();
   const resolvedBreadcrumbs: PageCrumb[] =
@@ -36,7 +40,8 @@ export function PageHeader({ title, titleAdornment, breadcrumbs = [], actions, t
             </BreadcrumbItem>
           ))}
         </Breadcrumb>
-        <div className="page-header__row">
+        <div className={`page-header__row${media ? ' page-header__row--media' : ''}`}>
+          {media}
           <div className="page-header__title">
             <div className="page-header__heading">
               <Heading id={titleId} title={title}>
@@ -44,6 +49,7 @@ export function PageHeader({ title, titleAdornment, breadcrumbs = [], actions, t
               </Heading>
               {titleAdornment}
             </div>
+            {meta && <div className="page-header__meta">{meta}</div>}
           </div>
           {actions && <div className="page-header__actions">{actions}</div>}
         </div>

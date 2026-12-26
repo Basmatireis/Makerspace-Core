@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components -- form component and DTO mappers intentionally share one contract */
 import { Column, Grid, TextInput } from '@carbon/react';
 import { Controller } from 'react-hook-form';
+import type { ReactNode } from 'react';
 import type { FieldNamesMarkedBoolean, UseFormReturn } from 'react-hook-form';
 import { DateInput } from '../../app/DateInput';
 import type { CreatePersonRequest, UpdatePersonRequest } from '../../api/generated/models';
@@ -19,10 +20,10 @@ type PersonFieldsProps = {
   form: UseFormReturn<PersonFormValues>;
   showMatriculation: boolean;
   editMatriculation: boolean;
-  /** The person has an account: the email is the login email and must not be cleared. */
-  hasAccount?: boolean;
-  /** The email cannot be changed by the current user (account holder without `accounts.login_email.update`). */
-  emailLocked?: boolean;
+  /** Replaces the email field, for account holders: their email is the login email and changes on its own. */
+  email?: ReactNode;
+  /** Somebody who may see the details but not change them. */
+  readOnly?: boolean;
   /** Show the member-since date; `editMemberSince` allows changing it. */
   showMemberSince?: boolean;
   editMemberSince?: boolean;
@@ -32,8 +33,8 @@ export function PersonFields({
   form,
   showMatriculation,
   editMatriculation,
-  hasAccount = false,
-  emailLocked = false,
+  email,
+  readOnly = false,
   showMemberSince = false,
   editMemberSince = false,
 }: PersonFieldsProps) {
@@ -51,6 +52,7 @@ export function PersonFields({
         <TextInput
           id="person-first-name"
           labelText="First name"
+          readOnly={readOnly}
           invalid={Boolean(errors.firstName)}
           invalidText={errors.firstName?.message}
           {...register('firstName', {
@@ -63,6 +65,7 @@ export function PersonFields({
         <TextInput
           id="person-last-name"
           labelText="Last name"
+          readOnly={readOnly}
           invalid={Boolean(errors.lastName)}
           invalidText={errors.lastName?.message}
           {...register('lastName', {
@@ -72,33 +75,27 @@ export function PersonFields({
         />
       </Column>
       <Column sm={4} md={4} lg={8}>
-        <TextInput
-          id="person-email"
-          type="email"
-          labelText="Email"
-          disabled={emailLocked}
-          helperText={
-            emailLocked
-              ? 'You do not have permission to change the email of an account.'
-              : hasAccount
-                ? 'Also the address this person logs in with.'
-                : undefined
-          }
-          invalid={Boolean(errors.email)}
-          invalidText={errors.email?.message}
-          {...register('email', {
-            maxLength: { value: 254, message: 'Use at most 254 characters.' },
-            validate: hasAccount
-              ? (value) => Boolean(value.trim()) || 'An account needs an email address.'
-              : contactValidation,
-          })}
-        />
+        {email ?? (
+          <TextInput
+            id="person-email"
+            type="email"
+            labelText="Email"
+            readOnly={readOnly}
+            invalid={Boolean(errors.email)}
+            invalidText={errors.email?.message}
+            {...register('email', {
+              maxLength: { value: 254, message: 'Use at most 254 characters.' },
+              validate: contactValidation,
+            })}
+          />
+        )}
       </Column>
       <Column sm={4} md={4} lg={8}>
         <TextInput
           id="person-phone"
           type="tel"
           labelText="Phone"
+          readOnly={readOnly}
           invalid={Boolean(errors.phone)}
           invalidText={errors.phone?.message}
           {...register('phone', {
@@ -134,8 +131,7 @@ export function PersonFields({
           <TextInput
             id="person-matriculation-number"
             labelText="Matriculation number"
-            disabled={!editMatriculation}
-            helperText={editMatriculation ? undefined : 'You do not have permission to change this value.'}
+            readOnly={readOnly || !editMatriculation}
             invalid={Boolean(errors.matriculationNumber)}
             invalidText={errors.matriculationNumber?.message}
             {...register('matriculationNumber', {

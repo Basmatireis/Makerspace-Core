@@ -30,8 +30,8 @@ describe('protected application routing', () => {
     const dashboardHeading = await screen.findByRole('heading', { name: 'Dashboard' });
     expect(dashboardHeading.closest('[data-page-shell]')).toHaveAttribute('data-page-width', 'wide');
     expect(document.querySelector('.app-header__logo')).toHaveAttribute('src', '/brand/htumkr-symbol.png');
-    expect(document.querySelector('.header-account__name')).toHaveTextContent('Ada Lovelace');
-    expect(document.querySelector('.cds--header__action img.person-avatar')).toHaveAttribute(
+    expect(document.querySelector('.account-menu__name')).toHaveTextContent('Ada Lovelace');
+    expect(document.querySelector('[data-guide="header-profile"] img.person-avatar')).toHaveAttribute(
       'src',
       `/api/v1/people/${currentUser.person.id}/profile-image`,
     );
@@ -188,8 +188,8 @@ describe('protected application routing', () => {
     renderRoute(<App />, '/attendance');
 
     expect(await screen.findByRole('heading', { name: 'Attendance' })).toBeInTheDocument();
-    expect(await screen.findByText('12')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Currently here' })).not.toBeInTheDocument();
+    expect(await screen.findByText('checked in', { exact: false })).toHaveTextContent('1 checked in');
+    expect(screen.getByText('You can see how many people are here, not who they are.')).toBeInTheDocument();
     expect(visitRequests).toBe(0);
   });
 
