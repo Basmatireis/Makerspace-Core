@@ -287,11 +287,7 @@ export function SupervisorStaffingPage() {
   return (
     <PageShell
       title="Staffing"
-      breadcrumbs={[
-        { label: 'Directory' },
-        ...(canOpenPeople ? [{ label: 'People', to: '/people' }] : []),
-        { label: 'Staffing' },
-      ]}
+      breadcrumbs={[canOpenPeople ? { label: 'People', to: '/people' } : { label: 'People' }, { label: 'Staffing' }]}
       width="wide"
       className="supervisor-staffing-page"
       tabs={

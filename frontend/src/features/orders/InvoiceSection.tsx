@@ -450,7 +450,7 @@ function InvoiceContent({ order, request }: { order: Order; request: ExternalInv
           <ReadinessChecklist
             label={draft ? 'Ready to submit?' : 'Ready to forward?'}
             items={readiness}
-            hint="set under Directory › Organizations"
+            hint="set under People › Organizations"
           />
         )}
         {editable && dirty && <p className="mj-secondary">Save the details to continue.</p>}

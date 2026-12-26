@@ -44,7 +44,7 @@ import { usesCameraContent, visibleWidgets } from './widgets';
 export function DisplayDetailPage() {
   const { displayId = '' } = useParams();
   const query = useQuery(displayQuery(displayId));
-  const crumbs = [{ label: 'Signage' }, { label: 'Displays', to: signagePaths.displays }];
+  const crumbs = [{ label: 'Communication' }, { label: 'Displays', to: signagePaths.displays }];
   if (query.isPending)
     return (
       <PageShell title="Display" width="wide" breadcrumbs={crumbs}>

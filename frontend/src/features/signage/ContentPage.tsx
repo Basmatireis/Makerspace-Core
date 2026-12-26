@@ -46,7 +46,7 @@ export function ContentPage() {
   };
 
   return (
-    <PageShell title="Screens" width="wide" breadcrumbs={[{ label: 'Signage' }]}>
+    <PageShell title="Screens" width="wide" breadcrumbs={[{ label: 'Communication' }]}>
       <div className="sg-stack">
         {duplicateScene.error}
         <div className="sg-screens-toolbar">
