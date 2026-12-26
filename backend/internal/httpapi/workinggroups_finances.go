@@ -32,14 +32,18 @@ func groupBudgetDTO(v workinggroups.GroupBudget) openapi.WorkingGroupGroupBudget
 
 func purchaseDTO(v workinggroups.Purchase) openapi.WorkingGroupPurchase {
 	out := openapi.WorkingGroupPurchase{
-		Id: v.ID, GroupId: v.GroupID, GroupName: v.GroupName, PeriodId: v.PeriodID, PeriodName: v.PeriodName,
+		Id: v.ID, GroupId: nullableText(v.GroupID), GroupName: v.GroupName, PeriodId: v.PeriodID, PeriodName: v.PeriodName,
 		PeriodClosed: v.PeriodClosed, Item: v.Item, Link: v.Link, Quantity: int(v.Quantity), UnitPrice: v.UnitPrice,
 		EstimatedTotal: v.EstimatedTotal, How: openapi.WorkingGroupPurchaseHow(v.How), Status: openapi.WorkingGroupPurchaseStatus(v.Status),
 		DeclineReason: v.DeclineReason, NeedsProject: v.NeedsProject, HasAttachment: v.HasAttachment, HasReceipt: v.HasReceipt,
 		OrderId: v.OrderID, CreatedAt: v.CreatedAt, ApprovedAt: v.ApprovedAt, DeclinedAt: v.DeclinedAt, OrderedAt: v.OrderedAt,
 		ReceivedAt: v.ReceivedAt, BoughtAt: v.BoughtAt, RefundedAt: v.RefundedAt,
 		CanApprove: v.CanApprove, CanDecline: v.CanDecline, CanHandInReceipt: v.CanHandInReceipt,
-		CanMarkArrived: v.CanMarkArrived, CanMarkRefunded: v.CanMarkRefunded, CanDelete: v.CanDelete, Version: v.Version,
+		CanMarkArrived: v.CanMarkArrived, CanMarkRefunded: v.CanMarkRefunded, CanDelete: v.CanDelete, CanEdit: v.CanEdit,
+		Form: formNullable(v.Form), Version: v.Version,
+	}
+	if v.ProjectTitle != "" {
+		out.ProjectTitle = &v.ProjectTitle
 	}
 	if v.ActualTotal != nil {
 		out.ActualTotal = v.ActualTotal
@@ -69,7 +73,8 @@ func orderDTO(v workinggroups.PurchaseOrder) openapi.WorkingGroupPurchaseOrder {
 	return openapi.WorkingGroupPurchaseOrder{
 		Id: v.ID, PeriodId: v.PeriodID, Shop: v.Shop, TotalAmount: v.TotalAmount,
 		Status: openapi.WorkingGroupPurchaseOrderStatus(v.Status), ProjectRequestId: v.ProjectRequestID,
-		ProjectNumber: v.ProjectNumber, PurchaseIds: v.PurchaseIDs, HasInvoice: v.HasInvoice, CreatedAt: v.CreatedAt,
+		ProjectNumber: v.ProjectNumber, ProjectId: nullableText(v.ProjectID), Form: formNullable(v.Form),
+		PurchaseIds: v.PurchaseIDs, HasInvoice: v.HasInvoice, CreatedAt: v.CreatedAt,
 		ArrivedAt: v.ArrivedAt, Version: v.Version,
 	}
 }
@@ -88,7 +93,7 @@ func rulesDTO(v workinggroups.FinanceRules) openapi.WorkingGroupFinanceRules {
 	}
 	defaults := openapi.WorkingGroupRequestDefaults{
 		UnitKind: openapi.WorkingGroupProjectUnitKind(v.Request.UnitKind), UnitName: v.Request.UnitName,
-		AddGroupName: v.Request.AddGroupName, Place: v.Request.Place,
+		AddGroupName: v.Request.AddGroupName, Place: v.Request.Place, AwarenessEmail: v.Request.AwarenessEmail,
 	}
 	if v.Request.ResponsiblePerson != nil {
 		defaults.ResponsiblePerson = nullable.NewNullableWithValue(*workingGroupPersonDTO(v.Request.ResponsiblePerson))
@@ -104,7 +109,11 @@ func readFinanceFile(body io.Reader, name, contentType string) (workinggroups.Fi
 	if err != nil {
 		return workinggroups.FileUpload{}, invalidRequest("could not read file")
 	}
-	return workinggroups.FileUpload{Filename: name, ContentType: contentType, Data: data}, nil
+	filename, err := decodeUploadFileName(name)
+	if err != nil {
+		return workinggroups.FileUpload{}, err
+	}
+	return workinggroups.FileUpload{Filename: filename, ContentType: contentType, Data: data}, nil
 }
 
 func (s *Server) ListWorkingGroupBudgetPeriods(
@@ -262,7 +271,7 @@ func (s *Server) CreateWorkingGroupPurchases(
 		return nil, invalidRequest("request body is required")
 	}
 	input := workinggroups.CreatePurchasesInput{
-		GroupID: r.Body.GroupId, How: string(r.Body.How), ProjectID: r.Body.ProjectId, ProjectItemID: r.Body.ProjectItemId,
+		GroupID: wgOptional(r.Body.GroupId), How: string(r.Body.How), ProjectID: r.Body.ProjectId, ProjectItemID: r.Body.ProjectItemId,
 	}
 	for _, item := range r.Body.Items {
 		input.Items = append(input.Items, workinggroups.PurchaseItemInput{
@@ -289,6 +298,47 @@ func (s *Server) GetWorkingGroupPurchase(
 		return nil, err
 	}
 	return openapi.GetWorkingGroupPurchase200JSONResponse(purchaseDTO(item)), nil
+}
+
+func (s *Server) UpdateWorkingGroupPurchase(
+	ctx context.Context,
+	r openapi.UpdateWorkingGroupPurchaseRequestObject,
+) (openapi.UpdateWorkingGroupPurchaseResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	item, err := s.workingGroups.UpdatePurchase(ctx, p, r.PurchaseId, workinggroups.UpdatePurchaseInput{
+		ExpectedVersion: r.Body.ExpectedVersion, How: string(r.Body.How),
+		PurchaseItemInput: workinggroups.PurchaseItemInput{
+			Item: r.Body.Item, Link: r.Body.Link, Quantity: r.Body.Quantity, UnitPrice: r.Body.UnitPrice,
+		},
+	}, requestIDPointer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return openapi.UpdateWorkingGroupPurchase200JSONResponse(purchaseDTO(item)), nil
+}
+
+func (s *Server) ReturnWorkingGroupPurchase(
+	ctx context.Context,
+	r openapi.ReturnWorkingGroupPurchaseRequestObject,
+) (openapi.ReturnWorkingGroupPurchaseResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	item, err := s.workingGroups.ReturnPurchase(ctx, p, r.PurchaseId, r.Body.ExpectedVersion, r.Body.Reason, requestIDPointer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return openapi.ReturnWorkingGroupPurchase200JSONResponse(purchaseDTO(item)), nil
 }
 
 func (s *Server) DeleteWorkingGroupPurchase(
@@ -375,30 +425,6 @@ func (s *Server) RefundedWorkingGroupPurchase(
 		return nil, err
 	}
 	return openapi.RefundedWorkingGroupPurchase200JSONResponse(purchaseDTO(item)), nil
-}
-
-func (s *Server) HandInWorkingGroupPurchaseReceipt(
-	ctx context.Context,
-	r openapi.HandInWorkingGroupPurchaseReceiptRequestObject,
-) (openapi.HandInWorkingGroupPurchaseReceiptResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.workingGroups.CheckPurchaseUpload(ctx, p, r.PurchaseId); err != nil {
-		return nil, err
-	}
-	upload, err := readFinanceFile(r.Body, r.Params.XFileName, r.Params.XFileContentType)
-	if err != nil {
-		return nil, err
-	}
-	item, err := s.workingGroups.HandInReceipt(ctx, p, r.PurchaseId, workinggroups.ReceiptInput{
-		ExpectedVersion: r.Params.XExpectedVersion, Amount: r.Params.XReceiptAmount, File: upload,
-	}, requestIDPointer(ctx))
-	if err != nil {
-		return nil, err
-	}
-	return openapi.HandInWorkingGroupPurchaseReceipt200JSONResponse(purchaseDTO(item)), nil
 }
 
 func (s *Server) DownloadWorkingGroupPurchaseReceipt(
@@ -496,7 +522,7 @@ func (s *Server) CreateWorkingGroupPurchaseOrder(
 		return nil, invalidRequest("request body is required")
 	}
 	order, err := s.workingGroups.CreateOrder(ctx, p, workinggroups.CreateOrderInput{
-		Shop: r.Body.Shop, PurchaseIDs: r.Body.PurchaseIds, ProjectRequestID: r.Body.ProjectRequestId,
+		Shop: r.Body.Shop, PurchaseIDs: r.Body.PurchaseIds, ProjectID: r.Body.ProjectId, ProjectRequestID: r.Body.ProjectRequestId,
 	}, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
@@ -535,28 +561,6 @@ func (s *Server) ArrivedWorkingGroupPurchaseOrder(
 		return nil, err
 	}
 	return openapi.ArrivedWorkingGroupPurchaseOrder200JSONResponse(orderDTO(order)), nil
-}
-
-func (s *Server) UploadWorkingGroupPurchaseOrderInvoice(
-	ctx context.Context,
-	r openapi.UploadWorkingGroupPurchaseOrderInvoiceRequestObject,
-) (openapi.UploadWorkingGroupPurchaseOrderInvoiceResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.workingGroups.CheckOrderUpload(ctx, p, r.OrderId); err != nil {
-		return nil, err
-	}
-	upload, err := readFinanceFile(r.Body, r.Params.XFileName, r.Params.XFileContentType)
-	if err != nil {
-		return nil, err
-	}
-	order, err := s.workingGroups.SetOrderInvoice(ctx, p, r.OrderId, upload, requestIDPointer(ctx))
-	if err != nil {
-		return nil, err
-	}
-	return openapi.UploadWorkingGroupPurchaseOrderInvoice200JSONResponse(orderDTO(order)), nil
 }
 
 func (s *Server) DownloadWorkingGroupPurchaseOrderInvoice(
@@ -665,6 +669,9 @@ func (s *Server) SetWorkingGroupFinanceRules(
 	if in := r.Body.Request; in != nil {
 		input.Request = &workinggroups.RequestDefaultsInput{
 			UnitKind: string(in.UnitKind), UnitName: in.UnitName, AddGroupName: in.AddGroupName, Place: in.Place,
+		}
+		if in.AwarenessEmail != nil {
+			input.Request.AwarenessEmail = *in.AwarenessEmail
 		}
 		if in.ResponsiblePersonId.IsSpecified() && !in.ResponsiblePersonId.IsNull() {
 			id := in.ResponsiblePersonId.MustGet()

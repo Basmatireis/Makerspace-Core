@@ -390,13 +390,22 @@ func (s *Service) GetBudget(ctx context.Context, p authorization.Principal, peri
 		if err != nil {
 			return Budget{}, err
 		}
+		// Projects paid from the part that is kept back for everybody.
+		row, err := q.GetWorkingGroupSharedBudgetFigures(ctx, workinggroupsdb.GetWorkingGroupSharedBudgetFiguresParams{
+			PeriodID: id, Today: dateParam(ptr(s.today())),
+		})
+		if err != nil {
+			return Budget{}, err
+		}
+		sharedSpent, sharedReserved := dbMoney(row.Spent), dbMoney(row.Reserved)
 		income := figures[id]
 		budget.Period.withIncome(income)
 		// The budget of the period is the total from HTU plus the income from the cash register.
 		total := dbMoney(period.TotalAmount).Add(income.deposited).Add(income.bookedAhead)
 		budget.Totals = &BudgetTotals{
-			TotalAmount: moneyText(total), GivenSum: moneyText(givenSum), KeptBack: moneyText(total.Sub(givenSum)),
-			SpentSum: moneyText(spentSum), ReservedSum: moneyText(reservedSum), FreeSum: moneyText(givenSum.Sub(spentSum).Sub(reservedSum)),
+			TotalAmount: moneyText(total), GivenSum: moneyText(givenSum), KeptBack: moneyText(total.Sub(givenSum).Sub(sharedSpent).Sub(sharedReserved)),
+			SpentSum: moneyText(spentSum.Add(sharedSpent)), ReservedSum: moneyText(reservedSum.Add(sharedReserved)),
+			FreeSum: moneyText(givenSum.Sub(spentSum).Sub(reservedSum)),
 		}
 	}
 	if !finance {

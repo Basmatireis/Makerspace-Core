@@ -18,8 +18,8 @@ const (
 	KindCashbook Kind = "cashbook"
 	// KindReceipt is the receipt of an order.
 	KindReceipt Kind = "receipt"
-	// KindProjektantrag is the Projektantrag of a working-group project with its advance request, cost plan and
-	// planned purchases, mailed to the wiRef.
+	// KindProjektantrag is the cost plan of a working-group project, mailed with its Projektantrag. The Projektantrag
+	// itself is the original form of HTU (package htuforms).
 	KindProjektantrag Kind = "projektantrag"
 )
 

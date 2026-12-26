@@ -41,12 +41,13 @@ type Service struct {
 	location *time.Location
 	files    *files.Service
 	mailer   WiRefMailer
-	sending  sync.Map
+	// sending holds the forms that are being mailed right now.
+	sending sync.Map
 	// register tells how much cash the register holds, for booking cash ahead to the budget.
 	register CashRegister
 	// notifier tells ticket authors and followers about changes; nil sends nothing.
 	notifier TicketNotifier
-	// pdf renders the Projektantrag with the effective template.
+	// pdf renders the cost plan with the effective template.
 	pdf PDFRenderer
 }
 
@@ -268,6 +269,13 @@ func (s *Service) Delete(ctx context.Context, p authorization.Principal, id uuid
 		}
 		stored = fileIDs
 		if err := q.ClearGroupPlanAssignees(ctx, id); err != nil {
+			return err
+		}
+		// What the group pays for others falls back to the shared budget.
+		if err := q.ReleaseWorkingGroupBudgetFromProjects(ctx, id); err != nil {
+			return err
+		}
+		if err := q.ReleaseWorkingGroupBudgetFromEvents(ctx, id); err != nil {
 			return err
 		}
 		if _, err := q.DeleteWorkingGroup(ctx, id); err != nil {

@@ -271,8 +271,8 @@ SELECT
         + (SELECT count(*) FROM working_group_projects WHERE requester_person_id = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_income WHERE created_by_person_id = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_project_history WHERE actor_person_id = ANY(($1::text[])::uuid[]))
-        + (SELECT count(*) FROM working_group_projects WHERE request_signed_by = ANY(($1::text[])::uuid[]))
-        + (SELECT count(*) FROM working_group_finance_signatures WHERE person_id = ANY(($1::text[])::uuid[]))
+        + (SELECT count(*) FROM working_group_forms
+            WHERE created_by_person_id = ANY(($1::text[])::uuid[]) OR sent_by_person_id = ANY(($1::text[])::uuid[]) OR payee_person_id = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_finance_rules WHERE request_responsible_person_id = ANY(($1::text[])::uuid[])))::bigint AS working_group_tasks,
     (SELECT count(*) FROM inbox_recipients WHERE account_id = ANY(($2::text[])::uuid[]))::bigint AS notifications,
     ((SELECT count(*) FROM privacy_retention_holds WHERE subject_person_id = ANY(($1::text[])::uuid[]))
@@ -891,6 +891,23 @@ SELECT set_config('makerspace.people_merge', 'on', true)
 // Transaction-local: lets the history guards accept re-pointed person/account references (migration 00077).
 func (q *Queries) EnablePeopleMergeMode(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, enablePeopleMergeMode)
+	return err
+}
+
+const forgetPersonBankAccounts = `-- name: ForgetPersonBankAccounts :exec
+WITH theirs AS (
+    SELECT f.id, f.signed_file_id FROM working_group_forms f WHERE f.payee_person_id = $1 AND f.iban IS NOT NULL
+), cleared AS (
+    UPDATE working_group_forms AS f SET iban = NULL, signed_file_id = NULL WHERE f.id IN (SELECT theirs.id FROM theirs)
+), deleted AS (
+    DELETE FROM files AS fi WHERE fi.id IN (SELECT theirs.signed_file_id FROM theirs) RETURNING fi.storage_key
+)
+INSERT INTO file_blob_deletions (storage_key) SELECT storage_key FROM deleted
+`
+
+// Before a person is deleted: the account numbers on their unfinished forms and the signed copies that show them.
+func (q *Queries) ForgetPersonBankAccounts(ctx context.Context, personID *uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetPersonBankAccounts, personID)
 	return err
 }
 
@@ -1637,31 +1654,6 @@ func (q *Queries) ListPersonRolesByPeople(ctx context.Context, personIds []strin
 	return items, nil
 }
 
-const listPersonSignatureFiles = `-- name: ListPersonSignatureFiles :many
-SELECT file_id::uuid AS file_id FROM working_group_finance_signatures WHERE person_id = ANY(($1::text[])::uuid[])
-`
-
-// The saved finance signatures of the people; their files are deleted after a merge or a deletion.
-func (q *Queries) ListPersonSignatureFiles(ctx context.Context, ids []string) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listPersonSignatureFiles, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var file_id uuid.UUID
-		if err := rows.Scan(&file_id); err != nil {
-			return nil, err
-		}
-		items = append(items, file_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listProfileImageRequirements = `-- name: ListProfileImageRequirements :many
 SELECT p.id AS person_id, COALESCE(bool_or(r.profile_image_required), false)::boolean AS required
 FROM people p
@@ -1720,32 +1712,6 @@ func (q *Queries) ListRoleOptions(ctx context.Context) ([]ListRoleOptionsRow, er
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listUnreferencedSignatureFiles = `-- name: ListUnreferencedSignatureFiles :many
-SELECT f::uuid AS file_id FROM unnest(($1::text[])::uuid[]) AS f
-WHERE NOT EXISTS (SELECT 1 FROM working_group_finance_signatures s WHERE s.file_id = f)
-`
-
-// Of the given files, those no saved signature refers to any more.
-func (q *Queries) ListUnreferencedSignatureFiles(ctx context.Context, ids []string) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listUnreferencedSignatureFiles, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var file_id uuid.UUID
-		if err := rows.Scan(&file_id); err != nil {
-			return nil, err
-		}
-		items = append(items, file_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -2151,19 +2117,18 @@ WITH tickets_moved AS (
 ), income_moved AS (
     UPDATE working_group_income AS inc SET created_by_person_id = $2::uuid
     WHERE inc.created_by_person_id = $1 RETURNING 1
-), signed_moved AS (
-    UPDATE working_group_projects AS sp SET request_signed_by = $2::uuid
-    WHERE sp.request_signed_by = $1 RETURNING 1
+), forms_moved AS (
+    UPDATE working_group_forms AS fo SET
+        created_by_person_id = CASE WHEN fo.created_by_person_id = $1 THEN $2::uuid ELSE fo.created_by_person_id END,
+        sent_by_person_id = CASE WHEN fo.sent_by_person_id = $1 THEN $2::uuid ELSE fo.sent_by_person_id END,
+        payee_person_id = CASE WHEN fo.payee_person_id = $1 THEN $2::uuid ELSE fo.payee_person_id END
+    WHERE $1 IN (fo.created_by_person_id, fo.sent_by_person_id, fo.payee_person_id) RETURNING 1
 ), project_history_moved AS (
     UPDATE working_group_project_history AS ph SET actor_person_id = $2::uuid
     WHERE ph.actor_person_id = $1 RETURNING 1
 ), finance_rules_moved AS (
     UPDATE working_group_finance_rules AS fr SET request_responsible_person_id = $2::uuid
     WHERE fr.request_responsible_person_id = $1 RETURNING 1
-), signatures_moved AS (
-    UPDATE working_group_finance_signatures AS sg SET person_id = $2::uuid
-    WHERE sg.person_id = $1
-      AND NOT EXISTS (SELECT 1 FROM working_group_finance_signatures tsig WHERE tsig.person_id = $2::uuid) RETURNING 1
 )
 SELECT ((SELECT count(*) FROM tickets_moved) + (SELECT count(*) FROM followers_moved)
       + (SELECT count(*) FROM todos_moved) + (SELECT count(*) FROM comments_moved)
@@ -2171,8 +2136,8 @@ SELECT ((SELECT count(*) FROM tickets_moved) + (SELECT count(*) FROM followers_m
       + (SELECT count(*) FROM place_status_moved) + (SELECT count(*) FROM purchases_moved)
       + (SELECT count(*) FROM status_changes_moved) + (SELECT count(*) FROM plans_moved)
       + (SELECT count(*) FROM records_moved) + (SELECT count(*) FROM readings_moved)
-      + (SELECT count(*) FROM projects_moved) + (SELECT count(*) FROM income_moved) + (SELECT count(*) FROM signed_moved) + (SELECT count(*) FROM project_history_moved)
-      + (SELECT count(*) FROM finance_rules_moved) + (SELECT count(*) FROM signatures_moved))::bigint AS moved
+      + (SELECT count(*) FROM projects_moved) + (SELECT count(*) FROM income_moved) + (SELECT count(*) FROM forms_moved) + (SELECT count(*) FROM project_history_moved)
+      + (SELECT count(*) FROM finance_rules_moved))::bigint AS moved
 `
 
 type MoveMergeWorkingGroupTasksParams struct {

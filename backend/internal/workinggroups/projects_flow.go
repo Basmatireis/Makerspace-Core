@@ -2,11 +2,12 @@ package workinggroups
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	workinggroupsdb "github.com/Basmatireis/Makerspace-Core/backend/internal/workinggroups/db"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -151,8 +152,46 @@ func (s *Service) DeclineProject(
 	return s.decide(ctx, p, id, expected, reason, ProjectDeclined, "working_group_project.declined", requestID)
 }
 
-// ApproveProject approves a submitted project. When the wiRef has to decide, the project waits in `wiref` and the
-// Projektantrag is mailed after the commit; otherwise it runs and its planned purchases are approved.
+// createRequestForm puts the Projektantrag of a project up for signature.
+func (s *Service) createRequestForm(ctx context.Context, tx pgx.Tx, pc *projectCtx, p authorization.Principal, id uuid.UUID, requestID *uuid.UUID) error {
+	formID, person := ids.New(), p.PersonID
+	if err := pc.q.CreateWorkingGroupForm(ctx, workinggroupsdb.CreateWorkingGroupFormParams{
+		ID: formID, Kind: FormProjectRequest, GroupID: pc.core.GroupID, ProjectID: &id, Title: pc.core.Title, CreatedByPersonID: &person,
+	}); err != nil {
+		return err
+	}
+	return writeTaskAudit(ctx, tx, p, "working_group_form.created", "working_group_form", formID, requestID, []string{"kind", "projectId"})
+}
+
+// changeBudget moves a project to another budget. Who pays decides whose figures its purchases count in, and those of
+// a closed period must not change afterwards.
+func (s *Service) changeBudget(ctx context.Context, pc *projectCtx, p authorization.Principal, id uuid.UUID, choice BudgetChoice, reason string) error {
+	choice, err := validateBudget(ctx, pc.q, choice)
+	if err != nil {
+		return err
+	}
+	sameGroup := (choice.GroupID == nil) == (pc.core.BudgetGroupID == nil) && (choice.GroupID == nil || *choice.GroupID == *pc.core.BudgetGroupID)
+	if choice.Source == pc.core.BudgetSource && sameGroup {
+		return nil
+	}
+	closed, err := pc.q.WorkingGroupProjectHasPurchasesInClosedPeriod(ctx, &id)
+	if err != nil {
+		return err
+	}
+	if closed {
+		return periodClosedError()
+	}
+	if err := pc.q.SetWorkingGroupProjectBudget(ctx, workinggroupsdb.SetWorkingGroupProjectBudgetParams{
+		ID: id, BudgetSource: choice.Source, BudgetGroupID: choice.GroupID,
+	}); err != nil {
+		return err
+	}
+	pc.core.BudgetSource, pc.core.BudgetGroupID = choice.Source, choice.GroupID
+	return addProjectHistory(ctx, pc.q, p, id, "budget_changed", reason)
+}
+
+// ApproveProject approves a submitted project. When HTU has to decide, the project waits in `wiref` and gets a
+// Projektantrag to sign and send; otherwise it runs and its planned purchases are approved.
 func (s *Service) ApproveProject(
 	ctx context.Context,
 	p authorization.Principal,
@@ -160,83 +199,68 @@ func (s *Service) ApproveProject(
 	input ApproveProjectInput,
 	requestID *uuid.UUID,
 ) (Project, error) {
-	if err := requireRead(p); err != nil {
-		return Project{}, err
-	}
-	if err := s.precheckProject(ctx, p, id, roleFinanceP); err != nil {
-		return Project{}, err
-	}
-	if input.ExpectedVersion < 1 {
-		return Project{}, apperror.Invalid("expectedVersion must be positive")
-	}
-	if input.PaidFrom != PaidFromGroup && input.PaidFrom != PaidFromExternal {
-		return Project{}, apperror.InvalidField("paidFrom")
-	}
-	q := workinggroupsdb.New(s.pool)
-	project, err := s.loadProject(ctx, q, p, id)
-	if err != nil {
-		return Project{}, err
-	}
-	form, signature, err := s.buildRequestForm(ctx, q, p, project, input.Form)
-	if err != nil {
-		return Project{}, err
-	}
-	formJSON, err := json.Marshal(form)
-	if err != nil {
-		return Project{}, err
-	}
-	var storedSignature *uuid.UUID
-	if len(signature) > 0 {
-		file, err := s.storeSignature(ctx, p, signature, requestID)
-		if err != nil {
-			return Project{}, err
-		}
-		storedSignature = &file.ID
-	}
-	signer := p.PersonID
-	needed := false
-	err = s.changeProject(ctx, p, id, projectChange{
-		role: roleFinanceP, state: projectIs(ProjectSubmitted), version: input.ExpectedVersion, keepVersion: true,
+	return s.projectStep(ctx, p, id, input.ExpectedVersion, projectChange{
+		role: roleFinanceP, state: projectIs(ProjectSubmitted),
 		change: func(tx pgx.Tx, pc *projectCtx) ([]*uuid.UUID, error) {
-			needed = wirefNeeded(input.PaidFrom, dbMoney(pc.core.PlannedTotal), dbMoney(pc.rules.ProjectThreshold))
-			if needed && storedSignature == nil {
-				return nil, apperror.New(422, "signature_required", "A project that needs the wiRef needs a signature")
-			}
-			if err := pc.q.SetWorkingGroupProjectRequest(ctx, workinggroupsdb.SetWorkingGroupProjectRequestParams{
-				ID: id, Form: string(formJSON), SignatureFileID: storedSignature, SignedBy: &signer, PaidFrom: input.PaidFrom,
-			}); err != nil {
-				return nil, err
-			}
-			if pc.core.AdvanceRequested {
-				if err := pc.q.SetWorkingGroupProjectAdvanceAsked(ctx, id); err != nil {
+			if input.Budget != nil {
+				if err := s.changeBudget(ctx, pc, p, id, *input.Budget, ""); err != nil {
 					return nil, err
 				}
 			}
 			status := ProjectRunning
-			if needed {
+			if wirefNeeded(pc.core.BudgetSource, dbMoney(pc.core.PlannedTotal), dbMoney(pc.rules.ProjectThreshold)) {
 				status = ProjectWiRef
+				if err := s.createRequestForm(ctx, tx, pc, p, id, requestID); err != nil {
+					return nil, err
+				}
 			} else if err := s.startRunning(ctx, pc, id); err != nil {
 				return nil, err
 			}
-			if err := addProjectHistory(ctx, pc.q, p, id, "paid_from", input.PaidFrom); err != nil {
-				return nil, err
-			}
-			return []*uuid.UUID{pc.core.RequestSignatureFileID}, s.setStatus(ctx, tx, pc, p, id, status, "",
-				"working_group_project.approved", requestID)
+			return nil, s.setStatus(ctx, tx, pc, p, id, status, "", "working_group_project.approved", requestID)
 		},
 	})
-	if err != nil {
-		s.discardFiles(storedSignature)
+}
+
+// CreateProjectRequestForm prepares the Projektantrag of a project that runs without one although HTU has to decide,
+// because its budget or its plan changed.
+func (s *Service) CreateProjectRequestForm(
+	ctx context.Context, p authorization.Principal, id uuid.UUID, expected int64, requestID *uuid.UUID,
+) (Project, error) {
+	return s.projectStep(ctx, p, id, expected, projectChange{
+		role: roleFinanceP, state: projectIs(ProjectRunning),
+		change: func(tx pgx.Tx, pc *projectCtx) ([]*uuid.UUID, error) {
+			project, err := s.loadProject(ctx, pc.q, p, id)
+			if err != nil {
+				return nil, err
+			}
+			if !project.RequestMissing {
+				return nil, projectStateConflict()
+			}
+			if err := s.createRequestForm(ctx, tx, pc, p, id, requestID); err != nil {
+				return nil, err
+			}
+			return nil, pc.q.TouchWorkingGroupProject(ctx, id)
+		},
+	})
+}
+
+// projectStep runs a change that raises the version itself and returns the project as it is afterwards.
+func (s *Service) projectStep(ctx context.Context, p authorization.Principal, id uuid.UUID, expected int64, change projectChange) (Project, error) {
+	if err := requireRead(p); err != nil {
 		return Project{}, err
 	}
-	if needed {
-		// The decision is committed; a mail that cannot be sent leaves the request pending for send-to-wiref.
-		_ = s.sendRequest(ctx, p, id, requestID, RequestFormInput{})
+	if expected < 1 {
+		return Project{}, apperror.Invalid("expectedVersion must be positive")
+	}
+	change.version, change.keepVersion = expected, true
+	if err := s.changeProject(ctx, p, id, change); err != nil {
+		return Project{}, err
 	}
 	return s.reloaded(ctx, p, id)
 }
 
-// RecordWiRefDecision stores the number and the chosen offers of the wiRef's decision and starts the project.
+// RecordWiRefDecision stores the number and the offers HTU chose, finishes the sent Projektantrag and starts the
+// project if it does not run yet.
 func (s *Service) RecordWiRefDecision(
 	ctx context.Context,
 	p authorization.Principal,
@@ -251,9 +275,16 @@ func (s *Service) RecordWiRefDecision(
 		return Project{}, apperror.Invalid("expectedVersion must be positive")
 	}
 	err := s.changeProject(ctx, p, id, projectChange{
-		role: roleFinanceP, state: projectIs(ProjectWiRef), version: input.ExpectedVersion, keepVersion: true,
+		role: roleFinanceP, state: projectIs(ProjectWiRef, ProjectRunning), version: input.ExpectedVersion, keepVersion: true,
 		change: func(tx pgx.Tx, pc *projectCtx) ([]*uuid.UUID, error) {
 			number, err := validateShortText(input.Number, "number", MaxProjectNumberRunes)
+			if err != nil {
+				return nil, err
+			}
+			form, err := pc.q.OpenWorkingGroupFormOfProject(ctx, workinggroupsdb.OpenWorkingGroupFormOfProjectParams{ProjectID: &id, Kind: FormProjectRequest})
+			if errors.Is(noRows(err), apperror.NotFound) || (err == nil && form.Status != FormSent) {
+				return nil, projectStateConflict()
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -284,7 +315,7 @@ func (s *Service) RecordWiRefDecision(
 			}
 			offersThreshold := dbMoney(pc.rules.OffersThreshold)
 			for _, it := range items {
-				needs := !it.OffersWaived && dbMoney(it.PlannedAmount).GreaterThanOrEqual(offersThreshold)
+				needs := !it.OffersWaived && unitPrice(it.PlannedAmount, it.Quantity).GreaterThanOrEqual(offersThreshold)
 				if _, ok := chosen[it.ID]; !ok && needs && len(itemOffers[it.ID]) > 0 {
 					return nil, apperror.InvalidField("chosenOffers")
 				}
@@ -298,10 +329,15 @@ func (s *Service) RecordWiRefDecision(
 			if err := pc.q.SetWorkingGroupProjectWiRef(ctx, workinggroupsdb.SetWorkingGroupProjectWiRefParams{ID: id, Number: &number}); err != nil {
 				return nil, err
 			}
-			if err := s.startRunning(ctx, pc, id); err != nil {
+			if err := pc.q.AnswerWorkingGroupForm(ctx, workinggroupsdb.AnswerWorkingGroupFormParams{ID: form.ID, Status: FormDone}); err != nil {
 				return nil, err
 			}
-			if err := addProjectHistory(ctx, pc.q, p, id, ProjectRunning, ""); err != nil {
+			if pc.status() == ProjectWiRef {
+				if err := s.startRunning(ctx, pc, id); err != nil {
+					return nil, err
+				}
+			}
+			if err := addProjectHistory(ctx, pc.q, p, id, "htu_approved", number); err != nil {
 				return nil, err
 			}
 			return nil, writeTaskAudit(ctx, tx, p, "working_group_project.wiref_decided", "working_group_project", id, requestID,
@@ -314,62 +350,112 @@ func (s *Service) RecordWiRefDecision(
 	return s.reloaded(ctx, p, id)
 }
 
-// SetProjectPaidFrom changes who pays, at any time before the project is closed, as long as none of its counted
-// purchases is in a closed budget period.
-func (s *Service) SetProjectPaidFrom(
+// SetProjectBudget changes who pays, as long as none of the project's purchases is in a closed budget period.
+func (s *Service) SetProjectBudget(
 	ctx context.Context,
 	p authorization.Principal,
 	id uuid.UUID,
 	expected int64,
-	paidFrom, reason string,
+	choice BudgetChoice,
+	reason string,
 	requestID *uuid.UUID,
 ) (Project, error) {
-	if err := requireRead(p); err != nil {
-		return Project{}, err
-	}
-	if expected < 1 {
-		return Project{}, apperror.Invalid("expectedVersion must be positive")
-	}
-	err := s.changeProject(ctx, p, id, projectChange{
-		role: roleFinanceP, version: expected, keepVersion: true,
-		state: projectIs(ProjectDraft, ProjectSubmitted, ProjectReturned, ProjectWiRef, ProjectRunning),
+	return s.projectStep(ctx, p, id, expected, projectChange{
+		role: roleFinanceP, state: func(*projectCtx) bool { return true },
 		change: func(tx pgx.Tx, pc *projectCtx) ([]*uuid.UUID, error) {
-			if paidFrom != PaidFromGroup && paidFrom != PaidFromExternal {
-				return nil, apperror.InvalidField("paidFrom")
-			}
 			clean, err := validateText(reason, "reason", MaxProjectReasonRunes, false)
 			if err != nil {
 				return nil, err
 			}
-			// Who pays decides whether the project's purchases count in the group budget; a closed period's figures
-			// must not change afterwards.
-			if paidFrom != pc.core.PaidFrom {
-				closed, err := pc.q.WorkingGroupProjectHasPurchasesInClosedPeriod(ctx, &id)
-				if err != nil {
-					return nil, err
-				}
-				if closed {
-					return nil, periodClosedError()
-				}
-			}
-			if err := pc.q.SetWorkingGroupProjectPaidFrom(ctx, workinggroupsdb.SetWorkingGroupProjectPaidFromParams{ID: id, PaidFrom: &paidFrom}); err != nil {
+			if err := s.changeBudget(ctx, pc, p, id, choice, clean); err != nil {
 				return nil, err
 			}
-			text := paidFrom
-			if clean != "" {
-				text += ": " + clean
-			}
-			if err := addProjectHistory(ctx, pc.q, p, id, "paid_from", text); err != nil {
-				return nil, err
-			}
-			return nil, writeTaskAudit(ctx, tx, p, "working_group_project.paid_from_changed", "working_group_project", id, requestID,
-				[]string{"paidFrom", "reason"})
+			return nil, writeTaskAudit(ctx, tx, p, "working_group_project.budget_changed", "working_group_project", id, requestID, []string{"budget", "reason"})
 		},
 	})
-	if err != nil {
-		return Project{}, err
-	}
-	return s.reloaded(ctx, p, id)
+}
+
+// ReopenProject takes a submitted or declined project back to a draft (the lead or the requester), or a completed one
+// back to running (a finance manager).
+func (s *Service) ReopenProject(ctx context.Context, p authorization.Principal, id uuid.UUID, expected int64, requestID *uuid.UUID) (Project, error) {
+	return s.projectStep(ctx, p, id, expected, projectChange{
+		role: func(pc *projectCtx) bool {
+			if pc.status() == ProjectCompleted {
+				return pc.finance
+			}
+			return pc.lead || pc.requester
+		},
+		state: projectIs(ProjectSubmitted, ProjectDeclined, ProjectCompleted),
+		change: func(tx pgx.Tx, pc *projectCtx) ([]*uuid.UUID, error) {
+			status := ProjectDraft
+			if pc.status() == ProjectCompleted {
+				status = ProjectRunning
+			}
+			if err := pc.q.SetWorkingGroupProjectStatus(ctx, workinggroupsdb.SetWorkingGroupProjectStatusParams{ID: id, Status: status}); err != nil {
+				return nil, err
+			}
+			if err := addProjectHistory(ctx, pc.q, p, id, "reopened", ""); err != nil {
+				return nil, err
+			}
+			return nil, writeTaskAudit(ctx, tx, p, "working_group_project.reopened", "working_group_project", id, requestID, []string{"status"})
+		},
+	})
+}
+
+// StopProject ends a project early. What nobody bought yet is declined and a request or advance that was not sent yet
+// is removed; what was bought is still paid.
+func (s *Service) StopProject(
+	ctx context.Context,
+	p authorization.Principal,
+	id uuid.UUID,
+	expected int64,
+	reason string,
+	requestID *uuid.UUID,
+) (Project, error) {
+	return s.projectStep(ctx, p, id, expected, projectChange{
+		role: roleCloses, state: projectIs(ProjectWiRef, ProjectRunning),
+		change: func(tx pgx.Tx, pc *projectCtx) ([]*uuid.UUID, error) {
+			clean, err := validateText(reason, "reason", MaxProjectReasonRunes, true)
+			if err != nil {
+				return nil, err
+			}
+			stopped, err := pc.q.StopWorkingGroupProjectPurchases(ctx, workinggroupsdb.StopWorkingGroupProjectPurchasesParams{ProjectID: &id, Reason: &clean})
+			if err != nil {
+				return nil, err
+			}
+			for _, purchaseID := range stopped {
+				if err := writeTaskAudit(ctx, tx, p, "working_group_purchase.declined", "working_group_purchase", purchaseID, requestID, []string{"status", "reason"}); err != nil {
+					return nil, err
+				}
+			}
+			discard, err := pc.q.DeleteWorkingGroupProjectUnsentForms(ctx, &id)
+			if err != nil {
+				return nil, err
+			}
+			return discard, s.setStatus(ctx, tx, pc, p, id, ProjectStopped, clean, "working_group_project.stopped", requestID)
+		},
+	})
+}
+
+// SetProjectEvent links the project to an event, or removes the link. It also needs the permission to manage events.
+func (s *Service) SetProjectEvent(
+	ctx context.Context,
+	p authorization.Principal,
+	id uuid.UUID,
+	expected int64,
+	eventID *uuid.UUID,
+	requestID *uuid.UUID,
+) (Project, error) {
+	return s.projectStep(ctx, p, id, expected, projectChange{
+		role:  func(pc *projectCtx) bool { return rolePlan(pc) && p.Has(authorization.EventsManage) },
+		state: func(*projectCtx) bool { return true },
+		change: func(tx pgx.Tx, pc *projectCtx) ([]*uuid.UUID, error) {
+			if err := pc.q.LinkWorkingGroupProjectToEvent(ctx, workinggroupsdb.LinkWorkingGroupProjectToEventParams{ID: id, EventID: eventID}); err != nil {
+				return nil, eventHasProject(err)
+			}
+			return nil, writeTaskAudit(ctx, tx, p, "working_group_project.event_changed", "working_group_project", id, requestID, []string{"eventId"})
+		},
+	})
 }
 
 // SetProjectItemOffersWaiver exempts one cost plan item from the three-offers rule, or lifts the exemption. Finance
@@ -420,43 +506,91 @@ func (s *Service) SetProjectItemOffersWaiver(
 	return s.reloaded(ctx, p, projectID)
 }
 
-// MarkProjectAdvanceReceived records that the advance arrived.
-func (s *Service) MarkProjectAdvanceReceived(
+// RequestProjectAdvance puts a Vorschussantrag up for signature. The money goes to the caller, who signs first.
+func (s *Service) RequestProjectAdvance(
 	ctx context.Context,
 	p authorization.Principal,
 	id uuid.UUID,
-	expected int64,
+	input AdvanceInput,
 	requestID *uuid.UUID,
 ) (Project, error) {
-	if err := requireRead(p); err != nil {
-		return Project{}, err
-	}
-	if expected < 1 {
-		return Project{}, apperror.Invalid("expectedVersion must be positive")
-	}
-	err := s.changeProject(ctx, p, id, projectChange{
-		role: roleFinanceP, version: expected, keepVersion: true,
-		state: func(pc *projectCtx) bool {
-			return pc.core.AdvanceRequested && pc.core.AdvanceStatus == AdvanceAsked && (pc.status() == ProjectWiRef || pc.status() == ProjectRunning)
-		},
+	return s.projectStep(ctx, p, id, input.ExpectedVersion, projectChange{
+		role: rolePlan, state: func(pc *projectCtx) bool { return pc.status() == ProjectRunning && pc.core.WirefNumber != "" },
 		change: func(tx pgx.Tx, pc *projectCtx) ([]*uuid.UUID, error) {
-			params := workinggroupsdb.SetWorkingGroupProjectAdvanceParams{ID: id, AdvanceStatus: ptr(AdvanceReceived)}
-			if err := pc.q.SetWorkingGroupProjectAdvance(ctx, params); err != nil {
+			amount, err := parsePositive(input.Amount, "amount")
+			if err != nil {
 				return nil, err
 			}
-			if err := addProjectHistory(ctx, pc.q, p, id, "advance_received", ""); err != nil {
+			if amount.GreaterThan(dbMoney(pc.core.PlannedTotal)) {
+				return nil, apperror.InvalidField("amount")
+			}
+			iban, err := parseIBAN(input.IBAN)
+			if err != nil {
 				return nil, err
 			}
-			return nil, writeTaskAudit(ctx, tx, p, "working_group_project.advance_received", "working_group_project", id, requestID, []string{"advanceStatus"})
+			if input.NeededOn.IsZero() || day(input.NeededOn).Before(s.today()) {
+				return nil, apperror.InvalidField("neededOn")
+			}
+			transfer := transferDay(day(input.NeededOn), s.today())
+			formID, person, text := ids.New(), p.PersonID, moneyText(amount)
+			if err := pc.q.CreateWorkingGroupForm(ctx, workinggroupsdb.CreateWorkingGroupFormParams{
+				ID: formID, Kind: FormAdvance, GroupID: pc.core.GroupID, ProjectID: &id, Title: pc.core.Title, PayeePersonID: &person,
+				Iban: &iban, AdvanceAmount: &text, TransferOn: dateParam(&transfer), CreatedByPersonID: &person,
+			}); err != nil {
+				return nil, uniqueConflict(err, "advance_open", "The project already has an advance")
+			}
+			if err := pc.q.TouchWorkingGroupProject(ctx, id); err != nil {
+				return nil, err
+			}
+			if err := addProjectHistory(ctx, pc.q, p, id, "advance_asked", ""); err != nil {
+				return nil, err
+			}
+			return nil, writeTaskAudit(ctx, tx, p, "working_group_form.created", "working_group_form", formID, requestID, []string{"kind", "projectId", "amount", "iban"})
 		},
 	})
-	if err != nil {
-		return Project{}, err
-	}
-	return s.reloaded(ctx, p, id)
 }
 
-// CompleteProject closes a running project with an optional report: the lead of the group or a finance manager.
+// transferDay is three working days before the money is needed, but not in the past.
+func transferDay(needed, today time.Time) time.Time {
+	for left := 3; left > 0; {
+		needed = needed.AddDate(0, 0, -1)
+		if wd := needed.Weekday(); wd != time.Saturday && wd != time.Sunday {
+			left--
+		}
+	}
+	if needed.Before(today) {
+		return today
+	}
+	return needed
+}
+
+// ReturnProjectAdvance records that the rest of an advance went back to HTU.
+func (s *Service) ReturnProjectAdvance(ctx context.Context, p authorization.Principal, id uuid.UUID, expected int64, requestID *uuid.UUID) (Project, error) {
+	return s.projectStep(ctx, p, id, expected, projectChange{
+		role: roleFinanceP, state: func(pc *projectCtx) bool { return !pc.core.AdvanceReturnedAt.Valid },
+		change: func(tx pgx.Tx, pc *projectCtx) ([]*uuid.UUID, error) {
+			project, err := s.loadProject(ctx, pc.q, p, id)
+			if err != nil {
+				return nil, err
+			}
+			if project.Advance == nil || project.Advance.Status != AdvanceReceived {
+				return nil, projectStateConflict()
+			}
+			if err := pc.q.ReturnWorkingGroupProjectAdvance(ctx, id); err != nil {
+				return nil, err
+			}
+			if err := addProjectHistory(ctx, pc.q, p, id, "advance_returned", ""); err != nil {
+				return nil, err
+			}
+			return nil, writeTaskAudit(ctx, tx, p, "working_group_project.advance_returned", "working_group_project", id, requestID, []string{"advance"})
+		},
+	})
+}
+
+func roleCloses(pc *projectCtx) bool { return pc.lead || pc.finance }
+
+// CompleteProject closes a running project with an optional report: a finance manager, or the lead of the group once
+// everything is paid.
 func (s *Service) CompleteProject(
 	ctx context.Context,
 	p authorization.Principal,
@@ -472,11 +606,20 @@ func (s *Service) CompleteProject(
 		return Project{}, apperror.Invalid("expectedVersion must be positive")
 	}
 	err := s.changeProject(ctx, p, id, projectChange{
-		role: func(pc *projectCtx) bool { return pc.lead || pc.finance }, state: projectIs(ProjectRunning), version: expected, keepVersion: true,
+		role: roleCloses, state: projectIs(ProjectRunning), version: expected, keepVersion: true,
 		change: func(tx pgx.Tx, pc *projectCtx) ([]*uuid.UUID, error) {
 			clean, err := validateText(report, "report", MaxProjectReportRunes, false)
 			if err != nil {
 				return nil, err
+			}
+			if !pc.finance {
+				project, err := s.loadProject(ctx, pc.q, p, id)
+				if err != nil {
+					return nil, err
+				}
+				if !project.Settled {
+					return nil, apperror.Conflicting("project_unsettled", "Not everything of this project is paid yet")
+				}
 			}
 			var text *string
 			if clean != "" {

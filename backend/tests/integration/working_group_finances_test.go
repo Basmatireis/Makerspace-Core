@@ -76,7 +76,7 @@ func (f financeFixture) newPeriod(t *testing.T, name string) workinggroups.Perio
 func (f financeFixture) buy(t *testing.T, p authorization.Principal, how, item string, quantity int, price string) workinggroups.Purchase {
 	t.Helper()
 	items, err := f.service.CreatePurchases(testContext(t), p, workinggroups.CreatePurchasesInput{
-		GroupID: f.group.ID, How: how, Items: []workinggroups.PurchaseItemInput{{Item: item, Quantity: quantity, UnitPrice: price}},
+		GroupID: &f.group.ID, How: how, Items: []workinggroups.PurchaseItemInput{{Item: item, Quantity: quantity, UnitPrice: price}},
 	}, nil)
 	if err != nil || len(items) != 1 {
 		t.Fatalf("buy %s: %v", item, err)
@@ -100,6 +100,15 @@ func (f financeFixture) approve(t *testing.T, id uuid.UUID) workinggroups.Purcha
 		t.Fatal(err)
 	}
 	return purchase
+}
+
+// handIn creates the Eingangsrechnung for one purchase with a paper invoice of today.
+func (f financeFixture) handIn(t *testing.T, p authorization.Principal, id uuid.UUID, amount string) (workinggroups.Form, error) {
+	t.Helper()
+	return f.service.CreateInvoiceForm(testContext(t), p, workinggroups.InvoiceInput{
+		PurchaseIDs: []uuid.UUID{id}, Date: time.Now().UTC().AddDate(0, 0, -1), Amount: amount, Original: workinggroups.OriginalPaper,
+		Pay: workinggroups.PayRefund, IBAN: ptr("AT61 1904 3002 3457 3201"),
+	}, nil)
 }
 
 func (f financeFixture) budgetOf(t *testing.T, p authorization.Principal) workinggroups.Budget {
@@ -157,7 +166,7 @@ func TestWorkingGroupFinancesRefuseWithoutReadAndWithoutTheFinancePermission(t *
 	_, e2 := svc.CreatePeriod(ctx, noRead, workinggroups.PeriodInput{}, nil)
 	_, e3 := svc.GetBudget(ctx, noRead, nil)
 	_, _, e4 := svc.ListPurchases(ctx, noRead, workinggroups.PurchaseFilter{})
-	_, e5 := svc.CreatePurchases(ctx, noRead, workinggroups.CreatePurchasesInput{GroupID: group}, nil)
+	_, e5 := svc.CreatePurchases(ctx, noRead, workinggroups.CreatePurchasesInput{GroupID: &group}, nil)
 	_, e6 := svc.ApprovePurchase(ctx, noRead, id, 1, nil)
 	_, _, e7 := svc.ListOrders(ctx, noRead)
 	_, e8 := svc.GetRules(ctx, noRead)
@@ -181,7 +190,7 @@ func TestWorkingGroupFinancesRefuseWithoutReadAndWithoutTheFinancePermission(t *
 		_, a10 := svc.GetOrder(ctx, p, id)
 		_, a11 := svc.CreateOrder(ctx, p, workinggroups.CreateOrderInput{Shop: "x", PurchaseIDs: []uuid.UUID{id}}, nil)
 		_, a12 := svc.MarkOrderArrived(ctx, p, id, 1, nil)
-		_, a13 := svc.SetOrderInvoice(ctx, p, id, pdfUpload("i.pdf"), nil)
+		_, a13 := svc.SetFormTemplate(ctx, p, workinggroups.FormAdvance, pdfUpload("i.pdf"), nil)
 		_, _, a14 := svc.OpenOrderInvoice(ctx, p, id)
 		_, a15 := svc.CreateBooking(ctx, p, workinggroups.CreateBookingInput{GroupID: group, PeriodID: f.period.ID, Text: "x", Amount: "1", BookedOn: time.Now()}, nil)
 		a16 := svc.DeleteBooking(ctx, p, id, nil)
@@ -194,7 +203,8 @@ func TestWorkingGroupFinancesRefuseWithoutReadAndWithoutTheFinancePermission(t *
 		_, b1 := svc.ApprovePurchase(ctx, p, purchase.ID, purchase.Version, nil)
 		_, b2 := svc.DeclinePurchase(ctx, p, purchase.ID, purchase.Version, nil, nil)
 		_, b3 := svc.MarkPurchaseRefunded(ctx, p, purchase.ID, purchase.Version, nil)
-		denied(p, "purchase", b1, b2, b3)
+		_, b4 := svc.ReturnPurchase(ctx, p, purchase.ID, purchase.Version, "Which one?", nil)
+		denied(p, "purchase", b1, b2, b3, b4)
 	}
 }
 
@@ -209,7 +219,7 @@ func TestWorkingGroupFinancesAreInvisibleToEverybodyButMembersManagementAndFinan
 	}
 	// otherMember belongs to another group with its own purchase.
 	otherSeen, err := f.service.CreatePurchases(ctx, f.otherMember, workinggroups.CreatePurchasesInput{
-		GroupID: f.otherGroup.ID, How: workinggroups.HowSelf, Items: []workinggroups.PurchaseItemInput{{Item: "Wood", Quantity: 1, UnitPrice: "9.00"}},
+		GroupID: &f.otherGroup.ID, How: workinggroups.HowSelf, Items: []workinggroups.PurchaseItemInput{{Item: "Wood", Quantity: 1, UnitPrice: "9.00"}},
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -229,7 +239,9 @@ func TestWorkingGroupFinancesAreInvisibleToEverybodyButMembersManagementAndFinan
 		requireAppError(t, f.service.DeletePurchase(ctx, p, purchase.ID, nil), http.StatusNotFound, "")
 		_, err = f.service.SetAttachment(ctx, p, purchase.ID, pdfUpload("o.pdf"), nil)
 		requireAppError(t, err, http.StatusNotFound, "")
-		_, err = f.service.HandInReceipt(ctx, p, purchase.ID, workinggroups.ReceiptInput{ExpectedVersion: 1, Amount: "1", File: pdfUpload("r.pdf")}, nil)
+		_, err = f.handIn(t, p, purchase.ID, "1")
+		requireAppError(t, err, http.StatusNotFound, "")
+		_, err = f.service.UpdatePurchase(ctx, p, purchase.ID, workinggroups.UpdatePurchaseInput{ExpectedVersion: 1}, nil)
 		requireAppError(t, err, http.StatusNotFound, "")
 		_, _, err = f.service.OpenPurchaseFile(ctx, p, purchase.ID, false)
 		requireAppError(t, err, http.StatusNotFound, "")
@@ -239,13 +251,13 @@ func TestWorkingGroupFinancesAreInvisibleToEverybodyButMembersManagementAndFinan
 		}
 		// Creating a purchase for a group one does not belong to: the group does not exist for them.
 		_, err = f.service.CreatePurchases(ctx, p, workinggroups.CreatePurchasesInput{
-			GroupID: f.group.ID, How: workinggroups.HowSelf, Items: []workinggroups.PurchaseItemInput{{Item: "x", Quantity: 1, UnitPrice: "1"}},
+			GroupID: &f.group.ID, How: workinggroups.HowSelf, Items: []workinggroups.PurchaseItemInput{{Item: "x", Quantity: 1, UnitPrice: "1"}},
 		}, nil)
 		requireAppError(t, err, http.StatusNotFound, "")
 	}
 	// A finance manager who is not a member may see everything but not request for the group.
 	_, err = f.service.CreatePurchases(ctx, f.finance, workinggroups.CreatePurchasesInput{
-		GroupID: f.group.ID, How: workinggroups.HowSelf, Items: []workinggroups.PurchaseItemInput{{Item: "x", Quantity: 1, UnitPrice: "1"}},
+		GroupID: &f.group.ID, How: workinggroups.HowSelf, Items: []workinggroups.PurchaseItemInput{{Item: "x", Quantity: 1, UnitPrice: "1"}},
 	}, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	all, _, err := f.service.ListPurchases(ctx, f.finance, workinggroups.PurchaseFilter{PeriodID: &f.period.ID})
@@ -268,7 +280,7 @@ func TestWorkingGroupFinancesAreInvisibleToEverybodyButMembersManagementAndFinan
 		t.Fatalf("manager bookings = %+v, %v", bookings, err)
 	}
 	if _, err := f.service.CreatePurchases(ctx, f.manager, workinggroups.CreatePurchasesInput{
-		GroupID: f.group.ID, How: workinggroups.HowSelf, Items: []workinggroups.PurchaseItemInput{{Item: "Glue", Quantity: 1, UnitPrice: "1"}},
+		GroupID: &f.group.ID, How: workinggroups.HowSelf, Items: []workinggroups.PurchaseItemInput{{Item: "Glue", Quantity: 1, UnitPrice: "1"}},
 	}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +312,7 @@ func TestWorkingGroupFinancesAreInvisibleToEverybodyButMembersManagementAndFinan
 	_ = otherSeen
 }
 
-func TestWorkingGroupSelfPurchaseFlowWithReceiptAndRefund(t *testing.T) {
+func TestWorkingGroupSelfPurchaseFlowWithInvoiceAndRefund(t *testing.T) {
 	f := newFinanceFixture(t, "wgf-self")
 	ctx := testContext(t)
 	purchase := f.buy(t, f.member, workinggroups.HowSelf, "Glue", 2, "12.00")
@@ -315,7 +327,7 @@ func TestWorkingGroupSelfPurchaseFlowWithReceiptAndRefund(t *testing.T) {
 	// Stale version and the receipt before approval.
 	_, err := f.service.ApprovePurchase(ctx, f.finance, purchase.ID, purchase.Version+5, nil)
 	requireAppError(t, err, http.StatusConflict, "stale_write")
-	_, err = f.service.HandInReceipt(ctx, f.member, purchase.ID, workinggroups.ReceiptInput{ExpectedVersion: purchase.Version, Amount: "20.00", File: pdfUpload("r.pdf")}, nil)
+	_, err = f.handIn(t, f.member, purchase.ID, "20.00")
 	requireAppError(t, err, http.StatusConflict, "working_group_purchase_state")
 	approved := f.approve(t, purchase.ID)
 	if approved.Status != workinggroups.PurchaseApproved || approved.ApprovedAt == nil {
@@ -323,67 +335,96 @@ func TestWorkingGroupSelfPurchaseFlowWithReceiptAndRefund(t *testing.T) {
 	}
 	auditCount(t, f, "working_group_purchase.approved", purchase.ID)
 
-	receipt := func(p authorization.Principal, amount string, upload workinggroups.FileUpload) (workinggroups.Purchase, error) {
-		return f.service.HandInReceipt(ctx, p, purchase.ID, workinggroups.ReceiptInput{
-			ExpectedVersion: f.get(t, purchase.ID).Version, Amount: amount, File: upload,
-		}, nil)
-	}
 	// Only the requester, the lead and a finance manager; others of the group are refused, outsiders see nothing.
-	_, err = receipt(f.third, "20.00", pdfUpload("r.pdf"))
+	_, err = f.handIn(t, f.third, purchase.ID, "20.00")
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
-	_, err = receipt(f.outsider, "20.00", pdfUpload("r.pdf"))
+	_, err = f.handIn(t, f.outsider, purchase.ID, "20.00")
 	requireAppError(t, err, http.StatusNotFound, "")
-	_, err = receipt(f.member, "20.00", workinggroups.FileUpload{Filename: "r.html", ContentType: "text/html", Data: []byte("<html></html>")})
-	requireAppError(t, err, http.StatusUnprocessableEntity, "")
-	_, err = receipt(f.member, "20.00", workinggroups.FileUpload{Filename: "r.pdf", ContentType: "application/pdf", Data: []byte("not a pdf at all")})
-	requireAppError(t, err, http.StatusUnprocessableEntity, "")
-	_, err = receipt(f.member, "20.005", pdfUpload("r.pdf"))
-	requireAppError(t, err, http.StatusUnprocessableEntity, "")
-	// A receipt that reaches the project threshold needs a project request.
-	_, err = receipt(f.member, "100.00", pdfUpload("r.pdf"))
-	requireAppError(t, err, http.StatusConflict, "receipt_needs_project")
-	assertCount(t, f.pool, `SELECT count(*) FROM working_group_purchases WHERE id = $1 AND receipt_file_id IS NOT NULL`, 0, purchase.ID)
-
-	bought, err := receipt(f.member, "21.50", pdfUpload("receipt.pdf"))
+	for _, bad := range []string{"20.005", "0", "-1"} {
+		_, err = f.handIn(t, f.member, purchase.ID, bad)
+		requireAppError(t, err, http.StatusUnprocessableEntity, "")
+	}
+	form, err := f.handIn(t, f.member, purchase.ID, "21.50")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bought.Status != workinggroups.PurchaseBought || bought.ActualTotal == nil || *bought.ActualTotal != "21.50" || !bought.HasReceipt || bought.CanHandInReceipt {
+	bought := f.get(t, purchase.ID)
+	if bought.Status != workinggroups.PurchaseBought || bought.ActualTotal == nil || *bought.ActualTotal != "21.50" || bought.CanHandInReceipt ||
+		bought.CanMarkRefunded || bought.Form == nil || bought.Form.ID != form.ID || form.Payee.ID != f.memberID {
 		t.Fatalf("bought = %+v", bought)
 	}
-	auditCount(t, f, "working_group_purchase.receipt_added", purchase.ID)
-	// Receipt metadata is visible to the group, the file too; not to outsiders.
-	_, reader, err := f.service.OpenPurchaseFile(ctx, f.third, purchase.ID, true)
-	if err != nil || readAll(t, reader) != string(pdfBytes) {
-		t.Fatalf("receipt download: %v", err)
-	}
-	_, _, err = f.service.OpenPurchaseFile(ctx, f.outsider, purchase.ID, true)
-	requireAppError(t, err, http.StatusNotFound, "")
+	auditCount(t, f, "working_group_purchase.invoice_handed_in", purchase.ID)
 	// Spent uses the actual amount, not the estimate.
 	if figures := f.groupFigures(t); figures.Spent != "21.50" || figures.Reserved != "0.00" {
 		t.Fatalf("figures = %+v", figures)
 	}
 
-	_, err = f.service.MarkPurchaseRefunded(ctx, f.member, purchase.ID, bought.Version, nil)
+	// With a form the purchase is settled by the form, not by hand.
+	_, err = f.service.MarkPurchaseRefunded(ctx, f.finance, purchase.ID, bought.Version, nil)
+	requireAppError(t, err, http.StatusConflict, "working_group_purchase_state")
+
+	// A receipt that was handed in before there were forms is still settled by hand.
+	old := ids.New()
+	mergeExec(t, f.pool, `INSERT INTO working_group_purchases(id, group_id, period_id, item, quantity, unit_price, how, requester_person_id, status,
+		receipt_amount, bought_at) VALUES($1, $2, $3, 'Old', 1, 3, 'self', $4, 'bought', 3, now())`, old, f.group.ID, f.period.ID, f.memberID)
+	_, err = f.service.MarkPurchaseRefunded(ctx, f.member, old, 1, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
-	if !f.get(t, purchase.ID).CanMarkRefunded {
-		t.Fatal("finance manager cannot mark refunded")
-	}
-	refunded, err := f.service.MarkPurchaseRefunded(ctx, f.finance, purchase.ID, bought.Version, nil)
+	refunded, err := f.service.MarkPurchaseRefunded(ctx, f.finance, old, 1, nil)
 	if err != nil || refunded.Status != workinggroups.PurchaseRefunded || refunded.RefundedAt == nil {
 		t.Fatalf("refunded = %+v, %v", refunded, err)
 	}
-	auditCount(t, f, "working_group_purchase.refunded", purchase.ID)
-	_, err = f.service.MarkPurchaseRefunded(ctx, f.finance, purchase.ID, refunded.Version, nil)
-	requireAppError(t, err, http.StatusConflict, "working_group_purchase_state")
+	auditCount(t, f, "working_group_purchase.refunded", old)
 
-	// The lead hands in the receipt for somebody else's purchase.
+	// The lead hands in the invoice of somebody else's purchase; the money still goes to whoever bought it.
 	second := f.buy(t, f.third, workinggroups.HowSelf, "Tape", 1, "3.00")
 	f.approve(t, second.ID)
-	if _, err := f.service.HandInReceipt(ctx, f.lead, second.ID, workinggroups.ReceiptInput{
-		ExpectedVersion: f.get(t, second.ID).Version, Amount: "3.10", File: pdfUpload("tape.pdf"),
-	}, nil); err != nil {
+	if form, err := f.handIn(t, f.lead, second.ID, "3.10"); err != nil || form.Payee.ID != f.thirdID {
+		t.Fatalf("form = %+v, %v", form, err)
+	}
+}
+
+// What came back or was declined is changed and asked for again; a dearer approved purchase needs a new approval.
+func TestWorkingGroupPurchaseChangesAndAsksAgain(t *testing.T) {
+	f := newFinanceFixture(t, "wgf-edit")
+	ctx := testContext(t)
+	change := func(p authorization.Principal, id uuid.UUID, item, price string) (workinggroups.Purchase, error) {
+		return f.service.UpdatePurchase(ctx, p, id, workinggroups.UpdatePurchaseInput{
+			ExpectedVersion: f.get(t, id).Version, How: workinggroups.HowSelf, PurchaseItemInput: workinggroups.PurchaseItemInput{Item: item, Quantity: 1, UnitPrice: price},
+		}, nil)
+	}
+	purchase := f.buy(t, f.member, workinggroups.HowSelf, "Glue", 1, "10.00")
+	_, err := f.service.ReturnPurchase(ctx, f.finance, purchase.ID, purchase.Version, " ", nil)
+	requireAppError(t, err, http.StatusUnprocessableEntity, "")
+	returned, err := f.service.ReturnPurchase(ctx, f.finance, purchase.ID, purchase.Version, "Which glue?", nil)
+	if err != nil || returned.Status != workinggroups.PurchaseReturned || *returned.DeclineReason != "Which glue?" {
+		t.Fatalf("returned = %+v, %v", returned, err)
+	}
+	auditCount(t, f, "working_group_purchase.returned", purchase.ID)
+	_, err = change(f.third, purchase.ID, "Wood glue", "10.00")
+	requireAppError(t, err, http.StatusForbidden, "permission_denied")
+	asked, err := change(f.member, purchase.ID, "Wood glue", "12.00")
+	if err != nil || asked.Status != workinggroups.PurchaseWanted || asked.DeclineReason != nil || asked.Item != "Wood glue" {
+		t.Fatalf("asked again = %+v, %v", asked, err)
+	}
+	if _, err := f.service.DeclinePurchase(ctx, f.finance, purchase.ID, asked.Version, nil, nil); err != nil {
 		t.Fatal(err)
+	}
+	if again, err := change(f.lead, purchase.ID, "Wood glue", "9.00"); err != nil || again.Status != workinggroups.PurchaseWanted {
+		t.Fatalf("after a decline = %+v, %v", again, err)
+	}
+	f.approve(t, purchase.ID)
+	if cheaper, err := change(f.member, purchase.ID, "Wood glue", "8.00"); err != nil || cheaper.Status != workinggroups.PurchaseApproved {
+		t.Fatalf("cheaper = %+v, %v", cheaper, err)
+	}
+	if dearer, err := change(f.member, purchase.ID, "Wood glue", "11.00"); err != nil || dearer.Status != workinggroups.PurchaseWanted {
+		t.Fatalf("dearer = %+v, %v", dearer, err)
+	}
+	f.approve(t, purchase.ID)
+	if byFinance, err := change(f.finance, purchase.ID, "Better glue", "20.00"); err != nil || byFinance.Status != workinggroups.PurchaseApproved {
+		t.Fatalf("by finance = %+v, %v", byFinance, err)
+	}
+	if over, err := change(f.finance, purchase.ID, "Machine", "100.00"); err != nil || over.Status != workinggroups.PurchaseWanted || !over.NeedsProject {
+		t.Fatalf("over the threshold = %+v, %v", over, err)
 	}
 }
 
@@ -452,16 +493,26 @@ func TestWorkingGroupCentralPurchaseFlowWithCollectiveOrder(t *testing.T) {
 	}
 	auditCount(t, f, "working_group_purchase.received", a.ID)
 
-	// The invoice: finance only; the order arrives and the rest is received.
-	_, err = f.service.SetOrderInvoice(ctx, f.finance, placed.ID, workinggroups.FileUpload{Filename: "i.exe", ContentType: "application/x-msdownload", Data: []byte("MZ")}, nil)
-	requireAppError(t, err, http.StatusUnprocessableEntity, "")
-	withInvoice, err := f.service.SetOrderInvoice(ctx, f.finance, placed.ID, pdfUpload("invoice.pdf"), nil)
-	if err != nil || !withInvoice.HasInvoice {
-		t.Fatalf("invoice = %+v, %v", withInvoice, err)
+	// The invoice of the shop covers both purchases, whatever group they are for: finance only, HTU pays it.
+	invoice := workinggroups.InvoiceInput{
+		PurchaseIDs: []uuid.UUID{a.ID, b.ID}, Date: time.Now().UTC(), Amount: "42.00", Original: workinggroups.OriginalDigital,
+		Pay: workinggroups.PaySupplier, PayeeName: ptr("ACME GmbH"), IBAN: ptr("AT611904300234573201"),
 	}
-	_, reader, err = f.service.OpenOrderInvoice(ctx, f.finance, placed.ID)
-	if err != nil || readAll(t, reader) != string(pdfBytes) {
-		t.Fatalf("invoice download: %v", err)
+	_, err = f.service.CreateInvoiceForm(ctx, f.lead, invoice, nil)
+	requireAppError(t, err, http.StatusForbidden, "permission_denied")
+	refund := invoice
+	refund.Pay = workinggroups.PayRefund
+	_, err = f.service.CreateInvoiceForm(ctx, f.finance, refund, nil)
+	requireAppError(t, err, http.StatusUnprocessableEntity, "")
+	if _, err := f.service.CreateInvoiceForm(ctx, f.finance, invoice, nil); err != nil {
+		t.Fatal(err)
+	}
+	if one, two := f.get(t, a.ID), f.get(t, b.ID); *one.ActualTotal != "24.00" || *two.ActualTotal != "18.00" || one.Status != workinggroups.PurchaseReceived {
+		t.Fatalf("shares of the invoice: %+v %+v", one, two)
+	}
+	withInvoice, err := f.service.GetOrder(ctx, f.finance, placed.ID)
+	if err != nil || withInvoice.Form == nil || withInvoice.Form.PayeeName != "ACME GmbH" {
+		t.Fatalf("order with a form = %+v, %v", withInvoice, err)
 	}
 	_, err = f.service.MarkOrderArrived(ctx, f.finance, placed.ID, withInvoice.Version+3, nil)
 	requireAppError(t, err, http.StatusConflict, "stale_write")
@@ -603,7 +654,7 @@ func TestWorkingGroupBudgetFigures(t *testing.T) {
 	if _, err := f.service.CreateOrder(ctx, f.finance, workinggroups.CreateOrderInput{Shop: "ACME", PurchaseIDs: []uuid.UUID{a.ID}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.service.HandInReceipt(ctx, f.member, b.ID, workinggroups.ReceiptInput{ExpectedVersion: f.get(t, b.ID).Version, Amount: "25.00", File: pdfUpload("b.pdf")}, nil); err != nil {
+	if _, err := f.handIn(t, f.member, b.ID, "25.00"); err != nil {
 		t.Fatal(err)
 	}
 	booking, err := f.service.CreateBooking(ctx, f.finance, workinggroups.CreateBookingInput{
@@ -723,7 +774,7 @@ func TestWorkingGroupClosedPeriodIsReadOnly(t *testing.T) {
 	closedErr(err)
 	// No open period: nobody can request.
 	_, err = f.service.CreatePurchases(ctx, f.member, workinggroups.CreatePurchasesInput{
-		GroupID: f.group.ID, How: workinggroups.HowSelf, Items: []workinggroups.PurchaseItemInput{{Item: "x", Quantity: 1, UnitPrice: "1"}},
+		GroupID: &f.group.ID, How: workinggroups.HowSelf, Items: []workinggroups.PurchaseItemInput{{Item: "x", Quantity: 1, UnitPrice: "1"}},
 	}, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "budget_period_missing")
 	// The figures of a closed period stay readable.
@@ -752,7 +803,7 @@ func TestWorkingGroupPurchaseDeleteRulesAndFiles(t *testing.T) {
 	_, err = f.service.SetAttachment(ctx, f.member, mine.ID, workinggroups.FileUpload{Filename: "x.pdf", ContentType: "application/pdf", Data: make([]byte, workinggroups.MaxFinanceFileBytes+1)}, nil)
 	requireAppError(t, err, http.StatusRequestEntityTooLarge, "")
 
-	// Only the requester (while wanted) and finance (wanted or declined) delete; management acts as the lead.
+	// Only the requester and finance managers delete; management acts as the lead.
 	for _, p := range []authorization.Principal{f.third, f.lead, f.manager} {
 		requireAppError(t, f.service.DeletePurchase(ctx, p, mine.ID, nil), http.StatusForbidden, "permission_denied")
 	}
@@ -767,16 +818,17 @@ func TestWorkingGroupPurchaseDeleteRulesAndFiles(t *testing.T) {
 	assertCount(t, f.pool, `SELECT count(*) FROM files WHERE id = $1`, 0, current)
 	requireAppError(t, f.service.DeletePurchase(ctx, f.member, mine.ID, nil), http.StatusNotFound, "")
 
+	// As long as nothing was bought, its requester takes back what was approved or declined, too.
 	approved := f.buy(t, f.member, workinggroups.HowSelf, "Approved", 1, "5.00")
 	f.approve(t, approved.ID)
-	requireAppError(t, f.service.DeletePurchase(ctx, f.member, approved.ID, nil), http.StatusConflict, "working_group_purchase_state")
-	requireAppError(t, f.service.DeletePurchase(ctx, f.finance, approved.ID, nil), http.StatusConflict, "working_group_purchase_state")
+	if err := f.service.DeletePurchase(ctx, f.member, approved.ID, nil); err != nil {
+		t.Fatal(err)
+	}
 	declined := f.buy(t, f.member, workinggroups.HowSelf, "Declined", 1, "5.00")
 	if _, err := f.service.DeclinePurchase(ctx, f.finance, declined.ID, declined.Version, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	requireAppError(t, f.service.DeletePurchase(ctx, f.member, declined.ID, nil), http.StatusConflict, "working_group_purchase_state")
-	if err := f.service.DeletePurchase(ctx, f.finance, declined.ID, nil); err != nil {
+	if err := f.service.DeletePurchase(ctx, f.member, declined.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	wanted := f.buy(t, f.member, workinggroups.HowSelf, "Wanted", 1, "5.00")
@@ -787,11 +839,18 @@ func TestWorkingGroupPurchaseDeleteRulesAndFiles(t *testing.T) {
 	// Deleting the group deletes the purchases and their stored files.
 	last := f.buy(t, f.member, workinggroups.HowSelf, "Last", 1, "5.00")
 	f.approve(t, last.ID)
-	if _, err := f.service.HandInReceipt(ctx, f.member, last.ID, workinggroups.ReceiptInput{ExpectedVersion: f.get(t, last.ID).Version, Amount: "4.00", File: pdfUpload("last.pdf")}, nil); err != nil {
+	form, err := f.handIn(t, f.member, last.ID, "4.00")
+	if err != nil {
 		t.Fatal(err)
 	}
-	var receiptFile uuid.UUID
-	if err := f.pool.QueryRow(ctx, `SELECT receipt_file_id FROM working_group_purchases WHERE id = $1`, last.ID).Scan(&receiptFile); err != nil {
+	if _, err := f.service.SetFormInvoiceFile(ctx, f.member, form.ID, form.Invoices[0].ID, pdfUpload("last.pdf"), nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []authorization.Principal{f.member, f.finance} {
+		requireAppError(t, f.service.DeletePurchase(ctx, p, last.ID, nil), http.StatusConflict, "working_group_purchase_state")
+	}
+	var invoiceFile uuid.UUID
+	if err := f.pool.QueryRow(ctx, `SELECT file_id FROM working_group_form_invoices WHERE id = $1`, form.Invoices[0].ID).Scan(&invoiceFile); err != nil {
 		t.Fatal(err)
 	}
 	// A group with budget records is not deleted by working_groups.manage alone, and not at all with closed records.
@@ -801,14 +860,14 @@ func TestWorkingGroupPurchaseDeleteRulesAndFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertCount(t, f.pool, `SELECT count(*) FROM working_group_purchases WHERE group_id = $1`, 0, f.group.ID)
-	assertCount(t, f.pool, `SELECT count(*) FROM files WHERE id = $1`, 0, receiptFile)
+	assertCount(t, f.pool, `SELECT count(*) FROM files WHERE id = $1`, 0, invoiceFile)
 }
 
 func TestWorkingGroupFinanceValidation(t *testing.T) {
 	f := newFinanceFixture(t, "wgf-valid")
 	ctx := testContext(t)
 	create := func(items ...workinggroups.PurchaseItemInput) error {
-		_, err := f.service.CreatePurchases(ctx, f.member, workinggroups.CreatePurchasesInput{GroupID: f.group.ID, How: workinggroups.HowSelf, Items: items}, nil)
+		_, err := f.service.CreatePurchases(ctx, f.member, workinggroups.CreatePurchasesInput{GroupID: &f.group.ID, How: workinggroups.HowSelf, Items: items}, nil)
 		return err
 	}
 	link := "http://insecure.example"
@@ -821,10 +880,10 @@ func TestWorkingGroupFinanceValidation(t *testing.T) {
 		requireAppError(t, create(bad), http.StatusUnprocessableEntity, "")
 	}
 	requireAppError(t, create(), http.StatusUnprocessableEntity, "")
-	_, err := f.service.CreatePurchases(ctx, f.member, workinggroups.CreatePurchasesInput{GroupID: f.group.ID, How: "bank", Items: []workinggroups.PurchaseItemInput{{Item: "a", Quantity: 1, UnitPrice: "1"}}}, nil)
+	_, err := f.service.CreatePurchases(ctx, f.member, workinggroups.CreatePurchasesInput{GroupID: &f.group.ID, How: "bank", Items: []workinggroups.PurchaseItemInput{{Item: "a", Quantity: 1, UnitPrice: "1"}}}, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "")
 	// Several purchases in one call share the way of buying.
-	items, err := f.service.CreatePurchases(ctx, f.member, workinggroups.CreatePurchasesInput{GroupID: f.group.ID, How: workinggroups.HowCentral, Items: []workinggroups.PurchaseItemInput{
+	items, err := f.service.CreatePurchases(ctx, f.member, workinggroups.CreatePurchasesInput{GroupID: &f.group.ID, How: workinggroups.HowCentral, Items: []workinggroups.PurchaseItemInput{
 		{Item: "a", Quantity: 1, UnitPrice: "1.5", Link: &good}, {Item: "b", Quantity: 3, UnitPrice: "2"},
 	}}, nil)
 	if err != nil || len(items) != 2 || items[0].Link == nil || items[0].UnitPrice != "1.50" || items[1].How != workinggroups.HowCentral {
@@ -981,7 +1040,7 @@ func TestWorkingGroupFirstShareAndPurchaseDoNotDeadlock(t *testing.T) {
 		go func() {
 			<-start
 			_, err := f.service.CreatePurchases(ctx, f.member, workinggroups.CreatePurchasesInput{
-				GroupID: group.ID, How: workinggroups.HowSelf, Items: []workinggroups.PurchaseItemInput{{Item: "Race", Quantity: 1, UnitPrice: "1.00"}},
+				GroupID: &group.ID, How: workinggroups.HowSelf, Items: []workinggroups.PurchaseItemInput{{Item: "Race", Quantity: 1, UnitPrice: "1.00"}},
 			}, nil)
 			errs <- err
 		}()
@@ -999,7 +1058,7 @@ func TestWorkingGroupRedactionRemovesPersonalDataInAnyStatusAndPeriod(t *testing
 	ctx := testContext(t)
 	link := "https://shop.example/personal"
 	items, err := f.service.CreatePurchases(ctx, f.member, workinggroups.CreatePurchasesInput{
-		GroupID: f.group.ID, How: workinggroups.HowSelf, Items: []workinggroups.PurchaseItemInput{{Item: "Name on it", Link: &link, Quantity: 1, UnitPrice: "9.00"}},
+		GroupID: &f.group.ID, How: workinggroups.HowSelf, Items: []workinggroups.PurchaseItemInput{{Item: "Name on it", Link: &link, Quantity: 1, UnitPrice: "9.00"}},
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -1009,11 +1068,16 @@ func TestWorkingGroupRedactionRemovesPersonalDataInAnyStatusAndPeriod(t *testing
 		t.Fatal(err)
 	}
 	f.approve(t, id)
-	if _, err := f.service.HandInReceipt(ctx, f.member, id, workinggroups.ReceiptInput{ExpectedVersion: f.get(t, id).Version, Amount: "8.00", File: pdfUpload("r.pdf")}, nil); err != nil {
+	form, err := f.handIn(t, f.member, id, "8.00")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.SetFormInvoiceFile(ctx, f.member, form.ID, form.Invoices[0].ID, pdfUpload("r.pdf"), nil); err != nil {
 		t.Fatal(err)
 	}
 	var attachment, receipt uuid.UUID
-	if err := f.pool.QueryRow(ctx, `SELECT attachment_file_id, receipt_file_id FROM working_group_purchases WHERE id = $1`, id).Scan(&attachment, &receipt); err != nil {
+	if err := f.pool.QueryRow(ctx, `SELECT p.attachment_file_id, i.file_id FROM working_group_purchases p
+		JOIN working_group_form_invoices i ON i.id = p.invoice_id WHERE p.id = $1`, id).Scan(&attachment, &receipt); err != nil {
 		t.Fatal(err)
 	}
 	version := f.get(t, id).Version
@@ -1026,6 +1090,20 @@ func TestWorkingGroupRedactionRemovesPersonalDataInAnyStatusAndPeriod(t *testing
 	requireAppError(t, err, http.StatusUnprocessableEntity, "")
 	_, err = f.service.RedactPurchase(ctx, f.finance, id, version+4, true, false, nil)
 	requireAppError(t, err, http.StatusConflict, "stale_write")
+	// A form on its way still needs its texts and files.
+	_, err = f.service.RedactPurchase(ctx, f.finance, id, version, true, true, nil)
+	requireAppError(t, err, http.StatusConflict, "working_group_purchase_state")
+	for step := range 2 {
+		if step == 0 {
+			form, err = f.service.SendForm(ctx, f.finance, form.ID, form.Version, true, nil)
+		} else {
+			form, err = f.service.FinishForm(ctx, f.finance, form.ID, form.Version, nil)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	version = f.get(t, id).Version
 	before := f.groupFigures(t)
 
 	// Close the period: redaction still works and changes no figure.
@@ -1037,11 +1115,12 @@ func TestWorkingGroupRedactionRemovesPersonalDataInAnyStatusAndPeriod(t *testing
 		t.Fatal(err)
 	}
 	textOnly, err := f.service.RedactPurchase(ctx, f.finance, id, version, true, false, nil)
-	if err != nil || textOnly.Item != "Removed" || textOnly.Link != nil || !textOnly.HasAttachment || !textOnly.HasReceipt {
+	if err != nil || textOnly.Item != "Removed" || textOnly.Link != nil || !textOnly.HasAttachment || !textOnly.Form.Invoices[0].HasFile ||
+		textOnly.Form.Title != "Removed" || textOnly.Form.Invoices[0].Text != "Removed" {
 		t.Fatalf("text redaction = %+v, %v", textOnly, err)
 	}
 	both, err := f.service.RedactPurchase(ctx, f.finance, id, textOnly.Version, false, true, nil)
-	if err != nil || both.HasAttachment || both.HasReceipt || both.ActualTotal == nil || *both.ActualTotal != "8.00" {
+	if err != nil || both.HasAttachment || both.Form.Invoices[0].HasFile || both.ActualTotal == nil || *both.ActualTotal != "8.00" {
 		t.Fatalf("file redaction = %+v, %v", both, err)
 	}
 	assertCount(t, f.pool, `SELECT count(*) FROM files WHERE id = ANY($1)`, 0, []uuid.UUID{attachment, receipt})
@@ -1060,13 +1139,13 @@ func TestWorkingGroupInvoiceAndBookingRedaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.service.SetOrderInvoice(ctx, f.finance, order.ID, pdfUpload("i.pdf"), nil); err != nil {
+	// An invoice file from before there were forms.
+	stored, err := f.fileService.StoreBytes(ctx, f.finance, "i.pdf", "application/pdf", pdfBytes, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	var invoice uuid.UUID
-	if err := f.pool.QueryRow(ctx, `SELECT invoice_file_id FROM working_group_purchase_orders WHERE id = $1`, order.ID).Scan(&invoice); err != nil {
-		t.Fatal(err)
-	}
+	invoice := stored.ID
+	mergeExec(t, f.pool, `UPDATE working_group_purchase_orders SET invoice_file_id = $2 WHERE id = $1`, order.ID, invoice)
 	booking, err := f.service.CreateBooking(ctx, f.finance, workinggroups.CreateBookingInput{
 		GroupID: f.group.ID, PeriodID: f.period.ID, Text: "Personal text", Amount: "2.00", BookedOn: time.Now(),
 	}, nil)
@@ -1114,13 +1193,14 @@ func TestWorkingGroupAttachmentOnlyWhileWantedAndOrdersAreCapped(t *testing.T) {
 	}
 }
 
-// A malformed receipt header is refused before anything is read, and a well-formed one for an unknown purchase is a 404.
-func TestWorkingGroupReceiptHeadersOverHTTP(t *testing.T) {
+// A malformed version header of a signed form is refused before anything is read, and a well-formed one for an unknown
+// form is a 404.
+func TestWorkingGroupSignedFormHeadersOverHTTP(t *testing.T) {
 	h := newCashRegisterHTTP(t)
-	send := func(amount, version string, withName bool) int {
+	send := func(version string, withName bool) int {
 		t.Helper()
-		request, err := http.NewRequestWithContext(testContext(t), http.MethodPost,
-			h.server.URL+"/api/v1/working-group-purchases/"+ids.New().String()+"/receipt", strings.NewReader("%PDF-1.4"))
+		request, err := http.NewRequestWithContext(testContext(t), http.MethodPut,
+			h.server.URL+"/api/v1/working-group-forms/"+ids.New().String()+"/signed", strings.NewReader("%PDF-1.4"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1131,7 +1211,6 @@ func TestWorkingGroupReceiptHeadersOverHTTP(t *testing.T) {
 			request.Header.Set("X-File-Name", "r.pdf")
 		}
 		request.Header.Set("X-File-Content-Type", "application/pdf")
-		request.Header.Set("X-Receipt-Amount", amount)
 		request.Header.Set("X-Expected-Version", version)
 		response, err := h.client.Do(request)
 		if err != nil {
@@ -1140,15 +1219,15 @@ func TestWorkingGroupReceiptHeadersOverHTTP(t *testing.T) {
 		defer response.Body.Close()
 		return response.StatusCode
 	}
-	for _, bad := range [][2]string{{"12,5", "1"}, {"-1", "1"}, {"1.234", "1"}, {"10", "abc"}, {"10", "0"}} {
-		if status := send(bad[0], bad[1], true); status != http.StatusBadRequest && status != http.StatusUnprocessableEntity {
-			t.Fatalf("amount %q version %q: status %d", bad[0], bad[1], status)
+	for _, bad := range []string{"abc", "0"} {
+		if status := send(bad, true); status != http.StatusBadRequest && status != http.StatusUnprocessableEntity {
+			t.Fatalf("version %q: status %d", bad, status)
 		}
 	}
-	if status := send("10.00", "1", false); status != http.StatusBadRequest {
+	if status := send("1", false); status != http.StatusBadRequest {
 		t.Fatalf("missing file name: status %d", status)
 	}
-	if status := send("10.00", "1", true); status != http.StatusNotFound {
-		t.Fatalf("unknown purchase: status %d", status)
+	if status := send("1", true); status != http.StatusNotFound {
+		t.Fatalf("unknown form: status %d", status)
 	}
 }

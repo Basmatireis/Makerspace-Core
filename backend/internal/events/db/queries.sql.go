@@ -429,7 +429,7 @@ INSERT INTO events (
 ) VALUES (
     $1, $2, $3, $4,
     $5, $6, $7, $8
-) RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing
+) RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing, working_group_id, budget_source, budget_group_id, project_request_needed
 `
 
 type CreateEventParams struct {
@@ -480,6 +480,10 @@ func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (Event
 		&i.PublicLocationEn,
 		&i.OverviewDrawing,
 		&i.PageDrawing,
+		&i.WorkingGroupID,
+		&i.BudgetSource,
+		&i.BudgetGroupID,
+		&i.ProjectRequestNeeded,
 	)
 	return i, err
 }
@@ -1654,7 +1658,7 @@ func (q *Queries) GetAttendanceTarget(ctx context.Context, arg GetAttendanceTarg
 }
 
 const getEvent = `-- name: GetEvent :one
-SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing FROM events WHERE id = $1
+SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing, working_group_id, budget_source, budget_group_id, project_request_needed FROM events WHERE id = $1
 `
 
 func (q *Queries) GetEvent(ctx context.Context, id uuid.UUID) (Event, error) {
@@ -1685,6 +1689,10 @@ func (q *Queries) GetEvent(ctx context.Context, id uuid.UUID) (Event, error) {
 		&i.PublicLocationEn,
 		&i.OverviewDrawing,
 		&i.PageDrawing,
+		&i.WorkingGroupID,
+		&i.BudgetSource,
+		&i.BudgetGroupID,
+		&i.ProjectRequestNeeded,
 	)
 	return i, err
 }
@@ -2042,7 +2050,7 @@ func (q *Queries) GetEventBanner(ctx context.Context, arg GetEventBannerParams) 
 }
 
 const getEventByPublicID = `-- name: GetEventByPublicID :one
-SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing FROM events WHERE public_id = $1 AND is_public
+SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing, working_group_id, budget_source, budget_group_id, project_request_needed FROM events WHERE public_id = $1 AND is_public
 `
 
 func (q *Queries) GetEventByPublicID(ctx context.Context, publicID string) (Event, error) {
@@ -2073,6 +2081,10 @@ func (q *Queries) GetEventByPublicID(ctx context.Context, publicID string) (Even
 		&i.PublicLocationEn,
 		&i.OverviewDrawing,
 		&i.PageDrawing,
+		&i.WorkingGroupID,
+		&i.BudgetSource,
+		&i.BudgetGroupID,
+		&i.ProjectRequestNeeded,
 	)
 	return i, err
 }
@@ -2132,7 +2144,7 @@ func (q *Queries) GetEventFile(ctx context.Context, arg GetEventFileParams) (Get
 }
 
 const getEventForUpdate = `-- name: GetEventForUpdate :one
-SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing FROM events WHERE id = $1 FOR UPDATE
+SELECT id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing, working_group_id, budget_source, budget_group_id, project_request_needed FROM events WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetEventForUpdate(ctx context.Context, id uuid.UUID) (Event, error) {
@@ -2163,6 +2175,10 @@ func (q *Queries) GetEventForUpdate(ctx context.Context, id uuid.UUID) (Event, e
 		&i.PublicLocationEn,
 		&i.OverviewDrawing,
 		&i.PageDrawing,
+		&i.WorkingGroupID,
+		&i.BudgetSource,
+		&i.BudgetGroupID,
+		&i.ProjectRequestNeeded,
 	)
 	return i, err
 }
@@ -4106,7 +4122,7 @@ WITH own AS (
     FROM event_shift_assignments a
     WHERE a.person_id = $2::uuid AND a.status = 'active'
 )
-SELECT own.id::uuid AS id, at.id AS attendance_id, own.shift_id, own.requirement_id, e.id, e.name, e.internal_description, e.location, e.owner_person_id, e.status, e.public_title, e.public_description, e.public_location, e.public_id, e.is_public, e.public_signup_enabled, e.closed_at, e.created_by_account_id, e.version, e.created_at, e.updated_at, e.color, e.pinned_at, e.public_title_en, e.public_description_en, e.public_location_en, e.overview_drawing, e.page_drawing,
+SELECT own.id::uuid AS id, at.id AS attendance_id, own.shift_id, own.requirement_id, e.id, e.name, e.internal_description, e.location, e.owner_person_id, e.status, e.public_title, e.public_description, e.public_location, e.public_id, e.is_public, e.public_signup_enabled, e.closed_at, e.created_by_account_id, e.version, e.created_at, e.updated_at, e.color, e.pinned_at, e.public_title_en, e.public_description_en, e.public_location_en, e.overview_drawing, e.page_drawing, e.working_group_id, e.budget_source, e.budget_group_id, e.project_request_needed,
        COALESCE(es.name, sh.name, '')::text AS item_name, COALESCE(es.name_en, '')::text AS item_name_en,
        COALESCE(es.location, '')::text AS item_location, COALESCE(es.location_en, '')::text AS item_location_en,
        COALESCE(r.name, '')::text AS position_name,
@@ -4197,6 +4213,10 @@ func (q *Queries) ListOwnEventSignups(ctx context.Context, arg ListOwnEventSignu
 			&i.Event.PublicLocationEn,
 			&i.Event.OverviewDrawing,
 			&i.Event.PageDrawing,
+			&i.Event.WorkingGroupID,
+			&i.Event.BudgetSource,
+			&i.Event.BudgetGroupID,
+			&i.Event.ProjectRequestNeeded,
 			&i.ItemName,
 			&i.ItemNameEn,
 			&i.ItemLocation,
@@ -4307,7 +4327,7 @@ WITH dated AS (
     ) helping ON true
     WHERE e.is_public AND e.public_title IS NOT NULL
 )
-SELECT events.id, events.name, events.internal_description, events.location, events.owner_person_id, events.status, events.public_title, events.public_description, events.public_location, events.public_id, events.is_public, events.public_signup_enabled, events.closed_at, events.created_by_account_id, events.version, events.created_at, events.updated_at, events.color, events.pinned_at, events.public_title_en, events.public_description_en, events.public_location_en, events.overview_drawing, events.page_drawing, d.starts_at::timestamptz AS starts_at, d.ends_at::timestamptz AS ends_at
+SELECT events.id, events.name, events.internal_description, events.location, events.owner_person_id, events.status, events.public_title, events.public_description, events.public_location, events.public_id, events.is_public, events.public_signup_enabled, events.closed_at, events.created_by_account_id, events.version, events.created_at, events.updated_at, events.color, events.pinned_at, events.public_title_en, events.public_description_en, events.public_location_en, events.overview_drawing, events.page_drawing, events.working_group_id, events.budget_source, events.budget_group_id, events.project_request_needed, d.starts_at::timestamptz AS starts_at, d.ends_at::timestamptz AS ends_at
 FROM dated d JOIN events ON events.id = d.id
 WHERE d.starts_at IS NOT NULL
   AND CASE WHEN $1::boolean
@@ -4373,6 +4393,10 @@ func (q *Queries) ListPublicEventPage(ctx context.Context, arg ListPublicEventPa
 			&i.Event.PublicLocationEn,
 			&i.Event.OverviewDrawing,
 			&i.Event.PageDrawing,
+			&i.Event.WorkingGroupID,
+			&i.Event.BudgetSource,
+			&i.Event.BudgetGroupID,
+			&i.Event.ProjectRequestNeeded,
 			&i.StartsAt,
 			&i.EndsAt,
 		); err != nil {
@@ -4741,7 +4765,7 @@ func (q *Queries) ReplaceEventRequirementRoles(ctx context.Context, requirementI
 const rotateEventPublicID = `-- name: RotateEventPublicID :one
 UPDATE events SET public_id = $1, version = version + 1, updated_at = now()
 WHERE id = $2 AND version = $3 AND status NOT IN ('completed', 'cancelled')
-RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing
+RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing, working_group_id, budget_source, budget_group_id, project_request_needed
 `
 
 type RotateEventPublicIDParams struct {
@@ -4778,6 +4802,10 @@ func (q *Queries) RotateEventPublicID(ctx context.Context, arg RotateEventPublic
 		&i.PublicLocationEn,
 		&i.OverviewDrawing,
 		&i.PageDrawing,
+		&i.WorkingGroupID,
+		&i.BudgetSource,
+		&i.BudgetGroupID,
+		&i.ProjectRequestNeeded,
 	)
 	return i, err
 }
@@ -4856,7 +4884,7 @@ UPDATE events
 SET overview_drawing = $1, page_drawing = $2,
     version = version + 1, updated_at = now()
 WHERE id = $3 AND version = $4
-RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing
+RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing, working_group_id, budget_source, budget_group_id, project_request_needed
 `
 
 type SetEventDrawingsParams struct {
@@ -4899,6 +4927,10 @@ func (q *Queries) SetEventDrawings(ctx context.Context, arg SetEventDrawingsPara
 		&i.PublicLocationEn,
 		&i.OverviewDrawing,
 		&i.PageDrawing,
+		&i.WorkingGroupID,
+		&i.BudgetSource,
+		&i.BudgetGroupID,
+		&i.ProjectRequestNeeded,
 	)
 	return i, err
 }
@@ -4929,7 +4961,7 @@ UPDATE events
 SET is_public = $1,
     version = version + 1, updated_at = now()
 WHERE id = $2 AND version = $3
-RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing
+RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing, working_group_id, budget_source, budget_group_id, project_request_needed
 `
 
 type SetEventPublicationParams struct {
@@ -4966,6 +4998,10 @@ func (q *Queries) SetEventPublication(ctx context.Context, arg SetEventPublicati
 		&i.PublicLocationEn,
 		&i.OverviewDrawing,
 		&i.PageDrawing,
+		&i.WorkingGroupID,
+		&i.BudgetSource,
+		&i.BudgetGroupID,
+		&i.ProjectRequestNeeded,
 	)
 	return i, err
 }
@@ -4987,7 +5023,7 @@ UPDATE events
 SET status = $1, closed_at = $2,
     version = version + 1, updated_at = now()
 WHERE id = $3 AND version = $4
-RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing
+RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing, working_group_id, budget_source, budget_group_id, project_request_needed
 `
 
 type TransitionEventParams struct {
@@ -5030,6 +5066,10 @@ func (q *Queries) TransitionEvent(ctx context.Context, arg TransitionEventParams
 		&i.PublicLocationEn,
 		&i.OverviewDrawing,
 		&i.PageDrawing,
+		&i.WorkingGroupID,
+		&i.BudgetSource,
+		&i.BudgetGroupID,
+		&i.ProjectRequestNeeded,
 	)
 	return i, err
 }
@@ -5049,7 +5089,7 @@ SET name = $1, internal_description = $2,
     END,
     version = version + 1, updated_at = now()
 WHERE id = $14 AND version = $15 AND status NOT IN ('completed', 'cancelled')
-RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing
+RETURNING id, name, internal_description, location, owner_person_id, status, public_title, public_description, public_location, public_id, is_public, public_signup_enabled, closed_at, created_by_account_id, version, created_at, updated_at, color, pinned_at, public_title_en, public_description_en, public_location_en, overview_drawing, page_drawing, working_group_id, budget_source, budget_group_id, project_request_needed
 `
 
 type UpdateEventParams struct {
@@ -5114,6 +5154,10 @@ func (q *Queries) UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event
 		&i.PublicLocationEn,
 		&i.OverviewDrawing,
 		&i.PageDrawing,
+		&i.WorkingGroupID,
+		&i.BudgetSource,
+		&i.BudgetGroupID,
+		&i.ProjectRequestNeeded,
 	)
 	return i, err
 }

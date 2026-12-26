@@ -16,11 +16,16 @@ const (
 	ProjectRunning   = "running"
 	ProjectCompleted = "completed"
 
-	PaidFromGroup    = "group"
-	PaidFromExternal = "external"
+	ProjectStopped = "stopped"
+
+	// Whose money it is, independent of the group that does the project.
+	BudgetGroup    = "group"
+	BudgetShared   = "shared"
+	BudgetExternal = "external"
 
 	AdvanceAsked    = "asked"
 	AdvanceReceived = "received"
+	AdvanceReturned = "returned"
 
 	UnitStv     = "stv"
 	UnitUV      = "uv"
@@ -30,25 +35,32 @@ const (
 	MaxOffersPerItem      = 10
 	MaxProjectListRows    = 200
 	MinOffersForThreshold = 3
-	MaxSignatureBytes     = 512 << 10
+	// awarenessPeople is from how many people on HTU asks for an awareness concept.
+	awarenessPeople = 100
 )
 
 // ProjectFields are the editable fields of a project.
 type ProjectFields struct {
 	Title            string
 	Goal             string
-	Benefit          string
+	Budget           BudgetChoice
 	StartsOn, EndsOn *time.Time
 	People           int
 	PlannedIncome    string
 	Alcohol          bool
+	// AdvanceRequested tells HTU on the Projektantrag that an advance will be asked for.
 	AdvanceRequested bool
-	AdvanceAmount    *string
+}
+
+// BudgetChoice is who pays: the budget of a group (GroupID), the part kept back for everybody, or somebody else.
+type BudgetChoice struct {
+	Source  string
+	GroupID *uuid.UUID
 }
 
 // CreateProjectInput starts a project draft.
 type CreateProjectInput struct {
-	GroupID uuid.UUID
+	GroupID, EventID *uuid.UUID
 	ProjectFields
 }
 
@@ -62,11 +74,12 @@ type UpdateProjectInput struct {
 type ProjectItemInput struct {
 	ExpectedVersion int64
 	Text            string
-	PlannedAmount   string
+	Quantity        int
+	UnitPrice       string
 	Link, Note      *string
 }
 
-// ProjectOfferInput is an offer for a cost plan item.
+// ProjectOfferInput is an offer for a cost plan item; Price is for one piece.
 type ProjectOfferInput struct {
 	ExpectedVersion int64
 	Shop, Price     string
@@ -97,6 +110,8 @@ type ProjectItem struct {
 	ID            uuid.UUID
 	Position      int32
 	Text          string
+	Quantity      int32
+	UnitPrice     string
 	PlannedAmount string
 	Link, Note    *string
 	NeedsOffers   bool
@@ -125,69 +140,53 @@ type ProjectHistoryEntry struct {
 	At     time.Time
 }
 
-// RequestForm is the Projektantrag as it is stored with a project.
-type RequestForm struct {
-	UnitKind             string `json:"unitKind"`
-	UnitName             string `json:"unitName"`
-	Number               string `json:"number"`
-	ProjectName          string `json:"projectName"`
-	Alcohol              bool   `json:"alcohol"`
-	StartsOn             string `json:"startsOn"`
-	EndsOn               string `json:"endsOn"`
-	People               int    `json:"people"`
-	Advance              bool   `json:"advance"`
-	Description          string `json:"description"`
-	MaxExpenses          string `json:"maxExpenses"`
-	MaxIncome            string `json:"maxIncome"`
-	ResponsibleFirstName string `json:"responsibleFirstName"`
-	ResponsibleLastName  string `json:"responsibleLastName"`
-	Place                string `json:"place"`
-	Date                 string `json:"date"`
-}
-
-// RequestFormInput overrides fields of the Projektantrag for one request; a nil field keeps the default.
-type RequestFormInput struct {
-	UnitKind, UnitName, ProjectName *string
-	Alcohol                         *bool
-	StartsOn, EndsOn, Date          *time.Time
-	People                          *int
-	Advance                         *bool
-	Description                     *string
-	MaxExpenses, MaxIncome          *string
-	ResponsibleFirstName            *string
-	ResponsibleLastName, Place      *string
-	Signature                       []byte
-	UseSavedSignature               bool
-}
-
-// RequestDefaults are the defaults of the Projektantrag kept in the finance rules.
+// RequestDefaults are what every form for HTU has in common, kept in the finance rules.
 type RequestDefaults struct {
 	UnitKind          string
 	UnitName          string
 	AddGroupName      bool
 	ResponsiblePerson *Person
 	Place             string
+	// AwarenessEmail gets the awareness concepts besides the wiRef address.
+	AwarenessEmail string
 }
 
-// RequestDefaultsInput sets the defaults of the Projektantrag.
+// RequestDefaultsInput sets the defaults of the forms.
 type RequestDefaultsInput struct {
 	UnitKind            string
 	UnitName            string
 	AddGroupName        bool
 	ResponsiblePersonID *uuid.UUID
 	Place               string
+	AwarenessEmail      string
 }
 
 // ApproveProjectInput approves a submitted project.
 type ApproveProjectInput struct {
 	ExpectedVersion int64
-	PaidFrom        string
-	Form            RequestFormInput
+	// Budget changes who pays in the same step; nil keeps what the project asks for.
+	Budget *BudgetChoice
 }
 
 // ChosenOffer is the offer the wiRef chose for an item.
 type ChosenOffer struct {
 	ItemID, OfferID uuid.UUID
+}
+
+// ProjectAdvance is the money a project got (or asked for) ahead. Open is what still has to go back.
+type ProjectAdvance struct {
+	FormID      uuid.UUID
+	Amount      string
+	Status      string
+	Payee       *Person
+	Spent, Open string
+}
+
+// AdvanceInput asks for an advance that is paid out to the caller.
+type AdvanceInput struct {
+	ExpectedVersion int64
+	Amount, IBAN    string
+	NeededOn        time.Time
 }
 
 // WiRefDecisionInput records the decision of the wiRef.
@@ -197,39 +196,47 @@ type WiRefDecisionInput struct {
 	ChosenOffers    []ChosenOffer
 }
 
-// Project is a bigger plan of a group with its cost plan.
+// Project is a bigger plan of a group, or of an event, with its cost plan.
 type Project struct {
-	ID, GroupID         uuid.UUID
-	GroupName           string
-	Title, Goal         string
-	Benefit             string
-	StartsOn, EndsOn    *time.Time
-	People              int32
-	PlannedIncome       string
-	Alcohol             bool
-	AdvanceRequested    bool
-	AdvanceAmount       *string
-	AdvanceStatus       *string
-	PaidFrom            *string
-	WiRefNumber         string
-	Status              string
-	Requester           *Person
-	CompletionReport    string
-	Totals              ProjectTotals
-	WiRefNeeded         bool
-	WiRefRequestPending bool
-	SignatureMissing    bool
-	HasRequestPDF       bool
-	RequestForm         *RequestForm
-	CanEdit             bool
-	CanSubmit           bool
-	CanDecide           bool
-	CanComplete         bool
-	Items               []ProjectItem
-	Checklist           ProjectChecklist
-	History             []ProjectHistoryEntry
-	CreatedAt           time.Time
-	Version             int64
+	ID               uuid.UUID
+	GroupID          *uuid.UUID
+	GroupName        string
+	Title, Goal      string
+	Budget           BudgetChoice
+	BudgetName       string
+	EventID          *uuid.UUID
+	EventName        string
+	StartsOn, EndsOn *time.Time
+	People           int32
+	PlannedIncome    string
+	Alcohol          bool
+	AdvanceRequested bool
+	Advance          *ProjectAdvance
+	WiRefNumber      string
+	Status           string
+	Requester        *Person
+	CompletionReport string
+	Totals           ProjectTotals
+	// WiRefNeeded: HTU has to decide. RequestMissing: it runs all the same, without a Projektantrag.
+	WiRefNeeded, RequestMissing           bool
+	HasAwarenessConcept, AwarenessAdvised bool
+	// Settled: everything is paid and the advance is settled.
+	Settled          bool
+	Forms            []Form
+	CanEdit          bool
+	CanSubmit        bool
+	CanDecide        bool
+	CanComplete      bool
+	CanReopen        bool
+	CanStop          bool
+	CanDelete        bool
+	CanAskAdvance    bool
+	CanAttachConcept bool
+	Items            []ProjectItem
+	Checklist        ProjectChecklist
+	History          []ProjectHistoryEntry
+	CreatedAt        time.Time
+	Version          int64
 	// LinkedTasks are the tickets and to-dos linked to the project, for people inside the group.
 	LinkedTasks []LinkedTask
 }
@@ -237,5 +244,6 @@ type Project struct {
 // ProjectFilter narrows the project list.
 type ProjectFilter struct {
 	GroupID *uuid.UUID
+	EventID *uuid.UUID
 	Status  *string
 }

@@ -74,7 +74,7 @@ func checkLinkTarget(ctx context.Context, q *workinggroupsdb.Queries, p authoriz
 	if input.PurchaseID != nil && input.ProjectID != nil {
 		return apperror.New(http.StatusUnprocessableEntity, "working_group_link_ambiguous", "Link a purchase or a project, not both")
 	}
-	var target uuid.UUID
+	var target *uuid.UUID
 	var err error
 	switch {
 	case input.PurchaseID != nil:
@@ -87,8 +87,8 @@ func checkLinkTarget(ctx context.Context, q *workinggroupsdb.Queries, p authoriz
 	if err != nil {
 		return noRows(err)
 	}
-	if !isFinance(p) {
-		member, err := callerIsMember(ctx, q, p, target)
+	if target != nil && !isFinance(p) {
+		member, err := callerIsMember(ctx, q, p, *target)
 		if err != nil {
 			return err
 		}
@@ -96,7 +96,7 @@ func checkLinkTarget(ctx context.Context, q *workinggroupsdb.Queries, p authoriz
 			return apperror.NotFound
 		}
 	}
-	if groupID == nil || target != *groupID {
+	if groupID == nil || target == nil || *target != *groupID {
 		return apperror.New(http.StatusUnprocessableEntity, "working_group_link_other_group", "The purchase or project belongs to another group")
 	}
 	return nil

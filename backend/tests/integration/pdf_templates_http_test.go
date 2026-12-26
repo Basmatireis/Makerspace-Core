@@ -1017,7 +1017,7 @@ func TestCashbookOrderSummaryIsRedactedWithoutOrdersRead(t *testing.T) {
 func TestContractViolationNamesTheField(t *testing.T) {
 	h := newPDFTemplatesHTTP(t)
 	response := h.master.call(http.MethodPost, "/working-group-projects", map[string]any{
-		"groupId": "0190c1b2-7a3f-7c00-8000-000000000001", "title": "Rack", "goal": "", "benefit": "",
+		"groupId": "0190c1b2-7a3f-7c00-8000-000000000001", "title": "Rack", "goal": "", "budgetSource": "shared",
 		"people": -1, "plannedIncome": "0.00", "alcohol": false, "advanceRequested": false,
 	})
 	assertStatus(t, response, http.StatusBadRequest)

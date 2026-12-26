@@ -264,6 +264,10 @@ type DeviceType struct {
 	UpdatedAt   time.Time
 }
 
+type DroppedSignatureFile struct {
+	FileID uuid.UUID
+}
+
 type EmailCodeFailure struct {
 	ID        uuid.UUID
 	AccountID uuid.UUID
@@ -271,30 +275,34 @@ type EmailCodeFailure struct {
 }
 
 type Event struct {
-	ID                  uuid.UUID
-	Name                string
-	InternalDescription *string
-	Location            *string
-	OwnerPersonID       *uuid.UUID
-	Status              string
-	PublicTitle         *string
-	PublicDescription   *string
-	PublicLocation      *string
-	PublicID            string
-	IsPublic            bool
-	PublicSignupEnabled bool
-	ClosedAt            pgtype.Timestamptz
-	CreatedByAccountID  *uuid.UUID
-	Version             int32
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	Color               *string
-	PinnedAt            pgtype.Timestamptz
-	PublicTitleEn       *string
-	PublicDescriptionEn *string
-	PublicLocationEn    *string
-	OverviewDrawing     *string
-	PageDrawing         *string
+	ID                   uuid.UUID
+	Name                 string
+	InternalDescription  *string
+	Location             *string
+	OwnerPersonID        *uuid.UUID
+	Status               string
+	PublicTitle          *string
+	PublicDescription    *string
+	PublicLocation       *string
+	PublicID             string
+	IsPublic             bool
+	PublicSignupEnabled  bool
+	ClosedAt             pgtype.Timestamptz
+	CreatedByAccountID   *uuid.UUID
+	Version              int32
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	Color                *string
+	PinnedAt             pgtype.Timestamptz
+	PublicTitleEn        *string
+	PublicDescriptionEn  *string
+	PublicLocationEn     *string
+	OverviewDrawing      *string
+	PageDrawing          *string
+	WorkingGroupID       *uuid.UUID
+	BudgetSource         string
+	BudgetGroupID        *uuid.UUID
+	ProjectRequestNeeded bool
 }
 
 type EventAttendance struct {
@@ -2955,10 +2963,52 @@ type WorkingGroupFinanceRule struct {
 	RequestAddGroupName        bool
 	RequestResponsiblePersonID *uuid.UUID
 	RequestPlace               string
+	AwarenessEmail             string
 }
 
-type WorkingGroupFinanceSignature struct {
-	PersonID  uuid.UUID
+type WorkingGroupForm struct {
+	ID                 uuid.UUID
+	Kind               string
+	Status             string
+	GroupID            *uuid.UUID
+	ProjectID          *uuid.UUID
+	ProjectNumber      *string
+	Title              string
+	Pay                *string
+	PayeePersonID      *uuid.UUID
+	PayeeName          *string
+	Iban               *string
+	AdvanceAmount      pgtype.Numeric
+	TransferOn         pgtype.Date
+	CreatedByPersonID  *uuid.UUID
+	RecipientSignedAt  pgtype.Timestamptz
+	ManagementSignedAt pgtype.Timestamptz
+	SignedFileID       *uuid.UUID
+	Signatures         []byte
+	OnPaper            bool
+	SentAt             pgtype.Timestamptz
+	SentByPersonID     *uuid.UUID
+	AnswerReason       *string
+	DoneAt             pgtype.Timestamptz
+	Version            int64
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
+type WorkingGroupFormInvoice struct {
+	ID          uuid.UUID
+	FormID      uuid.UUID
+	Position    int32
+	Text        string
+	InvoiceDate pgtype.Date
+	Amount      pgtype.Numeric
+	Original    string
+	FileID      *uuid.UUID
+	CreatedAt   time.Time
+}
+
+type WorkingGroupFormTemplate struct {
+	Kind      string
 	FileID    uuid.UUID
 	UpdatedAt time.Time
 }
@@ -3009,32 +3059,28 @@ type WorkingGroupPlace struct {
 }
 
 type WorkingGroupProject struct {
-	ID                     uuid.UUID
-	GroupID                uuid.UUID
-	Title                  string
-	Goal                   string
-	Benefit                string
-	StartsOn               pgtype.Date
-	EndsOn                 pgtype.Date
-	People                 int32
-	PlannedIncome          pgtype.Numeric
-	Alcohol                bool
-	AdvanceRequested       bool
-	AdvanceAmount          pgtype.Numeric
-	AdvanceStatus          *string
-	PaidFrom               *string
-	WirefNumber            *string
-	Status                 string
-	RequesterPersonID      *uuid.UUID
-	WirefRequestSentAt     pgtype.Timestamptz
-	RequestForm            []byte
-	RequestSignatureFileID *uuid.UUID
-	RequestPdfFileID       *uuid.UUID
-	RequestSignedBy        *uuid.UUID
-	CompletionReport       *string
-	Version                int64
-	CreatedAt              time.Time
-	UpdatedAt              time.Time
+	ID                uuid.UUID
+	GroupID           *uuid.UUID
+	Title             string
+	Goal              string
+	StartsOn          pgtype.Date
+	EndsOn            pgtype.Date
+	People            int32
+	PlannedIncome     pgtype.Numeric
+	Alcohol           bool
+	AdvanceRequested  bool
+	WirefNumber       *string
+	Status            string
+	RequesterPersonID *uuid.UUID
+	CompletionReport  *string
+	Version           int64
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	BudgetSource      string
+	BudgetGroupID     *uuid.UUID
+	EventID           *uuid.UUID
+	AwarenessFileID   *uuid.UUID
+	AdvanceReturnedAt pgtype.Timestamptz
 }
 
 type WorkingGroupProjectHistory struct {
@@ -3057,6 +3103,7 @@ type WorkingGroupProjectItem struct {
 	ChosenOfferID *uuid.UUID
 	CreatedAt     time.Time
 	OffersWaived  bool
+	Quantity      int32
 }
 
 type WorkingGroupProjectOffer struct {
@@ -3077,7 +3124,7 @@ type WorkingGroupProjectRequest struct {
 
 type WorkingGroupPurchase struct {
 	ID                uuid.UUID
-	GroupID           uuid.UUID
+	GroupID           *uuid.UUID
 	PeriodID          uuid.UUID
 	Item              string
 	Link              *string
@@ -3102,6 +3149,7 @@ type WorkingGroupPurchase struct {
 	UpdatedAt         time.Time
 	ProjectID         *uuid.UUID
 	ProjectItemID     *uuid.UUID
+	InvoiceID         *uuid.UUID
 }
 
 type WorkingGroupPurchaseOrder struct {
@@ -3117,6 +3165,7 @@ type WorkingGroupPurchaseOrder struct {
 	Version          int64
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	ProjectID        *uuid.UUID
 }
 
 type WorkingGroupStatusChange struct {

@@ -21,7 +21,12 @@ type Querier interface {
 	AddWorkingGroupTicketFollower(ctx context.Context, arg AddWorkingGroupTicketFollowerParams) (int64, error)
 	// Problems reported while nobody looked after the machine go to its new group; planned ones into its first column.
 	AdoptMachineTickets(ctx context.Context, arg AdoptMachineTicketsParams) error
+	// What HTU said. Nothing needs the IBAN once the form is closed.
+	AnswerWorkingGroupForm(ctx context.Context, arg AnswerWorkingGroupFormParams) error
 	ApproveWorkingGroupPurchase(ctx context.Context, id uuid.UUID) error
+	// A form is visible with its project or with one of its purchases.
+	CallerSeesWorkingGroupForm(ctx context.Context, arg CallerSeesWorkingGroupFormParams) (bool, error)
+	// An offer is the price of one piece.
 	ChooseWorkingGroupProjectOffer(ctx context.Context, arg ChooseWorkingGroupProjectOfferParams) error
 	// The group is deleted: nobody of it carries the maintenance of its machines any more.
 	ClearGroupPlanAssignees(ctx context.Context, groupID uuid.UUID) error
@@ -32,8 +37,10 @@ type Querier interface {
 	ClearMachineStatusNote(ctx context.Context, arg ClearMachineStatusNoteParams) (int64, error)
 	// A report that set the status left its subject there as the reason; it goes with the ticket.
 	ClearTicketStatusNotes(ctx context.Context, arg ClearTicketStatusNotesParams) error
+	ClearWorkingGroupInvoiceFiles(ctx context.Context, invoiceID uuid.UUID) error
 	ClearWorkingGroupLead(ctx context.Context, groupID uuid.UUID) error
 	ClearWorkingGroupPlanAssignments(ctx context.Context, arg ClearWorkingGroupPlanAssignmentsParams) error
+	ClearWorkingGroupPurchaseOrderInvoice(ctx context.Context, id uuid.UUID) error
 	// A person who leaves a group no longer carries its tickets and to-dos.
 	ClearWorkingGroupTicketAssignments(ctx context.Context, arg ClearWorkingGroupTicketAssignmentsParams) error
 	ClearWorkingGroupTodoAssignments(ctx context.Context, arg ClearWorkingGroupTodoAssignmentsParams) error
@@ -42,6 +49,7 @@ type Querier interface {
 	CopyWorkingGroupBudgetShares(ctx context.Context, arg CopyWorkingGroupBudgetSharesParams) error
 	// Purchases, bookings and shares of a group, and how many of them lie in a closed period.
 	CountWorkingGroupFinanceRecords(ctx context.Context, targetGroup uuid.UUID) (CountWorkingGroupFinanceRecordsRow, error)
+	CountWorkingGroupFormPurchasesInClosedPeriods(ctx context.Context, formID uuid.UUID) (int64, error)
 	CountWorkingGroupMachines(ctx context.Context, groupID uuid.UUID) (int64, error)
 	CountWorkingGroupProjectItems(ctx context.Context, projectID uuid.UUID) (int64, error)
 	CountWorkingGroupProjectOffers(ctx context.Context, itemID uuid.UUID) (int64, error)
@@ -49,6 +57,8 @@ type Querier interface {
 	CreateWorkingGroup(ctx context.Context, arg CreateWorkingGroupParams) error
 	CreateWorkingGroupBooking(ctx context.Context, arg CreateWorkingGroupBookingParams) error
 	CreateWorkingGroupBudgetPeriod(ctx context.Context, arg CreateWorkingGroupBudgetPeriodParams) error
+	CreateWorkingGroupForm(ctx context.Context, arg CreateWorkingGroupFormParams) error
+	CreateWorkingGroupFormInvoice(ctx context.Context, arg CreateWorkingGroupFormInvoiceParams) error
 	CreateWorkingGroupNote(ctx context.Context, arg CreateWorkingGroupNoteParams) error
 	CreateWorkingGroupPlannedPurchase(ctx context.Context, arg CreateWorkingGroupPlannedPurchaseParams) error
 	CreateWorkingGroupProject(ctx context.Context, arg CreateWorkingGroupProjectParams) error
@@ -69,7 +79,9 @@ type Querier interface {
 	DeleteWorkingGroup(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWorkingGroupBooking(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWorkingGroupColumn(ctx context.Context, arg DeleteWorkingGroupColumnParams) error
-	DeleteWorkingGroupFinanceSignature(ctx context.Context, personID uuid.UUID) (uuid.UUID, error)
+	DeleteWorkingGroupForm(ctx context.Context, id uuid.UUID) (*uuid.UUID, error)
+	DeleteWorkingGroupFormInvoice(ctx context.Context, id uuid.UUID) error
+	DeleteWorkingGroupFormTemplate(ctx context.Context, kind string) (uuid.UUID, error)
 	DeleteWorkingGroupIncome(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWorkingGroupMember(ctx context.Context, arg DeleteWorkingGroupMemberParams) (int64, error)
 	DeleteWorkingGroupNote(ctx context.Context, id uuid.UUID) (int64, error)
@@ -77,8 +89,11 @@ type Querier interface {
 	DeleteWorkingGroupProject(ctx context.Context, id uuid.UUID) error
 	DeleteWorkingGroupProjectItem(ctx context.Context, id uuid.UUID) error
 	DeleteWorkingGroupProjectOffer(ctx context.Context, id uuid.UUID) error
-	DeleteWorkingGroupProjectPlannedPurchases(ctx context.Context, projectID *uuid.UUID) error
+	// The purchases of a deleted project, as long as nobody bought anything.
+	DeleteWorkingGroupProjectPurchases(ctx context.Context, projectID *uuid.UUID) error
 	DeleteWorkingGroupProjectRequest(ctx context.Context, id uuid.UUID) (int64, error)
+	// A stopped project needs neither its request nor its advance any more; invoices are still paid.
+	DeleteWorkingGroupProjectUnsentForms(ctx context.Context, projectID *uuid.UUID) ([]*uuid.UUID, error)
 	DeleteWorkingGroupPurchase(ctx context.Context, id uuid.UUID) (DeleteWorkingGroupPurchaseRow, error)
 	DeleteWorkingGroupTicket(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWorkingGroupTicketComment(ctx context.Context, arg DeleteWorkingGroupTicketCommentParams) (int64, error)
@@ -86,6 +101,8 @@ type Querier interface {
 	DeleteWorkingGroupTodo(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWorkingGroupTodoComment(ctx context.Context, arg DeleteWorkingGroupTodoCommentParams) (int64, error)
 	FindWorkingGroupPeople(ctx context.Context, arg FindWorkingGroupPeopleParams) ([]FindWorkingGroupPeopleRow, error)
+	// Which group runs an event, who pays for it, and its project request.
+	GetEventMoney(ctx context.Context, id uuid.UUID) (GetEventMoneyRow, error)
 	GetMachineGroupID(ctx context.Context, machineID uuid.UUID) (*uuid.UUID, error)
 	// The last reading and the operating seconds since then, or of all runs without a reading.
 	GetMachineHours(ctx context.Context, machineID uuid.UUID) (GetMachineHoursRow, error)
@@ -95,30 +112,34 @@ type Querier interface {
 	GetWorkingGroupBookingPeriod(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	GetWorkingGroupBudgetPeriod(ctx context.Context, id uuid.UUID) (GetWorkingGroupBudgetPeriodRow, error)
 	GetWorkingGroupFinanceRules(ctx context.Context) (GetWorkingGroupFinanceRulesRow, error)
-	GetWorkingGroupFinanceSignature(ctx context.Context, personID uuid.UUID) (uuid.UUID, error)
+	GetWorkingGroupFormInvoice(ctx context.Context, arg GetWorkingGroupFormInvoiceParams) (GetWorkingGroupFormInvoiceRow, error)
+	GetWorkingGroupFormScope(ctx context.Context, id uuid.UUID) (GetWorkingGroupFormScopeRow, error)
+	GetWorkingGroupFormTemplate(ctx context.Context, kind string) (uuid.UUID, error)
 	GetWorkingGroupIncome(ctx context.Context, id uuid.UUID) (GetWorkingGroupIncomeRow, error)
+	// The files of an invoice and of its form, to delete them.
+	GetWorkingGroupInvoiceFiles(ctx context.Context, invoiceID uuid.UUID) (GetWorkingGroupInvoiceFilesRow, error)
 	GetWorkingGroupMember(ctx context.Context, arg GetWorkingGroupMemberParams) (GetWorkingGroupMemberRow, error)
 	GetWorkingGroupName(ctx context.Context, id uuid.UUID) (string, error)
 	GetWorkingGroupNote(ctx context.Context, arg GetWorkingGroupNoteParams) (GetWorkingGroupNoteRow, error)
 	GetWorkingGroupNoteCore(ctx context.Context, id uuid.UUID) (GetWorkingGroupNoteCoreRow, error)
 	GetWorkingGroupPlaceStatus(ctx context.Context, arg GetWorkingGroupPlaceStatusParams) (GetWorkingGroupPlaceStatusRow, error)
-	GetWorkingGroupProjectGroup(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
+	GetWorkingGroupProjectAwarenessFile(ctx context.Context, id uuid.UUID) (*uuid.UUID, error)
+	GetWorkingGroupProjectGroup(ctx context.Context, id uuid.UUID) (*uuid.UUID, error)
 	GetWorkingGroupProjectItemProject(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
-	GetWorkingGroupProjectLinkTarget(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
+	GetWorkingGroupProjectLinkTarget(ctx context.Context, id uuid.UUID) (*uuid.UUID, error)
 	GetWorkingGroupProjectOffer(ctx context.Context, id uuid.UUID) (GetWorkingGroupProjectOfferRow, error)
 	GetWorkingGroupProjectOfferProject(ctx context.Context, id uuid.UUID) (GetWorkingGroupProjectOfferProjectRow, error)
 	GetWorkingGroupProjectRequest(ctx context.Context, id uuid.UUID) (GetWorkingGroupProjectRequestRow, error)
-	GetWorkingGroupProjectRequestPDF(ctx context.Context, id uuid.UUID) (*uuid.UUID, error)
-	GetWorkingGroupProjectSignature(ctx context.Context, id uuid.UUID) (*uuid.UUID, error)
 	GetWorkingGroupPurchaseFiles(ctx context.Context, id uuid.UUID) (GetWorkingGroupPurchaseFilesRow, error)
 	GetWorkingGroupPurchaseForProject(ctx context.Context, id uuid.UUID) (GetWorkingGroupPurchaseForProjectRow, error)
-	GetWorkingGroupPurchaseGroup(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
-	GetWorkingGroupPurchaseLinkTarget(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
+	GetWorkingGroupPurchaseGroup(ctx context.Context, id uuid.UUID) (GetWorkingGroupPurchaseGroupRow, error)
+	GetWorkingGroupPurchaseLinkTarget(ctx context.Context, id uuid.UUID) (*uuid.UUID, error)
 	GetWorkingGroupPurchaseOrderInvoice(ctx context.Context, id uuid.UUID) (*uuid.UUID, error)
 	GetWorkingGroupRequestDefaults(ctx context.Context) (GetWorkingGroupRequestDefaultsRow, error)
+	// What projects paid from the part that is kept back for everybody have spent and reserved.
+	GetWorkingGroupSharedBudgetFigures(ctx context.Context, arg GetWorkingGroupSharedBudgetFiguresParams) (GetWorkingGroupSharedBudgetFiguresRow, error)
 	GetWorkingGroupTicketCore(ctx context.Context, id uuid.UUID) (GetWorkingGroupTicketCoreRow, error)
 	GetWorkingGroupTodoCore(ctx context.Context, id uuid.UUID) (GetWorkingGroupTodoCoreRow, error)
-	HandInWorkingGroupPurchaseReceipt(ctx context.Context, arg HandInWorkingGroupPurchaseReceiptParams) error
 	InsertMachineHourReading(ctx context.Context, arg InsertMachineHourReadingParams) error
 	InsertMachineRecord(ctx context.Context, arg InsertMachineRecordParams) error
 	InsertWorkingGroupColumn(ctx context.Context, arg InsertWorkingGroupColumnParams) error
@@ -133,6 +154,7 @@ type Querier interface {
 	LeadsAnyWorkingGroup(ctx context.Context, personID uuid.UUID) (bool, error)
 	// A problem reported during maintenance: the machine comes back with limits instead of as working.
 	LimitHeldCondition(ctx context.Context, arg LimitHeldConditionParams) error
+	LinkWorkingGroupProjectToEvent(ctx context.Context, arg LinkWorkingGroupProjectToEventParams) error
 	LinkWorkingGroupPurchaseToProject(ctx context.Context, arg LinkWorkingGroupPurchaseToProjectParams) error
 	// A purchase added to a running project keeps its status and only records the project.
 	LinkWorkingGroupRunningPurchase(ctx context.Context, arg LinkWorkingGroupRunningPurchaseParams) error
@@ -149,13 +171,19 @@ type Querier interface {
 	// inside the group (inside = true); purchases and projects are money matters and need see_money (a member of the group or a finance manager).
 	ListWorkingGroupActivity(ctx context.Context, arg ListWorkingGroupActivityParams) ([]ListWorkingGroupActivityRow, error)
 	ListWorkingGroupBookings(ctx context.Context, arg ListWorkingGroupBookingsParams) ([]ListWorkingGroupBookingsRow, error)
-	// The figures of every group (all_groups) or of the groups the caller is a member of, optionally of one group.
-	// Purchases of a project paid from an external source never count against the group budget.
+	// The figures of every group (all_groups) or of the groups the caller is a member of. A purchase counts against the
+	// budget of its project, which may be another group's, the shared part or none of ours; without a project against the
+	// budget of its own group.
 	ListWorkingGroupBudgetFigures(ctx context.Context, arg ListWorkingGroupBudgetFiguresParams) ([]ListWorkingGroupBudgetFiguresRow, error)
 	ListWorkingGroupBudgetPeriods(ctx context.Context) ([]ListWorkingGroupBudgetPeriodsRow, error)
 	ListWorkingGroupColumns(ctx context.Context, groupID uuid.UUID) ([]ListWorkingGroupColumnsRow, error)
-	// Every stored file of the purchases of a group, collected before the group is deleted.
+	// Every stored file of the purchases, projects and forms of a group, collected before the group is deleted.
 	ListWorkingGroupFileIDs(ctx context.Context, targetGroup uuid.UUID) ([]uuid.UUID, error)
+	ListWorkingGroupFormInvoices(ctx context.Context, formIds []string) ([]ListWorkingGroupFormInvoicesRow, error)
+	ListWorkingGroupFormPurchaseIDs(ctx context.Context, formIds []string) ([]ListWorkingGroupFormPurchaseIDsRow, error)
+	ListWorkingGroupFormTemplates(ctx context.Context) ([]ListWorkingGroupFormTemplatesRow, error)
+	// Forms by their ids, and the forms of projects.
+	ListWorkingGroupForms(ctx context.Context, arg ListWorkingGroupFormsParams) ([]ListWorkingGroupFormsRow, error)
 	ListWorkingGroupIncome(ctx context.Context, periodID uuid.UUID) ([]ListWorkingGroupIncomeRow, error)
 	ListWorkingGroupIncomeFigures(ctx context.Context) ([]ListWorkingGroupIncomeFiguresRow, error)
 	// Every machine that is not retired, with or without a working group, and every place. caller_is_member says whether
@@ -170,8 +198,10 @@ type Querier interface {
 	ListWorkingGroupMachines(ctx context.Context, groupID uuid.UUID) ([]ListWorkingGroupMachinesRow, error)
 	ListWorkingGroupMembers(ctx context.Context, groupID uuid.UUID) ([]ListWorkingGroupMembersRow, error)
 	ListWorkingGroupNotes(ctx context.Context, arg ListWorkingGroupNotesParams) ([]ListWorkingGroupNotesRow, error)
+	ListWorkingGroupOrderForms(ctx context.Context, orderIds []string) ([]ListWorkingGroupOrderFormsRow, error)
 	ListWorkingGroupOrderPurchaseIDs(ctx context.Context, orderIds []string) ([]ListWorkingGroupOrderPurchaseIDsRow, error)
 	ListWorkingGroupPlaces(ctx context.Context, groupID uuid.UUID) ([]ListWorkingGroupPlacesRow, error)
+	ListWorkingGroupProjectFormFileIDs(ctx context.Context, projectID *uuid.UUID) ([]uuid.UUID, error)
 	ListWorkingGroupProjectHistory(ctx context.Context, projectID uuid.UUID) ([]ListWorkingGroupProjectHistoryRow, error)
 	ListWorkingGroupProjectItemFileIDs(ctx context.Context, itemID uuid.UUID) ([]*uuid.UUID, error)
 	ListWorkingGroupProjectItems(ctx context.Context, projectID uuid.UUID) ([]ListWorkingGroupProjectItemsRow, error)
@@ -207,7 +237,9 @@ type Querier interface {
 	// Exclusive lock for changes of the period itself (edit, close, shares).
 	LockWorkingGroupBudgetPeriod(ctx context.Context, id uuid.UUID) (LockWorkingGroupBudgetPeriodRow, error)
 	LockWorkingGroupFinanceRules(ctx context.Context) (int64, error)
+	LockWorkingGroupForm(ctx context.Context, id uuid.UUID) (LockWorkingGroupFormRow, error)
 	LockWorkingGroupIncome(ctx context.Context, id uuid.UUID) (LockWorkingGroupIncomeRow, error)
+	LockWorkingGroupInvoicePurchases(ctx context.Context, invoiceID *uuid.UUID) ([]LockWorkingGroupInvoicePurchasesRow, error)
 	LockWorkingGroupProject(ctx context.Context, id uuid.UUID) (LockWorkingGroupProjectRow, error)
 	LockWorkingGroupProjectItem(ctx context.Context, id uuid.UUID) (LockWorkingGroupProjectItemRow, error)
 	LockWorkingGroupPurchase(ctx context.Context, id uuid.UUID) (LockWorkingGroupPurchaseRow, error)
@@ -223,6 +255,8 @@ type Querier interface {
 	MoveWorkingGroupIncomeToBank(ctx context.Context, arg MoveWorkingGroupIncomeToBankParams) error
 	MoveWorkingGroupTicketsToColumn(ctx context.Context, arg MoveWorkingGroupTicketsToColumnParams) error
 	MoveWorkingGroupTodosToColumn(ctx context.Context, arg MoveWorkingGroupTodosToColumnParams) error
+	// The request or advance of a project that is on its way.
+	OpenWorkingGroupFormOfProject(ctx context.Context, arg OpenWorkingGroupFormOfProjectParams) (OpenWorkingGroupFormOfProjectRow, error)
 	// Whether an open to-do with the same group, title, machine and interval exists besides the one just done.
 	OpenWorkingGroupTodoSuccessorExists(ctx context.Context, arg OpenWorkingGroupTodoSuccessorExistsParams) (bool, error)
 	// Gives a column a name nobody else can want, so renames and swaps never meet the unique name index halfway.
@@ -233,57 +267,79 @@ type Querier interface {
 	ReceiveWorkingGroupOrderPurchases(ctx context.Context, orderID *uuid.UUID) ([]uuid.UUID, error)
 	ReceiveWorkingGroupPurchase(ctx context.Context, id uuid.UUID) error
 	RedactWorkingGroupBooking(ctx context.Context, id uuid.UUID) (int64, error)
+	// What a closed form says about an invoice goes with the texts of its purchase.
+	RedactWorkingGroupInvoiceText(ctx context.Context, invoiceID uuid.UUID) error
 	RedactWorkingGroupPurchase(ctx context.Context, arg RedactWorkingGroupPurchaseParams) error
 	ReduceWorkingGroupIncome(ctx context.Context, arg ReduceWorkingGroupIncomeParams) error
 	RefundWorkingGroupPurchase(ctx context.Context, id uuid.UUID) error
+	ReleaseWorkingGroupBudgetFromEvents(ctx context.Context, targetGroup uuid.UUID) error
+	// Before a group goes: projects of others that it pays for fall back to the shared part.
+	ReleaseWorkingGroupBudgetFromProjects(ctx context.Context, targetGroup uuid.UUID) error
+	// A withdrawn form gives its purchases back.
+	ReleaseWorkingGroupFormPurchases(ctx context.Context, formID uuid.UUID) ([]uuid.UUID, error)
+	// An invoice taken off a form gives its purchases back.
+	ReleaseWorkingGroupInvoicePurchases(ctx context.Context, invoiceID *uuid.UUID) ([]uuid.UUID, error)
 	// Machines: the group that looks after them, their maintenance, their operating hours and their history.
 	RemoveMachineFromWorkingGroup(ctx context.Context, machineID uuid.UUID) (int64, error)
 	// The plan was done: counting starts again.
 	RestartMachinePlan(ctx context.Context, arg RestartMachinePlanParams) error
+	ReturnWorkingGroupProjectAdvance(ctx context.Context, id uuid.UUID) error
+	SetEventMoney(ctx context.Context, arg SetEventMoneyParams) (int64, error)
 	SetMachineCondition(ctx context.Context, arg SetMachineConditionParams) (int64, error)
 	SetMachinePlanWork(ctx context.Context, arg SetMachinePlanWorkParams) error
+	SetWorkingGroupFormInvoiceFile(ctx context.Context, arg SetWorkingGroupFormInvoiceFileParams) error
+	SetWorkingGroupFormSent(ctx context.Context, arg SetWorkingGroupFormSentParams) (int64, error)
+	SetWorkingGroupFormSigned(ctx context.Context, arg SetWorkingGroupFormSignedParams) error
 	SetWorkingGroupPlaceStatus(ctx context.Context, arg SetWorkingGroupPlaceStatusParams) (int64, error)
-	SetWorkingGroupProjectAdvance(ctx context.Context, arg SetWorkingGroupProjectAdvanceParams) error
-	SetWorkingGroupProjectAdvanceAsked(ctx context.Context, id uuid.UUID) error
+	SetWorkingGroupProjectAwarenessFile(ctx context.Context, arg SetWorkingGroupProjectAwarenessFileParams) error
+	SetWorkingGroupProjectBudget(ctx context.Context, arg SetWorkingGroupProjectBudgetParams) error
 	SetWorkingGroupProjectItemOffersWaived(ctx context.Context, arg SetWorkingGroupProjectItemOffersWaivedParams) error
 	SetWorkingGroupProjectItemPosition(ctx context.Context, arg SetWorkingGroupProjectItemPositionParams) error
 	SetWorkingGroupProjectOfferFile(ctx context.Context, arg SetWorkingGroupProjectOfferFileParams) error
-	SetWorkingGroupProjectPaidFrom(ctx context.Context, arg SetWorkingGroupProjectPaidFromParams) error
-	SetWorkingGroupProjectRequest(ctx context.Context, arg SetWorkingGroupProjectRequestParams) error
-	// Records the delivery once: a project that already has a send time is left alone.
-	SetWorkingGroupProjectRequestPDF(ctx context.Context, arg SetWorkingGroupProjectRequestPDFParams) (int64, error)
 	SetWorkingGroupProjectStatus(ctx context.Context, arg SetWorkingGroupProjectStatusParams) error
 	SetWorkingGroupProjectWiRef(ctx context.Context, arg SetWorkingGroupProjectWiRefParams) error
 	SetWorkingGroupPurchaseAttachment(ctx context.Context, arg SetWorkingGroupPurchaseAttachmentParams) error
-	SetWorkingGroupPurchaseOrderInvoice(ctx context.Context, arg SetWorkingGroupPurchaseOrderInvoiceParams) error
+	// The invoice of a purchase and its share of the amount. What a member bought becomes bought; what the management
+	// ordered keeps the state of its delivery.
+	SetWorkingGroupPurchaseInvoice(ctx context.Context, arg SetWorkingGroupPurchaseInvoiceParams) error
 	// Links a purchase of the project that belongs to no cost plan item yet.
 	SetWorkingGroupPurchasePlanItem(ctx context.Context, arg SetWorkingGroupPurchasePlanItemParams) (int64, error)
 	SetWorkingGroupTicketLink(ctx context.Context, arg SetWorkingGroupTicketLinkParams) (int64, error)
 	SetWorkingGroupTicketState(ctx context.Context, arg SetWorkingGroupTicketStateParams) (int64, error)
 	SetWorkingGroupTodoDone(ctx context.Context, arg SetWorkingGroupTodoDoneParams) (int64, error)
 	SetWorkingGroupTodoLink(ctx context.Context, arg SetWorkingGroupTodoLinkParams) (int64, error)
+	// The money of a form arrived.
+	SettleWorkingGroupFormPurchases(ctx context.Context, formID uuid.UUID) ([]uuid.UUID, error)
 	// Shared lock for everything that books into the period, so a period cannot be closed under a running change.
 	ShareLockWorkingGroupBudgetPeriod(ctx context.Context, id uuid.UUID) (ShareLockWorkingGroupBudgetPeriodRow, error)
 	// A project that starts running turns its planned purchases into approved ones, in the period open today.
 	StartWorkingGroupProjectPurchases(ctx context.Context, arg StartWorkingGroupProjectPurchasesParams) error
+	// Purchases of a stopped project that nobody has bought yet are declined.
+	StopWorkingGroupProjectPurchases(ctx context.Context, arg StopWorkingGroupProjectPurchasesParams) ([]uuid.UUID, error)
 	TouchWorkingGroupProject(ctx context.Context, id uuid.UUID) error
 	UpdateMachinePlan(ctx context.Context, arg UpdateMachinePlanParams) error
 	UpdateWorkingGroup(ctx context.Context, arg UpdateWorkingGroupParams) (int64, error)
 	UpdateWorkingGroupBudgetPeriod(ctx context.Context, arg UpdateWorkingGroupBudgetPeriodParams) (int64, error)
 	UpdateWorkingGroupColumn(ctx context.Context, arg UpdateWorkingGroupColumnParams) error
 	UpdateWorkingGroupFinanceRules(ctx context.Context, arg UpdateWorkingGroupFinanceRulesParams) (int64, error)
+	// A changed form needs new signatures.
+	UpdateWorkingGroupForm(ctx context.Context, arg UpdateWorkingGroupFormParams) error
+	UpdateWorkingGroupFormInvoice(ctx context.Context, arg UpdateWorkingGroupFormInvoiceParams) (int64, error)
 	UpdateWorkingGroupProject(ctx context.Context, arg UpdateWorkingGroupProjectParams) error
 	UpdateWorkingGroupProjectItem(ctx context.Context, arg UpdateWorkingGroupProjectItemParams) error
 	UpdateWorkingGroupProjectRequest(ctx context.Context, arg UpdateWorkingGroupProjectRequestParams) (int64, error)
+	UpdateWorkingGroupPurchase(ctx context.Context, arg UpdateWorkingGroupPurchaseParams) error
 	UpdateWorkingGroupRequestDefaults(ctx context.Context, arg UpdateWorkingGroupRequestDefaultsParams) error
 	UpdateWorkingGroupTodo(ctx context.Context, arg UpdateWorkingGroupTodoParams) (int64, error)
 	UpsertWorkingGroupBudgetShare(ctx context.Context, arg UpsertWorkingGroupBudgetShareParams) error
-	// Returns the replaced file, if any.
-	UpsertWorkingGroupFinanceSignature(ctx context.Context, arg UpsertWorkingGroupFinanceSignatureParams) (uuid.UUID, error)
+	UpsertWorkingGroupFormTemplate(ctx context.Context, arg UpsertWorkingGroupFormTemplateParams) error
 	WorkingGroupBookedAheadTotal(ctx context.Context) (string, error)
+	WorkingGroupExists(ctx context.Context, id uuid.UUID) (bool, error)
 	WorkingGroupMovementHasIncome(ctx context.Context, cashMovementID *uuid.UUID) (bool, error)
 	WorkingGroupMovementsWithIncome(ctx context.Context, ids []string) ([]uuid.UUID, error)
 	WorkingGroupPeriodHasBookedAhead(ctx context.Context, periodID uuid.UUID) (bool, error)
+	// Whether something was bought for a project or an advance was paid out: its records have to stay.
+	WorkingGroupProjectCostsSomething(ctx context.Context, projectID *uuid.UUID) (bool, error)
 	// Whether a project has a purchase that counts in a closed period's figures; who pays may then no longer change.
 	WorkingGroupProjectHasPurchasesInClosedPeriod(ctx context.Context, projectID *uuid.UUID) (bool, error)
 }

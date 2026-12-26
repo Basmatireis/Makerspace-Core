@@ -73,6 +73,7 @@ type Budget struct {
 const (
 	PurchasePlanned  = "planned"
 	PurchaseWanted   = "wanted"
+	PurchaseReturned = "returned"
 	PurchaseApproved = "approved"
 	PurchaseDeclined = "declined"
 	PurchaseOrdered  = "ordered"
@@ -80,7 +81,10 @@ const (
 	PurchaseBought   = "bought"
 	PurchaseRefunded = "refunded"
 
+	// HowSelf: the requester pays and gets the money back. HowDirect: HTU pays the invoice of the shop. HowCentral: the
+	// management orders it with the wishes of others.
 	HowSelf    = "self"
+	HowDirect  = "direct"
 	HowCentral = "central"
 )
 
@@ -92,12 +96,13 @@ type PurchaseFlags struct {
 	CanMarkArrived   bool
 	CanMarkRefunded  bool
 	CanDelete        bool
+	CanEdit          bool
 }
 
 // Purchase is one wished purchase of a group. ActualTotal is empty until a receipt was handed in.
 type Purchase struct {
 	ID             uuid.UUID
-	GroupID        uuid.UUID
+	GroupID        *uuid.UUID
 	GroupName      string
 	PeriodID       uuid.UUID
 	PeriodName     string
@@ -124,7 +129,10 @@ type Purchase struct {
 	BoughtAt       *time.Time
 	RefundedAt     *time.Time
 	ProjectID      *uuid.UUID
+	ProjectTitle   string
 	ProjectItemID  *uuid.UUID
+	// Form is the HTU form its invoice is on.
+	Form *Form
 	PurchaseFlags
 	Version int64
 	// LinkedTasks are the tickets and to-dos linked to the purchase, for people inside the group.
@@ -146,9 +154,17 @@ type PurchaseItemInput struct {
 	UnitPrice string
 }
 
+// UpdatePurchaseInput replaces what was asked for.
+type UpdatePurchaseInput struct {
+	ExpectedVersion int64
+	How             string
+	PurchaseItemInput
+}
+
 // CreatePurchasesInput adds several purchases of one group with one way of buying.
 type CreatePurchasesInput struct {
-	GroupID uuid.UUID
+	// GroupID is needed without a project; a project brings its group.
+	GroupID *uuid.UUID
 	How     string
 	Items   []PurchaseItemInput
 	// ProjectID adds the purchases to a project of the group (as planned purchases while it is not running).
@@ -163,13 +179,6 @@ type FileUpload struct {
 	Data        []byte
 }
 
-// ReceiptInput hands in the receipt of a self purchase: the actual total and the receipt file.
-type ReceiptInput struct {
-	ExpectedVersion int64
-	Amount          string
-	File            FileUpload
-}
-
 // PurchaseOrder is a collective order of approved central purchases.
 type PurchaseOrder struct {
 	ID               uuid.UUID
@@ -179,17 +188,21 @@ type PurchaseOrder struct {
 	Status           string
 	ProjectRequestID *uuid.UUID
 	ProjectNumber    *string
+	ProjectID        *uuid.UUID
 	PurchaseIDs      []uuid.UUID
-	HasInvoice       bool
-	CreatedAt        time.Time
-	ArrivedAt        *time.Time
-	Version          int64
+	// HasInvoice: an invoice file from before there were forms.
+	HasInvoice bool
+	Form       *Form
+	CreatedAt  time.Time
+	ArrivedAt  *time.Time
+	Version    int64
 }
 
 // CreateOrderInput places a collective order.
 type CreateOrderInput struct {
 	Shop             string
 	PurchaseIDs      []uuid.UUID
+	ProjectID        *uuid.UUID
 	ProjectRequestID *uuid.UUID
 }
 
@@ -221,7 +234,7 @@ type ProjectRequest struct {
 	Label  string
 }
 
-// FinanceRules are the thresholds and the standing project requests. OffersThreshold is only stored for now.
+// FinanceRules are the thresholds and the standing project requests. ProjectThreshold is a total, OffersThreshold a unit price.
 type FinanceRules struct {
 	ProjectThreshold string
 	OffersThreshold  string

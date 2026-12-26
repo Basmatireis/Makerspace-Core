@@ -198,13 +198,10 @@ func nodes(doc Document) []*Block {
 
 func TestBuiltinsAreEditable(t *testing.T) {
 	inactive := map[Kind]string{
-		KindWiRef:    "[]",
-		KindCashbook: "[sheets-all-payments]",
-		KindReceipt:  "[single-payment single-payment-note]",
-		// The sample requests an advance and has a planned purchase, so every page is drawn; the PA number is left
-		// to the wiRef, the unit is a Referat and the description fits the form.
-		KindProjektantrag: "[pa-number unit-stv-name unit-stv-name-text description-more description-more-text " +
-			"description-full description-full-title description-full-text]",
+		KindWiRef:         "[]",
+		KindCashbook:      "[sheets-all-payments]",
+		KindReceipt:       "[single-payment single-payment-note]",
+		KindProjektantrag: "[]",
 	}
 	for _, kind := range Kinds {
 		doc := Builtin(kind)
