@@ -66,6 +66,8 @@ type Querier interface {
 	GetMasterRole(ctx context.Context) (Role, error)
 	GetMembershipRole(ctx context.Context, systemKey *string) (Role, error)
 	GetPerson(ctx context.Context, id uuid.UUID) (Person, error)
+	// What ties a person to the makerspace: the day of their last completed visit, working groups and active organizations.
+	GetPersonAffiliations(ctx context.Context, id uuid.UUID) (GetPersonAffiliationsRow, error)
 	GetPersonForDeletion(ctx context.Context, id uuid.UUID) (Person, error)
 	GetPersonForUpdate(ctx context.Context, id uuid.UUID) (Person, error)
 	GetPersonMembershipRole(ctx context.Context, personID uuid.UUID) (Role, error)

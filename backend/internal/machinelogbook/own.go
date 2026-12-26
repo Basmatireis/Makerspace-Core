@@ -94,10 +94,19 @@ type OwnJobStatistics struct {
 
 // OwnUnbilledJobs lists the principal's own jobs that still have to be paid; never another person's.
 func (s *Service) OwnUnbilledJobs(ctx context.Context, p authorization.Principal) ([]OwnUnbilledJob, error) {
+	return s.UnbilledJobsOf(ctx, p, p.PersonID)
+}
+
+// UnbilledJobsOf lists a person's jobs that still have to be paid and are on no order.
+func (s *Service) UnbilledJobsOf(
+	ctx context.Context,
+	p authorization.Principal,
+	personID uuid.UUID,
+) ([]OwnUnbilledJob, error) {
 	if err := require(p, authorization.OrdersRead); err != nil {
 		return nil, err
 	}
-	rows, err := machinelogbookdb.New(s.pool).ListOwnUnbilledJobs(ctx, &p.PersonID)
+	rows, err := machinelogbookdb.New(s.pool).ListOwnUnbilledJobs(ctx, &personID)
 	if err != nil {
 		return nil, err
 	}

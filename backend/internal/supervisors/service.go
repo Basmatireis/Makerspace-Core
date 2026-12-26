@@ -93,6 +93,44 @@ func (s *Service) Get(
 	if !principal.Has(authorization.SupervisorDashboardRead) {
 		return Dashboard{}, apperror.PermissionDenied
 	}
+	return s.load(ctx, periodID, principal.Has(authorization.OpenDaysManage), principal.Has(authorization.WorkingGroupsRead))
+}
+
+// Standing is the current-semester row of one person: anybody's with supervisor_dashboard.read, otherwise only the
+// principal's own and then without the reason of an excusal. Nil for a person the dashboard does not list.
+func (s *Service) Standing(
+	ctx context.Context,
+	principal authorization.Principal,
+	personID uuid.UUID,
+) (*Row, error) {
+	own := principal.PersonID == personID
+	mayReadAll := principal.Has(authorization.SupervisorDashboardRead)
+	if !own && !mayReadAll {
+		return nil, apperror.PermissionDenied
+	}
+	dashboard, err := s.load(ctx, nil, false, own || principal.Has(authorization.WorkingGroupsRead))
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range dashboard.Supervisors {
+		if row.PersonID != personID {
+			continue
+		}
+		if row.Excusal != nil && !mayReadAll {
+			redacted := *row.Excusal
+			redacted.Reason = ""
+			row.Excusal = &redacted
+		}
+		return &row, nil
+	}
+	return nil, nil
+}
+
+func (s *Service) load(
+	ctx context.Context,
+	periodID *uuid.UUID,
+	includeDrafts, includeWorkingGroups bool,
+) (Dashboard, error) {
 	now := time.Now().UTC()
 	rules, err := s.staffing.Settings(ctx)
 	if err != nil {
@@ -100,7 +138,7 @@ func (s *Service) Get(
 	}
 	var semester *staffing.Semester
 	if periodID != nil {
-		semester, err = s.staffing.SemesterForPeriod(ctx, rules, *periodID, principal.Has(authorization.OpenDaysManage))
+		semester, err = s.staffing.SemesterForPeriod(ctx, rules, *periodID, includeDrafts)
 	} else {
 		semester, err = s.staffing.CurrentSemester(ctx, rules, now)
 	}
@@ -160,7 +198,7 @@ func (s *Service) Get(
 			MemberSince:       person.MemberSince.Time,
 		}
 		row.RoomAccess = access.evaluate(row)
-		if principal.Has(authorization.WorkingGroupsRead) {
+		if includeWorkingGroups {
 			row.WorkingGroups = person.WorkingGroups
 		}
 		if last, ok := lastStaffed[person.PersonID]; ok {

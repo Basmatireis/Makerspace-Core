@@ -13,6 +13,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/opendays"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/orders"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/roles"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/staffing"
 	"github.com/google/uuid"
@@ -213,32 +214,11 @@ func (s *Service) Get(ctx context.Context, principal authorization.Principal) (D
 // finance fills the balance, recent orders and recent jobs the principal may see.
 func (s *Service) finance(ctx context.Context, principal authorization.Principal, result *Dashboard) error {
 	if principal.Has(authorization.OrdersRead) {
-		unpaid, err := s.orders.OwnUnpaidOrders(ctx, principal)
+		balance, err := s.balance(ctx, principal, principal.PersonID)
 		if err != nil {
 			return err
 		}
-		unbilled, err := s.jobs.OwnUnbilledJobs(ctx, principal)
-		if err != nil {
-			return err
-		}
-		ordersTotal, jobsTotal := decimal.Zero, decimal.Zero
-		for _, order := range unpaid {
-			outstanding, err := decimal.NewFromString(order.OutstandingAmount)
-			if err != nil {
-				return err
-			}
-			ordersTotal = ordersTotal.Add(outstanding)
-		}
-		for _, job := range unbilled {
-			jobsTotal = jobsTotal.Add(job.Price)
-		}
-		result.Balance = &Balance{
-			UnpaidOrders:      unpaid,
-			UnbilledJobs:      unbilled,
-			UnpaidOrdersTotal: ordersTotal.StringFixed(2),
-			UnbilledJobsTotal: jobsTotal.StringFixed(2),
-			Total:             ordersTotal.Add(jobsTotal).StringFixed(2),
-		}
+		result.Balance = &balance
 		if result.RecentOrders, err = s.orders.OwnRecentOrders(ctx, principal); err != nil {
 			return err
 		}
@@ -251,6 +231,55 @@ func (s *Service) finance(ctx context.Context, principal authorization.Principal
 		result.RecentJobs = jobs
 	}
 	return nil
+}
+
+// Balance is what a person the principal may read still has to pay.
+func (s *Service) Balance(
+	ctx context.Context,
+	principal authorization.Principal,
+	personID uuid.UUID,
+) (Balance, error) {
+	if !principal.Has(authorization.OrdersRead) || !principal.CanReadPerson(personID) {
+		return Balance{}, apperror.PermissionDenied
+	}
+	return s.balance(ctx, principal, personID)
+}
+
+func (s *Service) balance(
+	ctx context.Context,
+	principal authorization.Principal,
+	personID uuid.UUID,
+) (Balance, error) {
+	unpaid, err := s.orders.UnpaidOrdersOf(ctx, principal, personID)
+	if err != nil {
+		return Balance{}, err
+	}
+	unbilled, err := s.jobs.UnbilledJobsOf(ctx, principal, personID)
+	if err != nil {
+		return Balance{}, err
+	}
+	ordersTotal, jobsTotal := decimal.Zero, decimal.Zero
+	for _, order := range unpaid {
+		outstanding, err := decimal.NewFromString(order.OutstandingAmount)
+		if err != nil {
+			return Balance{}, err
+		}
+		ordersTotal = ordersTotal.Add(outstanding)
+	}
+	for _, job := range unbilled {
+		jobsTotal = jobsTotal.Add(job.Price)
+	}
+	if personID != principal.PersonID && !principal.Has(authorization.MachineJobsRead) {
+		// What somebody else made stays with machine_jobs.read; the amount is enough to settle it.
+		unbilled = []machinelogbook.OwnUnbilledJob{}
+	}
+	return Balance{
+		UnpaidOrders:      unpaid,
+		UnbilledJobs:      unbilled,
+		UnpaidOrdersTotal: ordersTotal.StringFixed(2),
+		UnbilledJobsTotal: jobsTotal.StringFixed(2),
+		Total:             ordersTotal.Add(jobsTotal).StringFixed(2),
+	}, nil
 }
 
 func (s *Service) staffingSection(

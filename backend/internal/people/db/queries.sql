@@ -1057,3 +1057,17 @@ SELECT file_id::uuid AS file_id FROM working_group_finance_signatures WHERE pers
 -- Of the given files, those no saved signature refers to any more.
 SELECT f::uuid AS file_id FROM unnest((sqlc.arg(ids)::text[])::uuid[]) AS f
 WHERE NOT EXISTS (SELECT 1 FROM working_group_finance_signatures s WHERE s.file_id = f);
+
+-- name: GetPersonAffiliations :one
+-- What ties a person to the makerspace: the day of their last completed visit, working groups and active organizations.
+SELECT p.last_visit_on,
+    COALESCE((
+        SELECT array_agg(g.name ORDER BY lower(g.name), g.id)
+        FROM working_group_members m JOIN working_groups g ON g.id = m.group_id WHERE m.person_id = p.id
+    ), '{}')::text[] AS working_groups,
+    COALESCE((
+        SELECT array_agg(o.name ORDER BY lower(o.name), o.id)
+        FROM organization_members m JOIN organizations o ON o.id = m.organization_id
+        WHERE m.person_id = p.id AND o.active
+    ), '{}')::text[] AS organizations
+FROM people p WHERE p.id = sqlc.arg(id);

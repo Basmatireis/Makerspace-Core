@@ -34,7 +34,7 @@ type Querier interface {
 	ListLastStaffed(ctx context.Context, arg ListLastStaffedParams) ([]ListLastStaffedRow, error)
 	// The state each person has right now: their latest entry. People without an entry are absent.
 	ListLatestRoomAccess(ctx context.Context, personIds []uuid.UUID) ([]ListLatestRoomAccessRow, error)
-	// The next upcoming timeslot each person is assigned to, in any semester.
+	// The next upcoming timeslot each person is assigned to, in any semester that is not a draft.
 	ListNextAssignments(ctx context.Context, arg ListNextAssignmentsParams) ([]ListNextAssignmentsRow, error)
 	// The exceptions of each person's extra roles; only_person_id narrows it to one person.
 	ListPersonExceptions(ctx context.Context, onlyPersonID *uuid.UUID) ([]ListPersonExceptionsRow, error)
