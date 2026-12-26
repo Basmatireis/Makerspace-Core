@@ -8,7 +8,7 @@ import {
 import { DateInput } from '../../app/DateInput';
 import { useNotify } from '../../app/toasts';
 import { fromCents, parseMoneyInput } from '../orders/money';
-import { Shell } from './PurchaseDialogs';
+import { Shell } from './DialogShell';
 import { todayOn } from './taskModel';
 import { taskErrorText, useWgMutation } from './useWgMutation';
 
@@ -116,7 +116,7 @@ export function RedactPurchaseDialog({ purchase, onClose }: { purchase: WorkingG
       />
       <Checkbox
         id="wg-redact-files"
-        labelText="Offer and receipt files"
+        labelText="Offer and invoice files"
         checked={files}
         onChange={(_, d) => setFiles(d.checked)}
       />

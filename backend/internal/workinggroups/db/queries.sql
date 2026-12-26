@@ -556,17 +556,20 @@ VALUES (sqlc.arg(period_id), sqlc.arg(group_id), sqlc.arg(amount)::text::numeric
 ON CONFLICT (period_id, group_id) DO UPDATE SET amount = EXCLUDED.amount, updated_at = now();
 
 -- name: ListWorkingGroupBudgetFigures :many
--- The figures of every group (all_groups) or of the groups the caller is a member of, optionally of one group.
--- Purchases of a project paid from an external source never count against the group budget.
+-- The figures of every group (all_groups) or of the groups the caller is a member of. A purchase counts against the
+-- budget of its project, which may be another group's, the shared part or none of ours; without a project against the
+-- budget of its own group.
 SELECT g.id AS group_id, g.name AS group_name,
        COALESCE(s.amount, 0)::text AS given,
        (COALESCE((SELECT sum(COALESCE(p.receipt_amount, p.quantity * p.unit_price)) FROM working_group_purchases p
-                  WHERE p.group_id = g.id AND p.period_id = sqlc.arg(period_id) AND p.status IN ('ordered', 'bought', 'received', 'refunded')
-                    AND NOT EXISTS (SELECT 1 FROM working_group_projects xp WHERE xp.id = p.project_id AND xp.paid_from = 'external')), 0)
+                  LEFT JOIN working_group_projects xp ON xp.id = p.project_id
+                  WHERE CASE WHEN xp.id IS NULL THEN p.group_id ELSE xp.budget_group_id END = g.id
+                    AND p.period_id = sqlc.arg(period_id) AND p.status IN ('ordered', 'bought', 'received', 'refunded')), 0)
         + COALESCE((SELECT sum(b.amount) FROM working_group_bookings b WHERE b.group_id = g.id AND b.period_id = sqlc.arg(period_id)), 0))::text AS spent,
        (COALESCE((SELECT sum(p.quantity * p.unit_price) FROM working_group_purchases p
-                  WHERE p.group_id = g.id AND p.period_id = sqlc.arg(period_id) AND p.status = 'approved'
-                    AND NOT EXISTS (SELECT 1 FROM working_group_projects xp WHERE xp.id = p.project_id AND xp.paid_from = 'external')), 0)
+                  LEFT JOIN working_group_projects xp ON xp.id = p.project_id
+                  WHERE CASE WHEN xp.id IS NULL THEN p.group_id ELSE xp.budget_group_id END = g.id
+                    AND p.period_id = sqlc.arg(period_id) AND p.status = 'approved'), 0)
         -- A running project paid from the group budget reserves what is still planned beyond its purchases; it counts
         -- in the period that is open today.
         + CASE WHEN EXISTS (SELECT 1 FROM working_group_budget_periods bp WHERE bp.id = sqlc.arg(period_id) AND bp.closed_at IS NULL
@@ -575,7 +578,7 @@ SELECT g.id AS group_id, g.name AS group_name,
                         (SELECT COALESCE(sum(i.planned_amount), 0) FROM working_group_project_items i WHERE i.project_id = pr.id)
                         - (SELECT COALESCE(sum(COALESCE(pu.receipt_amount, pu.quantity * pu.unit_price)), 0) FROM working_group_purchases pu
                            WHERE pu.project_id = pr.id AND pu.status IN ('approved', 'ordered', 'received', 'bought', 'refunded'))))
-                      FROM working_group_projects pr WHERE pr.group_id = g.id AND pr.status = 'running' AND pr.paid_from = 'group'), 0)
+                      FROM working_group_projects pr WHERE pr.budget_group_id = g.id AND pr.status = 'running'), 0)
                ELSE 0 END)::text AS reserved
 FROM working_groups g
 LEFT JOIN working_group_budget_shares s ON s.group_id = g.id AND s.period_id = sqlc.arg(period_id)
@@ -584,8 +587,26 @@ WHERE (sqlc.arg(all_groups)::boolean
   AND (sqlc.narg(group_id)::uuid IS NULL OR g.id = sqlc.narg(group_id))
 ORDER BY lower(g.name), g.id;
 
+-- name: GetWorkingGroupSharedBudgetFigures :one
+-- What projects paid from the part that is kept back for everybody have spent and reserved.
+SELECT COALESCE((SELECT sum(COALESCE(p.receipt_amount, p.quantity * p.unit_price)) FROM working_group_purchases p
+                 JOIN working_group_projects xp ON xp.id = p.project_id
+                 WHERE xp.budget_source = 'shared' AND p.period_id = sqlc.arg(period_id)
+                   AND p.status IN ('ordered', 'bought', 'received', 'refunded')), 0)::text AS spent,
+       (COALESCE((SELECT sum(p.quantity * p.unit_price) FROM working_group_purchases p
+                  JOIN working_group_projects xp ON xp.id = p.project_id
+                  WHERE xp.budget_source = 'shared' AND p.period_id = sqlc.arg(period_id) AND p.status = 'approved'), 0)
+        + CASE WHEN EXISTS (SELECT 1 FROM working_group_budget_periods bp WHERE bp.id = sqlc.arg(period_id) AND bp.closed_at IS NULL
+                            AND sqlc.arg(today)::date BETWEEN bp.starts_on AND bp.ends_on)
+               THEN COALESCE((SELECT sum(GREATEST(0,
+                        (SELECT COALESCE(sum(i.planned_amount), 0) FROM working_group_project_items i WHERE i.project_id = pr.id)
+                        - (SELECT COALESCE(sum(COALESCE(pu.receipt_amount, pu.quantity * pu.unit_price)), 0) FROM working_group_purchases pu
+                           WHERE pu.project_id = pr.id AND pu.status IN ('approved', 'ordered', 'received', 'bought', 'refunded'))))
+                      FROM working_group_projects pr WHERE pr.budget_source = 'shared' AND pr.status = 'running'), 0)
+               ELSE 0 END)::text AS reserved;
+
 -- name: GetWorkingGroupFinanceRules :one
-SELECT project_threshold::text AS project_threshold, offers_threshold::text AS offers_threshold, version
+SELECT project_threshold::text AS project_threshold, offers_threshold::text AS offers_threshold, awareness_email, version
 FROM working_group_finance_rules WHERE singleton;
 
 -- name: LockWorkingGroupFinanceRules :one
@@ -614,23 +635,28 @@ DELETE FROM working_group_project_requests WHERE id = sqlc.arg(id);
 
 -- name: ListWorkingGroupPurchases :many
 -- Purchases the caller may see: every one for a finance manager or management (caller_finance), otherwise those of the caller's groups.
-SELECT p.id, p.group_id, g.name AS group_name, p.period_id, per.name AS period_name,
+SELECT p.id, p.group_id, COALESCE(g.name, '')::text AS group_name, p.period_id, per.name AS period_name,
        (per.closed_at IS NOT NULL)::boolean AS period_closed,
        p.item, p.link, p.quantity, p.unit_price::text AS unit_price, (p.quantity * p.unit_price)::text AS estimated_total,
        COALESCE(p.receipt_amount::text, '')::text AS receipt_amount, p.how, p.status, p.decline_reason,
        p.requester_person_id, COALESCE(btrim(rp.first_name || ' ' || rp.last_name), '')::text AS requester_display_name,
-       (p.attachment_file_id IS NOT NULL)::boolean AS has_attachment, (p.receipt_file_id IS NOT NULL)::boolean AS has_receipt,
-       p.order_id, p.created_at, p.approved_at, p.declined_at, p.ordered_at, p.received_at, p.bought_at, p.refunded_at, p.version,
-       p.project_id, p.project_item_id,
+       (p.attachment_file_id IS NOT NULL)::boolean AS has_attachment, (COALESCE(p.receipt_file_id, inv.file_id) IS NOT NULL)::boolean AS has_receipt,
+       p.invoice_id, inv.form_id, p.order_id, p.created_at, p.approved_at, p.declined_at, p.ordered_at, p.received_at, p.bought_at, p.refunded_at, p.version,
+       p.project_id, p.project_item_id, COALESCE((SELECT pr.title FROM working_group_projects pr WHERE pr.id = p.project_id), '')::text AS project_title,
        COALESCE((SELECT pr.status FROM working_group_projects pr WHERE pr.id = p.project_id), '')::text AS project_status,
        COALESCE((SELECT pr.status = 'running' FROM working_group_projects pr WHERE pr.id = p.project_id), false)::boolean AS project_running,
+       (SELECT pr.requester_person_id FROM working_group_projects pr WHERE pr.id = p.project_id) AS project_requester_person_id,
        EXISTS (SELECT 1 FROM working_group_members m WHERE m.group_id = p.group_id AND m.person_id = sqlc.arg(caller_person_id)) AS caller_is_member,
        EXISTS (SELECT 1 FROM working_group_members m WHERE m.group_id = p.group_id AND m.person_id = sqlc.arg(caller_person_id) AND m.is_lead) AS caller_is_lead
 FROM working_group_purchases p
-JOIN working_groups g ON g.id = p.group_id
+LEFT JOIN working_groups g ON g.id = p.group_id
 JOIN working_group_budget_periods per ON per.id = p.period_id
 LEFT JOIN people rp ON rp.id = p.requester_person_id
+LEFT JOIN working_group_form_invoices inv ON inv.id = p.invoice_id
 WHERE (sqlc.arg(caller_finance)::boolean
+       -- A purchase of a project without a group belongs to whoever runs the project and whoever asked for it.
+       OR (p.group_id IS NULL AND (p.requester_person_id = sqlc.arg(caller_person_id)
+           OR EXISTS (SELECT 1 FROM working_group_projects xp WHERE xp.id = p.project_id AND xp.requester_person_id = sqlc.arg(caller_person_id))))
        OR EXISTS (SELECT 1 FROM working_group_members m WHERE m.group_id = p.group_id AND m.person_id = sqlc.arg(caller_person_id)))
   AND (sqlc.narg(purchase_id)::uuid IS NULL OR p.id = sqlc.narg(purchase_id))
   AND (sqlc.narg(group_id)::uuid IS NULL OR p.group_id = sqlc.narg(group_id))
@@ -640,11 +666,13 @@ ORDER BY p.created_at DESC, p.id DESC
 LIMIT sqlc.arg(row_limit);
 
 -- name: GetWorkingGroupPurchaseGroup :one
-SELECT group_id FROM working_group_purchases WHERE id = sqlc.arg(id);
+SELECT group_id, project_id FROM working_group_purchases WHERE id = sqlc.arg(id);
 
 -- name: LockWorkingGroupPurchase :one
-SELECT id, group_id, period_id, how, status, requester_person_id, version, (quantity * unit_price)::text AS estimated_total,
-       attachment_file_id, receipt_file_id, order_id, project_id,
+SELECT lp.id, lp.group_id, lp.period_id, lp.item, lp.how, lp.status, lp.requester_person_id, lp.version, (lp.quantity * lp.unit_price)::text AS estimated_total,
+       lp.attachment_file_id, lp.receipt_file_id, lp.order_id, lp.project_id, lp.invoice_id,
+       COALESCE((SELECT o.project_number FROM working_group_purchase_orders o WHERE o.id = lp.order_id), '')::text AS order_project_number,
+       (SELECT pr.requester_person_id FROM working_group_projects pr WHERE pr.id = lp.project_id) AS project_requester_person_id,
        COALESCE((SELECT pr.status = 'running' FROM working_group_projects pr WHERE pr.id = lp.project_id), false)::boolean AS project_running,
        COALESCE((SELECT pr.status FROM working_group_projects pr WHERE pr.id = lp.project_id), '')::text AS project_status
 FROM working_group_purchases lp WHERE lp.id = sqlc.arg(id) FOR UPDATE;
@@ -655,12 +683,19 @@ VALUES (sqlc.arg(id), sqlc.arg(group_id), sqlc.arg(period_id), sqlc.arg(item), s
         sqlc.arg(unit_price)::text::numeric, sqlc.arg(how), sqlc.arg(requester_person_id));
 
 -- name: ApproveWorkingGroupPurchase :exec
-UPDATE working_group_purchases SET status = 'approved', approved_at = now(), version = version + 1, updated_at = now()
+UPDATE working_group_purchases SET status = 'approved', approved_at = now(), decline_reason = NULL, version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id);
+
+-- name: UpdateWorkingGroupPurchase :exec
+UPDATE working_group_purchases
+SET item = sqlc.arg(item), link = sqlc.narg(link), quantity = sqlc.arg(quantity), unit_price = sqlc.arg(unit_price)::text::numeric,
+    how = sqlc.arg(how), status = sqlc.arg(status), decline_reason = NULL, declined_at = NULL,
+    approved_at = CASE WHEN sqlc.arg(status) = 'approved' THEN approved_at END, version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id);
 
 -- name: DeclineWorkingGroupPurchase :exec
 UPDATE working_group_purchases
-SET status = 'declined', declined_at = now(), decline_reason = sqlc.narg(reason), version = version + 1, updated_at = now()
+SET status = sqlc.arg(status), declined_at = now(), decline_reason = sqlc.narg(reason), version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id);
 
 -- name: ReceiveWorkingGroupPurchase :exec
@@ -671,12 +706,6 @@ WHERE id = sqlc.arg(id);
 UPDATE working_group_purchases SET status = 'refunded', refunded_at = now(), version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id);
 
--- name: HandInWorkingGroupPurchaseReceipt :exec
-UPDATE working_group_purchases
-SET status = 'bought', bought_at = now(), receipt_amount = sqlc.arg(amount)::text::numeric, receipt_file_id = sqlc.arg(file_id),
-    version = version + 1, updated_at = now()
-WHERE id = sqlc.arg(id);
-
 -- name: SetWorkingGroupPurchaseAttachment :exec
 UPDATE working_group_purchases SET attachment_file_id = sqlc.arg(file_id), version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id);
@@ -685,7 +714,7 @@ WHERE id = sqlc.arg(id);
 DELETE FROM working_group_purchases WHERE id = sqlc.arg(id) RETURNING attachment_file_id, receipt_file_id;
 
 -- name: ListWorkingGroupFileIDs :many
--- Every stored file of the purchases of a group, collected before the group is deleted.
+-- Every stored file of the purchases, projects and forms of a group, collected before the group is deleted.
 SELECT attachment_file_id::uuid AS file_id FROM working_group_purchases WHERE group_id = sqlc.arg(target_group)::uuid AND attachment_file_id IS NOT NULL
 UNION
 SELECT receipt_file_id::uuid FROM working_group_purchases WHERE group_id = sqlc.arg(target_group)::uuid AND receipt_file_id IS NOT NULL
@@ -693,18 +722,31 @@ UNION
 SELECT o.file_id::uuid FROM working_group_project_offers o JOIN working_group_project_items i ON i.id = o.item_id
 JOIN working_group_projects pr ON pr.id = i.project_id WHERE pr.group_id = sqlc.arg(target_group)::uuid AND o.file_id IS NOT NULL
 UNION
-SELECT request_pdf_file_id::uuid FROM working_group_projects WHERE group_id = sqlc.arg(target_group)::uuid AND request_pdf_file_id IS NOT NULL
+SELECT awareness_file_id::uuid FROM working_group_projects WHERE group_id = sqlc.arg(target_group)::uuid AND awareness_file_id IS NOT NULL
 UNION
-SELECT request_signature_file_id::uuid FROM working_group_projects WHERE group_id = sqlc.arg(target_group)::uuid AND request_signature_file_id IS NOT NULL;
+SELECT f.signed_file_id::uuid FROM working_group_forms f LEFT JOIN working_group_projects pr ON pr.id = f.project_id
+WHERE (f.group_id = sqlc.arg(target_group)::uuid OR pr.group_id = sqlc.arg(target_group)::uuid) AND f.signed_file_id IS NOT NULL
+UNION
+SELECT inv.file_id::uuid FROM working_group_form_invoices inv JOIN working_group_forms f ON f.id = inv.form_id
+LEFT JOIN working_group_projects pr ON pr.id = f.project_id
+WHERE (f.group_id = sqlc.arg(target_group)::uuid OR pr.group_id = sqlc.arg(target_group)::uuid) AND inv.file_id IS NOT NULL;
+
+-- name: ReleaseWorkingGroupBudgetFromProjects :exec
+-- Before a group goes: projects of others that it pays for fall back to the shared part.
+UPDATE working_group_projects SET budget_source = 'shared', budget_group_id = NULL, version = version + 1, updated_at = now()
+WHERE budget_group_id = sqlc.arg(target_group)::uuid;
+
+-- name: ReleaseWorkingGroupBudgetFromEvents :exec
+UPDATE events SET budget_source = 'shared', budget_group_id = NULL WHERE budget_group_id = sqlc.arg(target_group)::uuid;
 
 -- name: LockWorkingGroupPurchasesForOrder :many
-SELECT id, group_id, period_id, how, status, (quantity * unit_price)::text AS estimated_total
+SELECT id, group_id, period_id, project_id, how, status, (quantity * unit_price)::text AS estimated_total
 FROM working_group_purchases WHERE id = ANY((sqlc.arg(ids)::text[])::uuid[]) ORDER BY id FOR UPDATE;
 
 -- name: CreateWorkingGroupPurchaseOrder :exec
-INSERT INTO working_group_purchase_orders (id, period_id, shop, total_amount, project_request_id, project_number)
+INSERT INTO working_group_purchase_orders (id, period_id, shop, total_amount, project_request_id, project_number, project_id)
 VALUES (sqlc.arg(id), sqlc.arg(period_id), sqlc.arg(shop), sqlc.arg(total_amount)::text::numeric,
-        sqlc.narg(project_request_id), sqlc.narg(project_number));
+        sqlc.narg(project_request_id), sqlc.narg(project_number), sqlc.narg(project_id));
 
 -- name: MarkWorkingGroupPurchasesOrdered :execrows
 UPDATE working_group_purchases
@@ -712,7 +754,7 @@ SET status = 'ordered', order_id = sqlc.arg(order_id), ordered_at = now(), versi
 WHERE id = ANY((sqlc.arg(ids)::text[])::uuid[]);
 
 -- name: ListWorkingGroupPurchaseOrders :many
-SELECT o.id, o.period_id, o.shop, o.total_amount::text AS total_amount, o.status, o.project_request_id, o.project_number,
+SELECT o.id, o.period_id, o.shop, o.total_amount::text AS total_amount, o.status, o.project_request_id, o.project_number, o.project_id,
        (o.invoice_file_id IS NOT NULL)::boolean AS has_invoice, o.arrived_at, o.version, o.created_at
 FROM working_group_purchase_orders o
 WHERE (sqlc.narg(order_id)::uuid IS NULL OR o.id = sqlc.narg(order_id))
@@ -734,10 +776,6 @@ WHERE id = sqlc.arg(id);
 UPDATE working_group_purchases SET status = 'received', received_at = now(), version = version + 1, updated_at = now()
 WHERE order_id = sqlc.arg(order_id) AND status = 'ordered'
 RETURNING id;
-
--- name: SetWorkingGroupPurchaseOrderInvoice :exec
-UPDATE working_group_purchase_orders SET invoice_file_id = sqlc.arg(file_id), version = version + 1, updated_at = now()
-WHERE id = sqlc.arg(id);
 
 -- name: CreateWorkingGroupBooking :exec
 INSERT INTO working_group_bookings (id, group_id, period_id, text, amount, booked_on)
@@ -762,7 +800,8 @@ SELECT period_id FROM working_group_bookings WHERE id = sqlc.arg(id);
 DELETE FROM working_group_bookings WHERE id = sqlc.arg(id);
 
 -- name: GetWorkingGroupPurchaseFiles :one
-SELECT attachment_file_id, receipt_file_id FROM working_group_purchases WHERE id = sqlc.arg(id);
+SELECT p.attachment_file_id, COALESCE(p.receipt_file_id, inv.file_id) AS receipt_file_id
+FROM working_group_purchases p LEFT JOIN working_group_form_invoices inv ON inv.id = p.invoice_id WHERE p.id = sqlc.arg(id);
 
 -- name: GetWorkingGroupPurchaseOrderInvoice :one
 SELECT invoice_file_id FROM working_group_purchase_orders WHERE id = sqlc.arg(id);
@@ -772,9 +811,11 @@ SELECT invoice_file_id FROM working_group_purchase_orders WHERE id = sqlc.arg(id
 SELECT ((SELECT count(*) FROM working_group_purchases WHERE group_id = sqlc.arg(target_group)::uuid)
       + (SELECT count(*) FROM working_group_bookings WHERE group_id = sqlc.arg(target_group)::uuid)
       + (SELECT count(*) FROM working_group_budget_shares WHERE group_id = sqlc.arg(target_group)::uuid)
-      + (SELECT count(*) FROM working_group_projects WHERE group_id = sqlc.arg(target_group)::uuid AND status IN ('wiref', 'running', 'completed')))::bigint AS total,
+      + (SELECT count(*) FROM working_group_projects WHERE sqlc.arg(target_group)::uuid IN (group_id, budget_group_id)
+           AND status IN ('wiref', 'running', 'completed', 'stopped')))::bigint AS total,
      ((SELECT count(*) FROM working_group_purchases x JOIN working_group_budget_periods per ON per.id = x.period_id
-        WHERE x.group_id = sqlc.arg(target_group)::uuid AND per.closed_at IS NOT NULL)
+        LEFT JOIN working_group_projects xp ON xp.id = x.project_id
+        WHERE sqlc.arg(target_group)::uuid IN (x.group_id, xp.budget_group_id) AND per.closed_at IS NOT NULL)
       + (SELECT count(*) FROM working_group_bookings x JOIN working_group_budget_periods per ON per.id = x.period_id
         WHERE x.group_id = sqlc.arg(target_group)::uuid AND per.closed_at IS NOT NULL)
       + (SELECT count(*) FROM working_group_budget_shares x JOIN working_group_budget_periods per ON per.id = x.period_id
@@ -811,7 +852,8 @@ FROM working_group_finance_rules r LEFT JOIN people p ON p.id = r.request_respon
 -- name: UpdateWorkingGroupRequestDefaults :exec
 UPDATE working_group_finance_rules
 SET request_unit_kind = sqlc.arg(unit_kind), request_unit_name = sqlc.arg(unit_name), request_add_group_name = sqlc.arg(add_group_name),
-    request_responsible_person_id = sqlc.narg(responsible_person_id), request_place = sqlc.arg(place)
+    request_responsible_person_id = sqlc.narg(responsible_person_id), request_place = sqlc.arg(place),
+    awareness_email = sqlc.arg(awareness_email)
 WHERE singleton;
 
 -- name: PersonHoldsPermission :one
@@ -827,13 +869,13 @@ SELECT name FROM working_groups WHERE id = sqlc.arg(id);
 
 -- name: ListWorkingGroupProjects :many
 -- Projects the caller may see: every one for a finance manager or management (caller_finance), otherwise those of the caller's groups.
-SELECT pr.id, pr.group_id, g.name AS group_name, pr.title, pr.goal, pr.benefit, pr.starts_on, pr.ends_on, pr.people,
-       pr.planned_income::text AS planned_income, pr.alcohol, pr.advance_requested, COALESCE(pr.advance_amount::text, '')::text AS advance_amount,
-       COALESCE(pr.advance_status, '')::text AS advance_status, COALESCE(pr.paid_from, '')::text AS paid_from,
+SELECT pr.id, pr.group_id, COALESCE(g.name, '')::text AS group_name, pr.title, pr.goal, pr.starts_on, pr.ends_on, pr.people,
+       pr.planned_income::text AS planned_income, pr.alcohol, pr.advance_requested, pr.advance_returned_at,
+       pr.budget_source, pr.budget_group_id, COALESCE(bg.name, '')::text AS budget_group_name,
+       pr.event_id, COALESCE(e.name, '')::text AS event_name, (pr.awareness_file_id IS NOT NULL)::boolean AS has_awareness_concept,
        COALESCE(pr.wiref_number, '')::text AS wiref_number, pr.status, pr.requester_person_id,
        COALESCE(btrim(rp.first_name || ' ' || rp.last_name), '')::text AS requester_display_name,
-       pr.wiref_request_sent_at, COALESCE(pr.completion_report, '')::text AS completion_report,
-       (pr.request_pdf_file_id IS NOT NULL)::boolean AS has_request_pdf, (pr.request_signature_file_id IS NOT NULL)::boolean AS has_request_signature, COALESCE(pr.request_form::text, '')::text AS request_form,
+       COALESCE(pr.completion_report, '')::text AS completion_report,
        (SELECT COALESCE(sum(i.planned_amount), 0) FROM working_group_project_items i WHERE i.project_id = pr.id)::text AS planned_total,
        (SELECT COALESCE(sum(pu.quantity * pu.unit_price), 0) FROM working_group_purchases pu
         WHERE pu.project_id = pr.id AND pu.status <> 'declined')::text AS in_purchases,
@@ -841,16 +883,27 @@ SELECT pr.id, pr.group_id, g.name AS group_name, pr.title, pr.goal, pr.benefit, 
         WHERE pu.project_id = pr.id AND pu.status IN ('ordered', 'received', 'bought', 'refunded'))::text AS spent,
        (SELECT COALESCE(sum(COALESCE(pu.receipt_amount, pu.quantity * pu.unit_price)), 0) FROM working_group_purchases pu
         WHERE pu.project_id = pr.id AND pu.status IN ('approved', 'ordered', 'received', 'bought', 'refunded'))::text AS counted,
+       -- What is not finished yet: purchases that are not paid, and forms that are on their way.
+       ((SELECT count(*) FROM working_group_purchases pu LEFT JOIN working_group_form_invoices inv ON inv.id = pu.invoice_id
+         LEFT JOIN working_group_forms f ON f.id = inv.form_id LEFT JOIN working_group_purchase_orders o ON o.id = pu.order_id
+         WHERE pu.project_id = pr.id AND pu.status NOT IN ('declined', 'refunded')
+           AND NOT (pu.how = 'central' AND pu.status = 'received' AND (COALESCE(f.status, '') = 'done' OR (f.id IS NULL AND o.invoice_file_id IS NOT NULL))))
+        + (SELECT count(*) FROM working_group_forms f WHERE f.project_id = pr.id
+           AND (f.status IN ('sign', 'sent') OR (f.status = 'returned' AND f.kind <> 'project_request'))))::bigint AS open_points,
        pr.version, pr.created_at, pr.updated_at,
        EXISTS (SELECT 1 FROM working_group_members m WHERE m.group_id = pr.group_id AND m.person_id = sqlc.arg(caller_person_id)) AS caller_is_member,
        EXISTS (SELECT 1 FROM working_group_members m WHERE m.group_id = pr.group_id AND m.person_id = sqlc.arg(caller_person_id) AND m.is_lead) AS caller_is_lead
 FROM working_group_projects pr
-JOIN working_groups g ON g.id = pr.group_id
+LEFT JOIN working_groups g ON g.id = pr.group_id
+LEFT JOIN working_groups bg ON bg.id = pr.budget_group_id
+LEFT JOIN events e ON e.id = pr.event_id
 LEFT JOIN people rp ON rp.id = pr.requester_person_id
 WHERE (sqlc.arg(caller_finance)::boolean
+       OR (pr.group_id IS NULL AND pr.requester_person_id = sqlc.arg(caller_person_id))
        OR EXISTS (SELECT 1 FROM working_group_members m WHERE m.group_id = pr.group_id AND m.person_id = sqlc.arg(caller_person_id)))
   AND (sqlc.narg(project_id)::uuid IS NULL OR pr.id = sqlc.narg(project_id))
   AND (sqlc.narg(group_id)::uuid IS NULL OR pr.group_id = sqlc.narg(group_id))
+  AND (sqlc.narg(event_id)::uuid IS NULL OR pr.event_id = sqlc.narg(event_id))
   AND (sqlc.narg(status)::text IS NULL OR pr.status = sqlc.narg(status))
 ORDER BY pr.created_at DESC, pr.id DESC
 LIMIT sqlc.arg(row_limit);
@@ -873,27 +926,45 @@ SELECT project_id FROM working_group_project_items WHERE id = sqlc.arg(id);
 SELECT i.project_id, o.item_id FROM working_group_project_offers o JOIN working_group_project_items i ON i.id = o.item_id WHERE o.id = sqlc.arg(id);
 
 -- name: LockWorkingGroupProject :one
-SELECT lp.id, lp.group_id, lp.status, lp.requester_person_id, lp.version, COALESCE(lp.paid_from, '')::text AS paid_from,
-       lp.advance_requested, COALESCE(lp.advance_amount::text, '')::text AS advance_amount, COALESCE(lp.advance_status, '')::text AS advance_status,
-       lp.wiref_request_sent_at, lp.request_signature_file_id, lp.request_pdf_file_id,
-       (SELECT COALESCE(sum(i.planned_amount), 0) FROM working_group_project_items i WHERE i.project_id = lp.id)::text AS planned_total
+SELECT lp.id, lp.group_id, lp.status, lp.title, lp.requester_person_id, lp.version, lp.budget_source, lp.budget_group_id, lp.event_id,
+       lp.awareness_file_id, lp.advance_returned_at, COALESCE(lp.wiref_number, '')::text AS wiref_number,
+       (SELECT COALESCE(sum(i.planned_amount), 0) FROM working_group_project_items i WHERE i.project_id = lp.id)::text AS planned_total,
+       (SELECT COALESCE(sum(COALESCE(pu.receipt_amount, pu.quantity * pu.unit_price)), 0) FROM working_group_purchases pu
+        WHERE pu.project_id = lp.id AND pu.status IN ('approved', 'ordered', 'received', 'bought', 'refunded'))::text AS counted
 FROM working_group_projects lp WHERE lp.id = sqlc.arg(id) FOR UPDATE;
 
 -- name: CreateWorkingGroupProject :exec
-INSERT INTO working_group_projects (id, group_id, title, goal, benefit, starts_on, ends_on, people, planned_income, alcohol,
-                                    advance_requested, advance_amount, requester_person_id)
-VALUES (sqlc.arg(id), sqlc.arg(group_id), sqlc.arg(title), sqlc.arg(goal), sqlc.arg(benefit), sqlc.narg(starts_on), sqlc.narg(ends_on),
+INSERT INTO working_group_projects (id, group_id, title, goal, starts_on, ends_on, people, planned_income, alcohol,
+                                    advance_requested, budget_source, budget_group_id, event_id, requester_person_id)
+VALUES (sqlc.arg(id), sqlc.narg(group_id), sqlc.arg(title), sqlc.arg(goal), sqlc.narg(starts_on), sqlc.narg(ends_on),
         sqlc.arg(people), sqlc.arg(planned_income)::text::numeric, sqlc.arg(alcohol), sqlc.arg(advance_requested),
-        sqlc.narg(advance_amount)::text::numeric, sqlc.narg(requester_person_id));
+        sqlc.arg(budget_source), sqlc.narg(budget_group_id), sqlc.narg(event_id), sqlc.narg(requester_person_id));
 
 -- name: UpdateWorkingGroupProject :exec
 UPDATE working_group_projects
-SET title = sqlc.arg(title), goal = sqlc.arg(goal), benefit = sqlc.arg(benefit), starts_on = sqlc.narg(starts_on), ends_on = sqlc.narg(ends_on),
+SET title = sqlc.arg(title), goal = sqlc.arg(goal), starts_on = sqlc.narg(starts_on), ends_on = sqlc.narg(ends_on),
     people = sqlc.arg(people), planned_income = sqlc.arg(planned_income)::text::numeric, alcohol = sqlc.arg(alcohol),
-    advance_requested = sqlc.arg(advance_requested), advance_amount = sqlc.narg(advance_amount)::text::numeric,
-    advance_status = CASE WHEN sqlc.arg(advance_requested) THEN advance_status ELSE NULL END,
+    advance_requested = sqlc.arg(advance_requested), budget_source = sqlc.arg(budget_source), budget_group_id = sqlc.narg(budget_group_id),
     version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id);
+
+-- name: LinkWorkingGroupProjectToEvent :exec
+UPDATE working_group_projects SET event_id = sqlc.narg(event_id), version = version + 1, updated_at = now() WHERE id = sqlc.arg(id);
+
+-- name: SetWorkingGroupProjectAwarenessFile :exec
+UPDATE working_group_projects SET awareness_file_id = sqlc.narg(file_id), version = version + 1, updated_at = now() WHERE id = sqlc.arg(id);
+
+-- name: GetWorkingGroupProjectAwarenessFile :one
+SELECT awareness_file_id FROM working_group_projects WHERE id = sqlc.arg(id);
+
+-- name: ReturnWorkingGroupProjectAdvance :exec
+UPDATE working_group_projects SET advance_returned_at = now(), version = version + 1, updated_at = now() WHERE id = sqlc.arg(id);
+
+-- name: StopWorkingGroupProjectPurchases :many
+-- Purchases of a stopped project that nobody has bought yet are declined.
+UPDATE working_group_purchases SET status = 'declined', declined_at = now(), decline_reason = sqlc.narg(reason), version = version + 1, updated_at = now()
+WHERE project_id = sqlc.arg(project_id) AND status IN ('planned', 'wanted', 'returned', 'approved')
+RETURNING id;
 
 -- name: DeleteWorkingGroupProject :exec
 DELETE FROM working_group_projects WHERE id = sqlc.arg(id);
@@ -901,31 +972,11 @@ DELETE FROM working_group_projects WHERE id = sqlc.arg(id);
 -- name: SetWorkingGroupProjectStatus :exec
 UPDATE working_group_projects SET status = sqlc.arg(status), version = version + 1, updated_at = now() WHERE id = sqlc.arg(id);
 
--- name: SetWorkingGroupProjectPaidFrom :exec
-UPDATE working_group_projects SET paid_from = sqlc.arg(paid_from), version = version + 1, updated_at = now() WHERE id = sqlc.arg(id);
+-- name: SetWorkingGroupProjectBudget :exec
+UPDATE working_group_projects SET budget_source = sqlc.arg(budget_source), budget_group_id = sqlc.narg(budget_group_id), version = version + 1, updated_at = now() WHERE id = sqlc.arg(id);
 
 -- name: SetWorkingGroupProjectWiRef :exec
 UPDATE working_group_projects SET wiref_number = sqlc.arg(number), status = 'running', version = version + 1, updated_at = now() WHERE id = sqlc.arg(id);
-
--- name: SetWorkingGroupProjectRequest :exec
-UPDATE working_group_projects
-SET request_form = sqlc.arg(form)::text::jsonb, request_signature_file_id = COALESCE(sqlc.narg(signature_file_id), request_signature_file_id),
-    request_signed_by = CASE WHEN sqlc.narg(signature_file_id) IS NOT NULL THEN sqlc.narg(signed_by) ELSE request_signed_by END,
-    paid_from = COALESCE(NULLIF(sqlc.arg(paid_from)::text, ''), paid_from),
-    version = version + 1, updated_at = now()
-WHERE id = sqlc.arg(id);
-
--- name: SetWorkingGroupProjectRequestPDF :execrows
--- Records the delivery once: a project that already has a send time is left alone.
-UPDATE working_group_projects SET request_pdf_file_id = sqlc.narg(pdf_file_id), wiref_request_sent_at = now(), version = version + 1, updated_at = now()
-WHERE id = sqlc.arg(id) AND wiref_request_sent_at IS NULL;
-
--- name: SetWorkingGroupProjectAdvance :exec
-UPDATE working_group_projects SET advance_status = sqlc.arg(advance_status), version = version + 1, updated_at = now() WHERE id = sqlc.arg(id);
-
--- name: SetWorkingGroupProjectAdvanceAsked :exec
-UPDATE working_group_projects SET advance_status = 'asked', version = version + 1, updated_at = now()
-WHERE id = sqlc.arg(id) AND advance_requested AND advance_status IS NULL;
 
 -- name: CompleteWorkingGroupProject :exec
 UPDATE working_group_projects SET status = 'completed', completion_report = sqlc.narg(report), version = version + 1, updated_at = now() WHERE id = sqlc.arg(id);
@@ -944,7 +995,7 @@ FROM working_group_project_history h LEFT JOIN people p ON p.id = h.actor_person
 WHERE h.project_id = sqlc.arg(project_id) ORDER BY h.created_at, h.id;
 
 -- name: ListWorkingGroupProjectItems :many
-SELECT id, position, text, planned_amount::text AS planned_amount, COALESCE(link, '')::text AS link, COALESCE(note, '')::text AS note, chosen_offer_id, offers_waived
+SELECT id, position, text, quantity, planned_amount::text AS planned_amount, COALESCE(link, '')::text AS link, COALESCE(note, '')::text AS note, chosen_offer_id, offers_waived
 FROM working_group_project_items WHERE project_id = sqlc.arg(project_id) ORDER BY position, id;
 
 -- name: ListWorkingGroupProjectOffers :many
@@ -963,19 +1014,19 @@ SELECT id, project_item_id, item, COALESCE(link, '')::text AS link, quantity, un
 FROM working_group_purchases WHERE project_id = sqlc.arg(project_id) ORDER BY created_at, id;
 
 -- name: LockWorkingGroupProjectItem :one
-SELECT id, project_id, position, text, planned_amount::text AS planned_amount, chosen_offer_id, offers_waived
+SELECT id, project_id, position, text, quantity, planned_amount::text AS planned_amount, chosen_offer_id, offers_waived
 FROM working_group_project_items WHERE id = sqlc.arg(id) FOR UPDATE;
 
 -- name: CountWorkingGroupProjectItems :one
 SELECT count(*)::bigint FROM working_group_project_items WHERE project_id = sqlc.arg(project_id);
 
 -- name: CreateWorkingGroupProjectItem :exec
-INSERT INTO working_group_project_items (id, project_id, position, text, planned_amount, link, note)
+INSERT INTO working_group_project_items (id, project_id, position, text, quantity, planned_amount, link, note)
 VALUES (sqlc.arg(id), sqlc.arg(project_id), (SELECT COALESCE(max(position) + 1, 0) FROM working_group_project_items WHERE project_id = sqlc.arg(project_id)),
-        sqlc.arg(text), sqlc.arg(planned_amount)::text::numeric, sqlc.narg(link), sqlc.narg(note));
+        sqlc.arg(text), sqlc.arg(quantity), sqlc.arg(planned_amount)::text::numeric, sqlc.narg(link), sqlc.narg(note));
 
 -- name: UpdateWorkingGroupProjectItem :exec
-UPDATE working_group_project_items SET text = sqlc.arg(text), planned_amount = sqlc.arg(planned_amount)::text::numeric,
+UPDATE working_group_project_items SET text = sqlc.arg(text), quantity = sqlc.arg(quantity), planned_amount = sqlc.arg(planned_amount)::text::numeric,
     link = sqlc.narg(link), note = sqlc.narg(note) WHERE id = sqlc.arg(id);
 
 -- name: SetWorkingGroupProjectItemOffersWaived :exec
@@ -1006,8 +1057,9 @@ UPDATE working_group_project_offers SET file_id = sqlc.narg(file_id) WHERE id = 
 DELETE FROM working_group_project_offers WHERE id = sqlc.arg(id);
 
 -- name: ChooseWorkingGroupProjectOffer :exec
+-- An offer is the price of one piece.
 UPDATE working_group_project_items AS it SET chosen_offer_id = sqlc.arg(offer_id),
-    planned_amount = (SELECT o.price FROM working_group_project_offers o WHERE o.id = sqlc.arg(offer_id))
+    planned_amount = it.quantity * (SELECT o.price FROM working_group_project_offers o WHERE o.id = sqlc.arg(offer_id))
 WHERE it.id = sqlc.arg(item_id);
 
 -- name: ListWorkingGroupProjectPurchaseFileIDs :many
@@ -1017,8 +1069,17 @@ SELECT attachment_file_id FROM working_group_purchases WHERE project_id = sqlc.a
 SELECT o.file_id FROM working_group_project_offers o JOIN working_group_project_items i ON i.id = o.item_id
 WHERE i.project_id = sqlc.arg(project_id) AND o.file_id IS NOT NULL;
 
--- name: DeleteWorkingGroupProjectPlannedPurchases :exec
-DELETE FROM working_group_purchases WHERE project_id = sqlc.arg(project_id) AND status = 'planned';
+-- name: DeleteWorkingGroupProjectPurchases :exec
+-- The purchases of a deleted project, as long as nobody bought anything.
+DELETE FROM working_group_purchases
+WHERE project_id = sqlc.arg(project_id) AND status IN ('planned', 'wanted', 'returned', 'declined', 'approved');
+
+-- name: WorkingGroupProjectCostsSomething :one
+-- Whether something was bought for a project or an advance was paid out: its records have to stay.
+SELECT (EXISTS (SELECT 1 FROM working_group_purchases p WHERE p.project_id = sqlc.arg(project_id)
+                AND p.status IN ('ordered', 'received', 'bought', 'refunded'))
+     OR EXISTS (SELECT 1 FROM working_group_forms f WHERE f.project_id = sqlc.arg(project_id)
+                AND f.kind <> 'project_request' AND f.status IN ('sent', 'done')))::boolean;
 
 -- name: StartWorkingGroupProjectPurchases :exec
 -- A project that starts running turns its planned purchases into approved ones, in the period open today.
@@ -1031,7 +1092,7 @@ VALUES (sqlc.arg(id), sqlc.arg(group_id), sqlc.arg(period_id), sqlc.arg(item), s
         sqlc.arg(unit_price)::text::numeric, sqlc.arg(how), sqlc.arg(requester_person_id), 'planned', sqlc.arg(project_id), sqlc.narg(project_item_id));
 
 -- name: LinkWorkingGroupPurchaseToProject :exec
-UPDATE working_group_purchases SET status = 'planned', project_id = sqlc.arg(project_id), project_item_id = sqlc.arg(project_item_id),
+UPDATE working_group_purchases SET status = 'planned', decline_reason = NULL, declined_at = NULL, project_id = sqlc.arg(project_id), project_item_id = sqlc.arg(project_item_id),
     version = version + 1, updated_at = now() WHERE id = sqlc.arg(id);
 
 -- name: SetWorkingGroupPurchasePlanItem :execrows
@@ -1044,29 +1105,9 @@ SELECT id, group_id, item, COALESCE(link, '')::text AS link, quantity, unit_pric
        status, requester_person_id, project_id, (attachment_file_id IS NOT NULL)::boolean AS has_attachment
 FROM working_group_purchases WHERE id = sqlc.arg(id) FOR UPDATE;
 
--- name: GetWorkingGroupFinanceSignature :one
-SELECT file_id FROM working_group_finance_signatures WHERE person_id = sqlc.arg(person_id);
-
--- name: UpsertWorkingGroupFinanceSignature :one
--- Returns the replaced file, if any.
-WITH old AS (SELECT s.file_id FROM working_group_finance_signatures s WHERE s.person_id = sqlc.arg(person_id)),
-     up AS (
-         INSERT INTO working_group_finance_signatures (person_id, file_id) VALUES (sqlc.arg(person_id), sqlc.arg(file_id))
-         ON CONFLICT (person_id) DO UPDATE SET file_id = EXCLUDED.file_id, updated_at = now() RETURNING 1)
-SELECT (SELECT old.file_id FROM old LIMIT 1)::uuid AS replaced_file_id FROM up;
-
--- name: DeleteWorkingGroupFinanceSignature :one
-DELETE FROM working_group_finance_signatures WHERE person_id = sqlc.arg(person_id) RETURNING file_id;
-
 -- name: LinkWorkingGroupRunningPurchase :exec
 -- A purchase added to a running project keeps its status and only records the project.
 UPDATE working_group_purchases SET project_id = sqlc.narg(project_id), project_item_id = sqlc.narg(project_item_id) WHERE id = sqlc.arg(id);
-
--- name: GetWorkingGroupProjectRequestPDF :one
-SELECT request_pdf_file_id FROM working_group_projects WHERE id = sqlc.arg(id);
-
--- name: GetWorkingGroupProjectSignature :one
-SELECT request_signature_file_id FROM working_group_projects WHERE id = sqlc.arg(id);
 
 -- name: InsertWorkingGroupIncome :exec
 INSERT INTO working_group_income (id, period_id, amount, occurred_on, note, location, cash_movement_id, created_by_person_id)
@@ -1402,3 +1443,225 @@ WHERE c.machine_id = sqlc.arg(machine_id) AND c.changed_at >= COALESCE((
     WHERE b.machine_id = sqlc.arg(machine_id) AND b.changed_at < sqlc.arg(window_start)::timestamptz
 ), '-infinity'::timestamptz)
 ORDER BY c.changed_at, c.id;
+
+-- name: ListWorkingGroupForms :many
+-- Forms by their ids, and the forms of projects.
+SELECT f.id, f.kind, f.status, f.group_id, f.project_id, f.title, COALESCE(f.pay, '')::text AS pay,
+       COALESCE(pr.wiref_number, f.project_number, '')::text AS project_number,
+       f.payee_person_id, COALESCE(btrim(payee.first_name || ' ' || payee.last_name), '')::text AS payee_display_name,
+       COALESCE(payee.first_name, '')::text AS payee_first_name, COALESCE(payee.last_name, '')::text AS payee_last_name,
+       COALESCE(f.payee_name, '')::text AS payee_name, COALESCE(f.iban, '')::text AS iban,
+       (CASE f.kind
+            WHEN 'advance' THEN f.advance_amount
+            WHEN 'incoming_invoice' THEN (SELECT COALESCE(sum(inv.amount), 0) FROM working_group_form_invoices inv WHERE inv.form_id = f.id)
+            ELSE (SELECT COALESCE(sum(i.planned_amount), 0) FROM working_group_project_items i WHERE i.project_id = f.project_id) END)::text AS amount,
+       f.transfer_on, f.created_by_person_id, COALESCE(btrim(creator.first_name || ' ' || creator.last_name), '')::text AS created_by_display_name,
+       f.recipient_signed_at, f.management_signed_at, COALESCE(pr.status, '')::text AS project_status, (f.signed_file_id IS NOT NULL)::boolean AS has_signed_file, f.signatures::text AS signatures, f.on_paper,
+       f.sent_at, f.sent_by_person_id, COALESCE(btrim(sender.first_name || ' ' || sender.last_name), '')::text AS sent_by_display_name,
+       COALESCE(f.answer_reason, '')::text AS answer_reason, f.done_at, f.version, f.created_at
+FROM working_group_forms f
+LEFT JOIN working_group_projects pr ON pr.id = f.project_id
+LEFT JOIN people payee ON payee.id = f.payee_person_id
+LEFT JOIN people creator ON creator.id = f.created_by_person_id
+LEFT JOIN people sender ON sender.id = f.sent_by_person_id
+WHERE f.id = ANY((sqlc.arg(form_ids)::text[])::uuid[]) OR f.project_id = ANY((sqlc.arg(project_ids)::text[])::uuid[])
+ORDER BY f.created_at DESC, f.id DESC;
+
+-- name: ListWorkingGroupFormInvoices :many
+SELECT id, form_id, text, invoice_date, amount::text AS amount, original, file_id
+FROM working_group_form_invoices WHERE form_id = ANY((sqlc.arg(form_ids)::text[])::uuid[]) ORDER BY form_id, position, id;
+
+-- name: LockWorkingGroupForm :one
+SELECT id, kind, status, group_id, project_id, title, pay, payee_person_id, payee_name, created_by_person_id, iban,
+       COALESCE(advance_amount::text, '')::text AS advance_amount,
+       transfer_on, signed_file_id, recipient_signed_at, management_signed_at, on_paper, version
+FROM working_group_forms WHERE id = sqlc.arg(id) FOR UPDATE;
+
+-- name: CreateWorkingGroupForm :exec
+INSERT INTO working_group_forms (id, kind, group_id, project_id, project_number, title, pay, payee_person_id, payee_name, iban,
+                                 advance_amount, transfer_on, created_by_person_id)
+VALUES (sqlc.arg(id), sqlc.arg(kind), sqlc.narg(group_id), sqlc.narg(project_id), sqlc.narg(project_number), sqlc.arg(title),
+        sqlc.narg(pay), sqlc.narg(payee_person_id), sqlc.narg(payee_name), sqlc.narg(iban), sqlc.narg(advance_amount)::text::numeric,
+        sqlc.narg(transfer_on), sqlc.arg(created_by_person_id));
+
+-- name: UpdateWorkingGroupForm :exec
+-- A changed form needs new signatures.
+UPDATE working_group_forms
+SET title = sqlc.arg(title), payee_name = sqlc.narg(payee_name), iban = sqlc.narg(iban), advance_amount = sqlc.narg(advance_amount)::text::numeric,
+    transfer_on = sqlc.narg(transfer_on), status = 'sign', recipient_signed_at = NULL, management_signed_at = NULL, signed_file_id = NULL, signatures = '[]', on_paper = false,
+    sent_at = NULL, sent_by_person_id = NULL, version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id);
+
+-- name: SetWorkingGroupFormSigned :exec
+UPDATE working_group_forms
+SET signed_file_id = sqlc.narg(file_id), signatures = sqlc.arg(signatures)::text::jsonb, on_paper = sqlc.arg(on_paper),
+    recipient_signed_at = CASE WHEN sqlc.arg(recipient_signed)::boolean THEN COALESCE(recipient_signed_at, now()) ELSE recipient_signed_at END,
+    management_signed_at = CASE WHEN sqlc.arg(management_signed)::boolean THEN now() ELSE management_signed_at END,
+    version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id);
+
+-- name: SetWorkingGroupFormSent :execrows
+UPDATE working_group_forms
+SET status = 'sent', sent_at = now(), sent_by_person_id = sqlc.arg(sent_by), on_paper = sqlc.arg(on_paper), answer_reason = NULL,
+    version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id) AND status = 'sign';
+
+-- name: AnswerWorkingGroupForm :exec
+-- What HTU said. Nothing needs the IBAN once the form is closed.
+UPDATE working_group_forms
+SET status = sqlc.arg(status), answer_reason = sqlc.narg(reason), done_at = CASE WHEN sqlc.arg(status) = 'done' THEN now() END,
+    iban = CASE WHEN sqlc.arg(status) IN ('done', 'declined') THEN NULL ELSE iban END,
+    signed_file_id = CASE WHEN sqlc.arg(drop_signed)::boolean THEN NULL ELSE signed_file_id END,
+    version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id);
+
+-- name: DeleteWorkingGroupForm :one
+DELETE FROM working_group_forms WHERE id = sqlc.arg(id) RETURNING signed_file_id;
+
+-- name: OpenWorkingGroupFormOfProject :one
+-- The request or advance of a project that is on its way.
+SELECT id, kind, status, signed_file_id FROM working_group_forms
+WHERE project_id = sqlc.arg(project_id) AND kind = sqlc.arg(kind) AND status IN ('sign', 'sent')
+FOR UPDATE;
+
+-- name: ListWorkingGroupProjectFormFileIDs :many
+SELECT sf.signed_file_id::uuid AS file_id FROM working_group_forms sf WHERE sf.project_id = sqlc.arg(project_id) AND sf.signed_file_id IS NOT NULL
+UNION
+SELECT inv.file_id::uuid FROM working_group_form_invoices inv JOIN working_group_forms f ON f.id = inv.form_id
+WHERE f.project_id = sqlc.arg(project_id) AND inv.file_id IS NOT NULL;
+
+-- name: CreateWorkingGroupFormInvoice :exec
+INSERT INTO working_group_form_invoices (id, form_id, position, text, invoice_date, amount, original)
+VALUES (sqlc.arg(id), sqlc.arg(form_id), (SELECT COALESCE(max(position) + 1, 0) FROM working_group_form_invoices WHERE form_id = sqlc.arg(form_id)),
+        sqlc.arg(text), sqlc.arg(invoice_date), sqlc.arg(amount)::text::numeric, sqlc.arg(original));
+
+-- name: UpdateWorkingGroupFormInvoice :execrows
+UPDATE working_group_form_invoices SET invoice_date = sqlc.arg(invoice_date), amount = sqlc.arg(amount)::text::numeric, original = sqlc.arg(original)
+WHERE id = sqlc.arg(id) AND form_id = sqlc.arg(form_id);
+
+-- name: GetWorkingGroupFormInvoice :one
+SELECT id, form_id, file_id FROM working_group_form_invoices WHERE id = sqlc.arg(id) AND form_id = sqlc.arg(form_id);
+
+-- name: SetWorkingGroupFormInvoiceFile :exec
+UPDATE working_group_form_invoices SET file_id = sqlc.narg(file_id) WHERE id = sqlc.arg(id);
+
+-- name: LockWorkingGroupInvoicePurchases :many
+SELECT id, how, status, period_id, (quantity * unit_price)::text AS estimated_total
+FROM working_group_purchases WHERE invoice_id = sqlc.arg(invoice_id) ORDER BY id FOR UPDATE;
+
+-- name: SetWorkingGroupPurchaseInvoice :exec
+-- The invoice of a purchase and its share of the amount. What a member bought becomes bought; what the management
+-- ordered keeps the state of its delivery.
+UPDATE working_group_purchases
+SET invoice_id = sqlc.arg(invoice_id), receipt_amount = sqlc.arg(amount)::text::numeric,
+    status = CASE WHEN how = 'central' THEN status ELSE 'bought' END,
+    bought_at = CASE WHEN how = 'central' THEN bought_at ELSE COALESCE(bought_at, now()) END,
+    version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id);
+
+-- name: ReleaseWorkingGroupFormPurchases :many
+-- A withdrawn form gives its purchases back.
+UPDATE working_group_purchases AS p
+SET invoice_id = NULL, receipt_amount = NULL, bought_at = NULL,
+    status = CASE WHEN p.how = 'central' THEN p.status ELSE 'approved' END, version = p.version + 1, updated_at = now()
+FROM working_group_form_invoices inv
+WHERE inv.id = p.invoice_id AND inv.form_id = sqlc.arg(form_id)
+RETURNING p.id;
+
+-- name: ReleaseWorkingGroupInvoicePurchases :many
+-- An invoice taken off a form gives its purchases back.
+UPDATE working_group_purchases AS p
+SET invoice_id = NULL, receipt_amount = NULL, bought_at = NULL,
+    status = CASE WHEN p.how = 'central' THEN p.status ELSE 'approved' END, version = p.version + 1, updated_at = now()
+WHERE p.invoice_id = sqlc.arg(invoice_id)
+RETURNING p.id;
+
+-- name: DeleteWorkingGroupFormInvoice :exec
+DELETE FROM working_group_form_invoices WHERE id = sqlc.arg(id);
+
+-- name: ListWorkingGroupFormPurchaseIDs :many
+SELECT p.id, p.invoice_id::uuid AS invoice_id FROM working_group_purchases p JOIN working_group_form_invoices inv ON inv.id = p.invoice_id
+WHERE inv.form_id = ANY((sqlc.arg(form_ids)::text[])::uuid[]) ORDER BY p.created_at, p.id;
+
+-- name: GetWorkingGroupFormScope :one
+SELECT group_id, project_id, signed_file_id FROM working_group_forms WHERE id = sqlc.arg(id);
+
+-- name: CallerSeesWorkingGroupForm :one
+-- A form is visible with its project or with one of its purchases.
+SELECT (EXISTS (SELECT 1 FROM working_group_forms f JOIN working_group_projects pr ON pr.id = f.project_id
+                LEFT JOIN working_group_members m ON m.group_id = pr.group_id AND m.person_id = sqlc.arg(caller_person_id)
+                WHERE f.id = sqlc.arg(form_id) AND (m.person_id IS NOT NULL OR (pr.group_id IS NULL AND pr.requester_person_id = sqlc.arg(caller_person_id))))
+     OR EXISTS (SELECT 1 FROM working_group_form_invoices inv JOIN working_group_purchases p ON p.invoice_id = inv.id
+                JOIN working_group_members m ON m.group_id = p.group_id AND m.person_id = sqlc.arg(caller_person_id)
+                WHERE inv.form_id = sqlc.arg(form_id))
+     OR EXISTS (SELECT 1 FROM working_group_forms f WHERE f.id = sqlc.arg(form_id)
+                AND sqlc.arg(caller_person_id)::uuid IN (f.payee_person_id, f.created_by_person_id)))::boolean;
+
+-- name: RedactWorkingGroupInvoiceText :exec
+-- What a closed form says about an invoice goes with the texts of its purchase.
+WITH line AS (UPDATE working_group_form_invoices AS i SET text = 'Removed' WHERE i.id = sqlc.arg(invoice_id) RETURNING i.form_id)
+UPDATE working_group_forms AS f SET title = 'Removed', payee_name = NULL, answer_reason = NULL, version = f.version + 1, updated_at = now()
+FROM line WHERE f.id = line.form_id;
+
+-- name: ClearWorkingGroupInvoiceFiles :exec
+WITH line AS (UPDATE working_group_form_invoices AS i SET file_id = NULL WHERE i.id = sqlc.arg(invoice_id) RETURNING i.form_id)
+UPDATE working_group_forms AS f SET signed_file_id = NULL, version = f.version + 1, updated_at = now() FROM line WHERE f.id = line.form_id;
+
+-- name: GetWorkingGroupInvoiceFiles :one
+-- The files of an invoice and of its form, to delete them.
+SELECT i.file_id, f.signed_file_id, f.status FROM working_group_form_invoices i JOIN working_group_forms f ON f.id = i.form_id WHERE i.id = sqlc.arg(invoice_id);
+
+-- name: ListWorkingGroupOrderForms :many
+SELECT DISTINCT p.order_id::uuid AS order_id, inv.form_id FROM working_group_purchases p JOIN working_group_form_invoices inv ON inv.id = p.invoice_id
+WHERE p.order_id = ANY((sqlc.arg(order_ids)::text[])::uuid[]);
+
+-- name: ClearWorkingGroupPurchaseOrderInvoice :exec
+UPDATE working_group_purchase_orders SET invoice_file_id = NULL, version = version + 1, updated_at = now() WHERE id = sqlc.arg(id);
+
+-- name: WorkingGroupExists :one
+SELECT EXISTS (SELECT 1 FROM working_groups WHERE id = sqlc.arg(id));
+
+-- name: DeleteWorkingGroupProjectUnsentForms :many
+-- A stopped project needs neither its request nor its advance any more; invoices are still paid.
+DELETE FROM working_group_forms WHERE project_id = sqlc.arg(project_id) AND kind IN ('project_request', 'advance') AND status IN ('sign', 'returned')
+RETURNING signed_file_id;
+
+-- name: SettleWorkingGroupFormPurchases :many
+-- The money of a form arrived.
+UPDATE working_group_purchases AS p
+SET status = 'refunded', refunded_at = now(), version = p.version + 1, updated_at = now()
+FROM working_group_form_invoices inv
+WHERE inv.id = p.invoice_id AND inv.form_id = sqlc.arg(form_id) AND p.how <> 'central' AND p.status = 'bought'
+RETURNING p.id;
+
+-- name: CountWorkingGroupFormPurchasesInClosedPeriods :one
+SELECT count(*)::bigint FROM working_group_purchases p
+JOIN working_group_form_invoices inv ON inv.id = p.invoice_id
+JOIN working_group_budget_periods per ON per.id = p.period_id
+WHERE inv.form_id = sqlc.arg(form_id) AND per.closed_at IS NOT NULL;
+
+-- name: ListWorkingGroupFormTemplates :many
+SELECT kind, updated_at FROM working_group_form_templates ORDER BY kind;
+
+-- name: GetWorkingGroupFormTemplate :one
+SELECT file_id FROM working_group_form_templates WHERE kind = sqlc.arg(kind);
+
+-- name: UpsertWorkingGroupFormTemplate :exec
+INSERT INTO working_group_form_templates (kind, file_id) VALUES (sqlc.arg(kind), sqlc.arg(file_id))
+ON CONFLICT (kind) DO UPDATE SET file_id = EXCLUDED.file_id, updated_at = now();
+
+-- name: DeleteWorkingGroupFormTemplate :one
+DELETE FROM working_group_form_templates WHERE kind = sqlc.arg(kind) RETURNING file_id;
+
+-- name: GetEventMoney :one
+-- Which group runs an event, who pays for it, and its project request.
+SELECT e.id, e.name, e.status, e.working_group_id, COALESCE(g.name, '')::text AS working_group_name, e.budget_source, e.budget_group_id,
+       COALESCE(bg.name, '')::text AS budget_group_name, e.project_request_needed,
+       pr.id AS project_id
+FROM events e LEFT JOIN working_group_projects pr ON pr.event_id = e.id LEFT JOIN working_groups g ON g.id = e.working_group_id LEFT JOIN working_groups bg ON bg.id = e.budget_group_id
+WHERE e.id = sqlc.arg(id);
+
+-- name: SetEventMoney :execrows
+UPDATE events SET working_group_id = sqlc.narg(working_group_id), budget_source = sqlc.arg(budget_source),
+    budget_group_id = sqlc.narg(budget_group_id), project_request_needed = sqlc.arg(project_request_needed)
+WHERE id = sqlc.arg(id);

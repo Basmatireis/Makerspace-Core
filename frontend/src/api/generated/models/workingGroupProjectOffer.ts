@@ -24,6 +24,7 @@ import type { UUIDv7 } from './uUIDv7';
 export interface WorkingGroupProjectOffer {
   id: UUIDv7;
   shop: string;
+  /** Per piece. */
   price: Money;
   hasFile: boolean;
 }

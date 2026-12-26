@@ -27,10 +27,13 @@ export interface WorkingGroupProjectItem {
   id: UUIDv7;
   position: number;
   text: string;
+  quantity: number;
+  unitPrice: Money;
+  /** Quantity times unit price; after the decision the price of the chosen offer counts. */
   plannedAmount: Money;
   link?: string;
   note?: string;
-  /** The planned amount reaches the offers threshold and the item is not exempt: three offers are needed. */
+  /** The unit price reaches the offers threshold and the item is not exempt: three offers are needed. */
   needsOffers: boolean;
   /** A finance manager exempted the item from the three-offers rule. */
   offersWaived: boolean;

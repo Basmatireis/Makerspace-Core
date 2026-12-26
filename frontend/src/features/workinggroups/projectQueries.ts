@@ -1,10 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
 import type { ListWorkingGroupProjectsParams } from '../../api/generated/models';
-import {
-  downloadWorkingGroupFinanceSignature,
-  getWorkingGroupProject,
-  listWorkingGroupProjects,
-} from '../../api/generated/working-groups/working-groups';
+import { getWorkingGroupProject, listWorkingGroupProjects } from '../../api/generated/working-groups/working-groups';
 import { workingGroupKeys } from './queries';
 
 // Under the working-group key, so every working-group mutation reads them again.
@@ -21,11 +17,3 @@ export const projectOptions = (projectId: string) =>
     queryKey: [...base, 'one', projectId] as const,
     queryFn: ({ signal }) => getWorkingGroupProject(projectId, { signal }),
   });
-
-/** The saved signature of the caller as an image; a missing one (404) is an error the caller treats as none. */
-export const savedSignatureOptions = queryOptions({
-  queryKey: [...base, 'signature'] as const,
-  queryFn: ({ signal }) => downloadWorkingGroupFinanceSignature({ signal }),
-  retry: false,
-  staleTime: 60_000,
-});

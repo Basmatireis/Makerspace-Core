@@ -1,16 +1,14 @@
 package integration_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"image"
-	"image/png"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/invoicing"
@@ -25,6 +23,8 @@ import (
 )
 
 type sentMail struct {
+	// to is empty for the wiRef address.
+	to          string
 	subject     string
 	paragraphs  []string
 	attachments []mailservice.Attachment
@@ -37,13 +37,17 @@ type wirefStub struct {
 	fail bool
 }
 
-func (s *wirefStub) SendMessage(_ context.Context, subject string, paragraphs []string, attachments []mailservice.Attachment) invoicing.Outcome {
+func (s *wirefStub) SendMessage(ctx context.Context, subject string, paragraphs []string, attachments []mailservice.Attachment) invoicing.Outcome {
+	return s.SendMessageTo(ctx, "", subject, paragraphs, attachments)
+}
+
+func (s *wirefStub) SendMessageTo(_ context.Context, to, subject string, paragraphs []string, attachments []mailservice.Attachment) invoicing.Outcome {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.fail {
 		return invoicing.Outcome{Status: invoicing.DeliveryFailed, FailureCode: "send_failed"}
 	}
-	s.sent = append(s.sent, sentMail{subject, paragraphs, attachments})
+	s.sent = append(s.sent, sentMail{to, subject, paragraphs, attachments})
 	return invoicing.Outcome{Status: invoicing.DeliverySent}
 }
 
@@ -72,19 +76,13 @@ func (m sentMail) attachment(name string) []byte {
 
 type projectFixture struct {
 	financeFixture
-	mail      *wirefStub
-	signature []byte
+	mail *wirefStub
 }
 
 func newProjectFixture(t *testing.T, tag string) projectFixture {
 	t.Helper()
 	f := projectFixture{financeFixture: newFinanceFixture(t, tag), mail: &wirefStub{}}
 	f.service.WithWiRefMailer(f.mail)
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 8, 4))); err != nil {
-		t.Fatal(err)
-	}
-	f.signature = buf.Bytes()
 	return f
 }
 
@@ -95,19 +93,64 @@ func is(t *testing.T, err error, want error) {
 	}
 }
 
+// day is a day this many days from now.
+func (f projectFixture) day(ahead int) *time.Time {
+	d := time.Now().UTC().AddDate(0, 0, ahead).Truncate(24 * time.Hour)
+	return &d
+}
+
+func (f projectFixture) budget(source string) workinggroups.BudgetChoice {
+	if source == workinggroups.BudgetGroup {
+		return workinggroups.BudgetChoice{Source: source, GroupID: &f.group.ID}
+	}
+	return workinggroups.BudgetChoice{Source: source}
+}
+
+func (f projectFixture) setBudget(t *testing.T, p workinggroups.Project, source, reason string) workinggroups.Project {
+	t.Helper()
+	p, err := f.service.SetProjectBudget(testContext(t), f.finance, p.ID, p.Version, f.budget(source), reason, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// formOf is the newest form of a kind.
+func formOf(t *testing.T, p workinggroups.Project, kind string) workinggroups.Form {
+	t.Helper()
+	for _, form := range p.Forms {
+		if form.Kind == kind {
+			return form
+		}
+	}
+	t.Fatalf("project %s has no %s: %+v", p.Title, kind, p.Forms)
+	return workinggroups.Form{}
+}
+
+// handInRequest hands the Projektantrag of a project in on paper.
+func (f projectFixture) handInRequest(t *testing.T, p workinggroups.Project) workinggroups.Project {
+	t.Helper()
+	form := formOf(t, p, workinggroups.FormProjectRequest)
+	if _, err := f.service.SendForm(testContext(t), f.finance, form.ID, form.Version, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	return f.get(t, p.ID)
+}
+
 func (f projectFixture) project(t *testing.T, title, itemAmount string) workinggroups.Project {
 	t.Helper()
 	ctx := testContext(t)
 	p, err := f.service.CreateProject(ctx, f.lead, workinggroups.CreateProjectInput{
-		GroupID: f.group.ID,
+		GroupID: &f.group.ID,
 		ProjectFields: workinggroups.ProjectFields{
-			Title: title, Goal: "Build it", Benefit: "Everybody gains", People: 3, PlannedIncome: "0",
+			Title: title, Goal: "Build it", People: 3, PlannedIncome: "0", StartsOn: f.day(20), EndsOn: f.day(21),
+			Budget: workinggroups.BudgetChoice{Source: workinggroups.BudgetGroup, GroupID: &f.group.ID},
 		},
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err = f.service.CreateProjectItem(ctx, f.lead, p.ID, workinggroups.ProjectItemInput{Text: "Part", PlannedAmount: itemAmount}, nil)
+	p, err = f.service.CreateProjectItem(ctx, f.lead, p.ID, workinggroups.ProjectItemInput{Text: "Part", Quantity: 1, UnitPrice: itemAmount}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +162,7 @@ func (f projectFixture) planned(t *testing.T, p workinggroups.Project, price str
 	t.Helper()
 	link := "https://shop.example/part"
 	items, err := f.service.CreatePurchases(testContext(t), f.lead, workinggroups.CreatePurchasesInput{
-		GroupID: f.group.ID, How: workinggroups.HowSelf, ProjectID: &p.ID, ProjectItemID: &p.Items[0].ID,
+		GroupID: &f.group.ID, How: workinggroups.HowSelf, ProjectID: &p.ID, ProjectItemID: &p.Items[0].ID,
 		Items: []workinggroups.PurchaseItemInput{{Item: "Part", Link: &link, Quantity: 1, UnitPrice: price}},
 	}, nil)
 	if err != nil || len(items) != 1 {
@@ -146,11 +189,10 @@ func (f projectFixture) submit(t *testing.T, p workinggroups.Project) workinggro
 	return p
 }
 
-func (f projectFixture) approve(t *testing.T, p workinggroups.Project, paidFrom string) workinggroups.Project {
+func (f projectFixture) approve(t *testing.T, p workinggroups.Project, source string) workinggroups.Project {
 	t.Helper()
-	p, err := f.service.ApproveProject(testContext(t), f.finance, p.ID, workinggroups.ApproveProjectInput{
-		ExpectedVersion: p.Version, PaidFrom: paidFrom, Form: workinggroups.RequestFormInput{Signature: f.signature},
-	}, nil)
+	choice := f.budget(source)
+	p, err := f.service.ApproveProject(testContext(t), f.finance, p.ID, workinggroups.ApproveProjectInput{ExpectedVersion: p.Version, Budget: &choice}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +209,7 @@ func TestWorkingGroupProjectsAreVisibleToMembersManagementAndFinanceManagersOnly
 		t.Fatalf("outsider sees %d projects (%v)", len(list), err)
 	}
 	is(t, f.service.DeleteProject(ctx, f.outsider, p.ID, nil), apperror.NotFound)
-	_, err = f.service.CreateProject(ctx, f.outsider, workinggroups.CreateProjectInput{GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "x", People: 1, PlannedIncome: "0"}}, nil)
+	_, err = f.service.CreateProject(ctx, f.outsider, workinggroups.CreateProjectInput{GroupID: &f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "x", People: 1, PlannedIncome: "0", Budget: workinggroups.BudgetChoice{Source: workinggroups.BudgetShared}}}, nil)
 	is(t, err, apperror.NotFound)
 
 	// Management acts as the lead of every group: it sees, starts, edits, submits and deletes the group's projects.
@@ -175,7 +217,7 @@ func TestWorkingGroupProjectsAreVisibleToMembersManagementAndFinanceManagersOnly
 	if err != nil || !seen.CanEdit || !seen.CanSubmit || seen.CanDecide {
 		t.Fatalf("manager project = %+v, %v", seen, err)
 	}
-	own, err := f.service.CreateProject(ctx, f.manager, workinggroups.CreateProjectInput{GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "By management", People: 0, PlannedIncome: "0"}}, nil)
+	own, err := f.service.CreateProject(ctx, f.manager, workinggroups.CreateProjectInput{GroupID: &f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "By management", People: 0, PlannedIncome: "0", Budget: workinggroups.BudgetChoice{Source: workinggroups.BudgetShared}}}, nil)
 	if err != nil || own.People != 0 {
 		t.Fatalf("project with 0 people = %+v, %v", own, err)
 	}
@@ -194,7 +236,7 @@ func TestWorkingGroupProjectsAreVisibleToMembersManagementAndFinanceManagersOnly
 	_, err = f.service.GetProject(ctx, noRead, p.ID)
 	is(t, err, apperror.PermissionDenied)
 	// A finance manager who is no member may not start a project.
-	_, err = f.service.CreateProject(ctx, f.finance, workinggroups.CreateProjectInput{GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "x", People: 1, PlannedIncome: "0"}}, nil)
+	_, err = f.service.CreateProject(ctx, f.finance, workinggroups.CreateProjectInput{GroupID: &f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "x", People: 1, PlannedIncome: "0", Budget: workinggroups.BudgetChoice{Source: workinggroups.BudgetShared}}}, nil)
 	is(t, err, apperror.PermissionDenied)
 	assertCount(t, f.pool, `SELECT count(*) FROM audit_events WHERE action = 'working_group_project.created' AND resource_id = $1`, 1, p.ID)
 }
@@ -203,44 +245,51 @@ func TestWorkingGroupProjectDenialsPerOperation(t *testing.T) {
 	f := newProjectFixture(t, "wgp-deny")
 	ctx := testContext(t)
 	p := f.project(t, "Denials", "50")
-	input := workinggroups.UpdateProjectInput{ExpectedVersion: p.Version, ProjectFields: workinggroups.ProjectFields{Title: "x", People: 1, PlannedIncome: "0"}}
+	input := workinggroups.UpdateProjectInput{ExpectedVersion: p.Version, ProjectFields: workinggroups.ProjectFields{Title: "x", People: 1, PlannedIncome: "0", Budget: workinggroups.BudgetChoice{Source: workinggroups.BudgetShared}}}
 	// A plain member may neither edit the fields nor hand in, decide, complete or change the cost plan.
 	_, err := f.service.UpdateProject(ctx, f.member, p.ID, input, nil)
 	is(t, err, apperror.PermissionDenied)
 	_, err = f.service.SubmitProject(ctx, f.member, p.ID, p.Version, nil)
 	is(t, err, apperror.PermissionDenied)
-	_, err = f.service.CreateProjectItem(ctx, f.member, p.ID, workinggroups.ProjectItemInput{Text: "x", PlannedAmount: "1"}, nil)
+	_, err = f.service.CreateProjectItem(ctx, f.member, p.ID, workinggroups.ProjectItemInput{Text: "x", Quantity: 1, UnitPrice: "1"}, nil)
 	is(t, err, apperror.PermissionDenied)
-	is(t, f.service.PutFinanceSignature(ctx, f.lead, workinggroups.FileUpload{Filename: "s.png", ContentType: "image/png", Data: f.signature}, nil), apperror.PermissionDenied)
+	_, err = f.service.SetAwarenessConcept(ctx, f.member, p.ID, pdfUpload("c.pdf"), nil)
+	is(t, err, apperror.PermissionDenied)
+	_, err = f.service.RequestProjectAdvance(ctx, f.member, p.ID, workinggroups.AdvanceInput{ExpectedVersion: p.Version}, nil)
+	is(t, err, apperror.PermissionDenied)
+	_, err = f.service.ReopenProject(ctx, f.member, p.ID, p.Version, nil)
+	is(t, err, apperror.PermissionDenied)
+	_, err = f.service.StopProject(ctx, f.member, p.ID, p.Version, "no", nil)
+	is(t, err, apperror.PermissionDenied)
+	is(t, f.service.DeleteProject(ctx, f.member, p.ID, nil), apperror.PermissionDenied)
 	// The lead is no finance manager.
 	for name, call := range map[string]func() error{
 		"return":  func() error { _, err := f.service.ReturnProject(ctx, f.lead, p.ID, p.Version, "no", nil); return err },
 		"decline": func() error { _, err := f.service.DeclineProject(ctx, f.lead, p.ID, p.Version, "no", nil); return err },
 		"approve": func() error {
-			_, err := f.service.ApproveProject(ctx, f.lead, p.ID, workinggroups.ApproveProjectInput{ExpectedVersion: p.Version, PaidFrom: "group"}, nil)
+			_, err := f.service.ApproveProject(ctx, f.lead, p.ID, workinggroups.ApproveProjectInput{ExpectedVersion: p.Version}, nil)
 			return err
 		},
 		"decision": func() error {
 			_, err := f.service.RecordWiRefDecision(ctx, f.lead, p.ID, workinggroups.WiRefDecisionInput{ExpectedVersion: p.Version, Number: "PA"}, nil)
 			return err
 		},
-		"paid": func() error {
-			_, err := f.service.SetProjectPaidFrom(ctx, f.lead, p.ID, p.Version, "external", "", nil)
+		"budget": func() error {
+			_, err := f.service.SetProjectBudget(ctx, f.lead, p.ID, p.Version, f.budget(workinggroups.BudgetExternal), "", nil)
 			return err
 		},
-		"send": func() error {
-			_, err := f.service.SendProjectToWiRef(ctx, f.lead, p.ID, p.Version, workinggroups.RequestFormInput{}, nil)
+		"request": func() error {
+			_, err := f.service.CreateProjectRequestForm(ctx, f.lead, p.ID, p.Version, nil)
 			return err
 		},
-		"advance": func() error {
-			_, err := f.service.MarkProjectAdvanceReceived(ctx, f.lead, p.ID, p.Version, nil)
+		"advance back": func() error {
+			_, err := f.service.ReturnProjectAdvance(ctx, f.lead, p.ID, p.Version, nil)
 			return err
 		},
-		"preview": func() error {
-			_, err := f.service.PreviewProjectRequest(ctx, f.lead, p.ID, workinggroups.RequestFormInput{})
+		"event": func() error {
+			_, err := f.service.SetProjectEvent(ctx, f.lead, p.ID, p.Version, nil, nil)
 			return err
 		},
-		"pdf": func() error { _, _, err := f.service.OpenProjectRequestPDF(ctx, f.lead, p.ID); return err },
 	} {
 		if err := call(); !errors.Is(err, apperror.PermissionDenied) {
 			t.Fatalf("%s by the lead: %v", name, err)
@@ -264,7 +313,7 @@ func TestWorkingGroupProjectChecklistGuardsTheHandIn(t *testing.T) {
 	f := newProjectFixture(t, "wgp-check")
 	ctx := testContext(t)
 	p, err := f.service.CreateProject(ctx, f.lead, workinggroups.CreateProjectInput{
-		GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "Open", People: 2, PlannedIncome: "0"},
+		GroupID: &f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "Open", People: 2, PlannedIncome: "0", Budget: workinggroups.BudgetChoice{Source: workinggroups.BudgetShared}},
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -275,27 +324,24 @@ func TestWorkingGroupProjectChecklistGuardsTheHandIn(t *testing.T) {
 		t.Fatalf("submit: %v", err)
 	}
 	open, _ := app.Details["open"].([]string)
-	if len(open) != 3 || open[0] != "goal_missing" || open[1] != "benefit_missing" || open[2] != "items_missing" {
+	if len(open) != 3 || open[0] != "goal_missing" || open[1] != "dates_missing" || open[2] != "items_missing" {
 		t.Fatalf("open = %v", open)
 	}
 	p, err = f.service.UpdateProject(ctx, f.lead, p.ID, workinggroups.UpdateProjectInput{
-		ExpectedVersion: p.Version, ProjectFields: workinggroups.ProjectFields{Title: "Open", Goal: "g", Benefit: "b", People: 2, PlannedIncome: "0"},
+		ExpectedVersion: p.Version, ProjectFields: workinggroups.ProjectFields{
+			Title: "Open", Goal: "g", People: 2, PlannedIncome: "0", StartsOn: f.day(1), EndsOn: f.day(1), Budget: f.budget(workinggroups.BudgetShared),
+		},
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// An item below the offers threshold needs a purchase with a link or a file.
-	p, err = f.service.CreateProjectItem(ctx, f.lead, p.ID, workinggroups.ProjectItemInput{Text: "Small", PlannedAmount: "40"}, nil)
-	if err != nil || p.Checklist.Complete || len(p.Checklist.Open) != 1 || !strings.HasPrefix(p.Checklist.Open[0], "item_needs_purchase:") {
-		t.Fatalf("checklist = %+v %v", p.Checklist, err)
+	// Forty spools for 15 each are 600 together, but the price of one piece decides about the offers.
+	p, err = f.service.CreateProjectItem(ctx, f.lead, p.ID, workinggroups.ProjectItemInput{Text: "Filament", Quantity: 40, UnitPrice: "15"}, nil)
+	if err != nil || !p.Checklist.Complete || p.Items[0].NeedsOffers || p.Items[0].PlannedAmount != "600.00" || p.Items[0].UnitPrice != "15.00" || !p.WiRefNeeded {
+		t.Fatalf("filament = %+v %v", p, err)
 	}
-	f.planned(t, p, "40")
-	p = f.get(t, p.ID)
-	if !p.Checklist.Complete {
-		t.Fatalf("checklist = %+v", p.Checklist)
-	}
-	// An item at the offers threshold needs three offers and no purchase.
-	p, err = f.service.CreateProjectItem(ctx, f.lead, p.ID, workinggroups.ProjectItemInput{Text: "Big", PlannedAmount: "600"}, nil)
+	// One piece at the offers threshold needs three offers.
+	p, err = f.service.CreateProjectItem(ctx, f.lead, p.ID, workinggroups.ProjectItemInput{Text: "Big", Quantity: 1, UnitPrice: "600"}, nil)
 	if err != nil || p.Checklist.Complete || !strings.HasPrefix(p.Checklist.Open[0], "item_needs_offers:") {
 		t.Fatalf("checklist = %+v %v", p.Checklist, err)
 	}
@@ -312,7 +358,7 @@ func TestWorkingGroupProjectChecklistGuardsTheHandIn(t *testing.T) {
 		t.Fatalf("status = %s", p.Status)
 	}
 	// Once submitted the lead cannot edit; a finance manager returns it and the lead can edit again.
-	_, err = f.service.CreateProjectItem(ctx, f.lead, p.ID, workinggroups.ProjectItemInput{Text: "More", PlannedAmount: "1"}, nil)
+	_, err = f.service.CreateProjectItem(ctx, f.lead, p.ID, workinggroups.ProjectItemInput{Text: "More", Quantity: 1, UnitPrice: "1"}, nil)
 	if !apperror.IsCode(err, "working_group_project_state") {
 		t.Fatalf("edit after hand-in: %v", err)
 	}
@@ -324,7 +370,7 @@ func TestWorkingGroupProjectChecklistGuardsTheHandIn(t *testing.T) {
 	if err != nil || p.Status != workinggroups.ProjectReturned || len(p.History) < 3 || p.History[len(p.History)-1].Reason != "Please add details" {
 		t.Fatalf("return: %+v %v", p, err)
 	}
-	if _, err = f.service.CreateProjectItem(ctx, f.lead, p.ID, workinggroups.ProjectItemInput{Text: "More", PlannedAmount: "1"}, nil); err != nil {
+	if _, err = f.service.CreateProjectItem(ctx, f.lead, p.ID, workinggroups.ProjectItemInput{Text: "More", Quantity: 1, UnitPrice: "1"}, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -346,8 +392,8 @@ func TestWorkingGroupProjectWithoutWiRefRunsAndApprovesItsPlannedPurchases(t *te
 		t.Fatalf("approve planned: %v", err)
 	}
 	p = f.submit(t, f.get(t, p.ID))
-	p = f.approve(t, p, workinggroups.PaidFromGroup)
-	if p.Status != workinggroups.ProjectRunning || p.WiRefNeeded || f.mail.count() != 0 || p.RequestForm == nil {
+	p = f.approve(t, p, workinggroups.BudgetGroup)
+	if p.Status != workinggroups.ProjectRunning || p.WiRefNeeded || f.mail.count() != 0 || len(p.Forms) != 0 {
 		t.Fatalf("project = %+v mails %d", p, f.mail.count())
 	}
 	if got := f.getPurchase(t, pu.ID); got.Status != workinggroups.PurchaseApproved {
@@ -360,7 +406,7 @@ func TestWorkingGroupProjectWithoutWiRefRunsAndApprovesItsPlannedPurchases(t *te
 	// The project threshold does not apply to purchases of a running project.
 	link := "https://shop.example/big"
 	big, err := f.service.CreatePurchases(ctx, f.member, workinggroups.CreatePurchasesInput{
-		GroupID: f.group.ID, How: workinggroups.HowSelf, ProjectID: &p.ID,
+		GroupID: &f.group.ID, How: workinggroups.HowSelf, ProjectID: &p.ID,
 		Items: []workinggroups.PurchaseItemInput{{Item: "Big", Link: &link, Quantity: 1, UnitPrice: "250"}},
 	}, nil)
 	if err != nil || big[0].NeedsProject {
@@ -375,9 +421,11 @@ func TestWorkingGroupProjectWithoutWiRefRunsAndApprovesItsPlannedPurchases(t *te
 	if !apperror.IsCode(err, "purchase_needs_project") {
 		t.Fatalf("plain: %v", err)
 	}
-	// Complete: only the lead or a finance manager.
+	// While something is not paid yet only a finance manager closes the project.
 	p = f.get(t, p.ID)
-	p, err = f.service.CompleteProject(ctx, f.lead, p.ID, p.Version, "Done and dusted", nil)
+	_, err = f.service.CompleteProject(ctx, f.lead, p.ID, p.Version, "", nil)
+	requireAppError(t, err, http.StatusConflict, "project_unsettled")
+	p, err = f.service.CompleteProject(ctx, f.finance, p.ID, p.Version, "Done and dusted", nil)
 	if err != nil || p.Status != workinggroups.ProjectCompleted || p.CompletionReport != "Done and dusted" {
 		t.Fatalf("complete: %+v %v", p, err)
 	}
@@ -394,106 +442,134 @@ func (f projectFixture) getPurchase(t *testing.T, id uuid.UUID) workinggroups.Pu
 func TestWorkingGroupProjectNeedingTheWiRefSendsOneMailAndRecordsTheDecision(t *testing.T) {
 	f := newProjectFixture(t, "wgp-wiref")
 	ctx := testContext(t)
-	p, err := f.service.CreateProject(ctx, f.lead, workinggroups.CreateProjectInput{
-		GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{
-			Title: "Big plan", Goal: "g", Benefit: "b", People: 4, PlannedIncome: "10", AdvanceRequested: true,
-		},
-	}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err = f.service.CreateProjectItem(ctx, f.lead, p.ID, workinggroups.ProjectItemInput{Text: "Machine", PlannedAmount: "900"}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p, offers := f.withOffers(t, "Big plan")
 	item := p.Items[0].ID
-	var offers []uuid.UUID
-	for i, shop := range []string{"A", "B", "C"} {
-		if p, err = f.service.CreateProjectOffer(ctx, f.lead, p.ID, item, workinggroups.ProjectOfferInput{Shop: shop, Price: []string{"900", "850", "950"}[i]}, nil); err != nil {
-			t.Fatal(err)
-		}
-		offers = append(offers, p.Items[0].Offers[i].ID)
-	}
-	p, err = f.service.SetProjectOfferFile(ctx, f.lead, p.ID, offers[1], pdfUpload("offer-b.pdf"), nil)
-	if err != nil || !p.Items[0].Offers[1].HasFile {
-		t.Fatalf("offer file: %v", err)
+	p, err := f.service.SetAwarenessConcept(ctx, f.lead, p.ID, pdfUpload("concept.pdf"), nil)
+	if err != nil || !p.HasAwarenessConcept || f.mail.count() != 0 {
+		t.Fatalf("concept: %+v %v", p, err)
 	}
 	if p = f.submit(t, p); !p.WiRefNeeded {
-		t.Fatal("a planned total above the project threshold needs the wiRef")
+		t.Fatal("a planned total above the project threshold needs HTU")
 	}
-	// A project that needs the wiRef cannot be approved without a signature.
-	_, err = f.service.ApproveProject(ctx, f.finance, p.ID, workinggroups.ApproveProjectInput{ExpectedVersion: p.Version, PaidFrom: workinggroups.PaidFromGroup}, nil)
-	if !apperror.IsCode(err, "signature_required") {
-		t.Fatalf("approve without signature: %v", err)
-	}
-	p = f.approve(t, p, workinggroups.PaidFromGroup)
-	if p.Status != workinggroups.ProjectWiRef || p.WiRefRequestPending || !p.HasRequestPDF || f.mail.count() != 1 {
+	p = f.approve(t, p, workinggroups.BudgetGroup)
+	form := formOf(t, p, workinggroups.FormProjectRequest)
+	if p.Status != workinggroups.ProjectWiRef || form.Status != workinggroups.FormSign || f.mail.count() != 0 {
 		t.Fatalf("project = %+v mails %d", p, f.mail.count())
 	}
+	// Nothing goes out, and nothing is decided, before the form is signed.
+	_, err = f.service.SendForm(ctx, f.finance, form.ID, form.Version, false, nil)
+	requireAppError(t, err, http.StatusConflict, "form_unsigned")
+	decision := workinggroups.WiRefDecisionInput{ExpectedVersion: p.Version, Number: "PA-2026-114"}
+	_, err = f.service.RecordWiRefDecision(ctx, f.finance, p.ID, decision, nil)
+	requireAppError(t, err, http.StatusConflict, "working_group_project_state")
+	// Only finance managers get, sign and send the Projektantrag; members see where it is.
+	for who, principal := range map[string]authorization.Principal{"member": f.member, "lead": f.lead, "manager": f.manager} {
+		seen := formOf(t, mustGet(t, f, principal, p.ID), workinggroups.FormProjectRequest)
+		if seen.CanSign || seen.CanSend || seen.CanAnswer {
+			t.Fatalf("%s: %+v", who, seen)
+		}
+		_, err = f.service.SignForm(ctx, principal, form.ID, form.Version, pdfUpload("x.pdf"), nil)
+		is(t, err, apperror.PermissionDenied)
+		_, err = f.service.SendForm(ctx, principal, form.ID, form.Version, true, nil)
+		is(t, err, apperror.PermissionDenied)
+	}
+	mergeExec(t, f.pool, `UPDATE working_group_finance_rules SET awareness_email = 'awareness@example.test'`)
+	t.Cleanup(func() { mergeExec(t, f.pool, `UPDATE working_group_finance_rules SET awareness_email = ''`) })
+	form = f.sign(t, f.finance, form)
+	f.mail.fail = true
+	_, err = f.service.SendForm(ctx, f.finance, form.ID, form.Version, false, nil)
+	requireAppError(t, err, http.StatusConflict, "wiref_delivery_failed")
+	f.mail.fail = false
+	if form, err = f.service.SendForm(ctx, f.finance, form.ID, form.Version, false, nil); err != nil || form.Status != workinggroups.FormSent || f.mail.count() != 2 {
+		t.Fatalf("sent = %+v, %v, mails %d", form, err, f.mail.count())
+	}
 	mail := f.mail.sent[0]
-	if mail.subject != "Projektantrag: Big plan" {
-		t.Fatalf("subject = %q", mail.subject)
+	if names := strings.Join(mail.names(), "|"); mail.to != "" || mail.subject != "Projektantrag: Big plan" ||
+		names != "Projektantrag Big plan.pdf|Kostenaufstellung.pdf|Angebot B - offer-b.pdf|Awarenesskonzept - concept.pdf" {
+		t.Fatalf("mail %q %q", mail.subject, names)
 	}
-	// One PDF from the Projektantrag template (form, advance request, cost plan, planned purchases) and the files.
-	names := strings.Join(mail.names(), "|")
-	if names != "Projektantrag.pdf|Offer B - offer-b.pdf" {
-		t.Fatalf("attachments %q", names)
+	if concept := f.mail.sent[1]; concept.to != "awareness@example.test" || strings.Join(concept.names(), "|") != "Awarenesskonzept - concept.pdf" {
+		t.Fatalf("awareness mail = %+v", concept)
 	}
-	sent := mail.attachment("Projektantrag.pdf")
-	if !bytes.HasPrefix(sent, []byte("%PDF")) {
-		t.Fatal("the Projektantrag is not a PDF")
+	if plan := strings.Join(pdfPageTexts(t, mail.attachment("Kostenaufstellung.pdf")), ""); !strings.Contains(plan, "850,00") || !strings.Contains(plan, "900,00") {
+		t.Fatalf("cost plan %q", plan)
 	}
-	pages := pdfPageTexts(t, sent)
-	if len(pages) != 4 || !strings.Contains(pages[0], "PROJEKTANTRAG") || !strings.Contains(pages[1], "Vorschussantrag") ||
-		!strings.Contains(pages[1], "900,00") || !strings.Contains(pages[2], "Kostenplan:Bigplan") || !strings.Contains(pages[2], "850,00") ||
-		!strings.Contains(pages[3], "KeinegeplantenEinkäufe") {
-		t.Fatalf("projektantrag pages %q", pages)
-	}
-	file, reader, err := f.service.OpenProjectRequestPDF(ctx, f.finance, p.ID)
-	if err != nil || !strings.HasPrefix(readAll(t, reader), "%PDF") || file.Size == 0 {
-		t.Fatalf("request pdf: %v", err)
-	}
-	// Only finance managers see the stored form.
-	member := mustGet(t, f, f.member, p.ID)
-	if member.RequestForm != nil || p.RequestForm == nil {
-		t.Fatalf("request form visibility: member %v finance %v", member.RequestForm, p.RequestForm)
-	}
-	// Sending again is refused: it was sent.
-	_, err = f.service.SendProjectToWiRef(ctx, f.finance, p.ID, p.Version, workinggroups.RequestFormInput{}, nil)
-	if !apperror.IsCode(err, "wiref_request_not_pending") {
-		t.Fatalf("send again: %v", err)
-	}
-	// The advance can be recorded once.
-	if p, err = f.service.MarkProjectAdvanceReceived(ctx, f.finance, p.ID, p.Version, nil); err != nil || p.AdvanceStatus == nil || *p.AdvanceStatus != "received" {
-		t.Fatalf("advance: %v", err)
-	}
+	_, err = f.service.SendForm(ctx, f.finance, form.ID, form.Version, false, nil)
+	requireAppError(t, err, http.StatusConflict, "working_group_form_state")
+
 	// The decision: every item with offers needs the chosen one; the amount becomes its price.
-	_, err = f.service.RecordWiRefDecision(ctx, f.finance, p.ID, workinggroups.WiRefDecisionInput{ExpectedVersion: p.Version, Number: "PA-2026-114"}, nil)
-	if !apperror.IsCode(err, "validation_failed") {
-		t.Fatalf("decision without a chosen offer: %v", err)
-	}
-	p, err = f.service.RecordWiRefDecision(ctx, f.finance, p.ID, workinggroups.WiRefDecisionInput{
-		ExpectedVersion: p.Version, Number: "PA-2026-114", ChosenOffers: []workinggroups.ChosenOffer{{ItemID: item, OfferID: offers[1]}},
-	}, nil)
+	p = f.get(t, p.ID)
+	decision.ExpectedVersion = p.Version
+	_, err = f.service.RecordWiRefDecision(ctx, f.finance, p.ID, decision, nil)
+	requireAppError(t, err, http.StatusUnprocessableEntity, "validation_failed")
+	decision.ChosenOffers = []workinggroups.ChosenOffer{{ItemID: item, OfferID: offers[1]}}
+	p, err = f.service.RecordWiRefDecision(ctx, f.finance, p.ID, decision, nil)
 	if err != nil || p.Status != workinggroups.ProjectRunning || p.WiRefNumber != "PA-2026-114" ||
-		p.Items[0].ChosenOfferID == nil || *p.Items[0].ChosenOfferID != offers[1] || p.Items[0].PlannedAmount != "850.00" || p.Totals.Planned != "850.00" {
+		p.Items[0].ChosenOfferID == nil || *p.Items[0].ChosenOfferID != offers[1] || p.Items[0].PlannedAmount != "850.00" || p.Totals.Planned != "850.00" ||
+		formOf(t, p, workinggroups.FormProjectRequest).Status != workinggroups.FormDone || p.RequestMissing {
 		t.Fatalf("decision: %+v %v", p, err)
 	}
-	// A group-paid running project reserves its planned total in the budget.
+	// A running project reserves its planned total in the budget that pays, and nothing when somebody else does.
 	if g := f.groupFigures(t); g.Reserved != "850.00" {
 		t.Fatalf("figures = %+v", g)
 	}
-	// Paid from external: nothing is counted in the group budget.
-	p, err = f.service.SetProjectPaidFrom(ctx, f.finance, p.ID, p.Version, workinggroups.PaidFromExternal, "HTU pays", nil)
-	if err != nil || p.WiRefRequestPending {
-		t.Fatalf("paid from: %+v %v", p, err)
+	p = f.setBudget(t, p, workinggroups.BudgetExternal, "HTU pays")
+	if g := f.groupFigures(t); g.Reserved != "0.00" || p.RequestMissing {
+		t.Fatalf("external figures = %+v, project %+v", g, p)
 	}
-	if g := f.groupFigures(t); g.Reserved != "0.00" {
-		t.Fatalf("external figures = %+v", g)
+	// A concept that comes after the request goes to both addresses at once.
+	if _, err := f.service.SetAwarenessConcept(ctx, f.lead, p.ID, pdfUpload("newer.pdf"), nil); err != nil || f.mail.count() != 4 ||
+		f.mail.sent[2].to != "" || f.mail.sent[3].to != "awareness@example.test" {
+		t.Fatalf("later concept: %v, mails %d", err, f.mail.count())
 	}
-	if f.mail.count() != 1 {
-		t.Fatalf("mails = %d", f.mail.count())
+	f.mail.fail = true
+	_, err = f.service.SetAwarenessConcept(ctx, f.lead, p.ID, pdfUpload("newest.pdf"), nil)
+	requireAppError(t, err, http.StatusConflict, "awareness_not_mailed")
+	if _, _, err := f.service.OpenAwarenessConcept(ctx, f.outsider, p.ID); !errors.Is(err, apperror.NotFound) {
+		t.Fatalf("outsider opens the concept: %v", err)
 	}
+	for _, action := range []string{"approved", "wiref_decided", "budget_changed"} {
+		assertCount(t, f.pool, `SELECT count(*) FROM audit_events WHERE resource_id = $1 AND action = 'working_group_project.'||$2`, 1, p.ID, action)
+	}
+	assertCount(t, f.pool, `SELECT count(*) FROM audit_events WHERE resource_id = $1 AND action = 'working_group_form.sent'`, 1, form.ID)
+}
+
+// HTU sends a request back or declines it: the lead changes the plan and asks again.
+func TestWorkingGroupProjectAnsweredByHTU(t *testing.T) {
+	f := newProjectFixture(t, "wgp-answer")
+	ctx := testContext(t)
+	p, _ := f.bigWiRef(t, "Answered")
+	p = f.handInRequest(t, p)
+	form := formOf(t, p, workinggroups.FormProjectRequest)
+	_, err := f.service.AnswerForm(ctx, f.lead, form.ID, form.Version, workinggroups.FormReturned, "Too vague", nil)
+	is(t, err, apperror.PermissionDenied)
+	_, err = f.service.AnswerForm(ctx, f.finance, form.ID, form.Version, workinggroups.FormReturned, " ", nil)
+	requireAppError(t, err, http.StatusUnprocessableEntity, "")
+	if form, err = f.service.AnswerForm(ctx, f.finance, form.ID, form.Version, workinggroups.FormReturned, "Too vague", nil); err != nil || form.AnswerReason != "Too vague" {
+		t.Fatalf("returned form = %+v, %v", form, err)
+	}
+	p = f.get(t, p.ID)
+	if last := p.History[len(p.History)-1]; p.Status != workinggroups.ProjectReturned || last.Status != "htu_returned" || last.Reason != "Too vague" {
+		t.Fatalf("returned project = %+v", p)
+	}
+	// Asked again it gets a new form, which HTU declines.
+	p = f.handInRequest(t, f.approve(t, f.submit(t, p), workinggroups.BudgetExternal))
+	form = formOf(t, p, workinggroups.FormProjectRequest)
+	if _, err = f.service.AnswerForm(ctx, f.finance, form.ID, form.Version, workinggroups.FormDeclined, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if p = f.get(t, p.ID); p.Status != workinggroups.ProjectDeclined {
+		t.Fatalf("declined project = %+v", p)
+	}
+	_, err = f.service.ReopenProject(ctx, f.finance, p.ID, p.Version, nil)
+	is(t, err, apperror.PermissionDenied)
+	if p, err = f.service.ReopenProject(ctx, f.lead, p.ID, p.Version, nil); err != nil || p.Status != workinggroups.ProjectDraft || !p.CanEdit {
+		t.Fatalf("reopened = %+v, %v", p, err)
+	}
+	if err := f.service.DeleteProject(ctx, f.lead, p.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(t, f.pool, `SELECT count(*) FROM working_group_forms WHERE project_id = $1`, 0, p.ID)
 }
 
 func mustGet(t *testing.T, f projectFixture, who authorization.Principal, id uuid.UUID) workinggroups.Project {
@@ -505,33 +581,65 @@ func mustGet(t *testing.T, f projectFixture, who authorization.Principal, id uui
 	return p
 }
 
-func TestWorkingGroupProjectPaidFromChangeLeavesTheRequestPendingUntilSent(t *testing.T) {
+// A project that runs without HTU needs its request after all when somebody else is to pay.
+func TestWorkingGroupProjectBudgetChangeAsksForTheMissingRequest(t *testing.T) {
 	f := newProjectFixture(t, "wgp-paid")
 	ctx := testContext(t)
-	p := f.project(t, "Pending", "60")
-	f.planned(t, p, "60")
-	p = f.approve(t, f.submit(t, f.get(t, p.ID)), workinggroups.PaidFromGroup)
-	if p.Status != workinggroups.ProjectRunning || f.mail.count() != 0 {
+	p := f.approve(t, f.submit(t, f.project(t, "Pending", "60")), workinggroups.BudgetGroup)
+	if p.Status != workinggroups.ProjectRunning || len(p.Forms) != 0 || p.RequestMissing {
 		t.Fatalf("project = %+v", p)
 	}
-	_, err := f.service.SetProjectPaidFrom(ctx, f.finance, p.ID, p.Version-1, workinggroups.PaidFromExternal, "", nil)
+	_, err := f.service.CreateProjectRequestForm(ctx, f.finance, p.ID, p.Version, nil)
+	requireAppError(t, err, http.StatusConflict, "working_group_project_state")
+	_, err = f.service.SetProjectBudget(ctx, f.finance, p.ID, p.Version-1, f.budget(workinggroups.BudgetExternal), "", nil)
 	is(t, err, apperror.StaleWrite)
-	p, err = f.service.SetProjectPaidFrom(ctx, f.finance, p.ID, p.Version, workinggroups.PaidFromExternal, "", nil)
-	if err != nil || !p.WiRefNeeded || !p.WiRefRequestPending {
-		t.Fatalf("paid from: %+v %v", p, err)
+	missing := uuid.New()
+	_, err = f.service.SetProjectBudget(ctx, f.finance, p.ID, p.Version, workinggroups.BudgetChoice{Source: workinggroups.BudgetGroup, GroupID: &missing}, "", nil)
+	requireAppError(t, err, http.StatusUnprocessableEntity, "")
+	if p = f.setBudget(t, p, workinggroups.BudgetExternal, ""); !p.WiRefNeeded || !p.RequestMissing {
+		t.Fatalf("budget changed: %+v", p)
 	}
-	// A failing mail leaves it pending.
-	f.mail.fail = true
-	_, err = f.service.SendProjectToWiRef(ctx, f.finance, p.ID, p.Version, workinggroups.RequestFormInput{}, nil)
-	if !apperror.IsCode(err, "wiref_delivery_failed") {
-		t.Fatalf("failed send: %v", err)
+	if p, err = f.service.CreateProjectRequestForm(ctx, f.finance, p.ID, p.Version, nil); err != nil || p.RequestMissing || p.Status != workinggroups.ProjectRunning {
+		t.Fatalf("request = %+v, %v", p, err)
 	}
-	f.mail.fail = false
-	p, err = f.service.SendProjectToWiRef(ctx, f.finance, p.ID, p.Version, workinggroups.RequestFormInput{}, nil)
-	if err != nil || p.WiRefRequestPending || f.mail.count() != 1 || !bytes.HasPrefix(f.mail.sent[0].attachment("Projektantrag.pdf"), []byte("%PDF")) {
-		t.Fatalf("send: %+v %v mails %d", p, err, f.mail.count())
+	p = f.handInRequest(t, p)
+	p, err = f.service.RecordWiRefDecision(ctx, f.finance, p.ID, workinggroups.WiRefDecisionInput{ExpectedVersion: p.Version, Number: "PA-9"}, nil)
+	if err != nil || p.WiRefNumber != "PA-9" || p.Status != workinggroups.ProjectRunning {
+		t.Fatalf("decision = %+v, %v", p, err)
 	}
-	assertCount(t, f.pool, `SELECT count(*) FROM audit_events WHERE resource_id = $1 AND action = 'working_group_project.request_sent'`, 1, p.ID)
+}
+
+// An event's project may have no group: whoever started it leads it, and the budget is chosen on its own.
+func TestWorkingGroupProjectWithoutAGroup(t *testing.T) {
+	f := newProjectFixture(t, "wgp-nogroup")
+	ctx := testContext(t)
+	p, err := f.service.CreateProject(ctx, f.member, workinggroups.CreateProjectInput{ProjectFields: workinggroups.ProjectFields{
+		Title: "Open house", Goal: "Show the lab", People: 120, PlannedIncome: "0", StartsOn: f.day(30), EndsOn: f.day(30), Budget: f.budget(workinggroups.BudgetGroup),
+	}}, nil)
+	if err != nil || p.GroupID != nil || !p.CanEdit || !p.AwarenessAdvised || p.BudgetName != f.group.Name {
+		t.Fatalf("project = %+v, %v", p, err)
+	}
+	_, err = f.service.GetProject(ctx, f.third, p.ID)
+	is(t, err, apperror.NotFound)
+	if p, err = f.service.CreateProjectItem(ctx, f.member, p.ID, workinggroups.ProjectItemInput{Text: "Snacks", Quantity: 10, UnitPrice: "6"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if p, err = f.service.SubmitProject(ctx, f.member, p.ID, p.Version, nil); err != nil {
+		t.Fatal(err)
+	}
+	p = f.approve(t, p, workinggroups.BudgetGroup)
+	if g := f.groupFigures(t); p.Status != workinggroups.ProjectRunning || g.Reserved != "60.00" {
+		t.Fatalf("project %+v, figures %+v", p, g)
+	}
+	if p, err = f.service.StopProject(ctx, f.member, p.ID, p.Version, "Called off", nil); err != nil || p.Status != workinggroups.ProjectStopped {
+		t.Fatalf("stopped = %+v, %v", p, err)
+	}
+	if g := f.groupFigures(t); g.Reserved != "0.00" {
+		t.Fatalf("figures after stopping %+v", g)
+	}
+	if err := f.service.DeleteProject(ctx, f.member, p.ID, nil); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestWorkingGroupPurchaseConvertsToAProject(t *testing.T) {
@@ -560,43 +668,9 @@ func TestWorkingGroupPurchaseConvertsToAProject(t *testing.T) {
 	}
 }
 
-func TestWorkingGroupFinanceSignatureAndRequestDefaults(t *testing.T) {
+func TestWorkingGroupRequestDefaults(t *testing.T) {
 	f := newProjectFixture(t, "wgp-sig")
 	ctx := testContext(t)
-	up := workinggroups.FileUpload{Filename: "s.png", ContentType: "image/png", Data: f.signature}
-	if err := f.service.PutFinanceSignature(ctx, f.finance, up, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.service.PutFinanceSignature(ctx, f.finance, workinggroups.FileUpload{Filename: "s.png", ContentType: "image/png", Data: []byte("nope")}, nil); err == nil {
-		t.Fatal("a non-PNG signature must be refused")
-	}
-	// Only the owner reads it.
-	other, _ := groupPrincipal(t, f.pool, "wgp-sig-second", "working_groups.read", "working_group_finances.manage")
-	_, _, err := f.service.OpenFinanceSignature(ctx, other)
-	is(t, err, apperror.NotFound)
-	_, reader, err := f.service.OpenFinanceSignature(ctx, f.finance)
-	if err != nil || !strings.HasPrefix(readAll(t, reader), "\x89PNG") {
-		t.Fatalf("own signature: %v", err)
-	}
-	// The saved signature is used when the approval asks for it.
-	p := f.project(t, "Saved", "700")
-	for i, shop := range []string{"A", "B", "C"} {
-		var err error
-		if p, err = f.service.CreateProjectOffer(ctx, f.lead, p.ID, p.Items[0].ID, workinggroups.ProjectOfferInput{Shop: shop, Price: []string{"700", "710", "720"}[i]}, nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-	p = f.submit(t, p)
-	p, err = f.service.ApproveProject(ctx, f.finance, p.ID, workinggroups.ApproveProjectInput{
-		ExpectedVersion: p.Version, PaidFrom: workinggroups.PaidFromExternal, Form: workinggroups.RequestFormInput{UseSavedSignature: true},
-	}, nil)
-	if err != nil || p.Status != workinggroups.ProjectWiRef || f.mail.count() != 1 {
-		t.Fatalf("approve with the saved signature: %+v %v", p, err)
-	}
-	if err := f.service.DeleteFinanceSignature(ctx, f.finance, nil); err != nil {
-		t.Fatal(err)
-	}
-	is(t, f.service.DeleteFinanceSignature(ctx, f.finance, nil), apperror.NotFound)
 	// The defaults: the responsible person must hold the finance permission.
 	rules, err := f.service.GetRules(ctx, f.finance)
 	if err != nil {
@@ -608,22 +682,21 @@ func TestWorkingGroupFinanceSignatureAndRequestDefaults(t *testing.T) {
 	}
 	in := workinggroups.FinanceRulesInput{
 		ExpectedVersion: rules.Version, ProjectThreshold: "100", OffersThreshold: "500",
-		Request: &workinggroups.RequestDefaultsInput{UnitKind: "uv", UnitName: "HTU Studi-Lab", AddGroupName: true, ResponsiblePersonID: &f.memberID, Place: "Graz"},
+		Request: &workinggroups.RequestDefaultsInput{UnitKind: "uv", UnitName: "HTU Studi-Lab", AddGroupName: true, ResponsiblePersonID: &f.memberID, Place: "Graz", AwarenessEmail: "nobody"},
 	}
 	_, err = f.service.SetRules(ctx, f.finance, in, nil)
 	if !apperror.IsCode(err, "validation_failed") {
 		t.Fatalf("responsible person without the permission: %v", err)
 	}
 	in.Request.ResponsiblePersonID = &fin
+	_, err = f.service.SetRules(ctx, f.finance, in, nil)
+	requireAppError(t, err, http.StatusUnprocessableEntity, "validation_failed")
+	in.Request.AwarenessEmail = "awareness@example.test"
 	rules, err = f.service.SetRules(ctx, f.finance, in, nil)
-	if err != nil || rules.Request.UnitKind != "uv" || rules.Request.ResponsiblePerson == nil || rules.Request.Place != "Graz" {
+	if err != nil || rules.Request.UnitKind != "uv" || rules.Request.ResponsiblePerson == nil || rules.Request.Place != "Graz" || rules.Request.AwarenessEmail != "awareness@example.test" {
 		t.Fatalf("rules: %+v %v", rules, err)
 	}
-	pdf, err := f.service.PreviewProjectRequest(ctx, f.finance, p.ID, workinggroups.RequestFormInput{})
-	if err != nil || !bytes.HasPrefix(pdf, []byte("%PDF")) {
-		t.Fatalf("preview: %v", err)
-	}
-	mergeExec(t, f.pool, `UPDATE working_group_finance_rules SET request_responsible_person_id = NULL`)
+	mergeExec(t, f.pool, `UPDATE working_group_finance_rules SET request_responsible_person_id = NULL, awareness_email = ''`)
 }
 
 func TestPeopleMergeMovesWorkingGroupProjectRequesters(t *testing.T) {
@@ -633,11 +706,8 @@ func TestPeopleMergeMovesWorkingGroupProjectRequesters(t *testing.T) {
 	target := insertGroupPerson(t, f.pool, "wgp-merge-target@example.test")
 	source := insertGroupPerson(t, f.pool, "wgp-merge-source@example.test")
 	project := ids.New()
-	mergeExec(t, f.pool, `INSERT INTO working_group_projects(id, group_id, title, requester_person_id) VALUES($1, $2, 'By source', $3)`, project, f.group.ID, source)
+	mergeExec(t, f.pool, `INSERT INTO working_group_projects(id, group_id, title, budget_source, requester_person_id) VALUES($1, $2, 'By source', 'shared', $3)`, project, f.group.ID, source)
 	mergeExec(t, f.pool, `INSERT INTO working_group_project_history(id, project_id, status, actor_person_id) VALUES($1, $2, 'draft', $3)`, ids.New(), project, source)
-	if _, err := f.pool.Exec(ctx, `INSERT INTO working_group_finance_signatures(person_id, file_id) SELECT $1, id FROM files LIMIT 1`, source); err != nil {
-		t.Logf("no file to point a signature at: %v", err)
-	}
 	if _, err := people.NewService(f.pool, nil).Merge(ctx, actor, people.MergeInput{
 		MergeSelection:   people.MergeSelection{TargetPersonID: target, SourcePersonIDs: []uuid.UUID{source}},
 		ExpectedVersions: mergeVersions(t, f.pool, target, source),
@@ -652,8 +722,8 @@ func TestSubjectRequestExportHoldsTheSubjectsProjects(t *testing.T) {
 	f := newProjectFixture(t, "wgp-export")
 	ctx := testContext(t)
 	subject := insertGroupPerson(t, f.pool, "wgp-export-subject@example.test")
-	mergeExec(t, f.pool, `INSERT INTO working_group_projects(id, group_id, title, goal, requester_person_id) VALUES($1, $2, 'Subject project', 'Own goal', $3)`, ids.New(), f.group.ID, subject)
-	mergeExec(t, f.pool, `INSERT INTO working_group_projects(id, group_id, title, requester_person_id) VALUES($1, $2, 'Colleague project', $3)`, ids.New(), f.group.ID, f.memberID)
+	mergeExec(t, f.pool, `INSERT INTO working_group_projects(id, group_id, title, goal, budget_source, requester_person_id) VALUES($1, $2, 'Subject project', 'Own goal', 'shared', $3)`, ids.New(), f.group.ID, subject)
+	mergeExec(t, f.pool, `INSERT INTO working_group_projects(id, group_id, title, budget_source, requester_person_id) VALUES($1, $2, 'Colleague project', 'shared', $3)`, ids.New(), f.group.ID, f.memberID)
 	queries := requestsdb.New(f.pool)
 	count, err := queries.CountWorkingGroupFinances(ctx, subject)
 	if err != nil || count != 1 {
@@ -672,9 +742,8 @@ func TestSubjectRequestExportHoldsTheSubjectsProjects(t *testing.T) {
 	}
 }
 
-// bigWiRef is a project of one item at the offers threshold with three offers (the first with a file), handed in and
-// approved as paid externally: it waits for the wiRef.
-func (f projectFixture) bigWiRef(t *testing.T, title string) (workinggroups.Project, []uuid.UUID) {
+// withOffers is a draft of one item at the offers threshold with three offers, the second with a file.
+func (f projectFixture) withOffers(t *testing.T, title string) (workinggroups.Project, []uuid.UUID) {
 	t.Helper()
 	ctx := testContext(t)
 	p := f.project(t, title, "900")
@@ -686,18 +755,25 @@ func (f projectFixture) bigWiRef(t *testing.T, title string) (workinggroups.Proj
 		}
 		offers = append(offers, p.Items[0].Offers[i].ID)
 	}
-	p, err := f.service.SetProjectOfferFile(ctx, f.lead, p.ID, offers[0], pdfUpload("offer.pdf"), nil)
-	if err != nil {
-		t.Fatal(err)
+	p, err := f.service.SetProjectOfferFile(ctx, f.lead, p.ID, offers[1], pdfUpload("offer-b.pdf"), nil)
+	if err != nil || !p.Items[0].Offers[1].HasFile {
+		t.Fatalf("offer file: %v", err)
 	}
-	return f.approve(t, f.submit(t, p), workinggroups.PaidFromExternal), offers
+	return p, offers
+}
+
+// bigWiRef is a project withOffers that was approved as paid by somebody else: its Projektantrag has to be signed.
+func (f projectFixture) bigWiRef(t *testing.T, title string) (workinggroups.Project, []uuid.UUID) {
+	t.Helper()
+	p, offers := f.withOffers(t, title)
+	return f.approve(t, f.submit(t, p), workinggroups.BudgetExternal), offers
 }
 
 func (f projectFixture) plannedIn(t *testing.T, who authorization.Principal, projectID uuid.UUID, itemID *uuid.UUID) error {
 	t.Helper()
 	link := "https://shop.example/x"
 	_, err := f.service.CreatePurchases(testContext(t), who, workinggroups.CreatePurchasesInput{
-		GroupID: f.group.ID, How: workinggroups.HowSelf, ProjectID: &projectID, ProjectItemID: itemID,
+		GroupID: &f.group.ID, How: workinggroups.HowSelf, ProjectID: &projectID, ProjectItemID: itemID,
 		Items: []workinggroups.PurchaseItemInput{{Item: "Thing", Link: &link, Quantity: 1, UnitPrice: "5"}},
 	}, nil)
 	return err
@@ -714,12 +790,12 @@ func TestWorkingGroupPlannedPurchasesNeedTheLeadOrRequesterAndAnOpenPlan(t *test
 	}
 	// A project of another group and an item of another project are refused.
 	foreign, err := f.service.CreateProject(ctx, f.otherMember, workinggroups.CreateProjectInput{
-		GroupID: f.otherGroup.ID, ProjectFields: workinggroups.ProjectFields{Title: "Foreign", People: 1, PlannedIncome: "0"},
+		GroupID: &f.otherGroup.ID, ProjectFields: workinggroups.ProjectFields{Title: "Foreign", People: 1, PlannedIncome: "0", Budget: workinggroups.BudgetChoice{Source: workinggroups.BudgetShared}},
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.plannedIn(t, f.lead, foreign.ID, nil); !apperror.IsCode(err, "validation_failed") {
+	if err := f.plannedIn(t, f.lead, foreign.ID, nil); !apperror.IsCode(err, "not_found") {
 		t.Fatalf("cross-group project: %v", err)
 	}
 	other := f.project(t, "Other", "10")
@@ -746,7 +822,7 @@ func TestWorkingGroupPlannedPurchasesNeedTheLeadOrRequesterAndAnOpenPlan(t *test
 	// A running project takes normal purchases.
 	run := f.project(t, "Running", "40")
 	f.planned(t, run, "40")
-	run = f.approve(t, f.submit(t, f.get(t, run.ID)), workinggroups.PaidFromGroup)
+	run = f.approve(t, f.submit(t, f.get(t, run.ID)), workinggroups.BudgetGroup)
 	if err := f.plannedIn(t, f.member, run.ID, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -755,7 +831,7 @@ func TestWorkingGroupPlannedPurchasesNeedTheLeadOrRequesterAndAnOpenPlan(t *test
 			t.Fatal("running projects must not get planned purchases")
 		}
 	}
-	run, err = f.service.CompleteProject(ctx, f.lead, run.ID, f.get(t, run.ID).Version, "", nil)
+	run, err = f.service.CompleteProject(ctx, f.finance, run.ID, f.get(t, run.ID).Version, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -778,20 +854,20 @@ func TestWorkingGroupDeleteCountsAndCleansProjectFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	project := ids.New()
-	mergeExec(t, f.pool, `INSERT INTO working_group_projects(id, group_id, title, request_pdf_file_id) VALUES($1, $2, 'Draft', $3)`, project, group.ID, stored.ID)
+	mergeExec(t, f.pool, `INSERT INTO working_group_projects(id, group_id, title, budget_source, awareness_file_id) VALUES($1, $2, 'Draft', 'shared', $3)`, project, group.ID, stored.ID)
 	got, err := workinggroupsdb.New(f.pool).ListWorkingGroupFileIDs(ctx, group.ID)
 	if err != nil || len(got) != 1 || got[0] != stored.ID {
 		t.Fatalf("file ids = %v %v", got, err)
 	}
 	// A draft is no finance record; a running project blocks like one.
-	mergeExec(t, f.pool, `UPDATE working_group_projects SET status = 'running', paid_from = 'group' WHERE id = $1`, project)
+	mergeExec(t, f.pool, `UPDATE working_group_projects SET status = 'running' WHERE id = $1`, project)
 	requireAppError(t, f.service.Delete(ctx, f.manager, group.ID, nil), http.StatusConflict, "working_group_has_finances")
 	mergeExec(t, f.pool, `UPDATE working_group_projects SET status = 'draft' WHERE id = $1`, project)
 	if err := f.service.Delete(ctx, both, group.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := f.fileService.Open(ctx, stored.ID); err == nil {
-		t.Fatal("the request PDF must be deleted with the group")
+		t.Fatal("the awareness concept must be deleted with the group")
 	}
 }
 
@@ -807,7 +883,7 @@ func TestWorkingGroupProjectMailSurvivesQuotesInNamesAndRefusesControlCharacters
 	}
 	link := "https://shop.example/m"
 	items, err := f.service.CreatePurchases(ctx, f.lead, workinggroups.CreatePurchasesInput{
-		GroupID: f.group.ID, How: workinggroups.HowSelf, ProjectID: &p.ID, ProjectItemID: &p.Items[0].ID,
+		GroupID: &f.group.ID, How: workinggroups.HowSelf, ProjectID: &p.ID, ProjectItemID: &p.Items[0].ID,
 		Items: []workinggroups.PurchaseItemInput{{Item: "27\" Monitor", Link: &link, Quantity: 1, UnitPrice: "900"}},
 	}, nil)
 	if err != nil {
@@ -816,9 +892,10 @@ func TestWorkingGroupProjectMailSurvivesQuotesInNamesAndRefusesControlCharacters
 	if _, err := f.service.SetAttachment(ctx, f.lead, items[0].ID, pdfUpload("cart.pdf"), nil); err != nil {
 		t.Fatal(err)
 	}
-	p = f.approve(t, f.submit(t, f.get(t, p.ID)), workinggroups.PaidFromExternal)
-	if f.mail.count() != 1 {
-		t.Fatalf("mails = %d (%+v)", f.mail.count(), p)
+	p = f.approve(t, f.submit(t, f.get(t, p.ID)), workinggroups.BudgetExternal)
+	form := f.sign(t, f.finance, formOf(t, p, workinggroups.FormProjectRequest))
+	if _, err := f.service.SendForm(ctx, f.finance, form.ID, form.Version, false, nil); err != nil || f.mail.count() != 1 {
+		t.Fatalf("send: %v, mails %d", err, f.mail.count())
 	}
 	found := false
 	for _, name := range f.mail.sent[0].names() {
@@ -831,7 +908,7 @@ func TestWorkingGroupProjectMailSurvivesQuotesInNamesAndRefusesControlCharacters
 		t.Fatalf("names = %v", f.mail.sent[0].names())
 	}
 	for _, bad := range []string{"line\nbreak", "tab\there", "nul\x00"} {
-		if _, err := f.service.CreateProjectItem(ctx, f.lead, p.ID, workinggroups.ProjectItemInput{Text: bad, PlannedAmount: "1"}, nil); err == nil {
+		if _, err := f.service.CreateProjectItem(ctx, f.lead, p.ID, workinggroups.ProjectItemInput{Text: bad, Quantity: 1, UnitPrice: "1"}, nil); err == nil {
 			t.Fatalf("item text %q accepted", bad)
 		}
 	}
@@ -839,11 +916,11 @@ func TestWorkingGroupProjectMailSurvivesQuotesInNamesAndRefusesControlCharacters
 	if _, err := f.service.CreateProjectOffer(ctx, f.lead, d.ID, d.Items[0].ID, workinggroups.ProjectOfferInput{Shop: "bad\nshop", Price: "1"}, nil); err == nil {
 		t.Fatal("shop with a line break accepted")
 	}
-	if _, err := f.service.CreateProject(ctx, f.lead, workinggroups.CreateProjectInput{GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "a\rb", People: 1, PlannedIncome: "0"}}, nil); err == nil {
+	if _, err := f.service.CreateProject(ctx, f.lead, workinggroups.CreateProjectInput{GroupID: &f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "a\rb", People: 1, PlannedIncome: "0", Budget: workinggroups.BudgetChoice{Source: workinggroups.BudgetShared}}}, nil); err == nil {
 		t.Fatal("title with a carriage return accepted")
 	}
 	if _, err := f.service.CreatePurchases(ctx, f.member, workinggroups.CreatePurchasesInput{
-		GroupID: f.group.ID, How: workinggroups.HowSelf, Items: []workinggroups.PurchaseItemInput{{Item: "x\ny", Quantity: 1, UnitPrice: "1"}},
+		GroupID: &f.group.ID, How: workinggroups.HowSelf, Items: []workinggroups.PurchaseItemInput{{Item: "x\ny", Quantity: 1, UnitPrice: "1"}},
 	}, nil); err == nil {
 		t.Fatal("purchase item with a line break accepted")
 	}
@@ -852,22 +929,28 @@ func TestWorkingGroupProjectMailSurvivesQuotesInNamesAndRefusesControlCharacters
 func TestWorkingGroupProjectIdsOfAnotherProjectAreRefused(t *testing.T) {
 	f := newProjectFixture(t, "wgp-cross")
 	ctx := testContext(t)
-	p1, offers1 := f.bigWiRef(t, "One")
+	p1, offers1 := f.withOffers(t, "One")
+	p1 = f.submit(t, p1)
 	p2, offers2 := f.bigWiRef(t, "Two")
 	// Operations on project one with the item or offer of project two do not find them.
 	_, err := f.service.SetProjectOfferFile(ctx, f.finance, p1.ID, offers2[1], pdfUpload("x.pdf"), nil)
 	is(t, err, apperror.NotFound)
-	_, _, err = f.service.OpenProjectOfferFile(ctx, f.finance, p1.ID, offers2[0])
+	_, _, err = f.service.OpenProjectOfferFile(ctx, f.finance, p1.ID, offers2[1])
 	is(t, err, apperror.NotFound)
 	_, err = f.service.DeleteProjectOffer(ctx, f.finance, p1.ID, offers2[0], nil)
 	is(t, err, apperror.NotFound)
-	_, err = f.service.UpdateProjectItem(ctx, f.finance, p1.ID, p2.Items[0].ID, workinggroups.ProjectItemInput{Text: "x", PlannedAmount: "1"}, nil)
+	_, err = f.service.UpdateProjectItem(ctx, f.finance, p1.ID, p2.Items[0].ID, workinggroups.ProjectItemInput{Text: "x", Quantity: 1, UnitPrice: "1"}, nil)
 	is(t, err, apperror.NotFound)
 	_, err = f.service.DeleteProjectItem(ctx, f.finance, p1.ID, p2.Items[0].ID, nil)
 	is(t, err, apperror.NotFound)
 	_, err = f.service.CreateProjectOffer(ctx, f.finance, p1.ID, p2.Items[0].ID, workinggroups.ProjectOfferInput{Shop: "x", Price: "1"}, nil)
 	is(t, err, apperror.NotFound)
+	// The plan cannot change while it is written on the Projektantrag.
+	p1 = f.approve(t, f.get(t, p1.ID), workinggroups.BudgetExternal)
+	_, err = f.service.DeleteProjectItem(ctx, f.finance, p1.ID, p1.Items[0].ID, nil)
+	requireAppError(t, err, http.StatusConflict, "working_group_project_state")
 	// The decision cannot choose an offer of another project.
+	p1 = f.handInRequest(t, p1)
 	_, err = f.service.RecordWiRefDecision(ctx, f.finance, p1.ID, workinggroups.WiRefDecisionInput{
 		ExpectedVersion: f.get(t, p1.ID).Version, Number: "PA-1",
 		ChosenOffers: []workinggroups.ChosenOffer{{ItemID: p1.Items[0].ID, OfferID: offers2[1]}},
@@ -875,90 +958,19 @@ func TestWorkingGroupProjectIdsOfAnotherProjectAreRefused(t *testing.T) {
 	if !apperror.IsCode(err, "validation_failed") {
 		t.Fatalf("foreign offer: %v", err)
 	}
-	// Reading: outsiders see nothing, a plain member may read the offer but not the sent request.
-	_, _, err = f.service.OpenProjectOfferFile(ctx, f.outsider, p1.ID, offers1[0])
+	// Reading: outsiders see nothing, a plain member may read the offer and the Projektantrag, which shows no account number.
+	_, _, err = f.service.OpenProjectOfferFile(ctx, f.outsider, p1.ID, offers1[1])
 	is(t, err, apperror.NotFound)
-	if _, reader, err := f.service.OpenProjectOfferFile(ctx, f.member, p1.ID, offers1[0]); err != nil {
+	if _, reader, err := f.service.OpenProjectOfferFile(ctx, f.member, p1.ID, offers1[1]); err != nil {
 		t.Fatal(err)
 	} else {
 		_ = reader.Close()
 	}
-	_, _, err = f.service.OpenProjectRequestPDF(ctx, f.member, p1.ID)
-	is(t, err, apperror.PermissionDenied)
-}
-
-func TestWorkingGroupSendNeedsASignatureAndRecordsTheSigner(t *testing.T) {
-	f := newProjectFixture(t, "wgp-signer")
-	ctx := testContext(t)
-	p := f.project(t, "Unsigned", "60")
-	f.planned(t, p, "60")
-	// Approved without a signature: it does not need the wiRef.
-	p, err := f.service.ApproveProject(ctx, f.finance, f.submit(t, f.get(t, p.ID)).ID, workinggroups.ApproveProjectInput{
-		ExpectedVersion: f.get(t, p.ID).Version, PaidFrom: workinggroups.PaidFromGroup,
-	}, nil)
-	if err != nil || p.Status != workinggroups.ProjectRunning {
-		t.Fatalf("approve: %v", err)
-	}
-	p, err = f.service.SetProjectPaidFrom(ctx, f.finance, p.ID, p.Version, workinggroups.PaidFromExternal, "", nil)
-	if err != nil || !p.WiRefRequestPending || !p.SignatureMissing {
-		t.Fatalf("paid from: %+v %v", p, err)
-	}
-	_ = f.service.DeleteFinanceSignature(ctx, f.finance, nil)
-	_, err = f.service.SendProjectToWiRef(ctx, f.finance, p.ID, p.Version, workinggroups.RequestFormInput{}, nil)
-	if !apperror.IsCode(err, "signature_required") || f.mail.count() != 0 {
-		t.Fatalf("send without signature: %v mails %d", err, f.mail.count())
-	}
-	p, err = f.service.SendProjectToWiRef(ctx, f.finance, p.ID, p.Version, workinggroups.RequestFormInput{Signature: f.signature}, nil)
-	if err != nil || p.WiRefRequestPending || p.SignatureMissing || f.mail.count() != 1 {
-		t.Fatalf("send: %+v %v", p, err)
-	}
-	assertCount(t, f.pool, `SELECT count(*) FROM working_group_projects WHERE id = $1 AND request_signed_by = (SELECT person_id FROM accounts WHERE id = $2)`, 1, p.ID, f.finance.AccountID)
-}
-
-func (f projectFixture) savedSignature(t *testing.T, person uuid.UUID) uuid.UUID {
-	t.Helper()
-	stored, err := f.fileService.StoreBytes(testContext(t), f.finance, "s.png", "image/png", f.signature, nil)
-	if err != nil {
+	if _, _, err = f.service.OpenFormPDF(ctx, f.member, formOf(t, p2, workinggroups.FormProjectRequest).ID); err != nil {
 		t.Fatal(err)
 	}
-	mergeExec(t, f.pool, `INSERT INTO working_group_finance_signatures(person_id, file_id) VALUES($1, $2)`, person, stored.ID)
-	return stored.ID
-}
-
-func TestSavedSignatureFilesAreDeletedWithMergeAndPersonDeletion(t *testing.T) {
-	f := newProjectFixture(t, "wgp-sigfile")
-	ctx := testContext(t)
-	actor, _ := groupPrincipal(t, f.pool, "wgp-sigfile-actor", append(mergePermissions, "people.delete")...)
-	target := insertGroupPerson(t, f.pool, "wgp-sigfile-target@example.test")
-	source := insertGroupPerson(t, f.pool, "wgp-sigfile-source@example.test")
-	targetFile, sourceFile := f.savedSignature(t, target), f.savedSignature(t, source)
-	if _, err := people.NewService(f.pool, f.fileService).Merge(ctx, actor, people.MergeInput{
-		MergeSelection:   people.MergeSelection{TargetPersonID: target, SourcePersonIDs: []uuid.UUID{source}},
-		ExpectedVersions: mergeVersions(t, f.pool, target, source),
-	}, nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, reader, err := f.fileService.Open(ctx, targetFile); err != nil {
-		t.Fatalf("the target keeps its signature: %v", err)
-	} else {
-		_ = reader.Close()
-	}
-	if _, _, err := f.fileService.Open(ctx, sourceFile); err == nil {
-		t.Fatal("the merged person's signature file must be deleted")
-	}
-	// Deleting a person with a signature deletes the file too.
-	doomed := insertGroupPerson(t, f.pool, "wgp-sigfile-doomed@example.test")
-	doomedFile := f.savedSignature(t, doomed)
-	var version int64
-	if err := f.pool.QueryRow(ctx, `SELECT version FROM people WHERE id = $1`, doomed).Scan(&version); err != nil {
-		t.Fatal(err)
-	}
-	if err := people.NewService(f.pool, f.fileService).Delete(ctx, actor, doomed, version, nil); err != nil {
-		t.Skipf("the fixture person cannot be deleted here: %v", err)
-	}
-	if _, _, err := f.fileService.Open(ctx, doomedFile); err == nil {
-		t.Fatal("the deleted person's signature file must be deleted")
-	}
+	_, _, err = f.service.OpenFormPDF(ctx, f.outsider, formOf(t, p2, workinggroups.FormProjectRequest).ID)
+	is(t, err, apperror.NotFound)
 }
 
 func TestWorkingGroupProjectItemOffersWaiverIsForFinanceManagersAndReplacesTheOffers(t *testing.T) {
@@ -984,27 +996,23 @@ func TestWorkingGroupProjectItemOffersWaiverIsForFinanceManagersAndReplacesTheOf
 	_, err = f.service.SetProjectItemOffersWaiver(ctx, f.finance, p.ID, other.Items[0].ID, p.Version, true, nil)
 	is(t, err, apperror.NotFound)
 
-	// An exempt item needs a purchase with a link or a file like an item below the threshold.
+	// An exempt item is like one below the threshold.
 	p, err = f.service.SetProjectItemOffersWaiver(ctx, f.finance, p.ID, item, p.Version, true, nil)
 	if err != nil || !p.Items[0].OffersWaived || p.Items[0].NeedsOffers ||
-		len(p.Checklist.Open) != 1 || p.Checklist.Open[0] != "item_needs_purchase:"+item.String() {
+		!p.Checklist.Complete {
 		t.Fatalf("waived: %+v %v", p, err)
 	}
 	last := p.History[len(p.History)-1]
 	if last.Status != "offers_waived" || last.Reason != "Part" {
 		t.Fatalf("history = %+v", last)
 	}
-	f.planned(t, p, "600")
-	if p = f.get(t, p.ID); !p.Checklist.Complete {
-		t.Fatalf("checklist = %+v", p.Checklist)
-	}
 	// A finance manager may edit the exempt item and keep the exception.
-	p, err = f.service.UpdateProjectItem(ctx, f.finance, p.ID, item, workinggroups.ProjectItemInput{Text: "Part", PlannedAmount: "650"}, nil)
+	p, err = f.service.UpdateProjectItem(ctx, f.finance, p.ID, item, workinggroups.ProjectItemInput{Text: "Part", Quantity: 1, UnitPrice: "650"}, nil)
 	if err != nil || !p.Items[0].OffersWaived {
 		t.Fatalf("finance edit: %+v %v", p.Items[0], err)
 	}
 	// When the lead changes what the item costs, the exception ends.
-	p, err = f.service.UpdateProjectItem(ctx, f.lead, p.ID, item, workinggroups.ProjectItemInput{Text: "Part", PlannedAmount: "25000"}, nil)
+	p, err = f.service.UpdateProjectItem(ctx, f.lead, p.ID, item, workinggroups.ProjectItemInput{Text: "Part", Quantity: 1, UnitPrice: "25000"}, nil)
 	if err != nil || p.Items[0].OffersWaived || !p.Items[0].NeedsOffers || p.History[len(p.History)-1].Status != "offers_required" {
 		t.Fatalf("lead edit: %+v %v", p.Items[0], err)
 	}
@@ -1033,6 +1041,7 @@ func TestWorkingGroupProjectItemOffersWaiverIsForFinanceManagersAndReplacesTheOf
 	if err != nil {
 		t.Fatal(err)
 	}
+	w = f.handInRequest(t, w)
 	w, err = f.service.RecordWiRefDecision(ctx, f.finance, w.ID, workinggroups.WiRefDecisionInput{ExpectedVersion: w.Version, Number: "PA-W"}, nil)
 	if err != nil || w.Status != workinggroups.ProjectRunning {
 		t.Fatalf("decision: %+v %v", w, err)
@@ -1052,24 +1061,17 @@ func TestWorkingGroupProjectItemOffersWaiverIsForFinanceManagersAndReplacesTheOf
 // approved (reserved) nor once they are bought (spent). Purchases outside the project still count.
 func TestWorkingGroupExternallyPaidProjectLeavesTheGroupBudgetAlone(t *testing.T) {
 	f := newProjectFixture(t, "wgp-ext")
-	ctx := testContext(t)
 	p := f.project(t, "Sponsored", "60")
 	pu := f.planned(t, p, "60")
-	p = f.approve(t, f.submit(t, f.get(t, p.ID)), workinggroups.PaidFromGroup)
+	p = f.approve(t, f.submit(t, f.get(t, p.ID)), workinggroups.BudgetGroup)
 	if g := f.groupFigures(t); g.Reserved != "60.00" || g.Spent != "0.00" {
 		t.Fatalf("group-paid figures = %+v", g)
 	}
-	p, err := f.service.SetProjectPaidFrom(ctx, f.finance, p.ID, p.Version, workinggroups.PaidFromExternal, "Sponsor pays", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	f.setBudget(t, p, workinggroups.BudgetExternal, "Sponsor pays")
 	if g := f.groupFigures(t); g.Reserved != "0.00" || g.Spent != "0.00" {
 		t.Fatalf("external figures while approved = %+v", g)
 	}
-	pu = f.getPurchase(t, pu.ID)
-	if _, err := f.service.HandInReceipt(ctx, f.lead, pu.ID, workinggroups.ReceiptInput{
-		ExpectedVersion: pu.Version, Amount: "58.00", File: pdfUpload("receipt.pdf"),
-	}, nil); err != nil {
+	if _, err := f.handIn(t, f.lead, pu.ID, "58.00"); err != nil {
 		t.Fatal(err)
 	}
 	if g := f.groupFigures(t); g.Reserved != "0.00" || g.Spent != "0.00" || g.Free != g.Given {
@@ -1097,28 +1099,33 @@ func TestWorkingGroupManagementActsAsLeadButDoesNotDecide(t *testing.T) {
 	is(t, err, apperror.PermissionDenied)
 	_, err = f.service.DeclineProject(ctx, f.manager, p.ID, p.Version, "No", nil)
 	is(t, err, apperror.PermissionDenied)
-	_, err = f.service.ApproveProject(ctx, f.manager, p.ID, workinggroups.ApproveProjectInput{
-		ExpectedVersion: p.Version, PaidFrom: workinggroups.PaidFromGroup, Form: workinggroups.RequestFormInput{Signature: f.signature},
-	}, nil)
+	_, err = f.service.ApproveProject(ctx, f.manager, p.ID, workinggroups.ApproveProjectInput{ExpectedVersion: p.Version}, nil)
 	is(t, err, apperror.PermissionDenied)
-	p = f.approve(t, p, workinggroups.PaidFromGroup)
-	_, err = f.service.SetProjectPaidFrom(ctx, f.manager, p.ID, p.Version, workinggroups.PaidFromExternal, "", nil)
+	p = f.approve(t, p, workinggroups.BudgetGroup)
+	_, err = f.service.SetProjectBudget(ctx, f.manager, p.ID, p.Version, f.budget(workinggroups.BudgetExternal), "", nil)
 	is(t, err, apperror.PermissionDenied)
-	if seen := mustGet(t, f, f.manager, p.ID); seen.RequestForm != nil || !seen.CanComplete || seen.CanDecide {
+	if seen := mustGet(t, f, f.manager, p.ID); seen.CanComplete || seen.CanDecide {
 		t.Fatalf("manager view = %+v", seen)
 	}
 
 	pu = f.getPurchase(t, pu.ID)
 	_, err = f.service.DeclinePurchase(ctx, f.manager, pu.ID, pu.Version, nil, nil)
 	is(t, err, apperror.PermissionDenied)
-	pu, err = f.service.HandInReceipt(ctx, f.manager, pu.ID, workinggroups.ReceiptInput{
-		ExpectedVersion: pu.Version, Amount: "39.00", File: pdfUpload("receipt.pdf"),
-	}, nil)
-	if err != nil || pu.Status != workinggroups.PurchaseBought {
-		t.Fatalf("manager hands in the receipt: %+v %v", pu, err)
+	form, err := f.handIn(t, f.manager, pu.ID, "39.00")
+	if err != nil {
+		t.Fatalf("manager hands in the invoice: %v", err)
 	}
-	_, err = f.service.MarkPurchaseRefunded(ctx, f.manager, pu.ID, pu.Version, nil)
+	_, err = f.service.SendForm(ctx, f.manager, form.ID, form.Version, true, nil)
 	is(t, err, apperror.PermissionDenied)
+	// The lead closes the project once everything is paid.
+	_, err = f.service.CompleteProject(ctx, f.manager, p.ID, f.get(t, p.ID).Version, "Done", nil)
+	requireAppError(t, err, http.StatusConflict, "project_unsettled")
+	if form, err = f.service.SendForm(ctx, f.finance, form.ID, form.Version, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.service.FinishForm(ctx, f.finance, form.ID, form.Version, nil); err != nil {
+		t.Fatal(err)
+	}
 
 	if p, err = f.service.CompleteProject(ctx, f.manager, p.ID, f.get(t, p.ID).Version, "Done", nil); err != nil || p.Status != workinggroups.ProjectCompleted {
 		t.Fatalf("manager completes: %+v %v", p, err)
@@ -1135,19 +1142,19 @@ func TestWorkingGroupManagementActsAsLeadButDoesNotDecide(t *testing.T) {
 }
 
 // Who pays a project cannot change once one of its counted purchases is in a closed period: the closed figures stay.
-func TestWorkingGroupPaidFromCannotChangeClosedPeriodFigures(t *testing.T) {
+func TestWorkingGroupProjectBudgetCannotChangeClosedPeriodFigures(t *testing.T) {
 	f := newProjectFixture(t, "wgp-closed")
 	ctx := testContext(t)
 	p := f.project(t, "Closed", "30")
 	f.planned(t, p, "30")
-	p = f.approve(t, f.submit(t, f.get(t, p.ID)), workinggroups.PaidFromGroup)
+	p = f.approve(t, f.submit(t, f.get(t, p.ID)), workinggroups.BudgetGroup)
 	before := f.groupFigures(t)
 	if _, err := f.service.ClosePeriod(ctx, f.finance, f.period.ID, f.period.Version, nil); err != nil {
 		t.Fatal(err)
 	}
-	_, err := f.service.SetProjectPaidFrom(ctx, f.finance, p.ID, p.Version, workinggroups.PaidFromExternal, "", nil)
+	_, err := f.service.SetProjectBudget(ctx, f.finance, p.ID, p.Version, f.budget(workinggroups.BudgetExternal), "", nil)
 	if !apperror.IsCode(err, "budget_period_closed") {
-		t.Fatalf("paid from after closing = %v", err)
+		t.Fatalf("budget after closing = %v", err)
 	}
 	if after := f.groupFigures(t); after != before {
 		t.Fatalf("closed figures changed: %+v -> %+v", before, after)
@@ -1158,7 +1165,7 @@ func TestWorkingGroupPurchaseInADraftWithoutAnItemBringsItsOwnPlanLine(t *testin
 	f := newProjectFixture(t, "wgp-ownline")
 	ctx := testContext(t)
 	p, err := f.service.CreateProject(ctx, f.lead, workinggroups.CreateProjectInput{
-		GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "Rack", Goal: "g", Benefit: "b", People: 0, PlannedIncome: "0"},
+		GroupID: &f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "Rack", Goal: "g", PlannedIncome: "0", StartsOn: f.day(1), EndsOn: f.day(1), Budget: f.budget(workinggroups.BudgetShared)},
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -1166,7 +1173,7 @@ func TestWorkingGroupPurchaseInADraftWithoutAnItemBringsItsOwnPlanLine(t *testin
 	// A bare shop address is read as https.
 	bare := "  3djake.com/filament "
 	bought, err := f.service.CreatePurchases(ctx, f.lead, workinggroups.CreatePurchasesInput{
-		GroupID: f.group.ID, How: workinggroups.HowCentral, ProjectID: &p.ID,
+		GroupID: &f.group.ID, How: workinggroups.HowCentral, ProjectID: &p.ID,
 		Items: []workinggroups.PurchaseItemInput{{Item: "Filament", Link: &bare, Quantity: 5, UnitPrice: "16"}},
 	}, nil)
 	if err != nil {
@@ -1184,7 +1191,7 @@ func TestWorkingGroupPurchaseInADraftWithoutAnItemBringsItsOwnPlanLine(t *testin
 	}
 	insecure := "http://shop.example"
 	_, err = f.service.CreatePurchases(ctx, f.lead, workinggroups.CreatePurchasesInput{
-		GroupID: f.group.ID, How: workinggroups.HowCentral, ProjectID: &p.ID,
+		GroupID: &f.group.ID, How: workinggroups.HowCentral, ProjectID: &p.ID,
 		Items: []workinggroups.PurchaseItemInput{{Item: "Nozzle", Link: &insecure, Quantity: 1, UnitPrice: "5"}},
 	}, nil)
 	if !apperror.IsCode(err, "validation_failed") {
@@ -1196,14 +1203,14 @@ func TestWorkingGroupPurchaseOutsideThePlanCanBePutIntoIt(t *testing.T) {
 	f := newProjectFixture(t, "wgp-toplan")
 	ctx := testContext(t)
 	p, err := f.service.CreateProject(ctx, f.lead, workinggroups.CreateProjectInput{
-		GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "Rack", Goal: "g", Benefit: "b", People: 1, PlannedIncome: "0"},
+		GroupID: &f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "Rack", Goal: "g", People: 1, PlannedIncome: "0", StartsOn: f.day(1), EndsOn: f.day(1), Budget: f.budget(workinggroups.BudgetShared)},
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	link := "https://shop.example/filament"
 	bought, err := f.service.CreatePurchases(ctx, f.lead, workinggroups.CreatePurchasesInput{
-		GroupID: f.group.ID, How: workinggroups.HowCentral, ProjectID: &p.ID,
+		GroupID: &f.group.ID, How: workinggroups.HowCentral, ProjectID: &p.ID,
 		Items: []workinggroups.PurchaseItemInput{{Item: "Filament", Link: &link, Quantity: 5, UnitPrice: "16"}},
 	}, nil)
 	if err != nil {
@@ -1233,7 +1240,7 @@ func TestWorkingGroupPurchaseOutsideThePlanCanBePutIntoIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	other, err := f.service.CreateProject(ctx, f.lead, workinggroups.CreateProjectInput{
-		GroupID: f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "Other", People: 1, PlannedIncome: "0"},
+		GroupID: &f.group.ID, ProjectFields: workinggroups.ProjectFields{Title: "Other", People: 1, PlannedIncome: "0", Budget: workinggroups.BudgetChoice{Source: workinggroups.BudgetShared}},
 	}, nil)
 	if err != nil {
 		t.Fatal(err)

@@ -1131,11 +1131,11 @@ SELECT receipt_file_id FROM working_group_purchases WHERE receipt_file_id IS NOT
 UNION
 SELECT file_id FROM working_group_project_offers WHERE file_id IS NOT NULL
 UNION
-SELECT request_signature_file_id FROM working_group_projects WHERE request_signature_file_id IS NOT NULL
+SELECT awareness_file_id FROM working_group_projects WHERE awareness_file_id IS NOT NULL
 UNION
-SELECT request_pdf_file_id FROM working_group_projects WHERE request_pdf_file_id IS NOT NULL
+SELECT signed_file_id FROM working_group_forms WHERE signed_file_id IS NOT NULL
 UNION
-SELECT file_id FROM working_group_finance_signatures
+SELECT file_id FROM working_group_form_invoices WHERE file_id IS NOT NULL
 UNION
 SELECT invoice_file_id FROM working_group_purchase_orders WHERE invoice_file_id IS NOT NULL
 UNION
@@ -1221,7 +1221,12 @@ WITH purchases AS (
 ), orders AS (
     UPDATE working_group_purchase_orders SET shop = 'Shop' RETURNING 1
 ), projects AS (
-    UPDATE working_group_projects SET title = 'Project', goal = '', benefit = '', completion_report = NULL, request_form = NULL RETURNING 1
+    UPDATE working_group_projects SET title = 'Project', goal = '', completion_report = NULL RETURNING 1
+), forms AS (
+    UPDATE working_group_forms SET title = 'Form', payee_name = CASE WHEN payee_name IS NOT NULL THEN 'Company' END, iban = NULL,
+        signatures = '[]', answer_reason = NULL RETURNING 1
+), form_invoices AS (
+    UPDATE working_group_form_invoices SET text = 'Invoice' RETURNING 1
 ), project_items AS (
     UPDATE working_group_project_items SET text = 'Item', link = NULL, note = NULL RETURNING 1
 ), project_offers AS (

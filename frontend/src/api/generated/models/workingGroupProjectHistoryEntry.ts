@@ -21,7 +21,7 @@
 import type { WorkingGroupPerson } from './workingGroupPerson';
 
 export interface WorkingGroupProjectHistoryEntry {
-  /** A project status, or `paid_from`, `advance_received`, `wiref_request_sent`. */
+  /** A project status, or `budget_changed`, `htu_returned`, `htu_declined`, `htu_approved`, `htu_request_sent`, `advance_asked`, `advance_received`, `advance_returned`, `reopened`; older entries also `paid_from`, `wiref_request_sent`. */
   status: string;
   actor?: WorkingGroupPerson | null;
   reason?: string;

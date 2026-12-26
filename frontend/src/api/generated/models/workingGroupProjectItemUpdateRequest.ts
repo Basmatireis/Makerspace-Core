@@ -28,7 +28,12 @@ export interface WorkingGroupProjectItemUpdateRequest {
      * @maxLength 160
      */
   text: string;
-  plannedAmount: Money;
+  /**
+     * @minimum 1
+     * @maximum 100000
+     */
+  quantity: number;
+  unitPrice: Money;
   /**
      * An https link.
      * @maxLength 300

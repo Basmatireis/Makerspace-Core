@@ -33,7 +33,13 @@ func uuidTexts(values []uuid.UUID) []string {
 	return texts
 }
 
-func (s *Service) queryOrders(ctx context.Context, q *workinggroupsdb.Queries, id *uuid.UUID, limit int32) ([]PurchaseOrder, error) {
+func (s *Service) queryOrders(
+	ctx context.Context,
+	q *workinggroupsdb.Queries,
+	p authorization.Principal,
+	id *uuid.UUID,
+	limit int32,
+) ([]PurchaseOrder, error) {
 	rows, err := q.ListWorkingGroupPurchaseOrders(ctx, workinggroupsdb.ListWorkingGroupPurchaseOrdersParams{OrderID: id, RowLimit: limit})
 	if err != nil {
 		return nil, err
@@ -50,6 +56,20 @@ func (s *Service) queryOrders(ctx context.Context, q *workinggroupsdb.Queries, i
 	for _, m := range members {
 		byOrder[m.OrderID] = append(byOrder[m.OrderID], m.ID)
 	}
+	links, err := q.ListWorkingGroupOrderForms(ctx, uuidTexts(orderIDs))
+	if err != nil {
+		return nil, err
+	}
+	formIDs := make([]uuid.UUID, 0, len(links))
+	formOf := map[uuid.UUID]uuid.UUID{}
+	for _, link := range links {
+		formIDs = append(formIDs, link.FormID)
+		formOf[link.OrderID] = link.FormID
+	}
+	forms, err := queryForms(ctx, q, p, formIDs, nil)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]PurchaseOrder, 0, len(rows))
 	for _, row := range rows {
 		purchaseIDs := byOrder[row.ID]
@@ -59,6 +79,7 @@ func (s *Service) queryOrders(ctx context.Context, q *workinggroupsdb.Queries, i
 		items = append(items, PurchaseOrder{
 			ID: row.ID, PeriodID: row.PeriodID, Shop: row.Shop, TotalAmount: moneyText(dbMoney(row.TotalAmount)),
 			Status: row.Status, ProjectRequestID: row.ProjectRequestID, ProjectNumber: row.ProjectNumber,
+			ProjectID: row.ProjectID, Form: findForm(forms, formOf[row.ID]),
 			PurchaseIDs: purchaseIDs, HasInvoice: row.HasInvoice, CreatedAt: row.CreatedAt,
 			ArrivedAt: timeValue(row.ArrivedAt), Version: row.Version,
 		})
@@ -66,8 +87,8 @@ func (s *Service) queryOrders(ctx context.Context, q *workinggroupsdb.Queries, i
 	return items, nil
 }
 
-func (s *Service) loadOrder(ctx context.Context, q *workinggroupsdb.Queries, id uuid.UUID) (PurchaseOrder, error) {
-	items, err := s.queryOrders(ctx, q, &id, 1)
+func (s *Service) loadOrder(ctx context.Context, q *workinggroupsdb.Queries, p authorization.Principal, id uuid.UUID) (PurchaseOrder, error) {
+	items, err := s.queryOrders(ctx, q, p, &id, 1)
 	if err != nil {
 		return PurchaseOrder{}, err
 	}
@@ -85,7 +106,7 @@ func (s *Service) ListOrders(ctx context.Context, p authorization.Principal) ([]
 	if err := requireFinance(p); err != nil {
 		return nil, false, err
 	}
-	items, err := s.queryOrders(ctx, workinggroupsdb.New(s.pool), nil, MaxOrderListRows+1)
+	items, err := s.queryOrders(ctx, workinggroupsdb.New(s.pool), p, nil, MaxOrderListRows+1)
 	if err != nil {
 		return nil, false, err
 	}
@@ -104,7 +125,7 @@ func (s *Service) GetOrder(ctx context.Context, p authorization.Principal, id uu
 	if err := requireFinance(p); err != nil {
 		return PurchaseOrder{}, err
 	}
-	return s.loadOrder(ctx, workinggroupsdb.New(s.pool), id)
+	return s.loadOrder(ctx, workinggroupsdb.New(s.pool), p, id)
 }
 
 // CreateOrder places a collective order for approved central purchases of one period and sets them to ordered.
@@ -161,7 +182,29 @@ func (s *Service) CreateOrder(
 			return err
 		}
 		var number *string
-		if input.ProjectRequestID == nil && total.GreaterThanOrEqual(dbMoney(rules.ProjectThreshold)) {
+		if input.ProjectID == nil && input.ProjectRequestID == nil {
+			// Purchases of one running project bring it along.
+			input.ProjectID = rows[0].ProjectID
+			for _, row := range rows {
+				if row.ProjectID == nil || input.ProjectID == nil || *row.ProjectID != *input.ProjectID {
+					input.ProjectID = nil
+				}
+			}
+		}
+		if input.ProjectID != nil {
+			if input.ProjectRequestID != nil {
+				return apperror.InvalidField("projectRequestId")
+			}
+			projects, err := s.queryProjects(ctx, q, p, ProjectFilter{}, input.ProjectID, 1, false)
+			if err != nil {
+				return err
+			}
+			if len(projects) == 0 || projects[0].Status != ProjectRunning {
+				return apperror.New(http.StatusUnprocessableEntity, "project_not_running", "The project is not running")
+			}
+			number = optionalMoney(projects[0].WiRefNumber)
+		}
+		if input.ProjectID == nil && input.ProjectRequestID == nil && total.GreaterThanOrEqual(dbMoney(rules.ProjectThreshold)) {
 			return apperror.New(http.StatusUnprocessableEntity, "project_request_required", "An order of this amount needs a project request")
 		}
 		if input.ProjectRequestID != nil {
@@ -177,7 +220,7 @@ func (s *Service) CreateOrder(
 		id := ids.New()
 		if err := q.CreateWorkingGroupPurchaseOrder(ctx, workinggroupsdb.CreateWorkingGroupPurchaseOrderParams{
 			ID: id, PeriodID: periodID, Shop: shop, TotalAmount: moneyText(total),
-			ProjectRequestID: input.ProjectRequestID, ProjectNumber: number,
+			ProjectRequestID: input.ProjectRequestID, ProjectNumber: number, ProjectID: input.ProjectID,
 		}); err != nil {
 			if isForeignKeyViolation(err) {
 				return apperror.New(http.StatusUnprocessableEntity, "project_request_unknown", "The project request does not exist")
@@ -190,7 +233,7 @@ func (s *Service) CreateOrder(
 			return err
 		}
 		if err := writeTaskAudit(ctx, tx, p, "working_group_purchase_order.created", "working_group_purchase_order", id, requestID,
-			[]string{"shop", "purchaseIds", "projectRequestId"}); err != nil {
+			[]string{"shop", "purchaseIds", "projectId", "projectRequestId"}); err != nil {
 			return err
 		}
 		for _, purchaseID := range purchaseIDs {
@@ -198,7 +241,7 @@ func (s *Service) CreateOrder(
 				return err
 			}
 		}
-		result, err = s.loadOrder(ctx, q, id)
+		result, err = s.loadOrder(ctx, q, p, id)
 		return err
 	})
 	return result, err
@@ -255,67 +298,13 @@ func (s *Service) MarkOrderArrived(
 				return err
 			}
 		}
-		result, err = s.loadOrder(ctx, q, id)
+		result, err = s.loadOrder(ctx, q, p, id)
 		return err
 	})
 	return result, err
 }
 
-// SetOrderInvoice attaches the invoice to an order, replacing an earlier file.
-func (s *Service) SetOrderInvoice(
-	ctx context.Context,
-	p authorization.Principal,
-	id uuid.UUID,
-	upload FileUpload,
-	requestID *uuid.UUID,
-) (result PurchaseOrder, err error) {
-	if err := requireRead(p); err != nil {
-		return PurchaseOrder{}, err
-	}
-	if err := requireFinance(p); err != nil {
-		return PurchaseOrder{}, err
-	}
-	if _, err := s.loadOrder(ctx, workinggroupsdb.New(s.pool), id); err != nil {
-		return PurchaseOrder{}, err
-	}
-	stored, err := s.storeFile(ctx, p, upload, requestID)
-	if err != nil {
-		return PurchaseOrder{}, err
-	}
-	var replaced *uuid.UUID
-	err = database.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		q := workinggroupsdb.New(tx)
-		order, err := q.LockWorkingGroupPurchaseOrder(ctx, id)
-		if err != nil {
-			return noRows(err)
-		}
-		period, err := q.ShareLockWorkingGroupBudgetPeriod(ctx, order.PeriodID)
-		if err != nil {
-			return err
-		}
-		if period.ClosedAt.Valid {
-			return periodClosedError()
-		}
-		fileID := stored.ID
-		if err := q.SetWorkingGroupPurchaseOrderInvoice(ctx, workinggroupsdb.SetWorkingGroupPurchaseOrderInvoiceParams{ID: id, FileID: &fileID}); err != nil {
-			return err
-		}
-		replaced = order.InvoiceFileID
-		if err := writeTaskAudit(ctx, tx, p, "working_group_purchase_order.invoice_set", "working_group_purchase_order", id, requestID, []string{"invoice"}); err != nil {
-			return err
-		}
-		result, err = s.loadOrder(ctx, q, id)
-		return err
-	})
-	if err != nil {
-		s.discardFiles(&stored.ID)
-		return PurchaseOrder{}, err
-	}
-	s.discardFiles(replaced)
-	return result, nil
-}
-
-// OpenOrderInvoice opens the invoice of an order. Finance managers only.
+// OpenOrderInvoice opens the invoice file an order got before there were forms. Finance managers only.
 func (s *Service) OpenOrderInvoice(ctx context.Context, p authorization.Principal, id uuid.UUID) (files.File, io.ReadCloser, error) {
 	if err := requireRead(p); err != nil {
 		return files.File{}, nil, err
@@ -460,19 +449,7 @@ func (s *Service) DeleteBooking(ctx context.Context, p authorization.Principal, 
 	})
 }
 
-// CheckOrderUpload is the refusal an upload handler runs before it reads the body.
-func (s *Service) CheckOrderUpload(ctx context.Context, p authorization.Principal, id uuid.UUID) error {
-	if err := requireRead(p); err != nil {
-		return err
-	}
-	if err := requireFinance(p); err != nil {
-		return err
-	}
-	_, err := s.loadOrder(ctx, workinggroupsdb.New(s.pool), id)
-	return err
-}
-
-// RemoveOrderInvoice deletes the invoice file of an order, in any period. Finance managers only.
+// RemoveOrderInvoice deletes the invoice file an order got before there were forms, in any period. Finance managers only.
 func (s *Service) RemoveOrderInvoice(ctx context.Context, p authorization.Principal, id uuid.UUID, requestID *uuid.UUID) error {
 	if err := requireRead(p); err != nil {
 		return err
@@ -491,7 +468,7 @@ func (s *Service) RemoveOrderInvoice(ctx context.Context, p authorization.Princi
 			return apperror.NotFound
 		}
 		replaced = order.InvoiceFileID
-		if err := q.SetWorkingGroupPurchaseOrderInvoice(ctx, workinggroupsdb.SetWorkingGroupPurchaseOrderInvoiceParams{ID: id}); err != nil {
+		if err := q.ClearWorkingGroupPurchaseOrderInvoice(ctx, id); err != nil {
 			return err
 		}
 		return writeTaskAudit(ctx, tx, p, "working_group_purchase_order.invoice_removed", "working_group_purchase_order", id, requestID, []string{"invoice"})

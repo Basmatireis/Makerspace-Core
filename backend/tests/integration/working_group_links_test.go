@@ -49,7 +49,7 @@ func TestWorkingGroupTicketAndTodoLinksFollowTheirPermissionsAndVisibility(t *te
 		t.Fatalf("both targets = %v", err)
 	}
 	foreign, err := f.service.CreatePurchases(ctx, f.otherMember, workinggroups.CreatePurchasesInput{
-		GroupID: f.otherGroup.ID, How: workinggroups.HowSelf,
+		GroupID: &f.otherGroup.ID, How: workinggroups.HowSelf,
 		Items: []workinggroups.PurchaseItemInput{{Item: "Foreign", Quantity: 1, UnitPrice: "5.00"}},
 	}, nil)
 	if err != nil {
@@ -275,7 +275,7 @@ func TestWorkingGroupActivityFollowsTheVisibilityOfItsRecords(t *testing.T) {
 	project := f.project(t, "Small", "80")
 	f.planned(t, project, "80")
 	project = f.submit(t, f.get(t, project.ID))
-	f.approve(t, project, workinggroups.PaidFromGroup)
+	f.approve(t, project, workinggroups.BudgetGroup)
 
 	feed := func(p authorization.Principal, limit *int) []workinggroups.ActivityEntry {
 		entries, err := f.service.ListActivity(ctx, p, f.group.ID, limit)
@@ -373,15 +373,15 @@ func TestWorkingGroupLinksCheckTheTargetBeforeTheVersionAndHideLinksInLists(t *t
 	ctx := testContext(t)
 	purchase := f.buy(t, f.member, workinggroups.HowSelf, "Lens", 1, "20.00")
 	foreign, err := f.service.CreatePurchases(ctx, f.otherMember, workinggroups.CreatePurchasesInput{
-		GroupID: f.otherGroup.ID, How: workinggroups.HowSelf,
+		GroupID: &f.otherGroup.ID, How: workinggroups.HowSelf,
 		Items: []workinggroups.PurchaseItemInput{{Item: "Foreign", Quantity: 1, UnitPrice: "5.00"}},
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	foreignProject, err := f.service.CreateProject(ctx, f.otherMember, workinggroups.CreateProjectInput{
-		GroupID:       f.otherGroup.ID,
-		ProjectFields: workinggroups.ProjectFields{Title: "Foreign project", Goal: "g", Benefit: "b", People: 1, PlannedIncome: "0"},
+		GroupID:       &f.otherGroup.ID,
+		ProjectFields: workinggroups.ProjectFields{Title: "Foreign project", Goal: "g", People: 1, PlannedIncome: "0", Budget: workinggroups.BudgetChoice{Source: workinggroups.BudgetShared}},
 	}, nil)
 	if err != nil {
 		t.Fatal(err)

@@ -30,4 +30,5 @@ export const WorkingGroupProjectStatus = {
   wiref: 'wiref',
   running: 'running',
   completed: 'completed',
+  stopped: 'stopped',
 } as const;

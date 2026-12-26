@@ -23,7 +23,8 @@ import type { WorkingGroupPurchaseHow } from './workingGroupPurchaseHow';
 import type { WorkingGroupPurchaseItemInput } from './workingGroupPurchaseItemInput';
 
 export interface CreateWorkingGroupPurchasesRequest {
-  groupId: UUIDv7;
+  /** Needed without `projectId`. */
+  groupId?: UUIDv7 | null;
   how: WorkingGroupPurchaseHow;
   /** Adds the purchases to this project of the group as `planned` purchases (a link or a file is needed before the project is handed in). */
   projectId?: UUIDv7;

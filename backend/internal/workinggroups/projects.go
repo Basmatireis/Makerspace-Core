@@ -2,7 +2,6 @@ package workinggroups
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
@@ -25,7 +24,7 @@ import (
 
 const (
 	MaxProjectTitleRunes  = 120
-	MaxProjectTextRunes   = 1000
+	MaxProjectTextRunes   = 2000
 	MaxProjectReasonRunes = 500
 	MaxProjectReportRunes = 2000
 	MaxItemTextRunes      = 160
@@ -64,13 +63,24 @@ func (pc *projectCtx) editFields() bool {
 	return (pc.lead || pc.requester) && (pc.status() == ProjectDraft || pc.status() == ProjectReturned)
 }
 
-// editPlan: the cost plan may also be changed by a finance manager until the project is closed.
+// editPlan: the cost plan may also be changed by a finance manager.
 func (pc *projectCtx) editPlan() bool {
-	return pc.editFields() || (pc.finance && pc.status() != ProjectDeclined && pc.status() != ProjectCompleted)
+	return pc.editFields() || (pc.finance && financeEditsPlan(pc.status()))
 }
 
-func wirefNeeded(paidFrom string, planned, threshold decimal.Decimal) bool {
-	return paidFrom == PaidFromExternal || planned.GreaterThanOrEqual(threshold)
+// financeEditsPlan: until the project is closed, but not while the plan that was written on the Projektantrag is with
+// wiRef.
+func financeEditsPlan(status string) bool { return !projectOver(status) && status != ProjectWiRef }
+
+// freeOf is what is left of the plan after everything that was approved or bought.
+func freeOf(core workinggroupsdb.LockWorkingGroupProjectRow) decimal.Decimal {
+	return dbMoney(core.PlannedTotal).Sub(dbMoney(core.Counted))
+}
+
+func (pc *projectCtx) free() decimal.Decimal { return freeOf(pc.core) }
+
+func wirefNeeded(source string, planned, threshold decimal.Decimal) bool {
+	return source == BudgetExternal || planned.GreaterThanOrEqual(threshold)
 }
 
 // lockProject takes the group lock and the project lock and decides what the caller is to the project. Whoever may
@@ -81,32 +91,34 @@ func lockProject(ctx context.Context, tx pgx.Tx, p authorization.Principal, id u
 	if err != nil {
 		return nil, noRows(err)
 	}
-	if _, err := q.LockWorkingGroup(ctx, groupID); err != nil {
-		return nil, noRows(err)
+	if groupID != nil {
+		if _, err := q.LockWorkingGroup(ctx, *groupID); err != nil {
+			return nil, noRows(err)
+		}
 	}
 	core, err := q.LockWorkingGroupProject(ctx, id)
 	if err != nil {
 		return nil, noRows(err)
 	}
-	member, err := callerIsMember(ctx, q, p, groupID)
+	member, lead, err := roleInGroup(ctx, q, p, groupID)
 	if err != nil {
 		return nil, err
+	}
+	requester := isCaller(p, core.RequesterPersonID)
+	if groupID == nil && requester {
+		// Without a group whoever started the project leads it.
+		member, lead = true, true
 	}
 	finance := isFinance(p)
 	if !member && !finance {
 		return nil, apperror.NotFound
-	}
-	lead, err := callerIsLead(ctx, q, p, groupID)
-	if err != nil {
-		return nil, err
 	}
 	rules, err := q.GetWorkingGroupFinanceRules(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return &projectCtx{
-		q: q, core: core, rules: rules, finance: finance, member: member, lead: lead,
-		requester: core.RequesterPersonID != nil && *core.RequesterPersonID == p.PersonID,
+		q: q, core: core, rules: rules, finance: finance, member: member, lead: lead, requester: requester,
 	}, nil
 }
 
@@ -195,9 +207,6 @@ func validateProjectFields(in ProjectFields) (ProjectFields, error) {
 	if out.Goal, err = validateText(in.Goal, "goal", MaxProjectTextRunes, false); err != nil {
 		return out, err
 	}
-	if out.Benefit, err = validateText(in.Benefit, "benefit", MaxProjectTextRunes, false); err != nil {
-		return out, err
-	}
 	if in.StartsOn != nil && in.EndsOn != nil && in.EndsOn.Before(*in.StartsOn) {
 		return out, apperror.InvalidField("endsOn")
 	}
@@ -209,16 +218,29 @@ func validateProjectFields(in ProjectFields) (ProjectFields, error) {
 		return out, err
 	}
 	out.PlannedIncome = moneyText(income)
-	out.AdvanceAmount = nil
-	if in.AdvanceAmount != nil {
-		amount, err := parseMoney(*in.AdvanceAmount, "advanceAmount")
-		if err != nil {
-			return out, err
-		}
-		text := moneyText(amount)
-		out.AdvanceAmount = &text
-	}
 	return out, nil
+}
+
+// validateBudget checks that a chosen budget exists.
+func validateBudget(ctx context.Context, q *workinggroupsdb.Queries, choice BudgetChoice) (BudgetChoice, error) {
+	switch choice.Source {
+	case BudgetShared, BudgetExternal:
+		return BudgetChoice{Source: choice.Source}, nil
+	case BudgetGroup:
+	default:
+		return choice, apperror.InvalidField("budgetSource")
+	}
+	if choice.GroupID == nil {
+		return choice, apperror.InvalidField("budgetGroupId")
+	}
+	exists, err := q.WorkingGroupExists(ctx, *choice.GroupID)
+	if err != nil {
+		return choice, err
+	}
+	if !exists {
+		return choice, apperror.InvalidField("budgetGroupId")
+	}
+	return choice, nil
 }
 
 func validateLink(in *string) (*string, error) {
@@ -240,6 +262,7 @@ func validateLink(in *string) (*string, error) {
 	return &clean, nil
 }
 
+// validateProjectItem returns the text, the price of one piece, the link and the note.
 func validateProjectItem(in ProjectItemInput) (string, decimal.Decimal, *string, *string, error) {
 	text, err := validateShortText(in.Text, "text", MaxItemTextRunes)
 	if err == nil {
@@ -248,7 +271,10 @@ func validateProjectItem(in ProjectItemInput) (string, decimal.Decimal, *string,
 	if err != nil {
 		return "", decimal.Zero, nil, nil, err
 	}
-	amount, err := parseMoney(in.PlannedAmount, "plannedAmount")
+	if in.Quantity < 1 || in.Quantity > MaxPurchaseQuantity {
+		return "", decimal.Zero, nil, nil, apperror.InvalidField("quantity")
+	}
+	amount, err := parseMoney(in.UnitPrice, "unitPrice")
 	if err != nil {
 		return "", decimal.Zero, nil, nil, err
 	}
@@ -269,33 +295,34 @@ func validateProjectItem(in ProjectItemInput) (string, decimal.Decimal, *string,
 	return text, amount, link, note, nil
 }
 
+// unitPrice is the price of one piece of a cost plan line.
+func unitPrice(planned string, quantity int32) decimal.Decimal {
+	return dbMoney(planned).DivRound(decimal.NewFromInt32(max(quantity, 1)), 2)
+}
+
+func deletableProject(status string) bool {
+	switch status {
+	case ProjectDraft, ProjectReturned, ProjectDeclined, ProjectStopped:
+		return true
+	}
+	return false
+}
+
 // checklistOf decides what is still open before the hand-in.
-func checklistOf(goal, benefit string, items []ProjectItem) ProjectChecklist {
+func checklistOf(goal string, dated bool, items []ProjectItem) ProjectChecklist {
 	open := []string{}
 	if strings.TrimSpace(goal) == "" {
 		open = append(open, "goal_missing")
 	}
-	if strings.TrimSpace(benefit) == "" {
-		open = append(open, "benefit_missing")
+	if !dated {
+		open = append(open, "dates_missing")
 	}
 	if len(items) == 0 {
 		open = append(open, "items_missing")
 	}
 	for _, item := range items {
-		if item.NeedsOffers {
-			if len(item.Offers) < MinOffersForThreshold {
-				open = append(open, "item_needs_offers:"+item.ID.String())
-			}
-			continue
-		}
-		ok := false
-		for _, pu := range item.Purchases {
-			if pu.Status != PurchaseDeclined && ((pu.Link != nil && *pu.Link != "") || pu.HasAttachment) {
-				ok = true
-			}
-		}
-		if !ok {
-			open = append(open, "item_needs_purchase:"+item.ID.String())
+		if item.NeedsOffers && len(item.Offers) < MinOffersForThreshold {
+			open = append(open, "item_needs_offers:"+item.ID.String())
 		}
 	}
 	return ProjectChecklist{Complete: len(open) == 0, Open: open}
@@ -307,53 +334,46 @@ func (s *Service) projectFromRow(
 	p authorization.Principal,
 	row workinggroupsdb.ListWorkingGroupProjectsRow,
 	rules workinggroupsdb.GetWorkingGroupFinanceRulesRow,
+	forms []Form,
 	full bool,
 ) (Project, error) {
 	finance := isFinance(p)
-	requester := row.RequesterPersonID != nil && *row.RequesterPersonID == p.PersonID
+	requester := isCaller(p, row.RequesterPersonID)
 	planned := dbMoney(row.PlannedTotal)
-	paidFrom := row.PaidFrom
-	needed := wirefNeeded(paidFrom, planned, dbMoney(rules.ProjectThreshold))
-	lead := row.CallerIsLead || isManager(p)
-	editFields := (lead || requester) && (row.Status == ProjectDraft || row.Status == ProjectReturned)
+	needed := wirefNeeded(row.BudgetSource, planned, dbMoney(rules.ProjectThreshold))
+	lead := row.CallerIsLead || isManager(p) || (row.GroupID == nil && requester)
+	own := lead || requester
+	editFields := own && (row.Status == ProjectDraft || row.Status == ProjectReturned)
 	project := Project{
-		ID: row.ID, GroupID: row.GroupID, GroupName: row.GroupName, Title: row.Title, Goal: row.Goal, Benefit: row.Benefit,
+		ID: row.ID, GroupID: row.GroupID, GroupName: row.GroupName, Title: row.Title, Goal: row.Goal,
+		Budget: BudgetChoice{Source: row.BudgetSource, GroupID: row.BudgetGroupID}, BudgetName: row.BudgetGroupName, EventID: row.EventID,
 		StartsOn: pgDate(row.StartsOn), EndsOn: pgDate(row.EndsOn), People: row.People, PlannedIncome: moneyText(dbMoney(row.PlannedIncome)),
 		Alcohol: row.Alcohol, AdvanceRequested: row.AdvanceRequested, WiRefNumber: row.WirefNumber, Status: row.Status,
 		Requester: personRef(row.RequesterPersonID, row.RequesterDisplayName), CompletionReport: row.CompletionReport,
-		WiRefNeeded: needed, HasRequestPDF: row.HasRequestPdf, CreatedAt: row.CreatedAt, Version: row.Version,
-		WiRefRequestPending: (row.Status == ProjectRunning || row.Status == ProjectWiRef) && needed && !row.WirefRequestSentAt.Valid,
-		CanEdit:             editFields || (finance && row.Status != ProjectDeclined && row.Status != ProjectCompleted),
-		CanSubmit:           editFields,
-		CanDecide:           finance && (row.Status == ProjectSubmitted || row.Status == ProjectWiRef),
-		CanComplete:         (lead || finance) && row.Status == ProjectRunning,
-		Items:               []ProjectItem{}, History: []ProjectHistoryEntry{},
+		WiRefNeeded: needed, CreatedAt: row.CreatedAt, Version: row.Version, HasAwarenessConcept: row.HasAwarenessConcept,
+		AwarenessAdvised: row.People >= awarenessPeople || (row.People > 0 && row.Alcohol),
+		CanEdit:          editFields || (finance && financeEditsPlan(row.Status)),
+		CanSubmit:        editFields,
+		CanDecide:        finance && (row.Status == ProjectSubmitted || row.Status == ProjectWiRef),
+		CanReopen:        (own && (row.Status == ProjectSubmitted || row.Status == ProjectDeclined)) || (finance && row.Status == ProjectCompleted),
+		CanStop:          (lead || finance) && (row.Status == ProjectWiRef || row.Status == ProjectRunning),
+		CanDelete:        (own || finance) && deletableProject(row.Status),
+		CanAttachConcept: (own || finance) && !projectOver(row.Status),
+		Items:            []ProjectItem{}, History: []ProjectHistoryEntry{}, Forms: forms,
 		Totals: ProjectTotals{
 			Planned: moneyText(planned), InPurchases: moneyText(dbMoney(row.InPurchases)), Spent: moneyText(dbMoney(row.Spent)),
 			Left: moneyText(decimal.Max(decimal.Zero, planned.Sub(dbMoney(row.Counted)))),
 		},
 	}
-	project.SignatureMissing = project.WiRefRequestPending && !row.HasRequestSignature
-	if paidFrom != "" {
-		project.PaidFrom = &paidFrom
+	if p.Has(authorization.EventsRead) {
+		project.EventName = row.EventName
 	}
-	if row.AdvanceRequested {
-		amount := moneyText(planned)
-		if row.AdvanceAmount != "" {
-			amount = moneyText(dbMoney(row.AdvanceAmount))
-		}
-		project.AdvanceAmount = &amount
-	}
-	if row.AdvanceStatus != "" {
-		status := row.AdvanceStatus
-		project.AdvanceStatus = &status
-	}
-	if finance && row.RequestForm != "" {
-		var form RequestForm
-		if json.Unmarshal([]byte(row.RequestForm), &form) == nil {
-			project.RequestForm = &form
-		}
-	}
+	project.Advance = advanceOf(forms, row.AdvanceReturnedAt.Valid)
+	advanceOpen := project.Advance != nil && project.Advance.Status == AdvanceReceived && project.Advance.Open != moneyText(decimal.Zero)
+	project.Settled = row.OpenPoints == 0 && !advanceOpen
+	project.CanComplete = row.Status == ProjectRunning && (finance || (lead && project.Settled))
+	project.CanAskAdvance = row.Status == ProjectRunning && row.WirefNumber != "" && project.Advance == nil && (own || finance)
+	project.RequestMissing = row.Status == ProjectRunning && needed && !hasForm(forms, FormProjectRequest, FormSign, FormSent, FormDone)
 	if !full {
 		return project, nil
 	}
@@ -371,10 +391,12 @@ func (s *Service) projectFromRow(
 	}
 	offersThreshold := dbMoney(rules.OffersThreshold)
 	for _, it := range items {
+		unit := unitPrice(it.PlannedAmount, it.Quantity)
 		item := ProjectItem{
-			ID: it.ID, Position: it.Position, Text: it.Text, PlannedAmount: moneyText(dbMoney(it.PlannedAmount)),
-			Link: optionalMoney(it.Link), Note: optionalMoney(it.Note), ChosenOfferID: it.ChosenOfferID,
-			NeedsOffers:  !it.OffersWaived && dbMoney(it.PlannedAmount).GreaterThanOrEqual(offersThreshold),
+			ID: it.ID, Position: it.Position, Text: it.Text, Quantity: it.Quantity, UnitPrice: moneyText(unit),
+			PlannedAmount: moneyText(dbMoney(it.PlannedAmount)),
+			Link:          optionalMoney(it.Link), Note: optionalMoney(it.Note), ChosenOfferID: it.ChosenOfferID,
+			NeedsOffers:  !it.OffersWaived && unit.GreaterThanOrEqual(offersThreshold),
 			OffersWaived: it.OffersWaived,
 			Offers:       []ProjectOffer{}, Purchases: []ProjectPurchase{},
 		}
@@ -393,7 +415,7 @@ func (s *Service) projectFromRow(
 		}
 		project.Items = append(project.Items, item)
 	}
-	project.Checklist = checklistOf(row.Goal, row.Benefit, project.Items)
+	project.Checklist = checklistOf(row.Goal, row.StartsOn.Valid && row.EndsOn.Valid, project.Items)
 	history, err := q.ListWorkingGroupProjectHistory(ctx, row.ID)
 	if err != nil {
 		return Project{}, err
@@ -420,14 +442,27 @@ func (s *Service) queryProjects(
 		return nil, err
 	}
 	rows, err := q.ListWorkingGroupProjects(ctx, workinggroupsdb.ListWorkingGroupProjectsParams{
-		CallerFinance: seesEveryGroupsMoney(p), CallerPersonID: p.PersonID, ProjectID: id, GroupID: filter.GroupID, Status: filter.Status, RowLimit: limit,
+		CallerFinance: seesEveryGroupsMoney(p), CallerPersonID: p.PersonID, ProjectID: id, GroupID: filter.GroupID, EventID: filter.EventID,
+		Status: filter.Status, RowLimit: limit,
 	})
 	if err != nil {
 		return nil, err
 	}
+	projectIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		projectIDs = append(projectIDs, row.ID)
+	}
+	forms, err := queryForms(ctx, q, p, nil, projectIDs)
+	if err != nil {
+		return nil, err
+	}
+	formsOf := map[uuid.UUID][]Form{}
+	for _, form := range forms {
+		formsOf[*form.ProjectID] = append(formsOf[*form.ProjectID], form)
+	}
 	out := make([]Project, 0, len(rows))
 	for _, row := range rows {
-		project, err := s.projectFromRow(ctx, q, p, row, rules, full)
+		project, err := s.projectFromRow(ctx, q, p, row, rules, formsOf[row.ID], full)
 		if err != nil {
 			return nil, err
 		}
@@ -452,7 +487,7 @@ func (s *Service) loadProject(ctx context.Context, q *workinggroupsdb.Queries, p
 
 func validProjectStatus(value string) bool {
 	switch value {
-	case ProjectDraft, ProjectSubmitted, ProjectReturned, ProjectDeclined, ProjectWiRef, ProjectRunning, ProjectCompleted:
+	case ProjectDraft, ProjectSubmitted, ProjectReturned, ProjectDeclined, ProjectWiRef, ProjectRunning, ProjectCompleted, ProjectStopped:
 		return true
 	}
 	return false
@@ -497,8 +532,43 @@ func addProjectHistory(ctx context.Context, q *workinggroupsdb.Queries, p author
 	})
 }
 
-// CreateProject starts a draft. Only members of the group and management may; a finance manager who is neither is
-// refused (403), anybody else does not see the group (404).
+func eventHasProject(err error) error {
+	if isForeignKeyViolation(err) {
+		return apperror.InvalidField("eventId")
+	}
+	return uniqueConflict(err, "event_has_project", "The event already has a project")
+}
+
+// mayStartProject: in a group its members (a finance manager who is none is refused with 403, anybody else does not
+// see the group); without one whoever is in any group, manages finances, or manages the event it is for.
+func mayStartProject(ctx context.Context, q *workinggroupsdb.Queries, p authorization.Principal, input CreateProjectInput) error {
+	if input.EventID != nil && !p.Has(authorization.EventsManage) {
+		return apperror.PermissionDenied
+	}
+	if input.GroupID != nil {
+		if _, err := q.LockWorkingGroup(ctx, *input.GroupID); err != nil {
+			return noRows(err)
+		}
+		member, err := callerIsMember(ctx, q, p, *input.GroupID)
+		if err != nil || member {
+			return err
+		}
+		if isFinance(p) {
+			return apperror.PermissionDenied
+		}
+		return apperror.NotFound
+	}
+	if input.EventID != nil {
+		return nil
+	}
+	inside, err := canSeeFinances(ctx, q, p)
+	if err == nil && !inside {
+		return apperror.PermissionDenied
+	}
+	return err
+}
+
+// CreateProject starts a draft.
 func (s *Service) CreateProject(
 	ctx context.Context,
 	p authorization.Principal,
@@ -510,38 +580,32 @@ func (s *Service) CreateProject(
 	}
 	err = database.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := workinggroupsdb.New(tx)
-		if _, err := q.LockWorkingGroup(ctx, input.GroupID); err != nil {
-			return noRows(err)
+		if err := mayStartProject(ctx, q, p, input); err != nil {
+			return err
 		}
-		member, err := callerIsMember(ctx, q, p, input.GroupID)
+		fields, err := validateProjectFields(input.ProjectFields)
 		if err != nil {
 			return err
 		}
-		if !member {
-			if isFinance(p) {
-				return apperror.PermissionDenied
-			}
-			return apperror.NotFound
-		}
-		fields, err := validateProjectFields(input.ProjectFields)
+		budget, err := validateBudget(ctx, q, input.Budget)
 		if err != nil {
 			return err
 		}
 		id := ids.New()
 		person := p.PersonID
 		if err := q.CreateWorkingGroupProject(ctx, workinggroupsdb.CreateWorkingGroupProjectParams{
-			ID: id, GroupID: input.GroupID, Title: fields.Title, Goal: fields.Goal, Benefit: fields.Benefit,
+			ID: id, GroupID: input.GroupID, EventID: input.EventID, Title: fields.Title, Goal: fields.Goal,
+			BudgetSource: budget.Source, BudgetGroupID: budget.GroupID,
 			StartsOn: dateParam(fields.StartsOn), EndsOn: dateParam(fields.EndsOn), People: int32(fields.People),
-			PlannedIncome: fields.PlannedIncome, Alcohol: fields.Alcohol, AdvanceRequested: fields.AdvanceRequested,
-			AdvanceAmount: fields.AdvanceAmount, RequesterPersonID: &person,
+			PlannedIncome: fields.PlannedIncome, Alcohol: fields.Alcohol, AdvanceRequested: fields.AdvanceRequested, RequesterPersonID: &person,
 		}); err != nil {
-			return err
+			return eventHasProject(err)
 		}
 		if err := addProjectHistory(ctx, q, p, id, ProjectDraft, ""); err != nil {
 			return err
 		}
 		if err := writeTaskAudit(ctx, tx, p, "working_group_project.created", "working_group_project", id, requestID,
-			[]string{"groupId", "title", "goal", "benefit", "startsOn", "endsOn", "people", "plannedIncome", "alcohol", "advance"}); err != nil {
+			[]string{"groupId", "eventId", "title", "goal", "budget", "startsOn", "endsOn", "people", "plannedIncome", "alcohol", "advance"}); err != nil {
 			return err
 		}
 		result, err = s.loadProject(ctx, q, p, id)
@@ -575,15 +639,19 @@ func (s *Service) UpdateProject(
 			if err != nil {
 				return nil, err
 			}
+			budget, err := validateBudget(ctx, pc.q, input.Budget)
+			if err != nil {
+				return nil, err
+			}
 			if err := pc.q.UpdateWorkingGroupProject(ctx, workinggroupsdb.UpdateWorkingGroupProjectParams{
-				ID: id, Title: fields.Title, Goal: fields.Goal, Benefit: fields.Benefit, StartsOn: dateParam(fields.StartsOn),
-				EndsOn: dateParam(fields.EndsOn), People: int32(fields.People), PlannedIncome: fields.PlannedIncome,
-				Alcohol: fields.Alcohol, AdvanceRequested: fields.AdvanceRequested, AdvanceAmount: fields.AdvanceAmount,
+				ID: id, Title: fields.Title, Goal: fields.Goal, BudgetSource: budget.Source, BudgetGroupID: budget.GroupID,
+				StartsOn: dateParam(fields.StartsOn), EndsOn: dateParam(fields.EndsOn), People: int32(fields.People), PlannedIncome: fields.PlannedIncome,
+				Alcohol: fields.Alcohol, AdvanceRequested: fields.AdvanceRequested,
 			}); err != nil {
 				return nil, err
 			}
 			return nil, writeTaskAudit(ctx, tx, p, "working_group_project.updated", "working_group_project", id, requestID,
-				[]string{"title", "goal", "benefit", "startsOn", "endsOn", "people", "plannedIncome", "alcohol", "advance"})
+				[]string{"title", "goal", "budget", "startsOn", "endsOn", "people", "plannedIncome", "alcohol", "advance"})
 		},
 	})
 	if err != nil {
@@ -592,21 +660,23 @@ func (s *Service) UpdateProject(
 	return s.reloaded(ctx, p, id)
 }
 
-// DeleteProject deletes a draft, returned or declined project with its planned purchases and files: the lead, the
+// DeleteProject deletes a project that nobody spent money for, with its purchases, forms and files: the lead, the
 // requester or a finance manager.
 func (s *Service) DeleteProject(ctx context.Context, p authorization.Principal, id uuid.UUID, requestID *uuid.UUID) error {
 	if err := requireRead(p); err != nil {
 		return err
 	}
 	return s.changeProject(ctx, p, id, projectChange{
-		role: rolePlan, keepVersion: true,
-		state: func(pc *projectCtx) bool {
-			return pc.status() == ProjectDeclined || ((pc.lead || pc.requester || pc.finance) &&
-				(pc.status() == ProjectDraft || pc.status() == ProjectReturned))
-		},
+		role: rolePlan, keepVersion: true, state: func(pc *projectCtx) bool { return deletableProject(pc.status()) },
 		change: func(tx pgx.Tx, pc *projectCtx) ([]*uuid.UUID, error) {
-			var discard []*uuid.UUID
-			attachments, err := pc.q.ListWorkingGroupProjectPurchaseFileIDs(ctx, &id)
+			costs, err := pc.q.WorkingGroupProjectCostsSomething(ctx, &id)
+			if err != nil {
+				return nil, err
+			}
+			if costs {
+				return nil, apperror.Conflicting("project_has_costs", "Something was bought for this project, so its records stay")
+			}
+			discard, err := pc.q.ListWorkingGroupProjectPurchaseFileIDs(ctx, &id)
 			if err != nil {
 				return nil, err
 			}
@@ -614,10 +684,15 @@ func (s *Service) DeleteProject(ctx context.Context, p authorization.Principal, 
 			if err != nil {
 				return nil, err
 			}
-			discard = append(discard, attachments...)
-			discard = append(discard, offerFiles...)
-			discard = append(discard, pc.core.RequestSignatureFileID, pc.core.RequestPdfFileID)
-			if err := pc.q.DeleteWorkingGroupProjectPlannedPurchases(ctx, &id); err != nil {
+			formFiles, err := pc.q.ListWorkingGroupProjectFormFileIDs(ctx, &id)
+			if err != nil {
+				return nil, err
+			}
+			discard = append(append(discard, offerFiles...), pc.core.AwarenessFileID)
+			for i := range formFiles {
+				discard = append(discard, &formFiles[i])
+			}
+			if err := pc.q.DeleteWorkingGroupProjectPurchases(ctx, &id); err != nil {
 				return nil, err
 			}
 			if err := pc.q.DeleteWorkingGroupProject(ctx, id); err != nil {
@@ -642,7 +717,7 @@ func (s *Service) CreateProjectItem(
 	err := s.changeProject(ctx, p, projectID, projectChange{
 		role: rolePlan, state: planState,
 		change: func(tx pgx.Tx, pc *projectCtx) ([]*uuid.UUID, error) {
-			text, amount, link, note, err := validateProjectItem(input)
+			text, unit, link, note, err := validateProjectItem(input)
 			if err != nil {
 				return nil, err
 			}
@@ -655,12 +730,13 @@ func (s *Service) CreateProjectItem(
 			}
 			id := ids.New()
 			if err := pc.q.CreateWorkingGroupProjectItem(ctx, workinggroupsdb.CreateWorkingGroupProjectItemParams{
-				ID: id, ProjectID: projectID, Text: text, PlannedAmount: moneyText(amount), Link: link, Note: note,
+				ID: id, ProjectID: projectID, Text: text, Quantity: int32(input.Quantity),
+				PlannedAmount: moneyText(unit.Mul(decimal.NewFromInt(int64(input.Quantity)))), Link: link, Note: note,
 			}); err != nil {
 				return nil, err
 			}
 			return nil, writeTaskAudit(ctx, tx, p, "working_group_project_item.created", "working_group_project", projectID, requestID,
-				[]string{"itemId", "text", "plannedAmount", "link", "note"})
+				[]string{"itemId", "text", "quantity", "plannedAmount", "link", "note"})
 		},
 	})
 	if err != nil {
@@ -699,16 +775,17 @@ func (s *Service) UpdateProjectItem(
 			if err != nil {
 				return nil, err
 			}
-			text, amount, link, note, err := validateProjectItem(input)
+			text, unit, link, note, err := validateProjectItem(input)
 			if err != nil {
 				return nil, err
 			}
+			before := unitPrice(item.PlannedAmount, item.Quantity)
 			if item.ChosenOfferID != nil {
-				amount = dbMoney(item.PlannedAmount)
+				unit = before
 			}
 			// An exception to the three offers was made for this item as it was: when someone other than a finance
 			// manager changes what it is or what it costs, the item needs its offers again.
-			if item.OffersWaived && !pc.finance && (text != item.Text || !amount.Equal(dbMoney(item.PlannedAmount))) {
+			if item.OffersWaived && !pc.finance && (text != item.Text || !unit.Equal(before)) {
 				params := workinggroupsdb.SetWorkingGroupProjectItemOffersWaivedParams{ID: itemID, OffersWaived: false}
 				if err := pc.q.SetWorkingGroupProjectItemOffersWaived(ctx, params); err != nil {
 					return nil, err
@@ -718,12 +795,13 @@ func (s *Service) UpdateProjectItem(
 				}
 			}
 			if err := pc.q.UpdateWorkingGroupProjectItem(ctx, workinggroupsdb.UpdateWorkingGroupProjectItemParams{
-				ID: itemID, Text: text, PlannedAmount: moneyText(amount), Link: link, Note: note,
+				ID: itemID, Text: text, Quantity: int32(input.Quantity),
+				PlannedAmount: moneyText(unit.Mul(decimal.NewFromInt(int64(input.Quantity)))), Link: link, Note: note,
 			}); err != nil {
 				return nil, err
 			}
 			return nil, writeTaskAudit(ctx, tx, p, "working_group_project_item.updated", "working_group_project", projectID, requestID,
-				[]string{"itemId", "text", "plannedAmount", "link", "note"})
+				[]string{"itemId", "text", "quantity", "plannedAmount", "link", "note"})
 		},
 	})
 	if err != nil {
@@ -916,9 +994,10 @@ func (s *Service) precheckProject(ctx context.Context, p authorization.Principal
 	if len(rows) == 0 {
 		return apperror.NotFound
 	}
+	requester := isCaller(p, rows[0].RequesterPersonID)
+	runs := isManager(p) || (rows[0].GroupID == nil && requester)
 	pc := &projectCtx{
-		finance: isFinance(p), member: rows[0].CallerIsMember || isManager(p), lead: rows[0].CallerIsLead || isManager(p),
-		requester: rows[0].RequesterPersonID != nil && *rows[0].RequesterPersonID == p.PersonID,
+		finance: isFinance(p), member: rows[0].CallerIsMember || runs, lead: rows[0].CallerIsLead || runs, requester: requester,
 	}
 	if !allowed(pc) {
 		return apperror.PermissionDenied
@@ -1000,47 +1079,7 @@ func (s *Service) OpenProjectOfferFile(
 	return s.openFile(ctx, offer.FileID)
 }
 
-// projectForNewPurchases checks the project a purchase request refers to (under the group lock) and tells whether
-// the purchases are planned ones.
-func projectForNewPurchases(ctx context.Context, q *workinggroupsdb.Queries, p authorization.Principal, input CreatePurchasesInput) (bool, error) {
-	if input.ProjectID == nil {
-		if input.ProjectItemID != nil {
-			return false, apperror.InvalidField("projectItemId")
-		}
-		return false, nil
-	}
-	groupID, err := q.GetWorkingGroupProjectGroup(ctx, *input.ProjectID)
-	if err != nil || groupID != input.GroupID {
-		return false, apperror.InvalidField("projectId")
-	}
-	core, err := q.LockWorkingGroupProject(ctx, *input.ProjectID)
-	if err != nil {
-		return false, apperror.InvalidField("projectId")
-	}
-	if input.ProjectItemID != nil {
-		owner, err := q.GetWorkingGroupProjectItemProject(ctx, *input.ProjectItemID)
-		if err != nil || owner != *input.ProjectID {
-			return false, apperror.InvalidField("projectItemId")
-		}
-	}
-	switch core.Status {
-	case ProjectDraft, ProjectReturned:
-		// Planned purchases belong to the plan: only the lead or the requester add them.
-		lead, err := callerIsLead(ctx, q, p, groupID)
-		if err != nil {
-			return false, err
-		}
-		if !lead && (core.RequesterPersonID == nil || *core.RequesterPersonID != p.PersonID) {
-			return false, apperror.PermissionDenied
-		}
-		return true, nil
-	case ProjectRunning:
-		return false, nil
-	}
-	return false, projectStateConflict()
-}
-
-// ConvertPurchaseToProject turns a wanted purchase into a draft project with one item and links the purchase to it
+// ConvertPurchaseToProject turns a purchase that is not approved yet into a draft project with one item and links the purchase to it
 // as a planned purchase. The lead of the group or the requester of the purchase may.
 func (s *Service) ConvertPurchaseToProject(
 	ctx context.Context,
@@ -1069,7 +1108,8 @@ func (s *Service) ConvertPurchaseToProject(
 		if pc.closed {
 			return periodClosedError()
 		}
-		if pc.core.Status != PurchaseWanted || pc.core.ProjectID != nil {
+		open := pc.core.Status == PurchaseWanted || pc.core.Status == PurchaseReturned || pc.core.Status == PurchaseDeclined
+		if !open || pc.core.ProjectID != nil {
 			return purchaseStateConflict()
 		}
 		row, err := pc.q.GetWorkingGroupPurchaseForProject(ctx, purchaseID)
@@ -1083,12 +1123,13 @@ func (s *Service) ConvertPurchaseToProject(
 			title = strings.TrimSpace(string([]rune(title)[:MaxProjectTitleRunes]))
 		}
 		if err := pc.q.CreateWorkingGroupProject(ctx, workinggroupsdb.CreateWorkingGroupProjectParams{
-			ID: id, GroupID: row.GroupID, Title: title, People: 1, PlannedIncome: "0.00", RequesterPersonID: &person,
+			ID: id, GroupID: row.GroupID, BudgetSource: BudgetGroup, BudgetGroupID: row.GroupID, Title: title, PlannedIncome: "0.00",
+			RequesterPersonID: &person,
 		}); err != nil {
 			return err
 		}
 		if err := pc.q.CreateWorkingGroupProjectItem(ctx, workinggroupsdb.CreateWorkingGroupProjectItemParams{
-			ID: itemID, ProjectID: id, Text: row.Item, PlannedAmount: moneyText(dbMoney(row.Total)), Link: optionalMoney(row.Link),
+			ID: itemID, ProjectID: id, Text: row.Item, Quantity: row.Quantity, PlannedAmount: moneyText(dbMoney(row.Total)), Link: optionalMoney(row.Link),
 		}); err != nil {
 			return err
 		}

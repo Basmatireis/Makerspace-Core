@@ -5,13 +5,23 @@ import (
 	"testing"
 )
 
+// withSignature offers an image variable for the test: no export has one of its own at the moment.
+func withSignature(t *testing.T, kind Kind) {
+	t.Helper()
+	fields := schemaIndexes[kind].fields
+	fields["signature"] = f("signature", FieldImage)
+	t.Cleanup(func() { delete(fields, "signature") })
+}
+
 func TestImageBlockWithASourceDrawsTheImageOfTheData(t *testing.T) {
+	withSignature(t, KindProjektantrag)
 	doc := testDoc(KindProjektantrag,
 		Block{ID: "signature", Type: BlockImage, Source: "signature", Height: Num(20)},
 		Block{ID: "wide", Type: BlockImage, Source: "signature", Height: Num(200)},
 		Block{ID: "after", Type: BlockText, Text: "{{signature}}After"},
 	)
 	data := SampleData(KindProjektantrag)
+	data["signature"] = Image{Data: testPNG(t, 240, 80)}
 	res := render(t, RenderInput{Doc: doc, Data: data, Can: allowAll})
 	boxes := boxesOf(res, "signature")
 	if len(boxes) != 1 || boxes[0].H < 19.9 || boxes[0].H > 20.1 || boxes[0].W <= boxes[0].H {
@@ -37,8 +47,9 @@ func TestImageBlockWithASourceDrawsTheImageOfTheData(t *testing.T) {
 }
 
 func TestImageSourceMustBeAnImageVariable(t *testing.T) {
+	withSignature(t, KindProjektantrag)
 	doc := testDoc(KindProjektantrag,
-		Block{ID: "text-source", Type: BlockImage, Source: "form.projectName", Height: Num(10)},
+		Block{ID: "text-source", Type: BlockImage, Source: "project.title", Height: Num(10)},
 		Block{ID: "logo-source", Type: BlockImage, Source: "makerspace.logo", Height: Num(10)},
 		Block{ID: "unknown", Type: BlockImage, Source: "nothing", Height: Num(10)},
 		Block{ID: "fine", Type: BlockImage, Source: "signature", Height: Num(10)},
@@ -63,43 +74,16 @@ func TestImageSourceMustBeAnImageVariable(t *testing.T) {
 	}
 }
 
-func TestProjektantragDefaultRendersEveryPart(t *testing.T) {
+func TestCostPlanDefaultRendersEveryPart(t *testing.T) {
 	data := SampleData(KindProjektantrag)
 	res := render(t, RenderInput{Doc: Builtin(KindProjektantrag), Data: data, Can: allowAll, Branding: SampleBranding()})
 	pages := pageTexts(t, res.PDF)
-	if len(pages) != 4 || res.Filename != "Projektantrag.pdf" {
+	if len(pages) != 1 || res.Filename != "Kostenaufstellung.pdf" {
 		t.Fatalf("pages %d filename %q", len(pages), res.Filename)
 	}
-	for i, want := range []string{"PROJEKTANTRAG", "Vorschussantrag", "Kostenplan", "GeplanteEinkäufe"} {
-		if !strings.Contains(pages[i], want) {
-			t.Errorf("page %d lacks %q: %q", i+1, want, pages[i])
-		}
-	}
-	for _, want := range []string{
-		"1.240,00", "Signatur", "01.12.2026–28.02.2027", "StudienlaborMakerspaceRobotics", "Robotarmfortheopenlab",
-		"VornameAlexNachnameExample", "18.11.2026,Graz",
-	} {
+	for _, want := range []string{"Kostenaufstellung:Robotarm", "kinematics", "1.240,00", "130,00", "Vergleichsangebote:Servomotors", "ExampleMotion"} {
 		if !strings.Contains(pages[0], want) {
-			t.Errorf("form lacks %q: %q", want, pages[0])
+			t.Errorf("the cost plan lacks %q: %q", want, pages[0])
 		}
-	}
-	if len(boxesOf(res, "signature")) != 1 {
-		t.Fatal("the signature is not drawn")
-	}
-	// Without an advance the Vorschussantrag is left out.
-	data["form"].(map[string]any)["advance"] = "Nein"
-	res = render(t, RenderInput{Doc: Builtin(KindProjektantrag), Data: data, Can: allowAll})
-	if pages = pageTexts(t, res.PDF); len(pages) != 3 || strings.Contains(pages[1], "Vorschussantrag") {
-		t.Fatalf("without an advance: %d pages", len(pages))
-	}
-	// A description too long for its field is cut there and printed in full on a page of its own.
-	long := strings.Repeat("Werkstatt ", 70)
-	data["form"].(map[string]any)["description"] = long
-	data["form"].(map[string]any)["descriptionLength"] = len(long)
-	res = render(t, RenderInput{Doc: Builtin(KindProjektantrag), Data: data, Can: allowAll})
-	pages = pageTexts(t, res.PDF)
-	if len(pages) != 4 || !strings.Contains(pages[0], "VollständigeBeschreibungaufdernächstenSeite") ||
-		!strings.Contains(pages[1], strings.Repeat("Werkstatt", 70)) {
-		t.Fatalf("long description: %d pages, %q", len(pages), pages)
 	}
 }

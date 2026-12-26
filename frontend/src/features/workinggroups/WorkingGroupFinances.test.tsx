@@ -2,92 +2,45 @@ import { http, HttpResponse } from 'msw';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  WorkingGroupBudget,
-  WorkingGroupBudgetPeriod,
-  WorkingGroupPurchase,
-  WorkingGroupSummary,
-} from '../../api/generated/models';
+import type { WorkingGroupPurchase } from '../../api/generated/models';
 import { PermissionId } from '../../api/generated/models';
 import { App } from '../../app/App';
-import { currentUserFixture, fixturePersonId, otherPersonId } from '../../test/fixtures';
+import { currentUserFixture } from '../../test/fixtures';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
-
-const printId = '0192f6f8-743e-7c77-a349-cd07c3e8e001';
-const woodId = '0192f6f8-743e-7c77-a349-cd07c3e8e002';
-const periodId = '0192f6f8-743e-7c77-a349-cd07c3e8a001';
-const requestId = '0192f6f8-743e-7c77-a349-cd07c3e8b001';
-const pid = (n: number) => `0192f6f8-743e-7c77-a349-cd07c3e8d${String(n).padStart(3, '0')}`;
-const ada = { personId: fixturePersonId, displayName: 'Ada Lovelace' };
-const grace = { personId: otherPersonId, displayName: 'Grace Hopper' };
-
-const groupSummary = (id: string, name: string, isMember: boolean): WorkingGroupSummary => ({
-  id,
-  name,
-  description: '',
-  lead: grace,
-  memberCount: 3,
-  machineCount: 0,
-  isMember,
-  isLead: false,
-});
-
-const period: WorkingGroupBudgetPeriod = {
-  id: periodId,
-  name: 'Year 2026',
-  startsOn: '2026-01-01',
-  endsOn: '2026-12-31',
-  totalAmount: '1000.00',
-  closed: false,
-  current: true,
-  version: 1,
-  createdAt: '2026-01-01T00:00:00Z',
-};
-
-const budget: WorkingGroupBudget = {
+import {
+  budget,
+  form,
+  grace,
+  groupSummary,
   period,
-  groups: [
-    { groupId: printId, groupName: 'Printing', given: '400.00', spent: '50.00', reserved: '30.00', free: '320.00' },
-    { groupId: woodId, groupName: 'Woodworking', given: '100.00', spent: '0.00', reserved: '0.00', free: '100.00' },
-  ],
-  totals: {
-    totalAmount: '1000.00',
-    givenSum: '500.00',
-    keptBack: '500.00',
-    spentSum: '50.00',
-    reservedSum: '30.00',
-    freeSum: '420.00',
-  },
-};
-
-const purchase = (n: number, over: Partial<WorkingGroupPurchase>): WorkingGroupPurchase => ({
-  id: pid(n),
-  groupId: printId,
-  groupName: 'Printing',
   periodId,
-  periodName: 'Year 2026',
-  periodClosed: false,
-  item: `Item ${n}`,
-  quantity: 2,
-  unitPrice: '10.00',
-  estimatedTotal: '20.00',
-  how: 'central',
-  status: 'wanted',
-  requester: ada,
-  needsProject: false,
-  hasAttachment: false,
-  hasReceipt: false,
-  createdAt: '2026-03-01T10:00:00Z',
-  canApprove: false,
-  canDecline: false,
-  canHandInReceipt: false,
-  canMarkArrived: false,
-  canMarkRefunded: false,
-  canDelete: false,
-  version: 3,
-  ...over,
-});
+  pid,
+  printId,
+  project,
+  purchase,
+  woodId,
+} from './financeTestFixtures';
+
+const requestId = '0192f6f8-743e-7c77-a349-cd07c3e8b001';
+
+const invoice = {
+  id: pid(41),
+  text: 'Item 1',
+  date: '2026-03-02',
+  amount: '18.40',
+  original: 'digital' as const,
+  hasFile: false,
+  purchaseIds: [pid(1)],
+};
+const signedForm = (n: number) =>
+  form(n, {
+    waitingFor: undefined,
+    hasSignedFile: true,
+    canSend: true,
+    signatures: [{ signer: 'Ada Lovelace', issuer: 'A-Trust', intact: true, qualified: true }],
+    version: 6,
+  });
 
 interface Served {
   bodies: Record<string, unknown[]>;
@@ -122,26 +75,48 @@ function serve(
     http.get('*/api/v1/working-group-purchase-orders', () => HttpResponse.json({ items: [] })),
     http.get('*/api/v1/working-group-finance-rules', () =>
       HttpResponse.json({
-        projectThreshold: '500.00',
-        offersThreshold: '200.00',
+        projectThreshold: '100.00',
+        offersThreshold: '500.00',
         projectRequests: [{ id: requestId, number: 'P-1', label: 'Workshop' }],
         version: 1,
       }),
     ),
+    http.get('*/api/v1/working-group-projects', () =>
+      HttpResponse.json({ items: [project(70, { status: 'running', wirefNumber: 'PA 1201' })] }),
+    ),
     http.post('*/api/v1/working-group-purchases', async ({ request }) => {
       await record('create', request);
-      return HttpResponse.json({ items: [purchase(99, {})] });
+      return HttpResponse.json({ items: [purchase(99)] });
     }),
-    ...(['approve', 'decline', 'arrived', 'refunded'] as const).map((action) =>
+    ...(['approve', 'decline', 'return', 'arrived', 'refunded'] as const).map((action) =>
       http.post(`*/api/v1/working-group-purchases/:id/${action}`, async ({ request }) => {
         await record(action, request);
-        return HttpResponse.json(purchase(1, {}));
+        return HttpResponse.json(purchase(1));
       }),
     ),
-    http.post('*/api/v1/working-group-purchases/:id/receipt', async ({ request }) => {
-      await record('receipt', request, false);
-      return HttpResponse.json(purchase(1, {}));
+    http.patch('*/api/v1/working-group-purchases/:id', async ({ request }) => {
+      await record('update', request);
+      return HttpResponse.json(purchase(1));
     }),
+    http.post('*/api/v1/working-group-forms', async ({ request }) => {
+      await record('invoice', request);
+      return HttpResponse.json(form(40, { invoices: [invoice] }));
+    }),
+    http.put('*/api/v1/working-group-forms/:id/invoices/:invoiceId/file', async ({ request }) => {
+      await record('invoiceFile', request, false);
+      return HttpResponse.json(form(40, { invoices: [{ ...invoice, hasFile: true }] }));
+    }),
+    http.get('*/api/v1/working-group-forms/:id/pdf', () => new HttpResponse('%PDF-1.7')),
+    http.put('*/api/v1/working-group-forms/:id/signed', async ({ request, params }) => {
+      await record('signed', request, false);
+      return HttpResponse.json(signedForm(Number(String(params.id).slice(-3))));
+    }),
+    ...(['send', 'done', 'returned', 'declined'] as const).map((action) =>
+      http.post(`*/api/v1/working-group-forms/:id/${action}`, async ({ request }) => {
+        await record(action, request);
+        return HttpResponse.json(form(40, { status: 'sent' }));
+      }),
+    ),
     http.post('*/api/v1/working-group-purchase-orders', async ({ request }) => {
       await record('order', request);
       return HttpResponse.json({});
@@ -152,11 +127,11 @@ function serve(
     }),
     http.put('*/api/v1/working-group-purchases/:id/attachment', async ({ request }) => {
       await record('attach', request, false);
-      return HttpResponse.json(purchase(1, {}));
+      return HttpResponse.json(purchase(1));
     }),
     http.post('*/api/v1/working-group-purchases/:id/redact', async ({ request }) => {
       await record('redact', request);
-      return HttpResponse.json(purchase(1, {}));
+      return HttpResponse.json(purchase(1));
     }),
     http.put('*/api/v1/working-group-budget-periods/:id/shares/:groupId', async ({ request }) => {
       await record('share', request);
@@ -182,11 +157,11 @@ beforeEach(() => {
   }));
 });
 
-const rowOf = (item: RegExp) => screen.findByRole('button', { name: item });
+const rowOf = (item: RegExp) => screen.findByRole('button', { name: new RegExp(`^€.*${item.source}`) });
 
 describe('working group purchases', () => {
   it('shows a member only their own group and no Budget navigation', async () => {
-    serve(member, { purchases: [purchase(1, {})] });
+    serve(member, { purchases: [purchase(1)] });
     renderRoute(<App />, '/working-groups/purchases');
 
     expect(await screen.findByRole('heading', { name: 'Purchases' })).toBeInTheDocument();
@@ -230,7 +205,7 @@ describe('working group purchases', () => {
     await user.type(within(dialog).getByLabelText('Amount'), '3');
     await user.type(within(dialog).getByLabelText('Price each'), '12,5');
     expect(within(dialog).getByText('Estimated total')).toHaveTextContent('€37.50');
-    await user.click(within(dialog).getByRole('radio', { name: /I buy it myself/ }));
+    await user.click(within(dialog).getByRole('radio', { name: /I pay and get the money back/ }));
     await user.click(within(dialog).getByRole('button', { name: 'Add' }));
 
     await waitFor(() => expect(served.bodies.create).toHaveLength(1));
@@ -319,74 +294,237 @@ describe('working group purchases', () => {
     renderRoute(<App />, '/working-groups/purchases');
 
     await user.click(await rowOf(/Item 1/));
-    expect(await screen.findByText('Planned in a project. It is bought once the project runs.')).toBeInTheDocument();
+    expect(await screen.findByText('Part of a project. It is approved together with the project.')).toBeInTheDocument();
     expect(screen.queryByText('Declined.')).not.toBeInTheDocument();
   });
 
-  it('approves and declines from the panel when the flags allow it', async () => {
+  it('approves from the row and declines from the panel with a reason', async () => {
     const user = userEvent.setup();
     const served = serve(financeManager, {
       purchases: [purchase(1, { canApprove: true, canDecline: true, canDelete: true })],
     });
     renderRoute(<App />, '/working-groups/purchases?group=all');
 
-    await user.click(await rowOf(/Item 1/));
-    expect(screen.queryByRole('button', { name: 'It arrived' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Money returned' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    await rowOf(/Item 1/);
+    await user.click(screen.getByRole('button', { name: /^Approve/ }));
     await waitFor(() => expect(served.bodies.approve).toEqual([{ expectedVersion: 3 }]));
 
-    await user.click(screen.getByRole('button', { name: 'Decline' }));
+    await user.click(await rowOf(/Item 1/));
+    await user.click(await screen.findByRole('button', { name: 'Decline' }));
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByLabelText('Reason'), 'Too expensive');
     await user.click(within(dialog).getByRole('button', { name: 'Decline' }));
     await waitFor(() => expect(served.bodies.decline).toEqual([{ expectedVersion: 3, reason: 'Too expensive' }]));
   });
 
-  it('shows no actions without flags and no Approve for a purchase that needs a project', async () => {
+  it('shows no actions without flags and asks for a project where one is needed', async () => {
     const user = userEvent.setup();
     serve(financeManager, {
-      purchases: [
-        purchase(1, {}),
-        purchase(2, { needsProject: true, canApprove: true, canDecline: true, estimatedTotal: '900.00' }),
-      ],
+      purchases: [purchase(1), purchase(2, { needsProject: true, canEdit: true, estimatedTotal: '900.00' })],
     });
     renderRoute(<App />, '/working-groups/purchases?group=all');
 
     await user.click(await rowOf(/Item 1/));
-    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    expect(await screen.findByText('Management decides.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Approve/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Decline' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
 
     await user.click(await rowOf(/Item 2/));
-    expect(await screen.findAllByText('Needs a project')).not.toHaveLength(0);
-    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Decline' })).toBeInTheDocument();
+    expect(await screen.findByText('HTU wants a project request for this amount first.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Approve/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Make it a project/ })).not.toHaveLength(0);
   });
 
-  it('hands in a receipt with the amount and the version in headers', async () => {
+  it('shows why a purchase was declined and lets the requester change it and ask again', async () => {
+    const user = userEvent.setup();
+    const served = serve(member, {
+      purchases: [
+        purchase(1, { status: 'declined', declineReason: 'We have twelve of them.', canEdit: true, canDelete: true }),
+      ],
+    });
+    renderRoute(<App />, '/working-groups/purchases');
+
+    await user.click(await rowOf(/Item 1/));
+    expect(await screen.findByText('We have twelve of them.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: /^Change and ask again/ })[0]);
+    const dialog = await screen.findByRole('dialog');
+    const amount = within(dialog).getByLabelText('Amount');
+    await user.clear(amount);
+    await user.type(amount, '1');
+    await user.click(within(dialog).getByRole('button', { name: 'Ask again' }));
+    await waitFor(() => expect(served.bodies.update).toHaveLength(1));
+    expect(served.bodies.update[0]).toMatchObject({ expectedVersion: 3, quantity: 1 });
+  });
+
+  const openInvoice = async (user: ReturnType<typeof userEvent.setup>) => {
+    await rowOf(/Item 1/);
+    await user.click(screen.getByRole('button', { name: /^Hand in the invoice/ }));
+    return screen.findByRole('dialog');
+  };
+
+  it('hands in a digital invoice: the form first, then the file with its encoded name', async () => {
     const user = userEvent.setup();
     const served = serve(member, {
       purchases: [purchase(1, { how: 'self', status: 'approved', canHandInReceipt: true })],
     });
     renderRoute(<App />, '/working-groups/purchases');
 
-    await user.click(await rowOf(/Item 1/));
-    await user.click(screen.getByRole('button', { name: 'Hand in the receipt' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText('Amount on the receipt'), '18,40');
+    const dialog = await openInvoice(user);
+    await user.click(within(dialog).getByRole('radio', { name: 'By mail or as a PDF' }));
     await user.upload(
-      within(dialog).getByLabelText('Receipt file'),
-      new File(['receipt'], 'receipt.pdf', { type: 'application/pdf' }),
+      within(dialog).getByLabelText('Invoice', { selector: 'input' }),
+      new File(['invoice'], 'Rechnung März.pdf', { type: 'application/pdf' }),
+    );
+    // The estimate is filled in with the file.
+    const amount = within(dialog).getByLabelText('Amount on the invoice');
+    expect(amount).toHaveValue('20,00');
+    await user.clear(amount);
+    await user.type(amount, '18,40');
+    await user.type(within(dialog).getByLabelText('Date on the invoice'), '02.03.2026');
+    await user.tab();
+    await user.type(within(dialog).getByLabelText('IBAN of Ada Lovelace'), 'AT61 1904 3002 3457 3201');
+    await user.click(within(dialog).getByRole('button', { name: 'Hand in' }));
+
+    await waitFor(() => expect(served.headers.invoiceFile).toHaveLength(1));
+    expect(served.bodies.invoice).toEqual([
+      {
+        purchaseIds: [pid(1)],
+        invoiceDate: '2026-03-02',
+        amount: '18.40',
+        original: 'digital',
+        pay: 'refund',
+        iban: 'AT61 1904 3002 3457 3201',
+      },
+    ]);
+    expect(served.headers.invoiceFile[0].get('x-file-name')).toBe('Rechnung%20M%C3%A4rz.pdf');
+  });
+
+  it('needs the file of a digital invoice, but not of a paper one', async () => {
+    const user = userEvent.setup();
+    const served = serve(member, {
+      purchases: [purchase(1, { how: 'direct', status: 'approved', canHandInReceipt: true })],
+    });
+    renderRoute(<App />, '/working-groups/purchases');
+
+    const dialog = await openInvoice(user);
+    await user.click(within(dialog).getByRole('button', { name: 'Hand in' }));
+    expect(await within(dialog).findByText('Choose how you got it.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('radio', { name: 'By mail or as a PDF' }));
+    await user.type(within(dialog).getByLabelText('Amount on the invoice'), '20');
+    await user.type(within(dialog).getByLabelText('Date on the invoice'), '02.03.2026');
+    await user.tab();
+    await user.type(within(dialog).getByLabelText('Company'), 'Reichelt');
+    await user.type(within(dialog).getByLabelText('IBAN on the invoice'), 'DE89 3704 0044 0532 0130 00');
+    await user.click(within(dialog).getByRole('button', { name: 'Hand in' }));
+    expect(await within(dialog).findByText('Upload the invoice.')).toBeInTheDocument();
+    expect(served.bodies.invoice).toBeUndefined();
+
+    await user.click(within(dialog).getByRole('radio', { name: 'On paper' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Hand in' }));
+    await waitFor(() => expect(served.bodies.invoice).toHaveLength(1));
+    expect(served.bodies.invoice[0]).toMatchObject({ original: 'paper', pay: 'supplier', payeeName: 'Reichelt' });
+    expect(served.bodies.invoiceFile).toBeUndefined();
+  });
+
+  it('refuses an invoice that is not a PDF or an image', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    const served = serve(member, {
+      purchases: [purchase(1, { how: 'self', status: 'approved', canHandInReceipt: true })],
+    });
+    renderRoute(<App />, '/working-groups/purchases');
+
+    const dialog = await openInvoice(user);
+    await user.click(within(dialog).getByRole('radio', { name: 'By mail or as a PDF' }));
+    await user.upload(
+      within(dialog).getByLabelText('Invoice', { selector: 'input' }),
+      new File(['x'], 'notes.txt', { type: 'text/plain' }),
     );
     await user.click(within(dialog).getByRole('button', { name: 'Hand in' }));
 
-    await waitFor(() => expect(served.headers.receipt).toHaveLength(1));
-    const headers = served.headers.receipt[0];
-    expect(headers.get('x-receipt-amount')).toBe('18.40');
-    expect(headers.get('x-expected-version')).toBe('3');
-    expect(headers.get('x-file-name')).toBe('receipt.pdf');
-    expect((served.bodies.receipt[0] as ArrayBuffer).byteLength).toBe(7);
+    expect(await within(dialog).findByText(/Only PDF or images/)).toBeInTheDocument();
+    expect(served.bodies.invoice).toBeUndefined();
+  });
+
+  const toSign = (n: number) =>
+    purchase(n, {
+      how: 'self',
+      status: 'bought',
+      form: form(n + 40, { title: `Item ${n}`, canSign: true, canSend: true }),
+    });
+
+  it('signs a form outside of the app and sends it only after the upload', async () => {
+    const user = userEvent.setup();
+    URL.createObjectURL = vi.fn(() => 'blob:form');
+    URL.revokeObjectURL = vi.fn();
+    const served = serve(financeManager, { purchases: [toSign(1)] });
+    renderRoute(<App />, '/working-groups/purchases?group=all');
+
+    await rowOf(/Item 1/);
+    await user.click(screen.getByRole('button', { name: 'Sign: Item 1' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Send to HTU' }));
+    expect(await within(dialog).findByText('Upload the signed file first.')).toBeInTheDocument();
+    expect(served.bodies.send).toBeUndefined();
+
+    await user.upload(
+      within(dialog).getByLabelText('Signed file'),
+      new File(['%PDF-1.7'], 'signed.pdf', { type: 'application/pdf' }),
+    );
+    expect(await within(dialog).findByText('Signature found.')).toBeInTheDocument();
+    expect(served.headers.signed[0].get('x-expected-version')).toBe('5');
+    await user.click(within(dialog).getByRole('button', { name: 'Send to HTU' }));
+    await waitFor(() => expect(served.bodies.send).toEqual([{ expectedVersion: 6, onPaper: false }]));
+  });
+
+  it('says why a file without a digital signature is refused', async () => {
+    const user = userEvent.setup();
+    serve(financeManager, { purchases: [toSign(1)] });
+    server.use(
+      http.put('*/api/v1/working-group-forms/:id/signed', () =>
+        HttpResponse.json({ code: 'form_not_signed', message: 'x' }, { status: 422 }),
+      ),
+    );
+    renderRoute(<App />, '/working-groups/purchases?group=all');
+
+    await rowOf(/Item 1/);
+    await user.click(screen.getByRole('button', { name: 'Sign: Item 1' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.upload(
+      within(dialog).getByLabelText('Signed file'),
+      new File(['%PDF-1.7'], 'signed.pdf', { type: 'application/pdf' }),
+    );
+    expect(await within(dialog).findByText(/A drawn signature or a picture does not count/)).toBeInTheDocument();
+  });
+
+  it('marks a form as handed in on paper', async () => {
+    const user = userEvent.setup();
+    const served = serve(financeManager, { purchases: [toSign(1)] });
+    renderRoute(<App />, '/working-groups/purchases?group=all');
+
+    await rowOf(/Item 1/);
+    await user.click(screen.getByRole('button', { name: 'Sign: Item 1' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('radio', { name: 'On paper' }));
+    await user.click(within(dialog).getByRole('button', { name: 'I handed it in' }));
+    await waitFor(() => expect(served.bodies.send).toEqual([{ expectedVersion: 5, onPaper: true }]));
+  });
+
+  it('signs several forms at once', async () => {
+    const user = userEvent.setup();
+    const served = serve(financeManager, { purchases: [toSign(1), toSign(2)] });
+    renderRoute(<App />, '/working-groups/purchases?group=all');
+
+    await rowOf(/Item 1/);
+    await user.click(await screen.findByRole('button', { name: 'Sign all 2' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.upload(within(dialog).getByLabelText('Signed files'), [
+      new File(['%PDF-1.7'], 'Eingangsrechnung-2-Item-2-signed.pdf', { type: 'application/pdf' }),
+      new File(['%PDF-1.7'], 'Eingangsrechnung-1-Item-1-signed.pdf', { type: 'application/pdf' }),
+    ]);
+    expect(await within(dialog).findByText('Signature found.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Send to HTU' }));
+    await waitFor(() => expect(served.bodies.send).toHaveLength(2));
   });
 
   it('marks arrival and returned money', async () => {
@@ -394,70 +532,56 @@ describe('working group purchases', () => {
     const served = serve(financeManager, {
       purchases: [
         purchase(1, { status: 'ordered', canMarkArrived: true }),
-        purchase(2, { how: 'self', status: 'bought', canMarkRefunded: true }),
+        purchase(2, {
+          how: 'self',
+          status: 'bought',
+          form: form(42, { status: 'sent', waitingFor: undefined, canAnswer: true }),
+        }),
       ],
     });
     renderRoute(<App />, '/working-groups/purchases?group=all');
 
     await user.click(await rowOf(/Item 1/));
-    await user.click(screen.getByRole('button', { name: 'It arrived' }));
+    await user.click(screen.getAllByRole('button', { name: /^It arrived/ })[0]);
     await waitFor(() => expect(served.bodies.arrived).toEqual([{ expectedVersion: 3 }]));
 
     await user.click(await rowOf(/Item 2/));
-    await user.click(screen.getByRole('button', { name: 'Money returned' }));
-    await waitFor(() => expect(served.bodies.refunded).toEqual([{ expectedVersion: 3 }]));
+    await user.click(screen.getAllByRole('button', { name: /^The money arrived/ })[0]);
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(served.bodies.done).toEqual([{ expectedVersion: 5 }]));
   });
 
-  it('asks for a project request when the order reaches the threshold', async () => {
+  it('asks for the project when the order reaches the threshold', async () => {
     const user = userEvent.setup();
     const served = serve(financeManager, {
       member: false,
       purchases: [
-        purchase(1, { status: 'approved', estimatedTotal: '300.00' }),
-        purchase(2, { status: 'approved', estimatedTotal: '250.00' }),
+        purchase(1, { status: 'approved', estimatedTotal: '60.00' }),
+        purchase(2, { status: 'approved', estimatedTotal: '50.00' }),
       ],
     });
     renderRoute(<App />, '/working-groups/purchases');
 
     await user.click(await screen.findByRole('button', { name: /Collective order/ }));
     await user.click(await screen.findByRole('checkbox', { name: 'Select Item 1' }));
-    expect(screen.queryByLabelText('Project request')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Project it belongs to')).not.toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: 'Select Item 2' }));
-    const select = await screen.findByLabelText('Project request');
+    const select = await screen.findByLabelText('Project it belongs to');
     await user.type(screen.getByLabelText('Shop'), 'Reichelt');
     await user.click(screen.getByRole('button', { name: 'Mark as ordered' }));
-    expect(await screen.findByText('Choose the project request.')).toBeInTheDocument();
+    expect(await screen.findByText('Choose the project.')).toBeInTheDocument();
     expect(served.bodies.order).toBeUndefined();
 
-    await user.selectOptions(select, requestId);
+    expect(within(select).getByRole('option', { name: 'P-1 Workshop' })).toBeInTheDocument();
+    await user.selectOptions(select, pid(70));
     await user.click(screen.getByRole('button', { name: 'Mark as ordered' }));
     await waitFor(() => expect(served.bodies.order).toHaveLength(1));
     expect(served.bodies.order[0]).toEqual({
       shop: 'Reichelt',
       purchaseIds: [pid(1), pid(2)],
-      projectRequestId: requestId,
+      projectId: pid(70),
     });
-  });
-
-  it('refuses a receipt that is not a PDF or an image', async () => {
-    const user = userEvent.setup({ applyAccept: false });
-    const served = serve(member, {
-      purchases: [purchase(1, { how: 'self', status: 'approved', canHandInReceipt: true })],
-    });
-    renderRoute(<App />, '/working-groups/purchases');
-
-    await user.click(await rowOf(/Item 1/));
-    await user.click(screen.getByRole('button', { name: 'Hand in the receipt' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText('Amount on the receipt'), '18,40');
-    await user.upload(
-      within(dialog).getByLabelText('Receipt file'),
-      new File(['x'], 'notes.txt', { type: 'text/plain' }),
-    );
-    await user.click(within(dialog).getByRole('button', { name: 'Hand in' }));
-
-    expect(await within(dialog).findByText(/Only PDF or images/)).toBeInTheDocument();
-    expect(served.headers.receipt).toBeUndefined();
   });
 
   it('explains a refused action with the wording of its error code', async () => {
@@ -471,7 +595,7 @@ describe('working group purchases', () => {
     renderRoute(<App />, '/working-groups/purchases?group=all');
 
     await user.click(await rowOf(/Item 1/));
-    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    await user.click(screen.getAllByRole('button', { name: /^Approve/ })[0]);
     expect(await screen.findByText('The budget period is closed.')).toBeInTheDocument();
   });
 
@@ -509,10 +633,14 @@ describe('working group purchases', () => {
     expect(served.bodies.book[0]).toMatchObject({ groupId: printId, periodId, text: 'Bench fee', amount: '12.50' });
   });
 
-  it('offers to attach a file only while the purchase is wanted and the caller is its requester', async () => {
+  it('offers to attach a file only while the purchase can still change', async () => {
     const user = userEvent.setup();
     const served = serve(member, {
-      purchases: [purchase(1, {}), purchase(2, { status: 'approved' }), purchase(3, { requester: grace })],
+      purchases: [
+        purchase(1, { canEdit: true }),
+        purchase(2, { status: 'approved', canEdit: true }),
+        purchase(3, { requester: grace }),
+      ],
     });
     renderRoute(<App />, '/working-groups/purchases');
 
@@ -533,7 +661,7 @@ describe('working group purchases', () => {
 
   it('removes the personal data of a purchase for finance managers only', async () => {
     const user = userEvent.setup();
-    const served = serve(financeManager, { purchases: [purchase(1, {})] });
+    const served = serve(financeManager, { purchases: [purchase(1)] });
     renderRoute(<App />, '/working-groups/purchases?group=all');
 
     await user.click(await rowOf(/Item 1/));
@@ -546,7 +674,7 @@ describe('working group purchases', () => {
   });
 
   it('warns when the list is truncated', async () => {
-    serve(member, { purchases: [purchase(1, {})], truncated: true });
+    serve(member, { purchases: [purchase(1)], truncated: true });
     renderRoute(<App />, '/working-groups/purchases');
     expect(await screen.findByText('Not all purchases are shown.')).toBeInTheDocument();
   });

@@ -125,6 +125,7 @@ func loadRules(ctx context.Context, q *workinggroupsdb.Queries) (FinanceRules, e
 	if err != nil {
 		return FinanceRules{}, err
 	}
+	defaults.AwarenessEmail = row.AwarenessEmail
 	rules := FinanceRules{
 		ProjectThreshold: moneyText(dbMoney(row.ProjectThreshold)), OffersThreshold: moneyText(dbMoney(row.OffersThreshold)),
 		Request: defaults, Version: row.Version, ProjectRequests: make([]ProjectRequest, 0, len(requests)),
@@ -181,7 +182,7 @@ func (s *Service) SetRules(
 			}
 			if err := q.UpdateWorkingGroupRequestDefaults(ctx, workinggroupsdb.UpdateWorkingGroupRequestDefaultsParams{
 				UnitKind: defaults.UnitKind, UnitName: defaults.UnitName, AddGroupName: defaults.AddGroupName,
-				ResponsiblePersonID: defaults.ResponsiblePersonID, Place: defaults.Place,
+				ResponsiblePersonID: defaults.ResponsiblePersonID, Place: defaults.Place, AwarenessEmail: defaults.AwarenessEmail,
 			}); err != nil {
 				return err
 			}

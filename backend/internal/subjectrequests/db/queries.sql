@@ -414,32 +414,36 @@ SELECT jsonb_build_object(
     'purchases', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
             'group', g.name, 'item', p.item, 'link', p.link, 'quantity', p.quantity, 'unitPrice', p.unit_price,
             'how', p.how, 'status', p.status, 'receiptAmount', p.receipt_amount,
-            'hasAttachment', p.attachment_file_id IS NOT NULL, 'hasReceipt', p.receipt_file_id IS NOT NULL,
+            'hasAttachment', p.attachment_file_id IS NOT NULL,
+            'hasReceipt', p.receipt_file_id IS NOT NULL OR p.invoice_id IS NOT NULL,
             'createdAt', p.created_at) ORDER BY p.created_at), '[]'::jsonb)
-        FROM working_group_purchases p JOIN working_groups g ON g.id = p.group_id
+        FROM working_group_purchases p LEFT JOIN working_groups g ON g.id = p.group_id
         WHERE p.requester_person_id = sqlc.arg(subject_person)::uuid),
     'projects', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
-            'group', g.name, 'title', pr.title, 'goal', pr.goal, 'benefit', pr.benefit, 'status', pr.status,
+            'group', g.name, 'title', pr.title, 'goal', pr.goal, 'status', pr.status,
             'plannedIncome', pr.planned_income, 'createdAt', pr.created_at) ORDER BY pr.created_at), '[]'::jsonb)
-        FROM working_group_projects pr JOIN working_groups g ON g.id = pr.group_id
+        FROM working_group_projects pr LEFT JOIN working_groups g ON g.id = pr.group_id
         WHERE pr.requester_person_id = sqlc.arg(subject_person)::uuid),
     'income', (SELECT COALESCE(jsonb_agg(jsonb_build_object('note', i.note, 'amount', i.amount, 'date', i.occurred_on,
             'createdAt', i.created_at) ORDER BY i.created_at), '[]'::jsonb)
         FROM working_group_income i WHERE i.created_by_person_id = sqlc.arg(subject_person)::uuid),
-    'signatures', (SELECT COALESCE(jsonb_agg(jsonb_build_object('savedAt', s.updated_at)), '[]'::jsonb)
-        FROM working_group_finance_signatures s WHERE s.person_id = sqlc.arg(subject_person)::uuid),
-    'signedProjects', (SELECT COALESCE(jsonb_agg(jsonb_build_object('group', g.name, 'title', pr.title, 'status', pr.status)
-            ORDER BY pr.created_at), '[]'::jsonb)
-        FROM working_group_projects pr JOIN working_groups g ON g.id = pr.group_id
-        WHERE pr.request_signed_by = sqlc.arg(subject_person)::uuid)
+    'forms', (SELECT COALESCE(jsonb_agg(jsonb_build_object('kind', f.kind, 'title', f.title, 'status', f.status,
+            'filledIn', COALESCE(f.created_by_person_id = sqlc.arg(subject_person)::uuid, false),
+            'sent', COALESCE(f.sent_by_person_id = sqlc.arg(subject_person)::uuid, false),
+            'paidTo', COALESCE(f.payee_person_id = sqlc.arg(subject_person)::uuid, false),
+            -- The account the money goes to, as long as the form needs it.
+            'iban', CASE WHEN f.payee_person_id = sqlc.arg(subject_person)::uuid THEN f.iban END,
+            'createdAt', f.created_at) ORDER BY f.created_at), '[]'::jsonb)
+        FROM working_group_forms f
+        WHERE sqlc.arg(subject_person)::uuid IN (f.created_by_person_id, f.sent_by_person_id, f.payee_person_id))
 )::jsonb AS document;
 
 -- name: CountWorkingGroupFinances :one
 SELECT ((SELECT count(*) FROM working_group_purchases WHERE requester_person_id = sqlc.arg(subject_person)::uuid)
      + (SELECT count(*) FROM working_group_projects WHERE requester_person_id = sqlc.arg(subject_person)::uuid)
      + (SELECT count(*) FROM working_group_income WHERE created_by_person_id = sqlc.arg(subject_person)::uuid)
-     + (SELECT count(*) FROM working_group_projects WHERE request_signed_by = sqlc.arg(subject_person)::uuid)
-     + (SELECT count(*) FROM working_group_finance_signatures WHERE person_id = sqlc.arg(subject_person)::uuid))::bigint;
+     + (SELECT count(*) FROM working_group_forms
+        WHERE sqlc.arg(subject_person)::uuid IN (created_by_person_id, sent_by_person_id, payee_person_id)))::bigint;
 
 -- name: ExportLabRulesConfirmations :one
 SELECT COALESCE(jsonb_agg(jsonb_build_object(

@@ -13,12 +13,13 @@ import { hasPermission, PermissionId } from '../auth/permissions';
 import { amountCents } from './financeModel';
 import { budgetOptions, purchasesOptions } from './financeQueries';
 import { projectsOptions } from './projectQueries';
-import { canManageWorkingGroups } from './queries';
+import { nextPurchase } from './purchaseModel';
 import { PurchasePanel } from './PurchasePanel';
+import { usePurchaseActions } from './usePurchaseActions';
 import { Tile } from './TaskSummary';
 import { PROJECT_STATUS_LABEL } from './projectModel';
 
-type Kind = 'approve' | 'refund' | 'project' | 'wiref';
+type Kind = 'approve' | 'form' | 'project' | 'wiref';
 
 interface Waiting {
   key: string;
@@ -34,11 +35,11 @@ interface Waiting {
 
 const SECTION: Record<Kind, string> = {
   approve: 'Purchases to approve',
-  refund: 'Refunds to pay',
+  form: 'Invoices to sign or answer',
   project: 'Projects to approve',
-  wiref: 'At the WiRef',
+  wiref: 'Project requests at HTU',
 };
-const ORDER: Kind[] = ['approve', 'refund', 'project', 'wiref'];
+const ORDER: Kind[] = ['approve', 'form', 'project', 'wiref'];
 
 /** Working groups → All groups, for management: what waits for you, then a card per group. */
 export function ManagementOverview({
@@ -52,6 +53,8 @@ export function ManagementOverview({
   const finance = hasPermission(currentUser, PermissionId.working_group_financesmanage);
   const wanted = useQuery({ ...purchasesOptions({ status: 'wanted' }), enabled: finance });
   const bought = useQuery({ ...purchasesOptions({ status: 'bought' }), enabled: finance });
+  const ordered = useQuery({ ...purchasesOptions({ status: 'ordered' }), enabled: finance });
+  const viewer = useMemo(() => ({ personId: currentUser.person.id, finance }), [currentUser.person.id, finance]);
   const submitted = useQuery({ ...projectsOptions({ status: 'submitted' }), enabled: finance });
   const wiref = useQuery({ ...projectsOptions({ status: 'wiref' }), enabled: finance });
   const budget = useQuery({ ...budgetOptions({}), enabled: finance });
@@ -74,12 +77,14 @@ export function ManagementOverview({
         purchase,
       });
     }
-    for (const purchase of (bought.data?.items ?? []).filter((item) => item.how === 'self')) {
+    for (const purchase of [...(bought.data?.items ?? []), ...(ordered.data?.items ?? [])]) {
+      const next = nextPurchase(purchase, viewer);
+      if (!next.action) continue;
       result.push({
-        key: `refund:${purchase.id}`,
-        kind: 'refund',
+        key: `form:${purchase.id}`,
+        kind: 'form',
         title: purchase.item,
-        sub: `${purchase.requester?.displayName ?? 'Former member'} bought it`,
+        sub: next.text,
         groupName: purchase.groupName,
         at: purchase.createdAt,
         cents: amountCents(purchase),
@@ -104,22 +109,20 @@ export function ManagementOverview({
       }
     }
     return result.sort((a, b) => a.at.localeCompare(b.at));
-  }, [wanted.data, bought.data, submitted.data, wiref.data]);
+  }, [wanted.data, bought.data, ordered.data, viewer, submitted.data, wiref.data]);
 
   const count = (kind: Kind) => waiting.filter((item) => item.kind === kind).length;
   const shown = waiting.filter((item) => focus === null || item.kind === focus);
   const selected = waiting.find((item) => item.key === selectedKey) ?? null;
   const share = new Map((budget.data?.groups ?? []).map((entry) => [entry.groupId, entry]));
 
+  const actions = usePurchaseActions({
+    all: [...(wanted.data?.items ?? []), ...(bought.data?.items ?? []), ...(ordered.data?.items ?? [])],
+    viewer,
+    onGone: () => setSelectedKey(null),
+  });
   const panel = selected?.purchase ? (
-    <PurchasePanel
-      key={selected.key}
-      me={currentUser.person.id}
-      isLead={canManageWorkingGroups(currentUser)}
-      finance={finance}
-      purchase={selected.purchase}
-      onGone={() => setSelectedKey(null)}
-    />
+    <PurchasePanel key={selected.key} purchase={selected.purchase} viewer={viewer} actions={actions} />
   ) : selected?.project ? (
     <DetailPanel>
       <DetailPanelHead
@@ -231,6 +234,7 @@ export function ManagementOverview({
           )}
         </>
       )}
+      {actions.dialogs}
       <h2 className="wg-dbsec">Groups</h2>
       <div className="wg-gcards">
         {groups.map((group) => {

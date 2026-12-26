@@ -18,12 +18,12 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { Version } from './version';
-import type { WorkingGroupProjectPaidFrom } from './workingGroupProjectPaidFrom';
+import type { WorkingGroupFormKind } from './workingGroupFormKind';
 
-export interface WorkingGroupProjectPaidFromRequest {
-  expectedVersion: Version;
-  paidFrom: WorkingGroupProjectPaidFrom;
-  /** @maxLength 500 */
-  reason?: string;
+export interface WorkingGroupFormTemplate {
+  kind: WorkingGroupFormKind;
+  /** A newer form was uploaded; otherwise the built-in one is used. */
+  uploaded: boolean;
+  /** @nullable */
+  uploadedAt?: string | null;
 }

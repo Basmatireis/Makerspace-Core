@@ -9453,7 +9453,7 @@ paths:
       operationId: listWorkingGroupPurchases
       summary: List purchases
       description: >-
-        Requires `working_groups.read`. Only purchases of groups the caller is a member of, and every purchase for holders of `working_group_finances.manage`. Newest first, at most 500 (`truncated` tells when more matched).
+        Requires `working_groups.read`. Only purchases of groups the caller is a member of and those of the caller's own projects without a group; every purchase for holders of `working_group_finances.manage`. Newest first, at most 500 (`truncated` tells when more matched).
       security: [{sessionCookie: []}]
       parameters:
         - {name: groupId, in: query, schema: {$ref: "#/components/schemas/UUIDv7"}}
@@ -9469,7 +9469,7 @@ paths:
       operationId: createWorkingGroupPurchases
       summary: Add purchases
       description: >-
-        Requires `working_groups.read` and being a member of the group (working_groups.manage is not enough). Creates one purchase per item in the open period that contains today (422 `budget_period_missing` when there is none), all with the same `how` and the caller as requester, status `wanted`.
+        Requires `working_groups.read` and being a member of the group (working_groups.manage is not enough); for a project also being its requester. A purchase of a project belongs to the group of the project; `groupId` is needed without a project. Creates one purchase per item in the open period that contains today (422 `budget_period_missing` when there is none), all with the same `how` and the caller as requester, status `wanted`. In a running project a purchase that fits into what is left of its plan is `approved` at once: the project was approved.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateWorkingGroupPurchasesRequest"}}}}
       responses:
@@ -9502,7 +9502,7 @@ paths:
       operationId: deleteWorkingGroupPurchase
       summary: Delete a purchase
       description: >-
-        Requires `working_groups.read`. The requester deletes their own purchase while it is `wanted`; a holder of `working_group_finances.manage` deletes any purchase that is `wanted` or `declined`. The files of the purchase are deleted with it.
+        Requires `working_groups.read`. The requester deletes their own purchase, and a holder of `working_group_finances.manage` any purchase, while nothing was bought yet: `planned`, `wanted`, `returned`, `declined` or `approved`. The files of the purchase are deleted with it.
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         "204": {description: Done.}
@@ -9510,6 +9510,42 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    patch:
+      tags: [Working groups]
+      operationId: updateWorkingGroupPurchase
+      summary: Change a purchase
+      description: >-
+        Requires `working_groups.read`; the requester, the lead of the group or a finance manager while nothing was bought yet. A `returned` or `declined` purchase is asked for again (`wanted`). An `approved` one is asked for again when the item changes or the total grows, unless the plan of its running project covers it or a finance manager changes it.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateWorkingGroupPurchaseRequest"}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupPurchase"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-purchases/{purchaseId}/return:
+    parameters:
+      - {name: purchaseId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Working groups]
+      operationId: returnWorkingGroupPurchase
+      summary: Send a purchase back for changes
+      description: >-
+        Requires `working_groups.read` and `working_group_finances.manage`. Only `wanted` purchases; the reason is required. The requester changes the purchase and asks again.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupReasonRequest"}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupPurchase"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /working-group-purchases/{purchaseId}/approve:
@@ -9540,7 +9576,7 @@ paths:
       operationId: declineWorkingGroupPurchase
       summary: Decline a purchase
       description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`. Only `wanted` purchases; the reason is optional.
+        Requires `working_groups.read` and `working_group_finances.manage`. Only `wanted` purchases; the reason is optional. The requester can change the purchase and ask again.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/DeclineWorkingGroupPurchaseRequest"}}}}
       responses:
@@ -9580,7 +9616,7 @@ paths:
       operationId: refundedWorkingGroupPurchase
       summary: Mark the money of a receipt as returned
       description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`. Only `bought` purchases ('self'); sets `refunded`.
+        Requires `working_groups.read` and `working_group_finances.manage`. Only `bought` purchases ('self') whose receipt was handed in without a form for HTU; with a form the money is recorded there. Sets `refunded`.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}
       responses:
@@ -9595,34 +9631,12 @@ paths:
   /working-group-purchases/{purchaseId}/receipt:
     parameters:
       - {name: purchaseId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
-    post:
-      tags: [Working groups]
-      operationId: handInWorkingGroupPurchaseReceipt
-      summary: Hand in the receipt of a purchase
-      description: >-
-        Requires `working_groups.read`, an approved purchase with `how` self and being its requester, the lead of its group or holding `working_group_finances.manage`. The body is the receipt (PDF or image, at most 10 MiB); the actual total goes in `X-Receipt-Amount`. An amount that reaches the project threshold is refused (409 `receipt_needs_project`). Sets `bought`.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      parameters:
-        - {name: X-File-Name, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 255}}
-        - {name: X-File-Content-Type, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 255}}
-        - {name: X-Receipt-Amount, in: header, required: true, schema: {$ref: "#/components/schemas/Money"}}
-        - {name: X-Expected-Version, in: header, required: true, schema: {$ref: "#/components/schemas/Version"}}
-      requestBody: {required: true, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
-      responses:
-        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupPurchase"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "413": {$ref: "#/components/responses/PayloadTooLarge"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
     get:
       tags: [Working groups]
       operationId: downloadWorkingGroupPurchaseReceipt
       summary: Download the receipt
       description: >-
-        Requires `working_groups.read`. Budget figures and purchases are visible only to the members of the group and to holders of `working_group_finances.manage`; for everybody else the purchase does not exist (404).
+        Requires `working_groups.read`. The file of the invoice the purchase was handed in with; 404 for a paper original. Budget figures and purchases are visible only to the members of the group and to holders of `working_group_finances.manage`; for everybody else the purchase does not exist (404).
       security: [{sessionCookie: []}]
       responses:
         "200": {description: The file., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}, Content-Disposition: {schema: {type: string}}, X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}, Content-Security-Policy: {schema: {type: string}}}, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
@@ -9639,10 +9653,10 @@ paths:
       operationId: uploadWorkingGroupPurchaseAttachment
       summary: Attach the offer or cart
       description: >-
-        Requires `working_groups.read` and being the requester, the lead of the group or holding `working_group_finances.manage`; only while the purchase is `wanted` (or `planned` in a project that is not locked yet), not once it is approved. PDF or image, at most 10 MiB. Replaces an earlier file.
+        Requires `working_groups.read` and being the requester, the lead of the group or holding `working_group_finances.manage`; only while the purchase is `wanted`, `returned` or `declined` (or `planned` in a project that is not locked yet), not once it is approved. PDF or image, at most 10 MiB. Replaces an earlier file.
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
-        - {name: X-File-Name, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 255}}
+        - {name: X-File-Name, in: header, required: true, description: "Percent-encoded UTF-8 file name.", schema: {type: string, minLength: 1, maxLength: 2048}}
         - {name: X-File-Content-Type, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 255}}
       requestBody: {required: true, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
       responses:
@@ -9674,10 +9688,11 @@ paths:
       operationId: listWorkingGroupProjects
       summary: List projects
       description: >-
-        Requires `working_groups.read`. Projects are visible only to the members of the group and to holders of `working_group_finances.manage`; for everybody else a project does not exist (404). Newest first, at most 200 (`truncated` says when more matched). Rows carry no items.
+        Requires `working_groups.read`. Projects are visible only to the members of their group (without a group: to their requester) and to holders of `working_group_finances.manage` or `working_groups.manage`; for everybody else a project does not exist (404). Newest first, at most 200 (`truncated` says when more matched). Rows carry no items.
       security: [{sessionCookie: []}]
       parameters:
         - {name: groupId, in: query, required: false, schema: {$ref: "#/components/schemas/UUIDv7"}}
+        - {name: eventId, in: query, required: false, schema: {$ref: "#/components/schemas/UUIDv7"}}
         - {name: status, in: query, required: false, schema: {$ref: "#/components/schemas/WorkingGroupProjectStatus"}}
       responses:
         "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProjectList"}}}}
@@ -9690,7 +9705,7 @@ paths:
       operationId: createWorkingGroupProject
       summary: Start a project draft
       description: >-
-        Requires `working_groups.read` and membership of the group (403 for a finance manager who is not a member, 404 for everybody else). Creates a `draft` with the caller as requester.
+        Requires `working_groups.read` and membership of the group (403 for a finance manager who is not a member, 404 for everybody else). Without a group: a member of any group or a finance manager, and with `eventId` also whoever holds `events.manage`. An event has at most one project (409 `event_has_project`) and linking one needs `events.manage`. Creates a `draft` with the caller as requester.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateWorkingGroupProjectBody"}}}}
       responses:
@@ -9710,7 +9725,7 @@ paths:
       operationId: getWorkingGroupProject
       summary: Read a project
       description: >-
-        Requires `working_groups.read`. Projects are visible only to the members of the group and to holders of `working_group_finances.manage`; for everybody else a project does not exist (404). The cost plan, the checklist, the totals, the history and the flags are part of the answer; `requestForm` only for finance managers.
+        Requires `working_groups.read`. Projects are visible only to the members of their group (without a group: to their requester) and to holders of `working_group_finances.manage` or `working_groups.manage`; for everybody else a project does not exist (404). The cost plan, the checklist, the totals, the history and the flags are part of the answer.
       security: [{sessionCookie: []}]
       responses:
         "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProject"}}}}
@@ -9737,9 +9752,9 @@ paths:
     delete:
       tags: [Working groups]
       operationId: deleteWorkingGroupProject
-      summary: Delete a draft
+      summary: Delete a project
       description: >-
-        Requires `working_groups.read`; the lead, the requester or a finance manager while the project is `draft`, `returned` or `declined`. Its planned purchases and files are deleted with it.
+        Requires `working_groups.read`; the lead, the requester or a finance manager while the project is `draft`, `returned`, `declined` or `stopped` and none of its purchases was bought. Its purchases, forms and files are deleted with it. 409 `project_has_costs` once something was bought.
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         "204": {description: Done.}
@@ -9758,7 +9773,7 @@ paths:
       operationId: createWorkingGroupProjectItem
       summary: Add a cost plan item
       description: >-
-        Requires `working_groups.read`; the lead or the requester while `draft` or `returned`, a finance manager also afterwards (but not once completed or declined). At most 100 items.
+        Requires `working_groups.read`; the lead or the requester while `draft` or `returned`, a finance manager also while `submitted` or `running` (not in `wiref`, where the plan is written on the Projektantrag). At most 100 items.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProjectItemInput"}}}}
       responses:
@@ -9879,7 +9894,7 @@ paths:
       summary: Exempt an item from the three-offers rule
       description: >-
         Requires `working_groups.read` and `working_group_finances.manage`; any state before `completed` or `declined`.
-        An exempt item does not need three offers, even when its planned amount reaches the offers threshold; like an
+        An exempt item does not need three offers, even when its unit price reaches the offers threshold; like an
         item below the threshold it needs a purchase with a link or a file before the hand-in. `waived: false` lifts
         the exemption. Recorded in the history.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -9925,7 +9940,7 @@ paths:
         Same permission as adding an item. PDF or image, at most 10 MiB. Replaces an earlier file.
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
-        - {name: X-File-Name, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 255}}
+        - {name: X-File-Name, in: header, required: true, description: "Percent-encoded UTF-8 file name.", schema: {type: string, minLength: 1, maxLength: 2048}}
         - {name: X-File-Content-Type, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 255}}
       requestBody: {required: true, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
       responses:
@@ -9941,7 +9956,7 @@ paths:
       operationId: downloadWorkingGroupProjectOfferFile
       summary: Download the offer file
       description: >-
-        Requires `working_groups.read`. Projects are visible only to the members of the group and to holders of `working_group_finances.manage`; for everybody else a project does not exist (404). 
+        Requires `working_groups.read`. Projects are visible only to the members of their group (without a group: to their requester) and to holders of `working_group_finances.manage` or `working_groups.manage`; for everybody else a project does not exist (404). 
       security: [{sessionCookie: []}]
       responses:
         "200": {description: The file., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}, Content-Disposition: {schema: {type: string}}, X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}, Content-Security-Policy: {schema: {type: string}}}, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
@@ -10018,7 +10033,7 @@ paths:
       operationId: approveWorkingGroupProject
       summary: Approve a project
       description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`; a `submitted` project. When the wiRef has to decide (paid from external, or a planned total at or above the project threshold) the project becomes `wiref` and the Projektantrag is mailed to the wiRef address; otherwise it becomes `running` and its planned purchases `approved`. A project that needs the wiRef cannot be approved without a signature (422).
+        Requires `working_groups.read` and `working_group_finances.manage`; a `submitted` project. `budget` changes who pays in the same step. When HTU has to decide (paid from external, or a planned total at or above the project threshold) the project becomes `wiref` and gets a Projektantrag form to sign and send; otherwise it becomes `running` and its planned purchases `approved`.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/ApproveWorkingGroupProjectRequest"}}}}
       responses:
@@ -10038,69 +10053,9 @@ paths:
       operationId: recordWorkingGroupProjectWiRefDecision
       summary: Record the decision of the wiRef
       description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`; a project in `wiref`. Sets the number, the chosen offer of every item that has offers and makes the item cost that offer; the project becomes `running` and its planned purchases `approved`.
+        Requires `working_groups.read` and `working_group_finances.manage`; a project whose Projektantrag was sent. Sets the number, the chosen offer of every item that has offers and makes the item cost that offer; the project becomes `running` and its planned purchases `approved`.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProjectWiRefDecisionRequest"}}}}
-      responses:
-        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProject"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /working-group-projects/{projectId}/paid-from:
-    parameters:
-      - {name: projectId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
-    post:
-      tags: [Working groups]
-      operationId: setWorkingGroupProjectPaidFrom
-      summary: Change who pays
-      description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`; any state before `completed`. Recorded in the history. When a running project starts to need the wiRef and no request was sent, `wirefRequestPending` is true.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProjectPaidFromRequest"}}}}
-      responses:
-        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProject"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /working-group-projects/{projectId}/send-to-wiref:
-    parameters:
-      - {name: projectId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
-    post:
-      tags: [Working groups]
-      operationId: sendWorkingGroupProjectToWiRef
-      summary: Send the Projektantrag
-      description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`; only while `wirefRequestPending` (409 otherwise). Mails the request stored with the project as one PDF rendered with the effective Projektantrag template (form, advance request when asked for, cost plan with offers, planned purchases), with the offer and purchase files. A project without a stored signature (`signatureMissing`) needs one in the body, or `useSavedSignature` with the caller's saved one (422 `signature_required` otherwise). Delivery is at least once: a crash between the mail and its record can send it again.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SendWorkingGroupProjectToWiRefRequest"}}}}
-      responses:
-        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProject"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /working-group-projects/{projectId}/advance-received:
-    parameters:
-      - {name: projectId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
-    post:
-      tags: [Working groups]
-      operationId: markWorkingGroupProjectAdvanceReceived
-      summary: Record the advance
-      description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`; the advance must have been asked for.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProjectVersionRequest"}}}}
       responses:
         "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProject"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
@@ -10118,7 +10073,7 @@ paths:
       operationId: completeWorkingGroupProject
       summary: Complete a project
       description: >-
-        Requires `working_groups.read`; the lead of the group or a finance manager; a `running` project.
+        Requires `working_groups.read`; the lead of the group or a finance manager; a `running` project. The lead can complete it only once every purchase is settled and the advance is settled (409 `project_unsettled`).
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CompleteWorkingGroupProjectRequest"}}}}
       responses:
@@ -10128,42 +10083,6 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /working-group-projects/{projectId}/request-preview:
-    parameters:
-      - {name: projectId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
-    post:
-      tags: [Working groups]
-      operationId: previewWorkingGroupProjectRequest
-      summary: Preview the Projektantrag
-      description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`. Renders the PDF with the effective Projektantrag template (published, else built-in; docs/pdf-templates.md) from the defaults of the rules and the project, overridden by the given fields; nothing is stored or sent.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProjectRequestFormInput"}}}}
-      responses:
-        "200": {description: The PDF., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}, Content-Disposition: {schema: {type: string}}, X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}}, content: {application/pdf: {schema: {type: string, format: binary}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /working-group-projects/{projectId}/request-pdf:
-    parameters:
-      - {name: projectId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
-    get:
-      tags: [Working groups]
-      operationId: downloadWorkingGroupProjectRequestPdf
-      summary: Download the sent Projektantrag
-      description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`. The PDF that was (or is to be) mailed; 404 until the project was approved for the wiRef.
-      security: [{sessionCookie: []}]
-      responses:
-        "200": {description: The file., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}, Content-Disposition: {schema: {type: string}}, X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}, Content-Security-Policy: {schema: {type: string}}}, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /working-group-purchases/{purchaseId}/to-project:
@@ -10186,50 +10105,542 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
-  /working-group-finance-signature:
-    put:
+  /working-group-projects/{projectId}/reopen:
+    parameters:
+      - {name: projectId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
       tags: [Working groups]
-      operationId: putWorkingGroupFinanceSignature
-      summary: Save the own signature
+      operationId: reopenWorkingGroupProject
+      summary: Take a project back
       description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`. A PNG image of at most 512 KiB; replaces the earlier one. Only its owner can read it.
+        Requires `working_groups.read`; the lead or the requester takes a `submitted` or `declined` project back to `draft`; a finance manager reopens a `completed` one (`running` again).
       security: [{sessionCookie: [], csrfHeader: []}]
-      parameters:
-        - {name: X-File-Name, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 255}}
-        - {name: X-File-Content-Type, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 255}}
-      requestBody: {required: true, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProjectVersionRequest"}}}}
       responses:
-        "204": {description: Saved.}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "413": {$ref: "#/components/responses/PayloadTooLarge"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-    delete:
-      tags: [Working groups]
-      operationId: deleteWorkingGroupFinanceSignature
-      summary: Delete the own signature
-      description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      responses:
-        "204": {description: Deleted.}
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProject"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-projects/{projectId}/stop:
+    parameters:
+      - {name: projectId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Working groups]
+      operationId: stopWorkingGroupProject
+      summary: Stop a project
+      description: >-
+        Requires `working_groups.read`; the lead or a finance manager; a project in `wiref` or `running`. Purchases that were not bought yet are declined with the reason; a Projektantrag or Vorschussantrag that was not sent yet is removed. What was bought is still paid.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProjectReasonRequest"}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProject"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-projects/{projectId}/budget:
+    parameters:
+      - {name: projectId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Working groups]
+      operationId: setWorkingGroupProjectBudget
+      summary: Change who pays
+      description: >-
+        Requires `working_groups.read` and `working_group_finances.manage`; any state. The purchases of the project move to the new budget; refused while one of them is in a closed period (409 `budget_period_closed`). Recorded in the history.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SetWorkingGroupProjectBudgetRequest"}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProject"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-projects/{projectId}/event:
+    parameters:
+      - {name: projectId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Working groups]
+      operationId: setWorkingGroupProjectEvent
+      summary: Link the project to an event
+      description: >-
+        Requires `working_groups.read` and `events.manage`, and being the requester, the lead or a finance manager. `eventId` null removes the link. An event has at most one project (409 `event_has_project`).
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SetWorkingGroupProjectEventRequest"}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProject"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-projects/{projectId}/request-form:
+    parameters:
+      - {name: projectId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Working groups]
+      operationId: createWorkingGroupProjectRequestForm
+      summary: Prepare the Projektantrag of a running project
+      description: >-
+        Requires `working_groups.read` and `working_group_finances.manage`; only while `requestMissing` (409 otherwise): the project runs, but needs HTU since its budget or plan changed.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProjectVersionRequest"}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProject"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-projects/{projectId}/advance:
+    parameters:
+      - {name: projectId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Working groups]
+      operationId: requestWorkingGroupProjectAdvance
+      summary: Ask for an advance
+      description: >-
+        Requires `working_groups.read`; the requester, the lead or a finance manager of a `running` project with a number. The money goes to the caller. Creates a Vorschussantrag form the caller signs first and the management afterwards. One open advance per project (409 `advance_open`).
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProjectAdvanceRequest"}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProject"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-projects/{projectId}/advance-returned:
+    parameters:
+      - {name: projectId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Working groups]
+      operationId: returnWorkingGroupProjectAdvance
+      summary: Record that the rest of the advance went back
+      description: >-
+        Requires `working_groups.read` and `working_group_finances.manage`; the project has an advance that was paid out.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProjectVersionRequest"}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProject"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-projects/{projectId}/awareness-concept:
+    parameters:
+      - {name: projectId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Working groups]
+      operationId: uploadWorkingGroupProjectAwarenessConcept
+      summary: Attach the awareness concept
+      description: >-
+        Requires `working_groups.read`; the requester, the lead or a finance manager, until the project is completed, declined or stopped. A PDF of at most 10 MiB; replaces an earlier one. When the Projektantrag was sent already, the concept is mailed to HTU right away. 409 `awareness_not_mailed` when that mail failed; the concept is saved.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: X-File-Name, in: header, required: true, description: "Percent-encoded UTF-8 file name.", schema: {type: string, minLength: 1, maxLength: 2048}}
+        - {name: X-File-Content-Type, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 255}}
+      requestBody: {required: true, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProject"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "413": {$ref: "#/components/responses/PayloadTooLarge"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
     get:
       tags: [Working groups]
-      operationId: downloadWorkingGroupFinanceSignature
-      summary: Read the own signature
+      operationId: downloadWorkingGroupProjectAwarenessConcept
+      summary: Download the awareness concept
       description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`. Only the signature of the caller; 404 when none is saved.
+        Requires `working_groups.read`. For whoever sees the project.
       security: [{sessionCookie: []}]
       responses:
         "200": {description: The file., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}, Content-Disposition: {schema: {type: string}}, X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}, Content-Security-Policy: {schema: {type: string}}}, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    delete:
+      tags: [Working groups]
+      operationId: deleteWorkingGroupProjectAwarenessConcept
+      summary: Remove the awareness concept
+      description: >-
+        Same permission as attaching it. The file is deleted.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProject"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-forms:
+    post:
+      tags: [Working groups]
+      operationId: createWorkingGroupInvoiceForm
+      summary: Hand in an invoice
+      description: >-
+        Requires `working_groups.read`. Creates an Eingangsrechnung form for HTU from one invoice and the `approved` purchases it covers (all of one group and project), or adds the invoice to `joinFormId`, an unsigned refund form of the same payee and project (at most 8 invoices per form). `self` purchases: the requester, the lead of the group or a finance manager; `direct` and `central` ones as well, `central` ones only finance managers once they are `ordered` or `received`. The purchases become `bought` (`central` ones keep their state) and take the amount in the ratio of their estimates. A digital original is uploaded afterwards; the form cannot be signed before.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateWorkingGroupInvoiceFormRequest"}}}}
+      responses:
+        "201": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupForm"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-forms/{formId}:
+    parameters:
+      - {name: formId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    get:
+      tags: [Working groups]
+      operationId: getWorkingGroupForm
+      summary: Read a form
+      description: >-
+        Requires `working_groups.read`. Forms are visible to whoever sees their project or one of their purchases; for everybody else a form does not exist (404). `iban` only for the payee, whoever created the form and finance managers.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupForm"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    patch:
+      tags: [Working groups]
+      operationId: updateWorkingGroupForm
+      summary: Correct a form
+      description: >-
+        Requires `working_groups.read`; whoever created it, its payee or a finance manager while it is `sign` or `returned`. A signed copy is dropped, because it would no longer match; the form is `sign` again. Fields that are left out stay. 409 `working_group_form_state` in any other state.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateWorkingGroupFormRequest"}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupForm"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    delete:
+      tags: [Working groups]
+      operationId: deleteWorkingGroupForm
+      summary: Withdraw a form
+      description: >-
+        Requires `working_groups.read`; whoever created it or a finance manager while it is `sign`, `returned` or `declined`. The invoices and files are deleted and the purchases are open again (`approved`). The Projektantrag of a project in `wiref` cannot be withdrawn (409): take the project back or stop it. 409 `working_group_form_state` in any other state.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "204": {description: Done.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-forms/{formId}/pdf:
+    parameters:
+      - {name: formId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    get:
+      tags: [Working groups]
+      operationId: downloadWorkingGroupFormPdf
+      summary: Download a form
+      description: >-
+        Requires `working_groups.read`. The signed copy when there is one, otherwise HTU's original form filled in. A form with an account number only for its payee, whoever created it and finance managers (403).
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: The file., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}, Content-Disposition: {schema: {type: string}}, X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}, Content-Security-Policy: {schema: {type: string}}}, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-forms/{formId}/signed:
+    parameters:
+      - {name: formId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Working groups]
+      operationId: uploadWorkingGroupFormSigned
+      summary: Upload the signed form
+      description: >-
+        Requires `working_groups.read`; the payee for the first signature of an advance, otherwise `working_group_finances.manage`. The PDF from the download with one more digital signature. Refused with 422: `form_not_signed`, `form_signature_broken`, `form_does_not_match` (other values than the form has now). A signature that is not a qualified one is accepted; `signatures` says so. 409 `working_group_form_state` in any other state.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: X-File-Name, in: header, required: true, description: "Percent-encoded UTF-8 file name.", schema: {type: string, minLength: 1, maxLength: 2048}}
+        - {name: X-File-Content-Type, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 255}}
+        - {name: X-Expected-Version, in: header, required: true, schema: {$ref: "#/components/schemas/Version"}}
+      requestBody: {required: true, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupForm"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "413": {$ref: "#/components/responses/PayloadTooLarge"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-forms/{formId}/send:
+    parameters:
+      - {name: formId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Working groups]
+      operationId: sendWorkingGroupForm
+      summary: Send a form to HTU
+      description: >-
+        Requires `working_groups.read` and `working_group_finances.manage`. Mails the signed form with its attachments to the wiRef address (delivery is at least once). `onPaper`: nothing is mailed, the signed paper is handed in by hand; for an advance the payee has not signed yet it only records that signature. 409 `form_unsigned` without the needed signature, 409 `form_files_missing` while a digital invoice has no file. 409 `wiref_not_configured` while no wiRef address is set up, 409 `wiref_delivery_failed` when the mail was refused and `wiref_delivery_in_progress` while another delivery runs; the form then stays signed and can be sent again. 409 `working_group_form_state` in any other state.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SendWorkingGroupFormRequest"}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupForm"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-forms/{formId}/returned:
+    parameters:
+      - {name: formId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Working groups]
+      operationId: returnWorkingGroupForm
+      summary: HTU sent the form back
+      description: >-
+        Requires `working_groups.read` and `working_group_finances.manage`; a `sent` form. The Projektantrag of a project in `wiref` returns the project for changes. 409 `working_group_form_state` in any other state.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupReasonRequest"}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupForm"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-forms/{formId}/declined:
+    parameters:
+      - {name: formId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Working groups]
+      operationId: declineWorkingGroupForm
+      summary: HTU declined the form
+      description: >-
+        Requires `working_groups.read` and `working_group_finances.manage`; a `sent` form. The Projektantrag of a project in `wiref` declines the project. The account number and the signed copy that shows it are deleted. 409 `working_group_form_state` in any other state.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupReasonRequest"}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupForm"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-forms/{formId}/done:
+    parameters:
+      - {name: formId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Working groups]
+      operationId: finishWorkingGroupForm
+      summary: The money arrived
+      description: >-
+        Requires `working_groups.read` and `working_group_finances.manage`; a `sent` Eingangsrechnung or Vorschussantrag, also in a closed period. Its bought purchases become `refunded`. The account number and the signed copy that shows it are deleted. A Projektantrag ends with the wiRef decision of its project (409). 409 `working_group_form_state` in any other state.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupForm"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-forms/{formId}/invoices/{invoiceId}:
+    parameters:
+      - {name: formId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+      - {name: invoiceId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    delete:
+      tags: [Working groups]
+      operationId: deleteWorkingGroupFormInvoice
+      summary: Take an invoice off a form
+      description: >-
+        Same permission and states as correcting the form. Its purchases are open again; the last invoice of a form cannot be taken off (409), withdraw the form instead. 409 `working_group_form_state` in any other state.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupForm"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-forms/{formId}/invoices/{invoiceId}/file:
+    parameters:
+      - {name: formId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+      - {name: invoiceId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Working groups]
+      operationId: uploadWorkingGroupFormInvoiceFile
+      summary: Attach the invoice file
+      description: >-
+        Same permission and states as correcting the form. PDF or image, at most 10 MiB; replaces an earlier file. 409 `working_group_form_state` in any other state.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: X-File-Name, in: header, required: true, description: "Percent-encoded UTF-8 file name.", schema: {type: string, minLength: 1, maxLength: 2048}}
+        - {name: X-File-Content-Type, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 255}}
+      requestBody: {required: true, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupForm"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "413": {$ref: "#/components/responses/PayloadTooLarge"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    get:
+      tags: [Working groups]
+      operationId: downloadWorkingGroupFormInvoiceFile
+      summary: Download the invoice file
+      description: >-
+        Requires `working_groups.read`. Forms are visible to whoever sees their project or one of their purchases; for everybody else a form does not exist (404).
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: The file., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}, Content-Disposition: {schema: {type: string}}, X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}, Content-Security-Policy: {schema: {type: string}}}, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-form-templates:
+    get:
+      tags: [Working groups]
+      operationId: listWorkingGroupFormTemplates
+      summary: List the forms of HTU
+      description: >-
+        Requires `working_groups.read` and `working_group_finances.manage`. The original PDFs the app fills in, and whether a newer one was uploaded.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupFormTemplateList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /working-group-form-templates/{formKind}:
+    parameters:
+      - {name: formKind, in: path, required: true, schema: {$ref: "#/components/schemas/WorkingGroupFormKind"}}
+    put:
+      tags: [Working groups]
+      operationId: uploadWorkingGroupFormTemplate
+      summary: Upload a newer form of HTU
+      description: >-
+        Requires `working_groups.read` and `working_group_finances.manage`. A PDF of at most 10 MiB with every field the app fills in (422 `form_fields_missing` lists the missing ones in `fields`).
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: X-File-Name, in: header, required: true, description: "Percent-encoded UTF-8 file name.", schema: {type: string, minLength: 1, maxLength: 2048}}
+        - {name: X-File-Content-Type, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 255}}
+      requestBody: {required: true, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupFormTemplate"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "413": {$ref: "#/components/responses/PayloadTooLarge"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    delete:
+      tags: [Working groups]
+      operationId: resetWorkingGroupFormTemplate
+      summary: Go back to the built-in form
+      description: >-
+        Requires `working_groups.read` and `working_group_finances.manage`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupFormTemplate"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    get:
+      tags: [Working groups]
+      operationId: downloadWorkingGroupFormTemplate
+      summary: Download the empty form
+      description: >-
+        Requires `working_groups.read` and `working_group_finances.manage`.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: The file., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}, Content-Disposition: {schema: {type: string}}, X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}, Content-Security-Policy: {schema: {type: string}}}, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /events/{eventId}/money:
+    parameters:
+      - {name: eventId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    get:
+      tags: [Working groups]
+      operationId: getEventMoney
+      summary: Read the money side of an event
+      description: >-
+        Requires `events.read` and `working_groups.read`. The working group of the event, the budget that pays and the project request. The project is part of the answer only for whoever sees it; `hasProject` says that there is one.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/EventMoney"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    put:
+      tags: [Working groups]
+      operationId: setEventMoney
+      summary: Set the money side of an event
+      description: >-
+        Requires `events.manage` and `working_groups.read`. Everything is optional and independent: the group, the budget and whether the event needs a project request.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SetEventMoneyRequest"}}}}
+      responses:
+        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/EventMoney"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /working-group-purchase-orders:
@@ -10250,7 +10661,7 @@ paths:
       operationId: createWorkingGroupPurchaseOrder
       summary: Place a collective order
       description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`. All purchases must be `approved` with `how` central and belong to the same period (422 `purchases_mixed_periods`). A total that reaches the project threshold needs `projectRequestId` of a standing project request (422 `project_request_required`). The purchases become `ordered`.
+        Requires `working_groups.read` and `working_group_finances.manage`. All purchases must be `approved` with `how` central and belong to the same period (422 `purchases_mixed_periods`). A total that reaches the project threshold needs `projectId` of a running project or `projectRequestId` of a standing project request (422 `project_request_required`). The purchases become `ordered`.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateWorkingGroupPurchaseOrderRequest"}}}}
       responses:
@@ -10302,31 +10713,12 @@ paths:
   /working-group-purchase-orders/{orderId}/invoice:
     parameters:
       - {name: orderId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
-    put:
-      tags: [Working groups]
-      operationId: uploadWorkingGroupPurchaseOrderInvoice
-      summary: Attach the invoice of an order
-      description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`. PDF or image, at most 10 MiB. Replaces an earlier file.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      parameters:
-        - {name: X-File-Name, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 255}}
-        - {name: X-File-Content-Type, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 255}}
-      requestBody: {required: true, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
-      responses:
-        "200": {description: Done., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupPurchaseOrder"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "413": {$ref: "#/components/responses/PayloadTooLarge"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
     delete:
       tags: [Working groups]
       operationId: deleteWorkingGroupPurchaseOrderInvoice
       summary: Delete the invoice of an order
       description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`. Deletes the invoice file for good, also in a closed period. 404 when the order has no invoice.
+        Requires `working_groups.read` and `working_group_finances.manage`. Deletes an invoice file from before the HTU forms for good, also in a closed period. Newer invoices belong to a form. 404 when the order has no invoice.
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
         "204": {description: Invoice deleted.}
@@ -10339,7 +10731,7 @@ paths:
       operationId: downloadWorkingGroupPurchaseOrderInvoice
       summary: Download the invoice of an order
       description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`.
+        Requires `working_groups.read` and `working_group_finances.manage`. An invoice file from before the HTU forms.
       security: [{sessionCookie: []}]
       responses:
         "200": {description: The file., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}, Content-Disposition: {schema: {type: string}}, X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}, Content-Security-Policy: {schema: {type: string}}}, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
@@ -10418,7 +10810,7 @@ paths:
       operationId: setWorkingGroupFinanceRules
       summary: Set the finance rules
       description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`. The project threshold decides which purchases need a project; the offers threshold is stored for later use.
+        Requires `working_groups.read` and `working_group_finances.manage`. The project threshold decides from which total a purchase needs a project, the offers threshold from which unit price an item needs three offers.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SetWorkingGroupFinanceRulesRequest"}}}}
       responses:
@@ -24002,9 +24394,9 @@ components:
       properties:
         totalAmount: {allOf: [{$ref: "#/components/schemas/Money"}], description: "The budget of the period: the total from HTU plus the income from the cash register."}
         givenSum: {$ref: "#/components/schemas/Money"}
-        keptBack: {$ref: "#/components/schemas/SignedMoney"}
-        spentSum: {$ref: "#/components/schemas/Money"}
-        reservedSum: {$ref: "#/components/schemas/Money"}
+        keptBack: {allOf: [{$ref: "#/components/schemas/SignedMoney"}], description: "What was not given to a group, minus what projects paid from the shared part spent or reserved."}
+        spentSum: {allOf: [{$ref: "#/components/schemas/Money"}], description: "The groups and the shared part."}
+        reservedSum: {allOf: [{$ref: "#/components/schemas/Money"}], description: "The groups and the shared part."}
         freeSum: {$ref: "#/components/schemas/SignedMoney"}
 
     WorkingGroupBudget:
@@ -24053,60 +24445,63 @@ components:
         incomeId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: "Required for `ahead`."}
     WorkingGroupProjectStatus:
       type: string
-      enum: [draft, submitted, returned, declined, wiref, running, completed]
+      enum: [draft, submitted, returned, declined, wiref, running, completed, stopped]
 
     CreateWorkingGroupProjectBody:
       type: object
       additionalProperties: false
-      required: [groupId, title, goal, benefit, people, plannedIncome, alcohol, advanceRequested]
+      required: [title, goal, budgetSource, people, plannedIncome, alcohol, advanceRequested]
       properties:
-        groupId: {$ref: "#/components/schemas/UUIDv7"}
+        groupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        eventId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "The event the project is for."}
         title: {type: string, minLength: 1, maxLength: 120}
-        goal: {type: string, maxLength: 1000}
-        benefit: {type: string, maxLength: 1000}
+        goal: {type: string, maxLength: 2000}
+        budgetSource: {$ref: "#/components/schemas/WorkingGroupBudgetSource"}
+        budgetGroupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "The group whose budget pays; needed for `group`, otherwise empty."}
         startsOn: {type: string, format: date, nullable: true}
         endsOn: {type: string, format: date, nullable: true}
         people: {type: integer, minimum: 0, maximum: 100000}
         plannedIncome: {$ref: "#/components/schemas/Money"}
         alcohol: {type: boolean}
-        advanceRequested: {type: boolean}
-        advanceAmount: {allOf: [{$ref: "#/components/schemas/Money"}], nullable: true, description: "Null: the whole planned amount."}
+        advanceRequested: {type: boolean, description: "Tells HTU on the Projektantrag that an advance will be asked for."}
 
     UpdateWorkingGroupProjectBody:
       type: object
       additionalProperties: false
-      required: [expectedVersion, title, goal, benefit, people, plannedIncome, alcohol, advanceRequested]
+      required: [expectedVersion, title, goal, budgetSource, people, plannedIncome, alcohol, advanceRequested]
       properties:
         expectedVersion: {$ref: "#/components/schemas/Version"}
         title: {type: string, minLength: 1, maxLength: 120}
-        goal: {type: string, maxLength: 1000}
-        benefit: {type: string, maxLength: 1000}
+        goal: {type: string, maxLength: 2000}
+        budgetSource: {$ref: "#/components/schemas/WorkingGroupBudgetSource"}
+        budgetGroupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "The group whose budget pays; needed for `group`, otherwise empty."}
         startsOn: {type: string, format: date, nullable: true}
         endsOn: {type: string, format: date, nullable: true}
         people: {type: integer, minimum: 0, maximum: 100000}
         plannedIncome: {$ref: "#/components/schemas/Money"}
         alcohol: {type: boolean}
-        advanceRequested: {type: boolean}
-        advanceAmount: {allOf: [{$ref: "#/components/schemas/Money"}], nullable: true, description: "Null: the whole planned amount."}
+        advanceRequested: {type: boolean, description: "Tells HTU on the Projektantrag that an advance will be asked for."}
 
     WorkingGroupProjectItemInput:
       type: object
       additionalProperties: false
-      required: [text, plannedAmount]
+      required: [text, quantity, unitPrice]
       properties:
         text: {type: string, minLength: 1, maxLength: 160}
-        plannedAmount: {$ref: "#/components/schemas/Money"}
+        quantity: {type: integer, minimum: 1, maximum: 100000}
+        unitPrice: {$ref: "#/components/schemas/Money"}
         link: {type: string, maxLength: 300, description: "An https link."}
         note: {type: string, maxLength: 500}
 
     WorkingGroupProjectItemUpdateRequest:
       type: object
       additionalProperties: false
-      required: [expectedVersion, text, plannedAmount]
+      required: [expectedVersion, text, quantity, unitPrice]
       properties:
         expectedVersion: {$ref: "#/components/schemas/Version"}
         text: {type: string, minLength: 1, maxLength: 160}
-        plannedAmount: {$ref: "#/components/schemas/Money"}
+        quantity: {type: integer, minimum: 1, maximum: 100000}
+        unitPrice: {$ref: "#/components/schemas/Money"}
         link: {type: string, maxLength: 300, description: "An https link."}
         note: {type: string, maxLength: 500}
 
@@ -24125,7 +24520,7 @@ components:
       properties:
         expectedVersion: {$ref: "#/components/schemas/Version"}
         shop: {type: string, minLength: 1, maxLength: 80}
-        price: {$ref: "#/components/schemas/Money"}
+        price: {allOf: [{$ref: "#/components/schemas/Money"}], description: "Per piece."}
 
     WorkingGroupProjectVersionRequest:
       type: object
@@ -24133,15 +24528,6 @@ components:
       required: [expectedVersion]
       properties:
         expectedVersion: {$ref: "#/components/schemas/Version"}
-
-    SendWorkingGroupProjectToWiRefRequest:
-      type: object
-      additionalProperties: false
-      required: [expectedVersion]
-      properties:
-        expectedVersion: {$ref: "#/components/schemas/Version"}
-        signature: {type: string, format: byte, maxLength: 700000, description: "A PNG image, base64 encoded (at most 512 KiB); needed when the project has no stored signature."}
-        useSavedSignature: {type: boolean}
 
     WorkingGroupProjectReasonRequest:
       type: object
@@ -24159,19 +24545,6 @@ components:
         expectedVersion: {$ref: "#/components/schemas/Version"}
         report: {type: string, maxLength: 2000}
 
-    WorkingGroupProjectPaidFrom:
-      type: string
-      enum: [group, external]
-
-    WorkingGroupProjectPaidFromRequest:
-      type: object
-      additionalProperties: false
-      required: [expectedVersion, paidFrom]
-      properties:
-        expectedVersion: {$ref: "#/components/schemas/Version"}
-        paidFrom: {$ref: "#/components/schemas/WorkingGroupProjectPaidFrom"}
-        reason: {type: string, maxLength: 500}
-
     WorkingGroupProjectOffersWaiverRequest:
       type: object
       additionalProperties: false
@@ -24184,37 +24557,13 @@ components:
       type: string
       enum: [stv, uv, referat]
 
-    WorkingGroupProjectRequestFormInput:
-      type: object
-      additionalProperties: false
-      description: Every field is optional; a missing field takes the default of the rules and the project.
-      properties:
-        unitKind: {$ref: "#/components/schemas/WorkingGroupProjectUnitKind"}
-        unitName: {type: string, maxLength: 120}
-        projectName: {type: string, maxLength: 120}
-        alcohol: {type: boolean}
-        startsOn: {type: string, format: date}
-        endsOn: {type: string, format: date}
-        people: {type: integer, minimum: 0, maximum: 100000}
-        advance: {type: boolean}
-        description: {type: string, maxLength: 2000}
-        maxExpenses: {$ref: "#/components/schemas/Money"}
-        maxIncome: {$ref: "#/components/schemas/Money"}
-        responsibleFirstName: {type: string, maxLength: 80}
-        responsibleLastName: {type: string, maxLength: 80}
-        place: {type: string, maxLength: 80}
-        date: {type: string, format: date}
-        signature: {type: string, format: byte, maxLength: 700000, description: "A PNG image, base64 encoded (at most 512 KiB). Takes precedence over the saved signature."}
-        useSavedSignature: {type: boolean}
-
     ApproveWorkingGroupProjectRequest:
       type: object
       additionalProperties: false
-      required: [expectedVersion, paidFrom]
+      required: [expectedVersion]
       properties:
         expectedVersion: {$ref: "#/components/schemas/Version"}
-        paidFrom: {$ref: "#/components/schemas/WorkingGroupProjectPaidFrom"}
-        form: {$ref: "#/components/schemas/WorkingGroupProjectRequestFormInput"}
+        budget: {allOf: [{$ref: "#/components/schemas/WorkingGroupBudgetChoice"}], description: "Left out: the budget the project asks for."}
 
     WorkingGroupProjectChosenOffer:
       type: object
@@ -24240,7 +24589,7 @@ components:
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         shop: {type: string}
-        price: {$ref: "#/components/schemas/Money"}
+        price: {allOf: [{$ref: "#/components/schemas/Money"}], description: "Per piece."}
         hasFile: {type: boolean}
 
     WorkingGroupProjectPurchase:
@@ -24260,15 +24609,17 @@ components:
     WorkingGroupProjectItem:
       type: object
       additionalProperties: false
-      required: [id, position, text, plannedAmount, needsOffers, offersWaived, offers, purchases]
+      required: [id, position, text, quantity, unitPrice, plannedAmount, needsOffers, offersWaived, offers, purchases]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         position: {type: integer}
         text: {type: string}
-        plannedAmount: {$ref: "#/components/schemas/Money"}
+        quantity: {type: integer}
+        unitPrice: {$ref: "#/components/schemas/Money"}
+        plannedAmount: {allOf: [{$ref: "#/components/schemas/Money"}], description: "Quantity times unit price; after the decision the price of the chosen offer counts."}
         link: {type: string}
         note: {type: string}
-        needsOffers: {type: boolean, description: "The planned amount reaches the offers threshold and the item is not exempt: three offers are needed."}
+        needsOffers: {type: boolean, description: "The unit price reaches the offers threshold and the item is not exempt: three offers are needed."}
         offersWaived: {type: boolean, description: "A finance manager exempted the item from the three-offers rule."}
         chosenOfferId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
         offers: {type: array, items: {$ref: "#/components/schemas/WorkingGroupProjectOffer"}}
@@ -24280,7 +24631,7 @@ components:
       required: [complete, open]
       properties:
         complete: {type: boolean}
-        open: {type: array, items: {type: string}, description: "Stable codes: goal_missing, benefit_missing, items_missing, item_needs_purchase:<itemId>, item_needs_offers:<itemId>."}
+        open: {type: array, items: {type: string}, description: "Stable codes: goal_missing, dates_missing, items_missing, item_needs_offers:<itemId>."}
 
     WorkingGroupProjectTotals:
       type: object
@@ -24297,67 +24648,53 @@ components:
       additionalProperties: false
       required: [status, at]
       properties:
-        status: {type: string, description: "A project status, or `paid_from`, `advance_received`, `wiref_request_sent`."}
+        status: {type: string, description: "A project status, or `budget_changed`, `htu_returned`, `htu_declined`, `htu_approved`, `htu_request_sent`, `advance_asked`, `advance_received`, `advance_returned`, `reopened`; older entries also `paid_from`, `wiref_request_sent`."}
         actor: {allOf: [{$ref: "#/components/schemas/WorkingGroupPerson"}], nullable: true}
         reason: {type: string}
         at: {type: string, format: date-time}
 
-    WorkingGroupProjectRequestForm:
-      type: object
-      additionalProperties: false
-      required: [unitKind, unitName, number, projectName, alcohol, people, advance, description, maxExpenses, maxIncome, responsibleFirstName, responsibleLastName, place, date]
-      properties:
-        unitKind: {$ref: "#/components/schemas/WorkingGroupProjectUnitKind"}
-        unitName: {type: string}
-        number: {type: string}
-        projectName: {type: string}
-        alcohol: {type: boolean}
-        startsOn: {type: string, format: date, nullable: true}
-        endsOn: {type: string, format: date, nullable: true}
-        people: {type: integer}
-        advance: {type: boolean}
-        description: {type: string}
-        maxExpenses: {$ref: "#/components/schemas/Money"}
-        maxIncome: {$ref: "#/components/schemas/Money"}
-        responsibleFirstName: {type: string}
-        responsibleLastName: {type: string}
-        place: {type: string}
-        date: {type: string, format: date}
-
     WorkingGroupProject:
       type: object
       additionalProperties: false
-      required: [id, groupId, groupName, title, goal, benefit, people, plannedIncome, alcohol, advanceRequested, status, totals, wirefNeeded, wirefRequestPending, hasRequestPdf, canEdit, canSubmit, canDecide, canComplete, items, checklist, history, createdAt, version]
+      required: [id, groupName, title, goal, budgetSource, budgetName, people, plannedIncome, alcohol, advanceRequested, status, totals, wirefNeeded, requestMissing, hasAwarenessConcept, awarenessAdvised, settled, forms, canEdit, canSubmit, canDecide, canComplete, canReopen, canStop, canDelete, canAskAdvance, canAttachConcept, items, checklist, history, createdAt, version]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
-        groupId: {$ref: "#/components/schemas/UUIDv7"}
-        groupName: {type: string}
+        groupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        groupName: {type: string, description: "Empty for a project without a group."}
         title: {type: string}
         goal: {type: string}
-        benefit: {type: string}
+        budgetSource: {$ref: "#/components/schemas/WorkingGroupBudgetSource"}
+        budgetGroupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "The group whose budget pays; needed for `group`, otherwise empty."}
+        budgetName: {type: string, description: "The name of the group that pays, empty for the shared budget and external."}
+        eventId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        eventName: {type: string, description: "Only for holders of `events.read`."}
         startsOn: {type: string, format: date, nullable: true}
         endsOn: {type: string, format: date, nullable: true}
         people: {type: integer}
         plannedIncome: {$ref: "#/components/schemas/Money"}
         alcohol: {type: boolean}
         advanceRequested: {type: boolean}
-        advanceAmount: {allOf: [{$ref: "#/components/schemas/Money"}], nullable: true, description: "The whole planned amount when no amount was set."}
-        advanceStatus: {type: string, enum: [asked, received], nullable: true}
-        paidFrom: {allOf: [{$ref: "#/components/schemas/WorkingGroupProjectPaidFrom"}], nullable: true}
+        advance: {allOf: [{$ref: "#/components/schemas/WorkingGroupProjectAdvance"}], nullable: true, description: "The latest advance; empty when none was asked for."}
         wirefNumber: {type: string}
         status: {$ref: "#/components/schemas/WorkingGroupProjectStatus"}
         requester: {allOf: [{$ref: "#/components/schemas/WorkingGroupPerson"}], nullable: true}
         completionReport: {type: string}
         totals: {$ref: "#/components/schemas/WorkingGroupProjectTotals"}
         wirefNeeded: {type: boolean, description: "Paid from external, or the planned total reaches the project threshold."}
-        wirefRequestPending: {type: boolean}
-        signatureMissing: {type: boolean, description: "The request is pending and the project has no stored signature: sending needs one."}
-        hasRequestPdf: {type: boolean}
-        requestForm: {allOf: [{$ref: "#/components/schemas/WorkingGroupProjectRequestForm"}], nullable: true, description: "Finance managers only."}
+        requestMissing: {type: boolean, description: "The project runs and needs HTU, but no Projektantrag was made."}
+        hasAwarenessConcept: {type: boolean}
+        awarenessAdvised: {type: boolean, description: "HTU asks for an awareness concept: from 100 people, or with alcohol. Not required to hand the project in."}
+        settled: {type: boolean, description: "Every purchase is finished, every form done and the advance settled."}
+        forms: {type: array, description: "The forms for HTU of the project, newest first.", items: {$ref: "#/components/schemas/WorkingGroupForm"}}
         canEdit: {type: boolean}
         canSubmit: {type: boolean}
         canDecide: {type: boolean}
         canComplete: {type: boolean}
+        canReopen: {type: boolean}
+        canStop: {type: boolean}
+        canDelete: {type: boolean}
+        canAskAdvance: {type: boolean}
+        canAttachConcept: {type: boolean}
         items: {type: array, items: {$ref: "#/components/schemas/WorkingGroupProjectItem"}}
         checklist: {$ref: "#/components/schemas/WorkingGroupProjectChecklist"}
         history: {type: array, items: {$ref: "#/components/schemas/WorkingGroupProjectHistoryEntry"}}
@@ -24376,13 +24713,14 @@ components:
     WorkingGroupRequestDefaults:
       type: object
       additionalProperties: false
-      required: [unitKind, unitName, addGroupName, place]
+      required: [unitKind, unitName, addGroupName, place, awarenessEmail]
       properties:
         unitKind: {$ref: "#/components/schemas/WorkingGroupProjectUnitKind"}
         unitName: {type: string, maxLength: 120}
         addGroupName: {type: boolean}
         responsiblePerson: {allOf: [{$ref: "#/components/schemas/WorkingGroupPerson"}], nullable: true}
         place: {type: string, maxLength: 80}
+        awarenessEmail: {type: string, maxLength: 200, description: "Gets the awareness concepts besides the wiRef address; empty: nobody else."}
 
     WorkingGroupRequestDefaultsInput:
       type: object
@@ -24394,42 +24732,286 @@ components:
         addGroupName: {type: boolean}
         responsiblePersonId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "A person who holds `working_group_finances.manage` (422 otherwise)."}
         place: {type: string, maxLength: 80}
+        awarenessEmail: {type: string, maxLength: 200, description: "Gets the awareness concepts besides the wiRef address; empty: nobody else."}
+
+    WorkingGroupBudgetSource:
+      type: string
+      enum: [group, shared, external]
+      description: "`group`: the budget of one group. `shared`: what the period keeps back for everybody. `external`: money that is not in the budget, HTU decides."
+
+    WorkingGroupBudgetChoice:
+      type: object
+      additionalProperties: false
+      required: [source]
+      properties:
+        source: {$ref: "#/components/schemas/WorkingGroupBudgetSource"}
+        groupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Needed for `group`."}
+
+    SetWorkingGroupProjectBudgetRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, budget]
+      properties:
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+        budget: {$ref: "#/components/schemas/WorkingGroupBudgetChoice"}
+        reason: {type: string, maxLength: 500}
+
+    SetWorkingGroupProjectEventRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, eventId]
+      properties:
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+        eventId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+
+    WorkingGroupProjectAdvanceRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, amount, neededOn, iban]
+      properties:
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+        amount: {$ref: "#/components/schemas/Money"}
+        neededOn: {type: string, format: date, description: "The form asks for the transfer three working days before."}
+        iban: {$ref: "#/components/schemas/WorkingGroupIban"}
+
+    WorkingGroupProjectAdvance:
+      type: object
+      additionalProperties: false
+      required: [formId, amount, status, spent, open]
+      properties:
+        formId: {$ref: "#/components/schemas/UUIDv7"}
+        amount: {$ref: "#/components/schemas/Money"}
+        status: {type: string, enum: [asked, received, returned], description: "`returned`: the rest went back and the advance is settled."}
+        payee: {allOf: [{$ref: "#/components/schemas/WorkingGroupPerson"}], nullable: true}
+        spent: {allOf: [{$ref: "#/components/schemas/Money"}], description: "Invoices paid from the advance."}
+        open: {allOf: [{$ref: "#/components/schemas/Money"}], description: "What is left of the money and has to go back; not below 0."}
+
+    WorkingGroupIban:
+      type: string
+      minLength: 15
+      maxLength: 42
+      description: "An IBAN, spaces allowed. Kept only until the form is done or declined."
+
+    WorkingGroupFormKind:
+      type: string
+      enum: [project_request, incoming_invoice, advance]
+      description: "`project_request`: Projektantrag. `incoming_invoice`: Eingangsrechnung. `advance`: Vorschussantrag."
+
+    WorkingGroupFormStatus:
+      type: string
+      enum: [sign, sent, returned, declined, done]
+
+    WorkingGroupFormPay:
+      type: string
+      enum: [refund, supplier, advance]
+      description: "`refund`: the payee paid and gets the money back. `supplier`: HTU pays the invoice. `advance`: it was paid from the advance of the project, nothing is transferred."
+
+    WorkingGroupFormSignature:
+      type: object
+      additionalProperties: false
+      required: [signer, issuer, intact, qualified]
+      properties:
+        signer: {type: string}
+        issuer: {type: string}
+        intact: {type: boolean, description: "The document was not changed after this signature."}
+        qualified: {type: boolean, description: "The certificate says it is a qualified one, such as ID Austria."}
+        signedAt: {type: string, format: date-time, nullable: true}
+
+    WorkingGroupFormInvoice:
+      type: object
+      additionalProperties: false
+      required: [id, text, date, amount, original, hasFile, purchaseIds]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        text: {type: string}
+        date: {type: string, format: date}
+        amount: {$ref: "#/components/schemas/Money"}
+        original: {$ref: "#/components/schemas/WorkingGroupInvoiceOriginal"}
+        hasFile: {type: boolean}
+        purchaseIds: {type: array, items: {$ref: "#/components/schemas/UUIDv7"}}
+
+    WorkingGroupInvoiceOriginal:
+      type: string
+      enum: [digital, paper]
+      description: "What the makerspace received: a file, which then is the original, or paper, which has to be handed in to HTU."
+
+    WorkingGroupForm:
+      type: object
+      additionalProperties: false
+      required: [id, kind, status, title, projectNumber, payeeName, amount, invoices, hasSignedFile, signatures, onPaper, createdAt, canEdit, canWithdraw, canDownload, canSign, canSend, canAnswer, version]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        kind: {$ref: "#/components/schemas/WorkingGroupFormKind"}
+        status: {$ref: "#/components/schemas/WorkingGroupFormStatus"}
+        title: {type: string}
+        projectId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        projectNumber: {type: string}
+        pay: {allOf: [{$ref: "#/components/schemas/WorkingGroupFormPay"}], nullable: true}
+        payee: {allOf: [{$ref: "#/components/schemas/WorkingGroupPerson"}], nullable: true}
+        payeeName: {type: string}
+        iban: {type: string, nullable: true, description: "Only for the payee, whoever created the form and finance managers, and only until the form is done."}
+        amount: {$ref: "#/components/schemas/Money"}
+        transferOn: {type: string, format: date, nullable: true}
+        createdBy: {allOf: [{$ref: "#/components/schemas/WorkingGroupPerson"}], nullable: true}
+        createdAt: {type: string, format: date-time}
+        invoices: {type: array, items: {$ref: "#/components/schemas/WorkingGroupFormInvoice"}}
+        hasSignedFile: {type: boolean}
+        signatures: {type: array, items: {$ref: "#/components/schemas/WorkingGroupFormSignature"}}
+        onPaper: {type: boolean}
+        waitingFor: {type: string, enum: [recipient, management], nullable: true, description: "Whose signature is missing while the form is `sign`; empty once it is complete."}
+        sentAt: {type: string, format: date-time, nullable: true}
+        sentBy: {allOf: [{$ref: "#/components/schemas/WorkingGroupPerson"}], nullable: true}
+        answerReason: {type: string}
+        doneAt: {type: string, format: date-time, nullable: true}
+        canEdit: {type: boolean}
+        canWithdraw: {type: boolean}
+        canDownload: {type: boolean}
+        canSign: {type: boolean}
+        canSend: {type: boolean}
+        canAnswer: {type: boolean}
+        version: {$ref: "#/components/schemas/Version"}
+
+    CreateWorkingGroupInvoiceFormRequest:
+      type: object
+      additionalProperties: false
+      required: [purchaseIds, invoiceDate, amount, original, pay]
+      properties:
+        purchaseIds: {type: array, minItems: 1, maxItems: 50, items: {$ref: "#/components/schemas/UUIDv7"}}
+        invoiceDate: {type: string, format: date}
+        amount: {$ref: "#/components/schemas/Money"}
+        original: {$ref: "#/components/schemas/WorkingGroupInvoiceOriginal"}
+        pay: {$ref: "#/components/schemas/WorkingGroupFormPay"}
+        payeeName: {type: string, maxLength: 120, description: "The company of the invoice; needed for `supplier`. A refund goes to the requester of the purchases."}
+        iban: {allOf: [{$ref: "#/components/schemas/WorkingGroupIban"}], description: "Needed for `refund` and `supplier`, not used for `advance` or with `joinFormId`."}
+        joinFormId: {$ref: "#/components/schemas/UUIDv7"}
+
+    UpdateWorkingGroupFormRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion]
+      properties:
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+        payeeName: {type: string, minLength: 1, maxLength: 120}
+        iban: {$ref: "#/components/schemas/WorkingGroupIban"}
+        advanceAmount: {$ref: "#/components/schemas/Money"}
+        transferOn: {type: string, format: date}
+        invoices: {type: array, maxItems: 8, items: {$ref: "#/components/schemas/UpdateWorkingGroupFormInvoice"}}
+
+    UpdateWorkingGroupFormInvoice:
+      type: object
+      additionalProperties: false
+      required: [id, date, amount, original]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        date: {type: string, format: date}
+        amount: {$ref: "#/components/schemas/Money"}
+        original: {$ref: "#/components/schemas/WorkingGroupInvoiceOriginal"}
+
+    SendWorkingGroupFormRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, onPaper]
+      properties:
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+        onPaper: {type: boolean}
+
+    WorkingGroupReasonRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, reason]
+      properties:
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+        reason: {type: string, minLength: 1, maxLength: 500}
+
+    WorkingGroupFormTemplate:
+      type: object
+      additionalProperties: false
+      required: [kind, uploaded]
+      properties:
+        kind: {$ref: "#/components/schemas/WorkingGroupFormKind"}
+        uploaded: {type: boolean, description: "A newer form was uploaded; otherwise the built-in one is used."}
+        uploadedAt: {type: string, format: date-time, nullable: true}
+
+    WorkingGroupFormTemplateList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/WorkingGroupFormTemplate"}}
+
+    UpdateWorkingGroupPurchaseRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, item, quantity, unitPrice, how]
+      properties:
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+        item: {type: string, minLength: 1, maxLength: 160}
+        link: {type: string, maxLength: 300, description: "An https link to the shop."}
+        quantity: {type: integer, minimum: 1, maximum: 100000}
+        unitPrice: {$ref: "#/components/schemas/Money"}
+        how: {$ref: "#/components/schemas/WorkingGroupPurchaseHow"}
+
+    EventMoney:
+      type: object
+      additionalProperties: false
+      required: [workingGroupName, budgetSource, budgetName, projectRequestNeeded, hasProject, canManage]
+      properties:
+        workingGroupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        workingGroupName: {type: string}
+        budgetSource: {allOf: [{$ref: "#/components/schemas/WorkingGroupBudgetSource"}], description: "A linked project brings its own budget, which counts."}
+        budgetGroupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        budgetName: {type: string}
+        projectRequestNeeded: {type: boolean}
+        hasProject: {type: boolean}
+        project: {allOf: [{$ref: "#/components/schemas/WorkingGroupProject"}], nullable: true, description: "Only for whoever sees the project."}
+        canManage: {type: boolean}
+
+    SetEventMoneyRequest:
+      type: object
+      additionalProperties: false
+      required: [budget, projectRequestNeeded]
+      properties:
+        workingGroupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        budget: {$ref: "#/components/schemas/WorkingGroupBudgetChoice"}
+        projectRequestNeeded: {type: boolean}
 
     WorkingGroupPurchaseStatus:
       type: string
-      enum: [planned, wanted, approved, declined, ordered, received, bought, refunded]
+      enum: [planned, wanted, returned, approved, declined, ordered, received, bought, refunded]
 
     WorkingGroupPurchaseHow:
       type: string
-      enum: [self, central]
-      description: "`self`: the requester buys it and gets the money back. `central`: it goes into a collective order."
+      enum: [self, direct, central]
+      description: "`self`: the requester buys it and gets the money back. `direct`: HTU pays the invoice of the shop. `central`: it goes into a collective order."
 
     WorkingGroupPurchase:
       type: object
       additionalProperties: false
-      required: [id, groupId, groupName, periodId, periodName, periodClosed, item, quantity, unitPrice, estimatedTotal, how, status, needsProject, hasAttachment, hasReceipt, createdAt, canApprove, canDecline, canHandInReceipt, canMarkArrived, canMarkRefunded, canDelete, version]
+      required: [id, groupName, periodId, periodName, periodClosed, item, quantity, unitPrice, estimatedTotal, how, status, needsProject, hasAttachment, hasReceipt, createdAt, canApprove, canDecline, canHandInReceipt, canMarkArrived, canMarkRefunded, canDelete, canEdit, version]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
-        groupId: {$ref: "#/components/schemas/UUIDv7"}
-        groupName: {type: string}
+        groupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "The group it belongs to; empty in a project without a group. The project decides whose budget pays."}
+        groupName: {type: string, description: "Empty without a group."}
         periodId: {$ref: "#/components/schemas/UUIDv7"}
         periodName: {type: string}
         periodClosed: {type: boolean}
         projectId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        projectTitle: {type: string}
         projectItemId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
         item: {type: string, minLength: 1, maxLength: 160}
         link: {type: string, maxLength: 300}
         quantity: {type: integer, minimum: 1}
         unitPrice: {$ref: "#/components/schemas/Money"}
         estimatedTotal: {$ref: "#/components/schemas/Money"}
-        actualTotal: {allOf: [{$ref: "#/components/schemas/Money"}], description: "The amount of the receipt; present from `bought` on."}
+        actualTotal: {allOf: [{$ref: "#/components/schemas/Money"}], description: "The share of the invoice; present once an invoice was handed in."}
         how: {$ref: "#/components/schemas/WorkingGroupPurchaseHow"}
         status: {$ref: "#/components/schemas/WorkingGroupPurchaseStatus"}
-        declineReason: {type: string, maxLength: 200}
+        declineReason: {type: string, maxLength: 500, description: "Why it was declined or sent back."}
         requester: {allOf: [{$ref: "#/components/schemas/WorkingGroupPerson"}], description: "Absent when the requester's person record was deleted."}
-        needsProject: {type: boolean, description: "The estimated total reaches the project threshold: the purchase can only be declined or deleted."}
+        needsProject: {type: boolean, description: "The estimated total reaches the project threshold: the purchase has to become part of a project before it can be approved."}
         hasAttachment: {type: boolean}
-        hasReceipt: {type: boolean}
+        hasReceipt: {type: boolean, description: "There is a file of the invoice."}
+        form: {allOf: [{$ref: "#/components/schemas/WorkingGroupForm"}], nullable: true, description: "The form for HTU its invoice is on."}
         orderId: {$ref: "#/components/schemas/UUIDv7"}
         createdAt: {type: string, format: date-time}
         approvedAt: {type: string, format: date-time}
@@ -24444,6 +25026,7 @@ components:
         canMarkArrived: {type: boolean}
         canMarkRefunded: {type: boolean}
         canDelete: {type: boolean}
+        canEdit: {type: boolean}
         version: {$ref: "#/components/schemas/Version"}
         linkedTasks: {type: array, description: "Tickets and to-dos linked to it; only for people inside the group (empty otherwise).", items: {$ref: "#/components/schemas/WorkingGroupLinkedTask"}}
 
@@ -24468,9 +25051,9 @@ components:
     CreateWorkingGroupPurchasesRequest:
       type: object
       additionalProperties: false
-      required: [groupId, how, items]
+      required: [how, items]
       properties:
-        groupId: {$ref: "#/components/schemas/UUIDv7"}
+        groupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "Needed without `projectId`."}
         how: {$ref: "#/components/schemas/WorkingGroupPurchaseHow"}
         projectId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: "Adds the purchases to this project of the group as `planned` purchases (a link or a file is needed before the project is handed in)."}
         projectItemId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: "The cost plan item they belong to."}
@@ -24482,7 +25065,7 @@ components:
       required: [expectedVersion]
       properties:
         expectedVersion: {$ref: "#/components/schemas/Version"}
-        reason: {type: string, maxLength: 200}
+        reason: {type: string, maxLength: 500}
 
     WorkingGroupPurchaseOrder:
       type: object
@@ -24495,9 +25078,11 @@ components:
         totalAmount: {$ref: "#/components/schemas/Money"}
         status: {type: string, enum: [ordered, arrived]}
         projectRequestId: {$ref: "#/components/schemas/UUIDv7"}
+        projectId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
         projectNumber: {type: string, maxLength: 40}
         purchaseIds: {type: array, items: {$ref: "#/components/schemas/UUIDv7"}}
-        hasInvoice: {type: boolean}
+        hasInvoice: {type: boolean, description: "An invoice file from before the HTU forms."}
+        form: {allOf: [{$ref: "#/components/schemas/WorkingGroupForm"}], nullable: true, description: "The form for HTU its invoice is on."}
         createdAt: {type: string, format: date-time}
         arrivedAt: {type: string, format: date-time}
         version: {$ref: "#/components/schemas/Version"}
@@ -24517,6 +25102,7 @@ components:
       properties:
         shop: {type: string, minLength: 1, maxLength: 120}
         purchaseIds: {type: array, minItems: 1, maxItems: 100, items: {$ref: "#/components/schemas/UUIDv7"}}
+        projectId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: "A running project with a number."}
         projectRequestId: {$ref: "#/components/schemas/UUIDv7"}
 
     WorkingGroupBooking:
