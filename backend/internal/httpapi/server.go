@@ -29,6 +29,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook"
 	mailservice "github.com/Basmatireis/Makerspace-Core/backend/internal/mail"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/manageddevices"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/media"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifications"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifyrules"
 	oidcservice "github.com/Basmatireis/Makerspace-Core/backend/internal/oidc"
@@ -101,6 +102,7 @@ type Server struct {
 	calendarFeed       *calendarfeed.Service
 	branding           *branding.Service
 	signage            *signage.Service
+	media              *media.Service
 	website            *website.Service
 	announcements      *announcements.Service
 	attendance         *attendance.Service
@@ -313,6 +315,7 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		visitor:            visitorService,
 		branding:           brandingService,
 		signage:            signageService,
+		media:              media.NewService(pool, fileService, signageService),
 		website:            websiteService,
 		announcements:      announcementService,
 		surveys:            surveyService,

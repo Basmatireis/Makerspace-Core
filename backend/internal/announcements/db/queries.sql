@@ -79,11 +79,11 @@ ORDER BY a.starts_at DESC, a.id DESC;
 
 -- name: GetAnnouncementImage :one
 SELECT i.id, i.name, i.width, i.height, i.file_id, f.content_type, f.size_bytes, f.sha256
-FROM website_images i JOIN files f ON f.id = i.file_id
-WHERE i.id = sqlc.arg(id);
+FROM media_items i JOIN files f ON f.id = i.file_id
+WHERE i.id = sqlc.arg(id) AND i.kind = 'image';
 
 -- name: ListImageDigests :many
-SELECT i.id, f.sha256 FROM website_images i JOIN files f ON f.id = i.file_id
+SELECT i.id, f.sha256 FROM media_items i JOIN files f ON f.id = i.file_id
 WHERE i.id = ANY(sqlc.arg(ids)::text[]::uuid[]);
 
 -- name: ListAnnouncementSources :many

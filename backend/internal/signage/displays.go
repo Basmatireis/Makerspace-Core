@@ -224,6 +224,7 @@ func (s *Service) buildManifests(
 		return nil, err
 	}
 	assetSet := map[uuid.UUID]struct{}{}
+	scenes := make([]ManifestScene, 0, len(sceneRows))
 	for _, row := range sceneRows {
 		scene, err := sceneFromRow(row)
 		if err != nil {
@@ -249,14 +250,20 @@ func (s *Service) buildManifests(
 			Blocks:            visible,
 			Version:           scene.Version,
 		}
-		ids, err := sceneAssetIDs(published)
+		scenes = append(scenes, published)
+	}
+	if err := resolveFolders(ctx, q, scenes); err != nil {
+		return nil, err
+	}
+	for _, scene := range scenes {
+		ids, err := sceneAssetIDs(scene)
 		if err != nil {
 			return nil, err
 		}
 		for _, id := range ids {
 			assetSet[id] = struct{}{}
 		}
-		content.scenes[scene.ID] = published
+		content.scenes[scene.ID] = scene
 	}
 	if len(assetSet) > 0 {
 		assetRows, err := q.ListSignageAssetsByIDs(ctx, uuidStrings(sortedIDs(assetSet)))
@@ -264,29 +271,7 @@ func (s *Service) buildManifests(
 			return nil, err
 		}
 		for _, row := range assetRows {
-			asset := assetFromRow(
-				row.ID,
-				AssetKind(row.Kind),
-				row.Name,
-				row.Width,
-				row.Height,
-				row.DurationMs,
-				nil,
-				"",
-				time.Time{},
-				row.ContentType,
-				row.SizeBytes,
-				row.Sha256,
-			)
-			content.assets[row.ID] = ManifestAsset{
-				ID:          row.ID,
-				Kind:        AssetKind(row.Kind),
-				Name:        row.Name,
-				ContentType: row.ContentType,
-				SHA256:      asset.SHA256,
-				SizeBytes:   row.SizeBytes,
-				Width:       asset.Width, Height: asset.Height, DurationMs: asset.DurationMs,
-			}
+			content.assets[row.ID] = manifestAsset(row)
 		}
 	}
 	for _, draft := range drafts {

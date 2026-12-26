@@ -14,12 +14,12 @@ import (
 type Querier interface {
 	AddWebsitePlace(ctx context.Context, arg AddWebsitePlaceParams) error
 	CountPublicWebsitePosts(ctx context.Context, now time.Time) (int64, error)
+	// How many of the ids are images of the media library.
+	CountWebsiteImages(ctx context.Context, ids []string) (int64, error)
 	CreateWebsiteColor(ctx context.Context, arg CreateWebsiteColorParams) (WebsiteColor, error)
-	CreateWebsiteImage(ctx context.Context, arg CreateWebsiteImageParams) error
 	CreateWebsitePost(ctx context.Context, arg CreateWebsitePostParams) (WebsitePost, error)
 	DeleteWebsiteColor(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteWebsiteColorName(ctx context.Context, color string) error
-	DeleteWebsiteImage(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	DeleteWebsiteMachine(ctx context.Context, machineID uuid.UUID) error
 	DeleteWebsiteMaterial(ctx context.Context, materialID uuid.UUID) error
 	DeleteWebsiteMaterialType(ctx context.Context, materialTypeID uuid.UUID) error
@@ -46,9 +46,8 @@ type Querier interface {
 	ListWebsiteColorUses(ctx context.Context, id uuid.UUID) ([]ListWebsiteColorUsesRow, error)
 	// Colours -----------------------------------------------------------------------------------------------------
 	ListWebsiteColors(ctx context.Context) ([]WebsiteColor, error)
-	// One that is not on the website keeps its title to itself: who manages images may not see it.
-	ListWebsiteImageUses(ctx context.Context, id uuid.UUID) ([]ListWebsiteImageUsesRow, error)
 	// Images ------------------------------------------------------------------------------------------------------
+	// The images that posts and colours use.
 	ListWebsiteImages(ctx context.Context) ([]ListWebsiteImagesRow, error)
 	// Machines with a device of the website, with what decides whether a visitor can use them. The note of the machine's
 	// status is internal and not selected. A manual run is running until its planned end. A recorded run ends when the
@@ -66,7 +65,6 @@ type Querier interface {
 	ListWebsitePosts(ctx context.Context) ([]WebsitePost, error)
 	// Every colour, locked in one order, so that two deletions cannot remove the last ones together.
 	LockWebsiteColors(ctx context.Context) ([]uuid.UUID, error)
-	LockWebsiteImage(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	// Two starting servers replace the places one after the other; readers are not held up.
 	LockWebsitePlaces(ctx context.Context) error
 	PutWebsiteColorName(ctx context.Context, arg PutWebsiteColorNameParams) error
@@ -79,7 +77,6 @@ type Querier interface {
 	SetWebsiteKey(ctx context.Context, keyDigest []byte) (WebsiteConnection, error)
 	SetWebsitePostPublication(ctx context.Context, arg SetWebsitePostPublicationParams) (WebsitePost, error)
 	UpdateWebsiteColor(ctx context.Context, arg UpdateWebsiteColorParams) (WebsiteColor, error)
-	UpdateWebsiteImage(ctx context.Context, arg UpdateWebsiteImageParams) (int64, error)
 	UpdateWebsitePost(ctx context.Context, arg UpdateWebsitePostParams) (WebsitePost, error)
 	// A machine may take a device the website has, or keep the one it has.
 	WebsiteDeviceIsAllowed(ctx context.Context, arg WebsiteDeviceIsAllowedParams) (bool, error)
@@ -87,8 +84,6 @@ type Querier interface {
 	WebsiteGroupIsAllowed(ctx context.Context, arg WebsiteGroupIsAllowedParams) (bool, error)
 	// True while something the public website shows uses the image.
 	WebsiteImageIsPublic(ctx context.Context, arg WebsiteImageIsPublicParams) (bool, error)
-	// True while a published or planned post or an announcement on the website (in any period) uses the image.
-	WebsiteImageIsPublicOrPlanned(ctx context.Context, id uuid.UUID) (bool, error)
 	// Machines ----------------------------------------------------------------------------------------------------
 	WebsiteMachineExists(ctx context.Context, id uuid.UUID) (bool, error)
 	WebsiteMaterialExists(ctx context.Context, id uuid.UUID) (bool, error)

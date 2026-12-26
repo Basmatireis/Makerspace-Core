@@ -1,35 +1,18 @@
 -- Images ------------------------------------------------------------------------------------------------------
 
 -- name: ListWebsiteImages :many
-SELECT i.*, f.content_type, f.size_bytes, f.sha256 FROM website_images i JOIN files f ON f.id = i.file_id
-ORDER BY i.created_at DESC, i.id DESC;
+-- The images that posts and colours use.
+SELECT i.*, f.content_type, f.size_bytes, f.sha256 FROM media_items i JOIN files f ON f.id = i.file_id
+WHERE i.id IN (SELECT banner_image_id FROM website_posts UNION SELECT cover_image_id FROM website_posts
+               UNION SELECT default_image_id FROM website_colors);
 
 -- name: GetWebsiteImage :one
-SELECT i.*, f.content_type, f.size_bytes, f.sha256 FROM website_images i JOIN files f ON f.id = i.file_id
-WHERE i.id = sqlc.arg(id);
+SELECT i.*, f.content_type, f.size_bytes, f.sha256 FROM media_items i JOIN files f ON f.id = i.file_id
+WHERE i.id = sqlc.arg(id) AND i.kind = 'image';
 
--- name: CreateWebsiteImage :exec
-INSERT INTO website_images (id, file_id, name, width, height)
-VALUES (sqlc.arg(id), sqlc.arg(file_id), sqlc.arg(name), sqlc.arg(width), sqlc.arg(height));
-
--- name: UpdateWebsiteImage :execrows
-UPDATE website_images SET name = sqlc.arg(name), alt = sqlc.narg(alt), credit = sqlc.narg(credit), credit_url = sqlc.narg(credit_url),
-    license = sqlc.narg(license), license_url = sqlc.narg(license_url), version = version + 1, updated_at = now()
-WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version);
-
--- name: DeleteWebsiteImage :one
-DELETE FROM website_images WHERE id = sqlc.arg(id) RETURNING file_id;
-
--- name: LockWebsiteImage :one
-SELECT id FROM website_images WHERE id = sqlc.arg(id) FOR UPDATE;
-
--- name: ListWebsiteImageUses :many
-SELECT 'color'::text AS kind, c.id, c.name FROM website_colors c WHERE c.default_image_id = sqlc.arg(id)::uuid
-UNION ALL
-SELECT 'post'::text, p.id, (p.title->>'de')::text FROM website_posts p WHERE p.banner_image_id = sqlc.arg(id)::uuid OR p.cover_image_id = sqlc.arg(id)::uuid
-UNION ALL
--- One that is not on the website keeps its title to itself: who manages images may not see it.
-SELECT 'announcement'::text, a.id, (CASE WHEN a.on_website THEN a.title->>'de' ELSE 'Announcement' END)::text FROM announcements a WHERE a.image_id = sqlc.arg(id)::uuid;
+-- name: CountWebsiteImages :one
+-- How many of the ids are images of the media library.
+SELECT count(*) FROM media_items WHERE kind = 'image' AND id = ANY(sqlc.arg(ids)::text[]::uuid[]);
 
 -- name: WebsiteImageIsPublic :one
 -- True while something the public website shows uses the image.
@@ -39,14 +22,6 @@ SELECT (EXISTS (SELECT 1 FROM website_posts p JOIN website_colors c ON c.id = p.
                        OR (p.cover_image_id IS NULL AND c.default_image_id = sqlc.arg(id)::uuid)))
      OR EXISTS (SELECT 1 FROM announcements a WHERE a.image_id = sqlc.arg(id)::uuid AND a.on_website
                 AND a.starts_at <= sqlc.arg(now)::timestamptz AND (a.ends_at IS NULL OR a.ends_at > sqlc.arg(now)::timestamptz)))::boolean AS public;
-
--- name: WebsiteImageIsPublicOrPlanned :one
--- True while a published or planned post or an announcement on the website (in any period) uses the image.
-SELECT (EXISTS (SELECT 1 FROM website_posts p JOIN website_colors c ON c.id = p.color_id
-                WHERE p.published_at IS NOT NULL
-                  AND (p.banner_image_id = sqlc.arg(id)::uuid OR p.cover_image_id = sqlc.arg(id)::uuid
-                       OR (p.cover_image_id IS NULL AND c.default_image_id = sqlc.arg(id)::uuid)))
-     OR EXISTS (SELECT 1 FROM announcements a WHERE a.image_id = sqlc.arg(id)::uuid AND a.on_website))::boolean AS public;
 
 -- Colours -----------------------------------------------------------------------------------------------------
 

@@ -454,7 +454,7 @@ func TestAnnouncementsOnScreens(t *testing.T) {
 	_, otherPlayer := e.pair(staff, "Workshop", defaults)
 
 	upload := func(who staffSession) *http.Response {
-		request, err := http.NewRequestWithContext(testContext(t), http.MethodPost, e.api+"/website/images", bytes.NewReader(signageJPEG(t, 8, 8)))
+		request, err := http.NewRequestWithContext(testContext(t), http.MethodPost, e.api+"/media", bytes.NewReader(signageJPEG(t, 8, 8)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -480,7 +480,7 @@ func TestAnnouncementsOnScreens(t *testing.T) {
 		"screens": fields{"style": "full", "displayIds": []any{display["id"]}},
 	})
 	// Who manages the website's pictures learns that it is used, not for what.
-	blocked := e.as(e.staff("pictures", authorization.WebsiteManage), http.MethodDelete, "/website/images/"+image["id"].(string)+"?expectedVersion=1", nil)
+	blocked := e.as(e.staff("pictures", authorization.WebsiteManage), http.MethodDelete, "/media/"+image["id"].(string), nil)
 	body, _ := io.ReadAll(blocked.Body)
 	blocked.Body.Close()
 	if blocked.StatusCode != http.StatusConflict || bytes.Contains(body, []byte("Nur hier")) {

@@ -20,6 +20,7 @@ type RawWidget = json.RawMessage
 
 const (
 	maxSlideshowAssets  = 50
+	maxFolderImages     = 100
 	maxStatusMachines   = 20
 	maxWidgetTemplates  = 50
 	maxTextWidgetRunes  = 20000
@@ -45,6 +46,7 @@ type WidgetRefs struct {
 	ImageAssets []uuid.UUID
 	VideoAssets []uuid.UUID
 	FontAssets  []uuid.UUID
+	Folders     []uuid.UUID
 	Machines    []uuid.UUID
 	Templates   []uuid.UUID
 }
@@ -53,6 +55,7 @@ func (r *WidgetRefs) merge(other WidgetRefs) {
 	r.ImageAssets = append(r.ImageAssets, other.ImageAssets...)
 	r.VideoAssets = append(r.VideoAssets, other.VideoAssets...)
 	r.FontAssets = append(r.FontAssets, other.FontAssets...)
+	r.Folders = append(r.Folders, other.Folders...)
 	r.Machines = append(r.Machines, other.Machines...)
 	r.Templates = append(r.Templates, other.Templates...)
 }
@@ -95,8 +98,12 @@ type videoW struct {
 	MediaID *uuid.UUID `json:"mediaId"`
 	Fit     MediaFit   `json:"fit"`
 }
+
+// slideshowW shows single images or the images of a folder. In a scene only one of both is set; a publication carries
+// the folder together with the images it held then.
 type slideshowW struct {
 	Type     WidgetType  `json:"type"`
+	FolderID *uuid.UUID  `json:"folderId,omitempty"`
 	MediaIDs []uuid.UUID `json:"mediaIds"`
 	Seconds  int         `json:"seconds"`
 }
@@ -386,7 +393,9 @@ func ValidateWidget(block string, raw json.RawMessage) (RawWidget, WidgetRefs, e
 		if w.MediaIDs == nil {
 			w.MediaIDs = []uuid.UUID{}
 		}
-		if len(w.MediaIDs) > maxSlideshowAssets {
+		if w.FolderID != nil {
+			refs.Folders = append(refs.Folders, *w.FolderID)
+		} else if len(w.MediaIDs) > maxSlideshowAssets {
 			return nil, refs, blockError(block, "a slideshow holds at most %d images", maxSlideshowAssets)
 		}
 		if w.Seconds < 3 || w.Seconds > 3600 {

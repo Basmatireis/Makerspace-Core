@@ -26,7 +26,7 @@ func TestSignageAssetCreatedByNameAndEncodedFileNames(t *testing.T) {
 			editor.client,
 			editor.csrf,
 			http.MethodPost,
-			"/signage/assets",
+			"/media",
 			image,
 			"X-File-Name",
 			name,
@@ -59,22 +59,24 @@ func TestSignageAssetCreatedByNameAndEncodedFileNames(t *testing.T) {
 	// A decoded name longer than 150 characters still fails the service validation.
 	e.expectCode(upload(url.PathEscape(strings.Repeat("ä", 151))), http.StatusUnprocessableEntity, "validation_failed")
 
-	// createdByName is part of list and detail responses and null once the account link is gone.
+	// createdByName is part of the list and null once the account link is gone.
 	id := created["id"].(string)
-	if detail := e.expect(
-		e.as(editor, http.MethodGet, "/signage/assets/"+id, nil),
-		http.StatusOK,
-	); detail["createdByName"] != "Ada Lovelace" {
-		t.Fatalf("detail = %v", detail)
+	find := func() map[string]any {
+		for _, item := range e.expect(e.as(editor, http.MethodGet, "/media", nil), http.StatusOK)["items"].([]any) {
+			if item.(map[string]any)["id"] == id {
+				return item.(map[string]any)
+			}
+		}
+		t.Fatalf("item %s is not listed", id)
+		return nil
 	}
-	listed := e.expect(e.as(editor, http.MethodGet, "/signage/assets", nil), http.StatusOK)["items"].([]any)
-	if listed[len(listed)-1].(map[string]any)["createdByName"] != "Ada Lovelace" {
-		t.Fatalf("list = %v", listed)
+	if item := find(); item["createdByName"] != "Ada Lovelace" {
+		t.Fatalf("item = %v", item)
 	}
-	if _, err := e.pool.Exec(testContext(t), `UPDATE signage_assets SET created_by_account_id = NULL`); err != nil {
+	if _, err := e.pool.Exec(testContext(t), `UPDATE media_items SET created_by_account_id = NULL`); err != nil {
 		t.Fatal(err)
 	}
-	detail := e.expect(e.as(editor, http.MethodGet, "/signage/assets/"+id, nil), http.StatusOK)
+	detail := find()
 	if name, present := detail["createdByName"]; !present || name != nil {
 		t.Fatalf("createdByName after account removal = %v (present %v)", name, present)
 	}
@@ -118,7 +120,7 @@ func TestSignageAssetContentCacheHeaders(t *testing.T) {
 	viewer := e.staff("cache-viewer", authorization.SignageRead)
 	asset := e.fixture.uploadImage(t, "cache.jpg")
 	get := func(query string) *http.Response {
-		response := e.as(viewer, http.MethodGet, "/signage/assets/"+asset.ID.String()+"/content"+query, nil)
+		response := e.as(viewer, http.MethodGet, "/media/"+asset.ID.String()+"/content"+query, nil)
 		if response.StatusCode != http.StatusOK {
 			t.Fatalf("status = %d", response.StatusCode)
 		}
@@ -135,13 +137,13 @@ func TestSignageAssetContentCacheHeaders(t *testing.T) {
 		}
 	}
 	e.expect(
-		e.as(viewer, http.MethodGet, "/signage/assets/"+asset.ID.String()+"/content?v=nothex", nil),
+		e.as(viewer, http.MethodGet, "/media/"+asset.ID.String()+"/content?v=nothex", nil),
 		http.StatusBadRequest,
 	)
 	// Permissions are unchanged: a matching digest never bypasses authorization.
 	nobody := e.staff("cache-nobody", authorization.SignageContentManage)
 	e.expect(
-		e.as(nobody, http.MethodGet, "/signage/assets/"+asset.ID.String()+"/content?v="+asset.SHA256, nil),
+		e.as(nobody, http.MethodGet, "/media/"+asset.ID.String()+"/content?v="+asset.SHA256, nil),
 		http.StatusForbidden,
 	)
 }

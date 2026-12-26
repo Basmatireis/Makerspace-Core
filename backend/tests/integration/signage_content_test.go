@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/media"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
@@ -83,6 +84,7 @@ func signageActor(
 type signageFixture struct {
 	pool    *pgxpool.Pool
 	service *signage.Service
+	media   *media.Service
 	store   *storage.Local
 	admin   authorization.Principal
 }
@@ -106,6 +108,7 @@ func newSignageFixture(t *testing.T) signageFixture {
 	return signageFixture{
 		pool:    pool,
 		service: service,
+		media:   media.NewService(pool, files.NewService(pool, store), service),
 		store:   store,
 		admin:   authorization.Principal{AccountID: account.accountID, PersonID: account.personID, Master: true},
 	}
@@ -126,12 +129,35 @@ func signageMP4(size int) []byte {
 	return data
 }
 
-func (f signageFixture) uploadImage(t *testing.T, name string) signage.Asset {
+// getMedia reads one item of the media library out of the whole list.
+func (f signageFixture) getMedia(ctx context.Context, p authorization.Principal, id uuid.UUID) (media.Item, error) {
+	library, err := f.media.List(ctx, p)
+	if err != nil {
+		return media.Item{}, err
+	}
+	for _, item := range library.Items {
+		if item.ID == id {
+			return item, nil
+		}
+	}
+	return media.Item{}, apperror.NotFound
+}
+
+// renameMedia changes only the name; the version is read as the admin.
+func (f signageFixture) renameMedia(ctx context.Context, p authorization.Principal, id uuid.UUID, name string) (media.Item, error) {
+	item, err := f.getMedia(ctx, f.admin, id)
+	if err != nil {
+		return media.Item{}, err
+	}
+	return f.media.Update(ctx, p, id, item.Version, media.ItemInput{Name: name}, nil)
+}
+
+func (f signageFixture) uploadImage(t *testing.T, name string) media.Item {
 	t.Helper()
-	asset, err := f.service.UploadAsset(
+	asset, err := f.media.Upload(
 		testContext(t),
 		f.admin,
-		signage.UploadInput{Name: name, ContentType: "image/jpeg", Body: bytes.NewReader(signageJPEG(t, 64, 48))},
+		media.UploadInput{Name: name, ContentType: "image/jpeg", Body: bytes.NewReader(signageJPEG(t, 64, 48))},
 		nil,
 	)
 	if err != nil {
@@ -288,8 +314,8 @@ func sceneList(scenes ...uuid.UUID) []signage.SceneListItem {
 func expectInUse(t *testing.T, err error, kinds ...string) {
 	t.Helper()
 	var appErr *apperror.Error
-	if !apperror.IsCode(err, "signage_in_use") {
-		t.Fatalf("error = %v, want signage_in_use", err)
+	if !apperror.IsCode(err, "signage_in_use") && !apperror.IsCode(err, "media_in_use") {
+		t.Fatalf("error = %v, want signage_in_use or media_in_use", err)
 	}
 	if !errors.As(err, &appErr) {
 		t.Fatalf("error = %v, want apperror", err)
@@ -348,10 +374,10 @@ func TestSignagePermissionsAllowedAndDenied(t *testing.T) {
 		run     func(authorization.Principal) error
 	}
 	upload := func(p authorization.Principal) error {
-		_, err := f.service.UploadAsset(
+		_, err := f.media.Upload(
 			ctx,
 			p,
-			signage.UploadInput{Name: "x.jpg", ContentType: "image/jpeg", Body: bytes.NewReader(signageJPEG(t, 8, 8))},
+			media.UploadInput{Name: "x.jpg", ContentType: "image/jpeg", Body: bytes.NewReader(signageJPEG(t, 8, 8))},
 			nil,
 		)
 		return err
@@ -360,34 +386,34 @@ func TestSignagePermissionsAllowedAndDenied(t *testing.T) {
 		{
 			"list assets",
 			reader,
-			[]authorization.Principal{nobody, content, override, manager},
-			func(p authorization.Principal) error { _, err := f.service.ListAssets(ctx, p, nil); return err },
+			[]authorization.Principal{nobody, content, manager},
+			func(p authorization.Principal) error { _, err := f.media.List(ctx, p); return err },
 		},
 		{
 			"get asset",
 			reader,
 			[]authorization.Principal{nobody, content},
-			func(p authorization.Principal) error { _, err := f.service.GetAsset(ctx, p, asset.ID); return err },
+			func(p authorization.Principal) error { _, err := f.getMedia(ctx, p, asset.ID); return err },
 		},
 		{
 			"open asset bytes",
 			reader,
-			[]authorization.Principal{nobody, content, override},
+			[]authorization.Principal{nobody, content},
 			func(p authorization.Principal) error {
-				opened, err := f.service.OpenAsset(ctx, p, asset.ID)
+				opened, err := f.media.Open(ctx, p, asset.ID)
 				if err == nil {
 					opened.Reader.Close()
 				}
 				return err
 			},
 		},
-		{"upload asset", content, []authorization.Principal{nobody, reader, override, manager}, upload},
+		{"upload asset", content, []authorization.Principal{nobody, reader, manager}, upload},
 		{
 			"rename asset",
 			content,
 			[]authorization.Principal{nobody, reader, override, manager},
 			func(p authorization.Principal) error {
-				_, err := f.service.RenameAsset(ctx, p, asset.ID, "renamed.jpg", nil)
+				_, err := f.renameMedia(ctx, p, asset.ID, "renamed.jpg")
 				return err
 			},
 		},
@@ -562,9 +588,9 @@ func TestSignagePermissionsAllowedAndDenied(t *testing.T) {
 			content,
 			[]authorization.Principal{nobody, reader, override, manager},
 			func(p authorization.Principal) error {
-				// The asset is referenced below, so an allowed caller is refused with signage_in_use rather than permission_denied.
-				err := f.service.DeleteAsset(ctx, p, asset.ID, nil)
-				if apperror.IsCode(err, "signage_in_use") {
+				// The asset is referenced below, so an allowed caller is refused with media_in_use rather than permission_denied.
+				err := f.media.Delete(ctx, p, asset.ID, nil)
+				if apperror.IsCode(err, "media_in_use") {
 					return nil
 				}
 				return err
@@ -598,10 +624,10 @@ func TestSignageAssetsUploadValidationDownloadAndReferenceBlockedDelete(t *testi
 	ctx := testContext(t)
 
 	imageBytes := signageJPEG(t, 64, 48)
-	asset, err := f.service.UploadAsset(
+	asset, err := f.media.Upload(
 		ctx,
 		f.admin,
-		signage.UploadInput{Name: " Poster.jpg ", ContentType: "image/jpeg", Body: bytes.NewReader(imageBytes)},
+		media.UploadInput{Name: " Poster.jpg ", ContentType: "image/jpeg", Body: bytes.NewReader(imageBytes)},
 		nil,
 	)
 	if err != nil {
@@ -615,7 +641,7 @@ func TestSignageAssetsUploadValidationDownloadAndReferenceBlockedDelete(t *testi
 		asset.ContentType != "image/jpeg" {
 		t.Fatalf("asset = %#v", asset)
 	}
-	opened, err := f.service.OpenAsset(ctx, f.admin, asset.ID)
+	opened, err := f.media.Open(ctx, f.admin, asset.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -626,10 +652,10 @@ func TestSignageAssetsUploadValidationDownloadAndReferenceBlockedDelete(t *testi
 	}
 
 	width, height, duration := 1920, 1080, 90000
-	video, err := f.service.UploadAsset(
+	video, err := f.media.Upload(
 		ctx,
 		f.admin,
-		signage.UploadInput{
+		media.UploadInput{
 			Name:        "Loop.mp4",
 			ContentType: "video/mp4",
 			Width:       &width,
@@ -645,10 +671,10 @@ func TestSignageAssetsUploadValidationDownloadAndReferenceBlockedDelete(t *testi
 	if video.Kind != "video" || *video.Width != 1920 || *video.DurationMs != 90000 || video.SizeBytes != 3<<20 {
 		t.Fatalf("video = %#v", video)
 	}
-	bare, err := f.service.UploadAsset(
+	bare, err := f.media.Upload(
 		ctx,
 		f.admin,
-		signage.UploadInput{Name: "Bare.mp4", ContentType: "video/mp4", Body: bytes.NewReader(signageMP4(64))},
+		media.UploadInput{Name: "Bare.mp4", ContentType: "video/mp4", Body: bytes.NewReader(signageMP4(64))},
 		nil,
 	)
 	if err != nil || bare.Width != nil || bare.Height != nil || bare.DurationMs != nil {
@@ -656,7 +682,7 @@ func TestSignageAssetsUploadValidationDownloadAndReferenceBlockedDelete(t *testi
 	}
 	zero := 0
 	negative := -3
-	for name, input := range map[string]signage.UploadInput{
+	for name, input := range map[string]media.UploadInput{
 		"zero video width": {
 			Name:        "v.mp4",
 			ContentType: "video/mp4",
@@ -683,42 +709,38 @@ func TestSignageAssetsUploadValidationDownloadAndReferenceBlockedDelete(t *testi
 		"empty":            {Name: "p.jpg", ContentType: "image/jpeg", Body: bytes.NewReader(nil)},
 		"blank name":       {Name: "  ", ContentType: "image/jpeg", Body: bytes.NewReader(imageBytes)},
 	} {
-		if _, err := f.service.UploadAsset(ctx, f.admin, input, nil); !apperror.IsCode(err, "validation_failed") {
+		if _, err := f.media.Upload(ctx, f.admin, input, nil); !apperror.IsCode(err, "validation_failed") {
 			t.Errorf("%s: error = %v, want validation_failed", name, err)
 		}
 	}
-	oversize := bytes.NewReader(make([]byte, signage.MaxImageBytes+1))
-	if _, err := f.service.UploadAsset(
+	oversize := bytes.NewReader(make([]byte, media.MaxImageBytes+1))
+	if _, err := f.media.Upload(
 		ctx,
 		f.admin,
-		signage.UploadInput{Name: "huge.png", ContentType: "image/png", Body: oversize},
+		media.UploadInput{Name: "huge.png", ContentType: "image/png", Body: oversize},
 		nil,
 	); !apperror.IsCode(
 		err,
-		"signage_asset_too_large",
+		"media_too_large",
 	) {
 		t.Fatalf("oversize image error = %v", err)
 	}
-	assertCount(t, f.pool, `SELECT count(*) FROM signage_assets`, 3)
+	assertCount(t, f.pool, `SELECT count(*) FROM media_items`, 3)
 	assertCount(t, f.pool, `SELECT count(*) FROM files`, 3)
 
-	renamed, err := f.service.RenameAsset(ctx, f.admin, asset.ID, "Welcome poster", nil)
+	renamed, err := f.renameMedia(ctx, f.admin, asset.ID, "Welcome poster")
 	if err != nil || renamed.Name != "Welcome poster" {
 		t.Fatalf("rename = %#v, %v", renamed, err)
 	}
-	if _, err := f.service.RenameAsset(ctx, f.admin, ids.New(), "x", nil); !apperror.IsCode(
+	if _, err := f.renameMedia(ctx, f.admin, ids.New(), "x"); !apperror.IsCode(
 		err,
 		"not_found",
 	) {
 		t.Fatalf("rename unknown: %v", err)
 	}
-	images, err := f.service.ListAssets(ctx, f.admin, ptr(signage.AssetKindImage))
-	if err != nil || len(images) != 1 || images[0].ID != asset.ID {
-		t.Fatalf("image list = %#v, %v", images, err)
-	}
-	all, err := f.service.ListAssets(ctx, f.admin, nil)
-	if err != nil || len(all) != 3 {
-		t.Fatalf("asset list = %d, %v", len(all), err)
+	all, err := f.media.List(ctx, f.admin)
+	if err != nil || len(all.Items) != 3 {
+		t.Fatalf("library = %+v, %v", all, err)
 	}
 
 	// An asset used as a scene background or inside a widget cannot be deleted.
@@ -734,28 +756,28 @@ func TestSignageAssetsUploadValidationDownloadAndReferenceBlockedDelete(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	expectInUse(t, f.service.DeleteAsset(ctx, f.admin, asset.ID, nil), "scene")
-	expectInUse(t, f.service.DeleteAsset(ctx, f.admin, video.ID, nil), "scene")
-	assertCount(t, f.pool, `SELECT count(*) FROM signage_assets`, 3)
+	expectInUse(t, f.media.Delete(ctx, f.admin, asset.ID, nil), "scene")
+	expectInUse(t, f.media.Delete(ctx, f.admin, video.ID, nil), "scene")
+	assertCount(t, f.pool, `SELECT count(*) FROM media_items`, 3)
 
 	if err := f.service.DeleteScene(ctx, f.admin, backgroundScene.ID, backgroundScene.Version, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.service.DeleteAsset(ctx, f.admin, asset.ID, nil); err != nil {
+	if err := f.media.Delete(ctx, f.admin, asset.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	assertCount(t, f.pool, `SELECT count(*) FROM signage_assets WHERE id=$1`, 0, asset.ID)
+	assertCount(t, f.pool, `SELECT count(*) FROM media_items WHERE id=$1`, 0, asset.ID)
 	assertCount(t, f.pool, `SELECT count(*) FROM files`, 2)
-	if _, err := f.service.GetAsset(ctx, f.admin, asset.ID); !apperror.IsCode(err, "not_found") {
+	if _, err := f.getMedia(ctx, f.admin, asset.ID); !apperror.IsCode(err, "not_found") {
 		t.Fatalf("deleted asset readable: %v", err)
 	}
 	if err := f.service.DeleteScene(ctx, f.admin, widgetUser.ID, widgetUser.Version, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.service.DeleteAsset(ctx, f.admin, video.ID, nil); err != nil {
+	if err := f.media.Delete(ctx, f.admin, video.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.service.DeleteAsset(ctx, f.admin, video.ID, nil); !apperror.IsCode(err, "not_found") {
+	if err := f.media.Delete(ctx, f.admin, video.ID, nil); !apperror.IsCode(err, "not_found") {
 		t.Fatalf("second delete: %v", err)
 	}
 
@@ -764,14 +786,14 @@ func TestSignageAssetsUploadValidationDownloadAndReferenceBlockedDelete(t *testi
 	var metadata string
 	if err := f.pool.QueryRow(
 		ctx,
-		`SELECT changed_fields, metadata::text FROM audit_events WHERE action='signage_asset.created' ORDER BY occurred_at LIMIT 1`,
+		`SELECT changed_fields, metadata::text FROM audit_events WHERE action='media_item.created' ORDER BY occurred_at LIMIT 1`,
 	).Scan(&fields, &metadata); err != nil {
 		t.Fatal(err)
 	}
 	if metadata != "{}" || strings.Contains(strings.Join(fields, ","), "Poster") {
 		t.Fatalf("audit leaks content: %v %s", fields, metadata)
 	}
-	assertCount(t, f.pool, `SELECT count(*) FROM audit_events WHERE action='signage_asset.deleted'`, 2)
+	assertCount(t, f.pool, `SELECT count(*) FROM audit_events WHERE action='media_item.deleted'`, 2)
 }
 
 func ptr[T any](value T) *T { return &value }
@@ -780,10 +802,10 @@ func TestSignageScenesValidationConcurrencyLayoutChangeAndReferences(t *testing.
 	f := newSignageFixture(t)
 	ctx := testContext(t)
 	image := f.uploadImage(t, "pic.jpg")
-	video, err := f.service.UploadAsset(
+	video, err := f.media.Upload(
 		ctx,
 		f.admin,
-		signage.UploadInput{Name: "v.mp4", ContentType: "video/mp4", Body: bytes.NewReader(signageMP4(64))},
+		media.UploadInput{Name: "v.mp4", ContentType: "video/mp4", Body: bytes.NewReader(signageMP4(64))},
 		nil,
 	)
 	if err != nil {
@@ -1351,7 +1373,7 @@ func TestSignageMutationsAndAuditShareOneTransaction(t *testing.T) {
 	ctx := testContext(t)
 	if _, err := f.pool.Exec(
 		ctx,
-		`CREATE FUNCTION reject_signage_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action LIKE 'signage_%' THEN RAISE EXCEPTION 'forced signage audit failure'; END IF; RETURN NEW; END; $$`,
+		`CREATE FUNCTION reject_signage_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action LIKE 'signage_%' OR NEW.action LIKE 'media_%' THEN RAISE EXCEPTION 'forced signage audit failure'; END IF; RETURN NEW; END; $$`,
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -1444,16 +1466,16 @@ func TestSignageMutationsAndAuditShareOneTransaction(t *testing.T) {
 	if err := f.service.StopAnnouncement(ctx, f.admin, announcement.ID, announcement.Version, nil); err == nil {
 		t.Fatal("announcement stop committed without audit")
 	}
-	if _, err := f.service.RenameAsset(ctx, f.admin, asset.ID, "renamed.jpg", nil); err == nil {
+	if _, err := f.renameMedia(ctx, f.admin, asset.ID, "renamed.jpg"); err == nil {
 		t.Fatal("asset rename committed without audit")
 	}
-	if err := f.service.DeleteAsset(ctx, f.admin, asset.ID, nil); err == nil {
+	if err := f.media.Delete(ctx, f.admin, asset.ID, nil); err == nil {
 		t.Fatal("asset delete committed without audit")
 	}
-	if _, err := f.service.UploadAsset(
+	if _, err := f.media.Upload(
 		ctx,
 		f.admin,
-		signage.UploadInput{Name: "never.jpg", ContentType: "image/jpeg", Body: bytes.NewReader(signageJPEG(t, 8, 8))},
+		media.UploadInput{Name: "never.jpg", ContentType: "image/jpeg", Body: bytes.NewReader(signageJPEG(t, 8, 8))},
 		nil,
 	); err == nil {
 		t.Fatal("asset upload committed without audit")
@@ -1466,8 +1488,8 @@ func TestSignageMutationsAndAuditShareOneTransaction(t *testing.T) {
 	assertCount(t, f.pool, `SELECT count(*) FROM signage_announcements WHERE version=1`, 1)
 	assertCount(t, f.pool, `SELECT count(*) FROM signage_announcements`, 1)
 	assertCount(t, f.pool, `SELECT count(*) FROM signage_announcement_values WHERE value='kept'`, 1)
-	assertCount(t, f.pool, `SELECT count(*) FROM signage_assets WHERE name='kept.jpg'`, 1)
-	assertCount(t, f.pool, `SELECT count(*) FROM signage_assets`, 1)
+	assertCount(t, f.pool, `SELECT count(*) FROM media_items WHERE name='kept.jpg'`, 1)
+	assertCount(t, f.pool, `SELECT count(*) FROM media_items`, 1)
 	// The failed upload also removed its stored bytes again.
 	assertCount(t, f.pool, `SELECT count(*) FROM files`, 1)
 }
@@ -1602,20 +1624,20 @@ func TestSignageHTTPContractUploadDownloadScenesAndPermissions(t *testing.T) {
 	// Upload: read-only callers are refused, content managers succeed.
 	imageBytes := signageJPEG(t, 40, 30)
 	uploadHeaders := map[string]string{"X-File-Name": "poster.jpg", "X-File-Content-Type": "image/jpeg"}
-	response = send(viewerClient, viewerCSRF, http.MethodPost, "/signage/assets", imageBytes, uploadHeaders)
+	response = send(viewerClient, viewerCSRF, http.MethodPost, "/media", imageBytes, uploadHeaders)
 	assertStatus(t, response, http.StatusForbidden)
 	response.Body.Close()
 	response = send(
 		editorClient,
 		editorCSRF,
 		http.MethodPost,
-		"/signage/assets",
+		"/media",
 		imageBytes,
 		map[string]string{"X-File-Name": "poster.jpg", "X-File-Content-Type": "application/pdf"},
 	)
 	assertStatus(t, response, http.StatusBadRequest)
 	response.Body.Close()
-	response = send(editorClient, editorCSRF, http.MethodPost, "/signage/assets", imageBytes, uploadHeaders)
+	response = send(editorClient, editorCSRF, http.MethodPost, "/media", imageBytes, uploadHeaders)
 	assertStatus(t, response, http.StatusCreated)
 	asset := decode(response)
 	assetID := asset["id"].(string)
@@ -1627,7 +1649,7 @@ func TestSignageHTTPContractUploadDownloadScenesAndPermissions(t *testing.T) {
 		editorClient,
 		editorCSRF,
 		http.MethodPost,
-		"/signage/assets",
+		"/media",
 		signageMP4(2<<20),
 		map[string]string{
 			"X-File-Name":         "clip.mp4",
@@ -1644,7 +1666,7 @@ func TestSignageHTTPContractUploadDownloadScenesAndPermissions(t *testing.T) {
 	}
 
 	// Download is private, uncached and sandboxed; outsiders without read cannot fetch it.
-	response = send(viewerClient, viewerCSRF, http.MethodGet, "/signage/assets/"+assetID+"/content", nil, nil)
+	response = send(viewerClient, viewerCSRF, http.MethodGet, "/media/"+assetID+"/content", nil, nil)
 	assertStatus(t, response, http.StatusOK)
 	served := readResponse(t, response)
 	if !bytes.Equal(served, imageBytes) || response.Header.Get("Content-Type") != "image/jpeg" ||
@@ -1654,7 +1676,7 @@ func TestSignageHTTPContractUploadDownloadScenesAndPermissions(t *testing.T) {
 		!strings.Contains(response.Header.Get("Content-Security-Policy"), "sandbox") {
 		t.Fatalf("download headers/bytes wrong: %v", response.Header)
 	}
-	response = send(outsiderClient, outsiderCSRF, http.MethodGet, "/signage/assets/"+assetID+"/content", nil, nil)
+	response = send(outsiderClient, outsiderCSRF, http.MethodGet, "/media/"+assetID+"/content", nil, nil)
 	assertStatus(t, response, http.StatusForbidden)
 	response.Body.Close()
 
@@ -1735,12 +1757,12 @@ func TestSignageHTTPContractUploadDownloadScenesAndPermissions(t *testing.T) {
 	}
 
 	// Deleting a referenced asset is a 409 listing the scene.
-	response = send(editorClient, editorCSRF, http.MethodDelete, "/signage/assets/"+assetID, nil, nil)
+	response = send(editorClient, editorCSRF, http.MethodDelete, "/media/"+assetID, nil, nil)
 	assertStatus(t, response, http.StatusConflict)
 	conflict := decode(response)
 	details, _ := conflict["details"].(map[string]any)
 	references, _ := details["references"].([]any)
-	if conflict["code"] != "signage_in_use" || len(references) != 1 ||
+	if conflict["code"] != "media_in_use" || len(references) != 1 ||
 		references[0].(map[string]any)["id"] != sceneID ||
 		references[0].(map[string]any)["kind"] != "scene" {
 		t.Fatalf("in-use body = %#v", conflict)

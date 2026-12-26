@@ -177,7 +177,7 @@ var MergeReferences = []MergeReference{
 	{"second_factor_throttles", "account_id", "accounts", ruleTransient},
 	{"sessions", "account_id", "accounts", ruleSessions},
 	{"signage_announcements", "created_by_account_id", "accounts", ruleActor},
-	{"signage_assets", "created_by_account_id", "accounts", ruleActor},
+	{"media_items", "created_by_account_id", "accounts", ruleActor},
 	{"signage_publications", "published_by_account_id", "accounts", ruleActor},
 	{"room_access_entries", "recorded_by_account_id", "accounts", ruleActor},
 	{"staffing_excusals", "created_by_account_id", "accounts", ruleActor},

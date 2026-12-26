@@ -642,6 +642,11 @@ var Tables = []Table{
 		"color":       System,
 	}},
 	// Templates are layout and configuration; their data is rendered from records at run time, never stored.
+	{Name: "media_folders", Columns: map[string]Treatment{"name": Catalog}},
+	{Name: "media_items", Columns: map[string]Treatment{
+		"kind": System, "name": Catalog, "alt": Catalog, "credit": Catalog, "credit_url": Catalog, "license": Catalog,
+		"license_url": Catalog,
+	}},
 	{Name: "pdf_template_assets", Columns: map[string]Treatment{
 		"file_name": Catalog, "content_type": System, "sha256": System, "data": Catalog,
 	}},
@@ -650,7 +655,6 @@ var Tables = []Table{
 	}},
 	{Name: "signage_announcement_values", Columns: map[string]Treatment{"key": System, "value": Catalog}},
 	{Name: "signage_announcements", Columns: map[string]Treatment{"color": System}},
-	{Name: "signage_assets", Columns: map[string]Treatment{"kind": System, "name": Catalog}},
 	{Name: "signage_default_scenes", Columns: map[string]Treatment{"transition": System}},
 	{Name: "signage_display_groups", Columns: map[string]Treatment{"name": Catalog}},
 	{Name: "signage_display_states", Columns: map[string]Treatment{
@@ -733,9 +737,6 @@ var Tables = []Table{
 	{Name: "website_colors", Columns: map[string]Treatment{"name": Catalog, "hex": System}},
 	{Name: "website_color_names", Columns: map[string]Treatment{"color": Catalog, "name": Catalog}},
 	{Name: "website_connection", Columns: map[string]Treatment{"address": Cleared, "key_digest": Cleared}},
-	{Name: "website_images", Columns: map[string]Treatment{
-		"name": Catalog, "alt": Catalog, "credit": Catalog, "credit_url": Catalog, "license": Catalog, "license_url": Catalog,
-	}},
 	{Name: "website_machines", Columns: map[string]Treatment{"device_slug": Catalog}},
 	{Name: "website_material_type_names", Columns: map[string]Treatment{"name": Catalog}},
 	{Name: "website_material_types", Columns: map[string]Treatment{"group_slug": Catalog}},

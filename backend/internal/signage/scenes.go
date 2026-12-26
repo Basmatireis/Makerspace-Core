@@ -188,6 +188,15 @@ func (s *Service) verifyReferences(
 			}
 		}
 	}
+	if folders := distinct(refs.Folders); len(folders) > 0 {
+		found, err := q.LockSignageMediaFolders(ctx, uuidStrings(folders))
+		if err != nil {
+			return err
+		}
+		if len(found) != len(folders) {
+			return validation("a chosen folder does not exist")
+		}
+	}
 	if len(refs.Machines) > 0 {
 		rows, err := q.ListSignageMachineNames(ctx, uuidStrings(refs.Machines))
 		if err != nil {

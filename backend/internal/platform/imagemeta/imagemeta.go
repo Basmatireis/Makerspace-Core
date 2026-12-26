@@ -1,4 +1,5 @@
-package website
+// Package imagemeta removes what cameras and editors write into image files.
+package imagemeta
 
 import (
 	"bytes"
@@ -8,10 +9,10 @@ import (
 
 var errImageStructure = errors.New("the image is damaged")
 
-// stripMetadata removes what a camera or an editor writes into a photo (place, device, author, preview), because the
-// website shows the file to everybody. The pixels stay untouched. A JPEG keeps only its orientation, which is returned
+// Strip removes what a camera or an editor writes into a photo (place, device, author, preview), because the
+// website may show the file to everybody. The pixels stay untouched. A JPEG keeps only its orientation, which is returned
 // (1 when absent) since browsers turn the photo by it; colour profiles stay.
-func stripMetadata(contentType string, data []byte) ([]byte, int, error) {
+func Strip(contentType string, data []byte) ([]byte, int, error) {
 	switch contentType {
 	case "image/jpeg":
 		return stripJPEG(data)

@@ -173,11 +173,15 @@ func (s *Service) OpenDisplayImage(ctx context.Context, displayID, imageID uuid.
 	if err != nil {
 		return signage.PlayerAssetFile{}, err
 	}
-	width, height := int(image.Width), int(image.Height)
+	var width, height *int
+	if image.Width != nil && image.Height != nil {
+		w, h := int(*image.Width), int(*image.Height)
+		width, height = &w, &h
+	}
 	return signage.PlayerAssetFile{
 		Asset: signage.ManifestAsset{
 			ID: image.ID, Kind: signage.AssetKindImage, Name: image.Name, ContentType: image.ContentType, SHA256: sha256,
-			SizeBytes: image.SizeBytes, Width: &width, Height: &height,
+			SizeBytes: image.SizeBytes, Width: width, Height: height,
 		},
 		Reader: reader,
 	}, nil

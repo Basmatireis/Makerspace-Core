@@ -62,6 +62,9 @@ func (s *Service) publishDisplay(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := signagedb.New(tx)
+	if err := q.LockMediaFoldersForPublishing(ctx); err != nil {
+		return Display{}, err
+	}
 	current, err := lockDisplay(ctx, q, id)
 	if err != nil {
 		return Display{}, err

@@ -2,6 +2,7 @@ package signage
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -182,20 +183,7 @@ func (s *Service) OpenPlayerAsset(
 	if err != nil {
 		return PlayerAssetFile{}, err
 	}
-	if assetFromRow(
-		row.ID,
-		AssetKind(row.Kind),
-		row.Name,
-		row.Width,
-		row.Height,
-		row.DurationMs,
-		nil,
-		"",
-		time.Time{},
-		row.ContentType,
-		row.SizeBytes,
-		row.Sha256,
-	).SHA256 != sha256 {
+	if hex.EncodeToString(row.Sha256) != sha256 {
 		return PlayerAssetFile{}, apperror.NotFound
 	}
 	_, reader, err := s.files.Open(ctx, row.FileID)
