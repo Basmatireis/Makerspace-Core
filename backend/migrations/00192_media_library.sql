@@ -13,6 +13,7 @@ CREATE UNIQUE INDEX media_folders_name_idx ON media_folders (parent_id, lower(na
 
 -- squawk-ignore renaming-table -- the backend is stopped while it updates; no older release runs beside it
 ALTER TABLE signage_assets RENAME TO media_items;
+-- squawk-ignore renaming-object -- nothing names the index
 ALTER INDEX signage_assets_created_idx RENAME TO media_items_created_idx;
 -- metadata_removed: false for images uploaded to signage before, whose files may still say where a photo was taken.
 ALTER TABLE media_items
