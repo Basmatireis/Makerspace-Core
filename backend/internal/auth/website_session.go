@@ -35,88 +35,214 @@ const (
 	websiteSignInPath = "/account/sign-in#token="
 )
 
-// RequestWebsiteLink mails a link to sign in on the website at the given registered address. It answers nil for every
-// address, like RequestEmailCode; every enabled account with a login email can sign in this way.
+// WebsiteLinkRequest is what the browser that asked for a link keeps, to be signed in once the link was confirmed.
+type WebsiteLinkRequest struct {
+	Token     string
+	ExpiresAt time.Time
+}
+
+// RequestWebsiteLink mails a link to sign in on the website at the given registered address. It answers alike for
+// every address, like RequestEmailCode; every enabled account with a login email can sign in this way. The device
+// names the browser that asks, for the mail and the page that confirms.
 //
-// The link is why a copy of the website cannot get hold of a visitor's account: it always leads to the registered
-// website, while a code could be typed into, and passed on by, any page.
-func (s *Service) RequestWebsiteLink(ctx context.Context, email, websiteAddress string, requestID *uuid.UUID) error {
+// The link always leads to the registered website, never to a copy. Because confirming it signs in the browser that
+// asked, a copy that asks in the background could still win over somebody who confirms: the convenience was chosen
+// over closing that gap, so the mail and the page name the device and nothing is confirmed without a press.
+func (s *Service) RequestWebsiteLink(
+	ctx context.Context,
+	email, websiteAddress string,
+	device *string,
+	requestID *uuid.UUID,
+) (WebsiteLinkRequest, error) {
+	token, digest, err := security.NewOpaqueToken()
+	if err != nil {
+		return WebsiteLinkRequest{}, err
+	}
+	request := WebsiteLinkRequest{Token: token, ExpiresAt: time.Now().UTC().Add(WebsiteLinkTTL)}
 	display, normalized, normalizeErr := security.NormalizeEmail(email)
 	if normalizeErr != nil {
-		return nil //nolint:nilerr // a malformed address gets the same accepted answer as any other
+		return request, nil //nolint:nilerr // a malformed address gets the same accepted answer as any other
 	}
 	// The limit per address comes first, so that repeating one address cannot use up the budget all visitors share.
 	allowed, err := s.consumeChallengeLimit(
 		ctx, "email_code_request_identifier", normalized, emailCodeRequestsPerAddress,
 	)
 	if err != nil || !allowed {
-		return err
+		return request, err
 	}
 	allowed, err = s.consumeChallengeLimit(ctx, "website_link_request", "website", websiteLinkRequestsMaximum)
 	if err != nil {
-		return err
+		return request, err
 	}
 	if !allowed {
 		slog.WarnContext(ctx, "the website asked for too many sign-in links; no more are mailed for now")
-		return nil
+		return request, nil
 	}
 	s.issueEmailCodeLater(
-		ctx, ChallengeWebsiteLink, display, normalized, emailCodeOptions{websiteAddress: websiteAddress}, requestID,
+		ctx, ChallengeWebsiteLink, display, normalized,
+		emailCodeOptions{websiteAddress: websiteAddress, request: digest, device: device}, requestID,
 	)
-	return nil
+	return request, nil
 }
 
-// LoginWithWebsiteLink uses up the token of an emailed link and creates a session restricted to the website. A second
-// factor is not asked for: the session carries no permission of the account, only access to the visitor's own things.
-func (s *Service) LoginWithWebsiteLink(ctx context.Context, token string, requestID *uuid.UUID) (Session, error) {
+// lockWebsiteLink takes the Account lock and returns the link if it can still be used.
+func lockWebsiteLink(
+	ctx context.Context,
+	queries *authdb.Queries,
+	challengeID uuid.UUID,
+) (authdb.AuthChallenge, error) {
+	accountID, err := queries.GetWebsiteLinkAccount(ctx, challengeID)
+	if err != nil {
+		return authdb.AuthChallenge{}, invalidWithoutRow(err)
+	}
+	// The Account lock comes first, as in every other sign-in; the rest is read under it.
+	if _, err := queries.GetAccountForAuthentication(ctx, accountID); err != nil {
+		return authdb.AuthChallenge{}, invalidWithoutRow(err)
+	}
+	target, err := queries.GetEmailCodeTargetForAccount(ctx, accountID)
+	if err != nil {
+		return authdb.AuthChallenge{}, invalidWithoutRow(err)
+	}
+	challenge, err := queries.GetActiveAuthChallengeForUpdate(ctx, authdb.GetActiveAuthChallengeForUpdateParams{
+		AccountID: accountID, Kind: string(ChallengeWebsiteLink),
+	})
+	if err != nil {
+		return authdb.AuthChallenge{}, invalidWithoutRow(err)
+	}
+	if challenge.ID != challengeID || challenge.AuthIdentityID == nil || *challenge.AuthIdentityID != target.AuthIdentityID ||
+		challenge.UsedAt.Valid || challenge.CancelledAt.Valid || !challenge.ExpiresAt.After(time.Now()) ||
+		target.ResetRequired || authorization.AccountStatus(target.Status) != authorization.AccountEnabled {
+		return authdb.AuthChallenge{}, apperror.InvalidCredentials
+	}
+	return challenge, nil
+}
+
+// checkWebsiteLink is lockWebsiteLink for the token of an emailed link.
+func (s *Service) checkWebsiteLink(
+	ctx context.Context,
+	queries *authdb.Queries,
+	token string,
+) (authdb.AuthChallenge, error) {
 	rawID, secret, found := strings.Cut(token, ".")
 	challengeID, err := uuid.Parse(rawID)
 	if !found || err != nil {
-		return Session{}, apperror.InvalidCredentials
+		return authdb.AuthChallenge{}, apperror.InvalidCredentials
 	}
+	challenge, err := lockWebsiteLink(ctx, queries, challengeID)
+	if err != nil {
+		return authdb.AuthChallenge{}, err
+	}
+	if !hmac.Equal(s.challengeDigest(ChallengeWebsiteLink, challenge.AccountID, secret), challenge.CodeDigest) {
+		return authdb.AuthChallenge{}, apperror.InvalidCredentials
+	}
+	return challenge, nil
+}
+
+// WebsiteLink says who asked for an emailed link.
+type WebsiteLink struct {
+	Device      *string
+	RequestedAt time.Time
+	// SameBrowser is whether the browser that opened the link is the one that asked for it.
+	SameBrowser bool
+}
+
+// ReadWebsiteLink tells about a link that can still be used, without using it up. requestToken is what the browser that
+// opened it keeps from its own request, if anything.
+func (s *Service) ReadWebsiteLink(ctx context.Context, token string, requestToken *string) (WebsiteLink, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return WebsiteLink{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	challenge, err := s.checkWebsiteLink(ctx, authdb.New(tx), token)
+	if err != nil {
+		return WebsiteLink{}, err
+	}
+	return WebsiteLink{
+		Device: challenge.RequestDevice, RequestedAt: challenge.CreatedAt,
+		SameBrowser: requestToken != nil && hmac.Equal(security.DigestToken(*requestToken), challenge.RequestDigest),
+	}, nil
+}
+
+// ApproveWebsiteLink lets the browser that asked for the link sign in. Approving again changes nothing.
+func (s *Service) ApproveWebsiteLink(ctx context.Context, token string, requestID *uuid.UUID) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	queries := authdb.New(tx)
+	challenge, err := s.checkWebsiteLink(ctx, queries, token)
+	if err != nil {
+		return err
+	}
+	if approved, err := queries.ApproveWebsiteLink(ctx, challenge.ID); err != nil || approved == 0 {
+		return err
+	}
+	if err := audit.Write(ctx, tx, audit.Event{
+		ActorAccountID: &challenge.AccountID, Action: "auth.website_login_approved", ResourceType: "account",
+		ResourceID: &challenge.AccountID, RequestID: requestID,
+	}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// LoginWithWebsiteLink uses up the token of an emailed link and signs in the browser that opened it.
+func (s *Service) LoginWithWebsiteLink(ctx context.Context, token string, requestID *uuid.UUID) (Session, error) {
+	return s.loginToWebsite(ctx, func(queries *authdb.Queries) (authdb.AuthChallenge, error) {
+		return s.checkWebsiteLink(ctx, queries, token)
+	}, requestID)
+}
+
+// LoginWithWebsiteRequest signs in the browser that asked for a link once the link was approved. Until then, and when
+// the address has no account, it answers invalid credentials.
+func (s *Service) LoginWithWebsiteRequest(
+	ctx context.Context,
+	requestToken string,
+	requestID *uuid.UUID,
+) (Session, error) {
+	return s.loginToWebsite(ctx, func(queries *authdb.Queries) (authdb.AuthChallenge, error) {
+		// A link that a newer one replaces meanwhile has another ID, so this one still stands for the request.
+		challengeID, err := queries.GetApprovedWebsiteLink(ctx, security.DigestToken(requestToken))
+		if err != nil {
+			return authdb.AuthChallenge{}, invalidWithoutRow(err)
+		}
+		return lockWebsiteLink(ctx, queries, challengeID)
+	}, requestID)
+}
+
+// loginToWebsite uses up the link and creates a session restricted to the website. A second factor is not asked for:
+// the session carries no permission of the account, only access to the visitor's own things.
+func (s *Service) loginToWebsite(
+	ctx context.Context,
+	proof func(*authdb.Queries) (authdb.AuthChallenge, error),
+	requestID *uuid.UUID,
+) (Session, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return Session{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	queries := authdb.New(tx)
-	accountID, err := queries.GetWebsiteLinkAccount(ctx, challengeID)
+	challenge, err := proof(queries)
 	if err != nil {
-		return Session{}, invalidWithoutRow(err)
+		return Session{}, err
 	}
-	// The Account lock comes first, as in every other sign-in; the rest is read under it.
-	if _, err := queries.GetAccountForAuthentication(ctx, accountID); err != nil {
-		return Session{}, invalidWithoutRow(err)
-	}
-	target, err := queries.GetEmailCodeTargetForAccount(ctx, accountID)
-	if err != nil {
-		return Session{}, invalidWithoutRow(err)
-	}
-	challenge, err := queries.GetActiveAuthChallengeForUpdate(ctx, authdb.GetActiveAuthChallengeForUpdateParams{
-		AccountID: accountID, Kind: string(ChallengeWebsiteLink),
-	})
-	if err != nil {
-		return Session{}, invalidWithoutRow(err)
-	}
-	if challenge.ID != challengeID || challenge.AuthIdentityID == nil || *challenge.AuthIdentityID != target.AuthIdentityID ||
-		target.ResetRequired || authorization.AccountStatus(target.Status) != authorization.AccountEnabled ||
-		!hmac.Equal(s.challengeDigest(ChallengeWebsiteLink, accountID, secret), challenge.CodeDigest) {
-		return Session{}, apperror.InvalidCredentials
-	}
+	accountID, identityID := challenge.AccountID, *challenge.AuthIdentityID
 	if consumed, err := queries.ConsumeEmailCodeChallenge(ctx, challenge.ID); err != nil {
 		return Session{}, err
 	} else if consumed != 1 {
 		return Session{}, apperror.InvalidCredentials
 	}
 	session, err := s.createSession(
-		ctx, queries, accountID, target.AuthIdentityID, MethodEmailCode, authorization.AssuranceNormal, false,
-		RestrictionWebsite,
+		ctx, queries, accountID, identityID, MethodEmailCode, authorization.AssuranceNormal, false, RestrictionWebsite,
 	)
 	if err != nil {
 		return Session{}, err
 	}
 	if err := queries.MarkAuthenticationSucceeded(ctx, authdb.MarkAuthenticationSucceededParams{
-		AuthIdentityID: target.AuthIdentityID, AccountID: accountID,
+		AuthIdentityID: identityID, AccountID: accountID,
 	}); err != nil {
 		return Session{}, err
 	}

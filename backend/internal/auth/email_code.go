@@ -98,6 +98,9 @@ type emailCodeOptions struct {
 	unknown   UnknownAddress
 	// websiteAddress is where a ChallengeWebsiteLink leads.
 	websiteAddress string
+	// request is the digest of the secret of the browser that asked for a ChallengeWebsiteLink, device its name.
+	request []byte
+	device  *string
 }
 
 // requestEmailCode answers nil for every well-formed request: whether the address belongs to an enabled account that
@@ -236,6 +239,7 @@ func (s *Service) issueEmailCode(
 		ID: ids.New(), Kind: string(kind), AccountID: current.AccountID,
 		AuthIdentityID: &current.AuthIdentityID, CodeDigest: s.challengeDigest(kind, current.AccountID, code),
 		DeliveryAddress: current.DeliveryAddress, ExpiresAt: expiresAt,
+		RequestDigest: options.request, RequestDevice: options.device,
 	})
 	if err != nil {
 		return err
@@ -253,7 +257,9 @@ func (s *Service) issueEmailCode(
 	switch kind {
 	case ChallengeWebsiteLink:
 		code = options.websiteAddress + websiteSignInPath + challenge.ID.String() + "." + code
-		send = s.notifier.SendWebsiteSignInLink
+		send = func(ctx context.Context, to, link string, expiresAt time.Time) error {
+			return s.notifier.SendWebsiteSignInLink(ctx, to, link, options.device, expiresAt)
+		}
 	case ChallengeEmailCheckIn:
 		// A kiosk code also reaches members who do not sign in with emailed codes, so its mail speaks of the kiosk only.
 		send = s.notifier.SendKioskEmailCode

@@ -124,6 +124,8 @@ POST /website-account/events/{publicId}/attendance/{eventAttendanceId}/registrat
 POST /website-account/events/{publicId}/signups CreateWebsiteAccountEventSignup
 POST /website-account/sessions CreateWebsiteSession
 POST /website-account/sign-in-links RequestWebsiteSignInLink
+POST /website-account/sign-in-links/approve ApproveWebsiteSignInLink
+POST /website-account/sign-in-links/lookup ReadWebsiteSignInLink
 PUT /managed-devices/self/hardware ReportOwnManagedDeviceHardware
 PUT /printer-connector/self/assignments/{assignmentId}/runs/{runId}/artifact UploadPrinterConnectorRunArtifact
 PUT /printer-connector/self/assignments/{assignmentId}/runs/{runId}/report ReportPrinterConnectorRun

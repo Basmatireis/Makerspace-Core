@@ -90,7 +90,12 @@ func (n *notificationRecorder) SendEmailLoginCode(_ context.Context, to, code st
 }
 
 // SendWebsiteSignInLink records the link of the website where the tests read sign-in codes.
-func (n *notificationRecorder) SendWebsiteSignInLink(ctx context.Context, to, link string, expiresAt time.Time) error {
+func (n *notificationRecorder) SendWebsiteSignInLink(
+	ctx context.Context,
+	to, link string,
+	_ *string,
+	expiresAt time.Time,
+) error {
 	return n.SendEmailLoginCode(ctx, to, link, expiresAt)
 }
 

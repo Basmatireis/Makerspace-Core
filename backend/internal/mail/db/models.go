@@ -135,6 +135,9 @@ type AuthChallenge struct {
 	DeliveryAttemptedAt pgtype.Timestamptz
 	DeliveryFailureCode *string
 	CreatedAt           time.Time
+	RequestDigest       []byte
+	RequestDevice       *string
+	ApprovedAt          pgtype.Timestamptz
 }
 
 type AuthIdentity struct {

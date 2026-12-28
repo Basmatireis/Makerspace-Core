@@ -71,7 +71,7 @@ type NotificationService interface {
 	SendEmailVerification(context.Context, string, string, time.Time) error
 	SendEmailLoginCode(context.Context, string, string, time.Time) error
 	SendKioskEmailCode(context.Context, string, string, time.Time) error
-	SendWebsiteSignInLink(context.Context, string, string, time.Time) error
+	SendWebsiteSignInLink(ctx context.Context, to, link string, device *string, expiresAt time.Time) error
 	SendSecurityNotice(context.Context, string, string, string) error
 }
 
