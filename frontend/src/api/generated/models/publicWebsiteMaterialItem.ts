@@ -40,4 +40,6 @@ export interface PublicWebsiteMaterialItem {
      */
   colorHex: string | null;
   available: boolean;
+  /** Whether what is there is at or below the low-stock threshold of the inventory. False without a threshold and when nothing is there. */
+  low: boolean;
 }

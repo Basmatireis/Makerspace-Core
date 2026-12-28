@@ -44,7 +44,7 @@ The inventory is kept in English, so the app asks only for German names: of a ty
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `GET /public/website/news`                      | The current notice and the published posts, newest first (`limit`, `offset`, `total`)                |
 | `GET /public/website/posts/{slug}`              | One published post                                                                                   |
-| `GET /public/website/material`                  | The groups with what is in them; articles that look the same to a visitor are one entry              |
+| `GET /public/website/material`                  | The groups with what is in them and whether it runs low; articles that look the same are one entry   |
 | `GET /public/website/machines`                  | Status, expected return and, for connected printers, state and progress of machines (see below)      |
 | `GET /public/website/calendar`                  | Breaks, public holidays, public events of up to 400 days and all competencies to show                |
 | `GET /public/website/events`                    | The published events, upcoming or past (`scope`, `limit`, `offset`, `hasMore`)                       |
@@ -65,6 +65,8 @@ The API is stable for the website: fields are added, not renamed or removed. It 
 `state`, `progressPercent` and `remainingMinutes` come from the printer connector; without one `state` is `unknown`, while `status` is still right. The note of a status is never returned.
 
 The website decides itself which devices its home page lists.
+
+`available` says whether there is any, `low` whether what is left is at or below the low-stock threshold of the article in the inventory. Several articles in one entry run low only when all that are there do. The number and the threshold stay in Core.
 
 An article is shown under the name of its colour, or its own when it has none. Names the inventory builds itself contain the manufacturer; then the material type is shown. Material types and variants have names for the website too (`typeName`, `variantName`), else those of the inventory (`type`, `variant`). A manufacturer that staff typed into a colour or a website name is not recognised.
 
