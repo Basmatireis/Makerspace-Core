@@ -402,6 +402,36 @@ describe('protected application routing', () => {
   });
 });
 
+describe('account menu hints', () => {
+  function signedIn({ picture, labRules }: { picture: boolean; labRules: boolean }) {
+    const user = currentUserFixture();
+    user.person.profileImageRequired = picture;
+    user.person.profileImage = null;
+    user.laborordnungStatus = { ...user.laborordnungStatus, mode: 'warning', actionRequired: labRules };
+    server.use(http.get('*/api/v1/auth/me', () => HttpResponse.json(user)));
+    renderRoute(<App />, '/profile');
+  }
+
+  it.each([
+    { picture: true, labRules: false, hint: 'Picture missing' },
+    { picture: false, labRules: true, hint: 'Lab Rules not confirmed' },
+    { picture: true, labRules: true, hint: '2 things missing' },
+  ])('says on the closed menu and beside Profile: $hint', async ({ hint, ...missing }) => {
+    signedIn(missing);
+    const button = await screen.findByRole('button', { name: `Open profile menu for Ada Lovelace, ${hint}` });
+    expect(button.querySelector('.warning-icon')).toBeInTheDocument();
+
+    await userEvent.setup().click(button);
+    expect(within(screen.getByRole('navigation', { name: 'Your account' })).getByText(hint)).toBeInTheDocument();
+  });
+
+  it('shows no sign when nothing is missing', async () => {
+    signedIn({ picture: false, labRules: false });
+    const button = await screen.findByRole('button', { name: 'Open profile menu for Ada Lovelace' });
+    expect(button.querySelector('.warning-icon')).not.toBeInTheDocument();
+  });
+});
+
 describe('role protection UX', () => {
   it('keeps the master role read-only even for a master actor', async () => {
     const actor = currentUserFixture([PermissionId.rolesread, PermissionId.rolesmanage], true);

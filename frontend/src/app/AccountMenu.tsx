@@ -1,6 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { InlineNotification } from '@carbon/react';
-import { Asleep, ChevronDown, Light, Logout, Notification, Password, User } from '@carbon/icons-react';
+import {
+  Asleep,
+  ChevronDown,
+  Light,
+  Logout,
+  Notification,
+  Password,
+  User,
+  WarningAltFilled,
+} from '@carbon/icons-react';
 import { Link } from 'react-router-dom';
 import { useCurrentUser, useLogout } from '../features/auth/auth';
 import { PersonAvatar } from '../features/users/PersonAvatar';
@@ -17,12 +26,18 @@ type Props = {
 
 /** The signed-in person's menu: as tall as its content, it opens below their name. */
 export function AccountMenu({ open, onToggle, onClose, links }: Props) {
-  const { person, session } = useCurrentUser();
+  const { person, session, laborordnungStatus } = useCurrentUser();
   const logout = useLogout();
   const dark = useColorScheme() === 'dark';
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const name = `${person.firstName} ${person.lastName}`;
+  // The same things as under "Missing" in the own profile.
+  const missing = [
+    person.profileImageRequired && !person.profileImage && 'Picture missing',
+    laborordnungStatus.actionRequired && 'Lab Rules not confirmed',
+  ].filter((hint) => hint !== false);
+  const hint = missing.length > 1 ? `${missing.length} things missing` : missing[0];
 
   useEffect(() => {
     if (!open) return undefined;
@@ -51,18 +66,21 @@ export function AccountMenu({ open, onToggle, onClose, links }: Props) {
         type="button"
         className="account-menu__button"
         data-guide="header-profile"
-        aria-label={`${open ? 'Close' : 'Open'} profile menu for ${name}`}
+        aria-label={`${open ? 'Close' : 'Open'} profile menu for ${name}${links && hint ? `, ${hint}` : ''}`}
         aria-expanded={open}
         aria-controls="account-menu"
         onClick={onToggle}
       >
-        <PersonAvatar
-          firstName={person.firstName}
-          lastName={person.lastName}
-          profileImage={person.profileImage}
-          size="sm"
-          decorative
-        />
+        <span className="account-menu__picture">
+          <PersonAvatar
+            firstName={person.firstName}
+            lastName={person.lastName}
+            profileImage={person.profileImage}
+            size="sm"
+            decorative
+          />
+          {links && hint && <WarningAltFilled className="warning-icon" aria-hidden="true" />}
+        </span>
         <span className="account-menu__name">{name}</span>
         <ChevronDown aria-hidden="true" className="account-menu__chevron" />
       </button>
@@ -73,7 +91,7 @@ export function AccountMenu({ open, onToggle, onClose, links }: Props) {
               <Link className="account-menu__item" to="/profile" onClick={onClose}>
                 <User size={20} />
                 Profile
-                {person.profileImageRequired && !person.profileImage && <WarningNote>Picture missing</WarningNote>}
+                {hint && <WarningNote>{hint}</WarningNote>}
               </Link>
               <Link className="account-menu__item" to="/profile?tab=security" onClick={onClose}>
                 <Password size={20} />
