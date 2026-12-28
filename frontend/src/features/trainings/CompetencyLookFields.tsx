@@ -152,7 +152,7 @@ function Choices<T extends string>({
     >
       <RadioTile id={`competency-${field}-${SUGGESTED}`} value={SUGGESTED}>
         {view(suggested)}
-        <span>Suggested from the name</span>
+        <span>Suggested: {labels[suggested]}</span>
       </RadioTile>
       {values.map((item) => (
         <RadioTile key={item} id={`competency-${field}-${item}`} value={item}>
