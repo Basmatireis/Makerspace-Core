@@ -381,6 +381,18 @@ body.panel-sheet-open .app-main > * {
   }
 }
 
+// The warning sits on the lower edge of the picture, so it shows on phones too, where the name is hidden.
+.account-menu__picture {
+  position: relative;
+  display: flex;
+
+  > .warning-icon {
+    position: absolute;
+    inset-block-end: -$spacing-02;
+    inset-inline-end: -$spacing-02;
+  }
+}
+
 .account-menu__chevron {
   fill: currentcolor;
 }
