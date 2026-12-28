@@ -162,22 +162,35 @@ test.describe('sales and payments', () => {
   });
 
   for (const width of [1440, 375]) {
-    test(`adds a finished job of the customer from the jobs table at ${width}px`, async ({ page }, testInfo) => {
+    test(`adds finished jobs of the customer from the jobs table at ${width}px`, async ({ page, world }, testInfo) => {
+      const [first] = world.readyJobs;
+      world.readyJobs.push(
+        { ...first, id: '01995ea6-6d00-7000-8000-0000000009a1', displayId: 'J-2026-000422', title: 'Lamp shade' },
+        { ...first, id: '01995ea6-6d00-7000-8000-0000000009a2', displayId: 'J-2026-000423', title: 'Cable clips' },
+      );
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`/orders/${salesIds.draft}`);
       await page.getByRole('button', { name: 'Add item' }).click();
       const choice = dialogTitled(page, 'Add to order');
-      await choice.getByText('A finished job').click();
+      await choice.getByText('Finished jobs').click();
       await choice.getByRole('button', { name: 'Continue' }).click();
-      const dialog = dialogTitled(page, 'Add a job');
+      const dialog = dialogTitled(page, 'Add jobs');
       const table = dialog.getByRole('table', { name: 'Jobs of this customer' });
-      await expect(table.getByRole('row')).toHaveCount(2);
-      await expect(dialog.getByRole('button', { name: 'Add job' })).toBeDisabled();
+      await expect(table.getByRole('row')).toHaveCount(4);
+      await expect(dialog.getByRole('button', { name: 'Add jobs' })).toBeDisabled();
       await table.getByRole('row').nth(1).click();
-      await expect(dialog.getByRole('button', { name: 'Add job' })).toBeEnabled();
+      await table.getByRole('row').nth(3).click();
+      const add = dialog.getByRole('button', { name: 'Add 2 jobs' });
+      await expect(add).toBeEnabled();
       await expectNoHorizontalScroll(page);
       await expectNoAccessibilityViolations(page, '.sales-picker');
       await page.screenshot({ path: testInfo.outputPath(`order-job-picker-${width}.png`) });
+      await add.click();
+      await expect(dialog).toBeHidden();
+      const items = page.getByRole('table', { name: 'Order items' });
+      await expect(items).toContainText('J-2026-000421');
+      await expect(items).toContainText('J-2026-000423');
+      await expect(items).not.toContainText('J-2026-000422');
     });
   }
 

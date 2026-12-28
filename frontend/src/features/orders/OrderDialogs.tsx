@@ -13,6 +13,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TableSelectAll,
   TableSelectRow,
   TextInput,
 } from '@carbon/react';
@@ -226,24 +227,44 @@ const jobHeaders = [
 const foldedColumns = new Set(['title', 'machine', 'ended']);
 
 /**
- * Adds a finished job of the order's customer that is on no order yet. Laid out like the material picker of a job: a
- * wide dialog with a search over the jobs and a table to choose one from.
+ * Adds finished jobs of the order's customer that are on no order yet, several at once. Laid out like the material
+ * picker of a job: a wide dialog with a search over the jobs and a table to choose from. The selection survives a new
+ * search. Jobs are added one after the other; the first refused one stops the rest, which stay selected.
  */
 export function AddJobsModal({ order, onClose }: { order: Order; onClose: () => void }) {
-  const [selected, setSelected] = useState<WorkItem | null>(null);
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const [search, setSearch] = useState('');
   const jobs = useQuery({ ...customerJobsQuery(order.customer?.id ?? ''), enabled: !!order.customer });
-  const mutation = useFinanceMutation(
-    () =>
-      addOrderItem(order.id, {
-        kind: 'machine_job',
-        machineJobId: selected!.id,
-        expectedJobVersion: selected!.version,
-        expectedVersion: order.version,
-      }),
-    onClose,
-  );
   const choices = jobs.data ?? [];
+  const selected = choices.filter((job) => selectedIds.has(job.id));
+  // A refusal is part of the result, so that the order and the job list are refreshed for the jobs added before it.
+  const mutation = useFinanceMutation(
+    async (chosen: WorkItem[]) => {
+      let version = order.version;
+      const added: string[] = [];
+      for (const job of chosen) {
+        try {
+          const saved = await addOrderItem(order.id, {
+            kind: 'machine_job',
+            machineJobId: job.id,
+            expectedJobVersion: job.version,
+            expectedVersion: version,
+          });
+          version = saved.version;
+          added.push(job.id);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'Try again.';
+          return { added, refused: { displayId: job.displayId, message } };
+        }
+      }
+      return { added, refused: null };
+    },
+    ({ added, refused }) => {
+      if (!refused) onClose();
+      else setSelectedIds((current) => new Set([...current].filter((id) => !added.includes(id))));
+    },
+  );
+  const failure = mutation.data?.refused ? mutation.data : null;
   const visible = choices
     .map((job) => ({
       job,
@@ -252,27 +273,47 @@ export function AddJobsModal({ order, onClose }: { order: Order; onClose: () => 
     .filter((entry) => entry.score > 0)
     .sort((a, b) => b.score - a.score)
     .map((entry) => entry.job);
+  const selectedVisible = visible.filter((job) => selectedIds.has(job.id)).length;
+  const allVisible = visible.length > 0 && selectedVisible === visible.length;
+  const choose = (ids: string[], chosen: boolean) => {
+    if (mutation.isPending) return;
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      for (const id of ids) {
+        if (chosen) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+    mutation.reset();
+  };
   return (
     <Modal
       open
       size="lg"
       className="sales-picker"
-      modalHeading="Add a job"
+      modalHeading="Add jobs"
       modalLabel={order.reference}
-      primaryButtonText={mutation.isPending ? 'Adding…' : 'Add job'}
+      primaryButtonText={
+        mutation.isPending
+          ? 'Adding…'
+          : selected.length === 0
+            ? 'Add jobs'
+            : `Add ${selected.length} ${selected.length === 1 ? 'job' : 'jobs'}`
+      }
       secondaryButtonText="Cancel"
-      primaryButtonDisabled={!selected || mutation.isPending}
+      primaryButtonDisabled={selected.length === 0 || mutation.isPending}
       preventCloseOnClickOutside
       hasScrollingContent
       selectorPrimaryFocus="#order-job-search"
       onRequestClose={() => {
         if (!mutation.isPending) onClose();
       }}
-      onRequestSubmit={() => mutation.mutate()}
+      onRequestSubmit={() => mutation.mutate(selected)}
     >
       <Stack gap={5}>
         <p>
-          Finished jobs of {order.customerName ?? 'this customer'} that are on no order yet. The job is added with its
+          Finished jobs of {order.customerName ?? 'this customer'} that are on no order yet. Jobs are added with their
           price as of now; prices freeze when the order is finalized.
         </p>
         <Search
@@ -293,15 +334,26 @@ export function AddJobsModal({ order, onClose }: { order: Order; onClose: () => 
             subtitle="Close the dialog and try again."
           />
         )}
-        <DataTable rows={visible.map((job) => ({ id: job.id }))} headers={jobHeaders} size="md" radio>
+        <DataTable rows={visible.map((job) => ({ id: job.id }))} headers={jobHeaders} size="md">
           {({ rows, headers, getTableProps, getHeaderProps, getRowProps }) => (
             <TableContainer className="sales-picker__table">
               <Table {...getTableProps()} aria-label="Jobs of this customer">
                 <TableHead>
                   <TableRow>
-                    <th scope="col" className="cds--table-column-checkbox">
-                      <span className="cds--visually-hidden">Select</span>
-                    </th>
+                    <TableSelectAll
+                      id="order-job-all"
+                      name="order-job-all"
+                      aria-label="Select all jobs shown"
+                      checked={allVisible}
+                      indeterminate={selectedVisible > 0 && !allVisible}
+                      disabled={visible.length === 0 || mutation.isPending}
+                      onSelect={() =>
+                        choose(
+                          visible.map((job) => job.id),
+                          !allVisible,
+                        )
+                      }
+                    />
                     {headers.map((header) => {
                       const { key, ...props } = getHeaderProps({ header });
                       return (
@@ -321,11 +373,8 @@ export function AddJobsModal({ order, onClose }: { order: Order; onClose: () => 
                     const job = visible.find((candidate) => candidate.id === row.id);
                     if (!job) return null;
                     const { key, ...rowProps } = getRowProps({ row });
-                    const isSelected = selected?.id === job.id;
-                    const pick = () => {
-                      setSelected(job);
-                      mutation.reset();
-                    };
+                    const isSelected = selectedIds.has(job.id);
+                    const toggle = () => choose([job.id], !isSelected);
                     return (
                       <TableRow
                         key={key}
@@ -333,16 +382,16 @@ export function AddJobsModal({ order, onClose }: { order: Order; onClose: () => 
                         isSelected={isSelected}
                         className="sales-picker__row"
                         onClick={(event: MouseEvent<HTMLElement>) => {
-                          if (!(event.target as HTMLElement).closest('input, label')) pick();
+                          if (!(event.target as HTMLElement).closest('input, label')) toggle();
                         }}
                       >
                         <TableSelectRow
-                          radio
                           id={`order-job-${job.id}`}
-                          name="order-job"
+                          name={`order-job-${job.id}`}
                           aria-label={`Select ${job.displayId}`}
                           checked={isSelected}
-                          onSelect={pick}
+                          disabled={mutation.isPending}
+                          onSelect={toggle}
                         />
                         <TableCell>
                           <span className="sales-picker__nowrap">{job.displayId}</span>
@@ -386,13 +435,19 @@ export function AddJobsModal({ order, onClose }: { order: Order; onClose: () => 
             </TableContainer>
           )}
         </DataTable>
-        {mutation.error && (
+        {failure?.refused && (
           <InlineNotification
             kind="error"
             lowContrast
             hideCloseButton
-            title="Could not add the job"
-            subtitle={mutation.error.message}
+            title={`${failure.refused.displayId} could not be added`}
+            subtitle={[
+              failure.added.length > 0 &&
+                `${failure.added.length} ${failure.added.length === 1 ? 'job was' : 'jobs were'} added before it.`,
+              failure.refused.message,
+            ]
+              .filter(Boolean)
+              .join(' ')}
           />
         )}
       </Stack>
