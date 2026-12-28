@@ -19,10 +19,18 @@
  * OpenAPI spec version: 0.1.0
  */
 
+/**
+ * Exactly one of the two.
+ */
 export interface CreateWebsiteSessionRequest {
   /**
      * @minLength 1
      * @maxLength 200
      */
-  token: string;
+  token?: string;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  requestToken?: string;
 }

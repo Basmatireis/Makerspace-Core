@@ -6333,11 +6333,41 @@ paths:
       operationId: requestWebsiteSignInLink
       summary: Mail a visitor a link to sign in on the website
       description: >-
-        For the server of the website. Answers 202 for every address, known or not. An enabled account gets a mail with a link to `<address>/account/sign-in#token=<token>` at the registered address of the website. The link works once and for 15 minutes; a new one replaces it. At most five mails per address within 15 minutes.
+        For the server of the website. Answers 202 for every address, known or not. An enabled account gets a mail with a link to `<address>/account/sign-in#token=<token>` at the registered address of the website. The link works once and for 15 minutes; a new one replaces it. At most five mails per address within 15 minutes. The browser that asked is signed in with `requestToken` once the link was approved, on whatever device; every address gets one, also without an account.
       security: [{websiteKey: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteSignInLinkRequest"}}}}
       responses:
-        "202": {description: Accepted without telling whether the address has an account.}
+        "202": {description: Accepted without telling whether the address has an account., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteSignInRequest"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website-account/sign-in-links/lookup:
+    post:
+      tags: [Website account]
+      operationId: readWebsiteSignInLink
+      summary: Who asked for a link
+      description: >-
+        For the server of the website. Tells which device asked for the link and when, without using it up. A link that cannot be used answers 401 `invalid_credentials`.
+      security: [{websiteKey: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteSignInLinkLookup"}}}}
+      responses:
+        "200": {description: The request behind the link., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteSignInLink"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website-account/sign-in-links/approve:
+    post:
+      tags: [Website account]
+      operationId: approveWebsiteSignInLink
+      summary: Let the browser that asked for the link sign in
+      description: >-
+        For the server of the website. Call it only after the visitor confirmed with a press, never when the link is opened: mail scanners open links too, and somebody else may have asked for it. Approving again changes nothing. A link that cannot be used answers 401 `invalid_credentials`.
+      security: [{websiteKey: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/ApproveWebsiteSignInLinkRequest"}}}}
+      responses:
+        "204": {description: Approved.}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "500": {$ref: "#/components/responses/InternalServerError"}
@@ -6346,15 +6376,16 @@ paths:
     post:
       tags: [Website account]
       operationId: createWebsiteSession
-      summary: Sign a visitor in with the token of the link
+      summary: Sign a visitor in with a link
       description: >-
-        For the server of the website. Every token that cannot be used answers 401 `invalid_credentials`. The session is only for the website and only reaches what is the visitor's own, whatever permissions the account has, and so asks for no second factor. The server keeps its token and never hands it to the browser.
+        For the server of the website. Takes either the `token` of the link, which signs in the browser that opened it, or the `requestToken` of the browser that asked, which works once the link was approved. Every token that cannot be used, or not yet, answers 401 `invalid_credentials`. The session is only for the website and only reaches what is the visitor's own, whatever permissions the account has, and so asks for no second factor. The server keeps its token and never hands it to the browser.
       security: [{websiteKey: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateWebsiteSessionRequest"}}}}
       responses:
         "201": {description: Session., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteSession"}}}}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /website-account/profile:
@@ -31001,12 +31032,42 @@ components:
       required: [email]
       properties:
         email: {type: string, minLength: 3, maxLength: 254}
-    CreateWebsiteSessionRequest:
+        device: {type: string, minLength: 1, maxLength: 80, pattern: '^[A-Za-z0-9 ,.()-]+$', description: "Browser and system that ask, such as `Firefox, Windows`. Shown in the mail and to whoever opens the link."}
+    WebsiteSignInRequest:
+      type: object
+      additionalProperties: false
+      required: [requestToken, expiresAt]
+      properties:
+        requestToken: {type: string, description: "Secret of the browser that asked. The server of the website never shows it to scripts or puts it in an address."}
+        expiresAt: {type: string, format: date-time}
+    WebsiteSignInLinkLookup:
       type: object
       additionalProperties: false
       required: [token]
       properties:
         token: {type: string, minLength: 1, maxLength: 200}
+        requestToken: {type: string, minLength: 1, maxLength: 200, description: "What the browser that opened the link keeps from its own request, if anything."}
+    WebsiteSignInLink:
+      type: object
+      additionalProperties: false
+      required: [device, requestedAt, sameBrowser]
+      properties:
+        device: {type: string, nullable: true}
+        requestedAt: {type: string, format: date-time}
+        sameBrowser: {type: boolean, description: "The given `requestToken` belongs to this link."}
+    ApproveWebsiteSignInLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: {type: string, minLength: 1, maxLength: 200}
+    CreateWebsiteSessionRequest:
+      type: object
+      additionalProperties: false
+      description: Exactly one of the two.
+      properties:
+        token: {type: string, minLength: 1, maxLength: 200}
+        requestToken: {type: string, minLength: 1, maxLength: 200}
     WebsiteSession:
       type: object
       additionalProperties: false

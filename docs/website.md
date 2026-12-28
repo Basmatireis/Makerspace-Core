@@ -85,14 +85,18 @@ Visitors sign in on the website with their account of the app and see their jobs
 
 **Connection.** Under Settings › Website an administrator enters the address of the website and makes a key. The server of the website sends the key as `X-Website-Key`; the app stores only its digest and shows it once. Without address and key nobody can sign in on the website. A new or withdrawn key, or another address, signs every visitor out. Changes need a sign-in within ten minutes.
 
-**What keeps a copy of the website out.** Sign-in links lead to the entered address and nowhere else, so a copy at another address never gets one. The account operations need the key, so a copy cannot ask for a link or use a session either. The key belongs only on the server of the website, never in the page.
+**What keeps a copy of the website out.** Sign-in links lead to the entered address and nowhere else, so a copy at another address never gets one. The account operations need the key, so a copy cannot use a session either. The key belongs only on the server of the website, never in the page.
+
+**What does not.** A link can be opened on another device and then signs in the browser that asked for it. A copy of the website can therefore ask the real one for a link in the background; whoever confirms the mail that arrives signs the copy in, to their own visitor data and nothing else. This was accepted so that people who read their mail on the phone can sign in on a computer. The mail and the page say which browser asked, and nothing is confirmed without a press.
 
 **Sign-in.**
 
-1. The visitor enters an email address; the server of the website calls `POST /website-account/sign-in-links`. The answer never tells whether the address has an account, and the page must not suggest it does. The app mails at most five links per address and 500 in all within 15 minutes and sees only the server, so the website has to limit requests per client itself.
-2. The mail links to `<address>/account/sign-in#token=<token>`. The token is in the fragment, so it reaches no server log. The page sends it to its own server only after the visitor pressed a button; mail scanners that open links would otherwise use it up.
-3. The server calls `POST /website-account/sessions` and keeps the session token to itself. The browser gets a cookie of the website (`HttpOnly`, `Secure`, `SameSite=Lax`) that stands for it.
-4. Further calls carry `X-Website-Key` and `Authorization: Bearer <session token>`. A 401 means the session ended: drop the cookie and ask for the email address again.
+1. The visitor enters an email address; the server of the website calls `POST /website-account/sign-in-links` with the name of the browser (`device`). The answer never tells whether the address has an account, and the page must not suggest it does. The app mails at most five links per address and 500 in all within 15 minutes and sees only the server, so the website has to limit requests per client itself.
+2. The answer carries a `requestToken`. The website keeps it for this browser only, in an `HttpOnly` cookie, and tries `POST /website-account/sessions` with it every few seconds; 401 means not confirmed yet, or no account.
+3. The mail links to `<address>/account/sign-in#token=<token>`. The token is in the fragment, so it reaches no server log. The page hands it to its own server, which calls `POST /website-account/sign-in-links/lookup`, with the `requestToken` of the browser if it has one.
+4. With `sameBrowser` the visitor opened the link where they asked: the server signs them in at once with `POST /website-account/sessions` and the token. Otherwise the page shows the device and the time, and only after a press calls `POST /website-account/sign-in-links/approve`. Never confirm without the press: mail scanners open links too, and somebody else may have asked for the link.
+5. The server keeps the session token to itself. The browser gets a cookie of the website (`HttpOnly`, `Secure`, `SameSite=Lax`) that stands for it.
+6. Further calls carry `X-Website-Key` and `Authorization: Bearer <session token>`. A 401 means the session ended: drop the cookie and ask for the email address again.
 
 | Operation                                                                           | Returns                                                                    |
 | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
@@ -111,4 +115,4 @@ Everything is limited to jobs and orders whose recipient is the visitor as a per
 
 ## Data
 
-Tables `website_*` (migrations 00170, 00171 and 00188). They name nobody; who changed what is in the audit log, with field names only. Images are in the [media library](media.md#data).
+Tables `website_*` (migrations 00170, 00171 and 00188); sign-in links are in `auth_challenges` (00171, 00195). They name nobody; who changed what is in the audit log, with field names only. Images are in the [media library](media.md#data).

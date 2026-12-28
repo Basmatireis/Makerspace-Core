@@ -12,6 +12,8 @@ import (
 )
 
 type Querier interface {
+	// Zero rows means the link was approved before.
+	ApproveWebsiteLink(ctx context.Context, id uuid.UUID) (int64, error)
 	BumpAccountVersionAfterCredentialChange(ctx context.Context, accountID uuid.UUID) error
 	ClearSecondFactorThrottle(ctx context.Context, accountID uuid.UUID) error
 	ConfirmTOTPCredential(ctx context.Context, arg ConfirmTOTPCredentialParams) error
@@ -60,6 +62,7 @@ type Querier interface {
 	GetAccountSecondFactorState(ctx context.Context, accountID uuid.UUID) (GetAccountSecondFactorStateRow, error)
 	GetAccountWebAuthnUser(ctx context.Context, accountID uuid.UUID) (GetAccountWebAuthnUserRow, error)
 	GetActiveAuthChallengeForUpdate(ctx context.Context, arg GetActiveAuthChallengeForUpdateParams) (AuthChallenge, error)
+	GetApprovedWebsiteLink(ctx context.Context, requestDigest []byte) (uuid.UUID, error)
 	GetEffectiveSessionPolicy(ctx context.Context, managedDeviceID *uuid.UUID) (SessionPolicy, error)
 	// The login email identity of an account, for an administrator who sends it a sign-in code.
 	GetEmailCodeTargetForAccount(ctx context.Context, accountID uuid.UUID) (GetEmailCodeTargetForAccountRow, error)

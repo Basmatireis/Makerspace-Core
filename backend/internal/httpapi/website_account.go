@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/auth"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/events"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
@@ -130,17 +131,52 @@ func (s *Server) RequestWebsiteSignInLink(
 	if !ok {
 		return nil, apperror.Unauthenticated
 	}
-	if err := s.auth.RequestWebsiteLink(ctx, r.Body.Email, address, requestIDPointer(ctx)); err != nil {
+	request, err := s.auth.RequestWebsiteLink(ctx, r.Body.Email, address, r.Body.Device, requestIDPointer(ctx))
+	if err != nil {
 		return nil, err
 	}
-	return openapi.RequestWebsiteSignInLink202Response{}, nil
+	return openapi.RequestWebsiteSignInLink202JSONResponse{
+		RequestToken: request.Token, ExpiresAt: request.ExpiresAt,
+	}, nil
+}
+
+func (s *Server) ReadWebsiteSignInLink(
+	ctx context.Context,
+	r openapi.ReadWebsiteSignInLinkRequestObject,
+) (openapi.ReadWebsiteSignInLinkResponseObject, error) {
+	link, err := s.auth.ReadWebsiteLink(ctx, r.Body.Token, r.Body.RequestToken)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.ReadWebsiteSignInLink200JSONResponse{
+		Device: optionalNullable(link.Device), RequestedAt: link.RequestedAt, SameBrowser: link.SameBrowser,
+	}, nil
+}
+
+func (s *Server) ApproveWebsiteSignInLink(
+	ctx context.Context,
+	r openapi.ApproveWebsiteSignInLinkRequestObject,
+) (openapi.ApproveWebsiteSignInLinkResponseObject, error) {
+	if err := s.auth.ApproveWebsiteLink(ctx, r.Body.Token, requestIDPointer(ctx)); err != nil {
+		return nil, err
+	}
+	return openapi.ApproveWebsiteSignInLink204Response{}, nil
 }
 
 func (s *Server) CreateWebsiteSession(
 	ctx context.Context,
 	r openapi.CreateWebsiteSessionRequestObject,
 ) (openapi.CreateWebsiteSessionResponseObject, error) {
-	session, err := s.auth.LoginWithWebsiteLink(ctx, r.Body.Token, requestIDPointer(ctx))
+	var session auth.Session
+	var err error
+	switch {
+	case r.Body.Token != nil && r.Body.RequestToken == nil:
+		session, err = s.auth.LoginWithWebsiteLink(ctx, *r.Body.Token, requestIDPointer(ctx))
+	case r.Body.Token == nil && r.Body.RequestToken != nil:
+		session, err = s.auth.LoginWithWebsiteRequest(ctx, *r.Body.RequestToken, requestIDPointer(ctx))
+	default:
+		err = apperror.InvalidField("token: give either token or requestToken")
+	}
 	if err != nil {
 		return nil, err
 	}
