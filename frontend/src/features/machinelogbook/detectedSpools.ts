@@ -1,6 +1,32 @@
-import type { DetectedSpoolTag, Material, MaterialType } from '../../api/generated/models';
+import type { DetectedSpoolTag, Material, MaterialType, UnregisteredFilamentSpool } from '../../api/generated/models';
 import { bambuColorName } from './bambuColors';
 import { colorDistance, COLOR_MISMATCH_THRESHOLD, COLOR_SAME_THRESHOLD, reportedToMaterialHex } from './colors';
+
+/** What a printer read from the tag of a spool, whether the spool is loaded now or only printed before. */
+export type ReportedFilament = Pick<
+  DetectedSpoolTag,
+  'materialType' | 'subBrand' | 'colorHex' | 'productCode' | 'tagUid' | 'trayUuid'
+>;
+
+/** A tagged spool nobody registered: loaded in a printer now (`tag`), used by prints already (`used`), or both. */
+export type WaitingSpool = { tag?: DetectedSpoolTag; used?: UnregisteredFilamentSpool };
+
+const sameSpool = (a: ReportedFilament, b: ReportedFilament) =>
+  a.trayUuid
+    ? a.trayUuid.toLowerCase() === b.trayUuid?.toLowerCase()
+    : !b.trayUuid && Boolean(a.tagUid) && a.tagUid?.toLowerCase() === b.tagUid?.toLowerCase();
+
+/** The spools waiting to be registered: those prints already used first, then those only loaded. */
+export function waitingSpools(
+  tags: readonly DetectedSpoolTag[],
+  used: readonly UnregisteredFilamentSpool[],
+): WaitingSpool[] {
+  const loaded = tags.filter((tag) => tag.spool === null);
+  return [
+    ...used.map((spool) => ({ used: spool, tag: loaded.find((tag) => sameSpool(tag, spool)) })),
+    ...loaded.filter((tag) => !used.some((spool) => sameSpool(tag, spool))).map((tag) => ({ tag })),
+  ];
+}
 
 /** Where a printer reports the tag: machine, unit and slot (or the raw tray when the tray maps to no slot). */
 export const detectedSlotText = (tag: DetectedSpoolTag) =>
@@ -61,7 +87,7 @@ export function detectedColorName(
  * printer's report is a hint only; staff confirm it when registering.
  */
 export function suggestArticle(
-  tag: DetectedSpoolTag,
+  tag: ReportedFilament,
   materials: readonly Material[],
   types: readonly MaterialType[],
 ): DetectedSuggestion {

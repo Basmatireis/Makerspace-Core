@@ -35,6 +35,7 @@ import type {
   SpoolInventoryCommand,
   TransferSpoolStockRequest,
   UUIDv7,
+  UnregisteredFilamentSpoolList,
   UpdateFilamentSpoolRequest,
   VersionRequest
 } from '../models';
@@ -125,7 +126,7 @@ export const getCreateFilamentSpoolUrl = () => {
 }
 
 /**
- * Requires `filament_spools.manage` and `inventory.articles.manage`. The spool gets the label S-<TYPECODE>-<VARIANT>-<COLOUR>-<NN> of its article, NN being the smallest number no active spool with the same prefix uses.
+ * Requires `filament_spools.manage` and `inventory.articles.manage`. The spool gets the label S-<TYPECODE>-<VARIANT>-<COLOUR>-<NN> of its article, NN being the smallest number no active spool with the same prefix uses. When printers already used the spool (see listUnregisteredFilamentSpools), what those prints used is added to the net weight and booked from the spool at once, and their jobs are priced again.
  * @summary Register a purchased or already-counted spool
  */
 export const createFilamentSpool = async (createFilamentSpoolRequest: CreateFilamentSpoolRequest, options?: Parameters<typeof apiFetch>[1]): Promise<FilamentSpool> => {
@@ -161,6 +162,54 @@ export const lookupFilamentSpool = async (params: LookupFilamentSpoolParams, opt
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+export const getListUnregisteredFilamentSpoolsUrl = () => {
+
+
+
+
+  return `/api/v1/filament-spools/unregistered`
+}
+
+/**
+ * Requires `inventory.read`, `machines.read` and `machine_jobs.read`. A printer read the spool's RFID tag, but no spool carries it. Core remembers the spool and the prints it fed and books nothing. Registering a spool with the tag (any way of registering or tagging one) books those prints on it; markUnregisteredFilamentSpoolAsCustomer books them as customer material. Spools whose prints staff settled by hand are left out. The latest used spool comes first.
+ * @summary List spools that printed before anybody registered them
+ */
+export const listUnregisteredFilamentSpools = async ( options?: Parameters<typeof apiFetch>[1]): Promise<UnregisteredFilamentSpoolList> => {
+
+  return apiFetch<UnregisteredFilamentSpoolList>(getListUnregisteredFilamentSpoolsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getMarkUnregisteredFilamentSpoolAsCustomerUrl = (unregisteredSpoolId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/filament-spools/unregistered/${unregisteredSpoolId}/customer`
+}
+
+/**
+ * Requires `filament_spools.manage` and `machine_jobs.edit`. The prints of the spool, later ones too, are booked as customer material: no stock moves and jobs do not charge it. Registering the spool afterwards applies to later prints only.
+ * @summary Say that an unregistered spool belongs to a customer
+ */
+export const markUnregisteredFilamentSpoolAsCustomer = async (unregisteredSpoolId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getMarkUnregisteredFilamentSpoolAsCustomerUrl(unregisteredSpoolId),
+  {
+    ...options,
+    method: 'POST'
 
 
   }

@@ -28,6 +28,7 @@ import type { Version } from './version';
 export interface CreateFilamentSpoolRequest {
   /** A filament article (409 material_not_filament otherwise). */
   materialId: UUIDv7;
+  /** What is on the spool now. It must be positive unless earlier prints of the spool are booked on it. */
   initialNetWeightG: Decimal;
   /** new_acquisition records a purchase onto the spool, existing_stock moves loose stock of the article onto it. */
   stockMode: CreateFilamentSpoolRequestStockMode;

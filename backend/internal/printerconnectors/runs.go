@@ -433,7 +433,7 @@ func applyReportedUsage(
 	if !quantity.IsPositive() || !quantity.LessThan(maxReportedGrams) || (basis != "estimated" && basis != "actual") {
 		return nil
 	}
-	source, err := resolveReportedSpool(ctx, q, run.MachineID, values, at)
+	source, err := resolveReportedSpool(ctx, q, run, values, at)
 	if err != nil {
 		return err
 	}
@@ -452,6 +452,7 @@ func applyReportedUsage(
 			CalculationVersion:   "legacy-v1",
 			Quality:              "low",
 			CustomerAssignmentID: source.customerAssignmentID,
+			UnregisteredSpoolID:  source.unregisteredSpoolID,
 		},
 	); err != nil {
 		return err
@@ -505,7 +506,7 @@ func applyReportedUsageItems(
 		if !estimatedOK || !plannedOK || !lengthOK {
 			continue
 		}
-		segments, segmented, err := reportedSegments(ctx, q, run.MachineID, item)
+		segments, segmented, err := reportedSegments(ctx, q, run, item)
 		if err != nil {
 			return err
 		}
@@ -513,7 +514,7 @@ func applyReportedUsageItems(
 		// also names a slot, so the whole line is never booked on one spool.
 		var source reportedSource
 		if !segmented {
-			if source, err = resolveReportedSpool(ctx, q, run.MachineID, item, at); err != nil {
+			if source, err = resolveReportedSpool(ctx, q, run, item, at); err != nil {
 				return err
 			}
 		}
@@ -550,6 +551,7 @@ func applyReportedUsageItems(
 				CalculationVersion:   calculationVersion,
 				Quality:              quality,
 				CustomerAssignmentID: source.customerAssignmentID,
+				UnregisteredSpoolID:  source.unregisteredSpoolID,
 			},
 		)
 		if err != nil {
@@ -634,34 +636,37 @@ func pgNumericOptional(value *decimal.Decimal) pgtype.Numeric {
 }
 
 // reportedSource is what a reported line or segment was fed from: an inventory spool, customer filament (the
-// mount it came from) or, when both are nil, nothing Core can name.
+// mount it came from) or, when both are nil, nothing Core can name. unregisteredSpoolID is the remembered spool of a
+// tag that no spool carries.
 type reportedSource struct {
-	spoolID, customerAssignmentID *uuid.UUID
+	spoolID, customerAssignmentID, unregisteredSpoolID *uuid.UUID
 }
 
 // resolveReportedSpool uses only authoritative historical slot assignments and
 // exact historical tray UUID and NFC identifiers. A disagreement or ambiguity is unresolved. A slot that held
-// customer filament resolves to that mount, unless the tag names a spool: then the evidence disagrees.
+// customer filament resolves to that mount, unless the tag names a spool: then the evidence disagrees. A tag that no
+// spool carries, read from a slot without a mount, is remembered as an unregistered spool.
 func resolveReportedSpool(
 	ctx context.Context,
 	q *db.Queries,
-	machineID uuid.UUID,
+	run db.MachineRun,
 	values map[string]any,
 	at time.Time,
 ) (reportedSource, error) {
 	var slotSpool, tagSpool, slotCustomer *uuid.UUID
-	matched := false
+	matched, ambiguousSlot := false, false
 	unit, unitOK := payloadString(values, "inputUnitExternalId")
 	slot, slotOK := payloadString(values, "slotExternalId")
 	if unitOK && slotOK && unit != "" && slot != "" && utf8.RuneCountInString(unit) <= 200 &&
 		utf8.RuneCountInString(slot) <= 200 {
 		mounts, err := q.ListSlotMountsAt(
 			ctx,
-			db.ListSlotMountsAtParams{MachineID: machineID, SlotExternalID: &slot, InputUnitExternalID: &unit, At: at},
+			db.ListSlotMountsAtParams{MachineID: run.MachineID, SlotExternalID: &slot, InputUnitExternalID: &unit, At: at},
 		)
 		if err != nil {
 			return reportedSource{}, err
 		}
+		ambiguousSlot = len(mounts) > 1
 		if len(mounts) == 1 {
 			if mounts[0].SpoolID != nil {
 				slotSpool = mounts[0].SpoolID
@@ -671,8 +676,8 @@ func resolveReportedSpool(
 		}
 	}
 	// The tray UUID is looked up first; the chip UID only decides when there is no tray UUID or no spool carries it.
-	trayUUID, _ := payloadString(values, "trayUuid")
-	if trayUUID != "" && utf8.RuneCountInString(trayUUID) <= 255 {
+	trayUUID, tagUID := reportedTag(values, "trayUuid"), reportedTag(values, "tagUid")
+	if trayUUID != "" {
 		ids, err := q.ListTrayUUIDSpoolsAt(ctx, db.ListTrayUUIDSpoolsAtParams{TrayUuid: trayUUID, At: at})
 		if err != nil {
 			return reportedSource{}, err
@@ -682,14 +687,15 @@ func resolveReportedSpool(
 		}
 		matched = len(ids) > 0
 	}
-	if tag, ok := payloadString(values, "tagUid"); ok && !matched && tag != "" && utf8.RuneCountInString(tag) <= 255 {
-		ids, err := q.ListNFCSpoolsAt(ctx, db.ListNFCSpoolsAtParams{TagUid: tag, At: at})
+	if !matched && tagUID != "" {
+		ids, err := q.ListNFCSpoolsAt(ctx, db.ListNFCSpoolsAtParams{TagUid: tagUID, At: at})
 		if err != nil {
 			return reportedSource{}, err
 		}
 		if len(ids) == 1 {
 			tagSpool = &ids[0]
 		}
+		matched = len(ids) > 0
 	}
 	if slotSpool != nil && tagSpool != nil && *slotSpool != *tagSpool {
 		return reportedSource{}, nil
@@ -703,5 +709,29 @@ func resolveReportedSpool(
 	if slotSpool != nil {
 		return reportedSource{spoolID: slotSpool}, nil
 	}
-	return reportedSource{spoolID: tagSpool}, nil
+	if matched || ambiguousSlot || (trayUUID == "" && tagUID == "") {
+		return reportedSource{spoolID: tagSpool}, nil
+	}
+	settled, err := q.FindSettledSpoolOfRun(
+		ctx,
+		db.FindSettledSpoolOfRunParams{TrayUuid: trayUUID, TagUid: tagUID, RunID: run.ID},
+	)
+	if err == nil {
+		return reportedSource{spoolID: settled.SpoolID, unregisteredSpoolID: &settled.ID}, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return reportedSource{}, err
+	}
+	unregistered, err := trackUnregisteredSpool(ctx, q, run, trayUUID, tagUID, at)
+	return reportedSource{unregisteredSpoolID: unregistered}, err
+}
+
+// reportedTag reads a reported tag identity; an oversized one counts as none.
+func reportedTag(values map[string]any, key string) string {
+	value, _ := payloadString(values, key)
+	value = strings.TrimSpace(value)
+	if utf8.RuneCountInString(value) > maximumDetectedTagLength {
+		return ""
+	}
+	return value
 }

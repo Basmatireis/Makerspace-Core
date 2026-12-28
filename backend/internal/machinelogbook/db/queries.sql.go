@@ -211,6 +211,41 @@ func (q *Queries) AssignRunToJob(ctx context.Context, arg AssignRunToJobParams) 
 	return i, err
 }
 
+const assignUnregisteredItemsToSpool = `-- name: AssignUnregisteredItemsToSpool :exec
+UPDATE machine_run_reported_usage_items SET spool_id = $1
+WHERE unregistered_spool_id = $2 AND spool_id IS NULL AND run_id = ANY($3::uuid[])
+`
+
+type AssignUnregisteredItemsToSpoolParams struct {
+	SpoolID *uuid.UUID
+	ID      *uuid.UUID
+	RunIds  []uuid.UUID
+}
+
+// Only runs nothing accounts for yet; a line staff settled by hand keeps what they entered.
+func (q *Queries) AssignUnregisteredItemsToSpool(ctx context.Context, arg AssignUnregisteredItemsToSpoolParams) error {
+	_, err := q.db.Exec(ctx, assignUnregisteredItemsToSpool, arg.SpoolID, arg.ID, arg.RunIds)
+	return err
+}
+
+const assignUnregisteredSegmentsToSpool = `-- name: AssignUnregisteredSegmentsToSpool :exec
+UPDATE machine_run_reported_usage_segments g SET spool_id = $1
+FROM machine_run_reported_usage_items i
+WHERE i.id = g.item_id AND g.unregistered_spool_id = $2 AND g.spool_id IS NULL
+  AND i.run_id = ANY($3::uuid[])
+`
+
+type AssignUnregisteredSegmentsToSpoolParams struct {
+	SpoolID *uuid.UUID
+	ID      *uuid.UUID
+	RunIds  []uuid.UUID
+}
+
+func (q *Queries) AssignUnregisteredSegmentsToSpool(ctx context.Context, arg AssignUnregisteredSegmentsToSpoolParams) error {
+	_, err := q.db.Exec(ctx, assignUnregisteredSegmentsToSpool, arg.SpoolID, arg.ID, arg.RunIds)
+	return err
+}
+
 const billingPersonExists = `-- name: BillingPersonExists :one
 SELECT EXISTS (SELECT 1 FROM people WHERE id = $1)
 `
@@ -2130,6 +2165,27 @@ func (q *Queries) FindMaterialTypeVariantByName(ctx context.Context, arg FindMat
 	return i, err
 }
 
+const findUnregisteredSpoolByIdentifier = `-- name: FindUnregisteredSpoolByIdentifier :one
+SELECT id FROM unregistered_spools
+WHERE status IN ('open', 'customer')
+  AND (($1::text = 'bambu_tray_uuid' AND lower(tray_uuid) = lower($2::text))
+    OR ($1::text = 'nfc' AND lower(tag_uid) = lower($2::text)))
+ORDER BY last_used_at DESC, id LIMIT 1
+`
+
+type FindUnregisteredSpoolByIdentifierParams struct {
+	Kind  string
+	Value string
+}
+
+// The remembered spool a new identifier belongs to, unless it was registered: by tray UUID or by the chip UID read.
+func (q *Queries) FindUnregisteredSpoolByIdentifier(ctx context.Context, arg FindUnregisteredSpoolByIdentifierParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, findUnregisteredSpoolByIdentifier, arg.Kind, arg.Value)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const forgetFormerJobOfRuns = `-- name: ForgetFormerJobOfRuns :exec
 UPDATE machine_runs SET former_job_id = NULL WHERE former_job_id = $1
 `
@@ -3707,6 +3763,32 @@ func (q *Queries) GetSpoolRemaining(ctx context.Context, id uuid.UUID) (pgtype.N
 	var column_1 pgtype.Numeric
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const getUnregisteredSpoolForUpdate = `-- name: GetUnregisteredSpoolForUpdate :one
+SELECT id, tray_uuid, tag_uid, status, spool_id, machine_id, material_type, sub_brand, color_hex, product_code, first_used_at, last_used_at, created_at, updated_at FROM unregistered_spools WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) GetUnregisteredSpoolForUpdate(ctx context.Context, id uuid.UUID) (UnregisteredSpool, error) {
+	row := q.db.QueryRow(ctx, getUnregisteredSpoolForUpdate, id)
+	var i UnregisteredSpool
+	err := row.Scan(
+		&i.ID,
+		&i.TrayUuid,
+		&i.TagUid,
+		&i.Status,
+		&i.SpoolID,
+		&i.MachineID,
+		&i.MaterialType,
+		&i.SubBrand,
+		&i.ColorHex,
+		&i.ProductCode,
+		&i.FirstUsedAt,
+		&i.LastUsedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const insertInventoryTransaction = `-- name: InsertInventoryTransaction :one
@@ -5744,7 +5826,7 @@ func (q *Queries) ListKioskPriceTypeProcesses(ctx context.Context) ([]MaterialTy
 }
 
 const listLatestReportedUsageItemsForRuns = `-- name: ListLatestReportedUsageItemsForRuns :many
-SELECT i.id, i.run_id, i.source_printer_event_id, i.report_revision, i.line_number, i.slicer_filament_id, i.extruder, i.input_unit_external_id, i.slot_external_id, i.planned_quantity_g, i.planned_length_mm, i.estimated_quantity_g, i.material_id, i.spool_id, i.method, i.calculation_version, i.quality, i.created_at, i.customer_assignment_id FROM machine_run_reported_usage_items i
+SELECT i.id, i.run_id, i.source_printer_event_id, i.report_revision, i.line_number, i.slicer_filament_id, i.extruder, i.input_unit_external_id, i.slot_external_id, i.planned_quantity_g, i.planned_length_mm, i.estimated_quantity_g, i.material_id, i.spool_id, i.method, i.calculation_version, i.quality, i.created_at, i.customer_assignment_id, i.unregistered_spool_id FROM machine_run_reported_usage_items i
 WHERE i.run_id = ANY($1::uuid[])
   AND i.report_revision = (SELECT max(x.report_revision) FROM machine_run_reported_usage_items x WHERE x.run_id = i.run_id)
 ORDER BY i.run_id, i.line_number
@@ -5779,6 +5861,7 @@ func (q *Queries) ListLatestReportedUsageItemsForRuns(ctx context.Context, runId
 			&i.Quality,
 			&i.CreatedAt,
 			&i.CustomerAssignmentID,
+			&i.UnregisteredSpoolID,
 		); err != nil {
 			return nil, err
 		}
@@ -5792,7 +5875,8 @@ func (q *Queries) ListLatestReportedUsageItemsForRuns(ctx context.Context, runId
 
 const listLatestReportedUsageSegmentsForRuns = `-- name: ListLatestReportedUsageSegmentsForRuns :many
 SELECT g.id, g.item_id, g.segment_index, g.input_unit_external_id, g.slot_external_id, g.started_at, g.start_layer,
-       g.estimated_quantity_g, g.split, g.spool_id, g.customer_assignment_id, s.material_id AS spool_material_id
+       g.estimated_quantity_g, g.split, g.spool_id, g.customer_assignment_id, g.unregistered_spool_id,
+       s.material_id AS spool_material_id
 FROM machine_run_reported_usage_segments g
 JOIN machine_run_reported_usage_items i ON i.id = g.item_id
 LEFT JOIN filament_spools s ON s.id = g.spool_id
@@ -5813,6 +5897,7 @@ type ListLatestReportedUsageSegmentsForRunsRow struct {
 	Split                *string
 	SpoolID              *uuid.UUID
 	CustomerAssignmentID *uuid.UUID
+	UnregisteredSpoolID  *uuid.UUID
 	SpoolMaterialID      *uuid.UUID
 }
 
@@ -5838,6 +5923,7 @@ func (q *Queries) ListLatestReportedUsageSegmentsForRuns(ctx context.Context, ru
 			&i.Split,
 			&i.SpoolID,
 			&i.CustomerAssignmentID,
+			&i.UnregisteredSpoolID,
 			&i.SpoolMaterialID,
 		); err != nil {
 			return nil, err
@@ -6702,6 +6788,130 @@ func (q *Queries) ListMaterialsOutsideProcess(ctx context.Context, arg ListMater
 	for rows.Next() {
 		var i ListMaterialsOutsideProcessRow
 		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOpenUnregisteredSpoolRuns = `-- name: ListOpenUnregisteredSpoolRuns :many
+SELECT u.id AS unregistered_spool_id, r.id AS run_id, r.display_id AS run_display_id, r.job_id, j.display_id AS job_display_id,
+       r.ended_at, sum(l.quantity)::numeric AS quantity_g
+FROM unregistered_spools u
+JOIN LATERAL (
+    SELECT i.run_id, i.report_revision, i.quality, i.estimated_quantity_g AS quantity
+    FROM machine_run_reported_usage_items i WHERE i.unregistered_spool_id = u.id AND i.spool_id IS NULL
+    UNION ALL
+    SELECT i.run_id, i.report_revision, i.quality, g.estimated_quantity_g AS quantity
+    FROM machine_run_reported_usage_segments g JOIN machine_run_reported_usage_items i ON i.id = g.item_id
+    WHERE g.unregistered_spool_id = u.id AND g.spool_id IS NULL
+) l ON l.quality <> 'unresolved' AND l.quantity > 0
+JOIN machine_runs r ON r.id = l.run_id AND r.deleted_at IS NULL
+LEFT JOIN machine_jobs j ON j.id = r.job_id
+WHERE u.status = 'open'
+  AND ($1::uuid IS NULL OR u.id = $1::uuid)
+  AND l.report_revision = (SELECT max(x.report_revision) FROM machine_run_reported_usage_items x WHERE x.run_id = l.run_id)
+  AND NOT EXISTS (SELECT 1 FROM machine_run_usages m WHERE m.run_id = r.id AND m.source_printer_event_id IS NULL)
+  AND (NOT EXISTS (SELECT 1 FROM machine_run_usages m WHERE m.run_id = r.id)
+    OR EXISTS (SELECT 1 FROM machine_run_usages m WHERE m.run_id = r.id AND m.active))
+GROUP BY u.id, r.id, r.display_id, r.job_id, j.display_id, r.ended_at
+ORDER BY u.id, r.ended_at DESC NULLS FIRST, r.id
+`
+
+type ListOpenUnregisteredSpoolRunsRow struct {
+	UnregisteredSpoolID uuid.UUID
+	RunID               uuid.UUID
+	RunDisplayID        string
+	JobID               *uuid.UUID
+	JobDisplayID        *string
+	EndedAt             pgtype.Timestamptz
+	QuantityG           pgtype.Numeric
+}
+
+// The runs a not yet registered spool fed, with the grams nothing accounts for yet: lines and segments of the latest
+// report revision with a usable quantity, of runs whose usage staff neither entered nor cleared.
+func (q *Queries) ListOpenUnregisteredSpoolRuns(ctx context.Context, id *uuid.UUID) ([]ListOpenUnregisteredSpoolRunsRow, error) {
+	rows, err := q.db.Query(ctx, listOpenUnregisteredSpoolRuns, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOpenUnregisteredSpoolRunsRow{}
+	for rows.Next() {
+		var i ListOpenUnregisteredSpoolRunsRow
+		if err := rows.Scan(
+			&i.UnregisteredSpoolID,
+			&i.RunID,
+			&i.RunDisplayID,
+			&i.JobID,
+			&i.JobDisplayID,
+			&i.EndedAt,
+			&i.QuantityG,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOpenUnregisteredSpools = `-- name: ListOpenUnregisteredSpools :many
+SELECT u.id, u.tray_uuid, u.tag_uid, u.status, u.spool_id, u.machine_id, u.material_type, u.sub_brand, u.color_hex, u.product_code, u.first_used_at, u.last_used_at, u.created_at, u.updated_at, m.name AS machine_name
+FROM unregistered_spools u LEFT JOIN machines m ON m.id = u.machine_id
+WHERE u.status = 'open' ORDER BY u.last_used_at DESC, u.id
+`
+
+type ListOpenUnregisteredSpoolsRow struct {
+	ID           uuid.UUID
+	TrayUuid     *string
+	TagUid       *string
+	Status       string
+	SpoolID      *uuid.UUID
+	MachineID    *uuid.UUID
+	MaterialType *string
+	SubBrand     *string
+	ColorHex     *string
+	ProductCode  *string
+	FirstUsedAt  time.Time
+	LastUsedAt   time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	MachineName  *string
+}
+
+func (q *Queries) ListOpenUnregisteredSpools(ctx context.Context) ([]ListOpenUnregisteredSpoolsRow, error) {
+	rows, err := q.db.Query(ctx, listOpenUnregisteredSpools)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOpenUnregisteredSpoolsRow{}
+	for rows.Next() {
+		var i ListOpenUnregisteredSpoolsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TrayUuid,
+			&i.TagUid,
+			&i.Status,
+			&i.SpoolID,
+			&i.MachineID,
+			&i.MaterialType,
+			&i.SubBrand,
+			&i.ColorHex,
+			&i.ProductCode,
+			&i.FirstUsedAt,
+			&i.LastUsedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.MachineName,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -8018,6 +8228,45 @@ func (q *Queries) ListTypeRatesMissingInType(ctx context.Context, arg ListTypeRa
 	return items, nil
 }
 
+const listUnregisteredSpoolsByIDs = `-- name: ListUnregisteredSpoolsByIDs :many
+SELECT id, tray_uuid, tag_uid, status, spool_id, machine_id, material_type, sub_brand, color_hex, product_code, first_used_at, last_used_at, created_at, updated_at FROM unregistered_spools WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListUnregisteredSpoolsByIDs(ctx context.Context, ids []uuid.UUID) ([]UnregisteredSpool, error) {
+	rows, err := q.db.Query(ctx, listUnregisteredSpoolsByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UnregisteredSpool{}
+	for rows.Next() {
+		var i UnregisteredSpool
+		if err := rows.Scan(
+			&i.ID,
+			&i.TrayUuid,
+			&i.TagUid,
+			&i.Status,
+			&i.SpoolID,
+			&i.MachineID,
+			&i.MaterialType,
+			&i.SubBrand,
+			&i.ColorHex,
+			&i.ProductCode,
+			&i.FirstUsedAt,
+			&i.LastUsedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkItemMaterialTotals = `-- name: ListWorkItemMaterialTotals :many
 SELECT COALESCE(r.job_id, r.id)::uuid AS item_id, COALESCE(mt.name, 'External')::text AS material_type_name, COALESCE(u.material_unit, m.unit, 'g')::text AS unit, sum(u.quantity)::numeric AS quantity
 FROM machine_run_usages u
@@ -8365,6 +8614,16 @@ SELECT pg_advisory_xact_lock(hashtext('filament_spool_label:' || $1::text))
 // Serializes label numbering per prefix so two registrations cannot pick the same free number.
 func (q *Queries) LockSpoolLabelPrefix(ctx context.Context, prefix string) error {
 	_, err := q.db.Exec(ctx, lockSpoolLabelPrefix, prefix)
+	return err
+}
+
+const lockSpoolTag = `-- name: LockSpoolTag :exec
+SELECT pg_advisory_xact_lock(hashtextextended('spool_tag:' || lower($1::text), 0))
+`
+
+// Serialises the registration of a tag with prints that report it; the key is the same as in the printer connectors.
+func (q *Queries) LockSpoolTag(ctx context.Context, value string) error {
+	_, err := q.db.Exec(ctx, lockSpoolTag, value)
 	return err
 }
 
@@ -9353,6 +9612,25 @@ func (q *Queries) SetRecordedRunOutcomeFromMachine(ctx context.Context, id uuid.
 	return i, err
 }
 
+const setReportedSpoolOfRuns = `-- name: SetReportedSpoolOfRuns :exec
+UPDATE machine_runs r SET reported_spool_id = $1
+WHERE r.id = ANY($2::uuid[]) AND r.reported_spool_id IS NULL AND r.reported_event_id IS NOT NULL
+  AND (SELECT count(*) FROM machine_run_reported_usage_items i WHERE i.source_printer_event_id = r.reported_event_id) = 1
+  AND EXISTS (SELECT 1 FROM machine_run_reported_usage_items i
+              WHERE i.source_printer_event_id = r.reported_event_id AND i.spool_id = $1)
+`
+
+type SetReportedSpoolOfRunsParams struct {
+	SpoolID *uuid.UUID
+	RunIds  []uuid.UUID
+}
+
+// The run's single-line summary names the spool too, when the report has one line fed by one spool.
+func (q *Queries) SetReportedSpoolOfRuns(ctx context.Context, arg SetReportedSpoolOfRunsParams) error {
+	_, err := q.db.Exec(ctx, setReportedSpoolOfRuns, arg.SpoolID, arg.RunIds)
+	return err
+}
+
 const setRunSignageHidden = `-- name: SetRunSignageHidden :one
 UPDATE machine_runs SET hidden_from_signage = $1, updated_at = now()
 WHERE id = $2 AND deleted_at IS NULL
@@ -9416,6 +9694,22 @@ type SetRunUsageMaterialTypeParams struct {
 
 func (q *Queries) SetRunUsageMaterialType(ctx context.Context, arg SetRunUsageMaterialTypeParams) error {
 	_, err := q.db.Exec(ctx, setRunUsageMaterialType, arg.MaterialTypeID, arg.ID)
+	return err
+}
+
+const settleUnregisteredSpool = `-- name: SettleUnregisteredSpool :exec
+UPDATE unregistered_spools SET status = $1, spool_id = $2, updated_at = now()
+WHERE id = $3
+`
+
+type SettleUnregisteredSpoolParams struct {
+	Status  string
+	SpoolID *uuid.UUID
+	ID      uuid.UUID
+}
+
+func (q *Queries) SettleUnregisteredSpool(ctx context.Context, arg SettleUnregisteredSpoolParams) error {
+	_, err := q.db.Exec(ctx, settleUnregisteredSpool, arg.Status, arg.SpoolID, arg.ID)
 	return err
 }
 

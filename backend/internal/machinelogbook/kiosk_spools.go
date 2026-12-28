@@ -92,6 +92,11 @@ func (s *Service) KioskCreateSpoolTx(
 	if err != nil {
 		return KioskSpool{}, err
 	}
+	// The kiosk asks for the net weight of the full spool, which already contains what earlier prints used.
+	earlier, err := s.lockEarlierPrints(ctx, tx, identifiers)
+	if err != nil {
+		return KioskSpool{}, err
+	}
 	q := machinelogbookdb.New(tx)
 	material, err := q.GetMaterialForUpdate(ctx, input.MaterialID)
 	if err != nil {
@@ -106,7 +111,7 @@ func (s *Service) KioskCreateSpoolTx(
 	}
 	weight := decimal.NewFromInt(int64(input.NetWeightG))
 	unassigned := decimalFromNumeric(material.Quantity).Sub(decimalFromNumeric(detail.AssignedQuantity))
-	values := spoolValues{weight: weight, tare: pgtype.Numeric{}}
+	values := spoolValues{weight: weight, tare: pgtype.Numeric{}, earlier: earlier}
 	spoolInput := FilamentSpoolInput{
 		MaterialID:               input.MaterialID,
 		InitialNetWeightG:        strconv.Itoa(input.NetWeightG),
@@ -124,10 +129,14 @@ func (s *Service) KioskCreateSpoolTx(
 	if err != nil {
 		return KioskSpool{}, err
 	}
+	remaining, err := q.GetSpoolRemaining(ctx, spool.ID)
+	if err != nil {
+		return KioskSpool{}, err
+	}
 	return KioskSpool{
 		ID:                spool.ID,
 		MaterialID:        spool.MaterialID,
 		DisplayID:         spool.DisplayID,
-		RemainingQuantity: weight.String(),
+		RemainingQuantity: decimalFromNumeric(remaining).String(),
 	}, nil
 }

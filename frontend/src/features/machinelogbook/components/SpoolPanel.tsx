@@ -13,7 +13,8 @@ import { formatGrams } from './inventoryShared';
 import { ledgerQuantityText, ledgerReferenceText, transactionKindLabel } from './InventoryLedgerTable';
 import { PanelTable } from './PanelTable';
 import { RanOutNotice } from './RanOutNotice';
-import { spoolActionsFor, useSpoolPermissions, type SpoolDialog } from './spoolActions';
+import { useSpoolPermissions } from '../shared/useSpoolPermissions';
+import { spoolActionsFor, type SpoolDialog } from './spoolActions';
 import {
   articleShortName,
   initialOf,
