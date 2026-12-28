@@ -1,0 +1,72 @@
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/theme' as theme;
+@use '@carbon/styles/scss/type' as *;
+
+.competency-look {
+  display: grid;
+  gap: $spacing-05;
+}
+.competency-look__fields {
+  display: grid;
+  gap: $spacing-05;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.competency-look__field {
+  min-inline-size: 0;
+}
+.competency-look__preview {
+  display: grid;
+  place-items: center;
+  block-size: 7rem;
+  padding: $spacing-04;
+  background: theme.$layer-02;
+  color: theme.$text-primary;
+}
+.competency-look__value {
+  margin-block-start: $spacing-03;
+  overflow-wrap: anywhere;
+  @include type-style('body-compact-01');
+}
+.competency-look__source {
+  margin-block-end: $spacing-03;
+  color: theme.$text-secondary;
+  @include type-style('helper-text-01');
+}
+.competency-look__drawing {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  background: currentcolor;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}
+.competency-look__choices > div {
+  display: grid;
+  gap: $spacing-03;
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+}
+.competency-look__choices .cds--tile {
+  block-size: 100%;
+  padding: $spacing-04;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  @include type-style('label-01');
+}
+.competency-look__choices .competency-look__drawing,
+.competency-look__choices svg[data-icon] {
+  display: block;
+  margin-block-end: $spacing-03;
+}
+.competency-look__choices .competency-look__drawing {
+  block-size: 4.5rem;
+}
+.competency-name {
+  display: flex;
+  gap: $spacing-04;
+  align-items: center;
+
+  svg {
+    flex: none;
+  }
+}

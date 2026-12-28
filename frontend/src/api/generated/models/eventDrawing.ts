@@ -20,7 +20,7 @@
  */
 
 /**
- * A drawing the website has for events. A website that does not know one shows its default instead.
+ * A drawing the website has for events and competencies. A website that does not know one shows its default instead.
  */
 export type EventDrawing = typeof EventDrawing[keyof typeof EventDrawing];
 

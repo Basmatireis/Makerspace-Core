@@ -353,20 +353,22 @@ func (q *Queries) ListBrandingAssetOverrides(ctx context.Context) ([]ListBrandin
 }
 
 const listCompetencyCategories = `-- name: ListCompetencyCategories :many
-SELECT c.id, c.name, c.description, c.active, c.show_on_website, c.sort_order, c.version,
+SELECT c.id, c.name, c.description, c.active, c.show_on_website, c.website_icon, c.website_drawing, c.sort_order, c.version,
        (SELECT count(*) FROM training_competencies tc WHERE tc.competency_id = c.id)::bigint AS training_count
 FROM competency_categories c ORDER BY lower(c.name), c.id
 `
 
 type ListCompetencyCategoriesRow struct {
-	ID            uuid.UUID
-	Name          string
-	Description   *string
-	Active        bool
-	ShowOnWebsite bool
-	SortOrder     int32
-	Version       int64
-	TrainingCount int64
+	ID             uuid.UUID
+	Name           string
+	Description    *string
+	Active         bool
+	ShowOnWebsite  bool
+	WebsiteIcon    *string
+	WebsiteDrawing *string
+	SortOrder      int32
+	Version        int64
+	TrainingCount  int64
 }
 
 func (q *Queries) ListCompetencyCategories(ctx context.Context) ([]ListCompetencyCategoriesRow, error) {
@@ -384,6 +386,8 @@ func (q *Queries) ListCompetencyCategories(ctx context.Context) ([]ListCompetenc
 			&i.Description,
 			&i.Active,
 			&i.ShowOnWebsite,
+			&i.WebsiteIcon,
+			&i.WebsiteDrawing,
 			&i.SortOrder,
 			&i.Version,
 			&i.TrainingCount,

@@ -4,7 +4,7 @@ Training records say who completed which training. Open days derive from them wh
 
 ## Model
 
-- **Competency** (`competency_categories`): what may be shown publicly, for example "3D printing" or "Laser cutting". Its name is the public label. It has an internal description, a sort order, an active flag and `showOnWebsite` (migration 00180, on by default): when off, the public website, `GET /public/open-days` and its calendar leave it out, while the app and signage in the makerspace still show it.
+- **Competency** (`competency_categories`): what may be shown publicly, for example "3D printing" or "Laser cutting". Its name is the public label. It has an internal description, a sort order, an active flag and `showOnWebsite` (migration 00180, on by default): when off, the public website, `GET /public/open-days` and its calendar leave it out, while the app and signage in the makerspace still show it. `websiteIcon` and `websiteDrawing` (migration 00198) choose how the website draws it, from the ones the website has; null lets the website pick both by the name, and the form shows what that will be (`suggestedLook`, the same rules as in the website). `GET /public/website/calendar` returns the choices, `GET /public/open-days` does not.
 - **Training** (`trainings`): an internal course type, for example "Bambu Lab H2D – operation". It feeds one or more competencies (`training_competencies`) and may name the processes it covers (`training_processes`, `processIds`, informational only). It has a description, a sort order and an active flag.
 - **Training record** (`training_records`, one per person and training): `trained` or `trainer`, with an optional completion date and internal notes. **Not trained is the absence of a record**; the API reports it as `not_trained`. `trainer` includes `trained`: the person completed the training and may give it. Records hang on people, so people without accounts can hold them, and hard-deleting a person deletes their records.
 
@@ -56,7 +56,7 @@ Public output never contains people, training names or IDs, notes, or whether so
 
 - **People › person**: a card lists what the person is trained on. With `training_records.update` the status is changed in the list, "Record training" adds one, and "Date and notes" opens the completion date and internal notes. Setting a training back to Not trained asks first, because it deletes the record. For oneself this needs `training_records.update.self` instead.
 - **Profile**: the own trainings, read-only with `training_records.read.self`, editable with `training_records.update.self`.
-- **Settings › Lab operations › Trainings & competencies** (`trainings.manage`): the trainings with their competencies and processes, and the competencies with public label, sort order and active flag.
+- **Settings › Lab operations › Trainings & competencies** (`trainings.manage`): the trainings with their competencies and processes, and the competencies with public label, sort order, active flag, and icon and drawing for the website.
 
 ## Configuration transfer
 
