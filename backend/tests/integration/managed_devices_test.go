@@ -275,7 +275,7 @@ func TestManagedDeviceValidationConcurrencyAndLastSeenThrottle(t *testing.T) {
 	}
 	if _, err = service.Create(ctx, principal, "office COMPUTER", typeRow.ID, nil, nil); !apperror.IsCode(
 		err,
-		"conflict",
+		"managed_device_name_taken",
 	) {
 		t.Fatalf("case-insensitive duplicate error = %v", err)
 	}

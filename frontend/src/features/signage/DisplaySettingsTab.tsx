@@ -15,7 +15,7 @@ import { DisplayGroupSelect } from './DisplayGroupSelect';
 import { useUpdateDisplay } from './displayMutations';
 import { aspectFieldsOf, aspectOfFields, type AspectFields } from './aspectFields';
 import { AspectRatioFields } from './AspectRatioFields';
-import { aspectLabel, errorMessage, isStaleWrite, sameRatio } from './helpers';
+import { aspectLabel, errorMessage, isNameTaken, isStaleWrite, NAME_TAKEN, sameRatio } from './helpers';
 
 type Values = AspectFields & {
   name: string;
@@ -89,7 +89,12 @@ export function DisplaySettingsTab({ display, canManage }: { display: SignageDis
       // A member's own list is empty; leaving with an empty list copies the group's.
       defaultScenes: values.groupId || display.groupId ? [] : display.defaultScenes,
     };
-    update.mutate(request, { onSuccess: (saved) => form.reset(valuesOf(saved)) });
+    update.mutate(request, {
+      onSuccess: (saved) => form.reset(valuesOf(saved)),
+      onError: (error) => {
+        if (isNameTaken(error)) form.setError('name', { type: 'server', message: NAME_TAKEN }, { shouldFocus: true });
+      },
+    });
   });
 
   return (
@@ -99,8 +104,8 @@ export function DisplaySettingsTab({ display, canManage }: { display: SignageDis
         labelText="Name"
         maxLength={100}
         invalid={Boolean(errors.name)}
-        invalidText="Give the display a name"
-        {...form.register('name', { validate: (value) => value.trim() !== '' })}
+        invalidText={errors.name?.message}
+        {...form.register('name', { validate: (value) => value.trim() !== '' || 'Give the display a name' })}
       />
       <TextInput id="ds-location" labelText="Location" maxLength={150} {...form.register('location')} />
       <AspectRatioFields
@@ -185,7 +190,7 @@ export function DisplaySettingsTab({ display, canManage }: { display: SignageDis
           subtitle="The default scenes and the scenes of every rule must already have the new aspect ratio; otherwise saving is refused. Edit them under Playback first."
         />
       )}
-      {update.isError && (
+      {update.isError && !isNameTaken(update.error) && (
         <InlineNotification
           kind="error"
           lowContrast

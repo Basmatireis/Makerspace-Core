@@ -499,6 +499,9 @@ func invalidRequest(reason string) *apperror.Error {
 }
 func databaseError(err error) error {
 	var p *pgconn.PgError
+	if errors.As(err, &p) && p.ConstraintName == "managed_devices_name_ci_idx" {
+		return apperror.Conflicting("managed_device_name_taken", "Another display or device already has this name")
+	}
 	if errors.As(err, &p) && (p.Code == "23505" || p.Code == "23503" || p.Code == "23001") {
 		return apperror.Conflict
 	}

@@ -568,7 +568,7 @@ export const getPairSignageDisplayUrl = () => {
 }
 
 /**
- * Requires `signage.manage`. Claims the open pairing request with that code and creates the display together with its signage-player managed device. Unknown, expired, already claimed and malformed codes all answer the same 422 `pairing_code_invalid`; repeated failures of one account answer 429.
+ * Requires `signage.manage`. Claims the open pairing request with that code and creates the display together with its signage-player managed device. Unknown, expired, already claimed and malformed codes all answer the same 422 `pairing_code_invalid`; repeated failures of one account answer 429. A name that another display or managed device has, in any state, answers 409 `managed_device_name_taken`.
  * @summary Pair a display by the code its player shows
  */
 export const pairSignageDisplay = async (pairSignageDisplayRequest: PairSignageDisplayRequest, options?: Parameters<typeof apiFetch>[1]): Promise<SignageDisplay> => {
@@ -612,7 +612,7 @@ export const getUpdateSignageDisplayUrl = (displayId: string,) => {
 }
 
 /**
- * Requires `signage.manage`. Changes reach the player only with the next publication. A revoked display answers 409 `signage_display_revoked`.
+ * Requires `signage.manage`. Changes reach the player only with the next publication. A revoked display answers 409 `signage_display_revoked`, a name that another display or managed device has 409 `managed_device_name_taken`.
  * Joining a group (`groupId`) needs the group's aspect ratio (422) and deletes the display's own rules and default list; while in a group the display cannot change its ratio (422, leave the group first). Leaving a group (`groupId` null) gives the display a copy of the group's rules, and of its default list when `defaultScenes` is empty.
  * @summary Change the draft settings of a display
  */

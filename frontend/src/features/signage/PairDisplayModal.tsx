@@ -9,7 +9,7 @@ import { PlayerAddress } from './components';
 import { DisplayGroupSelect } from './DisplayGroupSelect';
 import { aspectFieldsOf, aspectOfFields, type AspectFields } from './aspectFields';
 import { AspectRatioFields } from './AspectRatioFields';
-import { errorMessage, ASPECT_PRESETS, aspectLabel, sameRatio } from './helpers';
+import { errorMessage, ASPECT_PRESETS, aspectLabel, isNameTaken, NAME_TAKEN, sameRatio } from './helpers';
 import { signagePaths } from './paths';
 import { groupsQuery, scenesQuery, signageKeys } from './queries';
 import { SceneListFields } from './SceneListFields';
@@ -106,9 +106,11 @@ export function PairDisplayModal({ onClose }: { onClose: () => void }) {
       ) {
         form.setError('code', { type: 'server', message: CODE_REJECTED });
       }
+      if (isNameTaken(error)) form.setError('name', { type: 'server', message: NAME_TAKEN }, { shouldFocus: true });
     },
   });
   const codeRejected = mutation.isError && Boolean(errors.code?.type === 'server');
+  const nameTaken = isNameTaken(mutation.error);
   const submit = form.handleSubmit((values) => mutation.mutate(values));
 
   return (
@@ -164,8 +166,8 @@ export function PairDisplayModal({ onClose }: { onClose: () => void }) {
             placeholder="e.g. Entrance window"
             maxLength={100}
             invalid={Boolean(errors.name)}
-            invalidText="Give the display a name"
-            {...form.register('name', { validate: (value) => value.trim() !== '' })}
+            invalidText={errors.name?.message}
+            {...form.register('name', { validate: (value) => value.trim() !== '' || 'Give the display a name' })}
           />
           <TextInput
             id="pair-location"
@@ -230,7 +232,7 @@ export function PairDisplayModal({ onClose }: { onClose: () => void }) {
               )}
             </>
           )}
-          {mutation.isError && !codeRejected && (
+          {mutation.isError && !codeRejected && !nameTaken && (
             <InlineNotification
               kind="error"
               lowContrast

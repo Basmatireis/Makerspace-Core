@@ -797,6 +797,38 @@ func TestSignageDisplayCanBeDeletedInAnyState(t *testing.T) {
 	e.expectCode(e.as(staff, http.MethodGet, "/signage/displays/"+secondID, nil), http.StatusNotFound, "not_found")
 }
 
+// Displays share the names of all managed devices: a taken name says so, and renaming frees the old one.
+func TestSignageDisplayNameIsUniqueAndFreedByRenaming(t *testing.T) {
+	e := newSignageEnv(t)
+	staff := e.allStaff()
+	_, defaults := e.seedContent("Names")
+	display, _ := e.pair(staff, "Firefox", defaults)
+	other, _ := e.pair(staff, "Other", defaults)
+
+	start := e.expect(e.do(e.newPlayer(), "", http.MethodPost, "/public/signage/pairing", nil), http.StatusCreated)
+	claim := func() *http.Response {
+		return e.as(staff, http.MethodPost, "/signage/displays", map[string]any{
+			"code": start["code"], "name": "FIREFOX", "location": "", "aspectRatio": map[string]any{"width": 16, "height": 9},
+			"visibleFromOutside": false, "defaultScenes": defaults,
+		})
+	}
+	rename := func(target map[string]any, name string) *http.Response {
+		id := target["id"].(string)
+		body := displayUpdate(target, e.displayVersion(staff, id), nil, defaults, 16, 9)
+		body["name"] = name
+		return e.as(staff, http.MethodPut, "/signage/displays/"+id, body)
+	}
+	e.expectCode(claim(), http.StatusConflict, "managed_device_name_taken")
+	e.expectCode(rename(other, "firefox"), http.StatusConflict, "managed_device_name_taken")
+
+	e.expect(rename(display, "Window"), http.StatusOK)
+	if e.countAudit("managed_device.updated") != 1 {
+		t.Fatal("renaming a display must audit the rename of its device")
+	}
+	// The refused claim left the code open.
+	e.expect(claim(), http.StatusCreated)
+}
+
 func TestSignagePlayerModeCannotBeCreatedThroughGenericManagedDeviceEndpoints(t *testing.T) {
 	e := newSignageEnv(t)
 	staff := e.allStaff()
