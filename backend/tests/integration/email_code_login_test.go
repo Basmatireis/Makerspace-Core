@@ -50,7 +50,7 @@ func TestEmailCodeRequestDoesNotRevealAccounts(t *testing.T) {
 		"code-eligible@example.test", "nobody@example.test", "code-password-only@example.test",
 		"code-disabled@example.test", "not an address",
 	} {
-		if err := service.RequestEmailCode(ctx, email, "203.0.113.70", nil); err != nil {
+		if _, err := service.RequestEmailCode(ctx, email, "203.0.113.70", nil, nil); err != nil {
 			t.Fatalf("request for %q answered %v; every address must get the same answer", email, err)
 		}
 	}
@@ -84,7 +84,7 @@ func TestEmailCodeLoginRejectsWrongExpiredExhaustedAndUsedCodes(t *testing.T) {
 	request := func() string {
 		t.Helper()
 		notifier.forgetLoginCode(email)
-		if err := service.RequestEmailCode(ctx, email, "203.0.113.71", nil); err != nil {
+		if _, err := service.RequestEmailCode(ctx, email, "203.0.113.71", nil, nil); err != nil {
 			t.Fatal(err)
 		}
 		code := notifier.loginCode(t, email)
@@ -174,7 +174,7 @@ func TestEmailCodeLoginFollowsSecondFactorRules(t *testing.T) {
 	}
 	requestCode := func(email string) string {
 		t.Helper()
-		if err := service.RequestEmailCode(ctx, email, "203.0.113.72", nil); err != nil {
+		if _, err := service.RequestEmailCode(ctx, email, "203.0.113.72", nil, nil); err != nil {
 			t.Fatal(err)
 		}
 		return notifier.loginCode(t, email)
@@ -359,7 +359,7 @@ func TestAccountEmailCodeNeedsAdministrativePermission(t *testing.T) {
 		t.Fatalf("stale version error=%v", err)
 	}
 	authService, notifier := newEmailCodeAuth(t, pool)
-	if err := authService.RequestEmailCode(ctx, "code-admin-target@example.test", "203.0.113.73", nil); err != nil {
+	if _, err := authService.RequestEmailCode(ctx, "code-admin-target@example.test", "203.0.113.73", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := loginSession(authService.LoginWithEmailCode(
