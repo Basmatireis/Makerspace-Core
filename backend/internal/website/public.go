@@ -143,7 +143,8 @@ func (s *Service) PublicMaterial(ctx context.Context) ([]PublicMaterialGroup, er
 	return result, nil
 }
 
-// publicArticle is an article of a type on the website. It carries no quantity, only whether there is any and whether it is at or below its low-stock threshold.
+// publicArticle is an article of a type on the website. It carries no quantity, only whether there is any
+// and whether it is at or below its low-stock threshold.
 type publicArticle struct {
 	Group, TypeName, Name                      string
 	ColorName, ColorHex, Variant, Manufacturer *string
