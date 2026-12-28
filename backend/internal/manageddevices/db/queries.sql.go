@@ -1108,6 +1108,23 @@ func (q *Queries) RecordKioskStaffPINFailure(ctx context.Context, keyDigest []by
 	return err
 }
 
+const renameManagedDevice = `-- name: RenameManagedDevice :one
+UPDATE managed_devices SET name = $1, version = version + 1, updated_at = now()
+WHERE id = $2 RETURNING id
+`
+
+type RenameManagedDeviceParams struct {
+	Name string
+	ID   uuid.UUID
+}
+
+func (q *Queries) RenameManagedDevice(ctx context.Context, arg RenameManagedDeviceParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, renameManagedDevice, arg.Name, arg.ID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const revokeManagedDevice = `-- name: RevokeManagedDevice :one
 UPDATE managed_devices SET revoked_at = now(), version = version + 1, updated_at = now()
 WHERE id = $1 AND version = $2 AND revoked_at IS NULL RETURNING id, name, device_type_id, token_digest, expires_at, revoked_at, last_seen_at, version, created_at, updated_at, session_policy_id, terminal_enabled, allowed_app_modes, allow_tap_checkout, offer_surveys_at_checkout, kiosk_reset_seconds, check_in_methods, check_out_methods, staff_tools_enabled, visitor_uploads_enabled, upload_max_file_bytes, upload_max_files_per_visit, upload_allowed_extensions

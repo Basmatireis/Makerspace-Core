@@ -68,6 +68,7 @@ type Querier interface {
 	// The persistent back-off for staff PINs entered at one device: each wrong
 	// PIN doubles the wait up to five minutes; a device that stayed quiet for 15 minutes starts over.
 	RecordKioskStaffPINFailure(ctx context.Context, keyDigest []byte) error
+	RenameManagedDevice(ctx context.Context, arg RenameManagedDeviceParams) (uuid.UUID, error)
 	RevokeManagedDevice(ctx context.Context, arg RevokeManagedDeviceParams) (ManagedDevice, error)
 	RevokeSessionsForManagedDevice(ctx context.Context, managedDeviceID *uuid.UUID) error
 	RevokeSessionsForPolicy(ctx context.Context, sessionPolicyID *uuid.UUID) error

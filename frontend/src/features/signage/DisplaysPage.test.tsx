@@ -157,6 +157,29 @@ describe('Displays page', () => {
     expect(code).toHaveValue('K7F2QX');
   });
 
+  it('says at the name field that another device has the name', async () => {
+    mockSignage([PermissionId.signageread, PermissionId.signagemanage], {
+      displays: [displayFixture()],
+      scenes: [sceneFixture({ aspectRatio: { width: 16, height: 9 } })],
+    });
+    server.use(
+      http.post('*/api/v1/signage/displays', () =>
+        HttpResponse.json({ code: 'managed_device_name_taken', message: 'Taken' }, { status: 409 }),
+      ),
+    );
+    renderRoute(<App />, '/signage');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Pair display' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Pairing code'), 'k7f2qx');
+    await user.type(within(dialog).getByLabelText('Name'), 'Firefox');
+    await user.selectOptions(within(dialog).getByLabelText('Scene 1'), 'Open days poster');
+    await user.click(within(dialog).getByRole('button', { name: 'Pair display' }));
+    expect(await within(dialog).findByText(/Another display or device already has this name/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Name')).toBeInvalid();
+    expect(within(dialog).queryByText('Display not paired')).not.toBeInTheDocument();
+  });
+
   it.each([
     [422, { code: 'pairing_code_invalid', message: 'The code is not valid' }],
     [429, { code: 'rate_limited', message: 'Too many attempts' }],

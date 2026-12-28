@@ -446,6 +446,18 @@ func (s *Service) UpdateDisplay(
 	if err != nil {
 		return Display{}, err
 	}
+	if current.Name != checked.Name {
+		if err := manageddevices.RenameSignagePlayerDeviceTx(
+			ctx,
+			tx,
+			principal,
+			current.ManagedDeviceID,
+			checked.Name,
+			requestID,
+		); err != nil {
+			return Display{}, err
+		}
+	}
 	if err := writeAudit(
 		ctx,
 		tx,

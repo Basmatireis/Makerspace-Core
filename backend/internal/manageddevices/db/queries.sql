@@ -161,6 +161,10 @@ SELECT * FROM device_types WHERE lower(name) = lower(sqlc.arg(name)::text);
 UPDATE managed_devices SET token_digest = sqlc.arg(token_digest), version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND revoked_at IS NULL RETURNING id;
 
+-- name: RenameManagedDevice :one
+UPDATE managed_devices SET name = sqlc.arg(name), version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id) RETURNING id;
+
 -- Pairing -----------------------------------------------------------------------------------------------------
 
 -- name: DeleteExpiredManagedDevicePairingRequests :exec
