@@ -5,6 +5,7 @@ Every charge in the makerspace is an **order**. This page explains how an order 
 There are no counter sales. A sale always belongs to an order, and an order usually starts from a finished job.
 
 - On the **Orders** page, **Review jobs** lists finished jobs that are on no order yet, grouped by customer. Tick the jobs and create the orders; you get one draft per customer.
+- On a draft order, **Add item** › **Finished jobs** lists the jobs of its customer that are on no order yet. Tick one or several and add them together.
 - **New order** starts an empty draft by hand. Use it for something sold from stock or a custom item.
 
 You need the permission to write orders to create and change them. Review jobs also needs access to jobs.
