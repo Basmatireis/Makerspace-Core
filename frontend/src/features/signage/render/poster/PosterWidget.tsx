@@ -155,11 +155,12 @@ export function PosterWidget({
             <div className="po-column__logo">{logo && <img src={logo} alt="" />}</div>
           </div>
           <div className="po-stage">
-            <div key={position.visit} className="po-stage__scene">
+            {/* Both keys count the visits. They must differ, or the wipe starts again with the new scene. */}
+            <div key={`scene ${position.visit}`} className="po-stage__scene">
               {scene ? stage(scene.kind, scene.seconds) : position.index === -1 && stage('machines', EMPTY_SECONDS)}
             </div>
             {wipe && (
-              <div key={wipe.id} className={`po-wipe po-wipe--${wipe.kind ?? 'machines'}`} aria-hidden="true">
+              <div key={`wipe ${wipe.id}`} className={`po-wipe po-wipe--${wipe.kind ?? 'machines'}`} aria-hidden="true">
                 {STRIPES.map((stripe) => (
                   <i key={stripe} style={{ '--po-stripe': stripe } as CSSProperties} />
                 ))}
