@@ -37,6 +37,7 @@ import {
   AUTOMATIC_PLACES,
   compareRows,
   draftOf,
+  inApp,
   newDraft,
   placeLabel,
   SOURCES,
@@ -89,8 +90,9 @@ function Announcements({ list, loadedAt }: { list: AnnouncementList; loadedAt: n
       const where = whereOf(entry, list.displays, list.roles);
       return {
         id: entry.id,
-        title: entry.title.de,
-        text: entry.text?.de ?? '',
+        title: inApp(entry.title),
+        text: inApp(entry.text),
+        german: `${entry.title.de} ${entry.text?.de ?? ''}`,
         where,
         startsAt: entry.startsAt,
         endsAt: entry.endsAt,
@@ -102,8 +104,9 @@ function Announcements({ list, loadedAt }: { list: AnnouncementList; loadedAt: n
       const places = placesOfSource(automatic.source);
       return {
         id: automatic.id,
-        title: automatic.title.de,
-        text: automatic.text?.de ?? '',
+        title: inApp(automatic.title),
+        text: inApp(automatic.text),
+        german: `${automatic.title.de} ${automatic.text?.de ?? ''}`,
         where: places.map(placeLabel).join(' · '),
         startsAt: automatic.startsAt,
         endsAt: automatic.endsAt,
@@ -123,7 +126,9 @@ function Announcements({ list, loadedAt }: { list: AnnouncementList; loadedAt: n
     })),
   ]
     .filter(
-      (row) => row.id === openId || `${row.title} ${row.text}`.toLowerCase().includes(search.trim().toLowerCase()),
+      (row) =>
+        row.id === openId ||
+        `${row.title} ${row.text} ${row.german ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()),
     )
     .sort(compareRows);
 
@@ -163,13 +168,13 @@ function Announcements({ list, loadedAt }: { list: AnnouncementList; loadedAt: n
 
   const detailOf = (row: Row) => {
     if (row.automatic) {
-      const { source, text } = row.automatic;
+      const { source } = row.automatic;
       return (
         <DetailPanel>
           <div className="an-columns">
             <div className="an-fields">
               <h2>{row.title}</h2>
-              {text && <p>{text.de}</p>}
+              {row.text && <p>{row.text}</p>}
               <p className="an-quiet">{source === 'breaks' ? 'From the break in Open Days' : 'From the event'}</p>
             </div>
             <AutomaticPlaces list={list} source={source} title={row.title} text={row.text} />
