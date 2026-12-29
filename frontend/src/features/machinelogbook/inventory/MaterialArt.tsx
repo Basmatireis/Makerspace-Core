@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import type { MaterialKind } from '../../../api/generated/models';
 
-type Drawing = 'spool' | 'rolls' | 'cup' | 'film' | 'sticker' | 'sheets';
+type Drawing = 'spool' | 'rolls' | 'cup' | 'film' | 'sticker' | 'sheets' | 'ink';
 
 const LINES: Partial<Record<Drawing, ReactNode>> = {
   cup: (
@@ -30,6 +30,8 @@ const LINES: Partial<Record<Drawing, ReactNode>> = {
 };
 const MAX_ROLLS = 10;
 const MAX_SHEETS = 5;
+const MAX_BOTTLES = 6;
+const BOTTLE_WIDTH = 17;
 /** What comes as flat sheets, most of it for the laser cutter. */
 const SHEETS = /wood|mdf|acryl|plexi|sheet|board|cork|felt|leather/i;
 
@@ -94,10 +96,30 @@ function Sheets({ colors }: { colors: string[] }) {
     .concat(<path key="edge" d={`M4 ${top}l28 14 28-14M32 ${top + 14}v5`} />);
 }
 
+/** Bottles of ink: a single one large, from four on in two rows with the second one in front. */
+function Bottles({ colors }: { colors: string[] }) {
+  const list = colors.slice(0, MAX_BOTTLES);
+  const behind = list.length > 3 ? Math.floor(list.length / 2) : 0;
+  const rows = behind > 0 ? [list.slice(0, behind), list.slice(behind)] : [list];
+  return rows.map((row, rowIndex) => {
+    const top = rows.length === 1 ? 14 : 2 + rowIndex * 22;
+    const step = row.length > 1 ? Math.min(20, (60 - BOTTLE_WIDTH) / (row.length - 1)) : 0;
+    const start = 32 - (step * (row.length - 1) + BOTTLE_WIDTH) / 2;
+    const place = colors.length === 1 ? 'translate(19 4) scale(1.5)' : null;
+    return row.map((color, index) => (
+      <g key={`${rowIndex}-${index}`} transform={place ?? `translate(${start + index * step} ${top})`}>
+        <path d="M5 8v2c0 3-5 3-5 7v18a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2V17c0-4-5-4-5-7V8z" style={{ fill: color }} />
+        <path d="M4 1h9v7H4z" className="inv-art__plate" />
+      </g>
+    ));
+  });
+}
+
 /** The drawing follows from the kind and the name, like the drawings of the machines. Parts for sale have none. */
 export function drawingOf(kind: MaterialKind, name: string): Drawing | null {
   if (kind === 'part') return null;
   if (kind === 'filament') return 'spool';
+  if (/\bink\b|tinte/i.test(name)) return 'ink';
   if (/subli|cup|tasse/i.test(name)) return 'cup';
   if (/sticker/i.test(name)) return 'sticker';
   if (SHEETS.test(name)) return 'sheets';
@@ -126,6 +148,7 @@ export function MaterialArt({
       {drawing === 'spool' && <Spool colors={list} />}
       {drawing === 'rolls' && <Rolls colors={list} />}
       {drawing === 'sheets' && <Sheets colors={list} />}
+      {drawing === 'ink' && <Bottles colors={list} />}
       {LINES[drawing]}
     </svg>
   );

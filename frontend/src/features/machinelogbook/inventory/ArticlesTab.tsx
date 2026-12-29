@@ -3,7 +3,7 @@ import { Button, TableCell } from '@carbon/react';
 import { Add } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import type { Material } from '../../../api/generated/models';
+import type { Material, MaterialUnit } from '../../../api/generated/models';
 import {
   ArticleDialogs,
   useArticlePermissions,
@@ -22,7 +22,7 @@ import { colorsOf, Swatch } from './colour';
 import { Figure } from './Figure';
 import { ListAndSide } from './ListAndSide';
 import { MaterialArt } from './MaterialArt';
-import { PriceFigure } from './PriceLines';
+import { priceDecimals, PriceFigure } from './PriceLines';
 import { articleCount, BELOW_COST, isLow, stockSum, useArticlePrices } from './stock';
 import { TodoSide } from './TodoSide';
 
@@ -35,10 +35,12 @@ const SHOW_FILTER = {
     { id: 'loss', label: BELOW_COST },
   ],
 };
-const DECIMALS = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
-const WHOLE = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
+const LARGE_UNITS: readonly MaterialUnit[] = ['kg', 'm', 'm2', 'l'];
+const DECIMALS = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const WHOLE = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
+/** Every row of a unit has the same number of decimals, so that numbers and units line up. The panel is exact. */
 const amountOf = (article: Material) =>
-  (article.unit === 'm' || article.unit === 'm2' ? DECIMALS : WHOLE).format(Number(article.quantity));
+  (LARGE_UNITS.includes(article.unit) ? DECIMALS : WHOLE).format(Number(article.quantity));
 
 function Articles({ articles, waiting, onReceive }: { articles: Material[]; waiting: number; onReceive: () => void }) {
   const can = useCan();
@@ -70,6 +72,7 @@ function Articles({ articles, waiting, onReceive }: { articles: Material[]; wait
         (show.includes('none') && prices.priceOf(row) === null) ||
         (show.includes('loss') && prices.isLoss(row))),
   );
+  const decimals = priceDecimals(articles.map(prices.priceOf));
   const current = articles.find((article) => article.id === selected);
   const toggle = (id: string) => select(id === selected ? null : id);
   // In the order staff set for the types.
@@ -129,6 +132,7 @@ function Articles({ articles, waiting, onReceive }: { articles: Material[]; wait
       render: (row) => (
         <PriceFigure
           price={prices.priceOf(row)}
+          decimals={decimals}
           unit={articleUnitLabel(row.unit, row.countLabel)}
           warning={prices.isLoss(row) ? BELOW_COST : undefined}
         />
