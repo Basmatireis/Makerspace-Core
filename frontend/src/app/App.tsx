@@ -67,6 +67,7 @@ import {
   PhoneUploadPage,
   ReceiptPage,
   ResetPasswordPage,
+  SignInLinkPage,
   RolesPage,
   RecycleBinPage,
   RunDetailPage,
@@ -136,6 +137,14 @@ export function App() {
             element={
               <ColorSchemeRoot>
                 <ResetPasswordPage />
+              </ColorSchemeRoot>
+            }
+          />
+          <Route
+            path="/sign-in-link"
+            element={
+              <ColorSchemeRoot>
+                <SignInLinkPage />
               </ColorSchemeRoot>
             }
           />

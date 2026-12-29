@@ -30,6 +30,7 @@ export const actionLabels: Record<string, string> = {
   'account.role_removed': 'Removed role',
   'account.enabled': 'Activated account',
   'auth.email_code_login_succeeded': 'Signed in with emailed code',
+  'auth.email_code_login_approved': 'Confirmed a sign-in by email',
   'auth.email_code_requested': 'Requested sign-in code',
   'auth.login_succeeded': 'Signed in',
   'auth.logout': 'Signed out',

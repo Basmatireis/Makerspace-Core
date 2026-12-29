@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"time"
@@ -24,6 +25,10 @@ func (response cookieNoContentResponse) VisitLoginResponse(w http.ResponseWriter
 }
 
 func (response cookieNoContentResponse) VisitLoginWithEmailCodeResponse(w http.ResponseWriter) error {
+	return response.write(w)
+}
+
+func (response cookieNoContentResponse) VisitFinishEmailLoginResponse(w http.ResponseWriter) error {
 	return response.write(w)
 }
 
@@ -93,6 +98,27 @@ func pendingLoginCookieName(cfg config.Config) string {
 	return "makerspace_mfa_pending"
 }
 
+// emailLoginCookieName is the cookie of a browser that asked for a sign-in mail.
+func emailLoginCookieName(cfg config.Config) string {
+	if cfg.SessionCookieSecure {
+		return "__Host-makerspace_email_login"
+	}
+	return "makerspace_email_login"
+}
+
+// emailLoginToken is what the browser keeps from its request for a sign-in mail, if anything.
+func (s *Server) emailLoginToken(ctx context.Context) *string {
+	request, ok := ctx.Value(httpRequestContextKey).(*http.Request)
+	if !ok {
+		return nil
+	}
+	cookie, err := request.Cookie(emailLoginCookieName(s.config))
+	if err != nil || cookie.Value == "" {
+		return nil
+	}
+	return &cookie.Value
+}
+
 // pendingLoginResponse answers a correct password of an account with a second factor: no session, only the
 // HttpOnly single-use pending-login cookie and the methods that can complete it.
 type pendingLoginResponse struct {
@@ -101,6 +127,10 @@ type pendingLoginResponse struct {
 }
 
 func (response pendingLoginResponse) VisitLoginWithEmailCodeResponse(w http.ResponseWriter) error {
+	return response.VisitLoginResponse(w)
+}
+
+func (response pendingLoginResponse) VisitFinishEmailLoginResponse(w http.ResponseWriter) error {
 	return response.VisitLoginResponse(w)
 }
 

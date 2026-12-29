@@ -27,7 +27,7 @@ func otherCode(code string) string {
 func requestLoginCode(t *testing.T, service *auth.Service, notifier *notificationRecorder, email string) string {
 	t.Helper()
 	notifier.forgetLoginCode(email)
-	if err := service.RequestEmailCode(testContext(t), email, "203.0.113.80", nil); err != nil {
+	if _, err := service.RequestEmailCode(testContext(t), email, "203.0.113.80", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	code := notifier.loginCode(t, email)
@@ -75,7 +75,7 @@ func TestEmailCodeFailureBudgetSpansCodes(t *testing.T) {
 		t.Fatalf("login with a used-up budget error=%v", err)
 	}
 	notifier.forgetLoginCode(email)
-	if err := service.RequestEmailCode(ctx, email, "198.51.100.201", nil); err != nil {
+	if _, err := service.RequestEmailCode(ctx, email, "198.51.100.201", nil, nil); err != nil {
 		t.Fatalf("request with a used-up budget answered %v; it must look like any other request", err)
 	}
 	time.Sleep(300 * time.Millisecond)

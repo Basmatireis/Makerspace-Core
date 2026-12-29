@@ -16,7 +16,7 @@ import (
 // failingMailer is a notifier whose sign-in code mail always fails.
 type failingMailer struct{ *notificationRecorder }
 
-func (failingMailer) SendEmailLoginCode(context.Context, string, string, time.Time) error {
+func (failingMailer) SendEmailLoginCode(context.Context, string, string, *string, time.Time) error {
 	return errors.New("provider down")
 }
 
@@ -63,7 +63,7 @@ func TestKioskCodeRequestsAreLimitedPerDeviceNotPerClient(t *testing.T) {
 
 	// The web login keeps the per-client bound of twenty.
 	for index := range 21 {
-		if err := authService.RequestEmailCode(ctx, fmt.Sprintf("web-%d@example.test", index), "203.0.113.90", nil); err != nil {
+		if _, err := authService.RequestEmailCode(ctx, fmt.Sprintf("web-%d@example.test", index), "203.0.113.90", nil, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

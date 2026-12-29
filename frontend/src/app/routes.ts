@@ -6,6 +6,9 @@ export const LoginPage = lazy(() =>
 export const ResetPasswordPage = lazy(() =>
   import('../features/auth/ResetPasswordPage').then(({ ResetPasswordPage }) => ({ default: ResetPasswordPage })),
 );
+export const SignInLinkPage = lazy(() =>
+  import('../features/auth/SignInLinkPage').then(({ SignInLinkPage }) => ({ default: SignInLinkPage })),
+);
 export const InvitationPage = lazy(() =>
   import('../features/auth/ResetPasswordPage').then(({ InvitationPage }) => ({ default: InvitationPage })),
 );
