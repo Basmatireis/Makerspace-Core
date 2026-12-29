@@ -99,7 +99,7 @@ export function PriceLines({
         numeric
         value={own ? decimalText(own.rate) : ''}
         suffix={`€ / ${unit}`}
-        written={own && `${rateNumber(own.rate)} / ${unit}`}
+        written={own && `${rateNumber(Number(own.rate))} / ${unit}`}
         placeholder={fallback === null ? '' : decimalText(fallback)}
         empty={empty}
         validate={rateProblem}

@@ -15,7 +15,6 @@ import { PermissionId } from '../../api/generated/models';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
 import { bambuColorName } from './bambuColors';
-import { DetectedSpoolsStrip } from './components/DetectedSpoolsStrip';
 import { DetectedTrayCell } from './components/DetectedTrayCell';
 import { spoolMatchesTag, trayIdentifier, trayIdentityDisplay } from './components/spoolShared';
 import { suggestArticle } from './detectedSpools';
@@ -23,6 +22,7 @@ import { materialType } from './inventoryTestData';
 import { IdentifierModal } from './dialogs/IdentifierModal';
 import { ReceiveStockModal } from './dialogs/ReceiveStockModal';
 import { RegisterSpoolModal } from './dialogs/RegisterSpoolModal';
+import { Waiting } from './spools/Waiting';
 import { ToastProvider } from './shared/toasts';
 import { tray } from './printerTestData';
 
@@ -120,15 +120,6 @@ describe('Spool identifiers of detected trays', () => {
     expect(spoolMatchesTag(carrier, { tagUid: 'AABB', trayUuid: null })).toBe(false);
     const chip = { identifiers: [{ kind: 'nfc', value: 'aabb' }] } as unknown as FilamentSpool;
     expect(spoolMatchesTag(chip, { tagUid: 'AABB' })).toBe(true);
-  });
-
-  it('lists a tag without a chip UID by its tray UUID in the strip', async () => {
-    auth.permissions = BOTH;
-    useTags([detected({ tagUid: null, trayUuid: uuid })]);
-    server.use(http.get('*/api/v1/material-types', () => HttpResponse.json({ items: [] })));
-    renderUi(<DetectedSpoolsStrip materials={[]} />);
-    expect(await screen.findByText(uuid)).toBeInTheDocument();
-    expect(screen.getByText('Bambu spool')).toBeInTheDocument();
   });
 
   it('adds a tray UUID identifier from a detected tag', async () => {
@@ -284,16 +275,17 @@ describe('Register spool detected tags', () => {
       }),
     );
     const user = userEvent.setup();
-    renderUi(<RegisterSpoolModal open onClose={vi.fn()} initialMaterialId={filament.id} />);
+    renderUi(<RegisterSpoolModal onClose={vi.fn()} initialMaterialId={filament.id} />);
     const dialog = await screen.findByRole('dialog', { name: 'Register spool' });
     await waitFor(() =>
       expect(within(dialog).getByRole('combobox', { name: 'Article' })).toHaveValue(
-        'A-0030 · PLA Basic · White · Bambu Lab · 2,000 g loose',
+        'PLA Basic · White · Bambu Lab (A-0030)',
       ),
     );
+    await user.click(within(dialog).getByRole('button', { name: 'Supplier, tag, place and more' }));
     await pickDetected(dialog, user);
-    expect(within(dialog).getByLabelText('RFID tag UID (optional)')).toHaveValue('AABB0011');
-    await user.click(within(dialog).getByRole('button', { name: 'Register spool' }));
+    expect(within(dialog).getByLabelText('RFID tag')).toHaveValue('AABB0011');
+    await user.click(within(dialog).getByRole('button', { name: 'Register' }));
     await waitFor(() =>
       expect(body).toMatchObject({
         materialId: filament.id,
@@ -317,16 +309,12 @@ describe('Register spool detected tags', () => {
     );
     const user = userEvent.setup();
     renderUi(
-      <RegisterSpoolModal
-        open
-        onClose={vi.fn()}
-        initialMaterialId={filament.id}
-        detected={detected({ trayUuid: uuid })}
-      />,
+      <RegisterSpoolModal onClose={vi.fn()} initialMaterialId={filament.id} detected={detected({ trayUuid: uuid })} />,
     );
-    const dialog = await screen.findByRole('dialog', { name: /Detected in/ });
-    await waitFor(() => expect(within(dialog).getByLabelText('Bambu spool identifier (optional)')).toHaveValue(uuid));
-    await user.click(within(dialog).getByRole('button', { name: 'Register spool' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByRole('button', { name: 'Supplier, tag, place and more' }));
+    expect(within(dialog).getByLabelText('Bambu spool identifier')).toHaveValue(uuid);
+    await user.click(within(dialog).getByRole('button', { name: 'Register' }));
     await waitFor(() => expect(body?.identifiers).toEqual([{ kind: 'bambu_tray_uuid', value: uuid }]));
   });
 
@@ -340,15 +328,16 @@ describe('Register spool detected tags', () => {
       ),
     );
     const user = userEvent.setup();
-    renderUi(<RegisterSpoolModal open onClose={vi.fn()} initialMaterialId={filament.id} />);
+    renderUi(<RegisterSpoolModal onClose={vi.fn()} initialMaterialId={filament.id} />);
     const dialog = await screen.findByRole('dialog', { name: 'Register spool' });
-    await user.type(within(dialog).getByLabelText('RFID tag UID (optional)'), 'TAKEN');
+    await user.click(await within(dialog).findByRole('button', { name: 'Supplier, tag, place and more' }));
+    await user.type(within(dialog).getByLabelText('RFID tag'), 'TAKEN');
     await waitFor(() =>
       expect(within(dialog).getByRole('combobox', { name: 'Article' })).toHaveValue(
-        'A-0030 · PLA Basic · White · Bambu Lab · 2,000 g loose',
+        'PLA Basic · White · Bambu Lab (A-0030)',
       ),
     );
-    await user.click(within(dialog).getByRole('button', { name: 'Register spool' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Register' }));
     expect(await within(dialog).findByText('This tag is already assigned to a spool.')).toBeInTheDocument();
   });
 });
@@ -404,29 +393,21 @@ describe('Detected spool suggestions', () => {
   });
 });
 
-describe('Detected spools strip', () => {
-  it('labels the suggestion by colour match and shows the reported colour next to it', async () => {
-    auth.permissions = BOTH;
-    useTags([
+describe('Spools waiting to be registered', () => {
+  it('says how well the suggested article fits, and what a new one would be', () => {
+    const waiting = [
       detected({ trayExternalId: '0', tagUid: 'SAME', colorHex: 'CC0000' }),
       detected({ trayExternalId: '1', tagUid: 'NEAR', colorHex: 'CC3333' }),
       detected({ trayExternalId: '2', tagUid: 'FAR', colorHex: '0000CC', productCode: 'A00-B9' }),
-    ]);
-    server.use(http.get('*/api/v1/material-types', () => HttpResponse.json({ items: [plaType] })));
-    renderUi(<DetectedSpoolsStrip materials={[basic(40, '#CC0000', 'Red')]} />);
-    const rows = await screen.findAllByRole('listitem');
-    expect(rows).toHaveLength(3);
-    const [same, near, far] = rows;
-    expect(within(same).getByText('Match')).toBeInTheDocument();
-    expect(within(same).getByRole('img', { name: 'Colour #CC0000 reported' })).toBeInTheDocument();
-    expect(within(near).getByText('Similar colour')).toBeInTheDocument();
-    expect(within(near).queryByText('Match')).not.toBeInTheDocument();
-    expect(within(near).getByText('#CC3333 reported')).toBeInTheDocument();
+    ].map((tag) => ({ tag }));
+    renderUi(<Waiting waiting={waiting} materials={[basic(40, '#CC0000', 'Red')]} types={[plaType]} selected={null} />);
+    const [same, near, far] = screen.getAllByRole('listitem');
+    expect(within(same).getByText('Fits the reported colour')).toBeInTheDocument();
+    expect(within(near).getByText('Closest colour we have')).toBeInTheDocument();
+    expect(within(far).getByText('PLA Basic Blue')).toBeInTheDocument();
     expect(within(far).getByText('New article')).toBeInTheDocument();
-    // The reported sub-brand and the type and variant of the new article.
-    expect(within(far).getAllByText('PLA Basic')).toHaveLength(2);
-    expect(within(far).getByText('#0000CC reported')).toBeInTheDocument();
-    expect(within(far).getByText('#0000CC Blue')).toBeInTheDocument();
+    // Without a handler nothing can be chosen.
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });
 
@@ -436,18 +417,19 @@ describe('Register spool from a detection', () => {
     useTags([]);
     serveInventory();
     server.use(http.get('*/api/v1/material-types', () => HttpResponse.json({ items: [plaType] })));
+    const user = userEvent.setup();
     renderUi(
       <RegisterSpoolModal
-        open
         onClose={vi.fn()}
         detected={detected({ colorHex: '000000', productCode: 'A00-K0', slotId: null, slotName: null })}
       />,
     );
-    // With a detection the dialog is named after its label, "Detected in <slot>".
-    const dialog = await screen.findByRole('dialog', { name: /Detected in Bambu H2D/ });
-    await waitFor(() => expect(within(dialog).getByLabelText('Colour name (optional)')).toHaveValue('Black'));
-    expect(within(dialog).getByLabelText('Colour code (optional)')).toHaveValue('#000000');
-    expect(within(dialog).getByRole('combobox', { name: 'Variant (optional)' })).toHaveValue('Basic');
-    expect(within(dialog).getByText(/PLA Basic #000000 Black/)).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      await within(dialog).findByRole('heading', { name: 'Is it a new colour of PLA Basic?' }),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/^Name of the colour/)).toHaveValue('Black');
+    await user.click(within(dialog).getByRole('button', { name: 'Manufacturer and more' }));
+    expect(within(dialog).getByRole('combobox', { name: /^Variant/ })).toHaveValue('Basic');
   });
 });

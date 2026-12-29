@@ -145,6 +145,7 @@ export const spool = (overrides: Partial<FilamentSpool> = {}): FilamentSpool => 
   retiredOutcome: null,
   retiredQuantity: null,
   retiredByName: null,
+  acceptedReading: null,
   mounted: true,
   mountedOn: {
     machineId: invId(40),

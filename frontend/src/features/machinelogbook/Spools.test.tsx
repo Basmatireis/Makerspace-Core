@@ -10,6 +10,7 @@ import type {
   DetectedSpoolTag,
   FilamentSpool,
   MountSpoolRequest,
+  RebookFilamentSpoolPrintsRequest,
   RetireFilamentSpoolRequest,
   UnregisteredFilamentSpool,
   VersionRequest,
@@ -17,8 +18,9 @@ import type {
 import { PermissionId } from '../../api/generated/models';
 import { renderRoute, testQueryClient } from '../../test/render';
 import { server } from '../../test/server';
-import { InventorySpoolsTable } from './components/InventorySpoolsTable';
+import { profile, wideScreen } from '../machines/testWorld';
 import { FilamentSpoolDetailPage } from './FilamentSpoolDetailPage';
+import { InventoryPage } from './InventoryPage';
 import {
   detectedTag,
   invId,
@@ -59,24 +61,6 @@ const stored = spool({
 });
 const mounted = spool();
 
-const originalMatchMedia = window.matchMedia;
-/** Pretends the viewport is wide enough (or not) for the list-and-panel layout. */
-function panelFits(fits: boolean) {
-  window.matchMedia = vi.fn((query: string) => ({
-    matches: fits && query === '(min-width: 66rem)',
-    media: query,
-    onchange: null,
-    addListener: vi.fn(),
-    removeListener: vi.fn(),
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    dispatchEvent: vi.fn(),
-  })) as unknown as typeof window.matchMedia;
-}
-afterEach(() => {
-  window.matchMedia = originalMatchMedia;
-});
-
 function serve({
   spools = [mounted, stored],
   detected = [] as DetectedSpoolTag[],
@@ -87,6 +71,9 @@ function serve({
     http.get('*/api/v1/filament-spools', () => HttpResponse.json(page(spools))),
     http.get('*/api/v1/materials', () => HttpResponse.json({ ...page([blue]), totalInventoryValue: '32.24' })),
     http.get('*/api/v1/materials/:id', () => HttpResponse.json(blue)),
+    http.get('*/api/v1/machines', () => HttpResponse.json(page([]))),
+    http.get('*/api/v1/machine-logbook/machine-activity', () => HttpResponse.json({ items: [] })),
+    http.get('*/api/v1/machines/:id/printer', () => HttpResponse.json({ code: 'not_found' }, { status: 404 })),
     http.get('*/api/v1/material-types', () => HttpResponse.json({ items: [plaType] })),
     http.get('*/api/v1/printers/detected-spool-tags', () => HttpResponse.json({ items: detected })),
     http.get('*/api/v1/filament-spools/:id/transactions', () =>
@@ -114,30 +101,39 @@ function serve({
 const renderTab = () =>
   renderRoute(
     <ToastProvider>
-      <InventorySpoolsTable />
+      <InventoryPage />
     </ToastProvider>,
     '/workshop/inventory?tab=spools',
   );
 
+afterEach(() => wideScreen(false));
+
+const spoolRow = async (label: string) => {
+  const table = await screen.findByRole('table', { name: 'Spools' });
+  return (await within(table).findByText(label)).closest('tr') as HTMLElement;
+};
+const details = () => screen.findByRole('region', { name: 'Spool details' });
+
 describe('Spools tab', () => {
-  it('lists active spools with label, article, remainder, mount, tag and attention', async () => {
+  it('lists active spools under their material with what is left and where they are', async () => {
     auth.permissions = READ;
+    wideScreen(true);
     serve();
     renderTab();
-    const table = await screen.findByRole('table', { name: 'Spools' });
-    const row = within(table).getByRole('link', { name: 'S-PLA-BASIC-DARK BLUE-01' }).closest('tr') as HTMLElement;
-    expect(within(row).getByText('PLA Basic · Dark Blue · Bambu Lab')).toBeInTheDocument();
-    expect(within(row).getByText(/612 g/)).toBeInTheDocument();
-    expect(within(row).getByRole('link', { name: 'H2D · AMS 1 · Slot 1' })).toBeInTheDocument();
-    expect(within(row).getByText('7A3F19C2')).toBeInTheDocument();
-    const low = within(table).getByRole('link', { name: 'S-PLA-BASIC-DARK BLUE-02' }).closest('tr') as HTMLElement;
-    expect(within(low).getByText('No tag')).toBeInTheDocument();
-    expect(within(low).getByText('Almost empty · 60 g left')).toBeInTheDocument();
-    // Readers neither register nor receive.
+    const row = await spoolRow('S-PLA-BASIC-DARK BLUE-01');
+    expect(screen.getByRole('heading', { name: 'PLA' })).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'PLA Basic · Dark Blue · Bambu Lab' })).toBeInTheDocument();
+    expect(row).toHaveTextContent('612 g');
+    expect(row).toHaveTextContent('61 %');
+    expect(within(row).getAllByText('H2D').length).toBeGreaterThan(0);
+    expect(await spoolRow('S-PLA-BASIC-DARK BLUE-02')).toHaveTextContent('Shelf B2');
+    // Nothing is chosen: the panel says what needs somebody.
+    const panel = await screen.findByRole('complementary', { name: 'Spool details' });
+    expect(within(panel).getByRole('heading', { name: /^Almost empty/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Register spool' })).not.toBeInTheDocument();
   });
 
-  it('shows unregistered detected tags with the suggested article and registers one with mount', async () => {
+  it('registers a spool a printer reads beside the list and mounts it there', async () => {
     auth.permissions = MANAGE;
     const tag = detectedTag();
     serve({
@@ -146,6 +142,9 @@ describe('Spools tab', () => {
     let created: CreateFilamentSpoolRequest | undefined;
     let mountedBody: MountSpoolRequest | undefined;
     server.use(
+      http.get(`*/api/v1/machines/${tag.machineId}/printer`, () =>
+        HttpResponse.json({ ...profile, slots: [{ ...profile.slots[0], id: tag.slotId, name: 'Slot 2' }] }),
+      ),
       http.post('*/api/v1/filament-spools', async ({ request }) => {
         created = (await request.json()) as CreateFilamentSpoolRequest;
         return HttpResponse.json(spool({ id: invId(25), displayId: 'S-PLA-BASIC-DARK BLUE-03', mounted: false }), {
@@ -160,23 +159,18 @@ describe('Spools tab', () => {
     );
     const user = userEvent.setup();
     renderTab();
-    const strip = await screen.findByRole('region', { name: 'Detected by printers, not registered' });
-    expect(within(strip).getByText('A1C4D77E')).toBeInTheDocument();
-    expect(within(strip).queryByText('KNOWN')).not.toBeInTheDocument();
-    expect(within(strip).getByText('Match')).toBeInTheDocument();
-    expect(within(strip).queryByRole('button', { name: /ignore/i })).not.toBeInTheDocument();
-    await user.click(within(strip).getByRole('button', { name: 'Register' }));
+    const block = await screen.findByRole('region', { name: 'Not registered yet' });
+    expect(within(block).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(block).getByText('Fits the reported colour')).toBeInTheDocument();
+    await user.click(within(block).getByRole('button'));
 
-    const dialog = await screen.findByRole('dialog', { name: 'Detected in H2D · AMS 1 · Slot 2' });
-    await waitFor(() =>
-      expect(within(dialog).getByRole('combobox', { name: 'Article' })).toHaveValue(
-        'A-0001 · PLA Basic · Dark Blue · Bambu Lab · 1,000 g loose',
-      ),
-    );
-    expect(within(dialog).getByLabelText('RFID tag UID (optional)')).toHaveValue('A1C4D77E');
-    expect(within(dialog).getByLabelText('Filament on the spool in g (net)')).toHaveValue('680');
-    await user.click(within(dialog).getByRole('button', { name: 'Register and mount' }));
-
+    const panel = await details();
+    expect(
+      await within(panel).findByRole('heading', { name: 'Is it PLA Basic · Dark Blue · Bambu Lab?' }),
+    ).toBeInTheDocument();
+    expect(within(panel).getByLabelText('Left on it now in g')).toHaveValue('680');
+    expect(within(panel).getByText('It is mounted in H2D, Slot 2.')).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Yes, register' }));
     await waitFor(() => expect(mountedBody).toEqual({ spoolId: invId(25) }));
     expect(created).toMatchObject({
       materialId: blue.id,
@@ -191,7 +185,7 @@ describe('Spools tab', () => {
   describe('spools that printed before anybody registered them', () => {
     const CONFIRM = [...MANAGE, PermissionId.machine_jobsread, PermissionId.machine_jobsedit];
 
-    it('confirms one that is no longer loaded, on top of what its prints used', async () => {
+    it('registers one that is no longer loaded, on top of what its prints used', async () => {
       auth.permissions = CONFIRM;
       serve({ used: [unregisteredSpool()] });
       let created: CreateFilamentSpoolRequest | undefined;
@@ -203,20 +197,20 @@ describe('Spools tab', () => {
       );
       const user = userEvent.setup();
       renderTab();
-      const strip = await screen.findByRole('region', { name: 'Detected by printers, not registered' });
-      expect(within(strip).getByText('52.5 g')).toBeInTheDocument();
-      expect(within(strip).getByText('2 prints')).toBeInTheDocument();
-      expect(within(strip).getByText(/^Last used H2D/)).toBeInTheDocument();
-      await user.click(within(strip).getByRole('button', { name: 'Confirm' }));
+      const block = await screen.findByRole('region', { name: 'Not registered yet' });
+      expect(within(block).getByText(/52.5 g are waiting to be booked/)).toBeInTheDocument();
+      expect(within(block).getByText('Last in H2D')).toBeInTheDocument();
+      await user.click(within(block).getByRole('button'));
 
-      const dialog = await screen.findByRole('dialog', { name: 'Last used on H2D' });
-      expect(within(dialog).getByText('52.5 g in R-2026-000401, R-2026-000402')).toBeInTheDocument();
-      const weight = within(dialog).getByLabelText('Filament on the spool now in g (net)');
-      await waitFor(() => expect(weight).toHaveValue('947'));
+      const panel = await details();
+      expect(await within(panel).findByText('R-2026-000401')).toBeInTheDocument();
+      expect(within(panel).getByText('used in 2 prints')).toBeInTheDocument();
+      const weight = await within(panel).findByLabelText('Left on it now in g');
+      expect(weight).toHaveValue('947');
       // The prints may have emptied the spool.
       await user.clear(weight);
       await user.type(weight, '0');
-      await user.click(within(dialog).getByRole('button', { name: 'Confirm spool' }));
+      await user.click(within(panel).getByRole('button', { name: 'Yes, register' }));
       await waitFor(() =>
         expect(created).toMatchObject({
           materialId: blue.id,
@@ -230,10 +224,10 @@ describe('Spools tab', () => {
       auth.permissions = CONFIRM;
       serve({ detected: [detectedTag()], used: [unregisteredSpool({ tagUid: 'a1c4d77e' })] });
       renderTab();
-      const strip = await screen.findByRole('region', { name: 'Detected by printers, not registered' });
-      expect(await within(strip).findByRole('button', { name: 'Confirm' })).toBeInTheDocument();
-      expect(within(strip).getAllByRole('listitem')).toHaveLength(1);
-      expect(within(strip).getByText('H2D · AMS 1 · Slot 2')).toBeInTheDocument();
+      const block = await screen.findByRole('region', { name: 'Not registered yet' });
+      expect(await within(block).findByText('52.5 g')).toBeInTheDocument();
+      expect(within(block).getAllByRole('listitem')).toHaveLength(1);
+      expect(within(block).getByText(/^H2D/)).toBeInTheDocument();
     });
 
     it('marks one as a customer’s after asking, only for people who may edit jobs', async () => {
@@ -247,22 +241,29 @@ describe('Spools tab', () => {
         }),
       );
       const user = userEvent.setup();
+      const open = async () => {
+        await user.click(within(await screen.findByRole('region', { name: 'Not registered yet' })).getByRole('button'));
+        const panel = await details();
+        await within(panel).findByLabelText('Left on it now in g');
+        return panel;
+      };
       const { unmount } = renderTab();
-      await user.click(await screen.findByRole('button', { name: 'Not ours' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Does this spool belong to a customer?' });
+      let panel = await open();
+      await user.click(within(panel).getByRole('button', { name: 'Not ours' }));
+      expect(within(panel).getByRole('heading', { name: 'Does this spool belong to a customer?' })).toBeInTheDocument();
       expect(marked).not.toHaveBeenCalled();
-      await user.click(within(dialog).getByRole('button', { name: 'Belongs to a customer' }));
+      await user.click(within(panel).getByRole('button', { name: 'Not ours' }));
       await waitFor(() => expect(marked).toHaveBeenCalledWith(invId(71)));
       unmount();
 
       auth.permissions = CONFIRM.filter((permission) => permission !== PermissionId.machine_jobsedit);
       renderTab();
-      expect(await screen.findByRole('button', { name: 'Confirm' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Not ours' })).not.toBeInTheDocument();
+      panel = await open();
+      expect(within(panel).queryByRole('button', { name: 'Not ours' })).not.toBeInTheDocument();
     });
   });
 
-  it('registers a purchased spool with its price when the article has no loose stock', async () => {
+  it('registers a bought spool with its price when the article has no loose stock', async () => {
     auth.permissions = MANAGE;
     serve();
     server.use(
@@ -283,13 +284,14 @@ describe('Spools tab', () => {
     const user = userEvent.setup();
     renderTab();
     await user.click(await screen.findByRole('button', { name: 'Register spool' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Register spool' });
-    await user.click(within(dialog).getByRole('combobox', { name: 'Article' }));
-    await user.click(await screen.findByRole('option', { name: /A-0001 · PLA Basic/ }));
-    expect(within(dialog).getByRole('radio', { name: /From loose stock/ })).toBeDisabled();
-    await user.type(within(dialog).getByLabelText('Price in EUR'), '19.99');
-    expect(within(dialog).getByText(/Spool S-PLA-BASIC-DARK BLUE-NN with 1,000 g booked as a purchase/)).toBeVisible();
-    await user.click(within(dialog).getByRole('button', { name: 'Register spool' }));
+    const panel = await details();
+    await user.click(await within(panel).findByRole('combobox', { name: 'Article' }));
+    await user.click(await screen.findByRole('option', { name: /PLA Basic.*A-0001/ }));
+    expect(within(panel).queryByLabelText('Where it comes from')).not.toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Register' }));
+    expect(await within(panel).findByText('Enter what it cost, 0 if free.')).toBeInTheDocument();
+    await user.type(within(panel).getByLabelText('Paid in €'), '19.99');
+    await user.click(within(panel).getByRole('button', { name: 'Register' }));
     await waitFor(() =>
       expect(created).toMatchObject({
         materialId: blue.id,
@@ -300,9 +302,8 @@ describe('Spools tab', () => {
     );
   });
 
-  it('selects a row into the panel on wide screens and retires the spool from there', async () => {
+  it('shows a spool in the panel and retires it from there', async () => {
     auth.permissions = MANAGE;
-    panelFits(true);
     serve();
     let retired: RetireFilamentSpoolRequest | undefined;
     server.use(
@@ -313,35 +314,54 @@ describe('Spools tab', () => {
     );
     const user = userEvent.setup();
     renderTab();
-    expect(await screen.findByText(/Select a spool to see where it is/)).toBeInTheDocument();
-    await user.click(await screen.findByRole('link', { name: 'S-PLA-BASIC-DARK BLUE-01' }));
-    const panel = await screen.findByRole('complementary', { name: 'Spool details' });
-    expect(within(panel).getByText('61 % of 1,000 g')).toBeInTheDocument();
-    expect(within(panel).getByText('mounted, RFID tag')).toBeInTheDocument();
+    await user.click(within(await spoolRow('S-PLA-BASIC-DARK BLUE-01')).getByRole('button', { name: /^PLA Basic/ }));
+    const panel = await details();
+    expect(within(panel).getByText('61 % left')).toBeInTheDocument();
+    expect(within(panel).getByText('388 g of 1,000 g used')).toBeInTheDocument();
     expect(await within(panel).findByText(/J-2026-000412/)).toBeInTheDocument();
-    expect(within(panel).getByRole('link', { name: 'Open spool' })).toHaveAttribute(
-      'href',
-      `/workshop/inventory/spools/${mounted.id}`,
-    );
-
-    await user.click(within(panel).getByRole('img', { name: 'More spool actions' }));
-    await user.click(await screen.findByText('Retire'));
-    const dialog = await screen.findByRole('alertdialog', { name: /Retire S-PLA-BASIC-DARK BLUE-01/ });
-    expect(within(dialog).getByText(/unmounted from H2D · AMS 1 · Slot 1/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('radio', { name: /The rest was thrown away/ }));
-    await user.click(within(dialog).getByRole('button', { name: 'Write off 612 g' }));
+    await user.click(within(panel).getByRole('button', { name: 'Used up' }));
+    expect(within(panel).getByText(/Still 612 g on record/)).toBeInTheDocument();
+    await user.click(within(panel).getByRole('radio', { name: 'The rest was thrown away' }));
+    await user.click(within(panel).getByRole('button', { name: 'Retire spool' }));
     await waitFor(() => expect(retired).toEqual({ expectedVersion: mounted.version, outcome: 'discarded' }));
   });
 
-  it('opens the spool page from a row on narrow screens', async () => {
-    auth.permissions = READ;
-    panelFits(false);
+  it('books prints on another spool, as far as there is enough on it', async () => {
+    auth.permissions = [...MANAGE, PermissionId.machine_jobsedit];
     serve();
+    let sent: RebookFilamentSpoolPrintsRequest | undefined;
+    const print = (n: number, quantityG: string) => ({
+      runId: invId(80 + n),
+      runDisplayId: `R-2026-00050${n}`,
+      machineJobId: null,
+      machineJobDisplayId: null,
+      fileName: null,
+      printedAt: '2026-11-01T09:00:00Z',
+      quantityG,
+    });
+    server.use(
+      http.get(`*/api/v1/filament-spools/${mounted.id}/prints`, () =>
+        HttpResponse.json({ items: [print(1, '37'), print(2, '45')] }),
+      ),
+      http.post(`*/api/v1/filament-spools/${mounted.id}/prints/rebook`, async ({ request }) => {
+        sent = (await request.json()) as RebookFilamentSpoolPrintsRequest;
+        return HttpResponse.json(mounted);
+      }),
+    );
     const user = userEvent.setup();
-    const { router } = renderTab();
-    const table = await screen.findByRole('table', { name: 'Spools' });
-    await user.click(within(table).getAllByText('Mounted')[0]);
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/workshop/inventory/spools/${mounted.id}`));
+    renderTab();
+    await user.click(within(await spoolRow('S-PLA-BASIC-DARK BLUE-01')).getByRole('button', { name: /^PLA Basic/ }));
+    const panel = await details();
+    await user.click(await within(panel).findByRole('button', { name: 'Rebook prints' }));
+    await user.click(await within(panel).findByRole('checkbox', { name: /R-2026-000501/ }));
+    await user.click(within(panel).getByRole('checkbox', { name: /R-2026-000502/ }));
+    await user.click(within(panel).getByRole('combobox', { name: 'Book them on' }));
+    await user.click(await screen.findByRole('option', { name: /DARK BLUE-02/ }));
+    // Both prints used 82 g, the other spool has 60 g.
+    expect(within(panel).getByText('Only 60 g are on record there. Weigh it first.')).toBeInTheDocument();
+    await user.click(within(panel).getByRole('checkbox', { name: /R-2026-000502/ }));
+    await user.click(within(panel).getByRole('button', { name: 'Rebook 37 g' }));
+    await waitFor(() => expect(sent).toEqual({ runIds: [invId(81)], targetSpoolId: stored.id }));
   });
 });
 
@@ -386,13 +406,12 @@ describe('Spool page', () => {
     renderPage(mounted);
     expect(await screen.findByRole('heading', { name: 'S-PLA-BASIC-DARK BLUE-01' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Weigh' }));
-    const dialog = await screen.findByRole('dialog', {
-      name: 'S-PLA-BASIC-DARK BLUE-01 · PLA Basic · Dark Blue · Bambu Lab',
-    });
-    expect(within(dialog).getByLabelText('Tare in g')).toHaveValue('250');
-    await user.type(within(dialog).getByLabelText('Gross weight in g'), '800');
-    expect(within(dialog).getByText(/a correction of −62 g/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Save correction' }));
+    const dialog = await screen.findByRole('dialog', { name: /^S-PLA-BASIC-DARK BLUE-01/ });
+    expect(within(dialog).getByLabelText('Empty spool in g')).toHaveValue('250');
+    await user.type(within(dialog).getByLabelText('On the scale in g'), '800');
+    expect(within(dialog).getByText('−62 g')).toBeInTheDocument();
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Save weight' })).toBeEnabled());
+    await user.click(within(dialog).getByRole('button', { name: 'Save weight' }));
     await waitFor(() =>
       expect(correction).toMatchObject({
         physicalQuantity: '550',
@@ -418,7 +437,7 @@ describe('Spool page', () => {
     const banner = notice.closest('[role="status"]') as HTMLElement;
     expect(within(banner).getByRole('button', { name: 'Weigh' })).toBeInTheDocument();
     await user.click(within(banner).getByRole('button', { name: 'Retire' }));
-    expect(await screen.findByRole('alertdialog', { name: /Retire/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Retire spool' })).toBeInTheDocument();
     view.unmount();
 
     auth.permissions = READ;

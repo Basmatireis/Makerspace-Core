@@ -1,9 +1,16 @@
-import { useState } from 'react';
-import { Button, TableCell } from '@carbon/react';
+import { useState, type ComponentProps } from 'react';
+import { Button, SkeletonText, TableCell } from '@carbon/react';
 import { Add } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import type { FilamentSpool, Material, MaterialType } from '../../../api/generated/models';
+import type {
+  DetectedSpoolTag,
+  FilamentSpool,
+  Material,
+  MaterialType,
+  PrinterProfile,
+} from '../../../api/generated/models';
 import { DetailPanel } from '../../../app/components/DetailPanel';
+import { slotRows } from '../../machines/filamentModel';
 import { useSelectedRow } from '../components/articleActions';
 import { formatGrams } from '../components/inventoryShared';
 import { SpoolDialogs, type SpoolDialog } from '../components/spoolActions';
@@ -14,6 +21,7 @@ import { ListAndSide } from '../inventory/ListAndSide';
 import { MaterialArt } from '../inventory/MaterialArt';
 import { PanelHero } from '../inventory/PanelHero';
 import { materialTypesQuery } from '../inventoryQueries';
+import { printerQuery } from '../queries';
 import { DirectoryTable, useUrlState, type Column, type Option } from '../shared/DirectoryTable';
 import { QueryBoundary } from '../shared/QueryBoundary';
 import { useSpoolPermissions } from '../shared/useSpoolPermissions';
@@ -22,7 +30,7 @@ import { PrintsSoFar, RegisterForm } from './RegisterForm';
 import type { Into } from './registerSpool';
 import { Loaded, ReadsRow, RowAlert, SpoolAmount, spoolProblem } from './SpoolLevel';
 import { SpoolSide, type SpoolTab } from './SpoolSide';
-import { mountedSlots, slotLabel, usePrinterSlots, type MountedSlot, type PrinterSlots } from './usePrinterSlots';
+import { mountedSlots, slotLabel, usePrinterSlots, type MountedSlot } from './usePrinterSlots';
 import { waitingKey } from './useWaitingSpools';
 import { Waiting } from './Waiting';
 
@@ -98,29 +106,37 @@ function SpoolsTodo({
   );
 }
 
+/** The slot that a tag was read in, unless a customer's own filament is mounted there: that stays where it is. */
+function slotOf(tag: DetectedSpoolTag, profile: PrinterProfile, spools: readonly FilamentSpool[]): Into | undefined {
+  const rows = slotRows(profile, null, spools);
+  const row = rows.find((item) => item.id === tag.slotId);
+  if (!row || (row.slot.assignmentId && !row.spool)) return undefined;
+  const label = slotLabel({ name: tag.machineName, rows }, row);
+  return { slotId: row.id, label, taken: Boolean(row.spool), spool: row.spool };
+}
+
+/** Keeps the slot of the moment it opened: taking the spool out meanwhile must not change where the new one goes. */
+function RegisterThere({ into: at, ...props }: ComponentProps<typeof RegisterForm>) {
+  const [into] = useState(at);
+  return <RegisterForm {...props} into={into} />;
+}
+
 /** Registering beside the list. */
 function RegisterSide({
   waiting: { tag, used },
-  printers,
+  spools,
   onDone,
   onClose,
 }: {
   waiting: WaitingSpool;
-  printers: readonly PrinterSlots[];
+  spools: readonly FilamentSpool[];
   onDone: (id: string) => void;
   onClose: () => void;
 }) {
   const allowed = useSpoolPermissions();
   const reported = tag ?? used;
-  // The slot of the moment the panel opened: taking the spool out meanwhile must not change where it goes.
-  const [into] = useState((): Into | undefined => {
-    if (!tag?.slotId || !allowed.mount) return undefined;
-    const printer = printers.find(({ rows }) => rows.some((row) => row.id === tag.slotId));
-    const row = printer?.rows.find((item) => item.id === tag.slotId);
-    // Customer filament stays where it is.
-    if (!printer || !row || (row.slot.assignmentId && !row.spool)) return undefined;
-    return { slotId: row.id, label: slotLabel(printer, row), taken: Boolean(row.spool), spool: row.spool };
-  });
+  const mounts = Boolean(tag?.slotId && allowed.mount);
+  const printer = useQuery({ ...printerQuery(tag?.machineId ?? ''), enabled: mounts, retry: false });
   return (
     <DetailPanel className="inv-side">
       <PanelHero
@@ -144,13 +160,17 @@ function RegisterSide({
         onClose={onClose}
       />
       {used && <PrintsSoFar used={used} />}
-      <RegisterForm
-        reported={reported}
-        used={used}
-        into={into}
-        onDone={(spool) => onDone(spool.id)}
-        onClose={onClose}
-      />
+      {mounts && printer.isPending ? (
+        <SkeletonText paragraph lineCount={6} />
+      ) : (
+        <RegisterThere
+          reported={reported}
+          used={used}
+          into={mounts && printer.data ? slotOf(tag!, printer.data, spools) : undefined}
+          onDone={(spool) => onDone(spool.id)}
+          onClose={onClose}
+        />
+      )}
     </DetailPanel>
   );
 }
@@ -311,7 +331,7 @@ function Spools({
               onAction={setDialog}
             />
           ) : registering ? (
-            <RegisterSide key={selected} waiting={registering} printers={printers} onDone={select} onClose={close} />
+            <RegisterSide key={selected} waiting={registering} spools={spools} onDone={select} onClose={close} />
           ) : (
             <SpoolsTodo spools={spools} mounts={mounts} onPick={select} />
           )

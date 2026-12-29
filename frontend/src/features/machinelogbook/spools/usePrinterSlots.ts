@@ -63,7 +63,7 @@ export function mountedSlots(
 }
 
 /** "H2D, AMS 1, Slot 2": the unit only where a printer has several. */
-export const slotLabel = ({ name, rows }: PrinterSlots, { unit, slot }: SlotRow) =>
+export const slotLabel = ({ name, rows }: Pick<PrinterSlots, 'name' | 'rows'>, { unit, slot }: SlotRow) =>
   [name, new Set(rows.map((row) => row.unit.id)).size > 1 && unit.name, slot.name].filter(Boolean).join(', ');
 
 /** How full the printer says a slot is, or nothing when it does not say. */
