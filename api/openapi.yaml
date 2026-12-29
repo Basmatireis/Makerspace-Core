@@ -6914,7 +6914,7 @@ paths:
       operationId: getPublicWebsiteMaterial
       summary: The material the website shows
       description: >-
-        Never quantities, prices, manufacturers or storage locations. Articles of the same type, name, variant and colour are one entry, there while one of them is.
+        Never quantities, prices, manufacturers or storage locations. Articles of the same type, name, variant and colour are one entry, there while one of them is and low when all that are there run low.
       security: []
       responses:
         "200": {description: The material the website shows., content: {application/json: {schema: {$ref: "#/components/schemas/PublicWebsiteMaterial"}}}}
@@ -31705,7 +31705,7 @@ components:
     PublicWebsiteMaterialItem:
       type: object
       additionalProperties: false
-      required: [name, type, variant, typeName, variantName, colorHex, available]
+      required: [name, type, variant, typeName, variantName, colorHex, available, low]
       properties:
         name: {$ref: "#/components/schemas/WebsiteText"}
         type: {type: string, description: "The name of the material type in the inventory; show typeName."}
@@ -31714,6 +31714,7 @@ components:
         variantName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "The name of the variant for the website, else the one of the inventory."}
         colorHex: {type: string, nullable: true, maxLength: 7}
         available: {type: boolean}
+        low: {type: boolean, description: "Whether what is there is at or below the low-stock threshold of the inventory. False without a threshold and when nothing is there."}
     PublicWebsiteMaterialGroup:
       type: object
       additionalProperties: false

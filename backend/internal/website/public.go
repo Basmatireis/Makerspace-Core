@@ -26,6 +26,8 @@ type PublicMaterialItem struct {
 	TypeName    Text
 	VariantName *Text
 	Available   bool
+	// Low says that only little of it is left.
+	Low bool
 }
 
 // PublicMaterialGroup is a group with what there is in it.
@@ -119,7 +121,7 @@ func (s *Service) PublicPost(ctx context.Context, slug string) (PublicPost, erro
 }
 
 // PublicMaterial returns the groups of the website with their articles. Articles that look the same to a visitor (several
-// manufacturers of one black PLA) are one entry, there while one of them is.
+// manufacturers of one black PLA) are one entry, there while one of them is and low when all that are there run low.
 func (s *Service) PublicMaterial(ctx context.Context) ([]PublicMaterialGroup, error) {
 	q := websitedb.New(s.pool)
 	groups, err := listPlaces(ctx, q, placeMaterialGroup)
@@ -141,11 +143,12 @@ func (s *Service) PublicMaterial(ctx context.Context) ([]PublicMaterialGroup, er
 	return result, nil
 }
 
-// publicArticle is an article of a type on the website. It carries no quantity, only whether there is any.
+// publicArticle is an article of a type on the website. It carries no quantity, only whether there is any
+// and whether it is at or below its low-stock threshold.
 type publicArticle struct {
 	Group, TypeName, Name                      string
 	ColorName, ColorHex, Variant, Manufacturer *string
-	Available                                  bool
+	Available, Low                             bool
 	// ColorPublicName is the name of its colour on the website, PublicName its own, which counts without a colour.
 	ColorPublicName, PublicName, TypePublicName, VariantPublicName *Text
 }
@@ -157,7 +160,7 @@ func articleFrom(row websitedb.ListPublicWebsiteMaterialsRow) (publicArticle, er
 	variantName, variantErr := decodeOptional(row.VariantPublicName)
 	return publicArticle{
 		Group: row.GroupSlug, TypeName: row.TypeName, Name: row.Name, ColorName: optional.Trimmed(row.ColorName),
-		ColorHex: row.ColorHex, Variant: row.Variant, Manufacturer: row.Manufacturer, Available: row.Available,
+		ColorHex: row.ColorHex, Variant: row.Variant, Manufacturer: row.Manufacturer, Available: row.Available, Low: row.Low,
 		ColorPublicName: color, PublicName: name, TypePublicName: typeName, VariantPublicName: variantName,
 	}, errors.Join(colorErr, nameErr, typeErr, variantErr)
 }
@@ -217,13 +220,18 @@ func publicItems(group string, articles []publicArticle) []PublicMaterialItem {
 		variant, hex := optional.Value(article.Variant), strings.ToLower(optional.Value(article.ColorHex))
 		key := strings.Join([]string{article.TypeName, strings.ToLower(name.De), strings.ToLower(variant), hex}, "\x00")
 		if index, found := seen[key]; found {
-			items[index].Available = items[index].Available || article.Available
+			item := &items[index]
+			if article.Available {
+				item.Low = article.Low && (item.Low || !item.Available)
+				item.Available = true
+			}
 			continue
 		}
 		seen[key] = len(items)
 		items = append(items, PublicMaterialItem{
 			Name: name, Type: article.TypeName, Variant: optional.Trimmed(&variant), ColorHex: optional.Trimmed(&hex),
 			TypeName: typeName(article), VariantName: variantName(article), Available: article.Available,
+			Low: article.Low,
 		})
 	}
 	return items

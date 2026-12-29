@@ -440,7 +440,8 @@ func (q *Queries) LatestWebsiteColor(ctx context.Context) ([]uuid.UUID, error) {
 
 const listPublicWebsiteMaterials = `-- name: ListPublicWebsiteMaterials :many
 SELECT wt.group_slug, t.name AS type_name, m.name, m.color_name, m.color_hex, m.variant, m.manufacturer,
-       (b.quantity > 0)::boolean AS available, cn.name AS color_public_name, w.name AS public_name,
+       (b.quantity > 0)::boolean AS available,
+       (b.quantity > 0 AND COALESCE(b.quantity <= m.low_stock_threshold, false))::boolean AS low, cn.name AS color_public_name, w.name AS public_name,
        tn.name AS type_public_name, vn.name AS variant_public_name
 FROM materials m
 JOIN material_types t ON t.id = m.material_type_id
@@ -463,13 +464,14 @@ type ListPublicWebsiteMaterialsRow struct {
 	Variant           *string
 	Manufacturer      *string
 	Available         bool
+	Low               bool
 	ColorPublicName   []byte
 	PublicName        []byte
 	TypePublicName    []byte
 	VariantPublicName []byte
 }
 
-// Active articles of the types on the website, without quantities: only whether there is any.
+// Active articles of the types on the website, without quantities: only whether there is any and whether it runs low.
 func (q *Queries) ListPublicWebsiteMaterials(ctx context.Context) ([]ListPublicWebsiteMaterialsRow, error) {
 	rows, err := q.db.Query(ctx, listPublicWebsiteMaterials)
 	if err != nil {
@@ -488,6 +490,7 @@ func (q *Queries) ListPublicWebsiteMaterials(ctx context.Context) ([]ListPublicW
 			&i.Variant,
 			&i.Manufacturer,
 			&i.Available,
+			&i.Low,
 			&i.ColorPublicName,
 			&i.PublicName,
 			&i.TypePublicName,
