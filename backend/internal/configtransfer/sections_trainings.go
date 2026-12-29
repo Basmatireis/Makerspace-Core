@@ -20,7 +20,11 @@ type competencyEntry struct {
 	Active      bool    `json:"active"`
 	// ShowOnWebsite is absent in files of earlier versions: true for a new competency, unchanged for an existing one.
 	ShowOnWebsite *bool `json:"showOnWebsite,omitempty"`
-	SortOrder     int32 `json:"sortOrder"`
+	// WebsiteIcon and WebsiteDrawing are empty while the website picks them by the name. Absent in files of earlier
+	// versions: unchanged for an existing competency.
+	WebsiteIcon    *string `json:"websiteIcon,omitempty"`
+	WebsiteDrawing *string `json:"websiteDrawing,omitempty"`
+	SortOrder      int32   `json:"sortOrder"`
 }
 
 func competenciesSection() section {
@@ -37,6 +41,7 @@ func competenciesSection() section {
 			for _, row := range rows {
 				items = append(items, competencyEntry{
 					Name: row.Name, Description: row.Description, Active: row.Active, ShowOnWebsite: &row.ShowOnWebsite,
+					WebsiteIcon: textOrEmpty(row.WebsiteIcon), WebsiteDrawing: textOrEmpty(row.WebsiteDrawing),
 					SortOrder: row.SortOrder,
 				})
 			}
@@ -68,6 +73,7 @@ func applyCompetencies(r *run, items *[]competencyEntry) (func() error, error) {
 		inFile[nameKey(item.Name)] = true
 		input := trainings.CompetencyCategoryInput{
 			Name: item.Name, Description: item.Description, Active: item.Active, ShowOnWebsite: item.ShowOnWebsite,
+			WebsiteIcon: item.WebsiteIcon, WebsiteDrawing: item.WebsiteDrawing,
 			SortOrder: item.SortOrder,
 		}
 		current, found := existing[nameKey(item.Name)]
@@ -81,7 +87,9 @@ func applyCompetencies(r *run, items *[]competencyEntry) (func() error, error) {
 			r.skip(item.Name, reasonExists)
 		case current.Name == item.Name && sameText(current.Description, item.Description) &&
 			current.Active == item.Active && current.SortOrder == item.SortOrder &&
-			(item.ShowOnWebsite == nil || current.ShowOnWebsite == *item.ShowOnWebsite):
+			(item.ShowOnWebsite == nil || current.ShowOnWebsite == *item.ShowOnWebsite) &&
+			(item.WebsiteIcon == nil || *textOrEmpty(current.WebsiteIcon) == *item.WebsiteIcon) &&
+			(item.WebsiteDrawing == nil || *textOrEmpty(current.WebsiteDrawing) == *item.WebsiteDrawing):
 			r.skip(item.Name, reasonUnchanged)
 		default:
 			_, err = r.attempt(item.Name, ActionUpdate, "", func(tx pgx.Tx) error {
@@ -124,6 +132,13 @@ func applyCompetencies(r *run, items *[]competencyEntry) (func() error, error) {
 		}
 		return nil
 	}, nil
+}
+
+func textOrEmpty(value *string) *string {
+	if value == nil {
+		return new(string)
+	}
+	return value
 }
 
 type trainingEntry struct {

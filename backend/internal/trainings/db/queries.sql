@@ -11,13 +11,18 @@ FROM competency_categories c WHERE c.id = sqlc.arg(id);
 SELECT * FROM competency_categories WHERE id = sqlc.arg(id) FOR UPDATE;
 
 -- name: CreateCompetencyCategory :exec
-INSERT INTO competency_categories (id, name, description, active, show_on_website, sort_order)
-VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.narg(description), sqlc.arg(active), sqlc.arg(show_on_website), sqlc.arg(sort_order));
+INSERT INTO competency_categories (
+    id, name, description, active, show_on_website, website_icon, website_drawing, sort_order
+) VALUES (
+    sqlc.arg(id), sqlc.arg(name), sqlc.narg(description), sqlc.arg(active), sqlc.arg(show_on_website),
+    sqlc.narg(website_icon), sqlc.narg(website_drawing), sqlc.arg(sort_order)
+);
 
 -- name: UpdateCompetencyCategory :execrows
 UPDATE competency_categories
 SET name = sqlc.arg(name), description = sqlc.narg(description), active = sqlc.arg(active),
-    show_on_website = sqlc.arg(show_on_website),
+    show_on_website = sqlc.arg(show_on_website), website_icon = sqlc.narg(website_icon),
+    website_drawing = sqlc.narg(website_drawing),
     sort_order = sqlc.arg(sort_order), version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version);
 
@@ -132,7 +137,8 @@ WHERE a.open_day_id = ANY(sqlc.arg(open_day_ids)::text[]::uuid[])
 ORDER BY a.open_day_id, c.sort_order, sort_name, c.id;
 
 -- name: ListWebsiteCompetencies :many
-SELECT id, name FROM competency_categories WHERE active AND show_on_website ORDER BY sort_order, lower(name), id;
+SELECT id, name, website_icon, website_drawing FROM competency_categories
+WHERE active AND show_on_website ORDER BY sort_order, lower(name), id;
 
 -- name: ListPersonCompetencies :many
 -- The active competency categories each of the given people is trained for or may train in. Inactive trainings and

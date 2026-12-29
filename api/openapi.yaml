@@ -21109,7 +21109,7 @@ components:
       enum: [overview, page]
     EventDrawing:
       type: string
-      description: A drawing the website has for events. A website that does not know one shows its default instead.
+      description: A drawing the website has for events and competencies. A website that does not know one shows its default instead.
       enum: [filament_printer, filament_printer_large, filament_printer_single, filament_printer_open, uv_printer, sublimation_printer, laser_cutter, laser_cutter_open, vinyl_cutter, embroidery_machine, embroidery_machine_small, screen_printing_press, cnc_mill, cnc_mill_open, lathe, drill_press, cordless_drill, electronics_bench, multimeter, bicycle, bicycle_stand, object_scanner, object_scanner_panel]
     SetEventBannerRequest:
       type: object
@@ -24199,16 +24199,23 @@ components:
         integration: {$ref: "#/components/schemas/ProcessIntegration"}
         measures: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/ProcessMeasure"}, description: "Omitted keeps the current measures. Removing a measure that pricing rules or runs use answers 409 measure_in_use."}
 
+    CompetencyIcon:
+      type: string
+      description: An icon the website has for competencies. A website that does not know one picks its own by the name.
+      enum: [printer, laser, needle, milling_cutter, lathe, bicycle, soldering_iron, uv_printer, mug, vinyl, scanner, drill]
+
     CompetencyCategory:
       type: object
       additionalProperties: false
-      required: [id, name, active, showOnWebsite, sortOrder, trainingCount, version, createdAt, updatedAt]
+      required: [id, name, active, showOnWebsite, websiteIcon, websiteDrawing, sortOrder, trainingCount, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string, description: Public label shown for open days.}
         description: {type: string, nullable: true, description: Internal note for the people who maintain the categories.}
         active: {type: boolean}
         showOnWebsite: {type: boolean, description: "Whether the public website, `/public/open-days` and its calendar may name it. Signage and the app always do."}
+        websiteIcon: {allOf: [{$ref: "#/components/schemas/CompetencyIcon"}], nullable: true, description: Icon on the website. Null lets the website pick one by the name.}
+        websiteDrawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true, description: Drawing on the website. Null lets the website pick one by the name.}
         sortOrder: {type: integer, format: int32}
         trainingCount: {type: integer, format: int64, minimum: 0, description: Trainings that feed this category.}
         version: {$ref: "#/components/schemas/Version"}
@@ -24231,6 +24238,8 @@ components:
         description: {type: string, maxLength: 2000, nullable: true}
         active: {type: boolean}
         showOnWebsite: {type: boolean, description: "Absent means true."}
+        websiteIcon: {allOf: [{$ref: "#/components/schemas/CompetencyIcon"}], nullable: true, description: Absent or null lets the website pick one by the name.}
+        websiteDrawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true, description: Absent or null lets the website pick one by the name.}
         sortOrder: {type: integer, format: int32, minimum: -10000, maximum: 10000}
 
     UpdateCompetencyCategoryRequest:
@@ -24243,6 +24252,8 @@ components:
         description: {type: string, maxLength: 2000, nullable: true}
         active: {type: boolean}
         showOnWebsite: {type: boolean, description: "Absent keeps the current value."}
+        websiteIcon: {allOf: [{$ref: "#/components/schemas/CompetencyIcon"}], nullable: true, description: Absent keeps the current choice; null lets the website pick one by the name.}
+        websiteDrawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true, description: Absent keeps the current choice; null lets the website pick one by the name.}
         sortOrder: {type: integer, format: int32, minimum: -10000, maximum: 10000}
 
     WorkingGroupPerson:
@@ -31808,6 +31819,15 @@ components:
       properties:
         items: {type: array, items: {$ref: "#/components/schemas/PublicWebsiteEventListItem"}}
         hasMore: {type: boolean}
+    PublicWebsiteCompetency:
+      type: object
+      additionalProperties: false
+      required: [id, label, icon, drawing]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        label: {type: string}
+        icon: {allOf: [{$ref: "#/components/schemas/CompetencyIcon"}], nullable: true, description: Chosen by staff. Null lets the website pick one by the label.}
+        drawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true, description: Chosen by staff. Null lets the website pick one by the label.}
     PublicWebsiteCalendar:
       type: object
       additionalProperties: false
@@ -31818,7 +31838,7 @@ components:
         events: {type: array, items: {$ref: "#/components/schemas/PublicWebsiteEvent"}}
         competencies:
           type: array
-          items: {$ref: "#/components/schemas/OpenDayCompetency"}
+          items: {$ref: "#/components/schemas/PublicWebsiteCompetency"}
           description: Every active competency that may appear on the website, in order, whether or not an open day in the range offers it.
     MediaKind:
       type: string

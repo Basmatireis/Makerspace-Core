@@ -1,7 +1,7 @@
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { InlineNotification, Modal, MultiSelect, NumberInput, Stack, TextArea, TextInput, Toggle } from '@carbon/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { CompetencyCategory, Process, Training } from '../../api/generated/models';
+import type { CompetencyCategory, CompetencyIcon, EventDrawing, Process, Training } from '../../api/generated/models';
 import {
   createCompetencyCategory,
   createTraining,
@@ -10,6 +10,7 @@ import {
 } from '../../api/generated/trainings/trainings';
 import { ApiError } from '../../api/http-client';
 import { refusedFieldOf } from '../../api/refusedField';
+import { CompetencyLookFields } from './CompetencyLookFields';
 import { trainingKeys } from './queries';
 
 function saveError(error: unknown, exists: string): string {
@@ -27,18 +28,22 @@ type CategoryValues = {
   description: string;
   active: boolean;
   showOnWebsite: boolean;
+  websiteIcon: CompetencyIcon | null;
+  websiteDrawing: EventDrawing | null;
   sortOrder: number;
 };
 
 /** Creates or edits a competency category: the label open days show publicly. */
 export function CategoryFormModal({ category, onClose }: { category?: CompetencyCategory; onClose: () => void }) {
   const client = useQueryClient();
-  const { control, handleSubmit } = useForm<CategoryValues>({
+  const { control, handleSubmit, setValue } = useForm<CategoryValues>({
     defaultValues: {
       name: category?.name ?? '',
       description: category?.description ?? '',
       active: category?.active ?? true,
       showOnWebsite: category?.showOnWebsite ?? true,
+      websiteIcon: category?.websiteIcon ?? null,
+      websiteDrawing: category?.websiteDrawing ?? null,
       sortOrder: category?.sortOrder ?? 0,
     },
   });
@@ -49,6 +54,8 @@ export function CategoryFormModal({ category, onClose }: { category?: Competency
         description: values.description.trim() || null,
         active: values.active,
         showOnWebsite: values.showOnWebsite,
+        websiteIcon: values.websiteIcon,
+        websiteDrawing: values.websiteDrawing,
         sortOrder: Number(values.sortOrder),
       };
       return category
@@ -65,10 +72,14 @@ export function CategoryFormModal({ category, onClose }: { category?: Competency
     },
   });
   const submit = handleSubmit((values) => save.mutate(values));
+  const [name, showOnWebsite, websiteIcon, websiteDrawing] = useWatch({
+    control,
+    name: ['name', 'showOnWebsite', 'websiteIcon', 'websiteDrawing'],
+  });
   return (
     <Modal
       open
-      size="sm"
+      size="md"
       modalHeading={category ? 'Edit competency' : 'Add competency'}
       primaryButtonText={save.isPending ? 'Saving…' : 'Save'}
       secondaryButtonText="Cancel"
@@ -164,6 +175,15 @@ export function CategoryFormModal({ category, onClose }: { category?: Competency
               />
             )}
           />
+          {showOnWebsite && (
+            <CompetencyLookFields
+              name={name}
+              icon={websiteIcon}
+              drawing={websiteDrawing}
+              onIcon={(value) => setValue('websiteIcon', value)}
+              onDrawing={(value) => setValue('websiteDrawing', value)}
+            />
+          )}
         </Stack>
       </form>
     </Modal>

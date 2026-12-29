@@ -18,6 +18,8 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { CompetencyIcon } from './competencyIcon';
+import type { EventDrawing } from './eventDrawing';
 import type { UUIDv7 } from './uUIDv7';
 import type { Version } from './version';
 
@@ -33,6 +35,10 @@ export interface CompetencyCategory {
   active: boolean;
   /** Whether the public website, `/public/open-days` and its calendar may name it. Signage and the app always do. */
   showOnWebsite: boolean;
+  /** Icon on the website. Null lets the website pick one by the name. */
+  websiteIcon: CompetencyIcon | null;
+  /** Drawing on the website. Null lets the website pick one by the name. */
+  websiteDrawing: EventDrawing | null;
   sortOrder: number;
   /**
      * Trainings that feed this category.

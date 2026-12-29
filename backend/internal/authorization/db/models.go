@@ -247,15 +247,17 @@ type CashRegisterEntry struct {
 }
 
 type CompetencyCategory struct {
-	ID            uuid.UUID
-	Name          string
-	Description   *string
-	Active        bool
-	SortOrder     int32
-	Version       int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	ShowOnWebsite bool
+	ID             uuid.UUID
+	Name           string
+	Description    *string
+	Active         bool
+	SortOrder      int32
+	Version        int64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	ShowOnWebsite  bool
+	WebsiteIcon    *string
+	WebsiteDrawing *string
 }
 
 type DeviceType struct {
