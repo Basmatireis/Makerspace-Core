@@ -2,12 +2,13 @@ The inventory knows what material the makerspace has, what it cost and what jobs
 
 ## The tabs
 
-- **Articles** lists everything in stock: filament, consumables such as plywood, and parts. Each row shows the quantity, the unit and the stock state: in stock, low or empty.
-- **Spools** lists filament spools one by one.
-- **Categories** defines the material types, their variants and which machines use them.
+- **Articles** lists everything in stock under the heading of its category: filament, consumables such as plywood, and parts. Each row shows its colour, how much there is and the normal price.
+- **Spools** lists filament spools one by one, with what is left and where they are.
+- **Categories** defines the material types, their variants, their prices and which machines use them.
+- **Price groups** shows who pays which prices.
 - **Recycle bin** holds retired spools, deleted articles and deleted ledger entries.
 
-On a wide screen, click a row to see its details next to the list. The article page also shows the full ledger, which is the history of every delivery, use and correction.
+Click a row to see its details next to the list, on a phone in its place. There you receive, take out or count stock, set prices and see the history. While nothing is selected, the panel lists what needs a look, such as articles that run low or have no price.
 
 ## Receiving stock
 
@@ -21,10 +22,13 @@ A **spool** is one unit of filament. It has a label such as S-PLA-BASIC-BLACK-01
 
 - **Register** a spool from loose stock or from a purchase.
 - **Weigh** it to correct the amount left.
-- **Mount** it on a printer slot. Printers that read tags can also detect it.
-- **Retire** it when it is empty or thrown away.
+- **Move** it into a printer or to a storage place. Printers that read tags can also detect it.
+- Mark it **Used up** when it is empty or thrown away.
+- **Rebook prints** under History when a print was booked on the wrong spool.
 
-Material that a print uses is booked on the spool that was loaded. If a spool ran out in the middle of a print, the spool shows a warning. Nothing is booked or retired automatically, so weigh or retire it yourself.
+Material that a print uses is booked on the spool that was loaded. If the printer read the tag of another registered spool, that one counts.
+
+Spools that printed before anybody registered them stand above the list. Select one and say which article it is, or that it belongs to a customer. If a spool ran out in the middle of a print, the spool shows a warning. Nothing is booked or retired automatically, so weigh or retire it yourself.
 
 ## Low stock and removal
 

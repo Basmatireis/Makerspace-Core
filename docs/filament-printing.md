@@ -36,11 +36,27 @@ The Inventory page (`/workshop/inventory?tab=materials|parts|spools|types|bin`) 
 
 A spool with the `ran_out_during_run` attention shows a passive warning in the spool page and the panel with Core's message and, for people with `filament_spools.manage` and `inventory.correct`, the existing **Weigh** and **Retire** dialogs; nothing is done automatically.
 
+## Which spool a print is booked on
+
+A reported line or segment is resolved at the time it was used:
+
+1. The printer read the tag of a registered, active spool: that spool, also when another one is mounted in Core. What the printer reads is what was in it.
+2. It read a tag no active spool carries: with nothing mounted, or a mounted spool that has a tag of its own or clearly another material or colour, the print waits for the [unregistered spool](#spools-used-before-they-are-registered). It is booked on a mounted spool only when that one has no tag and fits, so the tag is most likely just not linked.
+3. It read no tag: the spool that was mounted.
+
+A slot with customer filament stays customer filament; if the printer read the tag of one of our spools there, the line stays unresolved.
+
+**What the slot offers.** The Filament table on a printer's page compares what the printer reads now with what is mounted (`readingOf` in `filamentModel.ts`) and offers one step where they differ: the tag of another registered spool **Remount**; other filament without a tag **Change**, with the spools that fit first; an empty slot **Unmount**; a tag nobody registered **Unmount & register**, or **Link tag** when the mounted spool has none and fits; the tag of the mounted spool with other material or a clearly different colour **Check**. Check either corrects the article, registers a new spool that carries the old tag, or accepts the reading (`PUT /filament-spools/{id}/accepted-reading`, `filament_spools.manage`), which is kept as text such as `PLA Basic|FF0000` so that Core asks again only when the printer reads something else.
+
+**Rebooking prints.** `GET /filament-spools/{id}/prints` lists the latest prints booked on a spool, `POST …/prints/rebook` (`{runIds, targetSpoolId}`, `machine_jobs.edit`) moves up to 50 of them to another active spool: all or none, with compensating ledger entries for both spools. The jobs are priced again; finalized orders stay as they are. 409 `print_not_on_spool` when a print has moved meanwhile, 409 `insufficient_spool_stock` when the other spool holds less.
+
+**Correcting the article of a spool.** `PUT /filament-spools/{id}/article` (`filament_spools.manage`, `inventory.correct` and `machine_jobs.edit`). A label names its article, so a new spool of the right article takes over what is left, the prints, the identifiers and the mount, and the old one is archived empty. The jobs are priced again; the spool needs a new label.
+
 ## Spools used before they are registered
 
 A print can use a spool with an RFID tag that no active spool carries. Core then remembers the tag, what the printer read from it (material, sub-brand, colour, product code) and which reported lines and segments used it. This record is **not stock**: no spool or article is created, nothing is booked and the job is not charged for the material until somebody decides. The run's consumption status gives the reason `spool_not_registered`.
 
-- **Confirm** (strip on the Spools tab, run page and job page) opens the Register spool dialog with the suggested article, which can be changed. Registering an active spool with this tag on any path (the dialog, a receipt, the kiosk, or adding the identifier to an existing spool) books the earlier prints on it and reprices their jobs. `POST /filament-spools` takes what is on the spool **now** and adds what the prints used to its initial weight, so 0 g is allowed for a spool they emptied. Receipts, the kiosk and existing spools state their weight as before; the prints are only booked on them.
+- **Confirm** (strip on the Spools tab, run page and job page) opens the register form with the suggested article, which can be changed. Registering an active spool with this tag on any path (the dialog, a receipt, the kiosk, or adding the identifier to an existing spool) books the earlier prints on it and reprices their jobs. `POST /filament-spools` takes what is on the spool **now** and adds what the prints used to its initial weight, so 0 g is allowed for a spool they emptied. Receipts, the kiosk and existing spools state their weight as before; the prints are only booked on them.
 - **Not ours** (`POST /filament-spools/unregistered/{id}/customer`) records the prints as customer material without a charge, also later prints with the same tag. Registering the tag afterwards applies to later prints only.
 - Runs whose usage staff entered or cleared by hand stay as they are. Runs recorded before this feature are not taken up.
 
