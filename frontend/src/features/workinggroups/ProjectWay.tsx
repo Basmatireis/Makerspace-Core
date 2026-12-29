@@ -5,7 +5,7 @@ import type { WorkingGroupProject } from '../../api/generated/models';
 import { toCents } from '../orders/money';
 import { FormExtras } from './FormExtras';
 import { formActionLabel, nextForm } from './formModel';
-import { boardHint, checklistRows, lastReason, projectSteps, requestForm } from './projectModel';
+import { advanceWithRequest, boardHint, checklistRows, lastReason, projectSteps, requestForm } from './projectModel';
 import type { ProjectActions } from './useProjectActions';
 import { Quote, Way } from './Way';
 
@@ -60,6 +60,11 @@ function Now({ project, actions }: { project: WorkingGroupProject; actions: Proj
                 {project.checklist.complete && (
                   <Button size="md" disabled={busy} onClick={() => run('submit')}>
                     Hand in
+                  </Button>
+                )}
+                {project.advanceRequested && project.canAskAdvance && (
+                  <Button size="md" onClick={() => open('advance')}>
+                    Fill in the Vorschussantrag
                   </Button>
                 )}
                 <Button kind={project.checklist.complete ? 'ghost' : 'tertiary'} size="md" onClick={() => open('edit')}>
@@ -139,13 +144,39 @@ function RequestStep({ project, actions }: { project: WorkingGroupProject; actio
   if (!form) return null;
   const next = nextForm(form);
   const { action } = next;
+  const advance = advanceWithRequest(project);
+  if (advance?.waitingFor === 'recipient') {
+    // Whoever gets the money signs first; then management signs both forms at once.
+    const first = nextForm(advance);
+    return (
+      <>
+        <p>
+          {first.action
+            ? 'The Vorschussantrag needs your signature first.'
+            : `The Vorschussantrag needs the signature of ${advance.payeeName || 'the recipient'} first.`}{' '}
+          Then management signs both forms.
+        </p>
+        {first.action && (
+          <div className="wg-panel__actions">
+            <Button size="md" onClick={() => actions.forms.open([advance], 'sign')}>
+              Sign the Vorschussantrag
+            </Button>
+          </div>
+        )}
+      </>
+    );
+  }
+  const both = advance && (action === 'sign' || action === 'send');
   return (
     <>
-      <p>{next.text}</p>
+      <p>{both && action === 'sign' ? 'The Projektantrag and the Vorschussantrag need your signature.' : next.text}</p>
       <div className="wg-panel__actions">
         {action && (
-          <Button size="md" onClick={() => actions.forms.run(form, action)}>
-            {formActionLabel(form, action)}
+          <Button
+            size="md"
+            onClick={() => (both ? actions.forms.open([form, advance], 'sign') : actions.forms.run(form, action))}
+          >
+            {both ? (action === 'sign' ? 'Sign both' : 'Send both to HTU') : formActionLabel(form, action)}
           </Button>
         )}
         <FormExtras form={form} actions={actions.forms} />

@@ -308,8 +308,21 @@ func deletableProject(status string) bool {
 	return false
 }
 
+// advancePoint is what is open about an advance that goes with the Projektantrag.
+func advancePoint(forms []Form, planned decimal.Decimal, today time.Time) string {
+	advance := advanceOf(forms, false)
+	if advance == nil {
+		return "advance_missing"
+	}
+	form := findForm(forms, advance.FormID)
+	if dbMoney(form.Amount).GreaterThan(planned) || form.TransferOn == nil || form.TransferOn.Before(today) {
+		return "advance_outdated"
+	}
+	return ""
+}
+
 // checklistOf decides what is still open before the hand-in.
-func checklistOf(goal string, dated bool, items []ProjectItem) ProjectChecklist {
+func checklistOf(goal string, dated bool, items []ProjectItem, advance string) ProjectChecklist {
 	open := []string{}
 	if strings.TrimSpace(goal) == "" {
 		open = append(open, "goal_missing")
@@ -324,6 +337,9 @@ func checklistOf(goal string, dated bool, items []ProjectItem) ProjectChecklist 
 		if item.NeedsOffers && len(item.Offers) < MinOffersForThreshold {
 			open = append(open, "item_needs_offers:"+item.ID.String())
 		}
+	}
+	if advance != "" {
+		open = append(open, advance)
 	}
 	return ProjectChecklist{Complete: len(open) == 0, Open: open}
 }
@@ -372,7 +388,10 @@ func (s *Service) projectFromRow(
 	advanceOpen := project.Advance != nil && project.Advance.Status == AdvanceReceived && project.Advance.Open != moneyText(decimal.Zero)
 	project.Settled = row.OpenPoints == 0 && !advanceOpen
 	project.CanComplete = row.Status == ProjectRunning && (finance || (lead && project.Settled))
-	project.CanAskAdvance = row.Status == ProjectRunning && row.WirefNumber != "" && project.Advance == nil && (own || finance)
+	// Together with the Projektantrag as long as that did not leave, or once HTU approved the project.
+	inPlan := needed && (row.Status == ProjectDraft || row.Status == ProjectReturned)
+	project.CanAskAdvance = project.Advance == nil && (own || finance) &&
+		(inPlan || hasForm(forms, FormProjectRequest, FormSign) || (row.Status == ProjectRunning && row.WirefNumber != ""))
 	project.RequestMissing = row.Status == ProjectRunning && needed && !hasForm(forms, FormProjectRequest, FormSign, FormSent, FormDone)
 	if !full {
 		return project, nil
@@ -415,7 +434,11 @@ func (s *Service) projectFromRow(
 		}
 		project.Items = append(project.Items, item)
 	}
-	project.Checklist = checklistOf(row.Goal, row.StartsOn.Valid && row.EndsOn.Valid, project.Items)
+	advance := ""
+	if needed && row.AdvanceRequested {
+		advance = advancePoint(forms, planned, s.today())
+	}
+	project.Checklist = checklistOf(row.Goal, row.StartsOn.Valid && row.EndsOn.Valid, project.Items, advance)
 	history, err := q.ListWorkingGroupProjectHistory(ctx, row.ID)
 	if err != nil {
 		return Project{}, err
@@ -650,7 +673,17 @@ func (s *Service) UpdateProject(
 			}); err != nil {
 				return nil, err
 			}
-			return nil, writeTaskAudit(ctx, tx, p, "working_group_project.updated", "working_group_project", id, requestID,
+			var discard []*uuid.UUID
+			if fields.AdvanceRequested {
+				rename := workinggroupsdb.RenameWorkingGroupProjectAdvanceParams{ProjectID: &id, Title: fields.Title}
+				err = pc.q.RenameWorkingGroupProjectAdvance(ctx, rename)
+			} else {
+				discard, err = pc.q.DeleteWorkingGroupProjectUnsentAdvance(ctx, &id)
+			}
+			if err != nil {
+				return nil, err
+			}
+			return discard, writeTaskAudit(ctx, tx, p, "working_group_project.updated", "working_group_project", id, requestID,
 				[]string{"title", "goal", "budget", "startsOn", "endsOn", "people", "plannedIncome", "alcohol", "advance"})
 		},
 	})

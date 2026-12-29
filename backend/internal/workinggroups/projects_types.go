@@ -48,7 +48,7 @@ type ProjectFields struct {
 	People           int
 	PlannedIncome    string
 	Alcohol          bool
-	// AdvanceRequested tells HTU on the Projektantrag that an advance will be asked for.
+	// AdvanceRequested: the project needs an advance. Its Vorschussantrag goes to HTU with the Projektantrag.
 	AdvanceRequested bool
 }
 

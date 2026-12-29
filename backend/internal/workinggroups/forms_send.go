@@ -2,6 +2,7 @@ package workinggroups
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -161,13 +162,21 @@ func (s *Service) SendForm(ctx context.Context, p authorization.Principal, id uu
 					return nil, err
 				}
 				recipient := fc.form.WaitingFor == WaitingForRecipient
+				if fc.core.Kind == FormAdvance && !fc.form.CanSend {
+					return nil, formStateConflict()
+				}
+				if fc.core.Kind == FormProjectRequest {
+					if _, err := advanceWithRequest(ctx, fc.q, p, *fc.core.ProjectID); err != nil {
+						return nil, err
+					}
+				}
 				if err := fc.q.SetWorkingGroupFormSigned(ctx, workinggroupsdb.SetWorkingGroupFormSignedParams{
 					ID: id, Signatures: "[]", OnPaper: true, RecipientSigned: recipient, ManagementSigned: !recipient,
 				}); err != nil {
 					return nil, err
 				}
 				discard := []*uuid.UUID{fc.core.SignedFileID}
-				if recipient {
+				if recipient || fc.form.WithRequest {
 					return discard, auditForm(ctx, tx, p, "signed", id, requestID, "onPaper")
 				}
 				return discard, s.markSent(ctx, tx, fc, p, true, requestID)
@@ -182,6 +191,9 @@ func (s *Service) SendForm(ctx context.Context, p authorization.Principal, id uu
 	if err := checkFormChange(form, form.accessOf(p), expected, formChange{role: formFinance, state: unsent}); err != nil {
 		return Form{}, err
 	}
+	if form.Kind == FormAdvance && form.WaitingFor == "" && !form.CanSend {
+		return Form{}, formStateConflict()
+	}
 	if form.WaitingFor != "" || form.OnPaper {
 		return Form{}, apperror.Conflicting("form_unsigned", "The form is not signed digitally yet")
 	}
@@ -189,6 +201,24 @@ func (s *Service) SendForm(ctx context.Context, p authorization.Principal, id uu
 		return Form{}, err
 	}
 	return s.mailForm(ctx, p, form, requestID)
+}
+
+// advanceWithRequest is the advance that goes to HTU together with the Projektantrag of a project, or nil. It has to
+// be signed by then.
+func advanceWithRequest(ctx context.Context, q *workinggroupsdb.Queries, p authorization.Principal, projectID uuid.UUID) (*Form, error) {
+	forms, err := queryForms(ctx, q, p, nil, []uuid.UUID{projectID})
+	if err != nil {
+		return nil, err
+	}
+	for i := range forms {
+		if forms[i].WithRequest {
+			if forms[i].Status != FormSign || forms[i].WaitingFor != "" {
+				return nil, apperror.Conflicting("advance_unsigned", "The Vorschussantrag that goes along is not signed yet")
+			}
+			return &forms[i], nil
+		}
+	}
+	return nil, nil
 }
 
 // mailForm mails a form outside any transaction and records it afterwards. Across a crash between the two the delivery
@@ -227,6 +257,24 @@ func (s *Service) mailForm(ctx context.Context, p authorization.Principal, form 
 			return Form{}, err
 		}
 		hasConcept = project.HasAwarenessConcept
+		advance, err := advanceWithRequest(ctx, q, p, project.ID)
+		if err != nil {
+			return Form{}, err
+		}
+		if advance != nil {
+			ask := fmt.Sprintf("Wir beantragen dazu einen Vorschuss von %s €, Überweisung am %s.", formAmount(advance.Amount), formDate(advance.TransferOn))
+			if advance.OnPaper {
+				ask += " Den unterschriebenen Vorschussantrag geben wir auf Papier ab."
+			} else {
+				name, pdf, err := s.formPDF(ctx, q, p, *advance)
+				if err != nil {
+					return Form{}, err
+				}
+				mail.addPDF(name, pdf)
+				paragraphs[0] = "Im Anhang sind der unterschriebene Projektantrag und der unterschriebene Vorschussantrag."
+			}
+			paragraphs = append(paragraphs, ask)
+		}
 		if err := mail.addProject(ctx, q, project); err != nil {
 			return Form{}, err
 		}
@@ -284,8 +332,55 @@ func (s *Service) markSent(ctx context.Context, tx pgx.Tx, fc *formCtx, p author
 		if err := addProjectHistory(ctx, fc.q, p, *fc.core.ProjectID, "htu_request_sent", ""); err != nil {
 			return err
 		}
+		if err := sendAdvance(ctx, tx, fc.q, p, *fc.core.ProjectID, onPaper, requestID); err != nil {
+			return err
+		}
 	}
 	return auditForm(ctx, tx, p, "sent", id, requestID, "status", "onPaper")
+}
+
+// sendAdvance marks the advance that left with the Projektantrag. One that was signed digitally cannot be handed in on
+// paper; it stays signed and is mailed on its own.
+func sendAdvance(
+	ctx context.Context, tx pgx.Tx, q *workinggroupsdb.Queries, p authorization.Principal, projectID uuid.UUID, onPaper bool, requestID *uuid.UUID,
+) error {
+	advance, err := q.LockWorkingGroupProjectAdvance(ctx, &projectID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (advance.Status != FormSign || !advance.Signed || (onPaper && !advance.OnPaper))) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	person := p.PersonID
+	params := workinggroupsdb.SetWorkingGroupFormSentParams{ID: advance.ID, SentBy: &person, OnPaper: advance.OnPaper}
+	if _, err := q.SetWorkingGroupFormSent(ctx, params); err != nil {
+		return err
+	}
+	return auditForm(ctx, tx, p, "sent", advance.ID, requestID, "status", "onPaper")
+}
+
+// answerAdvance: what HTU says about a Projektantrag holds for the advance that came with it.
+func answerAdvance(
+	ctx context.Context, tx pgx.Tx, q *workinggroupsdb.Queries, p authorization.Principal, projectID uuid.UUID, status, reason string, requestID *uuid.UUID,
+) (*uuid.UUID, error) {
+	advance, err := q.LockWorkingGroupProjectAdvance(ctx, &projectID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	declined := status == FormDeclined
+	if err := q.AnswerWorkingGroupForm(ctx, workinggroupsdb.AnswerWorkingGroupFormParams{
+		ID: advance.ID, Status: status, Reason: optionalMoney(reason), DropSigned: declined,
+	}); err != nil {
+		return nil, err
+	}
+	var discard *uuid.UUID
+	if declined {
+		discard = advance.SignedFileID
+	}
+	return discard, auditForm(ctx, tx, p, status, advance.ID, requestID, "status", "reason")
 }
 
 // AnswerForm records that HTU sent a form back or declined it. The Projektantrag of a project that waits for HTU takes
@@ -299,7 +394,7 @@ func (s *Service) AnswerForm(
 	requestID *uuid.UUID,
 ) (Form, error) {
 	err := s.changeForm(ctx, p, id, expected, formChange{
-		role: formFinance, state: func(f Form) bool { return f.Status == FormSent },
+		role: formFinance, state: func(f Form) bool { return f.CanAnswer },
 		change: func(tx pgx.Tx, fc *formCtx) ([]*uuid.UUID, error) {
 			clean, err := validateText(reason, "reason", maxFormTextRunes, status == FormReturned)
 			if err != nil {
@@ -311,14 +406,19 @@ func (s *Service) AnswerForm(
 			}); err != nil {
 				return nil, err
 			}
+			var discard []*uuid.UUID
 			if fc.core.Kind == FormProjectRequest {
 				if err := s.answerProject(ctx, tx, fc, p, status, clean, requestID); err != nil {
 					return nil, err
 				}
+				signed, err := answerAdvance(ctx, tx, fc.q, p, *fc.core.ProjectID, status, clean, requestID)
+				if err != nil {
+					return nil, err
+				}
+				discard = append(discard, signed)
 			}
-			var discard []*uuid.UUID
 			if drop {
-				discard = []*uuid.UUID{fc.core.SignedFileID}
+				discard = append(discard, fc.core.SignedFileID)
 			}
 			return discard, auditForm(ctx, tx, p, status, id, requestID, "status", "reason")
 		},
@@ -355,7 +455,7 @@ func (s *Service) answerProject(
 // more, so it goes together with the signed copy that shows it.
 func (s *Service) FinishForm(ctx context.Context, p authorization.Principal, id uuid.UUID, expected int64, requestID *uuid.UUID) (Form, error) {
 	err := s.changeForm(ctx, p, id, expected, formChange{
-		role: formFinance, state: func(f Form) bool { return f.Status == FormSent && f.Kind != FormProjectRequest },
+		role: formFinance, state: func(f Form) bool { return f.CanAnswer && f.Kind != FormProjectRequest },
 		change: func(tx pgx.Tx, fc *formCtx) ([]*uuid.UUID, error) {
 			drop := showsIBAN(fc.core.Kind, fc.pay())
 			if err := fc.q.AnswerWorkingGroupForm(ctx, workinggroupsdb.AnswerWorkingGroupFormParams{ID: id, Status: FormDone, DropSigned: drop}); err != nil {

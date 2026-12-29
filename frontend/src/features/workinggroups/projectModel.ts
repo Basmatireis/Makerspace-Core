@@ -46,6 +46,9 @@ export const projectBucket = (project: WorkingGroupProject): ProjectBucket =>
 export const requestForm = (project: WorkingGroupProject) =>
   project.forms.find((form) => form.kind === 'project_request' && !['returned', 'declined'].includes(form.status));
 
+/** The advance that goes to HTU together with the Projektantrag. */
+export const advanceWithRequest = (project: WorkingGroupProject) => project.forms.find((form) => form.withRequest);
+
 const lastEntry = (project: WorkingGroupProject, ...statuses: string[]) =>
   [...project.history].reverse().find((entry) => statuses.includes(entry.status));
 
@@ -154,6 +157,17 @@ export function checklistRows(project: WorkingGroupProject): ChecklistRow[] {
           done: missing === 0,
         };
       }),
+    ...(project.wirefNeeded && project.advanceRequested
+      ? [
+          {
+            key: 'advance',
+            label: open.has('advance_outdated')
+              ? 'Correct the Vorschussantrag: more than the plan, or its day is over'
+              : 'Vorschussantrag for the advance',
+            done: !open.has('advance_missing') && !open.has('advance_outdated'),
+          },
+        ]
+      : []),
   ];
 }
 

@@ -1235,6 +1235,31 @@ func (q *Queries) DeleteWorkingGroupProjectRequest(ctx context.Context, id uuid.
 	return result.RowsAffected(), nil
 }
 
+const deleteWorkingGroupProjectUnsentAdvance = `-- name: DeleteWorkingGroupProjectUnsentAdvance :many
+DELETE FROM working_group_forms WHERE project_id = $1 AND kind = 'advance' AND status IN ('sign', 'returned')
+RETURNING signed_file_id
+`
+
+func (q *Queries) DeleteWorkingGroupProjectUnsentAdvance(ctx context.Context, projectID *uuid.UUID) ([]*uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, deleteWorkingGroupProjectUnsentAdvance, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []*uuid.UUID{}
+	for rows.Next() {
+		var signed_file_id *uuid.UUID
+		if err := rows.Scan(&signed_file_id); err != nil {
+			return nil, err
+		}
+		items = append(items, signed_file_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteWorkingGroupProjectUnsentForms = `-- name: DeleteWorkingGroupProjectUnsentForms :many
 DELETE FROM working_group_forms WHERE project_id = $1 AND kind IN ('project_request', 'advance') AND status IN ('sign', 'returned')
 RETURNING signed_file_id
@@ -3261,7 +3286,9 @@ SELECT f.id, f.kind, f.status, f.group_id, f.project_id, f.title, COALESCE(f.pay
             WHEN 'incoming_invoice' THEN (SELECT COALESCE(sum(inv.amount), 0) FROM working_group_form_invoices inv WHERE inv.form_id = f.id)
             ELSE (SELECT COALESCE(sum(i.planned_amount), 0) FROM working_group_project_items i WHERE i.project_id = f.project_id) END)::text AS amount,
        f.transfer_on, f.created_by_person_id, COALESCE(btrim(creator.first_name || ' ' || creator.last_name), '')::text AS created_by_display_name,
-       f.recipient_signed_at, f.management_signed_at, COALESCE(pr.status, '')::text AS project_status, (f.signed_file_id IS NOT NULL)::boolean AS has_signed_file, f.signatures::text AS signatures, f.on_paper,
+       f.recipient_signed_at, f.management_signed_at, COALESCE(pr.status, '')::text AS project_status,
+       COALESCE((SELECT r.status FROM working_group_forms r WHERE r.project_id = f.project_id AND r.kind = 'project_request' AND r.status IN ('sign', 'sent')), '')::text AS request_status,
+       (f.signed_file_id IS NOT NULL)::boolean AS has_signed_file, f.signatures::text AS signatures, f.on_paper,
        f.sent_at, f.sent_by_person_id, COALESCE(btrim(sender.first_name || ' ' || sender.last_name), '')::text AS sent_by_display_name,
        COALESCE(f.answer_reason, '')::text AS answer_reason, f.done_at, f.version, f.created_at
 FROM working_group_forms f
@@ -3300,6 +3327,7 @@ type ListWorkingGroupFormsRow struct {
 	RecipientSignedAt    pgtype.Timestamptz
 	ManagementSignedAt   pgtype.Timestamptz
 	ProjectStatus        string
+	RequestStatus        string
 	HasSignedFile        bool
 	Signatures           string
 	OnPaper              bool
@@ -3344,6 +3372,7 @@ func (q *Queries) ListWorkingGroupForms(ctx context.Context, arg ListWorkingGrou
 			&i.RecipientSignedAt,
 			&i.ManagementSignedAt,
 			&i.ProjectStatus,
+			&i.RequestStatus,
 			&i.HasSignedFile,
 			&i.Signatures,
 			&i.OnPaper,
@@ -5464,6 +5493,34 @@ func (q *Queries) LockWorkingGroupProject(ctx context.Context, id uuid.UUID) (Lo
 	return i, err
 }
 
+const lockWorkingGroupProjectAdvance = `-- name: LockWorkingGroupProjectAdvance :one
+SELECT id, status, signed_file_id, on_paper, (recipient_signed_at IS NOT NULL AND management_signed_at IS NOT NULL)::boolean AS signed
+FROM working_group_forms WHERE project_id = $1 AND kind = 'advance' AND status IN ('sign', 'sent', 'returned')
+ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE
+`
+
+type LockWorkingGroupProjectAdvanceRow struct {
+	ID           uuid.UUID
+	Status       string
+	SignedFileID *uuid.UUID
+	OnPaper      bool
+	Signed       bool
+}
+
+// The advance of a project that nobody paid out or declined yet.
+func (q *Queries) LockWorkingGroupProjectAdvance(ctx context.Context, projectID *uuid.UUID) (LockWorkingGroupProjectAdvanceRow, error) {
+	row := q.db.QueryRow(ctx, lockWorkingGroupProjectAdvance, projectID)
+	var i LockWorkingGroupProjectAdvanceRow
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.SignedFileID,
+		&i.OnPaper,
+		&i.Signed,
+	)
+	return i, err
+}
+
 const lockWorkingGroupProjectItem = `-- name: LockWorkingGroupProjectItem :one
 SELECT id, project_id, position, text, quantity, planned_amount::text AS planned_amount, chosen_offer_id, offers_waived
 FROM working_group_project_items WHERE id = $1 FOR UPDATE
@@ -6067,6 +6124,21 @@ func (q *Queries) RemoveMachineFromWorkingGroup(ctx context.Context, machineID u
 	return result.RowsAffected(), nil
 }
 
+const renameWorkingGroupProjectAdvance = `-- name: RenameWorkingGroupProjectAdvance :exec
+UPDATE working_group_forms SET title = $1, version = version + 1, updated_at = now()
+WHERE project_id = $2 AND kind = 'advance' AND status IN ('sign', 'returned') AND title <> $1
+`
+
+type RenameWorkingGroupProjectAdvanceParams struct {
+	Title     string
+	ProjectID *uuid.UUID
+}
+
+func (q *Queries) RenameWorkingGroupProjectAdvance(ctx context.Context, arg RenameWorkingGroupProjectAdvanceParams) error {
+	_, err := q.db.Exec(ctx, renameWorkingGroupProjectAdvance, arg.Title, arg.ProjectID)
+	return err
+}
+
 const restartMachinePlan = `-- name: RestartMachinePlan :exec
 UPDATE machine_maintenance_plans
 SET counting_since = $1, due_on = $2::date, version = version + 1, updated_at = now()
@@ -6278,6 +6350,20 @@ func (q *Queries) SetWorkingGroupPlaceStatus(ctx context.Context, arg SetWorking
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setWorkingGroupProjectAdvanceRequested = `-- name: SetWorkingGroupProjectAdvanceRequested :exec
+UPDATE working_group_projects SET advance_requested = $1, version = version + 1, updated_at = now() WHERE id = $2
+`
+
+type SetWorkingGroupProjectAdvanceRequestedParams struct {
+	Requested bool
+	ID        uuid.UUID
+}
+
+func (q *Queries) SetWorkingGroupProjectAdvanceRequested(ctx context.Context, arg SetWorkingGroupProjectAdvanceRequestedParams) error {
+	_, err := q.db.Exec(ctx, setWorkingGroupProjectAdvanceRequested, arg.Requested, arg.ID)
+	return err
 }
 
 const setWorkingGroupProjectAwarenessFile = `-- name: SetWorkingGroupProjectAwarenessFile :exec
@@ -6631,6 +6717,19 @@ UPDATE working_group_projects SET version = version + 1, updated_at = now() WHER
 
 func (q *Queries) TouchWorkingGroupProject(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, touchWorkingGroupProject, id)
+	return err
+}
+
+const unsignWorkingGroupForm = `-- name: UnsignWorkingGroupForm :exec
+UPDATE working_group_forms
+SET status = 'sign', recipient_signed_at = NULL, management_signed_at = NULL, signed_file_id = NULL, signatures = '[]', on_paper = false,
+    sent_at = NULL, sent_by_person_id = NULL, version = version + 1, updated_at = now()
+WHERE id = $1
+`
+
+// The form is filled in again and needs new signatures.
+func (q *Queries) UnsignWorkingGroupForm(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, unsignWorkingGroupForm, id)
 	return err
 }
 

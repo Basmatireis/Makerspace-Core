@@ -1456,7 +1456,9 @@ SELECT f.id, f.kind, f.status, f.group_id, f.project_id, f.title, COALESCE(f.pay
             WHEN 'incoming_invoice' THEN (SELECT COALESCE(sum(inv.amount), 0) FROM working_group_form_invoices inv WHERE inv.form_id = f.id)
             ELSE (SELECT COALESCE(sum(i.planned_amount), 0) FROM working_group_project_items i WHERE i.project_id = f.project_id) END)::text AS amount,
        f.transfer_on, f.created_by_person_id, COALESCE(btrim(creator.first_name || ' ' || creator.last_name), '')::text AS created_by_display_name,
-       f.recipient_signed_at, f.management_signed_at, COALESCE(pr.status, '')::text AS project_status, (f.signed_file_id IS NOT NULL)::boolean AS has_signed_file, f.signatures::text AS signatures, f.on_paper,
+       f.recipient_signed_at, f.management_signed_at, COALESCE(pr.status, '')::text AS project_status,
+       COALESCE((SELECT r.status FROM working_group_forms r WHERE r.project_id = f.project_id AND r.kind = 'project_request' AND r.status IN ('sign', 'sent')), '')::text AS request_status,
+       (f.signed_file_id IS NOT NULL)::boolean AS has_signed_file, f.signatures::text AS signatures, f.on_paper,
        f.sent_at, f.sent_by_person_id, COALESCE(btrim(sender.first_name || ' ' || sender.last_name), '')::text AS sent_by_display_name,
        COALESCE(f.answer_reason, '')::text AS answer_reason, f.done_at, f.version, f.created_at
 FROM working_group_forms f
@@ -1523,6 +1525,30 @@ DELETE FROM working_group_forms WHERE id = sqlc.arg(id) RETURNING signed_file_id
 SELECT id, kind, status, signed_file_id FROM working_group_forms
 WHERE project_id = sqlc.arg(project_id) AND kind = sqlc.arg(kind) AND status IN ('sign', 'sent')
 FOR UPDATE;
+
+-- name: LockWorkingGroupProjectAdvance :one
+-- The advance of a project that nobody paid out or declined yet.
+SELECT id, status, signed_file_id, on_paper, (recipient_signed_at IS NOT NULL AND management_signed_at IS NOT NULL)::boolean AS signed
+FROM working_group_forms WHERE project_id = sqlc.arg(project_id) AND kind = 'advance' AND status IN ('sign', 'sent', 'returned')
+ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE;
+
+-- name: UnsignWorkingGroupForm :exec
+-- The form is filled in again and needs new signatures.
+UPDATE working_group_forms
+SET status = 'sign', recipient_signed_at = NULL, management_signed_at = NULL, signed_file_id = NULL, signatures = '[]', on_paper = false,
+    sent_at = NULL, sent_by_person_id = NULL, version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id);
+
+-- name: RenameWorkingGroupProjectAdvance :exec
+UPDATE working_group_forms SET title = sqlc.arg(title), version = version + 1, updated_at = now()
+WHERE project_id = sqlc.arg(project_id) AND kind = 'advance' AND status IN ('sign', 'returned') AND title <> sqlc.arg(title);
+
+-- name: DeleteWorkingGroupProjectUnsentAdvance :many
+DELETE FROM working_group_forms WHERE project_id = sqlc.arg(project_id) AND kind = 'advance' AND status IN ('sign', 'returned')
+RETURNING signed_file_id;
+
+-- name: SetWorkingGroupProjectAdvanceRequested :exec
+UPDATE working_group_projects SET advance_requested = sqlc.arg(requested), version = version + 1, updated_at = now() WHERE id = sqlc.arg(id);
 
 -- name: ListWorkingGroupProjectFormFileIDs :many
 SELECT sf.signed_file_id::uuid AS file_id FROM working_group_forms sf WHERE sf.project_id = sqlc.arg(project_id) AND sf.signed_file_id IS NOT NULL

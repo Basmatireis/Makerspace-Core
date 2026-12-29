@@ -66,7 +66,7 @@ func (s *Service) formValues(ctx context.Context, q *workinggroupsdb.Queries, p 
 			dates = strings.TrimSpace(dates + " bis " + to)
 		}
 		return htuforms.ProjectRequestData{
-			Unit: unit, UnitName: unitName, Project: project.Title, Alcohol: project.Alcohol, Advance: project.AdvanceRequested,
+			Unit: unit, UnitName: unitName, Project: project.Title, Alcohol: project.Alcohol, Advance: project.Advance != nil,
 			Dates: dates, People: strconv.Itoa(int(project.People)), Description: project.Goal,
 			Expenses: formAmount(project.Totals.Planned), Income: formAmount(project.PlannedIncome), FirstName: first, LastName: last,
 			DatePlace: strings.TrimSuffix(today+", "+defaults.RequestPlace, ", "),

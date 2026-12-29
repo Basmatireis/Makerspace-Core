@@ -64,7 +64,9 @@ async function uploadSigned(files: readonly File[], forms: readonly WorkingGroup
 export function SignDialog({ forms: initial, onClose }: { forms: readonly WorkingGroupForm[]; onClose: () => void }) {
   const notify = useNotify();
   const [forms, setForms] = useState<readonly WorkingGroupForm[]>(initial);
-  const [means, setMeans] = useState<Means>('digital');
+  // Paper that carries the first signature by hand gets the second one the same way.
+  const onlyPaper = initial.some((form) => form.onPaper && form.waitingFor);
+  const [means, setMeans] = useState<Means>(onlyPaper ? 'paper' : 'digital');
   const [loaded, setLoaded] = useState(false);
   const [missing, setMissing] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -72,7 +74,9 @@ export function SignDialog({ forms: initial, onClose }: { forms: readonly Workin
   const many = forms.length > 1;
   const signed = forms.every((form) => !form.waitingFor);
   const passedOn = forms.some((form) => form.waitingFor && !form.canSign && !form.canSend);
-  const canSend = forms.every((form) => form.canSend);
+  // An advance that goes with the Projektantrag is sent with that; alone it only gets its signatures here.
+  const alone = forms.every((form) => form.withRequest);
+  const canSend = forms.every((form) => form.canSend || (form.withRequest && !form.waitingFor));
   // An advance the recipient has not signed yet: on paper that only records the signature.
   const recipient = forms.some((form) => form.waitingFor === 'recipient');
   const again = initial.some((before, index) => before.waitingFor !== forms[index].waitingFor) && !signed && !passedOn;
@@ -99,8 +103,10 @@ export function SignDialog({ forms: initial, onClose }: { forms: readonly Workin
   });
   const send = useWgMutation(async () => {
     const sent = [...forms];
-    for (const [index, form] of forms.entries()) {
-      if (form.status !== 'sign') continue;
+    // On paper the signature of an advance is noted before the Projektantrag takes it along.
+    const order = [...forms.entries()].sort(([, a], [, b]) => Number(b.withRequest) - Number(a.withRequest));
+    for (const [index, form] of order) {
+      if (form.status !== 'sign' || (form.withRequest && (means === 'digital' || !form.waitingFor))) continue;
       sent[index] = await sendWorkingGroupForm(form.id, {
         expectedVersion: form.version,
         onPaper: means === 'paper',
@@ -109,12 +115,12 @@ export function SignDialog({ forms: initial, onClose }: { forms: readonly Workin
     }
   });
 
-  const passOn = passedOn || !canSend;
+  const passOn = passedOn || !canSend || (alone && means === 'digital');
   const primary = passOn
     ? 'Done'
     : means === 'digital'
       ? 'Send to HTU'
-      : recipient
+      : recipient || alone
         ? 'It is signed on paper'
         : 'I handed it in';
   const submit = () => {
@@ -134,7 +140,7 @@ export function SignDialog({ forms: initial, onClose }: { forms: readonly Workin
       onSuccess: () => {
         notify({
           kind: 'success',
-          title: means === 'digital' ? 'Sent to HTU' : recipient ? 'Signature noted' : 'Marked as handed in',
+          title: means === 'digital' ? 'Sent to HTU' : recipient || alone ? 'Signature noted' : 'Marked as handed in',
         });
         onClose();
       },
@@ -175,7 +181,7 @@ export function SignDialog({ forms: initial, onClose }: { forms: readonly Workin
       {unnamed && rules && (
         <CostCentreManager rules={rules} request={unnamed} missing={missing} onSaved={() => setMissing(false)} />
       )}
-      {!passedOn && !unnamed && (
+      {!passedOn && !unnamed && !onlyPaper && (
         <RadioButtonGroup
           legendText="How do you sign?"
           name="wg-sign-means"
@@ -230,8 +236,10 @@ export function SignDialog({ forms: initial, onClose }: { forms: readonly Workin
           </li>
           <li>
             <div>
-              <strong>{canSend && !recipient ? 'Bring it to the HTU office' : 'Give it to management'}</strong>
-              <p>{canSend && !recipient ? HTU_ADDRESS : 'It needs the signature of management, too.'}</p>
+              <strong>
+                {canSend && !recipient && !alone ? 'Bring it to the HTU office' : 'Give it to management'}
+              </strong>
+              <p>{canSend && !recipient && !alone ? HTU_ADDRESS : 'It needs the signature of management, too.'}</p>
             </div>
           </li>
         </ol>
@@ -321,7 +329,10 @@ export function SignDialog({ forms: initial, onClose }: { forms: readonly Workin
           </li>
         </ol>
       )}
-      {means === 'digital' && signed && (
+      {means === 'digital' && signed && alone && (
+        <p className="wg-helper">It goes to HTU together with the Projektantrag.</p>
+      )}
+      {means === 'digital' && signed && !alone && (
         <p className="wg-helper">
           “Send to HTU” mails {many ? 'the forms' : 'the form'} to HTU, together with{' '}
           {forms.some((form) => form.kind === 'project_request')

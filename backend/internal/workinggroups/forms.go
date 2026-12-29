@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"math/big"
 	"slices"
@@ -58,6 +59,17 @@ func withdrawableForm(kind, status, projectStatus string) bool {
 		return false
 	}
 	return status == FormSign || status == FormReturned || status == FormDeclined
+}
+
+// planning: the project is not with the management or HTU yet, so its advance can still change with the plan.
+func planning(projectStatus string) bool {
+	return slices.Contains([]string{ProjectDraft, ProjectSubmitted, ProjectReturned, ProjectDeclined}, projectStatus)
+}
+
+// goesWithRequest: an advance asked for before the Projektantrag left goes to HTU in the same mail.
+func goesWithRequest(row workinggroupsdb.ListWorkingGroupFormsRow) bool {
+	return row.Kind == FormAdvance && (row.Status == FormSign || row.Status == FormReturned) &&
+		(planning(row.ProjectStatus) || row.RequestStatus == FormSign)
 }
 
 // waitingFor says whose signature is missing.
@@ -165,9 +177,12 @@ func formFromRow(p authorization.Principal, row workinggroupsdb.ListWorkingGroup
 	form.CanEdit = a.involved() && changeableForm(row.Kind, row.Status)
 	form.CanWithdraw = (a.creator || a.finance) && withdrawableForm(row.Kind, row.Status, row.ProjectStatus)
 	form.CanDownload = !showsIBAN(row.Kind, row.Pay) || a.involved()
-	form.CanSign = signableBy(a, row.Status, form.WaitingFor, row.OnPaper)
-	form.CanSend = a.finance && row.Status == FormSign
-	form.CanAnswer = a.finance && row.Status == FormSent
+	form.WithRequest = goesWithRequest(row)
+	early := form.WithRequest && planning(row.ProjectStatus)
+	form.CanSign = !early && signableBy(a, row.Status, form.WaitingFor, row.OnPaper)
+	// Once signed, an advance that goes with the Projektantrag waits for it, and HTU answers both at once.
+	form.CanSend = a.finance && row.Status == FormSign && !early && (!form.WithRequest || form.WaitingFor != "")
+	form.CanAnswer = a.finance && row.Status == FormSent && (row.Kind != FormAdvance || row.RequestStatus != FormSent)
 	return form, nil
 }
 
@@ -182,6 +197,23 @@ func findForm(forms []Form, id uuid.UUID) *Form {
 
 func hasForm(forms []Form, kind string, statuses ...string) bool {
 	return slices.ContainsFunc(forms, func(f Form) bool { return f.Kind == kind && slices.Contains(statuses, f.Status) })
+}
+
+// setAdvanceRequested notes whether the project has an advance. The Projektantrag says so, so one that was not sent yet
+// needs a new signature; its signed copy is returned for deletion.
+func setAdvanceRequested(ctx context.Context, q *workinggroupsdb.Queries, projectID uuid.UUID, requested bool) (*uuid.UUID, error) {
+	params := workinggroupsdb.SetWorkingGroupProjectAdvanceRequestedParams{ID: projectID, Requested: requested}
+	if err := q.SetWorkingGroupProjectAdvanceRequested(ctx, params); err != nil {
+		return nil, err
+	}
+	request, err := q.OpenWorkingGroupFormOfProject(ctx, workinggroupsdb.OpenWorkingGroupFormOfProjectParams{ProjectID: &projectID, Kind: FormProjectRequest})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && request.Status != FormSign) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return request.SignedFileID, q.UnsignWorkingGroupForm(ctx, request.ID)
 }
 
 // advanceOf sums up the advance of a project from its forms.
@@ -668,6 +700,13 @@ func (s *Service) UpdateForm(ctx context.Context, p authorization.Principal, id 
 				if err != nil {
 					return nil, err
 				}
+				project, err := fc.q.LockWorkingGroupProject(ctx, *fc.core.ProjectID)
+				if err != nil {
+					return nil, err
+				}
+				if amount.GreaterThan(dbMoney(project.PlannedTotal)) {
+					return nil, apperror.InvalidField("advanceAmount")
+				}
 				fc.core.AdvanceAmount, fields = moneyText(amount), append(fields, "advanceAmount")
 			}
 			if input.TransferOn != nil {
@@ -772,6 +811,13 @@ func (s *Service) DeleteForm(ctx context.Context, p authorization.Principal, id 
 			discard := []*uuid.UUID{signed}
 			for _, invoice := range invoices {
 				discard = append(discard, invoice.FileID)
+			}
+			if fc.form.WithRequest {
+				request, err := setAdvanceRequested(ctx, fc.q, *fc.core.ProjectID, false)
+				if err != nil {
+					return nil, err
+				}
+				discard = append(discard, request)
 			}
 			return discard, auditForm(ctx, tx, p, "withdrawn", id, requestID)
 		},
