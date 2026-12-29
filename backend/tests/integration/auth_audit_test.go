@@ -82,7 +82,7 @@ func (n *notificationRecorder) SendEmailVerification(_ context.Context, to, code
 	n.codes["verify:"+strings.ToLower(to)] = code
 	return nil
 }
-func (n *notificationRecorder) SendEmailLoginCode(_ context.Context, to, code string, _ time.Time) error {
+func (n *notificationRecorder) SendEmailLoginCode(_ context.Context, to, code string, _ *string, _ time.Time) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.codes["login:"+strings.ToLower(to)] = code
@@ -96,12 +96,12 @@ func (n *notificationRecorder) SendWebsiteSignInLink(
 	_ *string,
 	expiresAt time.Time,
 ) error {
-	return n.SendEmailLoginCode(ctx, to, link, expiresAt)
+	return n.SendEmailLoginCode(ctx, to, link, nil, expiresAt)
 }
 
 // SendKioskEmailCode records a kiosk check-in code where the tests read sign-in codes.
 func (n *notificationRecorder) SendKioskEmailCode(ctx context.Context, to, code string, expiresAt time.Time) error {
-	return n.SendEmailLoginCode(ctx, to, code, expiresAt)
+	return n.SendEmailLoginCode(ctx, to, code, nil, expiresAt)
 }
 
 func (n *notificationRecorder) SendRegistrationEmailCode(_ context.Context, to, code string, _ time.Time) error {

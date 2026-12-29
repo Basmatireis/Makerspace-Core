@@ -496,17 +496,17 @@ WHERE id = sqlc.arg(id) AND kind = 'password' AND email_code_enabled IS DISTINCT
 -- name: DeleteEmailLoginChallengesForAccount :exec
 DELETE FROM auth_challenges WHERE account_id = sqlc.arg(account_id) AND kind IN ('email_login', 'email_check_in', 'website_link');
 
--- name: GetWebsiteLinkAccount :one
-SELECT account_id FROM auth_challenges WHERE id = sqlc.arg(id) AND kind = 'website_link';
+-- name: GetSignInLinkAccount :one
+SELECT account_id FROM auth_challenges WHERE id = sqlc.arg(id) AND kind = sqlc.arg(kind);
 
--- name: GetApprovedWebsiteLink :one
+-- name: GetApprovedSignInLink :one
 SELECT id FROM auth_challenges
-WHERE request_digest = sqlc.arg(request_digest)::bytea AND kind = 'website_link' AND approved_at IS NOT NULL;
+WHERE request_digest = sqlc.arg(request_digest)::bytea AND kind = sqlc.arg(kind) AND approved_at IS NOT NULL;
 
--- name: ApproveWebsiteLink :execrows
--- Zero rows means the link was approved before.
+-- name: ApproveSignInLink :execrows
+-- Zero rows means the link was approved before or no browser waits for it.
 UPDATE auth_challenges SET approved_at = now()
-WHERE id = sqlc.arg(id) AND kind = 'website_link' AND approved_at IS NULL;
+WHERE id = sqlc.arg(id) AND request_digest IS NOT NULL AND approved_at IS NULL;
 
 -- name: RevokeWebsiteSessions :exec
 UPDATE sessions SET revoked_at = now(), revocation_reason = sqlc.arg(reason)
