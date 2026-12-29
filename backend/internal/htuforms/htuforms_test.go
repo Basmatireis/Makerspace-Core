@@ -6,6 +6,9 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/pdfcpu/pdfcpu/pkg/api"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
 )
 
 func samples() map[Kind]Values {
@@ -180,6 +183,37 @@ func TestFillWritesTextsWithAnyCharacters(t *testing.T) {
 	} {
 		if got := plain(text); got != want {
 			t.Errorf("plain(%q) = %q, want %q", text, got, want)
+		}
+	}
+}
+
+// pdfcpu loses every letter outside ASCII when it draws a multi-line field; the value alone does not show that.
+func TestFillDrawsTheUmlautsOfADescription(t *testing.T) {
+	ctx := t.Context()
+	original, err := Original(ProjectRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filled, err := Fill(ctx, original, ProjectRequestData{Project: "Übung", Description: "Größere Gehäuse können\n(ohne Düse) \\ Öl"}.Values())
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := api.ReadAndValidate(ctx, bytes.NewReader(filled), config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var drawn bytes.Buffer
+	for _, entry := range doc.Table {
+		if stream, ok := entry.Object.(types.StreamDict); ok && stream.Subtype() != nil && *stream.Subtype() == "Form" {
+			if err := stream.DecodeWithLimit(1 << 20); err != nil {
+				t.Fatal(err)
+			}
+			drawn.Write(stream.Content)
+		}
+	}
+	for _, want := range []string{"\xdcbung", "Gr\xf6\xdfere Geh\xe4use k\xf6nnen", `\(ohne D` + "\xfc" + `se\) \\ ` + "\xd6l"} {
+		if !bytes.Contains(drawn.Bytes(), []byte(want)) {
+			t.Errorf("the form does not show %q", want)
 		}
 	}
 }

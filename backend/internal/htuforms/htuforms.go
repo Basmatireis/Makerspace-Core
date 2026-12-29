@@ -15,6 +15,7 @@ import (
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/form"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
 )
 
 // Kind is one of the forms.
@@ -102,7 +103,7 @@ func Fill(ctx context.Context, pdf []byte, values Values) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	texts, checks := map[string]string{}, map[string]bool{}
+	texts, checks, multiline := map[string]string{}, map[string]bool{}, map[string]string{}
 	for name, value := range values.Texts {
 		if value = plain(value); value != "" {
 			texts[name] = value
@@ -115,6 +116,10 @@ func Fill(ctx context.Context, pdf []byte, values Values) ([]byte, error) {
 		f := &group.Forms[i]
 		for _, field := range f.TextFields {
 			if value, ok := texts[field.Name]; ok {
+				if field.Multiline {
+					multiline[field.Name] = value
+					value = encodedTwice(strings.Join(wrap(value, descriptionWidth), "\n"))
+				}
 				field.Value, field.Locked = value, true
 				delete(texts, field.Name)
 			}
@@ -144,11 +149,56 @@ func Fill(ctx context.Context, pdf []byte, values Values) ([]byte, error) {
 	}
 	var out bytes.Buffer
 	if err := guarded(ctx, func(ctx context.Context) error {
-		return api.FillForm(ctx, bytes.NewReader(pdf), bytes.NewReader(data), &out, config())
+		if err := api.FillForm(ctx, bytes.NewReader(pdf), bytes.NewReader(data), &out, config()); err != nil {
+			return err
+		}
+		return setValues(ctx, &out, multiline)
 	}); err != nil {
 		return nil, fmt.Errorf("fill the form: %w", err)
 	}
 	return out.Bytes(), nil
+}
+
+// encodedTwice is a detour around a bug of pdfcpu (still in v0.16.4): it decodes the text of a multi-line field twice
+// before drawing it, and every umlaut becomes a space. Encoded once more, the text comes out right. It also breaks
+// lines wider than the box, so the lines are broken before. The value of the field then has to be put right with
+// setValues.
+func encodedTwice(text string) string {
+	runes := make([]rune, 0, len(text))
+	for _, b := range []byte(text) {
+		runes = append(runes, rune(b))
+	}
+	return string(runes)
+}
+
+// setValues writes the values of text fields without drawing the fields again.
+func setValues(ctx context.Context, pdf *bytes.Buffer, values map[string]string) error {
+	if len(values) == 0 {
+		return nil
+	}
+	doc, err := api.ReadAndValidate(ctx, bytes.NewReader(pdf.Bytes()), config())
+	if err != nil {
+		return err
+	}
+	for _, entry := range doc.Table {
+		field, ok := entry.Object.(types.Dict)
+		if !ok || field["T"] == nil || field["V"] == nil {
+			continue
+		}
+		name, err := doc.DereferenceText(field["T"])
+		if err != nil {
+			return err
+		}
+		if value, ok := values[name]; ok {
+			text, err := types.EscapedUTF16String(value)
+			if err != nil {
+				return err
+			}
+			field["V"] = types.StringLiteral(*text)
+		}
+	}
+	pdf.Reset()
+	return api.WriteContext(ctx, doc, pdf)
 }
 
 // MissingFields lists the fields the app fills in that a newer version of a form does not have any more.
