@@ -65,6 +65,8 @@ type Querier interface {
 	GetEnrollmentByDigestForUpdate(ctx context.Context, tokenDigest []byte) (PrinterConnectorEnrollment, error)
 	// What the printer last read from a tray with this tag, for a spool that is no longer in a tray.
 	GetLatestTagObservation(ctx context.Context, arg GetLatestTagObservationParams) ([]byte, error)
+	// What tells a mounted spool apart from another one with a tag: whether it had a tag of its own, its material and colour.
+	GetMountedSpoolTraits(ctx context.Context, arg GetMountedSpoolTraitsParams) (GetMountedSpoolTraitsRow, error)
 	GetObservedRunForUpdate(ctx context.Context, id uuid.UUID) (MachineRun, error)
 	// spool_id is null for customer filament.
 	GetOpenMountForSlot(ctx context.Context, slotID uuid.UUID) (GetOpenMountForSlotRow, error)

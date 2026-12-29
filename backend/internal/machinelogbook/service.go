@@ -239,9 +239,17 @@ type Material struct {
 	FilamentDiameterMM                                 *string
 	Quantity, AssignedQuantity, UnassignedQuantity     string
 	InventoryValue, AverageUnitCost, RecentConsumption string
-	StockState                                         StockState
-	Version, InventoryVersion                          int64
-	CreatedAt, UpdatedAt                               time.Time
+	// LastPurchase is what the article cost when it was bought last; nil without a purchase with a price.
+	LastPurchase              *LastPurchase
+	StockState                StockState
+	Version, InventoryVersion int64
+	CreatedAt, UpdatedAt      time.Time
+}
+
+// LastPurchase is the unit cost of the latest purchase of an article, in EUR per unit of the article.
+type LastPurchase struct {
+	UnitCost   string
+	OccurredAt time.Time
 }
 
 type InventoryTransaction struct {

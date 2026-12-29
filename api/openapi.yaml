@@ -12501,6 +12501,44 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /filament-spools/{spoolId}/prints:
+    parameters:
+      - {name: spoolId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    get:
+      tags: [Filament Spools]
+      operationId: listFilamentSpoolPrints
+      summary: List the latest prints whose material is booked on the spool now
+      description: Requires `inventory.read` and `machine_jobs.read`. At most 200, the latest first.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: Prints of the spool., content: {application/json: {schema: {$ref: "#/components/schemas/FilamentSpoolPrintList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /filament-spools/{spoolId}/prints/rebook:
+    parameters:
+      - {name: spoolId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Filament Spools]
+      operationId: rebookFilamentSpoolPrints
+      summary: Move prints from this spool to another one
+      description: >-
+        Requires `machine_jobs.edit`. The stock of both spools is corrected with compensating inventory transactions and
+        the jobs are priced again; finalized orders stay as they are. All prints move or none. 409 print_not_on_spool
+        when a print is not booked on this spool any more, 409 insufficient_spool_stock when the other spool holds less.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/RebookFilamentSpoolPrintsRequest"}}}}
+      responses:
+        "204": {description: Prints moved.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /filament-spools/{spoolId}/consumptions:
     parameters:
       - {name: spoolId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
@@ -26451,7 +26489,7 @@ components:
     Material:
       type: object
       additionalProperties: false
-      required: [id, displayId, name, kind, materialTypeId, materialTypeName, materialTypeCode, machineUse, unit, dimension, active, quantity, assignedQuantity, unassignedQuantity, averageUnitCost, inventoryValue, stockState, inventoryVersion, recentConsumption, prices, attention, version, createdAt, updatedAt]
+      required: [id, displayId, name, kind, materialTypeId, materialTypeName, materialTypeCode, machineUse, unit, dimension, active, quantity, assignedQuantity, unassignedQuantity, averageUnitCost, lastPurchase, inventoryValue, stockState, inventoryVersion, recentConsumption, prices, attention, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         displayId: {type: string, pattern: "^A-[0-9]{4,}$", description: Article number assigned on creation.}
@@ -26479,6 +26517,10 @@ components:
         unassignedQuantity: {$ref: "#/components/schemas/Decimal"}
         filamentDiameterMm: {allOf: [{$ref: "#/components/schemas/Decimal"}], nullable: true}
         averageUnitCost: {$ref: "#/components/schemas/Decimal"}
+        lastPurchase:
+          allOf: [{$ref: "#/components/schemas/LastPurchase"}]
+          nullable: true
+          description: "The latest purchase with a price; null when there is none."
         inventoryValue: {$ref: "#/components/schemas/Decimal"}
         stockState: {$ref: "#/components/schemas/StockState"}
         inventoryVersion: {$ref: "#/components/schemas/Version"}
@@ -26696,6 +26738,46 @@ components:
     InventoryAdjustmentReason:
       type: string
       enum: [inventory_count, unrecorded_consumption, damaged, disposed, mark_empty, job_corrected, other]
+
+    LastPurchase:
+      type: object
+      additionalProperties: false
+      required: [unitCost, occurredAt]
+      properties:
+        unitCost: {$ref: "#/components/schemas/Decimal"}
+        occurredAt: {type: string, format: date-time}
+
+    FilamentSpoolPrint:
+      type: object
+      additionalProperties: false
+      description: "A run whose material is booked on the spool."
+      required: [runId, runDisplayId, fileName, machineJobId, machineJobDisplayId, machineName, printedAt, quantityG]
+      properties:
+        runId: {$ref: "#/components/schemas/UUIDv7"}
+        runDisplayId: {type: string}
+        fileName: {type: string, nullable: true}
+        machineJobId:
+          allOf: [{$ref: "#/components/schemas/UUIDv7"}]
+          nullable: true
+        machineJobDisplayId: {type: string, nullable: true}
+        machineName: {type: string}
+        printedAt: {type: string, format: date-time}
+        quantityG: {$ref: "#/components/schemas/Decimal"}
+
+    FilamentSpoolPrintList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/FilamentSpoolPrint"}}
+
+    RebookFilamentSpoolPrintsRequest:
+      type: object
+      additionalProperties: false
+      required: [runIds, targetSpoolId]
+      properties:
+        runIds: {type: array, minItems: 1, maxItems: 50, uniqueItems: true, items: {$ref: "#/components/schemas/UUIDv7"}}
+        targetSpoolId: {$ref: "#/components/schemas/UUIDv7"}
 
     InventoryTransaction:
       type: object

@@ -642,10 +642,11 @@ type reportedSource struct {
 	spoolID, customerAssignmentID, unregisteredSpoolID *uuid.UUID
 }
 
-// resolveReportedSpool uses only authoritative historical slot assignments and
-// exact historical tray UUID and NFC identifiers. A disagreement or ambiguity is unresolved. A slot that held
-// customer filament resolves to that mount, unless the tag names a spool: then the evidence disagrees. A tag that no
-// spool carries, read from a slot without a mount, is remembered as an unregistered spool.
+// resolveReportedSpool uses only authoritative historical slot assignments and exact historical tray UUID and NFC
+// identifiers. The tag of a spool outranks the mount: the printer read the spool that is really in the slot, and
+// somebody only forgot to mount it. A slot that held customer filament resolves to that mount, unless the tag names a
+// spool: then the evidence disagrees and stays unresolved. A tag that no spool carries is remembered as an
+// unregistered spool, unless the mounted spool can be the one with the tag.
 func resolveReportedSpool(
 	ctx context.Context,
 	q *db.Queries,
@@ -697,9 +698,6 @@ func resolveReportedSpool(
 		}
 		matched = len(ids) > 0
 	}
-	if slotSpool != nil && tagSpool != nil && *slotSpool != *tagSpool {
-		return reportedSource{}, nil
-	}
 	if slotCustomer != nil {
 		if tagSpool != nil {
 			return reportedSource{}, nil
@@ -707,7 +705,19 @@ func resolveReportedSpool(
 		return reportedSource{customerAssignmentID: slotCustomer}, nil
 	}
 	if slotSpool != nil {
-		return reportedSource{spoolID: slotSpool}, nil
+		if tagSpool != nil {
+			return reportedSource{spoolID: tagSpool}, nil
+		}
+		another := false
+		if !matched && (trayUUID != "" || tagUID != "") {
+			var err error
+			if another, err = mountedSpoolIsAnother(ctx, q, run, *slotSpool, trayUUID, tagUID, at); err != nil {
+				return reportedSource{}, err
+			}
+		}
+		if !another {
+			return reportedSource{spoolID: slotSpool}, nil
+		}
 	}
 	if matched || ambiguousSlot || (trayUUID == "" && tagUID == "") {
 		return reportedSource{spoolID: tagSpool}, nil

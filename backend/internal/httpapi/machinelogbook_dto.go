@@ -285,6 +285,13 @@ func mlMaterialPricesDTO(items []machinelogbook.MaterialPrice) []openapi.Materia
 	return out
 }
 
+func lastPurchaseDTO(item *machinelogbook.LastPurchase) nullable.Nullable[openapi.LastPurchase] {
+	if item == nil {
+		return nullable.NewNullNullable[openapi.LastPurchase]()
+	}
+	return nullable.NewNullableWithValue(openapi.LastPurchase{UnitCost: item.UnitCost, OccurredAt: item.OccurredAt})
+}
+
 func mlMaterialDTO(item machinelogbook.Material) openapi.Material {
 	return openapi.Material{
 		Id:                 item.ID,
@@ -316,6 +323,7 @@ func mlMaterialDTO(item machinelogbook.Material) openapi.Material {
 		UnassignedQuantity: item.UnassignedQuantity,
 		InventoryValue:     item.InventoryValue,
 		AverageUnitCost:    item.AverageUnitCost,
+		LastPurchase:       lastPurchaseDTO(item.LastPurchase),
 		RecentConsumption:  item.RecentConsumption,
 		StockState:         openapi.StockState(item.StockState),
 		Version:            item.Version,

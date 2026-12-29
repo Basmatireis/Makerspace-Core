@@ -1255,6 +1255,41 @@ func (q *Queries) GetLatestTagObservation(ctx context.Context, arg GetLatestTagO
 	return payload, err
 }
 
+const getMountedSpoolTraits = `-- name: GetMountedSpoolTraits :one
+SELECT EXISTS (
+         SELECT 1 FROM filament_spool_identifiers i
+         WHERE i.spool_id = s.id AND i.kind IN ('nfc', 'bambu_tray_uuid') AND i.created_at <= $1::timestamptz
+           AND (i.retired_at IS NULL OR i.retired_at > $1::timestamptz))::boolean AS tagged,
+       t.name AS material_type_name, t.code AS material_type_code, m.color_hex
+FROM filament_spools s JOIN materials m ON m.id = s.material_id JOIN material_types t ON t.id = m.material_type_id
+WHERE s.id = $2
+`
+
+type GetMountedSpoolTraitsParams struct {
+	At time.Time
+	ID uuid.UUID
+}
+
+type GetMountedSpoolTraitsRow struct {
+	Tagged           bool
+	MaterialTypeName string
+	MaterialTypeCode string
+	ColorHex         *string
+}
+
+// What tells a mounted spool apart from another one with a tag: whether it had a tag of its own, its material and colour.
+func (q *Queries) GetMountedSpoolTraits(ctx context.Context, arg GetMountedSpoolTraitsParams) (GetMountedSpoolTraitsRow, error) {
+	row := q.db.QueryRow(ctx, getMountedSpoolTraits, arg.At, arg.ID)
+	var i GetMountedSpoolTraitsRow
+	err := row.Scan(
+		&i.Tagged,
+		&i.MaterialTypeName,
+		&i.MaterialTypeCode,
+		&i.ColorHex,
+	)
+	return i, err
+}
+
 const getObservedRunForUpdate = `-- name: GetObservedRunForUpdate :one
 SELECT id, assignment_id, machine_id, vendor_job_id, state, history_complete, first_observed_at, last_observed_at, version, created_at, updated_at, display_id, file_name, started_at, ended_at, estimated_end_at, progress_percent, reported_quantity_g, reported_quantity_basis, reported_spool_id, reported_event_id, source, job_id, outcome, artifact_id, deleted_at, deleted_by, hidden_from_signage, artifact_manual, former_job_id, plate_number FROM machine_runs WHERE id=$1 AND source='recorded' FOR UPDATE
 `

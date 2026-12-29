@@ -2559,3 +2559,26 @@ WHERE r.id = ANY(sqlc.arg(run_ids)::uuid[]) AND r.reported_spool_id IS NULL AND 
   AND (SELECT count(*) FROM machine_run_reported_usage_items i WHERE i.source_printer_event_id = r.reported_event_id) = 1
   AND EXISTS (SELECT 1 FROM machine_run_reported_usage_items i
               WHERE i.source_printer_event_id = r.reported_event_id AND i.spool_id = sqlc.arg(spool_id));
+
+-- name: ListSpoolPrints :many
+-- The runs whose recorded material comes from a spool now, the latest first.
+SELECT r.id AS run_id, r.display_id AS run_display_id, r.file_name, r.job_id, j.display_id AS job_display_id, m.name AS machine_name,
+       COALESCE(r.ended_at, r.started_at, r.first_observed_at)::timestamptz AS printed_at, sum(u.quantity)::numeric AS quantity_g
+FROM machine_run_usages u
+JOIN machine_runs r ON r.id = u.run_id AND r.deleted_at IS NULL
+JOIN machines m ON m.id = r.machine_id
+LEFT JOIN machine_jobs j ON j.id = r.job_id
+WHERE u.spool_id = sqlc.arg(spool_id)::uuid AND u.active AND (r.job_id IS NULL OR j.deleted_at IS NULL)
+GROUP BY r.id, j.id, m.id
+ORDER BY printed_at DESC, r.id DESC
+LIMIT 200;
+
+-- name: ListRunsInLockOrder :many
+-- Jobs before their runs, the order every job operation locks in.
+SELECT id FROM machine_runs WHERE id = ANY(sqlc.arg(ids)::uuid[]) AND deleted_at IS NULL ORDER BY job_id NULLS FIRST, id;
+
+-- name: ListLastPurchases :many
+-- The latest purchase with a price per article.
+SELECT DISTINCT ON (material_id) material_id, unit_acquisition_cost, occurred_at FROM inventory_transactions
+WHERE material_id = ANY(sqlc.arg(material_ids)::uuid[]) AND kind = 'purchase' AND total_purchase_price > 0 AND deleted_at IS NULL
+ORDER BY material_id, occurred_at DESC, id DESC;

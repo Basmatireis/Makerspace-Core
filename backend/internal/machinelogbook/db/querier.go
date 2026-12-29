@@ -254,6 +254,8 @@ type Querier interface {
 	ListKioskPriceMaterials(ctx context.Context) ([]ListKioskPriceMaterialsRow, error)
 	ListKioskPriceProcesses(ctx context.Context) ([]ListKioskPriceProcessesRow, error)
 	ListKioskPriceTypeProcesses(ctx context.Context) ([]MaterialTypeProcess, error)
+	// The latest purchase with a price per article.
+	ListLastPurchases(ctx context.Context, materialIds []uuid.UUID) ([]ListLastPurchasesRow, error)
 	ListLatestReportedUsageItemsForRuns(ctx context.Context, runIds []uuid.UUID) ([]MachineRunReportedUsageItem, error)
 	// The segments of the latest report revision, with the article of the spool each one resolved to.
 	ListLatestReportedUsageSegmentsForRuns(ctx context.Context, runIds []uuid.UUID) ([]ListLatestReportedUsageSegmentsForRunsRow, error)
@@ -328,6 +330,10 @@ type Querier interface {
 	ListRuns(ctx context.Context, arg ListRunsParams) ([]ListRunsRow, error)
 	// The runs that went into the bin together with the job (same moment), locked for the restore.
 	ListRunsDeletedWithJob(ctx context.Context, arg ListRunsDeletedWithJobParams) ([]MachineRun, error)
+	// Jobs before their runs, the order every job operation locks in.
+	ListRunsInLockOrder(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
+	// The runs whose recorded material comes from a spool now, the latest first.
+	ListSpoolPrints(ctx context.Context, spoolID uuid.UUID) ([]ListSpoolPrintsRow, error)
 	// Active rates of one type in the pricing groups where the other type has none, neither the group's own nor a normal one.
 	ListTypeRatesMissingInType(ctx context.Context, arg ListTypeRatesMissingInTypeParams) ([]PricingRule, error)
 	ListUnregisteredSpoolsByIDs(ctx context.Context, ids []uuid.UUID) ([]UnregisteredSpool, error)

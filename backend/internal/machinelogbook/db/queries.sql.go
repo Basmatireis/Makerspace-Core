@@ -5854,6 +5854,39 @@ func (q *Queries) ListKioskPriceTypeProcesses(ctx context.Context) ([]MaterialTy
 	return items, nil
 }
 
+const listLastPurchases = `-- name: ListLastPurchases :many
+SELECT DISTINCT ON (material_id) material_id, unit_acquisition_cost, occurred_at FROM inventory_transactions
+WHERE material_id = ANY($1::uuid[]) AND kind = 'purchase' AND total_purchase_price > 0 AND deleted_at IS NULL
+ORDER BY material_id, occurred_at DESC, id DESC
+`
+
+type ListLastPurchasesRow struct {
+	MaterialID          uuid.UUID
+	UnitAcquisitionCost pgtype.Numeric
+	OccurredAt          time.Time
+}
+
+// The latest purchase with a price per article.
+func (q *Queries) ListLastPurchases(ctx context.Context, materialIds []uuid.UUID) ([]ListLastPurchasesRow, error) {
+	rows, err := q.db.Query(ctx, listLastPurchases, materialIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLastPurchasesRow{}
+	for rows.Next() {
+		var i ListLastPurchasesRow
+		if err := rows.Scan(&i.MaterialID, &i.UnitAcquisitionCost, &i.OccurredAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLatestReportedUsageItemsForRuns = `-- name: ListLatestReportedUsageItemsForRuns :many
 SELECT i.id, i.run_id, i.source_printer_event_id, i.report_revision, i.line_number, i.slicer_filament_id, i.extruder, i.input_unit_external_id, i.slot_external_id, i.planned_quantity_g, i.planned_length_mm, i.estimated_quantity_g, i.material_id, i.spool_id, i.method, i.calculation_version, i.quality, i.created_at, i.customer_assignment_id, i.unregistered_spool_id FROM machine_run_reported_usage_items i
 WHERE i.run_id = ANY($1::uuid[])
@@ -8265,6 +8298,85 @@ func (q *Queries) ListRunsDeletedWithJob(ctx context.Context, arg ListRunsDelete
 			&i.ArtifactManual,
 			&i.FormerJobID,
 			&i.PlateNumber,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRunsInLockOrder = `-- name: ListRunsInLockOrder :many
+SELECT id FROM machine_runs WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY job_id NULLS FIRST, id
+`
+
+// Jobs before their runs, the order every job operation locks in.
+func (q *Queries) ListRunsInLockOrder(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listRunsInLockOrder, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSpoolPrints = `-- name: ListSpoolPrints :many
+SELECT r.id AS run_id, r.display_id AS run_display_id, r.file_name, r.job_id, j.display_id AS job_display_id, m.name AS machine_name,
+       COALESCE(r.ended_at, r.started_at, r.first_observed_at)::timestamptz AS printed_at, sum(u.quantity)::numeric AS quantity_g
+FROM machine_run_usages u
+JOIN machine_runs r ON r.id = u.run_id AND r.deleted_at IS NULL
+JOIN machines m ON m.id = r.machine_id
+LEFT JOIN machine_jobs j ON j.id = r.job_id
+WHERE u.spool_id = $1::uuid AND u.active AND (r.job_id IS NULL OR j.deleted_at IS NULL)
+GROUP BY r.id, j.id, m.id
+ORDER BY printed_at DESC, r.id DESC
+LIMIT 200
+`
+
+type ListSpoolPrintsRow struct {
+	RunID        uuid.UUID
+	RunDisplayID string
+	FileName     *string
+	JobID        *uuid.UUID
+	JobDisplayID *string
+	MachineName  string
+	PrintedAt    time.Time
+	QuantityG    pgtype.Numeric
+}
+
+// The runs whose recorded material comes from a spool now, the latest first.
+func (q *Queries) ListSpoolPrints(ctx context.Context, spoolID uuid.UUID) ([]ListSpoolPrintsRow, error) {
+	rows, err := q.db.Query(ctx, listSpoolPrints, spoolID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSpoolPrintsRow{}
+	for rows.Next() {
+		var i ListSpoolPrintsRow
+		if err := rows.Scan(
+			&i.RunID,
+			&i.RunDisplayID,
+			&i.FileName,
+			&i.JobID,
+			&i.JobDisplayID,
+			&i.MachineName,
+			&i.PrintedAt,
+			&i.QuantityG,
 		); err != nil {
 			return nil, err
 		}
