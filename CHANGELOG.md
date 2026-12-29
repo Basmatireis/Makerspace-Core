@@ -32,6 +32,7 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ### Changed
 
+- **More room for the content on every page.** Title, tabs and buttons of a page stand in the black bar at the top instead of a banner of their own, and stay there while scrolling. Tabs that do not fit beside the title get a slim row below it; on phones the title has its own row. Only pages below a menu entry show the way back. The picture of a person in the header is the button to change it.
 - **Add several jobs to an order at once.** Add item › Finished jobs on a draft order has checkboxes, also for all jobs shown. If a job is refused, the ones before it are on the order and the rest stay selected.
 - **Purchases and projects can be changed, taken back and deleted.** Nothing is a dead end after a decline: management can ask for changes with a reason, and the requester changes the purchase or project and asks again. Approved purchases can still be changed or deleted until something is bought, projects can be stopped, reopened and deleted, and a purchase that fits into the plan of a running project is approved at once. Every row and project shows the next step.
 - **Three offers by the price of one piece.** Plan items have a number of pieces. The project threshold counts the total, the offers threshold the price of one piece. A project's budget can be that of any group, the shared one or money from elsewhere, and a project no longer needs a working group.

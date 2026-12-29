@@ -279,7 +279,6 @@ export function SupervisorStaffingPage() {
   const currentUser = useCurrentUser();
   const [params, setParams] = useSearchParams();
   const canManage = hasPermission(currentUser, PermissionId.open_daysmanage);
-  const canOpenPeople = hasPermission(currentUser, PermissionId.peoplereadall);
   const canReadPeriods = hasAnyPermission(currentUser, [PermissionId.open_daysread, PermissionId.open_daysmanage]);
   const periodsQuery = useQuery(staffingPeriodsOptions(canReadPeriods));
   // Drafts are for the people who plan open days; the API already leaves them out for everyone else.
@@ -289,7 +288,6 @@ export function SupervisorStaffingPage() {
   return (
     <PageShell
       title="Staffing"
-      breadcrumbs={[canOpenPeople ? { label: 'People', to: '/people' } : { label: 'People' }, { label: 'Staffing' }]}
       width="wide"
       className="supervisor-staffing-page"
       tabs={

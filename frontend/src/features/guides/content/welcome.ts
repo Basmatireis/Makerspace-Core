@@ -43,7 +43,7 @@ export const welcome: GuideDefinition = {
       id: 'dashboard',
       title: 'Your dashboard',
       body: 'The dashboard is your starting point. It shows what is coming up for you and what needs your attention.',
-      target: '[data-page-shell] .page-header',
+      target: '.page-header',
       placement: 'bottom',
     },
     {
@@ -58,7 +58,7 @@ export const welcome: GuideDefinition = {
       id: 'more',
       title: 'The help center',
       body: "You're now in the help center. It lists the tours for the areas you work in, and you can start any of them again at any time.",
-      target: '[data-page-shell] .page-header',
+      target: '.page-header',
       placement: 'bottom',
     },
   ],

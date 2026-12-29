@@ -448,7 +448,6 @@ export function MachinesPage() {
     <PageShell
       title="Machines"
       width="wide"
-      breadcrumbs={[{ label: 'Workshop', to: machineLogbookPaths.home() }, { label: 'Machines' }]}
       tabs={
         <PageSectionTabs
           label="Machine sections"

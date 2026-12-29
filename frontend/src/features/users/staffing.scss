@@ -30,7 +30,7 @@
   display: flex;
   justify-content: flex-end;
   // "Show all in the table" scrolls here, below the fixed header.
-  scroll-margin-block-start: 4rem;
+  scroll-margin-block-start: calc(var(--app-top) + #{$spacing-05});
 }
 
 .st-avatar {

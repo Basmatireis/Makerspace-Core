@@ -187,10 +187,7 @@ function JobDetail({ job }: { job: MachineJob }) {
         </span>
       }
       width="wide"
-      breadcrumbs={[
-        { label: 'Workshop', to: machineLogbookPaths.home() },
-        { label: 'Jobs', to: machineLogbookPaths.jobs() },
-      ]}
+      breadcrumbs={[{ label: 'Jobs', to: machineLogbookPaths.jobs() }]}
       actions={
         <>
           {canEdit && (
@@ -482,10 +479,7 @@ export function JobDetailPage() {
     <PageShell
       title={notFound ? 'Job not found' : 'Job'}
       width="wide"
-      breadcrumbs={[
-        { label: 'Workshop', to: machineLogbookPaths.home() },
-        { label: 'Jobs', to: machineLogbookPaths.jobs() },
-      ]}
+      breadcrumbs={[{ label: 'Jobs', to: machineLogbookPaths.jobs() }]}
     >
       {notFound ? (
         <EmptyState

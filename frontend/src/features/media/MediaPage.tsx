@@ -210,7 +210,6 @@ export function MediaPage() {
     <PageShell
       title="Media"
       width="wide"
-      breadcrumbs={[{ label: 'Communication' }]}
       actions={
         <>
           {canManage && (

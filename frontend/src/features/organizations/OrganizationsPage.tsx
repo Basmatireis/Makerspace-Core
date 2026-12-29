@@ -99,7 +99,7 @@ export function OrganizationsPage() {
   ];
 
   return (
-    <PageShell title="Organizations" width="wide" breadcrumbs={[{ label: 'People' }, { label: 'Organizations' }]}>
+    <PageShell title="Organizations" width="wide">
       <QueryBoundary query={query} errorMessage="Organizations could not be loaded.">
         {(page) => (
           <DirectoryTable

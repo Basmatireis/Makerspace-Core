@@ -416,7 +416,7 @@ function OrdersTable({ orders }: { orders: Order[] }) {
     </div>
   );
   return (
-    <PageShell className="sales-page" title="Orders" width="wide" breadcrumbs={ORDERS_CRUMBS} tabs={tabs}>
+    <PageShell className="sales-page" title="Orders" width="wide" tabs={tabs}>
       <ListWithPanel
         panelLabel="Order details"
         panel={
@@ -554,14 +554,12 @@ function OrdersTable({ orders }: { orders: Order[] }) {
   );
 }
 
-const ORDERS_CRUMBS = [{ label: 'Sales & payments', to: '/orders' }, { label: 'Orders' }];
-
 export function OrdersPage() {
   const query = useQuery(allOrdersQuery());
   // The table owns the page shell: its tabs under the title carry the counts of the loaded orders.
   if (query.data) return <OrdersTable orders={query.data} />;
   return (
-    <PageShell className="sales-page" title="Orders" width="wide" breadcrumbs={ORDERS_CRUMBS}>
+    <PageShell className="sales-page" title="Orders" width="wide">
       <QueryBoundary query={query} errorMessage="The orders could not be loaded.">
         {() => null}
       </QueryBoundary>

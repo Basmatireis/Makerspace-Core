@@ -132,7 +132,7 @@ function UserDetailContent({ person }: { person: Person }) {
     <Tabs selectedIndex={index} onChange={({ selectedIndex }) => selectTab(tabs[selectedIndex].key)}>
       <PageShell
         title={name}
-        breadcrumbs={[{ label: 'People', to: '/people' }, { label: name }]}
+        breadcrumbs={[{ label: 'People', to: '/people' }]}
         media={
           <PersonPhoto
             person={person}

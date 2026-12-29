@@ -1,5 +1,5 @@
 import { IconButton } from '@carbon/react';
-import { Camera } from '@carbon/icons-react';
+import { createPortal } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Person, ProfileImage } from '../../../api/generated/models';
 import { deletePersonProfileImage, getPutPersonProfileImageUrl } from '../../../api/generated/people/people';
@@ -19,7 +19,7 @@ type Props = {
   onEditingChange: (editing: boolean) => void;
 };
 
-/** The picture beside the name, with the button that opens the picture dialog. */
+/** The picture beside the name; for people who may change it, it is the button that opens the picture dialog. */
 export function PersonPhoto({ person, own, access, editing, onEditingChange }: Props) {
   const queryClient = useQueryClient();
   const notify = useNotify();
@@ -51,43 +51,50 @@ export function PersonPhoto({ person, own, access, editing, onEditingChange }: P
     mutationFn: () => deletePersonProfileImage(person.id, { expectedVersion: person.version }),
     onSuccess: refresh,
   });
+  const avatar = (
+    <PersonAvatar
+      firstName={person.firstName}
+      lastName={person.lastName}
+      profileImage={person.profileImage}
+      size="sm"
+    />
+  );
   return (
-    <span className="person-photo">
-      <PersonAvatar
-        firstName={person.firstName}
-        lastName={person.lastName}
-        profileImage={person.profileImage}
-        size="lg"
-      />
-      {access.canEditProfileImage && (
-        <span className="person-photo__edit">
-          <IconButton
-            label={person.profileImage ? 'Change picture' : 'Add picture'}
-            kind="secondary"
-            size="sm"
-            align="right"
-            disabled={upload.isPending || remove.isPending}
-            onClick={() => onEditingChange(true)}
-          >
-            <Camera />
-          </IconButton>
-        </span>
+    <>
+      {access.canEditProfileImage ? (
+        <IconButton
+          className="person-photo"
+          label={person.profileImage ? 'Change picture' : 'Add picture'}
+          kind="ghost"
+          size="md"
+          align="bottom-start"
+          disabled={upload.isPending || remove.isPending}
+          onClick={() => onEditingChange(true)}
+        >
+          {avatar}
+        </IconButton>
+      ) : (
+        avatar
       )}
-      <ProfilePictureEditor
-        id="person-profile-image"
-        open={editing}
-        onOpenChange={onEditingChange}
-        firstName={person.firstName}
-        lastName={person.lastName}
-        profileImage={person.profileImage}
-        canUpdate={access.canUpdateProfileImage}
-        canRemove={access.canRemoveProfileImage}
-        isUploading={upload.isPending}
-        isRemoving={remove.isPending}
-        removeError={remove.error}
-        onUpload={(file) => upload.mutate(file)}
-        onRemove={() => remove.mutate()}
-      />
-    </span>
+      {/* The header of the app is always dark and lies over the page; the dialog belongs to neither. */}
+      {createPortal(
+        <ProfilePictureEditor
+          id="person-profile-image"
+          open={editing}
+          onOpenChange={onEditingChange}
+          firstName={person.firstName}
+          lastName={person.lastName}
+          profileImage={person.profileImage}
+          canUpdate={access.canUpdateProfileImage}
+          canRemove={access.canRemoveProfileImage}
+          isUploading={upload.isPending}
+          isRemoving={remove.isPending}
+          removeError={remove.error}
+          onUpload={(file) => upload.mutate(file)}
+          onRemove={() => remove.mutate()}
+        />,
+        document.body,
+      )}
+    </>
   );
 }

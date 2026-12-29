@@ -36,10 +36,7 @@ import { useCan } from './shared/useCan';
 import { allSpoolsQuery } from './spoolData';
 import './styles/inventory.scss';
 
-const crumbs = [
-  { label: 'Workshop', to: machineLogbookPaths.home() },
-  { label: 'Inventory', to: machineLogbookPaths.inventory() },
-];
+const crumbs = [{ label: 'Inventory', to: machineLogbookPaths.inventory() }];
 
 function SpoolsSection({ material, onRegister }: { material: Material; onRegister?: () => void }) {
   const allowedSpool = useSpoolPermissions();
@@ -215,11 +212,7 @@ function MaterialDetail({ material }: { material: Material }) {
       title={material.name}
       titleAdornment={<ArticleTags material={material} size="md" />}
       width="wide"
-      breadcrumbs={[
-        crumbs[0],
-        { label: 'Inventory', to: machineLogbookPaths.inventory(listTab) },
-        { label: material.name },
-      ]}
+      breadcrumbs={[{ label: 'Inventory', to: machineLogbookPaths.inventory(listTab) }]}
       actions={actions}
     >
       <div className="mj-stack">
