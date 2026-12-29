@@ -1999,9 +1999,10 @@ body.panel-sheet-open .app-main > * {
 }
 
 // The sign-in card: full-width actions, the reset link beside the password label, alternatives below a rule.
-.auth-card__wide-button {
-  width: 100%;
-  max-width: none;
+// Two classes, because style sheets of lazily loaded pages bring Carbon's button rules again, after this file.
+.auth-card__wide-button.cds--btn {
+  inline-size: 100%;
+  max-inline-size: none;
 }
 
 .auth-card__field-with-link {
