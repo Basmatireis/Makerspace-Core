@@ -23,7 +23,7 @@ import { AccountMenu } from './AccountMenu';
 import { BrandMark } from './BrandMark';
 import { AppNavigation } from './AppNavigation';
 import { PageHeaderSlot } from './pageHeaderSlot';
-import { FullPageLoading } from './PageState';
+import { PageCodeLoading } from './PageState';
 import { ToastProvider } from './toasts';
 import { useBranding } from '../features/branding/branding';
 
@@ -238,7 +238,7 @@ export function AppShell() {
                   </div>
                 </section>
               )}
-            <Suspense fallback={<FullPageLoading label="Loading page" />}>
+            <Suspense fallback={<PageCodeLoading />}>
               <PageHeaderSlot value={pageHeaderSlot}>{consentRequired ? <ConsentGate /> : <Outlet />}</PageHeaderSlot>
             </Suspense>
           </main>

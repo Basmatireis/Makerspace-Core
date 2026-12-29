@@ -63,6 +63,7 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ### Fixed
 
+- **A click in the menu shows at once.** The menu entry is marked and the old page makes way right after the click, also while the next page still loads on a slow connection. Before, nothing changed until it had arrived.
 - **Jobs planned from a print file get the same prices as other jobs,** also where a variant or a single article has a price of its own.
 - **A print is booked on the spool whose tag the printer read,** also when somebody forgot to mount it in Core; before, such a print stayed open. A tag nobody registered no longer uses up another spool that is still mounted: the print waits until the new spool is registered.
 - **Sign-in buttons keep their full width.** The buttons of the sign-in page, including those under "Alternative logins", are as wide as the fields again, also after other pages of the app have been open.

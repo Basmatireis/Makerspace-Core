@@ -77,7 +77,7 @@ export function useLogout(returnTo?: string) {
       // The login page is its own chunk. Load it before leaving, so the signed-out page is not left
       // mounted while the session query reloads and redirects to the login page without the return path.
       if (destination === '/login') await import('./LoginPage').catch(() => undefined);
-      clearPrivateQueryData();
+      clearPrivateQueryData(queryClient);
       void navigate(destination, {
         replace: true,
         state: returnTo ? { from: returnTo } : undefined,

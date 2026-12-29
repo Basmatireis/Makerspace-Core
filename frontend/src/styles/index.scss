@@ -2350,6 +2350,20 @@ body.panel-sheet-open .app-main > * {
   gap: $spacing-05;
 }
 
+.page-state--delayed {
+  animation: page-state-appear 0s 200ms both;
+}
+
+@keyframes page-state-appear {
+  from {
+    visibility: hidden;
+  }
+
+  to {
+    visibility: visible;
+  }
+}
+
 .page-state--error {
   align-items: flex-start;
   padding: $spacing-07;

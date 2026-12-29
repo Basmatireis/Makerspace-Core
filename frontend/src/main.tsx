@@ -45,7 +45,9 @@ createRoot(document.getElementById('root')!, {
     <FeatureFlags enableV12DynamicFloatingStyles>
       <QueryClientProvider client={queryClient}>
         <BrandingProvider>
-          <RouterProvider router={router} />
+          {/* As a transition, React would keep the old page and menu entry on screen until the code of the next page
+              has arrived, so a click would show nothing on a slow connection. */}
+          <RouterProvider router={router} useTransitions={false} />
         </BrandingProvider>
       </QueryClientProvider>
     </FeatureFlags>
