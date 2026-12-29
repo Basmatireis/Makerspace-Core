@@ -102,13 +102,12 @@ describe('receipt action', () => {
       }),
     );
     const saved = vi.fn();
-    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: saved }));
+    Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: saved });
     const user = userEvent.setup();
     renderRoute(<App />, `/orders/${ids.order}/receipt?payment=${ids.payment}`);
     await user.click(await screen.findByRole('button', { name: 'Download PDF' }));
     await waitFor(() => expect(saved).toHaveBeenCalled());
     expect(requested).toBe(`?paymentId=${ids.payment}`);
-    vi.unstubAllGlobals();
   });
 
   it('is not offered on a refund line', async () => {

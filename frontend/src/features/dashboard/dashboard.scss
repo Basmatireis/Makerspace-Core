@@ -52,6 +52,10 @@
   display: grid;
   gap: $spacing-05;
   margin-block-end: $spacing-05;
+
+  &:empty {
+    display: none;
+  }
 }
 
 // Every tile has the same structure: eyebrow, main value, explanation, at most one info box and one action row

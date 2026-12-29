@@ -28,10 +28,7 @@ import { unitDisplay } from '../machinelogbook/units';
 export function ReceiptPage() {
   const { orderId = '' } = useParams();
   const query = useQuery(orderQuery(orderId));
-  const crumbs = [
-    { label: 'Sales & payments', to: '/orders' },
-    { label: 'Orders', to: '/orders' },
-  ];
+  const crumbs = [{ label: 'Orders', to: '/orders' }];
   if (query.isPending) return <FullPageLoading label="Loading receipt" />;
   if (query.isError)
     return (
@@ -53,7 +50,6 @@ function Receipt({ order }: { order: Order }) {
     loaded.flatMap((result) => (result.data ? [[result.data.id, result.data] as const] : [])),
   );
   const crumbs = [
-    { label: 'Sales & payments', to: '/orders' },
     { label: 'Orders', to: '/orders' },
     { label: order.reference, to: `/orders/${order.id}` },
   ];

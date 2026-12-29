@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { NotificationRule, NotificationSettings } from '../../api/generated/models';
@@ -394,8 +394,8 @@ describe('the consent question after sign-in', () => {
   it('is not shown when nothing is pending', async () => {
     signedIn();
     renderRoute(<App />, '/dashboard');
-    const dashboard = await screen.findByRole('heading', { name: 'Dashboard' });
-    expect(within(dashboard.closest('main')!).queryByText('Which messages may we send you?')).not.toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'Dashboard' });
+    expect(screen.queryByText('Which messages may we send you?')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Which messages may we send you?' })).not.toBeInTheDocument();
   });
 });

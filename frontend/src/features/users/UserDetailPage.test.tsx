@@ -65,7 +65,7 @@ describe('User detail page', () => {
     renderRoute(<App />, `/people/${otherPersonId}`);
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Grace Hopper' })).toBeInTheDocument();
-    expect(within(screen.getByLabelText('Breadcrumb')).getByText('Grace Hopper')).toBeInTheDocument();
+    expect(within(screen.getByLabelText('Breadcrumb')).getByRole('link', { name: 'People' })).toBeInTheDocument();
     const details = screen.getByRole('form', { name: 'Details' });
     expect(within(details).getByRole('button', { name: 'Save' })).toBeDisabled();
     const phone = within(details).getByLabelText('Phone');

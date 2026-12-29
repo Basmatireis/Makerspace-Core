@@ -59,10 +59,7 @@ type Dialog =
   | 'invoice'
   | 'discard'
   | null;
-const crumbs = [
-  { label: 'Sales & payments', to: '/orders' },
-  { label: 'Orders', to: '/orders' },
-];
+const crumbs = [{ label: 'Orders', to: '/orders' }];
 
 export function OrderDetailPage() {
   const { orderId = '' } = useParams();

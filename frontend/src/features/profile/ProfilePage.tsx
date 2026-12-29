@@ -49,7 +49,6 @@ export function ProfilePage() {
     >
       <PageShell
         title={name}
-        breadcrumbs={[{ label: 'Your account' }]}
         media={
           <PersonPhoto person={person} own access={access} editing={editingPhoto} onEditingChange={setEditingPhoto} />
         }

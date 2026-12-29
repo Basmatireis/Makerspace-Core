@@ -30,6 +30,7 @@ import { Link, useParams } from 'react-router-dom';
 import type { SignageDisplay, SignageDisplayGroup, SignageDisplayList } from '../../api/generated/models';
 import { publishSignageDisplayGroup } from '../../api/generated/signage/signage';
 import { ApiError } from '../../api/http-client';
+import type { PageCrumb } from '../../app/PageHeader';
 import { PageShell } from '../../app/PageShell';
 import { EmptyState, ErrorState, FullPageLoading } from '../../app/PageState';
 import { RowActions } from '../../app/RowActions';
@@ -58,7 +59,7 @@ import { PlaybackTab } from './PlaybackTab';
 export function GroupDetailPage() {
   const { groupId = '' } = useParams();
   const query = useQuery(groupQuery(groupId));
-  const crumbs = [{ label: 'Communication' }, { label: 'Displays', to: signagePaths.displays }];
+  const crumbs = [{ label: 'Displays', to: signagePaths.displays }];
   if (query.isPending)
     return (
       <PageShell title="Group" width="wide" breadcrumbs={crumbs}>
@@ -83,7 +84,7 @@ export function GroupDetailPage() {
   return <Detail group={query.data} crumbs={crumbs} />;
 }
 
-function Detail({ group, crumbs }: { group: SignageDisplayGroup; crumbs: { label: string; to?: string }[] }) {
+function Detail({ group, crumbs }: { group: SignageDisplayGroup; crumbs: PageCrumb[] }) {
   const queryClient = useQueryClient();
   const user = useCurrentUser();
   const refresh = useRefreshGroup(group.id);

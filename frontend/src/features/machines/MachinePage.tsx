@@ -139,10 +139,7 @@ export function MachinePage() {
   const { canPublish } = useWebsiteRights();
   const website = useQuery({ ...websiteMachinesQuery(), enabled: canPublish });
 
-  const breadcrumbs = [
-    { label: 'Workshop', to: machineLogbookPaths.home() },
-    { label: 'Machines', to: machineLogbookPaths.machines() },
-  ];
+  const breadcrumbs = [{ label: 'Machines', to: machineLogbookPaths.machines() }];
   if (machine.isError && machine.error instanceof ApiError && machine.error.status === 404) {
     return (
       <PageShell title="Machine not found" breadcrumbs={breadcrumbs} width="wide">
@@ -186,7 +183,7 @@ export function MachinePage() {
       key={item.id}
       title={item.name}
       width="wide"
-      breadcrumbs={[...breadcrumbs, { label: item.name }]}
+      breadcrumbs={breadcrumbs}
       actions={item.canChange && <Button onClick={() => setDialog('status')}>Change status</Button>}
       tabs={
         <PageSectionTabs

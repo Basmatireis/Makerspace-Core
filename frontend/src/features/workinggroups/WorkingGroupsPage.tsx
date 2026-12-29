@@ -58,7 +58,6 @@ export function WorkingGroupsPage() {
     <PageShell
       title={all ? 'All groups' : selected.name}
       width="wide"
-      breadcrumbs={[{ label: 'Working groups', to: '/working-groups' }]}
       actions={
         !all &&
         editableWorkingGroups(currentUser, [selected]).length > 0 && (
