@@ -191,7 +191,7 @@ HTU Graz pays only against its own signed forms. The app fills in HTU's **origin
 
 **Invoices.** "Hand in the invoice" makes an Eingangsrechnung from one invoice and the purchases it covers. A person's invoices for the same project can share a form (up to 8) while it is unsigned. The **original** is the form in which the invoice arrived: a mail or PDF is the original as a file, a paper invoice has to be handed in on paper, and the app says so until it is done. Withdrawing a form opens its purchases again.
 
-**Newer versions.** When HTU publishes a new form, a finance manager uploads it in the rules (`uploadWorkingGroupFormTemplate`). The app checks that every field it fills in still exists (422 `form_fields_missing` lists the missing ones). The built-in form can be restored at any time. PDFs people upload are read with a time limit and without network access.
+**Newer versions.** When HTU publishes a new form, a finance manager uploads it in the rules (`uploadWorkingGroupFormTemplate`). The app checks that every field it fills in still exists (422 `form_fields_missing` lists the missing ones). The built-in form can be restored at any time. PDFs people upload are read with a time limit and without network access. The font of HTU's forms knows Latin-1 only, so other characters are written differently on them (€ as EUR, č as c) and an emoji is left out; the app itself keeps the text as it was typed.
 
 **Account numbers.** An IBAN is typed for each form and never filled in from an earlier one. Only the payee, whoever created the form and finance managers see it and the PDF that shows it. When the money arrived or HTU declined, the IBAN and the signed copy that shows it are deleted; the same happens when the person is deleted.
 

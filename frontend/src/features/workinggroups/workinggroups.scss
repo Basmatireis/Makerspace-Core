@@ -1866,6 +1866,39 @@
   }
 }
 
+// Beside the panel or the steps of a project a list can be too narrow for all columns: the group goes below the item.
+.wg-list,
+.wg-sublist {
+  container: wg-list / inline-size;
+}
+
+@media (min-width: 66rem) {
+  @container wg-list (max-width: 48rem) {
+    .wg-line .wg-prow--group {
+      grid-template-columns: 6rem minmax(0, 1fr) 7.5rem;
+      row-gap: 0;
+    }
+
+    .wg-line .wg-prow--group > .wg-lfrom {
+      grid-area: 2 / 2;
+      @include type-style('helper-text-01');
+    }
+
+    .wg-line .wg-subrow > .wg-lfrom {
+      padding-inline-start: 1.375rem;
+    }
+
+    .wg-line .wg-prow--group > .wg-pamount,
+    .wg-line .wg-prow--group > .wg-track {
+      grid-row: 1 / span 2;
+    }
+
+    .wg-line .wg-prow--group.wg-lrow--head > :nth-child(3) {
+      display: none;
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Forms for HTU and invoices
 // ---------------------------------------------------------------------------------------------------------------
