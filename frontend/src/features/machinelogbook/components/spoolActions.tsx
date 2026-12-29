@@ -1,4 +1,4 @@
-/* eslint-disable react-refresh/only-export-components -- the spool dialogs and the permission helper belong together */
+/* eslint-disable react-refresh/only-export-components -- the spool dialogs and the list of actions belong together */
 import { useMutation, useQuery } from '@tanstack/react-query';
 import type { FilamentSpool } from '../../../api/generated/models';
 import { unmountPrinterSpool } from '../../../api/generated/printing/printing';
@@ -11,25 +11,11 @@ import { RetireSpoolModal } from '../dialogs/RetireSpoolModal';
 import { WeighSpoolModal } from '../dialogs/WeighSpoolModal';
 import { materialQuery } from '../queries';
 import { useNotify } from '../shared/toasts';
-import { useCan } from '../shared/useCan';
+import type { useSpoolPermissions } from '../shared/useSpoolPermissions';
 import { spoolErrorMessage, useRefreshInventory } from '../spoolData';
 import { isRetired, mountText } from './spoolShared';
 
 export type SpoolDialog = 'weigh' | 'retire' | 'edit' | 'identifier' | 'mount' | 'unmount' | 'restore' | 'purge';
-
-/** What the person may do with spools. Weighing, retiring and restoring also need `inventory.correct`. */
-export function useSpoolPermissions() {
-  const can = useCan();
-  const spools = can('filament_spools.manage');
-  return {
-    /** Weigh, retire and restore: spool and stock-correction permissions. */
-    move: spools && can('inventory.correct'),
-    /** Descriptive fields and identifiers. */
-    edit: spools,
-    mount: can('printer_slots.assign') && can('machines.read'),
-    purge: spools && can('inventory.delete'),
-  };
-}
 
 /** Which actions a spool offers, in menu order. */
 export function spoolActionsFor(spool: FilamentSpool, allowed: ReturnType<typeof useSpoolPermissions>) {

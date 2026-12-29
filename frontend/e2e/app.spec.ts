@@ -471,6 +471,11 @@ async function installApi(page: Page, state: ApiState) {
       return;
     }
 
+    if (path === '/api/v1/auth/email-code/finish' && request.method() === 'POST') {
+      await json(route, { waiting: true });
+      return;
+    }
+
     if (path === '/api/v1/auth/email-code/login' && request.method() === 'POST') {
       const body = request.postDataJSON() as { email: string; code: string };
       if (body.code !== '123456') {

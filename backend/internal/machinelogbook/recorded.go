@@ -10,6 +10,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	machinelogbookdb "github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook/db"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/optional"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
@@ -121,7 +122,7 @@ func (s *Service) consumeReportedUsage(
 		return false, err
 	}
 	if len(items) != 0 {
-		return s.consumeItemizedReportedUsage(ctx, tx, q, actor, run, items)
+		return s.consumeItemizedReportedUsage(ctx, tx, q, actor, run, items, nil, nil)
 	}
 	if !run.ReportedQuantityG.Valid || run.ReportedQuantityBasis == nil || run.ReportedSpoolID == nil ||
 		run.ReportedEventID == nil {
@@ -207,6 +208,21 @@ func (s *Service) consumeReportedUsage(
 	return true, nil
 }
 
+// reportedUsageTarget limits a booking to what one source fed: a spool that was registered after the print, or an
+// unregistered spool that belongs to a customer.
+type reportedUsageTarget struct {
+	spoolID, customerSpoolID *uuid.UUID
+}
+
+func (t reportedUsageTarget) covers(spoolID, unregisteredID *uuid.UUID) bool {
+	if t.spoolID != nil {
+		return spoolID != nil && *spoolID == *t.spoolID
+	}
+	return unregisteredID != nil && t.customerSpoolID != nil && *unregisteredID == *t.customerSpoolID
+}
+
+// consumeItemizedReportedUsage books the lines of the latest report. With a target it books only that source's lines,
+// also when the rest of the report was booked before, and leaves every other usage of the run alone.
 func (s *Service) consumeItemizedReportedUsage(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -214,6 +230,8 @@ func (s *Service) consumeItemizedReportedUsage(
 	actor authorization.Principal,
 	run machinelogbookdb.MachineRun,
 	items []machinelogbookdb.MachineRunReportedUsageItem,
+	target *reportedUsageTarget,
+	requestID *uuid.UUID,
 ) (bool, error) {
 	eventID := items[0].SourcePrinterEventID
 	old, err := q.ListActiveRunUsagesForUpdate(ctx, run.ID)
@@ -227,14 +245,22 @@ func (s *Service) consumeItemizedReportedUsage(
 	if err != nil {
 		return false, err
 	}
-	if provenance.StaffUsage || provenance.ReportApplied || (provenance.AnyUsage && !provenance.ActiveMachineUsage) {
+	if provenance.StaffUsage || (target == nil && provenance.ReportApplied) ||
+		(provenance.AnyUsage && !provenance.ActiveMachineUsage) {
 		return false, nil
+	}
+	if target != nil {
+		old = usagesOfSpool(old, target.spoolID)
 	}
 	segmentRows, err := q.ListLatestReportedUsageSegmentsForRuns(ctx, []uuid.UUID{run.ID})
 	if err != nil {
 		return false, err
 	}
 	segments := segmentsFromRows(segmentRows)
+	customerSpools, err := customerOwnedSpools(ctx, q, items, segmentRows)
+	if err != nil {
+		return false, err
+	}
 	parsed := make([]parsedUsage, 0, len(items))
 	byKey := map[string]int{}
 	// merge adds a quantity to the usage already booked for the same source: a run holds one active usage per
@@ -306,6 +332,38 @@ func (s *Service) consumeItemizedReportedUsage(
 		add(key, item, usage)
 		return nil
 	}
+	// bookCustomerSpool is bookCustomer for a tagged spool nobody registered because it belongs to a customer.
+	bookCustomerSpool := func(item machinelogbookdb.MachineRunReportedUsageItem, id *uuid.UUID, quantity decimal.Decimal) {
+		if id == nil || !quantity.IsPositive() {
+			return
+		}
+		spool, owned := customerSpools[*id]
+		if !owned || merge("customer-spool/"+id.String(), item, quantity) {
+			return
+		}
+		add("customer-spool/"+id.String(), item, parsedUsage{
+			Ownership:            string(OwnershipExternal),
+			Quantity:             quantity,
+			ExternalMaterialName: optional.Of(unregisteredSpoolName(spool)),
+		})
+	}
+	// bookSource books a line or segment on whatever fed it.
+	bookSource := func(
+		item machinelogbookdb.MachineRunReportedUsageItem,
+		spoolID, customerAssignmentID, unregisteredID *uuid.UUID,
+		quantity decimal.Decimal,
+	) error {
+		if target != nil && !target.covers(spoolID, unregisteredID) {
+			return nil
+		}
+		if err := book(item, spoolID, quantity); err != nil {
+			return err
+		}
+		if spoolID == nil {
+			bookCustomerSpool(item, unregisteredID, quantity)
+		}
+		return bookCustomer(item, customerAssignmentID, quantity)
+	}
 	for _, item := range items {
 		if item.SourcePrinterEventID != eventID || !item.EstimatedQuantityG.Valid ||
 			EstimateQuality(item.Quality) == EstimateQualityUnresolved {
@@ -322,20 +380,18 @@ func (s *Service) consumeItemizedReportedUsage(
 				if parseErr != nil {
 					continue
 				}
-				if err = book(item, segment.SpoolID, quantity); err != nil {
-					return false, err
-				}
-				if err = bookCustomer(item, segment.CustomerAssignmentID, quantity); err != nil {
+				if err = bookSource(
+					item, segment.SpoolID, segment.CustomerAssignmentID, segment.UnregisteredSpoolID, quantity,
+				); err != nil {
 					return false, err
 				}
 			}
 			continue
 		}
 		quantity := decimalFromNumeric(item.EstimatedQuantityG)
-		if err = book(item, item.SpoolID, quantity); err != nil {
-			return false, err
-		}
-		if err = bookCustomer(item, item.CustomerAssignmentID, quantity); err != nil {
+		if err = bookSource(
+			item, item.SpoolID, item.CustomerAssignmentID, item.UnregisteredSpoolID, quantity,
+		); err != nil {
 			return false, err
 		}
 	}
@@ -361,7 +417,7 @@ func (s *Service) consumeItemizedReportedUsage(
 		old,
 		parsed,
 		occurredAt,
-		nil,
+		requestID,
 	); err != nil {
 		var appErr *apperror.Error
 		if errors.As(err, &appErr) && appErr.HTTPStatus == 409 {

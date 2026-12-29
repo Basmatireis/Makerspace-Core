@@ -21,6 +21,7 @@
 import type { Decimal } from './decimal';
 import type { MachineRunReportedUsageItemQuality } from './machineRunReportedUsageItemQuality';
 import type { MachineRunReportedUsageSegment } from './machineRunReportedUsageSegment';
+import type { UnregisteredFilamentSpoolReference } from './unregisteredFilamentSpoolReference';
 import type { UUIDv7 } from './uUIDv7';
 
 export interface MachineRunReportedUsageItem {
@@ -60,6 +61,8 @@ export interface MachineRunReportedUsageItem {
   quality: MachineRunReportedUsageItemQuality;
   /** True when the line was fed from customer filament mounted in its slot: it has no spool and is booked as customer material. */
   customerFilament?: boolean;
+  /** The tagged spool that fed this line and that nobody has registered yet; registering it books the quantity. */
+  unregisteredSpool?: UnregisteredFilamentSpoolReference | null;
   /**
      * The spools that fed this line in time order, when two or more did during the print (an AMS refill, a reloaded tray, a new RFID tag); empty otherwise. A line with segments has no spool of its own: each segment is booked on its own spool with its own quantity, and the segments' quantities add up to the line's.
      * @maxItems 24

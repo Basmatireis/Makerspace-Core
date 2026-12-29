@@ -191,6 +191,9 @@ paths:
         `202` for known, unknown, ineligible, blocked and rate-limited addresses; the account is looked up and the
         code issued and mailed only after the answer, so neither the answer nor its timing tells whether the address
         belongs to an account. The code works only for `POST /auth/email-code/login`, not at a kiosk.
+        The mail also has a link to `/sign-in-link` with address and code in the fragment. It may be opened on any
+        device: once confirmed there (`POST /auth/email-code/approve`), the browser that asked signs in with
+        `POST /auth/email-code/finish` and the cookie set here, which every address gets.
       security: []
       requestBody:
         required: true
@@ -202,6 +205,9 @@ paths:
           description: Request accepted without disclosing account or delivery state.
           headers:
             Cache-Control: {$ref: "#/components/headers/NoStore"}
+            Set-Cookie:
+              description: HttpOnly secret of this browser's request, ten minutes.
+              schema: {type: string}
         "400": {$ref: "#/components/responses/BadRequest"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
@@ -253,6 +259,99 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /auth/email-code/lookup:
+    post:
+      tags: [Authentication]
+      operationId: readEmailLoginLink
+      summary: Who asked for a sign-in mail
+      description: |
+        For the page the emailed link opens. Tells which device asked and when, without using the code up. A code that
+        cannot be used answers `401 invalid_credentials` and counts like a wrong code at `POST /auth/email-code/login`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailLoginLinkRequest"}
+      responses:
+        "200":
+          description: The request behind the mail.
+          headers:
+            Cache-Control: {$ref: "#/components/headers/NoStore"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EmailLoginLink"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /auth/email-code/approve:
+    post:
+      tags: [Authentication]
+      operationId: approveEmailLogin
+      summary: Let the browser that asked for a sign-in mail sign in
+      description: |
+        Call it only after the person confirmed with a press, never when the link is opened: mail scanners open links
+        too, and somebody else may have asked. Codes count as at `POST /auth/email-code/login`. Approving again changes
+        nothing. Audited as `auth.email_code_login_approved`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailLoginLinkRequest"}
+      responses:
+        "204": {description: Approved.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /auth/email-code/finish:
+    post:
+      tags: [Authentication]
+      operationId: finishEmailLogin
+      summary: Sign in the browser that asked for a mail once its link was confirmed
+      description: |
+        The browser asks every few seconds with the cookie from `POST /auth/email-code`. `200` means not yet, also for
+        an address without an account; `waiting` is false when there is nothing to wait for any more. Otherwise it
+        answers like `POST /auth/email-code/login`, second factor included, which is asked for in this browser.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/FinishEmailLoginRequest"}
+      responses:
+        "200":
+          description: Not confirmed yet.
+          headers:
+            Cache-Control: {$ref: "#/components/headers/NoStore"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EmailLoginWaiting"}
+        "204":
+          description: Session created. The browser receives session and CSRF cookies.
+          headers:
+            Cache-Control: {$ref: "#/components/headers/NoStore"}
+            Set-Cookie:
+              description: Session and CSRF cookies. Multiple Set-Cookie headers may be sent.
+              schema: {type: string}
+        "202":
+          description: Confirmed; a second factor is required before a session is created.
+          headers:
+            Cache-Control: {$ref: "#/components/headers/NoStore"}
+            Set-Cookie:
+              description: HttpOnly pending-login cookie.
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SecondFactorRequired"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /auth/methods/email-code:
@@ -12219,7 +12318,8 @@ paths:
       description: >-
         Requires `filament_spools.manage` and `inventory.articles.manage`. The spool gets the label
         S-<TYPECODE>-<VARIANT>-<COLOUR>-<NN> of its article, NN being the smallest number no active spool with the same
-        prefix uses.
+        prefix uses. When printers already used the spool (see listUnregisteredFilamentSpools), what those prints used is
+        added to the net weight and booked from the spool at once, and their jobs are priced again.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateFilamentSpoolRequest"}}}}
       responses:
@@ -12243,6 +12343,42 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /filament-spools/unregistered:
+    get:
+      tags: [Filament Spools]
+      operationId: listUnregisteredFilamentSpools
+      summary: List spools that printed before anybody registered them
+      description: >-
+        Requires `inventory.read`, `machines.read` and `machine_jobs.read`. A printer read the spool's RFID tag, but no spool carries it.
+        Core remembers the spool and the prints it fed and books nothing. Registering a spool with the tag (any way of registering or
+        tagging one) books those prints on it; markUnregisteredFilamentSpoolAsCustomer books them as customer material. Spools whose prints
+        staff settled by hand are left out. The latest used spool comes first.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: Unregistered spools., content: {application/json: {schema: {$ref: "#/components/schemas/UnregisteredFilamentSpoolList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /filament-spools/unregistered/{unregisteredSpoolId}/customer:
+    parameters:
+      - {name: unregisteredSpoolId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Filament Spools]
+      operationId: markUnregisteredFilamentSpoolAsCustomer
+      summary: Say that an unregistered spool belongs to a customer
+      description: >-
+        Requires `filament_spools.manage` and `machine_jobs.edit`. The prints of the spool, later ones too, are booked as customer material:
+        no stock moves and jobs do not charge it. Registering the spool afterwards applies to later prints only.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "204": {description: The spool belongs to a customer.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /filament-spools/{spoolId}:
@@ -18652,6 +18788,37 @@ components:
       pattern: "^[0-9]{6}$"
       writeOnly: true
       description: The six-digit code from the mail.
+
+    EmailLoginLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [email, code]
+      properties:
+        email: {$ref: "#/components/schemas/Email"}
+        code: {$ref: "#/components/schemas/EmailLoginCode"}
+
+    EmailLoginLink:
+      type: object
+      additionalProperties: false
+      required: [device, requestedAt, sameBrowser, waiting]
+      properties:
+        device: {type: string, nullable: true, description: "Browser and system that asked, such as `Firefox, Windows`."}
+        requestedAt: {type: string, format: date-time}
+        sameBrowser: {type: boolean, description: "This browser asked for the mail itself."}
+        waiting: {type: boolean, description: "A browser asked. False for a mail an administrator sent; it can only sign in the browser that opens it."}
+
+    FinishEmailLoginRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        purpose: {$ref: "#/components/schemas/SessionRestriction"}
+
+    EmailLoginWaiting:
+      type: object
+      additionalProperties: false
+      required: [waiting]
+      properties:
+        waiting: {type: boolean}
 
     EmailCodeLoginRequest:
       type: object
@@ -26609,7 +26776,7 @@ components:
       required: [materialId, initialNetWeightG, stockMode, occurredAt, expectedInventoryVersion]
       properties:
         materialId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: A filament article (409 material_not_filament otherwise).}
-        initialNetWeightG: {$ref: "#/components/schemas/Decimal"}
+        initialNetWeightG: {allOf: [{$ref: "#/components/schemas/Decimal"}], description: What is on the spool now. It must be positive unless earlier prints of the spool are booked on it.}
         stockMode:
           type: string
           enum: [new_acquisition, existing_stock]
@@ -27015,6 +27182,53 @@ components:
         observedAt: {type: string, format: date-time}
         spool: {allOf: [{$ref: "#/components/schemas/DetectedSpoolTagSpool"}], nullable: true, description: "The active spool that already carries this tray: matched by trayUuid against a bambu_tray_uuid identifier first and, when that finds none or the tray has no trayUuid, by tagUid against an nfc identifier."}
 
+    UnregisteredFilamentSpoolList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/UnregisteredFilamentSpool"}}
+
+    UnregisteredFilamentSpool:
+      type: object
+      additionalProperties: false
+      required: [id, tagUid, trayUuid, materialType, subBrand, colorHex, productCode, machineName, firstUsedAt, lastUsedAt, usedG, runs]
+      description: What the printer read describes the filament; it is a hint for the person who registers the spool.
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        tagUid: {type: string, minLength: 1, maxLength: 255, nullable: true, description: The RFID chip UID. At least one of tagUid and trayUuid is set.}
+        trayUuid: {type: string, minLength: 1, maxLength: 255, nullable: true, description: The spool's own identifier (Bambu tray_uuid).}
+        materialType: {type: string, nullable: true}
+        subBrand: {type: string, nullable: true}
+        colorHex: {type: string, pattern: "^[0-9A-F]{6}$", nullable: true}
+        productCode: {type: string, maxLength: 40, nullable: true}
+        machineName: {type: string, nullable: true, description: The printer that used the spool last.}
+        firstUsedAt: {type: string, format: date-time}
+        lastUsedAt: {type: string, format: date-time}
+        usedG: {allOf: [{$ref: "#/components/schemas/Decimal"}], description: Grams the listed runs used and nothing accounts for yet.}
+        runs: {type: array, items: {$ref: "#/components/schemas/UnregisteredFilamentSpoolRun"}}
+
+    UnregisteredFilamentSpoolRun:
+      type: object
+      additionalProperties: false
+      required: [id, displayId, jobId, jobDisplayId, endedAt, quantityG]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        displayId: {type: string}
+        jobId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        jobDisplayId: {type: string, nullable: true}
+        endedAt: {type: string, format: date-time, nullable: true}
+        quantityG: {$ref: "#/components/schemas/Decimal"}
+
+    UnregisteredFilamentSpoolReference:
+      type: object
+      additionalProperties: false
+      required: [id, name, colorHex]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string, description: What the printer calls the filament.}
+        colorHex: {type: string, pattern: "^[0-9A-F]{6}$", nullable: true}
+
     DetectedSpoolTagSpool:
       type: object
       additionalProperties: false
@@ -27220,6 +27434,7 @@ components:
         calculationVersion: {type: string, maxLength: 80}
         quality: {type: string, enum: [high, medium, low, unresolved]}
         customerFilament: {type: boolean, description: "True when the line was fed from customer filament mounted in its slot: it has no spool and is booked as customer material."}
+        unregisteredSpool: {allOf: [{$ref: "#/components/schemas/UnregisteredFilamentSpoolReference"}], nullable: true, description: "The tagged spool that fed this line and that nobody has registered yet; registering it books the quantity."}
         segments:
           type: array
           maxItems: 24
@@ -27247,6 +27462,7 @@ components:
         spoolId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
         materialId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: The article of the resolved spool.}
         customerFilament: {type: boolean, description: "True when the segment was fed from customer filament instead of a spool."}
+        unregisteredSpool: {allOf: [{$ref: "#/components/schemas/UnregisteredFilamentSpoolReference"}], nullable: true, description: "The tagged spool that fed this segment and that nobody has registered yet; registering it books the quantity."}
 
     MachineRun:
       type: object
@@ -27323,7 +27539,8 @@ components:
         inventory_not_booked: the lines are resolved but inventory refused the booking (for example no stock); consumption_pending: the
         connector is still working on it; run_in_progress: the run has not ended; consumption_not_reported: the connector reported nothing
         and gave no reason (older connector); segment_quantity_unavailable: a line was fed by several spools and its quantity could not be
-        split between them; segment_without_spool: a segment of a line fed by several spools resolved to no spool at its start.
+        split between them; segment_without_spool: a segment of a line fed by several spools resolved to no spool at its start; spool_not_registered: the
+        printer read the RFID tag of a spool that nobody registered yet (registering it books the consumption).
       enum:
         - artifact_not_found_on_printer
         - artifact_on_internal_storage
@@ -27343,6 +27560,7 @@ components:
         - consumption_not_reported
         - segment_without_spool
         - segment_quantity_unavailable
+        - spool_not_registered
 
     MachineRunConsumptionStatus:
       type: object

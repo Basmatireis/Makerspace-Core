@@ -47,6 +47,9 @@ type Querier interface {
 	FindActiveSpoolByNFCTag(ctx context.Context, tagUid string) (uuid.UUID, error)
 	// Like LockActiveSpoolByTrayUUID without the lock.
 	FindActiveSpoolByTrayUUID(ctx context.Context, trayUuid string) (uuid.UUID, error)
+	// What staff decided about an earlier report of the run after the print: the spool that was registered with this tag, or
+	// no spool when it was a customer's. A later report revision keeps that decision.
+	FindSettledSpoolOfRun(ctx context.Context, arg FindSettledSpoolOfRunParams) (FindSettledSpoolOfRunRow, error)
 	GetAccountDisplayName(ctx context.Context, id uuid.UUID) (string, error)
 	GetActivePrinterLiveStatus(ctx context.Context, machineID uuid.UUID) (PrinterLiveStatus, error)
 	GetAssignment(ctx context.Context, arg GetAssignmentParams) (GetAssignmentRow, error)
@@ -60,6 +63,8 @@ type Querier interface {
 	GetConnectorEventBySequence(ctx context.Context, arg GetConnectorEventBySequenceParams) (PrinterEvent, error)
 	GetConnectorForUpdate(ctx context.Context, id uuid.UUID) (PrinterConnector, error)
 	GetEnrollmentByDigestForUpdate(ctx context.Context, tokenDigest []byte) (PrinterConnectorEnrollment, error)
+	// What the printer last read from a tray with this tag, for a spool that is no longer in a tray.
+	GetLatestTagObservation(ctx context.Context, arg GetLatestTagObservationParams) ([]byte, error)
 	GetObservedRunForUpdate(ctx context.Context, id uuid.UUID) (MachineRun, error)
 	// spool_id is null for customer filament.
 	GetOpenMountForSlot(ctx context.Context, slotID uuid.UUID) (GetOpenMountForSlotRow, error)
@@ -74,6 +79,7 @@ type Querier interface {
 	InsertObservedRun(ctx context.Context, arg InsertObservedRunParams) (MachineRun, error)
 	InsertReportedUsageItem(ctx context.Context, arg InsertReportedUsageItemParams) (int64, error)
 	InsertReportedUsageSegment(ctx context.Context, arg InsertReportedUsageSegmentParams) error
+	InsertUnregisteredSpool(ctx context.Context, arg InsertUnregisteredSpoolParams) error
 	ListActiveAssignments(ctx context.Context, connectorID uuid.UUID) ([]ListActiveAssignmentsRow, error)
 	// tag_uids must be lower case; the match is case-insensitive like LockActiveSpoolByNFCTag.
 	ListActiveSpoolsByNFCTags(ctx context.Context, tagUids []string) ([]ListActiveSpoolsByNFCTagsRow, error)
@@ -116,6 +122,12 @@ type Querier interface {
 	LockOpenMountForSlot(ctx context.Context, slotID uuid.UUID) (LockOpenMountForSlotRow, error)
 	LockOpenMountForSpool(ctx context.Context, spoolID *uuid.UUID) (LockOpenMountForSpoolRow, error)
 	LockPrinterSlot(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
+	// Serialises prints that report a tag nobody registered with the registration of that tag; the key is the same as in
+	// the machine logbook.
+	LockSpoolTag(ctx context.Context, value string) error
+	// The remembered spool a tag belongs to, unless it was registered. The tray UUID identifies the spool; the chip UID
+	// only a tag without one.
+	LockUnregisteredSpoolByTag(ctx context.Context, arg LockUnregisteredSpoolByTagParams) (uuid.UUID, error)
 	MachineExists(ctx context.Context, id uuid.UUID) (bool, error)
 	NextPrintSequence(ctx context.Context) (int64, error)
 	// Keeps the newest keep_count entries of the connector that are not older than cutoff.
@@ -139,6 +151,8 @@ type Querier interface {
 	// Runs still shown as running when their connector is deleted can never be finished by it.
 	SettleRunsOfConnector(ctx context.Context, connectorID uuid.UUID) error
 	TouchCredential(ctx context.Context, id uuid.UUID) error
+	// What the printer read stays when a later report brings nothing new.
+	TouchUnregisteredSpool(ctx context.Context, arg TouchUnregisteredSpoolParams) error
 	UpdateAssignment(ctx context.Context, arg UpdateAssignmentParams) (PrinterConnectorAssignment, error)
 	// Ephemeral relay status from the connector heartbeat: not audited, no configuration change.
 	UpdateAssignmentCamera(ctx context.Context, arg UpdateAssignmentCameraParams) error

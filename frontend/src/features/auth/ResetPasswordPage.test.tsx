@@ -23,8 +23,11 @@ describe('password reset code handling', () => {
     const { queryClient } = renderRoute(<ResetPasswordPage />, '/reset-password');
     const user = userEvent.setup();
     await user.type(screen.getByLabelText('Login email'), 'member@example.test');
-    await user.click(screen.getByRole('button', { name: 'Send reset code' }));
+    await user.click(screen.getByRole('button', { name: 'Email me a reset link' }));
     await waitFor(() => expect(requested).toHaveBeenCalledWith({ email: 'member@example.test' }));
+    expect(await screen.findByText('Check your email')).toBeInTheDocument();
+    expect(screen.queryByLabelText('New password', { exact: true })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Enter the code from the email instead' }));
     await user.type(screen.getByLabelText('Reset code'), 'ABCD2345');
     await user.type(screen.getByLabelText('New password', { exact: true }), 'Workshop satellite passphrase 48');
     await user.type(screen.getByLabelText('Confirm new password'), 'Workshop satellite passphrase 48');
@@ -46,13 +49,36 @@ describe('password reset code handling', () => {
 });
 
 describe('emailed links', () => {
-  it('prefill email and code from the fragment and remove it from the address bar', async () => {
+  it('ask only for the new password and remove the code from the address bar', async () => {
+    const completed = vi.fn();
+    server.use(
+      http.post('*/api/v1/auth/password-reset/complete-code', async ({ request }) => {
+        completed(await request.json());
+        return completed.mock.calls.length === 1
+          ? HttpResponse.json({ code: 'challenge_invalid', message: 'x' }, { status: 409 })
+          : new HttpResponse(null, { status: 204 });
+      }),
+    );
     window.history.replaceState(null, '', '/reset-password#email=member%40example.test&code=ABCD2345');
     renderRoute(<ResetPasswordPage />, '/reset-password');
+    const user = userEvent.setup();
     expect(screen.getByLabelText('Login email')).toHaveValue('member@example.test');
-    expect(await screen.findByLabelText('Reset code')).toHaveValue('ABCD2345');
+    expect(screen.queryByLabelText('Reset code')).not.toBeInTheDocument();
     await waitFor(() => expect(window.location.hash).toBe(''));
     expect(window.location.pathname).toBe('/reset-password');
+    await user.type(screen.getByLabelText('New password', { exact: true }), 'Workshop satellite passphrase 48');
+    await user.type(screen.getByLabelText('Confirm new password'), 'Workshop satellite passphrase 48');
+    await user.click(screen.getByRole('button', { name: 'Update password' }));
+    await waitFor(() =>
+      expect(completed).toHaveBeenCalledWith({
+        email: 'member@example.test',
+        code: 'ABCD2345',
+        newPassword: 'Workshop satellite passphrase 48',
+      }),
+    );
+    // A link that no longer works leads to a new one.
+    await user.click(await screen.findByRole('button', { name: 'Get a new link' }));
+    expect(screen.getByRole('button', { name: 'Email me a reset link' })).toBeInTheDocument();
   });
 
   it('opens manual reset links with the code prefilled and the email blank', async () => {

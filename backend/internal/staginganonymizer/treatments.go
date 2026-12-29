@@ -710,6 +710,10 @@ var Tables = []Table{
 	{Name: "training_processes"},
 	{Name: "training_records", Columns: map[string]Treatment{"status": System, "notes": Cleared}},
 	{Name: "trainings", Columns: map[string]Treatment{"name": Catalog, "description": Catalog}},
+	{Name: "unregistered_spools", Columns: map[string]Treatment{
+		"tray_uuid": System, "tag_uid": System, "status": System, "material_type": Catalog, "sub_brand": Catalog,
+		"color_hex": System, "product_code": Catalog,
+	}},
 	{Name: "visitor_enrollment_configuration"},
 	{Name: "visitor_enrollment_contexts", Emptied: EmptiedSignInState},
 	{Name: "visitor_enrollment_device_types"},

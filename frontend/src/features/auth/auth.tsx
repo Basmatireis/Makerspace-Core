@@ -248,6 +248,7 @@ export function SessionEventHandler() {
         [
           '/login',
           '/reset-password',
+          '/sign-in-link',
           '/complete-invitation',
           '/verify-email',
           '/kiosk',

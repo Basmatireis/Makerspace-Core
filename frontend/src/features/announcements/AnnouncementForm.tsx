@@ -31,6 +31,7 @@ import {
   APP_AS,
   canPostpone,
   draftOf,
+  inApp,
   KIOSK_AS,
   newDraft,
   problemsOf,
@@ -414,7 +415,7 @@ export function AnnouncementForm({
           remove.reset();
         }}
       >
-        <p>“{entry?.title.de}” disappears from this list.</p>
+        <p>“{inApp(entry?.title)}” disappears from this list.</p>
       </DestructiveActionDialog>
     </DetailPanel>
   );

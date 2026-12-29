@@ -205,22 +205,23 @@ INSERT INTO machine_run_reported_usage_items (
     id, run_id, source_printer_event_id, report_revision, line_number,
     slicer_filament_id, extruder, input_unit_external_id, slot_external_id,
     planned_quantity_g, planned_length_mm, estimated_quantity_g, material_id, spool_id,
-    method, calculation_version, quality, customer_assignment_id
+    method, calculation_version, quality, customer_assignment_id, unregistered_spool_id
 ) VALUES (
     sqlc.arg(id), sqlc.arg(run_id), sqlc.arg(source_printer_event_id), sqlc.arg(report_revision), sqlc.arg(line_number),
     sqlc.narg(slicer_filament_id), sqlc.narg(extruder), sqlc.narg(input_unit_external_id), sqlc.narg(slot_external_id),
     sqlc.narg(planned_quantity_g), sqlc.narg(planned_length_mm), sqlc.narg(estimated_quantity_g), sqlc.narg(material_id), sqlc.narg(spool_id),
-    sqlc.arg(method), sqlc.arg(calculation_version), sqlc.arg(quality), sqlc.narg(customer_assignment_id)
+    sqlc.arg(method), sqlc.arg(calculation_version), sqlc.arg(quality), sqlc.narg(customer_assignment_id),
+    sqlc.narg(unregistered_spool_id)
 ) ON CONFLICT (run_id, report_revision, line_number) DO NOTHING;
 
 -- name: InsertReportedUsageSegment :exec
 INSERT INTO machine_run_reported_usage_segments (
     id, item_id, segment_index, input_unit_external_id, slot_external_id, started_at, start_layer,
-    estimated_quantity_g, split, spool_id, customer_assignment_id
+    estimated_quantity_g, split, spool_id, customer_assignment_id, unregistered_spool_id
 ) VALUES (
     sqlc.arg(id), sqlc.arg(item_id), sqlc.arg(segment_index), sqlc.narg(input_unit_external_id), sqlc.narg(slot_external_id),
     sqlc.arg(started_at), sqlc.narg(start_layer), sqlc.narg(estimated_quantity_g), sqlc.narg(split), sqlc.narg(spool_id),
-    sqlc.narg(customer_assignment_id)
+    sqlc.narg(customer_assignment_id), sqlc.narg(unregistered_spool_id)
 );
 
 -- name: UpsertPrinterErrorOccurrence :one
@@ -672,3 +673,59 @@ FOR UPDATE OF a SKIP LOCKED;
 UPDATE printer_connector_assignments SET problem_kind=sqlc.narg(problem_kind), problem_code=sqlc.narg(problem_code),
     problem_since=sqlc.narg(problem_since), problem_notified_at=sqlc.narg(problem_notified_at)
 WHERE id=sqlc.arg(id);
+
+-- name: LockSpoolTag :exec
+-- Serialises prints that report a tag nobody registered with the registration of that tag; the key is the same as in
+-- the machine logbook.
+SELECT pg_advisory_xact_lock(hashtextextended('spool_tag:' || lower(sqlc.arg(value)::text), 0));
+
+-- name: LockUnregisteredSpoolByTag :one
+-- The remembered spool a tag belongs to, unless it was registered. The tray UUID identifies the spool; the chip UID
+-- only a tag without one.
+SELECT id FROM unregistered_spools
+WHERE status IN ('open', 'customer')
+  AND ((sqlc.arg(tray_uuid)::text <> '' AND lower(tray_uuid)=lower(sqlc.arg(tray_uuid)::text))
+    OR (sqlc.arg(tray_uuid)::text = '' AND tray_uuid IS NULL AND lower(tag_uid)=lower(sqlc.arg(tag_uid)::text)))
+FOR UPDATE;
+
+-- name: InsertUnregisteredSpool :exec
+INSERT INTO unregistered_spools (id, tray_uuid, tag_uid, machine_id, material_type, sub_brand, color_hex, product_code,
+    first_used_at, last_used_at)
+VALUES (sqlc.arg(id), sqlc.narg(tray_uuid), sqlc.narg(tag_uid), sqlc.arg(machine_id), sqlc.narg(material_type), sqlc.narg(sub_brand),
+    sqlc.narg(color_hex), sqlc.narg(product_code), sqlc.arg(used_at), sqlc.arg(used_at));
+
+-- name: TouchUnregisteredSpool :exec
+-- What the printer read stays when a later report brings nothing new.
+UPDATE unregistered_spools SET
+    machine_id = CASE WHEN sqlc.arg(used_at)::timestamptz >= last_used_at THEN sqlc.arg(machine_id)::uuid ELSE machine_id END,
+    tag_uid = COALESCE(tag_uid, sqlc.narg(tag_uid)),
+    material_type = COALESCE(sqlc.narg(material_type), material_type),
+    sub_brand = COALESCE(sqlc.narg(sub_brand), sub_brand),
+    color_hex = COALESCE(sqlc.narg(color_hex), color_hex),
+    product_code = COALESCE(sqlc.narg(product_code), product_code),
+    first_used_at = LEAST(first_used_at, sqlc.arg(used_at)::timestamptz),
+    last_used_at = GREATEST(last_used_at, sqlc.arg(used_at)::timestamptz),
+    updated_at = now()
+WHERE id=sqlc.arg(id);
+
+-- name: FindSettledSpoolOfRun :one
+-- What staff decided about an earlier report of the run after the print: the spool that was registered with this tag, or
+-- no spool when it was a customer's. A later report revision keeps that decision.
+SELECT u.id, u.spool_id FROM unregistered_spools u LEFT JOIN filament_spools s ON s.id=u.spool_id AND s.lifecycle='active'
+WHERE (u.status='former_customer' OR (u.status='registered' AND s.id IS NOT NULL))
+  AND ((sqlc.arg(tray_uuid)::text <> '' AND lower(u.tray_uuid)=lower(sqlc.arg(tray_uuid)::text))
+    OR (sqlc.arg(tray_uuid)::text = '' AND u.tray_uuid IS NULL AND lower(u.tag_uid)=lower(sqlc.arg(tag_uid)::text)))
+  AND EXISTS (
+    SELECT 1 FROM machine_run_reported_usage_items i
+    LEFT JOIN machine_run_reported_usage_segments g ON g.item_id=i.id
+    WHERE i.run_id=sqlc.arg(run_id) AND (i.unregistered_spool_id=u.id OR g.unregistered_spool_id=u.id))
+ORDER BY u.updated_at DESC LIMIT 1;
+
+-- name: GetLatestTagObservation :one
+-- What the printer last read from a tray with this tag, for a spool that is no longer in a tray.
+SELECT payload FROM printer_events
+WHERE machine_id=sqlc.arg(machine_id)::uuid AND kind='slot_observation' AND occurred_at <= sqlc.arg(at)::timestamptz
+  AND occurred_at > sqlc.arg(at)::timestamptz - interval '30 days'
+  AND ((sqlc.arg(tray_uuid)::text <> '' AND lower(payload->>'trayUuid')=lower(sqlc.arg(tray_uuid)::text))
+    OR (sqlc.arg(tray_uuid)::text = '' AND lower(payload->>'tagUid')=lower(sqlc.arg(tag_uid)::text)))
+ORDER BY occurred_at DESC, id DESC LIMIT 1;

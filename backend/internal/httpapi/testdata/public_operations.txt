@@ -71,7 +71,10 @@ GET /website-account/profile GetWebsiteAccountProfile
 PATCH /public/event-signups/current UpdateCurrentEventSignup
 PATCH /scim/v2/Users/{scimUserId} PatchSCIMUser
 POST /auth/email-code RequestEmailLoginCode
+POST /auth/email-code/approve ApproveEmailLogin
+POST /auth/email-code/finish FinishEmailLogin
 POST /auth/email-code/login LoginWithEmailCode
+POST /auth/email-code/lookup ReadEmailLoginLink
 POST /auth/email-verification/complete CompleteEmailVerification
 POST /auth/invitations/complete CompleteInvitation
 POST /auth/login Login

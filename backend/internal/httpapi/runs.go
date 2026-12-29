@@ -393,7 +393,8 @@ func mlRunBase(item machinelogbook.MachineRun) openapi.MachineRun {
 				Method:                   u.Method,
 				CalculationVersion:       u.CalculationVersion,
 				Quality:                  openapi.MachineRunReportedUsageItemQuality(u.Quality),
-				CustomerFilament:         customerFilamentFlag(u.CustomerAssignmentID),
+				CustomerFilament:         customerFilamentFlag(u.CustomerAssignmentID, u.Unregistered),
+				UnregisteredSpool:        unregisteredSpoolReferenceDTO(u.Unregistered),
 				Segments:                 mlReportedSegmentsDTO(u.Segments),
 			},
 		)
@@ -704,7 +705,8 @@ func mlReportedSegmentsDTO(items []machinelogbook.RunReportedUsageSegment) []ope
 				Split:                  split,
 				SpoolId:                nullableUUIDValue(segment.SpoolID),
 				MaterialId:             nullableUUIDValue(segment.SpoolMaterialID),
-				CustomerFilament:       customerFilamentFlag(segment.CustomerAssignmentID),
+				CustomerFilament:       customerFilamentFlag(segment.CustomerAssignmentID, segment.Unregistered),
+				UnregisteredSpool:      unregisteredSpoolReferenceDTO(segment.Unregistered),
 			},
 		)
 	}
@@ -712,10 +714,22 @@ func mlReportedSegmentsDTO(items []machinelogbook.RunReportedUsageSegment) []ope
 }
 
 // customerFilamentFlag marks a reported line or segment fed from customer filament; it is omitted otherwise.
-func customerFilamentFlag(assignmentID *uuid.UUID) *bool {
-	if assignmentID == nil {
+func customerFilamentFlag(assignmentID *uuid.UUID, unregistered *machinelogbook.UnregisteredSpoolReference) *bool {
+	if assignmentID == nil && (unregistered == nil || unregistered.Status != machinelogbook.UnregisteredSpoolCustomer) {
 		return nil
 	}
 	flag := true
 	return &flag
+}
+
+// unregisteredSpoolReferenceDTO names the spool that waits to be registered; a customer's spool is only flagged.
+func unregisteredSpoolReferenceDTO(
+	item *machinelogbook.UnregisteredSpoolReference,
+) nullable.Nullable[openapi.UnregisteredFilamentSpoolReference] {
+	if item == nil || item.Status != machinelogbook.UnregisteredSpoolOpen {
+		return nullable.NewNullNullable[openapi.UnregisteredFilamentSpoolReference]()
+	}
+	return nullable.NewNullableWithValue(openapi.UnregisteredFilamentSpoolReference{
+		Id: item.ID, Name: item.Name, ColorHex: nullableString(item.ColorHex),
+	})
 }

@@ -41,12 +41,22 @@ const (
 	emailCodeIssueTimeout = time.Minute
 )
 
-// RequestEmailCode mails a code for the web login (POST /auth/email-code).
-func (s *Service) RequestEmailCode(ctx context.Context, email, sourceKey string, requestID *uuid.UUID) error {
-	return s.requestEmailCode(
+// RequestEmailCode mails a code and a link for the web login (POST /auth/email-code). The device names the browser
+// that asks, which signs in with the returned request once the link was confirmed; every address gets one.
+func (s *Service) RequestEmailCode(
+	ctx context.Context,
+	email, sourceKey string,
+	device *string,
+	requestID *uuid.UUID,
+) (SignInRequest, error) {
+	request, digest, err := newSignInRequest(EmailCodeTTL)
+	if err != nil {
+		return SignInRequest{}, err
+	}
+	return request, s.requestEmailCode(
 		ctx, ChallengeEmailLogin, email,
 		emailCodeSourceLimit{action: "email_code_request_source", key: sourceKey, maximum: emailCodeRequestsPerSource},
-		emailCodeOptions{}, requestID,
+		emailCodeOptions{request: digest, device: device}, requestID,
 	)
 }
 
@@ -98,7 +108,7 @@ type emailCodeOptions struct {
 	unknown   UnknownAddress
 	// websiteAddress is where a ChallengeWebsiteLink leads.
 	websiteAddress string
-	// request is the digest of the secret of the browser that asked for a ChallengeWebsiteLink, device its name.
+	// request is the digest of the secret of the browser that asked for a sign-in link, device its name.
 	request []byte
 	device  *string
 }
@@ -253,7 +263,9 @@ func (s *Service) issueEmailCode(
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	send := s.notifier.SendEmailLoginCode
+	send := func(ctx context.Context, to, code string, expiresAt time.Time) error {
+		return s.notifier.SendEmailLoginCode(ctx, to, code, options.device, expiresAt)
+	}
 	switch kind {
 	case ChallengeWebsiteLink:
 		code = options.websiteAddress + websiteSignInPath + challenge.ID.String() + "." + code
@@ -371,7 +383,7 @@ func (s *Service) SendEmailCodeAsAdmin(
 	result := AdminEmailCodeResult{Delivery: DeliverySent, Address: *target.DeliveryAddress}
 	deliveryErr := errors.New("mail delivery is not configured")
 	if s.notifier != nil {
-		deliveryErr = s.notifier.SendEmailLoginCode(ctx, *target.DeliveryAddress, code, expiresAt)
+		deliveryErr = s.notifier.SendEmailLoginCode(ctx, *target.DeliveryAddress, code, nil, expiresAt)
 	}
 	s.recordChallengeDelivery(ctx, challenge.ID, requestID, deliveryErr)
 	if deliveryErr != nil {
@@ -400,8 +412,8 @@ func emailCodeBudgetExhausted(ctx context.Context, queries *authdb.Queries, acco
 
 // emailCodeProof is a correct, unused code found under the Account lock.
 type emailCodeProof struct {
-	target      authdb.FindEmailCodeTargetRow
-	challengeID uuid.UUID
+	target    authdb.FindEmailCodeTargetRow
+	challenge authdb.AuthChallenge
 }
 
 // checkEmailCode takes the Account lock and the account's code of the given kind inside tx and compares the code.
@@ -469,7 +481,7 @@ func (s *Service) checkEmailCode(
 	if challenge.AuthIdentityID == nil || *challenge.AuthIdentityID != target.AuthIdentityID {
 		return emailCodeProof{}, apperror.InvalidCredentials
 	}
-	return emailCodeProof{target: target, challengeID: challenge.ID}, nil
+	return emailCodeProof{target: target, challenge: challenge}, nil
 }
 
 // recordEmailCodeFailure counts a wrong code against the code and the account's rolling budget. The wrong code that
@@ -521,33 +533,120 @@ func (s *Service) LoginWithEmailCodeForPurpose(
 	purpose SessionRestriction,
 	requestID *uuid.UUID,
 ) (LoginResult, error) {
-	if purpose != "" && purpose != RestrictionNotificationSettings {
-		return LoginResult{}, apperror.InvalidField("purpose: must be notification_settings")
+	if err := checkEmailLoginPurpose(purpose); err != nil {
+		return LoginResult{}, err
 	}
+	var result LoginResult
+	err := s.withEmailCode(ctx, email, code, sourceKey, requestID, func(tx pgx.Tx, challenge authdb.AuthChallenge) error {
+		var err error
+		result, err = s.loginWithEmail(ctx, tx, challenge, purpose, requestID)
+		return err
+	})
+	return result, err
+}
+
+// withEmailCode checks a code of the web login within the attempts of the client and hands it to use, which commits.
+func (s *Service) withEmailCode(
+	ctx context.Context,
+	email, code, sourceKey string,
+	requestID *uuid.UUID,
+	use func(pgx.Tx, authdb.AuthChallenge) error,
+) error {
 	_, normalized, normalizeErr := security.NormalizeEmail(email)
 	limitKey, allowed := s.limits.take("email_code", sourceKey, normalized, time.Now())
 	if !allowed {
-		return LoginResult{}, loginRateLimited(loginLimitWindow)
+		return loginRateLimited(loginLimitWindow)
 	}
 	if normalizeErr != nil {
-		return LoginResult{}, apperror.InvalidCredentials
+		return apperror.InvalidCredentials
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	proof, err := s.checkEmailCode(ctx, tx, ChallengeEmailLogin, normalized, code, requestID)
+	if err != nil {
+		return err
+	}
+	if err := use(tx, proof.challenge); err != nil {
+		return err
+	}
+	s.limits.succeeded(limitKey)
+	return nil
+}
+
+// ReadEmailLoginLink tells who asked for the mail, without using it up. The link in the mail holds the address and the
+// code. requestToken is what the browser that opened it keeps from its own request, if anything.
+func (s *Service) ReadEmailLoginLink(
+	ctx context.Context,
+	email, code, sourceKey string,
+	requestToken *string,
+	requestID *uuid.UUID,
+) (SignInLink, error) {
+	var link SignInLink
+	err := s.withEmailCode(ctx, email, code, sourceKey, requestID, func(_ pgx.Tx, challenge authdb.AuthChallenge) error {
+		link = signInLinkOf(challenge, requestToken)
+		return nil
+	})
+	return link, err
+}
+
+// ApproveEmailLogin lets the browser that asked for the mail sign in. Only the press of a person may lead here.
+func (s *Service) ApproveEmailLogin(ctx context.Context, email, code, sourceKey string, requestID *uuid.UUID) error {
+	return s.withEmailCode(ctx, email, code, sourceKey, requestID, func(tx pgx.Tx, challenge authdb.AuthChallenge) error {
+		if challenge.RequestDigest == nil {
+			return apperror.InvalidCredentials
+		}
+		return approveSignInLink(ctx, tx, challenge, "auth.email_code_login_approved", requestID)
+	})
+}
+
+// FinishEmailLogin signs in the browser that asked once its link was confirmed, like LoginWithEmailCodeForPurpose.
+// Until then, and for an address without an account, it answers invalid credentials.
+func (s *Service) FinishEmailLogin(
+	ctx context.Context,
+	requestToken string,
+	purpose SessionRestriction,
+	requestID *uuid.UUID,
+) (LoginResult, error) {
+	if err := checkEmailLoginPurpose(purpose); err != nil {
+		return LoginResult{}, err
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return LoginResult{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	proof, err := s.checkEmailCode(ctx, tx, ChallengeEmailLogin, normalized, code, requestID)
+	challenge, err := lockApprovedLink(ctx, authdb.New(tx), ChallengeEmailLogin, requestToken)
 	if err != nil {
 		return LoginResult{}, err
 	}
-	accountID, identityID := proof.target.AccountID, proof.target.AuthIdentityID
+	return s.loginWithEmail(ctx, tx, challenge, purpose, requestID)
+}
+
+func checkEmailLoginPurpose(purpose SessionRestriction) error {
+	if purpose != "" && purpose != RestrictionNotificationSettings {
+		return apperror.InvalidField("purpose: must be notification_settings")
+	}
+	return nil
+}
+
+// loginWithEmail uses up the proven challenge, which is locked with its Account, and commits.
+func (s *Service) loginWithEmail(
+	ctx context.Context,
+	tx pgx.Tx,
+	challenge authdb.AuthChallenge,
+	purpose SessionRestriction,
+	requestID *uuid.UUID,
+) (LoginResult, error) {
+	accountID, identityID := challenge.AccountID, *challenge.AuthIdentityID
 	restriction, err := sessionRestrictionFor(ctx, tx, accountID, purpose)
 	if err != nil {
 		return LoginResult{}, err
 	}
 	queries := authdb.New(tx)
-	if consumed, err := queries.ConsumeEmailCodeChallenge(ctx, proof.challengeID); err != nil {
+	if consumed, err := queries.ConsumeEmailCodeChallenge(ctx, challenge.ID); err != nil {
 		return LoginResult{}, err
 	} else if consumed != 1 {
 		return LoginResult{}, apperror.InvalidCredentials
@@ -564,7 +663,6 @@ func (s *Service) LoginWithEmailCodeForPurpose(
 		if err := tx.Commit(ctx); err != nil {
 			return LoginResult{}, err
 		}
-		s.limits.succeeded(limitKey)
 		return LoginResult{Pending: &pending}, nil
 	}
 	// An emailed code proves control of the mailbox, which already allows a password reset: normal assurance.
@@ -589,7 +687,6 @@ func (s *Service) LoginWithEmailCodeForPurpose(
 	if err := tx.Commit(ctx); err != nil {
 		return LoginResult{}, err
 	}
-	s.limits.succeeded(limitKey)
 	return LoginResult{Session: &session}, nil
 }
 
@@ -618,7 +715,7 @@ func (s *Service) VerifyEmailCodeForAttendance(
 		return VerifiedIdentity{}, err
 	}
 	s.limits.succeeded(limitKey)
-	challengeID := proof.challengeID
+	challengeID := proof.challenge.ID
 	return VerifiedIdentity{
 		AccountID:        proof.target.AccountID,
 		PersonID:         proof.target.PersonID,

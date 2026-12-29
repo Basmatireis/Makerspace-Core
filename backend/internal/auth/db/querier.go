@@ -12,8 +12,8 @@ import (
 )
 
 type Querier interface {
-	// Zero rows means the link was approved before.
-	ApproveWebsiteLink(ctx context.Context, id uuid.UUID) (int64, error)
+	// Zero rows means the link was approved before or no browser waits for it.
+	ApproveSignInLink(ctx context.Context, id uuid.UUID) (int64, error)
 	BumpAccountVersionAfterCredentialChange(ctx context.Context, accountID uuid.UUID) error
 	ClearSecondFactorThrottle(ctx context.Context, accountID uuid.UUID) error
 	ConfirmTOTPCredential(ctx context.Context, arg ConfirmTOTPCredentialParams) error
@@ -62,7 +62,7 @@ type Querier interface {
 	GetAccountSecondFactorState(ctx context.Context, accountID uuid.UUID) (GetAccountSecondFactorStateRow, error)
 	GetAccountWebAuthnUser(ctx context.Context, accountID uuid.UUID) (GetAccountWebAuthnUserRow, error)
 	GetActiveAuthChallengeForUpdate(ctx context.Context, arg GetActiveAuthChallengeForUpdateParams) (AuthChallenge, error)
-	GetApprovedWebsiteLink(ctx context.Context, requestDigest []byte) (uuid.UUID, error)
+	GetApprovedSignInLink(ctx context.Context, arg GetApprovedSignInLinkParams) (uuid.UUID, error)
 	GetEffectiveSessionPolicy(ctx context.Context, managedDeviceID *uuid.UUID) (SessionPolicy, error)
 	// The login email identity of an account, for an administrator who sends it a sign-in code.
 	GetEmailCodeTargetForAccount(ctx context.Context, accountID uuid.UUID) (GetEmailCodeTargetForAccountRow, error)
@@ -77,10 +77,10 @@ type Querier interface {
 	GetSessionPostDestinationByDigest(ctx context.Context, tokenDigest []byte) (string, error)
 	// mfa_setup_required lifts as soon as the account has a second factor, even when it was enrolled in another session.
 	GetSessionPrincipal(ctx context.Context, tokenDigest []byte) (GetSessionPrincipalRow, error)
+	GetSignInLinkAccount(ctx context.Context, arg GetSignInLinkAccountParams) (uuid.UUID, error)
 	GetTOTPCredential(ctx context.Context, accountID uuid.UUID) (MfaTotpCredential, error)
 	GetTOTPCredentialForUpdate(ctx context.Context, accountID uuid.UUID) (MfaTotpCredential, error)
 	GetWebAuthnCredentialByCredentialID(ctx context.Context, credentialID []byte) (WebauthnCredential, error)
-	GetWebsiteLinkAccount(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	// A proof weaker than the session's base never lowers the session's assurance; it only records what was proven
 	// and when. The temporary raise expires back to the base assurance.
 	GrantRecentAuthentication(ctx context.Context, arg GrantRecentAuthenticationParams) error

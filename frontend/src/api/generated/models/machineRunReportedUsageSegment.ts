@@ -20,6 +20,7 @@
  */
 import type { Decimal } from './decimal';
 import type { MachineRunReportedUsageSegmentSplit } from './machineRunReportedUsageSegmentSplit';
+import type { UnregisteredFilamentSpoolReference } from './unregisteredFilamentSpoolReference';
 import type { UUIDv7 } from './uUIDv7';
 
 /**
@@ -58,4 +59,6 @@ export interface MachineRunReportedUsageSegment {
   materialId?: UUIDv7 | null;
   /** True when the segment was fed from customer filament instead of a spool. */
   customerFilament?: boolean;
+  /** The tagged spool that fed this segment and that nobody has registered yet; registering it books the quantity. */
+  unregisteredSpool?: UnregisteredFilamentSpoolReference | null;
 }

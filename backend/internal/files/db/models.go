@@ -967,6 +967,7 @@ type MachineRunReportedUsageItem struct {
 	Quality              string
 	CreatedAt            time.Time
 	CustomerAssignmentID *uuid.UUID
+	UnregisteredSpoolID  *uuid.UUID
 }
 
 type MachineRunReportedUsageSegment struct {
@@ -982,6 +983,7 @@ type MachineRunReportedUsageSegment struct {
 	SpoolID              *uuid.UUID
 	CreatedAt            time.Time
 	CustomerAssignmentID *uuid.UUID
+	UnregisteredSpoolID  *uuid.UUID
 }
 
 type MachineRunTimelapse struct {
@@ -2708,6 +2710,23 @@ type TrainingRecord struct {
 	Version             int64
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
+}
+
+type UnregisteredSpool struct {
+	ID           uuid.UUID
+	TrayUuid     *string
+	TagUid       *string
+	Status       string
+	SpoolID      *uuid.UUID
+	MachineID    *uuid.UUID
+	MaterialType *string
+	SubBrand     *string
+	ColorHex     *string
+	ProductCode  *string
+	FirstUsedAt  time.Time
+	LastUsedAt   time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 type Visit struct {

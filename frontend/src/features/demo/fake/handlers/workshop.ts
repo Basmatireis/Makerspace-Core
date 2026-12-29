@@ -336,6 +336,7 @@ export function registerWorkshop(router: DemoRouter<DemoStore>): void {
     })
     .get('/machines/{machineId}/printer-errors', () => ok({ items: [] }))
     .get('/printers/detected-spool-tags', () => ok({ items: [] }))
+    .get('/filament-spools/unregistered', () => ok({ items: [] }))
     .get('/processes', ({ store }) => ok({ items: store.processes }))
     .get('/billing-parties', ({ store, query }) => {
       const search = (query.get('search') ?? '').toLowerCase();

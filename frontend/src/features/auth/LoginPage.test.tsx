@@ -155,9 +155,9 @@ describe('sign-in with an emailed code', () => {
     const user = userEvent.setup();
     renderRoute(<LoginPage />, '/login');
 
-    await user.click(await screen.findByRole('button', { name: 'Sign in with email code' }));
+    await user.click(await screen.findByRole('button', { name: 'Sign in by email' }));
     await user.type(screen.getByLabelText('Email'), 'visitor@example.test');
-    await user.click(screen.getByRole('button', { name: 'Email me a sign-in code' }));
+    await user.click(screen.getByRole('button', { name: 'Email me a sign-in link' }));
     const code = await screen.findByLabelText('Code');
     expect(code).toHaveAttribute('autocomplete', 'one-time-code');
     expect(requested).toHaveBeenCalledWith({ email: 'visitor@example.test' });
@@ -177,9 +177,9 @@ describe('sign-in with an emailed code', () => {
     const user = userEvent.setup();
     renderRoute(<LoginPage />, '/login');
 
-    await user.click(await screen.findByRole('button', { name: 'Sign in with email code' }));
+    await user.click(await screen.findByRole('button', { name: 'Sign in by email' }));
     await user.type(screen.getByLabelText('Email'), 'visitor@example.test');
-    await user.click(screen.getByRole('button', { name: 'Email me a sign-in code' }));
+    await user.click(screen.getByRole('button', { name: 'Email me a sign-in link' }));
     await user.type(await screen.findByLabelText('Code'), '000000');
     await user.click(screen.getByRole('button', { name: 'Sign in with code' }));
 
@@ -199,13 +199,43 @@ describe('sign-in with an emailed code', () => {
     const user = userEvent.setup();
     renderRoute(<LoginPage />, '/login');
 
-    await user.click(await screen.findByRole('button', { name: 'Sign in with email code' }));
+    await user.click(await screen.findByRole('button', { name: 'Sign in by email' }));
     await user.type(screen.getByLabelText('Email'), 'ada@example.test');
-    await user.click(screen.getByRole('button', { name: 'Email me a sign-in code' }));
+    await user.click(screen.getByRole('button', { name: 'Email me a sign-in link' }));
     await user.type(await screen.findByLabelText('Code'), '123456');
     await user.click(screen.getByRole('button', { name: 'Sign in with code' }));
 
     expect(await screen.findByLabelText('Authentication code')).toBeInTheDocument();
+  });
+
+  it('signs in by itself once the link was confirmed on another device', async () => {
+    let confirmed = false;
+    const signedIn = vi.fn();
+    server.use(
+      http.post('*/api/v1/auth/email-code', () => new HttpResponse(null, { status: 202 })),
+      http.post('*/api/v1/auth/email-code/finish', () => {
+        if (!confirmed) return HttpResponse.json({ waiting: true });
+        signedIn();
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.get('*/api/v1/auth/me', () =>
+        signedIn.mock.calls.length > 0
+          ? HttpResponse.json(currentUserFixture())
+          : HttpResponse.json({ code: 'unauthenticated', message: 'x' }, { status: 401 }),
+      ),
+    );
+    const user = userEvent.setup();
+    const { router } = renderRoute(<LoginPage />, '/login');
+
+    await user.click(await screen.findByRole('button', { name: 'Sign in by email' }));
+    await user.type(screen.getByLabelText('Email'), 'ada@example.test');
+    await user.click(screen.getByRole('button', { name: 'Email me a sign-in link' }));
+    await screen.findByText(/keep this page open/);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(router.state.location.pathname).toBe('/login');
+    confirmed = true;
+    await waitFor(() => expect(router.state.location.pathname).toBe('/dashboard'), { timeout: 5000 });
+    expect(signedIn).toHaveBeenCalledTimes(1);
   });
 
   it('refuses an invalid address in the browser without sending anything', async () => {
@@ -219,9 +249,9 @@ describe('sign-in with an emailed code', () => {
     const user = userEvent.setup();
     renderRoute(<LoginPage />, '/login');
 
-    await user.click(await screen.findByRole('button', { name: 'Sign in with email code' }));
+    await user.click(await screen.findByRole('button', { name: 'Sign in by email' }));
     await user.type(screen.getByLabelText('Email'), 'nope');
-    await user.click(screen.getByRole('button', { name: 'Email me a sign-in code' }));
+    await user.click(screen.getByRole('button', { name: 'Email me a sign-in link' }));
 
     expect(await screen.findByText('Enter a valid email address.')).toBeInTheDocument();
     expect(requested).not.toHaveBeenCalled();
