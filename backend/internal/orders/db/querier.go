@@ -143,6 +143,10 @@ type Querier interface {
 	RequestHasReference(ctx context.Context, requestID uuid.UUID) (bool, error)
 	SaveOperation(ctx context.Context, arg SaveOperationParams) error
 	SaveRequirements(ctx context.Context, arg SaveRequirementsParams) (OrganizationInvoicingRequirement, error)
+	// Stores a new price of a draft item: the price itself, the evidence it comes from, and the change with its amount.
+	SetItemPrice(ctx context.Context, arg SetItemPriceParams) error
+	SetOrderPriceChange(ctx context.Context, arg SetOrderPriceChangeParams) error
+	SetOrderPricingGroup(ctx context.Context, arg SetOrderPricingGroupParams) (Order, error)
 	SetRequestAlreadyPaid(ctx context.Context, arg SetRequestAlreadyPaidParams) error
 	SetRequestWiRefDelivery(ctx context.Context, arg SetRequestWiRefDeliveryParams) error
 	SumAllocations(ctx context.Context, orderID *uuid.UUID) (pgtype.Numeric, error)

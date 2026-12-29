@@ -157,6 +157,7 @@ func (s *Service) Anonymize(ctx context.Context, baseURL string) (Result, error)
 		{"anonymize customer snapshots", q.AnonymizeCustomerSnapshots},
 		{"anonymize order items", q.AnonymizeOrderItems},
 		{"clear order adjustment reasons", q.ClearOrderAdjustmentReasons},
+		{"clear order change reasons", q.ClearOrderChangeReasons},
 		{"anonymize payments", q.AnonymizePayments},
 		{"clear cash movement notes", q.ClearCashMovementNotes},
 		{"clear cash count notes", q.ClearCashCountNotes},

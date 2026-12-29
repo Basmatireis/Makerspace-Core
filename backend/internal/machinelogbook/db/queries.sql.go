@@ -10028,12 +10028,15 @@ func (q *Queries) StatisticAdjustmentLoss(ctx context.Context, arg StatisticAdju
 }
 
 const statisticBillingTotals = `-- name: StatisticBillingTotals :one
-SELECT COALESCE(sum(GREATEST(j.calculated_price - j.effective_price, 0)), 0)::numeric AS discounts,
+SELECT (COALESCE(sum(GREATEST(j.calculated_price - j.effective_price, 0)), 0)
+        + COALESCE(sum(GREATEST(oi.unit_price * oi.quantity - oi.amount, 0)), 0))::numeric AS discounts,
        COALESCE(sum(j.effective_price) FILTER (
            WHERE NOT s.running AND j.effective_price > 0
              AND NOT EXISTS (SELECT 1 FROM order_job_claims c WHERE c.machine_job_id = j.id)
              AND NOT EXISTS (SELECT 1 FROM order_items i WHERE i.source_machine_job_id = j.id AND i.removed_at IS NULL)), 0)::numeric AS not_billed
 FROM machine_jobs j JOIN machine_job_run_summaries s ON s.job_id = j.id
+LEFT JOIN order_job_claims oc ON oc.machine_job_id = j.id
+LEFT JOIN order_items oi ON oi.id = oc.order_item_id
 WHERE s.started_at >= $1 AND s.started_at < $2
 `
 
@@ -10047,7 +10050,7 @@ type StatisticBillingTotalsRow struct {
 	NotBilled pgtype.Numeric
 }
 
-// How much price adjustments took off the period's jobs, and the effective price of its ended jobs that no order
+// How much price adjustments on the period's jobs and price changes of their order items took off, and the effective price of its ended jobs that no order
 // item refers to.
 func (q *Queries) StatisticBillingTotals(ctx context.Context, arg StatisticBillingTotalsParams) (StatisticBillingTotalsRow, error) {
 	row := q.db.QueryRow(ctx, statisticBillingTotals, arg.FromTime, arg.ToTime)

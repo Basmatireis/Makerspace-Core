@@ -419,7 +419,7 @@ type Querier interface {
 	SoftDeleteMaterial(ctx context.Context, arg SoftDeleteMaterialParams) (Material, error)
 	StatisticAcquisitionCost(ctx context.Context, arg StatisticAcquisitionCostParams) ([]StatisticAcquisitionCostRow, error)
 	StatisticAdjustmentLoss(ctx context.Context, arg StatisticAdjustmentLossParams) ([]StatisticAdjustmentLossRow, error)
-	// How much price adjustments took off the period's jobs, and the effective price of its ended jobs that no order
+	// How much price adjustments on the period's jobs and price changes of their order items took off, and the effective price of its ended jobs that no order
 	// item refers to.
 	StatisticBillingTotals(ctx context.Context, arg StatisticBillingTotalsParams) (StatisticBillingTotalsRow, error)
 	StatisticCustomerCharges(ctx context.Context, arg StatisticCustomerChargesParams) ([]StatisticCustomerChargesRow, error)

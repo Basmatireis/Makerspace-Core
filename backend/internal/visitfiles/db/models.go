@@ -1492,6 +1492,10 @@ type Order struct {
 	FinalizedAt            pgtype.Timestamptz
 	CancelledAt            pgtype.Timestamptz
 	ReversedAt             pgtype.Timestamptz
+	PricingGroupID         *uuid.UUID
+	ChangeKind             *string
+	ChangeValue            pgtype.Numeric
+	ChangeReason           *string
 }
 
 type OrderAdjustment struct {
@@ -1542,6 +1546,9 @@ type OrderItem struct {
 	RemovedByAccountID    *uuid.UUID
 	SourceMaterialID      *uuid.UUID
 	SourceBillingRevision *int64
+	ChangeKind            *string
+	ChangeValue           pgtype.Numeric
+	ChangeReason          *string
 }
 
 type OrderJobClaim struct {

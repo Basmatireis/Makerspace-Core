@@ -14530,6 +14530,138 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/OrderCommand"
+  /orders/{orderId}/items/{itemId}/price-change:
+    put:
+      tags:
+        - "Orders"
+      operationId: "setOrderItemPriceChange"
+      description: "Sets the discount, extra charge or fixed amount of one item of a draft order, with a reason; a null change takes it away. Needs orders.read, orders.write and machine_jobs.override_price."
+      security:
+        -
+          sessionCookie: []
+          csrfHeader: []
+      responses:
+        "200":
+          description: "Operation completed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOrderPriceChangeInput"
+    parameters:
+      -
+        name: "orderId"
+        in: "path"
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUIDv7"
+      -
+        name: "itemId"
+        in: "path"
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUIDv7"
+  /orders/{orderId}/price-change:
+    put:
+      tags:
+        - "Orders"
+      operationId: "setOrderPriceChange"
+      description: "Sets the discount, extra charge or fixed amount on the total of a draft order, with a reason; a null change takes it away. It applies to the sum of the items after their own changes. Needs orders.read, orders.write and machine_jobs.override_price."
+      security:
+        -
+          sessionCookie: []
+          csrfHeader: []
+      responses:
+        "200":
+          description: "Operation completed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOrderPriceChangeInput"
+    parameters:
+      -
+        name: "orderId"
+        in: "path"
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUIDv7"
+  /orders/{orderId}/pricing-group:
+    put:
+      tags:
+        - "Orders"
+      operationId: "setOrderPricingGroup"
+      description: "Sets the pricing group a draft order pays as and prices its jobs and articles with it; null returns to the group of the customer. Articles with a price entered by hand keep it. Needs orders.read, orders.write and machine_jobs.override_price."
+      security:
+        -
+          sessionCookie: []
+          csrfHeader: []
+      responses:
+        "200":
+          description: "Operation completed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOrderPricingGroupInput"
+    parameters:
+      -
+        name: "orderId"
+        in: "path"
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUIDv7"
   /orders/{orderId}/items/{itemId}/refresh:
     post:
       tags:
@@ -28879,6 +29011,43 @@ components:
         - "pricingStatus"
         - "effectiveAmount"
         - "capturedAt"
+    OrderPriceChange:
+      type: object
+      additionalProperties: false
+      description: "What changes a price on an order. The value is a percentage for percent_off and percent_extra and an amount in EUR otherwise; fixed replaces the price."
+      required: [kind, value, reason]
+      properties:
+        kind:
+          type: string
+          enum: [percent_off, amount_off, fixed, percent_extra, amount_extra]
+        value:
+          type: string
+          pattern: "^(0|[1-9][0-9]*)(\\.[0-9]{1,2})?$"
+          example: "10"
+        reason: {type: string, minLength: 1, maxLength: 500}
+
+    SetOrderPriceChangeInput:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, change]
+      properties:
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+        change:
+          allOf:
+            - $ref: "#/components/schemas/OrderPriceChange"
+          nullable: true
+
+    SetOrderPricingGroupInput:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, pricingGroupId]
+      properties:
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+        pricingGroupId:
+          allOf:
+            - $ref: "#/components/schemas/UUIDv7"
+          nullable: true
+
     OrderItem:
       type: "object"
       additionalProperties: false
@@ -28901,6 +29070,14 @@ components:
           type: "string"
         unitPrice:
           $ref: "#/components/schemas/Decimal"
+        baseAmount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: "Quantity times unit price, before the change."
+        change:
+          allOf:
+            - $ref: "#/components/schemas/OrderPriceChange"
+          nullable: true
         amount:
           $ref: "#/components/schemas/Money"
         sourceMachineJobId:
@@ -28940,6 +29117,8 @@ components:
         - "quantity"
         - "unit"
         - "unitPrice"
+        - "baseAmount"
+        - "change"
         - "amount"
         - "sourceChanged"
         - "createdAt"
@@ -29037,6 +29216,23 @@ components:
           nullable: true
         totalAmount:
           $ref: "#/components/schemas/Money"
+        pricingGroupId:
+          allOf:
+            - $ref: "#/components/schemas/UUIDv7"
+          nullable: true
+          description: "The pricing group staff chose for this order; null when it pays as its customer."
+        automaticPricingGroupName:
+          type: string
+          nullable: true
+          description: "The group the customer of a draft pays as when none is chosen. Null on lists and once the order is finalized."
+        itemsAmount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: "The sum of the items after their own changes, before the change of the total."
+        change:
+          allOf:
+            - $ref: "#/components/schemas/OrderPriceChange"
+          nullable: true
         netCharge:
           $ref: "#/components/schemas/Money"
         settledAmount:
@@ -29136,6 +29332,10 @@ components:
         - "customer"
         - "customerName"
         - "totalAmount"
+        - "pricingGroupId"
+        - "automaticPricingGroupName"
+        - "itemsAmount"
+        - "change"
         - "netCharge"
         - "settledAmount"
         - "outstandingAmount"
@@ -29923,11 +30123,22 @@ components:
               $ref: "#/components/schemas/UUIDv7"
           nullable: true
           description: "The order item that charges this job; refreshOrderItem updates it from the job."
+        amount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          nullable: true
+          description: "What the order charges for the job, after the change of its item."
+        change:
+          allOf:
+            - $ref: "#/components/schemas/OrderPriceChange"
+          nullable: true
         sourceChanged:
           type: "boolean"
       required:
         - "orderId"
         - "orderReference"
+        - "amount"
+        - "change"
         - "orderItemId"
         - "sourceChanged"
     PostSessionDestination:
