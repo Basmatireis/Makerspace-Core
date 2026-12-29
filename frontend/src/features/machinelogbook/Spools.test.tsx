@@ -11,6 +11,7 @@ import type {
   FilamentSpool,
   MountSpoolRequest,
   RetireFilamentSpoolRequest,
+  UnregisteredFilamentSpool,
   VersionRequest,
 } from '../../api/generated/models';
 import { PermissionId } from '../../api/generated/models';
@@ -18,7 +19,16 @@ import { renderRoute, testQueryClient } from '../../test/render';
 import { server } from '../../test/server';
 import { InventorySpoolsTable } from './components/InventorySpoolsTable';
 import { FilamentSpoolDetailPage } from './FilamentSpoolDetailPage';
-import { detectedTag, invId, material, page, plaType, spool, transaction } from './inventoryTestData';
+import {
+  detectedTag,
+  invId,
+  material,
+  page,
+  plaType,
+  spool,
+  transaction,
+  unregisteredSpool,
+} from './inventoryTestData';
 import { ToastProvider } from './shared/toasts';
 
 const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
@@ -70,8 +80,10 @@ afterEach(() => {
 function serve({
   spools = [mounted, stored],
   detected = [] as DetectedSpoolTag[],
-}: { spools?: FilamentSpool[]; detected?: DetectedSpoolTag[] } = {}) {
+  used = [] as UnregisteredFilamentSpool[],
+}: { spools?: FilamentSpool[]; detected?: DetectedSpoolTag[]; used?: UnregisteredFilamentSpool[] } = {}) {
   server.use(
+    http.get('*/api/v1/filament-spools/unregistered', () => HttpResponse.json({ items: used })),
     http.get('*/api/v1/filament-spools', () => HttpResponse.json(page(spools))),
     http.get('*/api/v1/materials', () => HttpResponse.json({ ...page([blue]), totalInventoryValue: '32.24' })),
     http.get('*/api/v1/materials/:id', () => HttpResponse.json(blue)),
@@ -174,6 +186,80 @@ describe('Spools tab', () => {
       identifiers: [{ kind: 'nfc', value: 'A1C4D77E' }],
     });
     expect(created).not.toHaveProperty('totalPrice');
+  });
+
+  describe('spools that printed before anybody registered them', () => {
+    const CONFIRM = [...MANAGE, PermissionId.machine_jobsread, PermissionId.machine_jobsedit];
+
+    it('confirms one that is no longer loaded, on top of what its prints used', async () => {
+      auth.permissions = CONFIRM;
+      serve({ used: [unregisteredSpool()] });
+      let created: CreateFilamentSpoolRequest | undefined;
+      server.use(
+        http.post('*/api/v1/filament-spools', async ({ request }) => {
+          created = (await request.json()) as CreateFilamentSpoolRequest;
+          return HttpResponse.json(spool({ id: invId(27) }), { status: 201 });
+        }),
+      );
+      const user = userEvent.setup();
+      renderTab();
+      const strip = await screen.findByRole('region', { name: 'Detected by printers, not registered' });
+      expect(within(strip).getByText('52.5 g')).toBeInTheDocument();
+      expect(within(strip).getByText('2 prints')).toBeInTheDocument();
+      expect(within(strip).getByText(/^Last used H2D/)).toBeInTheDocument();
+      await user.click(within(strip).getByRole('button', { name: 'Confirm' }));
+
+      const dialog = await screen.findByRole('dialog', { name: 'Last used on H2D' });
+      expect(within(dialog).getByText('52.5 g in R-2026-000401, R-2026-000402')).toBeInTheDocument();
+      const weight = within(dialog).getByLabelText('Filament on the spool now in g (net)');
+      await waitFor(() => expect(weight).toHaveValue('947'));
+      // The prints may have emptied the spool.
+      await user.clear(weight);
+      await user.type(weight, '0');
+      await user.click(within(dialog).getByRole('button', { name: 'Confirm spool' }));
+      await waitFor(() =>
+        expect(created).toMatchObject({
+          materialId: blue.id,
+          initialNetWeightG: '0',
+          identifiers: [{ kind: 'nfc', value: 'A1C4D77E' }],
+        }),
+      );
+    });
+
+    it('lists a spool that is still loaded once, with its slot', async () => {
+      auth.permissions = CONFIRM;
+      serve({ detected: [detectedTag()], used: [unregisteredSpool({ tagUid: 'a1c4d77e' })] });
+      renderTab();
+      const strip = await screen.findByRole('region', { name: 'Detected by printers, not registered' });
+      expect(await within(strip).findByRole('button', { name: 'Confirm' })).toBeInTheDocument();
+      expect(within(strip).getAllByRole('listitem')).toHaveLength(1);
+      expect(within(strip).getByText('H2D · AMS 1 · Slot 2')).toBeInTheDocument();
+    });
+
+    it('marks one as a customer’s after asking, only for people who may edit jobs', async () => {
+      auth.permissions = CONFIRM;
+      serve({ used: [unregisteredSpool()] });
+      const marked = vi.fn();
+      server.use(
+        http.post('*/api/v1/filament-spools/unregistered/:id/customer', ({ params }) => {
+          marked(params.id);
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+      const user = userEvent.setup();
+      const { unmount } = renderTab();
+      await user.click(await screen.findByRole('button', { name: 'Not ours' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Does this spool belong to a customer?' });
+      expect(marked).not.toHaveBeenCalled();
+      await user.click(within(dialog).getByRole('button', { name: 'Belongs to a customer' }));
+      await waitFor(() => expect(marked).toHaveBeenCalledWith(invId(71)));
+      unmount();
+
+      auth.permissions = CONFIRM.filter((permission) => permission !== PermissionId.machine_jobsedit);
+      renderTab();
+      expect(await screen.findByRole('button', { name: 'Confirm' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Not ours' })).not.toBeInTheDocument();
+    });
   });
 
   it('registers a purchased spool with its price when the article has no loose stock', async () => {

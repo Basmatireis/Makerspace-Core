@@ -25,7 +25,8 @@ import {
 import { articleUnitLabel } from './units';
 import { InventoryLedgerTable } from './components/InventoryLedgerTable';
 import { MountLink, nfcTagOf, remainingOf, SpoolRemaining } from './components/spoolShared';
-import { SpoolDialogs, spoolActionsFor, useSpoolPermissions, type SpoolDialog } from './components/spoolActions';
+import { useSpoolPermissions } from './shared/useSpoolPermissions';
+import { SpoolDialogs, spoolActionsFor, type SpoolDialog } from './components/spoolActions';
 import { allTransactionsQuery } from './inventoryQueries';
 import { materialQuery } from './queries';
 import { attentionDirectoryColumn, DirectoryTable, type Column } from './shared/DirectoryTable';

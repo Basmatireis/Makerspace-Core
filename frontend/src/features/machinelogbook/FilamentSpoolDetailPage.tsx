@@ -16,7 +16,8 @@ import { ArticleMeta } from './components/ArticlePanel';
 import { formatGrams, NoInventoryAccess } from './components/inventoryShared';
 import { InventoryLedgerTable } from './components/InventoryLedgerTable';
 import { RanOutNotice } from './components/RanOutNotice';
-import { SpoolDialogs, spoolActionsFor, useSpoolPermissions, type SpoolDialog } from './components/spoolActions';
+import { useSpoolPermissions } from './shared/useSpoolPermissions';
+import { SpoolDialogs, spoolActionsFor, type SpoolDialog } from './components/spoolActions';
 import { SpoolTags } from './components/SpoolPanel';
 import {
   identifierLabel,

@@ -26,6 +26,8 @@ type reportedSegment struct {
 	spoolID         *uuid.UUID
 	// customerAssignmentID is the customer filament mount the segment was fed from instead of a spool.
 	customerAssignmentID *uuid.UUID
+	// unregisteredSpoolID is the remembered spool of a tag that no spool carries.
+	unregisteredSpoolID *uuid.UUID
 }
 
 // reportedSegments reads the segments of a line fed by two or more spools and
@@ -38,7 +40,7 @@ type reportedSegment struct {
 func reportedSegments(
 	ctx context.Context,
 	q *db.Queries,
-	machineID uuid.UUID,
+	run db.MachineRun,
 	item map[string]any,
 ) ([]reportedSegment, bool, error) {
 	raw, exists := item["segments"]
@@ -79,11 +81,12 @@ func reportedSegments(
 				segment.split = &split
 			}
 		}
-		source, err := resolveReportedSpool(ctx, q, machineID, values, startedAt)
+		source, err := resolveReportedSpool(ctx, q, run, values, startedAt)
 		if err != nil {
 			return nil, true, err
 		}
 		segment.spoolID, segment.customerAssignmentID = source.spoolID, source.customerAssignmentID
+		segment.unregisteredSpoolID = source.unregisteredSpoolID
 		segments = append(segments, segment)
 	}
 	return segments, true, nil
@@ -105,6 +108,7 @@ func insertReportedSegments(ctx context.Context, q *db.Queries, itemID uuid.UUID
 				Split:                segment.split,
 				SpoolID:              segment.spoolID,
 				CustomerAssignmentID: segment.customerAssignmentID,
+				UnregisteredSpoolID:  segment.unregisteredSpoolID,
 			},
 		); err != nil {
 			return err

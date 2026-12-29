@@ -40,6 +40,7 @@ const (
 	ReasonConsumptionNotReported     ConsumptionReason = "consumption_not_reported"
 	ReasonSegmentWithoutSpool        ConsumptionReason = "segment_without_spool"
 	ReasonSegmentQuantityUnavailable ConsumptionReason = "segment_quantity_unavailable"
+	ReasonSpoolNotRegistered         ConsumptionReason = "spool_not_registered"
 )
 
 var consumptionReasons = map[ConsumptionReason]bool{
@@ -49,6 +50,7 @@ var consumptionReasons = map[ConsumptionReason]bool{
 	ReasonNoSpoolMapping: true, ReasonConnectorOfflineDuringRun: true, ReasonInventoryNotBooked: true,
 	ReasonConsumptionPending: true, ReasonRunInProgress: true, ReasonConsumptionNotReported: true,
 	ReasonSegmentWithoutSpool: true, ReasonSegmentQuantityUnavailable: true,
+	ReasonSpoolNotRegistered: true,
 }
 
 // ConsumptionPendingGrace is how long after a recorded run ended Core waits for
@@ -92,7 +94,7 @@ var reasonCodePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,79}$`)
 //  3. reported lines: a line is booked when it has a quantity, a quality other than unresolved and a spool;
 //     a line fed by several spools instead counts each segment, booked when it has a quantity and a spool.
 //     All booked is recorded, none booked missing, otherwise partial; the reason is the first unbooked
-//     line's (unresolved quality: no_slicer_weights_in_artifact for slicer reports, otherwise the
+//     line's (a tagged spool nobody registered: spool_not_registered; unresolved quality: no_slicer_weights_in_artifact for slicer reports, otherwise the
 //     connector's reason or gcode_estimate_unavailable; no spool: slot_without_spool_assignment when the
 //     slot is known, else no_spool_mapping; segments: segment_quantity_unavailable, then
 //     segment_without_spool). Bookable lines without machine usage are inventory_not_booked;
@@ -209,7 +211,10 @@ func unbookedLineReason(item RunReportedUsageItem, f ConsumptionFacts) (Consumpt
 	if reason, ok := unresolvedLineReason(item, f); !ok {
 		return reason, false
 	}
-	if item.SpoolID == nil && item.CustomerAssignmentID == nil {
+	if item.SpoolID == nil && item.CustomerAssignmentID == nil && !item.Unregistered.customerOwned() {
+		if item.Unregistered != nil {
+			return ReasonSpoolNotRegistered, false
+		}
 		if item.SlotExternalID != nil && *item.SlotExternalID != "" {
 			return ReasonSlotWithoutSpoolAssignment, false
 		}
@@ -227,7 +232,10 @@ func unbookedSegmentReason(segment RunReportedUsageSegment) (ConsumptionReason, 
 	if quantity, err := decimal.NewFromString(*segment.EstimatedQuantityGrams); err == nil && quantity.IsZero() {
 		return "", true
 	}
-	if segment.SpoolID == nil && segment.CustomerAssignmentID == nil {
+	if segment.SpoolID == nil && segment.CustomerAssignmentID == nil && !segment.Unregistered.customerOwned() {
+		if segment.Unregistered != nil {
+			return ReasonSpoolNotRegistered, false
+		}
 		return ReasonSegmentWithoutSpool, false
 	}
 	return "", true

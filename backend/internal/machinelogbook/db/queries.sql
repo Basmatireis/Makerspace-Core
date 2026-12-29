@@ -835,7 +835,8 @@ ORDER BY i.run_id, i.line_number;
 -- name: ListLatestReportedUsageSegmentsForRuns :many
 -- The segments of the latest report revision, with the article of the spool each one resolved to.
 SELECT g.id, g.item_id, g.segment_index, g.input_unit_external_id, g.slot_external_id, g.started_at, g.start_layer,
-       g.estimated_quantity_g, g.split, g.spool_id, g.customer_assignment_id, s.material_id AS spool_material_id
+       g.estimated_quantity_g, g.split, g.spool_id, g.customer_assignment_id, g.unregistered_spool_id,
+       s.material_id AS spool_material_id
 FROM machine_run_reported_usage_segments g
 JOIN machine_run_reported_usage_items i ON i.id = g.item_id
 LEFT JOIN filament_spools s ON s.id = g.spool_id
@@ -2438,3 +2439,74 @@ SELECT mtp.material_type_id, mtp.process_id
 FROM material_type_processes mtp JOIN processes p ON p.id = mtp.process_id
 WHERE p.active
 ORDER BY mtp.material_type_id, mtp.process_id;
+
+-- name: ListOpenUnregisteredSpoolRuns :many
+-- The runs a not yet registered spool fed, with the grams nothing accounts for yet: lines and segments of the latest
+-- report revision with a usable quantity, of runs whose usage staff neither entered nor cleared.
+SELECT u.id AS unregistered_spool_id, r.id AS run_id, r.display_id AS run_display_id, r.job_id, j.display_id AS job_display_id,
+       r.ended_at, sum(l.quantity)::numeric AS quantity_g
+FROM unregistered_spools u
+JOIN LATERAL (
+    SELECT i.run_id, i.report_revision, i.quality, i.estimated_quantity_g AS quantity
+    FROM machine_run_reported_usage_items i WHERE i.unregistered_spool_id = u.id AND i.spool_id IS NULL
+    UNION ALL
+    SELECT i.run_id, i.report_revision, i.quality, g.estimated_quantity_g AS quantity
+    FROM machine_run_reported_usage_segments g JOIN machine_run_reported_usage_items i ON i.id = g.item_id
+    WHERE g.unregistered_spool_id = u.id AND g.spool_id IS NULL
+) l ON l.quality <> 'unresolved' AND l.quantity > 0
+JOIN machine_runs r ON r.id = l.run_id AND r.deleted_at IS NULL
+LEFT JOIN machine_jobs j ON j.id = r.job_id
+WHERE u.status = 'open'
+  AND (sqlc.narg(id)::uuid IS NULL OR u.id = sqlc.narg(id)::uuid)
+  AND l.report_revision = (SELECT max(x.report_revision) FROM machine_run_reported_usage_items x WHERE x.run_id = l.run_id)
+  AND NOT EXISTS (SELECT 1 FROM machine_run_usages m WHERE m.run_id = r.id AND m.source_printer_event_id IS NULL)
+  AND (NOT EXISTS (SELECT 1 FROM machine_run_usages m WHERE m.run_id = r.id)
+    OR EXISTS (SELECT 1 FROM machine_run_usages m WHERE m.run_id = r.id AND m.active))
+GROUP BY u.id, r.id, r.display_id, r.job_id, j.display_id, r.ended_at
+ORDER BY u.id, r.ended_at DESC NULLS FIRST, r.id;
+
+-- name: ListOpenUnregisteredSpools :many
+SELECT u.*, m.name AS machine_name
+FROM unregistered_spools u LEFT JOIN machines m ON m.id = u.machine_id
+WHERE u.status = 'open' ORDER BY u.last_used_at DESC, u.id;
+
+-- name: ListUnregisteredSpoolsByIDs :many
+SELECT * FROM unregistered_spools WHERE id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: FindUnregisteredSpoolByIdentifier :one
+-- The remembered spool a new identifier belongs to, unless it was registered: by tray UUID or by the chip UID read.
+SELECT id FROM unregistered_spools
+WHERE status IN ('open', 'customer')
+  AND ((sqlc.arg(kind)::text = 'bambu_tray_uuid' AND lower(tray_uuid) = lower(sqlc.arg(value)::text))
+    OR (sqlc.arg(kind)::text = 'nfc' AND lower(tag_uid) = lower(sqlc.arg(value)::text)))
+ORDER BY last_used_at DESC, id LIMIT 1;
+
+-- name: LockSpoolTag :exec
+-- Serialises the registration of a tag with prints that report it; the key is the same as in the printer connectors.
+SELECT pg_advisory_xact_lock(hashtextextended('spool_tag:' || lower(sqlc.arg(value)::text), 0));
+
+-- name: GetUnregisteredSpoolForUpdate :one
+SELECT * FROM unregistered_spools WHERE id = sqlc.arg(id) FOR UPDATE;
+
+-- name: SettleUnregisteredSpool :exec
+UPDATE unregistered_spools SET status = sqlc.arg(status), spool_id = sqlc.narg(spool_id), updated_at = now()
+WHERE id = sqlc.arg(id);
+
+-- name: AssignUnregisteredItemsToSpool :exec
+-- Only runs nothing accounts for yet; a line staff settled by hand keeps what they entered.
+UPDATE machine_run_reported_usage_items SET spool_id = sqlc.arg(spool_id)
+WHERE unregistered_spool_id = sqlc.arg(id) AND spool_id IS NULL AND run_id = ANY(sqlc.arg(run_ids)::uuid[]);
+
+-- name: AssignUnregisteredSegmentsToSpool :exec
+UPDATE machine_run_reported_usage_segments g SET spool_id = sqlc.arg(spool_id)
+FROM machine_run_reported_usage_items i
+WHERE i.id = g.item_id AND g.unregistered_spool_id = sqlc.arg(id) AND g.spool_id IS NULL
+  AND i.run_id = ANY(sqlc.arg(run_ids)::uuid[]);
+
+-- name: SetReportedSpoolOfRuns :exec
+-- The run's single-line summary names the spool too, when the report has one line fed by one spool.
+UPDATE machine_runs r SET reported_spool_id = sqlc.arg(spool_id)
+WHERE r.id = ANY(sqlc.arg(run_ids)::uuid[]) AND r.reported_spool_id IS NULL AND r.reported_event_id IS NOT NULL
+  AND (SELECT count(*) FROM machine_run_reported_usage_items i WHERE i.source_printer_event_id = r.reported_event_id) = 1
+  AND EXISTS (SELECT 1 FROM machine_run_reported_usage_items i
+              WHERE i.source_printer_event_id = r.reported_event_id AND i.spool_id = sqlc.arg(spool_id));

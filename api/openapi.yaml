@@ -12318,7 +12318,8 @@ paths:
       description: >-
         Requires `filament_spools.manage` and `inventory.articles.manage`. The spool gets the label
         S-<TYPECODE>-<VARIANT>-<COLOUR>-<NN> of its article, NN being the smallest number no active spool with the same
-        prefix uses.
+        prefix uses. When printers already used the spool (see listUnregisteredFilamentSpools), what those prints used is
+        added to the net weight and booked from the spool at once, and their jobs are priced again.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateFilamentSpoolRequest"}}}}
       responses:
@@ -12342,6 +12343,42 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /filament-spools/unregistered:
+    get:
+      tags: [Filament Spools]
+      operationId: listUnregisteredFilamentSpools
+      summary: List spools that printed before anybody registered them
+      description: >-
+        Requires `inventory.read`, `machines.read` and `machine_jobs.read`. A printer read the spool's RFID tag, but no spool carries it.
+        Core remembers the spool and the prints it fed and books nothing. Registering a spool with the tag (any way of registering or
+        tagging one) books those prints on it; markUnregisteredFilamentSpoolAsCustomer books them as customer material. Spools whose prints
+        staff settled by hand are left out. The latest used spool comes first.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: Unregistered spools., content: {application/json: {schema: {$ref: "#/components/schemas/UnregisteredFilamentSpoolList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /filament-spools/unregistered/{unregisteredSpoolId}/customer:
+    parameters:
+      - {name: unregisteredSpoolId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Filament Spools]
+      operationId: markUnregisteredFilamentSpoolAsCustomer
+      summary: Say that an unregistered spool belongs to a customer
+      description: >-
+        Requires `filament_spools.manage` and `machine_jobs.edit`. The prints of the spool, later ones too, are booked as customer material:
+        no stock moves and jobs do not charge it. Registering the spool afterwards applies to later prints only.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "204": {description: The spool belongs to a customer.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /filament-spools/{spoolId}:
@@ -26728,7 +26765,7 @@ components:
       required: [materialId, initialNetWeightG, stockMode, occurredAt, expectedInventoryVersion]
       properties:
         materialId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: A filament article (409 material_not_filament otherwise).}
-        initialNetWeightG: {$ref: "#/components/schemas/Decimal"}
+        initialNetWeightG: {allOf: [{$ref: "#/components/schemas/Decimal"}], description: What is on the spool now. It must be positive unless earlier prints of the spool are booked on it.}
         stockMode:
           type: string
           enum: [new_acquisition, existing_stock]
@@ -27134,6 +27171,53 @@ components:
         observedAt: {type: string, format: date-time}
         spool: {allOf: [{$ref: "#/components/schemas/DetectedSpoolTagSpool"}], nullable: true, description: "The active spool that already carries this tray: matched by trayUuid against a bambu_tray_uuid identifier first and, when that finds none or the tray has no trayUuid, by tagUid against an nfc identifier."}
 
+    UnregisteredFilamentSpoolList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/UnregisteredFilamentSpool"}}
+
+    UnregisteredFilamentSpool:
+      type: object
+      additionalProperties: false
+      required: [id, tagUid, trayUuid, materialType, subBrand, colorHex, productCode, machineName, firstUsedAt, lastUsedAt, usedG, runs]
+      description: What the printer read describes the filament; it is a hint for the person who registers the spool.
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        tagUid: {type: string, minLength: 1, maxLength: 255, nullable: true, description: The RFID chip UID. At least one of tagUid and trayUuid is set.}
+        trayUuid: {type: string, minLength: 1, maxLength: 255, nullable: true, description: The spool's own identifier (Bambu tray_uuid).}
+        materialType: {type: string, nullable: true}
+        subBrand: {type: string, nullable: true}
+        colorHex: {type: string, pattern: "^[0-9A-F]{6}$", nullable: true}
+        productCode: {type: string, maxLength: 40, nullable: true}
+        machineName: {type: string, nullable: true, description: The printer that used the spool last.}
+        firstUsedAt: {type: string, format: date-time}
+        lastUsedAt: {type: string, format: date-time}
+        usedG: {allOf: [{$ref: "#/components/schemas/Decimal"}], description: Grams the listed runs used and nothing accounts for yet.}
+        runs: {type: array, items: {$ref: "#/components/schemas/UnregisteredFilamentSpoolRun"}}
+
+    UnregisteredFilamentSpoolRun:
+      type: object
+      additionalProperties: false
+      required: [id, displayId, jobId, jobDisplayId, endedAt, quantityG]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        displayId: {type: string}
+        jobId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        jobDisplayId: {type: string, nullable: true}
+        endedAt: {type: string, format: date-time, nullable: true}
+        quantityG: {$ref: "#/components/schemas/Decimal"}
+
+    UnregisteredFilamentSpoolReference:
+      type: object
+      additionalProperties: false
+      required: [id, name, colorHex]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string, description: What the printer calls the filament.}
+        colorHex: {type: string, pattern: "^[0-9A-F]{6}$", nullable: true}
+
     DetectedSpoolTagSpool:
       type: object
       additionalProperties: false
@@ -27339,6 +27423,7 @@ components:
         calculationVersion: {type: string, maxLength: 80}
         quality: {type: string, enum: [high, medium, low, unresolved]}
         customerFilament: {type: boolean, description: "True when the line was fed from customer filament mounted in its slot: it has no spool and is booked as customer material."}
+        unregisteredSpool: {allOf: [{$ref: "#/components/schemas/UnregisteredFilamentSpoolReference"}], nullable: true, description: "The tagged spool that fed this line and that nobody has registered yet; registering it books the quantity."}
         segments:
           type: array
           maxItems: 24
@@ -27366,6 +27451,7 @@ components:
         spoolId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
         materialId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: The article of the resolved spool.}
         customerFilament: {type: boolean, description: "True when the segment was fed from customer filament instead of a spool."}
+        unregisteredSpool: {allOf: [{$ref: "#/components/schemas/UnregisteredFilamentSpoolReference"}], nullable: true, description: "The tagged spool that fed this segment and that nobody has registered yet; registering it books the quantity."}
 
     MachineRun:
       type: object
@@ -27442,7 +27528,8 @@ components:
         inventory_not_booked: the lines are resolved but inventory refused the booking (for example no stock); consumption_pending: the
         connector is still working on it; run_in_progress: the run has not ended; consumption_not_reported: the connector reported nothing
         and gave no reason (older connector); segment_quantity_unavailable: a line was fed by several spools and its quantity could not be
-        split between them; segment_without_spool: a segment of a line fed by several spools resolved to no spool at its start.
+        split between them; segment_without_spool: a segment of a line fed by several spools resolved to no spool at its start; spool_not_registered: the
+        printer read the RFID tag of a spool that nobody registered yet (registering it books the consumption).
       enum:
         - artifact_not_found_on_printer
         - artifact_on_internal_storage
@@ -27462,6 +27549,7 @@ components:
         - consumption_not_reported
         - segment_without_spool
         - segment_quantity_unavailable
+        - spool_not_registered
 
     MachineRunConsumptionStatus:
       type: object
