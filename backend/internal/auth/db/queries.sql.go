@@ -13,14 +13,14 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const approveWebsiteLink = `-- name: ApproveWebsiteLink :execrows
+const approveSignInLink = `-- name: ApproveSignInLink :execrows
 UPDATE auth_challenges SET approved_at = now()
-WHERE id = $1 AND kind = 'website_link' AND approved_at IS NULL
+WHERE id = $1 AND request_digest IS NOT NULL AND approved_at IS NULL
 `
 
-// Zero rows means the link was approved before.
-func (q *Queries) ApproveWebsiteLink(ctx context.Context, id uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, approveWebsiteLink, id)
+// Zero rows means the link was approved before or no browser waits for it.
+func (q *Queries) ApproveSignInLink(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, approveSignInLink, id)
 	if err != nil {
 		return 0, err
 	}
@@ -848,13 +848,18 @@ func (q *Queries) GetActiveAuthChallengeForUpdate(ctx context.Context, arg GetAc
 	return i, err
 }
 
-const getApprovedWebsiteLink = `-- name: GetApprovedWebsiteLink :one
+const getApprovedSignInLink = `-- name: GetApprovedSignInLink :one
 SELECT id FROM auth_challenges
-WHERE request_digest = $1::bytea AND kind = 'website_link' AND approved_at IS NOT NULL
+WHERE request_digest = $1::bytea AND kind = $2 AND approved_at IS NOT NULL
 `
 
-func (q *Queries) GetApprovedWebsiteLink(ctx context.Context, requestDigest []byte) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, getApprovedWebsiteLink, requestDigest)
+type GetApprovedSignInLinkParams struct {
+	RequestDigest []byte
+	Kind          string
+}
+
+func (q *Queries) GetApprovedSignInLink(ctx context.Context, arg GetApprovedSignInLinkParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getApprovedSignInLink, arg.RequestDigest, arg.Kind)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -1221,6 +1226,22 @@ func (q *Queries) GetSessionPrincipal(ctx context.Context, tokenDigest []byte) (
 	return i, err
 }
 
+const getSignInLinkAccount = `-- name: GetSignInLinkAccount :one
+SELECT account_id FROM auth_challenges WHERE id = $1 AND kind = $2
+`
+
+type GetSignInLinkAccountParams struct {
+	ID   uuid.UUID
+	Kind string
+}
+
+func (q *Queries) GetSignInLinkAccount(ctx context.Context, arg GetSignInLinkAccountParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getSignInLinkAccount, arg.ID, arg.Kind)
+	var account_id uuid.UUID
+	err := row.Scan(&account_id)
+	return account_id, err
+}
+
 const getTOTPCredential = `-- name: GetTOTPCredential :one
 SELECT id, account_id, secret_ciphertext, confirmed_at, last_used_step, last_used_at, created_at FROM mfa_totp_credentials WHERE account_id = $1
 `
@@ -1276,17 +1297,6 @@ func (q *Queries) GetWebAuthnCredentialByCredentialID(ctx context.Context, crede
 		&i.LastUsedAt,
 	)
 	return i, err
-}
-
-const getWebsiteLinkAccount = `-- name: GetWebsiteLinkAccount :one
-SELECT account_id FROM auth_challenges WHERE id = $1 AND kind = 'website_link'
-`
-
-func (q *Queries) GetWebsiteLinkAccount(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, getWebsiteLinkAccount, id)
-	var account_id uuid.UUID
-	err := row.Scan(&account_id)
-	return account_id, err
 }
 
 const grantRecentAuthentication = `-- name: GrantRecentAuthentication :exec

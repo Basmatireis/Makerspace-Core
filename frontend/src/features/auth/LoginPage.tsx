@@ -29,6 +29,7 @@ import {
 import { defaultPublicConfiguration, useBranding, usePageTitle } from '../branding/branding';
 import { LegalLinks } from '../branding/LegalLinks';
 import { KioskReturn } from './KioskReturn';
+import { useEmailLinkSignIn } from './useEmailLinkSignIn';
 import type { MachineSceneProps } from './machine-scene/MachineScene';
 
 // Second-factor and passkey code (including the base64url helpers) loads only when someone needs it.
@@ -85,6 +86,11 @@ export function LoginPage() {
   const [codeSentTo, setCodeSentTo] = useState<string>();
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<string>();
+  const linkError = useEmailLinkSignIn({
+    active: method === 'email_code' && Boolean(codeSentTo) && !secondFactor,
+    purpose: forNotificationSettings ? 'notification_settings' : undefined,
+    onSecondFactor: setSecondFactor,
+  });
   const codeRef = useRef<HTMLInputElement>(null);
   const [sceneFailed, setSceneFailed] = useState(false);
   const onSceneUnavailable = useCallback(() => setSceneFailed(true), []);
@@ -138,7 +144,7 @@ export function LoginPage() {
     try {
       await sendCodeMutation.mutateAsync(address);
     } catch {
-      setCodeEmailError('We could not send the code. Try again in a moment.');
+      setCodeEmailError('We could not send the email. Try again in a moment.');
       return;
     }
     emailCodeMutation.reset();
@@ -194,11 +200,12 @@ export function LoginPage() {
   const rateLimited =
     (loginMutation.error instanceof ApiError && loginMutation.error.status === 429) ||
     (emailCodeMutation.error instanceof ApiError && emailCodeMutation.error.status === 429);
-  const loginError = loginMutation.isError || emailCodeMutation.isError;
+  const loginError = loginMutation.isError || emailCodeMutation.isError || Boolean(linkError);
   // The server only answers this after the credentials were right, so naming the reason leaks nothing.
   const notPermitted =
     apiErrorCode(loginMutation.error) === 'web_sign_in_not_permitted' ||
-    apiErrorCode(emailCodeMutation.error) === 'web_sign_in_not_permitted';
+    apiErrorCode(emailCodeMutation.error) === 'web_sign_in_not_permitted' ||
+    apiErrorCode(linkError) === 'web_sign_in_not_permitted';
 
   return (
     <main className={showScene ? 'login-page login-page--scene' : 'login-page'}>
@@ -312,7 +319,7 @@ export function LoginPage() {
                       labelText="Email"
                       helperText={
                         codeSentTo
-                          ? `If this address can sign in with a code, we sent one to ${codeSentTo}.`
+                          ? `If this address can sign in by email, we sent a link to ${codeSentTo}. Open it on any device and keep this page open: it then signs you in.`
                           : undefined
                       }
                       readOnly={Boolean(codeSentTo)}
@@ -334,6 +341,7 @@ export function LoginPage() {
                           maxLength={6}
                           autoComplete="one-time-code"
                           labelText="Code"
+                          helperText="Or enter the code from the email."
                           value={code}
                           invalid={Boolean(codeError)}
                           invalidText={codeError}
@@ -358,7 +366,7 @@ export function LoginPage() {
                             disabled={sendCodeMutation.isPending}
                             onClick={() => void sendCode()}
                           >
-                            Send a new code
+                            Send a new email
                           </Button>
                           <Button
                             type="button"
@@ -381,7 +389,7 @@ export function LoginPage() {
                         renderIcon={ArrowRight}
                         disabled={sendCodeMutation.isPending}
                       >
-                        {sendCodeMutation.isPending ? 'Sending…' : 'Email me a sign-in code'}
+                        {sendCodeMutation.isPending ? 'Sending…' : 'Email me a sign-in link'}
                       </Button>
                     )}
                   </Stack>
@@ -411,7 +419,7 @@ export function LoginPage() {
                       if (!codeEmail && credentials.email.trim()) setCodeEmail(credentials.email.trim());
                     }}
                   >
-                    Sign in with email code
+                    Sign in by email
                   </Button>
                 ) : (
                   <Button

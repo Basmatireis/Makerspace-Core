@@ -217,7 +217,7 @@ func TestControlledVisitorEnrollmentAndAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	kioskCtx := auth.WithManagedDeviceContext(ctx, &kiosk.Device.ID)
-	if err := authService.RequestEmailCode(kioskCtx, email, "visitor-terminal", nil); err != nil {
+	if _, err := authService.RequestEmailCode(kioskCtx, email, "visitor-terminal", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	code := notifier.loginCode(t, email)
