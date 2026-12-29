@@ -200,6 +200,7 @@ var Tables = []Table{
 		"notes":                 Cleared,
 		"lifecycle":             System,
 		"retired_outcome":       System,
+		"accepted_reading":      Catalog,
 	}},
 	{Name: "file_blob_deletions", Emptied: EmptiedStorageQueue},
 	{Name: "files", Columns: map[string]Treatment{
@@ -417,6 +418,8 @@ var Tables = []Table{
 		"description":          Neutral,
 		"unit":                 System,
 		"machine_job_snapshot": System,
+		"change_kind":          System,
+		"change_reason":        Neutral,
 	}},
 	{Name: "order_job_claims"},
 	{Name: "order_operations", Columns: map[string]Treatment{"kind": System, "request_fingerprint": System}},
@@ -426,8 +429,11 @@ var Tables = []Table{
 		"currency":                 System,
 		"customer_kind":            System,
 		"replaces_order_reference": System,
+		"change_kind":              System,
+		"change_reason":            Neutral,
 	}},
 	{Name: "organization_invoicing_requirements"},
+	{Name: "organization_kind_pricing_groups", Columns: map[string]Treatment{"organization_kind": System}},
 	{Name: "organization_members"},
 	{Name: "organization_pricing_group_assignments"},
 	{Name: "organizations", Columns: map[string]Treatment{

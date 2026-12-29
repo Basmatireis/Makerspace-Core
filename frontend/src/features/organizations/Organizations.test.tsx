@@ -38,6 +38,7 @@ const group: PricingGroup = {
   description: null,
   active: true,
   isDefault: false,
+  position: 1,
   version: 2,
   createdAt: now,
   updatedAt: now,
@@ -252,7 +253,7 @@ describe('Organization page', () => {
     expect(calls.organization).toBeUndefined();
   });
 
-  it('assigns a pricing group with the assignment version, and adds and removes people', async () => {
+  it('assigns a price group with the assignment version, and adds and removes people', async () => {
     as(
       PermissionId.organizationsread,
       PermissionId.organizationsmanage,
@@ -264,7 +265,7 @@ describe('Organization page', () => {
     renderRoute(<App />, `/organizations/${organizationId}`);
     await screen.findByRole('heading', { name: 'Atelier GmbH' });
 
-    await user.selectOptions(await screen.findByLabelText('Pricing group'), groupId);
+    await user.selectOptions(await screen.findByLabelText('Price group'), groupId);
     await waitFor(() =>
       expect(calls.pricing).toEqual({
         party: { kind: 'organization', id: organizationId },

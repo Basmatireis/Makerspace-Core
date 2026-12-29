@@ -275,7 +275,6 @@ describe('protected application routing', () => {
       'Statistics',
       'Orders',
       'Payments',
-      'Pricing',
     ]) {
       expect(within(navigation).getByRole('link', { name })).toBeInTheDocument();
     }
@@ -285,7 +284,7 @@ describe('protected application routing', () => {
         .getAllByRole('link')
         .map((link) => link.getAttribute('href'))
         .filter((href) => ['/orders', '/payments', '/pricing', '/sales'].includes(href ?? '')),
-    ).toEqual(['/orders', '/payments', '/pricing']);
+    ).toEqual(['/orders', '/payments']);
     expect(within(navigation).queryByRole('link', { name: 'External invoicing' })).not.toBeInTheDocument();
     const workshop = within(navigation)
       .getAllByRole('link')

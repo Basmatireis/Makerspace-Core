@@ -646,7 +646,7 @@ func TestAccountlessPersonRoleMembershipUsesPersonVersionAndAudits(t *testing.T)
 		INSERT INTO people(id,first_name,last_name,email) VALUES($1,'Accountless','Member','accountless-role@example.test');
 		INSERT INTO roles(id,name,profile_image_required,laborordnung_mode) VALUES($2,'Accountless policy',true,'warning');
 		INSERT INTO pricing_groups(id,name) VALUES($3,'Independent pricing');
-		INSERT INTO role_pricing_groups(role_id,pricing_group_id,priority,updated_by_account_id) VALUES($2,$3,1,$4)`, personID, roleID, pricingGroupID, actor.accountID); err != nil {
+		INSERT INTO role_pricing_groups(role_id,pricing_group_id,updated_by_account_id) VALUES($2,$3,$4)`, personID, roleID, pricingGroupID, actor.accountID); err != nil {
 		t.Fatal(err)
 	}
 

@@ -27,7 +27,7 @@ import { currentItemName } from '../machinelogbook/shared/status';
 import { machineLogbookPaths } from '../machinelogbook/shared/paths';
 import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
 import { workingGroupsOptions } from '../workinggroups/queries';
-import { Filament } from './Filament';
+import { FilamentSummary } from './Filament';
 import { MachineArt } from './MachineArt';
 import { MachineDialog, MachineStatusDialog, ReportProblemDialog } from './MachineDialogs';
 import {
@@ -127,7 +127,7 @@ export function MachinePanel({ item, now }: { item: MachineItem; now: number }) 
       )}
       {profile.data && (
         <DetailPanelSection title="Filament">
-          <Filament item={item} profile={profile.data} short />
+          <FilamentSummary item={item} profile={profile.data} />
         </DetailPanelSection>
       )}
       {!isMachine && manageGroups && (

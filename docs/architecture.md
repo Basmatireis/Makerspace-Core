@@ -61,7 +61,7 @@ MachineJob / manual service ─── * immutable OrderItem ─── 1 Order
 Order ─── * immutable PaymentAllocation ─── 1 Payment
 Order ─── * ExternalInvoiceRequest ─── recipient/service snapshot + evidence events
 
-PricingGroup 1 ─── * explicit PricingRule
+PricingGroup 1 ─── * PricingRule (own rates)
       └── optional default assignment for Person or Organization
 ```
 
@@ -83,7 +83,7 @@ PricingGroup 1 ─── * explicit PricingRule
 - **AcademicBreak** is operator-maintained inclusive date context. Public holidays are computed offline from pinned country/subdivision configuration.
 - **Machine** has a versioned type and truthful administrative status. **MachineJob** records its UTC interval, source, review state, nullable customer/operator references, typed material usage, and immutable pricing-snapshot revisions.
 - **Material** has one transactionally maintained balance and an immutable inventory ledger. Job confirmation and corrections lock materials deterministically and commit stock, price, job, and audit effects atomically.
-- **PricingGroup** resolves explicitly, from a party assignment, or from the global default. Exact-decimal runtime/material rules are copied into immutable job snapshots; final price overrides remain separate from calculations.
+- **PricingGroup** holds what differs from the normal prices of the default group. It resolves explicitly, from the organization or its kind, from the person's roles in the order of the groups, or to the default. Exact-decimal runtime/material rules are copied into immutable job snapshots; price changes are made on the Order.
 
 **Orders** preserve internal service/financial snapshots and separate immutable Payments/allocation history from wiRef requests. Makerspace-Core does not issue invoices. Job corrections remain operational; charge corrections use full reversal/replacement. Anonymous job confirmation and paid immediate checkout share one database transaction. See [Orders](orders.md) for states, integrity, and retention boundaries.
 

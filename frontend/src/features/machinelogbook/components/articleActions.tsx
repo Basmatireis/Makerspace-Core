@@ -112,9 +112,7 @@ export function ArticleDialogs({
     case 'edit':
       return <MaterialFormModal open onClose={onClose} material={material} />;
     case 'register':
-      return isFilament(material) ? (
-        <RegisterSpoolModal open onClose={onClose} initialMaterialId={material.id} />
-      ) : null;
+      return isFilament(material) ? <RegisterSpoolModal onClose={onClose} initialMaterialId={material.id} /> : null;
     case 'delete':
       return <DeleteArticleModal material={material} onClose={onClose} onDeleted={onDeleted} />;
     case 'empty':

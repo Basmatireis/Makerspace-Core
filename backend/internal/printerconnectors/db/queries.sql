@@ -729,3 +729,13 @@ WHERE machine_id=sqlc.arg(machine_id)::uuid AND kind='slot_observation' AND occu
   AND ((sqlc.arg(tray_uuid)::text <> '' AND lower(payload->>'trayUuid')=lower(sqlc.arg(tray_uuid)::text))
     OR (sqlc.arg(tray_uuid)::text = '' AND lower(payload->>'tagUid')=lower(sqlc.arg(tag_uid)::text)))
 ORDER BY occurred_at DESC, id DESC LIMIT 1;
+
+-- name: GetMountedSpoolTraits :one
+-- What tells a mounted spool apart from another one with a tag: whether it had a tag of its own, its material and colour.
+SELECT EXISTS (
+         SELECT 1 FROM filament_spool_identifiers i
+         WHERE i.spool_id = s.id AND i.kind IN ('nfc', 'bambu_tray_uuid') AND i.created_at <= sqlc.arg(at)::timestamptz
+           AND (i.retired_at IS NULL OR i.retired_at > sqlc.arg(at)::timestamptz))::boolean AS tagged,
+       t.name AS material_type_name, t.code AS material_type_code, m.color_hex
+FROM filament_spools s JOIN materials m ON m.id = s.material_id JOIN material_types t ON t.id = m.material_type_id
+WHERE s.id = sqlc.arg(id);

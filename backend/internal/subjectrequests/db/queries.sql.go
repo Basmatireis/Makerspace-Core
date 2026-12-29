@@ -564,7 +564,10 @@ const exportFinancialRecords = `-- name: ExportFinancialRecords :one
 SELECT jsonb_build_object(
     'orders', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
         'reference', o.reference, 'status', o.status, 'currency', o.currency, 'totalAmount', o.total_amount, 'createdAt', o.created_at,
-        'finalizedAt', o.finalized_at, 'cancelledAt', o.cancelled_at, 'reversedAt', o.reversed_at) ORDER BY o.created_at), '[]'::jsonb)
+        'finalizedAt', o.finalized_at, 'cancelledAt', o.cancelled_at, 'reversedAt', o.reversed_at,
+        'priceChangeReasons', (SELECT COALESCE(jsonb_agg(c.reason ORDER BY c.position), '[]'::jsonb) FROM (
+            SELECT i.position, i.change_reason AS reason FROM order_items i WHERE i.order_id = o.id AND i.removed_at IS NULL AND i.change_reason IS NOT NULL
+            UNION ALL SELECT 2147483647, o.change_reason WHERE o.change_reason IS NOT NULL) c)) ORDER BY o.created_at), '[]'::jsonb)
         FROM orders o WHERE o.customer_person_id = $1::uuid),
     'invoiceRequests', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
         'reference', r.reference, 'state', r.state, 'role', CASE WHEN d.recipient_person_id = $1::uuid THEN 'recipient' ELSE 'contact' END,

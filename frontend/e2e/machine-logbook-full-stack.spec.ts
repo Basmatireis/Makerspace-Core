@@ -224,18 +224,18 @@ test('persists the manual-run, cancel and price-adjustment workflow through the 
   );
   expect(cancelledItems.items.map((item) => item.id)).toEqual([running.id]);
 
-  // A price adjustment keeps the calculated price and changes the effective one.
+  // Charging nothing keeps the calculated price and changes the effective one.
   const adjusted = await parse<MachineJob>(
     await put(`/machine-jobs/${finished.id}/price-adjustment`, {
       kind: 'fixed',
-      value: '12.34',
-      reason: 'E2E approved adjustment',
+      value: '0',
+      reason: 'E2E approved waiver',
       expectedVersion: finished.version,
     }),
-    'adjust price',
+    'charge nothing',
   );
-  expect(adjusted.priceAdjustment).toMatchObject({ kind: 'fixed', value: '12.34', reason: 'E2E approved adjustment' });
-  expect(adjusted.effectivePrice).toBe('12.34');
+  expect(adjusted.priceAdjustment).toMatchObject({ kind: 'fixed', reason: 'E2E approved waiver' });
+  expect(Number(adjusted.effectivePrice)).toBe(0);
   expect(adjusted.calculatedPrice).toBe(finished.calculatedPrice);
 
   // No machine has reported a run yet (they come from connectors); the unassigned recorded runs list is empty.
@@ -258,9 +258,9 @@ test('persists the manual-run, cancel and price-adjustment workflow through the 
   await page.goto(`/workshop/jobs/${finished.id}`);
   await expect(page.getByRole('heading', { name: 'E2E gearbox housing', level: 1 })).toBeVisible();
   await expect(page.getByText('E2E printer', { exact: false }).first()).toBeVisible();
-  await expect(page.getByText('€12.34', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('€0.00', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('€15.00', { exact: true }).first()).toBeVisible();
-  await expect(page.getByText('E2E approved adjustment')).toBeVisible();
+  await expect(page.getByText('E2E approved waiver')).toBeVisible();
 
   await page.goto(`/workshop/jobs/${running.id}`);
   await expect(page.getByRole('heading', { name: 'E2E long run', level: 1 })).toBeVisible();

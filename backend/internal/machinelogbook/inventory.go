@@ -94,7 +94,7 @@ func materialFromList(row machinelogbookdb.ListMaterialsRow) Material {
 	return materialFromGet(machinelogbookdb.GetMaterialRow(row))
 }
 
-// attachMaterialPrices fills the sale prices per pricing group of the given articles.
+// attachMaterialPrices fills the sale prices per pricing group and the last purchase of the given articles.
 func attachMaterialPrices(ctx context.Context, q *machinelogbookdb.Queries, items []Material) error {
 	if len(items) == 0 {
 		return nil
@@ -118,6 +118,15 @@ func attachMaterialPrices(ctx context.Context, q *machinelogbookdb.Queries, item
 			Source:           MaterialPriceSource(row.Source),
 			PricingRuleID:    row.PricingRuleID,
 		})
+	}
+	purchases, err := q.ListLastPurchases(ctx, materialIDs)
+	if err != nil {
+		return fmt.Errorf("list last purchases: %w", err)
+	}
+	for _, row := range purchases {
+		items[index[row.MaterialID]].LastPurchase = &LastPurchase{
+			UnitCost: decimalString(row.UnitAcquisitionCost), OccurredAt: row.OccurredAt.UTC(),
+		}
 	}
 	return nil
 }

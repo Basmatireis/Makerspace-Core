@@ -354,7 +354,7 @@ const receiveStock: GuideDefinition = {
     {
       id: 'result',
       title: 'Stock is updated',
-      body: 'The quantity of the article went up. Open the article to see the delivery in its ledger.',
+      body: 'The quantity of the article went up. Select the article and open History to see the delivery.',
       target: '[data-guide="workshop-inventory-list"]',
       placement: 'top',
       highlight: 'element',

@@ -60,8 +60,8 @@ function DeleteOrganizationDialog({ organization, onClose }: Omit<Props, 'open'>
       }}
     >
       <p>
-        {organization.name} will be deleted permanently together with its people list, pricing group assignment and
-        invoicing settings. This cannot be undone.
+        {organization.name} will be deleted permanently together with its people list, price group and invoicing
+        settings. This cannot be undone.
       </p>
       {inUse && (
         <InlineNotification

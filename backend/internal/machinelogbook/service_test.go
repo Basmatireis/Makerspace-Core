@@ -600,7 +600,7 @@ func TestMachineLogbookPostgresVerticalSlice(t *testing.T) {
 		correctedJob.ID,
 		correctedJob.Version,
 		"fixed",
-		"7",
+		"0",
 		"approved exception",
 		&requestID,
 	)
@@ -650,7 +650,7 @@ func TestMachineLogbookPostgresVerticalSlice(t *testing.T) {
 	}
 	if repriced.CalculatedPrice == nil || *repriced.CalculatedPrice != "7.02" || repriced.PriceAdjustment == nil ||
 		repriced.EffectivePrice == nil ||
-		*repriced.EffectivePrice != "7" {
+		*repriced.EffectivePrice != "0" {
 		t.Fatalf("reprice did not preserve override: %+v", repriced)
 	}
 	var revisions int

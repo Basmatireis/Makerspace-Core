@@ -82,6 +82,7 @@ const messages: Record<string, string> = {
   spool_archived: 'This spool is retired. Restore it from the recycle bin first.',
   spool_not_consumable: 'This spool is retired and cannot be booked on.',
   insufficient_spool_stock: 'The spool does not hold that much filament.',
+  print_not_on_spool: 'One of these prints is not booked on this spool any more. The list was reloaded; check it.',
   slot_occupied: 'Another spool is mounted in this slot. Unmount it first.',
   stale_write: 'Someone changed this in the meantime. The latest data was reloaded; check it and try again.',
 };

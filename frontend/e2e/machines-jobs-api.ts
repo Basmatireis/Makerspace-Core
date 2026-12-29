@@ -1218,7 +1218,7 @@ export async function installMachinesJobsApi(page: Page, world: World = createWo
     if (path === '/api/v1/billing-parties') return ok(route, { items: [customer] });
     if (path === '/api/v1/machine-job-operators') return ok(route, { items: [operator] });
     if (path === '/api/v1/organizations') return ok(route, pageOf([organization]));
-    if (path === '/api/v1/pricing-role-groups') return ok(route, { items: [] });
+    if (path === '/api/v1/pricing-members') return ok(route, { roles: [], organizationKinds: [], organizations: [] });
     if (path === '/api/v1/pricing-groups') return ok(route, { items: [pricingGroup] });
 
     // Machines

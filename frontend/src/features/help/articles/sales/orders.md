@@ -18,6 +18,14 @@ You need the permission to write orders to create and change them. Review jobs a
 
 A draft can also be cancelled. You find **Cancel draft** in the menu at the end of the order's row.
 
+## Discounts and other price changes
+
+On a draft you can change the price of each item in the **Change** column, and the price of the whole order in the **Balance** card. Choose a percentage, an amount or a fixed price, and enter a reason; without one the change is not saved. The items come first, then the total.
+
+**Pays as** in the Customer card picks another price group for this one order.
+
+You need the permission to change prices for this. Once the order is finalized, nothing changes any more.
+
 ## Finalize with or without payment
 
 On a draft the main button is **Finalize and take payment** if you may record payments. It finalizes and records the payment in one step. **Finalize** alone leaves the total open, so the customer can pay later with **Record payment**.

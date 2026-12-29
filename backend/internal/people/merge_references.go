@@ -171,6 +171,7 @@ var MergeReferences = []MergeReference{
 	{"printer_discovery_requests", "requested_by_account_id", "accounts", ruleActor},
 	{"printer_spool_assignments", "mounted_by_account_id", "accounts", ruleActor},
 	{"printer_spool_assignments", "unmounted_by_account_id", "accounts", ruleActor},
+	{"organization_kind_pricing_groups", "updated_by_account_id", "accounts", ruleActor},
 	{"role_pricing_groups", "updated_by_account_id", "accounts", ruleActor},
 	{"scim_connector_tokens", "created_by_account_id", "accounts", ruleActor},
 	{"scim_users", "account_id", "accounts", ruleSCIM},

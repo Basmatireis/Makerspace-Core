@@ -6,7 +6,7 @@ import { PermissionId, type FilamentSpool, type PrinterLiveStatusTray } from '..
 import { server } from '../../test/server';
 import { liveStatusKey } from '../machinelogbook/connectorQueries';
 import { h2dUnits, liveStatusOf, renderPage, templateProfile, tray } from '../machinelogbook/printerTestData';
-import { byFit, mismatchOf } from './filamentModel';
+import { byFit, fitOf, readingKey, readingOf } from './filamentModel';
 import { bambu, profile, reads, serveWorld, spoolOf, withSlot } from './testWorld';
 
 const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
@@ -45,69 +45,105 @@ const tagged = (value: string, over: Partial<FilamentSpool> = {}) =>
   spoolOf({ identifiers: [{ id: 'i', kind: 'nfc', value }] as never, ...over });
 
 describe('Filament of a printer', () => {
-  it('shows what the printer reads beside the mounted spool and where they differ', async () => {
+  it('shows what the printer reads under the mounted spool, and how full it says the slot is', async () => {
     auth.permissions = [machinesread, inventoryread];
     serveWorld({
       profile: withSlot({ assignmentId: 'a', spoolId: 'spool-1', spoolDisplayId: 'S-0001' }),
-      tray: reads({ materialType: 'PETG', subBrand: 'PETG HF', tagUid: 'TAG-1' }),
+      tray: reads({ materialType: 'PETG', subBrand: 'PETG HF', remainPercent: 40 }),
       spools: [spoolOf({ mounted: true })],
     });
     show();
     const table = await slots();
-    expect(await within(table).findByText('PETG HF')).toBeInTheDocument();
-    expect(within(table).getByText('TAG-1')).toBeInTheDocument();
-    expect(await within(table).findByRole('link', { name: 'S-0001' })).toHaveAttribute(
+    expect(await within(table).findByRole('link', { name: 'PLA Black' })).toHaveAttribute(
       'href',
-      '/workshop/inventory/spools/spool-1',
+      '/workshop/inventory?tab=spools&selected=spool-1',
     );
-    expect(await within(table).findByText('Other material')).toBeInTheDocument();
-    expect(within(table).getByText('850 g')).toBeInTheDocument();
+    expect(within(table).getByText('S-0001')).toBeInTheDocument();
+    expect(await within(table).findByText('PETG HF')).toBeInTheDocument();
+    expect(within(table).getByRole('row', { name: /850 g/ })).toBeInTheDocument();
+    expect(within(table).getByRole('img', { name: 'Printer reports 40 %' })).toBeInTheDocument();
     // Reading alone offers nothing to change.
     expect(within(table).queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('mounts the spool that fits, which the dialog has already chosen', async () => {
-    auth.permissions = [machinesread, printer_slotsassign, inventoryread];
-    serveWorld({
-      tray: reads({ tagUid: 'TAG-1' }),
-      spools: [spoolOf({ materialTypeName: 'PETG' }), tagged('TAG-1', { id: 'spool-2', displayId: 'S-0002' })],
-    });
-    const sent = record();
-    const user = userEvent.setup();
-    show();
-    await user.click(await screen.findByRole('button', { name: 'Mount: Slot 1' }, { timeout: 5000 }));
-    const dialog = await screen.findByRole('dialog', { name: 'Mount spool' });
-    const choices = await within(dialog).findAllByRole('radio');
-    expect(choices).toHaveLength(2);
-    expect(choices[0]).toBeChecked();
-    expect(within(dialog).getByText('Matches')).toBeInTheDocument();
-    expect(within(dialog).getByText('Other material')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Mount' }));
-    await waitFor(() => expect(sent).toEqual([['mount slot-1', { spoolId: 'spool-2' }]]));
-  });
-
-  it('unmounts, and changes a spool by unmounting the old one first', async () => {
+  it('remounts the registered spool whose tag the printer reads', async () => {
     auth.permissions = [machinesread, printer_slotsassign, inventoryread];
     serveWorld({
       profile: withSlot({ assignmentId: 'a', spoolId: 'spool-1', spoolDisplayId: 'S-0001' }),
-      spools: [spoolOf({ mounted: true }), spoolOf({ id: 'spool-2', displayId: 'S-0002' })],
+      tray: reads({ tagUid: 'TAG-1' }),
+      spools: [spoolOf({ mounted: true }), tagged('TAG-1', { id: 'spool-2', displayId: 'S-0002' })],
     });
     const sent = record();
     const user = userEvent.setup();
     show();
-    await user.click(await screen.findByRole('button', { name: 'Unmount: Slot 1' }, { timeout: 5000 }));
-    await waitFor(() => expect(sent.map(([what]) => what)).toEqual(['unmount slot-1']));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Unmount: Slot 1' })).toBeEnabled());
-    sent.length = 0;
-
-    await openMenu(user);
-    await user.click(
-      await screen.findByText('Change spool', { selector: '.cds--overflow-menu-options__option-content' }),
+    await user.click(await screen.findByRole('button', { name: 'Remount: Slot 1' }, { timeout: 5000 }));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        ['unmount slot-1', undefined],
+        ['mount slot-1', { spoolId: 'spool-2' }],
+      ]),
     );
-    const dialog = await screen.findByRole('dialog', { name: 'Change spool' });
-    await user.click(await within(dialog).findByRole('radio', { name: /S-0002/ }));
+  });
+
+  it('asks which spool it is where the printer reads other filament without a tag, those that fit first', async () => {
+    auth.permissions = [machinesread, printer_slotsassign, inventoryread];
+    serveWorld({
+      profile: withSlot({ assignmentId: 'a', spoolId: 'spool-1', spoolDisplayId: 'S-0001' }),
+      tray: reads({ materialType: 'PETG', subBrand: 'PETG HF' }),
+      spools: [
+        spoolOf({ mounted: true }),
+        spoolOf({ id: 'spool-2', displayId: 'S-0002' }),
+        spoolOf({
+          id: 'spool-3',
+          displayId: 'S-0003',
+          materialName: 'PETG White',
+          materialTypeName: 'PETG',
+          colorHex: '#ffffff',
+        }),
+        spoolOf({ id: 'spool-4', displayId: 'S-0004', materialName: 'PETG Black', materialTypeName: 'PETG' }),
+      ],
+    });
+    const sent = record();
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole('button', { name: 'Change: Slot 1' }, { timeout: 5000 }));
+    const dialog = await screen.findByRole('dialog', { name: 'Bambu H2D, Slot 1' });
+    const fits = await within(dialog).findByRole('button', { name: /PETG Black.*Fits/ });
+    expect(within(dialog).getByRole('button', { name: /PETG White.*Other colour/ })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /S-0002/ })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: /^Show all/ }));
+    expect(within(dialog).getByRole('button', { name: /S-0002.*Other material/ })).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Mount' }));
-    await waitFor(() => expect(sent.map(([what]) => what)).toEqual(['unmount slot-1', 'mount slot-1']));
+    expect(await within(dialog).findByText('Choose a spool.')).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await user.click(fits);
+    expect(fits).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(dialog).getByRole('button', { name: 'Mount' }));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        ['unmount slot-1', undefined],
+        ['mount slot-1', { spoolId: 'spool-4' }],
+      ]),
+    );
+  });
+
+  it('unmounts a spool where all is well, and where the printer reports the slot empty', async () => {
+    auth.permissions = [machinesread, printer_slotsassign, inventoryread];
+    serveWorld({
+      profile: withSlot({ assignmentId: 'a', spoolId: 'spool-1', spoolDisplayId: 'S-0001' }),
+      tray: tray('1'),
+      spools: [spoolOf({ mounted: true })],
+    });
+    const sent = record();
+    const user = userEvent.setup();
+    show();
+    expect(await within(await slots()).findByText('nothing')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Unmount: Slot 1' }));
+    await waitFor(() => expect(sent).toEqual([['unmount slot-1', undefined]]));
+    await openMenu(user);
+    expect(
+      await screen.findAllByText('Unmount', { selector: '.cds--overflow-menu-options__option-content' }),
+    ).toHaveLength(1);
   });
 
   it('never asks for spools without inventory.read, but still offers customer filament', async () => {
@@ -116,12 +152,8 @@ describe('Filament of a printer', () => {
     const sent = record();
     const user = userEvent.setup();
     show();
-    await slots();
-    expect(screen.queryByRole('button', { name: /^Mount/ })).not.toBeInTheDocument();
-    await openMenu(user);
-    await user.click(
-      await screen.findByText('Customer filament', { selector: '.cds--overflow-menu-options__option-content' }),
-    );
+    await user.click(await screen.findByRole('button', { name: 'Customer filament: Slot 1' }, { timeout: 5000 }));
+    expect(screen.queryByRole('button', { name: /^Mount:/ })).not.toBeInTheDocument();
     await user.type(await screen.findByLabelText('Colour (optional)'), 'Red');
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Mount customer filament' }));
     await waitFor(() =>
@@ -138,10 +170,9 @@ describe('Filament of a printer', () => {
     expect(within(table).getByText('Galaxy black')).toBeInTheDocument();
     expect(within(table).getByText('Customer filament, not from stock')).toBeInTheDocument();
     expect(within(table).getByRole('button', { name: 'Unmount: Slot 1' })).toBeInTheDocument();
-    expect(within(table).queryByText('More for Slot 1')).not.toBeInTheDocument();
   });
 
-  it('links an unknown tag to the mounted spool with filament_spools.manage', async () => {
+  it('links a tag that nobody registered to a mounted spool without one that fits', async () => {
     auth.permissions = [machinesread, inventoryread, PermissionId.filament_spoolsmanage];
     serveWorld({
       profile: withSlot({ assignmentId: 'a', spoolId: 'spool-1', spoolDisplayId: 'S-0001' }),
@@ -151,13 +182,77 @@ describe('Filament of a printer', () => {
     const sent = record();
     const user = userEvent.setup();
     show();
-    await openMenu(user);
-    await user.click(
-      await screen.findByText('Link the tag to this spool', {
-        selector: '.cds--overflow-menu-options__option-content',
-      }),
-    );
+    await user.click(await screen.findByRole('button', { name: 'Link tag: Slot 1' }, { timeout: 5000 }));
     await waitFor(() => expect(sent).toEqual([['identifier spool-1', { kind: 'nfc', value: 'TAG-9' }]]));
+  });
+
+  describe('the tag of the mounted spool with another filament', () => {
+    const petg = {
+      id: 'material-2',
+      displayId: 'A-0002',
+      name: 'PETG HF Black',
+      kind: 'filament',
+      materialTypeId: 'type-2',
+      materialTypeName: 'PETG',
+      materialTypeCode: 'PETG',
+      machineUse: true,
+      colorName: 'Black',
+      colorHex: '#111111',
+      packageSize: '1000',
+      unit: 'g',
+      active: true,
+      unassignedQuantity: '0',
+      inventoryVersion: 2,
+    };
+    const open = async (user: ReturnType<typeof userEvent.setup>) => {
+      serveWorld({
+        profile: withSlot({ assignmentId: 'a', spoolId: 'spool-1', spoolDisplayId: 'S-0001' }),
+        tray: reads({ materialType: 'PETG', subBrand: 'PETG HF', tagUid: 'TAG-1' }),
+        spools: [tagged('TAG-1', { mounted: true, materialId: 'material-1' as never })],
+      });
+      const sent: [string, unknown][] = [];
+      server.use(
+        http.get('*/api/v1/materials', () => HttpResponse.json({ items: [petg], page: 1, pageSize: 100, total: 1 })),
+        http.get('*/api/v1/material-types', () => HttpResponse.json({ items: [] })),
+        http.put('*/api/v1/filament-spools/spool-1/:what', async ({ request, params }) => {
+          sent.push([String(params.what), await request.json()]);
+          return HttpResponse.json(tagged('TAG-1', { displayId: 'S-0005', materialName: 'PETG HF Black' }));
+        }),
+      );
+      show();
+      await user.click(await screen.findByRole('button', { name: 'Check: Slot 1' }, { timeout: 5000 }));
+      return { sent, dialog: await screen.findByRole('dialog', { name: 'S-0001, Bambu H2D, Slot 1' }) };
+    };
+
+    it('moves the spool to the right article', async () => {
+      auth.permissions = [
+        machinesread,
+        printer_slotsassign,
+        inventoryread,
+        PermissionId.filament_spoolsmanage,
+        PermissionId.inventorycorrect,
+        PermissionId.machine_jobsedit,
+      ];
+      const user = userEvent.setup();
+      const { sent, dialog } = await open(user);
+      await user.click(await within(dialog).findByRole('combobox', { name: 'Right article' }));
+      await user.click(await screen.findByRole('option', { name: /PETG HF Black/ }));
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(sent).toEqual([['article', { materialId: 'material-2', expectedVersion: 1 }]]));
+      expect(await screen.findByText('Now S-0005')).toBeInTheDocument();
+    });
+
+    it('leaves everything as it is, which is all that people without inventory.correct can say', async () => {
+      auth.permissions = [machinesread, inventoryread, PermissionId.filament_spoolsmanage];
+      const user = userEvent.setup();
+      const { sent, dialog } = await open(user);
+      expect(await within(dialog).findByRole('radio', { name: /^Core\./ })).toBeChecked();
+      expect(within(dialog).getByRole('radio', { name: /^The printer\./ })).toBeDisabled();
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() =>
+        expect(sent).toEqual([['accepted-reading', { reading: 'PETG HF|111111', expectedVersion: 1 }]]),
+      );
+    });
   });
 
   it('shows a spool the connector mounted without reloading the page', async () => {
@@ -172,8 +267,8 @@ describe('Filament of a printer', () => {
     );
     show();
     const table = await slots();
-    expect(within(table).getByText('None')).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: 'S-0001' }, { timeout: 7000 })).toBeInTheDocument();
+    expect(within(table).getByText('Empty')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'PLA Black' }, { timeout: 7000 })).toBeInTheDocument();
   }, 15_000);
 
   it.each([
@@ -191,6 +286,7 @@ describe('Filament of a printer', () => {
         PermissionId.printer_slotsassign,
         PermissionId.inventoryread,
         PermissionId.inventoryarticlesmanage,
+        PermissionId.filament_spoolsmanage,
         PermissionId.inventoryreceive,
         PermissionId.inventoryconsume,
         PermissionId.inventorycorrect,
@@ -204,6 +300,7 @@ describe('Filament of a printer', () => {
         materialTypeName: 'PLA',
         materialTypeCode: 'PLA',
         machineUse: true,
+        variant: 'Basic',
         colorName: 'Black',
         colorHex: '#111111',
         packageSize: '1000',
@@ -216,6 +313,14 @@ describe('Filament of a printer', () => {
       let mounted: unknown;
       serveWorld({ tray: reads({ tagUid: 'TAG-1', trayUuid, remainPercent: 50 }) });
       server.use(
+        http.get('*/api/v1/material-types', () =>
+          HttpResponse.json({
+            items: [
+              { id: 'type-1', name: 'PLA', code: 'PLA', kind: 'filament', unit: 'g', active: true, variants: [] },
+            ],
+          }),
+        ),
+        http.get('*/api/v1/inventory/suggestions', () => HttpResponse.json({ items: [] })),
         http.get('*/api/v1/materials', () => HttpResponse.json({ items: [article], page: 1, pageSize: 100, total: 1 })),
         http.post('*/api/v1/filament-spools', async ({ request }) => {
           created = (await request.json()) as Record<string, unknown>;
@@ -229,15 +334,11 @@ describe('Filament of a printer', () => {
       const user = userEvent.setup();
       show();
       await user.click(await screen.findByRole('button', { name: 'Register: Slot 1' }, { timeout: 5000 }));
-      const dialog = await screen.findByRole('dialog', { name: /Bambu H2D/ });
+      const dialog = await screen.findByRole('dialog', { name: 'Bambu H2D, Slot 1' });
       // The article matching type and colour is suggested; half a roll is left.
-      await waitFor(() =>
-        expect(within(dialog).getByRole('combobox', { name: 'Article' })).toHaveValue(
-          'A-0001 · PLA Basic Black · Black',
-        ),
-      );
-      expect(within(dialog).getByLabelText('Net filament on the spool (g)')).toHaveValue('500');
-      await user.click(within(dialog).getByRole('button', { name: 'Register and mount' }));
+      expect(await within(dialog).findByRole('heading', { name: 'Is it PLA Basic Black?' })).toBeInTheDocument();
+      expect(within(dialog).getByLabelText('Left on it now in g')).toHaveValue('500');
+      await user.click(within(dialog).getByRole('button', { name: /register/i }));
       await waitFor(() => expect(mounted).toEqual({ spoolId: 'spool-9' }));
       expect(created).toMatchObject({
         materialId: 'material-1',
@@ -297,20 +398,71 @@ describe('Filament of a printer', () => {
   });
 });
 
-describe('Whether a spool fits what the printer reads', () => {
-  it('trusts the tag, then the material, then the colour', () => {
-    const spool = spoolOf();
-    expect(mismatchOf(null, spool)).toBeNull();
-    expect(mismatchOf(tray('1'), spool)).toBe('Nothing loaded');
-    expect(mismatchOf(reads({}), spool)).toBeNull();
-    expect(mismatchOf(reads({ materialType: 'PETG' }), spool)).toBe('Other material');
-    expect(mismatchOf(reads({ materialType: 'PLA-CF' }), spool)).toBeNull();
-    expect(mismatchOf(reads({ colorHex: 'FFFFFF' }), spool)).toBe('Other colour');
-    // The same material and colour with another tag than its own is another spool; without a tag nobody can tell.
-    expect(mismatchOf(reads({ tagUid: 'TAG-1' }), tagged('TAG-2'))).toBe('Other spool');
-    expect(mismatchOf(reads({ tagUid: 'TAG-1' }), spool)).toBeNull();
-    // A known tag counts more than a material that was entered wrongly.
-    expect(mismatchOf(reads({ tagUid: 'TAG-1', materialType: 'PETG' }), tagged('TAG-1'))).toBeNull();
+describe('What a slot needs', () => {
+  const [slot] = withSlot({ assignmentId: 'a', spoolId: 'spool-1' }).slots;
+  const [free] = profile.slots;
+  const other = tagged('TAG-2', { id: 'spool-2', displayId: 'S-0002' });
+  const step = (over: Partial<PrinterLiveStatusTray>, spool: FilamentSpool, spools = [spool, other]) =>
+    readingOf({ slot, tray: reads(over), spool }, spools);
+
+  it('is nothing while the reading fits or says nothing', () => {
+    expect(readingOf({ slot, tray: null, spool: spoolOf() }, [])).toBeNull();
+    expect(step({}, spoolOf())).toBeNull();
+    expect(step({ materialType: 'PLA-CF' }, spoolOf())).toBeNull();
+    expect(step({ tagUid: 'TAG-1' }, tagged('TAG-1'))).toBeNull();
+    // The mounted spool is not known yet, or tags cannot be judged while the spools load.
+    expect(readingOf({ slot, tray: reads({ materialType: 'PETG' }) }, [])).toBeNull();
+    expect(readingOf({ slot, tray: reads({ tagUid: 'TAG-9' }), spool: spoolOf() }, undefined)).toBeNull();
+  });
+
+  it.each([
+    ['another registered spool', { tagUid: 'TAG-2' }, spoolOf(), 'spool', 'Remount'],
+    ['another registered spool in place of a tagged one', { tagUid: 'TAG-2' }, tagged('TAG-1'), 'spool', 'Remount'],
+    ['other material without a tag', { materialType: 'PETG' }, spoolOf(), 'none', 'Change'],
+    ['another colour without a tag', { colorHex: 'FFFFFF' }, spoolOf(), 'none', 'Change'],
+    ['an empty slot', { empty: true }, spoolOf(), 'empty', 'Unmount'],
+    ['an unknown tag that fits a spool without one', { tagUid: 'TAG-9' }, spoolOf(), 'link', 'Link tag'],
+    ['an unknown tag on a tagged spool', { tagUid: 'TAG-9' }, tagged('TAG-1'), 'tag', 'Unmount & register'],
+    [
+      'an unknown tag with other material',
+      { tagUid: 'TAG-9', materialType: 'PETG' },
+      spoolOf(),
+      'tag',
+      'Unmount & register',
+    ],
+    [
+      'the same tag with other material',
+      { tagUid: 'TAG-1', materialType: 'PETG' },
+      tagged('TAG-1'),
+      'changed',
+      'Check',
+    ],
+  ] as const)('is one step for %s', (_name, over, spool, how, text) => {
+    expect(step(over, spool)).toMatchObject({ how, step: text });
+  });
+
+  it('is to register or mount what is read in a free slot', () => {
+    expect(readingOf({ slot: free, tray: reads({ tagUid: 'TAG-9' }) }, [])).toMatchObject({
+      how: 'tag',
+      step: 'Register',
+    });
+    expect(readingOf({ slot: free, tray: reads({ tagUid: 'TAG-2' }) }, [other])).toMatchObject({
+      own: other,
+      step: 'Mount',
+    });
+    expect(readingOf({ slot: free, tray: reads({}) }, [])).toMatchObject({ how: 'none', step: 'Mount' });
+  });
+
+  it('never takes customer filament for one of our spools', () => {
+    const customer = withSlot({ assignmentId: 'a', mountKind: 'customer' }).slots[0];
+    expect(readingOf({ slot: customer, tray: reads({ tagUid: 'TAG-9' }) }, [other])).toBeNull();
+  });
+
+  it('is nothing again once somebody accepted the reading, until it changes', () => {
+    const read = { tagUid: 'TAG-1', materialType: 'PETG' };
+    const accepted = tagged('TAG-1', { acceptedReading: readingKey(reads(read)) });
+    expect(step(read, accepted)).toBeNull();
+    expect(step({ ...read, subBrand: 'PETG HF' }, accepted)).toMatchObject({ how: 'changed' });
   });
 
   it('puts the spools that fit first', () => {
@@ -321,6 +473,7 @@ describe('Whether a spool fits what the printer reads', () => {
       spoolOf({ displayId: 'S-9' }),
       tagged('TAG-1', { displayId: 'S-11' }),
     ];
+    expect(spools.map((spool) => fitOf(reads({}), spool))).toEqual([2, 1, 0, 0, 0]);
     const order = [...spools].sort(byFit(reads({ tagUid: 'TAG-1' }))).map((spool) => spool.displayId);
     expect(order).toEqual(['S-11', 'S-9', 'S-10', 'S-2', 'S-1']);
   });

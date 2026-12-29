@@ -11736,6 +11736,24 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /pricing-groups/order:
+    put:
+      tags: [Pricing]
+      operationId: orderPricingGroups
+      summary: Set the order in which pricing groups are checked
+      description: >-
+        Requires `pricing.manage`. Names every group but the default one, which always comes last; a list that does not
+        match the groups answers 409 `pricing_groups_changed`. Audited as `pricing_group.reordered`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/OrderPricingGroupsRequest"}}}}
+      responses:
+        "200": {description: Pricing groups in their new order., content: {application/json: {schema: {$ref: "#/components/schemas/PricingGroupList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /pricing-groups/{pricingGroupId}:
     parameters:
       - {name: pricingGroupId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
@@ -11747,6 +11765,24 @@ paths:
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdatePricingGroupRequest"}}}}
       responses:
         "200": {description: Pricing group updated., content: {application/json: {schema: {$ref: "#/components/schemas/PricingGroup"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    delete:
+      tags: [Pricing]
+      operationId: deletePricingGroup
+      summary: Delete a pricing group
+      description: >-
+        Requires `pricing.manage`. Its rates go with it and whoever was in it pays the normal prices; jobs and orders that
+        already have a price keep it. The default group cannot be deleted (409 `pricing_group_default`). Audited as
+        `pricing_group.deleted`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}
+      responses:
+        "204": {description: Pricing group deleted.}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
@@ -11816,7 +11852,8 @@ paths:
       description: >-
         Read-only lookup. A machine with hours prices the runtime with the machine's process runtime rate. An article with
         a quantity is priced the way machine run usages and sales from stock both are: its own stock_article rule, else the
-        rule of its variant, else the material rate of its material type; the first that exists in the group wins.
+        rule of its variant, else the material rate of its material type; at each level the group's own rate, else the
+        normal one of the default group.
         Amounts use the same rates and rounding as job pricing (total rounded to cents). Needs pricing.read, plus
         machines.read for a machine and inventory.read for an article.
       security: [{sessionCookie: []}]
@@ -11834,27 +11871,34 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
-  /pricing-role-groups:
+  /pricing-members:
     get:
       tags: [Pricing]
-      operationId: listRolePricingGroups
-      summary: List the role to pricing group mapping
-      description: "Requires pricing.read. Highest priority first."
+      operationId: listPricingMembers
+      summary: List who pays as which pricing group
+      description: >-
+        Requires `pricing.read`. Every role and every kind of organization with its group, or null for the normal prices
+        of the default group, plus the organizations entered by name.
       security: [{sessionCookie: []}]
       responses:
-        "200": {description: Role mapping., content: {application/json: {schema: {$ref: "#/components/schemas/RolePricingGroupList"}}}}
+        "200": {description: Members., content: {application/json: {schema: {$ref: "#/components/schemas/PricingMembers"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/InternalServerError"}
     put:
       tags: [Pricing]
-      operationId: setRolePricingGroups
-      summary: Replace the role to pricing group mapping
-      description: "Requires pricing.manage. Replaces the whole mapping atomically. Each role once, unique priorities, active groups. A job is priced by (1) the group set on the job, (2) the group of its organization, (3) the group of the customer's role with the largest priority, (4) the default group."
+      operationId: setPricingMember
+      summary: Move a role or a kind of organization into a pricing group
+      description: >-
+        Requires `pricing.manage`. Names either a role or an organization kind; no group means the normal prices. A job is
+        priced by (1) the group set on it, (2) the group its organization is entered in by name, else the group of the
+        organization's kind, (3) the first group, in the order of the groups, that a role of the customer is in, (4) the
+        default group. An organization is entered by name with `PUT /billing-party-pricing-group`. Audited as
+        `pricing.member_updated`.
       security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SetRolePricingGroupsRequest"}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SetPricingMemberRequest"}}}}
       responses:
-        "200": {description: Role mapping., content: {application/json: {schema: {$ref: "#/components/schemas/RolePricingGroupList"}}}}
+        "200": {description: Members., content: {application/json: {schema: {$ref: "#/components/schemas/PricingMembers"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
@@ -12455,6 +12499,89 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /filament-spools/{spoolId}/prints:
+    parameters:
+      - {name: spoolId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    get:
+      tags: [Filament Spools]
+      operationId: listFilamentSpoolPrints
+      summary: List the latest prints whose material is booked on the spool now
+      description: Requires `inventory.read` and `machine_jobs.read`. At most 200, the latest first.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: Prints of the spool., content: {application/json: {schema: {$ref: "#/components/schemas/FilamentSpoolPrintList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /filament-spools/{spoolId}/prints/rebook:
+    parameters:
+      - {name: spoolId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Filament Spools]
+      operationId: rebookFilamentSpoolPrints
+      summary: Move prints from this spool to another one
+      description: >-
+        Requires `machine_jobs.edit`. The stock of both spools is corrected with compensating inventory transactions and
+        the jobs are priced again; finalized orders stay as they are. All prints move or none. 409 print_not_on_spool
+        when a print is not booked on this spool any more, 409 insufficient_spool_stock when the other spool holds less.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/RebookFilamentSpoolPrintsRequest"}}}}
+      responses:
+        "204": {description: Prints moved.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /filament-spools/{spoolId}/article:
+    parameters:
+      - {name: spoolId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Filament Spools]
+      operationId: changeFilamentSpoolArticle
+      summary: Give a spool the article it really holds
+      description: >-
+        Requires `filament_spools.manage`, `inventory.correct` and `machine_jobs.edit`. A label names its article, so the
+        spool is replaced: a new one of the right article takes over the remaining filament, the prints, the identifiers
+        and the mount, and the old one is archived empty. Stock is corrected with inventory transactions, the jobs are
+        priced again and finalized orders stay as they are. Answers with the new spool. Audited as
+        `filament_spool.article_changed`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/ChangeFilamentSpoolArticleRequest"}}}}
+      responses:
+        "200": {description: The spool of the right article., content: {application/json: {schema: {$ref: "#/components/schemas/FilamentSpool"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /filament-spools/{spoolId}/accepted-reading:
+    parameters:
+      - {name: spoolId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Filament Spools]
+      operationId: acceptFilamentSpoolReading
+      summary: Say that a spool is right although a printer reads another filament from its tag
+      description: >-
+        Requires `filament_spools.manage`. Clients do not ask again as long as the printer reads the same. Audited as
+        `filament_spool.reading_accepted`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AcceptFilamentSpoolReadingRequest"}}}}
+      responses:
+        "200": {description: Spool updated., content: {application/json: {schema: {$ref: "#/components/schemas/FilamentSpool"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /filament-spools/{spoolId}/consumptions:
@@ -14486,6 +14613,138 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/OrderCommand"
+  /orders/{orderId}/items/{itemId}/price-change:
+    put:
+      tags:
+        - "Orders"
+      operationId: "setOrderItemPriceChange"
+      description: "Sets the discount, extra charge or fixed amount of one item of a draft order, with a reason; a null change takes it away. Needs orders.read, orders.write and machine_jobs.override_price."
+      security:
+        -
+          sessionCookie: []
+          csrfHeader: []
+      responses:
+        "200":
+          description: "Operation completed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOrderPriceChangeInput"
+    parameters:
+      -
+        name: "orderId"
+        in: "path"
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUIDv7"
+      -
+        name: "itemId"
+        in: "path"
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUIDv7"
+  /orders/{orderId}/price-change:
+    put:
+      tags:
+        - "Orders"
+      operationId: "setOrderPriceChange"
+      description: "Sets the discount, extra charge or fixed amount on the total of a draft order, with a reason; a null change takes it away. It applies to the sum of the items after their own changes. Needs orders.read, orders.write and machine_jobs.override_price."
+      security:
+        -
+          sessionCookie: []
+          csrfHeader: []
+      responses:
+        "200":
+          description: "Operation completed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOrderPriceChangeInput"
+    parameters:
+      -
+        name: "orderId"
+        in: "path"
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUIDv7"
+  /orders/{orderId}/pricing-group:
+    put:
+      tags:
+        - "Orders"
+      operationId: "setOrderPricingGroup"
+      description: "Sets the pricing group a draft order pays as and prices its jobs and articles with it; null returns to the group of the customer. Articles with a price entered by hand keep it. Needs orders.read, orders.write and machine_jobs.override_price."
+      security:
+        -
+          sessionCookie: []
+          csrfHeader: []
+      responses:
+        "200":
+          description: "Operation completed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOrderPricingGroupInput"
+    parameters:
+      -
+        name: "orderId"
+        in: "path"
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUIDv7"
   /orders/{orderId}/items/{itemId}/refresh:
     post:
       tags:
@@ -26195,13 +26454,14 @@ components:
     PricingGroup:
       type: object
       additionalProperties: false
-      required: [id, name, active, isDefault, rules, version, createdAt, updatedAt]
+      required: [id, name, active, isDefault, position, rules, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string}
         description: {type: string, nullable: true}
         active: {type: boolean}
-        isDefault: {type: boolean}
+        isDefault: {type: boolean, description: The default group holds the normal prices; every other group stores only the rates that differ.}
+        position: {type: integer, description: Groups are checked in this order; the default group always comes last.}
         rules: {type: array, items: {$ref: "#/components/schemas/PricingRule"}}
         version: {$ref: "#/components/schemas/Version"}
         createdAt: {type: string, format: date-time}
@@ -26285,7 +26545,7 @@ components:
     Material:
       type: object
       additionalProperties: false
-      required: [id, displayId, name, kind, materialTypeId, materialTypeName, materialTypeCode, machineUse, unit, dimension, active, quantity, assignedQuantity, unassignedQuantity, averageUnitCost, inventoryValue, stockState, inventoryVersion, recentConsumption, prices, attention, version, createdAt, updatedAt]
+      required: [id, displayId, name, kind, materialTypeId, materialTypeName, materialTypeCode, machineUse, unit, dimension, active, quantity, assignedQuantity, unassignedQuantity, averageUnitCost, lastPurchase, inventoryValue, stockState, inventoryVersion, recentConsumption, prices, attention, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         displayId: {type: string, pattern: "^A-[0-9]{4,}$", description: Article number assigned on creation.}
@@ -26313,6 +26573,10 @@ components:
         unassignedQuantity: {$ref: "#/components/schemas/Decimal"}
         filamentDiameterMm: {allOf: [{$ref: "#/components/schemas/Decimal"}], nullable: true}
         averageUnitCost: {$ref: "#/components/schemas/Decimal"}
+        lastPurchase:
+          allOf: [{$ref: "#/components/schemas/LastPurchase"}]
+          nullable: true
+          description: "The latest purchase with a price; null when there is none."
         inventoryValue: {$ref: "#/components/schemas/Decimal"}
         stockState: {$ref: "#/components/schemas/StockState"}
         inventoryVersion: {$ref: "#/components/schemas/Version"}
@@ -26531,6 +26795,46 @@ components:
       type: string
       enum: [inventory_count, unrecorded_consumption, damaged, disposed, mark_empty, job_corrected, other]
 
+    LastPurchase:
+      type: object
+      additionalProperties: false
+      required: [unitCost, occurredAt]
+      properties:
+        unitCost: {$ref: "#/components/schemas/Decimal"}
+        occurredAt: {type: string, format: date-time}
+
+    FilamentSpoolPrint:
+      type: object
+      additionalProperties: false
+      description: "A run whose material is booked on the spool."
+      required: [runId, runDisplayId, fileName, machineJobId, machineJobDisplayId, machineName, printedAt, quantityG]
+      properties:
+        runId: {$ref: "#/components/schemas/UUIDv7"}
+        runDisplayId: {type: string}
+        fileName: {type: string, nullable: true}
+        machineJobId:
+          allOf: [{$ref: "#/components/schemas/UUIDv7"}]
+          nullable: true
+        machineJobDisplayId: {type: string, nullable: true}
+        machineName: {type: string}
+        printedAt: {type: string, format: date-time}
+        quantityG: {$ref: "#/components/schemas/Decimal"}
+
+    FilamentSpoolPrintList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/FilamentSpoolPrint"}}
+
+    RebookFilamentSpoolPrintsRequest:
+      type: object
+      additionalProperties: false
+      required: [runIds, targetSpoolId]
+      properties:
+        runIds: {type: array, minItems: 1, maxItems: 50, uniqueItems: true, items: {$ref: "#/components/schemas/UUIDv7"}}
+        targetSpoolId: {$ref: "#/components/schemas/UUIDv7"}
+
     InventoryTransaction:
       type: object
       additionalProperties: false
@@ -26695,7 +26999,7 @@ components:
         One filament unit of one article. displayId is its label S-<TYPECODE>-<VARIANT>-<COLOUR>-<NN> (spools registered
         before keep S-<YEAR>-<NNNNNN>); it is unique among active spools. Archived spools are retired and sit in the
         recycle bin.
-      required: [id, displayId, materialId, materialDisplayId, materialName, materialTypeName, unit, initialNetWeightG, remainingQuantity, lifecycle, archivedAt, retiredOutcome, retiredQuantity, retiredByName, mounted, identifiers, attention, version, createdAt, updatedAt]
+      required: [id, displayId, materialId, materialDisplayId, materialName, materialTypeName, unit, initialNetWeightG, remainingQuantity, lifecycle, archivedAt, retiredOutcome, retiredQuantity, retiredByName, mounted, identifiers, attention, acceptedReading, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         displayId: {type: string, description: The spool label.}
@@ -26723,6 +27027,10 @@ components:
         mountedOn: {$ref: "#/components/schemas/FilamentSpoolMount"}
         identifiers: {type: array, items: {$ref: "#/components/schemas/FilamentSpoolIdentifier"}, description: Active identifiers.}
         attention: {type: array, items: {$ref: "#/components/schemas/InventoryAttention"}}
+        acceptedReading:
+          type: string
+          nullable: true
+          description: "What a printer reads from the tag although the article says otherwise, once staff said that this is fine: the filament and the colour as `PLA Basic|FF0000`."
         version: {$ref: "#/components/schemas/Version"}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
@@ -26807,6 +27115,22 @@ components:
         acquisitionReference: {type: string, maxLength: 200, nullable: true}
         storageLocation: {type: string, maxLength: 200, nullable: true}
         notes: {type: string, maxLength: 2000, nullable: true}
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+
+    ChangeFilamentSpoolArticleRequest:
+      type: object
+      additionalProperties: false
+      required: [materialId, expectedVersion]
+      properties:
+        materialId: {$ref: "#/components/schemas/UUIDv7"}
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+
+    AcceptFilamentSpoolReadingRequest:
+      type: object
+      additionalProperties: false
+      required: [reading, expectedVersion]
+      properties:
+        reading: {type: string, minLength: 1, maxLength: 200, nullable: true, description: "Null asks again."}
         expectedVersion: {$ref: "#/components/schemas/Version"}
 
     AddFilamentSpoolIdentifierRequest:
@@ -28845,6 +29169,43 @@ components:
         - "pricingStatus"
         - "effectiveAmount"
         - "capturedAt"
+    OrderPriceChange:
+      type: object
+      additionalProperties: false
+      description: "What changes a price on an order. The value is a percentage for percent_off and percent_extra and an amount in EUR otherwise; fixed replaces the price."
+      required: [kind, value, reason]
+      properties:
+        kind:
+          type: string
+          enum: [percent_off, amount_off, fixed, percent_extra, amount_extra]
+        value:
+          type: string
+          pattern: "^(0|[1-9][0-9]*)(\\.[0-9]{1,2})?$"
+          example: "10"
+        reason: {type: string, minLength: 1, maxLength: 500}
+
+    SetOrderPriceChangeInput:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, change]
+      properties:
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+        change:
+          allOf:
+            - $ref: "#/components/schemas/OrderPriceChange"
+          nullable: true
+
+    SetOrderPricingGroupInput:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, pricingGroupId]
+      properties:
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+        pricingGroupId:
+          allOf:
+            - $ref: "#/components/schemas/UUIDv7"
+          nullable: true
+
     OrderItem:
       type: "object"
       additionalProperties: false
@@ -28867,6 +29228,14 @@ components:
           type: "string"
         unitPrice:
           $ref: "#/components/schemas/Decimal"
+        baseAmount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: "Quantity times unit price, before the change."
+        change:
+          allOf:
+            - $ref: "#/components/schemas/OrderPriceChange"
+          nullable: true
         amount:
           $ref: "#/components/schemas/Money"
         sourceMachineJobId:
@@ -28906,6 +29275,8 @@ components:
         - "quantity"
         - "unit"
         - "unitPrice"
+        - "baseAmount"
+        - "change"
         - "amount"
         - "sourceChanged"
         - "createdAt"
@@ -29003,6 +29374,23 @@ components:
           nullable: true
         totalAmount:
           $ref: "#/components/schemas/Money"
+        pricingGroupId:
+          allOf:
+            - $ref: "#/components/schemas/UUIDv7"
+          nullable: true
+          description: "The pricing group staff chose for this order; null when it pays as its customer."
+        automaticPricingGroupName:
+          type: string
+          nullable: true
+          description: "The group the customer of a draft pays as when none is chosen. Null on lists and once the order is finalized."
+        itemsAmount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: "The sum of the items after their own changes, before the change of the total."
+        change:
+          allOf:
+            - $ref: "#/components/schemas/OrderPriceChange"
+          nullable: true
         netCharge:
           $ref: "#/components/schemas/Money"
         settledAmount:
@@ -29102,6 +29490,10 @@ components:
         - "customer"
         - "customerName"
         - "totalAmount"
+        - "pricingGroupId"
+        - "automaticPricingGroupName"
+        - "itemsAmount"
+        - "change"
         - "netCharge"
         - "settledAmount"
         - "outstandingAmount"
@@ -29814,36 +30206,61 @@ components:
         to: {type: string, format: date-time, nullable: true, description: "Exclusive end of the period; null means everything recorded."}
         lastCount: {allOf: [{$ref: "#/components/schemas/CashCount"}], nullable: true, description: "The latest count before `to`; null when the register was never counted."}
         bookedAhead: {allOf: [{$ref: "#/components/schemas/Money"}], description: "Cash that is booked ahead to the working-group budget and still in the register. Only for holders of `working_group_finances.manage`, and only for the current register (no `to`)."}
-    RolePricingGroup:
+    PricingMembers:
       type: object
       additionalProperties: false
-      required: [roleId, roleName, pricingGroupId, pricingGroupName, priority]
+      required: [roles, organizationKinds, organizations]
+      properties:
+        roles: {type: array, items: {$ref: "#/components/schemas/PricingMemberRole"}}
+        organizationKinds: {type: array, items: {$ref: "#/components/schemas/PricingMemberOrganizationKind"}}
+        organizations: {type: array, items: {$ref: "#/components/schemas/PricingMemberOrganization"}}
+
+    PricingMemberRole:
+      type: object
+      additionalProperties: false
+      required: [roleId, name, pricingGroupId]
       properties:
         roleId: {$ref: "#/components/schemas/UUIDv7"}
-        roleName: {type: string}
-        pricingGroupId: {$ref: "#/components/schemas/UUIDv7"}
-        pricingGroupName: {type: string}
-        priority: {type: integer, minimum: 1, maximum: 1000000, description: "Unique. A person holding several mapped roles is priced by the role with the largest priority."}
-    RolePricingGroupList:
+        name: {type: string}
+        pricingGroupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+
+    PricingMemberOrganizationKind:
       type: object
       additionalProperties: false
-      required: [items]
+      required: [kind, pricingGroupId]
       properties:
-        items: {type: array, items: {$ref: "#/components/schemas/RolePricingGroup"}}
-    RolePricingGroupInput:
+        kind: {$ref: "#/components/schemas/OrganizationKind"}
+        pricingGroupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+
+    PricingMemberOrganization:
       type: object
       additionalProperties: false
-      required: [roleId, pricingGroupId, priority]
+      description: An organization entered by name; it does not pay what its kind pays.
+      required: [organizationId, name, kind, pricingGroupId, version]
+      properties:
+        organizationId: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        kind: {$ref: "#/components/schemas/OrganizationKind"}
+        pricingGroupId: {$ref: "#/components/schemas/UUIDv7"}
+        version: {type: integer, format: int64, description: Version of the assignment for `PUT /billing-party-pricing-group`.}
+
+    SetPricingMemberRequest:
+      type: object
+      additionalProperties: false
+      description: Exactly one of roleId and organizationKind.
+      required: [pricingGroupId]
       properties:
         roleId: {$ref: "#/components/schemas/UUIDv7"}
-        pricingGroupId: {$ref: "#/components/schemas/UUIDv7"}
-        priority: {type: integer, minimum: 1, maximum: 1000000}
-    SetRolePricingGroupsRequest:
+        organizationKind: {$ref: "#/components/schemas/OrganizationKind"}
+        pricingGroupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: Null for the normal prices.}
+
+    OrderPricingGroupsRequest:
       type: object
       additionalProperties: false
-      required: [items]
+      required: [pricingGroupIds]
       properties:
-        items: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/RolePricingGroupInput"}}
+        pricingGroupIds: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/UUIDv7"}}
+
     JobOrderAssociation:
       type: "object"
       additionalProperties: false
@@ -29864,11 +30281,22 @@ components:
               $ref: "#/components/schemas/UUIDv7"
           nullable: true
           description: "The order item that charges this job; refreshOrderItem updates it from the job."
+        amount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          nullable: true
+          description: "What the order charges for the job, after the change of its item."
+        change:
+          allOf:
+            - $ref: "#/components/schemas/OrderPriceChange"
+          nullable: true
         sourceChanged:
           type: "boolean"
       required:
         - "orderId"
         - "orderReference"
+        - "amount"
+        - "change"
         - "orderItemId"
         - "sourceChanged"
     PostSessionDestination:

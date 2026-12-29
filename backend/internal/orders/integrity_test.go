@@ -645,16 +645,12 @@ func TestOrderItemSnapshotUsesDiscountedEffectivePrice(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	job, e = f.jobs.SetJobPriceAdjustment(
-		ctx,
-		f.p,
-		job.ID,
-		job.Version,
-		"discount_percent",
-		"25",
-		"Member discount",
-		nil,
-	)
+	// A discount from before price changes moved to the order still counts.
+	if _, e = f.pool.Exec(ctx, `UPDATE machine_jobs SET price_adjustment_kind='discount_percent',price_adjustment_value=25,
+		price_adjustment_reason='Member discount',price_adjusted_at=now(),effective_price=7.5 WHERE id=$1`, job.ID); e != nil {
+		t.Fatal(e)
+	}
+	job, e = f.jobs.GetJob(ctx, f.p, job.ID)
 	if e != nil || job.EffectivePrice == nil || *job.EffectivePrice != "7.5" {
 		t.Fatal(e, job.EffectivePrice)
 	}

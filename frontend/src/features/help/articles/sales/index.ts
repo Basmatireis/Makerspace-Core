@@ -32,8 +32,8 @@ export const salesArticles: HelpArticle[] = [
   {
     id: 'sales-pricing',
     area: 'sales',
-    title: 'Pricing groups and price lookup',
-    summary: 'Why customers pay different prices and how to check what something costs.',
+    title: 'Prices and price groups',
+    summary: 'Where prices are set, why customers pay different ones and how to give a discount.',
     requires: (user) => hasPermission(user, 'pricing.read'),
     relatedGuides: ['sales-tour'],
     load: () => import('./pricing.md?raw').then((module) => module.default),

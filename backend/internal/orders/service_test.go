@@ -474,7 +474,7 @@ func TestJobSnapshotsAndClaims(t *testing.T) {
 		job.ID,
 		job.Version,
 		"fixed",
-		"12",
+		"0",
 		"Operational correction",
 		&f.request,
 	)

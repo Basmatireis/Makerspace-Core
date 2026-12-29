@@ -18,6 +18,8 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { Money } from './money';
+import type { OrderPriceChange } from './orderPriceChange';
 import type { UUIDv7 } from './uUIDv7';
 
 export interface JobOrderAssociation {
@@ -25,5 +27,8 @@ export interface JobOrderAssociation {
   orderReference: string | null;
   /** The order item that charges this job; refreshOrderItem updates it from the job. */
   orderItemId: UUIDv7 | null;
+  /** What the order charges for the job, after the change of its item. */
+  amount: Money | null;
+  change: OrderPriceChange | null;
   sourceChanged: boolean;
 }

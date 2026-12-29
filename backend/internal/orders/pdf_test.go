@@ -22,6 +22,7 @@ func sampleReceiptOrder() (Order, []receiptPayment) {
 		CustomerName:      &name,
 		CreatedAt:         time.Date(2026, 10, 8, 14, 2, 0, 0, time.UTC),
 		OutstandingAmount: "0.00",
+		TotalAmount:       "12.80",
 		Items: []OrderItem{
 			{
 				Description: "FDM 3D printing", Quantity: "2.23", Unit: "h", UnitPrice: "4.00", Amount: "8.92",

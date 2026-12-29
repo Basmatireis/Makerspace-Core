@@ -832,26 +832,37 @@ func (q *Queries) InsertArtifactPreview(ctx context.Context, arg InsertArtifactP
 }
 
 const insertPricingSnapshotRules = `-- name: InsertPricingSnapshotRules :exec
-INSERT INTO machine_job_pricing_snapshot_rules (id, snapshot_id, source_rule_id, kind, label, selector, material_type_id, unit, rate, missing)
+INSERT INTO machine_job_pricing_snapshot_rules (id, snapshot_id, source_rule_id, kind, label, selector, material_type_id,
+    material_type_variant_id, material_id, measure, block_size, unit, rate, missing)
 SELECT uuidv7(), $1, r.id, r.kind,
-       CASE WHEN r.kind = 'machine_runtime' THEN 'Machine runtime' ELSE COALESCE(mat.name, 'Material') END,
-       CASE WHEN r.kind = 'machine_runtime' THEN COALESCE(mt.name, '*') ELSE r.material_type_id::text END,
-       r.material_type_id,
-       CASE WHEN r.kind = 'machine_runtime' THEN 'hour' ELSE COALESCE(r.material_unit, 'g') END,
+       left(CASE r.kind WHEN 'machine_runtime' THEN 'Machine runtime' WHEN 'machine_measure' THEN COALESCE(pm.label, r.measure)
+            WHEN 'stock_article' THEN ma.name ELSE mat.name END, 200),
+       left(CASE r.kind WHEN 'machine_runtime' THEN r.process_id::text WHEN 'machine_measure' THEN r.measure
+            WHEN 'stock_article' THEN ma.name ELSE concat_ws(' ', mat.name, v.name) END, 200),
+       COALESCE(r.material_type_id, ma.material_type_id), r.material_type_variant_id, r.material_id, r.measure, r.block_size,
+       CASE r.kind WHEN 'machine_runtime' THEN 'hour' WHEN 'machine_measure' THEN COALESCE(pm.unit, r.measure)
+            WHEN 'stock_article' THEN ma.unit ELSE r.material_unit END,
        r.rate, false
-FROM pricing_rules r
-LEFT JOIN processes mt ON mt.id = r.process_id
+FROM pricing_rules_in_effect e
+JOIN pricing_rules r ON r.id = e.pricing_rule_id
 LEFT JOIN material_types mat ON mat.id = r.material_type_id
-WHERE r.pricing_group_id = $2 AND r.active
+LEFT JOIN material_type_variants v ON v.id = r.material_type_variant_id
+LEFT JOIN materials ma ON ma.id = r.material_id
+LEFT JOIN process_measures pm ON pm.process_id = r.process_id AND pm.key = r.measure
+WHERE e.pricing_group_id = $2 AND ma.deleted_at IS NULL
+  AND (r.process_id IS NULL OR r.process_id = (SELECT m.process_id FROM machines m WHERE m.id = $3))
 `
 
 type InsertPricingSnapshotRulesParams struct {
 	SnapshotID     uuid.UUID
 	PricingGroupID uuid.UUID
+	MachineID      uuid.UUID
 }
 
+// Everything the group is priced by, because the job has no material yet: rates of articles and variants keep their own
+// entry, so that a print is priced by the most specific one.
 func (q *Queries) InsertPricingSnapshotRules(ctx context.Context, arg InsertPricingSnapshotRulesParams) error {
-	_, err := q.db.Exec(ctx, insertPricingSnapshotRules, arg.SnapshotID, arg.PricingGroupID)
+	_, err := q.db.Exec(ctx, insertPricingSnapshotRules, arg.SnapshotID, arg.PricingGroupID, arg.MachineID)
 	return err
 }
 

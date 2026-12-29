@@ -92,6 +92,7 @@ const materialOf = (
   assignedQuantity: '0',
   unassignedQuantity: '100',
   averageUnitCost: '1',
+  lastPurchase: null,
   inventoryValue: '100',
   stockState: 'in_stock',
   inventoryVersion: 1,

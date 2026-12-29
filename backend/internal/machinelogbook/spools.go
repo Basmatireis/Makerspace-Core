@@ -153,6 +153,7 @@ func spoolFromGet(row machinelogbookdb.GetFilamentSpoolRow) FilamentSpool {
 		),
 		Identifiers:     []FilamentSpoolIdentifier{},
 		Attention:       spoolAttention(lifecycle, initial, remaining, row.Unit, ranOutRun(row.RanOut, row.RanOutRunDisplayID)),
+		AcceptedReading: row.AcceptedReading,
 		Version:         row.Version,
 		CreatedAt:       row.CreatedAt,
 		UpdatedAt:       row.UpdatedAt,

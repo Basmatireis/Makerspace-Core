@@ -19,18 +19,22 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
+  AcceptFilamentSpoolReadingRequest,
   AddFilamentSpoolIdentifierRequest,
+  ChangeFilamentSpoolArticleRequest,
   CorrectSpoolStockRequest,
   CreateFilamentSpoolRequest,
   FilamentSpool,
   FilamentSpoolIdentifier,
   FilamentSpoolPage,
+  FilamentSpoolPrintList,
   InventoryMutationResult,
   InventoryTransaction,
   InventoryTransactionPage,
   ListFilamentSpoolTransactionsParams,
   ListFilamentSpoolsParams,
   LookupFilamentSpoolParams,
+  RebookFilamentSpoolPrintsRequest,
   RetireFilamentSpoolRequest,
   SpoolInventoryCommand,
   TransferSpoolStockRequest,
@@ -325,6 +329,105 @@ export const listFilamentSpoolTransactions = async (spoolId: UUIDv7,
     method: 'GET'
 
 
+  }
+);}
+
+
+export const getListFilamentSpoolPrintsUrl = (spoolId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/filament-spools/${spoolId}/prints`
+}
+
+/**
+ * Requires `inventory.read` and `machine_jobs.read`. At most 200, the latest first.
+ * @summary List the latest prints whose material is booked on the spool now
+ */
+export const listFilamentSpoolPrints = async (spoolId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<FilamentSpoolPrintList> => {
+
+  return apiFetch<FilamentSpoolPrintList>(getListFilamentSpoolPrintsUrl(spoolId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getRebookFilamentSpoolPrintsUrl = (spoolId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/filament-spools/${spoolId}/prints/rebook`
+}
+
+/**
+ * Requires `machine_jobs.edit`. The stock of both spools is corrected with compensating inventory transactions and the jobs are priced again; finalized orders stay as they are. All prints move or none. 409 print_not_on_spool when a print is not booked on this spool any more, 409 insufficient_spool_stock when the other spool holds less.
+ * @summary Move prints from this spool to another one
+ */
+export const rebookFilamentSpoolPrints = async (spoolId: UUIDv7,
+    rebookFilamentSpoolPrintsRequest: RebookFilamentSpoolPrintsRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getRebookFilamentSpoolPrintsUrl(spoolId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rebookFilamentSpoolPrintsRequest)
+  }
+);}
+
+
+export const getChangeFilamentSpoolArticleUrl = (spoolId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/filament-spools/${spoolId}/article`
+}
+
+/**
+ * Requires `filament_spools.manage`, `inventory.correct` and `machine_jobs.edit`. A label names its article, so the spool is replaced: a new one of the right article takes over the remaining filament, the prints, the identifiers and the mount, and the old one is archived empty. Stock is corrected with inventory transactions, the jobs are priced again and finalized orders stay as they are. Answers with the new spool. Audited as `filament_spool.article_changed`.
+ * @summary Give a spool the article it really holds
+ */
+export const changeFilamentSpoolArticle = async (spoolId: UUIDv7,
+    changeFilamentSpoolArticleRequest: ChangeFilamentSpoolArticleRequest, options?: Parameters<typeof apiFetch>[1]): Promise<FilamentSpool> => {
+
+  return apiFetch<FilamentSpool>(getChangeFilamentSpoolArticleUrl(spoolId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(changeFilamentSpoolArticleRequest)
+  }
+);}
+
+
+export const getAcceptFilamentSpoolReadingUrl = (spoolId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/filament-spools/${spoolId}/accepted-reading`
+}
+
+/**
+ * Requires `filament_spools.manage`. Clients do not ask again as long as the printer reads the same. Audited as `filament_spool.reading_accepted`.
+ * @summary Say that a spool is right although a printer reads another filament from its tag
+ */
+export const acceptFilamentSpoolReading = async (spoolId: UUIDv7,
+    acceptFilamentSpoolReadingRequest: AcceptFilamentSpoolReadingRequest, options?: Parameters<typeof apiFetch>[1]): Promise<FilamentSpool> => {
+
+  return apiFetch<FilamentSpool>(getAcceptFilamentSpoolReadingUrl(spoolId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(acceptFilamentSpoolReadingRequest)
   }
 );}
 

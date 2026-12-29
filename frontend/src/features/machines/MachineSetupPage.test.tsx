@@ -15,14 +15,22 @@ function setup(permissions: PermissionId[]) {
   auth.permissions = permissions;
   server.use(http.get('*/api/v1/processes', () => HttpResponse.json({ items: types })));
 }
-const iconButton = (label: string) =>
-  screen
-    .getByText(label, { selector: '.cds--tooltip-content' })
-    .closest('.cds--popover-container')!
-    .querySelector('button') as HTMLElement;
+/** Opens the panel of a process, whose menu has the actions. */
+async function openActions(user: ReturnType<typeof userEvent.setup>, process: string) {
+  if (!screen.queryByRole('region', { name: 'Process details' }))
+    await user.click(await screen.findByRole('button', { name: process }, { timeout: 5000 }));
+  const panel = await screen.findByRole('region', { name: 'Process details' });
+  await user.click(
+    within(panel)
+      .getByText('More actions', { selector: '.cds--tooltip-content' })
+      .closest('.cds--popover-container')!
+      .querySelector('button')!,
+  );
+}
+const action = (name: string) => screen.findByText(name, { selector: '.cds--overflow-menu-options__option-content' });
 
 describe('Settings › Machine setup › Processes', () => {
-  it('lists the processes with integration and measures and offers changes only with machines.manage', async () => {
+  it('lists the processes with their measures and offers changes only with machines.manage', async () => {
     const withEmbroidery = () => {
       server.use(
         http.get('*/api/v1/processes', () =>
@@ -38,16 +46,19 @@ describe('Settings › Machine setup › Processes', () => {
     const table = await screen.findByRole('table', { name: 'Processes' }, { timeout: 5000 });
     expect(await within(table).findByText('Embroidery')).toBeInTheDocument();
     expect(within(table).getByText('Laser')).toBeInTheDocument();
-    expect(within(table).getByText('3D printer (FDM)')).toBeInTheDocument();
     expect(within(table).getByText('Stitches · per 1000 stitch')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add process' })).not.toBeInTheDocument();
+    const reader = userEvent.setup();
+    await reader.click(within(table).getByRole('button', { name: 'Embroidery' }));
+    const panel = await screen.findByRole('region', { name: 'Process details' });
+    expect(within(panel).queryByText('More actions')).not.toBeInTheDocument();
+    expect(within(panel).getByText('You need permission to see price groups.')).toBeInTheDocument();
     readOnly.unmount();
 
     setup([PermissionId.machinesread, PermissionId.machinesmanage]);
     withEmbroidery();
     renderPage('/settings/machines');
     expect(await screen.findByRole('button', { name: 'Add process' }, { timeout: 5000 })).toBeInTheDocument();
-    expect(iconButton('Actions for Laser')).toBeInTheDocument();
   });
 
   it('creates a process with a measure, renames and deactivates processes with their version', async () => {
@@ -67,14 +78,12 @@ describe('Settings › Machine setup › Processes', () => {
     const user = userEvent.setup();
     renderPage('/settings/machines');
     await screen.findByRole('table', { name: 'Processes' }, { timeout: 5000 });
-    await user.click(iconButton('Actions for Laser'));
-    await user.click(
-      await screen.findByText('Deactivate', { selector: '.cds--overflow-menu-options__option-content' }),
-    );
+    await openActions(user, 'Laser');
+    await user.click(await action('Deactivate'));
     await waitFor(() => expect(patches).toContainEqual({ active: false, expectedVersion: 3 }));
 
-    await user.click(iconButton('Actions for Laser'));
-    await user.click(await screen.findByText('Edit', { selector: '.cds--overflow-menu-options__option-content' }));
+    await openActions(user, 'Laser');
+    await user.click(await action('Edit process'));
     const rename = await screen.findByRole('dialog', { name: 'Edit process' });
     await user.clear(within(rename).getByLabelText('Name'));
     await user.type(within(rename).getByLabelText('Name'), 'Laser line');
@@ -84,7 +93,8 @@ describe('Settings › Machine setup › Processes', () => {
       expect(patches).toContainEqual({ name: 'Laser line', integration: 'none', active: true, expectedVersion: 3 }),
     );
 
-    await user.click(screen.getByRole('button', { name: 'Add process' }));
+    await user.click(screen.getByText('Close panel').closest('.cds--popover-container')!.querySelector('button')!);
+    await user.click(await screen.findByRole('button', { name: 'Add process' }));
     const add = await screen.findByRole('dialog', { name: 'Add process' });
     await user.type(within(add).getByLabelText('Name'), 'Embroidery');
     await user.click(within(add).getByRole('button', { name: 'Add measure' }));
@@ -126,8 +136,8 @@ describe('Settings › Machine setup › Processes', () => {
     const user = userEvent.setup();
     renderPage('/settings/machines');
     await screen.findByRole('table', { name: 'Processes' }, { timeout: 5000 });
-    await user.click(await waitFor(() => iconButton('Actions for Embroidery')));
-    await user.click(await screen.findByText('Edit', { selector: '.cds--overflow-menu-options__option-content' }));
+    await openActions(user, 'Embroidery');
+    await user.click(await action('Edit process'));
     const dialog = await screen.findByRole('dialog', { name: 'Edit process' });
     expect(within(dialog).getByLabelText('Key')).toHaveValue('stitches');
     await user.click(

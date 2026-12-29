@@ -17,7 +17,7 @@ import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
 import { useCan } from '../machinelogbook/shared/useCan';
 import { useWebsiteRights } from '../website/model';
 import { machinesQuery as websiteMachinesQuery } from '../website/queries';
-import { Filament } from './Filament';
+import { Filament, FilamentLegend } from './Filament';
 import { MachineArt } from './MachineArt';
 import { HoursDialog, MachineStatusDialog, ReportProblemDialog } from './MachineDialogs';
 import { formatWholeHours, type MachineItem } from './machineModel';
@@ -96,7 +96,7 @@ function Overview({
         </div>
       </section>
       {profile && (
-        <StackCard title="Filament" className="mc-flush">
+        <StackCard title="Filament" className="mc-flush" action={<FilamentLegend item={item} profile={profile} />}>
           <Filament item={item} profile={profile} />
         </StackCard>
       )}

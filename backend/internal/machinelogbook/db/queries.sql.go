@@ -13,6 +13,43 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const acceptSpoolReading = `-- name: AcceptSpoolReading :one
+UPDATE filament_spools SET accepted_reading=$1, version=version+1, updated_at=now()
+WHERE id=$2 AND version=$3 AND lifecycle='active' RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by, accepted_reading
+`
+
+type AcceptSpoolReadingParams struct {
+	Reading         *string
+	ID              uuid.UUID
+	ExpectedVersion int64
+}
+
+func (q *Queries) AcceptSpoolReading(ctx context.Context, arg AcceptSpoolReadingParams) (FilamentSpool, error) {
+	row := q.db.QueryRow(ctx, acceptSpoolReading, arg.Reading, arg.ID, arg.ExpectedVersion)
+	var i FilamentSpool
+	err := row.Scan(
+		&i.ID,
+		&i.DisplayID,
+		&i.TareWeightG,
+		&i.AcquiredOn,
+		&i.AcquisitionReference,
+		&i.StorageLocation,
+		&i.Notes,
+		&i.Lifecycle,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ArchivedAt,
+		&i.MaterialID,
+		&i.InitialNetWeightG,
+		&i.RetiredOutcome,
+		&i.RetiredQuantity,
+		&i.RetiredBy,
+		&i.AcceptedReading,
+	)
+	return i, err
+}
+
 const activatePricingSnapshot = `-- name: ActivatePricingSnapshot :one
 UPDATE machine_jobs SET active_pricing_snapshot_id = $1, pricing_status = $2,
     calculated_price = $3, effective_price = $4, version = version + 1, billing_revision = billing_revision + 1, updated_at = now()
@@ -270,7 +307,7 @@ func (q *Queries) BumpConnectorsOfDeletedMachine(ctx context.Context, machineID 
 
 const bumpFilamentSpoolVersion = `-- name: BumpFilamentSpoolVersion :one
 UPDATE filament_spools SET version=version+1, updated_at=now()
-WHERE id=$1 AND version=$2 RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by
+WHERE id=$1 AND version=$2 RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by, accepted_reading
 `
 
 type BumpFilamentSpoolVersionParams struct {
@@ -299,6 +336,7 @@ func (q *Queries) BumpFilamentSpoolVersion(ctx context.Context, arg BumpFilament
 		&i.RetiredOutcome,
 		&i.RetiredQuantity,
 		&i.RetiredBy,
+		&i.AcceptedReading,
 	)
 	return i, err
 }
@@ -507,6 +545,17 @@ func (q *Queries) ClearMachineJobPriceAdjustment(ctx context.Context, arg ClearM
 		&i.CreatedByDeviceID,
 	)
 	return i, err
+}
+
+const clearPricingGroupMembers = `-- name: ClearPricingGroupMembers :exec
+WITH roles_gone AS (DELETE FROM role_pricing_groups r WHERE r.pricing_group_id = $1),
+     kinds_gone AS (DELETE FROM organization_kind_pricing_groups k WHERE k.pricing_group_id = $1)
+DELETE FROM organization_pricing_group_assignments a WHERE a.pricing_group_id = $1
+`
+
+func (q *Queries) ClearPricingGroupMembers(ctx context.Context, pricingGroupID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearPricingGroupMembers, pricingGroupID)
+	return err
 }
 
 const convertExternalRunUsagesUnit = `-- name: ConvertExternalRunUsagesUnit :exec
@@ -1080,7 +1129,7 @@ const createFilamentSpool = `-- name: CreateFilamentSpool :one
 INSERT INTO filament_spools (id, display_id, material_id, initial_net_weight_g, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes)
 VALUES ($1, $2, $3, $4, $5, $6,
     $7, $8, $9)
-RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by
+RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by, accepted_reading
 `
 
 type CreateFilamentSpoolParams struct {
@@ -1126,6 +1175,7 @@ func (q *Queries) CreateFilamentSpool(ctx context.Context, arg CreateFilamentSpo
 		&i.RetiredOutcome,
 		&i.RetiredQuantity,
 		&i.RetiredBy,
+		&i.AcceptedReading,
 	)
 	return i, err
 }
@@ -1448,8 +1498,9 @@ func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganization
 }
 
 const createPricingGroup = `-- name: CreatePricingGroup :one
-INSERT INTO pricing_groups (id, name, description, is_default)
-VALUES ($1, $2, $3, $4) RETURNING id, name, description, active, is_default, version, created_at, updated_at
+INSERT INTO pricing_groups (id, name, description, is_default, position)
+VALUES ($1, $2, $3, $4,
+    (SELECT COALESCE(max(position), 0) + 1 FROM pricing_groups)) RETURNING id, name, description, active, is_default, version, created_at, updated_at, position
 `
 
 type CreatePricingGroupParams struct {
@@ -1476,6 +1527,7 @@ func (q *Queries) CreatePricingGroup(ctx context.Context, arg CreatePricingGroup
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Position,
 	)
 	return i, err
 }
@@ -1845,6 +1897,15 @@ func (q *Queries) DeleteOrganization(ctx context.Context, arg DeleteOrganization
 	return result.RowsAffected(), nil
 }
 
+const deleteOrganizationKindPricingGroup = `-- name: DeleteOrganizationKindPricingGroup :exec
+DELETE FROM organization_kind_pricing_groups WHERE organization_kind = $1
+`
+
+func (q *Queries) DeleteOrganizationKindPricingGroup(ctx context.Context, organizationKind string) error {
+	_, err := q.db.Exec(ctx, deleteOrganizationKindPricingGroup, organizationKind)
+	return err
+}
+
 const deleteOrganizationPricingAssignment = `-- name: DeleteOrganizationPricingAssignment :one
 DELETE FROM organization_pricing_group_assignments WHERE organization_id = $1 AND version = $2 RETURNING organization_id
 `
@@ -1859,6 +1920,24 @@ func (q *Queries) DeleteOrganizationPricingAssignment(ctx context.Context, arg D
 	var organization_id uuid.UUID
 	err := row.Scan(&organization_id)
 	return organization_id, err
+}
+
+const deletePricingGroup = `-- name: DeletePricingGroup :execrows
+DELETE FROM pricing_groups WHERE id = $1 AND version = $2 AND NOT is_default
+`
+
+type DeletePricingGroupParams struct {
+	ID              uuid.UUID
+	ExpectedVersion int64
+}
+
+// Its rates and members go with it; snapshots of jobs keep their copy of the rates.
+func (q *Queries) DeletePricingGroup(ctx context.Context, arg DeletePricingGroupParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePricingGroup, arg.ID, arg.ExpectedVersion)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deletePricingRule = `-- name: DeletePricingRule :execrows
@@ -1890,12 +1969,12 @@ func (q *Queries) DeletePricingRulesOfMaterialType(ctx context.Context, material
 	return result.RowsAffected(), nil
 }
 
-const deleteRolePricingGroups = `-- name: DeleteRolePricingGroups :exec
-DELETE FROM role_pricing_groups
+const deleteRolePricingGroup = `-- name: DeleteRolePricingGroup :exec
+DELETE FROM role_pricing_groups WHERE role_id = $1
 `
 
-func (q *Queries) DeleteRolePricingGroups(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, deleteRolePricingGroups)
+func (q *Queries) DeleteRolePricingGroup(ctx context.Context, roleID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteRolePricingGroup, roleID)
 	return err
 }
 
@@ -2196,10 +2275,12 @@ func (q *Queries) ForgetFormerJobOfRuns(ctx context.Context, jobID *uuid.UUID) e
 }
 
 const getActivePricingRulesByGroup = `-- name: GetActivePricingRulesByGroup :many
-SELECT id, pricing_group_id, kind, process_id, material_unit, rate, active, version, created_at, updated_at, material_type_id, measure, block_size, material_id, material_type_variant_id FROM pricing_rules WHERE pricing_group_id = $1 AND active
-ORDER BY kind, material_type_id NULLS FIRST, process_id NULLS FIRST, id
+SELECT r.id, r.pricing_group_id, r.kind, r.process_id, r.material_unit, r.rate, r.active, r.version, r.created_at, r.updated_at, r.material_type_id, r.measure, r.block_size, r.material_id, r.material_type_variant_id FROM pricing_rules_in_effect e JOIN pricing_rules r ON r.id = e.pricing_rule_id
+WHERE e.pricing_group_id = $1
+ORDER BY r.kind, r.material_type_id NULLS FIRST, r.process_id NULLS FIRST, r.id
 `
 
+// The rates that count for the group: its own, and the normal ones for whatever it does not price itself.
 func (q *Queries) GetActivePricingRulesByGroup(ctx context.Context, pricingGroupID uuid.UUID) ([]PricingRule, error) {
 	rows, err := q.db.Query(ctx, getActivePricingRulesByGroup, pricingGroupID)
 	if err != nil {
@@ -2324,7 +2405,7 @@ func (q *Queries) GetCustomerFilamentMount(ctx context.Context, id uuid.UUID) (G
 }
 
 const getDefaultPricingGroup = `-- name: GetDefaultPricingGroup :one
-SELECT id, name, description, active, is_default, version, created_at, updated_at FROM pricing_groups WHERE is_default AND active
+SELECT id, name, description, active, is_default, version, created_at, updated_at, position FROM pricing_groups WHERE is_default AND active
 `
 
 func (q *Queries) GetDefaultPricingGroup(ctx context.Context) (PricingGroup, error) {
@@ -2339,6 +2420,7 @@ func (q *Queries) GetDefaultPricingGroup(ctx context.Context) (PricingGroup, err
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Position,
 	)
 	return i, err
 }
@@ -2427,7 +2509,7 @@ func (q *Queries) GetDeletedMachineRunForUpdate(ctx context.Context, id uuid.UUI
 
 const getFilamentSpool = `-- name: GetFilamentSpool :one
 SELECT s.id, s.display_id, s.material_id, s.initial_net_weight_g, s.lifecycle, s.archived_at, s.retired_outcome, s.retired_quantity,
-       s.tare_weight_g, s.acquired_on, s.acquisition_reference, s.storage_location, s.notes, s.version, s.created_at, s.updated_at,
+       s.tare_weight_g, s.acquired_on, s.acquisition_reference, s.storage_location, s.notes, s.accepted_reading, s.version, s.created_at, s.updated_at,
        m.display_id AS material_display_id, m.name AS material_name, mt.name AS material_type_name, m.color_name, m.color_hex, m.unit,
        m.manufacturer, m.deleted_at AS material_deleted_at,
        filament_spool_remaining(s.id)::numeric AS remaining_quantity,
@@ -2480,6 +2562,7 @@ type GetFilamentSpoolRow struct {
 	AcquisitionReference *string
 	StorageLocation      *string
 	Notes                *string
+	AcceptedReading      *string
 	Version              int64
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
@@ -2521,6 +2604,7 @@ func (q *Queries) GetFilamentSpool(ctx context.Context, id uuid.UUID) (GetFilame
 		&i.AcquisitionReference,
 		&i.StorageLocation,
 		&i.Notes,
+		&i.AcceptedReading,
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -2548,7 +2632,7 @@ func (q *Queries) GetFilamentSpool(ctx context.Context, id uuid.UUID) (GetFilame
 }
 
 const getFilamentSpoolForUpdate = `-- name: GetFilamentSpoolForUpdate :one
-SELECT id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by FROM filament_spools WHERE id=$1 FOR UPDATE
+SELECT id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by, accepted_reading FROM filament_spools WHERE id=$1 FOR UPDATE
 `
 
 func (q *Queries) GetFilamentSpoolForUpdate(ctx context.Context, id uuid.UUID) (FilamentSpool, error) {
@@ -2572,6 +2656,7 @@ func (q *Queries) GetFilamentSpoolForUpdate(ctx context.Context, id uuid.UUID) (
 		&i.RetiredOutcome,
 		&i.RetiredQuantity,
 		&i.RetiredBy,
+		&i.AcceptedReading,
 	)
 	return i, err
 }
@@ -3250,6 +3335,17 @@ func (q *Queries) GetMaterialTypeVariantForUpdate(ctx context.Context, arg GetMa
 	return i, err
 }
 
+const getOpenSpoolMountForUpdate = `-- name: GetOpenSpoolMountForUpdate :one
+SELECT slot_id FROM printer_spool_assignments WHERE spool_id=$1::uuid AND unmounted_at IS NULL FOR UPDATE
+`
+
+func (q *Queries) GetOpenSpoolMountForUpdate(ctx context.Context, spoolID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getOpenSpoolMountForUpdate, spoolID)
+	var slot_id uuid.UUID
+	err := row.Scan(&slot_id)
+	return slot_id, err
+}
+
 const getOrderItemSaleTransaction = `-- name: GetOrderItemSaleTransaction :one
 SELECT id, material_id, kind, quantity_delta, unit_acquisition_cost, inventory_value_delta, total_purchase_price, occurred_at, supplier, note, adjustment_reason, run_usage_id, actor_account_id, created_at, spool_id, from_spool_id, to_spool_id, transfer_quantity, spool_display_id, from_spool_display_id, to_spool_display_id, purchase_reference, order_item_id, deleted_at, deleted_by FROM inventory_transactions WHERE order_item_id = $1 AND kind = 'order_sale' AND deleted_at IS NULL
 `
@@ -3393,10 +3489,14 @@ func (q *Queries) GetOrganizationForUpdate(ctx context.Context, id uuid.UUID) (O
 }
 
 const getOrganizationPricingGroup = `-- name: GetOrganizationPricingGroup :one
-SELECT pg.id, pg.name, pg.description, pg.active, pg.is_default, pg.version, pg.created_at, pg.updated_at FROM organization_pricing_group_assignments a JOIN pricing_groups pg ON pg.id = a.pricing_group_id
-WHERE a.organization_id = $1 AND pg.active
+SELECT pg.id, pg.name, pg.description, pg.active, pg.is_default, pg.version, pg.created_at, pg.updated_at, pg.position FROM organizations o
+LEFT JOIN organization_pricing_group_assignments a ON a.organization_id = o.id
+LEFT JOIN organization_kind_pricing_groups k ON k.organization_kind = o.kind
+JOIN pricing_groups pg ON pg.id = COALESCE(a.pricing_group_id, k.pricing_group_id)
+WHERE o.id = $1 AND pg.active
 `
 
+// The group the organization is entered in by name, else the group of its kind.
 func (q *Queries) GetOrganizationPricingGroup(ctx context.Context, organizationID uuid.UUID) (PricingGroup, error) {
 	row := q.db.QueryRow(ctx, getOrganizationPricingGroup, organizationID)
 	var i PricingGroup
@@ -3409,6 +3509,7 @@ func (q *Queries) GetOrganizationPricingGroup(ctx context.Context, organizationI
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Position,
 	)
 	return i, err
 }
@@ -3481,15 +3582,15 @@ func (q *Queries) GetOwnJobStatistics(ctx context.Context, personID *uuid.UUID) 
 }
 
 const getPersonRolePricingGroup = `-- name: GetPersonRolePricingGroup :one
-SELECT pg.id, pg.name, pg.description, pg.active, pg.is_default, pg.version, pg.created_at, pg.updated_at FROM person_roles pr
+SELECT pg.id, pg.name, pg.description, pg.active, pg.is_default, pg.version, pg.created_at, pg.updated_at, pg.position FROM person_roles pr
 JOIN role_pricing_groups rpg ON rpg.role_id = pr.role_id
 JOIN pricing_groups pg ON pg.id = rpg.pricing_group_id
 WHERE pr.person_id = $1 AND pg.active
-ORDER BY rpg.priority DESC
+ORDER BY pg.is_default, pg.position, lower(pg.name), pg.id
 LIMIT 1
 `
 
-// The active group of the person's highest-priority mapped role (larger priority wins).
+// The first active group, in the order of the groups, that one of the person's roles is in.
 func (q *Queries) GetPersonRolePricingGroup(ctx context.Context, personID uuid.UUID) (PricingGroup, error) {
 	row := q.db.QueryRow(ctx, getPersonRolePricingGroup, personID)
 	var i PricingGroup
@@ -3502,12 +3603,13 @@ func (q *Queries) GetPersonRolePricingGroup(ctx context.Context, personID uuid.U
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Position,
 	)
 	return i, err
 }
 
 const getPricingGroup = `-- name: GetPricingGroup :one
-SELECT id, name, description, active, is_default, version, created_at, updated_at FROM pricing_groups WHERE id = $1
+SELECT id, name, description, active, is_default, version, created_at, updated_at, position FROM pricing_groups WHERE id = $1
 `
 
 func (q *Queries) GetPricingGroup(ctx context.Context, id uuid.UUID) (PricingGroup, error) {
@@ -3522,12 +3624,13 @@ func (q *Queries) GetPricingGroup(ctx context.Context, id uuid.UUID) (PricingGro
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Position,
 	)
 	return i, err
 }
 
 const getPricingGroupForUpdate = `-- name: GetPricingGroupForUpdate :one
-SELECT id, name, description, active, is_default, version, created_at, updated_at FROM pricing_groups WHERE id = $1 FOR UPDATE
+SELECT id, name, description, active, is_default, version, created_at, updated_at, position FROM pricing_groups WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetPricingGroupForUpdate(ctx context.Context, id uuid.UUID) (PricingGroup, error) {
@@ -3542,6 +3645,7 @@ func (q *Queries) GetPricingGroupForUpdate(ctx context.Context, id uuid.UUID) (P
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Position,
 	)
 	return i, err
 }
@@ -4026,28 +4130,6 @@ func (q *Queries) InsertProcessMeasure(ctx context.Context, arg InsertProcessMea
 		arg.Unit,
 		arg.BlockSize,
 		arg.Position,
-	)
-	return err
-}
-
-const insertRolePricingGroup = `-- name: InsertRolePricingGroup :exec
-INSERT INTO role_pricing_groups (role_id, pricing_group_id, priority, updated_by_account_id)
-VALUES ($1, $2, $3, $4)
-`
-
-type InsertRolePricingGroupParams struct {
-	RoleID             uuid.UUID
-	PricingGroupID     uuid.UUID
-	Priority           int32
-	UpdatedByAccountID *uuid.UUID
-}
-
-func (q *Queries) InsertRolePricingGroup(ctx context.Context, arg InsertRolePricingGroupParams) error {
-	_, err := q.db.Exec(ctx, insertRolePricingGroup,
-		arg.RoleID,
-		arg.PricingGroupID,
-		arg.Priority,
-		arg.UpdatedByAccountID,
 	)
 	return err
 }
@@ -4996,7 +5078,7 @@ func (q *Queries) ListFilamentSpoolTransactions(ctx context.Context, arg ListFil
 
 const listFilamentSpools = `-- name: ListFilamentSpools :many
 SELECT s.id, s.display_id, s.material_id, s.initial_net_weight_g, s.lifecycle, s.archived_at, s.retired_outcome, s.retired_quantity,
-       s.tare_weight_g, s.acquired_on, s.acquisition_reference, s.storage_location, s.notes, s.version, s.created_at, s.updated_at,
+       s.tare_weight_g, s.acquired_on, s.acquisition_reference, s.storage_location, s.notes, s.accepted_reading, s.version, s.created_at, s.updated_at,
        m.display_id AS material_display_id, m.name AS material_name, mt.name AS material_type_name, m.color_name, m.color_hex, m.unit,
        m.manufacturer, m.deleted_at AS material_deleted_at,
        filament_spool_remaining(s.id)::numeric AS remaining_quantity,
@@ -5080,6 +5162,7 @@ type ListFilamentSpoolsRow struct {
 	AcquisitionReference *string
 	StorageLocation      *string
 	Notes                *string
+	AcceptedReading      *string
 	Version              int64
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
@@ -5137,6 +5220,7 @@ func (q *Queries) ListFilamentSpools(ctx context.Context, arg ListFilamentSpools
 			&i.AcquisitionReference,
 			&i.StorageLocation,
 			&i.Notes,
+			&i.AcceptedReading,
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -5825,6 +5909,39 @@ func (q *Queries) ListKioskPriceTypeProcesses(ctx context.Context) ([]MaterialTy
 	return items, nil
 }
 
+const listLastPurchases = `-- name: ListLastPurchases :many
+SELECT DISTINCT ON (material_id) material_id, unit_acquisition_cost, occurred_at FROM inventory_transactions
+WHERE material_id = ANY($1::text[]::uuid[]) AND kind = 'purchase' AND total_purchase_price > 0 AND deleted_at IS NULL
+ORDER BY material_id, occurred_at DESC, id DESC
+`
+
+type ListLastPurchasesRow struct {
+	MaterialID          uuid.UUID
+	UnitAcquisitionCost pgtype.Numeric
+	OccurredAt          time.Time
+}
+
+// The latest purchase with a price per article.
+func (q *Queries) ListLastPurchases(ctx context.Context, materialIds []string) ([]ListLastPurchasesRow, error) {
+	rows, err := q.db.Query(ctx, listLastPurchases, materialIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLastPurchasesRow{}
+	for rows.Next() {
+		var i ListLastPurchasesRow
+		if err := rows.Scan(&i.MaterialID, &i.UnitAcquisitionCost, &i.OccurredAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLatestReportedUsageItemsForRuns = `-- name: ListLatestReportedUsageItemsForRuns :many
 SELECT i.id, i.run_id, i.source_printer_event_id, i.report_revision, i.line_number, i.slicer_filament_id, i.extruder, i.input_unit_external_id, i.slot_external_id, i.planned_quantity_g, i.planned_length_mm, i.estimated_quantity_g, i.material_id, i.spool_id, i.method, i.calculation_version, i.quality, i.created_at, i.customer_assignment_id, i.unregistered_spool_id FROM machine_run_reported_usage_items i
 WHERE i.run_id = ANY($1::uuid[])
@@ -6369,19 +6486,25 @@ func (q *Queries) ListMachines(ctx context.Context, arg ListMachinesParams) ([]L
 
 const listMaterialPrices = `-- name: ListMaterialPrices :many
 SELECT m.id AS material_id, g.id AS pricing_group_id, g.name AS pricing_group_name,
-       COALESCE(sr.rate, round(vr.rate * material_unit_factor(m.unit) / material_unit_factor(vr.material_unit), 6),
-                round(tr.rate * material_unit_factor(m.unit) / material_unit_factor(tr.material_unit), 6))::numeric AS rate,
-       (CASE WHEN sr.id IS NOT NULL THEN 'stock_article' WHEN vr.id IS NOT NULL THEN 'material_type_variant' ELSE 'material_type' END)::text AS source,
-       COALESCE(sr.id, vr.id, tr.id)::uuid AS pricing_rule_id
+       (CASE WHEN r.kind = 'stock_article' THEN r.rate
+             ELSE round(r.rate * material_unit_factor(m.unit) / material_unit_factor(r.material_unit), 6) END)::numeric AS rate,
+       (CASE WHEN r.kind = 'stock_article' THEN 'stock_article' WHEN r.material_type_variant_id IS NOT NULL THEN 'material_type_variant'
+             ELSE 'material_type' END)::text AS source,
+       r.id AS pricing_rule_id
 FROM materials m
 CROSS JOIN pricing_groups g
-LEFT JOIN pricing_rules sr ON sr.pricing_group_id = g.id AND sr.kind = 'stock_article' AND sr.active AND sr.material_id = m.id
-LEFT JOIN pricing_rules vr ON vr.pricing_group_id = g.id AND vr.kind = 'material' AND vr.active
-    AND vr.material_type_id = m.material_type_id AND vr.material_type_variant_id = m.variant_id
-LEFT JOIN pricing_rules tr ON tr.pricing_group_id = g.id AND tr.kind = 'material' AND tr.active
-    AND tr.material_type_id = m.material_type_id AND tr.material_type_variant_id IS NULL
-WHERE m.id = ANY(($1::text[])::uuid[]) AND g.active AND (sr.id IS NOT NULL OR vr.id IS NOT NULL OR tr.id IS NOT NULL)
-ORDER BY m.id, g.is_default DESC, lower(g.name), g.id
+JOIN LATERAL (
+    SELECT p.id, p.pricing_group_id, p.kind, p.process_id, p.material_unit, p.rate, p.active, p.version, p.created_at, p.updated_at, p.material_type_id, p.measure, p.block_size, p.material_id, p.material_type_variant_id FROM pricing_rules p
+    WHERE p.active
+      AND (p.pricing_group_id = g.id OR p.pricing_group_id = (SELECT d.id FROM pricing_groups d WHERE d.is_default AND d.active))
+      AND ((p.kind = 'stock_article' AND p.material_id = m.id)
+        OR (p.kind = 'material' AND p.material_type_id = m.material_type_id
+            AND (p.material_type_variant_id IS NULL OR p.material_type_variant_id = m.variant_id)))
+    ORDER BY p.material_id NULLS LAST, p.material_type_variant_id NULLS LAST, (p.pricing_group_id = g.id) DESC
+    LIMIT 1
+) r ON true
+WHERE m.id = ANY(($1::text[])::uuid[]) AND g.active
+ORDER BY m.id, g.is_default DESC, g.position, lower(g.name), g.id
 `
 
 type ListMaterialPricesRow struct {
@@ -6393,8 +6516,8 @@ type ListMaterialPricesRow struct {
 	PricingRuleID    uuid.UUID
 }
 
-// Sale prices of articles per active pricing group: the article's own stock_article rule, else the material rule of
-// its variant, else the material rule of its type. Material rules are per the type's reference unit and are
+// Sale prices of articles per active pricing group: the rate of the article, else of its variant, else of its type; at
+// each level the group's own rate, else the normal one. Material rules are per the type's reference unit and are
 // converted to the article's unit.
 func (q *Queries) ListMaterialPrices(ctx context.Context, materialIds []string) ([]ListMaterialPricesRow, error) {
 	rows, err := q.db.Query(ctx, listMaterialPrices, materialIds)
@@ -6922,6 +7045,35 @@ func (q *Queries) ListOpenUnregisteredSpools(ctx context.Context) ([]ListOpenUnr
 	return items, nil
 }
 
+const listOrganizationKindPricingGroups = `-- name: ListOrganizationKindPricingGroups :many
+SELECT organization_kind, pricing_group_id FROM organization_kind_pricing_groups ORDER BY organization_kind
+`
+
+type ListOrganizationKindPricingGroupsRow struct {
+	OrganizationKind string
+	PricingGroupID   uuid.UUID
+}
+
+func (q *Queries) ListOrganizationKindPricingGroups(ctx context.Context) ([]ListOrganizationKindPricingGroupsRow, error) {
+	rows, err := q.db.Query(ctx, listOrganizationKindPricingGroups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOrganizationKindPricingGroupsRow{}
+	for rows.Next() {
+		var i ListOrganizationKindPricingGroupsRow
+		if err := rows.Scan(&i.OrganizationKind, &i.PricingGroupID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOrganizationMembers = `-- name: ListOrganizationMembers :many
 SELECT m.person_id, btrim(p.first_name || ' ' || p.last_name) AS display_name, m.added_at
 FROM organization_members m JOIN people p ON p.id = m.person_id
@@ -6945,6 +7097,47 @@ func (q *Queries) ListOrganizationMembers(ctx context.Context, organizationID uu
 	for rows.Next() {
 		var i ListOrganizationMembersRow
 		if err := rows.Scan(&i.PersonID, &i.DisplayName, &i.AddedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOrganizationPricingExceptions = `-- name: ListOrganizationPricingExceptions :many
+SELECT o.id AS organization_id, o.name AS organization_name, o.kind AS organization_kind, a.pricing_group_id, a.version
+FROM organization_pricing_group_assignments a JOIN organizations o ON o.id = a.organization_id
+ORDER BY lower(o.name), o.id
+`
+
+type ListOrganizationPricingExceptionsRow struct {
+	OrganizationID   uuid.UUID
+	OrganizationName string
+	OrganizationKind string
+	PricingGroupID   uuid.UUID
+	Version          int64
+}
+
+// The organizations entered by name, which do not pay what their kind pays.
+func (q *Queries) ListOrganizationPricingExceptions(ctx context.Context) ([]ListOrganizationPricingExceptionsRow, error) {
+	rows, err := q.db.Query(ctx, listOrganizationPricingExceptions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOrganizationPricingExceptionsRow{}
+	for rows.Next() {
+		var i ListOrganizationPricingExceptionsRow
+		if err := rows.Scan(
+			&i.OrganizationID,
+			&i.OrganizationName,
+			&i.OrganizationKind,
+			&i.PricingGroupID,
+			&i.Version,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -7333,9 +7526,10 @@ func (q *Queries) ListOwnUnbilledJobs(ctx context.Context, personID *uuid.UUID) 
 }
 
 const listPricingGroups = `-- name: ListPricingGroups :many
-SELECT id, name, description, active, is_default, version, created_at, updated_at FROM pricing_groups ORDER BY active DESC, is_default DESC, lower(name), id
+SELECT id, name, description, active, is_default, version, created_at, updated_at, position FROM pricing_groups ORDER BY active DESC, is_default, position, lower(name), id
 `
 
+// In the order they are checked: the default group last, because it takes everybody else.
 func (q *Queries) ListPricingGroups(ctx context.Context) ([]PricingGroup, error) {
 	rows, err := q.db.Query(ctx, listPricingGroups)
 	if err != nil {
@@ -7354,6 +7548,7 @@ func (q *Queries) ListPricingGroups(ctx context.Context) ([]PricingGroup, error)
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Position,
 		); err != nil {
 			return nil, err
 		}
@@ -7666,21 +7861,18 @@ func (q *Queries) ListRetiredSpoolIDs(ctx context.Context) ([]uuid.UUID, error) 
 }
 
 const listRolePricingGroups = `-- name: ListRolePricingGroups :many
-SELECT rpg.role_id, r.name AS role_name, rpg.pricing_group_id, pg.name AS pricing_group_name, rpg.priority
-FROM role_pricing_groups rpg
-JOIN roles r ON r.id = rpg.role_id
-JOIN pricing_groups pg ON pg.id = rpg.pricing_group_id
-ORDER BY rpg.priority DESC, rpg.role_id
+SELECT r.id AS role_id, r.name AS role_name, rpg.pricing_group_id
+FROM roles r LEFT JOIN role_pricing_groups rpg ON rpg.role_id = r.id
+ORDER BY lower(r.name), r.id
 `
 
 type ListRolePricingGroupsRow struct {
-	RoleID           uuid.UUID
-	RoleName         string
-	PricingGroupID   uuid.UUID
-	PricingGroupName string
-	Priority         int32
+	RoleID         uuid.UUID
+	RoleName       string
+	PricingGroupID *uuid.UUID
 }
 
+// Every role with the group it is in, or none: then its holders pay the normal prices.
 func (q *Queries) ListRolePricingGroups(ctx context.Context) ([]ListRolePricingGroupsRow, error) {
 	rows, err := q.db.Query(ctx, listRolePricingGroups)
 	if err != nil {
@@ -7690,13 +7882,7 @@ func (q *Queries) ListRolePricingGroups(ctx context.Context) ([]ListRolePricingG
 	items := []ListRolePricingGroupsRow{}
 	for rows.Next() {
 		var i ListRolePricingGroupsRow
-		if err := rows.Scan(
-			&i.RoleID,
-			&i.RoleName,
-			&i.PricingGroupID,
-			&i.PricingGroupName,
-			&i.Priority,
-		); err != nil {
+		if err := rows.Scan(&i.RoleID, &i.RoleName, &i.PricingGroupID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -8178,10 +8364,125 @@ func (q *Queries) ListRunsDeletedWithJob(ctx context.Context, arg ListRunsDelete
 	return items, nil
 }
 
+const listRunsInLockOrder = `-- name: ListRunsInLockOrder :many
+SELECT id FROM machine_runs WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY job_id NULLS FIRST, id
+`
+
+// Jobs before their runs, the order every job operation locks in.
+func (q *Queries) ListRunsInLockOrder(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listRunsInLockOrder, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRunsOnSpool = `-- name: ListRunsOnSpool :many
+SELECT r.id AS run_id, sum(u.quantity)::numeric AS quantity
+FROM machine_run_usages u
+JOIN machine_runs r ON r.id = u.run_id AND r.deleted_at IS NULL
+WHERE u.spool_id = $1::uuid AND u.active
+GROUP BY r.id
+ORDER BY r.job_id NULLS FIRST, r.id
+`
+
+type ListRunsOnSpoolRow struct {
+	RunID    uuid.UUID
+	Quantity pgtype.Numeric
+}
+
+// Every run whose recorded material comes from a spool now, with what it used; jobs before their runs.
+func (q *Queries) ListRunsOnSpool(ctx context.Context, spoolID uuid.UUID) ([]ListRunsOnSpoolRow, error) {
+	rows, err := q.db.Query(ctx, listRunsOnSpool, spoolID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRunsOnSpoolRow{}
+	for rows.Next() {
+		var i ListRunsOnSpoolRow
+		if err := rows.Scan(&i.RunID, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSpoolPrints = `-- name: ListSpoolPrints :many
+SELECT r.id AS run_id, r.display_id AS run_display_id, r.file_name, r.job_id, j.display_id AS job_display_id, m.name AS machine_name,
+       COALESCE(r.ended_at, r.started_at, r.first_observed_at)::timestamptz AS printed_at, sum(u.quantity)::numeric AS quantity_g
+FROM machine_run_usages u
+JOIN machine_runs r ON r.id = u.run_id AND r.deleted_at IS NULL
+JOIN machines m ON m.id = r.machine_id
+LEFT JOIN machine_jobs j ON j.id = r.job_id
+WHERE u.spool_id = $1::uuid AND u.active AND (r.job_id IS NULL OR j.deleted_at IS NULL)
+GROUP BY r.id, j.id, m.id
+ORDER BY printed_at DESC, r.id DESC
+LIMIT 200
+`
+
+type ListSpoolPrintsRow struct {
+	RunID        uuid.UUID
+	RunDisplayID string
+	FileName     *string
+	JobID        *uuid.UUID
+	JobDisplayID *string
+	MachineName  string
+	PrintedAt    time.Time
+	QuantityG    pgtype.Numeric
+}
+
+// The runs whose recorded material comes from a spool now, the latest first.
+func (q *Queries) ListSpoolPrints(ctx context.Context, spoolID uuid.UUID) ([]ListSpoolPrintsRow, error) {
+	rows, err := q.db.Query(ctx, listSpoolPrints, spoolID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSpoolPrintsRow{}
+	for rows.Next() {
+		var i ListSpoolPrintsRow
+		if err := rows.Scan(
+			&i.RunID,
+			&i.RunDisplayID,
+			&i.FileName,
+			&i.JobID,
+			&i.JobDisplayID,
+			&i.MachineName,
+			&i.PrintedAt,
+			&i.QuantityG,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTypeRatesMissingInType = `-- name: ListTypeRatesMissingInType :many
 SELECT r.id, r.pricing_group_id, r.kind, r.process_id, r.material_unit, r.rate, r.active, r.version, r.created_at, r.updated_at, r.material_type_id, r.measure, r.block_size, r.material_id, r.material_type_variant_id FROM pricing_rules r
 WHERE r.kind = 'material' AND r.active AND r.material_type_id = $1 AND r.material_type_variant_id IS NULL
-  AND NOT EXISTS (SELECT 1 FROM pricing_rules o WHERE o.pricing_group_id = r.pricing_group_id AND o.kind = 'material' AND o.active
+  AND NOT EXISTS (SELECT 1 FROM pricing_rules o JOIN pricing_groups g ON g.id = o.pricing_group_id
+      WHERE (o.pricing_group_id = r.pricing_group_id OR g.is_default) AND o.kind = 'material' AND o.active
       AND o.material_type_id = $2 AND o.material_type_variant_id IS NULL)
 ORDER BY r.id
 `
@@ -8191,7 +8492,7 @@ type ListTypeRatesMissingInTypeParams struct {
 	OtherTypeID    *uuid.UUID
 }
 
-// Active rates of one type in the pricing groups where the other type has none.
+// Active rates of one type in the pricing groups where the other type has none, neither the group's own nor a normal one.
 func (q *Queries) ListTypeRatesMissingInType(ctx context.Context, arg ListTypeRatesMissingInTypeParams) ([]PricingRule, error) {
 	rows, err := q.db.Query(ctx, listTypeRatesMissingInType, arg.MaterialTypeID, arg.OtherTypeID)
 	if err != nil {
@@ -8598,12 +8899,12 @@ func (q *Queries) LockMaterialTypes(ctx context.Context) ([]uuid.UUID, error) {
 	return items, nil
 }
 
-const lockRolePricingGroups = `-- name: LockRolePricingGroups :exec
+const lockPricingMembers = `-- name: LockPricingMembers :exec
 SELECT pg_advisory_xact_lock(hashtextextended('role_pricing_groups', 0))
 `
 
-func (q *Queries) LockRolePricingGroups(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, lockRolePricingGroups)
+func (q *Queries) LockPricingMembers(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockPricingMembers)
 	return err
 }
 
@@ -8750,6 +9051,30 @@ func (q *Queries) MaterialTypeVariantIsReferenced(ctx context.Context, id uuid.U
 	return referenced, err
 }
 
+const mountSpoolInFreedSlot = `-- name: MountSpoolInFreedSlot :exec
+INSERT INTO printer_spool_assignments (id, slot_id, spool_id, mounted_at, mounted_by_account_id, source)
+SELECT $1, $2, $3, max(unmounted_at), $4, 'manual'
+FROM printer_spool_assignments WHERE slot_id=$2
+`
+
+type MountSpoolInFreedSlotParams struct {
+	ID             uuid.UUID
+	SlotID         uuid.UUID
+	SpoolID        *uuid.UUID
+	ActorAccountID *uuid.UUID
+}
+
+// Mounts a spool where another one was unmounted in the same transaction.
+func (q *Queries) MountSpoolInFreedSlot(ctx context.Context, arg MountSpoolInFreedSlotParams) error {
+	_, err := q.db.Exec(ctx, mountSpoolInFreedSlot,
+		arg.ID,
+		arg.SlotID,
+		arg.SpoolID,
+		arg.ActorAccountID,
+	)
+	return err
+}
+
 const movePricingRulesOfVariantToType = `-- name: MovePricingRulesOfVariantToType :execrows
 UPDATE pricing_rules SET material_type_id = $1, material_type_variant_id = NULL, version = version + 1, updated_at = now()
 WHERE material_type_variant_id = $2 AND active
@@ -8767,6 +9092,20 @@ func (q *Queries) MovePricingRulesOfVariantToType(ctx context.Context, arg MoveP
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const moveSpoolIdentifiers = `-- name: MoveSpoolIdentifiers :exec
+UPDATE filament_spool_identifiers SET spool_id=$1 WHERE spool_id=$2 AND retired_at IS NULL
+`
+
+type MoveSpoolIdentifiersParams struct {
+	ToSpoolID   uuid.UUID
+	FromSpoolID uuid.UUID
+}
+
+func (q *Queries) MoveSpoolIdentifiers(ctx context.Context, arg MoveSpoolIdentifiersParams) error {
+	_, err := q.db.Exec(ctx, moveSpoolIdentifiers, arg.ToSpoolID, arg.FromSpoolID)
+	return err
 }
 
 const moveVariantMaterialToType = `-- name: MoveVariantMaterialToType :exec
@@ -9166,7 +9505,7 @@ func (q *Queries) ReplaceProcessMeasures(ctx context.Context, processID uuid.UUI
 const restoreFilamentSpool = `-- name: RestoreFilamentSpool :one
 UPDATE filament_spools SET lifecycle='active', archived_at=NULL, retired_outcome=NULL, retired_quantity=NULL, retired_by=NULL,
     display_id=$1, version=version+1, updated_at=now()
-WHERE id=$2 AND lifecycle='archived' RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by
+WHERE id=$2 AND lifecycle='archived' RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by, accepted_reading
 `
 
 type RestoreFilamentSpoolParams struct {
@@ -9195,6 +9534,7 @@ func (q *Queries) RestoreFilamentSpool(ctx context.Context, arg RestoreFilamentS
 		&i.RetiredOutcome,
 		&i.RetiredQuantity,
 		&i.RetiredBy,
+		&i.AcceptedReading,
 	)
 	return i, err
 }
@@ -9288,7 +9628,7 @@ func (q *Queries) RestoreSpoolIdentifiers(ctx context.Context, arg RestoreSpoolI
 const retireFilamentSpool = `-- name: RetireFilamentSpool :one
 UPDATE filament_spools SET lifecycle='archived', archived_at=$1, retired_outcome=$2,
     retired_quantity=$3, retired_by=$4, version=version+1, updated_at=now()
-WHERE id=$5 AND lifecycle='active' RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by
+WHERE id=$5 AND lifecycle='active' RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by, accepted_reading
 `
 
 type RetireFilamentSpoolParams struct {
@@ -9326,6 +9666,7 @@ func (q *Queries) RetireFilamentSpool(ctx context.Context, arg RetireFilamentSpo
 		&i.RetiredOutcome,
 		&i.RetiredQuantity,
 		&i.RetiredBy,
+		&i.AcceptedReading,
 	)
 	return i, err
 }
@@ -9563,6 +9904,20 @@ WHERE id = ANY(($1::text[])::uuid[])
 
 func (q *Queries) SetMaterialTypeOrder(ctx context.Context, ids []string) error {
 	_, err := q.db.Exec(ctx, setMaterialTypeOrder, ids)
+	return err
+}
+
+const setPricingGroupPosition = `-- name: SetPricingGroupPosition :exec
+UPDATE pricing_groups SET position = $1, updated_at = now() WHERE id = $2
+`
+
+type SetPricingGroupPositionParams struct {
+	Position int32
+	ID       uuid.UUID
+}
+
+func (q *Queries) SetPricingGroupPosition(ctx context.Context, arg SetPricingGroupPositionParams) error {
+	_, err := q.db.Exec(ctx, setPricingGroupPosition, arg.Position, arg.ID)
 	return err
 }
 
@@ -9915,12 +10270,15 @@ func (q *Queries) StatisticAdjustmentLoss(ctx context.Context, arg StatisticAdju
 }
 
 const statisticBillingTotals = `-- name: StatisticBillingTotals :one
-SELECT COALESCE(sum(GREATEST(j.calculated_price - j.effective_price, 0)), 0)::numeric AS discounts,
+SELECT (COALESCE(sum(GREATEST(j.calculated_price - j.effective_price, 0)), 0)
+        + COALESCE(sum(GREATEST(oi.unit_price * oi.quantity - oi.amount, 0)), 0))::numeric AS discounts,
        COALESCE(sum(j.effective_price) FILTER (
            WHERE NOT s.running AND j.effective_price > 0
              AND NOT EXISTS (SELECT 1 FROM order_job_claims c WHERE c.machine_job_id = j.id)
              AND NOT EXISTS (SELECT 1 FROM order_items i WHERE i.source_machine_job_id = j.id AND i.removed_at IS NULL)), 0)::numeric AS not_billed
 FROM machine_jobs j JOIN machine_job_run_summaries s ON s.job_id = j.id
+LEFT JOIN order_job_claims oc ON oc.machine_job_id = j.id
+LEFT JOIN order_items oi ON oi.id = oc.order_item_id
 WHERE s.started_at >= $1 AND s.started_at < $2
 `
 
@@ -9934,7 +10292,7 @@ type StatisticBillingTotalsRow struct {
 	NotBilled pgtype.Numeric
 }
 
-// How much price adjustments took off the period's jobs, and the effective price of its ended jobs that no order
+// How much price adjustments on the period's jobs and price changes of their order items took off, and the effective price of its ended jobs that no order
 // item refers to.
 func (q *Queries) StatisticBillingTotals(ctx context.Context, arg StatisticBillingTotalsParams) (StatisticBillingTotalsRow, error) {
 	row := q.db.QueryRow(ctx, statisticBillingTotals, arg.FromTime, arg.ToTime)
@@ -10946,7 +11304,7 @@ const updateFilamentSpool = `-- name: UpdateFilamentSpool :one
 UPDATE filament_spools SET tare_weight_g=$1, acquired_on=$2, acquisition_reference=$3,
     storage_location=$4, notes=$5, version=version+1, updated_at=now()
 WHERE id=$6 AND version=$7
-RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by
+RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by, accepted_reading
 `
 
 type UpdateFilamentSpoolParams struct {
@@ -10988,6 +11346,7 @@ func (q *Queries) UpdateFilamentSpool(ctx context.Context, arg UpdateFilamentSpo
 		&i.RetiredOutcome,
 		&i.RetiredQuantity,
 		&i.RetiredBy,
+		&i.AcceptedReading,
 	)
 	return i, err
 }
@@ -11410,7 +11769,7 @@ const updatePricingGroup = `-- name: UpdatePricingGroup :one
 UPDATE pricing_groups SET name = $1, description = $2, active = $3,
     is_default = $4, version = version + 1, updated_at = now()
 WHERE id = $5 AND version = $6
-RETURNING id, name, description, active, is_default, version, created_at, updated_at
+RETURNING id, name, description, active, is_default, version, created_at, updated_at, position
 `
 
 type UpdatePricingGroupParams struct {
@@ -11441,6 +11800,7 @@ func (q *Queries) UpdatePricingGroup(ctx context.Context, arg UpdatePricingGroup
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Position,
 	)
 	return i, err
 }
@@ -11616,6 +11976,24 @@ func (q *Queries) UpsertMaterialFilamentProperties(ctx context.Context, arg Upse
 	return i, err
 }
 
+const upsertOrganizationKindPricingGroup = `-- name: UpsertOrganizationKindPricingGroup :exec
+INSERT INTO organization_kind_pricing_groups (organization_kind, pricing_group_id, updated_by_account_id)
+VALUES ($1, $2, $3)
+ON CONFLICT (organization_kind) DO UPDATE SET pricing_group_id = EXCLUDED.pricing_group_id,
+    updated_by_account_id = EXCLUDED.updated_by_account_id, updated_at = now()
+`
+
+type UpsertOrganizationKindPricingGroupParams struct {
+	OrganizationKind   string
+	PricingGroupID     uuid.UUID
+	UpdatedByAccountID *uuid.UUID
+}
+
+func (q *Queries) UpsertOrganizationKindPricingGroup(ctx context.Context, arg UpsertOrganizationKindPricingGroupParams) error {
+	_, err := q.db.Exec(ctx, upsertOrganizationKindPricingGroup, arg.OrganizationKind, arg.PricingGroupID, arg.UpdatedByAccountID)
+	return err
+}
+
 const upsertOrganizationPricingAssignment = `-- name: UpsertOrganizationPricingAssignment :one
 INSERT INTO organization_pricing_group_assignments (organization_id, pricing_group_id, assigned_by_account_id)
 VALUES ($1, $2, $3)
@@ -11649,6 +12027,24 @@ func (q *Queries) UpsertOrganizationPricingAssignment(ctx context.Context, arg U
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const upsertRolePricingGroup = `-- name: UpsertRolePricingGroup :exec
+INSERT INTO role_pricing_groups (role_id, pricing_group_id, updated_by_account_id)
+VALUES ($1, $2, $3)
+ON CONFLICT (role_id) DO UPDATE SET pricing_group_id = EXCLUDED.pricing_group_id,
+    updated_by_account_id = EXCLUDED.updated_by_account_id, updated_at = now()
+`
+
+type UpsertRolePricingGroupParams struct {
+	RoleID             uuid.UUID
+	PricingGroupID     uuid.UUID
+	UpdatedByAccountID *uuid.UUID
+}
+
+func (q *Queries) UpsertRolePricingGroup(ctx context.Context, arg UpsertRolePricingGroupParams) error {
+	_, err := q.db.Exec(ctx, upsertRolePricingGroup, arg.RoleID, arg.PricingGroupID, arg.UpdatedByAccountID)
+	return err
 }
 
 const upsertRunMeasure = `-- name: UpsertRunMeasure :exec
