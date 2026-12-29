@@ -142,7 +142,7 @@ Finance managers set (Purchases › All groups › Rules and limits):
 
 - the **project threshold**: from this **total** a purchase or an order needs a project request (default €100),
 - the **offers threshold**: from this price **of one piece** an item needs three offers (default €500). Forty spools at €15 cost €600: that needs a project request, but no offers,
-- what stands on every form for HTU for the unit (its kind and one name for all groups, "Makerspace" by default) and the responsible person,
+- what stands on every form for HTU for the unit (its kind and one name for all groups, "Makerspace" by default) and the cost centre manager; without that person no form can be signed or handed in on paper (409 `form_responsible_missing`), and the sign dialog asks for them,
 - the **awareness address**, which gets the awareness concepts of projects besides the wiRef,
 - the standing **project numbers** (number and label) of requests that were made outside the app,
 - the **PDFs of HTU** the app fills in, see [Forms of HTU](#forms-of-htu).

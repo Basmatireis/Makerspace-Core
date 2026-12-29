@@ -83,6 +83,7 @@ func newProjectFixture(t *testing.T, tag string) projectFixture {
 	t.Helper()
 	f := projectFixture{financeFixture: newFinanceFixture(t, tag), mail: &wirefStub{}}
 	f.service.WithWiRefMailer(f.mail)
+	mergeExec(t, f.pool, `UPDATE working_group_finance_rules SET request_responsible_person_id = $1`, f.finance.PersonID)
 	return f
 }
 

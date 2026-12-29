@@ -36,6 +36,7 @@ const ERROR_TEXT: Record<string, string> = {
   working_group_form_state: 'This form was changed by someone else.',
   form_unsigned: 'The form is not signed yet.',
   form_files_missing: 'The file of an invoice is missing. Add it with “Correct it”.',
+  form_responsible_missing: 'The cost centre manager is missing. Management enters them in “Rules and limits”.',
   form_not_signed: 'There is no new digital signature in this file. A drawn signature or a picture does not count.',
   form_signature_broken: 'The file was changed after it was signed. Upload it as the signature service gave it to you.',
   form_does_not_match: 'This file does not belong to this form, or the form has changed since. Download it again.',

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Button, InlineNotification, Link, RadioButton, RadioButtonGroup, Tag } from '@carbon/react';
 import { DocumentPdf, Download, Launch } from '@carbon/icons-react';
 import type { WorkingGroupForm } from '../../api/generated/models';
@@ -11,8 +12,10 @@ import { apiErrorCode } from '../../api/http-client';
 import { useNotify } from '../../app/toasts';
 import { saveBlob } from '../configtransfer/helpers';
 import { formatMoney } from '../orders/formatting';
+import { CostCentreManager } from './CostCentreManager';
 import { Shell } from './DialogShell';
 import { fileHeaders, fileProblem } from './financeModel';
+import { financeRulesOptions } from './financeQueries';
 import { FORM_NAME, HTU_ADDRESS, SIGNATURE_SERVICE } from './formModel';
 import { taskErrorText, useWgMutation } from './useWgMutation';
 
@@ -74,6 +77,9 @@ export function SignDialog({ forms: initial, onClose }: { forms: readonly Workin
   const recipient = forms.some((form) => form.waitingFor === 'recipient');
   const again = initial.some((before, index) => before.waitingFor !== forms[index].waitingFor) && !signed && !passedOn;
   const paperInvoice = forms.some((form) => form.invoices.some((invoice) => invoice.original === 'paper'));
+  const rules = useQuery(financeRulesOptions).data;
+  // Without the cost centre manager the form has an empty field, and HTU does not take it.
+  const unnamed = !signed && !passedOn && rules?.request && !rules.request.responsiblePerson ? rules.request : null;
   const weak = forms.flatMap((form) => form.signatures).some((signature) => !signature.qualified);
 
   const download = useWgMutation(async () => {
@@ -112,6 +118,10 @@ export function SignDialog({ forms: initial, onClose }: { forms: readonly Workin
         ? 'It is signed on paper'
         : 'I handed it in';
   const submit = () => {
+    if (unnamed) {
+      setMissing(true);
+      return;
+    }
     if (means === 'digital' && !signed && !passedOn) {
       setMissing(true);
       return;
@@ -162,7 +172,10 @@ export function SignDialog({ forms: initial, onClose }: { forms: readonly Workin
           </li>
         ))}
       </ul>
-      {!passedOn && (
+      {unnamed && rules && (
+        <CostCentreManager rules={rules} request={unnamed} missing={missing} onSaved={() => setMissing(false)} />
+      )}
+      {!passedOn && !unnamed && (
         <RadioButtonGroup
           legendText="How do you sign?"
           name="wg-sign-means"
@@ -173,7 +186,7 @@ export function SignDialog({ forms: initial, onClose }: { forms: readonly Workin
           <RadioButton id="wg-sign-paper" value="paper" labelText="On paper" />
         </RadioButtonGroup>
       )}
-      {paperInvoice && means === 'digital' && !passedOn && (
+      {paperInvoice && means === 'digital' && !passedOn && !unnamed && (
         <InlineNotification
           kind="info"
           lowContrast
@@ -182,7 +195,7 @@ export function SignDialog({ forms: initial, onClose }: { forms: readonly Workin
           subtitle="That paper is the original. Bring it to the HTU office as well."
         />
       )}
-      {passedOn ? (
+      {unnamed ? null : passedOn ? (
         <InlineNotification
           kind={weak ? 'warning' : 'success'}
           lowContrast

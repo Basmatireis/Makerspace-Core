@@ -157,6 +157,9 @@ func (s *Service) SendForm(ctx context.Context, p authorization.Principal, id uu
 		err := s.changeForm(ctx, p, id, expected, formChange{
 			role: formFinance, state: unsent,
 			change: func(tx pgx.Tx, fc *formCtx) ([]*uuid.UUID, error) {
+				if err := requireResponsible(ctx, fc.q); err != nil {
+					return nil, err
+				}
 				recipient := fc.form.WaitingFor == WaitingForRecipient
 				if err := fc.q.SetWorkingGroupFormSigned(ctx, workinggroupsdb.SetWorkingGroupFormSignedParams{
 					ID: id, Signatures: "[]", OnPaper: true, RecipientSigned: recipient, ManagementSigned: !recipient,

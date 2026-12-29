@@ -81,7 +81,7 @@ export function RequestDefaults({ rules }: { rules: WorkingGroupFinanceRules }) 
             <WorkingGroupPersonCombo
               id="wg-req-person"
               titleText="Cost centre manager"
-              helperText="Stands on the forms. Has to be somebody who manages the finances."
+              helperText="Stands on every form for HTU. Has to be somebody who manages the finances."
               value={field.value}
               onChange={field.onChange}
             />
