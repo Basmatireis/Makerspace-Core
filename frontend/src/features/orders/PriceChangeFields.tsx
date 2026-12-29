@@ -73,7 +73,8 @@ export function PriceChangeFields({
   };
 
   return (
-    <div className="sales-change" onBlur={leave} onKeyDown={press}>
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- one listener for the fields inside, the group itself is never focused
+    <div className="sales-change" role="group" aria-label={`Price of ${name}`} onBlur={leave} onKeyDown={press}>
       <div className="sales-change__amount">
         <DecimalField
           id={`${id}-value`}

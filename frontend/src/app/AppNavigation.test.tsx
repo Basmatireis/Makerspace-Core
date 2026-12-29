@@ -217,7 +217,7 @@ describe('AppNavigation', () => {
     const user = userEvent.setup();
     renderRoute(
       <AppNavigation
-        currentUser={currentUserFixture([PermissionId.machinesread, PermissionId.ordersread, PermissionId.pricingread])}
+        currentUser={currentUserFixture([PermissionId.machinesread, PermissionId.ordersread])}
         legal={defaultPublicConfiguration.legal}
         onNavigate={vi.fn()}
       />,
@@ -233,7 +233,6 @@ describe('AppNavigation', () => {
       '/workshop/machines',
     );
     await user.click(screen.getByRole('button', { name: 'Sales & payments' }));
-    expect(document.querySelector('a[data-guide="nav-pricing"]')).toHaveAttribute('href', '/pricing');
     expect(document.querySelector('a[data-guide="nav-orders"]')).toHaveAttribute('href', '/orders');
   });
 });

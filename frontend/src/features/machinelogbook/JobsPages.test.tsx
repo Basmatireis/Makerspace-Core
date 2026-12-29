@@ -880,7 +880,7 @@ describe('Job detail page', () => {
     await waitFor(() => expect(updated).toMatchObject({ outcomeOverride: 'failed', machineId, expectedVersion: 3 }));
   });
 
-  it('adjusts the price with the override permission and shows calculated, adjustment and final', async () => {
+  it('charges nothing for a job, with a reason, and leaves discounts to the order', async () => {
     let adjusted: SetMachineJobPriceAdjustmentRequest | undefined;
     server.use(
       as(PermissionId.machine_jobsread, PermissionId.machine_jobsoverride_price, PermissionId.ordersread),
@@ -888,44 +888,53 @@ describe('Job detail page', () => {
       orderAssociation(),
       http.put(`*/api/v1/machine-jobs/${jobId}/price-adjustment`, async ({ request }) => {
         adjusted = (await request.json()) as SetMachineJobPriceAdjustmentRequest;
-        return HttpResponse.json(
-          jobFixture({
-            effectivePrice: '10.00',
-            priceAdjustment: {
-              kind: 'discount_percent',
-              value: '20.0000',
-              reason: 'Member discount',
-              adjustedAt: '2026-09-16T10:00:00Z',
-            },
-          }),
-        );
+        return HttpResponse.json(jobFixture({ effectivePrice: '0.00' }));
       }),
     );
     const user = userEvent.setup();
     renderRoute(<App />, `/workshop/jobs/${jobId}`);
     expect(await screen.findByText('Not on an order')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit job' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Adjust price' }));
+    await user.click(screen.getByRole('button', { name: 'Charge nothing' }));
     const dialog = await screen.findByRole('dialog');
-    const discount = within(dialog).getByRole('textbox', { name: 'Discount (%)' });
-    await user.type(discount, '12,');
-    expect(discount).toHaveValue('12,');
-    await user.type(discount, '5');
-    expect(discount).toHaveValue('12,5');
-    await user.type(within(dialog).getByLabelText('Reason'), 'Member discount');
-    await user.click(within(dialog).getByRole('button', { name: 'Save adjustment' }));
+    expect(within(dialog).getByText(/For a discount, change the price on the order/)).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Price (EUR)')).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Charge nothing' }));
+    expect(await within(dialog).findByText('Give a reason.')).toBeInTheDocument();
+    expect(adjusted).toBeUndefined();
+    await user.type(within(dialog).getByLabelText('Reason'), 'Our own sign');
+    await user.click(within(dialog).getByRole('button', { name: 'Charge nothing' }));
     await waitFor(() =>
-      expect(adjusted).toEqual({
-        kind: 'discount_percent',
-        value: '12.5',
-        reason: 'Member discount',
-        expectedVersion: 3,
-      }),
+      expect(adjusted).toEqual({ kind: 'fixed', value: '0', reason: 'Our own sign', expectedVersion: 3 }),
     );
-    expect(await screen.findByText('Price adjusted')).toBeInTheDocument();
+    expect(await screen.findByText('Nothing is charged')).toBeInTheDocument();
   });
 
-  it('shows calculated, adjustment and final price and lets the adjustment be removed', async () => {
+  it('gives a job without complete rates a price by hand', async () => {
+    let adjusted: SetMachineJobPriceAdjustmentRequest | undefined;
+    server.use(
+      as(PermissionId.machine_jobsread, PermissionId.machine_jobsoverride_price),
+      http.get(`*/api/v1/machine-jobs/${jobId}`, () =>
+        HttpResponse.json(jobFixture({ pricingStatus: 'incomplete', calculatedPrice: null, effectivePrice: null })),
+      ),
+      http.put(`*/api/v1/machine-jobs/${jobId}/price-adjustment`, async ({ request }) => {
+        adjusted = (await request.json()) as SetMachineJobPriceAdjustmentRequest;
+        return HttpResponse.json(jobFixture({ effectivePrice: '12.50' }));
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, `/workshop/jobs/${jobId}`);
+    await user.click(await screen.findByRole('button', { name: 'Set price' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Price (EUR)'), '12,5');
+    await user.type(within(dialog).getByLabelText('Reason'), 'Agreed by phone');
+    await user.click(within(dialog).getByRole('button', { name: 'Set price' }));
+    await waitFor(() =>
+      expect(adjusted).toEqual({ kind: 'fixed', value: '12.5', reason: 'Agreed by phone', expectedVersion: 3 }),
+    );
+  });
+
+  it('shows a discount from before and lets it be removed', async () => {
     let cleared: VersionRequest | undefined;
     const adjusted = jobFixture({
       effectivePrice: '10.00',
@@ -950,9 +959,9 @@ describe('Job detail page', () => {
     expect(screen.getByText('−€2.50')).toBeInTheDocument();
     expect(screen.getByText('Member discount')).toBeInTheDocument();
     await user.click(overflowButton());
-    await user.click(await screen.findByText('Remove price adjustment'));
+    await user.click(await screen.findByText('Use calculated price'));
     const dialog = await screen.findByRole('alertdialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Remove adjustment' }));
+    await user.click(within(dialog).getByRole('button', { name: /^(Remove adjustment|Use calculated price)$/ }));
     await waitFor(() => expect(cleared).toEqual({ expectedVersion: 3 }));
   });
 

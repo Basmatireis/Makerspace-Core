@@ -200,11 +200,11 @@ function Spools({
 
   const current = spools.find((spool) => spool.id === selected);
   // Once the form is open it stays, also when the printer stops reading the spool or a refetch has it no more.
-  const found = allowed.move ? waiting.find((item) => waitingKey(item) === selected) : undefined;
+  const found = allowed.register ? waiting.find((item) => waitingKey(item) === selected) : undefined;
   const [kept, keep] = useState<{ key: string; waiting: WaitingSpool } | null>(null);
   if (found && kept?.key !== selected) keep({ key: selected!, waiting: found });
   const registering =
-    selected === NEW && allowed.move ? {} : (found ?? (kept && kept.key === selected ? kept.waiting : undefined));
+    selected === NEW && allowed.register ? {} : (found ?? (kept && kept.key === selected ? kept.waiting : undefined));
   const toggle = (id: string) => select(id === selected ? null : id);
   const close = () => select(null);
 
@@ -342,7 +342,7 @@ function Spools({
           materials={materials}
           types={types}
           selected={selected}
-          onPick={allowed.move ? toggle : undefined}
+          onPick={allowed.register ? toggle : undefined}
         />
         <DirectoryTable
           id="spools"
@@ -373,9 +373,9 @@ function Spools({
           onRowClick={(spool) => toggle(spool.id)}
           groups={{ of: (spool) => spool.materialTypeName, head, rank: (spool) => rank(spool.materialTypeName) }}
           toolbarAction={
-            allowed.move || onReceive ? (
+            allowed.register || onReceive ? (
               <>
-                {allowed.move && (
+                {allowed.register && (
                   <Button kind="ghost" renderIcon={Add} onClick={() => select(NEW)}>
                     Register spool
                   </Button>
@@ -396,7 +396,7 @@ function Spools({
           empty={{
             title: 'No spools yet',
             description: 'Receive filament on new spools or register a spool from loose stock to track what is left.',
-            action: allowed.move ? (
+            action: allowed.register ? (
               <Button kind="tertiary" onClick={() => select(NEW)}>
                 Register spool
               </Button>

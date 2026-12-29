@@ -92,7 +92,7 @@ export function SpoolDialogs({
       );
     case 'retire':
       return (
-        <FormDialog heading="What happened to it?" label={label} onClose={onClose}>
+        <FormDialog heading="Retire spool" label={label} onClose={onClose}>
           <RetireForm spool={spool} onClose={onClose} onRetired={onGone} />
         </FormDialog>
       );

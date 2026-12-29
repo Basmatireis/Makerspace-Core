@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, OverflowMenuItem, Tab, TabList, Tabs } from '@carbon/react';
+import { Button, OverflowMenuItem, Tab, TabList, TabPanel, TabPanels, Tabs } from '@carbon/react';
 import { Add, Location, Scales, Subtract, WarningAltFilled } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
@@ -203,22 +203,30 @@ export function ArticleSide({
                 <Tab key={item.id}>{item.label}</Tab>
               ))}
             </TabList>
+            <TabPanels>
+              {tabs.map((item) => (
+                <TabPanel key={item.id} className="inv-tabbed">
+                  {item.id === current && (
+                    <>
+                      {item.id === 'price' && (
+                        <ArticlePrice key={article.id} article={article} articles={articles} prices={prices} />
+                      )}
+                      {item.id === 'spools' && <ArticleSpools article={article} spools={spools.data} />}
+                      {item.id === 'history' && (
+                        <History
+                          entries={history.data}
+                          failed={history.isError}
+                          unit={article.unit}
+                          countLabel={article.countLabel}
+                        />
+                      )}
+                      {item.id === 'details' && <ArticleDetails article={article} />}
+                    </>
+                  )}
+                </TabPanel>
+              ))}
+            </TabPanels>
           </Tabs>
-          <div className="inv-tabbed">
-            {current === 'price' && (
-              <ArticlePrice key={article.id} article={article} articles={articles} prices={prices} />
-            )}
-            {current === 'spools' && <ArticleSpools article={article} spools={spools.data} />}
-            {current === 'history' && (
-              <History
-                entries={history.data}
-                failed={history.isError}
-                unit={article.unit}
-                countLabel={article.countLabel}
-              />
-            )}
-            {current === 'details' && <ArticleDetails article={article} />}
-          </div>
         </>
       )}
     </DetailPanel>

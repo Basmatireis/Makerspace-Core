@@ -152,6 +152,8 @@ export const spoolOf = (over: Partial<FilamentSpool> = {}): FilamentSpool =>
     mounted: false,
     lifecycle: 'active',
     identifiers: [],
+    acceptedReading: null,
+    attention: [],
     version: 1,
     createdAt: now,
     updatedAt: now,

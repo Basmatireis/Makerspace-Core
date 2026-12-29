@@ -87,13 +87,11 @@ export function useSlotSteps() {
     });
   const start = (what: Open['what']) => (place: Place) => setOpen({ ...place, what });
   const register = start('register');
-  const mayRegister = allowed.move && can('inventory.read');
   const mayMount = allowed.mount && can('inventory.read');
 
   return {
     pending: change.isPending,
     mayMount,
-    mayRegister,
     mayWeigh: allowed.move,
     unmount,
     mount,
@@ -104,7 +102,7 @@ export function useSlotSteps() {
     /** Whether the person may take the step of a reading. */
     may: ({ how }: Reading) =>
       how === 'tag'
-        ? mayRegister && allowed.mount
+        ? allowed.register && allowed.mount
         : how === 'link' || how === 'changed'
           ? allowed.edit
           : how === 'empty'
@@ -129,7 +127,7 @@ export function useSlotSteps() {
         open={open}
         pending={change.isPending}
         onMount={(spool) => mount(open, spool)}
-        onRegister={mayRegister ? () => register(open) : undefined}
+        onRegister={allowed.register ? () => register(open) : undefined}
         onClose={close}
       />
     ),

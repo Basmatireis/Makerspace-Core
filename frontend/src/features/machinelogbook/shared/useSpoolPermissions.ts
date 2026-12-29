@@ -7,6 +7,8 @@ export function useSpoolPermissions() {
   return {
     /** Weigh, retire and restore: spool and stock-correction permissions. */
     move: spools && can('inventory.correct'),
+    /** Register spools, on an article that is there or a new one. */
+    register: spools && can('inventory.articles.manage') && can('inventory.read'),
     /** Descriptive fields and identifiers. */
     edit: spools,
     mount: can('printer_slots.assign') && can('machines.read'),
@@ -19,6 +21,6 @@ export function useSpoolPermissions() {
 /** Whether the person may register spools and read what the dialog needs. */
 export function useCanConfirmSpools() {
   const can = useCan();
-  const { move } = useSpoolPermissions();
-  return move && can('inventory.read') && can('machines.read') && can('machine_jobs.read');
+  const { register } = useSpoolPermissions();
+  return register && can('machines.read') && can('machine_jobs.read');
 }

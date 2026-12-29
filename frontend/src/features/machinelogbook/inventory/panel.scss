@@ -336,10 +336,14 @@ $outline: rgba(colors.$gray-50, 0.35);
   }
 }
 
-.inv-tabbed {
+.cds--tab-content.inv-tabbed {
   display: grid;
   gap: $spacing-05;
   padding: $spacing-05;
+
+  &[hidden] {
+    display: none;
+  }
 }
 
 // A form in the place of the tabs.

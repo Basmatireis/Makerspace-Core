@@ -56,7 +56,6 @@ function JobPriceForm({ job, onClose }: { job: MachineJob; onClose: () => void }
       size="sm"
       modalHeading={incomplete ? 'Set price' : 'Charge nothing'}
       modalLabel={job.displayId}
-      aria-label={`${incomplete ? 'Set price' : 'Charge nothing'} ${job.displayId}`}
       primaryButtonText={mutation.isPending ? 'Saving…' : incomplete ? 'Set price' : 'Charge nothing'}
       secondaryButtonText="Cancel"
       primaryButtonDisabled={mutation.isPending}

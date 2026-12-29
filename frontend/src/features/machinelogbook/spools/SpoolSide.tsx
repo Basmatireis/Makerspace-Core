@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, OverflowMenuItem, Tab, TabList, Tabs } from '@carbon/react';
+import { Button, OverflowMenuItem, Tab, TabList, TabPanel, TabPanels, Tabs } from '@carbon/react';
 import { ArrowRight, Checkmark, Location, Scales, WarningAltFilled } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
@@ -279,21 +279,24 @@ export function SpoolSide({
                 <Tab key={item.id}>{item.label}</Tab>
               ))}
             </TabList>
-          </Tabs>
-          <div className="inv-tabbed">
-            {tab === 'history' ? (
-              <>
-                <History entries={history.data} failed={history.isError} unit="g" />
-                {allowed.rebook && history.data?.some((entry) => entry.kind === 'machine_run_consumption') && (
-                  <button type="button" className="cds--link" onClick={() => setAct('rebook')}>
-                    Rebook prints
-                  </button>
+            <TabPanels>
+              <TabPanel className="inv-tabbed">
+                {tab === 'history' && (
+                  <>
+                    <History entries={history.data} failed={history.isError} unit="g" />
+                    {allowed.rebook && history.data?.some((entry) => entry.kind === 'machine_run_consumption') && (
+                      <button type="button" className="cds--link" onClick={() => setAct('rebook')}>
+                        Rebook prints
+                      </button>
+                    )}
+                  </>
                 )}
-              </>
-            ) : (
-              <SpoolDetails spool={spool} onAddTag={() => onAction('identifier')} />
-            )}
-          </div>
+              </TabPanel>
+              <TabPanel className="inv-tabbed">
+                {tab === 'details' && <SpoolDetails spool={spool} onAddTag={() => onAction('identifier')} />}
+              </TabPanel>
+            </TabPanels>
+          </Tabs>
         </>
       )}
     </DetailPanel>
