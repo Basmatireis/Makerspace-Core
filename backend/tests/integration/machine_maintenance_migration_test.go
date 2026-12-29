@@ -13,7 +13,6 @@ import (
 // every other to-do, says how a machine can be used on its tickets, and can be rolled back.
 func TestMachineMaintenanceMigrationMovesRepeatingTodos(t *testing.T) {
 	pool := emptySchemaPool(t)
-	ctx := testContext(t)
 	all, err := filepath.Glob(filepath.Join(filepath.Dir(orderedMigrationFiles(t)[0]), "*.sql"))
 	if err != nil {
 		t.Fatal(err)
@@ -34,6 +33,8 @@ func TestMachineMaintenanceMigrationMovesRepeatingTodos(t *testing.T) {
 		}
 	}
 	applyMigrationFiles(t, pool, before)
+	// Its time limit is for the test's own queries; applying the migrations can take longer on a busy runner.
+	ctx := testContext(t)
 	content, err := os.ReadFile(migration)
 	if err != nil {
 		t.Fatal(err)

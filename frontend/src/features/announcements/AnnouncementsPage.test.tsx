@@ -117,11 +117,25 @@ describe('Announcements', () => {
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   });
 
+  it('shows the English texts, the German ones without an English version, and finds both', async () => {
+    const { user } = open({
+      items: [announcement(), announcement({ id: id('202'), title: { de: 'Neue Drucker', en: 'New printers' } })],
+    });
+    await user.click(await row('We are closed until 6 January'));
+    expect(screen.getByRole('heading', { name: 'We are closed until 6 January' })).toBeInTheDocument();
+    expect(screen.getAllByText('Der nächste Open Day ist am Montag, 11. Jänner.')).not.toHaveLength(0);
+    expect(screen.queryByText(/Wir machen Pause/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Heute früher zu' })).toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox', { name: 'Search announcements' }), 'Neue Drucker');
+    expect(screen.getByRole('button', { name: 'New printers' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Heute früher zu' })).not.toBeInTheDocument();
+  });
+
   it('saves changes with the version, keeps untouched times exact and asks before dropping edits', async () => {
     const { user, requests } = open();
     await user.click(await row('Heute früher zu'));
     await user.type(screen.getByLabelText('Title'), '! ');
-    await user.click(screen.getByRole('button', { name: 'Wir machen Pause bis 6. Jänner' }));
+    await user.click(screen.getByRole('button', { name: 'We are closed until 6 January' }));
     const dialog = await screen.findByRole('alertdialog', { name: /Discard unsaved changes/ });
     await user.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
     await user.click(screen.getByRole('checkbox', { name: 'Show on Kiosk' }));
