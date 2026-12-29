@@ -104,7 +104,7 @@ func Fill(ctx context.Context, pdf []byte, values Values) ([]byte, error) {
 	}
 	texts, checks := map[string]string{}, map[string]bool{}
 	for name, value := range values.Texts {
-		if value != "" {
+		if value = plain(value); value != "" {
 			texts[name] = value
 		}
 	}
@@ -199,6 +199,7 @@ func Matches(ctx context.Context, pdf []byte, want Values) (matches, known bool)
 		}
 	}
 	for name, value := range want.Texts {
+		value = plain(value)
 		if value == "" || signedWith[name] {
 			continue
 		}

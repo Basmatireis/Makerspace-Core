@@ -116,7 +116,7 @@ func TestSignaturesReadsASignedForm(t *testing.T) {
 func TestLongTextsStayInsideTheirFields(t *testing.T) {
 	long := strings.Repeat("Sehr viele wichtige Einzelheiten zum Projekt. ", 60)
 	pa := ProjectRequestData{Project: long, Description: long}.Values()
-	if got := pa.Texts[paProject]; !strings.HasSuffix(got, "…") || width(got) > 425 {
+	if got := pa.Texts[paProject]; !strings.HasSuffix(got, "...") || width(got) > 425 {
 		t.Errorf("project = %q", got)
 	}
 	if got := pa.Texts[paDescription]; !strings.HasSuffix(got, seeAttachment) || len(wrap(got, descriptionWidth)) > descriptionLines {
@@ -143,6 +143,43 @@ func TestFillRefusesFieldsTheFormDoesNotHave(t *testing.T) {
 		}
 		if _, err := Signatures(ctx, broken); err == nil {
 			t.Fatal("a broken file was read")
+		}
+	}
+}
+
+// The font of the forms knows Latin-1 only, and the PDF library fails on anything else.
+func TestFillWritesTextsWithAnyCharacters(t *testing.T) {
+	long := "Bambu Lab H3C Combo – „3D-Drucker“ mit AMS 3H, neun Werkzeugen und Zubehör für 2.499 €"
+	for _, text := range []string{long, "Zoë Čović 😀", "u\u0308ber", "It’s 5 × 3 → 15…"} {
+		values := map[Kind]Values{
+			ProjectRequest: ProjectRequestData{
+				Unit: UnitReferat, UnitName: text, Project: text, Description: strings.Repeat(text+" ", 20), LastName: text,
+			}.Values(),
+			IncomingInvoice: IncomingInvoiceData{
+				Unit: UnitReferat, UnitName: text, Purpose: text, Payee: text, LastName: text,
+				Lines: []InvoiceLine{{Date: "22.01.2027", Text: text, Amount: "2.499,00"}},
+			}.Values(),
+			Advance: AdvanceData{Unit: UnitReferat, UnitName: text, Project: text, PayeeLastName: text, LastName: text}.Values(),
+		}
+		for kind, want := range values {
+			original, err := Original(kind)
+			if err != nil {
+				t.Fatal(err)
+			}
+			filled, err := Fill(t.Context(), original, want)
+			if err != nil {
+				t.Fatalf("%s with %q: %v", kind, text, err)
+			}
+			if matches, known := Matches(t.Context(), filled, want); !matches || !known {
+				t.Errorf("%s with %q does not match what was filled in", kind, text)
+			}
+		}
+	}
+	for text, want := range map[string]string{
+		"Čović 😀": "Covic ", "u\u0308ber": "über", "2 € – „ja“…": `2 EUR - "ja"...`, "Größe ½": "Größe ½", "Łódź": "Lódz",
+	} {
+		if got := plain(text); got != want {
+			t.Errorf("plain(%q) = %q, want %q", text, got, want)
 		}
 	}
 }
