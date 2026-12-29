@@ -184,6 +184,65 @@ func (s *Server) LookupFilamentSpool(
 	return openapi.LookupFilamentSpool200JSONResponse(spoolDTO(item)), nil
 }
 
+func (s *Server) ListUnregisteredFilamentSpools(
+	ctx context.Context,
+	_ openapi.ListUnregisteredFilamentSpoolsRequestObject,
+) (openapi.ListUnregisteredFilamentSpoolsResponseObject, error) {
+	p, e := requirePrincipal(ctx)
+	if e != nil {
+		return nil, e
+	}
+	spools, e := s.machineLogbook.ListUnregisteredSpools(ctx, p)
+	if e != nil {
+		return nil, e
+	}
+	items := make([]openapi.UnregisteredFilamentSpool, 0, len(spools))
+	for _, spool := range spools {
+		runs := make([]openapi.UnregisteredFilamentSpoolRun, 0, len(spool.Runs))
+		for _, run := range spool.Runs {
+			runs = append(runs, openapi.UnregisteredFilamentSpoolRun{
+				Id:           run.ID,
+				DisplayId:    run.DisplayID,
+				JobId:        nullableUUIDValue(run.JobID),
+				JobDisplayId: nullableString(run.JobDisplayID),
+				EndedAt:      nullableValue(run.EndedAt),
+				QuantityG:    run.QuantityG,
+			})
+		}
+		items = append(items, openapi.UnregisteredFilamentSpool{
+			Id:           spool.ID,
+			TagUid:       nullableString(spool.TagUID),
+			TrayUuid:     nullableString(spool.TrayUUID),
+			MaterialType: nullableString(spool.MaterialType),
+			SubBrand:     nullableString(spool.SubBrand),
+			ColorHex:     nullableString(spool.ColorHex),
+			ProductCode:  nullableString(spool.ProductCode),
+			MachineName:  nullableString(spool.MachineName),
+			FirstUsedAt:  spool.FirstUsedAt,
+			LastUsedAt:   spool.LastUsedAt,
+			UsedG:        spool.UsedG,
+			Runs:         runs,
+		})
+	}
+	return openapi.ListUnregisteredFilamentSpools200JSONResponse{Items: items}, nil
+}
+
+func (s *Server) MarkUnregisteredFilamentSpoolAsCustomer(
+	ctx context.Context,
+	r openapi.MarkUnregisteredFilamentSpoolAsCustomerRequestObject,
+) (openapi.MarkUnregisteredFilamentSpoolAsCustomerResponseObject, error) {
+	p, e := requirePrincipal(ctx)
+	if e != nil {
+		return nil, e
+	}
+	if e = s.machineLogbook.MarkUnregisteredSpoolAsCustomer(
+		ctx, p, r.UnregisteredSpoolId, requestIDPointer(ctx),
+	); e != nil {
+		return nil, e
+	}
+	return openapi.MarkUnregisteredFilamentSpoolAsCustomer204Response{}, nil
+}
+
 func (s *Server) CreateFilamentSpool(
 	ctx context.Context,
 	r openapi.CreateFilamentSpoolRequestObject,

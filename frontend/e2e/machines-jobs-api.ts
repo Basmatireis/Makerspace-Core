@@ -1241,6 +1241,7 @@ export async function installMachinesJobsApi(page: Page, world: World = createWo
     if (path.match(/^\/api\/v1\/machines\/([^/]+)\/printer\/live-status$/)) return notFound(route);
     // No printer reports live status in this world, so no slot reads a spool tag either.
     if (path === '/api/v1/printers/detected-spool-tags' && method === 'GET') return ok(route, { items: [] });
+    if (path === '/api/v1/filament-spools/unregistered' && method === 'GET') return ok(route, { items: [] });
     if (path === '/api/v1/invoicing/wiref-settings' && method === 'GET')
       return ok(route, {
         enabled: false,

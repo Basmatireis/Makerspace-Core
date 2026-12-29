@@ -471,9 +471,12 @@ func (s *Service) CreateFilamentSpool(
 	if input.MaterialID == uuid.Nil {
 		return FilamentSpool{}, apperror.Invalid("materialId is required")
 	}
-	weight, err := parseDecimal(input.InitialNetWeightG, true)
+	weight, err := parseDecimal(input.InitialNetWeightG, false)
 	if err != nil {
 		return FilamentSpool{}, err
+	}
+	if weight.IsNegative() {
+		return FilamentSpool{}, apperror.Invalid("initialNetWeightG must not be negative")
 	}
 	if input.ExpectedInventoryVersion < 1 {
 		return FilamentSpool{}, apperror.Invalid("expectedInventoryVersion is required")
@@ -507,8 +510,17 @@ func (s *Service) CreateFilamentSpool(
 		return FilamentSpool{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	earlier, err := s.lockEarlierPrints(ctx, tx, input.Identifiers)
+	if err != nil {
+		return FilamentSpool{}, err
+	}
+	// The weight is what is on the spool now, so what earlier prints used comes on top and is booked right away.
+	weight = weight.Add(earlier.quantity)
+	if !weight.IsPositive() {
+		return FilamentSpool{}, apperror.Invalid("initialNetWeightG must be positive")
+	}
 	spool, err := s.createFilamentSpoolTx(ctx, tx, p, input, spoolValues{
-		weight: weight, price: price, tare: tare, supplier: supplier,
+		weight: weight, price: price, tare: tare, supplier: supplier, earlier: earlier,
 	}, requestID)
 	if err != nil {
 		return FilamentSpool{}, err
@@ -524,6 +536,8 @@ type spoolValues struct {
 	weight, price decimal.Decimal
 	tare          pgtype.Numeric
 	supplier      *string
+	// earlier are the prints that used the spool before it was registered; they are booked on it.
+	earlier earlierPrints
 }
 
 // createFilamentSpoolTx registers the spool of a validated input inside the caller's transaction: the spool with its
@@ -637,6 +651,9 @@ func (s *Service) createFilamentSpoolTx(
 	); err != nil {
 		return machinelogbookdb.FilamentSpool{}, err
 	}
+	if err = s.bookEarlierPrints(ctx, tx, p, values.earlier, spool.ID, requestID); err != nil {
+		return machinelogbookdb.FilamentSpool{}, err
+	}
 	return spool, nil
 }
 
@@ -726,7 +743,19 @@ func (s *Service) AddFilamentSpoolIdentifier(
 		return FilamentSpoolIdentifier{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	earlier, err := s.lockEarlierPrints(ctx, tx, []NewSpoolIdentifier{{Kind: kind, Value: value}})
+	if err != nil {
+		return FilamentSpoolIdentifier{}, err
+	}
 	q := machinelogbookdb.New(tx)
+	// Booking earlier prints changes the stock, which locks the material before the spool.
+	current, err := q.GetFilamentSpool(ctx, spoolID)
+	if err != nil {
+		return FilamentSpoolIdentifier{}, noRows(err)
+	}
+	if _, err = q.GetMaterialForUpdate(ctx, current.MaterialID); err != nil {
+		return FilamentSpoolIdentifier{}, noRows(err)
+	}
 	spool, err := q.GetFilamentSpoolForUpdate(ctx, spoolID)
 	if err != nil {
 		return FilamentSpoolIdentifier{}, noRows(err)
@@ -757,6 +786,9 @@ func (s *Service) AddFilamentSpoolIdentifier(
 		requestID,
 		[]string{"identifiers"},
 	); err != nil {
+		return FilamentSpoolIdentifier{}, err
+	}
+	if err = s.bookEarlierPrints(ctx, tx, p, earlier, spoolID, requestID); err != nil {
 		return FilamentSpoolIdentifier{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {

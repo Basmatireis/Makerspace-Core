@@ -724,6 +724,38 @@ func (q *Queries) FindActiveSpoolByTrayUUID(ctx context.Context, trayUuid string
 	return id, err
 }
 
+const findSettledSpoolOfRun = `-- name: FindSettledSpoolOfRun :one
+SELECT u.id, u.spool_id FROM unregistered_spools u LEFT JOIN filament_spools s ON s.id=u.spool_id AND s.lifecycle='active'
+WHERE (u.status='former_customer' OR (u.status='registered' AND s.id IS NOT NULL))
+  AND (($1::text <> '' AND lower(u.tray_uuid)=lower($1::text))
+    OR ($1::text = '' AND u.tray_uuid IS NULL AND lower(u.tag_uid)=lower($2::text)))
+  AND EXISTS (
+    SELECT 1 FROM machine_run_reported_usage_items i
+    LEFT JOIN machine_run_reported_usage_segments g ON g.item_id=i.id
+    WHERE i.run_id=$3 AND (i.unregistered_spool_id=u.id OR g.unregistered_spool_id=u.id))
+ORDER BY u.updated_at DESC LIMIT 1
+`
+
+type FindSettledSpoolOfRunParams struct {
+	TrayUuid string
+	TagUid   string
+	RunID    uuid.UUID
+}
+
+type FindSettledSpoolOfRunRow struct {
+	ID      uuid.UUID
+	SpoolID *uuid.UUID
+}
+
+// What staff decided about an earlier report of the run after the print: the spool that was registered with this tag, or
+// no spool when it was a customer's. A later report revision keeps that decision.
+func (q *Queries) FindSettledSpoolOfRun(ctx context.Context, arg FindSettledSpoolOfRunParams) (FindSettledSpoolOfRunRow, error) {
+	row := q.db.QueryRow(ctx, findSettledSpoolOfRun, arg.TrayUuid, arg.TagUid, arg.RunID)
+	var i FindSettledSpoolOfRunRow
+	err := row.Scan(&i.ID, &i.SpoolID)
+	return i, err
+}
+
 const getAccountDisplayName = `-- name: GetAccountDisplayName :one
 SELECT btrim(p.first_name || ' ' || p.last_name)::text AS display_name
 FROM accounts a JOIN people p ON p.id=a.person_id WHERE a.id=$1
@@ -1194,6 +1226,35 @@ func (q *Queries) GetEnrollmentByDigestForUpdate(ctx context.Context, tokenDiges
 	return i, err
 }
 
+const getLatestTagObservation = `-- name: GetLatestTagObservation :one
+SELECT payload FROM printer_events
+WHERE machine_id=$1::uuid AND kind='slot_observation' AND occurred_at <= $2::timestamptz
+  AND occurred_at > $2::timestamptz - interval '30 days'
+  AND (($3::text <> '' AND lower(payload->>'trayUuid')=lower($3::text))
+    OR ($3::text = '' AND lower(payload->>'tagUid')=lower($4::text)))
+ORDER BY occurred_at DESC, id DESC LIMIT 1
+`
+
+type GetLatestTagObservationParams struct {
+	MachineID uuid.UUID
+	At        time.Time
+	TrayUuid  string
+	TagUid    string
+}
+
+// What the printer last read from a tray with this tag, for a spool that is no longer in a tray.
+func (q *Queries) GetLatestTagObservation(ctx context.Context, arg GetLatestTagObservationParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getLatestTagObservation,
+		arg.MachineID,
+		arg.At,
+		arg.TrayUuid,
+		arg.TagUid,
+	)
+	var payload []byte
+	err := row.Scan(&payload)
+	return payload, err
+}
+
 const getObservedRunForUpdate = `-- name: GetObservedRunForUpdate :one
 SELECT id, assignment_id, machine_id, vendor_job_id, state, history_complete, first_observed_at, last_observed_at, version, created_at, updated_at, display_id, file_name, started_at, ended_at, estimated_end_at, progress_percent, reported_quantity_g, reported_quantity_basis, reported_spool_id, reported_event_id, source, job_id, outcome, artifact_id, deleted_at, deleted_by, hidden_from_signage, artifact_manual, former_job_id, plate_number FROM machine_runs WHERE id=$1 AND source='recorded' FOR UPDATE
 `
@@ -1504,12 +1565,13 @@ INSERT INTO machine_run_reported_usage_items (
     id, run_id, source_printer_event_id, report_revision, line_number,
     slicer_filament_id, extruder, input_unit_external_id, slot_external_id,
     planned_quantity_g, planned_length_mm, estimated_quantity_g, material_id, spool_id,
-    method, calculation_version, quality, customer_assignment_id
+    method, calculation_version, quality, customer_assignment_id, unregistered_spool_id
 ) VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8, $9,
     $10, $11, $12, $13, $14,
-    $15, $16, $17, $18
+    $15, $16, $17, $18,
+    $19
 ) ON CONFLICT (run_id, report_revision, line_number) DO NOTHING
 `
 
@@ -1532,6 +1594,7 @@ type InsertReportedUsageItemParams struct {
 	CalculationVersion   string
 	Quality              string
 	CustomerAssignmentID *uuid.UUID
+	UnregisteredSpoolID  *uuid.UUID
 }
 
 func (q *Queries) InsertReportedUsageItem(ctx context.Context, arg InsertReportedUsageItemParams) (int64, error) {
@@ -1554,6 +1617,7 @@ func (q *Queries) InsertReportedUsageItem(ctx context.Context, arg InsertReporte
 		arg.CalculationVersion,
 		arg.Quality,
 		arg.CustomerAssignmentID,
+		arg.UnregisteredSpoolID,
 	)
 	if err != nil {
 		return 0, err
@@ -1564,11 +1628,11 @@ func (q *Queries) InsertReportedUsageItem(ctx context.Context, arg InsertReporte
 const insertReportedUsageSegment = `-- name: InsertReportedUsageSegment :exec
 INSERT INTO machine_run_reported_usage_segments (
     id, item_id, segment_index, input_unit_external_id, slot_external_id, started_at, start_layer,
-    estimated_quantity_g, split, spool_id, customer_assignment_id
+    estimated_quantity_g, split, spool_id, customer_assignment_id, unregistered_spool_id
 ) VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8, $9, $10,
-    $11
+    $11, $12
 )
 `
 
@@ -1584,6 +1648,7 @@ type InsertReportedUsageSegmentParams struct {
 	Split                *string
 	SpoolID              *uuid.UUID
 	CustomerAssignmentID *uuid.UUID
+	UnregisteredSpoolID  *uuid.UUID
 }
 
 func (q *Queries) InsertReportedUsageSegment(ctx context.Context, arg InsertReportedUsageSegmentParams) error {
@@ -1599,6 +1664,41 @@ func (q *Queries) InsertReportedUsageSegment(ctx context.Context, arg InsertRepo
 		arg.Split,
 		arg.SpoolID,
 		arg.CustomerAssignmentID,
+		arg.UnregisteredSpoolID,
+	)
+	return err
+}
+
+const insertUnregisteredSpool = `-- name: InsertUnregisteredSpool :exec
+INSERT INTO unregistered_spools (id, tray_uuid, tag_uid, machine_id, material_type, sub_brand, color_hex, product_code,
+    first_used_at, last_used_at)
+VALUES ($1, $2, $3, $4, $5, $6,
+    $7, $8, $9, $9)
+`
+
+type InsertUnregisteredSpoolParams struct {
+	ID           uuid.UUID
+	TrayUuid     *string
+	TagUid       *string
+	MachineID    *uuid.UUID
+	MaterialType *string
+	SubBrand     *string
+	ColorHex     *string
+	ProductCode  *string
+	UsedAt       time.Time
+}
+
+func (q *Queries) InsertUnregisteredSpool(ctx context.Context, arg InsertUnregisteredSpoolParams) error {
+	_, err := q.db.Exec(ctx, insertUnregisteredSpool,
+		arg.ID,
+		arg.TrayUuid,
+		arg.TagUid,
+		arg.MachineID,
+		arg.MaterialType,
+		arg.SubBrand,
+		arg.ColorHex,
+		arg.ProductCode,
+		arg.UsedAt,
 	)
 	return err
 }
@@ -2819,6 +2919,39 @@ func (q *Queries) LockPrinterSlot(ctx context.Context, id uuid.UUID) (uuid.UUID,
 	return id_2, err
 }
 
+const lockSpoolTag = `-- name: LockSpoolTag :exec
+SELECT pg_advisory_xact_lock(hashtextextended('spool_tag:' || lower($1::text), 0))
+`
+
+// Serialises prints that report a tag nobody registered with the registration of that tag; the key is the same as in
+// the machine logbook.
+func (q *Queries) LockSpoolTag(ctx context.Context, value string) error {
+	_, err := q.db.Exec(ctx, lockSpoolTag, value)
+	return err
+}
+
+const lockUnregisteredSpoolByTag = `-- name: LockUnregisteredSpoolByTag :one
+SELECT id FROM unregistered_spools
+WHERE status IN ('open', 'customer')
+  AND (($1::text <> '' AND lower(tray_uuid)=lower($1::text))
+    OR ($1::text = '' AND tray_uuid IS NULL AND lower(tag_uid)=lower($2::text)))
+FOR UPDATE
+`
+
+type LockUnregisteredSpoolByTagParams struct {
+	TrayUuid string
+	TagUid   string
+}
+
+// The remembered spool a tag belongs to, unless it was registered. The tray UUID identifies the spool; the chip UID
+// only a tag without one.
+func (q *Queries) LockUnregisteredSpoolByTag(ctx context.Context, arg LockUnregisteredSpoolByTagParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockUnregisteredSpoolByTag, arg.TrayUuid, arg.TagUid)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const machineExists = `-- name: MachineExists :one
 SELECT EXISTS(SELECT 1 FROM machines WHERE id = $1)::boolean
 `
@@ -3327,6 +3460,46 @@ WHERE id=$1 AND (last_used_at IS NULL OR last_used_at < now()-interval '5 minute
 
 func (q *Queries) TouchCredential(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, touchCredential, id)
+	return err
+}
+
+const touchUnregisteredSpool = `-- name: TouchUnregisteredSpool :exec
+UPDATE unregistered_spools SET
+    machine_id = CASE WHEN $1::timestamptz >= last_used_at THEN $2::uuid ELSE machine_id END,
+    tag_uid = COALESCE(tag_uid, $3),
+    material_type = COALESCE($4, material_type),
+    sub_brand = COALESCE($5, sub_brand),
+    color_hex = COALESCE($6, color_hex),
+    product_code = COALESCE($7, product_code),
+    first_used_at = LEAST(first_used_at, $1::timestamptz),
+    last_used_at = GREATEST(last_used_at, $1::timestamptz),
+    updated_at = now()
+WHERE id=$8
+`
+
+type TouchUnregisteredSpoolParams struct {
+	UsedAt       time.Time
+	MachineID    uuid.UUID
+	TagUid       *string
+	MaterialType *string
+	SubBrand     *string
+	ColorHex     *string
+	ProductCode  *string
+	ID           uuid.UUID
+}
+
+// What the printer read stays when a later report brings nothing new.
+func (q *Queries) TouchUnregisteredSpool(ctx context.Context, arg TouchUnregisteredSpoolParams) error {
+	_, err := q.db.Exec(ctx, touchUnregisteredSpool,
+		arg.UsedAt,
+		arg.MachineID,
+		arg.TagUid,
+		arg.MaterialType,
+		arg.SubBrand,
+		arg.ColorHex,
+		arg.ProductCode,
+		arg.ID,
+	)
 	return err
 }
 

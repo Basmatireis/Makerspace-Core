@@ -3,8 +3,9 @@ import { Button, Link as CarbonLink } from '@carbon/react';
 import { Add } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import type { DetectedSpoolTag, FilamentSpool, Material } from '../../../api/generated/models';
+import type { FilamentSpool, Material } from '../../../api/generated/models';
 import { ListWithPanel, useListPanelLayout } from '../../../app/components/ListWithPanel';
+import type { WaitingSpool } from '../detectedSpools';
 import { RegisterSpoolModal } from '../dialogs/RegisterSpoolModal';
 import {
   attentionDirectoryColumn,
@@ -20,7 +21,8 @@ import { useSelectedRow } from './articleActions';
 import { EmptyPanel } from './ArticlePanel';
 import { DetectedSpoolsStrip } from './DetectedSpoolsStrip';
 import { ColorSwatch } from './inventoryShared';
-import { SpoolDialogs, useSpoolPermissions, type SpoolDialog } from './spoolActions';
+import { useSpoolPermissions } from '../shared/useSpoolPermissions';
+import { SpoolDialogs, type SpoolDialog } from './spoolActions';
 import { SpoolPanel } from './SpoolPanel';
 import {
   LOW_PERCENT,
@@ -42,7 +44,7 @@ const stateOptions: Option[] = [
 const matchesState = (spool: FilamentSpool, id: string) =>
   id === 'mounted' ? spool.mounted : id === 'storage' ? !spool.mounted : spoolPercent(spool) < LOW_PERCENT;
 
-type Register = { detected?: DetectedSpoolTag } | null;
+type Register = WaitingSpool | null;
 
 function SpoolsTable({
   spools,
@@ -166,10 +168,7 @@ function SpoolsTable({
 
   return (
     <div className="mj-stack">
-      <DetectedSpoolsStrip
-        materials={materials}
-        onRegister={allowed.move ? (detected) => setRegister({ detected }) : undefined}
-      />
+      <DetectedSpoolsStrip materials={materials} onRegister={allowed.move ? setRegister : undefined} />
       <ListWithPanel
         panelLabel="Spool details"
         panel={
@@ -249,7 +248,8 @@ function SpoolsTable({
         <RegisterSpoolModal
           open
           onClose={() => setRegister(null)}
-          detected={register.detected}
+          detected={register.tag}
+          used={register.used}
           onRegistered={(spool) => panelFits && select(spool.id)}
         />
       )}
