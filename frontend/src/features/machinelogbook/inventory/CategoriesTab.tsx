@@ -182,6 +182,7 @@ function Categories({ types, articles }: { types: MaterialType[]; articles: Mate
           id="types"
           urlPrefix=""
           label="Types and categories"
+          pageSizes={[50, 100]}
           columns={columns}
           rows={rows}
           totalCount={types.length}

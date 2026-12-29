@@ -103,7 +103,7 @@ export function OrderItemsTable({
         <TableHead>
           <TableRow>
             <TableHeader>Item</TableHeader>
-            <TableHeader className="sales-hide-narrow">Kind</TableHeader>
+            <TableHeader className="sales-hide-narrow sales-items__kind">Kind</TableHeader>
             <TableHeader className="sales-num sales-hide-narrow">Quantity</TableHeader>
             {showChanges ? (
               <>
@@ -168,7 +168,7 @@ export function OrderItemsTable({
                   )}
                 </div>
               </TableCell>
-              <TableCell className="sales-hide-narrow">
+              <TableCell className="sales-hide-narrow sales-items__kind">
                 <Tag type={kindTag[item.kind].type} size="sm">
                   {kindTag[item.kind].label}
                 </Tag>

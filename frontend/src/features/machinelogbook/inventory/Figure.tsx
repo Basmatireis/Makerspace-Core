@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { WarningAltFilled } from '@carbon/icons-react';
+import './lists.scss';
 
 /**
  * A number in a list. The digits before the decimal point end at the same place in every row, so ones stand below ones;

@@ -302,33 +302,6 @@
 .sales-tab-count {
   margin-inline-start: $spacing-03;
 }
-.sales-rate {
-  display: inline-flex;
-  align-items: center;
-  gap: $spacing-03;
-  font-variant-numeric: tabular-nums;
-}
-// A rate is a ghost button that reads as the value; it keeps Carbon's hover and focus.
-.sales-rate.cds--btn--ghost {
-  padding-inline: $spacing-03;
-  margin-inline-start: -$spacing-03;
-  color: theme.$text-primary;
-}
-.sales-rate__value {
-  @include type-style('body-compact-01');
-}
-.sales-rate--fallback .sales-rate__value {
-  color: theme.$text-secondary;
-  font-style: italic;
-}
-.sales-rates td,
-.sales-rates th {
-  white-space: nowrap;
-}
-.sales-rates tr.sales-rates__group td {
-  background: theme.$layer-accent-01;
-  border-block-start: 0;
-}
 .sales-table-note {
   padding: $spacing-04 $spacing-05;
   background: theme.$layer-01;
@@ -405,6 +378,12 @@
   }
   .sales-show-narrow {
     display: block;
+  }
+}
+// Next to the fields for a price change the name of the item needs the room more than its kind.
+@media (max-width: 98.98rem) {
+  .sales-items:has(.sales-items__change) .sales-items__kind {
+    display: none;
   }
 }
 

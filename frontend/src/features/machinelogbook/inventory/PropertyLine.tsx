@@ -13,6 +13,7 @@ export function PropertyLine({
   label,
   value,
   suffix,
+  written = [value, suffix].filter(Boolean).join(' '),
   empty,
   placeholder,
   numeric,
@@ -26,6 +27,8 @@ export function PropertyLine({
   /** The value as it is typed; empty when there is none. */
   value: string;
   suffix?: string;
+  /** The value as it is read while nobody types; the value and its suffix unless given. */
+  written?: string;
   /** Shown while there is no value. */
   empty: string;
   placeholder?: string;
@@ -48,14 +51,7 @@ export function PropertyLine({
     return () => window.clearTimeout(timer);
   }, [saved]);
   const className = `inv-line${strong ? ' inv-line--strong' : ''}`;
-  const shown = value ? (
-    <b>
-      {value}
-      {suffix && ` ${suffix}`}
-    </b>
-  ) : (
-    <em>{empty}</em>
-  );
+  const shown = value ? <b>{written}</b> : <em>{empty}</em>;
 
   if (!onSave)
     return (
@@ -69,7 +65,7 @@ export function PropertyLine({
       <button
         type="button"
         className={className}
-        aria-label={`${label}: ${value ? [value, suffix].filter(Boolean).join(' ') : empty}. Change`}
+        aria-label={`${label}: ${value ? written : empty}. Change`}
         onClick={() => setText(value)}
       >
         <span>{label}</span>

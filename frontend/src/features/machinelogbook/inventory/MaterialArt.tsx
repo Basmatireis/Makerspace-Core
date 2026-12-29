@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import type { MaterialKind } from '../../../api/generated/models';
 
-type Drawing = 'spool' | 'rolls' | 'cup' | 'film' | 'sticker';
+type Drawing = 'spool' | 'rolls' | 'cup' | 'film' | 'sticker' | 'sheets';
 
 const LINES: Partial<Record<Drawing, ReactNode>> = {
   cup: (
@@ -29,6 +29,9 @@ const LINES: Partial<Record<Drawing, ReactNode>> = {
   ),
 };
 const MAX_ROLLS = 10;
+const MAX_SHEETS = 5;
+/** What comes as flat sheets, most of it for the laser cutter. */
+const SHEETS = /wood|mdf|acryl|plexi|sheet|board|cork|felt|leather/i;
 
 function Spool({ colors }: { colors: string[] }) {
   const radius = 19;
@@ -77,12 +80,27 @@ function Rolls({ colors }: { colors: string[] }) {
   });
 }
 
+/** Lying on top of each other, the first colour on top. */
+function Sheets({ colors }: { colors: string[] }) {
+  const list = colors.slice(0, MAX_SHEETS);
+  const step = 7;
+  const top = 24 - ((list.length - 1) * step) / 2;
+  return list
+    .map((color, index) => {
+      const y = top + index * step;
+      return <path key={index} d={`M32 ${y - 14}L60 ${y}v5L32 ${y + 19}L4 ${y + 5}v-5z`} style={{ fill: color }} />;
+    })
+    .reverse()
+    .concat(<path key="edge" d={`M4 ${top}l28 14 28-14M32 ${top + 14}v5`} />);
+}
+
 /** The drawing follows from the kind and the name, like the drawings of the machines. Parts for sale have none. */
 export function drawingOf(kind: MaterialKind, name: string): Drawing | null {
   if (kind === 'part') return null;
   if (kind === 'filament') return 'spool';
   if (/subli|cup|tasse/i.test(name)) return 'cup';
   if (/sticker/i.test(name)) return 'sticker';
+  if (SHEETS.test(name)) return 'sheets';
   return /film/i.test(name) ? 'film' : 'rolls';
 }
 
@@ -105,7 +123,10 @@ export function MaterialArt({
   const list = colors.length > 0 ? colors : ['#8d8d8d'];
   return (
     <svg className="inv-art" viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
-      {drawing === 'spool' ? <Spool colors={list} /> : drawing === 'rolls' ? <Rolls colors={list} /> : LINES[drawing]}
+      {drawing === 'spool' && <Spool colors={list} />}
+      {drawing === 'rolls' && <Rolls colors={list} />}
+      {drawing === 'sheets' && <Sheets colors={list} />}
+      {LINES[drawing]}
     </svg>
   );
 }

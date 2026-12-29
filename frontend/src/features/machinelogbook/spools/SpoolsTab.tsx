@@ -48,6 +48,7 @@ function SpoolsTodo({
   mounts: Map<string, MountedSlot>;
   onPick: (id: string) => void;
 }) {
+  const [all, setAll] = useState<readonly string[]>([]);
   const left = (spool: FilamentSpool) => formatGrams(remainingOf(spool));
   const lists = [
     {
@@ -74,7 +75,7 @@ function SpoolsTodo({
             <span>{list.spools.length}</span>
           </h3>
           <ul>
-            {list.spools.slice(0, FIRST).map((spool) => (
+            {(all.includes(list.title) ? list.spools : list.spools.slice(0, FIRST)).map((spool) => (
               <li key={spool.id}>
                 <button type="button" onClick={() => onPick(spool.id)}>
                   <span className="inv-dot">
@@ -86,6 +87,11 @@ function SpoolsTodo({
               </li>
             ))}
           </ul>
+          {list.spools.length > FIRST && !all.includes(list.title) && (
+            <button type="button" className="cds--link" onClick={() => setAll([...all, list.title])}>
+              Show all {list.spools.length}
+            </button>
+          )}
         </section>
       ))}
     </DetailPanel>

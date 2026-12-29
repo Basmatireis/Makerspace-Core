@@ -562,7 +562,7 @@ $outline: rgba(colors.$gray-50, 0.35);
 
   li {
     display: grid;
-    grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+    grid-template-columns: max-content minmax(0, 1fr) auto;
     gap: $spacing-04;
     padding-block: $spacing-03;
     font-variant-numeric: tabular-nums;

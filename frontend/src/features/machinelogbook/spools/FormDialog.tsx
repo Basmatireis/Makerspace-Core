@@ -24,6 +24,7 @@ export function FormDialog({
       modalLabel={label}
       preventCloseOnClickOutside
       onRequestClose={onClose}
+      selectorPrimaryFocus=".cds--modal-content :is(input, select, textarea, button)"
     >
       {children}
     </Modal>
