@@ -58,6 +58,7 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ### Fixed
 
+- **Sign-in buttons keep their full width.** The buttons of the sign-in page, including those under "Alternative logins", are as wide as the fields again, also after other pages of the app have been open.
 - **Pairing a display says when the name is taken,** at the name field, instead of "The request conflicts with existing data". Renaming a display now frees its old name; before, the name stayed taken although no display had it. Migration 00194 frees the names of displays renamed earlier.
 - **"WiRef declined it" works again,** it always failed with an error before. Uploaded offers and invoices show their preview and keep names with umlauts.
 - **The day and start fields no longer overlap in Create event.**
