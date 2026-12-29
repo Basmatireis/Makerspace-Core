@@ -26,7 +26,7 @@ import { PriceFigure } from './PriceLines';
 import { articleCount, BELOW_COST, isLow, stockSum, useArticlePrices } from './stock';
 import { TodoSide } from './TodoSide';
 
-export const SHOW_FILTER = {
+const SHOW_FILTER = {
   key: 'show',
   label: 'Show only',
   options: [

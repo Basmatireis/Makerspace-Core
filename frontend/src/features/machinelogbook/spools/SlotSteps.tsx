@@ -37,7 +37,8 @@ import { useSpoolPermissions } from '../shared/useSpoolPermissions';
 import { allSpoolsQuery, filamentMaterialsQuery, spoolErrorMessage, useRefreshInventory } from '../spoolData';
 import { Compare } from './Compare';
 import { FormButtons, FormDialog } from './FormDialog';
-import { articleFrom, NewFilamentFields } from './NewFilamentFields';
+import { articleFrom } from './newFilament';
+import { NewFilamentFields } from './NewFilamentFields';
 import { PrintsSoFar, RegisterForm } from './RegisterForm';
 import { WeighForm } from './SpoolForms';
 

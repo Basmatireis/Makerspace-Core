@@ -14,7 +14,8 @@ import { inventorySelectionPath } from '../machinelogbook/shared/paths';
 import { useCan } from '../machinelogbook/shared/useCan';
 import { allSpoolsQuery } from '../machinelogbook/spoolData';
 import { useSlotSteps } from '../machinelogbook/spools/SlotSteps';
-import { Level, ReadsRow, RowAlert, SlotBars, SpoolAmount, spoolProblem } from '../machinelogbook/spools/SpoolLevel';
+import { Level, ReadsRow, RowAlert, SlotBars, SpoolAmount } from '../machinelogbook/spools/SpoolLevel';
+import { spoolProblem } from '../machinelogbook/spools/spoolProblem';
 import { reportedPercent } from '../machinelogbook/spools/usePrinterSlots';
 import {
   isLoaded,

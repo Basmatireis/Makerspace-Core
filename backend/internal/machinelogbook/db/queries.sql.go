@@ -5911,7 +5911,7 @@ func (q *Queries) ListKioskPriceTypeProcesses(ctx context.Context) ([]MaterialTy
 
 const listLastPurchases = `-- name: ListLastPurchases :many
 SELECT DISTINCT ON (material_id) material_id, unit_acquisition_cost, occurred_at FROM inventory_transactions
-WHERE material_id = ANY($1::uuid[]) AND kind = 'purchase' AND total_purchase_price > 0 AND deleted_at IS NULL
+WHERE material_id = ANY($1::text[]::uuid[]) AND kind = 'purchase' AND total_purchase_price > 0 AND deleted_at IS NULL
 ORDER BY material_id, occurred_at DESC, id DESC
 `
 
@@ -5922,7 +5922,7 @@ type ListLastPurchasesRow struct {
 }
 
 // The latest purchase with a price per article.
-func (q *Queries) ListLastPurchases(ctx context.Context, materialIds []uuid.UUID) ([]ListLastPurchasesRow, error) {
+func (q *Queries) ListLastPurchases(ctx context.Context, materialIds []string) ([]ListLastPurchasesRow, error) {
 	rows, err := q.db.Query(ctx, listLastPurchases, materialIds)
 	if err != nil {
 		return nil, err

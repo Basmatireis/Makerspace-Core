@@ -1,8 +1,8 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { WarningAltFilled } from '@carbon/icons-react';
 import type { FilamentSpool } from '../../../api/generated/models';
-import { readingText, type Reading, type SlotRow } from '../../machines/filamentModel';
-import { LOW_PERCENT, remainingOf, spoolPercent } from '../components/spoolShared';
+import { type Reading, type SlotRow } from '../../machines/filamentModel';
+import { remainingOf, spoolPercent } from '../components/spoolShared';
 import { inkOn, toneOf } from '../inventory/colour';
 import { Figure } from '../inventory/Figure';
 import type { MountedSlot } from './usePrinterSlots';
@@ -93,14 +93,6 @@ export function SlotBars({ rows, row, label }: { rows: readonly SlotRow[]; row: 
         ))}
     </span>
   );
-}
-
-/** Why a spool needs a look, or nothing. */
-export function spoolProblem(spool: FilamentSpool, reading?: Reading | null): string | null {
-  if (reading) return readingText(reading);
-  const ranOut = spool.attention.find((item) => item.code === 'ran_out_during_run');
-  if (ranOut) return ranOut.message;
-  return spoolPercent(spool) < LOW_PERCENT ? 'Almost empty' : null;
 }
 
 /** The warning sign at the end of a row. */

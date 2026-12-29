@@ -2605,5 +2605,5 @@ FROM printer_spool_assignments WHERE slot_id=sqlc.arg(slot_id);
 -- name: ListLastPurchases :many
 -- The latest purchase with a price per article.
 SELECT DISTINCT ON (material_id) material_id, unit_acquisition_cost, occurred_at FROM inventory_transactions
-WHERE material_id = ANY(sqlc.arg(material_ids)::uuid[]) AND kind = 'purchase' AND total_purchase_price > 0 AND deleted_at IS NULL
+WHERE material_id = ANY(sqlc.arg(material_ids)::text[]::uuid[]) AND kind = 'purchase' AND total_purchase_price > 0 AND deleted_at IS NULL
 ORDER BY material_id, occurred_at DESC, id DESC;

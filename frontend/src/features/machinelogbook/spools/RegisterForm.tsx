@@ -22,7 +22,8 @@ import { useCan } from '../shared/useCan';
 import { errorCode, filamentMaterialsQuery, spoolErrorMessage, useRefreshInventory } from '../spoolData';
 import { Compare } from './Compare';
 import { FormButtons } from './FormDialog';
-import { articleFrom, NewFilamentFields } from './NewFilamentFields';
+import { articleFrom } from './newFilament';
+import { NewFilamentFields } from './NewFilamentFields';
 import { registerSpool, type Into } from './registerSpool';
 
 type Values = {

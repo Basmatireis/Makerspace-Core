@@ -3,7 +3,7 @@ import type { Material, MaterialType } from '../../../api/generated/models';
 import { formatGrams } from '../components/inventoryShared';
 import { detectedSlotText, suggestArticle, type WaitingSpool } from '../detectedSpools';
 import { toneOf } from '../inventory/colour';
-import { suggestedName } from './NewFilamentFields';
+import { suggestedName } from './newFilament';
 import { waitingKey } from './useWaitingSpools';
 
 /** Spools that are not part of the inventory yet stand in a block of their own above the list, until somebody decides. */

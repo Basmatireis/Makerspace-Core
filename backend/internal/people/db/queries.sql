@@ -921,6 +921,9 @@ WITH c01 AS (
 ), c62 AS (
     UPDATE room_access_entries SET recorded_by_account_id = sqlc.arg(target_account_id)::uuid
     WHERE recorded_by_account_id = sqlc.arg(source_account_id)::uuid RETURNING 1
+), c63 AS (
+    UPDATE organization_kind_pricing_groups SET updated_by_account_id = sqlc.arg(target_account_id)::uuid
+    WHERE updated_by_account_id = sqlc.arg(source_account_id)::uuid RETURNING 1
 )
 SELECT (
     (SELECT count(*) FROM c01) + (SELECT count(*) FROM c02) + (SELECT count(*) FROM c03) + (SELECT count(*) FROM c04)
@@ -938,7 +941,7 @@ SELECT (
     + (SELECT count(*) FROM c49) + (SELECT count(*) FROM c50) + (SELECT count(*) FROM c51) + (SELECT count(*) FROM c52)
     + (SELECT count(*) FROM c53) + (SELECT count(*) FROM c54) + (SELECT count(*) FROM c55) + (SELECT count(*) FROM c56)
     + (SELECT count(*) FROM c57) + (SELECT count(*) FROM c58) + (SELECT count(*) FROM c59) + (SELECT count(*) FROM c60)
-    + (SELECT count(*) FROM c61) + (SELECT count(*) FROM c62)
+    + (SELECT count(*) FROM c61) + (SELECT count(*) FROM c62) + (SELECT count(*) FROM c63)
 )::bigint AS moved;
 
 -- name: RepointMergeAuditEvents :execrows

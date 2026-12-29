@@ -257,7 +257,7 @@ type Querier interface {
 	ListKioskPriceProcesses(ctx context.Context) ([]ListKioskPriceProcessesRow, error)
 	ListKioskPriceTypeProcesses(ctx context.Context) ([]MaterialTypeProcess, error)
 	// The latest purchase with a price per article.
-	ListLastPurchases(ctx context.Context, materialIds []uuid.UUID) ([]ListLastPurchasesRow, error)
+	ListLastPurchases(ctx context.Context, materialIds []string) ([]ListLastPurchasesRow, error)
 	ListLatestReportedUsageItemsForRuns(ctx context.Context, runIds []uuid.UUID) ([]MachineRunReportedUsageItem, error)
 	// The segments of the latest report revision, with the article of the spool each one resolved to.
 	ListLatestReportedUsageSegmentsForRuns(ctx context.Context, runIds []uuid.UUID) ([]ListLatestReportedUsageSegmentsForRunsRow, error)

@@ -100,10 +100,8 @@ func attachMaterialPrices(ctx context.Context, q *machinelogbookdb.Queries, item
 		return nil
 	}
 	materialIDs := make([]string, 0, len(items))
-	purchased := make([]uuid.UUID, 0, len(items))
 	index := make(map[uuid.UUID]int, len(items))
 	for i := range items {
-		purchased = append(purchased, items[i].ID)
 		materialIDs = append(materialIDs, items[i].ID.String())
 		index[items[i].ID] = i
 	}
@@ -121,7 +119,7 @@ func attachMaterialPrices(ctx context.Context, q *machinelogbookdb.Queries, item
 			PricingRuleID:    row.PricingRuleID,
 		})
 	}
-	purchases, err := q.ListLastPurchases(ctx, purchased)
+	purchases, err := q.ListLastPurchases(ctx, materialIDs)
 	if err != nil {
 		return fmt.Errorf("list last purchases: %w", err)
 	}
