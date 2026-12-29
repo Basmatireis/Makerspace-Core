@@ -36,7 +36,7 @@ type Querier interface {
 	GetWebsitePostForUpdate(ctx context.Context, id uuid.UUID) (WebsitePost, error)
 	// The colour of the newest post; a new one gets another.
 	LatestWebsiteColor(ctx context.Context) ([]uuid.UUID, error)
-	// Active articles of the types on the website, without quantities: only whether there is any.
+	// Active articles of the types on the website, without quantities: only whether there is any and whether it runs low.
 	ListPublicWebsiteMaterials(ctx context.Context) ([]ListPublicWebsiteMaterialsRow, error)
 	ListPublicWebsitePosts(ctx context.Context, arg ListPublicWebsitePostsParams) ([]WebsitePost, error)
 	// The addresses of posts that are the wanted one or a numbered form of it.

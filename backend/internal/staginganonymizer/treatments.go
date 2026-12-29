@@ -94,7 +94,9 @@ var Tables = []Table{
 		"reason":    System,
 		"note":      Neutral,
 	}},
-	{Name: "competency_categories", Columns: map[string]Treatment{"name": Catalog, "description": Catalog}},
+	{Name: "competency_categories", Columns: map[string]Treatment{
+		"name": Catalog, "description": Catalog, "website_icon": System, "website_drawing": System,
+	}},
 	{Name: "device_types", Columns: map[string]Treatment{"name": Catalog, "description": Catalog}},
 	{Name: "email_code_failures", Emptied: EmptiedSignInState},
 	{Name: "event_files", Emptied: EmptiedPersonalFile},

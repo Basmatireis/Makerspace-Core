@@ -96,7 +96,7 @@ export const getGetPublicWebsiteMaterialUrl = () => {
 }
 
 /**
- * Never quantities, prices, manufacturers or storage locations. Articles of the same type, name, variant and colour are one entry, there while one of them is.
+ * Never quantities, prices, manufacturers or storage locations. Articles of the same type, name, variant and colour are one entry, there while one of them is and low when all that are there run low.
  * @summary The material the website shows
  */
 export const getPublicWebsiteMaterial = async ( options?: Parameters<typeof apiFetch>[1]): Promise<PublicWebsiteMaterial> => {

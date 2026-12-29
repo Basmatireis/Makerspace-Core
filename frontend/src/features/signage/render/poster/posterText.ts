@@ -25,6 +25,7 @@ type Words = {
   nextOpenDay: string;
   openDay: string;
   openNow: string;
+  today: string;
   noOpenDay: string;
   datesFollow: string;
   until: (time: string) => string;
@@ -58,6 +59,7 @@ export const WORDS: Record<Language, Words> = {
     nextOpenDay: 'Nächster Open Day',
     openDay: 'Open Day',
     openNow: 'Jetzt offen',
+    today: 'Heute',
     noOpenDay: 'Bald wieder',
     datesFollow: 'Neue Termine folgen.',
     until: (time) => `bis ${time}`,
@@ -89,6 +91,7 @@ export const WORDS: Record<Language, Words> = {
     nextOpenDay: 'Next open day',
     openDay: 'Open day',
     openNow: 'Open now',
+    today: 'Today',
     noOpenDay: 'Back soon',
     datesFollow: 'New dates coming up.',
     until: (time) => `until ${time}`,

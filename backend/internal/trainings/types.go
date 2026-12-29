@@ -13,11 +13,14 @@ type CompetencyCategory struct {
 	Description   *string
 	Active        bool
 	ShowOnWebsite bool
-	SortOrder     int32
-	TrainingCount int64
-	Version       int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// WebsiteIcon and WebsiteDrawing nil means that the website picks one by the name.
+	WebsiteIcon    *string
+	WebsiteDrawing *string
+	SortOrder      int32
+	TrainingCount  int64
+	Version        int64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 // CompetencyCategoryInput is the editable part of a competency category.
@@ -27,7 +30,11 @@ type CompetencyCategoryInput struct {
 	Active      bool
 	// ShowOnWebsite nil means shown for a new category and unchanged for an existing one.
 	ShowOnWebsite *bool
-	SortOrder     int32
+	// WebsiteIcon and WebsiteDrawing: nil means unchanged for an existing category, empty lets the website pick one by
+	// the name.
+	WebsiteIcon    *string
+	WebsiteDrawing *string
+	SortOrder      int32
 }
 
 // Training is an internal training type. It feeds competency categories and may name the machine types it covers.
