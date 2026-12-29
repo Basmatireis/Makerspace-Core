@@ -289,7 +289,7 @@ function Spools({
         spool.mountedOn ? (
           <Loaded mount={spool.mountedOn} at={mounts.get(spool.id)} />
         ) : (
-          <span>{spool.storageLocation || '—'}</span>
+          <span className="inv-storage">{spool.storageLocation || '—'}</span>
         ),
     },
     {
