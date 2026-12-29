@@ -144,7 +144,6 @@ type ProjectHistoryEntry struct {
 type RequestDefaults struct {
 	UnitKind          string
 	UnitName          string
-	AddGroupName      bool
 	ResponsiblePerson *Person
 	Place             string
 	// AwarenessEmail gets the awareness concepts besides the wiRef address.
@@ -155,7 +154,6 @@ type RequestDefaults struct {
 type RequestDefaultsInput struct {
 	UnitKind            string
 	UnitName            string
-	AddGroupName        bool
 	ResponsiblePersonID *uuid.UUID
 	Place               string
 	AwarenessEmail      string

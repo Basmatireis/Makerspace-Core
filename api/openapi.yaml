@@ -25182,11 +25182,10 @@ components:
     WorkingGroupRequestDefaults:
       type: object
       additionalProperties: false
-      required: [unitKind, unitName, addGroupName, place, awarenessEmail]
+      required: [unitKind, unitName, place, awarenessEmail]
       properties:
         unitKind: {$ref: "#/components/schemas/WorkingGroupProjectUnitKind"}
         unitName: {type: string, maxLength: 120}
-        addGroupName: {type: boolean}
         responsiblePerson: {allOf: [{$ref: "#/components/schemas/WorkingGroupPerson"}], nullable: true}
         place: {type: string, maxLength: 80}
         awarenessEmail: {type: string, maxLength: 200, description: "Gets the awareness concepts besides the wiRef address; empty: nobody else."}
@@ -25194,11 +25193,10 @@ components:
     WorkingGroupRequestDefaultsInput:
       type: object
       additionalProperties: false
-      required: [unitKind, unitName, addGroupName, place]
+      required: [unitKind, unitName, place]
       properties:
         unitKind: {$ref: "#/components/schemas/WorkingGroupProjectUnitKind"}
-        unitName: {type: string, maxLength: 120}
-        addGroupName: {type: boolean}
+        unitName: {type: string, minLength: 1, maxLength: 120, description: "Stands on every form for HTU, whatever the working group."}
         responsiblePersonId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "A person who holds `working_group_finances.manage` (422 otherwise)."}
         place: {type: string, maxLength: 80}
         awarenessEmail: {type: string, maxLength: 200, description: "Gets the awareness concepts besides the wiRef address; empty: nobody else."}

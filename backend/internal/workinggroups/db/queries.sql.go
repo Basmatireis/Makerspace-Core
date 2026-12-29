@@ -2076,7 +2076,7 @@ func (q *Queries) GetWorkingGroupPurchaseOrderInvoice(ctx context.Context, id uu
 }
 
 const getWorkingGroupRequestDefaults = `-- name: GetWorkingGroupRequestDefaults :one
-SELECT r.request_unit_kind, r.request_unit_name, r.request_add_group_name, r.request_responsible_person_id,
+SELECT r.request_unit_kind, r.request_unit_name, r.request_responsible_person_id,
        COALESCE(btrim(p.first_name || ' ' || p.last_name), '')::text AS responsible_display_name,
        COALESCE(p.first_name, '')::text AS responsible_first_name, COALESCE(p.last_name, '')::text AS responsible_last_name,
        r.request_place
@@ -2086,7 +2086,6 @@ FROM working_group_finance_rules r LEFT JOIN people p ON p.id = r.request_respon
 type GetWorkingGroupRequestDefaultsRow struct {
 	RequestUnitKind            string
 	RequestUnitName            string
-	RequestAddGroupName        bool
 	RequestResponsiblePersonID *uuid.UUID
 	ResponsibleDisplayName     string
 	ResponsibleFirstName       string
@@ -2100,7 +2099,6 @@ func (q *Queries) GetWorkingGroupRequestDefaults(ctx context.Context) (GetWorkin
 	err := row.Scan(
 		&i.RequestUnitKind,
 		&i.RequestUnitName,
-		&i.RequestAddGroupName,
 		&i.RequestResponsiblePersonID,
 		&i.ResponsibleDisplayName,
 		&i.ResponsibleFirstName,
@@ -6957,16 +6955,15 @@ func (q *Queries) UpdateWorkingGroupPurchase(ctx context.Context, arg UpdateWork
 
 const updateWorkingGroupRequestDefaults = `-- name: UpdateWorkingGroupRequestDefaults :exec
 UPDATE working_group_finance_rules
-SET request_unit_kind = $1, request_unit_name = $2, request_add_group_name = $3,
-    request_responsible_person_id = $4, request_place = $5,
-    awareness_email = $6
+SET request_unit_kind = $1, request_unit_name = $2,
+    request_responsible_person_id = $3, request_place = $4,
+    awareness_email = $5
 WHERE singleton
 `
 
 type UpdateWorkingGroupRequestDefaultsParams struct {
 	UnitKind            string
 	UnitName            string
-	AddGroupName        bool
 	ResponsiblePersonID *uuid.UUID
 	Place               string
 	AwarenessEmail      string
@@ -6976,7 +6973,6 @@ func (q *Queries) UpdateWorkingGroupRequestDefaults(ctx context.Context, arg Upd
 	_, err := q.db.Exec(ctx, updateWorkingGroupRequestDefaults,
 		arg.UnitKind,
 		arg.UnitName,
-		arg.AddGroupName,
 		arg.ResponsiblePersonID,
 		arg.Place,
 		arg.AwarenessEmail,

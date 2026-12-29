@@ -843,7 +843,7 @@ UPDATE working_group_bookings SET text = 'Removed' WHERE id = sqlc.arg(id);
 
 
 -- name: GetWorkingGroupRequestDefaults :one
-SELECT r.request_unit_kind, r.request_unit_name, r.request_add_group_name, r.request_responsible_person_id,
+SELECT r.request_unit_kind, r.request_unit_name, r.request_responsible_person_id,
        COALESCE(btrim(p.first_name || ' ' || p.last_name), '')::text AS responsible_display_name,
        COALESCE(p.first_name, '')::text AS responsible_first_name, COALESCE(p.last_name, '')::text AS responsible_last_name,
        r.request_place
@@ -851,7 +851,7 @@ FROM working_group_finance_rules r LEFT JOIN people p ON p.id = r.request_respon
 
 -- name: UpdateWorkingGroupRequestDefaults :exec
 UPDATE working_group_finance_rules
-SET request_unit_kind = sqlc.arg(unit_kind), request_unit_name = sqlc.arg(unit_name), request_add_group_name = sqlc.arg(add_group_name),
+SET request_unit_kind = sqlc.arg(unit_kind), request_unit_name = sqlc.arg(unit_name),
     request_responsible_person_id = sqlc.narg(responsible_person_id), request_place = sqlc.arg(place),
     awareness_email = sqlc.arg(awareness_email)
 WHERE singleton;

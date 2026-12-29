@@ -53,13 +53,6 @@ func (s *Service) formValues(ctx context.Context, q *workinggroupsdb.Queries, p 
 		return htuforms.Values{}, err
 	}
 	unit, unitName := htuforms.Unit(defaults.RequestUnitKind), defaults.RequestUnitName
-	if defaults.RequestAddGroupName && row.GroupID != nil {
-		name, err := q.GetWorkingGroupName(ctx, *row.GroupID)
-		if err != nil {
-			return htuforms.Values{}, err
-		}
-		unitName = strings.TrimSpace(unitName + " " + name)
-	}
 	now := time.Now().In(s.location)
 	today, first, last := formDate(&now), defaults.ResponsibleFirstName, defaults.ResponsibleLastName
 	switch row.Kind {
