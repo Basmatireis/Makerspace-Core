@@ -177,6 +177,13 @@ describe('Poster', () => {
     expect(screen.getByText('machen.')).toBeInTheDocument();
   });
 
+  it('names today in the calendar', () => {
+    const calendar = { from: '', to: '', holidays: [], breaks: [], openDays: [], events: [] };
+    const widget = poster({ languages: 'de', scenes: [{ kind: 'calendar', seconds: 10 }] });
+    render(element(widget, data({ calendar })));
+    expect(screen.getByText('Heute').parentElement).toHaveTextContent('7');
+  });
+
   it('shows a QR code only for an address', () => {
     const { rerender } = render(element(poster()));
     expect(screen.queryByRole('img', { name: /QR code/ })).not.toBeInTheDocument();
