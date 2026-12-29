@@ -290,3 +290,36 @@ func TestTrainingCatalogOverHTTP(t *testing.T) {
 	assertStatus(t, response, http.StatusNoContent)
 	response.Body.Close()
 }
+
+func TestCompetencyWebsiteLookIsKeptUntilChanged(t *testing.T) {
+	pool := statementPool(t)
+	ctx := testContext(t)
+	service := trainings.NewService(pool)
+	manager, _ := principalWithPermissions(t, pool, "training-manager", "trainings.manage")
+	icon, drawing, none, unknown := "drill", "lathe", "", "unicorn"
+	input := trainings.CompetencyCategoryInput{Name: "Prototyping", Active: true}
+	item, err := service.CreateCompetencyCategory(ctx, manager, input, nil)
+	if err != nil || item.WebsiteIcon != nil || item.WebsiteDrawing != nil {
+		t.Fatalf("new competency = %+v, %v", item, err)
+	}
+	update := func(icon, drawing *string) {
+		t.Helper()
+		input.WebsiteIcon, input.WebsiteDrawing = icon, drawing
+		if item, err = service.UpdateCompetencyCategory(ctx, manager, item.ID, item.Version, input, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	update(&icon, &drawing)
+	// Clients and files that do not know the choice leave it alone.
+	update(nil, nil)
+	if item.WebsiteIcon == nil || *item.WebsiteIcon != icon || item.WebsiteDrawing == nil || *item.WebsiteDrawing != drawing {
+		t.Fatalf("choice was lost: %+v", item)
+	}
+	update(&none, nil)
+	if item.WebsiteIcon != nil || item.WebsiteDrawing == nil {
+		t.Fatalf("only the icon should follow the name again: %+v", item)
+	}
+	input.WebsiteDrawing = &unknown
+	_, err = service.UpdateCompetencyCategory(ctx, manager, item.ID, item.Version, input, nil)
+	requireAppError(t, err, http.StatusUnprocessableEntity, "validation_failed")
+}

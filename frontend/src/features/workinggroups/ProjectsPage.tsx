@@ -32,7 +32,6 @@ import './workinggroups.scss';
 
 const ALL = 'all';
 const TITLE = 'Projects';
-const CRUMBS = [{ label: 'Working groups', to: '/working-groups' }];
 type Focus = 'waiting' | 'running' | null;
 
 /** Working groups → Projects: what groups plan, what is decided and what is running. */
@@ -130,21 +129,21 @@ export function ProjectsPage() {
 
   if (groupsQuery.isPending || periodsQuery.isPending) {
     return (
-      <PageShell title={TITLE} breadcrumbs={CRUMBS}>
+      <PageShell title={TITLE}>
         <InlineLoadingState label="Loading projects" />
       </PageShell>
     );
   }
   if (groupsQuery.isError || periodsQuery.isError) {
     return (
-      <PageShell title={TITLE} breadcrumbs={CRUMBS}>
+      <PageShell title={TITLE}>
         <ErrorState title="Projects unavailable" message="Reload the page to try again." />
       </PageShell>
     );
   }
   if (visibleGroups.length === 0) {
     return (
-      <PageShell title={TITLE} breadcrumbs={CRUMBS}>
+      <PageShell title={TITLE}>
         <EmptyState title="Projects are for the members of a working group." />
       </PageShell>
     );
@@ -239,10 +238,6 @@ export function ProjectsPage() {
     <PageShell
       title={TITLE}
       width="wide"
-      breadcrumbs={[
-        ...CRUMBS,
-        { label: selectedGroup?.name ?? 'All groups', to: `/working-groups/projects?group=${scope}` },
-      ]}
       tabs={
         <PageSectionTabs
           label="Working groups"

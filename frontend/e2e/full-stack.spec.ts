@@ -47,7 +47,6 @@ test('runs the bootstrapped administration, redaction, self-service, and hard-de
         name: /^(Still up|Good (morning|afternoon|evening)), E2E$|^(Bogos binted\?|Hello there|Ready to make something\?|The printers missed you)$/,
       }),
     ).toBeVisible();
-    await expect(page.getByLabel('Breadcrumb').getByText('Dashboard', { exact: true })).toBeVisible();
   });
 
   await test.step('create, configure, and edit a custom supervisor role', async () => {

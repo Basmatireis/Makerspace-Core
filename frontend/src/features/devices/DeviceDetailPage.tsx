@@ -153,7 +153,6 @@ export function DeviceDetailPage() {
         { label: 'Settings', to: '/settings' },
         { label: 'Access & identity', to: '/settings#access' },
         { label: 'Devices & sessions', to: devicesPath },
-        { label: device?.name ?? 'Device' },
       ]}
       actions={
         device && canManage ? (

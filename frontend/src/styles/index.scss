@@ -111,7 +111,9 @@
 
 // Dark mode (Carbon g100): text-level brand colors are lightened so links, focus rings and highlights keep their
 // contrast on dark layers, and the background art is dimmed and inverted.
-:root.cds--g100 {
+// The application header is dark in both color schemes, so the page header inside it uses them too.
+:root.cds--g100,
+.app-header__page {
   color-scheme: dark;
   --app-background-opacity: 0.07;
   --cds-border-interactive: color-mix(in srgb, var(--app-brand-primary) 55%, white);
@@ -125,6 +127,7 @@
   --cds-link-primary-hover: color-mix(in srgb, var(--app-brand-primary) 30%, white);
   --cds-link-secondary: color-mix(in srgb, var(--app-brand-primary) 30%, white);
   --cds-highlight: color-mix(in srgb, var(--app-brand-primary) 40%, black);
+
   // The lighter first layer above belongs to the white theme only.
   --cds-layer-01: #{map.get(themes.$g100, 'layer-01')};
   --cds-layer: #{map.get(themes.$g100, 'layer-01')};
@@ -222,12 +225,19 @@ h2 {
   letter-spacing: 0.01em;
 }
 
+// Height of everything that stands still at the top. Sticky table heads and side panels stop below it.
+:root {
+  --app-top: calc(3rem + var(--page-header-height, 0px));
+}
+
 .app-main {
   position: relative;
   isolation: isolate;
   min-height: calc(100vh - 3rem);
-  padding: $spacing-07 $spacing-05 $spacing-09;
+  padding: $spacing-05 $spacing-05 $spacing-09;
   margin-top: 3rem;
+  // The row of a page header reaches over the whole width; `clip` keeps it sticky, `hidden` would not.
+  overflow-x: clip;
   transition: margin-inline-start 110ms cubic-bezier(0.2, 0, 1, 0.9);
 }
 
@@ -480,8 +490,7 @@ body.panel-sheet-open .app-main > * {
 }
 
 .notification-panel__empty,
-.notification-panel__note,
-.notification-form__hint {
+.notification-panel__note {
   @include type-style('body-compact-01');
   color: theme.$text-secondary;
 }
@@ -587,21 +596,17 @@ body.panel-sheet-open .app-main > * {
   display: grid;
   min-inline-size: 0;
   gap: $spacing-07;
-  margin-block-start: $spacing-07;
 }
 
-.page-header,
 .form-tile,
 .secret-tile {
   width: 100%;
   max-width: 100rem;
 }
 
-.page-header__actions,
 .section-heading,
 .form-actions,
 .button-cluster,
-.role-assignment,
 .account-summary,
 .tag-list {
   display: flex;
@@ -613,94 +618,326 @@ body.panel-sheet-open .app-main > * {
   justify-content: space-between;
 }
 
-.page-shell > .page-header {
-  max-width: none;
-  overflow: hidden;
-  background: color-mix(in srgb, #{theme.$background} 94%, transparent);
-  border-block: 1px solid var(--cds-border-subtle);
-}
-
-@supports ((backdrop-filter: blur(0.75rem)) or (-webkit-backdrop-filter: blur(0.75rem))) {
-  .page-shell > .page-header {
-    -webkit-backdrop-filter: blur(0.75rem) saturate(80%);
-    backdrop-filter: blur(0.75rem) saturate(80%);
-  }
-}
-
-.page-shell > .page-header .page-header__body {
-  padding: $spacing-06 $spacing-07;
-}
-
-.page-header__row {
+// The page header (`src/app/PageHeader.tsx`): title, sections and actions of the open page, in the application header.
+// On a phone, and outside the shell, it is a row above the content.
+.app-header__page {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: $spacing-06;
-}
-
-.page-shell .page-header__row {
-  display: grid;
   min-inline-size: 0;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: $spacing-06;
+  flex: 1 1 0;
+  align-self: stretch;
+  // The header's own Carbon zone brings Carbon's blue.
+  --cds-background-brand: var(--app-brand-primary);
+  --cds-button-primary: var(--app-brand-primary);
+  --cds-button-primary-hover: color-mix(in srgb, var(--app-brand-primary) 84%, black);
+  --cds-button-primary-active: color-mix(in srgb, var(--app-brand-primary) 68%, black);
 }
 
-.page-shell .page-header__row--media {
-  grid-template-columns: auto minmax(0, 1fr) auto;
+.app-header__page + .cds--header__global {
+  flex: none;
+}
+
+.app-header__page > .page-header {
+  display: flex;
+  min-inline-size: 0;
+  flex: 1 1 0;
+  padding-inline: $spacing-05;
+}
+
+.page-header__bar {
+  display: flex;
+  min-inline-size: 0;
+  flex: 1 1 0;
   align-items: center;
+  gap: $spacing-05;
 }
 
 .page-header__title {
+  display: flex;
   min-inline-size: 0;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+// Long titles (such as print file names) stay on one line and end in an ellipsis; the full title is its tooltip.
+.page-header__title h1 {
+  overflow: hidden;
+  min-inline-size: 3rem;
+  max-inline-size: 26rem;
+  color: theme.$text-primary;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  @include type-style('heading-03');
+}
+
+.page-header__title .cds--tag {
+  flex: none;
+  margin: 0;
+}
+
+// The title is no tab: a line keeps the two apart.
+.page-header__title:has(+ .page-header__tabs) {
+  flex: none;
+  padding-inline-end: $spacing-06;
+  border-inline-end: 1px solid theme.$border-subtle-01;
+}
+
+.page-header__path {
+  flex: none;
+
+  @include type-style('body-compact-01');
+
+  ol,
+  li {
+    display: flex;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  li::after {
+    margin-inline: $spacing-03;
+    color: theme.$text-secondary;
+    content: '/' / '';
+  }
+
+  li:last-child::after {
+    margin-inline-end: 0;
+  }
+
+  a {
+    color: theme.$text-secondary;
+    text-decoration: none;
+  }
+
+  a:hover {
+    color: theme.$text-primary;
+    text-decoration: underline;
+  }
+
+  a:focus-visible {
+    outline: 2px solid theme.$focus;
+  }
+}
+
+.page-header__media {
+  display: flex;
+  flex: none;
 }
 
 .page-header__meta {
   display: flex;
-  flex-wrap: wrap;
-  gap: $spacing-02 $spacing-06;
-  margin-block-start: $spacing-02;
-  color: theme.$text-secondary;
-
-  @include type-style('body-01');
-}
-
-.page-header__heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: $spacing-04;
-}
-
-// Long titles (such as print file names) stay on one line and end in an ellipsis; the full title is its tooltip.
-.page-header__row--media .page-header__title h1 {
-  overflow-wrap: anywhere;
-}
-
-.page-header__row:not(.page-header__row--media) .page-header__title h1 {
-  min-inline-size: 0;
-  max-inline-size: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
+  min-inline-size: 0;
+  gap: $spacing-05;
+  margin-inline-start: $spacing-03;
+  color: theme.$text-secondary;
   white-space: nowrap;
+
+  @include type-style('body-compact-01');
 }
 
 .page-header__actions {
-  max-inline-size: min(42rem, 48vw);
-  justify-content: flex-end;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: $spacing-03;
+  margin-inline-start: auto;
+
+  .cds--btn,
+  .cds--overflow-menu {
+    block-size: 2rem;
+    min-block-size: 2rem;
+  }
+
+  .cds--btn {
+    align-items: center;
+    padding-block: 0;
+  }
+
+  .cds--btn:not(.cds--btn--icon-only) .cds--btn__icon {
+    position: absolute;
+    inset-block-start: 50%;
+    margin: 0;
+    translate: 0 -50%;
+  }
+
+  .cds--overflow-menu {
+    inline-size: 2rem;
+  }
+
+  // Facts such as the staffing of an event: label and value side by side.
+  dl > div {
+    display: flex;
+    align-items: center;
+    gap: $spacing-03;
+  }
+
+  .cds--select {
+    flex-direction: row;
+    align-items: center;
+    gap: $spacing-03;
+  }
+
+  .cds--select .cds--label {
+    margin: 0;
+    white-space: nowrap;
+  }
+
+  .cds--select-input {
+    block-size: 2rem;
+    min-block-size: 2rem;
+  }
 }
 
 .page-header__tabs {
-  padding-inline: $spacing-07;
-  border-block-start: 1px solid var(--cds-border-subtle);
+  min-inline-size: 0;
+  flex: 1 1 0;
+
+  .cds--tabs,
+  .cds--tab--list {
+    max-inline-size: 100%;
+  }
+
+  .cds--tabs,
+  .cds--tabs .cds--tabs__nav-item,
+  .cds--tabs .cds--tabs__nav-link {
+    min-block-size: 3rem;
+    max-block-size: 3rem;
+  }
 }
 
-.page-header__tabs .cds--tabs,
-.page-header__tabs .cds--tab--list {
-  max-inline-size: 100%;
+// What does not fit into the application header stands still below it, over the whole width of the page.
+.page-header-row {
+  position: sticky;
+  z-index: 12;
+  inset-block-start: 3rem;
+  margin: 0 (-$spacing-05) $spacing-05;
+
+  // Full width also where the page itself has a largest width.
+  &::before {
+    position: absolute;
+    z-index: -1;
+    border-block-end: 1px solid theme.$border-subtle-01;
+    background: theme.$background;
+    content: '';
+    inset: 0 -100vmax;
+  }
+
+  .page-header__bar {
+    min-block-size: 3rem;
+    padding-inline: $spacing-05;
+  }
+
+  > .page-header__tabs {
+    .cds--tabs,
+    .cds--tabs .cds--tabs__nav-item,
+    .cds--tabs .cds--tabs__nav-link {
+      min-block-size: 2.5rem;
+      max-block-size: 2.5rem;
+    }
+  }
 }
 
-.page-header__actions,
+// Flush with the application header, unless a notice stands above the page.
+.page-shell:first-child > .page-header-row {
+  margin-block-start: -$spacing-05;
+}
+
+.app-main--full-width .page-header-row {
+  margin: 0;
+}
+
+// The title starts where the content starts beside the open side navigation (16rem).
+@media (min-width: 66rem) {
+  .app-header__brand.cds--header__name {
+    box-sizing: border-box;
+    flex: none;
+    inline-size: 13rem;
+  }
+}
+
+// Below that the title comes before the facts and the wordmark.
+@media (max-width: 65.98rem) {
+  .page-header__meta,
+  .page-header__actions .evl-head-facts,
+  .page-header__title .cds--tag ~ .cds--tag {
+    display: none;
+  }
+}
+
+@media (min-width: 42rem) and (max-width: 65.98rem) {
+  // Hidden from view only: it is the name of the link to the dashboard.
+  .app-header__wordmark {
+    position: absolute;
+    overflow: hidden;
+    block-size: 1px;
+    inline-size: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .page-header__path li:not(:last-child) {
+    display: none;
+  }
+}
+
+// On a phone: a back arrow instead of the path, buttons with an icon show only the icon, long titles take two lines.
+@media (max-width: 41.98rem) {
+  .page-header__title {
+    flex: 1 1 0;
+  }
+
+  .page-header__title h1 {
+    display: -webkit-box;
+    max-inline-size: none;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+
+    @include type-style('heading-compact-02');
+  }
+
+  .page-header__path {
+    li:not(:last-child),
+    li::after {
+      display: none;
+    }
+
+    a {
+      display: flex;
+      overflow: hidden;
+      inline-size: 2rem;
+      block-size: 2rem;
+      align-items: center;
+      margin-inline-start: -$spacing-03;
+    }
+
+    a::before {
+      flex: none;
+      inline-size: 2rem;
+      content: '\2039' / '';
+      font-size: 1.5rem;
+      text-align: center;
+    }
+  }
+
+  .page-header__actions .cds--btn:not(.cds--btn--icon-only):has(.cds--btn__icon) {
+    overflow: hidden;
+    inline-size: 2rem;
+    min-inline-size: 2rem;
+    padding: 0;
+    font-size: 0;
+
+    .cds--btn__icon {
+      inset-inline: 0;
+      margin-inline: auto;
+    }
+  }
+}
+
 .form-actions,
 .button-cluster,
 .tag-list {
@@ -721,20 +958,6 @@ body.panel-sheet-open .app-main > * {
 
 .row-actions .cds--btn {
   min-inline-size: auto;
-}
-
-.profile-image-preview {
-  display: block;
-  width: 12rem;
-  height: 12rem;
-  object-fit: cover;
-}
-
-.profile-camera {
-  display: block;
-  width: min(100%, 32rem);
-  min-height: 12rem;
-  background: theme.$layer-02;
 }
 
 .public-page {
@@ -951,35 +1174,6 @@ body.panel-sheet-open .app-main > * {
   min-inline-size: 0;
 }
 
-.supervisor-staffing-main {
-  display: grid;
-  min-inline-size: 0;
-  align-content: start;
-  gap: $spacing-05;
-}
-
-.supervisor-staffing-table {
-  inline-size: 100%;
-  min-inline-size: 0;
-  max-inline-size: 100%;
-  overflow: hidden;
-}
-
-.supervisor-staffing-table .cds--data-table-content {
-  inline-size: 100%;
-  max-inline-size: 100%;
-  overflow-x: auto;
-}
-
-.supervisor-staffing-table .cds--data-table {
-  min-inline-size: 48rem;
-}
-
-.supervisor-staffing-period-selector {
-  inline-size: 18rem;
-  min-inline-size: 14rem;
-}
-
 .label {
   display: block;
   margin-bottom: $spacing-02;
@@ -1000,20 +1194,13 @@ body.panel-sheet-open .app-main > * {
   flex: 1 1 auto;
   min-block-size: 0;
   flex-direction: column;
-  gap: $spacing-07;
   overflow: hidden;
-}
-
-.roles-page > .page-header {
-  flex: none;
-  max-width: none;
 }
 
 .roles-page > .page-shell__content {
   display: flex;
   min-block-size: 0;
   flex: 1 1 auto;
-  margin-block-start: 0;
 }
 
 .roles-workspace {
@@ -1227,33 +1414,6 @@ body.panel-sheet-open .app-main > * {
   grid-row: 2;
   grid-column: 2;
   overflow: hidden;
-}
-
-.roles-draft-bar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: $spacing-05;
-  padding: $spacing-03 $spacing-05;
-  border-block-start: 1px solid var(--cds-border-subtle);
-  background: var(--cds-layer-selected);
-}
-
-.roles-draft-bar__summary,
-.roles-draft-bar__actions {
-  display: flex;
-  align-items: center;
-  gap: $spacing-03;
-}
-
-.roles-draft-bar__summary span:last-child {
-  color: theme.$text-secondary;
-  @include type-style('body-compact-01');
-}
-
-.roles-draft-bar__actions {
-  flex: none;
 }
 
 .roles-draft-error {
@@ -1676,11 +1836,6 @@ body.panel-sheet-open .app-main > * {
 }
 
 @media (max-width: 65.98rem) {
-  .roles-draft-bar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
   .roles-workspace,
   .roles-workspace--panel-open {
     grid-template-columns: minmax(0, 1fr);
@@ -1708,24 +1863,9 @@ body.panel-sheet-open .app-main > * {
     display: none;
   }
 
-  .roles-draft-bar__summary {
-    flex-wrap: wrap;
-  }
-
-  .roles-draft-bar__actions .cds--btn {
-    flex: 1;
-    max-inline-size: none;
-  }
-
   .roles-matrix__permission-col {
     inline-size: 18rem;
   }
-}
-
-.device-type-options {
-  grid-column: 1 / -1;
-  padding: $spacing-04;
-  border: 1px solid var(--cds-border-subtle);
 }
 
 .auth-page {
@@ -2251,10 +2391,6 @@ body.panel-sheet-open .app-main > * {
   border: 0 !important;
 }
 
-.table-actions {
-  display: flex;
-  gap: $spacing-02;
-}
 .lab-rules-warning {
   display: grid;
   gap: $spacing-03;
@@ -2280,24 +2416,6 @@ body.panel-sheet-open .app-main > * {
 }
 .detail-grid h2 {
   margin-block-end: $spacing-04;
-}
-.amount-list {
-  display: grid;
-  gap: $spacing-03;
-}
-.amount-list > div {
-  display: flex;
-  justify-content: space-between;
-  gap: $spacing-04;
-  padding-block-end: $spacing-03;
-  border-block-end: 1px solid var(--cds-border-subtle);
-}
-.amount-list dd {
-  margin: 0;
-  text-align: end;
-}
-.form-error {
-  color: theme.$support-error;
 }
 
 .activity-empty {
@@ -2384,7 +2502,7 @@ body.panel-sheet-open .app-main > * {
 
 @media (max-width: 41.98rem) {
   .app-main {
-    padding: $spacing-06 $spacing-05 $spacing-08;
+    padding-block-end: $spacing-08;
   }
 
   .account-menu__name,
@@ -2427,37 +2545,11 @@ body.panel-sheet-open .app-main > * {
     overflow-x: auto;
   }
 
-  .supervisor-staffing-period-selector {
-    inline-size: 100%;
-    min-inline-size: 0;
-    max-inline-size: none;
-  }
-
-  .page-header__row,
-  .section-heading,
-  .role-assignment {
+  .section-heading {
     align-items: stretch;
   }
 
-  .page-shell .page-header__row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .page-shell .page-header__actions {
-    max-inline-size: none;
-    justify-content: flex-end;
-  }
-
-  .page-shell > .page-header .page-header__body {
-    padding-inline: $spacing-05;
-  }
-
-  .page-header__tabs {
-    padding-inline: $spacing-05;
-  }
-
-  .section-heading,
-  .role-assignment {
+  .section-heading {
     flex-direction: column;
   }
 

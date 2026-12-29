@@ -36,17 +36,23 @@ func (q *Queries) CountExistingProcesses(ctx context.Context, ids []string) (int
 }
 
 const createCompetencyCategory = `-- name: CreateCompetencyCategory :exec
-INSERT INTO competency_categories (id, name, description, active, show_on_website, sort_order)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO competency_categories (
+    id, name, description, active, show_on_website, website_icon, website_drawing, sort_order
+) VALUES (
+    $1, $2, $3, $4, $5,
+    $6, $7, $8
+)
 `
 
 type CreateCompetencyCategoryParams struct {
-	ID            uuid.UUID
-	Name          string
-	Description   *string
-	Active        bool
-	ShowOnWebsite bool
-	SortOrder     int32
+	ID             uuid.UUID
+	Name           string
+	Description    *string
+	Active         bool
+	ShowOnWebsite  bool
+	WebsiteIcon    *string
+	WebsiteDrawing *string
+	SortOrder      int32
 }
 
 func (q *Queries) CreateCompetencyCategory(ctx context.Context, arg CreateCompetencyCategoryParams) error {
@@ -56,6 +62,8 @@ func (q *Queries) CreateCompetencyCategory(ctx context.Context, arg CreateCompet
 		arg.Description,
 		arg.Active,
 		arg.ShowOnWebsite,
+		arg.WebsiteIcon,
+		arg.WebsiteDrawing,
 		arg.SortOrder,
 	)
 	return err
@@ -157,21 +165,23 @@ func (q *Queries) DeleteTrainingRecord(ctx context.Context, arg DeleteTrainingRe
 }
 
 const getCompetencyCategory = `-- name: GetCompetencyCategory :one
-SELECT c.id, c.name, c.description, c.active, c.sort_order, c.version, c.created_at, c.updated_at, c.show_on_website, (SELECT count(*) FROM training_competencies tc WHERE tc.competency_id = c.id)::bigint AS training_count
+SELECT c.id, c.name, c.description, c.active, c.sort_order, c.version, c.created_at, c.updated_at, c.show_on_website, c.website_icon, c.website_drawing, (SELECT count(*) FROM training_competencies tc WHERE tc.competency_id = c.id)::bigint AS training_count
 FROM competency_categories c WHERE c.id = $1
 `
 
 type GetCompetencyCategoryRow struct {
-	ID            uuid.UUID
-	Name          string
-	Description   *string
-	Active        bool
-	SortOrder     int32
-	Version       int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	ShowOnWebsite bool
-	TrainingCount int64
+	ID             uuid.UUID
+	Name           string
+	Description    *string
+	Active         bool
+	SortOrder      int32
+	Version        int64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	ShowOnWebsite  bool
+	WebsiteIcon    *string
+	WebsiteDrawing *string
+	TrainingCount  int64
 }
 
 func (q *Queries) GetCompetencyCategory(ctx context.Context, id uuid.UUID) (GetCompetencyCategoryRow, error) {
@@ -187,13 +197,15 @@ func (q *Queries) GetCompetencyCategory(ctx context.Context, id uuid.UUID) (GetC
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ShowOnWebsite,
+		&i.WebsiteIcon,
+		&i.WebsiteDrawing,
 		&i.TrainingCount,
 	)
 	return i, err
 }
 
 const getCompetencyCategoryForUpdate = `-- name: GetCompetencyCategoryForUpdate :one
-SELECT id, name, description, active, sort_order, version, created_at, updated_at, show_on_website FROM competency_categories WHERE id = $1 FOR UPDATE
+SELECT id, name, description, active, sort_order, version, created_at, updated_at, show_on_website, website_icon, website_drawing FROM competency_categories WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetCompetencyCategoryForUpdate(ctx context.Context, id uuid.UUID) (CompetencyCategory, error) {
@@ -209,6 +221,8 @@ func (q *Queries) GetCompetencyCategoryForUpdate(ctx context.Context, id uuid.UU
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ShowOnWebsite,
+		&i.WebsiteIcon,
+		&i.WebsiteDrawing,
 	)
 	return i, err
 }
@@ -371,22 +385,24 @@ func (q *Queries) InsertTrainingRecord(ctx context.Context, arg InsertTrainingRe
 }
 
 const listCompetencyCategories = `-- name: ListCompetencyCategories :many
-SELECT c.id, c.name, c.description, c.active, c.sort_order, c.version, c.created_at, c.updated_at, c.show_on_website, (SELECT count(*) FROM training_competencies tc WHERE tc.competency_id = c.id)::bigint AS training_count
+SELECT c.id, c.name, c.description, c.active, c.sort_order, c.version, c.created_at, c.updated_at, c.show_on_website, c.website_icon, c.website_drawing, (SELECT count(*) FROM training_competencies tc WHERE tc.competency_id = c.id)::bigint AS training_count
 FROM competency_categories c
 ORDER BY c.active DESC, c.sort_order, lower(c.name), c.id
 `
 
 type ListCompetencyCategoriesRow struct {
-	ID            uuid.UUID
-	Name          string
-	Description   *string
-	Active        bool
-	SortOrder     int32
-	Version       int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	ShowOnWebsite bool
-	TrainingCount int64
+	ID             uuid.UUID
+	Name           string
+	Description    *string
+	Active         bool
+	SortOrder      int32
+	Version        int64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	ShowOnWebsite  bool
+	WebsiteIcon    *string
+	WebsiteDrawing *string
+	TrainingCount  int64
 }
 
 func (q *Queries) ListCompetencyCategories(ctx context.Context) ([]ListCompetencyCategoriesRow, error) {
@@ -408,6 +424,8 @@ func (q *Queries) ListCompetencyCategories(ctx context.Context) ([]ListCompetenc
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ShowOnWebsite,
+			&i.WebsiteIcon,
+			&i.WebsiteDrawing,
 			&i.TrainingCount,
 		); err != nil {
 			return nil, err
@@ -671,12 +689,15 @@ func (q *Queries) ListTrainings(ctx context.Context) ([]ListTrainingsRow, error)
 }
 
 const listWebsiteCompetencies = `-- name: ListWebsiteCompetencies :many
-SELECT id, name FROM competency_categories WHERE active AND show_on_website ORDER BY sort_order, lower(name), id
+SELECT id, name, website_icon, website_drawing FROM competency_categories
+WHERE active AND show_on_website ORDER BY sort_order, lower(name), id
 `
 
 type ListWebsiteCompetenciesRow struct {
-	ID   uuid.UUID
-	Name string
+	ID             uuid.UUID
+	Name           string
+	WebsiteIcon    *string
+	WebsiteDrawing *string
 }
 
 func (q *Queries) ListWebsiteCompetencies(ctx context.Context) ([]ListWebsiteCompetenciesRow, error) {
@@ -688,7 +709,12 @@ func (q *Queries) ListWebsiteCompetencies(ctx context.Context) ([]ListWebsiteCom
 	items := []ListWebsiteCompetenciesRow{}
 	for rows.Next() {
 		var i ListWebsiteCompetenciesRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.WebsiteIcon,
+			&i.WebsiteDrawing,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -724,9 +750,10 @@ func (q *Queries) PersonExists(ctx context.Context, id uuid.UUID) (bool, error) 
 const updateCompetencyCategory = `-- name: UpdateCompetencyCategory :execrows
 UPDATE competency_categories
 SET name = $1, description = $2, active = $3,
-    show_on_website = $4,
-    sort_order = $5, version = version + 1, updated_at = now()
-WHERE id = $6 AND version = $7
+    show_on_website = $4, website_icon = $5,
+    website_drawing = $6,
+    sort_order = $7, version = version + 1, updated_at = now()
+WHERE id = $8 AND version = $9
 `
 
 type UpdateCompetencyCategoryParams struct {
@@ -734,6 +761,8 @@ type UpdateCompetencyCategoryParams struct {
 	Description     *string
 	Active          bool
 	ShowOnWebsite   bool
+	WebsiteIcon     *string
+	WebsiteDrawing  *string
 	SortOrder       int32
 	ID              uuid.UUID
 	ExpectedVersion int64
@@ -745,6 +774,8 @@ func (q *Queries) UpdateCompetencyCategory(ctx context.Context, arg UpdateCompet
 		arg.Description,
 		arg.Active,
 		arg.ShowOnWebsite,
+		arg.WebsiteIcon,
+		arg.WebsiteDrawing,
 		arg.SortOrder,
 		arg.ID,
 		arg.ExpectedVersion,

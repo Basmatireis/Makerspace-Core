@@ -41,11 +41,13 @@ func (s *Server) CreateCompetencyCategory(
 		return nil, invalidRequest("request body is required")
 	}
 	item, err := s.trainings.CreateCompetencyCategory(ctx, p, trainings.CompetencyCategoryInput{
-		Name:          r.Body.Name,
-		Description:   nullableStringPointer(r.Body.Description),
-		Active:        r.Body.Active,
-		ShowOnWebsite: r.Body.ShowOnWebsite,
-		SortOrder:     r.Body.SortOrder,
+		Name:           r.Body.Name,
+		Description:    nullableStringPointer(r.Body.Description),
+		Active:         r.Body.Active,
+		ShowOnWebsite:  r.Body.ShowOnWebsite,
+		WebsiteIcon:    websiteChoice(r.Body.WebsiteIcon),
+		WebsiteDrawing: websiteChoice(r.Body.WebsiteDrawing),
+		SortOrder:      r.Body.SortOrder,
 	}, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
@@ -66,11 +68,13 @@ func (s *Server) UpdateCompetencyCategory(
 	}
 	item, err := s.trainings.UpdateCompetencyCategory(ctx, p, r.CompetencyCategoryId, r.Body.ExpectedVersion,
 		trainings.CompetencyCategoryInput{
-			Name:          r.Body.Name,
-			Description:   nullableStringPointer(r.Body.Description),
-			Active:        r.Body.Active,
-			ShowOnWebsite: r.Body.ShowOnWebsite,
-			SortOrder:     r.Body.SortOrder,
+			Name:           r.Body.Name,
+			Description:    nullableStringPointer(r.Body.Description),
+			Active:         r.Body.Active,
+			ShowOnWebsite:  r.Body.ShowOnWebsite,
+			WebsiteIcon:    websiteChoice(r.Body.WebsiteIcon),
+			WebsiteDrawing: websiteChoice(r.Body.WebsiteDrawing),
+			SortOrder:      r.Body.SortOrder,
 		}, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
@@ -185,17 +189,31 @@ func (s *Server) DeleteTraining(
 
 func competencyCategoryDTO(item trainings.CompetencyCategory) openapi.CompetencyCategory {
 	return openapi.CompetencyCategory{
-		Id:            item.ID,
-		Name:          item.Name,
-		Description:   nullableString(item.Description),
-		Active:        item.Active,
-		ShowOnWebsite: item.ShowOnWebsite,
-		SortOrder:     item.SortOrder,
-		TrainingCount: item.TrainingCount,
-		Version:       item.Version,
-		CreatedAt:     item.CreatedAt,
-		UpdatedAt:     item.UpdatedAt,
+		Id:             item.ID,
+		Name:           item.Name,
+		Description:    nullableString(item.Description),
+		Active:         item.Active,
+		ShowOnWebsite:  item.ShowOnWebsite,
+		WebsiteIcon:    nullableEnum[openapi.CompetencyIcon](item.WebsiteIcon),
+		WebsiteDrawing: nullableEnum[openapi.EventDrawing](item.WebsiteDrawing),
+		SortOrder:      item.SortOrder,
+		TrainingCount:  item.TrainingCount,
+		Version:        item.Version,
+		CreatedAt:      item.CreatedAt,
+		UpdatedAt:      item.UpdatedAt,
 	}
+}
+
+// websiteChoice keeps the difference between an omitted choice (nil) and null, which leaves it to the website (empty).
+func websiteChoice[T ~string](value nullable.Nullable[T]) *string {
+	if !value.IsSpecified() {
+		return nil
+	}
+	var text string
+	if !value.IsNull() {
+		text = string(value.MustGet())
+	}
+	return &text
 }
 
 func trainingDTO(item trainings.Training) openapi.Training {

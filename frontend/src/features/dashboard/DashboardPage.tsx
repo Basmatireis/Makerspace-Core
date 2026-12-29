@@ -110,7 +110,6 @@ export function DashboardPage() {
         funGreetingShare,
         random: replayRandom(rolls),
       })}
-      breadcrumbs={[{ label: 'Dashboard' }]}
       width="wide"
       actions={
         <Button as={Link} to="/profile" kind="tertiary" renderIcon={UserMultiple}>

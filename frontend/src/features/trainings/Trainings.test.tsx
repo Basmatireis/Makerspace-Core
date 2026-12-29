@@ -164,6 +164,8 @@ describe('trainings settings', () => {
     description: null,
     active: true,
     showOnWebsite: true,
+    websiteIcon: null,
+    websiteDrawing: null,
     sortOrder: 10,
     trainingCount: 1,
     version: 1,
@@ -228,8 +230,45 @@ describe('trainings settings', () => {
         description: null,
         active: true,
         showOnWebsite: false,
+        websiteIcon: null,
+        websiteDrawing: null,
         sortOrder: 0,
       }),
+    );
+  });
+
+  it('suggests icon and drawing from the name and lets staff choose others', async () => {
+    const user = userEvent.setup();
+    let body: unknown;
+    serveCatalogue();
+    server.use(
+      http.patch('*/api/v1/competency-categories/:id', async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(category);
+      }),
+    );
+    renderRoute(<App />, '/settings/trainings?tab=competencies');
+    await user.click(await screen.findByRole('button', { name: 'Actions for 3D printing' }));
+    const items = await screen.findAllByRole('menuitem', { hidden: true });
+    await user.click(items.find((item) => item.textContent === 'Edit')!);
+    const dialog = await screen.findByRole('dialog');
+    const icon = within(dialog).getByRole('group', { name: 'Icon' });
+    const drawing = within(dialog).getByRole('group', { name: 'Drawing' });
+    expect(within(icon).getByText('Suggested from the name')).toBeInTheDocument();
+    expect(within(drawing).getByText('3D printer')).toBeInTheDocument();
+
+    const name = within(dialog).getByLabelText('Public label');
+    await user.clear(name);
+    await user.type(name, 'Sticken');
+    expect(within(icon).getByText('Needle and thread')).toBeInTheDocument();
+    expect(within(drawing).getByText('Embroidery machine')).toBeInTheDocument();
+
+    await user.click(within(drawing).getByRole('button', { name: 'Change drawing' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Embroidery machine, small' }));
+    expect(within(drawing).getByText('Chosen')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(body).toMatchObject({ websiteIcon: null, websiteDrawing: 'embroidery_machine_small', expectedVersion: 1 }),
     );
   });
 

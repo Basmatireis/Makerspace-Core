@@ -247,21 +247,21 @@ export function WorkingGroupTasksPage() {
 
   if (groupsQuery.isPending || ticketsQuery.isPending || todosQuery.isPending) {
     return (
-      <PageShell title="Tickets & to-dos" breadcrumbs={[{ label: 'Working groups', to: '/working-groups' }]}>
+      <PageShell title="Tickets & to-dos">
         <InlineLoadingState label="Loading tickets and to-dos" />
       </PageShell>
     );
   }
   if (groupsQuery.isError || ticketsQuery.isError || todosQuery.isError) {
     return (
-      <PageShell title="Tickets & to-dos" breadcrumbs={[{ label: 'Working groups', to: '/working-groups' }]}>
+      <PageShell title="Tickets & to-dos">
         <ErrorState title="Tickets and to-dos unavailable" message="Reload the page to try again." />
       </PageShell>
     );
   }
   if (groups.length === 0) {
     return (
-      <PageShell title="Tickets & to-dos" breadcrumbs={[{ label: 'Working groups', to: '/working-groups' }]}>
+      <PageShell title="Tickets & to-dos">
         <EmptyState title="No working groups yet" description="Create a group first." />
       </PageShell>
     );
@@ -302,10 +302,6 @@ export function WorkingGroupTasksPage() {
     <PageShell
       title="Tickets & to-dos"
       width="wide"
-      breadcrumbs={[
-        { label: 'Working groups', to: '/working-groups' },
-        { label: selectedGroup?.name ?? 'All groups', to: `/working-groups/tasks?group=${groupId}` },
-      ]}
       tabs={
         <PageSectionTabs
           label="Working groups"
