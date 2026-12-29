@@ -9,12 +9,15 @@ import './lists.scss';
 export function Figure({
   text,
   digits,
+  decimals,
   warning,
   children,
 }: {
   text: string;
   /** Room for the characters before the decimal point. */
   digits: number;
+  /** Room for the point and the decimals, when rows have a different number of them: what follows stays in line. */
+  decimals?: number;
   /** What the warning sign says. */
   warning?: string;
   /** The unit after the number. */
@@ -27,7 +30,11 @@ export function Figure({
       {warning && <WarningAltFilled aria-label={warning} />}
       <span style={{ minInlineSize: `${digits}ch` }}>{whole}</span>
       <span>
-        {point < 0 ? '' : text.slice(point)}
+        {decimals ? (
+          <span style={{ minInlineSize: `${decimals + 1}ch` }}>{point < 0 ? '' : text.slice(point)}</span>
+        ) : (
+          point >= 0 && text.slice(point)
+        )}
         {children}
       </span>
     </span>

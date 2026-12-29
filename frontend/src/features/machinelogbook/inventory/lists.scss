@@ -113,6 +113,10 @@
 
   > span:last-child {
     white-space: pre;
+
+    > span {
+      display: inline-block;
+    }
   }
 
   em {

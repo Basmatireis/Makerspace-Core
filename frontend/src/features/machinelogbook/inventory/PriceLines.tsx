@@ -16,15 +16,27 @@ export const rateNumber = (rate: number) =>
     maximumFractionDigits: rate !== 0 && Math.abs(rate) < 1 ? 4 : 2,
   }).format(rate);
 
+/** Room for decimals in a list of prices: undefined when all have cents only. */
+export const priceDecimals = (prices: readonly (number | null)[]) => {
+  const most = Math.max(
+    2,
+    ...prices.map((price) => (price === null ? 0 : (rateNumber(price).split('.')[1]?.length ?? 0))),
+  );
+  return most > 2 ? most : undefined;
+};
+
 /** A price as it stands in a list: aligned at the decimal point, with a sign when it is below what the stock cost. */
 export function PriceFigure({
   price,
   unit,
+  decimals,
   warning,
 }: {
   price: number | null;
   /** Unit label, e.g. "g" or "h". */
   unit: string;
+  /** `priceDecimals` of the whole list. */
+  decimals?: number;
   warning?: string;
 }) {
   if (price === null)
@@ -36,7 +48,7 @@ export function PriceFigure({
     );
   if (price === 0) return <span>Free</span>;
   return (
-    <Figure text={rateNumber(price)} digits={4} warning={warning}>
+    <Figure text={rateNumber(price)} digits={4} decimals={decimals} warning={warning}>
       {' '}
       <em>/ {unit}</em>
     </Figure>
