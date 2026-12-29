@@ -20,10 +20,7 @@ import { PaymentKindTag } from './status';
 import './sales.scss';
 import '../machinelogbook/shared/shared.scss';
 
-const crumbs = [
-  { label: 'Sales & payments', to: '/orders' },
-  { label: 'Payments', to: '/payments' },
-];
+const crumbs = [{ label: 'Payments', to: '/payments' }];
 
 export function PaymentDetailPage() {
   const { paymentId = '' } = useParams();

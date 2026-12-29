@@ -112,7 +112,6 @@ export function PricingPage() {
       className="sales-page"
       title="Pricing"
       width="wide"
-      breadcrumbs={[{ label: 'Sales & payments', to: '/orders' }, { label: 'Pricing' }]}
       actions={
         <Button
           kind="secondary"

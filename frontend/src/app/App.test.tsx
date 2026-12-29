@@ -27,8 +27,8 @@ describe('protected application routing', () => {
 
     renderRoute(<App />, '/dashboard');
 
-    const dashboardHeading = await screen.findByRole('heading', { name: 'Dashboard' });
-    expect(dashboardHeading.closest('[data-page-shell]')).toHaveAttribute('data-page-width', 'wide');
+    await screen.findByRole('heading', { name: 'Dashboard' });
+    expect(document.querySelector('[data-page-shell]')).toHaveAttribute('data-page-width', 'wide');
     expect(document.querySelector('.app-header__logo')).toHaveAttribute('src', '/brand/htumkr-symbol.png');
     expect(document.querySelector('.account-menu__name')).toHaveTextContent('Ada Lovelace');
     expect(document.querySelector('[data-guide="header-profile"] img.person-avatar')).toHaveAttribute(
@@ -55,8 +55,8 @@ describe('protected application routing', () => {
   ])('allows settings navigation with only %s', async (permission, title) => {
     server.use(http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture([permission]))));
     renderRoute(<App />, '/settings');
-    const settingsHeading = await screen.findByRole('heading', { name: 'Settings' });
-    expect(settingsHeading.closest('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
+    await screen.findByRole('heading', { name: 'Settings' });
+    expect(document.querySelector('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
     expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'People' })).not.toBeInTheDocument();
@@ -365,8 +365,8 @@ describe('protected application routing', () => {
       http.get('*/api/v1/open-day-periods', () => HttpResponse.json({ items: [] })),
     );
     renderRoute(<App />, '/open-days');
-    const openDaysHeading = await screen.findByRole('heading', { name: 'Open Days' });
-    expect(openDaysHeading.closest('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
+    await screen.findByRole('heading', { name: 'Open Days' });
+    expect(document.querySelector('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
     expect(screen.getByRole('link', { name: 'Open Days' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'New period' })).not.toBeInTheDocument();
   });
@@ -375,8 +375,8 @@ describe('protected application routing', () => {
     server.use(http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture())));
     renderRoute(<App />, '/missing-page');
 
-    const heading = await screen.findByRole('heading', { name: 'Page not found' });
-    expect(heading.closest('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
+    await screen.findByRole('heading', { name: 'Page not found' });
+    expect(document.querySelector('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
     expect(document.querySelector('#main-content main')).not.toBeInTheDocument();
   });
 

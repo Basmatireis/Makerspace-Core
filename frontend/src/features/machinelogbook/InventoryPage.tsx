@@ -7,8 +7,8 @@ import { InventorySpoolsTable } from './components/InventorySpoolsTable';
 import { MaterialTypesTable } from './components/MaterialTypesTable';
 import { NoInventoryAccess } from './components/inventoryShared';
 import { ReceiveStockModal } from './dialogs/ReceiveStockModal';
-import { machineLogbookPaths, type InventorySection } from './shared/paths';
 import { InventoryRecycleBin } from './components/InventoryRecycleBin';
+import type { InventorySection } from './shared/paths';
 import { useCan } from './shared/useCan';
 import './styles/inventory.scss';
 
@@ -52,7 +52,6 @@ export function InventoryPage() {
     title: 'Inventory',
     width: 'wide' as const,
     tabs,
-    breadcrumbs: [{ label: 'Workshop', to: machineLogbookPaths.home() }, { label: 'Inventory' }],
   };
   if (!canRead)
     return (

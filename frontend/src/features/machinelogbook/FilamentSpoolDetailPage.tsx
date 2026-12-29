@@ -41,7 +41,6 @@ import { allSpoolTransactionsQuery, spoolErrorMessage, useRefreshInventory } fro
 import './styles/inventory.scss';
 
 const crumbs = [
-  { label: 'Workshop', to: machineLogbookPaths.home() },
   { label: 'Inventory', to: machineLogbookPaths.inventory() },
   { label: 'Spools', to: machineLogbookPaths.inventory('spools') },
 ];
@@ -151,7 +150,7 @@ function SpoolDetail({ spool }: { spool: FilamentSpool }) {
       title={spool.displayId}
       titleAdornment={<SpoolTags spool={spool} size="md" />}
       width="wide"
-      breadcrumbs={retired ? [crumbs[0], crumbs[1], { label: 'Recycle bin', to: inventorySectionPath('bin') }] : crumbs}
+      breadcrumbs={retired ? [crumbs[0], { label: 'Recycle bin', to: inventorySectionPath('bin') }] : crumbs}
       actions={actions}
     >
       <div className="mj-stack">

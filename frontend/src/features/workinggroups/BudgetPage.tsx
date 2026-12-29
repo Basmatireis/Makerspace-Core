@@ -41,7 +41,6 @@ import { saveErrorText, taskErrorText, useWgMutation } from './useWgMutation';
 import './workinggroups.scss';
 
 const TITLE = 'Budget';
-const CRUMBS = [{ label: 'Working groups', to: '/working-groups' }];
 
 const percent = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.round((part / whole) * 100)) : 0);
 
@@ -70,21 +69,21 @@ export function BudgetPage() {
 
   if (periodsQuery.isPending) {
     return (
-      <PageShell title={TITLE} breadcrumbs={CRUMBS}>
+      <PageShell title={TITLE}>
         <InlineLoadingState label="Loading the budget" />
       </PageShell>
     );
   }
   if (periodsQuery.isError) {
     return (
-      <PageShell title={TITLE} breadcrumbs={CRUMBS}>
+      <PageShell title={TITLE}>
         <ErrorState title="Budget unavailable" message="Reload the page to try again." />
       </PageShell>
     );
   }
   if (!period) {
     return (
-      <PageShell title={TITLE} breadcrumbs={CRUMBS}>
+      <PageShell title={TITLE}>
         <EmptyState
           title="No budget period yet"
           description="A period holds the budget from HTU and the shares of the groups."
@@ -132,7 +131,7 @@ export function BudgetPage() {
   );
 
   return (
-    <PageShell title={TITLE} width="wide" breadcrumbs={CRUMBS}>
+    <PageShell title={TITLE} width="wide">
       <div className={`wg-summary ${income ? 'wg-summary--three' : 'wg-summary--two'}`}>
         {figures ? (
           <BudgetCard
