@@ -1,19 +1,37 @@
 import type { ReactNode } from 'react';
-import { Link as CarbonLink } from '@carbon/react';
+import { Dropdown, Link as CarbonLink } from '@carbon/react';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import type { Order } from '../../api/generated/models';
+import type { Order, OrderPriceChange } from '../../api/generated/models';
 import { StackCard } from '../../app/components/CardList';
 import { RefLink } from '../../app/RefLink';
 import { formatDateTime } from '../../app/dateTime';
+import { pricingQuery } from '../machinelogbook/queries';
 import { customerKindLabel, methodLabel, requestStateLabel } from './labels';
-import { activeItems, customerLabel } from './logic';
-import { formatCents, sumCents, toCents } from './money';
+import { customerLabel } from './logic';
+import { formatCents, toCents } from './money';
 import type { PaymentRow } from './paymentRows';
+import { priceChangeText } from './priceChange';
+import { PriceChangeFields } from './PriceChangeFields';
 
 /** What is owed: the hero amount (outstanding, or the total of a draft) and how it is made up. */
-export function BalanceCard({ order, rows, action }: { order: Order; rows: PaymentRow[]; action?: ReactNode }) {
+export function BalanceCard({
+  order,
+  rows,
+  action,
+  onChangeTotal,
+  onUnsavedChange,
+}: {
+  order: Order;
+  rows: PaymentRow[];
+  action?: ReactNode;
+  /** Set for people who may change prices while the order is a draft. */
+  onChangeTotal?: (change: OrderPriceChange | null) => Promise<unknown>;
+  onUnsavedChange: (id: string, unsaved: boolean) => void;
+}) {
   const draft = order.status === 'draft';
-  const total = sumCents(activeItems(order).map((item) => item.amount));
+  const total = toCents(order.totalAmount);
+  const items = toCents(order.itemsAmount);
   const outstanding = toCents(order.outstandingAmount);
   const state = order.activeExternalRequestState;
   const line = draft
@@ -46,8 +64,36 @@ export function BalanceCard({ order, rows, action }: { order: Order; rows: Payme
       <dl className="sales-summary sales-summary--amounts">
         <div>
           <dt>Items</dt>
-          <dd>{formatCents(total)}</dd>
+          <dd>{formatCents(items)}</dd>
         </div>
+        {onChangeTotal ? (
+          <div className="sales-summary__change">
+            <dt>Change the total</dt>
+            <dd>
+              <PriceChangeFields
+                id={order.id}
+                name="the total"
+                change={order.change}
+                onSave={onChangeTotal}
+                onUnsavedChange={onUnsavedChange}
+              />
+            </dd>
+          </div>
+        ) : (
+          order.change && (
+            <div>
+              <dt>
+                {priceChangeText(order.change)}
+                <br />
+                <span className="sales-secondary">{order.change.reason}</span>
+              </dt>
+              <dd>
+                {total < items ? '−' : '+'}
+                {formatCents(Math.abs(total - items))}
+              </dd>
+            </div>
+          )
+        )}
         {order.adjustments.map((adjustment) => (
           <div key={adjustment.id}>
             <dt>Reversal {adjustment.reference}</dt>
@@ -72,8 +118,56 @@ export function BalanceCard({ order, rows, action }: { order: Order; rows: Payme
   );
 }
 
+/** Whose prices an order uses: those of its customer, unless another group was picked for this order. */
+function PaysAs({
+  order,
+  busy,
+  onChange,
+}: {
+  order: Order;
+  busy: boolean;
+  onChange?: (pricingGroupId: string | null) => void;
+}) {
+  const groups = useQuery(pricingQuery());
+  const picked = groups.data?.items.find((group) => group.id === order.pricingGroupId);
+  if (!onChange) return <>{picked?.name ?? order.automaticPricingGroupName ?? '—'}</>;
+  const choices = [
+    { id: null as string | null, name: `${order.automaticPricingGroupName ?? 'Customer’s group'} (automatic)` },
+    ...(groups.data?.items ?? []).map(({ id, name }) => ({ id: id as string | null, name })),
+  ];
+  return (
+    <Dropdown
+      id="order-pays-as"
+      titleText="Pays as"
+      hideLabel
+      label="Pays as"
+      size="sm"
+      disabled={busy || groups.isPending}
+      items={choices}
+      itemToString={(choice) => choice?.name ?? ''}
+      selectedItem={choices.find((choice) => choice.id === order.pricingGroupId) ?? choices[0]}
+      onChange={({ selectedItem }) => {
+        if (selectedItem && selectedItem.id !== order.pricingGroupId) onChange(selectedItem.id);
+      }}
+    />
+  );
+}
+
 /** Who pays and the history. */
-export function CustomerCard({ order, action }: { order: Order; action?: ReactNode }) {
+export function CustomerCard({
+  order,
+  action,
+  canReadPrices,
+  busy,
+  onPaysAs,
+}: {
+  order: Order;
+  action?: ReactNode;
+  canReadPrices: boolean;
+  busy: boolean;
+  /** Set for people who may change prices while the order is a draft. */
+  onPaysAs?: (pricingGroupId: string | null) => void;
+}) {
   return (
     <StackCard title="Customer" action={action}>
       <dl className="sales-summary">
@@ -93,6 +187,14 @@ export function CustomerCard({ order, action }: { order: Order; action?: ReactNo
           <dt>Type</dt>
           <dd>{customerKindLabel(order.customerKind)}</dd>
         </div>
+        {canReadPrices && (onPaysAs || order.pricingGroupId) && (
+          <div className="sales-summary__field">
+            <dt>Pays as</dt>
+            <dd>
+              <PaysAs order={order} busy={busy} onChange={onPaysAs} />
+            </dd>
+          </div>
+        )}
         <div>
           <dt>Created</dt>
           <dd>

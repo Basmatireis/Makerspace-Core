@@ -239,8 +239,14 @@ func (e *env) seed() {
 	}
 	must(logbook.CreatePricingRule(ctx, p, group.ID, machinelogbook.PricingRuleMachineMeasure, &embroidery.ID,
 		nil, ptr("stitches"), "0.1", nil))
-	must(logbook.SetRolePricingGroups(ctx, p, []machinelogbook.RolePricingGroupInput{
-		{RoleID: supervisor.ID, PricingGroupID: group.ID, Priority: 10},
+	reduced := must(logbook.CreatePricingGroup(ctx, p, "Reduced", nil, false, nil))
+	early := must(logbook.CreatePricingGroup(ctx, p, "Early", nil, false, nil))
+	must(logbook.OrderPricingGroups(ctx, p, []uuid.UUID{early.ID, reduced.ID}, nil))
+	must(logbook.SetPricingMember(ctx, p, machinelogbook.PricingMemberInput{
+		RoleID: &supervisor.ID, PricingGroupID: &reduced.ID,
+	}, nil))
+	must(logbook.SetPricingMember(ctx, p, machinelogbook.PricingMemberInput{
+		Kind: ptr(machinelogbook.OrganizationInstitute), PricingGroupID: &early.ID,
 	}, nil))
 	must(e.s.Staffing.UpdateRules(ctx, p, staffing.UpdateInput{
 		ExpectedVersion: 1, SupervisorMinimum: 3, TraineeMinimum: 2, TraineeReadyAfter: 4, WarningWindowDays: 10,
@@ -289,7 +295,8 @@ func (e *env) seed() {
 		ReplyToEmail: "lab@example.test", ExpectedVersion: wiref.Version,
 	}, nil))
 	printingCompetency := must(e.s.Trainings.CreateCompetencyCategory(ctx, p, trainings.CompetencyCategoryInput{
-		Name: "3D printing", Description: ptr("FDM and resin"), Active: true, ShowOnWebsite: ptr(false), SortOrder: 10,
+		Name: "3D printing", Description: ptr("FDM and resin"), Active: true, ShowOnWebsite: ptr(false),
+		WebsiteIcon: ptr("printer"), WebsiteDrawing: ptr("filament_printer_large"), SortOrder: 10,
 	}, nil))
 	electronics := must(e.s.Trainings.CreateCompetencyCategory(ctx, p, trainings.CompetencyCategoryInput{
 		Name: "Electronics", Active: false, SortOrder: 20,

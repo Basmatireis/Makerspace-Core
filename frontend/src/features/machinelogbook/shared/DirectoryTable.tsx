@@ -162,7 +162,12 @@ type CommonProps<T extends { id: string }> = {
    * Groups consecutive rows (for example the entries of one day): `of` names a row's group, and before the first row of
    * each group a head row with the cells `head` returns is inserted. The cells must span all columns.
    */
-  groups?: { of: (row: T) => string; head: (group: string) => ReactNode };
+  groups?: {
+    of: (row: T) => string;
+    head: (group: string) => ReactNode;
+    /** With it the groups keep this order and sorting happens inside them. */
+    rank?: (row: T) => number;
+  };
 };
 
 type ClientProps<T extends { id: string }> = {
@@ -230,6 +235,7 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
   useEffect(() => () => window.clearTimeout(searchTimer.current), []);
 
   const clientRows = server ? null : props.rows;
+  const rank = groups?.rank;
   const searchText = server ? null : props.searchText;
   // Filters and sorts the whole client-side table, so it is recomputed only when rows, sort or search change.
   const clientVisible = useMemo(() => {
@@ -238,9 +244,11 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
     const direction = clientSort.direction === 'ASC' ? 1 : -1;
     const term = search.toLowerCase();
     const filtered = term ? clientRows.filter((row) => searchText(row).toLowerCase().includes(term)) : [...clientRows];
-    if (!column?.sortValue) return filtered;
-    const value = column.sortValue;
+    if (!column?.sortValue && !rank) return filtered;
+    const value = column?.sortValue ?? (() => 0);
     return filtered.sort((a, b) => {
+      const place = rank ? rank(a) - rank(b) : 0;
+      if (place) return place;
       const x = value(a);
       const y = value(b);
       return (
@@ -249,7 +257,7 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
           : String(x).localeCompare(String(y), 'en', { numeric: true })) * direction
       );
     });
-  }, [clientRows, columns, clientSort, search, searchText]);
+  }, [clientRows, columns, clientSort, search, searchText, rank]);
 
   const matching = server ? props.total : clientVisible.length;
   const pageSize = pageSizes.includes(Number(url.get('pageSize'))) ? Number(url.get('pageSize')) : defaultPageSize;

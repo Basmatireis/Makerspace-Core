@@ -10,8 +10,10 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
+	machinelogbookdb "github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook/db"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopspring/decimal"
 )
@@ -285,8 +287,12 @@ func (f *jobFixture) retime(t *testing.T, job MachineJob, startsAt, endsAt time.
 	return *result.Job
 }
 
+// adjust sets a price on the job. What only older jobs still have, such as a discount, is stored directly.
 func (f *jobFixture) adjust(t *testing.T, job MachineJob, kind PriceAdjustmentKind, value string) MachineJob {
 	t.Helper()
+	if kind != AdjustmentFixed || (value != "0" && job.PricingStatus != PricingIncomplete) {
+		return f.storeOldAdjustment(t, job, kind, value)
+	}
 	adjusted, err := f.s.SetJobPriceAdjustment(
 		t.Context(),
 		f.p,
@@ -825,6 +831,35 @@ func TestReplaceRunUsagesCompensatesInventory(t *testing.T) {
 	}
 }
 
+func (f *jobFixture) storeOldAdjustment(t *testing.T, job MachineJob, kind PriceAdjustmentKind, value string) MachineJob {
+	t.Helper()
+	q := machinelogbookdb.New(f.pool)
+	row, err := q.GetMachineJobForUpdate(t.Context(), job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, reason := string(kind), "test adjustment"
+	row.PriceAdjustmentKind = &stored
+	row.PriceAdjustmentValue = numericFromDecimal(decimal.RequireFromString(value))
+	if _, err = q.SetMachineJobPriceAdjustment(t.Context(), machinelogbookdb.SetMachineJobPriceAdjustmentParams{
+		Kind:            &stored,
+		Value:           row.PriceAdjustmentValue,
+		Reason:          &reason,
+		ActorAccountID:  &f.p.AccountID,
+		AdjustedAt:      pgtype.Timestamptz{Time: time.Now(), Valid: true},
+		EffectivePrice:  effectivePriceForRow(row, row.CalculatedPrice),
+		ID:              job.ID,
+		ExpectedVersion: job.Version,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := f.s.loadJob(t.Context(), job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return updated
+}
+
 func TestPriceAdjustmentKinds(t *testing.T) {
 	f := newJobFixture(t)
 	ctx := t.Context()
@@ -898,6 +933,18 @@ func TestPriceAdjustmentKinds(t *testing.T) {
 			t.Fatalf("%+v accepted: %v", invalid, err)
 		}
 	}
+	// Discounts and other prices belong to the order; a job can only be free or get a price it lacks.
+	for _, moved := range []struct {
+		kind  PriceAdjustmentKind
+		value string
+	}{{"fixed", "7.5"}, {"discount_percent", "15"}, {"discount_amount", "1"}, {"multiplier", "2"}} {
+		if _, err := f.s.SetJobPriceAdjustment(
+			ctx, f.p, job.ID, job.Version, moved.kind, moved.value, "r", &f.request,
+		); !apperror.IsCode(err, "price_change_on_order") {
+			t.Fatalf("%+v on a priced job: %v", moved, err)
+		}
+	}
+	job = f.adjust(t, job, "fixed", "0")
 	if _, err := f.s.SetJobPriceAdjustment(
 		ctx,
 		f.p,

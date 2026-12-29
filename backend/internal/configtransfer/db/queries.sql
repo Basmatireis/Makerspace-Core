@@ -103,7 +103,7 @@ WHERE m.deleted_at IS NULL
 ORDER BY lower(m.name), m.id;
 
 -- name: ListPricingGroups :many
-SELECT id, name, description, active, is_default, version FROM pricing_groups ORDER BY lower(name), id;
+SELECT id, name, description, active, is_default, position, version FROM pricing_groups ORDER BY is_default, position, lower(name), id;
 
 -- name: ListActivePricingRules :many
 SELECT r.id, r.pricing_group_id, r.kind, mt.name AS process_name, mat.name AS material_type_name,
@@ -117,11 +117,17 @@ WHERE r.active AND r.kind <> 'stock_article'
 ORDER BY r.pricing_group_id, r.kind, lower(COALESCE(mt.name, mat.name)), lower(v.name) NULLS FIRST, r.measure, r.id;
 
 -- name: ListRolePricingGroups :many
-SELECT r.id AS role_id, r.name AS role_name, g.id AS pricing_group_id, g.name AS pricing_group_name, rpg.priority
+SELECT r.id AS role_id, r.name AS role_name, g.id AS pricing_group_id, g.name AS pricing_group_name
 FROM role_pricing_groups rpg
 JOIN roles r ON r.id = rpg.role_id
 JOIN pricing_groups g ON g.id = rpg.pricing_group_id
-ORDER BY rpg.priority DESC, r.id;
+ORDER BY lower(r.name), r.id;
+
+-- name: ListOrganizationKindPricingGroups :many
+SELECT k.organization_kind, g.id AS pricing_group_id, g.name AS pricing_group_name
+FROM organization_kind_pricing_groups k
+JOIN pricing_groups g ON g.id = k.pricing_group_id
+ORDER BY k.organization_kind;
 
 -- name: GetStaffingRules :one
 SELECT supervisor_minimum, trainee_minimum, trainee_ready_after, warning_window_days, count_by, default_deadline,
@@ -208,7 +214,7 @@ SELECT enabled, recipient_email, cc_emails, reply_to_email, mail_subject, mail_i
 FROM wiref_delivery_settings WHERE singleton = true;
 
 -- name: ListCompetencyCategories :many
-SELECT c.id, c.name, c.description, c.active, c.show_on_website, c.sort_order, c.version,
+SELECT c.id, c.name, c.description, c.active, c.show_on_website, c.website_icon, c.website_drawing, c.sort_order, c.version,
        (SELECT count(*) FROM training_competencies tc WHERE tc.competency_id = c.id)::bigint AS training_count
 FROM competency_categories c ORDER BY lower(c.name), c.id;
 

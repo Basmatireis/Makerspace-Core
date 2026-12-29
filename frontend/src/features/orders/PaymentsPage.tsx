@@ -28,7 +28,6 @@ export function PaymentsPage() {
       className="sales-page"
       title="Payments"
       width="wide"
-      breadcrumbs={[{ label: 'Sales & payments', to: '/orders' }, { label: 'Payments' }]}
       tabs={
         sections.length > 1 ? (
           <PageSectionTabs

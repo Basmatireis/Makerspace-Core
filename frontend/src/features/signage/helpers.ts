@@ -50,6 +50,12 @@ const bodyOf = (error: unknown): ErrorBody | undefined =>
 export const isStaleWrite = (error: unknown) =>
   error instanceof ApiError && error.status === 409 && bodyOf(error)?.code === 'stale_write';
 
+/** Displays share their names with all managed devices, revoked ones included; another one has this name. */
+export const isNameTaken = (error: unknown) =>
+  error instanceof ApiError && error.status === 409 && bodyOf(error)?.code === 'managed_device_name_taken';
+export const NAME_TAKEN =
+  'Another display or device already has this name, perhaps a revoked one. Choose another name, or see Settings › Devices & sessions › Managed devices.';
+
 export type SignageReference = { kind: string; id: string; name: string };
 
 /** The references that block a delete (409 `signage_in_use`), or null for any other error. */

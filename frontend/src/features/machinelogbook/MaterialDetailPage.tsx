@@ -10,7 +10,7 @@ import { Fact, FactsGrid, FactTiles } from '../../app/components/Facts';
 import { PageShell } from '../../app/PageShell';
 import { EmptyState } from '../../app/PageState';
 import { ArticleDialogs, useArticlePermissions, type ArticleDialog } from './components/articleActions';
-import { ArticleTags, minimumHelper, stockHelper } from './components/ArticlePanel';
+import { ArticleTags, minimumHelper, stockHelper } from './components/articleHead';
 import {
   ColorSwatch,
   formatQuantity,
@@ -25,21 +25,19 @@ import {
 import { articleUnitLabel } from './units';
 import { InventoryLedgerTable } from './components/InventoryLedgerTable';
 import { MountLink, nfcTagOf, remainingOf, SpoolRemaining } from './components/spoolShared';
-import { SpoolDialogs, spoolActionsFor, useSpoolPermissions, type SpoolDialog } from './components/spoolActions';
+import { useSpoolPermissions } from './shared/useSpoolPermissions';
+import { SpoolDialogs, spoolActionsFor, type SpoolDialog } from './components/spoolActions';
 import { allTransactionsQuery } from './inventoryQueries';
 import { materialQuery } from './queries';
 import { attentionDirectoryColumn, DirectoryTable, type Column } from './shared/DirectoryTable';
 import { formatMoney } from './shared/format';
-import { machineLogbookPaths } from './shared/paths';
+import { inventorySelectionPath, machineLogbookPaths } from './shared/paths';
 import { QueryBoundary } from './shared/QueryBoundary';
 import { useCan } from './shared/useCan';
 import { allSpoolsQuery } from './spoolData';
 import './styles/inventory.scss';
 
-const crumbs = [
-  { label: 'Workshop', to: machineLogbookPaths.home() },
-  { label: 'Inventory', to: machineLogbookPaths.inventory() },
-];
+const crumbs = [{ label: 'Inventory', to: machineLogbookPaths.inventory() }];
 
 function SpoolsSection({ material, onRegister }: { material: Material; onRegister?: () => void }) {
   const allowedSpool = useSpoolPermissions();
@@ -215,11 +213,7 @@ function MaterialDetail({ material }: { material: Material }) {
       title={material.name}
       titleAdornment={<ArticleTags material={material} size="md" />}
       width="wide"
-      breadcrumbs={[
-        crumbs[0],
-        { label: 'Inventory', to: machineLogbookPaths.inventory(listTab) },
-        { label: material.name },
-      ]}
+      breadcrumbs={[{ label: 'Inventory', to: machineLogbookPaths.inventory(listTab) }]}
       actions={actions}
     >
       <div className="mj-stack">
@@ -312,14 +306,14 @@ function MaterialDetail({ material }: { material: Material }) {
               title="Prices"
               action={
                 can('pricing.read') ? (
-                  <Button kind="ghost" size="sm" as={Link} to="/pricing">
-                    Pricing
+                  <Button kind="ghost" size="sm" as={Link} to={inventorySelectionPath('articles', material.id)}>
+                    Change
                   </Button>
                 ) : undefined
               }
             >
               {material.prices.length === 0 ? (
-                <p className="mj-secondary">No sale price in any pricing group, so it cannot be sold on an order.</p>
+                <p className="mj-secondary">No price, so it cannot be sold on an order.</p>
               ) : (
                 <FactsGrid columns={2}>
                   {material.prices.map((price) => (
@@ -335,8 +329,8 @@ function MaterialDetail({ material }: { material: Material }) {
               )}
               <p className="mj-secondary">
                 {material.machineUse
-                  ? `Runs use the ${material.materialTypeName} rate; prices for selling from stock are set per pricing group under Sales → Pricing.`
-                  : 'Set per pricing group under Sales → Pricing, for the article or its whole category; used when the article is sold on an order.'}
+                  ? 'Used for machine jobs and when it is sold on an order.'
+                  : 'Used when it is sold on an order.'}
               </p>
             </StackCard>
             <StackCard title="Facts">

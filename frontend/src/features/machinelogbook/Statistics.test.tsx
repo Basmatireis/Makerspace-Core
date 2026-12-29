@@ -150,13 +150,11 @@ describe('Statistics page', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('sits under Administration in the breadcrumb, without a link', async () => {
+  it('has no breadcrumb, because the side navigation already shows where it is', async () => {
     serve();
     renderRoute(<StatisticsPage />);
     await screen.findByLabelText('Key figures');
-    const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    expect(within(trail).getByText('Administration')).toBeInTheDocument();
-    expect(within(trail).queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument();
   });
 
   it('requests the six month default with an exclusive end and shows key figures with changes', async () => {

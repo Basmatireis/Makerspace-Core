@@ -1,12 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import {
   Button,
-  DataTable,
   Dropdown,
   IconButton,
   InlineNotification,
   Modal,
-  OverflowMenu,
   OverflowMenuItem,
   Stack,
   Table,
@@ -18,7 +16,6 @@ import {
   TableRow,
   TableToolbar,
   TableToolbarContent,
-  Tag,
   TextInput,
   Toggle,
 } from '@carbon/react';
@@ -28,23 +25,24 @@ import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import type { Process, ProcessIntegration, ProcessMeasure } from '../../../api/generated/models';
 import { createProcess, updateProcess } from '../../../api/generated/machines/machines';
 import { ApiError } from '../../../api/http-client';
+import { DetailPanel } from '../../../app/components/DetailPanel';
 import { DecimalField } from '../../../app/DecimalField';
 import { decimalNumber, decimalText, decimalValidator } from '../../../app/decimalInput';
 import { EmptyState } from '../../../app/PageState';
+import { MachineArt } from '../../machines/MachineArt';
+import { artOf } from '../../machines/machineModel';
+import { ListAndSide } from '../inventory/ListAndSide';
+import { PanelHero } from '../inventory/PanelHero';
+import { PriceFigure, PriceLines } from '../inventory/PriceLines';
+import { measureLevel, rateFor, runtimeLevel, usePriceBook } from '../inventory/prices';
 import { integrationLabel, measureText } from '../processConfig';
 import { machineLogbookKeys, machinesQuery, processesQuery } from '../queries';
 import { QueryBoundary } from '../shared/QueryBoundary';
 import { useNotify } from '../shared/toasts';
 import { useCan } from '../shared/useCan';
+import { useSelectedRow } from './articleActions';
 import '../styles/machines.scss';
-
-const headers = [
-  { key: 'name', header: 'Name' },
-  { key: 'integration', header: 'Integration' },
-  { key: 'measures', header: 'Measures' },
-  { key: 'status', header: 'Status' },
-  { key: 'machines', header: 'Machines' },
-];
+import '../styles/inventory.scss';
 
 const MEASURE_KEY = /^[a-z][a-z0-9_]{1,39}$/;
 const MAX_MEASURES = 20;
@@ -330,15 +328,91 @@ function ProcessModal({
   );
 }
 
-export function ProcessesTab({ switcher }: { switcher?: ReactNode }) {
+/** One process: its prices per hour of machine time and per block of each measure. */
+function ProcessSide({
+  process,
+  machines,
+  book,
+  menu,
+  onClose,
+}: {
+  process: Process;
+  /** How many machines run it; undefined until that is known. */
+  machines?: number;
+  book: ReturnType<typeof usePriceBook>;
+  menu: ReactNode[];
+  onClose: () => void;
+}) {
+  const prices = [
+    { key: 'runtime', title: 'Machine time', level: runtimeLevel(process.id), unit: 'h' },
+    ...process.measures.map((measure) => ({
+      key: measure.key,
+      title: measure.label,
+      level: measureLevel(process.id, measure.key),
+      unit: `${measure.blockSize === 1 ? '' : `${measure.blockSize} `}${measure.unit}`,
+    })),
+  ];
+  return (
+    <DetailPanel className="inv-side">
+      <PanelHero
+        art={
+          <span className="inv-hero__drawing">
+            <MachineArt art={artOf(process.name)} />
+          </span>
+        }
+        title={process.name}
+        subtitle={[
+          integrationLabel(process.integration),
+          machines !== undefined && `${machines} ${machines === 1 ? 'machine' : 'machines'}`,
+          !process.active && 'inactive',
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+        menu={menu}
+        onClose={onClose}
+      />
+      {!process.active && (
+        <section>
+          <p className="inv-quiet">Stays on its machines but can&apos;t be chosen for new ones.</p>
+        </section>
+      )}
+      {book.book ? (
+        prices.map((price) => (
+          <section key={price.key}>
+            <h3>{price.title}</h3>
+            <PriceLines
+              id={`price-${price.key}`}
+              book={book.book!}
+              levels={[price.level]}
+              unit={price.unit}
+              canManage={book.canManage}
+            />
+          </section>
+        ))
+      ) : (
+        <section>
+          <p className="inv-quiet">
+            {book.query.isError ? 'The prices could not be loaded.' : 'You need permission to see price groups.'}
+          </p>
+        </section>
+      )}
+    </DetailPanel>
+  );
+}
+
+export function ProcessesTab() {
   const can = useCan();
   const client = useQueryClient();
   const notify = useNotify();
   const canManage = can('machines.manage');
+  const [selected, select] = useSelectedRow();
   const [dialog, setDialog] = useState<{ process?: Process } | null>(null);
   const processes = useQuery(processesQuery());
   const machines = useQuery(machinesQuery({ pageSize: 100 }));
+  const prices = usePriceBook();
   const items = processes.data?.items ?? [];
+  const current = items.find((item) => item.id === selected);
+  const toggle = (id: string) => select(id === selected ? null : id);
   const count = (id: string) => (machines.data?.items ?? []).filter((machine) => machine.process.id === id).length;
   const patch = useMutation({
     mutationFn: ({ process, ...change }: { process: Process; active?: boolean }) =>
@@ -358,89 +432,119 @@ export function ProcessesTab({ switcher }: { switcher?: ReactNode }) {
         subtitle: `${process.name} may have changed. Reload the list and try again.`,
       }),
   });
+  const menuOf = (process: Process) =>
+    canManage
+      ? [
+          <OverflowMenuItem key="edit" itemText="Edit process" onClick={() => setDialog({ process })} />,
+          <OverflowMenuItem
+            key="active"
+            itemText={process.active ? 'Deactivate' : 'Activate'}
+            disabled={patch.isPending}
+            onClick={() => patch.mutate({ process, active: !process.active })}
+          />,
+        ]
+      : [];
 
   return (
-    <div className="mj-stack">
+    <>
       <QueryBoundary query={processes} errorMessage="The processes could not be loaded.">
-        <DataTable rows={items.map((item) => ({ id: item.id }))} headers={headers}>
-          {({ rows, headers: tableHeaders, getRowProps, getTableProps }) => (
-            <TableContainer className="mj-table-container">
+        <ListAndSide
+          chosen={current !== undefined}
+          label="Process details"
+          side={
+            current ? (
+              <ProcessSide
+                key={current.id}
+                process={current}
+                machines={machines.isSuccess ? count(current.id) : undefined}
+                book={prices}
+                menu={menuOf(current)}
+                onClose={() => select(null)}
+              />
+            ) : (
+              <DetailPanel className="inv-side inv-none">
+                <p>Pick a process to see and change its prices.</p>
+              </DetailPanel>
+            )
+          }
+        >
+          <TableContainer className="mj-table-container">
+            {canManage && (
               <TableToolbar aria-label="Processes toolbar">
-                {switcher}
                 <TableToolbarContent>
-                  {canManage && (
-                    <Button kind="primary" size="lg" renderIcon={Add} onClick={() => setDialog({})}>
-                      Add process
-                    </Button>
-                  )}
+                  <Button kind="primary" size="lg" renderIcon={Add} onClick={() => setDialog({})}>
+                    Add process
+                  </Button>
                 </TableToolbarContent>
               </TableToolbar>
-              <Table {...getTableProps()} aria-label="Processes">
-                <TableHead>
-                  <TableRow>
-                    {tableHeaders.map((header) => (
-                      <TableHeader key={header.key}>{header.header}</TableHeader>
-                    ))}
-                    {canManage && <TableHeader aria-label="Actions" />}
+            )}
+            <Table aria-label="Processes" size="lg" className="inv-processes">
+              <TableHead>
+                <TableRow>
+                  <TableHeader>Name</TableHeader>
+                  <TableHeader className="mj-hide-narrow">Machines</TableHeader>
+                  {prices.book && <TableHeader>Machine time</TableHeader>}
+                  <TableHeader className="mj-hide-narrow">Measures</TableHeader>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {items.map((process) => (
+                  <TableRow
+                    key={process.id}
+                    className="mj-row-clickable"
+                    onClick={(event) => {
+                      if (!(event.target as HTMLElement).closest('button')) toggle(process.id);
+                    }}
+                  >
+                    <TableCell>
+                      <span className="inv-name">
+                        <MachineArt art={artOf(process.name)} />
+                        <button
+                          type="button"
+                          className={`mj-link-button cds--link${process.id === selected ? ' inv-row-selected' : ''}`}
+                          aria-current={process.id === selected ? 'true' : undefined}
+                          onClick={() => toggle(process.id)}
+                        >
+                          {process.name}
+                        </button>
+                        {!process.active && <span className="mj-secondary">Inactive</span>}
+                      </span>
+                    </TableCell>
+                    <TableCell className="mj-hide-narrow">{machines.isSuccess ? count(process.id) : '—'}</TableCell>
+                    {prices.book && (
+                      <TableCell>
+                        <PriceFigure price={rateFor(prices.book, [runtimeLevel(process.id)])} unit="h" />
+                      </TableCell>
+                    )}
+                    <TableCell className="mj-hide-narrow">
+                      {process.measures.length === 0
+                        ? '—'
+                        : process.measures.map((measure) => {
+                            const unit = `${measure.blockSize === 1 ? '' : `${measure.blockSize} `}${measure.unit}`;
+                            return prices.book ? (
+                              <span key={measure.key} className="inv-measure">
+                                <PriceFigure
+                                  price={rateFor(prices.book, [measureLevel(process.id, measure.key)])}
+                                  unit={unit}
+                                />
+                              </span>
+                            ) : (
+                              <span key={measure.key} className="inv-measure">
+                                {measureText(measure)}
+                              </span>
+                            );
+                          })}
+                    </TableCell>
                   </TableRow>
-                </TableHead>
-                <TableBody>
-                  {rows.map((row) => {
-                    const process = items.find((item) => item.id === row.id)!;
-                    const { key, ...rowProps } = getRowProps({ row });
-                    return (
-                      <TableRow key={key} {...rowProps}>
-                        <TableCell>{process.name}</TableCell>
-                        <TableCell>{integrationLabel(process.integration)}</TableCell>
-                        <TableCell>
-                          {process.measures.length === 0 ? (
-                            '—'
-                          ) : (
-                            <span className="mj-inline">
-                              {process.measures.map((measure) => (
-                                <Tag key={measure.key} size="sm" type="gray">
-                                  {measureText(measure)}
-                                </Tag>
-                              ))}
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Tag size="sm" type={process.active ? 'green' : 'gray'}>
-                            {process.active ? 'Active' : 'Inactive'}
-                          </Tag>
-                        </TableCell>
-                        <TableCell>{machines.isSuccess ? count(process.id) : '—'}</TableCell>
-                        {canManage && (
-                          <TableCell className="cds--table-column-menu">
-                            <OverflowMenu
-                              aria-label={`Actions for ${process.name}`}
-                              iconDescription={`Actions for ${process.name}`}
-                              flipped
-                              size="sm"
-                            >
-                              <OverflowMenuItem itemText="Edit" onClick={() => setDialog({ process })} />
-                              <OverflowMenuItem
-                                itemText={process.active ? 'Deactivate' : 'Activate'}
-                                disabled={patch.isPending}
-                                onClick={() => patch.mutate({ process, active: !process.active })}
-                              />
-                            </OverflowMenu>
-                          </TableCell>
-                        )}
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-              {items.length === 0 && (
-                <EmptyState title="No processes yet" description="Add a process to start adding machines." />
-              )}
-            </TableContainer>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+          {processes.isSuccess && items.length === 0 && (
+            <EmptyState title="No processes yet" description="Add a process to start adding machines." />
           )}
-        </DataTable>
+        </ListAndSide>
       </QueryBoundary>
-      <p className="mj-secondary">Inactive processes stay on existing machines but can't be chosen for new ones.</p>
       {dialog && (
         <ProcessModal
           key={dialog.process?.id ?? 'new'}
@@ -449,6 +553,6 @@ export function ProcessesTab({ switcher }: { switcher?: ReactNode }) {
           onClose={() => setDialog(null)}
         />
       )}
-    </div>
+    </>
   );
 }

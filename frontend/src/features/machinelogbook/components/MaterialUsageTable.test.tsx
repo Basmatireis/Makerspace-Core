@@ -1,13 +1,17 @@
+import { http, HttpResponse } from 'msw';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderRoute } from '../../../test/render';
 import { recordedRun, usage } from '../../../test/machineRuns';
+import { server } from '../../../test/server';
+import { unregisteredSpool } from '../inventoryTestData';
 import { MaterialUsageTable } from './MaterialUsageTable';
 
+const auth = vi.hoisted(() => ({ permissions: ['machine_jobs.read'] }));
 vi.mock('../../auth/auth', () => ({
   useCurrentUser: () => ({
-    permissions: ['machine_jobs.read'],
+    permissions: auth.permissions,
     person: { id: '0192f6f8-743e-7c77-a349-cd07c3e8ffff' },
   }),
 }));
@@ -24,7 +28,42 @@ const reportedLine = {
   segments: [],
 };
 
+afterEach(() => {
+  auth.permissions = ['machine_jobs.read'];
+});
+
 describe('material usage table', () => {
+  it('names an unregistered spool and offers to confirm it, by permission', async () => {
+    const waiting = unregisteredSpool();
+    server.use(
+      http.get('*/api/v1/filament-spools/unregistered', () => HttpResponse.json({ items: [waiting] })),
+      http.get('*/api/v1/printers/detected-spool-tags', () => HttpResponse.json({ items: [] })),
+    );
+    const run = recordedRun({
+      usages: [],
+      reportedUsageItems: [
+        { ...reportedLine, unregisteredSpool: { id: waiting.id, name: 'PLA Basic', colorHex: '0A2989' } },
+      ],
+    });
+    const first = renderRoute(<MaterialUsageTable runs={[run]} showRun={false} description="All runs" />);
+    expect(screen.getByText('PLA Basic')).toBeInTheDocument();
+    expect(screen.getByText('Spool not confirmed')).toBeInTheDocument();
+    expect(screen.queryByText('Not mapped')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Confirm spool' })).not.toBeInTheDocument();
+    first.unmount();
+
+    auth.permissions = [
+      'machine_jobs.read',
+      'machines.read',
+      'inventory.read',
+      'inventory.correct',
+      'inventory.articles.manage',
+      'filament_spools.manage',
+    ];
+    renderRoute(<MaterialUsageTable runs={[run]} showRun={false} description="All runs" />);
+    expect(await screen.findByRole('button', { name: 'Confirm spool' })).toBeInTheDocument();
+  });
+
   it('lists booked usage and unmapped report lines of a job and maps a line without opening the run', async () => {
     const booked = recordedRun({ usages: [usage({ spoolDisplayId: 'S-617', materialName: 'PLA White' })] });
     const unmapped = recordedRun({

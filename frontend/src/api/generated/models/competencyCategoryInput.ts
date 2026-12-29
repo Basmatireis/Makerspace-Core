@@ -18,6 +18,8 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { CompetencyIcon } from './competencyIcon';
+import type { EventDrawing } from './eventDrawing';
 
 export interface CompetencyCategoryInput {
   /**
@@ -33,6 +35,10 @@ export interface CompetencyCategoryInput {
   active: boolean;
   /** Absent means true. */
   showOnWebsite?: boolean;
+  /** Absent or null lets the website pick one by the name. */
+  websiteIcon?: CompetencyIcon | null;
+  /** Absent or null lets the website pick one by the name. */
+  websiteDrawing?: EventDrawing | null;
   /**
      * @minimum -10000
      * @maximum 10000

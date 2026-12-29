@@ -32,6 +32,12 @@ function DayCell({ day, row, column, language }: { day: PosterDay; row: number; 
   return (
     <div className={dayClass(day)} style={{ gridRow: row, gridColumn: column }}>
       <span className="po-m po-day__number">{day.day}</span>
+      {/* A weekend column has room for the word only below the number. */}
+      {day.today && !(day.weekend && (hours || holiday)) && (
+        <span className="po-m po-day__today" style={{ insetInlineStart: day.weekend ? 5 : day.day < 10 ? 53 : 72 }}>
+          {WORDS[language].today}
+        </span>
+      )}
       {hours && (
         <div className="po-k po-day__hours" style={{ fontSize: `${fitSize(hours, inner, 118)}px` }}>
           <span>{hours[0]}</span>

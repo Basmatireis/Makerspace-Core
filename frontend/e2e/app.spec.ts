@@ -471,6 +471,11 @@ async function installApi(page: Page, state: ApiState) {
       return;
     }
 
+    if (path === '/api/v1/auth/email-code/finish' && request.method() === 'POST') {
+      await json(route, { waiting: true });
+      return;
+    }
+
     if (path === '/api/v1/auth/email-code/login' && request.method() === 'POST') {
       const body = request.postDataJSON() as { email: string; code: string };
       if (body.code !== '123456') {
@@ -723,13 +728,18 @@ async function expectNoVerticalPageOverflow(page: Page) {
 }
 
 async function expectShellHeaderAndContentAligned(page: Page) {
-  const shell = page.locator('[data-page-shell]');
-  const header = shell.locator(':scope > .page-header');
-  const content = shell.locator(':scope > .page-shell__content');
-  const [headerBounds, contentBounds] = await Promise.all([header.boundingBox(), content.boundingBox()]);
-  if (!headerBounds || !contentBounds) throw new Error('Could not measure the page shell.');
-  expect(Math.abs(headerBounds.x - contentBounds.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(headerBounds.width - contentBounds.width)).toBeLessThanOrEqual(1);
+  // The title stands in the application header, in line with the content, which starts right below it.
+  const appHeader = page.locator('.cds--header');
+  const title = appHeader.locator('.page-header__title');
+  const content = page.locator('[data-page-shell] > .page-shell__content');
+  const [appHeaderBounds, titleBounds, contentBounds] = await Promise.all([
+    appHeader.boundingBox(),
+    title.boundingBox(),
+    content.boundingBox(),
+  ]);
+  if (!appHeaderBounds || !titleBounds || !contentBounds) throw new Error('Could not measure the page shell.');
+  expect(Math.abs(titleBounds.x - contentBounds.x)).toBeLessThanOrEqual(1);
+  expect(contentBounds.y - (appHeaderBounds.y + appHeaderBounds.height)).toBeLessThanOrEqual(64);
 }
 
 test('signs in, renders the protected shell, and passes an accessibility scan', async ({ page }) => {
@@ -749,7 +759,7 @@ test('signs in, renders the protected shell, and passes an accessibility scan', 
 
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByRole('heading', { name: /^(Still up|Good (morning|afternoon|evening)), Ada$/ })).toBeVisible();
-  await expect(page.getByLabel('Breadcrumb').getByText('Dashboard', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Breadcrumb')).toHaveCount(0);
   await expect(page.locator('[data-page-shell]')).toHaveAttribute('data-page-width', 'wide');
   await expectShellHeaderAndContentAligned(page);
   await expectNoHorizontalPageOverflow(page);
@@ -779,6 +789,14 @@ for (const [colorScheme, width] of [
     await expect(page.locator('.login-page__canvas')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Play animation' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+    // Style sheets of lazily loaded pages repeat Carbon's button rules after the app's own.
+    await page.addStyleTag({ content: '.cds--btn { inline-size: max-content; max-inline-size: 20rem; }' });
+    const field = await visibleBoundingBox(page.getByLabel('Email', { exact: true }), 'email field');
+    const alternative = await visibleBoundingBox(
+      page.getByRole('button', { name: 'Sign in by email' }),
+      'email sign-in button',
+    );
+    expect(alternative.width).toBeCloseTo(field.width, 0);
     await expectNoHorizontalPageOverflow(page);
     await expectNoSeriousAccessibilityViolations(page);
   });
@@ -911,7 +929,6 @@ test('renders the Staffing people table with to-dos, filters and a person panel'
 
   await page.goto('/people/staffing');
   await expect(page.getByRole('heading', { name: 'Staffing', level: 1 })).toBeVisible();
-  await expect(page.getByLabel('Breadcrumb').getByText('Staffing', { exact: true })).toBeVisible();
   const tabs = page.getByRole('tablist', { name: 'Staffing sections' });
   await expect(tabs.getByRole('tab', { name: 'People' })).toHaveAttribute('aria-selected', 'true');
   await expect(tabs.getByRole('tab', { name: 'Rules' })).toBeVisible();
@@ -1272,7 +1289,7 @@ test('wraps a long name in the page header at 390px without page overflow', asyn
   await expect(heading).toBeVisible();
   // The whole name can be read: it wraps instead of ending in an ellipsis.
   expect(await heading.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await expect(page.getByLabel('Breadcrumb').getByText(/Grace Alexandra/)).toBeVisible();
+  await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: 'People' })).toBeVisible();
   await expectNoHorizontalPageOverflow(page);
 });
 
@@ -1316,17 +1333,8 @@ test('keeps the page header readable over light, dark, and detailed backgrounds'
       .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-background-image')))
       .toContain('data:image/svg+xml');
 
-    const header = page.locator('.page-shell > .page-header');
-    const main = page.locator('#main-content');
-    const [headerBounds, mainBounds, headerBackground] = await Promise.all([
-      header.boundingBox(),
-      main.boundingBox(),
-      header.evaluate((element) => getComputedStyle(element).backgroundColor),
-    ]);
-    if (!headerBounds || !mainBounds) throw new Error('Could not measure the branded page frame.');
-    expect(headerBackground).toBe('color(srgb 1 1 1 / 0.94)');
-    expect(headerBounds.x).toBeGreaterThan(mainBounds.x);
-    expect(headerBounds.width).toBeLessThan(mainBounds.width);
+    // The title stands on the dark application header, not on the background image.
+    await expect(page.locator('.cds--header').getByRole('heading', { level: 1 })).toBeVisible();
 
     const contrast = await new AxeBuilder({ page }).include('.page-header').withRules(['color-contrast']).analyze();
     expect(contrast.violations).toEqual([]);

@@ -77,13 +77,12 @@ const targets: Target[] = [
   {
     name: 'Inventory, Filament tab',
     path: `${base}/inventory`,
-    ready: (page) =>
-      page.getByRole('table', { name: 'Articles' }).getByRole('link', { name: 'PLA Black', exact: true }),
+    ready: (page) => page.getByRole('table', { name: 'Articles' }).getByRole('button', { name: /PLA Black/ }),
   },
   {
     name: 'Inventory, Spools tab',
     path: `${base}/inventory?tab=spools`,
-    ready: (page) => page.getByRole('table', { name: 'Spools' }).getByRole('link', { name: 'S-PLA-BLACK-01' }),
+    ready: (page) => page.getByRole('table', { name: 'Spools' }).getByText('S-PLA-BLACK-01'),
   },
   {
     name: 'Inventory, Recycle bin tab',
@@ -93,7 +92,7 @@ const targets: Target[] = [
   {
     name: 'Inventory, Materials tab',
     path: `${base}/inventory?tab=articles`,
-    ready: (page) => page.getByRole('table', { name: 'Articles' }).getByRole('link', { name: 'Birch plywood' }),
+    ready: (page) => page.getByRole('table', { name: 'Articles' }).getByRole('button', { name: /Birch plywood/ }),
   },
   {
     name: 'Material detail (filament)',
@@ -160,7 +159,9 @@ test.describe('dialogs pass axe and fit a 375px phone', () => {
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(375);
     // The footer buttons stay reachable without scrolling the page.
-    const primary = dialog.locator('.cds--modal-footer .cds--btn--primary, .cds--btn--danger').last();
+    const primary = dialog
+      .locator('.cds--modal-footer .cds--btn--primary, .cds--btn--danger, .inv-book__end .cds--btn--primary')
+      .last();
     await expect(primary).toBeInViewport();
     await expectNoAccessibilityViolations(page);
   }
@@ -185,12 +186,12 @@ test.describe('dialogs pass axe and fit a 375px phone', () => {
     await checkDialog(page, page.getByRole('dialog', { name: 'Edit job' }));
   });
 
-  test('adjust price', async ({ page }) => {
+  test('charge nothing', async ({ page }) => {
     await page.goto(`${base}/jobs/${ids.jobSuccess}`);
-    await page.getByRole('button', { name: 'Adjust price' }).click();
+    await page.getByRole('button', { name: 'Charge nothing' }).click();
     await checkDialog(
       page,
-      page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Adjust price' }) }),
+      page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Charge nothing' }) }),
     );
   });
 
@@ -251,14 +252,20 @@ test.describe('dialogs pass axe and fit a 375px phone', () => {
   test('register spool', async ({ page }) => {
     await page.goto(`${base}/inventory?tab=spools`);
     await page.getByRole('button', { name: 'Register spool' }).click();
-    await checkDialog(page, page.getByRole('dialog', { name: 'Register spool' }));
+    // The form stands in the panel; on a phone it takes the place of the list.
+    await expect(page.getByLabel('Spool details').getByRole('heading', { name: 'Register spool' })).toBeVisible();
+    await expectNoAccessibilityViolations(page);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(page.getByLabel('Spool details').getByRole('combobox', { name: 'Article' })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await expectNoAccessibilityViolations(page);
   });
 
   test('retire spool', async ({ page }) => {
     await page.goto(`${base}/inventory/spools/${ids.spoolSingle}`);
     await page.locator('.page-header__actions .cds--overflow-menu').click();
     await page.getByRole('menuitem', { name: 'Retire' }).click();
-    await checkDialog(page, page.getByRole('alertdialog', { name: 'Retire S-PLA-BLACK-02?' }));
+    await checkDialog(page, page.getByRole('dialog', { name: /S-PLA-BLACK-02/ }));
   });
 
   test('weigh spool', async ({ page }) => {
@@ -394,7 +401,7 @@ test.describe('read-only role', () => {
 
     await page.goto(`${base}/inventory`);
     await expect(
-      page.getByRole('table', { name: 'Articles' }).getByRole('link', { name: 'PLA Black', exact: true }),
+      page.getByRole('table', { name: 'Articles' }).getByRole('button', { name: /PLA Black/ }),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Receive stock' })).toHaveCount(0);
 

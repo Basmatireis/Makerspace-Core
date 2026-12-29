@@ -14,6 +14,7 @@ import type {
 import { PermissionId } from '../../api/generated/models';
 import { testQueryClient } from '../../test/render';
 import { server } from '../../test/server';
+import { wideScreen } from '../machines/testWorld';
 import { InventoryPage } from './InventoryPage';
 import { iconButton, invId, material, page, part, partType, plaType, spool, transaction } from './inventoryTestData';
 import { MaterialDetailPage } from './MaterialDetailPage';
@@ -65,22 +66,7 @@ const consumption = transaction({
   spoolDisplayId: 'S-PLA-BASIC-DARK BLUE-01',
 });
 
-const originalMatchMedia = window.matchMedia;
-function panelFits(fits: boolean) {
-  window.matchMedia = vi.fn((query: string) => ({
-    matches: fits && query === '(min-width: 66rem)',
-    media: query,
-    onchange: null,
-    addListener: vi.fn(),
-    removeListener: vi.fn(),
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    dispatchEvent: vi.fn(),
-  })) as unknown as typeof window.matchMedia;
-}
-afterEach(() => {
-  window.matchMedia = originalMatchMedia;
-});
+afterEach(() => wideScreen(false));
 
 const emptyBin: InventoryRecycleBin = { materials: [], spools: [], ledgerEntries: [] };
 
@@ -132,76 +118,162 @@ describe('Inventory page', () => {
     expect(router.state.location.search).toBe('?tab=bin');
   });
 
-  it('lists articles with number, stock split, low stock and the attention flag', async () => {
+  it('lists articles under their material with stock and price, and says what needs a look', async () => {
     auth.permissions = READ;
+    wideScreen(true);
     serve();
     renderAt('/workshop/inventory');
     const table = await screen.findByRole('table', { name: 'Articles' });
-    const row = within(table).getByRole('link', { name: blue.name }).closest('tr') as HTMLElement;
-    expect(within(row).getByText('A-0001')).toBeInTheDocument();
-    expect(within(row).getByText('1,612 g')).toBeInTheDocument();
-    expect(await within(row).findByText('1 spool · 1,000 g loose')).toBeInTheDocument();
-    const lowRow = within(table).getByRole('link', { name: low.name }).closest('tr') as HTMLElement;
-    expect(within(lowRow).getByText(/300 g loose · low/)).toBeInTheDocument();
-    expect(within(lowRow).getByText('Low stock · 300 g left, minimum 500 g')).toBeInTheDocument();
-    // Parts have their own tab; readers get no stock actions.
-    expect(within(table).getByText(insert.name)).toBeInTheDocument();
+    expect(within(table).getByRole('heading', { name: 'PLA' })).toBeInTheDocument();
+    expect(within(table).getByRole('heading', { name: 'Fasteners' })).toBeInTheDocument();
+    const rowOf = (name: string) => within(table).getByRole('button', { name }).closest('tr') as HTMLElement;
+    expect(rowOf(blue.name)).toHaveTextContent('1,612 g');
+    expect(rowOf(blue.name)).toHaveTextContent('€0.04 / g');
+    expect(within(rowOf(low.name)).getByLabelText('Running low')).toBeInTheDocument();
+    expect(within(rowOf(insert.name)).getByText('No price')).toBeInTheDocument();
+    const panel = screen.getByRole('complementary', { name: 'Article details' });
+    expect(within(panel).getByRole('heading', { name: 'Needs a look' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: new RegExp(low.name) })).toBeInTheDocument();
+    // Readers get no stock actions.
     expect(screen.queryByRole('button', { name: 'Receive stock' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'New article' })).not.toBeInTheDocument();
   });
 
-  it('shows the selected article in the panel with prices, spools and the latest ledger entries', async () => {
+  it('shows the selected article in the panel with prices, spools and bookings', async () => {
     auth.permissions = MANAGE;
-    panelFits(true);
     serve();
     const user = userEvent.setup();
     const router = renderAt('/workshop/inventory');
-    expect(await screen.findByText(/Select an article to see its stock/)).toBeInTheDocument();
-    await user.click(await screen.findByRole('link', { name: blue.name }));
+    await user.click(await screen.findByRole('button', { name: blue.name }));
     expect(router.state.location.search).toContain(`selected=${blue.id}`);
-    const panel = await screen.findByRole('complementary', { name: 'Article details' });
-    expect(within(panel).getByRole('heading', { name: 'PLA Basic' })).toBeInTheDocument();
-    expect(within(panel).getByText('A-0001 · Shelf B2')).toBeInTheDocument();
+    const panel = await screen.findByRole('region', { name: 'Article details' });
+    expect(within(panel).getByRole('heading', { name: blue.name })).toBeInTheDocument();
+    expect(within(panel).getByText('Bambu Lab · A-0001')).toBeInTheDocument();
+    expect(within(panel).getByText('Shelf B2')).toBeInTheDocument();
+    // Without pricing.read the price the server resolved.
     expect(within(panel).getByText('Members')).toBeInTheDocument();
-    expect(within(panel).getByText('€40.00 / kg')).toBeInTheDocument();
-    expect(within(panel).getByText('Material type rate')).toBeInTheDocument();
-    expect(await within(panel).findByRole('link', { name: 'S-PLA-BASIC-DARK BLUE-01' })).toBeInTheDocument();
+    expect(within(panel).getByText('€0.04 / g')).toBeInTheDocument();
+    await user.click(within(panel).getByRole('tab', { name: /^Spools/ }));
+    expect(await within(panel).findByRole('link', { name: /S-PLA-BASIC-DARK BLUE-01/ })).toBeInTheDocument();
+    await user.click(within(panel).getByRole('tab', { name: 'History' }));
     expect(await within(panel).findByText('Run consumption')).toBeInTheDocument();
-    expect(within(panel).getByText('−37 g')).toBeInTheDocument();
-    expect(within(panel).getByRole('link', { name: 'Open article' })).toHaveAttribute(
-      'href',
-      machineLogbookPaths.material(blue.id),
-    );
+    expect(within(panel).getByText('−37 g')).not.toHaveClass('is-lost');
+    expect(within(panel).getByText('+2,000 g')).toHaveClass('is-in');
     await user.click(iconButton(panel, 'Close panel'));
     expect(router.state.location.search).not.toContain('selected=');
   });
 
-  it('opens the article page from a row on narrow screens', async () => {
-    auth.permissions = READ;
-    panelFits(false);
+  it('takes stock out and counts it in the panel, with the versions it was opened with', async () => {
+    auth.permissions = MANAGE;
     serve();
-    server.use(http.get(`*/api/v1/materials/${blue.id}`, () => HttpResponse.json(blue)));
-    const user = userEvent.setup();
-    const router = renderAt('/workshop/inventory');
-    const table = await screen.findByRole('table', { name: 'Articles' });
-    await user.click(
-      within(within(table).getByRole('link', { name: blue.name }).closest('tr') as HTMLElement).getByText('Shelf B2'),
+    let taken: unknown;
+    let counted: unknown;
+    server.use(
+      http.post(`*/api/v1/materials/${insert.id}/consumptions`, async ({ request }) => {
+        taken = await request.json();
+        return HttpResponse.json(insert);
+      }),
+      http.post(`*/api/v1/materials/${insert.id}/corrections`, async ({ request }) => {
+        counted = await request.json();
+        return HttpResponse.json(insert);
+      }),
     );
-    await waitFor(() => expect(router.state.location.pathname).toBe(machineLogbookPaths.material(blue.id)));
+    const user = userEvent.setup();
+    renderAt(`/workshop/inventory?selected=${insert.id}`);
+    const panel = await screen.findByRole('region', { name: 'Article details' });
+    await user.click(await within(panel).findByRole('button', { name: 'Take out' }));
+    await user.type(within(panel).getByLabelText(/^Amount/), '999');
+    await user.click(within(panel).getByRole('button', { name: 'Take out' }));
+    expect(await within(panel).findByText(/^Only 240/)).toBeInTheDocument();
+    expect(taken).toBeUndefined();
+    await user.clear(within(panel).getByLabelText(/^Amount/));
+    await user.type(within(panel).getByLabelText(/^Amount/), '12');
+    await user.click(within(panel).getByRole('button', { name: 'Take out' }));
+    await waitFor(() =>
+      expect(taken).toMatchObject({
+        quantity: '12',
+        disposal: false,
+        expectedInventoryVersion: insert.inventoryVersion,
+      }),
+    );
+    await user.click(await within(panel).findByRole('button', { name: 'Count' }));
+    await user.type(within(panel).getByLabelText(/^Really there/), '230');
+    await user.click(within(panel).getByRole('button', { name: 'Save count' }));
+    await waitFor(() => expect(counted).toMatchObject({ physicalQuantity: '230', reason: 'inventory_count' }));
   });
 
-  it('edits an article without price fields and points to Pricing', async () => {
-    auth.permissions = MANAGE;
-    panelFits(true);
+  it('gives an article a price of its own and shares the price of its material again', async () => {
+    auth.permissions = [...READ, PermissionId.pricingread, PermissionId.pricingmanage];
     serve();
+    const groupId = invId(90);
+    const typeRule = {
+      id: invId(91),
+      pricingGroupId: groupId,
+      kind: 'material',
+      materialTypeId: plaType.id,
+      materialTypeVariantId: null,
+      rate: '0.040000',
+      active: true,
+      version: 1,
+    };
+    let own: object | null = null;
+    let deleted: unknown;
+    server.use(
+      http.get('*/api/v1/pricing-groups', () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: groupId,
+              name: 'Members',
+              active: true,
+              isDefault: true,
+              version: 1,
+              rules: own ? [typeRule, own] : [typeRule],
+            },
+          ],
+        }),
+      ),
+      http.post('*/api/v1/pricing-groups/:groupId/rules', async ({ request }) => {
+        const body = (await request.json()) as object;
+        expect(body).toEqual({ kind: 'stock_article', materialId: blue.id, rate: '0.05' });
+        own = { ...body, id: invId(92), pricingGroupId: groupId, active: true, version: 3 };
+        return HttpResponse.json(own, { status: 201 });
+      }),
+      http.delete(`*/api/v1/pricing-rules/${invId(92)}`, async ({ request }) => {
+        deleted = await request.json();
+        own = null;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
     const user = userEvent.setup();
     renderAt(`/workshop/inventory?selected=${blue.id}`);
-    const panel = await screen.findByRole('complementary', { name: 'Article details' });
-    await user.click(within(panel).getByRole('img', { name: 'More article actions' }));
-    await user.click(await screen.findByText('Edit article'));
-    const dialog = await screen.findByRole('dialog', { name: 'Edit article' });
-    expect(within(dialog).queryByLabelText(/Sale price/)).not.toBeInTheDocument();
-    expect(within(dialog).getByRole('link', { name: 'Sales → Pricing' })).toHaveAttribute('href', '/pricing');
+    const panel = await screen.findByRole('region', { name: 'Article details' });
+    await user.click(await within(panel).findByRole('button', { name: 'Own price for this one' }));
+    await user.type(within(panel).getByLabelText('Normal price', { selector: 'input' }), '0.05{Enter}');
+    expect(await within(panel).findByText('Only for this article')).toBeInTheDocument();
+    await user.click(await within(panel).findByRole('button', { name: 'Share the PLA price' }));
+    await waitFor(() => expect(deleted).toEqual({ expectedVersion: 3 }));
+    expect(await within(panel).findByRole('button', { name: 'Own price for this one' })).toBeInTheDocument();
+  });
+
+  it('edits the properties of an article in the panel', async () => {
+    auth.permissions = MANAGE;
+    serve();
+    let sent: unknown;
+    server.use(
+      http.patch(`*/api/v1/materials/${blue.id}`, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json(blue);
+      }),
+    );
+    const user = userEvent.setup();
+    renderAt(`/workshop/inventory?selected=${blue.id}`);
+    const panel = await screen.findByRole('region', { name: 'Article details' });
+    await user.click(await within(panel).findByRole('tab', { name: 'Details' }));
+    await user.click(within(panel).getByRole('button', { name: 'Location: Shelf B2. Change' }));
+    const field = within(panel).getByLabelText('Location', { selector: 'input' });
+    await user.clear(field);
+    await user.type(field, 'Shelf C1{Enter}');
+    await waitFor(() => expect(sent).toMatchObject({ storageLocation: 'Shelf C1', expectedVersion: blue.version }));
   });
 });
 
@@ -386,7 +458,6 @@ describe('Inventory recycle bin', () => {
 
   it('offers every variant while the field shows the current one and filters once typed into', async () => {
     auth.permissions = MANAGE;
-    panelFits(true);
     serve();
     const variant = (n: number, name: string) => ({
       id: invId(60 + n),
@@ -404,8 +475,8 @@ describe('Inventory recycle bin', () => {
     );
     const user = userEvent.setup();
     renderAt(`/workshop/inventory?selected=${blue.id}`);
-    const panel = await screen.findByRole('complementary', { name: 'Article details' });
-    await user.click(within(panel).getByRole('img', { name: 'More article actions' }));
+    const panel = await screen.findByRole('region', { name: 'Article details' });
+    await user.click(within(panel).getByLabelText('More actions', { selector: 'button' }));
     await user.click(await screen.findByText('Edit article'));
     const dialog = await screen.findByRole('dialog', { name: 'Edit article' });
     const input = await within(dialog).findByRole('combobox', { name: /Variant/ });

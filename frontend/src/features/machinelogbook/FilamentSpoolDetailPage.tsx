@@ -12,12 +12,12 @@ import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { PageShell } from '../../app/PageShell';
 import { EmptyState } from '../../app/PageState';
 import { StackCard } from '../../app/components/CardList';
-import { ArticleMeta } from './components/ArticlePanel';
+import { ArticleMeta } from './components/articleHead';
 import { formatGrams, NoInventoryAccess } from './components/inventoryShared';
 import { InventoryLedgerTable } from './components/InventoryLedgerTable';
 import { RanOutNotice } from './components/RanOutNotice';
-import { SpoolDialogs, spoolActionsFor, useSpoolPermissions, type SpoolDialog } from './components/spoolActions';
-import { SpoolTags } from './components/SpoolPanel';
+import { useSpoolPermissions } from './shared/useSpoolPermissions';
+import { SpoolDialogs, spoolActionsFor, type SpoolDialog } from './components/spoolActions';
 import {
   identifierLabel,
   initialOf,
@@ -27,6 +27,7 @@ import {
   retireOutcomeText,
   SpoolRemaining,
   spoolPercent,
+  SpoolTags,
 } from './components/spoolShared';
 import { DeleteLedgerEntryModal } from './dialogs/DeleteLedgerEntryModal';
 import { materialQuery, spoolQuery } from './queries';
@@ -40,7 +41,6 @@ import { allSpoolTransactionsQuery, spoolErrorMessage, useRefreshInventory } fro
 import './styles/inventory.scss';
 
 const crumbs = [
-  { label: 'Workshop', to: machineLogbookPaths.home() },
   { label: 'Inventory', to: machineLogbookPaths.inventory() },
   { label: 'Spools', to: machineLogbookPaths.inventory('spools') },
 ];
@@ -150,7 +150,7 @@ function SpoolDetail({ spool }: { spool: FilamentSpool }) {
       title={spool.displayId}
       titleAdornment={<SpoolTags spool={spool} size="md" />}
       width="wide"
-      breadcrumbs={retired ? [crumbs[0], crumbs[1], { label: 'Recycle bin', to: inventorySectionPath('bin') }] : crumbs}
+      breadcrumbs={retired ? [crumbs[0], { label: 'Recycle bin', to: inventorySectionPath('bin') }] : crumbs}
       actions={actions}
     >
       <div className="mj-stack">

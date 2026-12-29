@@ -72,9 +72,9 @@ func resolvePricingGroup(
 }
 
 // resolvePricingGroupSource picks the pricing group of a job: the group set on the job, else the group
-// of the organization it is billed to, else the group mapped to the highest-priority role of the
-// person it is billed to, else the default group. Inactive mapped groups are skipped; an inactive
-// explicit group is refused.
+// of the organization it is billed to (entered by name, else by its kind), else the first group, in the
+// order of the groups, that a role of the person it is billed to is in, else the default group with the
+// normal prices. Inactive groups are skipped; an inactive explicit group is refused.
 func resolvePricingGroupSource(
 	ctx context.Context,
 	q *machinelogbookdb.Queries,
@@ -120,14 +120,14 @@ func resolvePricingGroupSource(
 	return group, PricingSourceDefault, nil
 }
 
-// ResolvePricingGroup applies the pricing group precedence inside the caller's transaction, for features
+// ResolvePricingGroup applies the pricing group precedence on the caller's connection, for features
 // that create jobs outside this package. It returns the group and its source.
 func ResolvePricingGroup(
 	ctx context.Context,
-	tx pgx.Tx,
+	conn machinelogbookdb.DBTX,
 	personID, organizationID, explicit *uuid.UUID,
 ) (uuid.UUID, string, PricingSource, error) {
-	group, source, err := resolvePricingGroupSource(ctx, machinelogbookdb.New(tx), personID, organizationID, explicit)
+	group, source, err := resolvePricingGroupSource(ctx, machinelogbookdb.New(conn), personID, organizationID, explicit)
 	return group.ID, group.Name, source, err
 }
 
@@ -712,6 +712,40 @@ func (s *Service) ChargeSource(
 		return MachineJob{}, apperror.Conflicting("job_planned", "A planned job cannot be ordered until it has a run")
 	}
 	return job, nil
+}
+
+// PriceJobAs prices a job for the buyer of its order, inside the caller's transaction. The caller authorized the change
+// of the order. A job already priced with the buyer's group stays as it is.
+func (s *Service) PriceJobAs(
+	ctx context.Context,
+	tx pgx.Tx,
+	p authorization.Principal,
+	id uuid.UUID,
+	buyer Buyer,
+	requestID *uuid.UUID,
+) (MachineJob, error) {
+	q := machinelogbookdb.New(tx)
+	job, err := q.GetMachineJobForUpdate(ctx, id)
+	if err != nil {
+		return MachineJob{}, noRows(err)
+	}
+	group, err := resolvePricingGroup(ctx, q, buyer.PersonID, buyer.OrganizationID, buyer.PricingGroupID)
+	if err != nil {
+		return MachineJob{}, err
+	}
+	current, found, err := activeSnapshotGroup(ctx, q, job)
+	if err != nil {
+		return MachineJob{}, err
+	}
+	if !found || current.ID != group.ID {
+		if job, err = s.capturePricingSnapshot(ctx, q, p, job, group, SnapshotManualReprice); err != nil {
+			return MachineJob{}, err
+		}
+		if err = writeAudit(ctx, tx, p, "machine_job.repriced", "machine_job", id, requestID, []string{"pricing"}); err != nil {
+			return MachineJob{}, err
+		}
+	}
+	return s.jobFromRow(ctx, q, job)
 }
 
 // RepriceMachineJob captures a fresh pricing snapshot from the current rules of the group the job is

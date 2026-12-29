@@ -28,6 +28,8 @@ import { SettingsLoading, SettingsPageLayout } from '../settings/SettingsPageLay
 import { SettingsTabs } from '../settings/SettingsTabs';
 import { processesQuery } from '../machinelogbook/queries';
 import { CategoryFormModal, TrainingFormModal } from './CatalogFormModals';
+import { CompetencyIconView } from './CompetencyIconView';
+import { suggestedLook } from './competencyLook';
 import { competencyCategoriesOptions, trainingKeys, trainingsOptions } from './queries';
 
 /** Settings → Trainings & competencies: the trainings people are recorded for and the public categories they feed. */
@@ -251,7 +253,15 @@ function CategoriesPanel() {
                   const category = byId.get(row.id)!;
                   return (
                     <TableRow {...getRowProps({ row })} key={row.id}>
-                      <TableCell>{category.name}</TableCell>
+                      <TableCell>
+                        <span className="competency-name">
+                          <CompetencyIconView
+                            icon={category.websiteIcon ?? suggestedLook(category.name).icon}
+                            size={20}
+                          />
+                          {category.name}
+                        </span>
+                      </TableCell>
                       <TableCell>{category.sortOrder}</TableCell>
                       <TableCell>{category.showOnWebsite ? 'Shown' : 'Hidden'}</TableCell>
                       <TableCell>{category.trainingCount}</TableCell>

@@ -1,6 +1,7 @@
 import { ActionableNotification, Button } from '@carbon/react';
 import type { FilamentSpool } from '../../../api/generated/models';
-import { spoolActionsFor, useSpoolPermissions, type SpoolDialog } from './spoolActions';
+import { useSpoolPermissions } from '../shared/useSpoolPermissions';
+import { spoolActionsFor, type SpoolDialog } from './spoolActions';
 
 /**
  * The suggestion that a spool ran out during a print: Core's message names the run and the grams it still holds.

@@ -20,7 +20,7 @@ Members of the working group change the status themselves with **Change status**
 
 ## The machine page
 
-- **Overview** shows the status, the operating hours, what is to do and, for 3D printers, the filament in each slot. Mount, unmount or register a spool right in the table.
+- **Overview** shows the status, the operating hours, what is to do and, for 3D printers, the filament in each slot. Mount, unmount or register a spool right in the table. When the printer reads another filament than the one that is mounted, it stands below, and the button beside it puts that right.
 - **Runs** lists everything the machine has made.
 - **Maintenance** shows what has to be done regularly, and below it everything that has happened to the machine.
 - **Settings** holds its name, working group and process, and for 3D printers the connection.

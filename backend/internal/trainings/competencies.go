@@ -54,15 +54,24 @@ func ForWebsite(items []Competency) []Competency {
 	return shown
 }
 
+// WebsiteCompetency is a competency with the look staff chose for the website; nil lets the website pick by the label.
+type WebsiteCompetency struct {
+	ID            uuid.UUID
+	Label         string
+	Icon, Drawing *string
+}
+
 // WebsiteCompetencies lists every active competency the public website may name.
-func (s *Service) WebsiteCompetencies(ctx context.Context) ([]Competency, error) {
+func (s *Service) WebsiteCompetencies(ctx context.Context) ([]WebsiteCompetency, error) {
 	rows, err := trainingsdb.New(s.pool).ListWebsiteCompetencies(ctx)
 	if err != nil {
 		return nil, err
 	}
-	items := make([]Competency, 0, len(rows))
+	items := make([]WebsiteCompetency, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, Competency{ID: row.ID, Label: row.Name, OnWebsite: true})
+		items = append(items, WebsiteCompetency{
+			ID: row.ID, Label: row.Name, Icon: row.WebsiteIcon, Drawing: row.WebsiteDrawing,
+		})
 	}
 	return items, nil
 }

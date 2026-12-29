@@ -348,35 +348,35 @@ function PricingGroupSection({
   );
   return (
     <DetailSection
-      title="Pricing group"
-      description="Jobs for this organization are priced from this group unless a job overrides it."
+      title="Price group"
+      description="Which group a kind of organization pays is set under Inventory, Price groups. Choose a group only for an exception."
     >
       {canRead && pricing.data ? (
         <Select
           id="organization-pricing-group"
-          labelText="Pricing group"
+          labelText="Price group"
           value={organization.pricingGroup?.id ?? ''}
           disabled={!canManage || mutation.isPending}
           onChange={(event) => mutation.mutate(event.target.value)}
         >
-          <SelectItem value="" text="Use global default" />
+          <SelectItem value="" text="As its kind of organization" />
           {groups.map((group) => (
             <SelectItem key={group.id} value={group.id} text={group.name} />
           ))}
         </Select>
       ) : (
-        <p>{organization.pricingGroup?.name ?? 'Global default'}</p>
+        <p>{organization.pricingGroup?.name ?? 'As its kind of organization'}</p>
       )}
       {canRead && pricing.isError && (
         <InlineNotification
           kind="warning"
           lowContrast
           hideCloseButton
-          title="Pricing groups unavailable"
+          title="Price groups unavailable"
           subtitle="The current group is shown but cannot be changed right now."
         />
       )}
-      {mutation.isError && saveFailed('Pricing group not saved')}
+      {mutation.isError && saveFailed('Price group not saved')}
     </DetailSection>
   );
 }
@@ -564,7 +564,7 @@ export function OrganizationDetailPage() {
           </Tag>
         )
       }
-      breadcrumbs={[{ label: 'People' }, { label: 'Organizations', to: organizationPaths.list() }]}
+      breadcrumbs={[{ label: 'Organizations', to: organizationPaths.list() }]}
     >
       <QueryBoundary query={query} errorMessage="The organization could not be loaded.">
         {(data) => (

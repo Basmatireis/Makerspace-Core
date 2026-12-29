@@ -172,6 +172,8 @@ describe('order detail: invoice approval', () => {
             unit: 'job',
             unitPrice: '10',
             amount: '10.00',
+            baseAmount: '10.00',
+            change: null,
             sourceChanged: false,
             createdAt: '2026-10-06T10:00:00Z',
           },

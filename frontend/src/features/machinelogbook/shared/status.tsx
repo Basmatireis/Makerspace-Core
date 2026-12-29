@@ -389,29 +389,6 @@ export function JobRowStatusTag({ status, size = 'md' }: { status: JobRowStatus;
 // Prices
 // ---------------------------------------------------------------------------
 
-export type PriceAdjustmentValue = { kind: PriceAdjustmentKind; value: number };
-
-/** Applies a manual adjustment to a calculated price (preview only; the backend computes the stored price). */
-export function adjustPrice(calculated: number | null, adjustment: PriceAdjustmentValue | null): number | null {
-  if (!adjustment) return calculated;
-  if (adjustment.kind === 'fixed') return adjustment.value;
-  if (calculated == null) return null;
-  const result =
-    adjustment.kind === 'discount_percent'
-      ? calculated * (1 - adjustment.value / 100)
-      : adjustment.kind === 'discount_amount'
-        ? calculated - adjustment.value
-        : calculated * adjustment.value;
-  return Math.max(0, Math.round(result * 100) / 100);
-}
-
-export const adjustmentKindLabels: Record<PriceAdjustmentKind, string> = {
-  fixed: 'Fixed price',
-  discount_percent: 'Discount (%)',
-  discount_amount: 'Discount (€)',
-  multiplier: 'Multiplier',
-};
-
 /** "Discount 20 %", "Multiplier ×0.67", "Fixed price €5.00". */
 export function adjustmentSummary(adjustment: { kind: PriceAdjustmentKind; value: string | number }) {
   if (adjustment.kind === 'fixed') return `Fixed price ${formatMoney(adjustment.value)}`;

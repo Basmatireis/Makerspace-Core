@@ -17,6 +17,7 @@ import {
   getFilamentSpool,
   listFilamentSpoolTransactions,
   listFilamentSpools,
+  listUnregisteredFilamentSpools,
 } from '../../api/generated/filament-spools/filament-spools';
 import {
   getMachineRun,
@@ -55,6 +56,7 @@ export const machineLogbookKeys = {
   spool: (id: string) => [...machineLogbookKeys.all, 'spool', id] as const,
   spoolTransactions: (id: string, page: number) => [...machineLogbookKeys.all, 'spool-transactions', id, page] as const,
   detectedSpoolTags: () => [...machineLogbookKeys.all, 'detected-spool-tags'] as const,
+  unregisteredSpools: () => [...machineLogbookKeys.all, 'unregistered-spools'] as const,
   printer: (machineId: string) => [...machineLogbookKeys.all, 'printer', machineId] as const,
   workItems: (params: ListMachineLogbookWorkItemsParams) => [...machineLogbookKeys.all, 'work-items', params] as const,
   machineActivity: () => [...machineLogbookKeys.all, 'machine-activity'] as const,
@@ -108,6 +110,12 @@ export const detectedSpoolTagsQuery = () =>
   queryOptions({
     queryKey: machineLogbookKeys.detectedSpoolTags(),
     queryFn: ({ signal }) => listDetectedSpoolTags({ signal }),
+  });
+/** Tagged spools that printed before anybody registered them. */
+export const unregisteredSpoolsQuery = () =>
+  queryOptions({
+    queryKey: machineLogbookKeys.unregisteredSpools(),
+    queryFn: ({ signal }) => listUnregisteredFilamentSpools({ signal }),
   });
 export const workItemsQuery = (params: ListMachineLogbookWorkItemsParams) =>
   queryOptions({

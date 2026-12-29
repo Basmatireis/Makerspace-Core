@@ -227,6 +227,84 @@ func (s *Server) RefreshOrderItem(
 	return openapi.RefreshOrderItem201JSONResponse(dto), nil
 }
 
+func (s *Server) SetOrderItemPriceChange(
+	ctx context.Context,
+	r openapi.SetOrderItemPriceChangeRequestObject,
+) (openapi.SetOrderItemPriceChangeResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	input, err := mapFinancialJSON[orders.PriceChangeInput](r.Body)
+	if err != nil {
+		return nil, err
+	}
+	result, err := s.orders.SetItemPriceChange(ctx, p, r.OrderId, r.ItemId, input, requestIDPointer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	dto, err := mapFinancialJSON[openapi.Order](result)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.SetOrderItemPriceChange200JSONResponse(dto), nil
+}
+
+func (s *Server) SetOrderPriceChange(
+	ctx context.Context,
+	r openapi.SetOrderPriceChangeRequestObject,
+) (openapi.SetOrderPriceChangeResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	input, err := mapFinancialJSON[orders.PriceChangeInput](r.Body)
+	if err != nil {
+		return nil, err
+	}
+	result, err := s.orders.SetPriceChange(ctx, p, r.OrderId, input, requestIDPointer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	dto, err := mapFinancialJSON[openapi.Order](result)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.SetOrderPriceChange200JSONResponse(dto), nil
+}
+
+func (s *Server) SetOrderPricingGroup(
+	ctx context.Context,
+	r openapi.SetOrderPricingGroupRequestObject,
+) (openapi.SetOrderPricingGroupResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	input, err := mapFinancialJSON[orders.PricingGroupInput](r.Body)
+	if err != nil {
+		return nil, err
+	}
+	result, err := s.orders.SetPricingGroup(ctx, p, r.OrderId, input, requestIDPointer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	dto, err := mapFinancialJSON[openapi.Order](result)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.SetOrderPricingGroup200JSONResponse(dto), nil
+}
+
 func (s *Server) FinalizeOrder(
 	ctx context.Context,
 	r openapi.FinalizeOrderRequestObject,

@@ -269,20 +269,37 @@ func receiptData(
 	matriculation string,
 ) engine.Data {
 	items := make([]map[string]any, 0, len(order.Items))
-	total := decimal.Zero
+	total := decimalOr(order.TotalAmount)
 	for _, item := range order.Items {
 		if item.RemovedAt != nil {
 			continue
 		}
 		amount := decimalOr(item.Amount)
-		total = total.Add(amount)
+		detail := itemDetail(item)
+		if item.Change != nil {
+			detail = joinParts(detail, changeLabel(item.Change))
+		}
 		items = append(items, map[string]any{
 			"description": item.Description,
-			"detail":      itemDetail(item),
+			"detail":      detail,
 			"quantity":    decimalOr(item.Quantity),
 			"unit":        invoicing.UnitSymbol(item.Unit),
 			"unitPrice":   decimalOr(item.UnitPrice),
 			"amount":      amount,
+		})
+	}
+	if difference := totalChange(order.TotalAmount, order.Items); !difference.IsZero() {
+		detail := ""
+		if order.Change != nil {
+			detail = changeLabel(order.Change)
+		}
+		items = append(items, map[string]any{
+			"description": totalChangeLabel(difference),
+			"detail":      detail,
+			"quantity":    decimal.NewFromInt(1),
+			"unit":        "",
+			"unitPrice":   difference,
+			"amount":      difference,
 		})
 	}
 	shown := payments

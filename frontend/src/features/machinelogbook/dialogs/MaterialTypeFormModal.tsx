@@ -19,7 +19,6 @@ import { typeNounLower } from '../components/inventoryShared';
 import { dimensionNames, dimensionOrder, unitNames, unitsOfDimension } from '../units';
 import { materialTypesQuery } from '../inventoryQueries';
 import { machineLogbookKeys, processesQuery } from '../queries';
-import { VariantRatesEditor } from './VariantRatesEditor';
 import { VariantsEditor } from './VariantsEditor';
 import { useCan } from '../shared/useCan';
 import { useNotify } from '../shared/toasts';
@@ -322,7 +321,6 @@ export function MaterialTypeFormModal({
           {!materialType && kind !== 'part' && (
             <p className="mj-secondary">Variants such as Basic or Matte can be added after the type is saved.</p>
           )}
-          {liveType && <VariantRatesEditor type={liveType} />}
           {website.fields}
           {failure && (
             <InlineNotification

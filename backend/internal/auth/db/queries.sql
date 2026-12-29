@@ -204,10 +204,11 @@ WHERE i.account_id = sqlc.arg(account_id) AND i.kind = 'password'
 -- name: UpsertAuthChallenge :one
 INSERT INTO auth_challenges (
     id, kind, account_id, auth_identity_id, code_digest, delivery_address,
-    created_by_account_id, expires_at
+    created_by_account_id, expires_at, request_digest, request_device
 ) VALUES (
     sqlc.arg(id), sqlc.arg(kind), sqlc.arg(account_id), sqlc.narg(auth_identity_id),
-    sqlc.arg(code_digest), sqlc.arg(delivery_address), sqlc.narg(created_by_account_id), sqlc.arg(expires_at)
+    sqlc.arg(code_digest), sqlc.arg(delivery_address), sqlc.narg(created_by_account_id), sqlc.arg(expires_at),
+    sqlc.narg(request_digest), sqlc.narg(request_device)
 )
 ON CONFLICT (account_id, kind) DO UPDATE SET
     id = EXCLUDED.id,
@@ -222,6 +223,9 @@ ON CONFLICT (account_id, kind) DO UPDATE SET
     delivery_status = 'pending',
     delivery_attempted_at = NULL,
     delivery_failure_code = NULL,
+    request_digest = EXCLUDED.request_digest,
+    request_device = EXCLUDED.request_device,
+    approved_at = NULL,
     created_at = now()
 RETURNING *;
 
@@ -492,8 +496,17 @@ WHERE id = sqlc.arg(id) AND kind = 'password' AND email_code_enabled IS DISTINCT
 -- name: DeleteEmailLoginChallengesForAccount :exec
 DELETE FROM auth_challenges WHERE account_id = sqlc.arg(account_id) AND kind IN ('email_login', 'email_check_in', 'website_link');
 
--- name: GetWebsiteLinkAccount :one
-SELECT account_id FROM auth_challenges WHERE id = sqlc.arg(id) AND kind = 'website_link';
+-- name: GetSignInLinkAccount :one
+SELECT account_id FROM auth_challenges WHERE id = sqlc.arg(id) AND kind = sqlc.arg(kind);
+
+-- name: GetApprovedSignInLink :one
+SELECT id FROM auth_challenges
+WHERE request_digest = sqlc.arg(request_digest)::bytea AND kind = sqlc.arg(kind) AND approved_at IS NOT NULL;
+
+-- name: ApproveSignInLink :execrows
+-- Zero rows means the link was approved before or no browser waits for it.
+UPDATE auth_challenges SET approved_at = now()
+WHERE id = sqlc.arg(id) AND request_digest IS NOT NULL AND approved_at IS NULL;
 
 -- name: RevokeWebsiteSessions :exec
 UPDATE sessions SET revoked_at = now(), revocation_reason = sqlc.arg(reason)

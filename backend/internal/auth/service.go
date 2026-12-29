@@ -69,9 +69,9 @@ type NotificationService interface {
 	SendPasswordReset(context.Context, string, string, time.Time) error
 	SendInvitation(context.Context, string, string, time.Time) error
 	SendEmailVerification(context.Context, string, string, time.Time) error
-	SendEmailLoginCode(context.Context, string, string, time.Time) error
+	SendEmailLoginCode(ctx context.Context, to, code string, device *string, expiresAt time.Time) error
 	SendKioskEmailCode(context.Context, string, string, time.Time) error
-	SendWebsiteSignInLink(context.Context, string, string, time.Time) error
+	SendWebsiteSignInLink(ctx context.Context, to, link string, device *string, expiresAt time.Time) error
 	SendSecurityNotice(context.Context, string, string, string) error
 }
 

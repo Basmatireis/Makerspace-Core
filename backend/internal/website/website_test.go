@@ -81,6 +81,31 @@ func TestPublicItemsMergeWhatLooksTheSame(t *testing.T) {
 	}
 }
 
+func TestPublicItemsRunLowOnlyTogether(t *testing.T) {
+	const out, low, plenty = "out", "low", "plenty"
+	for name, test := range map[string]struct {
+		stocks []string
+		want   bool
+	}{
+		"one low":            {[]string{low}, true},
+		"one out":            {[]string{out}, false},
+		"out and low":        {[]string{out, low}, true},
+		"low and out":        {[]string{low, out}, true},
+		"all low":            {[]string{low, low}, true},
+		"another has plenty": {[]string{low, plenty, low}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var articles []publicArticle
+			for _, stock := range test.stocks {
+				articles = append(articles, publicArticle{TypeName: "PLA", Name: "PLA", Available: stock != out, Low: stock == low})
+			}
+			if items := publicItems("", articles); len(items) != 1 || items[0].Low != test.want {
+				t.Errorf("items = %+v, want low %t", items, test.want)
+			}
+		})
+	}
+}
+
 func TestPublicName(t *testing.T) {
 	for name, test := range map[string]struct {
 		article  publicArticle

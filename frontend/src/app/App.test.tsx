@@ -27,8 +27,8 @@ describe('protected application routing', () => {
 
     renderRoute(<App />, '/dashboard');
 
-    const dashboardHeading = await screen.findByRole('heading', { name: 'Dashboard' });
-    expect(dashboardHeading.closest('[data-page-shell]')).toHaveAttribute('data-page-width', 'wide');
+    await screen.findByRole('heading', { name: 'Dashboard' });
+    expect(document.querySelector('[data-page-shell]')).toHaveAttribute('data-page-width', 'wide');
     expect(document.querySelector('.app-header__logo')).toHaveAttribute('src', '/brand/htumkr-symbol.png');
     expect(document.querySelector('.account-menu__name')).toHaveTextContent('Ada Lovelace');
     expect(document.querySelector('[data-guide="header-profile"] img.person-avatar')).toHaveAttribute(
@@ -55,8 +55,8 @@ describe('protected application routing', () => {
   ])('allows settings navigation with only %s', async (permission, title) => {
     server.use(http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture([permission]))));
     renderRoute(<App />, '/settings');
-    const settingsHeading = await screen.findByRole('heading', { name: 'Settings' });
-    expect(settingsHeading.closest('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
+    await screen.findByRole('heading', { name: 'Settings' });
+    expect(document.querySelector('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
     expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'People' })).not.toBeInTheDocument();
@@ -275,7 +275,6 @@ describe('protected application routing', () => {
       'Statistics',
       'Orders',
       'Payments',
-      'Pricing',
     ]) {
       expect(within(navigation).getByRole('link', { name })).toBeInTheDocument();
     }
@@ -285,7 +284,7 @@ describe('protected application routing', () => {
         .getAllByRole('link')
         .map((link) => link.getAttribute('href'))
         .filter((href) => ['/orders', '/payments', '/pricing', '/sales'].includes(href ?? '')),
-    ).toEqual(['/orders', '/payments', '/pricing']);
+    ).toEqual(['/orders', '/payments']);
     expect(within(navigation).queryByRole('link', { name: 'External invoicing' })).not.toBeInTheDocument();
     const workshop = within(navigation)
       .getAllByRole('link')
@@ -365,8 +364,8 @@ describe('protected application routing', () => {
       http.get('*/api/v1/open-day-periods', () => HttpResponse.json({ items: [] })),
     );
     renderRoute(<App />, '/open-days');
-    const openDaysHeading = await screen.findByRole('heading', { name: 'Open Days' });
-    expect(openDaysHeading.closest('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
+    await screen.findByRole('heading', { name: 'Open Days' });
+    expect(document.querySelector('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
     expect(screen.getByRole('link', { name: 'Open Days' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'New period' })).not.toBeInTheDocument();
   });
@@ -375,8 +374,8 @@ describe('protected application routing', () => {
     server.use(http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture())));
     renderRoute(<App />, '/missing-page');
 
-    const heading = await screen.findByRole('heading', { name: 'Page not found' });
-    expect(heading.closest('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
+    await screen.findByRole('heading', { name: 'Page not found' });
+    expect(document.querySelector('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
     expect(document.querySelector('#main-content main')).not.toBeInTheDocument();
   });
 
@@ -399,6 +398,36 @@ describe('protected application routing', () => {
     expect(await screen.findByText('Sign out failed')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
     expect(queryClient.getQueryData(['private', 'sentinel'])).toEqual({ retained: true });
+  });
+});
+
+describe('account menu hints', () => {
+  function signedIn({ picture, labRules }: { picture: boolean; labRules: boolean }) {
+    const user = currentUserFixture();
+    user.person.profileImageRequired = picture;
+    user.person.profileImage = null;
+    user.laborordnungStatus = { ...user.laborordnungStatus, mode: 'warning', actionRequired: labRules };
+    server.use(http.get('*/api/v1/auth/me', () => HttpResponse.json(user)));
+    renderRoute(<App />, '/profile');
+  }
+
+  it.each([
+    { picture: true, labRules: false, hint: 'Picture missing' },
+    { picture: false, labRules: true, hint: 'Lab Rules not confirmed' },
+    { picture: true, labRules: true, hint: '2 things missing' },
+  ])('says on the closed menu and beside Profile: $hint', async ({ hint, ...missing }) => {
+    signedIn(missing);
+    const button = await screen.findByRole('button', { name: `Open profile menu for Ada Lovelace, ${hint}` });
+    expect(button.querySelector('.warning-icon')).toBeInTheDocument();
+
+    await userEvent.setup().click(button);
+    expect(within(screen.getByRole('navigation', { name: 'Your account' })).getByText(hint)).toBeInTheDocument();
+  });
+
+  it('shows no sign when nothing is missing', async () => {
+    signedIn({ picture: false, labRules: false });
+    const button = await screen.findByRole('button', { name: 'Open profile menu for Ada Lovelace' });
+    expect(button.querySelector('.warning-icon')).not.toBeInTheDocument();
   });
 });
 

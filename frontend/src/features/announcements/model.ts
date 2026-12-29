@@ -224,6 +224,8 @@ export type Row = {
   id: string;
   title: string;
   text: string;
+  /** The German title and text, so that the search finds them too. */
+  german?: string;
   where: string;
   startsAt: string;
   endsAt: string | null;
@@ -280,3 +282,6 @@ export function when({ startsAt, endsAt }: { startsAt: string; endsAt: string | 
 
 /** The German text stands in where there is no English one, as on every place. */
 export const say = (text: TextDraft, lang: Lang) => (lang === 'en' && text.en.trim() ? text.en : text.de);
+
+/** How the app itself, which is in English, names an announcement. */
+export const inApp = (text?: WebsiteText | null) => say(textDraft(text), 'en');

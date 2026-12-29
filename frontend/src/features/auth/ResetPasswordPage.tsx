@@ -1,49 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button, Form, InlineNotification, Link as CarbonLink, PasswordInput, Stack, TextInput } from '@carbon/react';
 import { ArrowLeft, Checkmark } from '@carbon/icons-react';
 import { useForm } from 'react-hook-form';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   completeEmailVerification,
   completeInvitation,
   completePasswordResetCode,
   requestPasswordReset,
 } from '../../api/generated/authentication/authentication';
-import { BrandMark } from '../../app/BrandMark';
 import { useSecretMutation } from '../../api/use-secret-mutation';
+import { AuthenticationBrand } from './AuthenticationBrand';
+import { useChallengeParameters } from './challengeParameters';
 import { validatePasswordLength } from './password-validation';
-import { useBranding, usePageTitle } from '../branding/branding';
+import { usePageTitle } from '../branding/branding';
 import { LegalLinks } from '../branding/LegalLinks';
 
 type FormValues = { email: string; code: string; newPassword: string; confirmPassword: string };
 type EmailVerificationValues = { email: string; code: string };
-
-// Emailed links carry the email address and one-time code in the URL fragment so they never reach
-// server logs. The fragment is captured once and removed from the address bar and history entry.
-function useChallengeParameters() {
-  const [query] = useSearchParams();
-  const [fragment] = useState(() => new URLSearchParams(window.location.hash.replace(/^#/, '')));
-  useEffect(() => {
-    if (window.location.hash) {
-      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
-    }
-  }, []);
-  return {
-    get(name: string) {
-      return fragment.get(name) ?? query.get(name);
-    },
-  };
-}
-
-function AuthenticationBrand() {
-  const branding = useBranding();
-  return (
-    <div className="auth-card__brand">
-      <BrandMark kind="logo" className="auth-card__logo" />
-      <p className="auth-card__eyebrow">{branding.identity.applicationName}</p>
-    </div>
-  );
-}
 
 export function ResetPasswordPage() {
   return <PasswordChallengePage invitation={false} />;
@@ -149,7 +123,10 @@ function PasswordChallengePage({ invitation }: { invitation: boolean }) {
   usePageTitle(invitation ? 'Complete invitation' : 'Reset password');
   const params = useChallengeParameters();
   const linkedCode = params.get('code') ?? '';
-  const [requestAccepted, setRequestAccepted] = useState(invitation || Boolean(linkedCode));
+  // The link in the mail brings address and code along, so only the password is left to choose, on whatever device.
+  const [linked, setLinked] = useState(Boolean(linkedCode && params.get('email')));
+  const [requested, setRequested] = useState(false);
+  const [enteringCode, setEnteringCode] = useState(invitation || Boolean(linkedCode));
   const requestMutation = useSecretMutation((email: string) => requestPasswordReset({ email }));
   const completeMutation = useSecretMutation((values: Pick<FormValues, 'email' | 'code' | 'newPassword'>) =>
     invitation ? completeInvitation(values) : completePasswordResetCode(values),
@@ -170,7 +147,7 @@ function PasswordChallengePage({ invitation }: { invitation: boolean }) {
     if (!email) return;
     try {
       await requestMutation.mutateAsync(email);
-      setRequestAccepted(true);
+      setRequested(true);
     } catch {
       /* generic error below */
     }
@@ -194,20 +171,28 @@ function PasswordChallengePage({ invitation }: { invitation: boolean }) {
               {invitation ? 'Complete your invitation' : 'Reset your password'}
             </h1>
             <p className="auth-card__subtitle">
-              Codes are single-use, expire after a short time, and allow five attempts.
+              {linked
+                ? 'Choose a new password for this account.'
+                : enteringCode
+                  ? 'Codes are single-use, expire after a short time, and allow five attempts.'
+                  : 'We email you a link to choose a new password.'}
             </p>
           </div>
 
-          {requestAccepted && !completeMutation.isSuccess && (
+          {(requested || (enteringCode && !linked)) && !completeMutation.isSuccess && (
             <InlineNotification
               kind="info"
               lowContrast
               hideCloseButton
-              title={invitation ? 'Enter your invitation code' : 'Request accepted'}
+              title={
+                invitation ? 'Enter your invitation code' : requested ? 'Check your email' : 'Enter your reset code'
+              }
               subtitle={
                 invitation
                   ? 'Use the code from your invitation email.'
-                  : 'If this account can recover by email, a code has been sent.'
+                  : requested
+                    ? 'If this account can recover by email, we sent a link. Open it on the device where you want to choose the new password. You can close this page.'
+                    : 'Use the code you were given.'
               }
             />
           )}
@@ -226,7 +211,11 @@ function PasswordChallengePage({ invitation }: { invitation: boolean }) {
               lowContrast
               hideCloseButton
               title="Unable to continue"
-              subtitle="The code is invalid, expired, or has too many failed attempts."
+              subtitle={
+                linked
+                  ? 'The link was used already or has expired.'
+                  : 'The code is invalid, expired, or has too many failed attempts.'
+              }
             />
           )}
 
@@ -251,37 +240,58 @@ function PasswordChallengePage({ invitation }: { invitation: boolean }) {
                   type="email"
                   autoComplete="email"
                   labelText="Login email"
+                  readOnly={linked || requested}
                   invalid={Boolean(errors.email)}
                   invalidText={errors.email?.message}
                   {...register('email', { required: 'Enter your login email.' })}
                 />
-                {!invitation && !requestAccepted && (
+                {!invitation && !enteringCode && !requested && (
                   <Button
                     type="button"
                     kind="secondary"
                     disabled={requestMutation.isPending}
                     onClick={() => void requestCode()}
                   >
-                    {requestMutation.isPending ? 'Requesting…' : 'Send reset code'}
+                    {requestMutation.isPending ? 'Sending…' : 'Email me a reset link'}
                   </Button>
                 )}
-                {requestAccepted && (
+                {requested && !enteringCode && (
+                  <Button type="button" kind="ghost" size="sm" onClick={() => setEnteringCode(true)}>
+                    Enter the code from the email instead
+                  </Button>
+                )}
+                {linked && !invitation && completeMutation.isError && (
+                  <Button
+                    type="button"
+                    kind="tertiary"
+                    onClick={() => {
+                      completeMutation.reset();
+                      setLinked(false);
+                      setEnteringCode(false);
+                    }}
+                  >
+                    Get a new link
+                  </Button>
+                )}
+                {enteringCode && (
                   <>
-                    <TextInput
-                      id="challenge-code"
-                      autoComplete="one-time-code"
-                      labelText={invitation ? 'Invitation code' : 'Reset code'}
-                      maxLength={8}
-                      invalid={Boolean(errors.code)}
-                      invalidText={errors.code?.message}
-                      {...register('code', {
-                        required: 'Enter the eight-character code.',
-                        pattern: {
-                          value: /^[23456789ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz]{8}$/,
-                          message: 'Enter the eight-character code.',
-                        },
-                      })}
-                    />
+                    {!linked && (
+                      <TextInput
+                        id="challenge-code"
+                        autoComplete="one-time-code"
+                        labelText={invitation ? 'Invitation code' : 'Reset code'}
+                        maxLength={8}
+                        invalid={Boolean(errors.code)}
+                        invalidText={errors.code?.message}
+                        {...register('code', {
+                          required: 'Enter the eight-character code.',
+                          pattern: {
+                            value: /^[23456789ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz]{8}$/,
+                            message: 'Enter the eight-character code.',
+                          },
+                        })}
+                      />
+                    )}
                     <PasswordInput
                       id="reset-new-password"
                       autoComplete="new-password"

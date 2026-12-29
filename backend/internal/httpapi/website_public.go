@@ -9,6 +9,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ratelimit"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/signage"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/trainings"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/website"
 	"github.com/google/uuid"
 	"github.com/oapi-codegen/nullable"
@@ -142,7 +143,7 @@ func (s *Server) GetPublicWebsiteMaterial(
 				Items: convertAll(group.Items, func(item website.PublicMaterialItem) openapi.PublicWebsiteMaterialItem {
 					return openapi.PublicWebsiteMaterialItem{
 						Name: websiteTextDTO(item.Name), Type: item.Type, Variant: nullableValue(item.Variant),
-						ColorHex: nullableValue(item.ColorHex), Available: item.Available,
+						ColorHex: nullableValue(item.ColorHex), Available: item.Available, Low: item.Low,
 						TypeName: websiteTextDTO(item.TypeName), VariantName: websiteTextNullable(item.VariantName),
 					}
 				}),
@@ -224,7 +225,13 @@ func (s *Server) GetPublicWebsiteCalendar(
 		return nil, err
 	}
 	result := openapi.GetPublicWebsiteCalendar200JSONResponse{
-		Competencies: competencyDTOs(competencies),
+		Competencies: convertAll(competencies, func(item trainings.WebsiteCompetency) openapi.PublicWebsiteCompetency {
+			return openapi.PublicWebsiteCompetency{
+				Id: item.ID, Label: item.Label,
+				Icon:    nullableEnum[openapi.CompetencyIcon](item.Icon),
+				Drawing: nullableEnum[openapi.EventDrawing](item.Drawing),
+			}
+		}),
 		Breaks: convertAll(breaks, func(item signage.CalendarBreak) openapi.PublicWebsiteBreak {
 			return openapi.PublicWebsiteBreak{
 				Name: item.Name, StartsOn: openapi_types.Date{Time: item.StartsOn}, EndsOn: openapi_types.Date{Time: item.EndsOn},

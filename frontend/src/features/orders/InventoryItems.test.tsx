@@ -70,6 +70,8 @@ const stockItem: OrderItem = {
   unit: 'piece',
   unitPrice: '0.25',
   amount: '1.00',
+  baseAmount: '1.00',
+  change: null,
   sourceChanged: false,
   sourceMaterialId: materialId,
   createdAt: at,
@@ -207,8 +209,11 @@ describe('order items from inventory', () => {
     expect(within(dialog).getByText(/This article has no price in any group/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Add item' }));
     expect(await within(dialog).findByText('No price for this customer')).toBeInTheDocument();
-    expect(within(dialog).getByText(/has no price in the Partners pricing group/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('link', { name: 'Pricing' })).toHaveAttribute('href', '/pricing');
+    expect(within(dialog).getByText(/has no price in the Partners price group/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: 'Inventory' })).toHaveAttribute(
+      'href',
+      `/workshop/inventory?tab=articles&selected=${materialId}`,
+    );
     expect(captured.body).toMatchObject({ kind: 'inventory_item', materialId, quantity: '1' });
     expect(captured.body).not.toHaveProperty('unitPrice');
   });

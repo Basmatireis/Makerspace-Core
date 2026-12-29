@@ -18,11 +18,39 @@ import { RefLink } from '../../../app/RefLink';
 import { openReportedLines, reportedLineName, reportedLineQuantity } from '../jobs/runLines';
 import { unitText } from '../processConfig';
 import { formatQuantity, formatTime } from '../shared/format';
+import { ConfirmUnregisteredSpool } from './ConfirmUnregisteredSpool';
+import { ColorSwatch } from './inventoryShared';
+import { useCanConfirmSpools } from '../shared/useSpoolPermissions';
 import { FromMachineTag, hasSegments } from '../shared/status';
+import '../styles/inventory.scss';
+
+/** The unregistered spool behind a reported line or part, else the slot it came from. */
+function ReportedName({
+  id,
+  source,
+  fallback,
+}: {
+  id: string;
+  source: Pick<MachineRunReportedUsageItem, 'unregisteredSpool'>;
+  fallback: string;
+}) {
+  if (!source.unregisteredSpool) return <span id={id}>{fallback}</span>;
+  const { name, colorHex } = source.unregisteredSpool;
+  return (
+    <span className="inv-name" id={id}>
+      <ColorSwatch hex={colorHex ? `#${colorHex}` : null} name="Reported colour" />
+      {name}
+    </span>
+  );
+}
 
 /** "from layer 41", else the time the feed moved to the segment's spool. */
 const startText = (segment: MachineRunReportedUsageSegment) =>
   segment.startLayer != null ? `from layer ${segment.startLayer}` : `from ${formatTime(segment.startedAt)}`;
+
+/** A part whose quantity is known and whose spool only has to be confirmed. */
+const spoolWaits = (segment: MachineRunReportedUsageSegment) =>
+  segment.estimatedQuantityGrams != null && Boolean(segment.unregisteredSpool);
 
 /**
  * Parts of reported lines whose quantity is unknown, or that neither a spool nor the recipient's own filament fed:
@@ -65,7 +93,11 @@ export function MaterialUsageTable({
   const booked = runs.flatMap((run) => run.usages.map((usage) => ({ run, usage })));
   const open = runs.flatMap((run) => openReportedLines(run).map((item) => ({ run, item })));
   const segments = runs.flatMap(openSegments);
-  const actions = (Boolean(onMap) && open.length > 0) || (Boolean(onMapSegment) && segments.length > 0);
+  const canConfirm = useCanConfirmSpools();
+  const waiting =
+    canConfirm &&
+    (open.some(({ item }) => item.unregisteredSpool) || segments.some(({ segment }) => spoolWaits(segment)));
+  const actions = waiting || (Boolean(onMap) && open.length > 0) || (Boolean(onMapSegment) && segments.length > 0);
   const columns = 3 + (showRun ? 1 : 0) + (actions ? 1 : 0);
   const runCell = (run: MachineRun) =>
     showRun && (
@@ -135,19 +167,29 @@ export function MaterialUsageTable({
               <TableRow key={`${run.id}-open-${item.reportRevision}-${item.lineNumber}`}>
                 <TableCell>
                   <div className="mj-cell-stack">
-                    <span>{reportedLineName(item)}</span>
-                    <span className="mj-secondary">Reported by the machine</span>
+                    <ReportedName
+                      id={`reported-${run.id}-${item.lineNumber}`}
+                      source={item}
+                      fallback={reportedLineName(item)}
+                    />
+                    <span className="mj-secondary">
+                      {item.unregisteredSpool ? `${reportedLineName(item)} · ` : ''}Reported by the machine
+                    </span>
                   </div>
                 </TableCell>
                 {runCell(run)}
                 <TableCell>
-                  <Tag type="warm-gray" size="sm">
-                    Not mapped
+                  <Tag type={item.unregisteredSpool ? 'blue' : 'warm-gray'} size="sm">
+                    {item.unregisteredSpool ? 'Spool not confirmed' : 'Not mapped'}
                   </Tag>
                 </TableCell>
                 <TableCell>{grams == null ? '—' : `${formatQuantity(grams)} g`}</TableCell>
                 {actions && (
                   <TableCell>
+                    <ConfirmUnregisteredSpool
+                      id={item.unregisteredSpool?.id}
+                      describedBy={`reported-${run.id}-${item.lineNumber}`}
+                    />
                     {onMap && (
                       <Button
                         kind="ghost"
@@ -169,17 +211,25 @@ export function MaterialUsageTable({
               <TableRow key={`${run.id}-segment-${item.reportRevision}-${item.lineNumber}-${segment.index}`}>
                 <TableCell>
                   <div className="mj-cell-stack">
-                    <span>{name}</span>
+                    <ReportedName
+                      id={`reported-${run.id}-${item.lineNumber}-${segment.index}`}
+                      source={segment}
+                      fallback={name}
+                    />
                     <span className="mj-secondary">
-                      Reported by the machine · {startText(segment)}
+                      {segment.unregisteredSpool ? `${name} · ` : ''}Reported by the machine · {startText(segment)}
                       {segment.split === 'progress' ? ' · estimated by progress' : ''}
                     </span>
                   </div>
                 </TableCell>
                 {runCell(run)}
                 <TableCell>
-                  <Tag type="red" size="sm">
-                    {segment.estimatedQuantityGrams == null ? 'Quantity unknown' : 'No spool'}
+                  <Tag type={spoolWaits(segment) ? 'blue' : 'red'} size="sm">
+                    {segment.estimatedQuantityGrams == null
+                      ? 'Quantity unknown'
+                      : spoolWaits(segment)
+                        ? 'Spool not confirmed'
+                        : 'No spool'}
                   </Tag>
                 </TableCell>
                 <TableCell>
@@ -187,6 +237,12 @@ export function MaterialUsageTable({
                 </TableCell>
                 {actions && (
                   <TableCell>
+                    {spoolWaits(segment) && (
+                      <ConfirmUnregisteredSpool
+                        id={segment.unregisteredSpool?.id}
+                        describedBy={`reported-${run.id}-${item.lineNumber}-${segment.index}`}
+                      />
+                    )}
                     {onMapSegment && (
                       <Button
                         kind="ghost"

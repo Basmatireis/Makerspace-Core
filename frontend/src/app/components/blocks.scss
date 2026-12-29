@@ -32,8 +32,8 @@
 
 .list-panel__sticky {
   position: sticky;
-  inset-block-start: calc(3rem + #{$spacing-05});
-  max-block-size: calc(100vh - 3rem - #{$spacing-05} * 2);
+  inset-block-start: calc(var(--app-top) + #{$spacing-05});
+  max-block-size: calc(100vh - var(--app-top) - #{$spacing-05} * 2);
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -375,7 +375,7 @@ a.card-list__row:focus-visible {
 // The panel's content sticks below the shell header while the list scrolls; the panel itself spans the list.
 .panel-frame__body {
   position: sticky;
-  inset-block-start: 4rem;
+  inset-block-start: calc(var(--app-top) + #{$spacing-05});
 }
 
 // The docked panel draws the tile; the detail panel inside it adds no second edge.

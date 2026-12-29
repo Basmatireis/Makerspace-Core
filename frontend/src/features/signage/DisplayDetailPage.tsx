@@ -21,6 +21,7 @@ import type { SignageDisplay } from '../../api/generated/models';
 import { publishSignageDisplay, revokeSignageDisplay } from '../../api/generated/signage/signage';
 import { ApiError } from '../../api/http-client';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
+import type { PageCrumb } from '../../app/PageHeader';
 import { PageShell } from '../../app/PageShell';
 import { EmptyState, ErrorState, FullPageLoading } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
@@ -44,7 +45,7 @@ import { usesCameraContent, visibleWidgets } from './widgets';
 export function DisplayDetailPage() {
   const { displayId = '' } = useParams();
   const query = useQuery(displayQuery(displayId));
-  const crumbs = [{ label: 'Communication' }, { label: 'Displays', to: signagePaths.displays }];
+  const crumbs = [{ label: 'Displays', to: signagePaths.displays }];
   if (query.isPending)
     return (
       <PageShell title="Display" width="wide" breadcrumbs={crumbs}>
@@ -93,7 +94,7 @@ function reportedDifference(
   return `Display reports: ${rule}${scene ? `, showing “${scene}”` : ''}. Its clock, minimum display times or live data may differ from this preview.`;
 }
 
-function Detail({ display, crumbs }: { display: SignageDisplay; crumbs: { label: string; to?: string }[] }) {
+function Detail({ display, crumbs }: { display: SignageDisplay; crumbs: PageCrumb[] }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const user = useCurrentUser();

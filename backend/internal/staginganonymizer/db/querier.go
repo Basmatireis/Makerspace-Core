@@ -37,6 +37,7 @@ type Querier interface {
 	ClearMaterialNotes(ctx context.Context) error
 	ClearOpenDayNotes(ctx context.Context) error
 	ClearOrderAdjustmentReasons(ctx context.Context) error
+	ClearOrderChangeReasons(ctx context.Context) error
 	// Slicer metadata carries designer names, project paths and printer serials.
 	ClearPrintArtifactMetadata(ctx context.Context) error
 	ClearPrinterConnectorSecrets(ctx context.Context) error

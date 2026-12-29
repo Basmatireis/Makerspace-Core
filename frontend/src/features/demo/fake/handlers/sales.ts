@@ -6,7 +6,6 @@ import type {
   OrderItemInput,
   OrderPayment,
   PaymentInput,
-  PriceQuote,
 } from '../../../../api/generated/models';
 import { isNothingToBill } from '../jobModel';
 import { actorOf, buildOrderItem, newOrder, recalculateOrder, recordPayment } from '../orderModel';
@@ -90,50 +89,6 @@ function cashRegister(store: DemoStore): CashRegister {
     expected: decimal((receipts - refunds) / 100, 2),
     to: null,
     lastCount: null,
-  };
-}
-
-function quote(store: DemoStore, query: URLSearchParams): PriceQuote {
-  const machine = store.machines.find((item) => item.id === query.get('machineId'));
-  const material = store.materials.find((item) => item.id === query.get('materialId'));
-  const hours = query.get('hours');
-  const quantity = query.get('quantity');
-  return {
-    machine: machine ? { id: machine.id, name: machine.name, processName: machine.process.name } : null,
-    material: material
-      ? {
-          id: material.id,
-          displayId: material.displayId,
-          name: material.name,
-          unit: material.unit,
-          materialTypeName: material.materialTypeName,
-          variant: material.variant,
-        }
-      : null,
-    hours,
-    quantity,
-    groups: store.pricingGroups.map((group) => {
-      const machineRate = machine
-        ? group.rules.find((rule) => rule.kind === 'machine_runtime' && rule.processId === machine.process.id)?.rate
-        : undefined;
-      const materialRate = material
-        ? group.rules.find((rule) => rule.kind === 'material' && rule.materialTypeId === material.materialTypeId)?.rate
-        : undefined;
-      const machineCents = machineRate && hours ? Math.round(Number(hours) * toCents(machineRate)) : null;
-      const materialCents = materialRate && quantity ? Math.round(Number(quantity) * toCents(materialRate)) : null;
-      return {
-        pricingGroupId: group.id,
-        name: group.name,
-        isDefault: group.isDefault,
-        machineRate: machineRate ?? null,
-        machineAmount: machineCents === null ? null : money(machineCents),
-        materialRate: materialRate ?? null,
-        materialAmount: materialCents === null ? null : money(materialCents),
-        materialPriceSource: materialRate ? 'material_type' : null,
-        total: money((machineCents ?? 0) + (materialCents ?? 0)),
-        complete: (!machine || machineRate !== undefined) && (!material || materialRate !== undefined),
-      };
-    }),
   };
 }
 
@@ -228,8 +183,7 @@ export function registerSales(router: DemoRouter<DemoStore>): void {
     })
     .get('/external-invoice-requests', ({ query }) => ok(paged([], query)))
     .get('/pricing-groups', ({ store }) => ok({ items: store.pricingGroups }))
-    .get('/pricing-role-groups', ({ store }) => ok({ items: store.rolePricingGroups }))
-    .get('/pricing/quote', ({ store, query }) => ok(quote(store, query)))
+    .get('/pricing-members', ({ store }) => ok(store.pricingMembers))
     .get('/organizations', ({ store, query }) => {
       const search = lower(query.get('search'));
       return ok(

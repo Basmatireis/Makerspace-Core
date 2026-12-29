@@ -58,11 +58,11 @@ describe('sales guides', () => {
     const ids = (permissions: PermissionId[]) =>
       steps.filter((step) => step.requires?.(currentUserFixture(permissions)) ?? true).map((step) => step.id);
     expect(ids(['payments.read'])).toEqual(['nav-payments', 'payments']);
-    expect(ids(['pricing.read'])).toEqual(['nav-pricing', 'pricing-tabs', 'pricing-lookup']);
+    expect(ids(['pricing.read'])).toEqual(['nav-inventory', 'price-groups']);
     expect(ids(['orders.read'])).not.toContain('nav-payments');
   });
 
-  it('tour: follows the pages through orders, payments and pricing', async () => {
+  it('tour: follows the pages through orders, payments and prices', async () => {
     const user = userEvent.setup();
     const step = (id: string) => stepTarget('sales-tour', id);
     const click = async (id: string) => user.click(await target(step(id)));
@@ -76,9 +76,8 @@ describe('sales guides', () => {
     await target(step('order-primary'));
     await click('nav-payments');
     await target(step('payments'));
-    await click('nav-pricing');
-    await target(step('pricing-tabs'));
-    await target(step('pricing-lookup'));
+    await click('nav-inventory');
+    await target(step('price-groups'));
   });
 
   it('order payment: every step can be followed to a paid order', async () => {

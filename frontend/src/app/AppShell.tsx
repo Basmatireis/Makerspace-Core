@@ -22,6 +22,7 @@ import { NotificationAlertHost } from '../features/notifications/NotificationAle
 import { AccountMenu } from './AccountMenu';
 import { BrandMark } from './BrandMark';
 import { AppNavigation } from './AppNavigation';
+import { PageHeaderSlot } from './pageHeaderSlot';
 import { FullPageLoading } from './PageState';
 import { ToastProvider } from './toasts';
 import { useBranding } from '../features/branding/branding';
@@ -73,6 +74,8 @@ export function AppShell() {
       { replace: true },
     );
   };
+  // The open page puts its title, sections and actions here (see PageHeader).
+  const [pageHeaderSlot, setPageHeaderSlot] = useState<HTMLElement | null>(null);
   const notificationActionRef = useRef<HTMLButtonElement>(null);
   const closeProfileMenu = useCallback(() => setProfileMenuOpen(false), []);
   // "Later" (warning mode) hides the modal for this page load only; nothing is stored.
@@ -164,6 +167,7 @@ export function AppShell() {
                   <strong>{branding.identity.displayName}</strong>
                 </span>
               </HeaderName>
+              <div ref={setPageHeaderSlot} className="app-header__page" />
               <HeaderGlobalBar>
                 {!consentRequired && (
                   <>
@@ -235,7 +239,7 @@ export function AppShell() {
                 </section>
               )}
             <Suspense fallback={<FullPageLoading label="Loading page" />}>
-              {consentRequired ? <ConsentGate /> : <Outlet />}
+              <PageHeaderSlot value={pageHeaderSlot}>{consentRequired ? <ConsentGate /> : <Outlet />}</PageHeaderSlot>
             </Suspense>
           </main>
           {consentRequired ? null : showLabRulesModal ? (

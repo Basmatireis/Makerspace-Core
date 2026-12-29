@@ -133,23 +133,11 @@
   }
 }
 
-.person-photo {
-  position: relative;
-
-  .person-avatar--lg {
-    inline-size: 5rem;
-    block-size: 5rem;
-  }
-}
-
-.person-photo__edit {
-  position: absolute;
-  inset-block-end: -$spacing-02;
-  inset-inline-end: -$spacing-03;
-
-  .cds--btn {
-    border-radius: 50%;
-  }
+.person-photo.cds--btn--icon-only {
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
 }
 
 @media (max-width: 84rem) {
@@ -172,21 +160,6 @@
   .person-page__pair {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .person-photo .person-avatar--lg {
-    inline-size: 4rem;
-    block-size: 4rem;
-  }
-
-  .page-shell .page-header__row--media {
-    grid-template-columns: auto minmax(0, 1fr);
-
-    .page-header__actions {
-      grid-column: 1 / -1;
-      max-inline-size: none;
-      justify-content: flex-start;
-    }
-  }
 }
 
 .person-tab.cds--tab-content {
@@ -197,11 +170,4 @@
 .person-notice.cds--inline-notification {
   max-inline-size: none;
   margin-block-end: $spacing-05;
-}
-
-// A long name wraps on a phone instead of being cut off.
-@media (max-width: 42rem) {
-  .page-shell .page-header__row--media h1 {
-    @include type-style('heading-05');
-  }
 }

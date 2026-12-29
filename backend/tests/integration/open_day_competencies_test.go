@@ -230,7 +230,8 @@ func TestPublicOpenDayCompetenciesExposeNoPeopleOrTrainings(t *testing.T) {
 	welding := f.category("Kept off the website", 1)
 	f.exec(`UPDATE competency_categories SET show_on_website = false WHERE id = $1`, welding)
 	f.exec(`INSERT INTO training_competencies(training_id,competency_id) VALUES($1,$2)`, h2d, welding)
-	f.category("Laser cutting", 2)
+	laser := f.category("Laser cutting", 2)
+	f.exec(`UPDATE competency_categories SET website_drawing = 'laser_cutter_open' WHERE id = $1`, laser)
 	f.exec(`UPDATE competency_categories SET active = false WHERE id = $1`, f.category("Retired", 3))
 	day := f.day(time.Date(2026, 10, 27, 15, 0, 0, 0, time.UTC))
 	f.assign(day, f.supervisors[day], trainer)
@@ -272,6 +273,10 @@ func TestPublicOpenDayCompetenciesExposeNoPeopleOrTrainings(t *testing.T) {
 	}
 	if len(calendar.Competencies) != 2 || calendar.Competencies[0].Id != printing || calendar.Competencies[1].Label != "Laser cutting" {
 		t.Fatalf("competencies of the website = %+v", calendar.Competencies)
+	}
+	if look := calendar.Competencies[1]; !look.Icon.IsNull() || look.Drawing.MustGet() != "laser_cutter_open" ||
+		!calendar.Competencies[0].Drawing.IsNull() {
+		t.Fatalf("looks of the competencies = %+v", calendar.Competencies)
 	}
 	// Signage and the app keep showing it.
 	all, err := trainings.OpenDayCompetencies(testContext(t), pool, []uuid.UUID{day})

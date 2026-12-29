@@ -17,7 +17,7 @@ import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
 import { useCan } from '../machinelogbook/shared/useCan';
 import { useWebsiteRights } from '../website/model';
 import { machinesQuery as websiteMachinesQuery } from '../website/queries';
-import { Filament } from './Filament';
+import { Filament, FilamentLegend } from './Filament';
 import { MachineArt } from './MachineArt';
 import { HoursDialog, MachineStatusDialog, ReportProblemDialog } from './MachineDialogs';
 import { formatWholeHours, type MachineItem } from './machineModel';
@@ -96,7 +96,7 @@ function Overview({
         </div>
       </section>
       {profile && (
-        <StackCard title="Filament" className="mc-flush">
+        <StackCard title="Filament" className="mc-flush" action={<FilamentLegend item={item} profile={profile} />}>
           <Filament item={item} profile={profile} />
         </StackCard>
       )}
@@ -139,10 +139,7 @@ export function MachinePage() {
   const { canPublish } = useWebsiteRights();
   const website = useQuery({ ...websiteMachinesQuery(), enabled: canPublish });
 
-  const breadcrumbs = [
-    { label: 'Workshop', to: machineLogbookPaths.home() },
-    { label: 'Machines', to: machineLogbookPaths.machines() },
-  ];
+  const breadcrumbs = [{ label: 'Machines', to: machineLogbookPaths.machines() }];
   if (machine.isError && machine.error instanceof ApiError && machine.error.status === 404) {
     return (
       <PageShell title="Machine not found" breadcrumbs={breadcrumbs} width="wide">
@@ -186,7 +183,7 @@ export function MachinePage() {
       key={item.id}
       title={item.name}
       width="wide"
-      breadcrumbs={[...breadcrumbs, { label: item.name }]}
+      breadcrumbs={breadcrumbs}
       actions={item.canChange && <Button onClick={() => setDialog('status')}>Change status</Button>}
       tabs={
         <PageSectionTabs

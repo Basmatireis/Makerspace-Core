@@ -100,7 +100,8 @@ func (s *Service) finalize(
 	if count == 0 {
 		return o, apperror.Invalid("An order requires at least one item")
 	}
-	if total.GreaterThanOrEqual(decimal.New(1, 18)) {
+	total = orderChange(o).apply(total)
+	if total.GreaterThanOrEqual(amountLimit) {
 		return o, apperror.Invalid("Order total exceeds supported precision")
 	}
 	c := customerReference(o)
@@ -447,6 +448,7 @@ func (s *Service) Command(
 					Quantity:    d(i.Quantity).String(),
 					Unit:        i.Unit,
 					UnitPrice:   d(i.UnitPrice).String(),
+					change:      itemChange(i),
 				}
 				if OrderItemKind(i.Kind) == ItemInventory {
 					if i.SourceMaterialID == nil {
@@ -614,7 +616,7 @@ func (s *Service) Command(
 	if err = finishOperation(ctx, q, p, input.OperationKey, string(kind), hash, &resultID, nil); err != nil {
 		return Order{}, err
 	}
-	result, err := s.load(ctx, q, resultID)
+	result, err := s.view(ctx, tx, resultID)
 	if err != nil {
 		return result, err
 	}

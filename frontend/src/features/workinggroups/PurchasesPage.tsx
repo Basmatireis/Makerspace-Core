@@ -32,7 +32,6 @@ type Focus = MoneyFocus | 'waiting' | 'turn';
 const ALL = 'all';
 
 const TITLE = 'Purchases';
-const CRUMBS = [{ label: 'Working groups', to: '/working-groups' }];
 
 /** Working groups → Purchases: what groups want, buy and have bought, against their budget. */
 export function PurchasesPage() {
@@ -153,28 +152,28 @@ export function PurchasesPage() {
 
   if (groupsQuery.isPending || periodsQuery.isPending) {
     return (
-      <PageShell title={TITLE} breadcrumbs={CRUMBS}>
+      <PageShell title={TITLE}>
         <InlineLoadingState label="Loading purchases" />
       </PageShell>
     );
   }
   if (groupsQuery.isError || periodsQuery.isError) {
     return (
-      <PageShell title={TITLE} breadcrumbs={CRUMBS}>
+      <PageShell title={TITLE}>
         <ErrorState title="Purchases unavailable" message="Reload the page to try again." />
       </PageShell>
     );
   }
   if (visibleGroups.length === 0) {
     return (
-      <PageShell title={TITLE} breadcrumbs={CRUMBS}>
+      <PageShell title={TITLE}>
         <EmptyState title="Purchases are for the members of a working group." />
       </PageShell>
     );
   }
   if (!period) {
     return (
-      <PageShell title={TITLE} breadcrumbs={CRUMBS}>
+      <PageShell title={TITLE}>
         <EmptyState
           title="No budget period yet"
           description={finance ? 'Create one on the Budget page.' : 'Management has not created one yet.'}
@@ -266,10 +265,6 @@ export function PurchasesPage() {
     <PageShell
       title={TITLE}
       width="wide"
-      breadcrumbs={[
-        ...CRUMBS,
-        { label: selectedGroup?.name ?? 'All groups', to: `/working-groups/purchases?group=${scope}` },
-      ]}
       tabs={
         <PageSectionTabs
           label="Working groups"

@@ -15,7 +15,7 @@ const areas: [string, string][] = [
   ['Workshop', 'Machines, print jobs and runs, filament spools and the machine logbook.'],
   ['Open days', 'Opening hours, supervisor staffing and attendance at the tablet terminal.'],
   ['People', 'Members, guests, roles, trainings and Lab Rules confirmations.'],
-  ['Sales & payments', 'Orders, pricing, the cash register and invoicing.'],
+  ['Sales & payments', 'Orders, discounts, the cash register and invoicing.'],
   ['Signage', 'Content for the displays in the lab.'],
   ['Announcements', 'One text for the website, the screens, the kiosk and the app.'],
   ['Website', 'Posts on the public website; it also shows events, open days, material and machine status.'],

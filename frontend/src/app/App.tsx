@@ -57,7 +57,6 @@ import {
   PrintPage,
   PaymentDetailPage,
   PaymentsPage,
-  PricingPage,
   ProfilePage,
   PublicEventPage,
   NotificationCenterPage,
@@ -67,6 +66,7 @@ import {
   PhoneUploadPage,
   ReceiptPage,
   ResetPasswordPage,
+  SignInLinkPage,
   RolesPage,
   RecycleBinPage,
   RunDetailPage,
@@ -136,6 +136,14 @@ export function App() {
             element={
               <ColorSchemeRoot>
                 <ResetPasswordPage />
+              </ColorSchemeRoot>
+            }
+          />
+          <Route
+            path="/sign-in-link"
+            element={
+              <ColorSchemeRoot>
+                <SignInLinkPage />
               </ColorSchemeRoot>
             }
           />
@@ -337,7 +345,7 @@ export function App() {
               <Route
                 path="inventory"
                 element={
-                  <PermissionRoute allOf={['inventory.read']}>
+                  <PermissionRoute anyOf={['inventory.read', 'pricing.read']}>
                     <InventoryPage />
                   </PermissionRoute>
                 }
@@ -719,7 +727,10 @@ export function App() {
                 </PermissionRoute>
               }
             />
-            <Route path="settings/machine-logbook" element={<Navigate to="/pricing" replace />} />
+            <Route
+              path="settings/machine-logbook"
+              element={<Navigate to={machineLogbookPaths.inventory('groups')} replace />}
+            />
             <Route
               path="people"
               element={
@@ -778,14 +789,7 @@ export function App() {
                   </PermissionRoute>
                 }
               />
-              <Route
-                path="pricing"
-                element={
-                  <PermissionRoute allOf={['pricing.read']}>
-                    <PricingPage />
-                  </PermissionRoute>
-                }
-              />
+              <Route path="pricing" element={<Navigate to={machineLogbookPaths.inventory('groups')} replace />} />
               <Route
                 path="organizations"
                 element={

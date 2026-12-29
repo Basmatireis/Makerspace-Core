@@ -37,25 +37,10 @@ func (s *seeder) priceAdjustments() {
 	}
 	apply(
 		get(func(r jobRec) bool { return r.failedRun && r.ends.Before(s.ago(24*time.Hour)) }),
-		"discount_percent",
-		"100",
+		"fixed",
+		"0",
 		"Print failed due to machine fault; no charge",
 	)
-	apply(
-		get(func(r jobRec) bool { return r.customer.id == s.orgs["fs"].id && r.outcome == "successful" }),
-		"discount_percent",
-		"50",
-		"Student council sponsorship",
-	)
-	apply(
-		get(func(r jobRec) bool { return r.customer.cat == "student" && r.outcome == "partial_failure" }),
-		"discount_amount",
-		"1.00",
-		"Goodwill after partial failure",
-	)
-	apply(get(func(r jobRec) bool {
-		return r.customer.cat == "student" && r.outcome == "successful" && r.machine == s.machines["laser"].name
-	}), "fixed", "5.00", "Flat rate for class project")
 	for i := range s.jobs {
 		s.jobs[i].used = false
 	}
@@ -113,6 +98,16 @@ func (s *seeder) createOrders() {
 		check("order finalize", err)
 		return o
 	}
+	change := func(kind orders.PriceChangeKind, value, reason string) *orders.PriceChange {
+		return &orders.PriceChange{Kind: kind, Value: value, Reason: reason}
+	}
+	discountItem := func(o orders.Order, c *orders.PriceChange) orders.Order {
+		o, err := s.orders.SetItemPriceChange(
+			s.ctx, s.actor, o.ID, o.Items[0].ID, orders.PriceChangeInput{ExpectedVersion: o.Version, Change: c}, nil,
+		)
+		check("item price change", err)
+		return o
+	}
 	ts := topStudents()
 	if len(ts) < 3 {
 		log.Fatal("not enough student jobs for orders")
@@ -143,6 +138,16 @@ func (s *seeder) createOrders() {
 	finalize(o, []orders.PaymentInput{{Method: "cash", Amount: sumItems(o), OccurredAt: paidO1}})
 	// O2: Fachschaft, partial card payment
 	o = build(s.orgs["fs"], fsJobs, false)
+	o, err := s.orders.SetPriceChange(
+		s.ctx,
+		s.actor,
+		o.ID,
+		orders.PriceChangeInput{
+			ExpectedVersion: o.Version, Change: change(orders.ChangePercentOff, "50", "Student council sponsorship"),
+		},
+		nil,
+	)
+	check("order price change", err)
 	o = finalize(o, nil)
 	if d := decimal.RequireFromString(o.TotalAmount); d.GreaterThan(decimal.RequireFromString("1.00")) {
 		_, err := s.orders.RecordPayment(
@@ -179,9 +184,9 @@ func (s *seeder) createOrders() {
 			s.actor,
 			job.ID,
 			job.Version,
-			"multiplier",
-			"1.5",
-			"Rush job surcharge added after invoicing",
+			"fixed",
+			"0",
+			"Machine fault found after invoicing; no charge",
 			nil,
 		)
 		check("late adjustment", err)
@@ -190,9 +195,9 @@ func (s *seeder) createOrders() {
 	}
 	// O5: draft for a student
 	o = build(ts[1], i5, false)
-	_ = o
+	discountItem(o, change(orders.ChangeAmountOff, "1.00", "Goodwill after partial failure"))
 	// O6: second student paid in cash
-	o = build(ts[2], i6, false)
+	o = discountItem(build(ts[2], i6, false), change(orders.ChangeFixed, "5.00", "Flat rate for class project"))
 	finalize(o, []orders.PaymentInput{{Method: "cash", Amount: sumItems(o), OccurredAt: paidO6}})
 }
 

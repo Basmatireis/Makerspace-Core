@@ -201,16 +201,17 @@ func (s *Service) fragmentLink(ctx context.Context, path, email, code string) st
 
 func (s *Service) SendPasswordReset(ctx context.Context, to, code string, expiresAt time.Time) error {
 	name := s.applicationName(ctx)
-	return s.SendBranded(ctx, to, name+" password reset code", Content{
+	return s.SendBranded(ctx, to, name+" password reset", Content{
 		Heading: "Reset your password",
 		Paragraphs: []string{
 			fmt.Sprintf("We received a request to reset the password of your %s account.", name),
-			"Select the button to choose a new password. If the button does not fill in the code for you, enter the code below on the reset page.",
+			"Select the button to choose a new password. You can do that on any device; it does not have to be the one where you asked for this message.",
+			"Or enter this code where you asked for it.",
 		},
 		Action: &Action{Label: "Choose a new password", URL: s.fragmentLink(ctx, "/reset-password", to, code)},
 		Code:   code,
 		Footnote: fmt.Sprintf(
-			"The code expires at %s. If you did not request this, ignore this message.",
+			"Link and code are valid until %s and work once. If you did not request this, ignore this message.",
 			formatDateTime(expiresAt),
 		),
 	})
@@ -240,16 +241,26 @@ func (s *Service) SendEmailVerification(ctx context.Context, to, code string, ex
 	})
 }
 
-// SendEmailLoginCode mails a one-time sign-in code. It carries no link: the code is typed where it was requested,
-// on the sign-in page or at a kiosk.
-func (s *Service) SendEmailLoginCode(ctx context.Context, to, code string, expiresAt time.Time) error {
+// SendEmailLoginCode mails a link and a one-time code to sign in to the app. The link may be opened on any device and
+// signs in the browser that asked (device, nil when an administrator sent the mail); the code can be typed there instead.
+func (s *Service) SendEmailLoginCode(
+	ctx context.Context,
+	to, code string,
+	device *string,
+	expiresAt time.Time,
+) error {
 	name := s.applicationName(ctx)
-	return s.SendBranded(ctx, to, "Your "+name+" sign-in code", Content{
-		Heading:    "Your sign-in code",
-		Paragraphs: []string{fmt.Sprintf("Enter this code to sign in to %s or to check in or out at the kiosk.", name)},
+	explanation := "You can open this link on any device."
+	if device != nil {
+		explanation = "You can open this link on any device. It signs in the browser where you asked for it (" + *device + ")."
+	}
+	return s.SendBranded(ctx, to, "Sign in to "+name, Content{
+		Heading:    "Sign in to " + name,
+		Paragraphs: []string{explanation, "Or enter this code where you asked for it."},
+		Action:     &Action{Label: "Sign in", URL: s.fragmentLink(ctx, "/sign-in-link", to, code)},
 		Code:       code,
 		Footnote: fmt.Sprintf(
-			"The code is valid until %s and works once. If you did not request it, ignore this message.",
+			"Link and code are valid until %s and work once. If you did not request this, ignore this message.",
 			formatDateTime(expiresAt),
 		),
 	})
@@ -269,13 +280,25 @@ func (s *Service) SendKioskEmailCode(ctx context.Context, to, code string, expir
 	})
 }
 
-// SendWebsiteSignInLink mails the link that signs a visitor in on the public website.
-func (s *Service) SendWebsiteSignInLink(ctx context.Context, to, link string, expiresAt time.Time) error {
+// SendWebsiteSignInLink mails the link that signs a visitor in on the public website, in the browser (device) that
+// asked for it.
+func (s *Service) SendWebsiteSignInLink(
+	ctx context.Context,
+	to, link string,
+	device *string,
+	expiresAt time.Time,
+) error {
+	asked := ""
+	if device != nil {
+		asked = " (" + *device + ")"
+	}
 	name := s.applicationName(ctx)
 	return s.SendBranded(ctx, to, "Sign in to your account at "+name, Content{
-		Heading:    "Sign in to your account",
-		Paragraphs: []string{"Open this link on the device where you want to be signed in."},
-		Action:     &Action{Label: "Sign in", URL: link},
+		Heading: "Sign in to your account",
+		Paragraphs: []string{
+			"You can open this link on any device. It signs in the browser where you asked for it" + asked + ".",
+		},
+		Action: &Action{Label: "Sign in", URL: link},
 		Footnote: fmt.Sprintf(
 			"The link is valid until %s and works once. If you did not request it, ignore this message.",
 			formatDateTime(expiresAt),

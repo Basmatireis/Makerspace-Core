@@ -2,6 +2,7 @@ package machinelogbook
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
@@ -116,7 +117,7 @@ func (s *Service) QuotePrice(ctx context.Context, p authorization.Principal, in 
 		return PriceQuote{}, err
 	}
 	quote.Groups = make([]PriceQuoteGroup, 0, len(groups))
-	for _, group := range groups {
+	for _, group := range defaultGroupFirst(groups) {
 		if !group.Active {
 			continue
 		}
@@ -155,6 +156,20 @@ func (s *Service) QuotePrice(ctx context.Context, p authorization.Principal, in 
 		quote.Groups = append(quote.Groups, item)
 	}
 	return quote, nil
+}
+
+// defaultGroupFirst is the order prices are read in: the normal ones, then the groups in the order they are checked.
+func defaultGroupFirst(groups []machinelogbookdb.PricingGroup) []machinelogbookdb.PricingGroup {
+	slices.SortStableFunc(groups, func(a, b machinelogbookdb.PricingGroup) int {
+		switch {
+		case a.IsDefault == b.IsDefault:
+			return 0
+		case a.IsDefault:
+			return -1
+		}
+		return 1
+	})
+	return groups
 }
 
 func validatePriceQuoteInput(in PriceQuoteInput) (hours, quantity decimal.Decimal, err error) {

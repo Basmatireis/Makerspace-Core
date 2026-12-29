@@ -126,6 +126,13 @@ func write(ctx context.Context, queries auditdb.Querier, event Event) error {
 			}
 			continue
 		}
+		if key == "organizationKind" {
+			// A kind of organization that moved to another pricing group, one of a fixed set, never an organization.
+			if text, ok := value.(string); !ok || (text != "company" && text != "institute" && text != "association" && text != "other") {
+				return fmt.Errorf("invalid audit %s metadata", key)
+			}
+			continue
+		}
 		if key == "exportKind" {
 			// A PDF template change names the export it concerns, one of a fixed set, never template content.
 			if text, ok := value.(string); !ok || (text != "wiref" && text != "cashbook" && text != "receipt" && text != "projektantrag") {

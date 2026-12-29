@@ -427,7 +427,10 @@ UPDATE order_items SET description = CASE
     WHEN kind = 'machine_job' THEN coalesce(machine_job_snapshot ->> 'displayId', 'Machine job')
         || ' · ' || coalesce(machine_job_snapshot ->> 'machineName', 'Machine')
     ELSE 'Item ' || position
-END;
+END, change_reason = CASE WHEN change_reason IS NOT NULL THEN 'Price changed' END;
+
+-- name: ClearOrderChangeReasons :exec
+UPDATE orders SET change_reason = 'Price changed' WHERE change_reason IS NOT NULL;
 
 -- name: ClearOrderAdjustmentReasons :exec
 UPDATE order_adjustments SET reason = 'Reversed';

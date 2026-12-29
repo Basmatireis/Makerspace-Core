@@ -19,7 +19,7 @@ import type {
   PricingGroup,
   Process,
   Role,
-  RolePricingGroup,
+  PricingMembers,
   RoomAccessEntry,
   StaffingRules,
 } from '../../../api/generated/models';
@@ -49,7 +49,7 @@ export type DemoStore = {
   orders: Order[];
   payments: OrderPayment[];
   pricingGroups: PricingGroup[];
-  rolePricingGroups: RolePricingGroup[];
+  pricingMembers: PricingMembers;
   period: OpenDayPeriod;
   openDays: OpenDay[];
   series: OpenDaySeries[];

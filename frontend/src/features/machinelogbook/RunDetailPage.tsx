@@ -227,11 +227,7 @@ export function RunDetailPage() {
           </span>
         ) : undefined
       }
-      breadcrumbs={[
-        { label: 'Workshop', to: machineLogbookPaths.home() },
-        { label: 'Jobs', to: machineLogbookPaths.jobs() },
-        { label: title },
-      ]}
+      breadcrumbs={[{ label: 'Jobs', to: machineLogbookPaths.jobs() }]}
       actions={actions}
     >
       <QueryBoundary query={query} errorMessage="This run could not be loaded.">

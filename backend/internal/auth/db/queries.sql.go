@@ -13,6 +13,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const approveSignInLink = `-- name: ApproveSignInLink :execrows
+UPDATE auth_challenges SET approved_at = now()
+WHERE id = $1 AND request_digest IS NOT NULL AND approved_at IS NULL
+`
+
+// Zero rows means the link was approved before or no browser waits for it.
+func (q *Queries) ApproveSignInLink(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, approveSignInLink, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const bumpAccountVersionAfterCredentialChange = `-- name: BumpAccountVersionAfterCredentialChange :exec
 UPDATE accounts
 SET version = version + 1, updated_at = now()
@@ -798,7 +812,7 @@ func (q *Queries) GetAccountWebAuthnUser(ctx context.Context, accountID uuid.UUI
 }
 
 const getActiveAuthChallengeForUpdate = `-- name: GetActiveAuthChallengeForUpdate :one
-SELECT id, kind, account_id, auth_identity_id, code_digest, delivery_address, attempt_count, created_by_account_id, expires_at, used_at, cancelled_at, delivery_status, delivery_attempted_at, delivery_failure_code, created_at FROM auth_challenges
+SELECT id, kind, account_id, auth_identity_id, code_digest, delivery_address, attempt_count, created_by_account_id, expires_at, used_at, cancelled_at, delivery_status, delivery_attempted_at, delivery_failure_code, created_at, request_digest, request_device, approved_at FROM auth_challenges
 WHERE account_id = $1 AND kind = $2
 FOR UPDATE
 `
@@ -827,8 +841,28 @@ func (q *Queries) GetActiveAuthChallengeForUpdate(ctx context.Context, arg GetAc
 		&i.DeliveryAttemptedAt,
 		&i.DeliveryFailureCode,
 		&i.CreatedAt,
+		&i.RequestDigest,
+		&i.RequestDevice,
+		&i.ApprovedAt,
 	)
 	return i, err
+}
+
+const getApprovedSignInLink = `-- name: GetApprovedSignInLink :one
+SELECT id FROM auth_challenges
+WHERE request_digest = $1::bytea AND kind = $2 AND approved_at IS NOT NULL
+`
+
+type GetApprovedSignInLinkParams struct {
+	RequestDigest []byte
+	Kind          string
+}
+
+func (q *Queries) GetApprovedSignInLink(ctx context.Context, arg GetApprovedSignInLinkParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getApprovedSignInLink, arg.RequestDigest, arg.Kind)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const getEffectiveSessionPolicy = `-- name: GetEffectiveSessionPolicy :one
@@ -1192,6 +1226,22 @@ func (q *Queries) GetSessionPrincipal(ctx context.Context, tokenDigest []byte) (
 	return i, err
 }
 
+const getSignInLinkAccount = `-- name: GetSignInLinkAccount :one
+SELECT account_id FROM auth_challenges WHERE id = $1 AND kind = $2
+`
+
+type GetSignInLinkAccountParams struct {
+	ID   uuid.UUID
+	Kind string
+}
+
+func (q *Queries) GetSignInLinkAccount(ctx context.Context, arg GetSignInLinkAccountParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getSignInLinkAccount, arg.ID, arg.Kind)
+	var account_id uuid.UUID
+	err := row.Scan(&account_id)
+	return account_id, err
+}
+
 const getTOTPCredential = `-- name: GetTOTPCredential :one
 SELECT id, account_id, secret_ciphertext, confirmed_at, last_used_step, last_used_at, created_at FROM mfa_totp_credentials WHERE account_id = $1
 `
@@ -1247,17 +1297,6 @@ func (q *Queries) GetWebAuthnCredentialByCredentialID(ctx context.Context, crede
 		&i.LastUsedAt,
 	)
 	return i, err
-}
-
-const getWebsiteLinkAccount = `-- name: GetWebsiteLinkAccount :one
-SELECT account_id FROM auth_challenges WHERE id = $1 AND kind = 'website_link'
-`
-
-func (q *Queries) GetWebsiteLinkAccount(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, getWebsiteLinkAccount, id)
-	var account_id uuid.UUID
-	err := row.Scan(&account_id)
-	return account_id, err
 }
 
 const grantRecentAuthentication = `-- name: GrantRecentAuthentication :exec
@@ -1745,10 +1784,11 @@ func (q *Queries) UpdateWebAuthnCredentialUse(ctx context.Context, arg UpdateWeb
 const upsertAuthChallenge = `-- name: UpsertAuthChallenge :one
 INSERT INTO auth_challenges (
     id, kind, account_id, auth_identity_id, code_digest, delivery_address,
-    created_by_account_id, expires_at
+    created_by_account_id, expires_at, request_digest, request_device
 ) VALUES (
     $1, $2, $3, $4,
-    $5, $6, $7, $8
+    $5, $6, $7, $8,
+    $9, $10
 )
 ON CONFLICT (account_id, kind) DO UPDATE SET
     id = EXCLUDED.id,
@@ -1763,8 +1803,11 @@ ON CONFLICT (account_id, kind) DO UPDATE SET
     delivery_status = 'pending',
     delivery_attempted_at = NULL,
     delivery_failure_code = NULL,
+    request_digest = EXCLUDED.request_digest,
+    request_device = EXCLUDED.request_device,
+    approved_at = NULL,
     created_at = now()
-RETURNING id, kind, account_id, auth_identity_id, code_digest, delivery_address, attempt_count, created_by_account_id, expires_at, used_at, cancelled_at, delivery_status, delivery_attempted_at, delivery_failure_code, created_at
+RETURNING id, kind, account_id, auth_identity_id, code_digest, delivery_address, attempt_count, created_by_account_id, expires_at, used_at, cancelled_at, delivery_status, delivery_attempted_at, delivery_failure_code, created_at, request_digest, request_device, approved_at
 `
 
 type UpsertAuthChallengeParams struct {
@@ -1776,6 +1819,8 @@ type UpsertAuthChallengeParams struct {
 	DeliveryAddress    *string
 	CreatedByAccountID *uuid.UUID
 	ExpiresAt          time.Time
+	RequestDigest      []byte
+	RequestDevice      *string
 }
 
 func (q *Queries) UpsertAuthChallenge(ctx context.Context, arg UpsertAuthChallengeParams) (AuthChallenge, error) {
@@ -1788,6 +1833,8 @@ func (q *Queries) UpsertAuthChallenge(ctx context.Context, arg UpsertAuthChallen
 		arg.DeliveryAddress,
 		arg.CreatedByAccountID,
 		arg.ExpiresAt,
+		arg.RequestDigest,
+		arg.RequestDevice,
 	)
 	var i AuthChallenge
 	err := row.Scan(
@@ -1806,6 +1853,9 @@ func (q *Queries) UpsertAuthChallenge(ctx context.Context, arg UpsertAuthChallen
 		&i.DeliveryAttemptedAt,
 		&i.DeliveryFailureCode,
 		&i.CreatedAt,
+		&i.RequestDigest,
+		&i.RequestDevice,
+		&i.ApprovedAt,
 	)
 	return i, err
 }

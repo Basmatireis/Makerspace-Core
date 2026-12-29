@@ -135,6 +135,9 @@ type AuthChallenge struct {
 	DeliveryAttemptedAt pgtype.Timestamptz
 	DeliveryFailureCode *string
 	CreatedAt           time.Time
+	RequestDigest       []byte
+	RequestDevice       *string
+	ApprovedAt          pgtype.Timestamptz
 }
 
 type AuthIdentity struct {
@@ -244,15 +247,17 @@ type CashRegisterEntry struct {
 }
 
 type CompetencyCategory struct {
-	ID            uuid.UUID
-	Name          string
-	Description   *string
-	Active        bool
-	SortOrder     int32
-	Version       int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	ShowOnWebsite bool
+	ID             uuid.UUID
+	Name           string
+	Description    *string
+	Active         bool
+	SortOrder      int32
+	Version        int64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	ShowOnWebsite  bool
+	WebsiteIcon    *string
+	WebsiteDrawing *string
 }
 
 type DeviceType struct {
@@ -580,6 +585,7 @@ type FilamentSpool struct {
 	RetiredOutcome       *string
 	RetiredQuantity      pgtype.Numeric
 	RetiredBy            *uuid.UUID
+	AcceptedReading      *string
 }
 
 type FilamentSpoolIdentifier struct {
@@ -962,6 +968,7 @@ type MachineRunReportedUsageItem struct {
 	Quality              string
 	CreatedAt            time.Time
 	CustomerAssignmentID *uuid.UUID
+	UnregisteredSpoolID  *uuid.UUID
 }
 
 type MachineRunReportedUsageSegment struct {
@@ -977,6 +984,7 @@ type MachineRunReportedUsageSegment struct {
 	SpoolID              *uuid.UUID
 	CreatedAt            time.Time
 	CustomerAssignmentID *uuid.UUID
+	UnregisteredSpoolID  *uuid.UUID
 }
 
 type MachineRunTimelapse struct {
@@ -1487,6 +1495,10 @@ type Order struct {
 	FinalizedAt            pgtype.Timestamptz
 	CancelledAt            pgtype.Timestamptz
 	ReversedAt             pgtype.Timestamptz
+	PricingGroupID         *uuid.UUID
+	ChangeKind             *string
+	ChangeValue            pgtype.Numeric
+	ChangeReason           *string
 }
 
 type OrderAdjustment struct {
@@ -1537,6 +1549,9 @@ type OrderItem struct {
 	RemovedByAccountID    *uuid.UUID
 	SourceMaterialID      *uuid.UUID
 	SourceBillingRevision *int64
+	ChangeKind            *string
+	ChangeValue           pgtype.Numeric
+	ChangeReason          *string
 }
 
 type OrderJobClaim struct {
@@ -1579,6 +1594,13 @@ type OrganizationInvoicingRequirement struct {
 	Version                       int64
 	UpdatedAt                     time.Time
 	UpdatedByAccountID            *uuid.UUID
+}
+
+type OrganizationKindPricingGroup struct {
+	OrganizationKind   string
+	PricingGroupID     uuid.UUID
+	UpdatedByAccountID *uuid.UUID
+	UpdatedAt          time.Time
 }
 
 type OrganizationMember struct {
@@ -1727,6 +1749,7 @@ type PricingGroup struct {
 	Version     int64
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	Position    int32
 }
 
 type PricingRule struct {
@@ -1745,6 +1768,11 @@ type PricingRule struct {
 	BlockSize             *int32
 	MaterialID            *uuid.UUID
 	MaterialTypeVariantID *uuid.UUID
+}
+
+type PricingRulesInEffect struct {
+	PricingGroupID uuid.UUID
+	PricingRuleID  uuid.UUID
 }
 
 type PrintArtifact struct {
@@ -2214,7 +2242,6 @@ type RolePermissionGrantDeviceType struct {
 type RolePricingGroup struct {
 	RoleID             uuid.UUID
 	PricingGroupID     uuid.UUID
-	Priority           int32
 	UpdatedByAccountID *uuid.UUID
 	UpdatedAt          time.Time
 }
@@ -2703,6 +2730,23 @@ type TrainingRecord struct {
 	Version             int64
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
+}
+
+type UnregisteredSpool struct {
+	ID           uuid.UUID
+	TrayUuid     *string
+	TagUid       *string
+	Status       string
+	SpoolID      *uuid.UUID
+	MachineID    *uuid.UUID
+	MaterialType *string
+	SubBrand     *string
+	ColorHex     *string
+	ProductCode  *string
+	FirstUsedAt  time.Time
+	LastUsedAt   time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 type Visit struct {

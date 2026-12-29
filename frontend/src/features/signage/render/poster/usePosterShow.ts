@@ -2,9 +2,13 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import type { SignagePosterScene, SignagePosterSceneKind, SignagePosterWidget } from '../../../../api/generated/models';
 import { firstPosition, nextPosition, type Position } from './posterModel';
 
-/** Coloured stripes sweep over the stage; the content changes while they cover it. Matches the timing in poster.css. */
-const WIPE_COVERED_MS = 660;
-const WIPE_MS = 1500;
+/**
+ * Coloured stripes sweep over the stage; the content changes while they cover it. In poster.css the last stripe arrives
+ * after 835 ms and leaves after 1675 ms. A busy device paints the first frame late, so the stripes stay a little longer:
+ * they are invisible by then.
+ */
+const WIPE_COVERED_MS = 860;
+const WIPE_MS = 2000;
 
 export type Wipe = { id: number; kind: SignagePosterSceneKind | null };
 
@@ -22,6 +26,10 @@ export function usePosterShow(
   const empty = !scenes.some((item) => available[item.kind]);
   const showing = scene ? available[scene.kind] : empty;
   const seconds = scene?.seconds ?? null;
+  // The visit whose scene could not play.
+  const [failed, setFailed] = useState<number | null>(null);
+  const over = !showing || failed === position.visit;
+  const wiping = wipe !== null;
 
   const land = () => {
     setPosition(nextPosition(widget, available, position));
@@ -40,10 +48,17 @@ export function usePosterShow(
   const covered = useEffectEvent(land);
 
   useEffect(() => {
-    if (still || (showing && seconds === null)) return;
-    const timer = window.setTimeout(() => timeUp(), showing && seconds !== null ? seconds * 1000 : 0);
+    if (still || over || seconds === null) return;
+    const timer = window.setTimeout(() => timeUp(), seconds * 1000);
     return () => window.clearTimeout(timer);
-  }, [position.visit, showing, seconds, still]);
+  }, [position.visit, over, seconds, still]);
+
+  // A scene that ran out of content or cannot play ends early, but the stripes that brought it finish first.
+  useEffect(() => {
+    if (still || !over || wiping) return;
+    const timer = window.setTimeout(() => timeUp(), 0);
+    return () => window.clearTimeout(timer);
+  }, [position.visit, over, wiping, still]);
 
   useEffect(() => {
     if (!wipe) return;
@@ -55,5 +70,5 @@ export function usePosterShow(
     };
   }, [wipe]);
 
-  return { position, scene: showing ? scene : undefined, wipe, skip: advance };
+  return { position, scene: showing ? scene : undefined, wipe, skip: () => setFailed(position.visit) };
 }

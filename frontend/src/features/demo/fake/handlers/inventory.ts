@@ -51,6 +51,7 @@ function createMaterial(store: DemoStore, request: CreateMaterialRequest): Mater
     unassignedQuantity: '0.000',
     filamentDiameterMm: request.filamentDiameterMm ?? null,
     averageUnitCost: '0.0000',
+    lastPurchase: null,
     inventoryValue: '0.00',
     stockState: 'empty',
     inventoryVersion: 1,
@@ -81,6 +82,7 @@ function receive(store: DemoStore, request: ReceiveInventoryStockRequest) {
   material.unassignedQuantity = decimal(Number(material.unassignedQuantity) + added);
   material.inventoryValue = decimal(value, 2);
   material.averageUnitCost = decimal(quantity ? value / quantity : 0, 4);
+  if (added > 0) material.lastPurchase = { unitCost: decimal(cents / 100 / added, 6), occurredAt: request.occurredAt };
   material.stockState = stockState(material);
   material.attention = material.stockState === 'low_stock' ? material.attention : [];
   material.inventoryVersion += 1;
@@ -131,6 +133,7 @@ function receive(store: DemoStore, request: ReceiveInventoryStockRequest) {
         mounted: false,
         mountedOn: null,
         identifiers: [],
+        acceptedReading: null,
         attention: [],
         version: 1,
         createdAt: stamp,
@@ -205,6 +208,7 @@ export function registerInventory(router: DemoRouter<DemoStore>): void {
       return spool ? ok(spool) : notFound('Spool');
     })
     .get('/filament-spools/{spoolId}/transactions', ({ query }) => ok(paged([], query)))
+    .get('/filament-spools/{spoolId}/prints', () => ok({ items: [] }))
     .add(
       'POST',
       '/inventory/receipts',

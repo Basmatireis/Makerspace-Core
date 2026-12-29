@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Modal, NotificationActionButton, Stack } from '@carbon/react';
+import { Button, NotificationActionButton } from '@carbon/react';
 import {
   Add,
   ArrowRight,
@@ -12,8 +12,15 @@ import {
 } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
-import { finalizeOrder, refreshOrderItem, removeOrderItem } from '../../api/generated/orders/orders';
-import type { Order, OrderItem } from '../../api/generated/models';
+import {
+  finalizeOrder,
+  refreshOrderItem,
+  removeOrderItem,
+  setOrderItemPriceChange,
+  setOrderPriceChange,
+  setOrderPricingGroup,
+} from '../../api/generated/orders/orders';
+import type { Order, OrderItem, OrderPriceChange } from '../../api/generated/models';
 import { FactTiles } from '../../app/components/Facts';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { PageShell } from '../../app/PageShell';
@@ -27,6 +34,7 @@ import { useNotify } from '../machinelogbook/shared/toasts';
 import { AddItemModal, type AddItemKind } from './AddItemModal';
 import { CorrectOrderModal } from './CorrectOrderModal';
 import { DiscardReplacementDialog, useStartReplacement } from './OrderActions';
+import { FinalizeOrderModal } from './FinalizeOrderModal';
 import { InventoryItemModal } from './InventoryItemModal';
 import { InvoiceSection } from './InvoiceSection';
 import { customerKindLabel, methodLabel, requestStateLabel } from './labels';
@@ -59,10 +67,7 @@ type Dialog =
   | 'invoice'
   | 'discard'
   | null;
-const crumbs = [
-  { label: 'Sales & payments', to: '/orders' },
-  { label: 'Orders', to: '/orders' },
-];
+const crumbs = [{ label: 'Orders', to: '/orders' }];
 
 export function OrderDetailPage() {
   const { orderId = '' } = useParams();
@@ -89,11 +94,13 @@ function OrderDetail({ order }: { order: Order }) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [editing, setEditing] = useState<OrderItem | null>(null);
   const [removing, setRemoving] = useState<OrderItem | null>(null);
+  const [unsaved, setUnsaved] = useState<string[]>([]);
   const close = () => setDialog(null);
   const can = (permission: PermissionId) => hasPermission(user, permission);
   const draft = order.status === 'draft';
   const items = activeItems(order);
   const canWrite = can(PermissionId.orderswrite);
+  const canChangePrices = draft && canWrite && can(PermissionId.machine_jobsoverride_price);
   const canReadInventory = can(PermissionId.inventoryread);
   const canReadJobs = can(PermissionId.machine_jobsread);
   const canFinalize = can(PermissionId.ordersfinalize);
@@ -121,6 +128,12 @@ function OrderDetail({ order }: { order: Order }) {
     async (run: () => Promise<unknown>) => run(),
     () => close(),
   );
+  const markUnsaved = (id: string, open: boolean) =>
+    setUnsaved((current) => [...current.filter((entry) => entry !== id), ...(open ? [id] : [])]);
+  const changeItemPrice = (item: OrderItem, change: OrderPriceChange | null) =>
+    mutation.mutateAsync(() => setOrderItemPriceChange(order.id, item.id, { expectedVersion: order.version, change }));
+  const changeTotal = (change: OrderPriceChange | null) =>
+    mutation.mutateAsync(() => setOrderPriceChange(order.id, { expectedVersion: order.version, change }));
   const refreshChanged = () =>
     mutation.mutate(async () => {
       // Each refresh moves the order version on, so the next one is sent with the version the last one returned.
@@ -139,6 +152,8 @@ function OrderDetail({ order }: { order: Order }) {
         items.length === 0 && 'Add at least one item.',
         changed.length > 0 &&
           `${changed.map((item) => item.snapshot?.displayId).join(', ')} changed since ${changed.length === 1 ? 'it was' : 'they were'} added. Refresh ${changed.length === 1 ? 'it' : 'them'} first.`,
+        unsaved.some((id) => id === order.id || items.some((item) => item.id === id)) &&
+          'Finish the changed price: it needs an amount and a reason.',
       ].filter((value): value is string => !!value)
     : [];
 
@@ -396,6 +411,8 @@ function OrderDetail({ order }: { order: Order }) {
                   </Button>
                 ) : undefined
               }
+              onChangePrice={canChangePrices ? changeItemPrice : undefined}
+              onUnsavedChange={markUnsaved}
               onRefresh={(item) =>
                 mutation.mutate(async () => {
                   await refreshOrderItem(order.id, item.id, command(`refresh-${item.id}`));
@@ -435,6 +452,8 @@ function OrderDetail({ order }: { order: Order }) {
             <BalanceCard
               order={order}
               rows={paymentRows}
+              onChangeTotal={canChangePrices ? changeTotal : undefined}
+              onUnsavedChange={markUnsaved}
               action={
                 canPay ? (
                   <Button kind="ghost" size="sm" renderIcon={Add} onClick={() => setDialog('pay')}>
@@ -449,6 +468,16 @@ function OrderDetail({ order }: { order: Order }) {
             />
             <CustomerCard
               order={order}
+              canReadPrices={can(PermissionId.pricingread)}
+              busy={mutation.isPending}
+              onPaysAs={
+                canChangePrices
+                  ? (pricingGroupId) =>
+                      mutation.mutate(() =>
+                        setOrderPricingGroup(order.id, { expectedVersion: order.version, pricingGroupId }),
+                      )
+                  : undefined
+              }
               action={
                 addable ? (
                   <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => setDialog('edit')}>
@@ -513,39 +542,18 @@ function OrderDetail({ order }: { order: Order }) {
         />
       )}
       {dialog === 'finalize' && (
-        <Modal
-          open
-          size="sm"
-          modalHeading="Finalize order"
-          modalLabel={order.reference}
-          primaryButtonText={mutation.isPending ? 'Finalizing…' : 'Finalize'}
-          secondaryButtonText="Cancel"
-          preventCloseOnClickOutside
-          onRequestClose={close}
-          primaryButtonDisabled={mutation.isPending}
-          onRequestSubmit={() =>
+        <FinalizeOrderModal
+          order={order}
+          pending={mutation.isPending}
+          error={mutation.error}
+          onClose={close}
+          onConfirm={() =>
             mutation.mutate(async () => {
               await finalizeOrder(order.id, command('finalize'));
               notify({ kind: 'success', title: `${order.reference} finalized` });
             })
           }
-        >
-          <Stack gap={4}>
-            <p>
-              Prices and items freeze, the jobs on this order are reserved for it, and stock items leave inventory.
-              Total: <strong>{formatCents(toCents(order.totalAmount))}</strong> for {customerLabel(order)}.
-            </p>
-            <p>No payment is taken now. The full total stays outstanding and can be paid later from the order.</p>
-            <p className="sales-secondary">
-              Later changes need a correction, which reverses this order and creates a replacement.
-            </p>
-            {mutation.error && (
-              <RichNotification kind="error" title="Could not finalize">
-                <OrderErrorText error={mutation.error} order={order} />
-              </RichNotification>
-            )}
-          </Stack>
-        </Modal>
+        />
       )}
       <DestructiveActionDialog
         open={!!removing}

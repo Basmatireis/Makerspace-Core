@@ -5,6 +5,7 @@ import type {
   InventoryTransaction,
   Material,
   MaterialType,
+  UnregisteredFilamentSpool,
 } from '../../api/generated/models';
 
 /** Test fixtures of the inventory screens: articles, types, spools, ledger entries and detected tags. */
@@ -69,6 +70,7 @@ export const material = (overrides: Partial<Material> = {}): Material => ({
   unassignedQuantity: '1000',
   filamentDiameterMm: '1.75',
   averageUnitCost: '0.02',
+  lastPurchase: null,
   inventoryValue: '32.24',
   stockState: 'in_stock',
   inventoryVersion: 7,
@@ -114,6 +116,7 @@ export const part = (overrides: Partial<Material> = {}): Material =>
     storageLocation: 'Drawer F1',
     inventoryValue: '16.80',
     averageUnitCost: '0.07',
+    lastPurchase: null,
     inventoryVersion: 2,
     prices: [],
     ...overrides,
@@ -142,6 +145,7 @@ export const spool = (overrides: Partial<FilamentSpool> = {}): FilamentSpool => 
   retiredOutcome: null,
   retiredQuantity: null,
   retiredByName: null,
+  acceptedReading: null,
   mounted: true,
   mountedOn: {
     machineId: invId(40),
@@ -206,6 +210,25 @@ export const detectedTag = (overrides: Partial<DetectedSpoolTag> = {}): Detected
   filamentProfileId: null,
   observedAt: now,
   spool: null,
+  ...overrides,
+});
+
+export const unregisteredSpool = (overrides: Partial<UnregisteredFilamentSpool> = {}): UnregisteredFilamentSpool => ({
+  id: invId(71),
+  tagUid: 'A1C4D77E',
+  trayUuid: null,
+  materialType: 'PLA',
+  subBrand: 'PLA Basic',
+  colorHex: '0A2989',
+  productCode: null,
+  machineName: 'H2D',
+  firstUsedAt: '2026-10-29T10:00:00Z',
+  lastUsedAt: now,
+  usedG: '52.5',
+  runs: [
+    { id: invId(72), displayId: 'R-2026-000401', jobId: null, jobDisplayId: null, endedAt: now, quantityG: '40' },
+    { id: invId(73), displayId: 'R-2026-000402', jobId: null, jobDisplayId: null, endedAt: now, quantityG: '12.5' },
+  ],
   ...overrides,
 });
 

@@ -191,6 +191,9 @@ paths:
         `202` for known, unknown, ineligible, blocked and rate-limited addresses; the account is looked up and the
         code issued and mailed only after the answer, so neither the answer nor its timing tells whether the address
         belongs to an account. The code works only for `POST /auth/email-code/login`, not at a kiosk.
+        The mail also has a link to `/sign-in-link` with address and code in the fragment. It may be opened on any
+        device: once confirmed there (`POST /auth/email-code/approve`), the browser that asked signs in with
+        `POST /auth/email-code/finish` and the cookie set here, which every address gets.
       security: []
       requestBody:
         required: true
@@ -202,6 +205,9 @@ paths:
           description: Request accepted without disclosing account or delivery state.
           headers:
             Cache-Control: {$ref: "#/components/headers/NoStore"}
+            Set-Cookie:
+              description: HttpOnly secret of this browser's request, ten minutes.
+              schema: {type: string}
         "400": {$ref: "#/components/responses/BadRequest"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
@@ -253,6 +259,99 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /auth/email-code/lookup:
+    post:
+      tags: [Authentication]
+      operationId: readEmailLoginLink
+      summary: Who asked for a sign-in mail
+      description: |
+        For the page the emailed link opens. Tells which device asked and when, without using the code up. A code that
+        cannot be used answers `401 invalid_credentials` and counts like a wrong code at `POST /auth/email-code/login`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailLoginLinkRequest"}
+      responses:
+        "200":
+          description: The request behind the mail.
+          headers:
+            Cache-Control: {$ref: "#/components/headers/NoStore"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EmailLoginLink"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /auth/email-code/approve:
+    post:
+      tags: [Authentication]
+      operationId: approveEmailLogin
+      summary: Let the browser that asked for a sign-in mail sign in
+      description: |
+        Call it only after the person confirmed with a press, never when the link is opened: mail scanners open links
+        too, and somebody else may have asked. Codes count as at `POST /auth/email-code/login`. Approving again changes
+        nothing. Audited as `auth.email_code_login_approved`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailLoginLinkRequest"}
+      responses:
+        "204": {description: Approved.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /auth/email-code/finish:
+    post:
+      tags: [Authentication]
+      operationId: finishEmailLogin
+      summary: Sign in the browser that asked for a mail once its link was confirmed
+      description: |
+        The browser asks every few seconds with the cookie from `POST /auth/email-code`. `200` means not yet, also for
+        an address without an account; `waiting` is false when there is nothing to wait for any more. Otherwise it
+        answers like `POST /auth/email-code/login`, second factor included, which is asked for in this browser.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/FinishEmailLoginRequest"}
+      responses:
+        "200":
+          description: Not confirmed yet.
+          headers:
+            Cache-Control: {$ref: "#/components/headers/NoStore"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EmailLoginWaiting"}
+        "204":
+          description: Session created. The browser receives session and CSRF cookies.
+          headers:
+            Cache-Control: {$ref: "#/components/headers/NoStore"}
+            Set-Cookie:
+              description: Session and CSRF cookies. Multiple Set-Cookie headers may be sent.
+              schema: {type: string}
+        "202":
+          description: Confirmed; a second factor is required before a session is created.
+          headers:
+            Cache-Control: {$ref: "#/components/headers/NoStore"}
+            Set-Cookie:
+              description: HttpOnly pending-login cookie.
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SecondFactorRequired"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /auth/methods/email-code:
@@ -6333,11 +6432,41 @@ paths:
       operationId: requestWebsiteSignInLink
       summary: Mail a visitor a link to sign in on the website
       description: >-
-        For the server of the website. Answers 202 for every address, known or not. An enabled account gets a mail with a link to `<address>/account/sign-in#token=<token>` at the registered address of the website. The link works once and for 15 minutes; a new one replaces it. At most five mails per address within 15 minutes.
+        For the server of the website. Answers 202 for every address, known or not. An enabled account gets a mail with a link to `<address>/account/sign-in#token=<token>` at the registered address of the website. The link works once and for 15 minutes; a new one replaces it. At most five mails per address within 15 minutes. The browser that asked is signed in with `requestToken` once the link was approved, on whatever device; every address gets one, also without an account.
       security: [{websiteKey: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteSignInLinkRequest"}}}}
       responses:
-        "202": {description: Accepted without telling whether the address has an account.}
+        "202": {description: Accepted without telling whether the address has an account., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteSignInRequest"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website-account/sign-in-links/lookup:
+    post:
+      tags: [Website account]
+      operationId: readWebsiteSignInLink
+      summary: Who asked for a link
+      description: >-
+        For the server of the website. Tells which device asked for the link and when, without using it up. A link that cannot be used answers 401 `invalid_credentials`.
+      security: [{websiteKey: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteSignInLinkLookup"}}}}
+      responses:
+        "200": {description: The request behind the link., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteSignInLink"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /website-account/sign-in-links/approve:
+    post:
+      tags: [Website account]
+      operationId: approveWebsiteSignInLink
+      summary: Let the browser that asked for the link sign in
+      description: >-
+        For the server of the website. Call it only after the visitor confirmed with a press, never when the link is opened: mail scanners open links too, and somebody else may have asked for it. Approving again changes nothing. A link that cannot be used answers 401 `invalid_credentials`.
+      security: [{websiteKey: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/ApproveWebsiteSignInLinkRequest"}}}}
+      responses:
+        "204": {description: Approved.}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "500": {$ref: "#/components/responses/InternalServerError"}
@@ -6346,15 +6475,16 @@ paths:
     post:
       tags: [Website account]
       operationId: createWebsiteSession
-      summary: Sign a visitor in with the token of the link
+      summary: Sign a visitor in with a link
       description: >-
-        For the server of the website. Every token that cannot be used answers 401 `invalid_credentials`. The session is only for the website and only reaches what is the visitor's own, whatever permissions the account has, and so asks for no second factor. The server keeps its token and never hands it to the browser.
+        For the server of the website. Takes either the `token` of the link, which signs in the browser that opened it, or the `requestToken` of the browser that asked, which works once the link was approved. Every token that cannot be used, or not yet, answers 401 `invalid_credentials`. The session is only for the website and only reaches what is the visitor's own, whatever permissions the account has, and so asks for no second factor. The server keeps its token and never hands it to the browser.
       security: [{websiteKey: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateWebsiteSessionRequest"}}}}
       responses:
         "201": {description: Session., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteSession"}}}}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /website-account/profile:
@@ -6784,7 +6914,7 @@ paths:
       operationId: getPublicWebsiteMaterial
       summary: The material the website shows
       description: >-
-        Never quantities, prices, manufacturers or storage locations. Articles of the same type, name, variant and colour are one entry, there while one of them is.
+        Never quantities, prices, manufacturers or storage locations. Articles of the same type, name, variant and colour are one entry, there while one of them is and low when all that are there run low.
       security: []
       responses:
         "200": {description: The material the website shows., content: {application/json: {schema: {$ref: "#/components/schemas/PublicWebsiteMaterial"}}}}
@@ -7308,13 +7438,14 @@ paths:
       operationId: pairSignageDisplay
       summary: Pair a display by the code its player shows
       description: |
-        Requires `signage.manage`. Claims the open pairing request with that code and creates the display together with its signage-player managed device. Unknown, expired, already claimed and malformed codes all answer the same 422 `pairing_code_invalid`; repeated failures of one account answer 429.
+        Requires `signage.manage`. Claims the open pairing request with that code and creates the display together with its signage-player managed device. Unknown, expired, already claimed and malformed codes all answer the same 422 `pairing_code_invalid`; repeated failures of one account answer 429. A name that another display or managed device has, in any state, answers 409 `managed_device_name_taken`.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/PairSignageDisplayRequest"}}}}
       responses:
         "201": {description: Display created; the player receives its credential on its next poll., content: {application/json: {schema: {$ref: "#/components/schemas/SignageDisplay"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
         "500": {$ref: "#/components/responses/InternalServerError"}
@@ -7336,7 +7467,7 @@ paths:
       operationId: updateSignageDisplay
       summary: Change the draft settings of a display
       description: |
-        Requires `signage.manage`. Changes reach the player only with the next publication. A revoked display answers 409 `signage_display_revoked`.
+        Requires `signage.manage`. Changes reach the player only with the next publication. A revoked display answers 409 `signage_display_revoked`, a name that another display or managed device has 409 `managed_device_name_taken`.
         Joining a group (`groupId`) needs the group's aspect ratio (422) and deletes the display's own rules and default list; while in a group the display cannot change its ratio (422, leave the group first). Leaving a group (`groupId` null) gives the display a copy of the group's rules, and of its default list when `defaultScenes` is empty.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateSignageDisplayRequest"}}}}
@@ -11605,6 +11736,24 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /pricing-groups/order:
+    put:
+      tags: [Pricing]
+      operationId: orderPricingGroups
+      summary: Set the order in which pricing groups are checked
+      description: >-
+        Requires `pricing.manage`. Names every group but the default one, which always comes last; a list that does not
+        match the groups answers 409 `pricing_groups_changed`. Audited as `pricing_group.reordered`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/OrderPricingGroupsRequest"}}}}
+      responses:
+        "200": {description: Pricing groups in their new order., content: {application/json: {schema: {$ref: "#/components/schemas/PricingGroupList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /pricing-groups/{pricingGroupId}:
     parameters:
       - {name: pricingGroupId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
@@ -11616,6 +11765,24 @@ paths:
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdatePricingGroupRequest"}}}}
       responses:
         "200": {description: Pricing group updated., content: {application/json: {schema: {$ref: "#/components/schemas/PricingGroup"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    delete:
+      tags: [Pricing]
+      operationId: deletePricingGroup
+      summary: Delete a pricing group
+      description: >-
+        Requires `pricing.manage`. Its rates go with it and whoever was in it pays the normal prices; jobs and orders that
+        already have a price keep it. The default group cannot be deleted (409 `pricing_group_default`). Audited as
+        `pricing_group.deleted`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}
+      responses:
+        "204": {description: Pricing group deleted.}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
@@ -11685,7 +11852,8 @@ paths:
       description: >-
         Read-only lookup. A machine with hours prices the runtime with the machine's process runtime rate. An article with
         a quantity is priced the way machine run usages and sales from stock both are: its own stock_article rule, else the
-        rule of its variant, else the material rate of its material type; the first that exists in the group wins.
+        rule of its variant, else the material rate of its material type; at each level the group's own rate, else the
+        normal one of the default group.
         Amounts use the same rates and rounding as job pricing (total rounded to cents). Needs pricing.read, plus
         machines.read for a machine and inventory.read for an article.
       security: [{sessionCookie: []}]
@@ -11703,27 +11871,34 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
-  /pricing-role-groups:
+  /pricing-members:
     get:
       tags: [Pricing]
-      operationId: listRolePricingGroups
-      summary: List the role to pricing group mapping
-      description: "Requires pricing.read. Highest priority first."
+      operationId: listPricingMembers
+      summary: List who pays as which pricing group
+      description: >-
+        Requires `pricing.read`. Every role and every kind of organization with its group, or null for the normal prices
+        of the default group, plus the organizations entered by name.
       security: [{sessionCookie: []}]
       responses:
-        "200": {description: Role mapping., content: {application/json: {schema: {$ref: "#/components/schemas/RolePricingGroupList"}}}}
+        "200": {description: Members., content: {application/json: {schema: {$ref: "#/components/schemas/PricingMembers"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/InternalServerError"}
     put:
       tags: [Pricing]
-      operationId: setRolePricingGroups
-      summary: Replace the role to pricing group mapping
-      description: "Requires pricing.manage. Replaces the whole mapping atomically. Each role once, unique priorities, active groups. A job is priced by (1) the group set on the job, (2) the group of its organization, (3) the group of the customer's role with the largest priority, (4) the default group."
+      operationId: setPricingMember
+      summary: Move a role or a kind of organization into a pricing group
+      description: >-
+        Requires `pricing.manage`. Names either a role or an organization kind; no group means the normal prices. A job is
+        priced by (1) the group set on it, (2) the group its organization is entered in by name, else the group of the
+        organization's kind, (3) the first group, in the order of the groups, that a role of the customer is in, (4) the
+        default group. An organization is entered by name with `PUT /billing-party-pricing-group`. Audited as
+        `pricing.member_updated`.
       security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SetRolePricingGroupsRequest"}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SetPricingMemberRequest"}}}}
       responses:
-        "200": {description: Role mapping., content: {application/json: {schema: {$ref: "#/components/schemas/RolePricingGroupList"}}}}
+        "200": {description: Members., content: {application/json: {schema: {$ref: "#/components/schemas/PricingMembers"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
@@ -12187,7 +12362,8 @@ paths:
       description: >-
         Requires `filament_spools.manage` and `inventory.articles.manage`. The spool gets the label
         S-<TYPECODE>-<VARIANT>-<COLOUR>-<NN> of its article, NN being the smallest number no active spool with the same
-        prefix uses.
+        prefix uses. When printers already used the spool (see listUnregisteredFilamentSpools), what those prints used is
+        added to the net weight and booked from the spool at once, and their jobs are priced again.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateFilamentSpoolRequest"}}}}
       responses:
@@ -12211,6 +12387,42 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /filament-spools/unregistered:
+    get:
+      tags: [Filament Spools]
+      operationId: listUnregisteredFilamentSpools
+      summary: List spools that printed before anybody registered them
+      description: >-
+        Requires `inventory.read`, `machines.read` and `machine_jobs.read`. A printer read the spool's RFID tag, but no spool carries it.
+        Core remembers the spool and the prints it fed and books nothing. Registering a spool with the tag (any way of registering or
+        tagging one) books those prints on it; markUnregisteredFilamentSpoolAsCustomer books them as customer material. Spools whose prints
+        staff settled by hand are left out. The latest used spool comes first.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: Unregistered spools., content: {application/json: {schema: {$ref: "#/components/schemas/UnregisteredFilamentSpoolList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /filament-spools/unregistered/{unregisteredSpoolId}/customer:
+    parameters:
+      - {name: unregisteredSpoolId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Filament Spools]
+      operationId: markUnregisteredFilamentSpoolAsCustomer
+      summary: Say that an unregistered spool belongs to a customer
+      description: >-
+        Requires `filament_spools.manage` and `machine_jobs.edit`. The prints of the spool, later ones too, are booked as customer material:
+        no stock moves and jobs do not charge it. Registering the spool afterwards applies to later prints only.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "204": {description: The spool belongs to a customer.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /filament-spools/{spoolId}:
@@ -12287,6 +12499,89 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /filament-spools/{spoolId}/prints:
+    parameters:
+      - {name: spoolId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    get:
+      tags: [Filament Spools]
+      operationId: listFilamentSpoolPrints
+      summary: List the latest prints whose material is booked on the spool now
+      description: Requires `inventory.read` and `machine_jobs.read`. At most 200, the latest first.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: Prints of the spool., content: {application/json: {schema: {$ref: "#/components/schemas/FilamentSpoolPrintList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /filament-spools/{spoolId}/prints/rebook:
+    parameters:
+      - {name: spoolId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    post:
+      tags: [Filament Spools]
+      operationId: rebookFilamentSpoolPrints
+      summary: Move prints from this spool to another one
+      description: >-
+        Requires `machine_jobs.edit`. The stock of both spools is corrected with compensating inventory transactions and
+        the jobs are priced again; finalized orders stay as they are. All prints move or none. 409 print_not_on_spool
+        when a print is not booked on this spool any more, 409 insufficient_spool_stock when the other spool holds less.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/RebookFilamentSpoolPrintsRequest"}}}}
+      responses:
+        "204": {description: Prints moved.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /filament-spools/{spoolId}/article:
+    parameters:
+      - {name: spoolId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Filament Spools]
+      operationId: changeFilamentSpoolArticle
+      summary: Give a spool the article it really holds
+      description: >-
+        Requires `filament_spools.manage`, `inventory.correct` and `machine_jobs.edit`. A label names its article, so the
+        spool is replaced: a new one of the right article takes over the remaining filament, the prints, the identifiers
+        and the mount, and the old one is archived empty. Stock is corrected with inventory transactions, the jobs are
+        priced again and finalized orders stay as they are. Answers with the new spool. Audited as
+        `filament_spool.article_changed`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/ChangeFilamentSpoolArticleRequest"}}}}
+      responses:
+        "200": {description: The spool of the right article., content: {application/json: {schema: {$ref: "#/components/schemas/FilamentSpool"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /filament-spools/{spoolId}/accepted-reading:
+    parameters:
+      - {name: spoolId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Filament Spools]
+      operationId: acceptFilamentSpoolReading
+      summary: Say that a spool is right although a printer reads another filament from its tag
+      description: >-
+        Requires `filament_spools.manage`. Clients do not ask again as long as the printer reads the same. Audited as
+        `filament_spool.reading_accepted`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AcceptFilamentSpoolReadingRequest"}}}}
+      responses:
+        "200": {description: Spool updated., content: {application/json: {schema: {$ref: "#/components/schemas/FilamentSpool"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /filament-spools/{spoolId}/consumptions:
@@ -14318,6 +14613,138 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/OrderCommand"
+  /orders/{orderId}/items/{itemId}/price-change:
+    put:
+      tags:
+        - "Orders"
+      operationId: "setOrderItemPriceChange"
+      description: "Sets the discount, extra charge or fixed amount of one item of a draft order, with a reason; a null change takes it away. Needs orders.read, orders.write and machine_jobs.override_price."
+      security:
+        -
+          sessionCookie: []
+          csrfHeader: []
+      responses:
+        "200":
+          description: "Operation completed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOrderPriceChangeInput"
+    parameters:
+      -
+        name: "orderId"
+        in: "path"
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUIDv7"
+      -
+        name: "itemId"
+        in: "path"
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUIDv7"
+  /orders/{orderId}/price-change:
+    put:
+      tags:
+        - "Orders"
+      operationId: "setOrderPriceChange"
+      description: "Sets the discount, extra charge or fixed amount on the total of a draft order, with a reason; a null change takes it away. It applies to the sum of the items after their own changes. Needs orders.read, orders.write and machine_jobs.override_price."
+      security:
+        -
+          sessionCookie: []
+          csrfHeader: []
+      responses:
+        "200":
+          description: "Operation completed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOrderPriceChangeInput"
+    parameters:
+      -
+        name: "orderId"
+        in: "path"
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUIDv7"
+  /orders/{orderId}/pricing-group:
+    put:
+      tags:
+        - "Orders"
+      operationId: "setOrderPricingGroup"
+      description: "Sets the pricing group a draft order pays as and prices its jobs and articles with it; null returns to the group of the customer. Articles with a price entered by hand keep it. Needs orders.read, orders.write and machine_jobs.override_price."
+      security:
+        -
+          sessionCookie: []
+          csrfHeader: []
+      responses:
+        "200":
+          description: "Operation completed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOrderPricingGroupInput"
+    parameters:
+      -
+        name: "orderId"
+        in: "path"
+        required: true
+        schema:
+          $ref: "#/components/schemas/UUIDv7"
   /orders/{orderId}/items/{itemId}/refresh:
     post:
       tags:
@@ -18621,6 +19048,37 @@ components:
       writeOnly: true
       description: The six-digit code from the mail.
 
+    EmailLoginLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [email, code]
+      properties:
+        email: {$ref: "#/components/schemas/Email"}
+        code: {$ref: "#/components/schemas/EmailLoginCode"}
+
+    EmailLoginLink:
+      type: object
+      additionalProperties: false
+      required: [device, requestedAt, sameBrowser, waiting]
+      properties:
+        device: {type: string, nullable: true, description: "Browser and system that asked, such as `Firefox, Windows`."}
+        requestedAt: {type: string, format: date-time}
+        sameBrowser: {type: boolean, description: "This browser asked for the mail itself."}
+        waiting: {type: boolean, description: "A browser asked. False for a mail an administrator sent; it can only sign in the browser that opens it."}
+
+    FinishEmailLoginRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        purpose: {$ref: "#/components/schemas/SessionRestriction"}
+
+    EmailLoginWaiting:
+      type: object
+      additionalProperties: false
+      required: [waiting]
+      properties:
+        waiting: {type: boolean}
+
     EmailCodeLoginRequest:
       type: object
       additionalProperties: false
@@ -20910,7 +21368,7 @@ components:
       enum: [overview, page]
     EventDrawing:
       type: string
-      description: A drawing the website has for events. A website that does not know one shows its default instead.
+      description: A drawing the website has for events and competencies. A website that does not know one shows its default instead.
       enum: [filament_printer, filament_printer_large, filament_printer_single, filament_printer_open, uv_printer, sublimation_printer, laser_cutter, laser_cutter_open, vinyl_cutter, embroidery_machine, embroidery_machine_small, screen_printing_press, cnc_mill, cnc_mill_open, lathe, drill_press, cordless_drill, electronics_bench, multimeter, bicycle, bicycle_stand, object_scanner, object_scanner_panel]
     SetEventBannerRequest:
       type: object
@@ -24000,16 +24458,23 @@ components:
         integration: {$ref: "#/components/schemas/ProcessIntegration"}
         measures: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/ProcessMeasure"}, description: "Omitted keeps the current measures. Removing a measure that pricing rules or runs use answers 409 measure_in_use."}
 
+    CompetencyIcon:
+      type: string
+      description: An icon the website has for competencies. A website that does not know one picks its own by the name.
+      enum: [printer, laser, needle, milling_cutter, lathe, bicycle, soldering_iron, uv_printer, mug, vinyl, scanner, drill]
+
     CompetencyCategory:
       type: object
       additionalProperties: false
-      required: [id, name, active, showOnWebsite, sortOrder, trainingCount, version, createdAt, updatedAt]
+      required: [id, name, active, showOnWebsite, websiteIcon, websiteDrawing, sortOrder, trainingCount, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string, description: Public label shown for open days.}
         description: {type: string, nullable: true, description: Internal note for the people who maintain the categories.}
         active: {type: boolean}
         showOnWebsite: {type: boolean, description: "Whether the public website, `/public/open-days` and its calendar may name it. Signage and the app always do."}
+        websiteIcon: {allOf: [{$ref: "#/components/schemas/CompetencyIcon"}], nullable: true, description: Icon on the website. Null lets the website pick one by the name.}
+        websiteDrawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true, description: Drawing on the website. Null lets the website pick one by the name.}
         sortOrder: {type: integer, format: int32}
         trainingCount: {type: integer, format: int64, minimum: 0, description: Trainings that feed this category.}
         version: {$ref: "#/components/schemas/Version"}
@@ -24032,6 +24497,8 @@ components:
         description: {type: string, maxLength: 2000, nullable: true}
         active: {type: boolean}
         showOnWebsite: {type: boolean, description: "Absent means true."}
+        websiteIcon: {allOf: [{$ref: "#/components/schemas/CompetencyIcon"}], nullable: true, description: Absent or null lets the website pick one by the name.}
+        websiteDrawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true, description: Absent or null lets the website pick one by the name.}
         sortOrder: {type: integer, format: int32, minimum: -10000, maximum: 10000}
 
     UpdateCompetencyCategoryRequest:
@@ -24044,6 +24511,8 @@ components:
         description: {type: string, maxLength: 2000, nullable: true}
         active: {type: boolean}
         showOnWebsite: {type: boolean, description: "Absent keeps the current value."}
+        websiteIcon: {allOf: [{$ref: "#/components/schemas/CompetencyIcon"}], nullable: true, description: Absent keeps the current choice; null lets the website pick one by the name.}
+        websiteDrawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true, description: Absent keeps the current choice; null lets the website pick one by the name.}
         sortOrder: {type: integer, format: int32, minimum: -10000, maximum: 10000}
 
     WorkingGroupPerson:
@@ -25985,13 +26454,14 @@ components:
     PricingGroup:
       type: object
       additionalProperties: false
-      required: [id, name, active, isDefault, rules, version, createdAt, updatedAt]
+      required: [id, name, active, isDefault, position, rules, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string}
         description: {type: string, nullable: true}
         active: {type: boolean}
-        isDefault: {type: boolean}
+        isDefault: {type: boolean, description: The default group holds the normal prices; every other group stores only the rates that differ.}
+        position: {type: integer, description: Groups are checked in this order; the default group always comes last.}
         rules: {type: array, items: {$ref: "#/components/schemas/PricingRule"}}
         version: {$ref: "#/components/schemas/Version"}
         createdAt: {type: string, format: date-time}
@@ -26075,7 +26545,7 @@ components:
     Material:
       type: object
       additionalProperties: false
-      required: [id, displayId, name, kind, materialTypeId, materialTypeName, materialTypeCode, machineUse, unit, dimension, active, quantity, assignedQuantity, unassignedQuantity, averageUnitCost, inventoryValue, stockState, inventoryVersion, recentConsumption, prices, attention, version, createdAt, updatedAt]
+      required: [id, displayId, name, kind, materialTypeId, materialTypeName, materialTypeCode, machineUse, unit, dimension, active, quantity, assignedQuantity, unassignedQuantity, averageUnitCost, lastPurchase, inventoryValue, stockState, inventoryVersion, recentConsumption, prices, attention, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         displayId: {type: string, pattern: "^A-[0-9]{4,}$", description: Article number assigned on creation.}
@@ -26103,6 +26573,10 @@ components:
         unassignedQuantity: {$ref: "#/components/schemas/Decimal"}
         filamentDiameterMm: {allOf: [{$ref: "#/components/schemas/Decimal"}], nullable: true}
         averageUnitCost: {$ref: "#/components/schemas/Decimal"}
+        lastPurchase:
+          allOf: [{$ref: "#/components/schemas/LastPurchase"}]
+          nullable: true
+          description: "The latest purchase with a price; null when there is none."
         inventoryValue: {$ref: "#/components/schemas/Decimal"}
         stockState: {$ref: "#/components/schemas/StockState"}
         inventoryVersion: {$ref: "#/components/schemas/Version"}
@@ -26321,6 +26795,46 @@ components:
       type: string
       enum: [inventory_count, unrecorded_consumption, damaged, disposed, mark_empty, job_corrected, other]
 
+    LastPurchase:
+      type: object
+      additionalProperties: false
+      required: [unitCost, occurredAt]
+      properties:
+        unitCost: {$ref: "#/components/schemas/Decimal"}
+        occurredAt: {type: string, format: date-time}
+
+    FilamentSpoolPrint:
+      type: object
+      additionalProperties: false
+      description: "A run whose material is booked on the spool."
+      required: [runId, runDisplayId, fileName, machineJobId, machineJobDisplayId, machineName, printedAt, quantityG]
+      properties:
+        runId: {$ref: "#/components/schemas/UUIDv7"}
+        runDisplayId: {type: string}
+        fileName: {type: string, nullable: true}
+        machineJobId:
+          allOf: [{$ref: "#/components/schemas/UUIDv7"}]
+          nullable: true
+        machineJobDisplayId: {type: string, nullable: true}
+        machineName: {type: string}
+        printedAt: {type: string, format: date-time}
+        quantityG: {$ref: "#/components/schemas/Decimal"}
+
+    FilamentSpoolPrintList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/FilamentSpoolPrint"}}
+
+    RebookFilamentSpoolPrintsRequest:
+      type: object
+      additionalProperties: false
+      required: [runIds, targetSpoolId]
+      properties:
+        runIds: {type: array, minItems: 1, maxItems: 50, uniqueItems: true, items: {$ref: "#/components/schemas/UUIDv7"}}
+        targetSpoolId: {$ref: "#/components/schemas/UUIDv7"}
+
     InventoryTransaction:
       type: object
       additionalProperties: false
@@ -26485,7 +26999,7 @@ components:
         One filament unit of one article. displayId is its label S-<TYPECODE>-<VARIANT>-<COLOUR>-<NN> (spools registered
         before keep S-<YEAR>-<NNNNNN>); it is unique among active spools. Archived spools are retired and sit in the
         recycle bin.
-      required: [id, displayId, materialId, materialDisplayId, materialName, materialTypeName, unit, initialNetWeightG, remainingQuantity, lifecycle, archivedAt, retiredOutcome, retiredQuantity, retiredByName, mounted, identifiers, attention, version, createdAt, updatedAt]
+      required: [id, displayId, materialId, materialDisplayId, materialName, materialTypeName, unit, initialNetWeightG, remainingQuantity, lifecycle, archivedAt, retiredOutcome, retiredQuantity, retiredByName, mounted, identifiers, attention, acceptedReading, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         displayId: {type: string, description: The spool label.}
@@ -26513,6 +27027,10 @@ components:
         mountedOn: {$ref: "#/components/schemas/FilamentSpoolMount"}
         identifiers: {type: array, items: {$ref: "#/components/schemas/FilamentSpoolIdentifier"}, description: Active identifiers.}
         attention: {type: array, items: {$ref: "#/components/schemas/InventoryAttention"}}
+        acceptedReading:
+          type: string
+          nullable: true
+          description: "What a printer reads from the tag although the article says otherwise, once staff said that this is fine: the filament and the colour as `PLA Basic|FF0000`."
         version: {$ref: "#/components/schemas/Version"}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
@@ -26566,7 +27084,7 @@ components:
       required: [materialId, initialNetWeightG, stockMode, occurredAt, expectedInventoryVersion]
       properties:
         materialId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: A filament article (409 material_not_filament otherwise).}
-        initialNetWeightG: {$ref: "#/components/schemas/Decimal"}
+        initialNetWeightG: {allOf: [{$ref: "#/components/schemas/Decimal"}], description: What is on the spool now. It must be positive unless earlier prints of the spool are booked on it.}
         stockMode:
           type: string
           enum: [new_acquisition, existing_stock]
@@ -26597,6 +27115,22 @@ components:
         acquisitionReference: {type: string, maxLength: 200, nullable: true}
         storageLocation: {type: string, maxLength: 200, nullable: true}
         notes: {type: string, maxLength: 2000, nullable: true}
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+
+    ChangeFilamentSpoolArticleRequest:
+      type: object
+      additionalProperties: false
+      required: [materialId, expectedVersion]
+      properties:
+        materialId: {$ref: "#/components/schemas/UUIDv7"}
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+
+    AcceptFilamentSpoolReadingRequest:
+      type: object
+      additionalProperties: false
+      required: [reading, expectedVersion]
+      properties:
+        reading: {type: string, minLength: 1, maxLength: 200, nullable: true, description: "Null asks again."}
         expectedVersion: {$ref: "#/components/schemas/Version"}
 
     AddFilamentSpoolIdentifierRequest:
@@ -26972,6 +27506,53 @@ components:
         observedAt: {type: string, format: date-time}
         spool: {allOf: [{$ref: "#/components/schemas/DetectedSpoolTagSpool"}], nullable: true, description: "The active spool that already carries this tray: matched by trayUuid against a bambu_tray_uuid identifier first and, when that finds none or the tray has no trayUuid, by tagUid against an nfc identifier."}
 
+    UnregisteredFilamentSpoolList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/UnregisteredFilamentSpool"}}
+
+    UnregisteredFilamentSpool:
+      type: object
+      additionalProperties: false
+      required: [id, tagUid, trayUuid, materialType, subBrand, colorHex, productCode, machineName, firstUsedAt, lastUsedAt, usedG, runs]
+      description: What the printer read describes the filament; it is a hint for the person who registers the spool.
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        tagUid: {type: string, minLength: 1, maxLength: 255, nullable: true, description: The RFID chip UID. At least one of tagUid and trayUuid is set.}
+        trayUuid: {type: string, minLength: 1, maxLength: 255, nullable: true, description: The spool's own identifier (Bambu tray_uuid).}
+        materialType: {type: string, nullable: true}
+        subBrand: {type: string, nullable: true}
+        colorHex: {type: string, pattern: "^[0-9A-F]{6}$", nullable: true}
+        productCode: {type: string, maxLength: 40, nullable: true}
+        machineName: {type: string, nullable: true, description: The printer that used the spool last.}
+        firstUsedAt: {type: string, format: date-time}
+        lastUsedAt: {type: string, format: date-time}
+        usedG: {allOf: [{$ref: "#/components/schemas/Decimal"}], description: Grams the listed runs used and nothing accounts for yet.}
+        runs: {type: array, items: {$ref: "#/components/schemas/UnregisteredFilamentSpoolRun"}}
+
+    UnregisteredFilamentSpoolRun:
+      type: object
+      additionalProperties: false
+      required: [id, displayId, jobId, jobDisplayId, endedAt, quantityG]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        displayId: {type: string}
+        jobId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        jobDisplayId: {type: string, nullable: true}
+        endedAt: {type: string, format: date-time, nullable: true}
+        quantityG: {$ref: "#/components/schemas/Decimal"}
+
+    UnregisteredFilamentSpoolReference:
+      type: object
+      additionalProperties: false
+      required: [id, name, colorHex]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string, description: What the printer calls the filament.}
+        colorHex: {type: string, pattern: "^[0-9A-F]{6}$", nullable: true}
+
     DetectedSpoolTagSpool:
       type: object
       additionalProperties: false
@@ -27177,6 +27758,7 @@ components:
         calculationVersion: {type: string, maxLength: 80}
         quality: {type: string, enum: [high, medium, low, unresolved]}
         customerFilament: {type: boolean, description: "True when the line was fed from customer filament mounted in its slot: it has no spool and is booked as customer material."}
+        unregisteredSpool: {allOf: [{$ref: "#/components/schemas/UnregisteredFilamentSpoolReference"}], nullable: true, description: "The tagged spool that fed this line and that nobody has registered yet; registering it books the quantity."}
         segments:
           type: array
           maxItems: 24
@@ -27204,6 +27786,7 @@ components:
         spoolId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
         materialId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: The article of the resolved spool.}
         customerFilament: {type: boolean, description: "True when the segment was fed from customer filament instead of a spool."}
+        unregisteredSpool: {allOf: [{$ref: "#/components/schemas/UnregisteredFilamentSpoolReference"}], nullable: true, description: "The tagged spool that fed this segment and that nobody has registered yet; registering it books the quantity."}
 
     MachineRun:
       type: object
@@ -27280,7 +27863,8 @@ components:
         inventory_not_booked: the lines are resolved but inventory refused the booking (for example no stock); consumption_pending: the
         connector is still working on it; run_in_progress: the run has not ended; consumption_not_reported: the connector reported nothing
         and gave no reason (older connector); segment_quantity_unavailable: a line was fed by several spools and its quantity could not be
-        split between them; segment_without_spool: a segment of a line fed by several spools resolved to no spool at its start.
+        split between them; segment_without_spool: a segment of a line fed by several spools resolved to no spool at its start; spool_not_registered: the
+        printer read the RFID tag of a spool that nobody registered yet (registering it books the consumption).
       enum:
         - artifact_not_found_on_printer
         - artifact_on_internal_storage
@@ -27300,6 +27884,7 @@ components:
         - consumption_not_reported
         - segment_without_spool
         - segment_quantity_unavailable
+        - spool_not_registered
 
     MachineRunConsumptionStatus:
       type: object
@@ -28584,6 +29169,43 @@ components:
         - "pricingStatus"
         - "effectiveAmount"
         - "capturedAt"
+    OrderPriceChange:
+      type: object
+      additionalProperties: false
+      description: "What changes a price on an order. The value is a percentage for percent_off and percent_extra and an amount in EUR otherwise; fixed replaces the price."
+      required: [kind, value, reason]
+      properties:
+        kind:
+          type: string
+          enum: [percent_off, amount_off, fixed, percent_extra, amount_extra]
+        value:
+          type: string
+          pattern: "^(0|[1-9][0-9]*)(\\.[0-9]{1,2})?$"
+          example: "10"
+        reason: {type: string, minLength: 1, maxLength: 500}
+
+    SetOrderPriceChangeInput:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, change]
+      properties:
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+        change:
+          allOf:
+            - $ref: "#/components/schemas/OrderPriceChange"
+          nullable: true
+
+    SetOrderPricingGroupInput:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, pricingGroupId]
+      properties:
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+        pricingGroupId:
+          allOf:
+            - $ref: "#/components/schemas/UUIDv7"
+          nullable: true
+
     OrderItem:
       type: "object"
       additionalProperties: false
@@ -28606,6 +29228,14 @@ components:
           type: "string"
         unitPrice:
           $ref: "#/components/schemas/Decimal"
+        baseAmount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: "Quantity times unit price, before the change."
+        change:
+          allOf:
+            - $ref: "#/components/schemas/OrderPriceChange"
+          nullable: true
         amount:
           $ref: "#/components/schemas/Money"
         sourceMachineJobId:
@@ -28645,6 +29275,8 @@ components:
         - "quantity"
         - "unit"
         - "unitPrice"
+        - "baseAmount"
+        - "change"
         - "amount"
         - "sourceChanged"
         - "createdAt"
@@ -28742,6 +29374,23 @@ components:
           nullable: true
         totalAmount:
           $ref: "#/components/schemas/Money"
+        pricingGroupId:
+          allOf:
+            - $ref: "#/components/schemas/UUIDv7"
+          nullable: true
+          description: "The pricing group staff chose for this order; null when it pays as its customer."
+        automaticPricingGroupName:
+          type: string
+          nullable: true
+          description: "The group the customer of a draft pays as when none is chosen. Null on lists and once the order is finalized."
+        itemsAmount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: "The sum of the items after their own changes, before the change of the total."
+        change:
+          allOf:
+            - $ref: "#/components/schemas/OrderPriceChange"
+          nullable: true
         netCharge:
           $ref: "#/components/schemas/Money"
         settledAmount:
@@ -28841,6 +29490,10 @@ components:
         - "customer"
         - "customerName"
         - "totalAmount"
+        - "pricingGroupId"
+        - "automaticPricingGroupName"
+        - "itemsAmount"
+        - "change"
         - "netCharge"
         - "settledAmount"
         - "outstandingAmount"
@@ -29553,36 +30206,61 @@ components:
         to: {type: string, format: date-time, nullable: true, description: "Exclusive end of the period; null means everything recorded."}
         lastCount: {allOf: [{$ref: "#/components/schemas/CashCount"}], nullable: true, description: "The latest count before `to`; null when the register was never counted."}
         bookedAhead: {allOf: [{$ref: "#/components/schemas/Money"}], description: "Cash that is booked ahead to the working-group budget and still in the register. Only for holders of `working_group_finances.manage`, and only for the current register (no `to`)."}
-    RolePricingGroup:
+    PricingMembers:
       type: object
       additionalProperties: false
-      required: [roleId, roleName, pricingGroupId, pricingGroupName, priority]
+      required: [roles, organizationKinds, organizations]
+      properties:
+        roles: {type: array, items: {$ref: "#/components/schemas/PricingMemberRole"}}
+        organizationKinds: {type: array, items: {$ref: "#/components/schemas/PricingMemberOrganizationKind"}}
+        organizations: {type: array, items: {$ref: "#/components/schemas/PricingMemberOrganization"}}
+
+    PricingMemberRole:
+      type: object
+      additionalProperties: false
+      required: [roleId, name, pricingGroupId]
       properties:
         roleId: {$ref: "#/components/schemas/UUIDv7"}
-        roleName: {type: string}
-        pricingGroupId: {$ref: "#/components/schemas/UUIDv7"}
-        pricingGroupName: {type: string}
-        priority: {type: integer, minimum: 1, maximum: 1000000, description: "Unique. A person holding several mapped roles is priced by the role with the largest priority."}
-    RolePricingGroupList:
+        name: {type: string}
+        pricingGroupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+
+    PricingMemberOrganizationKind:
       type: object
       additionalProperties: false
-      required: [items]
+      required: [kind, pricingGroupId]
       properties:
-        items: {type: array, items: {$ref: "#/components/schemas/RolePricingGroup"}}
-    RolePricingGroupInput:
+        kind: {$ref: "#/components/schemas/OrganizationKind"}
+        pricingGroupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+
+    PricingMemberOrganization:
       type: object
       additionalProperties: false
-      required: [roleId, pricingGroupId, priority]
+      description: An organization entered by name; it does not pay what its kind pays.
+      required: [organizationId, name, kind, pricingGroupId, version]
+      properties:
+        organizationId: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        kind: {$ref: "#/components/schemas/OrganizationKind"}
+        pricingGroupId: {$ref: "#/components/schemas/UUIDv7"}
+        version: {type: integer, format: int64, description: Version of the assignment for `PUT /billing-party-pricing-group`.}
+
+    SetPricingMemberRequest:
+      type: object
+      additionalProperties: false
+      description: Exactly one of roleId and organizationKind.
+      required: [pricingGroupId]
       properties:
         roleId: {$ref: "#/components/schemas/UUIDv7"}
-        pricingGroupId: {$ref: "#/components/schemas/UUIDv7"}
-        priority: {type: integer, minimum: 1, maximum: 1000000}
-    SetRolePricingGroupsRequest:
+        organizationKind: {$ref: "#/components/schemas/OrganizationKind"}
+        pricingGroupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: Null for the normal prices.}
+
+    OrderPricingGroupsRequest:
       type: object
       additionalProperties: false
-      required: [items]
+      required: [pricingGroupIds]
       properties:
-        items: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/RolePricingGroupInput"}}
+        pricingGroupIds: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/UUIDv7"}}
+
     JobOrderAssociation:
       type: "object"
       additionalProperties: false
@@ -29603,11 +30281,22 @@ components:
               $ref: "#/components/schemas/UUIDv7"
           nullable: true
           description: "The order item that charges this job; refreshOrderItem updates it from the job."
+        amount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          nullable: true
+          description: "What the order charges for the job, after the change of its item."
+        change:
+          allOf:
+            - $ref: "#/components/schemas/OrderPriceChange"
+          nullable: true
         sourceChanged:
           type: "boolean"
       required:
         - "orderId"
         - "orderReference"
+        - "amount"
+        - "change"
         - "orderItemId"
         - "sourceChanged"
     PostSessionDestination:
@@ -31000,12 +31689,42 @@ components:
       required: [email]
       properties:
         email: {type: string, minLength: 3, maxLength: 254}
-    CreateWebsiteSessionRequest:
+        device: {type: string, minLength: 1, maxLength: 80, pattern: '^[A-Za-z0-9 ,.()-]+$', description: "Browser and system that ask, such as `Firefox, Windows`. Shown in the mail and to whoever opens the link."}
+    WebsiteSignInRequest:
+      type: object
+      additionalProperties: false
+      required: [requestToken, expiresAt]
+      properties:
+        requestToken: {type: string, description: "Secret of the browser that asked. The server of the website never shows it to scripts or puts it in an address."}
+        expiresAt: {type: string, format: date-time}
+    WebsiteSignInLinkLookup:
       type: object
       additionalProperties: false
       required: [token]
       properties:
         token: {type: string, minLength: 1, maxLength: 200}
+        requestToken: {type: string, minLength: 1, maxLength: 200, description: "What the browser that opened the link keeps from its own request, if anything."}
+    WebsiteSignInLink:
+      type: object
+      additionalProperties: false
+      required: [device, requestedAt, sameBrowser]
+      properties:
+        device: {type: string, nullable: true}
+        requestedAt: {type: string, format: date-time}
+        sameBrowser: {type: boolean, description: "The given `requestToken` belongs to this link."}
+    ApproveWebsiteSignInLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: {type: string, minLength: 1, maxLength: 200}
+    CreateWebsiteSessionRequest:
+      type: object
+      additionalProperties: false
+      description: Exactly one of the two.
+      properties:
+        token: {type: string, minLength: 1, maxLength: 200}
+        requestToken: {type: string, minLength: 1, maxLength: 200}
     WebsiteSession:
       type: object
       additionalProperties: false
@@ -31414,7 +32133,7 @@ components:
     PublicWebsiteMaterialItem:
       type: object
       additionalProperties: false
-      required: [name, type, variant, typeName, variantName, colorHex, available]
+      required: [name, type, variant, typeName, variantName, colorHex, available, low]
       properties:
         name: {$ref: "#/components/schemas/WebsiteText"}
         type: {type: string, description: "The name of the material type in the inventory; show typeName."}
@@ -31423,6 +32142,7 @@ components:
         variantName: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "The name of the variant for the website, else the one of the inventory."}
         colorHex: {type: string, nullable: true, maxLength: 7}
         available: {type: boolean}
+        low: {type: boolean, description: "Whether what is there is at or below the low-stock threshold of the inventory. False without a threshold and when nothing is there."}
     PublicWebsiteMaterialGroup:
       type: object
       additionalProperties: false
@@ -31528,6 +32248,15 @@ components:
       properties:
         items: {type: array, items: {$ref: "#/components/schemas/PublicWebsiteEventListItem"}}
         hasMore: {type: boolean}
+    PublicWebsiteCompetency:
+      type: object
+      additionalProperties: false
+      required: [id, label, icon, drawing]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        label: {type: string}
+        icon: {allOf: [{$ref: "#/components/schemas/CompetencyIcon"}], nullable: true, description: Chosen by staff. Null lets the website pick one by the label.}
+        drawing: {allOf: [{$ref: "#/components/schemas/EventDrawing"}], nullable: true, description: Chosen by staff. Null lets the website pick one by the label.}
     PublicWebsiteCalendar:
       type: object
       additionalProperties: false
@@ -31538,7 +32267,7 @@ components:
         events: {type: array, items: {$ref: "#/components/schemas/PublicWebsiteEvent"}}
         competencies:
           type: array
-          items: {$ref: "#/components/schemas/OpenDayCompetency"}
+          items: {$ref: "#/components/schemas/PublicWebsiteCompetency"}
           description: Every active competency that may appear on the website, in order, whether or not an open day in the range offers it.
     MediaKind:
       type: string

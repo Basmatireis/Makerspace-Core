@@ -8,7 +8,7 @@ const withQuery = (path: string, query?: Record<string, string | undefined>) => 
 };
 const segment = (id: string) => encodeURIComponent(id);
 
-export type InventoryTab = 'articles' | 'spools' | 'types';
+export type InventoryTab = 'articles' | 'spools' | 'types' | 'groups';
 export type MachineTab = 'printer';
 
 export const machineLogbookPaths = {
@@ -32,3 +32,8 @@ export const machineLogbookPaths = {
 /** Tabs of the Inventory page including the inventory recycle bin (`?tab=bin`). */
 export type InventorySection = InventoryTab | 'bin';
 export const inventorySectionPath = (section: InventorySection) => `${root}/inventory?tab=${section}`;
+/** The Inventory page with something chosen in its list. */
+export const inventorySelectionPath = (section: InventorySection, id: string) =>
+  `${inventorySectionPath(section)}&selected=${segment(id)}`;
+/** Settings > Machine setup with a process chosen. */
+export const processPath = (processId?: string) => withQuery('/settings/machines', { selected: processId });

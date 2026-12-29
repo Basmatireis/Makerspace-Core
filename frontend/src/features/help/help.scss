@@ -25,10 +25,10 @@ $menu-breakpoint: 66rem;
 
   .help-layout__aside {
     position: sticky;
-    inset-block-start: spacing.$spacing-09;
+    inset-block-start: calc(var(--app-top) + #{spacing.$spacing-05});
     order: 0;
     // A long menu scrolls inside itself instead of being cut off on short screens.
-    max-block-size: calc(100vh - #{spacing.$spacing-09} - #{spacing.$spacing-05});
+    max-block-size: calc(100vh - var(--app-top) - #{spacing.$spacing-05} * 2);
     overflow-y: auto;
   }
 }

@@ -136,7 +136,7 @@ UPDATE order_items SET description = CASE
     WHEN kind = 'machine_job' THEN coalesce(machine_job_snapshot ->> 'displayId', 'Machine job')
         || ' · ' || coalesce(machine_job_snapshot ->> 'machineName', 'Machine')
     ELSE 'Item ' || position
-END
+END, change_reason = CASE WHEN change_reason IS NOT NULL THEN 'Price changed' END
 `
 
 // Machine-job lines are rebuilt from their snapshot (display ID and machine), everything else gets a
@@ -262,6 +262,15 @@ UPDATE order_adjustments SET reason = 'Reversed'
 
 func (q *Queries) ClearOrderAdjustmentReasons(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, clearOrderAdjustmentReasons)
+	return err
+}
+
+const clearOrderChangeReasons = `-- name: ClearOrderChangeReasons :exec
+UPDATE orders SET change_reason = 'Price changed' WHERE change_reason IS NOT NULL
+`
+
+func (q *Queries) ClearOrderChangeReasons(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, clearOrderChangeReasons)
 	return err
 }
 

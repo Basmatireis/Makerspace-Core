@@ -88,12 +88,7 @@ function activeGroupForPath(pathname: string): NavigationGroupId | null {
     return 'open-days-events';
   if (pathname.startsWith('/people') || pathname.startsWith('/organizations')) return 'people';
   if (pathname.startsWith('/workshop')) return 'workshop';
-  if (
-    pathname.startsWith('/orders') ||
-    pathname.startsWith('/payments') ||
-    pathname.startsWith('/pricing') ||
-    pathname.startsWith('/external-invoicing')
-  )
+  if (pathname.startsWith('/orders') || pathname.startsWith('/payments') || pathname.startsWith('/external-invoicing'))
     return 'sales';
   if (pathname.startsWith('/working-groups')) return 'working-groups';
   if (pathname.startsWith('/announcements') || pathname.startsWith('/website') || pathname.startsWith('/signage'))
@@ -137,12 +132,12 @@ export function AppNavigation({ currentUser, legal, onNavigate }: AppNavigationP
 
   const workshop: NavigationItem[] = [];
   const workshopPages = [
-    ['Jobs', 'jobs', 'machine_jobs.read'],
-    ['Machines', 'machines', 'machines.read'],
-    ['Inventory', 'inventory', 'inventory.read'],
+    ['Jobs', 'jobs', ['machine_jobs.read']],
+    ['Machines', 'machines', ['machines.read']],
+    ['Inventory', 'inventory', ['inventory.read', 'pricing.read']],
   ] as const;
-  for (const [label, segment, permission] of workshopPages) {
-    if (hasPermission(currentUser, permission)) {
+  for (const [label, segment, permissions] of workshopPages) {
+    if (hasAnyPermission(currentUser, permissions)) {
       const to = `/workshop/${segment}`;
       workshop.push({ label, to, active: pathname.startsWith(to) });
     }
@@ -154,9 +149,6 @@ export function AppNavigation({ currentUser, legal, onNavigate }: AppNavigationP
   }
   if (hasPermission(currentUser, 'payments.read')) {
     sales.push({ label: 'Payments', to: '/payments', active: pathname.startsWith('/payments') });
-  }
-  if (hasPermission(currentUser, 'pricing.read')) {
-    sales.push({ label: 'Pricing', to: '/pricing', active: pathname.startsWith('/pricing') });
   }
 
   const communication: NavigationItem[] = [];

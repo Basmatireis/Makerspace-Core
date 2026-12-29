@@ -163,11 +163,13 @@
 .po-wipe--timelapse {
   color: var(--po-primary);
 }
+/* The first stripe starts to leave when the last one has arrived, so there is a moment in which the stage is covered
+   (WIPE_COVERED_MS in usePosterShow.ts). */
 .po-wipe i {
   margin-inline-end: -1px;
   background: currentcolor;
   transform: scaleY(0);
-  animation: po-wipe 1.15s cubic-bezier(0.7, 0, 0.25, 1) both;
+  animation: po-wipe 1.4s cubic-bezier(0.7, 0, 0.25, 1) both;
   animation-delay: calc(var(--po-stripe) * 55ms);
 }
 @keyframes po-wipe {
@@ -175,11 +177,11 @@
     transform: scaleY(0);
     transform-origin: 50% 100%;
   }
-  45% {
+  40% {
     transform: scaleY(1);
     transform-origin: 50% 100%;
   }
-  55% {
+  60% {
     transform: scaleY(1);
     transform-origin: 50% 0;
   }
@@ -467,10 +469,11 @@
   font-size: 27px;
 }
 .po-day {
+  --po-day: var(--po-field);
   position: relative;
   border-block-end: 2px solid var(--po-line);
   border-inline-end: 2px solid var(--po-line);
-  background: var(--po-field);
+  background: var(--po-day);
 }
 .po .po-day__number {
   position: absolute;
@@ -480,7 +483,7 @@
   line-height: 1.1;
 }
 .po-day--weekend {
-  background: var(--po-weekend);
+  --po-day: var(--po-weekend);
 }
 .po-day--weekend .po-day__number {
   inset-inline-start: 10px;
@@ -488,33 +491,60 @@
 .po-day--past {
   color: var(--po-muted);
 }
+/* The days of a break are one area. The shadow closes the hairlines that a scaled screen leaves between them; the next
+   days are drawn over it. */
 .po-day--break {
-  border-color: var(--po-break-line);
-  background: var(--po-break);
+  --po-day: var(--po-break);
+  border-color: var(--po-break);
+  box-shadow: 1px 1px 0 var(--po-break);
   color: var(--po-on-primary);
 }
 .po-day--break.po-day--past {
   color: var(--po-break-muted);
 }
 .po-day--open {
+  --po-day: var(--po-accent);
   border-color: var(--po-ground);
-  background: var(--po-accent);
+  box-shadow: none;
   color: var(--po-on-accent);
 }
 /* A past open day keeps a trace of the accent colour. */
 .po-day--open.po-day--past {
-  background: color-mix(in srgb, var(--po-accent) 36%, #fff);
+  --po-day: color-mix(in srgb, var(--po-accent) 36%, #fff);
   color: color-mix(in srgb, var(--po-accent) 25%, #3c3554);
 }
 .po--dark .po-day--open.po-day--past {
-  background: color-mix(in srgb, var(--po-accent) 22%, var(--po-ground));
+  --po-day: color-mix(in srgb, var(--po-accent) 22%, var(--po-ground));
   color: color-mix(in srgb, var(--po-accent) 50%, #d0c8f0);
 }
+/* Today: the number in a block of the day's text colour, in the colour of the day (as on the website). */
 .po-day--today {
-  box-shadow: inset 0 0 0 9px currentcolor;
+  --po-day-text: var(--po-text);
 }
-.po-day--today.po-day--past {
-  color: var(--po-text);
+.po-day--today.po-day--break {
+  --po-day-text: var(--po-on-primary);
+}
+.po-day--today.po-day--open:not(.po-day--past) {
+  --po-day-text: var(--po-on-accent);
+}
+.po-day--today .po-day__number {
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  padding: 10px 12px 8px 14px;
+  background: var(--po-day-text);
+  color: var(--po-day);
+}
+.po-day--today.po-day--weekend .po-day__number {
+  padding-inline: 10px;
+}
+.po .po-day__today {
+  position: absolute;
+  inset-block-start: 14px;
+  color: var(--po-day-text);
+  font-size: 21px;
+}
+.po .po-day--weekend .po-day__today {
+  inset-block-start: 64px;
 }
 .po-day__hours {
   position: absolute;

@@ -27,16 +27,19 @@ type SaleArticle struct {
 	PricingGroupName string
 }
 
-// SaleSource returns an article for an order item using the caller's transaction, priced for the customer:
-// the customer's pricing group (organization group, else highest-priority role group, else the default group)
-// and in it the article's stock_article rule, else the material rule of its variant or type. Reading it
-// requires inventory.read.
+// Buyer is who an order is priced for: its customer, or the pricing group staff chose for the order.
+type Buyer struct {
+	PersonID, OrganizationID, PricingGroupID *uuid.UUID
+}
+
+// SaleSource returns an article for an order item using the caller's transaction, with its price for the buyer.
+// Reading it requires inventory.read.
 func (s *Service) SaleSource(
 	ctx context.Context,
 	tx pgx.Tx,
 	p authorization.Principal,
 	id uuid.UUID,
-	customerPersonID, customerOrganizationID *uuid.UUID,
+	buyer Buyer,
 ) (SaleArticle, error) {
 	if err := require(p, authorization.InventoryRead); err != nil {
 		return SaleArticle{}, err
@@ -57,7 +60,7 @@ func (s *Service) SaleSource(
 		Kind:       MaterialKind(row.MaterialKind),
 		Active:     row.Active,
 	}
-	group, err := resolvePricingGroup(ctx, q, customerPersonID, customerOrganizationID, nil)
+	group, err := resolvePricingGroup(ctx, q, buyer.PersonID, buyer.OrganizationID, buyer.PricingGroupID)
 	if err != nil {
 		var appErr *apperror.Error
 		if errors.As(err, &appErr) {
@@ -66,16 +69,48 @@ func (s *Service) SaleSource(
 		return SaleArticle{}, err
 	}
 	article.PricingGroupName = group.Name
-	prices, err := q.ListMaterialPrices(ctx, []string{id.String()})
+	price, err := articlePrice(ctx, q, id, group.ID)
 	if err != nil {
 		return SaleArticle{}, err
 	}
-	for _, price := range prices {
-		if price.PricingGroupID == group.ID {
-			article.UnitPrice = nullableDecimal(price.Rate)
-		}
+	if price != nil {
+		text := price.String()
+		article.UnitPrice = &text
 	}
 	return article, nil
+}
+
+func articlePrice(
+	ctx context.Context,
+	q *machinelogbookdb.Queries,
+	materialID, groupID uuid.UUID,
+) (*decimal.Decimal, error) {
+	prices, err := q.ListMaterialPrices(ctx, []string{materialID.String()})
+	if err != nil {
+		return nil, err
+	}
+	for _, price := range prices {
+		if price.PricingGroupID == groupID && price.Rate.Valid {
+			rate := decimalFromNumeric(price.Rate)
+			return &rate, nil
+		}
+	}
+	return nil, nil
+}
+
+// ArticlePrice is the sale price of an article for a buyer, per unit of the article; nil without one. The caller
+// authorized the order it is for.
+func ArticlePrice(ctx context.Context, tx pgx.Tx, materialID uuid.UUID, buyer Buyer) (*decimal.Decimal, error) {
+	q := machinelogbookdb.New(tx)
+	group, err := resolvePricingGroup(ctx, q, buyer.PersonID, buyer.OrganizationID, buyer.PricingGroupID)
+	if err != nil {
+		var refused *apperror.Error
+		if errors.As(err, &refused) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return articlePrice(ctx, q, materialID, group.ID)
 }
 
 // StockSale is the loose stock of one article sold by one order item.

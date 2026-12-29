@@ -107,6 +107,13 @@ func (e *websiteAccountEnv) want(status int, method, path, key, token, body stri
 // link asks for a sign-in link and returns the token in it.
 func (e *websiteAccountEnv) link(account seededAccount) string {
 	e.g.t.Helper()
+	token, _ := e.askForLink(account)
+	return token
+}
+
+// askForLink also returns what the browser that asked keeps.
+func (e *websiteAccountEnv) askForLink(account seededAccount) (token, requestToken string) {
+	e.g.t.Helper()
 	var email string
 	if err := e.g.pool.QueryRow(
 		testContext(e.g.t), `SELECT identifier_normalized FROM auth_identities WHERE id = $1`, account.identity,
@@ -116,7 +123,8 @@ func (e *websiteAccountEnv) link(account seededAccount) string {
 	e.mails.mu.Lock()
 	delete(e.mails.codes, "login:"+strings.ToLower(email))
 	e.mails.mu.Unlock()
-	if err := e.auth.RequestWebsiteLink(testContext(e.g.t), email, testWebsite, nil); err != nil {
+	request, err := e.auth.RequestWebsiteLink(testContext(e.g.t), email, testWebsite, new("Firefox, Windows"), nil)
+	if err != nil {
 		e.g.t.Fatal(err)
 	}
 	for range 100 {
@@ -128,12 +136,12 @@ func (e *websiteAccountEnv) link(account seededAccount) string {
 			if !found {
 				e.g.t.Fatalf("link = %q does not lead to the registered website", link)
 			}
-			return token
+			return token, request.Token
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 	e.g.t.Fatal("no link was mailed")
-	return ""
+	return "", ""
 }
 
 func (e *websiteAccountEnv) signIn(account seededAccount) string {
@@ -166,6 +174,74 @@ func TestWebsiteSignInLinkWorksOnceAndOnlyForTheWebsitesServer(t *testing.T) {
 	e.exec(`UPDATE auth_challenges SET created_at = now() - interval '2 hours', expires_at = now() - interval '1 hour'
 		WHERE kind = 'website_link'`)
 	e.want(http.StatusUnauthorized, http.MethodPost, "/website-account/sessions", e.key, "", `{"token":"`+latest+`"}`)
+}
+
+func TestApprovedLinkSignsInTheBrowserThatAsked(t *testing.T) {
+	e := newWebsiteAccountEnv(t)
+	visitor := e.g.staff("web-approve-" + uuid.NewString()[:8])
+	const sessions, links = "/website-account/sessions", "/website-account/sign-in-links"
+	asked := func(requestToken string) string { return `{"requestToken":"` + requestToken + `"}` }
+	opened := func(token string) string { return `{"token":"` + token + `"}` }
+	token, browser := e.askForLink(visitor.account)
+
+	// Looking at the link, as a mail scanner would, signs nobody in.
+	var link struct {
+		Device      *string
+		SameBrowser bool
+	}
+	for own, body := range map[bool]string{
+		false: opened(token), true: `{"token":"` + token + `","requestToken":"` + browser + `"}`,
+	} {
+		content := e.want(http.StatusOK, http.MethodPost, links+"/lookup", e.key, "", body)
+		if err := json.Unmarshal(content, &link); err != nil {
+			t.Fatal(err)
+		}
+		if link.Device == nil || *link.Device != "Firefox, Windows" || link.SameBrowser != own {
+			t.Fatalf("link = %s", content)
+		}
+	}
+	e.want(http.StatusUnauthorized, http.MethodPost, sessions, e.key, "", asked(browser))
+
+	e.want(http.StatusUnauthorized, http.MethodPost, links+"/lookup", "", "", opened(token))
+	e.want(http.StatusUnauthorized, http.MethodPost, links+"/approve", "", "", opened(token))
+	e.want(http.StatusUnauthorized, http.MethodPost, links+"/approve", e.key, "", opened(token+"x"))
+	e.want(http.StatusUnauthorized, http.MethodPost, links+"/approve", e.key, "", opened(browser))
+	e.want(http.StatusUnauthorized, http.MethodPost, sessions, e.key, "", asked(browser))
+	for range 2 {
+		e.want(http.StatusNoContent, http.MethodPost, links+"/approve", e.key, "", opened(token))
+	}
+	e.want(http.StatusUnprocessableEntity, http.MethodPost, sessions, e.key, "", `{}`)
+	e.want(http.StatusUnprocessableEntity, http.MethodPost, sessions, e.key, "", `{"token":"`+token+`","requestToken":"`+browser+`"}`)
+	e.want(http.StatusUnauthorized, http.MethodPost, sessions, "", "", asked(browser))
+	var session struct{ Token string }
+	content := e.want(http.StatusCreated, http.MethodPost, sessions, e.key, "", asked(browser))
+	if err := json.Unmarshal(content, &session); err != nil {
+		t.Fatal(err)
+	}
+	e.want(http.StatusOK, http.MethodGet, "/website-account/profile", e.key, session.Token, "")
+	e.want(http.StatusUnauthorized, http.MethodPost, sessions, e.key, "", asked(browser))
+	e.want(http.StatusUnauthorized, http.MethodPost, sessions, e.key, "", opened(token))
+
+	// A newer request ends the older one, also one that was approved; approving the newer never signs in the older.
+	first, firstBrowser := e.askForLink(visitor.account)
+	e.want(http.StatusNoContent, http.MethodPost, links+"/approve", e.key, "", opened(first))
+	second, secondBrowser := e.askForLink(visitor.account)
+	e.want(http.StatusUnauthorized, http.MethodPost, sessions, e.key, "", asked(firstBrowser))
+	e.want(http.StatusUnauthorized, http.MethodPost, sessions, e.key, "", asked(secondBrowser))
+	e.want(http.StatusNoContent, http.MethodPost, links+"/approve", e.key, "", opened(second))
+	e.want(http.StatusUnauthorized, http.MethodPost, sessions, e.key, "", asked(firstBrowser))
+	// An approval ends with the link.
+	e.exec(`UPDATE auth_challenges SET created_at = now() - interval '2 hours', expires_at = now() - interval '1 hour'
+		WHERE kind = 'website_link'`)
+	e.want(http.StatusUnauthorized, http.MethodPost, sessions, e.key, "", asked(secondBrowser))
+
+	// An address without an account gets the same answer, and its request never works.
+	content = e.want(http.StatusAccepted, http.MethodPost, links, e.key, "", `{"email":"nobody@example.test","device":"Safari, iPhone"}`)
+	var unknown struct{ RequestToken string }
+	if err := json.Unmarshal(content, &unknown); err != nil || unknown.RequestToken == "" {
+		t.Fatalf("request = %s, %v", content, err)
+	}
+	e.want(http.StatusUnauthorized, http.MethodPost, sessions, e.key, "", asked(unknown.RequestToken))
 }
 
 func TestOnlyTheWebsitesServerTellsItsPlaces(t *testing.T) {
@@ -404,7 +480,7 @@ func TestWebsiteLinkGivesOneSessionToSimultaneousRequests(t *testing.T) {
 func TestRepeatedAddressDoesNotUseUpTheWebsitesLinks(t *testing.T) {
 	e := newWebsiteAccountEnv(t)
 	for range 20 {
-		if err := e.auth.RequestWebsiteLink(testContext(t), "flood@example.test", testWebsite, nil); err != nil {
+		if _, err := e.auth.RequestWebsiteLink(testContext(t), "flood@example.test", testWebsite, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

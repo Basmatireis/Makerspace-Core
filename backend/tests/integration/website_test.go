@@ -324,6 +324,14 @@ func TestWebsiteMaterialIsHiddenUntilChosen(t *testing.T) {
 		t.Fatalf("items = %+v", got)
 	}
 
+	// Without a threshold nothing runs low, with one what is at it, but not what is out.
+	for threshold, want := range map[any]bool{nil: false, 99: false, 100: true} {
+		exec(`UPDATE materials SET low_stock_threshold = $1::numeric WHERE material_type_id = $2`, threshold, typeID)
+		if got := items(); got[1].Low != want || got[0].Low {
+			t.Fatalf("threshold %v: items = %+v", threshold, got)
+		}
+	}
+
 	// One name for a colour, however its letters are written.
 	name := germanText("Tiefschwarz")
 	wantWebsiteError(t, f.service.SetColorName(ctx, f.editor, "Schwarz", &name, nil), apperror.PermissionDenied)
