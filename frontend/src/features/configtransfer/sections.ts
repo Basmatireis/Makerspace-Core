@@ -78,7 +78,7 @@ export const sectionDefinitions: SectionDefinition[] = [
   {
     key: 'pricing',
     label: 'Pricing',
-    description: 'Pricing groups, rates and role pricing groups.',
+    description: 'Price groups, who belongs to them, and prices.',
     read: [PermissionId.pricingread],
     manage: [PermissionId.pricingmanage],
   },

@@ -12,13 +12,12 @@ import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { PageShell } from '../../app/PageShell';
 import { EmptyState } from '../../app/PageState';
 import { StackCard } from '../../app/components/CardList';
-import { ArticleMeta } from './components/ArticlePanel';
+import { ArticleMeta } from './components/articleHead';
 import { formatGrams, NoInventoryAccess } from './components/inventoryShared';
 import { InventoryLedgerTable } from './components/InventoryLedgerTable';
 import { RanOutNotice } from './components/RanOutNotice';
 import { useSpoolPermissions } from './shared/useSpoolPermissions';
 import { SpoolDialogs, spoolActionsFor, type SpoolDialog } from './components/spoolActions';
-import { SpoolTags } from './components/SpoolPanel';
 import {
   identifierLabel,
   initialOf,
@@ -28,6 +27,7 @@ import {
   retireOutcomeText,
   SpoolRemaining,
   spoolPercent,
+  SpoolTags,
 } from './components/spoolShared';
 import { DeleteLedgerEntryModal } from './dialogs/DeleteLedgerEntryModal';
 import { materialQuery, spoolQuery } from './queries';

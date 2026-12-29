@@ -38,6 +38,7 @@ const group: PricingGroup = {
   description: null,
   active: true,
   isDefault: false,
+  position: 1,
   version: 2,
   createdAt: now,
   updatedAt: now,

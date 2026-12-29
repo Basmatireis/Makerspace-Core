@@ -5,6 +5,7 @@ import { readingText, type Reading, type SlotRow } from '../../machines/filament
 import { LOW_PERCENT, remainingOf, spoolPercent } from '../components/spoolShared';
 import { inkOn, toneOf } from '../inventory/colour';
 import { Figure } from '../inventory/Figure';
+import type { MountedSlot } from './usePrinterSlots';
 import './levels.scss';
 
 const GRAMS = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
@@ -108,6 +109,30 @@ export function RowAlert({ text }: { text: string | null }) {
   return (
     <span className="inv-alert" title={text}>
       <WarningAltFilled size={20} aria-label={text} />
+    </span>
+  );
+}
+
+/** A spool in a printer: the slots of its unit with its own lit up, and which printer and slot that is. */
+export function Loaded({
+  mount,
+  at,
+  inline,
+}: {
+  mount: NonNullable<FilamentSpool['mountedOn']>;
+  /** The slots around it, when the printer could be read. */
+  at?: MountedSlot;
+  /** In one line, for tight places. */
+  inline?: boolean;
+}) {
+  const place = [mount.inputUnitName, mount.slotName].filter(Boolean).join(' · ');
+  return (
+    <span className={`inv-in${inline ? ' inv-in--inline' : ''}`} title={`Loaded in ${mount.machineName}, ${place}`}>
+      {at && <SlotBars rows={at.printer.rows} row={at.row} />}
+      <span>
+        <span className="cds--visually-hidden">Loaded in </span>
+        <b>{mount.machineName}</b> <small>{place}</small>
+      </span>
     </span>
   );
 }

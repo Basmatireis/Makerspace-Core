@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Modal } from '@carbon/react';
-import '../styles/inventory.scss';
+import '../inventory/panel.scss';
 
 /** A form that brings its own buttons, on top of a page instead of in a panel. */
 export function FormDialog({

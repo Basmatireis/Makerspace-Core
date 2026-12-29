@@ -39,9 +39,9 @@ const columns: Column<Organization>[] = [
   },
   {
     key: 'pricingGroup',
-    header: 'Pricing group',
+    header: 'Price group',
     narrow: true,
-    render: (organization) => organization.pricingGroup?.name ?? <span className="mj-secondary">Default</span>,
+    render: (organization) => organization.pricingGroup?.name ?? <span className="mj-secondary">By kind</span>,
   },
   { key: 'members', header: 'People', narrow: true, render: (organization) => organization.memberCount },
 ];
@@ -90,7 +90,7 @@ export function OrganizationsPage() {
       ? [
           {
             key: 'pricingGroup',
-            label: 'Pricing group',
+            label: 'Price group',
             single: true,
             options: groups.map((group) => ({ id: group.id, label: group.name })),
           },

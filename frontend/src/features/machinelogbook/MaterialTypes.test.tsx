@@ -803,6 +803,7 @@ describe('Article form', () => {
     unassignedQuantity: '0',
     filamentDiameterMm: '1.75',
     averageUnitCost: '0',
+    lastPurchase: null,
     inventoryValue: '0',
     stockState: 'empty',
     inventoryVersion: 1,

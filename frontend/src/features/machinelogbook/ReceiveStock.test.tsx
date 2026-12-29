@@ -94,6 +94,7 @@ const black: Material = {
   unassignedQuantity: '2000',
   filamentDiameterMm: '1.75',
   averageUnitCost: '0.02',
+  lastPurchase: null,
   inventoryValue: '40',
   stockState: 'in_stock',
   inventoryVersion: 7,

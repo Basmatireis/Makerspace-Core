@@ -64,6 +64,24 @@ export function SpoolStateTag({
   );
 }
 
+/** Spool tags: mounted, in storage or retired, and whether printers can recognise it. */
+export function SpoolTags({ spool, size = 'sm' }: { spool: FilamentSpool; size?: 'sm' | 'md' }) {
+  return (
+    <span className="inv-tags">
+      <SpoolStateTag spool={spool} size={size} />
+      {nfcTagOf(spool) ? (
+        <Tag type="blue" size={size}>
+          RFID
+        </Tag>
+      ) : (
+        <Tag type="outline" size={size}>
+          No tag
+        </Tag>
+      )}
+    </span>
+  );
+}
+
 export const retireOutcomeText = (spool: Pick<FilamentSpool, 'retiredOutcome' | 'retiredQuantity'>): string | null => {
   if (!spool.retiredOutcome) return null;
   const quantity = toNumber(spool.retiredQuantity);
@@ -114,16 +132,6 @@ export function SpoolRemaining({ spool }: { spool: Pick<FilamentSpool, 'initialN
 }
 
 // Labels ------------------------------------------------------------------------
-
-/** The short name of an article in a panel head: "PLA Basic" for filament, the name for parts. */
-export const articleShortName = (
-  material: Pick<Material, 'kind' | 'name' | 'materialTypeName' | 'variant'> | undefined,
-) =>
-  !material
-    ? ''
-    : material.kind === 'part'
-      ? material.name
-      : [material.materialTypeName, material.variant].filter(Boolean).join(' ') || material.name;
 
 /**
  * The label prefix new spools of an article get: `S-<TYPECODE>-<VARIANT>-<COLOUR>`, upper case, missing parts left

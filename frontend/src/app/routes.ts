@@ -47,9 +47,6 @@ export const PaymentsPage = lazy(() =>
 export const PaymentDetailPage = lazy(() =>
   import('../features/orders/PaymentDetailPage').then(({ PaymentDetailPage }) => ({ default: PaymentDetailPage })),
 );
-export const PricingPage = lazy(() =>
-  import('../features/pricing/PricingPage').then(({ PricingPage }) => ({ default: PricingPage })),
-);
 export const MachineLogbookLayout = lazy(() =>
   import('../features/machinelogbook/shared/MachineLogbookLayout').then(({ MachineLogbookLayout }) => ({
     default: MachineLogbookLayout,

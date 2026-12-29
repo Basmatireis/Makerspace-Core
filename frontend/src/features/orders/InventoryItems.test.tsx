@@ -70,6 +70,8 @@ const stockItem: OrderItem = {
   unit: 'piece',
   unitPrice: '0.25',
   amount: '1.00',
+  baseAmount: '1.00',
+  change: null,
   sourceChanged: false,
   sourceMaterialId: materialId,
   createdAt: at,

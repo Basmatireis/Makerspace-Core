@@ -64,6 +64,7 @@ const material: Material = {
   assignedQuantity: '0',
   unassignedQuantity: '8420',
   averageUnitCost: '0.018',
+  lastPurchase: null,
   inventoryValue: '151.56',
   stockState: 'in_stock',
   inventoryVersion: 7,

@@ -114,6 +114,12 @@ $outline: rgba(colors.$gray-50, 0.35);
   }
 }
 
+.inv-double--end {
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
 .inv-hero {
   position: relative;
   display: flex;
@@ -657,5 +663,102 @@ $outline: rgba(colors.$gray-50, 0.35);
     color: theme.$text-primary;
     font-weight: 400;
     @include type-style('body-compact-01');
+  }
+}
+
+// A choice among a few spools.
+.inv-picks {
+  border-block-start: 1px solid theme.$border-subtle-01;
+
+  button {
+    @include plain-button;
+    display: grid;
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: $spacing-04;
+    inline-size: 100%;
+    padding: 0 $spacing-04 0 0;
+    border-block-end: 1px solid theme.$border-subtle-01;
+
+    &:hover {
+      background: theme.$layer-hover-01;
+    }
+
+    &[aria-pressed='true'] {
+      background: theme.$layer-selected-01;
+      box-shadow: inset 0 0 0 2px theme.$border-interactive;
+    }
+  }
+
+  .inv-field {
+    block-size: 3rem;
+  }
+}
+
+.inv-field--inline {
+  display: inline-flex;
+  inline-size: 1.5rem;
+  block-size: 0.875rem;
+  vertical-align: -0.0625rem;
+}
+
+.inv-prints {
+  padding: 0;
+  border: 0;
+  margin: 0;
+
+  legend {
+    margin-block-end: $spacing-03;
+    color: theme.$text-secondary;
+    @include type-style('label-01');
+  }
+
+  :is(.cds--checkbox-label, .cds--checkbox-label-text) {
+    inline-size: 100%;
+  }
+}
+
+.inv-prints__line {
+  display: flex;
+  justify-content: space-between;
+  gap: $spacing-04;
+
+  b {
+    font-weight: 400;
+    white-space: nowrap;
+  }
+}
+
+// A form on top of a page: its buttons stay in sight, however low the window is.
+.inv-over.cds--modal {
+  .cds--modal-container {
+    max-block-size: 94dvh;
+  }
+
+  .cds--modal-content {
+    padding: 0;
+    margin: 0;
+  }
+
+  .inv-stock {
+    padding: $spacing-05;
+    border-block-start: 1px solid theme.$border-subtle-01;
+  }
+
+  .inv-book__end {
+    position: sticky;
+    z-index: 1;
+    inset-block-end: 0;
+    padding: $spacing-05;
+    border-block-start: 1px solid theme.$border-subtle-01;
+    margin: 0 (-$spacing-05) (-$spacing-05);
+    background: theme.$layer-01;
+  }
+
+  .cds--link {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
   }
 }

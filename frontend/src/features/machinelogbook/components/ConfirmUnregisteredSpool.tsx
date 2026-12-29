@@ -41,7 +41,6 @@ export function ConfirmUnregisteredSpool({ id, describedBy }: { id: string | und
       {chosen && !tags.isPending && (
         <Suspense fallback={null}>
           <RegisterSpoolModal
-            open
             detected={waitingSpools(tags.data?.items ?? [], [chosen])[0].tag}
             used={chosen}
             onClose={close}

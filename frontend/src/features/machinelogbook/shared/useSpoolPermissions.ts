@@ -10,6 +10,8 @@ export function useSpoolPermissions() {
     /** Descriptive fields and identifiers. */
     edit: spools,
     mount: can('printer_slots.assign') && can('machines.read'),
+    /** Move prints from one spool to another. */
+    rebook: can('machine_jobs.edit') && can('inventory.read'),
     purge: spools && can('inventory.delete'),
   };
 }

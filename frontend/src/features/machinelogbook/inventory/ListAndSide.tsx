@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { ListWithPanel, useListPanelLayout } from '../../../app/components/ListWithPanel';
+import './panel.scss';
+import './lists.scss';
 
 /** A list, and on the right what is chosen in it. On narrow screens the choice takes the place of the list. */
 export function ListAndSide({

@@ -59,9 +59,6 @@ export type DetectedSuggestion = {
   colorName: string | null;
 };
 
-/** Label of a colour match for a tag next to the suggested article. */
-export const matchLabel: Record<DetectedColorMatch, string> = { same: 'Match', similar: 'Similar colour' };
-
 /**
  * The official name of the colour a tag reports: Bambu's catalogue by product code, else the name of an active
  * filament article whose colour code equals the reported one. Null when neither is known.

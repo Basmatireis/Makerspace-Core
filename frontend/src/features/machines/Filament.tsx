@@ -1,261 +1,240 @@
-import { useState, type ReactNode } from 'react';
-import {
-  Button,
-  InlineLoading,
-  Link as CarbonLink,
-  OverflowMenu,
-  OverflowMenuItem,
-  RadioButton,
-  RadioButtonGroup,
-  Search,
-} from '@carbon/react';
-import { CheckmarkFilled, TagGroup, WarningAltFilled } from '@carbon/icons-react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import type { CSSProperties, ReactNode } from 'react';
+import { Button, Link as CarbonLink, OverflowMenu, OverflowMenuItem } from '@carbon/react';
+import { WarningAltFilled } from '@carbon/icons-react';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import type { FilamentSpool, PrinterLiveStatusTray, PrinterProfile } from '../../api/generated/models';
-import { addFilamentSpoolIdentifier } from '../../api/generated/filament-spools/filament-spools';
-import { mountPrinterSpool, unmountPrinterSpool } from '../../api/generated/printing/printing';
+import type { FilamentSpool, PrinterProfile } from '../../api/generated/models';
 import { useNotify } from '../../app/toasts';
 import { useFilamentChangeToasts } from '../machinelogbook/components/filamentChanges';
 import { ColorSwatch, formatGrams } from '../machinelogbook/components/inventoryShared';
-import { SpoolDialogs } from '../machinelogbook/components/spoolActions';
-import {
-  LOW_PERCENT,
-  nfcTagOf,
-  remainingOf,
-  spoolMatchesTag,
-  spoolPercent,
-  trayIdentifier,
-} from '../machinelogbook/components/spoolShared';
-import { MountCustomerFilamentModal } from '../machinelogbook/dialogs/MountCustomerFilamentModal';
-import { RegisterSlotSpoolModal } from '../machinelogbook/dialogs/RegisterSlotSpoolModal';
+import { LOW_PERCENT, remainingOf, spoolPercent, trayIdentifier } from '../machinelogbook/components/spoolShared';
 import { nozzleIndexLabel } from '../machinelogbook/printerSetup';
 import { spoolsQuery } from '../machinelogbook/queries';
-import { machineLogbookPaths } from '../machinelogbook/shared/paths';
+import { inventorySelectionPath } from '../machinelogbook/shared/paths';
 import { useCan } from '../machinelogbook/shared/useCan';
-import { allSpoolsQuery, spoolErrorMessage, useRefreshInventory } from '../machinelogbook/spoolData';
+import { allSpoolsQuery } from '../machinelogbook/spoolData';
+import { useSlotSteps } from '../machinelogbook/spools/SlotSteps';
+import { Level, ReadsRow, RowAlert, SlotBars, SpoolAmount, spoolProblem } from '../machinelogbook/spools/SpoolLevel';
+import { reportedPercent } from '../machinelogbook/spools/usePrinterSlots';
 import {
-  byFit,
   isLoaded,
   isTaken,
-  mismatchOf,
+  readingOf,
+  readingText,
   slotRows,
   trayColor,
   trayName,
-  type Mismatch,
+  type Reading,
   type SlotRow,
 } from './filamentModel';
-import { MachineDialog } from './MachineDialogs';
 import type { MachineItem } from './machineModel';
-import { Bar, GroupedTable } from './MachineParts';
+import { GroupedTable } from './MachineParts';
 import { useDetection } from './queries';
 import '../machinelogbook/styles/inventory.scss';
 
-const REFRESH_MS = 5000;
-
-const FilamentName = ({ name, color, children }: { name: string; color?: string | null; children?: ReactNode }) => (
-  <span className="mc-filament">
-    <ColorSwatch hex={color} name={name} />
-    <span className="mc-lines">
-      <span>{name}</span>
-      {children}
-    </span>
-  </span>
-);
-
-const TagLine = ({ tray }: { tray: PrinterLiveStatusTray }) => {
-  const tag = trayIdentifier(tray)?.value;
-  return (
-    <span className="mc-help mc-tag" title={tag}>
-      {tag ? (
-        <>
-          <TagGroup size={16} aria-label="Tag" />
-          <span>{tag}</span>
-        </>
-      ) : (
-        'No tag'
-      )}
-    </span>
-  );
-};
-
-const Warning = ({ children }: { children: Mismatch }) => (
-  <span className="mc-status mc-status--limited mc-status--small">
-    <WarningAltFilled aria-hidden="true" />
-    {children}
-  </span>
-);
-
-const Remaining = ({ spool }: { spool: FilamentSpool }) => (
-  <span className="mc-grams">
-    {spoolPercent(spool) < LOW_PERCENT && <WarningAltFilled aria-label="Nearly empty" />}
-    {formatGrams(remainingOf(spool))}
-  </span>
-);
+const REFRESH_MS = 10_000;
 
 /** What a slot holds when it is not a spool from stock. */
 const customerName = ({ slot }: SlotRow) =>
   [slot.customerMaterialTypeName, slot.customerColorName].filter(Boolean).join(' ') || 'Own filament';
 
-type Open = { row: SlotRow; what: 'mount' | 'register' | 'weigh' | 'customer' };
-
-/**
- * What the printer reads next to what is mounted, slot by slot; whether both fit is only said where they do not.
- * `short` is the read-only list of the panel beside the machine list.
- */
-export function Filament({ item, profile, short }: { item: MachineItem; profile: PrinterProfile; short?: boolean }) {
-  const can = useCan();
-  const notify = useNotify();
-  const refresh = useRefreshInventory();
-  const { connected, offline, detection } = useDetection(item);
-  const [open, setOpen] = useState<Open | null>(null);
-  const canAssign = can('printer_slots.assign');
-  const canReadInventory = can('inventory.read');
-  const canRegister = can('inventory.articles.manage') && canReadInventory;
-  const canLink = can('filament_spools.manage');
-  useFilamentChangeToasts(item.id, short ? null : detection, profile, notify);
+/** The slots of a printer with what it reads in them and the spools mounted there. */
+function useSlots(item: MachineItem, profile: PrinterProfile) {
+  const { detection } = useDetection(item);
   const mounted = useQuery({
     ...spoolsQuery({ mounted: true, pageSize: 100 }),
-    enabled: canReadInventory && profile.slots.some((slot) => slot.spoolId),
-    refetchInterval: REFRESH_MS * 2,
+    enabled: useCan()('inventory.read') && profile.slots.some((slot) => slot.spoolId),
+    refetchInterval: REFRESH_MS,
   });
   const rows = slotRows(profile, detection, mounted.data?.items ?? []);
-  const hasTags = rows.some(({ tray }) => isLoaded(tray) && trayIdentifier(tray));
-  const stored = useQuery({
-    ...allSpoolsQuery({ consumable: true, mounted: false }),
-    enabled: !short && (canAssign || canRegister) && canReadInventory && (hasTags || open?.what === 'mount'),
-  });
-
-  const change = useMutation({
-    mutationFn: ({ run }: { run: () => Promise<unknown>; done: string; row: SlotRow }) => run(),
-    onSuccess: (_, { done, row }) => {
-      setOpen(null);
-      notify({ kind: 'success', title: done, subtitle: `${item.name}, ${where(row)}` });
-    },
-    onError: (error) =>
-      notify({
-        kind: 'error',
-        title: 'Not changed',
-        subtitle: spoolErrorMessage(error, 'The slot may have changed. Check it and try again.'),
-      }),
-    onSettled: refresh,
-  });
   const units = new Set(rows.map((row) => row.unit.id)).size;
-  const where = (row: SlotRow) => (units > 1 ? `${row.unit.name}, ${row.slot.name}` : row.slot.name);
-  const unmount = (row: SlotRow) =>
-    change.mutate({
-      row,
-      done: row.slot.spoolDisplayId ? `${row.slot.spoolDisplayId} unmounted` : 'Unmounted',
-      run: () => unmountPrinterSpool(row.slot.id),
-    });
-  const mount = (row: SlotRow, spool: FilamentSpool) =>
-    change.mutate({
-      row,
-      done: `${spool.displayId} mounted`,
-      run: async () => {
-        if (isTaken(row.slot)) await unmountPrinterSpool(row.slot.id);
-        return mountPrinterSpool(row.slot.id, { spoolId: spool.id });
-      },
-    });
+  return {
+    detection,
+    rows,
+    units,
+    where: (row: SlotRow) => (units > 1 ? `${row.unit.name}, ${row.slot.name}` : row.slot.name),
+  };
+}
 
-  const mismatch = (row: SlotRow) => (row.spool ? mismatchOf(row.tray, row.spool) : null);
-  /** A spool from storage whose tag the printer reads in this slot. */
-  const known = (row: SlotRow) =>
-    isLoaded(row.tray) ? stored.data?.find((spool) => spoolMatchesTag(spool, row.tray!)) : undefined;
-  /** The printer reads a tag that no spool has. */
-  const isNew = (row: SlotRow) =>
-    isLoaded(row.tray) &&
-    Boolean(trayIdentifier(row.tray)) &&
-    !known(row) &&
-    !(mounted.data?.items ?? []).some((spool) => spoolMatchesTag(spool, row.tray!));
-
+/** The read-only list of the panel beside the machine list. */
+export function FilamentSummary({ item, profile }: { item: MachineItem; profile: PrinterProfile }) {
+  const { rows, where } = useSlots(item, profile);
   if (rows.length === 0) return <p className="mc-quiet mc-pad">No slots are set up yet.</p>;
+  return (
+    <ul className="mc-slots">
+      {rows.map((row) => {
+        const { slot, spool, tray } = row;
+        const reading = readingOf(row, undefined);
+        const loose = !isTaken(slot) && isLoaded(tray) ? tray : null;
+        const name = loose ? trayName(loose) : (spool?.materialName ?? slot.spoolDisplayId ?? customerName(row));
+        return (
+          <li key={row.id}>
+            <span className="mc-quiet">{where(row)}</span>
+            {isTaken(slot) || loose ? (
+              <span className="mc-filament">
+                <ColorSwatch hex={loose ? trayColor(loose) : spool?.colorHex} name={name} />
+                <span className="mc-lines">
+                  <span>{name}</span>
+                  {loose && <span className="mc-help">Not mounted</span>}
+                  {spool && reading && (
+                    <span className="mc-status mc-status--limited mc-status--small">
+                      <WarningAltFilled aria-hidden="true" />
+                      {readingText(reading)}
+                    </span>
+                  )}
+                </span>
+              </span>
+            ) : (
+              <span className="mc-quiet">Empty</span>
+            )}
+            {spool && (
+              <span className="mc-grams">
+                {spoolPercent(spool) < LOW_PERCENT && <WarningAltFilled aria-label="Nearly empty" />}
+                {formatGrams(remainingOf(spool))}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
-  if (short) {
+/** The second line of a row: how full the printer says the slot is. */
+function Reported({ percent }: { percent: number | undefined }) {
+  if (percent === undefined) return null;
+  const text = `Printer reports ${percent} %`;
+  return (
+    <span
+      className="inv-reported"
+      style={{ '--inv-share': percent / 100 } as CSSProperties}
+      role="img"
+      aria-label={text}
+      title={text}
+    />
+  );
+}
+
+/** Explains the two lines, where a printer reports how full its slots are. */
+export function FilamentLegend({ item, profile }: { item: MachineItem; profile: PrinterProfile }) {
+  const { rows } = useSlots(item, profile);
+  if (!rows.some((row) => reportedPercent(row) !== undefined)) return null;
+  return (
+    <span className="inv-legend">
+      <span>
+        <i aria-hidden="true" />
+        Our stock
+      </span>
+      <span>
+        <i className="is-reported" aria-hidden="true" />
+        Printer reports
+      </span>
+    </span>
+  );
+}
+
+/** Left, on the colour of the filament; where the printer reads something else, that stands below in the same columns. */
+function Left({ row, reading, unregistered }: { row: SlotRow; reading: Reading | null; unregistered: boolean }) {
+  const percent = reportedPercent(row);
+  if (unregistered && reading) {
+    const amount = (
+      <span className="inv-left inv-left--reported">
+        {percent !== undefined && (
+          <>
+            <span>{percent} %</span>
+            <small>reported</small>
+          </>
+        )}
+      </span>
+    );
     return (
-      <ul className="mc-slots">
-        {rows.map((row) => {
-          const { slot, spool, tray } = row;
-          const differs = mismatch(row);
-          return (
-            <li key={row.id}>
-              <span className="mc-quiet">{where(row)}</span>
-              {isTaken(slot) ? (
-                <FilamentName
-                  name={spool?.materialName ?? slot.spoolDisplayId ?? customerName(row)}
-                  color={spool?.colorHex}
-                >
-                  {differs && <Warning>{differs}</Warning>}
-                </FilamentName>
-              ) : isLoaded(tray) ? (
-                <FilamentName name={trayName(tray)} color={trayColor(tray)}>
-                  <span className="mc-help">Not mounted</span>
-                </FilamentName>
-              ) : (
-                <span className="mc-quiet">Empty</span>
-              )}
-              {spool && <Remaining spool={spool} />}
-            </li>
-          );
-        })}
-      </ul>
+      <>
+        {amount}
+        <Level hex={reading.hex} percent={percent ?? 100}>
+          {amount}
+        </Level>
+        <Reported percent={percent} />
+      </>
     );
   }
+  const reported = <Reported percent={percent} />;
+  return (
+    <>
+      {row.spool && <SpoolAmount spool={row.spool} />}
+      {reading ? <ReadsRow reading={reading}>{reported}</ReadsRow> : row.spool && reported}
+    </>
+  );
+}
 
-  /** One button for what comes next in this slot; everything else is in its menu. */
-  const mainAction = (row: SlotRow) => {
-    const { slot } = row;
-    const button = (text: string, onClick: () => void) => (
-      <Button
-        kind="ghost"
-        size="sm"
-        disabled={change.isPending}
-        aria-label={`${text}: ${where(row)}`}
-        onClick={onClick}
-      >
-        {text}
-      </Button>
+function Name({ row, reading, onRegister }: { row: SlotRow; reading: Reading | null; onRegister?: () => void }) {
+  const { slot, spool } = row;
+  const lines = (main: ReactNode, sub?: ReactNode) => (
+    <span className="inv-double">
+      {main}
+      {sub && <small>{sub}</small>}
+    </span>
+  );
+  if (slot.spoolId)
+    return lines(
+      <CarbonLink as={Link} to={inventorySelectionPath('spools', slot.spoolId)}>
+        {spool?.materialName ?? slot.spoolDisplayId ?? 'Open spool'}
+      </CarbonLink>,
+      spool?.displayId,
     );
-    if (isTaken(slot)) return canAssign ? button('Unmount', () => unmount(row)) : null;
-    if (isNew(row) && canRegister) return button('Register', () => setOpen({ row, what: 'register' }));
-    return canAssign && canReadInventory && slot.status === 'available'
-      ? button('Mount', () => setOpen({ row, what: 'mount' }))
-      : null;
-  };
-  const moreActions = (row: SlotRow) => {
+  if (isTaken(slot)) return lines(<span>{customerName(row)}</span>, 'Customer filament, not from stock');
+  if (reading?.how === 'tag')
+    return lines(
+      onRegister ? (
+        <button type="button" className="mj-link-button cds--link" onClick={onRegister}>
+          {reading.name}
+        </button>
+      ) : (
+        <span>{reading.name}</span>
+      ),
+      `Not registered yet · tag ${trayIdentifier(reading.tray)?.value ?? ''}`,
+    );
+  return <span className="inv-empty">{slot.status === 'available' ? 'Empty' : 'Unavailable'}</span>;
+}
+
+/**
+ * The slots of a printer in the look of the spool list: what is left on its colour, the level that the printer reports
+ * as a second line, and the usual next step of each slot at the end.
+ */
+export function Filament({ item, profile }: { item: MachineItem; profile: PrinterProfile }) {
+  const can = useCan();
+  const notify = useNotify();
+  const steps = useSlotSteps();
+  const { detection, rows, units, where } = useSlots(item, profile);
+  useFilamentChangeToasts(item.id, detection, profile, notify);
+  const spools = useQuery({
+    ...allSpoolsQuery({ lifecycle: 'active' }),
+    enabled: can('inventory.read') && rows.some(({ tray }) => isLoaded(tray)),
+    refetchInterval: REFRESH_MS * 3,
+  });
+  if (rows.length === 0) return <p className="mc-quiet mc-pad">No slots are set up yet.</p>;
+
+  const canUnmount = can('printer_slots.assign');
+  const readingFor = (row: SlotRow) => readingOf(row, spools.data);
+  const placeOf = (row: SlotRow) => ({ row, label: `${item.name}, ${where(row)}` });
+
+  const actionsOf = (row: SlotRow, reading: Reading | null) => {
     const { slot, spool } = row;
-    const free = !isTaken(slot);
-    const mayMount = canAssign && canReadInventory && slot.status === 'available';
-    const detected = known(row);
-    const fresh = isNew(row);
-    const actions: [boolean, string, () => void][] = [
-      [mayMount && Boolean(detected), `Use ${detected?.displayId}`, () => mount(row, detected!)],
-      [
-        mayMount && (!free || (fresh && canRegister)),
-        free ? 'Mount from storage' : 'Change spool',
-        () => setOpen({ row, what: 'mount' }),
-      ],
-      [
-        canLink && Boolean(spool) && fresh && !nfcTagOf(spool!),
-        'Link the tag to this spool',
-        () =>
-          change.mutate({
-            row,
-            done: `Tag linked to ${spool!.displayId}`,
-            run: () => addFilamentSpoolIdentifier(spool!.id, trayIdentifier(row.tray)!),
-          }),
-      ],
-      [canLink && can('inventory.correct') && Boolean(spool), 'Weigh', () => setOpen({ row, what: 'weigh' })],
-      [canAssign && free && slot.status === 'available', 'Customer filament', () => setOpen({ row, what: 'customer' })],
-    ];
-    const offered = actions.filter(([fits]) => fits);
-    return offered.length ? (
-      <OverflowMenu size="sm" flipped aria-label={`More for ${where(row)}`} iconDescription={`More for ${where(row)}`}>
-        {offered.map(([, text, onClick]) => (
-          <OverflowMenuItem key={text} itemText={text} onClick={onClick} />
-        ))}
-      </OverflowMenu>
-    ) : null;
+    const place = placeOf(row);
+    const taken = isTaken(slot);
+    const mayMount = steps.mayMount && slot.status === 'available';
+    const step = reading && steps.may(reading) && (taken || slot.status === 'available') ? reading : null;
+    const list: { text: string; run: () => void; of?: FilamentSpool }[] = [];
+    if (step) list.push({ text: step.step, run: () => steps.run(place, step), of: step.own });
+    if (taken && canUnmount && step?.how !== 'empty') list.push({ text: 'Unmount', run: () => steps.unmount(place) });
+    if (mayMount && step?.how !== 'none')
+      list.push({
+        text: taken ? 'Change spool' : step ? 'Mount another spool' : 'Mount',
+        run: () => steps.change(place),
+      });
+    if (spool && steps.mayWeigh) list.push({ text: 'Weigh', run: () => steps.weigh(place) });
+    if (!taken && canUnmount && slot.status === 'available')
+      list.push({ text: 'Customer filament', run: () => steps.customer(place) });
+    return { step, list };
   };
 
   const groups =
@@ -269,258 +248,94 @@ export function Filament({ item, profile, short }: { item: MachineItem; profile:
         }))
       : [{ rows }];
   return (
-    <>
+    <div className="inv-printer">
       <GroupedTable<SlotRow>
         size="lg"
         label="Filament"
         groups={groups}
         columns={[
           {
-            header: 'Slot',
-            className: 'mc-c-slot',
-            cell: ({ slot }) => (
-              <span className="mc-lines">
-                <span>{slot.name}</span>
-                {slot.status !== 'available' && <span className="mc-help">Unavailable</span>}
-              </span>
-            ),
-          },
-          {
-            header: 'Printer reads',
-            className: 'mc-c-seen',
-            cell: ({ tray }) =>
-              isLoaded(tray) ? (
-                <FilamentName name={trayName(tray)} color={trayColor(tray)}>
-                  <TagLine tray={tray} />
-                </FilamentName>
-              ) : (
-                <span className="mc-quiet">
-                  {!connected ? 'Not connected' : offline ? 'Offline' : tray ? 'Empty' : 'Not reported'}
-                </span>
-              ),
-          },
-          {
-            header: 'Mounted spool',
+            header: 'Left',
+            className: 'inv-amount',
             cell: (row) => {
-              const { slot, spool, tray } = row;
-              const differs = mismatch(row);
-              if (slot.spoolId) {
-                return (
-                  <FilamentName name={spool?.materialName ?? 'Spool'} color={spool?.colorHex}>
-                    <span className="mc-spoolline">
-                      <CarbonLink as={Link} size="sm" to={machineLogbookPaths.spool(slot.spoolId)}>
-                        {spool?.displayId ?? slot.spoolDisplayId ?? 'Open spool'}
-                      </CarbonLink>
-                      {differs && <Warning>{differs}</Warning>}
-                    </span>
-                  </FilamentName>
-                );
-              }
-              if (isTaken(slot)) {
-                return (
-                  <FilamentName name={customerName(row)}>
-                    <span className="mc-help">Customer filament, not from stock</span>
-                  </FilamentName>
-                );
-              }
+              const reading = readingFor(row);
+              return <Left row={row} reading={reading} unregistered={!isTaken(row.slot) && reading?.how === 'tag'} />;
+            },
+          },
+          {
+            header: 'Name',
+            className: 'inv-named',
+            cell: (row) => {
+              const reading = readingFor(row);
               return (
-                <span className="mc-lines">
-                  <span className="mc-quiet">None</span>
-                  {isLoaded(tray) && (
-                    <span className="mc-help mc-only-narrow">
-                      Printer reads {trayName(tray)}
-                      {isNew(row) && ', new tag'}
-                    </span>
-                  )}
-                </span>
+                <Name
+                  row={row}
+                  reading={reading}
+                  onRegister={reading && steps.may(reading) ? () => steps.register(placeOf(row)) : undefined}
+                />
               );
             },
           },
           {
-            header: 'Remaining',
-            className: 'mc-c-left',
-            cell: ({ spool }) =>
-              spool && (
-                <span className="mc-left">
-                  <Remaining spool={spool} />
-                  <Bar percent={spoolPercent(spool)} label={`${spool.displayId}, remaining`} />
-                </span>
-              ),
+            header: 'Slot',
+            className: 'inv-where',
+            cell: (row) => <SlotBars rows={rows} row={row} label={row.slot.name} />,
+          },
+          {
+            header: 'Warning',
+            hiddenHeader: true,
+            className: 'inv-alert-col',
+            cell: (row) => {
+              const reading = readingFor(row);
+              return (
+                <RowAlert
+                  text={
+                    row.spool
+                      ? spoolProblem(row.spool, reading)
+                      : reading?.how === 'tag'
+                        ? 'Not registered yet'
+                        : reading && readingText(reading)
+                  }
+                />
+              );
+            },
           },
           {
             header: 'Actions',
             hiddenHeader: true,
             className: 'mc-c-slotact',
-            cell: (row) => (
-              <span className="mc-slotact">
-                {mainAction(row)}
-                {moreActions(row)}
-              </span>
-            ),
+            cell: (row) => {
+              const { step, list } = actionsOf(row, readingFor(row));
+              if (list.length === 0) return null;
+              const [main] = list;
+              const more = `More for ${where(row)}`;
+              // A step that corrects what is mounted stands out; a tag that fits is only worth linking.
+              const urgent = row.spool && step && step.how !== 'link';
+              return (
+                <span className="mc-slotact">
+                  <Button
+                    kind={urgent ? 'danger--ghost' : 'ghost'}
+                    className={step ? 'is-step' : undefined}
+                    size="sm"
+                    disabled={steps.pending}
+                    aria-label={`${main.text}: ${where(row)}`}
+                    title={main.of && `Mount ${main.of.displayId}${row.spool ? ' instead' : ''}`}
+                    onClick={main.run}
+                  >
+                    {main.text}
+                  </Button>
+                  <OverflowMenu size="sm" flipped aria-label={more} iconDescription={more}>
+                    {list.map((action) => (
+                      <OverflowMenuItem key={action.text} itemText={action.text} onClick={action.run} />
+                    ))}
+                  </OverflowMenu>
+                </span>
+              );
+            },
           },
         ]}
       />
-      {open?.what === 'mount' && (
-        <MountDialog
-          label={`${item.name}, ${where(open.row)}`}
-          row={open.row}
-          spools={stored.data}
-          failed={stored.isError}
-          pending={change.isPending}
-          onMount={(spool) => mount(open.row, spool)}
-          onClose={() => setOpen(null)}
-        />
-      )}
-      {open?.what === 'register' && open.row.tray && (
-        <RegisterSlotSpoolModal
-          machineName={item.name}
-          slot={open.row.slot}
-          tray={open.row.tray}
-          canMount={canAssign && open.row.slot.status === 'available'}
-          onClose={() => setOpen(null)}
-        />
-      )}
-      {open?.what === 'weigh' && open.row.spool && (
-        <SpoolDialogs spool={open.row.spool} dialog="weigh" onClose={() => setOpen(null)} />
-      )}
-      {open?.what === 'customer' && (
-        <MountCustomerFilamentModal
-          slot={open.row.slot}
-          unitName={open.row.unit.name}
-          onClose={() => setOpen(null)}
-          onMounted={() => {
-            notify({
-              kind: 'success',
-              title: 'Customer filament mounted',
-              subtitle: `${item.name}, ${where(open.row)}`,
-            });
-            setOpen(null);
-            void refresh();
-          }}
-        />
-      )}
-    </>
-  );
-}
-
-const SPOOLS_SHOWN = 30;
-
-/** The spools in storage, those that fit what the printer reads first. Every row says whether it fits. */
-function MountDialog({
-  label,
-  row,
-  spools,
-  failed,
-  pending,
-  onMount,
-  onClose,
-}: {
-  label: string;
-  row: SlotRow;
-  /** Absent while loading. */
-  spools: FilamentSpool[] | undefined;
-  failed: boolean;
-  pending: boolean;
-  onMount: (spool: FilamentSpool) => void;
-  onClose: () => void;
-}) {
-  const tray = isLoaded(row.tray) ? row.tray : null;
-  const [picked, setPicked] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-  const all = spools ?? [];
-  // The spool the printer reads is chosen to begin with.
-  const choice = picked ?? (tray ? all.find((spool) => spoolMatchesTag(spool, tray))?.id : undefined) ?? '';
-  const found = all
-    .filter((spool) =>
-      [
-        spool.displayId,
-        spool.materialName,
-        spool.colorName,
-        spool.storageLocation,
-        ...spool.identifiers.map((identifier) => identifier.value),
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-        .includes(search.trim().toLowerCase()),
-    )
-    .sort(byFit(tray));
-  return (
-    <MachineDialog
-      heading={isTaken(row.slot) ? 'Change spool' : 'Mount spool'}
-      label={label}
-      primary="Mount"
-      disabled={!all.some((spool) => spool.id === choice)}
-      pending={pending}
-      error={null}
-      onClose={onClose}
-      onSubmit={() => onMount(all.find((spool) => spool.id === choice)!)}
-    >
-      {tray && (
-        <div className="mc-reads">
-          <span className="mc-quiet">Printer reads</span>
-          <FilamentName name={trayName(tray)} color={trayColor(tray)}>
-            <TagLine tray={tray} />
-          </FilamentName>
-        </div>
-      )}
-      <Search
-        size="lg"
-        labelText="Search spools"
-        placeholder="Number, material, colour or tag"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-      />
-      {!spools && !failed && <InlineLoading description="Loading spools" />}
-      {failed && <p className="mc-quiet">The spools could not be loaded. Close the dialog and try again.</p>}
-      {spools && found.length === 0 && (
-        <p className="mc-quiet">{all.length ? 'Nothing found.' : 'Every spool is already mounted.'}</p>
-      )}
-      {found.length > 0 && (
-        <RadioButtonGroup
-          className="mc-shelf"
-          legendText="In storage"
-          name="mc-spool"
-          orientation="vertical"
-          valueSelected={choice}
-          onChange={(value) => setPicked(String(value))}
-        >
-          {found.slice(0, SPOOLS_SHOWN).map((spool) => {
-            const differs = tray && mismatchOf(tray, spool);
-            return (
-              <RadioButton
-                key={spool.id}
-                id={`mc-spool-${spool.id}`}
-                value={spool.id}
-                labelText={
-                  <span className="mc-shelf__row">
-                    <FilamentName name={spool.materialName} color={spool.colorHex}>
-                      <span className="mc-help">
-                        {[spool.displayId, spool.storageLocation, formatGrams(remainingOf(spool))]
-                          .filter(Boolean)
-                          .join(', ')}
-                      </span>
-                    </FilamentName>
-                    {differs ? (
-                      <Warning>{differs}</Warning>
-                    ) : (
-                      tray && (
-                        <span className="mc-status mc-status--free mc-status--small">
-                          <CheckmarkFilled aria-hidden="true" />
-                          Matches
-                        </span>
-                      )
-                    )}
-                  </span>
-                }
-              />
-            );
-          })}
-        </RadioButtonGroup>
-      )}
-      {found.length > SPOOLS_SHOWN && (
-        <p className="mc-quiet">{found.length - SPOOLS_SHOWN} more. Search to find them.</p>
-      )}
-    </MachineDialog>
+      {steps.dialog}
+    </div>
   );
 }
