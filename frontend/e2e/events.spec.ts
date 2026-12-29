@@ -692,6 +692,8 @@ test('captures desktop and narrow screenshots for review', async ({ page }) => {
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`shows Register and Join alike and readable in ${colorScheme} mode`, async ({ page }, testInfo) => {
+    // Several page loads with accessibility checks: close to the default 30 seconds even on a fast CI runner.
+    test.setTimeout(90_000);
     await page.clock.setFixedTime('2026-10-01T10:00:00Z');
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     const registration = (id: string, overrides: Record<string, unknown> = {}) => ({
