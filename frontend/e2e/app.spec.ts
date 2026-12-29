@@ -789,6 +789,14 @@ for (const [colorScheme, width] of [
     await expect(page.locator('.login-page__canvas')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Play animation' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+    // Style sheets of lazily loaded pages repeat Carbon's button rules after the app's own.
+    await page.addStyleTag({ content: '.cds--btn { inline-size: max-content; max-inline-size: 20rem; }' });
+    const field = await visibleBoundingBox(page.getByLabel('Email', { exact: true }), 'email field');
+    const alternative = await visibleBoundingBox(
+      page.getByRole('button', { name: 'Sign in by email' }),
+      'email sign-in button',
+    );
+    expect(alternative.width).toBeCloseTo(field.width, 0);
     await expectNoHorizontalPageOverflow(page);
     await expectNoSeriousAccessibilityViolations(page);
   });
