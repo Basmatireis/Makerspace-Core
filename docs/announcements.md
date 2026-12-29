@@ -24,6 +24,8 @@ It replaces Directory › Messages, Signage › Announcements and Website › No
 - **Kiosk.** Every announcement in force, together with the notices of notification rules, in `GET /terminal/context`. German and English stand below each other.
 - **App.** Sent once, when the announcement starts, by the job `announcements.app` (every minute) or at once. Editing changes every copy; a role added later receives it, a removed one loses it, and nobody who dismissed it gets it again; stopping or deleting retracts it. An account may send at most 10 an hour, planned ones included (429). Consents and channels of notification rules do not apply. "Read by X of Y" leaves out people who dismissed it.
 
+The page itself shows the English version, like the rest of the app, and the German one where there is no English one. Its search finds both.
+
 ## Breaks and events
 
 Breaks of the open days and events with a public page are announced from a week before they start until they end. Nothing is stored for them: the page and every place read them from [Open days](open-days.md) and Events. A break is announced without its name and with the next open day. One switch per place decides where they show (table `announcement_sources`); at first only the website.

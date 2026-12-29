@@ -191,6 +191,9 @@ paths:
         `202` for known, unknown, ineligible, blocked and rate-limited addresses; the account is looked up and the
         code issued and mailed only after the answer, so neither the answer nor its timing tells whether the address
         belongs to an account. The code works only for `POST /auth/email-code/login`, not at a kiosk.
+        The mail also has a link to `/sign-in-link` with address and code in the fragment. It may be opened on any
+        device: once confirmed there (`POST /auth/email-code/approve`), the browser that asked signs in with
+        `POST /auth/email-code/finish` and the cookie set here, which every address gets.
       security: []
       requestBody:
         required: true
@@ -202,6 +205,9 @@ paths:
           description: Request accepted without disclosing account or delivery state.
           headers:
             Cache-Control: {$ref: "#/components/headers/NoStore"}
+            Set-Cookie:
+              description: HttpOnly secret of this browser's request, ten minutes.
+              schema: {type: string}
         "400": {$ref: "#/components/responses/BadRequest"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
@@ -253,6 +259,99 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /auth/email-code/lookup:
+    post:
+      tags: [Authentication]
+      operationId: readEmailLoginLink
+      summary: Who asked for a sign-in mail
+      description: |
+        For the page the emailed link opens. Tells which device asked and when, without using the code up. A code that
+        cannot be used answers `401 invalid_credentials` and counts like a wrong code at `POST /auth/email-code/login`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailLoginLinkRequest"}
+      responses:
+        "200":
+          description: The request behind the mail.
+          headers:
+            Cache-Control: {$ref: "#/components/headers/NoStore"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EmailLoginLink"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /auth/email-code/approve:
+    post:
+      tags: [Authentication]
+      operationId: approveEmailLogin
+      summary: Let the browser that asked for a sign-in mail sign in
+      description: |
+        Call it only after the person confirmed with a press, never when the link is opened: mail scanners open links
+        too, and somebody else may have asked. Codes count as at `POST /auth/email-code/login`. Approving again changes
+        nothing. Audited as `auth.email_code_login_approved`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailLoginLinkRequest"}
+      responses:
+        "204": {description: Approved.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /auth/email-code/finish:
+    post:
+      tags: [Authentication]
+      operationId: finishEmailLogin
+      summary: Sign in the browser that asked for a mail once its link was confirmed
+      description: |
+        The browser asks every few seconds with the cookie from `POST /auth/email-code`. `200` means not yet, also for
+        an address without an account; `waiting` is false when there is nothing to wait for any more. Otherwise it
+        answers like `POST /auth/email-code/login`, second factor included, which is asked for in this browser.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/FinishEmailLoginRequest"}
+      responses:
+        "200":
+          description: Not confirmed yet.
+          headers:
+            Cache-Control: {$ref: "#/components/headers/NoStore"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EmailLoginWaiting"}
+        "204":
+          description: Session created. The browser receives session and CSRF cookies.
+          headers:
+            Cache-Control: {$ref: "#/components/headers/NoStore"}
+            Set-Cookie:
+              description: Session and CSRF cookies. Multiple Set-Cookie headers may be sent.
+              schema: {type: string}
+        "202":
+          description: Confirmed; a second factor is required before a session is created.
+          headers:
+            Cache-Control: {$ref: "#/components/headers/NoStore"}
+            Set-Cookie:
+              description: HttpOnly pending-login cookie.
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SecondFactorRequired"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /auth/methods/email-code:
@@ -18652,6 +18751,37 @@ components:
       pattern: "^[0-9]{6}$"
       writeOnly: true
       description: The six-digit code from the mail.
+
+    EmailLoginLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [email, code]
+      properties:
+        email: {$ref: "#/components/schemas/Email"}
+        code: {$ref: "#/components/schemas/EmailLoginCode"}
+
+    EmailLoginLink:
+      type: object
+      additionalProperties: false
+      required: [device, requestedAt, sameBrowser, waiting]
+      properties:
+        device: {type: string, nullable: true, description: "Browser and system that asked, such as `Firefox, Windows`."}
+        requestedAt: {type: string, format: date-time}
+        sameBrowser: {type: boolean, description: "This browser asked for the mail itself."}
+        waiting: {type: boolean, description: "A browser asked. False for a mail an administrator sent; it can only sign in the browser that opens it."}
+
+    FinishEmailLoginRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        purpose: {$ref: "#/components/schemas/SessionRestriction"}
+
+    EmailLoginWaiting:
+      type: object
+      additionalProperties: false
+      required: [waiting]
+      properties:
+        waiting: {type: boolean}
 
     EmailCodeLoginRequest:
       type: object
