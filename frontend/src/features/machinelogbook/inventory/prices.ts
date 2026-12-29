@@ -43,6 +43,12 @@ export const articleLevel = (material: Pick<Material, 'id' | 'unit'>): PriceLeve
   target: { kind: 'stock_article', materialId: material.id },
   unit: material.unit,
 });
+/** Machine time of a process, per hour. */
+export const runtimeLevel = (processId: string): PriceLevel => ({ target: { kind: 'machine_runtime', processId } });
+/** A counted measure of a process, per block. */
+export const measureLevel = (processId: string, measure: string): PriceLevel => ({
+  target: { kind: 'machine_measure', processId, measure },
+});
 /** An article takes its own price, else that of its variant, else that of its type. */
 export const levelsOfArticle = (material: Material, type: Pick<MaterialType, 'id' | 'unit'>): PriceLevel[] => [
   articleLevel(material),

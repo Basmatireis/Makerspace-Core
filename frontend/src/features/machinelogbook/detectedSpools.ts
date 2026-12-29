@@ -2,7 +2,7 @@ import type { DetectedSpoolTag, Material, MaterialType, UnregisteredFilamentSpoo
 import { bambuColorName } from './bambuColors';
 import { colorDistance, COLOR_MISMATCH_THRESHOLD, COLOR_SAME_THRESHOLD, reportedToMaterialHex } from './colors';
 
-/** What a printer read from the tag of a spool, whether the spool is loaded now or only printed before. */
+/** What a printer read from a spool, usually from its tag, whether the spool is loaded now or only printed before. */
 export type ReportedFilament = Pick<
   DetectedSpoolTag,
   'materialType' | 'subBrand' | 'colorHex' | 'productCode' | 'tagUid' | 'trayUuid'
@@ -11,7 +11,7 @@ export type ReportedFilament = Pick<
 /** A tagged spool nobody registered: loaded in a printer now (`tag`), used by prints already (`used`), or both. */
 export type WaitingSpool = { tag?: DetectedSpoolTag; used?: UnregisteredFilamentSpool };
 
-const sameSpool = (a: ReportedFilament, b: ReportedFilament) =>
+export const sameSpool = (a: ReportedFilament, b: ReportedFilament) =>
   a.trayUuid
     ? a.trayUuid.toLowerCase() === b.trayUuid?.toLowerCase()
     : !b.trayUuid && Boolean(a.tagUid) && a.tagUid?.toLowerCase() === b.tagUid?.toLowerCase();

@@ -8,10 +8,7 @@ const LINES: Partial<Record<Drawing, ReactNode>> = {
   cup: (
     <>
       <path d="M14 20h30v28a6 6 0 0 1-6 6H20a6 6 0 0 1-6-6zM44 27h5a6 6 0 0 1 6 6v3a6 6 0 0 1-6 6h-5" />
-      <path
-        className="inv-art__hint"
-        d="M29 43c-6-4-8-7-8-10a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 3-2 6-8 10z"
-      />
+      <path className="inv-art__hint" d="M29 43c-6-4-8-7-8-10a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 3-2 6-8 10z" />
       <path d="M22 14c0-3 3-3 3-6M33 14c0-3 3-3 3-6" />
     </>
   ),

@@ -10,7 +10,6 @@ import { formatGrams, formatQuantity, isFilament } from '../components/inventory
 import { remainingOf, spoolPercent, whereText } from '../components/spoolShared';
 import { allTransactionsQuery } from '../inventoryQueries';
 import { inventorySelectionPath, machineLogbookPaths } from '../shared/paths';
-import { useCan } from '../shared/useCan';
 import { allSpoolsQuery } from '../spoolData';
 import { ArticleDetails } from './ArticleDetails';
 import { ArticlePrice } from './ArticlePrice';
@@ -112,13 +111,12 @@ export function ArticleSide({
   onAction: (dialog: ArticleDialog) => void;
 }) {
   const allowed = useArticlePermissions();
-  const can = useCan();
   const navigate = useNavigate();
   const [booking, setBooking] = useState<BookingKind | null>(null);
   const filament = isFilament(article);
   const spools = useQuery({
     ...allSpoolsQuery({ materialId: article.id, lifecycle: 'active' }),
-    enabled: filament && can('filament_spools.read'),
+    enabled: filament,
   });
   const history = useQuery(allTransactionsQuery(article.id));
   const tabs: { id: ArticleTab; label: string }[] = [
@@ -144,12 +142,7 @@ export function ArticleSide({
         color={article.colorHex}
         art={
           drawingOf(article.kind, article.materialTypeName) && (
-            <MaterialArt
-              kind={article.kind}
-              name={article.materialTypeName}
-              colors={colorsOf([article])}
-              size={104}
-            />
+            <MaterialArt kind={article.kind} name={article.materialTypeName} colors={colorsOf([article])} size={104} />
           )
         }
         title={article.name}

@@ -35,3 +35,5 @@ export const inventorySectionPath = (section: InventorySection) => `${root}/inve
 /** The Inventory page with something chosen in its list. */
 export const inventorySelectionPath = (section: InventorySection, id: string) =>
   `${inventorySectionPath(section)}&selected=${segment(id)}`;
+/** Settings > Machine setup with a process chosen. */
+export const processPath = (processId?: string) => withQuery('/settings/machines', { selected: processId });

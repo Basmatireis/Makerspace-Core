@@ -40,15 +40,7 @@ const WHOLE = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
 const amountOf = (article: Material) =>
   (article.unit === 'm' || article.unit === 'm2' ? DECIMALS : WHOLE).format(Number(article.quantity));
 
-function Articles({
-  articles,
-  waiting,
-  onReceive,
-}: {
-  articles: Material[];
-  waiting: number;
-  onReceive: () => void;
-}) {
+function Articles({ articles, waiting, onReceive }: { articles: Material[]; waiting: number; onReceive: () => void }) {
   const can = useCan();
   const allowed = useArticlePermissions();
   const prices = useArticlePrices();
@@ -251,8 +243,7 @@ function Articles({
           ]}
           empty={{
             title: 'No articles yet',
-            description:
-              'Receive stock to add articles to the inventory. Quantities and costs are tracked from there.',
+            description: 'Receive stock to add articles to the inventory. Quantities and costs are tracked from there.',
             action: allowed.receive ? (
               <Button kind="tertiary" onClick={onReceive}>
                 Receive stock

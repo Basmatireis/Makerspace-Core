@@ -4,14 +4,7 @@ import type { PricingGroup } from '../../../api/generated/models';
 import { formatDate } from '../../../app/dateTime';
 import { decimalText, parseDecimalText } from '../../../app/decimalInput';
 import { Figure } from './Figure';
-import {
-  rateFor,
-  ruleAt,
-  useSavePrice,
-  type PriceBook,
-  type PriceLevel,
-  type PurchaseCost,
-} from './prices';
+import { rateFor, ruleAt, useSavePrice, type PriceBook, type PriceLevel, type PurchaseCost } from './prices';
 import { PropertyLine } from './PropertyLine';
 
 /** Small rates such as €0.035 per gram keep the digits that matter, everything else has cents. */

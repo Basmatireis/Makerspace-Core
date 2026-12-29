@@ -14,8 +14,7 @@ const amountProblem = (text: string) => {
   const value = decimalNumber(text);
   return value === null || value < 0 ? 'Enter a number, e.g. 500' : null;
 };
-const longerThan = (limit: number) => (text: string) =>
-  text.length > limit ? `At most ${limit} characters` : null;
+const longerThan = (limit: number) => (text: string) => (text.length > limit ? `At most ${limit} characters` : null);
 
 /** What is written on an article. Everything that changes now and then is changed here; the rest under "Edit article". */
 export function ArticleDetails({ article }: { article: Material }) {

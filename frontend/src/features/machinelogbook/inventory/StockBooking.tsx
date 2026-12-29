@@ -21,7 +21,15 @@ import { spoolErrorMessage, useRefreshInventory } from '../spoolData';
 import { articleUnitLabel } from '../units';
 
 export type BookingKind = 'receive' | 'take' | 'count';
-type Values = { amount: string; packageSize: string; paid: string; spoolId: string; reason: 'used' | 'disposed'; note: string; cost: string };
+type Values = {
+  amount: string;
+  packageSize: string;
+  paid: string;
+  spoolId: string;
+  reason: 'used' | 'disposed';
+  note: string;
+  cost: string;
+};
 const LOOSE = '';
 
 const copy: Record<BookingKind, { title: string; submit: string }> = {
@@ -86,7 +94,8 @@ export function StockBooking({
     const valid = decimalValidator({ positive: kind === 'take' })(value);
     if (valid !== true) return valid;
     const quantity = decimalNumber(value) ?? 0;
-    if (kind === 'take') return quantity <= there || `Only ${text(there)} there${onOthers > 0 ? ' off the spools' : ''}`;
+    if (kind === 'take')
+      return quantity <= there || `Only ${text(there)} there${onOthers > 0 ? ' off the spools' : ''}`;
     if (quantity < onOthers) return `${text(onOthers)} are on spools. Count those spools instead.`;
     return quantity !== there || 'That is what Core has already.';
   };
@@ -114,7 +123,14 @@ export function StockBooking({
         });
       if (kind === 'take') {
         const disposal = values.reason === 'disposed';
-        const body = { quantity, disposal, reason: disposal ? ('disposed' as const) : null, note, occurredAt, ...version };
+        const body = {
+          quantity,
+          disposal,
+          reason: disposal ? ('disposed' as const) : null,
+          note,
+          occurredAt,
+          ...version,
+        };
         return spool
           ? consumeFilamentSpool(spool.id, { ...body, expectedSpoolVersion: spool.version })
           : recordMaterialConsumption(article.id, body);

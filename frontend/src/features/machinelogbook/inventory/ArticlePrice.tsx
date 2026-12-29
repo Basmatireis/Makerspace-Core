@@ -57,7 +57,12 @@ export function ArticlePrice({
 
   const inUse = levelOf(article);
   // Where the price in use stands: 0 is the article itself.
-  const position = startOwn ? 0 : Math.max(0, levels.findIndex((level) => sameLevel(level, inUse)));
+  const position = startOwn
+    ? 0
+    : Math.max(
+        0,
+        levels.findIndex((level) => sameLevel(level, inUse)),
+      );
   const own = position === 0;
   const type = typeOf(article);
   const name = [

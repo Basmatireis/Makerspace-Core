@@ -1,0 +1,661 @@
+@use '@carbon/styles/scss/colors';
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/type' as *;
+@use '@carbon/styles/scss/theme' as theme;
+
+// The detail panels of Inventory, of a printer's spools and of the processes: a coloured head, stock, and properties as
+// lines. Colours of products are data; everything else comes from theme tokens.
+$outline: rgba(colors.$gray-50, 0.35);
+
+@mixin plain-button {
+  border: 0;
+  background: none;
+  color: theme.$text-primary;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid theme.$focus;
+    outline-offset: -2px;
+  }
+}
+
+@mixin small {
+  color: theme.$text-secondary;
+  @include type-style('helper-text-01');
+}
+
+.inv-side.detail-panel {
+  gap: 0;
+  padding: 0;
+
+  h2 {
+    overflow-wrap: anywhere;
+  }
+
+  h3 {
+    @include type-style('heading-compact-01');
+  }
+
+  > section {
+    display: grid;
+    gap: $spacing-04;
+    padding: $spacing-06 $spacing-05;
+
+    & + section {
+      border-block-start: 1px solid theme.$border-subtle-01;
+    }
+
+    > .cds--btn {
+      max-inline-size: none;
+      inline-size: 100%;
+    }
+  }
+
+  button.cds--link {
+    @include plain-button;
+    justify-self: start;
+    padding: 0;
+    color: theme.$link-primary;
+    @include type-style('body-compact-01');
+  }
+
+  .cds--tabs {
+    max-block-size: none;
+    border-block-end: 1px solid theme.$border-subtle-01;
+  }
+
+  .cds--text-input,
+  .cds--select-input,
+  .cds--list-box {
+    background: theme.$field-02;
+  }
+
+  .cds--radio-button-group--vertical .cds--radio-button-wrapper {
+    margin-block-end: $spacing-04;
+  }
+}
+
+// On a narrow screen the choice takes the place of the list.
+.inv-alone .detail-panel {
+  border-inline-start: 0;
+}
+
+.inv-none.detail-panel {
+  place-items: center;
+  align-content: center;
+  gap: $spacing-05;
+  min-block-size: 24rem;
+  padding: $spacing-07;
+  color: theme.$text-secondary;
+  text-align: center;
+}
+
+.inv-quiet {
+  color: theme.$text-secondary;
+  @include type-style('body-compact-01');
+}
+
+.inv-problem {
+  color: theme.$text-error;
+  @include type-style('body-compact-01');
+}
+
+.inv-double {
+  display: grid;
+  justify-items: start;
+  min-inline-size: 0;
+
+  small {
+    overflow-wrap: anywhere;
+    @include small;
+  }
+}
+
+.inv-hero {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  padding: $spacing-09 $spacing-05 $spacing-05;
+  background: theme.$layer-accent-01;
+
+  > div {
+    min-inline-size: 0;
+  }
+
+  h2 {
+    @include type-style('heading-04');
+  }
+
+  p {
+    color: theme.$text-secondary;
+    @include type-style('body-compact-01');
+  }
+}
+
+.inv-hero--art {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: $spacing-05;
+  padding-block-start: $spacing-07;
+
+  > div {
+    padding-block-start: $spacing-05;
+  }
+}
+
+.inv-hero--colour {
+  border-block-end: 1px solid theme.$border-subtle-01;
+  background: var(--inv-c);
+
+  h2,
+  p {
+    color: var(--inv-ink);
+  }
+
+  .inv-hero__tools > :not(:hover) svg {
+    fill: var(--inv-ink);
+  }
+}
+
+.inv-hero__tools {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: flex;
+}
+
+.inv-hero__drawing svg {
+  display: block;
+  inline-size: 6rem;
+  block-size: 6rem;
+}
+
+.inv-art {
+  flex: none;
+  fill: none;
+  stroke: theme.$icon-primary;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.inv-art__plate {
+  fill: theme.$layer-01;
+}
+
+.inv-art__wind {
+  stroke: rgba(colors.$gray-50, 0.5);
+  stroke-width: 0.75;
+}
+
+.inv-art__hint {
+  fill: theme.$layer-accent-01;
+}
+
+.inv-dot {
+  position: relative;
+  display: block;
+  inline-size: 2rem;
+  block-size: 2rem;
+
+  .inv-field {
+    inline-size: 100%;
+    block-size: 100%;
+  }
+}
+
+// The colour of a product, large enough to choose by.
+.inv-field {
+  display: flex;
+
+  i {
+    flex: 1;
+    box-shadow: inset 0 0 0 1px $outline;
+  }
+}
+
+.cds--g100 .inv-field .is-dark {
+  box-shadow: inset 0 0 0 1px colors.$gray-60;
+}
+
+:root:not(.cds--g100) .inv-field .is-light {
+  box-shadow: inset 0 0 0 1px colors.$gray-40;
+}
+
+.inv-stock {
+  > p:first-child {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: $spacing-04;
+
+    > b {
+      white-space: nowrap;
+      @include type-style('heading-06');
+    }
+
+    > span {
+      display: inline-flex;
+      align-items: center;
+      gap: $spacing-02;
+      color: theme.$text-secondary;
+      @include type-style('body-compact-01');
+    }
+
+    svg {
+      fill: theme.$icon-secondary;
+    }
+  }
+
+  .inv-log {
+    margin: 0;
+  }
+
+  .inv-note span {
+    margin-inline-start: auto;
+  }
+}
+
+.inv-bar {
+  position: relative;
+  block-size: 0.5rem;
+  background: theme.$layer-accent-01;
+
+  i {
+    display: block;
+    block-size: 100%;
+    background: theme.$border-interactive;
+    transition: inline-size 240ms;
+  }
+
+  u {
+    position: absolute;
+    inset-block: -0.25rem;
+    inline-size: 2px;
+    background: theme.$text-primary;
+  }
+
+  &.is-low i {
+    background: theme.$support-warning;
+  }
+}
+
+.inv-note {
+  display: flex;
+  align-items: center;
+  gap: $spacing-02;
+  color: theme.$text-secondary;
+  font-variant-numeric: tabular-nums;
+  @include type-style('body-compact-01');
+
+  svg {
+    flex: none;
+    fill: theme.$support-warning;
+  }
+
+  > span {
+    margin-inline-start: auto;
+  }
+}
+
+.inv-acts {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: $spacing-03;
+  padding: 0 $spacing-05 $spacing-05;
+
+  .cds--btn {
+    max-inline-size: none;
+    inline-size: 100%;
+    padding-inline: $spacing-04 2.25rem;
+  }
+
+  .cds--btn__icon {
+    inset-inline-end: $spacing-04;
+  }
+}
+
+@media (max-width: 41.98rem) {
+  .inv-acts .cds--btn {
+    padding-inline: $spacing-04;
+
+    .cds--btn__icon {
+      display: none;
+    }
+  }
+}
+
+.inv-tabbed {
+  display: grid;
+  gap: $spacing-05;
+  padding: $spacing-05;
+}
+
+// A form in the place of the tabs.
+.inv-book {
+  display: grid;
+  gap: $spacing-05;
+  padding: $spacing-05;
+  border-block-start: 1px solid theme.$border-subtle-01;
+
+  > p {
+    @include type-style('body-compact-01');
+  }
+
+  .cds--btn:not(.cds--btn--icon-only, .cds--btn--ghost) {
+    max-inline-size: none;
+    inline-size: 100%;
+  }
+}
+
+.inv-book__two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: $spacing-04;
+}
+
+.inv-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03 $spacing-06;
+}
+
+// A property is a line. What can be changed has a pencil and lights up; the field opens in its place.
+.inv-lines {
+  margin-inline: -$spacing-05;
+}
+
+.inv-line {
+  @include plain-button;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 1rem;
+  align-items: center;
+  gap: $spacing-04;
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: $spacing-02 $spacing-05;
+  font-variant-numeric: tabular-nums;
+  @include type-style('body-compact-01');
+
+  & + & {
+    border-block-start: 1px solid theme.$border-subtle-01;
+  }
+
+  > :first-child {
+    color: theme.$text-secondary;
+  }
+
+  > b {
+    max-inline-size: 14rem;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+    text-align: end;
+  }
+
+  > em {
+    color: theme.$text-secondary;
+    font-style: normal;
+  }
+
+  > svg {
+    fill: theme.$icon-secondary;
+  }
+
+  > .inv-line__saved {
+    fill: theme.$support-success;
+  }
+
+  &:is(button, a):hover {
+    background: theme.$layer-hover-01;
+
+    > svg:not(.inv-line__saved) {
+      fill: theme.$icon-primary;
+    }
+  }
+}
+
+.inv-line--strong {
+  min-block-size: 3.5rem;
+
+  > :first-child {
+    color: theme.$text-primary;
+  }
+
+  > b {
+    @include type-style('heading-03');
+  }
+}
+
+.inv-line--tall {
+  padding-block: $spacing-03;
+
+  > .inv-double {
+    color: theme.$text-primary;
+  }
+}
+
+.inv-line--fixed {
+  cursor: default;
+
+  > :last-child {
+    grid-column: 2 / 4;
+  }
+}
+
+.inv-line--open {
+  grid-template-columns: minmax(0, 1fr) minmax(5rem, 9rem) auto;
+  cursor: default;
+
+  .cds--text-input {
+    text-align: end;
+  }
+
+  > span {
+    color: theme.$text-secondary;
+  }
+}
+
+.inv-lines--cost {
+  border-block-start: 1px solid theme.$border-subtle-01;
+
+  b {
+    display: inline-flex;
+    align-items: center;
+    gap: $spacing-02;
+  }
+
+  svg {
+    flex: none;
+    fill: theme.$support-warning;
+  }
+}
+
+.inv-shared {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: $spacing-02 $spacing-04;
+  color: theme.$text-secondary;
+  @include type-style('body-compact-01');
+}
+
+.inv-kinds {
+  border-block-start: 1px solid theme.$border-subtle-01;
+
+  button {
+    @include plain-button;
+    display: flex;
+    justify-content: space-between;
+    gap: $spacing-04;
+    inline-size: 100%;
+    padding: $spacing-04 $spacing-05;
+    border-block-end: 1px solid theme.$border-subtle-01;
+    @include type-style('body-compact-01');
+
+    &:hover {
+      background: theme.$layer-hover-01;
+    }
+
+    &[aria-pressed='true'] {
+      background: theme.$layer-selected-01;
+      box-shadow: inset 3px 0 theme.$border-interactive;
+      font-weight: 600;
+    }
+  }
+
+  em {
+    color: theme.$text-secondary;
+    font-style: normal;
+  }
+}
+
+.inv-spools {
+  margin: (-$spacing-05) (-$spacing-05) 0;
+
+  a {
+    @include plain-button;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: $spacing-03 $spacing-04;
+    padding: $spacing-04 $spacing-05;
+    border-block-end: 1px solid theme.$border-subtle-01;
+    font-variant-numeric: tabular-nums;
+    @include type-style('body-compact-01');
+
+    &:hover {
+      background: theme.$layer-hover-01;
+    }
+
+    > span:nth-child(2) {
+      color: theme.$text-secondary;
+    }
+
+    > i {
+      grid-column: 1 / -1;
+      block-size: 0.5rem;
+      background: theme.$layer-accent-01;
+
+      > i {
+        display: block;
+        block-size: 100%;
+        background: theme.$border-strong-01;
+        box-shadow: inset 0 0 0 1px $outline;
+      }
+    }
+  }
+}
+
+.inv-log {
+  margin-block: (-$spacing-03) $spacing-03;
+
+  li {
+    display: grid;
+    grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+    gap: $spacing-04;
+    padding-block: $spacing-03;
+    font-variant-numeric: tabular-nums;
+    @include type-style('body-compact-01');
+
+    & + li {
+      border-block-start: 1px solid theme.$border-subtle-01;
+    }
+
+    > span:first-child {
+      color: theme.$text-secondary;
+    }
+  }
+
+  small {
+    display: block;
+    @include small;
+  }
+
+  b {
+    font-weight: 400;
+  }
+
+  .is-in {
+    color: theme.$support-success;
+  }
+
+  .is-lost {
+    color: theme.$text-error;
+  }
+}
+
+// What the panel shows while nothing is chosen: a few short lists.
+.inv-todo.detail-panel {
+  > h2 {
+    padding: $spacing-05 $spacing-05 0;
+    @include type-style('heading-04');
+  }
+
+  > section {
+    gap: $spacing-03;
+    padding-block: $spacing-05;
+  }
+
+  h3 {
+    display: flex;
+    gap: $spacing-03;
+
+    span {
+      color: theme.$text-secondary;
+      font-weight: 400;
+    }
+  }
+
+  ul {
+    margin-inline: -$spacing-05;
+  }
+
+  li button {
+    @include plain-button;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: $spacing-04;
+    inline-size: 100%;
+    padding: $spacing-02 $spacing-05;
+    @include type-style('body-compact-01');
+
+    > span:last-child {
+      color: theme.$text-secondary;
+    }
+
+    &:hover {
+      background: theme.$layer-hover-01;
+    }
+  }
+}
+
+.inv-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+
+  figure {
+    min-inline-size: 0;
+  }
+
+  .inv-field {
+    block-size: 4rem;
+  }
+
+  figcaption {
+    padding: $spacing-03 $spacing-03 0 0;
+    @include small;
+  }
+
+  b {
+    display: block;
+    color: theme.$text-primary;
+    font-weight: 400;
+    @include type-style('body-compact-01');
+  }
+}
