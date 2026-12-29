@@ -352,7 +352,8 @@ func sendAdvance(
 		return err
 	}
 	person := p.PersonID
-	if _, err := q.SetWorkingGroupFormSent(ctx, workinggroupsdb.SetWorkingGroupFormSentParams{ID: advance.ID, SentBy: &person, OnPaper: advance.OnPaper}); err != nil {
+	params := workinggroupsdb.SetWorkingGroupFormSentParams{ID: advance.ID, SentBy: &person, OnPaper: advance.OnPaper}
+	if _, err := q.SetWorkingGroupFormSent(ctx, params); err != nil {
 		return err
 	}
 	return auditForm(ctx, tx, p, "sent", advance.ID, requestID, "status", "onPaper")
