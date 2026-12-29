@@ -28,7 +28,10 @@ export interface PricingGroup {
   /** @nullable */
   description?: string | null;
   active: boolean;
+  /** The default group holds the normal prices; every other group stores only the rates that differ. */
   isDefault: boolean;
+  /** Groups are checked in this order; the default group always comes last. */
+  position: number;
   rules: PricingRule[];
   version: Version;
   createdAt: string;

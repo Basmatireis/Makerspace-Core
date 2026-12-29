@@ -26,7 +26,7 @@ import { MaterialUsageTable } from './components/MaterialUsageTable';
 import { DeleteJobModal, DeleteRunModal } from './dialogs/DeleteDialogs';
 import { JobFormModal } from './dialogs/JobFormModal';
 import { jobOrderQuery } from './dialogs/jobFormHelpers';
-import { PriceAdjustmentModal } from './dialogs/PriceAdjustmentModal';
+import { JobPriceModal } from './dialogs/JobPriceModal';
 import { RepriceJobModal } from './dialogs/RepriceJobModal';
 import { RunFormModal } from './dialogs/RunFormModal';
 import { ResolveReportedUsageModal } from './dialogs/ResolveReportedUsageModal';
@@ -52,7 +52,7 @@ import { PriceBillingTile } from './jobDetail/PriceBillingTile';
 import { RunPropertiesCard } from './jobDetail/RunPropertiesCard';
 import './styles/jobs.scss';
 
-type Dialog = 'edit' | 'override' | 'clear' | 'add-run' | 'delete' | 'reprice' | 'notes' | 'order' | null;
+type Dialog = 'edit' | 'price' | 'clear' | 'add-run' | 'delete' | 'reprice' | 'notes' | 'order' | null;
 
 function JobDetail({ job }: { job: MachineJob }) {
   const can = useCan();
@@ -113,7 +113,7 @@ function JobDetail({ job }: { job: MachineJob }) {
       await refresh();
       notify({
         kind: 'success',
-        title: 'Price adjustment removed',
+        title: 'Calculated price',
         subtitle: `${job.displayId} uses the calculated price again.`,
       });
       close();
@@ -155,7 +155,7 @@ function JobDetail({ job }: { job: MachineJob }) {
 
   const menuItems = [
     canOverride && job.priceAdjustment && (
-      <OverflowMenuItem key="clear" itemText="Remove price adjustment" onClick={() => open('clear')} />
+      <OverflowMenuItem key="clear" itemText="Use calculated price" onClick={() => open('clear')} />
     ),
     canDelete && (
       <OverflowMenuItem key="delete" itemText="Delete job" isDelete hasDivider onClick={() => open('delete')} />
@@ -250,7 +250,7 @@ function JobDetail({ job }: { job: MachineJob }) {
             inline
             role="status"
             title="Price incomplete"
-            subtitle={`No pricing rate for ${missingRules.map((rule) => rule.label).join(', ') || 'this job'}${canOverride ? '. You can set the price manually.' : '.'}`}
+            subtitle={`No pricing rate for ${missingRules.map((rule) => rule.label).join(', ') || 'this job'}${canOverride ? '. You can set the price by hand.' : '.'}`}
             actionButtonLabel={canEdit ? 'Recalculate price' : undefined}
             onActionButtonClick={() => open('reprice')}
           />
@@ -364,7 +364,11 @@ function JobDetail({ job }: { job: MachineJob }) {
               finished={finished}
               onReprice={canEdit ? () => open('reprice') : undefined}
               onAddToOrder={can('orders.write') && job.customer ? () => open('order') : undefined}
-              onAdjust={canOverride ? () => open('override') : undefined}
+              onSetPrice={
+                canOverride && !job.priceAdjustment && (job.pricingStatus === 'incomplete' || (price ?? 0) > 0)
+                  ? () => open('price')
+                  : undefined
+              }
             />
           </div>
         </div>
@@ -449,12 +453,12 @@ function JobDetail({ job }: { job: MachineJob }) {
         </p>
       </DestructiveActionDialog>
       <RepriceJobModal open={dialog === 'reprice'} onClose={close} job={job} />
-      <PriceAdjustmentModal open={dialog === 'override'} onClose={close} job={job} />
+      <JobPriceModal open={dialog === 'price'} onClose={close} job={job} />
       <DestructiveActionDialog
         open={dialog === 'clear'}
-        title="Remove price adjustment?"
+        title="Use the calculated price again?"
         fate="none"
-        confirmLabel="Remove adjustment"
+        confirmLabel="Use calculated price"
         pending={clearAdjustment.isPending}
         onClose={close}
         error={

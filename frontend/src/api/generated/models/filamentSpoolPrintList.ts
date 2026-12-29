@@ -18,8 +18,8 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { RolePricingGroup } from './rolePricingGroup';
+import type { FilamentSpoolPrint } from './filamentSpoolPrint';
 
-export interface RolePricingGroupList {
-  items: RolePricingGroup[];
+export interface FilamentSpoolPrintList {
+  items: FilamentSpoolPrint[];
 }

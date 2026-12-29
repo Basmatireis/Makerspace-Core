@@ -20,12 +20,11 @@
  */
 import type { UUIDv7 } from './uUIDv7';
 
-export interface RolePricingGroupInput {
-  roleId: UUIDv7;
-  pricingGroupId: UUIDv7;
+export interface RebookFilamentSpoolPrintsRequest {
   /**
-     * @minimum 1
-     * @maximum 1000000
+     * @minItems 1
+     * @maxItems 50
      */
-  priority: number;
+  runIds: UUIDv7[];
+  targetSpoolId: UUIDv7;
 }

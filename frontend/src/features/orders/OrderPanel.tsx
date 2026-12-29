@@ -13,6 +13,7 @@ import { formatQuantity } from '../machinelogbook/shared/format';
 import { formatMoney } from './formatting';
 import { customerKindLabel, methodLabel, requestStateLabel } from './labels';
 import { activeItems, canPrintReceipt, customerLabel } from './logic';
+import { priceChangeText } from './priceChange';
 import { formatCents, formatSignedCents, toCents } from './money';
 import { useOrderPaymentRows } from './paymentRows';
 import { OrderStatusTag, PaymentKindTag, RequestStateTag } from './status';
@@ -136,6 +137,7 @@ export function OrderPanel({
                       <span className="sales-secondary">
                         {itemKind[item.kind]} · {formatMoney(item.unitPrice)} per{' '}
                         {item.kind === 'machine_job' ? 'job' : unitDisplay(item.unit)}
+                        {item.change && ` · ${priceChangeText(item.change)}`}
                       </span>
                     </span>
                   </TableCell>
@@ -145,6 +147,14 @@ export function OrderPanel({
                   <TableCell className="sales-num">{formatMoney(item.amount)}</TableCell>
                 </TableRow>
               ))}
+              {order.change && (
+                <TableRow>
+                  <TableCell colSpan={2}>Change of the total · {priceChangeText(order.change)}</TableCell>
+                  <TableCell className="sales-num">
+                    {formatSignedCents(toCents(order.totalAmount) - toCents(order.itemsAmount))}
+                  </TableCell>
+                </TableRow>
+              )}
             </TableBody>
           </Table>
         </PanelBleed>

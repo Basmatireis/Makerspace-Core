@@ -27,6 +27,7 @@ import type { OrderCurrency } from './orderCurrency';
 import type { OrderCustomer } from './orderCustomer';
 import type { OrderCustomerKind } from './orderCustomerKind';
 import type { OrderItem } from './orderItem';
+import type { OrderPriceChange } from './orderPriceChange';
 import type { OrderSettlementState } from './orderSettlementState';
 import type { OrderStatus } from './orderStatus';
 import type { UUIDv7 } from './uUIDv7';
@@ -41,6 +42,16 @@ export interface Order {
   customer: OrderCustomer | null;
   customerName: string | null;
   totalAmount: Money;
+  /** The pricing group staff chose for this order; null when it pays as its customer. */
+  pricingGroupId: UUIDv7 | null;
+  /**
+     * The group the customer of a draft pays as when none is chosen. Null on lists and once the order is finalized.
+     * @nullable
+     */
+  automaticPricingGroupName: string | null;
+  /** The sum of the items after their own changes, before the change of the total. */
+  itemsAmount: Money;
+  change: OrderPriceChange | null;
   netCharge: Money;
   settledAmount: Money;
   outstandingAmount: Money;

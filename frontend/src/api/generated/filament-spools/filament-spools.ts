@@ -25,12 +25,14 @@ import type {
   FilamentSpool,
   FilamentSpoolIdentifier,
   FilamentSpoolPage,
+  FilamentSpoolPrintList,
   InventoryMutationResult,
   InventoryTransaction,
   InventoryTransactionPage,
   ListFilamentSpoolTransactionsParams,
   ListFilamentSpoolsParams,
   LookupFilamentSpoolParams,
+  RebookFilamentSpoolPrintsRequest,
   RetireFilamentSpoolRequest,
   SpoolInventoryCommand,
   TransferSpoolStockRequest,
@@ -325,6 +327,55 @@ export const listFilamentSpoolTransactions = async (spoolId: UUIDv7,
     method: 'GET'
 
 
+  }
+);}
+
+
+export const getListFilamentSpoolPrintsUrl = (spoolId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/filament-spools/${spoolId}/prints`
+}
+
+/**
+ * Requires `inventory.read` and `machine_jobs.read`. At most 200, the latest first.
+ * @summary List the latest prints whose material is booked on the spool now
+ */
+export const listFilamentSpoolPrints = async (spoolId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<FilamentSpoolPrintList> => {
+
+  return apiFetch<FilamentSpoolPrintList>(getListFilamentSpoolPrintsUrl(spoolId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getRebookFilamentSpoolPrintsUrl = (spoolId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/filament-spools/${spoolId}/prints/rebook`
+}
+
+/**
+ * Requires `machine_jobs.edit`. The stock of both spools is corrected with compensating inventory transactions and the jobs are priced again; finalized orders stay as they are. All prints move or none. 409 print_not_on_spool when a print is not booked on this spool any more, 409 insufficient_spool_stock when the other spool holds less.
+ * @summary Move prints from this spool to another one
+ */
+export const rebookFilamentSpoolPrints = async (spoolId: UUIDv7,
+    rebookFilamentSpoolPrintsRequest: RebookFilamentSpoolPrintsRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getRebookFilamentSpoolPrintsUrl(spoolId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rebookFilamentSpoolPrintsRequest)
   }
 );}
 

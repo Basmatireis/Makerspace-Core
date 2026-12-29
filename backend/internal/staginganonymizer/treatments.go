@@ -430,6 +430,7 @@ var Tables = []Table{
 		"change_reason":            Neutral,
 	}},
 	{Name: "organization_invoicing_requirements"},
+	{Name: "organization_kind_pricing_groups", Columns: map[string]Treatment{"organization_kind": System}},
 	{Name: "organization_members"},
 	{Name: "organization_pricing_group_assignments"},
 	{Name: "organizations", Columns: map[string]Treatment{

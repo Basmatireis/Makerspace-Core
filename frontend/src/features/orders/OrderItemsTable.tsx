@@ -13,7 +13,7 @@ import {
 } from '@carbon/react';
 import { Edit, Renew, TrashCan } from '@carbon/icons-react';
 import { Link } from 'react-router-dom';
-import type { Order, OrderItem } from '../../api/generated/models';
+import type { Order, OrderItem, OrderPriceChange } from '../../api/generated/models';
 import { AttentionFlag, attentionColumnClassName } from '../../app/components/AttentionFlag';
 import { formatDateTimeRange } from '../../app/dateTime';
 import { RefLink } from '../../app/RefLink';
@@ -21,6 +21,7 @@ import { formatDuration, formatQuantity } from '../machinelogbook/shared/format'
 import { machineLogbookPaths } from '../machinelogbook/shared/paths';
 import { formatMoney } from './formatting';
 import { activeItems } from './logic';
+import { PriceChangeFields, PriceChangeSummary } from './PriceChangeFields';
 import { TableCard } from './TableCard';
 import { unitDisplay, unitSymbol } from '../machinelogbook/units';
 
@@ -31,6 +32,9 @@ type Props = {
   canReadInventory?: boolean;
   /** The "Add" button of a draft. */
   action?: ReactNode;
+  /** Set for people who may change prices while the order is a draft. */
+  onChangePrice?: (item: OrderItem, change: OrderPriceChange | null) => Promise<unknown>;
+  onUnsavedChange: (id: string, unsaved: boolean) => void;
   onRefresh: (item: OrderItem) => void;
   onRemove: (item: OrderItem) => void;
   onEdit: (item: OrderItem) => void;
@@ -84,21 +88,31 @@ export function OrderItemsTable({
   busy,
   canReadInventory = false,
   action,
+  onChangePrice,
+  onUnsavedChange,
   onRefresh,
   onRemove,
   onEdit,
 }: Props) {
   const items = activeItems(order);
   const draft = order.status === 'draft';
+  const showChanges = !!onChangePrice || items.some((item) => item.change);
   return (
     <TableCard title="Items" count={items.length} action={action}>
-      <Table aria-label="Order items" size="lg">
+      <Table aria-label="Order items" size="lg" className="sales-items">
         <TableHead>
           <TableRow>
             <TableHeader>Item</TableHeader>
             <TableHeader className="sales-hide-narrow">Kind</TableHeader>
-            <TableHeader className="sales-num">Quantity</TableHeader>
-            <TableHeader className="sales-num sales-hide-narrow">Unit price</TableHeader>
+            <TableHeader className="sales-num sales-hide-narrow">Quantity</TableHeader>
+            {showChanges ? (
+              <>
+                <TableHeader className="sales-num">Price</TableHeader>
+                <TableHeader>Change</TableHeader>
+              </>
+            ) : (
+              <TableHeader className="sales-num sales-hide-narrow">Unit price</TableHeader>
+            )}
             <TableHeader className="sales-num">Amount</TableHeader>
             {editable ? (
               <TableHeader className="sales-row-actions">
@@ -114,7 +128,7 @@ export function OrderItemsTable({
         <TableBody>
           {items.length === 0 && (
             <TableRow>
-              <TableCell colSpan={6} className="sales-empty-cell">
+              <TableCell colSpan={showChanges ? 7 : 6} className="sales-empty-cell">
                 No items yet.{draft ? ' Add a job, something from inventory or a custom line.' : ''}
               </TableCell>
             </TableRow>
@@ -159,13 +173,37 @@ export function OrderItemsTable({
                   {kindTag[item.kind].label}
                 </Tag>
               </TableCell>
-              <TableCell className="sales-num">
+              <TableCell className="sales-num sales-hide-narrow">
                 {item.kind === 'machine_job'
                   ? '1 job'
                   : `${formatQuantity(item.quantity, 6)} ${unitDisplay(item.unit)}`}
+                {showChanges && item.kind !== 'machine_job' && Number(item.quantity) !== 1 && (
+                  <span className="sales-secondary sales-block">{formatMoney(item.unitPrice)} each</span>
+                )}
               </TableCell>
-              <TableCell className="sales-num sales-hide-narrow">{formatMoney(item.unitPrice)}</TableCell>
-              <TableCell className="sales-num">{formatMoney(item.amount)}</TableCell>
+              {showChanges ? (
+                <>
+                  <TableCell className="sales-num sales-items__base">{formatMoney(item.baseAmount)}</TableCell>
+                  <TableCell className="sales-items__change">
+                    {onChangePrice ? (
+                      <PriceChangeFields
+                        id={item.id}
+                        name={item.description}
+                        change={item.change}
+                        onSave={(change) => onChangePrice(item, change)}
+                        onUnsavedChange={onUnsavedChange}
+                      />
+                    ) : (
+                      <PriceChangeSummary change={item.change} />
+                    )}
+                  </TableCell>
+                </>
+              ) : (
+                <TableCell className="sales-num sales-hide-narrow">{formatMoney(item.unitPrice)}</TableCell>
+              )}
+              <TableCell className="sales-num sales-items__amount">
+                <strong>{formatMoney(item.amount)}</strong>
+              </TableCell>
               {editable ? (
                 <TableCell className="sales-row-actions">
                   {(item.kind === 'manual' || item.kind === 'inventory_item') && (

@@ -10,8 +10,9 @@ import { RefreshChargeNotice } from './RefreshChargeNotice';
 import '../jobs/jobs.scss';
 
 /**
- * Price & billing of a job: the price, where it is billed (or "Add to order" once the job has finished), the
- * calculated price with any adjustment, how it was calculated, and "Adjust price" at the bottom.
+ * Price & billing of a job: the price, where it is billed (or "Add to order" once the job has finished) and how it was
+ * calculated. Discounts belong to the order; here a job can only be charged nothing, or be given a price while its
+ * rates are incomplete.
  */
 export function PriceBillingTile({
   job,
@@ -23,7 +24,7 @@ export function PriceBillingTile({
   finished,
   onReprice,
   onAddToOrder,
-  onAdjust,
+  onSetPrice,
 }: {
   job: MachineJob;
   price: number | null;
@@ -37,8 +38,8 @@ export function PriceBillingTile({
   onReprice?: () => void;
   /** Set for people who may write orders while the job has a recipient. */
   onAddToOrder?: () => void;
-  /** Set for people who may override prices. */
-  onAdjust?: () => void;
+  /** Set for people who may set a price by hand, while the job has none by hand yet. */
+  onSetPrice?: () => void;
 }) {
   const order = association.data;
   const billing = !canReadOrders ? null : association.isError ? (
@@ -46,6 +47,7 @@ export function PriceBillingTile({
   ) : order?.orderId ? (
     <span className="mj-secondary">
       On order <RefLink kind="order" reference={order.orderReference ?? 'Order'} id={order.orderId} />
+      {order.change && order.amount != null && ` for ${formatMoney(order.amount)} · ${order.change.reason}`}
       {order.sourceChanged && ' · the job changed after it was charged'}
     </span>
   ) : !finished ? (
@@ -83,34 +85,32 @@ export function PriceBillingTile({
       {billing && <div className="jobs-price__line">{billing}</div>}
       {order?.orderId && order.sourceChanged && <RefreshChargeNotice association={order} />}
       {job.pricingStatus === 'pending' && <p className="mj-secondary">Price pending until the runs end.</p>}
-      <dl className="mj-price-details jobs-price__rows">
-        <div>
-          <dt>Calculated</dt>
-          <dd>{formatMoney(calculated)}</dd>
-        </div>
-        {job.priceAdjustment && (
-          <>
-            <div>
-              <dt>{adjustmentSummary(job.priceAdjustment)}</dt>
-              <dd>
-                {adjustmentDifference == null
-                  ? '—'
-                  : `${adjustmentDifference > 0 ? '+' : adjustmentDifference < 0 ? '−' : '±'}${formatMoney(Math.abs(adjustmentDifference))}`}
-              </dd>
-            </div>
-            <div>
-              <dt>Final</dt>
-              <dd>
-                <strong>{formatMoney(price)}</strong>
-              </dd>
-            </div>
-            <div>
-              <dt>Reason</dt>
-              <dd>{job.priceAdjustment.reason}</dd>
-            </div>
-          </>
-        )}
-      </dl>
+      {job.priceAdjustment && (
+        <dl className="mj-price-details jobs-price__rows">
+          <div>
+            <dt>Calculated</dt>
+            <dd>{formatMoney(calculated)}</dd>
+          </div>
+          <div>
+            <dt>{adjustmentSummary(job.priceAdjustment)}</dt>
+            <dd>
+              {adjustmentDifference == null
+                ? '—'
+                : `${adjustmentDifference > 0 ? '+' : adjustmentDifference < 0 ? '−' : '±'}${formatMoney(Math.abs(adjustmentDifference))}`}
+            </dd>
+          </div>
+          <div>
+            <dt>Final</dt>
+            <dd>
+              <strong>{formatMoney(price)}</strong>
+            </dd>
+          </div>
+          <div>
+            <dt>Reason</dt>
+            <dd>{job.priceAdjustment.reason}</dd>
+          </div>
+        </dl>
+      )}
       {job.pricingSnapshot && (
         <Accordion size="md" className="jobs-price__how">
           <AccordionItem title="How this was calculated" open>
@@ -150,10 +150,10 @@ export function PriceBillingTile({
           </AccordionItem>
         </Accordion>
       )}
-      {onAdjust && (
+      {onSetPrice && (
         <div className="jobs-price__foot">
-          <Button kind="ghost" size="md" onClick={onAdjust}>
-            {job.priceAdjustment ? 'Change adjustment' : 'Adjust price'}
+          <Button kind="ghost" size="md" onClick={onSetPrice}>
+            {job.pricingStatus === 'incomplete' ? 'Set price' : 'Charge nothing'}
           </Button>
         </div>
       )}

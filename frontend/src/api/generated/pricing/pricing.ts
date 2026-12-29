@@ -22,13 +22,14 @@ import type {
   CreatePricingGroupRequest,
   CreatePricingRuleRequest,
   GetPriceQuoteParams,
+  OrderPricingGroupsRequest,
   PriceQuote,
   PricingGroup,
   PricingGroupList,
+  PricingMembers,
   PricingRule,
-  RolePricingGroupList,
   SetBillingPartyPricingGroupRequest,
-  SetRolePricingGroupsRequest,
+  SetPricingMemberRequest,
   UUIDv7,
   UpdatePricingGroupRequest,
   UpdatePricingRuleRequest,
@@ -103,6 +104,30 @@ export const createPricingGroup = async (createPricingGroupRequest: CreatePricin
 );}
 
 
+export const getOrderPricingGroupsUrl = () => {
+
+
+
+
+  return `/api/v1/pricing-groups/order`
+}
+
+/**
+ * Requires `pricing.manage`. Names every group but the default one, which always comes last; a list that does not match the groups answers 409 `pricing_groups_changed`. Audited as `pricing_group.reordered`.
+ * @summary Set the order in which pricing groups are checked
+ */
+export const orderPricingGroups = async (orderPricingGroupsRequest: OrderPricingGroupsRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PricingGroupList> => {
+
+  return apiFetch<PricingGroupList>(getOrderPricingGroupsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(orderPricingGroupsRequest)
+  }
+);}
+
+
 export const getUpdatePricingGroupUrl = (pricingGroupId: UUIDv7,) => {
 
 
@@ -123,6 +148,31 @@ export const updatePricingGroup = async (pricingGroupId: UUIDv7,
     method: 'PATCH',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(updatePricingGroupRequest)
+  }
+);}
+
+
+export const getDeletePricingGroupUrl = (pricingGroupId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/pricing-groups/${pricingGroupId}`
+}
+
+/**
+ * Requires `pricing.manage`. Its rates go with it and whoever was in it pays the normal prices; jobs and orders that already have a price keep it. The default group cannot be deleted (409 `pricing_group_default`). Audited as `pricing_group.deleted`.
+ * @summary Delete a pricing group
+ */
+export const deletePricingGroup = async (pricingGroupId: UUIDv7,
+    versionRequest: VersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDeletePricingGroupUrl(pricingGroupId),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(versionRequest)
   }
 );}
 
@@ -216,7 +266,7 @@ export const getGetPriceQuoteUrl = (params?: GetPriceQuoteParams,) => {
 }
 
 /**
- * Read-only lookup. A machine with hours prices the runtime with the machine's process runtime rate. An article with a quantity is priced the way machine run usages and sales from stock both are: its own stock_article rule, else the rule of its variant, else the material rate of its material type; the first that exists in the group wins. Amounts use the same rates and rounding as job pricing (total rounded to cents). Needs pricing.read, plus machines.read for a machine and inventory.read for an article.
+ * Read-only lookup. A machine with hours prices the runtime with the machine's process runtime rate. An article with a quantity is priced the way machine run usages and sales from stock both are: its own stock_article rule, else the rule of its variant, else the material rate of its material type; at each level the group's own rate, else the normal one of the default group. Amounts use the same rates and rounding as job pricing (total rounded to cents). Needs pricing.read, plus machines.read for a machine and inventory.read for an article.
  * @summary Price a machine run or an amount of an inventory article for every active pricing group
  */
 export const getPriceQuote = async (params?: GetPriceQuoteParams, options?: Parameters<typeof apiFetch>[1]): Promise<PriceQuote> => {
@@ -231,21 +281,21 @@ export const getPriceQuote = async (params?: GetPriceQuoteParams, options?: Para
 );}
 
 
-export const getListRolePricingGroupsUrl = () => {
+export const getListPricingMembersUrl = () => {
 
 
 
 
-  return `/api/v1/pricing-role-groups`
+  return `/api/v1/pricing-members`
 }
 
 /**
- * Requires pricing.read. Highest priority first.
- * @summary List the role to pricing group mapping
+ * Requires `pricing.read`. Every role and every kind of organization with its group, or null for the normal prices of the default group, plus the organizations entered by name.
+ * @summary List who pays as which pricing group
  */
-export const listRolePricingGroups = async ( options?: Parameters<typeof apiFetch>[1]): Promise<RolePricingGroupList> => {
+export const listPricingMembers = async ( options?: Parameters<typeof apiFetch>[1]): Promise<PricingMembers> => {
 
-  return apiFetch<RolePricingGroupList>(getListRolePricingGroupsUrl(),
+  return apiFetch<PricingMembers>(getListPricingMembersUrl(),
   {
     ...options,
     method: 'GET'
@@ -255,26 +305,26 @@ export const listRolePricingGroups = async ( options?: Parameters<typeof apiFetc
 );}
 
 
-export const getSetRolePricingGroupsUrl = () => {
+export const getSetPricingMemberUrl = () => {
 
 
 
 
-  return `/api/v1/pricing-role-groups`
+  return `/api/v1/pricing-members`
 }
 
 /**
- * Requires pricing.manage. Replaces the whole mapping atomically. Each role once, unique priorities, active groups. A job is priced by (1) the group set on the job, (2) the group of its organization, (3) the group of the customer's role with the largest priority, (4) the default group.
- * @summary Replace the role to pricing group mapping
+ * Requires `pricing.manage`. Names either a role or an organization kind; no group means the normal prices. A job is priced by (1) the group set on it, (2) the group its organization is entered in by name, else the group of the organization's kind, (3) the first group, in the order of the groups, that a role of the customer is in, (4) the default group. An organization is entered by name with `PUT /billing-party-pricing-group`. Audited as `pricing.member_updated`.
+ * @summary Move a role or a kind of organization into a pricing group
  */
-export const setRolePricingGroups = async (setRolePricingGroupsRequest: SetRolePricingGroupsRequest, options?: Parameters<typeof apiFetch>[1]): Promise<RolePricingGroupList> => {
+export const setPricingMember = async (setPricingMemberRequest: SetPricingMemberRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PricingMembers> => {
 
-  return apiFetch<RolePricingGroupList>(getSetRolePricingGroupsUrl(),
+  return apiFetch<PricingMembers>(getSetPricingMemberUrl(),
   {
     ...options,
     method: 'PUT',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(setRolePricingGroupsRequest)
+    body: JSON.stringify(setPricingMemberRequest)
   }
 );}
 

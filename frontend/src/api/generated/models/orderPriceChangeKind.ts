@@ -18,9 +18,14 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { RolePricingGroupInput } from './rolePricingGroupInput';
 
-export interface SetRolePricingGroupsRequest {
-  /** @maxItems 200 */
-  items: RolePricingGroupInput[];
-}
+export type OrderPriceChangeKind = typeof OrderPriceChangeKind[keyof typeof OrderPriceChangeKind];
+
+
+export const OrderPriceChangeKind = {
+  percent_off: 'percent_off',
+  amount_off: 'amount_off',
+  fixed: 'fixed',
+  percent_extra: 'percent_extra',
+  amount_extra: 'amount_extra',
+} as const;
