@@ -136,7 +136,7 @@ func TestQuotePriceMachineOnly(t *testing.T) {
 	}
 }
 
-func TestQuotePriceGroupsAreOrderedDefaultFirstThenByName(t *testing.T) {
+func TestQuotePriceGroupsAreOrderedDefaultFirstThenByPosition(t *testing.T) {
 	f := newQuoteFixture(t)
 	quote := f.quote(t, PriceQuoteInput{MachineID: &f.machine.ID, Hours: ptr("1")})
 	seenNonDefault := false
@@ -152,9 +152,9 @@ func TestQuotePriceGroupsAreOrderedDefaultFirstThenByName(t *testing.T) {
 	for i, g := range quote.Groups {
 		index[g.PricingGroupID] = i
 	}
-	// "Quote partial ..." sorts before "Quote second ..." whatever the collation.
-	if index[f.partial.ID] > index[f.second.ID] {
-		t.Fatal("groups are not ordered by name")
+	// New groups are checked after the ones that exist.
+	if (index[f.partial.ID] > index[f.second.ID]) != (f.partial.Position > f.second.Position) {
+		t.Fatal("groups are not in the order they are checked")
 	}
 }
 

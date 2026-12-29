@@ -677,8 +677,41 @@ func (q *Queries) ListMaterials(ctx context.Context) ([]ListMaterialsRow, error)
 	return items, nil
 }
 
+const listOrganizationKindPricingGroups = `-- name: ListOrganizationKindPricingGroups :many
+SELECT k.organization_kind, g.id AS pricing_group_id, g.name AS pricing_group_name
+FROM organization_kind_pricing_groups k
+JOIN pricing_groups g ON g.id = k.pricing_group_id
+ORDER BY k.organization_kind
+`
+
+type ListOrganizationKindPricingGroupsRow struct {
+	OrganizationKind string
+	PricingGroupID   uuid.UUID
+	PricingGroupName string
+}
+
+func (q *Queries) ListOrganizationKindPricingGroups(ctx context.Context) ([]ListOrganizationKindPricingGroupsRow, error) {
+	rows, err := q.db.Query(ctx, listOrganizationKindPricingGroups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOrganizationKindPricingGroupsRow{}
+	for rows.Next() {
+		var i ListOrganizationKindPricingGroupsRow
+		if err := rows.Scan(&i.OrganizationKind, &i.PricingGroupID, &i.PricingGroupName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPricingGroups = `-- name: ListPricingGroups :many
-SELECT id, name, description, active, is_default, version FROM pricing_groups ORDER BY lower(name), id
+SELECT id, name, description, active, is_default, position, version FROM pricing_groups ORDER BY is_default, position, lower(name), id
 `
 
 type ListPricingGroupsRow struct {
@@ -687,6 +720,7 @@ type ListPricingGroupsRow struct {
 	Description *string
 	Active      bool
 	IsDefault   bool
+	Position    int32
 	Version     int64
 }
 
@@ -705,6 +739,7 @@ func (q *Queries) ListPricingGroups(ctx context.Context) ([]ListPricingGroupsRow
 			&i.Description,
 			&i.Active,
 			&i.IsDefault,
+			&i.Position,
 			&i.Version,
 		); err != nil {
 			return nil, err
@@ -1013,11 +1048,11 @@ func (q *Queries) ListRolePermissionGrants(ctx context.Context) ([]ListRolePermi
 }
 
 const listRolePricingGroups = `-- name: ListRolePricingGroups :many
-SELECT r.id AS role_id, r.name AS role_name, g.id AS pricing_group_id, g.name AS pricing_group_name, rpg.priority
+SELECT r.id AS role_id, r.name AS role_name, g.id AS pricing_group_id, g.name AS pricing_group_name
 FROM role_pricing_groups rpg
 JOIN roles r ON r.id = rpg.role_id
 JOIN pricing_groups g ON g.id = rpg.pricing_group_id
-ORDER BY rpg.priority DESC, r.id
+ORDER BY lower(r.name), r.id
 `
 
 type ListRolePricingGroupsRow struct {
@@ -1025,7 +1060,6 @@ type ListRolePricingGroupsRow struct {
 	RoleName         string
 	PricingGroupID   uuid.UUID
 	PricingGroupName string
-	Priority         int32
 }
 
 func (q *Queries) ListRolePricingGroups(ctx context.Context) ([]ListRolePricingGroupsRow, error) {
@@ -1042,7 +1076,6 @@ func (q *Queries) ListRolePricingGroups(ctx context.Context) ([]ListRolePricingG
 			&i.RoleName,
 			&i.PricingGroupID,
 			&i.PricingGroupName,
-			&i.Priority,
 		); err != nil {
 			return nil, err
 		}

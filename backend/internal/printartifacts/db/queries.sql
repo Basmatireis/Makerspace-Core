@@ -138,17 +138,27 @@ UPDATE machine_jobs SET active_pricing_snapshot_id = sqlc.arg(snapshot_id), pric
 WHERE id = sqlc.arg(id) RETURNING *;
 
 -- name: InsertPricingSnapshotRules :exec
-INSERT INTO machine_job_pricing_snapshot_rules (id, snapshot_id, source_rule_id, kind, label, selector, material_type_id, unit, rate, missing)
+-- Everything the group is priced by, because the job has no material yet: rates of articles and variants keep their own
+-- entry, so that a print is priced by the most specific one.
+INSERT INTO machine_job_pricing_snapshot_rules (id, snapshot_id, source_rule_id, kind, label, selector, material_type_id,
+    material_type_variant_id, material_id, measure, block_size, unit, rate, missing)
 SELECT uuidv7(), sqlc.arg(snapshot_id), r.id, r.kind,
-       CASE WHEN r.kind = 'machine_runtime' THEN 'Machine runtime' ELSE COALESCE(mat.name, 'Material') END,
-       CASE WHEN r.kind = 'machine_runtime' THEN COALESCE(mt.name, '*') ELSE r.material_type_id::text END,
-       r.material_type_id,
-       CASE WHEN r.kind = 'machine_runtime' THEN 'hour' ELSE COALESCE(r.material_unit, 'g') END,
+       left(CASE r.kind WHEN 'machine_runtime' THEN 'Machine runtime' WHEN 'machine_measure' THEN COALESCE(pm.label, r.measure)
+            WHEN 'stock_article' THEN ma.name ELSE mat.name END, 200),
+       left(CASE r.kind WHEN 'machine_runtime' THEN r.process_id::text WHEN 'machine_measure' THEN r.measure
+            WHEN 'stock_article' THEN ma.name ELSE concat_ws(' ', mat.name, v.name) END, 200),
+       COALESCE(r.material_type_id, ma.material_type_id), r.material_type_variant_id, r.material_id, r.measure, r.block_size,
+       CASE r.kind WHEN 'machine_runtime' THEN 'hour' WHEN 'machine_measure' THEN COALESCE(pm.unit, r.measure)
+            WHEN 'stock_article' THEN ma.unit ELSE r.material_unit END,
        r.rate, false
-FROM pricing_rules r
-LEFT JOIN processes mt ON mt.id = r.process_id
+FROM pricing_rules_in_effect e
+JOIN pricing_rules r ON r.id = e.pricing_rule_id
 LEFT JOIN material_types mat ON mat.id = r.material_type_id
-WHERE r.pricing_group_id = sqlc.arg(pricing_group_id) AND r.active;
+LEFT JOIN material_type_variants v ON v.id = r.material_type_variant_id
+LEFT JOIN materials ma ON ma.id = r.material_id
+LEFT JOIN process_measures pm ON pm.process_id = r.process_id AND pm.key = r.measure
+WHERE e.pricing_group_id = sqlc.arg(pricing_group_id) AND ma.deleted_at IS NULL
+  AND (r.process_id IS NULL OR r.process_id = (SELECT m.process_id FROM machines m WHERE m.id = sqlc.arg(machine_id)));
 
 -- name: InsertReportedUsageItem :one
 INSERT INTO machine_run_reported_usage_items (

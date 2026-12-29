@@ -114,7 +114,7 @@ func (s *Service) KioskPriceCatalogue(
 			ProcessIDs: ids, Rates: []KioskPriceRate{},
 		}
 	}
-	for _, group := range groups {
+	for _, group := range defaultGroupFirst(groups) {
 		if !group.Active {
 			continue
 		}

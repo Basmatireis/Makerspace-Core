@@ -72,9 +72,9 @@ func resolvePricingGroup(
 }
 
 // resolvePricingGroupSource picks the pricing group of a job: the group set on the job, else the group
-// of the organization it is billed to, else the group mapped to the highest-priority role of the
-// person it is billed to, else the default group. Inactive mapped groups are skipped; an inactive
-// explicit group is refused.
+// of the organization it is billed to (entered by name, else by its kind), else the first group, in the
+// order of the groups, that a role of the person it is billed to is in, else the default group with the
+// normal prices. Inactive groups are skipped; an inactive explicit group is refused.
 func resolvePricingGroupSource(
 	ctx context.Context,
 	q *machinelogbookdb.Queries,

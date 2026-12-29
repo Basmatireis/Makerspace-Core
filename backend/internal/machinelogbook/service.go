@@ -210,6 +210,7 @@ type PricingGroup struct {
 	Name                 string
 	Description          *string
 	Active, IsDefault    bool
+	Position             int32
 	Rules                []PricingRule
 	Version              int64
 	CreatedAt, UpdatedAt time.Time

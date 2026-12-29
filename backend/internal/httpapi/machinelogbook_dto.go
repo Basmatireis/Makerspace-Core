@@ -264,6 +264,7 @@ func mlPricingGroupDTO(item machinelogbook.PricingGroup) openapi.PricingGroup {
 		Description: nullableString(item.Description),
 		Active:      item.Active,
 		IsDefault:   item.IsDefault,
+		Position:    int(item.Position),
 		Rules:       rules,
 		Version:     item.Version,
 		CreatedAt:   item.CreatedAt,

@@ -11736,6 +11736,24 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /pricing-groups/order:
+    put:
+      tags: [Pricing]
+      operationId: orderPricingGroups
+      summary: Set the order in which pricing groups are checked
+      description: >-
+        Requires `pricing.manage`. Names every group but the default one, which always comes last; a list that does not
+        match the groups answers 409 `pricing_groups_changed`. Audited as `pricing_group.reordered`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/OrderPricingGroupsRequest"}}}}
+      responses:
+        "200": {description: Pricing groups in their new order., content: {application/json: {schema: {$ref: "#/components/schemas/PricingGroupList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /pricing-groups/{pricingGroupId}:
     parameters:
       - {name: pricingGroupId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
@@ -11747,6 +11765,24 @@ paths:
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdatePricingGroupRequest"}}}}
       responses:
         "200": {description: Pricing group updated., content: {application/json: {schema: {$ref: "#/components/schemas/PricingGroup"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    delete:
+      tags: [Pricing]
+      operationId: deletePricingGroup
+      summary: Delete a pricing group
+      description: >-
+        Requires `pricing.manage`. Its rates go with it and whoever was in it pays the normal prices; jobs and orders that
+        already have a price keep it. The default group cannot be deleted (409 `pricing_group_default`). Audited as
+        `pricing_group.deleted`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}
+      responses:
+        "204": {description: Pricing group deleted.}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
@@ -11816,7 +11852,8 @@ paths:
       description: >-
         Read-only lookup. A machine with hours prices the runtime with the machine's process runtime rate. An article with
         a quantity is priced the way machine run usages and sales from stock both are: its own stock_article rule, else the
-        rule of its variant, else the material rate of its material type; the first that exists in the group wins.
+        rule of its variant, else the material rate of its material type; at each level the group's own rate, else the
+        normal one of the default group.
         Amounts use the same rates and rounding as job pricing (total rounded to cents). Needs pricing.read, plus
         machines.read for a machine and inventory.read for an article.
       security: [{sessionCookie: []}]
@@ -11834,27 +11871,34 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
-  /pricing-role-groups:
+  /pricing-members:
     get:
       tags: [Pricing]
-      operationId: listRolePricingGroups
-      summary: List the role to pricing group mapping
-      description: "Requires pricing.read. Highest priority first."
+      operationId: listPricingMembers
+      summary: List who pays as which pricing group
+      description: >-
+        Requires `pricing.read`. Every role and every kind of organization with its group, or null for the normal prices
+        of the default group, plus the organizations entered by name.
       security: [{sessionCookie: []}]
       responses:
-        "200": {description: Role mapping., content: {application/json: {schema: {$ref: "#/components/schemas/RolePricingGroupList"}}}}
+        "200": {description: Members., content: {application/json: {schema: {$ref: "#/components/schemas/PricingMembers"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/InternalServerError"}
     put:
       tags: [Pricing]
-      operationId: setRolePricingGroups
-      summary: Replace the role to pricing group mapping
-      description: "Requires pricing.manage. Replaces the whole mapping atomically. Each role once, unique priorities, active groups. A job is priced by (1) the group set on the job, (2) the group of its organization, (3) the group of the customer's role with the largest priority, (4) the default group."
+      operationId: setPricingMember
+      summary: Move a role or a kind of organization into a pricing group
+      description: >-
+        Requires `pricing.manage`. Names either a role or an organization kind; no group means the normal prices. A job is
+        priced by (1) the group set on it, (2) the group its organization is entered in by name, else the group of the
+        organization's kind, (3) the first group, in the order of the groups, that a role of the customer is in, (4) the
+        default group. An organization is entered by name with `PUT /billing-party-pricing-group`. Audited as
+        `pricing.member_updated`.
       security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SetRolePricingGroupsRequest"}}}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SetPricingMemberRequest"}}}}
       responses:
-        "200": {description: Role mapping., content: {application/json: {schema: {$ref: "#/components/schemas/RolePricingGroupList"}}}}
+        "200": {description: Members., content: {application/json: {schema: {$ref: "#/components/schemas/PricingMembers"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
@@ -26184,13 +26228,14 @@ components:
     PricingGroup:
       type: object
       additionalProperties: false
-      required: [id, name, active, isDefault, rules, version, createdAt, updatedAt]
+      required: [id, name, active, isDefault, position, rules, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string}
         description: {type: string, nullable: true}
         active: {type: boolean}
-        isDefault: {type: boolean}
+        isDefault: {type: boolean, description: The default group holds the normal prices; every other group stores only the rates that differ.}
+        position: {type: integer, description: Groups are checked in this order; the default group always comes last.}
         rules: {type: array, items: {$ref: "#/components/schemas/PricingRule"}}
         version: {$ref: "#/components/schemas/Version"}
         createdAt: {type: string, format: date-time}
@@ -29803,36 +29848,61 @@ components:
         to: {type: string, format: date-time, nullable: true, description: "Exclusive end of the period; null means everything recorded."}
         lastCount: {allOf: [{$ref: "#/components/schemas/CashCount"}], nullable: true, description: "The latest count before `to`; null when the register was never counted."}
         bookedAhead: {allOf: [{$ref: "#/components/schemas/Money"}], description: "Cash that is booked ahead to the working-group budget and still in the register. Only for holders of `working_group_finances.manage`, and only for the current register (no `to`)."}
-    RolePricingGroup:
+    PricingMembers:
       type: object
       additionalProperties: false
-      required: [roleId, roleName, pricingGroupId, pricingGroupName, priority]
+      required: [roles, organizationKinds, organizations]
+      properties:
+        roles: {type: array, items: {$ref: "#/components/schemas/PricingMemberRole"}}
+        organizationKinds: {type: array, items: {$ref: "#/components/schemas/PricingMemberOrganizationKind"}}
+        organizations: {type: array, items: {$ref: "#/components/schemas/PricingMemberOrganization"}}
+
+    PricingMemberRole:
+      type: object
+      additionalProperties: false
+      required: [roleId, name, pricingGroupId]
       properties:
         roleId: {$ref: "#/components/schemas/UUIDv7"}
-        roleName: {type: string}
-        pricingGroupId: {$ref: "#/components/schemas/UUIDv7"}
-        pricingGroupName: {type: string}
-        priority: {type: integer, minimum: 1, maximum: 1000000, description: "Unique. A person holding several mapped roles is priced by the role with the largest priority."}
-    RolePricingGroupList:
+        name: {type: string}
+        pricingGroupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+
+    PricingMemberOrganizationKind:
       type: object
       additionalProperties: false
-      required: [items]
+      required: [kind, pricingGroupId]
       properties:
-        items: {type: array, items: {$ref: "#/components/schemas/RolePricingGroup"}}
-    RolePricingGroupInput:
+        kind: {$ref: "#/components/schemas/OrganizationKind"}
+        pricingGroupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+
+    PricingMemberOrganization:
       type: object
       additionalProperties: false
-      required: [roleId, pricingGroupId, priority]
+      description: An organization entered by name; it does not pay what its kind pays.
+      required: [organizationId, name, kind, pricingGroupId, version]
+      properties:
+        organizationId: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        kind: {$ref: "#/components/schemas/OrganizationKind"}
+        pricingGroupId: {$ref: "#/components/schemas/UUIDv7"}
+        version: {type: integer, format: int64, description: Version of the assignment for `PUT /billing-party-pricing-group`.}
+
+    SetPricingMemberRequest:
+      type: object
+      additionalProperties: false
+      description: Exactly one of roleId and organizationKind.
+      required: [pricingGroupId]
       properties:
         roleId: {$ref: "#/components/schemas/UUIDv7"}
-        pricingGroupId: {$ref: "#/components/schemas/UUIDv7"}
-        priority: {type: integer, minimum: 1, maximum: 1000000}
-    SetRolePricingGroupsRequest:
+        organizationKind: {$ref: "#/components/schemas/OrganizationKind"}
+        pricingGroupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: Null for the normal prices.}
+
+    OrderPricingGroupsRequest:
       type: object
       additionalProperties: false
-      required: [items]
+      required: [pricingGroupIds]
       properties:
-        items: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/RolePricingGroupInput"}}
+        pricingGroupIds: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/UUIDv7"}}
+
     JobOrderAssociation:
       type: "object"
       additionalProperties: false

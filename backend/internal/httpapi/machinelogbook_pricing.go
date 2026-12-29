@@ -6,6 +6,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/optional"
 	"github.com/oapi-codegen/nullable"
 )
 
@@ -208,42 +209,50 @@ func (s *Server) SetBillingPartyPricingGroup(
 	return openapi.SetBillingPartyPricingGroup204Response{}, nil
 }
 
-func rolePricingGroupDTOs(items []machinelogbook.RolePricingGroup) openapi.RolePricingGroupList {
-	dto := make([]openapi.RolePricingGroup, 0, len(items))
-	for _, item := range items {
-		dto = append(
-			dto,
-			openapi.RolePricingGroup{
-				RoleId:           item.RoleID,
-				RoleName:         item.RoleName,
-				PricingGroupId:   item.PricingGroupID,
-				PricingGroupName: item.PricingGroupName,
-				Priority:         int(item.Priority),
-			},
-		)
+func pricingMembersDTO(members machinelogbook.PricingMembers) openapi.PricingMembers {
+	dto := openapi.PricingMembers{
+		Roles:             make([]openapi.PricingMemberRole, 0, len(members.Roles)),
+		OrganizationKinds: make([]openapi.PricingMemberOrganizationKind, 0, len(members.Kinds)),
+		Organizations:     make([]openapi.PricingMemberOrganization, 0, len(members.Organizations)),
 	}
-	return openapi.RolePricingGroupList{Items: dto}
+	for _, item := range members.Roles {
+		dto.Roles = append(dto.Roles, openapi.PricingMemberRole{
+			RoleId: item.RoleID, Name: item.RoleName, PricingGroupId: nullableUUIDValue(item.PricingGroupID),
+		})
+	}
+	for _, item := range members.Kinds {
+		dto.OrganizationKinds = append(dto.OrganizationKinds, openapi.PricingMemberOrganizationKind{
+			Kind: openapi.OrganizationKind(item.Kind), PricingGroupId: nullableUUIDValue(item.PricingGroupID),
+		})
+	}
+	for _, item := range members.Organizations {
+		dto.Organizations = append(dto.Organizations, openapi.PricingMemberOrganization{
+			OrganizationId: item.OrganizationID, Name: item.Name, Kind: openapi.OrganizationKind(item.Kind),
+			PricingGroupId: item.PricingGroupID, Version: item.Version,
+		})
+	}
+	return dto
 }
 
-func (s *Server) ListRolePricingGroups(
+func (s *Server) ListPricingMembers(
 	ctx context.Context,
-	_ openapi.ListRolePricingGroupsRequestObject,
-) (openapi.ListRolePricingGroupsResponseObject, error) {
+	_ openapi.ListPricingMembersRequestObject,
+) (openapi.ListPricingMembersResponseObject, error) {
 	p, err := requirePrincipal(ctx)
 	if err != nil {
 		return nil, err
 	}
-	items, err := s.machineLogbook.ListRolePricingGroups(ctx, p)
+	members, err := s.machineLogbook.ListPricingMembers(ctx, p)
 	if err != nil {
 		return nil, err
 	}
-	return openapi.ListRolePricingGroups200JSONResponse(rolePricingGroupDTOs(items)), nil
+	return openapi.ListPricingMembers200JSONResponse(pricingMembersDTO(members)), nil
 }
 
-func (s *Server) SetRolePricingGroups(
+func (s *Server) SetPricingMember(
 	ctx context.Context,
-	r openapi.SetRolePricingGroupsRequestObject,
-) (openapi.SetRolePricingGroupsResponseObject, error) {
+	r openapi.SetPricingMemberRequestObject,
+) (openapi.SetPricingMemberResponseObject, error) {
 	p, err := requirePrincipal(ctx)
 	if err != nil {
 		return nil, err
@@ -251,22 +260,61 @@ func (s *Server) SetRolePricingGroups(
 	if r.Body == nil {
 		return nil, invalidRequest("request body is required")
 	}
-	input := make([]machinelogbook.RolePricingGroupInput, 0, len(r.Body.Items))
-	for _, item := range r.Body.Items {
-		input = append(
-			input,
-			machinelogbook.RolePricingGroupInput{
-				RoleID:         item.RoleId,
-				PricingGroupID: item.PricingGroupId,
-				Priority:       int32(item.Priority),
-			},
-		)
-	}
-	items, err := s.machineLogbook.SetRolePricingGroups(ctx, p, input, requestIDPointer(ctx))
+	members, err := s.machineLogbook.SetPricingMember(
+		ctx,
+		p,
+		machinelogbook.PricingMemberInput{
+			RoleID:         r.Body.RoleId,
+			Kind:           optional.Convert[machinelogbook.OrganizationKind](r.Body.OrganizationKind),
+			PricingGroupID: uuidNullable(r.Body.PricingGroupId),
+		},
+		requestIDPointer(ctx),
+	)
 	if err != nil {
 		return nil, err
 	}
-	return openapi.SetRolePricingGroups200JSONResponse(rolePricingGroupDTOs(items)), nil
+	return openapi.SetPricingMember200JSONResponse(pricingMembersDTO(members)), nil
+}
+
+func (s *Server) OrderPricingGroups(
+	ctx context.Context,
+	r openapi.OrderPricingGroupsRequestObject,
+) (openapi.OrderPricingGroupsResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	items, err := s.machineLogbook.OrderPricingGroups(ctx, p, r.Body.PricingGroupIds, requestIDPointer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	dto := make([]openapi.PricingGroup, 0, len(items))
+	for _, item := range items {
+		dto = append(dto, mlPricingGroupDTO(item))
+	}
+	return openapi.OrderPricingGroups200JSONResponse{Items: dto}, nil
+}
+
+func (s *Server) DeletePricingGroup(
+	ctx context.Context,
+	r openapi.DeletePricingGroupRequestObject,
+) (openapi.DeletePricingGroupResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	if err = s.machineLogbook.DeletePricingGroup(
+		ctx, p, r.PricingGroupId, r.Body.ExpectedVersion, requestIDPointer(ctx),
+	); err != nil {
+		return nil, err
+	}
+	return openapi.DeletePricingGroup204Response{}, nil
 }
 
 func (s *Server) GetPriceQuote(

@@ -945,7 +945,7 @@ func (s *Service) CreatePlannedJob(
 	}
 	if err = q.InsertPricingSnapshotRules(
 		ctx,
-		db.InsertPricingSnapshotRulesParams{SnapshotID: snapshotID, PricingGroupID: groupID},
+		db.InsertPricingSnapshotRulesParams{SnapshotID: snapshotID, PricingGroupID: groupID, MachineID: input.MachineID},
 	); err != nil {
 		return machinelogbook.MachineJob{}, err
 	}

@@ -1586,6 +1586,13 @@ type OrganizationInvoicingRequirement struct {
 	UpdatedByAccountID            *uuid.UUID
 }
 
+type OrganizationKindPricingGroup struct {
+	OrganizationKind   string
+	PricingGroupID     uuid.UUID
+	UpdatedByAccountID *uuid.UUID
+	UpdatedAt          time.Time
+}
+
 type OrganizationMember struct {
 	OrganizationID uuid.UUID
 	PersonID       uuid.UUID
@@ -1732,6 +1739,7 @@ type PricingGroup struct {
 	Version     int64
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	Position    int32
 }
 
 type PricingRule struct {
@@ -1750,6 +1758,11 @@ type PricingRule struct {
 	BlockSize             *int32
 	MaterialID            *uuid.UUID
 	MaterialTypeVariantID *uuid.UUID
+}
+
+type PricingRulesInEffect struct {
+	PricingGroupID uuid.UUID
+	PricingRuleID  uuid.UUID
 }
 
 type PrintArtifact struct {
@@ -2219,7 +2232,6 @@ type RolePermissionGrantDeviceType struct {
 type RolePricingGroup struct {
 	RoleID             uuid.UUID
 	PricingGroupID     uuid.UUID
-	Priority           int32
 	UpdatedByAccountID *uuid.UUID
 	UpdatedAt          time.Time
 }

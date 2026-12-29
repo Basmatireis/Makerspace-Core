@@ -36,6 +36,7 @@ type Querier interface {
 	ListMaterialTypeVariants(ctx context.Context) ([]ListMaterialTypeVariantsRow, error)
 	ListMaterialTypes(ctx context.Context) ([]ListMaterialTypesRow, error)
 	ListMaterials(ctx context.Context) ([]ListMaterialsRow, error)
+	ListOrganizationKindPricingGroups(ctx context.Context) ([]ListOrganizationKindPricingGroupsRow, error)
 	ListPricingGroups(ctx context.Context) ([]ListPricingGroupsRow, error)
 	ListPrinterInputUnits(ctx context.Context) ([]ListPrinterInputUnitsRow, error)
 	ListPrinterProfiles(ctx context.Context) ([]ListPrinterProfilesRow, error)

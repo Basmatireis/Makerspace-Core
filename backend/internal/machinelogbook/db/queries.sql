@@ -225,15 +225,29 @@ SELECT EXISTS (SELECT 1 FROM people WHERE id = sqlc.arg(id));
 SELECT EXISTS (SELECT 1 FROM organizations WHERE id = sqlc.arg(id) AND active);
 
 -- name: CreatePricingGroup :one
-INSERT INTO pricing_groups (id, name, description, is_default)
-VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.narg(description), sqlc.arg(is_default)) RETURNING *;
+INSERT INTO pricing_groups (id, name, description, is_default, position)
+VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.narg(description), sqlc.arg(is_default),
+    (SELECT COALESCE(max(position), 0) + 1 FROM pricing_groups)) RETURNING *;
 
 -- name: ClearDefaultPricingGroup :exec
 UPDATE pricing_groups SET is_default = false, version = version + 1, updated_at = now()
 WHERE is_default AND id <> sqlc.arg(except_id);
 
 -- name: ListPricingGroups :many
-SELECT * FROM pricing_groups ORDER BY active DESC, is_default DESC, lower(name), id;
+-- In the order they are checked: the default group last, because it takes everybody else.
+SELECT * FROM pricing_groups ORDER BY active DESC, is_default, position, lower(name), id;
+
+-- name: SetPricingGroupPosition :exec
+UPDATE pricing_groups SET position = sqlc.arg(position), updated_at = now() WHERE id = sqlc.arg(id);
+
+-- name: DeletePricingGroup :execrows
+-- Its rates and members go with it; snapshots of jobs keep their copy of the rates.
+DELETE FROM pricing_groups WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version) AND NOT is_default;
+
+-- name: ClearPricingGroupMembers :exec
+WITH roles_gone AS (DELETE FROM role_pricing_groups r WHERE r.pricing_group_id = sqlc.arg(pricing_group_id)),
+     kinds_gone AS (DELETE FROM organization_kind_pricing_groups k WHERE k.pricing_group_id = sqlc.arg(pricing_group_id))
+DELETE FROM organization_pricing_group_assignments a WHERE a.pricing_group_id = sqlc.arg(pricing_group_id);
 
 -- name: GetPricingGroup :one
 SELECT * FROM pricing_groups WHERE id = sqlc.arg(id);
@@ -279,41 +293,66 @@ WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version)
 RETURNING *;
 
 -- name: GetActivePricingRulesByGroup :many
-SELECT * FROM pricing_rules WHERE pricing_group_id = sqlc.arg(pricing_group_id) AND active
-ORDER BY kind, material_type_id NULLS FIRST, process_id NULLS FIRST, id;
+-- The rates that count for the group: its own, and the normal ones for whatever it does not price itself.
+SELECT r.* FROM pricing_rules_in_effect e JOIN pricing_rules r ON r.id = e.pricing_rule_id
+WHERE e.pricing_group_id = sqlc.arg(pricing_group_id)
+ORDER BY r.kind, r.material_type_id NULLS FIRST, r.process_id NULLS FIRST, r.id;
 
--- The active group of the person's highest-priority mapped role (larger priority wins).
+-- The first active group, in the order of the groups, that one of the person's roles is in.
 -- name: GetPersonRolePricingGroup :one
 SELECT pg.* FROM person_roles pr
 JOIN role_pricing_groups rpg ON rpg.role_id = pr.role_id
 JOIN pricing_groups pg ON pg.id = rpg.pricing_group_id
 WHERE pr.person_id = sqlc.arg(person_id) AND pg.active
-ORDER BY rpg.priority DESC
+ORDER BY pg.is_default, pg.position, lower(pg.name), pg.id
 LIMIT 1;
 
--- name: LockRolePricingGroups :exec
+-- name: LockPricingMembers :exec
 SELECT pg_advisory_xact_lock(hashtextextended('role_pricing_groups', 0));
 
 -- name: ListRolePricingGroups :many
-SELECT rpg.role_id, r.name AS role_name, rpg.pricing_group_id, pg.name AS pricing_group_name, rpg.priority
-FROM role_pricing_groups rpg
-JOIN roles r ON r.id = rpg.role_id
-JOIN pricing_groups pg ON pg.id = rpg.pricing_group_id
-ORDER BY rpg.priority DESC, rpg.role_id;
+-- Every role with the group it is in, or none: then its holders pay the normal prices.
+SELECT r.id AS role_id, r.name AS role_name, rpg.pricing_group_id
+FROM roles r LEFT JOIN role_pricing_groups rpg ON rpg.role_id = r.id
+ORDER BY lower(r.name), r.id;
 
--- name: DeleteRolePricingGroups :exec
-DELETE FROM role_pricing_groups;
+-- name: DeleteRolePricingGroup :exec
+DELETE FROM role_pricing_groups WHERE role_id = sqlc.arg(role_id);
 
--- name: InsertRolePricingGroup :exec
-INSERT INTO role_pricing_groups (role_id, pricing_group_id, priority, updated_by_account_id)
-VALUES (sqlc.arg(role_id), sqlc.arg(pricing_group_id), sqlc.arg(priority), sqlc.arg(updated_by_account_id));
+-- name: UpsertRolePricingGroup :exec
+INSERT INTO role_pricing_groups (role_id, pricing_group_id, updated_by_account_id)
+VALUES (sqlc.arg(role_id), sqlc.arg(pricing_group_id), sqlc.arg(updated_by_account_id))
+ON CONFLICT (role_id) DO UPDATE SET pricing_group_id = EXCLUDED.pricing_group_id,
+    updated_by_account_id = EXCLUDED.updated_by_account_id, updated_at = now();
+
+-- name: ListOrganizationKindPricingGroups :many
+SELECT organization_kind, pricing_group_id FROM organization_kind_pricing_groups ORDER BY organization_kind;
+
+-- name: DeleteOrganizationKindPricingGroup :exec
+DELETE FROM organization_kind_pricing_groups WHERE organization_kind = sqlc.arg(organization_kind);
+
+-- name: UpsertOrganizationKindPricingGroup :exec
+INSERT INTO organization_kind_pricing_groups (organization_kind, pricing_group_id, updated_by_account_id)
+VALUES (sqlc.arg(organization_kind), sqlc.arg(pricing_group_id), sqlc.arg(updated_by_account_id))
+ON CONFLICT (organization_kind) DO UPDATE SET pricing_group_id = EXCLUDED.pricing_group_id,
+    updated_by_account_id = EXCLUDED.updated_by_account_id, updated_at = now();
+
+-- name: ListOrganizationPricingExceptions :many
+-- The organizations entered by name, which do not pay what their kind pays.
+SELECT o.id AS organization_id, o.name AS organization_name, o.kind AS organization_kind, a.pricing_group_id, a.version
+FROM organization_pricing_group_assignments a JOIN organizations o ON o.id = a.organization_id
+ORDER BY lower(o.name), o.id;
 
 -- name: RoleExists :one
 SELECT EXISTS (SELECT 1 FROM roles WHERE id = sqlc.arg(id));
 
 -- name: GetOrganizationPricingGroup :one
-SELECT pg.* FROM organization_pricing_group_assignments a JOIN pricing_groups pg ON pg.id = a.pricing_group_id
-WHERE a.organization_id = sqlc.arg(organization_id) AND pg.active;
+-- The group the organization is entered in by name, else the group of its kind.
+SELECT pg.* FROM organizations o
+LEFT JOIN organization_pricing_group_assignments a ON a.organization_id = o.id
+LEFT JOIN organization_kind_pricing_groups k ON k.organization_kind = o.kind
+JOIN pricing_groups pg ON pg.id = COALESCE(a.pricing_group_id, k.pricing_group_id)
+WHERE o.id = sqlc.arg(organization_id) AND pg.active;
 
 -- name: UpsertOrganizationPricingAssignment :one
 INSERT INTO organization_pricing_group_assignments (organization_id, pricing_group_id, assigned_by_account_id)
@@ -1725,10 +1764,11 @@ UPDATE pricing_rules SET material_type_id = sqlc.arg(material_type_id), material
 WHERE material_type_variant_id = sqlc.arg(variant_id) AND active;
 
 -- name: ListTypeRatesMissingInType :many
--- Active rates of one type in the pricing groups where the other type has none.
+-- Active rates of one type in the pricing groups where the other type has none, neither the group's own nor a normal one.
 SELECT r.* FROM pricing_rules r
 WHERE r.kind = 'material' AND r.active AND r.material_type_id = sqlc.arg(material_type_id) AND r.material_type_variant_id IS NULL
-  AND NOT EXISTS (SELECT 1 FROM pricing_rules o WHERE o.pricing_group_id = r.pricing_group_id AND o.kind = 'material' AND o.active
+  AND NOT EXISTS (SELECT 1 FROM pricing_rules o JOIN pricing_groups g ON g.id = o.pricing_group_id
+      WHERE (o.pricing_group_id = r.pricing_group_id OR g.is_default) AND o.kind = 'material' AND o.active
       AND o.material_type_id = sqlc.arg(other_type_id) AND o.material_type_variant_id IS NULL)
 ORDER BY r.id;
 
@@ -2054,23 +2094,29 @@ SELECT nextval('material_display_sequence')::bigint;
 SELECT id FROM material_types WHERE upper(code) = upper(sqlc.arg(code)::text);
 
 -- name: ListMaterialPrices :many
--- Sale prices of articles per active pricing group: the article's own stock_article rule, else the material rule of
--- its variant, else the material rule of its type. Material rules are per the type's reference unit and are
+-- Sale prices of articles per active pricing group: the rate of the article, else of its variant, else of its type; at
+-- each level the group's own rate, else the normal one. Material rules are per the type's reference unit and are
 -- converted to the article's unit.
 SELECT m.id AS material_id, g.id AS pricing_group_id, g.name AS pricing_group_name,
-       COALESCE(sr.rate, round(vr.rate * material_unit_factor(m.unit) / material_unit_factor(vr.material_unit), 6),
-                round(tr.rate * material_unit_factor(m.unit) / material_unit_factor(tr.material_unit), 6))::numeric AS rate,
-       (CASE WHEN sr.id IS NOT NULL THEN 'stock_article' WHEN vr.id IS NOT NULL THEN 'material_type_variant' ELSE 'material_type' END)::text AS source,
-       COALESCE(sr.id, vr.id, tr.id)::uuid AS pricing_rule_id
+       (CASE WHEN r.kind = 'stock_article' THEN r.rate
+             ELSE round(r.rate * material_unit_factor(m.unit) / material_unit_factor(r.material_unit), 6) END)::numeric AS rate,
+       (CASE WHEN r.kind = 'stock_article' THEN 'stock_article' WHEN r.material_type_variant_id IS NOT NULL THEN 'material_type_variant'
+             ELSE 'material_type' END)::text AS source,
+       r.id AS pricing_rule_id
 FROM materials m
 CROSS JOIN pricing_groups g
-LEFT JOIN pricing_rules sr ON sr.pricing_group_id = g.id AND sr.kind = 'stock_article' AND sr.active AND sr.material_id = m.id
-LEFT JOIN pricing_rules vr ON vr.pricing_group_id = g.id AND vr.kind = 'material' AND vr.active
-    AND vr.material_type_id = m.material_type_id AND vr.material_type_variant_id = m.variant_id
-LEFT JOIN pricing_rules tr ON tr.pricing_group_id = g.id AND tr.kind = 'material' AND tr.active
-    AND tr.material_type_id = m.material_type_id AND tr.material_type_variant_id IS NULL
-WHERE m.id = ANY((sqlc.arg(material_ids)::text[])::uuid[]) AND g.active AND (sr.id IS NOT NULL OR vr.id IS NOT NULL OR tr.id IS NOT NULL)
-ORDER BY m.id, g.is_default DESC, lower(g.name), g.id;
+JOIN LATERAL (
+    SELECT p.* FROM pricing_rules p
+    WHERE p.active
+      AND (p.pricing_group_id = g.id OR p.pricing_group_id = (SELECT d.id FROM pricing_groups d WHERE d.is_default AND d.active))
+      AND ((p.kind = 'stock_article' AND p.material_id = m.id)
+        OR (p.kind = 'material' AND p.material_type_id = m.material_type_id
+            AND (p.material_type_variant_id IS NULL OR p.material_type_variant_id = m.variant_id)))
+    ORDER BY p.material_id NULLS LAST, p.material_type_variant_id NULLS LAST, (p.pricing_group_id = g.id) DESC
+    LIMIT 1
+) r ON true
+WHERE m.id = ANY((sqlc.arg(material_ids)::text[])::uuid[]) AND g.active
+ORDER BY m.id, g.is_default DESC, g.position, lower(g.name), g.id;
 
 -- name: CountMaterialUses :one
 -- Rows that still point at an article; an article with any of them is not removed by the configuration import.
