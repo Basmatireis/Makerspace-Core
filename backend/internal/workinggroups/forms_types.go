@@ -57,13 +57,15 @@ type Form struct {
 	SentBy        *Person
 	AnswerReason  string
 	DoneAt        *time.Time
-	CanEdit       bool
-	CanWithdraw   bool
-	CanDownload   bool
-	CanSign       bool
-	CanSend       bool
-	CanAnswer     bool
-	Version       int64
+	// WithRequest: an advance that goes to HTU together with the Projektantrag of its project.
+	WithRequest bool
+	CanEdit     bool
+	CanWithdraw bool
+	CanDownload bool
+	CanSign     bool
+	CanSend     bool
+	CanAnswer   bool
+	Version     int64
 }
 
 // FormInvoice is one invoice on an Eingangsrechnung with the purchases it covers.

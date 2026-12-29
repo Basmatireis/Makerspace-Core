@@ -88,6 +88,9 @@ export function nextForm(form: WorkingGroupForm): NextStep<FormAction> {
           ? { mine: true, text: 'Needs your signature.', action: 'sign' }
           : { mine: false, text: `Needs the signature of ${form.payeeName || 'the recipient'}.` };
       }
+      if (!form.waitingFor && form.withRequest) {
+        return { mine: false, text: 'Signed. It goes to HTU together with the Projektantrag.' };
+      }
       if (!form.waitingFor) {
         return form.canSend
           ? { mine: true, text: 'Signed. It still has to go to HTU.', action: 'send' }

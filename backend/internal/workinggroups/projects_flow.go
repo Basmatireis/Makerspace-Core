@@ -119,7 +119,14 @@ func (s *Service) decide(
 			if err != nil {
 				return nil, err
 			}
-			return nil, s.setStatus(ctx, tx, pc, p, id, status, clean, action, requestID)
+			var discard []*uuid.UUID
+			if status == ProjectDeclined {
+				// Nothing needs the account number of its advance any more.
+				if discard, err = pc.q.DeleteWorkingGroupProjectUnsentAdvance(ctx, &id); err != nil {
+					return nil, err
+				}
+			}
+			return discard, s.setStatus(ctx, tx, pc, p, id, status, clean, action, requestID)
 		},
 	})
 	if err != nil {
@@ -161,6 +168,18 @@ func (s *Service) createRequestForm(ctx context.Context, tx pgx.Tx, pc *projectC
 		return err
 	}
 	return writeTaskAudit(ctx, tx, p, "working_group_form.created", "working_group_form", formID, requestID, []string{"kind", "projectId"})
+}
+
+// reopenAdvance puts an advance HTU sent back with the Projektantrag up for signature again.
+func reopenAdvance(ctx context.Context, q *workinggroupsdb.Queries, projectID uuid.UUID) ([]*uuid.UUID, error) {
+	advance, err := q.LockWorkingGroupProjectAdvance(ctx, &projectID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && advance.Status != FormReturned) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return []*uuid.UUID{advance.SignedFileID}, q.UnsignWorkingGroupForm(ctx, advance.ID)
 }
 
 // changeBudget moves a project to another budget. Who pays decides whose figures its purchases count in, and those of
@@ -207,16 +226,27 @@ func (s *Service) ApproveProject(
 					return nil, err
 				}
 			}
-			status := ProjectRunning
+			status, discard := ProjectRunning, []*uuid.UUID(nil)
 			if wirefNeeded(pc.core.BudgetSource, dbMoney(pc.core.PlannedTotal), dbMoney(pc.rules.ProjectThreshold)) {
 				status = ProjectWiRef
 				if err := s.createRequestForm(ctx, tx, pc, p, id, requestID); err != nil {
 					return nil, err
 				}
-			} else if err := s.startRunning(ctx, pc, id); err != nil {
-				return nil, err
+				var err error
+				if discard, err = reopenAdvance(ctx, pc.q, id); err != nil {
+					return nil, err
+				}
+			} else {
+				if err := s.startRunning(ctx, pc, id); err != nil {
+					return nil, err
+				}
+				// HTU does not decide this project, so it gives no advance for it either.
+				var err error
+				if discard, err = pc.q.DeleteWorkingGroupProjectUnsentAdvance(ctx, &id); err != nil {
+					return nil, err
+				}
 			}
-			return nil, s.setStatus(ctx, tx, pc, p, id, status, "", "working_group_project.approved", requestID)
+			return discard, s.setStatus(ctx, tx, pc, p, id, status, "", "working_group_project.approved", requestID)
 		},
 	})
 }
@@ -506,7 +536,8 @@ func (s *Service) SetProjectItemOffersWaiver(
 	return s.reloaded(ctx, p, projectID)
 }
 
-// RequestProjectAdvance puts a Vorschussantrag up for signature. The money goes to the caller, who signs first.
+// RequestProjectAdvance fills in a Vorschussantrag. The money goes to the caller, who signs first. Asked for before the
+// Projektantrag left, it goes to HTU together with that, and nobody signs it before the project is approved.
 func (s *Service) RequestProjectAdvance(
 	ctx context.Context,
 	p authorization.Principal,
@@ -515,8 +546,18 @@ func (s *Service) RequestProjectAdvance(
 	requestID *uuid.UUID,
 ) (Project, error) {
 	return s.projectStep(ctx, p, id, input.ExpectedVersion, projectChange{
-		role: rolePlan, state: func(pc *projectCtx) bool { return pc.status() == ProjectRunning && pc.core.WirefNumber != "" },
+		role: rolePlan, state: projectIs(ProjectDraft, ProjectReturned, ProjectWiRef, ProjectRunning),
 		change: func(tx pgx.Tx, pc *projectCtx) ([]*uuid.UUID, error) {
+			project, err := s.loadProject(ctx, pc.q, p, id)
+			if err != nil {
+				return nil, err
+			}
+			if project.Advance != nil {
+				return nil, apperror.Conflicting("advance_open", "The project already has an advance")
+			}
+			if !project.CanAskAdvance {
+				return nil, projectStateConflict()
+			}
 			amount, err := parsePositive(input.Amount, "amount")
 			if err != nil {
 				return nil, err
@@ -539,13 +580,14 @@ func (s *Service) RequestProjectAdvance(
 			}); err != nil {
 				return nil, uniqueConflict(err, "advance_open", "The project already has an advance")
 			}
-			if err := pc.q.TouchWorkingGroupProject(ctx, id); err != nil {
+			unsigned, err := setAdvanceRequested(ctx, pc.q, id, true)
+			if err != nil {
 				return nil, err
 			}
 			if err := addProjectHistory(ctx, pc.q, p, id, "advance_asked", ""); err != nil {
 				return nil, err
 			}
-			return nil, writeTaskAudit(ctx, tx, p, "working_group_form.created", "working_group_form", formID, requestID, []string{"kind", "projectId", "amount", "iban"})
+			return []*uuid.UUID{unsigned}, writeTaskAudit(ctx, tx, p, "working_group_form.created", "working_group_form", formID, requestID, []string{"kind", "projectId", "amount", "iban"})
 		},
 	})
 }

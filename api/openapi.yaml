@@ -10344,7 +10344,7 @@ paths:
       operationId: requestWorkingGroupProjectAdvance
       summary: Ask for an advance
       description: >-
-        Requires `working_groups.read`; the requester, the lead or a finance manager of a `running` project with a number. The money goes to the caller. Creates a Vorschussantrag form the caller signs first and the management afterwards. One open advance per project (409 `advance_open`).
+        Requires `working_groups.read`; the requester, the lead or a finance manager. The money goes to the caller; any amount up to the plan. While HTU has not got the Projektantrag yet (`draft`, `returned`, `wiref` or `running` with an unsent one) the Vorschussantrag goes along with it (`withRequest`), sets `advanceRequested` and unsigns the Projektantrag; afterwards it takes a `running` project with a number. The caller signs first and the management afterwards. One open advance per project (409 `advance_open`).
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupProjectAdvanceRequest"}}}}
       responses:
@@ -10545,7 +10545,7 @@ paths:
       operationId: sendWorkingGroupForm
       summary: Send a form to HTU
       description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`. Mails the signed form with its attachments to the wiRef address (delivery is at least once). `onPaper`: nothing is mailed, the signed paper is handed in by hand; for an advance the payee has not signed yet it only records that signature. 409 `form_unsigned` without the needed signature, 409 `form_responsible_missing` on paper while the finance rules name no cost centre manager, 409 `form_files_missing` while a digital invoice has no file. 409 `wiref_not_configured` while no wiRef address is set up, 409 `wiref_delivery_failed` when the mail was refused and `wiref_delivery_in_progress` while another delivery runs; the form then stays signed and can be sent again. 409 `working_group_form_state` in any other state.
+        Requires `working_groups.read` and `working_group_finances.manage`. Mails the signed form with its attachments to the wiRef address (delivery is at least once). `onPaper`: nothing is mailed, the signed paper is handed in by hand; for an advance the payee has not signed yet, or one that goes with the Projektantrag, it only records that signature. A Projektantrag takes the advance of its project along (`withRequest`); 409 `advance_unsigned` while that is not signed. 409 `form_unsigned` without the needed signature, 409 `form_responsible_missing` on paper while the finance rules name no cost centre manager, 409 `form_files_missing` while a digital invoice has no file. 409 `wiref_not_configured` while no wiRef address is set up, 409 `wiref_delivery_failed` when the mail was refused and `wiref_delivery_in_progress` while another delivery runs; the form then stays signed and can be sent again. 409 `working_group_form_state` in any other state.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SendWorkingGroupFormRequest"}}}}
       responses:
@@ -24932,7 +24932,7 @@ components:
         people: {type: integer, minimum: 0, maximum: 100000}
         plannedIncome: {$ref: "#/components/schemas/Money"}
         alcohol: {type: boolean}
-        advanceRequested: {type: boolean, description: "Tells HTU on the Projektantrag that an advance will be asked for."}
+        advanceRequested: {type: boolean, description: "The project needs an advance. If HTU decides the project, the Vorschussantrag has to be filled in before the hand-in; false removes one that was not sent yet."}
 
     UpdateWorkingGroupProjectBody:
       type: object
@@ -24949,7 +24949,7 @@ components:
         people: {type: integer, minimum: 0, maximum: 100000}
         plannedIncome: {$ref: "#/components/schemas/Money"}
         alcohol: {type: boolean}
-        advanceRequested: {type: boolean, description: "Tells HTU on the Projektantrag that an advance will be asked for."}
+        advanceRequested: {type: boolean, description: "The project needs an advance. If HTU decides the project, the Vorschussantrag has to be filled in before the hand-in; false removes one that was not sent yet."}
 
     WorkingGroupProjectItemInput:
       type: object
@@ -25100,7 +25100,7 @@ components:
       required: [complete, open]
       properties:
         complete: {type: boolean}
-        open: {type: array, items: {type: string}, description: "Stable codes: goal_missing, dates_missing, items_missing, item_needs_offers:<itemId>."}
+        open: {type: array, items: {type: string}, description: "Stable codes: goal_missing, dates_missing, items_missing, item_needs_offers:<itemId>, advance_missing, advance_outdated (more than the plan costs, or the transfer day is over)."}
 
     WorkingGroupProjectTotals:
       type: object
@@ -25305,7 +25305,7 @@ components:
     WorkingGroupForm:
       type: object
       additionalProperties: false
-      required: [id, kind, status, title, projectNumber, payeeName, amount, invoices, hasSignedFile, signatures, onPaper, createdAt, canEdit, canWithdraw, canDownload, canSign, canSend, canAnswer, version]
+      required: [id, kind, status, title, projectNumber, payeeName, amount, invoices, hasSignedFile, signatures, onPaper, withRequest, createdAt, canEdit, canWithdraw, canDownload, canSign, canSend, canAnswer, version]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         kind: {$ref: "#/components/schemas/WorkingGroupFormKind"}
@@ -25325,6 +25325,7 @@ components:
         hasSignedFile: {type: boolean}
         signatures: {type: array, items: {$ref: "#/components/schemas/WorkingGroupFormSignature"}}
         onPaper: {type: boolean}
+        withRequest: {type: boolean, description: "An advance that goes to HTU together with the Projektantrag of its project. It can be signed once the project is approved and is sent with `sendWorkingGroupForm` of the Projektantrag."}
         waitingFor: {type: string, enum: [recipient, management], nullable: true, description: "Whose signature is missing while the form is `sign`; empty once it is complete."}
         sentAt: {type: string, format: date-time, nullable: true}
         sentBy: {allOf: [{$ref: "#/components/schemas/WorkingGroupPerson"}], nullable: true}

@@ -220,6 +220,7 @@ interface AdvanceValues {
 export function AdvanceDialog({ project, onClose }: { project: WorkingGroupProject; onClose: () => void }) {
   const notify = useNotify();
   const today = dateInAppTimeZone(new Date());
+  const early = project.status === 'draft' || project.status === 'returned';
   const max = toCents(project.totals.planned);
   const { control, register, handleSubmit, watch, formState } = useForm<AdvanceValues>({
     defaultValues: {
@@ -241,7 +242,11 @@ export function AdvanceDialog({ project, onClose }: { project: WorkingGroupProje
   const submit = handleSubmit((values) =>
     save.mutate(values, {
       onSuccess: () => {
-        notify({ kind: 'success', title: 'The form is filled in', subtitle: 'Sign it next.' });
+        notify({
+          kind: 'success',
+          title: 'The form is filled in',
+          subtitle: early ? 'You sign it once management approved the project.' : 'Sign it next.',
+        });
         onClose();
       },
     }),
@@ -261,6 +266,7 @@ export function AdvanceDialog({ project, onClose }: { project: WorkingGroupProje
         <TextInput
           id="wg-adv-amount"
           labelText="Amount"
+          helperText={`A part is enough. At most ${formatCents(max)}.`}
           inputMode="decimal"
           invalid={Boolean(formState.errors.amount)}
           invalidText={formState.errors.amount?.message}
@@ -300,6 +306,7 @@ export function AdvanceDialog({ project, onClose }: { project: WorkingGroupProje
             : 'That is short: HTU usually transfers three working days before.'}
         </p>
       )}
+      <p className="wg-helper">HTU gives advances sparingly, usually for events. For anything else ask it first.</p>
       <TextInput
         id="wg-adv-iban"
         labelText="Your IBAN"

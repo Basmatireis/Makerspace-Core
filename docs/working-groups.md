@@ -181,13 +181,20 @@ HTU Graz pays only against its own signed forms. The app fills in HTU's **origin
 | ------------------------------------- | ---------------------------------------------------------- | ------------------------------------------- |
 | Projektantrag (`project_request`)     | a project that HTU decides                                 | management                                  |
 | Eingangsrechnung (`incoming_invoice`) | every invoice: money back, paid by HTU, or from an advance | management                                  |
-| Vorschussantrag (`advance`)           | an advance for a running project                           | whoever gets the money, then the management |
+| Vorschussantrag (`advance`)           | an advance for a project, for all of the costs or a part   | whoever gets the money, then the management |
 
 **The way of a form** is `sign` → `sent` → `done`, or `returned` / `declined` by HTU.
 
 1. **Download, sign, upload.** The app never draws a signature. The person downloads the filled PDF, signs it with an official digital signature (ID Austria) and uploads it. The upload is refused without a signature (`form_not_signed`), with a changed file (`form_signature_broken`) and when the values on it are not those of the form (`form_does_not_match`). A signature that is not a qualified one is accepted with a warning. The check reads what the file itself says; it does not ask the issuer whether a certificate was revoked. "The management" is any holder of `working_group_finances.manage`.
 2. **Send.** After a confirmation the app mails the signed form with its attachments to the wiRef address (Settings › Sales & invoicing › Invoicing; 409 `wiref_not_configured` without one). Attachments of a Projektantrag are the cost plan ([PDF template](pdf-templates.md)), the offers, the files of the planned purchases and the awareness concept; those of an Eingangsrechnung are the invoices. A form can also be signed and handed in **on paper** (`onPaper`); then nothing is mailed.
 3. **Answer.** HTU's answer comes by e-mail or bank transfer, so a finance manager records it: the money arrived, sent back with a reason (correct it, sign it again), or declined.
+
+**Advance.** HTU takes the Vorschussantrag together with the Projektantrag or later. Both work:
+
+- **With the Projektantrag** (`withRequest`): "We need an advance" on a project puts the Vorschussantrag on the hand-in checklist (`advance_missing`; `advance_outdated` when it asks for more than the plan or the transfer day is over). It is filled in with the plan, signed once the management approved the project (the recipient first), and leaves in the same mail; the Projektantrag is not sent before (409 `advance_unsigned`). When HTU sends the Projektantrag back or declines it, that holds for the advance, too. Adding or withdrawing an advance changes the "Vorschuss" field, so a Projektantrag that was signed but not sent needs a new signature. The form carries no project number, because HTU has not given one yet.
+- **Later**, while the project runs and has a number: the form goes to HTU on its own.
+
+A project has one open advance, paid to the person who asks. An unsent advance is deleted when the management declines the project or HTU does not decide it.
 
 **Invoices.** "Hand in the invoice" makes an Eingangsrechnung from one invoice and the purchases it covers. A person's invoices for the same project can share a form (up to 8) while it is unsigned. The **original** is the form in which the invoice arrived: a mail or PDF is the original as a file, a paper invoice has to be handed in on paper, and the app says so until it is done. Withdrawing a form opens its purchases again.
 
