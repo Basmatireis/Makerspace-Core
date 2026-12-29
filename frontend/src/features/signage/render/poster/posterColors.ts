@@ -17,7 +17,6 @@ const LIGHT = {
   muted: '#77738f',
   highlight: REFERENCE_PRIMARY,
   break: REFERENCE_PRIMARY,
-  breakLine: '#6d69b8',
   breakMuted: '#c4c0ec',
 } as const;
 const DARK: Record<keyof typeof LIGHT, string> = {
@@ -30,7 +29,6 @@ const DARK: Record<keyof typeof LIGHT, string> = {
   muted: '#77738f',
   highlight: '#b8b2ff',
   break: '#443f94',
-  breakLine: '#6d69b8',
   breakMuted: '#c4c0ec',
 };
 const INK = LIGHT.text;
