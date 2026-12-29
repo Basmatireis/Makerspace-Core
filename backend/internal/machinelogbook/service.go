@@ -402,8 +402,11 @@ type FilamentSpool struct {
 	MountedOn                                    *SpoolMount
 	Identifiers                                  []FilamentSpoolIdentifier
 	Attention                                    []Attention
-	Version                                      int64
-	CreatedAt, UpdatedAt                         time.Time
+	// AcceptedReading is what a printer reads from the spool although its article says otherwise, once staff
+	// said that this is fine.
+	AcceptedReading      *string
+	Version              int64
+	CreatedAt, UpdatedAt time.Time
 	// materialDeleted: the article is in the recycle bin, so the spool is hidden.
 	materialDeleted bool
 }

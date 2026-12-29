@@ -21,6 +21,7 @@
 
 export * from './academicBreak';
 export * from './academicBreakList';
+export * from './acceptFilamentSpoolReadingRequest';
 export * from './account';
 export * from './accountMutationResult';
 export * from './accountPreference';
@@ -116,6 +117,7 @@ export * from './cashMovementKind';
 export * from './cashMovementPage';
 export * from './cashMovementReason';
 export * from './cashRegister';
+export * from './changeFilamentSpoolArticleRequest';
 export * from './changeMembershipRequest';
 export * from './changeOwnPasswordRequest';
 export * from './closeWorkingGroupTicketRequest';

@@ -13,6 +13,7 @@ import (
 )
 
 type Querier interface {
+	AcceptSpoolReading(ctx context.Context, arg AcceptSpoolReadingParams) (FilamentSpool, error)
 	ActivatePricingSnapshot(ctx context.Context, arg ActivatePricingSnapshotParams) (MachineJob, error)
 	ActiveOrganizationExists(ctx context.Context, id uuid.UUID) (bool, error)
 	ActiveSpoolLabelTaken(ctx context.Context, arg ActiveSpoolLabelTakenParams) (bool, error)
@@ -176,6 +177,7 @@ type Querier interface {
 	// Locks the variant FOR NO KEY UPDATE: articles reading its name (FOR SHARE) wait, foreign-key checks do not.
 	GetMaterialTypeVariantForRename(ctx context.Context, arg GetMaterialTypeVariantForRenameParams) (MaterialTypeVariant, error)
 	GetMaterialTypeVariantForUpdate(ctx context.Context, arg GetMaterialTypeVariantForUpdateParams) (MaterialTypeVariant, error)
+	GetOpenSpoolMountForUpdate(ctx context.Context, spoolID uuid.UUID) (uuid.UUID, error)
 	GetOrderItemSaleTransaction(ctx context.Context, orderItemID *uuid.UUID) (InventoryTransaction, error)
 	GetOrganization(ctx context.Context, id uuid.UUID) (Organization, error)
 	GetOrganizationDetail(ctx context.Context, id uuid.UUID) (GetOrganizationDetailRow, error)
@@ -332,6 +334,8 @@ type Querier interface {
 	ListRunsDeletedWithJob(ctx context.Context, arg ListRunsDeletedWithJobParams) ([]MachineRun, error)
 	// Jobs before their runs, the order every job operation locks in.
 	ListRunsInLockOrder(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
+	// Every run whose recorded material comes from a spool now, with what it used; jobs before their runs.
+	ListRunsOnSpool(ctx context.Context, spoolID uuid.UUID) ([]ListRunsOnSpoolRow, error)
 	// The runs whose recorded material comes from a spool now, the latest first.
 	ListSpoolPrints(ctx context.Context, spoolID uuid.UUID) ([]ListSpoolPrintsRow, error)
 	// Active rates of one type in the pricing groups where the other type has none, neither the group's own nor a normal one.
@@ -361,8 +365,11 @@ type Querier interface {
 	MaterialTypeIsReferenced(ctx context.Context, id uuid.UUID) (bool, error)
 	// True while an article (deleted ones included) or an active pricing rule uses the variant.
 	MaterialTypeVariantIsReferenced(ctx context.Context, id uuid.UUID) (bool, error)
+	// Mounts a spool where another one was unmounted in the same transaction.
+	MountSpoolInFreedSlot(ctx context.Context, arg MountSpoolInFreedSlotParams) error
 	// The active rates of a variant become the rates of the type it is made into.
 	MovePricingRulesOfVariantToType(ctx context.Context, arg MovePricingRulesOfVariantToTypeParams) (int64, error)
+	MoveSpoolIdentifiers(ctx context.Context, arg MoveSpoolIdentifiersParams) error
 	MoveVariantMaterialToType(ctx context.Context, arg MoveVariantMaterialToTypeParams) error
 	NextMachineJobSequence(ctx context.Context) (int64, error)
 	NextMachineRunSequence(ctx context.Context) (int64, error)

@@ -198,6 +198,7 @@ var Tables = []Table{
 		"notes":                 Cleared,
 		"lifecycle":             System,
 		"retired_outcome":       System,
+		"accepted_reading":      Catalog,
 	}},
 	{Name: "file_blob_deletions", Emptied: EmptiedStorageQueue},
 	{Name: "files", Columns: map[string]Treatment{

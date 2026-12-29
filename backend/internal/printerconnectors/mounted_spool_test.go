@@ -129,3 +129,52 @@ func TestPrintsMoveToAnotherSpool(t *testing.T) {
 		t.Fatalf("usages = %v", usages)
 	}
 }
+
+func TestSpoolGetsTheRightArticle(t *testing.T) {
+	h := newIngestHarness(t)
+	t0 := time.Now().UTC().Truncate(time.Second).Add(-3 * time.Hour)
+	slot := "0"
+	wrong := h.mountSpool("Wrong", &slot, t0.Add(-time.Hour))
+	other := h.mountSpool("Right", nil, t0.Add(-time.Hour))
+	tray := newTrayUUID()
+	if _, err := h.logbook.AddFilamentSpoolIdentifier(t.Context(), h.principal, wrong, "bambu_tray_uuid", tray, nil); err != nil {
+		t.Fatal(err)
+	}
+	run := h.taggedPrint("Wrong", slot, "", "40", t0)
+	right := h.materialOfSpool(other)
+	before, err := h.logbook.GetFilamentSpool(t.Context(), h.principal, wrong)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := func(p authorization.Principal, version int64) (machinelogbook.FilamentSpool, error) {
+		return h.logbook.ChangeSpoolArticle(t.Context(), p, wrong, right, version, nil)
+	}
+	reader := authorization.Principal{AccountID: h.principal.AccountID, PersonID: h.principal.PersonID}
+	if _, err = change(reader, before.Version); !apperror.IsCode(err, "permission_denied") {
+		t.Fatal(err)
+	}
+	if _, err = change(h.principal, before.Version+1); !apperror.IsCode(err, apperror.StaleWrite.Code) {
+		t.Fatal(err)
+	}
+	after, err := change(h.principal, before.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.MaterialID != right || after.RemainingQuantity != "960" || len(after.Identifiers) != 1 ||
+		after.MountedOn == nil || after.MountedOn.SlotID != before.MountedOn.SlotID {
+		t.Fatalf("%+v", after)
+	}
+	if usages, _ := h.activeUsages(run); len(usages) != 1 || usages[after.ID] != "40.000" {
+		t.Fatalf("usages = %v", usages)
+	}
+	old, err := h.logbook.GetFilamentSpool(t.Context(), h.principal, wrong)
+	if err != nil || old.Lifecycle != machinelogbook.SpoolArchived || h.remaining(wrong) != "0" {
+		t.Fatalf("%v %+v", err, old)
+	}
+
+	reading := "PLA Matte|FF0000"
+	accepted, err := h.logbook.AcceptSpoolReading(t.Context(), h.principal, after.ID, &reading, after.Version, nil)
+	if err != nil || accepted.AcceptedReading == nil || *accepted.AcceptedReading != reading {
+		t.Fatalf("%v %+v", err, accepted)
+	}
+}

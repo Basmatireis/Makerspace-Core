@@ -13,6 +13,43 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const acceptSpoolReading = `-- name: AcceptSpoolReading :one
+UPDATE filament_spools SET accepted_reading=$1, version=version+1, updated_at=now()
+WHERE id=$2 AND version=$3 AND lifecycle='active' RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by, accepted_reading
+`
+
+type AcceptSpoolReadingParams struct {
+	Reading         *string
+	ID              uuid.UUID
+	ExpectedVersion int64
+}
+
+func (q *Queries) AcceptSpoolReading(ctx context.Context, arg AcceptSpoolReadingParams) (FilamentSpool, error) {
+	row := q.db.QueryRow(ctx, acceptSpoolReading, arg.Reading, arg.ID, arg.ExpectedVersion)
+	var i FilamentSpool
+	err := row.Scan(
+		&i.ID,
+		&i.DisplayID,
+		&i.TareWeightG,
+		&i.AcquiredOn,
+		&i.AcquisitionReference,
+		&i.StorageLocation,
+		&i.Notes,
+		&i.Lifecycle,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ArchivedAt,
+		&i.MaterialID,
+		&i.InitialNetWeightG,
+		&i.RetiredOutcome,
+		&i.RetiredQuantity,
+		&i.RetiredBy,
+		&i.AcceptedReading,
+	)
+	return i, err
+}
+
 const activatePricingSnapshot = `-- name: ActivatePricingSnapshot :one
 UPDATE machine_jobs SET active_pricing_snapshot_id = $1, pricing_status = $2,
     calculated_price = $3, effective_price = $4, version = version + 1, billing_revision = billing_revision + 1, updated_at = now()
@@ -270,7 +307,7 @@ func (q *Queries) BumpConnectorsOfDeletedMachine(ctx context.Context, machineID 
 
 const bumpFilamentSpoolVersion = `-- name: BumpFilamentSpoolVersion :one
 UPDATE filament_spools SET version=version+1, updated_at=now()
-WHERE id=$1 AND version=$2 RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by
+WHERE id=$1 AND version=$2 RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by, accepted_reading
 `
 
 type BumpFilamentSpoolVersionParams struct {
@@ -299,6 +336,7 @@ func (q *Queries) BumpFilamentSpoolVersion(ctx context.Context, arg BumpFilament
 		&i.RetiredOutcome,
 		&i.RetiredQuantity,
 		&i.RetiredBy,
+		&i.AcceptedReading,
 	)
 	return i, err
 }
@@ -1091,7 +1129,7 @@ const createFilamentSpool = `-- name: CreateFilamentSpool :one
 INSERT INTO filament_spools (id, display_id, material_id, initial_net_weight_g, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes)
 VALUES ($1, $2, $3, $4, $5, $6,
     $7, $8, $9)
-RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by
+RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by, accepted_reading
 `
 
 type CreateFilamentSpoolParams struct {
@@ -1137,6 +1175,7 @@ func (q *Queries) CreateFilamentSpool(ctx context.Context, arg CreateFilamentSpo
 		&i.RetiredOutcome,
 		&i.RetiredQuantity,
 		&i.RetiredBy,
+		&i.AcceptedReading,
 	)
 	return i, err
 }
@@ -2470,7 +2509,7 @@ func (q *Queries) GetDeletedMachineRunForUpdate(ctx context.Context, id uuid.UUI
 
 const getFilamentSpool = `-- name: GetFilamentSpool :one
 SELECT s.id, s.display_id, s.material_id, s.initial_net_weight_g, s.lifecycle, s.archived_at, s.retired_outcome, s.retired_quantity,
-       s.tare_weight_g, s.acquired_on, s.acquisition_reference, s.storage_location, s.notes, s.version, s.created_at, s.updated_at,
+       s.tare_weight_g, s.acquired_on, s.acquisition_reference, s.storage_location, s.notes, s.accepted_reading, s.version, s.created_at, s.updated_at,
        m.display_id AS material_display_id, m.name AS material_name, mt.name AS material_type_name, m.color_name, m.color_hex, m.unit,
        m.manufacturer, m.deleted_at AS material_deleted_at,
        filament_spool_remaining(s.id)::numeric AS remaining_quantity,
@@ -2523,6 +2562,7 @@ type GetFilamentSpoolRow struct {
 	AcquisitionReference *string
 	StorageLocation      *string
 	Notes                *string
+	AcceptedReading      *string
 	Version              int64
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
@@ -2564,6 +2604,7 @@ func (q *Queries) GetFilamentSpool(ctx context.Context, id uuid.UUID) (GetFilame
 		&i.AcquisitionReference,
 		&i.StorageLocation,
 		&i.Notes,
+		&i.AcceptedReading,
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -2591,7 +2632,7 @@ func (q *Queries) GetFilamentSpool(ctx context.Context, id uuid.UUID) (GetFilame
 }
 
 const getFilamentSpoolForUpdate = `-- name: GetFilamentSpoolForUpdate :one
-SELECT id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by FROM filament_spools WHERE id=$1 FOR UPDATE
+SELECT id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by, accepted_reading FROM filament_spools WHERE id=$1 FOR UPDATE
 `
 
 func (q *Queries) GetFilamentSpoolForUpdate(ctx context.Context, id uuid.UUID) (FilamentSpool, error) {
@@ -2615,6 +2656,7 @@ func (q *Queries) GetFilamentSpoolForUpdate(ctx context.Context, id uuid.UUID) (
 		&i.RetiredOutcome,
 		&i.RetiredQuantity,
 		&i.RetiredBy,
+		&i.AcceptedReading,
 	)
 	return i, err
 }
@@ -3291,6 +3333,17 @@ func (q *Queries) GetMaterialTypeVariantForUpdate(ctx context.Context, arg GetMa
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const getOpenSpoolMountForUpdate = `-- name: GetOpenSpoolMountForUpdate :one
+SELECT slot_id FROM printer_spool_assignments WHERE spool_id=$1::uuid AND unmounted_at IS NULL FOR UPDATE
+`
+
+func (q *Queries) GetOpenSpoolMountForUpdate(ctx context.Context, spoolID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getOpenSpoolMountForUpdate, spoolID)
+	var slot_id uuid.UUID
+	err := row.Scan(&slot_id)
+	return slot_id, err
 }
 
 const getOrderItemSaleTransaction = `-- name: GetOrderItemSaleTransaction :one
@@ -5025,7 +5078,7 @@ func (q *Queries) ListFilamentSpoolTransactions(ctx context.Context, arg ListFil
 
 const listFilamentSpools = `-- name: ListFilamentSpools :many
 SELECT s.id, s.display_id, s.material_id, s.initial_net_weight_g, s.lifecycle, s.archived_at, s.retired_outcome, s.retired_quantity,
-       s.tare_weight_g, s.acquired_on, s.acquisition_reference, s.storage_location, s.notes, s.version, s.created_at, s.updated_at,
+       s.tare_weight_g, s.acquired_on, s.acquisition_reference, s.storage_location, s.notes, s.accepted_reading, s.version, s.created_at, s.updated_at,
        m.display_id AS material_display_id, m.name AS material_name, mt.name AS material_type_name, m.color_name, m.color_hex, m.unit,
        m.manufacturer, m.deleted_at AS material_deleted_at,
        filament_spool_remaining(s.id)::numeric AS remaining_quantity,
@@ -5109,6 +5162,7 @@ type ListFilamentSpoolsRow struct {
 	AcquisitionReference *string
 	StorageLocation      *string
 	Notes                *string
+	AcceptedReading      *string
 	Version              int64
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
@@ -5166,6 +5220,7 @@ func (q *Queries) ListFilamentSpools(ctx context.Context, arg ListFilamentSpools
 			&i.AcquisitionReference,
 			&i.StorageLocation,
 			&i.Notes,
+			&i.AcceptedReading,
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -8334,6 +8389,41 @@ func (q *Queries) ListRunsInLockOrder(ctx context.Context, ids []uuid.UUID) ([]u
 	return items, nil
 }
 
+const listRunsOnSpool = `-- name: ListRunsOnSpool :many
+SELECT r.id AS run_id, sum(u.quantity)::numeric AS quantity
+FROM machine_run_usages u
+JOIN machine_runs r ON r.id = u.run_id AND r.deleted_at IS NULL
+WHERE u.spool_id = $1::uuid AND u.active
+GROUP BY r.id
+ORDER BY r.job_id NULLS FIRST, r.id
+`
+
+type ListRunsOnSpoolRow struct {
+	RunID    uuid.UUID
+	Quantity pgtype.Numeric
+}
+
+// Every run whose recorded material comes from a spool now, with what it used; jobs before their runs.
+func (q *Queries) ListRunsOnSpool(ctx context.Context, spoolID uuid.UUID) ([]ListRunsOnSpoolRow, error) {
+	rows, err := q.db.Query(ctx, listRunsOnSpool, spoolID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRunsOnSpoolRow{}
+	for rows.Next() {
+		var i ListRunsOnSpoolRow
+		if err := rows.Scan(&i.RunID, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSpoolPrints = `-- name: ListSpoolPrints :many
 SELECT r.id AS run_id, r.display_id AS run_display_id, r.file_name, r.job_id, j.display_id AS job_display_id, m.name AS machine_name,
        COALESCE(r.ended_at, r.started_at, r.first_observed_at)::timestamptz AS printed_at, sum(u.quantity)::numeric AS quantity_g
@@ -8961,6 +9051,30 @@ func (q *Queries) MaterialTypeVariantIsReferenced(ctx context.Context, id uuid.U
 	return referenced, err
 }
 
+const mountSpoolInFreedSlot = `-- name: MountSpoolInFreedSlot :exec
+INSERT INTO printer_spool_assignments (id, slot_id, spool_id, mounted_at, mounted_by_account_id, source)
+SELECT $1, $2, $3, max(unmounted_at), $4, 'manual'
+FROM printer_spool_assignments WHERE slot_id=$2
+`
+
+type MountSpoolInFreedSlotParams struct {
+	ID             uuid.UUID
+	SlotID         uuid.UUID
+	SpoolID        *uuid.UUID
+	ActorAccountID *uuid.UUID
+}
+
+// Mounts a spool where another one was unmounted in the same transaction.
+func (q *Queries) MountSpoolInFreedSlot(ctx context.Context, arg MountSpoolInFreedSlotParams) error {
+	_, err := q.db.Exec(ctx, mountSpoolInFreedSlot,
+		arg.ID,
+		arg.SlotID,
+		arg.SpoolID,
+		arg.ActorAccountID,
+	)
+	return err
+}
+
 const movePricingRulesOfVariantToType = `-- name: MovePricingRulesOfVariantToType :execrows
 UPDATE pricing_rules SET material_type_id = $1, material_type_variant_id = NULL, version = version + 1, updated_at = now()
 WHERE material_type_variant_id = $2 AND active
@@ -8978,6 +9092,20 @@ func (q *Queries) MovePricingRulesOfVariantToType(ctx context.Context, arg MoveP
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const moveSpoolIdentifiers = `-- name: MoveSpoolIdentifiers :exec
+UPDATE filament_spool_identifiers SET spool_id=$1 WHERE spool_id=$2 AND retired_at IS NULL
+`
+
+type MoveSpoolIdentifiersParams struct {
+	ToSpoolID   uuid.UUID
+	FromSpoolID uuid.UUID
+}
+
+func (q *Queries) MoveSpoolIdentifiers(ctx context.Context, arg MoveSpoolIdentifiersParams) error {
+	_, err := q.db.Exec(ctx, moveSpoolIdentifiers, arg.ToSpoolID, arg.FromSpoolID)
+	return err
 }
 
 const moveVariantMaterialToType = `-- name: MoveVariantMaterialToType :exec
@@ -9377,7 +9505,7 @@ func (q *Queries) ReplaceProcessMeasures(ctx context.Context, processID uuid.UUI
 const restoreFilamentSpool = `-- name: RestoreFilamentSpool :one
 UPDATE filament_spools SET lifecycle='active', archived_at=NULL, retired_outcome=NULL, retired_quantity=NULL, retired_by=NULL,
     display_id=$1, version=version+1, updated_at=now()
-WHERE id=$2 AND lifecycle='archived' RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by
+WHERE id=$2 AND lifecycle='archived' RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by, accepted_reading
 `
 
 type RestoreFilamentSpoolParams struct {
@@ -9406,6 +9534,7 @@ func (q *Queries) RestoreFilamentSpool(ctx context.Context, arg RestoreFilamentS
 		&i.RetiredOutcome,
 		&i.RetiredQuantity,
 		&i.RetiredBy,
+		&i.AcceptedReading,
 	)
 	return i, err
 }
@@ -9499,7 +9628,7 @@ func (q *Queries) RestoreSpoolIdentifiers(ctx context.Context, arg RestoreSpoolI
 const retireFilamentSpool = `-- name: RetireFilamentSpool :one
 UPDATE filament_spools SET lifecycle='archived', archived_at=$1, retired_outcome=$2,
     retired_quantity=$3, retired_by=$4, version=version+1, updated_at=now()
-WHERE id=$5 AND lifecycle='active' RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by
+WHERE id=$5 AND lifecycle='active' RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by, accepted_reading
 `
 
 type RetireFilamentSpoolParams struct {
@@ -9537,6 +9666,7 @@ func (q *Queries) RetireFilamentSpool(ctx context.Context, arg RetireFilamentSpo
 		&i.RetiredOutcome,
 		&i.RetiredQuantity,
 		&i.RetiredBy,
+		&i.AcceptedReading,
 	)
 	return i, err
 }
@@ -11174,7 +11304,7 @@ const updateFilamentSpool = `-- name: UpdateFilamentSpool :one
 UPDATE filament_spools SET tare_weight_g=$1, acquired_on=$2, acquisition_reference=$3,
     storage_location=$4, notes=$5, version=version+1, updated_at=now()
 WHERE id=$6 AND version=$7
-RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by
+RETURNING id, display_id, tare_weight_g, acquired_on, acquisition_reference, storage_location, notes, lifecycle, version, created_at, updated_at, archived_at, material_id, initial_net_weight_g, retired_outcome, retired_quantity, retired_by, accepted_reading
 `
 
 type UpdateFilamentSpoolParams struct {
@@ -11216,6 +11346,7 @@ func (q *Queries) UpdateFilamentSpool(ctx context.Context, arg UpdateFilamentSpo
 		&i.RetiredOutcome,
 		&i.RetiredQuantity,
 		&i.RetiredBy,
+		&i.AcceptedReading,
 	)
 	return i, err
 }

@@ -570,7 +570,7 @@ SELECT EXISTS (SELECT 1 FROM filament_spools WHERE lifecycle = 'active' AND disp
 
 -- name: GetFilamentSpool :one
 SELECT s.id, s.display_id, s.material_id, s.initial_net_weight_g, s.lifecycle, s.archived_at, s.retired_outcome, s.retired_quantity,
-       s.tare_weight_g, s.acquired_on, s.acquisition_reference, s.storage_location, s.notes, s.version, s.created_at, s.updated_at,
+       s.tare_weight_g, s.acquired_on, s.acquisition_reference, s.storage_location, s.notes, s.accepted_reading, s.version, s.created_at, s.updated_at,
        m.display_id AS material_display_id, m.name AS material_name, mt.name AS material_type_name, m.color_name, m.color_hex, m.unit,
        m.manufacturer, m.deleted_at AS material_deleted_at,
        filament_spool_remaining(s.id)::numeric AS remaining_quantity,
@@ -616,7 +616,7 @@ SELECT filament_spool_remaining(sqlc.arg(id))::numeric;
 
 -- name: ListFilamentSpools :many
 SELECT s.id, s.display_id, s.material_id, s.initial_net_weight_g, s.lifecycle, s.archived_at, s.retired_outcome, s.retired_quantity,
-       s.tare_weight_g, s.acquired_on, s.acquisition_reference, s.storage_location, s.notes, s.version, s.created_at, s.updated_at,
+       s.tare_weight_g, s.acquired_on, s.acquisition_reference, s.storage_location, s.notes, s.accepted_reading, s.version, s.created_at, s.updated_at,
        m.display_id AS material_display_id, m.name AS material_name, mt.name AS material_type_name, m.color_name, m.color_hex, m.unit,
        m.manufacturer, m.deleted_at AS material_deleted_at,
        filament_spool_remaining(s.id)::numeric AS remaining_quantity,
@@ -709,6 +709,10 @@ UPDATE filament_spools SET tare_weight_g=sqlc.narg(tare_weight_g), acquired_on=s
     storage_location=sqlc.narg(storage_location), notes=sqlc.narg(notes), version=version+1, updated_at=now()
 WHERE id=sqlc.arg(id) AND version=sqlc.arg(expected_version)
 RETURNING *;
+
+-- name: AcceptSpoolReading :one
+UPDATE filament_spools SET accepted_reading=sqlc.narg(reading), version=version+1, updated_at=now()
+WHERE id=sqlc.arg(id) AND version=sqlc.arg(expected_version) AND lifecycle='active' RETURNING *;
 
 -- name: BumpFilamentSpoolVersion :one
 UPDATE filament_spools SET version=version+1, updated_at=now()
@@ -2576,6 +2580,27 @@ LIMIT 200;
 -- name: ListRunsInLockOrder :many
 -- Jobs before their runs, the order every job operation locks in.
 SELECT id FROM machine_runs WHERE id = ANY(sqlc.arg(ids)::uuid[]) AND deleted_at IS NULL ORDER BY job_id NULLS FIRST, id;
+
+-- name: ListRunsOnSpool :many
+-- Every run whose recorded material comes from a spool now, with what it used; jobs before their runs.
+SELECT r.id AS run_id, sum(u.quantity)::numeric AS quantity
+FROM machine_run_usages u
+JOIN machine_runs r ON r.id = u.run_id AND r.deleted_at IS NULL
+WHERE u.spool_id = sqlc.arg(spool_id)::uuid AND u.active
+GROUP BY r.id
+ORDER BY r.job_id NULLS FIRST, r.id;
+
+-- name: MoveSpoolIdentifiers :exec
+UPDATE filament_spool_identifiers SET spool_id=sqlc.arg(to_spool_id) WHERE spool_id=sqlc.arg(from_spool_id) AND retired_at IS NULL;
+
+-- name: GetOpenSpoolMountForUpdate :one
+SELECT slot_id FROM printer_spool_assignments WHERE spool_id=sqlc.arg(spool_id)::uuid AND unmounted_at IS NULL FOR UPDATE;
+
+-- name: MountSpoolInFreedSlot :exec
+-- Mounts a spool where another one was unmounted in the same transaction.
+INSERT INTO printer_spool_assignments (id, slot_id, spool_id, mounted_at, mounted_by_account_id, source)
+SELECT sqlc.arg(id), sqlc.arg(slot_id), sqlc.arg(spool_id), max(unmounted_at), sqlc.narg(actor_account_id), 'manual'
+FROM printer_spool_assignments WHERE slot_id=sqlc.arg(slot_id);
 
 -- name: ListLastPurchases :many
 -- The latest purchase with a price per article.

@@ -12539,6 +12539,51 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /filament-spools/{spoolId}/article:
+    parameters:
+      - {name: spoolId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Filament Spools]
+      operationId: changeFilamentSpoolArticle
+      summary: Give a spool the article it really holds
+      description: >-
+        Requires `filament_spools.manage`, `inventory.correct` and `machine_jobs.edit`. A label names its article, so the
+        spool is replaced: a new one of the right article takes over the remaining filament, the prints, the identifiers
+        and the mount, and the old one is archived empty. Stock is corrected with inventory transactions, the jobs are
+        priced again and finalized orders stay as they are. Answers with the new spool. Audited as
+        `filament_spool.article_changed`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/ChangeFilamentSpoolArticleRequest"}}}}
+      responses:
+        "200": {description: The spool of the right article., content: {application/json: {schema: {$ref: "#/components/schemas/FilamentSpool"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /filament-spools/{spoolId}/accepted-reading:
+    parameters:
+      - {name: spoolId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Filament Spools]
+      operationId: acceptFilamentSpoolReading
+      summary: Say that a spool is right although a printer reads another filament from its tag
+      description: >-
+        Requires `filament_spools.manage`. Clients do not ask again as long as the printer reads the same. Audited as
+        `filament_spool.reading_accepted`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AcceptFilamentSpoolReadingRequest"}}}}
+      responses:
+        "200": {description: Spool updated., content: {application/json: {schema: {$ref: "#/components/schemas/FilamentSpool"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /filament-spools/{spoolId}/consumptions:
     parameters:
       - {name: spoolId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
@@ -26943,7 +26988,7 @@ components:
         One filament unit of one article. displayId is its label S-<TYPECODE>-<VARIANT>-<COLOUR>-<NN> (spools registered
         before keep S-<YEAR>-<NNNNNN>); it is unique among active spools. Archived spools are retired and sit in the
         recycle bin.
-      required: [id, displayId, materialId, materialDisplayId, materialName, materialTypeName, unit, initialNetWeightG, remainingQuantity, lifecycle, archivedAt, retiredOutcome, retiredQuantity, retiredByName, mounted, identifiers, attention, version, createdAt, updatedAt]
+      required: [id, displayId, materialId, materialDisplayId, materialName, materialTypeName, unit, initialNetWeightG, remainingQuantity, lifecycle, archivedAt, retiredOutcome, retiredQuantity, retiredByName, mounted, identifiers, attention, acceptedReading, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         displayId: {type: string, description: The spool label.}
@@ -26971,6 +27016,10 @@ components:
         mountedOn: {$ref: "#/components/schemas/FilamentSpoolMount"}
         identifiers: {type: array, items: {$ref: "#/components/schemas/FilamentSpoolIdentifier"}, description: Active identifiers.}
         attention: {type: array, items: {$ref: "#/components/schemas/InventoryAttention"}}
+        acceptedReading:
+          type: string
+          nullable: true
+          description: "What a printer reads from the tag although the article says otherwise, once staff said that this is fine: the filament and the colour as `PLA Basic|FF0000`."
         version: {$ref: "#/components/schemas/Version"}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
@@ -27055,6 +27104,22 @@ components:
         acquisitionReference: {type: string, maxLength: 200, nullable: true}
         storageLocation: {type: string, maxLength: 200, nullable: true}
         notes: {type: string, maxLength: 2000, nullable: true}
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+
+    ChangeFilamentSpoolArticleRequest:
+      type: object
+      additionalProperties: false
+      required: [materialId, expectedVersion]
+      properties:
+        materialId: {$ref: "#/components/schemas/UUIDv7"}
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+
+    AcceptFilamentSpoolReadingRequest:
+      type: object
+      additionalProperties: false
+      required: [reading, expectedVersion]
+      properties:
+        reading: {type: string, minLength: 1, maxLength: 200, nullable: true, description: "Null asks again."}
         expectedVersion: {$ref: "#/components/schemas/Version"}
 
     AddFilamentSpoolIdentifierRequest:

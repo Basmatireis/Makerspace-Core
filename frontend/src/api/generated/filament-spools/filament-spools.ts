@@ -19,7 +19,9 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
+  AcceptFilamentSpoolReadingRequest,
   AddFilamentSpoolIdentifierRequest,
+  ChangeFilamentSpoolArticleRequest,
   CorrectSpoolStockRequest,
   CreateFilamentSpoolRequest,
   FilamentSpool,
@@ -376,6 +378,56 @@ export const rebookFilamentSpoolPrints = async (spoolId: UUIDv7,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(rebookFilamentSpoolPrintsRequest)
+  }
+);}
+
+
+export const getChangeFilamentSpoolArticleUrl = (spoolId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/filament-spools/${spoolId}/article`
+}
+
+/**
+ * Requires `filament_spools.manage`, `inventory.correct` and `machine_jobs.edit`. A label names its article, so the spool is replaced: a new one of the right article takes over the remaining filament, the prints, the identifiers and the mount, and the old one is archived empty. Stock is corrected with inventory transactions, the jobs are priced again and finalized orders stay as they are. Answers with the new spool. Audited as `filament_spool.article_changed`.
+ * @summary Give a spool the article it really holds
+ */
+export const changeFilamentSpoolArticle = async (spoolId: UUIDv7,
+    changeFilamentSpoolArticleRequest: ChangeFilamentSpoolArticleRequest, options?: Parameters<typeof apiFetch>[1]): Promise<FilamentSpool> => {
+
+  return apiFetch<FilamentSpool>(getChangeFilamentSpoolArticleUrl(spoolId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(changeFilamentSpoolArticleRequest)
+  }
+);}
+
+
+export const getAcceptFilamentSpoolReadingUrl = (spoolId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/filament-spools/${spoolId}/accepted-reading`
+}
+
+/**
+ * Requires `filament_spools.manage`. Clients do not ask again as long as the printer reads the same. Audited as `filament_spool.reading_accepted`.
+ * @summary Say that a spool is right although a printer reads another filament from its tag
+ */
+export const acceptFilamentSpoolReading = async (spoolId: UUIDv7,
+    acceptFilamentSpoolReadingRequest: AcceptFilamentSpoolReadingRequest, options?: Parameters<typeof apiFetch>[1]): Promise<FilamentSpool> => {
+
+  return apiFetch<FilamentSpool>(getAcceptFilamentSpoolReadingUrl(spoolId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(acceptFilamentSpoolReadingRequest)
   }
 );}
 

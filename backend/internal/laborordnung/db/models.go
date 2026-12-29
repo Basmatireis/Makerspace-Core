@@ -583,6 +583,7 @@ type FilamentSpool struct {
 	RetiredOutcome       *string
 	RetiredQuantity      pgtype.Numeric
 	RetiredBy            *uuid.UUID
+	AcceptedReading      *string
 }
 
 type FilamentSpoolIdentifier struct {

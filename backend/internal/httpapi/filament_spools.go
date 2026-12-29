@@ -99,6 +99,7 @@ func spoolDTO(item machinelogbook.FilamentSpool) openapi.FilamentSpool {
 		MountedOn:            spoolMountDTO(item.MountedOn),
 		Identifiers:          spoolIdentifiersDTO(item.Identifiers),
 		Attention:            attentionDTO(item.Attention),
+		AcceptedReading:      nullableString(item.AcceptedReading),
 		Version:              item.Version,
 		CreatedAt:            item.CreatedAt,
 		UpdatedAt:            item.UpdatedAt,
@@ -479,6 +480,46 @@ func (s *Server) RebookFilamentSpoolPrints(
 		return nil, e
 	}
 	return openapi.RebookFilamentSpoolPrints204Response{}, nil
+}
+
+func (s *Server) ChangeFilamentSpoolArticle(
+	ctx context.Context,
+	r openapi.ChangeFilamentSpoolArticleRequestObject,
+) (openapi.ChangeFilamentSpoolArticleResponseObject, error) {
+	p, e := requirePrincipal(ctx)
+	if e != nil {
+		return nil, e
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	item, e := s.machineLogbook.ChangeSpoolArticle(
+		ctx, p, r.SpoolId, r.Body.MaterialId, r.Body.ExpectedVersion, requestIDPointer(ctx),
+	)
+	if e != nil {
+		return nil, e
+	}
+	return openapi.ChangeFilamentSpoolArticle200JSONResponse(spoolDTO(item)), nil
+}
+
+func (s *Server) AcceptFilamentSpoolReading(
+	ctx context.Context,
+	r openapi.AcceptFilamentSpoolReadingRequestObject,
+) (openapi.AcceptFilamentSpoolReadingResponseObject, error) {
+	p, e := requirePrincipal(ctx)
+	if e != nil {
+		return nil, e
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	item, e := s.machineLogbook.AcceptSpoolReading(
+		ctx, p, r.SpoolId, nullableStringPointer(r.Body.Reading), r.Body.ExpectedVersion, requestIDPointer(ctx),
+	)
+	if e != nil {
+		return nil, e
+	}
+	return openapi.AcceptFilamentSpoolReading200JSONResponse(spoolDTO(item)), nil
 }
 
 func (s *Server) ConsumeFilamentSpool(
