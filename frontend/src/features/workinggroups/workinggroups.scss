@@ -1903,6 +1903,17 @@
 // Forms for HTU and invoices
 // ---------------------------------------------------------------------------------------------------------------
 
+.wg-ksv {
+  display: grid;
+  justify-items: start;
+  gap: $spacing-05;
+  margin-block: $spacing-05;
+
+  > div {
+    inline-size: 100%;
+  }
+}
+
 .wg-files {
   list-style: none;
   margin: 0;

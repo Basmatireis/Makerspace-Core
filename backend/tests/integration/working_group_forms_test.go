@@ -141,6 +141,25 @@ func TestWorkingGroupInvoiceFormFromHandInToMoney(t *testing.T) {
 		t.Fatalf("joined = %+v, %v", form, err)
 	}
 
+	// The form names the makerspace, not the working group.
+	_, pdf, err := f.service.OpenFormPDF(ctx, f.member, form.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unit := htuforms.IncomingInvoiceData{Unit: htuforms.UnitReferat, UnitName: "Makerspace"}.Values()
+	unit.Checks = nil
+	if matches, known := htuforms.Matches(ctx, pdf, unit); !matches || !known {
+		t.Error("the form does not name the makerspace")
+	}
+
+	// Nobody signs a form without the name of the cost centre manager.
+	mergeExec(t, f.pool, `UPDATE working_group_finance_rules SET request_responsible_person_id = NULL`)
+	_, err = f.service.SignForm(ctx, f.finance, form.ID, form.Version, pdfUpload("signed.pdf"), nil)
+	requireAppError(t, err, http.StatusConflict, "form_responsible_missing")
+	_, err = f.service.SendForm(ctx, f.finance, form.ID, form.Version, true, nil)
+	requireAppError(t, err, http.StatusConflict, "form_responsible_missing")
+	mergeExec(t, f.pool, `UPDATE working_group_finance_rules SET request_responsible_person_id = $1`, f.finance.PersonID)
+
 	// Others of the group see the form without the account number and do not get its PDF; outsiders see nothing.
 	seen, err := f.service.GetForm(ctx, f.third, form.ID)
 	if err != nil || seen.IBAN != "" || seen.CanDownload || seen.CanEdit || seen.CanWithdraw {

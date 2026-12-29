@@ -17,7 +17,7 @@ func loadRequestDefaults(ctx context.Context, q *workinggroupsdb.Queries) (Reque
 		return RequestDefaults{}, err
 	}
 	return RequestDefaults{
-		UnitKind: row.RequestUnitKind, UnitName: row.RequestUnitName, AddGroupName: row.RequestAddGroupName,
+		UnitKind: row.RequestUnitKind, UnitName: row.RequestUnitName,
 		ResponsiblePerson: personRef(row.RequestResponsiblePersonID, row.ResponsibleDisplayName), Place: row.RequestPlace,
 	}, nil
 }
@@ -28,7 +28,7 @@ func validateDefaultsInput(ctx context.Context, q *workinggroupsdb.Queries, in R
 	default:
 		return in, apperror.InvalidField("request.unitKind")
 	}
-	name, err := validateText(in.UnitName, "request.unitName", 120, false)
+	name, err := validateText(in.UnitName, "request.unitName", 120, true)
 	if err != nil {
 		return in, err
 	}

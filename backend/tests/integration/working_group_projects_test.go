@@ -83,6 +83,7 @@ func newProjectFixture(t *testing.T, tag string) projectFixture {
 	t.Helper()
 	f := projectFixture{financeFixture: newFinanceFixture(t, tag), mail: &wirefStub{}}
 	f.service.WithWiRefMailer(f.mail)
+	mergeExec(t, f.pool, `UPDATE working_group_finance_rules SET request_responsible_person_id = $1`, f.finance.PersonID)
 	return f
 }
 
@@ -682,7 +683,7 @@ func TestWorkingGroupRequestDefaults(t *testing.T) {
 	}
 	in := workinggroups.FinanceRulesInput{
 		ExpectedVersion: rules.Version, ProjectThreshold: "100", OffersThreshold: "500",
-		Request: &workinggroups.RequestDefaultsInput{UnitKind: "uv", UnitName: "HTU Studi-Lab", AddGroupName: true, ResponsiblePersonID: &f.memberID, Place: "Graz", AwarenessEmail: "nobody"},
+		Request: &workinggroups.RequestDefaultsInput{UnitKind: "uv", UnitName: "HTU Studi-Lab", ResponsiblePersonID: &f.memberID, Place: "Graz", AwarenessEmail: "nobody"},
 	}
 	_, err = f.service.SetRules(ctx, f.finance, in, nil)
 	if !apperror.IsCode(err, "validation_failed") {
@@ -691,12 +692,15 @@ func TestWorkingGroupRequestDefaults(t *testing.T) {
 	in.Request.ResponsiblePersonID = &fin
 	_, err = f.service.SetRules(ctx, f.finance, in, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "validation_failed")
-	in.Request.AwarenessEmail = "awareness@example.test"
+	in.Request.AwarenessEmail, in.Request.UnitName = "awareness@example.test", " "
+	_, err = f.service.SetRules(ctx, f.finance, in, nil)
+	requireAppError(t, err, http.StatusUnprocessableEntity, "validation_failed")
+	in.Request.UnitName = "HTU Studi-Lab"
 	rules, err = f.service.SetRules(ctx, f.finance, in, nil)
 	if err != nil || rules.Request.UnitKind != "uv" || rules.Request.ResponsiblePerson == nil || rules.Request.Place != "Graz" || rules.Request.AwarenessEmail != "awareness@example.test" {
 		t.Fatalf("rules: %+v %v", rules, err)
 	}
-	mergeExec(t, f.pool, `UPDATE working_group_finance_rules SET request_responsible_person_id = NULL, awareness_email = ''`)
+	mergeExec(t, f.pool, `UPDATE working_group_finance_rules SET request_responsible_person_id = NULL, awareness_email = '', request_unit_kind = 'referat', request_unit_name = 'Makerspace'`)
 }
 
 func TestPeopleMergeMovesWorkingGroupProjectRequesters(t *testing.T) {

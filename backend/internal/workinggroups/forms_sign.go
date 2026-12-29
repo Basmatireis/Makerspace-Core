@@ -53,13 +53,6 @@ func (s *Service) formValues(ctx context.Context, q *workinggroupsdb.Queries, p 
 		return htuforms.Values{}, err
 	}
 	unit, unitName := htuforms.Unit(defaults.RequestUnitKind), defaults.RequestUnitName
-	if defaults.RequestAddGroupName && row.GroupID != nil {
-		name, err := q.GetWorkingGroupName(ctx, *row.GroupID)
-		if err != nil {
-			return htuforms.Values{}, err
-		}
-		unitName = strings.TrimSpace(unitName + " " + name)
-	}
 	now := time.Now().In(s.location)
 	today, first, last := formDate(&now), defaults.ResponsibleFirstName, defaults.ResponsibleLastName
 	switch row.Kind {
@@ -176,6 +169,15 @@ func missingInvoiceFiles(form Form) error {
 	return nil
 }
 
+// requireResponsible refuses a form without the name of the cost centre manager: HTU does not take incomplete forms.
+func requireResponsible(ctx context.Context, q *workinggroupsdb.Queries) error {
+	defaults, err := q.GetWorkingGroupRequestDefaults(ctx)
+	if err == nil && defaults.RequestResponsiblePersonID == nil {
+		err = apperror.Conflicting("form_responsible_missing", "No cost centre manager is set in the finance rules")
+	}
+	return err
+}
+
 func unprocessable(code, message string) error {
 	return apperror.New(http.StatusUnprocessableEntity, code, message)
 }
@@ -214,6 +216,9 @@ func (s *Service) SignForm(
 	}
 	if !form.CanSign {
 		return Form{}, apperror.PermissionDenied
+	}
+	if err := requireResponsible(ctx, workinggroupsdb.New(s.pool)); err != nil {
+		return Form{}, err
 	}
 	if err := missingInvoiceFiles(form); err != nil {
 		return Form{}, err
