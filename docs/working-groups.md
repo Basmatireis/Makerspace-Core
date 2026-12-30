@@ -142,7 +142,7 @@ Finance managers set (Purchases › All groups › Rules and limits):
 
 - the **project threshold**: from this **total** a purchase or an order needs a project request (default €100),
 - the **offers threshold**: from this price **of one piece** an item needs three offers (default €500). Forty spools at €15 cost €600: that needs a project request, but no offers,
-- what stands on the Projektantrag for the unit and the responsible person,
+- what stands on every form for HTU for the unit (its kind and one name for all groups, "Makerspace" by default) and the cost centre manager; without that person no form can be signed or handed in on paper (409 `form_responsible_missing`), and the sign dialog asks for them,
 - the **awareness address**, which gets the awareness concepts of projects besides the wiRef,
 - the standing **project numbers** (number and label) of requests that were made outside the app,
 - the **PDFs of HTU** the app fills in, see [Forms of HTU](#forms-of-htu).
@@ -181,7 +181,7 @@ HTU Graz pays only against its own signed forms. The app fills in HTU's **origin
 | ------------------------------------- | ---------------------------------------------------------- | ------------------------------------------- |
 | Projektantrag (`project_request`)     | a project that HTU decides                                 | management                                  |
 | Eingangsrechnung (`incoming_invoice`) | every invoice: money back, paid by HTU, or from an advance | management                                  |
-| Vorschussantrag (`advance`)           | an advance for a running project                           | whoever gets the money, then the management |
+| Vorschussantrag (`advance`)           | an advance for a project, for all of the costs or a part   | whoever gets the money, then the management |
 
 **The way of a form** is `sign` → `sent` → `done`, or `returned` / `declined` by HTU.
 
@@ -189,9 +189,16 @@ HTU Graz pays only against its own signed forms. The app fills in HTU's **origin
 2. **Send.** After a confirmation the app mails the signed form with its attachments to the wiRef address (Settings › Sales & invoicing › Invoicing; 409 `wiref_not_configured` without one). Attachments of a Projektantrag are the cost plan ([PDF template](pdf-templates.md)), the offers, the files of the planned purchases and the awareness concept; those of an Eingangsrechnung are the invoices. A form can also be signed and handed in **on paper** (`onPaper`); then nothing is mailed.
 3. **Answer.** HTU's answer comes by e-mail or bank transfer, so a finance manager records it: the money arrived, sent back with a reason (correct it, sign it again), or declined.
 
+**Advance.** HTU takes the Vorschussantrag together with the Projektantrag or later. Both work:
+
+- **With the Projektantrag** (`withRequest`): "We need an advance" on a project puts the Vorschussantrag on the hand-in checklist (`advance_missing`; `advance_outdated` when it asks for more than the plan or the transfer day is over). It is filled in with the plan, signed once the management approved the project (the recipient first), and leaves in the same mail; the Projektantrag is not sent before (409 `advance_unsigned`). When HTU sends the Projektantrag back or declines it, that holds for the advance, too. Adding or withdrawing an advance changes the "Vorschuss" field, so a Projektantrag that was signed but not sent needs a new signature. The form carries no project number, because HTU has not given one yet.
+- **Later**, while the project runs and has a number: the form goes to HTU on its own.
+
+A project has one open advance, paid to the person who asks. An unsent advance is deleted when the management declines the project or HTU does not decide it.
+
 **Invoices.** "Hand in the invoice" makes an Eingangsrechnung from one invoice and the purchases it covers. A person's invoices for the same project can share a form (up to 8) while it is unsigned. The **original** is the form in which the invoice arrived: a mail or PDF is the original as a file, a paper invoice has to be handed in on paper, and the app says so until it is done. Withdrawing a form opens its purchases again.
 
-**Newer versions.** When HTU publishes a new form, a finance manager uploads it in the rules (`uploadWorkingGroupFormTemplate`). The app checks that every field it fills in still exists (422 `form_fields_missing` lists the missing ones). The built-in form can be restored at any time. PDFs people upload are read with a time limit and without network access.
+**Newer versions.** When HTU publishes a new form, a finance manager uploads it in the rules (`uploadWorkingGroupFormTemplate`). The app checks that every field it fills in still exists (422 `form_fields_missing` lists the missing ones). The built-in form can be restored at any time. PDFs people upload are read with a time limit and without network access. The font of HTU's forms knows Latin-1 only, so other characters are written differently on them (€ as EUR, č as c) and an emoji is left out; the app itself keeps the text as it was typed.
 
 **Account numbers.** An IBAN is typed for each form and never filled in from an earlier one. Only the payee, whoever created the form and finance managers see it and the PDF that shows it. When the money arrived or HTU declined, the IBAN and the signed copy that shows it are deleted; the same happens when the person is deleted.
 

@@ -48,7 +48,7 @@ type ProjectFields struct {
 	People           int
 	PlannedIncome    string
 	Alcohol          bool
-	// AdvanceRequested tells HTU on the Projektantrag that an advance will be asked for.
+	// AdvanceRequested: the project needs an advance. Its Vorschussantrag goes to HTU with the Projektantrag.
 	AdvanceRequested bool
 }
 
@@ -144,7 +144,6 @@ type ProjectHistoryEntry struct {
 type RequestDefaults struct {
 	UnitKind          string
 	UnitName          string
-	AddGroupName      bool
 	ResponsiblePerson *Person
 	Place             string
 	// AwarenessEmail gets the awareness concepts besides the wiRef address.
@@ -155,7 +154,6 @@ type RequestDefaults struct {
 type RequestDefaultsInput struct {
 	UnitKind            string
 	UnitName            string
-	AddGroupName        bool
 	ResponsiblePersonID *uuid.UUID
 	Place               string
 	AwarenessEmail      string

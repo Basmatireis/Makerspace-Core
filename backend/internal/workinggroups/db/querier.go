@@ -92,6 +92,7 @@ type Querier interface {
 	// The purchases of a deleted project, as long as nobody bought anything.
 	DeleteWorkingGroupProjectPurchases(ctx context.Context, projectID *uuid.UUID) error
 	DeleteWorkingGroupProjectRequest(ctx context.Context, id uuid.UUID) (int64, error)
+	DeleteWorkingGroupProjectUnsentAdvance(ctx context.Context, projectID *uuid.UUID) ([]*uuid.UUID, error)
 	// A stopped project needs neither its request nor its advance any more; invoices are still paid.
 	DeleteWorkingGroupProjectUnsentForms(ctx context.Context, projectID *uuid.UUID) ([]*uuid.UUID, error)
 	DeleteWorkingGroupPurchase(ctx context.Context, id uuid.UUID) (DeleteWorkingGroupPurchaseRow, error)
@@ -241,6 +242,8 @@ type Querier interface {
 	LockWorkingGroupIncome(ctx context.Context, id uuid.UUID) (LockWorkingGroupIncomeRow, error)
 	LockWorkingGroupInvoicePurchases(ctx context.Context, invoiceID *uuid.UUID) ([]LockWorkingGroupInvoicePurchasesRow, error)
 	LockWorkingGroupProject(ctx context.Context, id uuid.UUID) (LockWorkingGroupProjectRow, error)
+	// The advance of a project that nobody paid out or declined yet.
+	LockWorkingGroupProjectAdvance(ctx context.Context, projectID *uuid.UUID) (LockWorkingGroupProjectAdvanceRow, error)
 	LockWorkingGroupProjectItem(ctx context.Context, id uuid.UUID) (LockWorkingGroupProjectItemRow, error)
 	LockWorkingGroupPurchase(ctx context.Context, id uuid.UUID) (LockWorkingGroupPurchaseRow, error)
 	LockWorkingGroupPurchaseOrder(ctx context.Context, id uuid.UUID) (LockWorkingGroupPurchaseOrderRow, error)
@@ -281,6 +284,7 @@ type Querier interface {
 	ReleaseWorkingGroupInvoicePurchases(ctx context.Context, invoiceID *uuid.UUID) ([]uuid.UUID, error)
 	// Machines: the group that looks after them, their maintenance, their operating hours and their history.
 	RemoveMachineFromWorkingGroup(ctx context.Context, machineID uuid.UUID) (int64, error)
+	RenameWorkingGroupProjectAdvance(ctx context.Context, arg RenameWorkingGroupProjectAdvanceParams) error
 	// The plan was done: counting starts again.
 	RestartMachinePlan(ctx context.Context, arg RestartMachinePlanParams) error
 	ReturnWorkingGroupProjectAdvance(ctx context.Context, id uuid.UUID) error
@@ -291,6 +295,7 @@ type Querier interface {
 	SetWorkingGroupFormSent(ctx context.Context, arg SetWorkingGroupFormSentParams) (int64, error)
 	SetWorkingGroupFormSigned(ctx context.Context, arg SetWorkingGroupFormSignedParams) error
 	SetWorkingGroupPlaceStatus(ctx context.Context, arg SetWorkingGroupPlaceStatusParams) (int64, error)
+	SetWorkingGroupProjectAdvanceRequested(ctx context.Context, arg SetWorkingGroupProjectAdvanceRequestedParams) error
 	SetWorkingGroupProjectAwarenessFile(ctx context.Context, arg SetWorkingGroupProjectAwarenessFileParams) error
 	SetWorkingGroupProjectBudget(ctx context.Context, arg SetWorkingGroupProjectBudgetParams) error
 	SetWorkingGroupProjectItemOffersWaived(ctx context.Context, arg SetWorkingGroupProjectItemOffersWaivedParams) error
@@ -317,6 +322,8 @@ type Querier interface {
 	// Purchases of a stopped project that nobody has bought yet are declined.
 	StopWorkingGroupProjectPurchases(ctx context.Context, arg StopWorkingGroupProjectPurchasesParams) ([]uuid.UUID, error)
 	TouchWorkingGroupProject(ctx context.Context, id uuid.UUID) error
+	// The form is filled in again and needs new signatures.
+	UnsignWorkingGroupForm(ctx context.Context, id uuid.UUID) error
 	UpdateMachinePlan(ctx context.Context, arg UpdateMachinePlanParams) error
 	UpdateWorkingGroup(ctx context.Context, arg UpdateWorkingGroupParams) (int64, error)
 	UpdateWorkingGroupBudgetPeriod(ctx context.Context, arg UpdateWorkingGroupBudgetPeriodParams) (int64, error)

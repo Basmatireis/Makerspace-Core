@@ -93,7 +93,7 @@ func rulesDTO(v workinggroups.FinanceRules) openapi.WorkingGroupFinanceRules {
 	}
 	defaults := openapi.WorkingGroupRequestDefaults{
 		UnitKind: openapi.WorkingGroupProjectUnitKind(v.Request.UnitKind), UnitName: v.Request.UnitName,
-		AddGroupName: v.Request.AddGroupName, Place: v.Request.Place, AwarenessEmail: v.Request.AwarenessEmail,
+		Place: v.Request.Place, AwarenessEmail: v.Request.AwarenessEmail,
 	}
 	if v.Request.ResponsiblePerson != nil {
 		defaults.ResponsiblePerson = nullable.NewNullableWithValue(*workingGroupPersonDTO(v.Request.ResponsiblePerson))
@@ -668,7 +668,7 @@ func (s *Server) SetWorkingGroupFinanceRules(
 	}
 	if in := r.Body.Request; in != nil {
 		input.Request = &workinggroups.RequestDefaultsInput{
-			UnitKind: string(in.UnitKind), UnitName: in.UnitName, AddGroupName: in.AddGroupName, Place: in.Place,
+			UnitKind: string(in.UnitKind), UnitName: in.UnitName, Place: in.Place,
 		}
 		if in.AwarenessEmail != nil {
 			input.Request.AwarenessEmail = *in.AwarenessEmail

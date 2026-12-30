@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- how the amounts line up belongs to this list */
 import { useState } from 'react';
 import { Button, SkeletonText } from '@carbon/react';
 import type { InventoryTransaction, MaterialUnit } from '../../../api/generated/models';
@@ -11,6 +12,17 @@ const toneOf = (entry: InventoryTransaction) => {
   const delta = Number(entry.quantityDelta);
   if (entry.kind === 'spool_transfer') return undefined;
   return delta > 0 ? 'is-in' : delta < 0 && entry.kind === 'adjustment' ? 'is-lost' : undefined;
+};
+
+const decimalsOf = (text: string) => /\.(\d+)/.exec(text)?.[1].length ?? 0;
+
+/** The same amounts with the same number of decimals, so that they line up: "−800.00 g" above "−44.26 g". */
+export const alignAmounts = (texts: readonly string[]) => {
+  const most = Math.max(0, ...texts.map(decimalsOf));
+  return texts.map((text) => {
+    const missing = '0'.repeat(most - decimalsOf(text));
+    return missing ? text.replace(/^[^ ]+/, (number) => `${number}${number.includes('.') ? '' : '.'}${missing}`) : text;
+  });
 };
 
 /** What was booked on an article or a spool, newest first. */
@@ -31,17 +43,18 @@ export function History({
   if (entries.length === 0) return <p className="inv-quiet">Nothing booked yet.</p>;
   const sorted = [...entries].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
   const shown = all ? sorted : sorted.slice(0, FIRST);
+  const amounts = alignAmounts(shown.map((entry) => ledgerQuantityText(entry, unit, countLabel)));
   return (
     <>
       <ul className="inv-log">
-        {shown.map((entry) => (
+        {shown.map((entry, index) => (
           <li key={entry.id}>
             <span>{formatDate(entry.occurredAt)}</span>
             <span>
               {transactionKindLabel(entry)}
               {ledgerReferenceText(entry) && <small>{ledgerReferenceText(entry)}</small>}
             </span>
-            <b className={toneOf(entry)}>{ledgerQuantityText(entry, unit, countLabel)}</b>
+            <b className={toneOf(entry)}>{amounts[index]}</b>
           </li>
         ))}
       </ul>

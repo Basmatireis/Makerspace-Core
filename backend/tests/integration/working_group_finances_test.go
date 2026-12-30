@@ -1093,6 +1093,7 @@ func TestWorkingGroupRedactionRemovesPersonalDataInAnyStatusAndPeriod(t *testing
 	// A form on its way still needs its texts and files.
 	_, err = f.service.RedactPurchase(ctx, f.finance, id, version, true, true, nil)
 	requireAppError(t, err, http.StatusConflict, "working_group_purchase_state")
+	mergeExec(t, f.pool, `UPDATE working_group_finance_rules SET request_responsible_person_id = $1`, f.finance.PersonID)
 	for step := range 2 {
 		if step == 0 {
 			form, err = f.service.SendForm(ctx, f.finance, form.ID, form.Version, true, nil)

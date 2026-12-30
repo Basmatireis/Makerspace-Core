@@ -53,6 +53,8 @@ export interface WorkingGroupForm {
   hasSignedFile: boolean;
   signatures: WorkingGroupFormSignature[];
   onPaper: boolean;
+  /** An advance that goes to HTU together with the Projektantrag of its project. It can be signed once the project is approved and is sent with `sendWorkingGroupForm` of the Projektantrag. */
+  withRequest: boolean;
   /**
      * Whose signature is missing while the form is `sign`; empty once it is complete.
      * @nullable

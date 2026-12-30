@@ -181,7 +181,7 @@ func (s *Service) SetRules(
 				return err
 			}
 			if err := q.UpdateWorkingGroupRequestDefaults(ctx, workinggroupsdb.UpdateWorkingGroupRequestDefaultsParams{
-				UnitKind: defaults.UnitKind, UnitName: defaults.UnitName, AddGroupName: defaults.AddGroupName,
+				UnitKind: defaults.UnitKind, UnitName: defaults.UnitName,
 				ResponsiblePersonID: defaults.ResponsiblePersonID, Place: defaults.Place, AwarenessEmail: defaults.AwarenessEmail,
 			}); err != nil {
 				return err

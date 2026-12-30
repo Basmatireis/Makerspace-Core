@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -140,6 +141,25 @@ func TestWorkingGroupInvoiceFormFromHandInToMoney(t *testing.T) {
 	if form, err = f.service.CreateInvoiceForm(ctx, f.member, joined, nil); err != nil || len(form.Invoices) != 2 || form.Amount != "19.50" || form.Title != "Glue, Tape" {
 		t.Fatalf("joined = %+v, %v", form, err)
 	}
+
+	// The form names the makerspace, not the working group.
+	_, pdf, err := f.service.OpenFormPDF(ctx, f.member, form.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unit := htuforms.IncomingInvoiceData{Unit: htuforms.UnitReferat, UnitName: "Makerspace"}.Values()
+	unit.Checks = nil
+	if matches, known := htuforms.Matches(ctx, pdf, unit); !matches || !known {
+		t.Error("the form does not name the makerspace")
+	}
+
+	// Nobody signs a form without the name of the cost centre manager.
+	mergeExec(t, f.pool, `UPDATE working_group_finance_rules SET request_responsible_person_id = NULL`)
+	_, err = f.service.SignForm(ctx, f.finance, form.ID, form.Version, pdfUpload("signed.pdf"), nil)
+	requireAppError(t, err, http.StatusConflict, "form_responsible_missing")
+	_, err = f.service.SendForm(ctx, f.finance, form.ID, form.Version, true, nil)
+	requireAppError(t, err, http.StatusConflict, "form_responsible_missing")
+	mergeExec(t, f.pool, `UPDATE working_group_finance_rules SET request_responsible_person_id = $1`, f.finance.PersonID)
 
 	// Others of the group see the form without the account number and do not get its PDF; outsiders see nothing.
 	seen, err := f.service.GetForm(ctx, f.third, form.ID)
@@ -291,10 +311,10 @@ func TestWorkingGroupAdvanceFromRequestToSettlement(t *testing.T) {
 	p := f.project(t, "Festival", "300")
 	planned := f.planned(t, p, "300")
 	p = f.approve(t, f.submit(t, f.get(t, p.ID)), workinggroups.BudgetGroup)
+	p = f.handInRequest(t, p)
 	ask := workinggroups.AdvanceInput{ExpectedVersion: p.Version, Amount: "200", IBAN: "AT611904300234573201", NeededOn: *f.day(14)}
 	_, err := f.service.RequestProjectAdvance(ctx, f.lead, p.ID, ask, nil)
 	requireAppError(t, err, http.StatusConflict, "working_group_project_state")
-	p = f.handInRequest(t, p)
 	if p, err = f.service.RecordWiRefDecision(ctx, f.finance, p.ID, workinggroups.WiRefDecisionInput{ExpectedVersion: p.Version, Number: "PA-7"}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -368,6 +388,162 @@ func TestWorkingGroupAdvanceFromRequestToSettlement(t *testing.T) {
 	if p, err = f.service.ReopenProject(ctx, f.finance, p.ID, p.Version, nil); err != nil || p.Status != workinggroups.ProjectRunning {
 		t.Fatalf("reopened = %+v, %v", p, err)
 	}
+}
+
+// flagAdvance notes in the plan whether the project needs an advance.
+func (f projectFixture) flagAdvance(t *testing.T, p workinggroups.Project, title string, needed bool) workinggroups.Project {
+	t.Helper()
+	p, err := f.service.UpdateProject(testContext(t), f.lead, p.ID, workinggroups.UpdateProjectInput{
+		ExpectedVersion: p.Version, ProjectFields: workinggroups.ProjectFields{
+			Title: title, Goal: p.Goal, People: int(p.People), PlannedIncome: p.PlannedIncome, StartsOn: p.StartsOn, EndsOn: p.EndsOn,
+			Budget: p.Budget, AdvanceRequested: needed,
+		},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// An advance for a part of the costs is filled in with the plan, signed after the approval and leaves in the same mail
+// as the Projektantrag; what HTU says about that holds for both.
+func TestWorkingGroupAdvanceGoesWithTheRequest(t *testing.T) {
+	f := newProjectFixture(t, "wgform-both")
+	ctx := testContext(t)
+	p := f.flagAdvance(t, f.project(t, "Festival", "300"), "Festival", true)
+	if p.Checklist.Complete || !slices.Contains(p.Checklist.Open, "advance_missing") || !p.CanAskAdvance {
+		t.Fatalf("checklist = %+v, ask %v", p.Checklist, p.CanAskAdvance)
+	}
+	ask := workinggroups.AdvanceInput{ExpectedVersion: p.Version, Amount: "120", IBAN: "AT611904300234573201", NeededOn: *f.day(14)}
+	p, err := f.service.RequestProjectAdvance(ctx, f.lead, p.ID, ask, nil)
+	if err != nil || !p.Checklist.Complete {
+		t.Fatalf("asked = %+v, %v", p.Checklist, err)
+	}
+	p = f.flagAdvance(t, p, "Big festival", true)
+	form := formOf(t, p, workinggroups.FormAdvance)
+	if !form.WithRequest || form.CanSign || form.CanSend || form.Title != "Big festival" {
+		t.Fatalf("advance in the plan = %+v", form)
+	}
+	_, err = f.service.SignForm(ctx, f.lead, form.ID, form.Version, f.signed(t, f.lead, form, "Kim Example"), nil)
+	is(t, err, apperror.PermissionDenied)
+
+	p = f.approve(t, f.submit(t, p), workinggroups.BudgetGroup)
+	request := f.sign(t, f.finance, formOf(t, p, workinggroups.FormProjectRequest))
+	_, err = f.service.SendForm(ctx, f.finance, request.ID, request.Version, false, nil)
+	requireAppError(t, err, http.StatusConflict, "advance_unsigned")
+	_, err = f.service.SendForm(ctx, f.finance, request.ID, request.Version, true, nil)
+	requireAppError(t, err, http.StatusConflict, "advance_unsigned")
+	form = f.sign(t, f.finance, f.sign(t, f.lead, formOf(t, f.get(t, p.ID), workinggroups.FormAdvance)))
+	if form.WaitingFor != "" || form.CanSend {
+		t.Fatalf("signed advance = %+v", form)
+	}
+	_, err = f.service.SendForm(ctx, f.finance, form.ID, form.Version, false, nil)
+	requireAppError(t, err, http.StatusConflict, "working_group_form_state")
+	if _, err = f.service.SendForm(ctx, f.finance, request.ID, request.Version, false, nil); err != nil || f.mail.count() != 1 {
+		t.Fatalf("send: %v, %d mails", err, f.mail.count())
+	}
+	names, text := strings.Join(f.mail.sent[0].names(), "|"), strings.Join(f.mail.sent[0].paragraphs, " ")
+	if !strings.Contains(names, "Projektantrag Big festival.pdf|Vorschussantrag Big festival.pdf") || !strings.Contains(text, "120,00 €") {
+		t.Fatalf("mail %q %q", names, text)
+	}
+	p = f.get(t, p.ID)
+	form, request = formOf(t, p, workinggroups.FormAdvance), formOf(t, p, workinggroups.FormProjectRequest)
+	if form.Status != workinggroups.FormSent || form.CanAnswer {
+		t.Fatalf("sent along = %+v", form)
+	}
+	_, err = f.service.FinishForm(ctx, f.finance, form.ID, form.Version, nil)
+	requireAppError(t, err, http.StatusConflict, "working_group_form_state")
+
+	// HTU sends both back; approved again, both need new signatures.
+	if _, err = f.service.AnswerForm(ctx, f.finance, request.ID, request.Version, workinggroups.FormReturned, "Less", nil); err != nil {
+		t.Fatal(err)
+	}
+	p = f.get(t, p.ID)
+	if form = formOf(t, p, workinggroups.FormAdvance); form.Status != workinggroups.FormReturned || form.AnswerReason != "Less" || !form.CanEdit {
+		t.Fatalf("returned = %+v", form)
+	}
+	p = f.approve(t, f.submit(t, p), workinggroups.BudgetGroup)
+	if form = formOf(t, p, workinggroups.FormAdvance); form.WaitingFor != workinggroups.WaitingForRecipient || form.HasSignedFile || !form.WithRequest {
+		t.Fatalf("again = %+v", form)
+	}
+	// On paper: both signatures are noted, then both forms are handed in.
+	for range 2 {
+		if form, err = f.service.SendForm(ctx, f.finance, form.ID, form.Version, true, nil); err != nil || form.Status != workinggroups.FormSign {
+			t.Fatalf("on paper = %+v, %v", form, err)
+		}
+	}
+	p = f.handInRequest(t, p)
+	if form = formOf(t, p, workinggroups.FormAdvance); form.Status != workinggroups.FormSent || !form.OnPaper {
+		t.Fatalf("handed in = %+v", form)
+	}
+	if p, err = f.service.RecordWiRefDecision(ctx, f.finance, p.ID, workinggroups.WiRefDecisionInput{ExpectedVersion: p.Version, Number: "PA-8"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if form = formOf(t, p, workinggroups.FormAdvance); !form.CanAnswer || form.ProjectNumber != "PA-8" {
+		t.Fatalf("approved = %+v", form)
+	}
+	if form, err = f.service.FinishForm(ctx, f.finance, form.ID, form.Version, nil); err != nil || form.IBAN != "" {
+		t.Fatalf("arrived = %+v, %v", form, err)
+	}
+}
+
+// Changing one's mind about the advance: the Projektantrag names it, so its signature goes, and no account number stays.
+func TestWorkingGroupAdvanceWithdrawnBeforeTheRequest(t *testing.T) {
+	f := newProjectFixture(t, "wgform-less")
+	ctx := testContext(t)
+	ask := func(p workinggroups.Project) workinggroups.Project {
+		t.Helper()
+		p, err := f.service.RequestProjectAdvance(ctx, f.lead, p.ID, workinggroups.AdvanceInput{
+			ExpectedVersion: p.Version, Amount: "300", IBAN: "AT611904300234573201", NeededOn: *f.day(14),
+		}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	p := ask(f.project(t, "Festival", "300"))
+	if !p.AdvanceRequested {
+		t.Fatal("asking does not note the advance")
+	}
+	item := p.Items[0]
+	if _, err := f.service.UpdateProjectItem(ctx, f.lead, p.ID, item.ID, workinggroups.ProjectItemInput{Text: "Part", Quantity: 1, UnitPrice: "200"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if p = f.get(t, p.ID); !slices.Contains(p.Checklist.Open, "advance_outdated") {
+		t.Fatalf("more than the plan: %+v", p.Checklist)
+	}
+	if p = f.flagAdvance(t, p, "Festival", false); p.Advance != nil || !p.Checklist.Complete {
+		t.Fatalf("without = %+v", p)
+	}
+
+	p = f.approve(t, f.submit(t, p), workinggroups.BudgetGroup)
+	request := f.sign(t, f.finance, formOf(t, p, workinggroups.FormProjectRequest))
+	p, err := f.service.RequestProjectAdvance(ctx, f.lead, p.ID, workinggroups.AdvanceInput{
+		ExpectedVersion: f.get(t, p.ID).Version, Amount: "50", IBAN: "AT611904300234573201", NeededOn: *f.day(14),
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if request = formOf(t, p, workinggroups.FormProjectRequest); request.WaitingFor != workinggroups.WaitingForManagement || request.HasSignedFile {
+		t.Fatalf("the request keeps its signature: %+v", request)
+	}
+	request = f.sign(t, f.finance, request)
+	if err := f.service.DeleteForm(ctx, f.lead, formOf(t, p, workinggroups.FormAdvance).ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	p = f.get(t, p.ID)
+	if request = formOf(t, p, workinggroups.FormProjectRequest); request.HasSignedFile || p.AdvanceRequested || p.Advance != nil {
+		t.Fatalf("withdrawn = %+v", p)
+	}
+
+	q := ask(f.project(t, "Trip", "300"))
+	id := formOf(t, q, workinggroups.FormAdvance).ID
+	q = f.submit(t, q)
+	if q, err = f.service.DeclineProject(ctx, f.finance, q.ID, q.Version, "No", nil); err != nil || q.Advance != nil {
+		t.Fatalf("declined = %+v, %v", q.Advance, err)
+	}
+	_, err = f.service.GetForm(ctx, f.finance, id)
+	is(t, err, apperror.NotFound)
 }
 
 // The management uploads a newer version of a form of HTU; one that lacks a field the app fills in is refused.

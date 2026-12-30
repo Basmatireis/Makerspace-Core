@@ -1,8 +1,5 @@
-import { Button } from '@carbon/react';
-import { UserMultiple } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Suspense, lazy, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { PageShell } from '../../app/PageShell';
 import { ErrorState, FullPageLoading } from '../../app/PageState';
 import { useNow } from '../../app/useNow';
@@ -111,11 +108,6 @@ export function DashboardPage() {
         random: replayRandom(rolls),
       })}
       width="wide"
-      actions={
-        <Button as={Link} to="/profile" kind="tertiary" renderIcon={UserMultiple}>
-          My profile
-        </Button>
-      }
     >
       {data.staffing && labRulesStatus && (
         <div className="db-notices">

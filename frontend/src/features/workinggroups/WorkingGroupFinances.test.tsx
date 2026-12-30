@@ -477,6 +477,62 @@ describe('working group purchases', () => {
     await waitFor(() => expect(served.bodies.send).toEqual([{ expectedVersion: 6, onPaper: false }]));
   });
 
+  it('asks for the cost centre manager before the first form is signed', async () => {
+    const user = userEvent.setup();
+    serve(financeManager, { purchases: [toSign(1)] });
+    const saved: unknown[] = [];
+    const rules = () => ({
+      projectThreshold: '100.00',
+      offersThreshold: '500.00',
+      projectRequests: [],
+      request: {
+        unitKind: 'referat',
+        unitName: 'Makerspace',
+        place: 'Graz',
+        awarenessEmail: '',
+        responsiblePerson: saved.length > 0 ? { personId: requestId, displayName: 'Kim Example' } : null,
+      },
+      version: 3,
+    });
+    server.use(
+      http.get('*/api/v1/working-group-finance-rules', () => HttpResponse.json(rules())),
+      http.put('*/api/v1/working-group-finance-rules', async ({ request }) => {
+        saved.push(await request.json());
+        return HttpResponse.json(rules());
+      }),
+      http.get('*/api/v1/working-group-people', () => HttpResponse.json({ items: [] })),
+    );
+    renderRoute(<App />, '/working-groups/purchases?group=all');
+
+    await rowOf(/Item 1/);
+    await user.click(screen.getByRole('button', { name: 'Sign: Item 1' }));
+    const dialog = await screen.findByRole('dialog');
+    const field = await within(dialog).findByRole('combobox', { name: 'Who is the cost centre manager?' });
+    expect(within(dialog).queryByRole('button', { name: 'Download' })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Send to HTU' }));
+    expect(await within(dialog).findByText(/The form needs the name/)).toBeInTheDocument();
+
+    await user.click(field);
+    await user.click(await within(dialog).findByRole('option', { name: 'Ada Lovelace' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByRole('button', { name: 'Download' })).toBeInTheDocument();
+    expect(within(dialog).queryByText('Upload the signed file first.')).not.toBeInTheDocument();
+    expect(saved).toEqual([
+      {
+        expectedVersion: 3,
+        projectThreshold: '100.00',
+        offersThreshold: '500.00',
+        request: {
+          unitKind: 'referat',
+          unitName: 'Makerspace',
+          place: 'Graz',
+          awarenessEmail: '',
+          responsiblePersonId: expect.any(String),
+        },
+      },
+    ]);
+  });
+
   it('says why a file without a digital signature is refused', async () => {
     const user = userEvent.setup();
     serve(financeManager, { purchases: [toSign(1)] });

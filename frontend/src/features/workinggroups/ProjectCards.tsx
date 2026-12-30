@@ -129,10 +129,21 @@ export function ConceptCard({ project }: { project: WorkingGroupProject }) {
 export function AdvanceCard({ project, actions }: { project: WorkingGroupProject; actions: ProjectActions }) {
   const { advance } = project;
   if (!advance) {
-    if (!project.canAskAdvance) return null;
+    const inPlan = project.status === 'draft' || project.status === 'returned';
+    if (!project.canAskAdvance) {
+      if (!inPlan || !project.advanceRequested) return null;
+      return (
+        <StackCard title="Advance">
+          <p>HTU gives an advance only for projects it decides on. The planned costs are too low for that so far.</p>
+        </StackCard>
+      );
+    }
     return (
       <StackCard title="Advance">
-        <p>Only if nobody can pay up front.</p>
+        <p>
+          If nobody can pay up front, HTU transfers all of the costs or a part before.
+          {project.status !== 'running' && ' It gets the Vorschussantrag together with the Projektantrag.'}
+        </p>
         <div className="wg-panel__actions">
           <Button kind="tertiary" size="md" onClick={() => actions.open('advance')}>
             Ask for an advance
@@ -143,18 +154,22 @@ export function AdvanceCard({ project, actions }: { project: WorkingGroupProject
   }
   const form = project.forms.find((entry) => entry.id === advance.formId);
   if (advance.status === 'asked') {
-    const next = form && nextForm(form);
-    const action = next?.action;
+    const planned =
+      form?.withRequest && form.status === 'sign' && ['draft', 'submitted', 'returned'].includes(project.status);
+    const next = form && !planned ? nextForm(form) : undefined;
+    // While both forms wait for management, the way of the project signs and sends them together.
+    const action = form?.withRequest && form.waitingFor === 'management' ? undefined : next?.action;
     return (
       <StackCard title="Advance">
         <p>
-          <strong>{formatMoney(advance.amount)}</strong> for {personName(advance.payee)}. {next?.text}
+          <strong>{formatMoney(advance.amount)}</strong> for {personName(advance.payee)}.{' '}
+          {planned ? 'It is signed after the approval and goes to HTU together with the Projektantrag.' : next?.text}
         </p>
         {form && (
           <div className="wg-panel__actions">
             {action && (
               <Button
-                kind={next.mine ? 'primary' : 'tertiary'}
+                kind={next?.mine ? 'primary' : 'tertiary'}
                 size="md"
                 onClick={() => actions.forms.run(form, action)}
               >

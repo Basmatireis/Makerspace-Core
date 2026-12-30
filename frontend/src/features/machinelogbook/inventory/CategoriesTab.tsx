@@ -20,7 +20,7 @@ import { CategorySide } from './CategorySide';
 import { colorsOf } from './colour';
 import { ListAndSide } from './ListAndSide';
 import { MaterialArt } from './MaterialArt';
-import { PriceFigure } from './PriceLines';
+import { priceDecimals, PriceFigure } from './PriceLines';
 import { rateFor, typeLevel } from './prices';
 import { BELOW_COST, useArticlePrices } from './stock';
 
@@ -72,6 +72,7 @@ function Categories({ types, articles }: { types: MaterialType[]; articles: Mate
         (show.includes('none') && isMissing(row)) ||
         (show.includes('loss') && articlesOf(row).some(prices.isLoss))),
   );
+  const decimals = priceDecimals(types.map(priceOf));
   const current = types.find((type) => type.id === selected);
   const toggle = (id: string) => select(id === selected ? null : id);
   const close = () => setDialog(null);
@@ -146,6 +147,7 @@ function Categories({ types, articles }: { types: MaterialType[]; articles: Mate
               ) : (
                 <PriceFigure
                   price={priceOf(row)}
+                  decimals={decimals}
                   unit={unitLabel(row.unit)}
                   warning={isLoss(row) ? BELOW_COST : undefined}
                 />

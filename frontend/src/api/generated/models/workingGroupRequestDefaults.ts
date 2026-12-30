@@ -25,7 +25,6 @@ export interface WorkingGroupRequestDefaults {
   unitKind: WorkingGroupProjectUnitKind;
   /** @maxLength 120 */
   unitName: string;
-  addGroupName: boolean;
   responsiblePerson?: WorkingGroupPerson | null;
   /** @maxLength 80 */
   place: string;

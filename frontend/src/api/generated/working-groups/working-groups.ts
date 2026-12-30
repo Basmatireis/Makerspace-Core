@@ -1861,7 +1861,7 @@ export const getRequestWorkingGroupProjectAdvanceUrl = (projectId: UUIDv7,) => {
 }
 
 /**
- * Requires `working_groups.read`; the requester, the lead or a finance manager of a `running` project with a number. The money goes to the caller. Creates a Vorschussantrag form the caller signs first and the management afterwards. One open advance per project (409 `advance_open`).
+ * Requires `working_groups.read`; the requester, the lead or a finance manager. The money goes to the caller; any amount up to the plan. While HTU has not got the Projektantrag yet (`draft`, `returned`, `wiref` or `running` with an unsent one) the Vorschussantrag goes along with it (`withRequest`), sets `advanceRequested` and unsigns the Projektantrag; afterwards it takes a `running` project with a number. The caller signs first and the management afterwards. One open advance per project (409 `advance_open`).
  * @summary Ask for an advance
  */
 export const requestWorkingGroupProjectAdvance = async (projectId: UUIDv7,
@@ -2105,7 +2105,7 @@ export const getUploadWorkingGroupFormSignedUrl = (formId: UUIDv7,) => {
 }
 
 /**
- * Requires `working_groups.read`; the payee for the first signature of an advance, otherwise `working_group_finances.manage`. The PDF from the download with one more digital signature. Refused with 422: `form_not_signed`, `form_signature_broken`, `form_does_not_match` (other values than the form has now). A signature that is not a qualified one is accepted; `signatures` says so. 409 `working_group_form_state` in any other state.
+ * Requires `working_groups.read`; the payee for the first signature of an advance, otherwise `working_group_finances.manage`. The PDF from the download with one more digital signature. Refused with 422: `form_not_signed`, `form_signature_broken`, `form_does_not_match` (other values than the form has now). 409 `form_responsible_missing` while the finance rules name no cost centre manager. A signature that is not a qualified one is accepted; `signatures` says so. 409 `working_group_form_state` in any other state.
  * @summary Upload the signed form
  */
 export const uploadWorkingGroupFormSigned = async (formId: UUIDv7,
@@ -2130,7 +2130,7 @@ export const getSendWorkingGroupFormUrl = (formId: UUIDv7,) => {
 }
 
 /**
- * Requires `working_groups.read` and `working_group_finances.manage`. Mails the signed form with its attachments to the wiRef address (delivery is at least once). `onPaper`: nothing is mailed, the signed paper is handed in by hand; for an advance the payee has not signed yet it only records that signature. 409 `form_unsigned` without the needed signature, 409 `form_files_missing` while a digital invoice has no file. 409 `wiref_not_configured` while no wiRef address is set up, 409 `wiref_delivery_failed` when the mail was refused and `wiref_delivery_in_progress` while another delivery runs; the form then stays signed and can be sent again. 409 `working_group_form_state` in any other state.
+ * Requires `working_groups.read` and `working_group_finances.manage`. Mails the signed form with its attachments to the wiRef address (delivery is at least once). `onPaper`: nothing is mailed, the signed paper is handed in by hand; for an advance the payee has not signed yet, or one that goes with the Projektantrag, it only records that signature. A Projektantrag takes the advance of its project along (`withRequest`); 409 `advance_unsigned` while that is not signed. 409 `form_unsigned` without the needed signature, 409 `form_responsible_missing` on paper while the finance rules name no cost centre manager, 409 `form_files_missing` while a digital invoice has no file. 409 `wiref_not_configured` while no wiRef address is set up, 409 `wiref_delivery_failed` when the mail was refused and `wiref_delivery_in_progress` while another delivery runs; the form then stays signed and can be sent again. 409 `working_group_form_state` in any other state.
  * @summary Send a form to HTU
  */
 export const sendWorkingGroupForm = async (formId: UUIDv7,

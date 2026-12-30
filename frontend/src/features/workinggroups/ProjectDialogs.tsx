@@ -298,7 +298,7 @@ export function ProjectDialog({
         name="advanceRequested"
         id="wg-pj-advance"
         label="We need an advance"
-        helperText="Only a note on the form. You ask for the money once HTU has approved the project."
+        helperText="For all of the costs or a part. You fill in the Vorschussantrag with the plan, and HTU gets both together."
       />
     </Shell>
   );

@@ -1,4 +1,4 @@
-import { Button, Checkbox, InlineNotification, Select, SelectItem, Stack, TextInput } from '@carbon/react';
+import { Button, InlineNotification, Select, SelectItem, Stack, TextInput } from '@carbon/react';
 import { Controller, useForm } from 'react-hook-form';
 import type { WorkingGroupFinanceRules, WorkingGroupProjectUnitKind } from '../../api/generated/models';
 import { setWorkingGroupFinanceRules } from '../../api/generated/working-groups/working-groups';
@@ -9,7 +9,6 @@ import { WorkingGroupPersonCombo, type PersonChoice } from './WorkingGroupPerson
 interface Values {
   unitKind: WorkingGroupProjectUnitKind;
   unitName: string;
-  addGroupName: boolean;
   responsible: PersonChoice | null;
   place: string;
   awarenessEmail: string;
@@ -30,7 +29,6 @@ export function RequestDefaults({ rules }: { rules: WorkingGroupFinanceRules }) 
     defaultValues: {
       unitKind: request?.unitKind ?? 'referat',
       unitName: request?.unitName ?? '',
-      addGroupName: request?.addGroupName ?? false,
       responsible: person ? { id: person.personId, label: person.displayName } : null,
       place: request?.place ?? '',
       awarenessEmail: request?.awarenessEmail ?? '',
@@ -44,7 +42,6 @@ export function RequestDefaults({ rules }: { rules: WorkingGroupFinanceRules }) 
       request: {
         unitKind: values.unitKind,
         unitName: values.unitName.trim(),
-        addGroupName: values.addGroupName,
         responsiblePersonId: values.responsible?.id ?? null,
         place: values.place.trim(),
         awarenessEmail: values.awarenessEmail.trim(),
@@ -68,20 +65,15 @@ export function RequestDefaults({ rules }: { rules: WorkingGroupFinanceRules }) 
               <SelectItem key={id} value={id} text={label} />
             ))}
           </Select>
-          <TextInput id="wg-req-name" labelText="Name on the form" maxLength={120} {...register('unitName')} />
+          <TextInput
+            id="wg-req-name"
+            labelText="Name on the forms"
+            maxLength={120}
+            invalid={Boolean(formState.errors.unitName)}
+            invalidText={formState.errors.unitName?.message}
+            {...register('unitName', { validate: (value) => value.trim() !== '' || 'Enter a name.' })}
+          />
         </div>
-        <Controller
-          control={control}
-          name="addGroupName"
-          render={({ field }) => (
-            <Checkbox
-              id="wg-req-group"
-              labelText="Add the working group to the name"
-              checked={field.value}
-              onChange={(_, { checked }) => field.onChange(checked)}
-            />
-          )}
-        />
         <Controller
           control={control}
           name="responsible"
@@ -89,7 +81,7 @@ export function RequestDefaults({ rules }: { rules: WorkingGroupFinanceRules }) 
             <WorkingGroupPersonCombo
               id="wg-req-person"
               titleText="Cost centre manager"
-              helperText="Stands on the forms. Has to be somebody who manages the finances."
+              helperText="Stands on every form for HTU. Has to be somebody who manages the finances."
               value={field.value}
               onChange={field.onChange}
             />

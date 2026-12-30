@@ -3004,7 +3004,6 @@ type WorkingGroupFinanceRule struct {
 	UpdatedAt                  time.Time
 	RequestUnitKind            string
 	RequestUnitName            string
-	RequestAddGroupName        bool
 	RequestResponsiblePersonID *uuid.UUID
 	RequestPlace               string
 	AwarenessEmail             string

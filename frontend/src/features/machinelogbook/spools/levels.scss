@@ -335,6 +335,22 @@ $printer: '.inv-printer.inv-printer .mc-table.cds--data-table.cds--data-table';
   }
 }
 
+// As wide as the longest place, so that the slots stand below each other whatever the printers are called.
+.cds--data-table :is(th, td).inv-roomier.inv-where {
+  inline-size: 1px;
+
+  .inv-in {
+    display: flex;
+    justify-content: space-between;
+    white-space: nowrap;
+  }
+
+  .inv-storage {
+    display: inline-block;
+    min-inline-size: 8rem;
+  }
+}
+
 // The warning has a narrow column of its own at the end of the row.
 .cds--data-table :is(th, td).inv-alert-col {
   inline-size: 2.75rem;

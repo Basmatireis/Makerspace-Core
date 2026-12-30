@@ -380,6 +380,58 @@ describe('working group projects', () => {
     expect(served.bodies.advance[0]).toMatchObject({ amount: '200.00', iban: 'AT61 1904 3002 3457 3201' });
   });
 
+  it('asks for the Vorschussantrag before a project with an advance is handed in', async () => {
+    const user = userEvent.setup();
+    const served = open({
+      advanceRequested: true,
+      canAskAdvance: true,
+      startsOn: '2099-03-05',
+      checklist: { complete: false, open: ['advance_missing'] },
+    });
+    expect(await screen.findByText('Vorschussantrag for the advance')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Hand in' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Fill in the Vorschussantrag' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Amount'), '120');
+    await user.type(within(dialog).getByLabelText('Your IBAN'), 'AT61 1904 3002 3457 3201');
+    await user.click(within(dialog).getByRole('button', { name: 'Fill in the form' }));
+    await waitFor(() => expect(served.bodies.advance).toMatchObject([{ amount: '120.00' }]));
+  });
+
+  it('lets management sign the Projektantrag and the Vorschussantrag together and sends one mail', async () => {
+    const user = userEvent.setup();
+    const signed = { projectId: pid(1), canSend: true, waitingFor: undefined };
+    const forms = [
+      form(30, { ...signed, kind: 'project_request' }),
+      form(31, { ...signed, kind: 'advance', withRequest: true, canSend: false }),
+    ];
+    const sent: unknown[] = [];
+    server.use(
+      http.post('*/api/v1/working-group-forms/:id/send', ({ params }) => {
+        sent.push(params.id);
+        return HttpResponse.json({ ...forms[0], status: 'sent' });
+      }),
+    );
+    const advance = { formId: pid(31), amount: '120.00', status: 'asked', spent: '0.00', open: '0.00' } as const;
+    open({ status: 'wiref', canEdit: false, canSubmit: false, advanceRequested: true, forms, advance });
+    await user.click(await screen.findByRole('button', { name: 'Send both to HTU' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Projektantrag')).toBeInTheDocument();
+    expect(within(dialog).getByText('Vorschussantrag')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Send to HTU' }));
+    await waitFor(() => expect(sent).toEqual([pid(30)]));
+  });
+
+  it('waits for whoever gets the advance before management signs', async () => {
+    const forms = [
+      form(30, { kind: 'project_request', canSign: true, canSend: true }),
+      form(31, { kind: 'advance', withRequest: true, waitingFor: 'recipient', payeeName: 'Ada Lovelace' }),
+    ];
+    open({ status: 'wiref', canEdit: false, canSubmit: false, forms });
+    expect(await screen.findByText(/needs the signature of Ada Lovelace first/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Sign/ })).not.toBeInTheDocument();
+  });
+
   it('points out the awareness concept from 100 people on', async () => {
     const user = userEvent.setup();
     serve(member);

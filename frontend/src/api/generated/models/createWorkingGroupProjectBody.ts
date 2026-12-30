@@ -47,6 +47,6 @@ export interface CreateWorkingGroupProjectBody {
   people: number;
   plannedIncome: Money;
   alcohol: boolean;
-  /** Tells HTU on the Projektantrag that an advance will be asked for. */
+  /** The project needs an advance. If HTU decides the project, the Vorschussantrag has to be filled in before the hand-in; false removes one that was not sent yet. */
   advanceRequested: boolean;
 }
