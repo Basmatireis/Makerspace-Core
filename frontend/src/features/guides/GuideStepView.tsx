@@ -23,6 +23,8 @@ export interface StepAnchor {
 
 /** How long a step's target may be missing on a different page before the tour asks whether it was left. */
 const LEFT_TOUR_DELAY_MS = 200;
+/** Marks what stands in for a page while it loads (see app/PageState). */
+const PAGE_LOADING = '[data-page-loading]';
 
 interface Props {
   step: GuideStep;
@@ -255,9 +257,11 @@ export function GuideStepView(props: Props) {
       setLeft(false);
       return;
     }
-    // The page may still be switching over to the step's own page.
-    const timer = window.setTimeout(() => setLeft(true), LEFT_TOUR_DELAY_MS);
-    return () => window.clearTimeout(timer);
+    // The page may still be switching over to the step's own page, or be loading for long on a slow connection.
+    const timer = window.setInterval(() => {
+      if (!document.querySelector(PAGE_LOADING)) setLeft(true);
+    }, LEFT_TOUR_DELAY_MS);
+    return () => window.clearInterval(timer);
   }, [away]);
 
   // Restricted choices and the menu they open (which stays usable through the dim layer).

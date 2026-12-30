@@ -4,7 +4,7 @@ import { Renew } from '@carbon/icons-react';
 
 export function FullPageLoading({ label = 'Loading' }: { label?: string }) {
   return (
-    <div className="page-state" aria-live="polite">
+    <div className="page-state" aria-live="polite" data-page-loading>
       <Loading withOverlay={false} description={label} />
       <span className="page-state__label">{label}</span>
     </div>
@@ -14,7 +14,7 @@ export function FullPageLoading({ label = 'Loading' }: { label?: string }) {
 /** While the code of a page loads. Appears only after a moment, so pages that load quickly do not flash it. */
 export function PageCodeLoading() {
   return (
-    <div className="page-state page-state--delayed" aria-live="polite">
+    <div className="page-state page-state--delayed" aria-live="polite" data-page-loading>
       <Loading withOverlay={false} description="Loading page" />
       <span className="page-state__label">Loading page</span>
     </div>
