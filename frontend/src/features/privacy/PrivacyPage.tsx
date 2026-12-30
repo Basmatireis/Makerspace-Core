@@ -17,11 +17,12 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '../../api/http-client';
 import type { PrivacySettings } from '../../api/generated/models';
 import { updatePrivacySettings } from '../../api/generated/privacy/privacy';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { ErrorState } from '../../app/PageState';
 import { formatDateTime } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
 import { hasAnyPermission, hasPermission } from '../auth/permissions';
-import { SettingsLoading, SettingsPageLayout } from '../settings/SettingsPageLayout';
+import { SettingsPageLayout } from '../settings/SettingsPageLayout';
 import { PageShell } from '../../app/PageShell';
 import { CategoriesTab } from './CategoriesTab';
 import {
@@ -285,7 +286,7 @@ function SettingsForm({ settings, canManage }: { settings: PrivacySettings; canM
 function SettingsTab() {
   const currentUser = useCurrentUser();
   const settings = useQuery(privacySettingsQueryOptions());
-  if (settings.isPending) return <SettingsLoading label="Loading privacy settings" />;
+  if (settings.isPending) return <LoadingSkeleton kind="page" label="Loading privacy settings" />;
   if (settings.isError) {
     return <ErrorState message={settings.error.message} onRetry={() => void settings.refetch()} />;
   }
@@ -332,7 +333,7 @@ export function PrivacyPage() {
         { label: privacySections.categories.title, to: privacyPath('categories') },
       ]}
     >
-      <Suspense fallback={<SettingsLoading label={`Loading ${title}`} />}>{panels[section]}</Suspense>
+      <Suspense fallback={<LoadingSkeleton kind="page" label={`Loading ${title}`} />}>{panels[section]}</Suspense>
     </PageShell>
   );
 }

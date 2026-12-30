@@ -4,9 +4,11 @@ import { Login, Logout } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, useSearchParams } from 'react-router-dom';
 import type { AccountSummary, Person } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { formatDate, formatTime } from '../../app/dateTime';
 import { PageShell } from '../../app/PageShell';
-import { ErrorState, FullPageLoading } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { visitsOptions } from '../attendance/queries';
 import { membershipOf } from '../attendance/today';
 import { useVisitActions } from '../attendance/useVisitActions';
@@ -37,7 +39,7 @@ export function UserDetailPage() {
   const { personId = '' } = useParams();
   const personQuery = useQuery(personOptions(personId));
 
-  if (personQuery.isPending) return <FullPageLoading label="Loading person" />;
+  if (personQuery.isPending) return <PagePlaceholder label="Loading person" />;
   if (personQuery.isError || !personQuery.data) {
     return (
       <ErrorState
@@ -107,7 +109,7 @@ function UserDetailContent({ person }: { person: Person }) {
     if (tab === 'account') return <AccountTab person={person} account={account} access={access} ctrl={ctrl} />;
     if (tab === 'notifications')
       return (
-        <Suspense fallback={<FullPageLoading label="Loading notification settings" />}>
+        <Suspense fallback={<LoadingSkeleton label="Loading notification settings" />}>
           <PersonNotifications person={person} canManage={access.canManageNotifications} />
         </Suspense>
       );

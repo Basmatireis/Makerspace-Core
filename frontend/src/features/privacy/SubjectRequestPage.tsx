@@ -16,12 +16,12 @@ import {
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { formatDate } from '../../app/dateTime';
 import { ErrorState } from '../../app/PageState';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
 import { useNow } from '../../app/useNow';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission } from '../auth/permissions';
 import { saveBlob } from '../configtransfer/helpers';
-import { SettingsLoading } from '../settings/SettingsPageLayout';
 import {
   errorCode,
   privacyCategoriesQueryOptions,
@@ -475,11 +475,7 @@ export function SubjectRequestPage() {
   const now = useNow();
   if (requestId === null) return <Navigate to={privacyPath('requests')} replace />;
   if (request.isPending) {
-    return (
-      <PageShell title="Data request" breadcrumbs={breadcrumbs} width="wide">
-        <SettingsLoading label="Loading the request" />
-      </PageShell>
-    );
+    return <PagePlaceholder label="Loading the request" />;
   }
   if (request.isError) {
     return (

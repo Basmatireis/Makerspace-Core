@@ -55,10 +55,10 @@ describe('protected application routing', () => {
   ])('allows settings navigation with only %s', async (permission, title) => {
     server.use(http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture([permission]))));
     renderRoute(<App />, '/settings');
-    await screen.findByRole('heading', { name: 'Settings' });
+    expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
     expect(document.querySelector('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
     expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'People' })).not.toBeInTheDocument();
   });
 
@@ -315,8 +315,8 @@ describe('protected application routing', () => {
   it('renders the About information page', async () => {
     server.use(http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture())));
     renderRoute(<App />, '/about');
-    expect(await screen.findByRole('heading', { name: 'About' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Software' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Software' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'About' })).toBeInTheDocument();
     expect(screen.getByText('Development build')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Apache License 2.0' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'third-party notices' })).toHaveAttribute(
@@ -364,7 +364,7 @@ describe('protected application routing', () => {
       http.get('*/api/v1/open-day-periods', () => HttpResponse.json({ items: [] })),
     );
     renderRoute(<App />, '/open-days');
-    await screen.findByRole('heading', { name: 'Open Days' });
+    await screen.findByText('No open days planned yet');
     expect(document.querySelector('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
     expect(screen.getByRole('link', { name: 'Open Days' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'New period' })).not.toBeInTheDocument();

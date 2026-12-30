@@ -1,3 +1,5 @@
+import { PagePlaceholder } from '../../app/PagePlaceholder';
+import { ErrorState } from '../../app/PageState';
 import { useMemo, useState } from 'react';
 import { Button } from '@carbon/react';
 import { Add, ArrowRight, ListChecked } from '@carbon/icons-react';
@@ -17,7 +19,6 @@ import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import type { FilterCategory } from '../../app/BatchFilter';
 import { attentionDirectoryColumn, DirectoryTable, type Column } from '../machinelogbook/shared/DirectoryTable';
-import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
 import { customerTypeOptions, requestStateLabel } from './labels';
 import {
   activeItems,
@@ -558,11 +559,10 @@ export function OrdersPage() {
   const query = useQuery(allOrdersQuery());
   // The table owns the page shell: its tabs under the title carry the counts of the loaded orders.
   if (query.data) return <OrdersTable orders={query.data} />;
+  if (query.isPending) return <PagePlaceholder label="Loading orders" />;
   return (
     <PageShell className="sales-page" title="Orders" width="wide">
-      <QueryBoundary query={query} errorMessage="The orders could not be loaded.">
-        {() => null}
-      </QueryBoundary>
+      <ErrorState message="The orders could not be loaded." onRetry={() => void query.refetch()} />
     </PageShell>
   );
 }

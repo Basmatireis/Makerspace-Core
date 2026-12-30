@@ -4,8 +4,9 @@ import { Printer, Undo } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { OrderPayment } from '../../api/generated/models';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { ErrorState, FullPageLoading } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { RefLink } from '../../app/RefLink';
 import { RichNotification } from '../../app/RichNotification';
 import { formatDateTime } from '../../app/dateTime';
@@ -25,7 +26,7 @@ const crumbs = [{ label: 'Payments', to: '/payments' }];
 export function PaymentDetailPage() {
   const { paymentId = '' } = useParams();
   const query = useQuery(paymentQuery(paymentId));
-  if (query.isPending) return <FullPageLoading label="Loading payment" />;
+  if (query.isPending) return <PagePlaceholder label="Loading payment" />;
   if (query.isError)
     return (
       <PageShell title="Payment" breadcrumbs={crumbs} width="wide">

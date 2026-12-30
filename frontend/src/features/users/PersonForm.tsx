@@ -1,4 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- form component and DTO mappers intentionally share one contract */
+import './person-form.scss';
 import { Column, Grid, TextInput } from '@carbon/react';
 import { Controller } from 'react-hook-form';
 import type { ReactNode } from 'react';

@@ -19,7 +19,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import type { BrandingConfiguration, PublicConfiguration } from '../../api/generated/models';
 import { getBrandingConfiguration, updateBrandingConfiguration } from '../../api/generated/branding/branding';
-import { ErrorState, FullPageLoading } from '../../app/PageState';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
+import { ErrorState } from '../../app/PageState';
 import { SettingsPageLayout } from '../settings/SettingsPageLayout';
 import { defaultPublicConfiguration, publicConfigurationFromAdmin, publicConfigurationKey } from './branding';
 import {
@@ -66,7 +67,7 @@ export function BrandingLegalSettingsPage() {
     },
   });
 
-  if (configuration.isPending) return <FullPageLoading label="Loading branding configuration" />;
+  if (configuration.isPending) return <PagePlaceholder label="Loading branding configuration" />;
   if (configuration.isError || !configuration.data)
     return (
       <ErrorState

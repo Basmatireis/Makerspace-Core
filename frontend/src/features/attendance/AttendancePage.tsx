@@ -2,11 +2,12 @@ import { InlineNotification, Search } from '@carbon/react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useDeferredValue, useState } from 'react';
 import type { Visit } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { DetailPanel } from '../../app/components/DetailPanel';
 import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
 import { PanelFrame } from '../../app/components/PanelFrame';
 import { formatTime } from '../../app/dateTime';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { PageShell } from '../../app/PageShell';
 import { useNow } from '../../app/useNow';
 import { useCurrentUser } from '../auth/auth';
@@ -210,7 +211,7 @@ export function AttendancePage() {
               onCheckOut={actions.checkOut}
             />
           ) : loading ? (
-            <InlineLoadingState label="Loading attendance" />
+            <LoadingSkeleton kind="table" label="Loading attendance" />
           ) : (
             <div className="attendance-empty">
               {searching ? (

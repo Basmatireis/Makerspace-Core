@@ -3,8 +3,9 @@ import { Select, SelectItem } from '@carbon/react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { PdfTemplateExport } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { ErrorState } from '../../app/PageState';
-import { SettingsLoading, SettingsPageLayout } from '../settings/SettingsPageLayout';
+import { SettingsPageLayout } from '../settings/SettingsPageLayout';
 import { EditorErrorBoundary } from './components/EditorErrorBoundary';
 import { TemplateEditor } from './components/TemplateEditor';
 import { EXPORT_KINDS, EXPORT_LABELS } from './exports';
@@ -55,7 +56,7 @@ export function PdfTemplatesPage() {
           onRetry={() => void query.refetch()}
         />
       ) : (
-        <SettingsLoading label="Loading the template" />
+        <LoadingSkeleton kind="page" label="Loading the template" />
       )}
     </SettingsPageLayout>
   );

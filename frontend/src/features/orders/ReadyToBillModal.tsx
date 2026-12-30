@@ -26,7 +26,8 @@ import { Add } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { addOrderItem, createOrder } from '../../api/generated/orders/orders';
-import { EmptyState, ErrorState, InlineLoadingState } from '../../app/PageState';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
+import { EmptyState, ErrorState } from '../../app/PageState';
 import { RefLink } from '../../app/RefLink';
 import { formatDate, formatDateTimeRange } from '../../app/dateTime';
 import { useNotify } from '../machinelogbook/shared/toasts';
@@ -105,7 +106,7 @@ export function ReadyToBillModal({ canCreate, onClose }: { canCreate: boolean; o
         <p className="mj-secondary sales-top-gap">
           Finished jobs without an order, per customer. Select the jobs to put on one draft order per customer.
         </p>
-        {query.isPending && <InlineLoadingState label="Loading jobs" />}
+        {query.isPending && <LoadingSkeleton label="Loading jobs" />}
         {query.isError && <ErrorState message="The jobs could not be loaded." onRetry={() => void query.refetch()} />}
         {query.data && groups.length === 0 && (
           <EmptyState

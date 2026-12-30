@@ -16,7 +16,8 @@ import { useForm } from 'react-hook-form';
 import { getMailConfiguration, updateMailConfiguration } from '../../api/generated/mail/mail';
 import type { UpdateMailConfigurationRequest } from '../../api/generated/models';
 import { useSecretMutation } from '../../api/use-secret-mutation';
-import { SettingsLoading, SettingsPageLayout } from '../settings/SettingsPageLayout';
+import { SettingsPageLayout } from '../settings/SettingsPageLayout';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { ErrorState } from '../../app/PageState';
 
 type FormValues = Omit<UpdateMailConfigurationRequest, 'expectedVersion'>;
@@ -83,7 +84,7 @@ export function MailSettingsPage() {
   });
   return (
     <SettingsPageLayout page="mail">
-      {configuration.isPending && <SettingsLoading label="Loading email configuration" />}
+      {configuration.isPending && <LoadingSkeleton kind="page" label="Loading email configuration" />}
       {configuration.isError && (
         <ErrorState
           title="Unable to load email configuration"

@@ -26,12 +26,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import type { SubjectRequest, SubjectRequestKind, SubjectRequestStatus } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { formatDate } from '../../app/dateTime';
 import { ErrorState } from '../../app/PageState';
 import { useNow } from '../../app/useNow';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission } from '../auth/permissions';
-import { SettingsLoading } from '../settings/SettingsPageLayout';
 import { subjectRequestsQueryOptions } from './privacy';
 import { privacyPath, requestPath } from './privacyNavigation';
 import {
@@ -202,7 +202,7 @@ export function RequestsTab() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  if (requests.isPending) return <SettingsLoading label="Loading data requests" />;
+  if (requests.isPending) return <LoadingSkeleton kind="table" label="Loading data requests" />;
   if (requests.isError) return <ErrorState message={requests.error.message} onRetry={() => void requests.refetch()} />;
 
   const actor: Actor = {

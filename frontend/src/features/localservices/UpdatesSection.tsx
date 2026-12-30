@@ -17,7 +17,8 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LocalServiceUpdate } from '../../api/generated/models';
 import { requestPrinterConnectorUpdate } from '../../api/generated/printer-connectors/printer-connectors';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
+import { ErrorState } from '../../app/PageState';
 import { connectorKeys, connectorsQuery } from '../machinelogbook/connectorQueries';
 import { dateOrDash, errorText, isNewerRelease, isRelease } from './helpers';
 
@@ -77,7 +78,7 @@ export function UpdatesSection({ canManageConnectors }: { canManageConnectors: b
     },
   });
 
-  if (connectors.isPending) return <InlineLoadingState label="Loading versions" />;
+  if (connectors.isPending) return <LoadingSkeleton label="Loading versions" />;
   if (connectors.isError) {
     return (
       <ErrorState

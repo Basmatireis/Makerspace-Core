@@ -3,8 +3,9 @@ import { InlineNotification, Select, SelectItem, Tab, TabList, TabPanel, TabPane
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { Membership, OpenDayPeriod, SupervisorRow } from '../../api/generated/models';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { ErrorState, FullPageLoading } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { hasAnyPermission, hasPermission, PermissionId } from '../auth/permissions';
 import { saveBlob } from '../configtransfer/helpers';
@@ -60,7 +61,7 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
   const record = useRoomAccess();
   const query = useQuery({ ...staffingDashboardOptions(periodId), placeholderData: keepPreviousData });
 
-  if (query.isPending) return <FullPageLoading label="Loading staffing" />;
+  if (query.isPending) return <PagePlaceholder label="Loading staffing" />;
   if (query.isError || !query.data) {
     return (
       <ErrorState

@@ -101,15 +101,18 @@ export function isRestrictedSession(currentUser: CurrentUser): boolean {
 export function ProtectedRoute({
   children,
   allowRestricted = false,
+  starting = <FullPageLoading label="Checking your session" />,
 }: {
   children: ReactNode;
   allowRestricted?: boolean;
+  /** Shown while the session is checked. */
+  starting?: ReactNode;
 }) {
   const location = useLocation();
   const currentUser = useCurrentUserQuery();
 
   if (currentUser.isPending) {
-    return <FullPageLoading label="Checking your session" />;
+    return starting;
   }
 
   if (currentUser.error instanceof ApiError && currentUser.error.status === 401) {

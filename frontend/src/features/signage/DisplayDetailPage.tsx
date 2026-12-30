@@ -22,8 +22,9 @@ import { publishSignageDisplay, revokeSignageDisplay } from '../../api/generated
 import { ApiError } from '../../api/http-client';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import type { PageCrumb } from '../../app/PageHeader';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { EmptyState, ErrorState, FullPageLoading } from '../../app/PageState';
+import { EmptyState, ErrorState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { DeleteDisplayDialog, RenameDisplayModal } from './DisplayDialogs';
@@ -46,12 +47,7 @@ export function DisplayDetailPage() {
   const { displayId = '' } = useParams();
   const query = useQuery(displayQuery(displayId));
   const crumbs = [{ label: 'Displays', to: signagePaths.displays }];
-  if (query.isPending)
-    return (
-      <PageShell title="Display" width="wide" breadcrumbs={crumbs}>
-        <FullPageLoading label="Loading display" />
-      </PageShell>
-    );
+  if (query.isPending) return <PagePlaceholder label="Loading display" />;
   if (query.isError) {
     const missing = query.error instanceof ApiError && query.error.status === 404;
     return (

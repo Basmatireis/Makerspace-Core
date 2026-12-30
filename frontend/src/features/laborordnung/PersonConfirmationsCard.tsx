@@ -2,10 +2,10 @@ import { Link as CarbonLink } from '@carbon/react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ListLaborordnungConfirmationsSort } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { ActionRow, ActionRows } from '../../app/components/ActionRows';
 import { StackCard } from '../../app/components/CardList';
 import { formatDateTime } from '../../app/dateTime';
-import { InlineLoadingState } from '../../app/PageState';
 import { confirmationMethodLabels, confirmationsQuery } from './queries';
 
 const shown = 5;
@@ -17,7 +17,7 @@ export function PersonConfirmationsCard({ personId }: { personId: string }) {
   );
   return (
     <StackCard title="Lab Rules confirmations">
-      {query.isPending && <InlineLoadingState label="Loading confirmations" />}
+      {query.isPending && <LoadingSkeleton label="Loading confirmations" />}
       {query.isError && <p>The confirmations could not be loaded. Reload the page to try again.</p>}
       {query.data && query.data.items.length === 0 && <p>No Lab Rules have been confirmed yet.</p>}
       {query.data && query.data.items.length > 0 && (

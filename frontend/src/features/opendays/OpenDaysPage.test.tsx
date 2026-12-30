@@ -93,8 +93,8 @@ describe('Open Days routing', () => {
     mock(['open_days.read', 'open_days.signup']);
     const { router } = renderRoute(<App />, '/open-days');
     await waitFor(() => expect(router.state.location.pathname).toBe('/open-days/p-staffing'));
-    expect(await screen.findByRole('heading', { name: 'Open Days' })).toBeInTheDocument();
     expect(await screen.findByRole('tab', { name: /Open for me/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Open Days' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /Short-staffed/ })).not.toBeInTheDocument();
     expect(screen.queryByText('Summer draft')).not.toBeInTheDocument();
   });

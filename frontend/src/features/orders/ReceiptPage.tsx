@@ -4,8 +4,9 @@ import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { Order, OrderPayment } from '../../api/generated/models';
 import { getOrderReceiptPdf } from '../../api/generated/orders/orders';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { BrandMark } from '../../app/BrandMark';
-import { EmptyState, ErrorState, FullPageLoading } from '../../app/PageState';
+import { EmptyState, ErrorState } from '../../app/PageState';
 import { PageShell } from '../../app/PageShell';
 import { formatDateTime } from '../../app/dateTime';
 import { useBranding } from '../branding/branding';
@@ -30,7 +31,7 @@ export function ReceiptPage() {
   const { orderId = '' } = useParams();
   const query = useQuery(orderQuery(orderId));
   const crumbs = [{ label: 'Orders', to: '/orders' }];
-  if (query.isPending) return <FullPageLoading label="Loading receipt" />;
+  if (query.isPending) return <PagePlaceholder label="Loading receipt" />;
   if (query.isError)
     return (
       <PageShell title="Receipt" breadcrumbs={crumbs} width="wide">
