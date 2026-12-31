@@ -14,23 +14,42 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// folderSlideshow reads a widget that shows the images of a folder.
-func folderSlideshow(raw RawWidget) (slideshowW, bool) {
-	var widget slideshowW
-	if json.Unmarshal(raw, &widget) != nil || widget.Type != WidgetSlideshow || widget.FolderID == nil {
-		return slideshowW{}, false
+// folderWidget is a widget that can show the images of a folder instead of single ones.
+type folderWidget interface {
+	folder() *uuid.UUID
+	images() []uuid.UUID
+	setImages(images []uuid.UUID)
+}
+
+// readFolderWidget reads a widget that shows the images of a folder.
+func readFolderWidget(raw RawWidget) (folderWidget, bool) {
+	var head widgetType
+	if json.Unmarshal(raw, &head) != nil {
+		return nil, false
+	}
+	var widget folderWidget
+	switch head.Type {
+	case WidgetSlideshow:
+		widget = &slideshowW{}
+	case WidgetPoster:
+		widget = &posterW{}
+	default:
+		return nil, false
+	}
+	if json.Unmarshal(raw, widget) != nil || widget.folder() == nil {
+		return nil, false
 	}
 	return widget, true
 }
 
-// resolveFolders gives every slideshow of a folder the images that are in it now, so that a player only ever sees a
+// resolveFolders gives every widget that shows a folder the images that are in it now, so that a player only ever sees a
 // list of images. The blocks of the scenes are replaced, not changed in place.
 func resolveFolders(ctx context.Context, q *signagedb.Queries, scenes []ManifestScene) error {
 	var folders []uuid.UUID
 	for _, scene := range scenes {
 		for _, raw := range visibleWidgets(scene.Blocks) {
-			if widget, ok := folderSlideshow(raw); ok {
-				folders = append(folders, *widget.FolderID)
+			if widget, ok := readFolderWidget(raw); ok {
+				folders = append(folders, *widget.folder())
 			}
 		}
 	}
@@ -50,11 +69,11 @@ func resolveFolders(ctx context.Context, q *signagedb.Queries, scenes []Manifest
 	for index := range scenes {
 		blocks := slices.Clone(scenes[index].Blocks)
 		for at, block := range blocks {
-			widget, ok := folderSlideshow(block.Widget)
+			widget, ok := readFolderWidget(block.Widget)
 			if !ok || block.Hidden {
 				continue
 			}
-			widget.MediaIDs = append([]uuid.UUID{}, images[*widget.FolderID]...)
+			widget.setImages(images[*widget.folder()])
 			raw, err := json.Marshal(widget)
 			if err != nil {
 				return err
@@ -151,23 +170,23 @@ func refreshFolders(ctx context.Context, q *signagedb.Queries, manifest *Manifes
 			assets = append(assets, asset)
 		}
 	}
-	if sameSlideshows(manifest.Scenes, scenes) && reflect.DeepEqual(manifest.Assets, assets) {
+	if sameFolderImages(manifest.Scenes, scenes) && reflect.DeepEqual(manifest.Assets, assets) {
 		return false, nil
 	}
 	manifest.Scenes, manifest.Assets = scenes, assets
 	return true, nil
 }
 
-// sameSlideshows compares the images that the slideshows of folders show in two states of the same scenes.
-func sameSlideshows(before, after []ManifestScene) bool {
+// sameFolderImages compares the images that the widgets with a folder show in two states of the same scenes.
+func sameFolderImages(before, after []ManifestScene) bool {
 	for index := range before {
 		for at := range before[index].Blocks {
-			old, ok := folderSlideshow(before[index].Blocks[at].Widget)
+			old, ok := readFolderWidget(before[index].Blocks[at].Widget)
 			if !ok {
 				continue
 			}
-			next, _ := folderSlideshow(after[index].Blocks[at].Widget)
-			if !slices.Equal(old.MediaIDs, next.MediaIDs) {
+			next, ok := readFolderWidget(after[index].Blocks[at].Widget)
+			if !ok || !slices.Equal(old.images(), next.images()) {
 				return false
 			}
 		}

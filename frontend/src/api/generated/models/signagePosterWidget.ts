@@ -66,7 +66,12 @@ export interface SignagePosterWidget {
      */
   scenes: SignagePosterScene[];
   texts: SignagePosterTexts;
-  /** @maxItems 20 */
+  /** Shows the images of this folder of the media library by name, without words, instead of single photos; `photos` is empty then. A publication carries the images the folder holds (the first 100) in `photos`; when they change, the displays get a new publication by themselves. */
+  photoFolderId?: UUIDv7;
+  /**
+     * Single photos, at most 20.
+     * @maxItems 100
+     */
   photos: SignagePosterPhoto[];
   /**
      * Distinct machine drawings the `machines` scene alternates.

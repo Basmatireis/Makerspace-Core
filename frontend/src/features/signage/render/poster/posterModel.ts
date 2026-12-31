@@ -77,11 +77,20 @@ export function posterClips(
 }
 
 export type PosterPhoto = { src: string; caption: SignagePosterWidget['photos'][number]['caption'] };
-export const posterPhotos = (widget: Pick<SignagePosterWidget, 'photos'>, data: RenderData): PosterPhoto[] =>
-  widget.photos.flatMap(({ mediaId, caption }) => {
+const NO_WORD = { de: '', en: '' };
+
+/** The single photos, or in a draft the pictures its folder holds now; a publication lists those itself. */
+export function posterPhotos(
+  widget: Pick<SignagePosterWidget, 'photos' | 'photoFolderId'>,
+  data: RenderData,
+): PosterPhoto[] {
+  const inFolder = widget.photoFolderId && data.folderImages?.(widget.photoFolderId);
+  const photos = inFolder ? inFolder.map((mediaId) => ({ mediaId, caption: NO_WORD })) : widget.photos;
+  return photos.flatMap(({ mediaId, caption }) => {
     const src = data.assetUrl(mediaId);
     return src ? [{ src, caption }] : [];
   });
+}
 
 /** Which kinds of scenes have something to show; the others are skipped. */
 export function availableKinds(widget: SignagePosterWidget, data: RenderData): Record<SignagePosterSceneKind, boolean> {

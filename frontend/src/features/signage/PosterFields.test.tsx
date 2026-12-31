@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { SignagePosterWidget, SignageWidget } from '../../api/generated/models';
 import { renderRoute } from '../../test/render';
 import { defaultPoster, posterError } from './poster';
 import { starterBlocks, STARTERS } from './sceneStarters';
-import { assetFixture, ids, mockSignage } from './testFixtures';
+import { assetFixture, folderFixture, ids, mockSignage } from './testFixtures';
 import { WidgetFields } from './WidgetFields';
 import { usesCameraContent } from './widgets';
 
@@ -17,7 +17,7 @@ vi.mock('../auth/auth', () => ({
 const brand = { name: 'Open Workshop', colors: { primary: '#112233', secondary: '#445566', accent: '#FFCC00' } };
 const photo = (word: string) => ({ mediaId: ids.asset, caption: { de: word, en: '' } });
 
-function setup(initial: SignagePosterWidget) {
+function setup(initial: SignagePosterWidget, content: Parameters<typeof mockSignage>[1] = {}) {
   const seen = { current: initial };
   function Harness() {
     const [widget, setWidget] = useState<SignageWidget>(initial);
@@ -27,7 +27,7 @@ function setup(initial: SignagePosterWidget) {
     };
     return <WidgetFields widget={widget} assets={[assetFixture()]} machines={[]} onChange={onChange} />;
   }
-  mockSignage([]);
+  mockSignage([], content);
   renderRoute(<Harness />);
   return seen;
 }
@@ -68,6 +68,23 @@ describe('Poster fields', () => {
       target: { value: 'http://makerspace.example' },
     });
     expect(screen.getByText('The QR code needs an https:// address without credentials.')).toBeInTheDocument();
+  });
+
+  it('takes the photos from a folder and goes back to single ones', async () => {
+    const start = { ...defaultPoster(brand), photos: [photo('Nähen.')] };
+    const seen = setup(start, { assets: [assetFixture({ folderId: ids.folder })], folders: [folderFixture()] });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('radio', { name: 'From a folder' }));
+    await user.click(await screen.findByRole('combobox', { name: 'Folder' }));
+    await user.click(await screen.findByRole('option', { name: 'Open lab' }));
+    expect(seen.current).toEqual({ ...start, photoFolderId: ids.folder, photos: [] });
+    expect(posterError(seen.current)).toBeNull();
+    expect(within(screen.getByRole('list', { name: 'Pictures of the folder' })).getAllByRole('listitem')).toHaveLength(
+      1,
+    );
+    await user.click(screen.getByRole('radio', { name: 'Single pictures' }));
+    // The server takes a folder only with an id, so the field is gone, not empty.
+    expect(seen.current).toEqual({ ...start, photos: [] });
   });
 
   it('asks for the dark hours only when they are scheduled', async () => {

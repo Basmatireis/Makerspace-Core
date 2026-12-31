@@ -23,6 +23,7 @@ import type {
 } from '../../api/generated/models';
 import { ColorFieldRow, ColorPicker } from '../../app/ColorPicker';
 import { MediaPicker } from '../media/MediaPicker';
+import { FolderOrSingle } from './FolderOrSingle';
 import {
   POSTER_DRAWING_LABELS,
   POSTER_DRAWINGS,
@@ -194,9 +195,22 @@ function ScenesSection({ widget, onChange }: SectionProps) {
 
 function PhotosSection({ widget, assets, onChange }: SectionProps & Pick<Props, 'assets'>) {
   const { photos } = widget;
+  const withPhotos = (next: SignagePosterWidget['photos']): SignagePosterWidget => {
+    const single = { ...widget, photos: next };
+    delete single.photoFolderId;
+    return single;
+  };
   return (
-    <>
-      <ContainedList label="Project photos" kind="on-page" isInset>
+    <FolderOrSingle
+      id="wf-poster-photos"
+      legend="Project photos"
+      folderId={widget.photoFolderId}
+      hasSingle={photos.length > 0}
+      note="They appear without a word of their own."
+      onFolder={(photoFolderId) => onChange({ ...widget, photoFolderId, photos: [] })}
+      onSingle={() => onChange(withPhotos([]))}
+    >
+      <ContainedList label="Photos" kind="on-page" isInset>
         {photos.length === 0 && <ContainedListItem>No photos yet</ContainedListItem>}
         {photos.map((photo, index) => (
           <OrderedItem
@@ -204,15 +218,15 @@ function PhotosSection({ widget, assets, onChange }: SectionProps & Pick<Props, 
             name={assets.find((item) => item.id === photo.mediaId)?.name ?? 'Removed media'}
             index={index}
             count={photos.length}
-            onMove={(direction) => onChange({ ...widget, photos: moved(photos, index, direction) })}
-            onRemove={() => onChange({ ...widget, photos: photos.filter((_, at) => at !== index) })}
+            onMove={(direction) => onChange(withPhotos(moved(photos, index, direction)))}
+            onRemove={() => onChange(withPhotos(photos.filter((_, at) => at !== index)))}
           >
             <TranslatedInput
               id={`wf-poster-photo-${index}`}
               label="Word"
               languages={widget.languages}
               value={photo.caption}
-              onChange={(caption) => onChange({ ...widget, photos: replaced(photos, index, { ...photo, caption }) })}
+              onChange={(caption) => onChange(withPhotos(replaced(photos, index, { ...photo, caption })))}
             />
           </OrderedItem>
         ))}
@@ -225,11 +239,11 @@ function PhotosSection({ widget, assets, onChange }: SectionProps & Pick<Props, 
           value={null}
           helperText="Portrait photos fit best. A visit shows a new photo about every five seconds."
           onChange={(mediaId) => {
-            if (mediaId) onChange({ ...widget, photos: [...photos, { mediaId, caption: { de: '', en: '' } }] });
+            if (mediaId) onChange(withPhotos([...photos, { mediaId, caption: { de: '', en: '' } }]));
           }}
         />
       )}
-    </>
+    </FolderOrSingle>
   );
 }
 

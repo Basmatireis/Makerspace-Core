@@ -14,7 +14,7 @@ import (
 
 const maxFolderName = 100
 
-// Folder is a folder of the library; ParentID is nil at the top level. Uses are the screens whose slideshow shows it
+// Folder is a folder of the library; ParentID is nil at the top level. Uses are the screens that show it
 // and the displays that play such a screen.
 type Folder struct {
 	ID       uuid.UUID
@@ -160,7 +160,7 @@ func (s *Service) RenameFolder(
 		})
 }
 
-// DeleteFolder removes a folder that no slideshow shows. What is in it moves one level up.
+// DeleteFolder removes a folder that no screen shows. What is in it moves one level up.
 func (s *Service) DeleteFolder(ctx context.Context, principal authorization.Principal, id uuid.UUID, requestID *uuid.UUID) error {
 	_, err := s.changeFolder(ctx, principal, id, "media_folder.deleted", requestID, nil,
 		func(q *mediadb.Queries, tx pgx.Tx) error {

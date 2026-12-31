@@ -100,7 +100,7 @@ export function FolderTiles({
                   {subfolders > 0 && `, ${countOf(subfolders, 'folder')}`}
                 </small>
               </span>
-              {folder.uses.length > 0 && <PresentationFile size={20} aria-label="Shown as a slideshow" />}
+              {folder.uses.length > 0 && <PresentationFile size={20} aria-label="Shown on a screen" />}
             </button>
           </li>
         );
