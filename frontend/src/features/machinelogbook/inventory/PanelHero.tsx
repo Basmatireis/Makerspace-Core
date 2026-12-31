@@ -10,6 +10,7 @@ export function PanelHero({
   title,
   subtitle,
   menu,
+  menuLabel = 'More actions',
   onClose,
 }: {
   color?: string | null;
@@ -18,6 +19,7 @@ export function PanelHero({
   subtitle: ReactNode;
   /** `OverflowMenuItem` elements; without any there is no menu. */
   menu?: ReactNode[];
+  menuLabel?: string;
   onClose?: () => void;
 }) {
   const items = (menu ?? []).filter(Boolean);
@@ -33,7 +35,7 @@ export function PanelHero({
       </div>
       <span className="inv-hero__tools">
         {items.length > 0 && (
-          <OverflowMenu size="md" aria-label="More actions" iconDescription="More actions" flipped>
+          <OverflowMenu size="md" aria-label={menuLabel} iconDescription={menuLabel} flipped>
             {items}
           </OverflowMenu>
         )}

@@ -15,7 +15,6 @@ import {
   TableToolbar,
   TableToolbarContent,
   TableToolbarSearch,
-  Tag,
 } from '@carbon/react';
 import { Download, Locked, Unlocked, UserFollow, WarningFilled } from '@carbon/icons-react';
 import type { SupervisorRow } from '../../api/generated/models';
@@ -39,33 +38,12 @@ import {
 
 const PAGE_SIZES = [10, 25, 50, 100];
 
-const COLUMNS: Array<{ key: SortKey | null; header: string; className?: string }> = [
+const COLUMNS: Array<{ key: SortKey; header: string; className?: string }> = [
   { key: 'name', header: 'Person' },
   { key: 'access', header: 'Room access' },
   { key: 'progress', header: 'Open days' },
   { key: 'next', header: 'Last and next', className: 'st-col--when' },
-  { key: null, header: 'Trainings', className: 'st-col--trainings' },
 ];
-
-/** One line however many trainings there are; the panel lists them all. */
-function Trainings({ row }: { row: SupervisorRow }) {
-  if (row.competencies.length === 0) return <span className="st-secondary">None</span>;
-  const [first, ...rest] = row.competencies;
-  const others = rest.map((item) => item.label).join(', ');
-  return (
-    <span className="st-tags" title={others || undefined}>
-      <Tag size="sm" type="cool-gray">
-        {first.label}
-      </Tag>
-      {rest.length > 0 && (
-        <>
-          <span aria-hidden="true">+{rest.length}</span>
-          <span className="cds--visually-hidden">{others}</span>
-        </>
-      )}
-    </span>
-  );
-}
 
 type Props = {
   /** Rows after search, filters and sorting; the table slices out the current page. */
@@ -235,24 +213,18 @@ export function StaffingTable({
                 onSelect={choosePage}
               />
             )}
-            {COLUMNS.map(({ key, header, className }) =>
-              key ? (
-                <TableHeader
-                  key={header}
-                  className={className}
-                  isSortable
-                  isSortHeader={sort?.key === key}
-                  sortDirection={sort?.key === key ? (sort.direction === 'asc' ? 'ASC' : 'DESC') : 'NONE'}
-                  onClick={() => onSort(key)}
-                >
-                  {header}
-                </TableHeader>
-              ) : (
-                <TableHeader key={header} className={className}>
-                  {header}
-                </TableHeader>
-              ),
-            )}
+            {COLUMNS.map(({ key, header, className }) => (
+              <TableHeader
+                key={key}
+                className={className}
+                isSortable
+                isSortHeader={sort?.key === key}
+                sortDirection={sort?.key === key ? (sort.direction === 'asc' ? 'ASC' : 'DESC') : 'NONE'}
+                onClick={() => onSort(key)}
+              >
+                {header}
+              </TableHeader>
+            ))}
           </TableRow>
         </TableHead>
         <TableBody>
@@ -317,9 +289,6 @@ export function StaffingTable({
                     </span>
                     <small>{row.lastOpenDayAt ? `Last ${formatDate(row.lastOpenDayAt)}` : 'Never staffed'}</small>
                   </span>
-                </TableCell>
-                <TableCell className="st-col--trainings">
-                  <Trainings row={row} />
                 </TableCell>
               </TableRow>
             );

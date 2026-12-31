@@ -201,9 +201,16 @@ describe('Staffing people', () => {
 
     await user.click(await rowButton('Member 02'));
     expect(await screen.findByText('Grace Hopper: Semester abroad')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Open days' }));
     expect(screen.getByText('Summer')).toBeInTheDocument();
+    // The tab stays when another person is picked.
+    await user.click(await rowButton('Member 03'));
+    expect(await screen.findByRole('heading', { name: 'Member 03' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Open days' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(await rowButton('Member 02'));
+    await user.click(await screen.findByRole('button', { name: 'Mark as taken away' }));
     await user.type(screen.getByLabelText('Note (optional)'), ' Card 12 ');
-    await user.click(screen.getByRole('button', { name: 'Mark as taken away' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(bodies[1]).toEqual({ personIds: [members[1].personId], hasAccess: false, note: 'Card 12' }),
     );
