@@ -1,0 +1,227 @@
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/type' as *;
+@use '@carbon/styles/scss/theme' as theme;
+
+// One look for the lists that make up a page: toolbar, row height, name of a row, second line, headings of groups.
+
+$lists: '.mj-table-container, .people-table-container, .st-table, .od-record-table, .mc-list, .od-main, .an-list, .ws-list';
+
+// Toolbar -------------------------------------------------------------------------------------------------------------
+
+#main-content :is(#{$lists}) .cds--toolbar-content > .cds--btn--tertiary:not(:focus) {
+  border-color: transparent;
+}
+
+.wg-card-list .wg-toolbar {
+  gap: 0;
+  padding: 0;
+  min-block-size: 3rem;
+  border-block-end: 0;
+
+  .cds--search-input:not(:focus) {
+    border-block-end-color: transparent;
+  }
+
+  .wg-toolbar__actions {
+    gap: 0;
+  }
+
+  .cds--btn {
+    min-block-size: 3rem;
+    align-items: center;
+    padding-block: 0;
+  }
+
+  .cds--btn--icon-only {
+    inline-size: 3rem;
+    justify-content: center;
+  }
+
+  .cds--btn--tertiary:not(:focus) {
+    border-color: transparent;
+  }
+
+  .cds--btn--tertiary:not(:hover) {
+    background: transparent;
+  }
+}
+
+// Rows ----------------------------------------------------------------------------------------------------------------
+
+:is(#{$lists}) .cds--data-table > tbody > tr:not(.mj-group-row, .mc-group, .an-open, .cds--expandable-row) > td {
+  vertical-align: middle;
+}
+
+// A list whose rows have a second line gives all of them the same, higher rows.
+:is(#{$lists})
+  .cds--data-table:has(
+    .mj-cell-stack > :nth-child(2):not(.mj-show-narrow),
+    .ev-cell-stack > :nth-child(2),
+    .od-cell-2,
+    .an-name + small
+  )
+  > tbody
+  > tr:not(.mj-group-row, .an-open, .cds--expandable-row):has(> td + td) {
+  block-size: 4rem;
+
+  > td {
+    block-size: 4rem;
+    padding-block: 0;
+  }
+}
+
+// The name of a row: dark and strong everywhere, underlined under the pointer.
+:is(#{$lists}) .cds--data-table > tbody > tr > td {
+  .row-name,
+  &:first-child > :is(.cds--link, .mj-link-button),
+  .mj-cell-stack > :first-child:is(.cds--link, .sales-ref-button, .mj-link-button),
+  .inv-named .mj-link-button,
+  .od-row-button > span > :first-child,
+  .od-cell-2 > :first-child,
+  .st-name > :first-child,
+  .an-name,
+  .ws-name .cds--link {
+    @include type-style('heading-compact-01');
+    color: theme.$text-primary;
+    text-decoration: none;
+  }
+
+  &.inv-named button.mj-link-button {
+    @include type-style('heading-compact-01');
+    color: theme.$text-primary;
+    text-decoration: none;
+  }
+}
+
+:is(#{$lists}) .cds--data-table > tbody > tr:hover > td {
+  .row-name:is(a, button),
+  .mj-cell-stack > :first-child:is(.cds--link, .sales-ref-button, .mj-link-button),
+  .inv-name .mj-link-button,
+  .an-name,
+  .ws-name .cds--link {
+    text-decoration: underline;
+  }
+}
+
+// Second lines are one size, on one line; a status never gets cut.
+:is(#{$lists}) .cds--data-table > tbody > tr > td {
+  .mj-cell-stack > *,
+  .ev-cell-stack > * {
+    white-space: nowrap;
+  }
+
+  &:is(.list-main, .list-side) .mj-cell-stack {
+    grid-template-columns: minmax(0, 1fr);
+
+    > * {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+
+  .ev-cell-stack > .ev-secondary,
+  .od-cell-2 small {
+    @include type-style('helper-text-01');
+    color: theme.$text-secondary;
+  }
+
+  .cds--tag {
+    inline-size: max-content;
+    max-inline-size: none;
+    flex: none;
+    margin-inline: 0;
+  }
+}
+
+// The column that names the row takes what the others leave and shortens its text.
+:is(#{$lists}) .cds--data-table :is(th, td).list-main {
+  inline-size: 32%;
+  max-inline-size: 0;
+}
+
+:is(#{$lists}) .cds--data-table :is(th, td).list-side {
+  inline-size: 23%;
+  max-inline-size: 0;
+}
+
+:is(#{$lists}) .cds--data-table td.list-tight {
+  white-space: nowrap;
+}
+
+// Headings of groups --------------------------------------------------------------------------------------------------
+
+:is(#{$lists}) .cds--data-table > tbody > :is(tr.mj-group-row, tr.mc-group):is(tr, tr:hover) > :is(td, th) {
+  @include type-style('body-compact-01');
+  block-size: 3rem;
+  padding-block: 0;
+  border: 0;
+  background: theme.$layer-accent-01;
+  color: theme.$text-secondary;
+  text-align: start;
+  vertical-align: middle;
+
+  &.sales-num {
+    text-align: end;
+  }
+
+  strong,
+  h2 {
+    @include type-style('heading-compact-02');
+    color: theme.$text-primary;
+  }
+
+  .mj-secondary {
+    @include type-style('body-compact-01');
+  }
+
+  .inv-head {
+    min-block-size: 3rem;
+  }
+
+  .inv-head svg {
+    inline-size: 2rem;
+    block-size: 2rem;
+  }
+}
+
+.wg-list .wg-lweek {
+  @include type-style('heading-compact-02');
+  align-items: center;
+  min-block-size: 3rem;
+  padding-block: 0;
+  border: 0;
+  background: theme.$layer-accent-01;
+  color: theme.$text-primary;
+  text-transform: none;
+
+  small {
+    @include type-style('body-compact-01');
+    color: theme.$text-secondary;
+  }
+}
+
+// The lists of the working groups: the ground and head of every other table.
+.wg-list {
+  .wg-lrow--head {
+    min-block-size: 3rem;
+  }
+
+  .wg-lrow:not(.wg-lrow--head, .is-selected, :hover) {
+    background: theme.$layer-01;
+  }
+
+  .wg-line:not(.wg-line--head, .is-selected, :hover) {
+    background: theme.$layer-01;
+  }
+
+  .wg-line > .wg-lrow:not(.wg-lrow--head) {
+    background: none;
+  }
+
+  .wg-lwhat small,
+  .wg-lwhat > :not(.wg-lwhat__title) {
+    @include type-style('helper-text-01');
+    color: theme.$text-secondary;
+  }
+}

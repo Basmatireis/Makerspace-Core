@@ -309,7 +309,7 @@ export function ProjectsPage() {
             <div className="wg-toolbar__search">
               <Search
                 id="wg-project-search"
-                size="md"
+                size="lg"
                 labelText="Search projects"
                 placeholder="Search"
                 value={search}

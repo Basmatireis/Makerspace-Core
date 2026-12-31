@@ -44,7 +44,7 @@ import { eventListQueryOptions, upcomingParticipationQueryOptions } from './quer
 import { useDebouncedValue } from './useDebouncedValue';
 
 type Section = 'open' | 'short' | 'events';
-const PAGE_SIZES = [10, 25, 50];
+const PAGE_SIZES = [25, 50, 100];
 
 function OwnerFilter({
   idPrefix,
@@ -214,17 +214,19 @@ export function EventsPage({
       <ScrollRegion label="Events">
         <EventsTable events={events} selectedId={selectedEvent} onSelect={setSelectedEvent} />
       </ScrollRegion>
-      <Pagination
-        page={page}
-        pageSize={pageSize}
-        pageSizes={PAGE_SIZES}
-        totalItems={total}
-        itemsPerPageText="Events per page"
-        onChange={({ page: nextPage, pageSize: nextPageSize }) => {
-          setPage(nextPageSize === pageSize ? nextPage : 1);
-          setPageSize(nextPageSize);
-        }}
-      />
+      {total > PAGE_SIZES[0] && (
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          pageSizes={PAGE_SIZES}
+          totalItems={total}
+          itemsPerPageText="Events per page"
+          onChange={({ page: nextPage, pageSize: nextPageSize }) => {
+            setPage(nextPageSize === pageSize ? nextPage : 1);
+            setPageSize(nextPageSize);
+          }}
+        />
+      )}
     </>
   );
 

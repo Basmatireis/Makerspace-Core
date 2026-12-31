@@ -199,6 +199,7 @@ function JournalTable({
     {
       key: 'reference',
       header: 'Reference',
+      className: 'list-main',
       render: (entry) => (
         <div className="mj-cell-stack sales-journal-ref">
           {panelFits ? (

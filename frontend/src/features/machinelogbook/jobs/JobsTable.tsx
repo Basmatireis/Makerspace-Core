@@ -83,7 +83,8 @@ const SORT_KEYS: Record<string, ListMachineLogbookWorkItemsSort> = {
 };
 const columnClassName = (key: string) => {
   if (key === 'attention') return attentionColumnClassName;
-  return ['machine', 'recipient', 'billing'].includes(key) ? 'mj-hide-narrow' : undefined;
+  if (key === 'job') return 'list-main';
+  return ['machine', 'recipient', 'billing'].includes(key) ? 'mj-hide-narrow list-side' : undefined;
 };
 const PAGE_SIZES = [10, 25, 50];
 const NO_JOBS: WorkItem[] = [];
@@ -95,10 +96,10 @@ function StartedCell({ item }: { item: WorkItem }) {
   if (phase === 'planned') return <span className="mj-secondary">Planned</span>;
   return (
     <div className="mj-cell-stack">
-      <span>
-        {formatDate(item.startedAt)} {formatTime(item.startedAt)}
+      <span>{formatDate(item.startedAt)}</span>
+      <span className="mj-secondary">
+        {formatTime(item.startedAt)} · {spanText(item.startedAt, item.endsAt, phase === 'running')}
       </span>
-      <span className="mj-secondary">{spanText(item.startedAt, item.endsAt, phase === 'running')}</span>
     </div>
   );
 }
@@ -289,8 +290,8 @@ export function JobsTable({
       );
   };
   const headers = [
-    ...(machineColumn ? [{ key: 'machine', header: 'Machine' }] : []),
     { key: 'job', header: 'Job' },
+    ...(machineColumn ? [{ key: 'machine', header: 'Machine' }] : []),
     { key: 'recipient', header: 'Recipient' },
     { key: 'started', header: 'Started' },
     { key: 'billing', header: 'Billing' },
@@ -426,25 +427,25 @@ export function JobsTable({
                           open({ kind: 'job', id: item.id });
                       }}
                     >
-                      {machineColumn && <TableCell className="mj-hide-narrow">{item.machineName}</TableCell>}
-                      <TableCell>
+                      <TableCell className="list-main">
                         <div className="mj-cell-stack">
                           <CarbonLink as={Link} to={machineLogbookPaths.job(item.id)}>
                             {workItemName(item)}
                           </CarbonLink>
                           <span className="mj-secondary">
-                            {item.displayId}
+                            {workItemName(item) !== item.displayId && item.displayId}
                             {machineColumn && <span className="mj-show-narrow"> · {item.machineName}</span>}
                           </span>
                         </div>
                       </TableCell>
-                      <TableCell className="mj-hide-narrow">
+                      {machineColumn && <TableCell className="mj-hide-narrow list-side">{item.machineName}</TableCell>}
+                      <TableCell className="mj-hide-narrow list-side">
                         <div className="mj-cell-stack">
                           <span>{item.customer?.displayName ?? '—'}</span>
                           {item.operator && <span className="mj-secondary">{item.operator.displayName}</span>}
                         </div>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="list-tight">
                         <StartedCell item={item} />
                       </TableCell>
                       <TableCell className="mj-hide-narrow">

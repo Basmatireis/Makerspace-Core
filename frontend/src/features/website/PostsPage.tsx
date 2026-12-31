@@ -58,7 +58,7 @@ export function PostsPage() {
             action={newButton}
           />
         ) : (
-          <TableContainer>
+          <TableContainer className="ws-list">
             <TableToolbar aria-label="Articles">
               <TableToolbarContent>
                 <TableToolbarSearch

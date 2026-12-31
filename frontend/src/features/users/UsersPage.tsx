@@ -331,6 +331,7 @@ export function UsersPage() {
                   )}
                   <TableToolbarContent>
                     <TableToolbarSearch
+                      persistent
                       id="people-search"
                       labelText="Search people"
                       placeholder="Search people"
@@ -348,14 +349,14 @@ export function UsersPage() {
                         onReset={clearFilters}
                       />
                     )}
+                    {mayViewSupervisorStaffing && (
+                      <Button kind="ghost" renderIcon={UserRole} onClick={() => void navigate('/people/staffing')}>
+                        Members
+                      </Button>
+                    )}
                     {mayCreate && (
                       <Button kind="primary" renderIcon={Add} onClick={() => void navigate('/people/new')}>
                         Add person
-                      </Button>
-                    )}
-                    {mayViewSupervisorStaffing && (
-                      <Button kind="tertiary" renderIcon={UserRole} onClick={() => void navigate('/people/staffing')}>
-                        Members
                       </Button>
                     )}
                   </TableToolbarContent>

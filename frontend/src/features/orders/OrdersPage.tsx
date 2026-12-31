@@ -226,6 +226,7 @@ function OrdersTable({ orders }: { orders: Order[] }) {
     {
       key: 'order',
       header: 'Order',
+      className: 'list-main',
       sortValue: (order) => order.reference,
       render: (order) => (
         <div className="mj-cell-stack" data-guide="orders-row">
@@ -269,29 +270,6 @@ function OrdersTable({ orders }: { orders: Order[] }) {
       ),
     },
     {
-      key: 'payment',
-      header: 'Payment',
-      sortValue: (order) => toCents(order.outstandingAmount),
-      firstDirection: 'DESC',
-      render: (order) => {
-        if (order.status !== 'finalized') return <span className="mj-secondary">—</span>;
-        if (toCents(order.netCharge) === 0) return <span className="mj-secondary">No payment due</span>;
-        return isAwaitingPayment(order) ? (
-          <div className="mj-cell-stack">
-            <span className="sales-num--due">{formatCents(toCents(order.outstandingAmount))} outstanding</span>
-            <span className="mj-secondary">
-              {formatCents(toCents(order.settledAmount))} paid of {formatCents(toCents(order.netCharge))}
-            </span>
-          </div>
-        ) : (
-          <div className="mj-cell-stack">
-            <span>Paid in full</span>
-            <span className="mj-secondary">{formatCents(toCents(order.settledAmount))}</span>
-          </div>
-        );
-      },
-    },
-    {
       key: 'invoice',
       header: 'Invoice',
       narrow: true,
@@ -319,7 +297,14 @@ function OrdersTable({ orders }: { orders: Order[] }) {
       header: 'Total',
       sortValue: (order) => toCents(order.totalAmount),
       firstDirection: 'DESC',
-      render: (order) => <span className="sales-num">{formatCents(toCents(order.totalAmount))}</span>,
+      render: (order) => (
+        <div className="mj-cell-stack">
+          <span>{formatCents(toCents(order.totalAmount))}</span>
+          {isAwaitingPayment(order) && (
+            <span className="mj-secondary sales-num--due">{formatCents(toCents(order.outstandingAmount))} open</span>
+          )}
+        </div>
+      ),
     },
     {
       key: 'updated',
@@ -327,7 +312,12 @@ function OrdersTable({ orders }: { orders: Order[] }) {
       sortValue: (order) => order.updatedAt,
       firstDirection: 'DESC',
       narrow: true,
-      render: (order) => formatDateTime(order.updatedAt),
+      render: (order) => (
+        <div className="mj-cell-stack">
+          <span>{formatDateTime(order.updatedAt).split(', ')[0]}</span>
+          <span className="mj-secondary">{formatDateTime(order.updatedAt).split(', ')[1]}</span>
+        </div>
+      ),
     },
     attentionDirectoryColumn<Order>(reasonsOf),
     {
@@ -456,7 +446,7 @@ function OrdersTable({ orders }: { orders: Order[] }) {
           notice={readyNotice}
           searchText={orderSearchText}
           defaultSort={{ key: 'updated', direction: 'DESC' }}
-          pageSizes={[10, 25, 50]}
+          pageSizes={[25, 50, 100]}
           onRowClick={(order) =>
             panelFits ? select(order.id === selected?.id ? null : order.id) : void navigate(`/orders/${order.id}`)
           }
@@ -503,7 +493,7 @@ function OrdersTable({ orders }: { orders: Order[] }) {
                     {readySummary.customers === 1 ? 'customer' : 'customers'}
                   </span>
                   <Button
-                    kind="secondary"
+                    kind="ghost"
                     size="lg"
                     renderIcon={ListChecked}
                     className="sales-toolbar-action"

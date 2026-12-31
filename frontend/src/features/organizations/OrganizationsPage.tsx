@@ -1,3 +1,4 @@
+import { Add } from '@carbon/icons-react';
 import { useState } from 'react';
 import { Button, Link as CarbonLink, Tag } from '@carbon/react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -115,7 +116,7 @@ export function OrganizationsPage() {
             filterCategories={filterCategories}
             toolbarAction={
               canManage ? (
-                <Button kind="primary" size="lg" onClick={() => setCreateOpen(true)}>
+                <Button kind="primary" size="lg" renderIcon={Add} onClick={() => setCreateOpen(true)}>
                   New organization
                 </Button>
               ) : undefined

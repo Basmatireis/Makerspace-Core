@@ -89,7 +89,7 @@ export function useUrlState(prefix: string) {
   return { get, list, set, setList, clear, params };
 }
 
-const DEFAULT_PAGE_SIZES = [10, 25, 50];
+const DEFAULT_PAGE_SIZES = [25, 50, 100];
 
 /**
  * Search, page and sort of a server-side table, read from the same URL parameters `DirectoryTable` writes
@@ -329,6 +329,7 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
             <TableToolbarContent>
               {searchable && (
                 <TableToolbarSearch
+                  persistent
                   key={searchKey}
                   id={`${id}-search`}
                   labelText={`Search ${label.toLowerCase()}`}
@@ -457,15 +458,17 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
                 }
               />
             ))}
-          <Pagination
-            page={page}
-            pageSize={pageSize}
-            pageSizes={pageSizes}
-            totalItems={matching}
-            onChange={({ page: nextPage, pageSize: nextSize }) =>
-              url.set({ page: String(nextPage), pageSize: String(nextSize) })
-            }
-          />
+          {matching > pageSizes[0] && (
+            <Pagination
+              page={page}
+              pageSize={pageSize}
+              pageSizes={pageSizes}
+              totalItems={matching}
+              onChange={({ page: nextPage, pageSize: nextSize }) =>
+                url.set({ page: String(nextPage), pageSize: String(nextSize) })
+              }
+            />
+          )}
         </TableContainer>
       )}
     </DataTable>

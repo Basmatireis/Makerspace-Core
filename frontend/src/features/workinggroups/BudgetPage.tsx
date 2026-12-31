@@ -1,3 +1,4 @@
+import { Add } from '@carbon/icons-react';
 import { useMemo, useRef, useState } from 'react';
 import {
   Button,
@@ -85,7 +86,7 @@ export function BudgetPage() {
           title="No budget period yet"
           description="A period holds the budget from HTU and the shares of the groups."
           action={
-            <Button kind="primary" size="md" onClick={() => dialog.open('new')}>
+            <Button kind="primary" size="md" renderIcon={Add} onClick={() => dialog.open('new')}>
               New budget period
             </Button>
           }
@@ -197,7 +198,7 @@ export function BudgetPage() {
             <div className="wg-toolbar__search">
               <Search
                 id="wg-budget-search"
-                size="md"
+                size="lg"
                 labelText="Search groups"
                 placeholder="Search"
                 value={search}
