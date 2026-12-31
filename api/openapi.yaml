@@ -6625,6 +6625,26 @@ paths:
         "409": {$ref: "#/components/responses/Conflict"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /website-account/events/{publicId}/sessions:
+    parameters: [{$ref: "#/components/parameters/PublicEventId"}]
+    post:
+      tags: [Website account]
+      operationId: createWebsiteEventSession
+      summary: Sign a visitor in with the code of an event signup
+      description: >-
+        For the server of the website. The code that confirms an address for a signup (`/public/events/{publicId}/email-codes`) also signs in the account with this login email, so that the signup is made with the account. 201 uses up the code and links the signups made for this event with the address, but without an account, to the account. 204 means the code is right but no account can sign in with the address; the code stays valid for a signup without an account. A wrong code is 422 `email_code_invalid` whether or not there is an account. The session is that of `/website-account/sessions`.
+      security: [{websiteKey: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateWebsiteEventSessionRequest"}}}}
+      responses:
+        "201": {description: Session., content: {application/json: {schema: {$ref: "#/components/schemas/WebsiteSession"}}}}
+        "204": {description: The code is right; no account can sign in with this address.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "429": {$ref: "#/components/responses/TooManyRequests"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /website-account/events/{publicId}/signups:
     parameters: [{$ref: "#/components/parameters/PublicEventId"}]
     post:
@@ -31782,6 +31802,13 @@ components:
       properties:
         token: {type: string, minLength: 1, maxLength: 200}
         requestToken: {type: string, minLength: 1, maxLength: 200}
+    CreateWebsiteEventSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [email, emailCode]
+      properties:
+        email: {type: string, format: email, maxLength: 254}
+        emailCode: {type: string, pattern: "^[0-9]{6}$"}
     WebsiteSession:
       type: object
       additionalProperties: false

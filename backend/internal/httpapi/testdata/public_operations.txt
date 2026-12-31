@@ -124,6 +124,7 @@ POST /terminal/survey-offers/{token}/send-email TerminalSurveyOfferSendEmail
 POST /visitor-enrollment/submissions SubmitVisitorEnrollment
 POST /website-account/event-signups/{signupId}/cancel CancelWebsiteAccountEventSignup
 POST /website-account/events/{publicId}/attendance/{eventAttendanceId}/registrations CreateWebsiteAccountEventRegistration
+POST /website-account/events/{publicId}/sessions CreateWebsiteEventSession
 POST /website-account/events/{publicId}/signups CreateWebsiteAccountEventSignup
 POST /website-account/sessions CreateWebsiteSession
 POST /website-account/sign-in-links RequestWebsiteSignInLink

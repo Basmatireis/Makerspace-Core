@@ -20,6 +20,7 @@
  */
 import type {
   ApproveWebsiteSignInLinkRequest,
+  CreateWebsiteEventSessionRequest,
   CreateWebsiteSessionRequest,
   ListWebsiteAccountJobsParams,
   UUIDv7,
@@ -302,6 +303,31 @@ export const cancelWebsiteAccountEventSignup = async (signupId: UUIDv7, options?
     method: 'POST'
 
 
+  }
+);}
+
+
+export const getCreateWebsiteEventSessionUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/v1/website-account/events/${publicId}/sessions`
+}
+
+/**
+ * For the server of the website. The code that confirms an address for a signup (`/public/events/{publicId}/email-codes`) also signs in the account with this login email, so that the signup is made with the account. 201 uses up the code and links the signups made for this event with the address, but without an account, to the account. 204 means the code is right but no account can sign in with the address; the code stays valid for a signup without an account. A wrong code is 422 `email_code_invalid` whether or not there is an account. The session is that of `/website-account/sessions`.
+ * @summary Sign a visitor in with the code of an event signup
+ */
+export const createWebsiteEventSession = async (publicId: string,
+    createWebsiteEventSessionRequest: CreateWebsiteEventSessionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteSession | void> => {
+
+  return apiFetch<WebsiteSession | void>(getCreateWebsiteEventSessionUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createWebsiteEventSessionRequest)
   }
 );}
 

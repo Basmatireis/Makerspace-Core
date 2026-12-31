@@ -183,6 +183,22 @@ func (s *Server) CreateWebsiteSession(
 	return openapi.CreateWebsiteSession201JSONResponse{Token: session.Token, ExpiresAt: session.AbsoluteExpiry}, nil
 }
 
+func (s *Server) CreateWebsiteEventSession(
+	ctx context.Context,
+	r openapi.CreateWebsiteEventSessionRequestObject,
+) (openapi.CreateWebsiteEventSessionResponseObject, error) {
+	session, err := s.events.SignInWithEmailCode(
+		ctx, r.PublicId, eventCaller(ctx, nil), string(r.Body.Email), r.Body.EmailCode, requestIDPointer(ctx),
+	)
+	if err != nil {
+		return nil, err
+	}
+	if session == nil {
+		return openapi.CreateWebsiteEventSession204Response{}, nil
+	}
+	return openapi.CreateWebsiteEventSession201JSONResponse{Token: session.Token, ExpiresAt: session.AbsoluteExpiry}, nil
+}
+
 func websiteAccountJobDTO(job machinelogbook.AccountJob) openapi.WebsiteAccountJob {
 	return openapi.WebsiteAccountJob{
 		Id: job.ID, DisplayId: job.DisplayID, Title: job.Title, MachineName: job.MachineName, Process: job.ProcessName,
