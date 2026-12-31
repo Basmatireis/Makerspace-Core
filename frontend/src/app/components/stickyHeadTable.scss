@@ -1,0 +1,19 @@
+.sticky-head-table {
+  display: contents;
+}
+
+@media (min-width: 66rem) {
+  // The containers around the table must not scroll, otherwise the head sticks to them instead of the page.
+  :is(.cds--data-table-container, .ev-scroll):has(.sticky-head-table[data-sticky-head]),
+  .sticky-head-table[data-sticky-head] > .cds--data-table-content {
+    overflow: visible;
+  }
+
+  // Direct children only: a table inside an opened row keeps its head in place.
+  .sticky-head-table[data-sticky-head] > .cds--data-table-content > .cds--data-table > thead > tr > th {
+    // Carbon positions sortable headers relative.
+    position: sticky !important;
+    inset-block-start: var(--app-top);
+    z-index: 3;
+  }
+}
