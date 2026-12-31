@@ -763,3 +763,88 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.screenshot({ path: testInfo.outputPath(`events-${colorScheme}-narrow.png`), fullPage: true });
   });
 }
+
+test('answers an invitation from the notification and from its link', async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  await page.clock.setFixedTime('2026-10-01T10:00:00Z');
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  const attendanceId = '0192f6f8-743e-7c77-a349-cd07c3e8c030';
+  const invited = {
+    id: attendanceId,
+    eventId,
+    sessionId,
+    shiftId: null,
+    capacity: null,
+    eligibilityMode: 'anyone',
+    roles: [],
+    trainings: [],
+    publicSignup: 'none',
+    isPublic: false,
+    attendeeCount: 0,
+    myAttendeeId: null as string | null,
+    missingRoles: false,
+    missingTrainings: [],
+    invitation: 'pending',
+    attendees: null,
+    version: 1,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+  await mockApi(page, {
+    permissions: ['events.read', 'events.signup'],
+    participation: { ...participation, invited: true, attendance: [invited] },
+  });
+  await page.route('**/api/v1/notifications?**', (route) =>
+    json(route, {
+      items: [
+        {
+          id: '0192f6f8-743e-7c77-a349-cd07c3e8c031',
+          kind: 'rule',
+          level: 'info',
+          title: 'Invitation: Autumn exhibition',
+          body: 'Hannah Fischer invited you to Autumn exhibition.',
+          link: `/events/${eventId}?invitation=${attendanceId}`,
+          createdAt: '2026-10-01T09:58:00Z',
+          readAt: null,
+        },
+      ],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      unreadCount: 1,
+    }),
+  );
+  await page.route('**/api/v1/notifications/*/read', (route) => route.fulfill({ status: 204 }));
+  await page.route(`**/api/v1/events/${eventId}/attendance/${attendanceId}/register`, (route) => {
+    invited.invitation = 'accepted';
+    invited.myAttendeeId = personId;
+    invited.attendeeCount = 1;
+    return json(route, {}, 201);
+  });
+
+  // Wide enough for the details beside the schedule.
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto('/events');
+  await page.getByRole('button', { name: 'Open notifications' }).click();
+  const panel = page.getByRole('region', { name: 'Notifications' });
+  await expect(panel.getByRole('button', { name: 'Accept' })).toBeVisible();
+  await expectAccessible(page);
+  await page.screenshot({ path: testInfo.outputPath('notification.png') });
+
+  await panel.getByRole('button', { name: /New Invitation: Autumn exhibition/ }).click();
+  const banner = page.getByRole('region', { name: 'Your invitations' });
+  await expect(banner.getByRole('heading', { name: "You're invited: Exhibition" })).toBeVisible();
+  await expect(page.getByRole('listitem', { name: 'Programme: Exhibition' })).toHaveAttribute('aria-current', 'true');
+  await expectAccessible(page);
+  await page.screenshot({ path: testInfo.outputPath('event.png') });
+
+  // The way from the e-mail, on a phone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/events/${eventId}?invitation=${attendanceId}`);
+  await expect(banner.getByRole('button', { name: 'Accept' })).toBeVisible();
+  await expectAccessible(page);
+  await page.screenshot({ path: testInfo.outputPath('event-narrow.png') });
+  await banner.getByRole('button', { name: 'Accept' }).click();
+  await expect(banner.getByText("You're coming")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('event-accepted-narrow.png') });
+});

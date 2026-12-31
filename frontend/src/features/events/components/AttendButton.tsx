@@ -11,7 +11,8 @@ import { eventMutationMessage } from '../errors';
 import { invalidateEvents } from '../queries';
 import { attendBlock } from '../rules';
 
-/** One click registers the signed-in member as an attendee; registered members see a tag and can cancel. */
+/** One click registers the signed-in member as an attendee; registered members see a tag and can cancel. Invited
+ * members accept instead: the same click, named like the question they were asked. */
 export function AttendButton({
   eventId,
   attendance,
@@ -25,7 +26,7 @@ export function AttendButton({
   canSignup: boolean;
   disabled?: boolean;
   size?: 'sm' | 'md';
-  /** Offers Decline beside Register while an invitation waits for an answer. */
+  /** Offers Decline beside Accept while an invitation waits for an answer. */
   decline?: boolean;
 }) {
   const client = useQueryClient();
@@ -69,7 +70,7 @@ export function AttendButton({
         disabled={run.isPending}
         onClick={() => run.mutate(() => registerForEventAttendance(eventId, attendance.id))}
       >
-        Register
+        {attendance.invitation === 'pending' ? 'Accept' : 'Register'}
       </Button>
       {decline && attendance.invitation === 'pending' && (
         <Button

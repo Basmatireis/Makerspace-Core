@@ -32,6 +32,7 @@ import { hasPermission, PermissionId } from '../auth/permissions';
 import { eventAccess } from './access';
 import { SectionTabs } from '../opendays/components/SectionTabs';
 import { FillMeter } from './components/FillMeter';
+import { InvitationBanner } from './components/InvitationBanner';
 import { EventStatusTag, PublicPageTag, SignupStateTag } from './components/StatusTags';
 import { ConfirmDialog } from './dialogs/ConfirmDialog';
 import { EditDetailsDialog } from './dialogs/EditDetailsDialog';
@@ -44,6 +45,7 @@ import { TasksTab } from './edit/TasksTab';
 import { eventMutationMessage } from './errors';
 import { EventFilesPanel } from './EventFilesPanel';
 import { rangeLabel } from './format';
+import { INVITATION_PARAM } from './invitation';
 import { isClosed, READINESS, type FixTarget } from './logic';
 import { eventBody } from './requestBodies';
 import { eventInvitationsQueryOptions, eventQueryOptions, eventShiftsQueryOptions, invalidateEvents } from './queries';
@@ -127,6 +129,7 @@ export function EventPage() {
   ];
   const requested = params.get('tab') as Tab | null;
   const tab: Tab = requested && tabs.some((item) => item.id === requested) ? requested : 'schedule';
+  const linkedInvitation = params.get(INVITATION_PARAM);
   const setTab = (next: Tab) => setParams(next === 'schedule' ? {} : { tab: next }, { replace: true });
 
   const crumbs = [{ label: 'Events', to: '/events' }];
@@ -319,6 +322,13 @@ export function EventPage() {
       }
     >
       <div className="od-page">
+        <InvitationBanner
+          key={event.id}
+          eventId={event.id}
+          eventName={event.name}
+          linked={linkedInvitation}
+          now={now}
+        />
         {event.status === 'draft' && (
           <InlineNotification
             kind="info"
@@ -345,6 +355,7 @@ export function EventPage() {
             canAssign={access.assign}
             canAttendees={access.staffing || access.assign}
             canSignup={access.signup}
+            focusAttendance={linkedInvitation}
           />
         )}
         {tab === 'tasks' && <TasksTab event={event} now={now} canManage={access.manage} />}

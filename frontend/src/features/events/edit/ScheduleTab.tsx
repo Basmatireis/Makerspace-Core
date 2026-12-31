@@ -100,6 +100,7 @@ export function ScheduleTab({
   canAssign,
   canAttendees,
   canSignup,
+  focusAttendance = null,
 }: {
   event: Event;
   canSessions: boolean;
@@ -108,6 +109,8 @@ export function ScheduleTab({
   /** May add and remove attendees (staffing or assign). */
   canAttendees: boolean;
   canSignup: boolean;
+  /** A registration a link points to: its details open beside the schedule where the panel is docked. */
+  focusAttendance?: string | null;
 }) {
   const client = useQueryClient();
   const organizer = canSessions || canShifts;
@@ -128,6 +131,7 @@ export function ScheduleTab({
   // Without the docked panel the change form is a sheet over the list, so it opens only on request.
   const docked = useMediaQuery(PANEL_DOCK_QUERY);
   const [bulkSheet, setBulkSheet] = useState(false);
+  const [focused, setFocused] = useState<string | null>(null);
   const toggle = (key: string) =>
     setChecked((current) => {
       const next = new Set(current);
@@ -181,6 +185,14 @@ export function ScheduleTab({
   const eventWide = attendanceOf({});
   const focusEventWide = selectedSession === EVENT_WIDE;
   const editRegistration = editable && canSessions;
+  const linked = attendances.find((item) => item.id === focusAttendance);
+  if (linked && docked && !editRegistration && focused !== linked.id) {
+    // Once per link, so the reader can close the details again. Organizers would get the registration's settings there,
+    // which only distract from the question.
+    setFocused(linked.id);
+    setSelected(linked.shiftId ?? null);
+    setSelectedSession(linked.shiftId ? null : (linked.sessionId ?? EVENT_WIDE));
+  }
   const selectEventWide = () => {
     endSelect();
     setSelected(null);

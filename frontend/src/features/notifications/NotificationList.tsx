@@ -10,9 +10,16 @@ import {
 } from '@carbon/react';
 import { CheckmarkFilled, Close, ErrorFilled, InformationFilled, WarningAltFilled } from '@carbon/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Fragment } from 'react';
 import type { Notification } from '../../api/generated/models';
-import { dismissNotification, markAllNotificationsRead } from '../../api/generated/notifications/notifications';
+import {
+  dismissNotification,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from '../../api/generated/notifications/notifications';
 import { useNow } from '../../app/useNow';
+import { parseInvitationLink } from '../events/invitation';
+import { InvitationActions } from './InvitationActions';
 import { useOpenNotification } from './openNotification';
 import { notificationKeys, notificationListQuery, PANEL_PAGE_SIZE } from './queries';
 import { relativeTime } from './relativeTime';
@@ -40,6 +47,7 @@ export function NotificationList({ active, onNavigate }: Props) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: notificationKeys.all });
   const markAll = useMutation({ mutationFn: () => markAllNotificationsRead(), onSettled: refresh });
   const dismiss = useMutation({ mutationFn: (id: string) => dismissNotification(id), onSettled: refresh });
+  const markRead = useMutation({ mutationFn: (id: string) => markNotificationRead(id), onSettled: refresh });
 
   const open = (item: Notification) => {
     if (openNotification(item)) onNavigate();
@@ -85,38 +93,54 @@ export function NotificationList({ active, onNavigate }: Props) {
         <p className="notification-panel__empty">You have no notifications.</p>
       ) : (
         <ContainedList label="Your notifications" kind="disclosed" isInset>
-          {items.map((item) => (
-            <ContainedListItem
-              key={item.id}
-              onClick={() => open(item)}
-              action={
-                <IconButton
-                  kind="ghost"
-                  size="sm"
-                  label={`Dismiss notification: ${item.title}`}
-                  align="left"
-                  disabled={dismiss.isPending}
-                  onClick={() => dismiss.mutate(item.id)}
+          {items.map((item) => {
+            const invitation = parseInvitationLink(item.link);
+            return (
+              <Fragment key={item.id}>
+                <ContainedListItem
+                  className={invitation ? 'notification-item--asks' : undefined}
+                  onClick={() => open(item)}
+                  action={
+                    <IconButton
+                      kind="ghost"
+                      size="sm"
+                      label={`Dismiss notification: ${item.title}`}
+                      align="left"
+                      disabled={dismiss.isPending}
+                      onClick={() => dismiss.mutate(item.id)}
+                    >
+                      <Close />
+                    </IconButton>
+                  }
                 >
-                  <Close />
-                </IconButton>
-              }
-            >
-              <div className={`notification-item notification-item--${item.level}`}>
-                <span className="notification-item__heading">
-                  <LevelIcon level={item.level} />
-                  {!item.readAt && (
-                    <Tag size="sm" type="blue">
-                      New
-                    </Tag>
-                  )}
-                  <strong className="notification-item__title">{item.title}</strong>
-                </span>
-                <span className="notification-item__body">{item.body}</span>
-                <span className="notification-item__time">{relativeTime(item.createdAt, now)}</span>
-              </div>
-            </ContainedListItem>
-          ))}
+                  <div className={`notification-item notification-item--${item.level}`}>
+                    <span className="notification-item__heading">
+                      <LevelIcon level={item.level} />
+                      {!item.readAt && (
+                        <Tag size="sm" type="blue">
+                          New
+                        </Tag>
+                      )}
+                      <strong className="notification-item__title">{item.title}</strong>
+                    </span>
+                    <span className="notification-item__body">{item.body}</span>
+                    <span className="notification-item__time">{relativeTime(item.createdAt, now)}</span>
+                  </div>
+                </ContainedListItem>
+                {invitation && (
+                  <ContainedListItem className="notification-item__answer">
+                    <InvitationActions
+                      {...invitation}
+                      now={now}
+                      onAnswered={() => {
+                        if (!item.readAt) markRead.mutate(item.id);
+                      }}
+                    />
+                  </ContainedListItem>
+                )}
+              </Fragment>
+            );
+          })}
         </ContainedList>
       )}
       {total > PANEL_PAGE_SIZE && (
