@@ -20,6 +20,8 @@ export interface DetailPanelHeadProps {
   secondary?: ReactNode;
   /** Line 4, helper text or tags. */
   helper?: ReactNode;
+  /** A small picture before the lines, such as the photo of a person. */
+  media?: ReactNode;
   /** Buttons at the end of the head, e.g. a close icon button. */
   actions?: ReactNode;
 }
@@ -28,9 +30,10 @@ export interface DetailPanelHeadProps {
  * The fixed four-line head of a detail panel (`.panel__head--fixed`). Every line keeps its height when empty, so the
  * heads of different panels line up and the body does not jump while the selection changes.
  */
-export function DetailPanelHead({ title, titleId, meta, secondary, helper, actions }: DetailPanelHeadProps) {
+export function DetailPanelHead({ title, titleId, meta, secondary, helper, media, actions }: DetailPanelHeadProps) {
   return (
     <header className="detail-panel__head">
+      {media && <div className="detail-panel__media">{media}</div>}
       <div className="detail-panel__lines">
         <h2 id={titleId} className="detail-panel__title" title={typeof title === 'string' ? title : undefined}>
           {title}

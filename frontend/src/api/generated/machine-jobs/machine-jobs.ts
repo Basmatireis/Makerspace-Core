@@ -72,6 +72,8 @@ export const getSearchMachineJobOperatorsUrl = (params?: SearchMachineJobOperato
 }
 
 /**
+ * Matches names and e-mail addresses: a part of an address with `people.read.all`, otherwise only the whole one.
+ * A first or last name that is exactly the search comes first.
  * @summary Search enabled people usable as machine operators
  */
 export const searchMachineJobOperators = async (params?: SearchMachineJobOperatorsParams, options?: Parameters<typeof apiFetch>[1]): Promise<OperatorList> => {

@@ -58,6 +58,7 @@ GET /terminal/staff/jobs/{jobId} GetTerminalStaffJob
 GET /terminal/staff/machines ListTerminalStaffMachines
 GET /terminal/staff/machines/{machineId}/materials ListTerminalStaffMaterials
 GET /terminal/staff/people ListTerminalStaffPeople
+GET /terminal/staff/people/{personId}/profile-image GetTerminalStaffPersonProfileImage
 GET /terminal/staff/printer-slots/{slotId}/spools ListTerminalStaffSlotSpools
 GET /terminal/staff/printers ListTerminalStaffPrinters
 GET /terminal/staff/session GetTerminalStaffSession

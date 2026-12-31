@@ -14,6 +14,8 @@ import {
   UnorderedList,
 } from '@carbon/react';
 import type { Person } from '../../../api/generated/models';
+import { namedPerson } from '../personAddress';
+import { PersonLine } from '../PersonLine';
 import { LoadingSkeleton } from '../../../app/LoadingSkeleton';
 import { DestructiveActionDialog, DestructiveFateNote } from '../../../app/DestructiveActionDialog';
 import { formatDateTime } from '../../../app/dateTime';
@@ -49,18 +51,17 @@ export function RoleAndConfirmationDialogs({ person, ctrl }: { person: Person; c
   return (
     <>
       <ComposedModal
+        aria-label={roleChoice === 'membership' ? 'Change membership' : 'Add role'}
         open={roleChoice !== null}
         onClose={() => {
           setSelectedRole(null);
           setRoleChoice(null);
         }}
       >
-        <ModalHeader
-          title={roleChoice === 'membership' ? 'Change membership' : 'Add role'}
-          label={`${person.firstName} ${person.lastName}`}
-        />
+        <ModalHeader title={roleChoice === 'membership' ? 'Change membership' : 'Add role'} />
         <ModalBody>
           <Stack gap={5}>
+            <PersonLine person={namedPerson(person)} />
             {rolesQuery.isPending && <LoadingSkeleton label="Loading role catalog" />}
             {rolesQuery.isError && (
               <InlineNotification
@@ -106,9 +107,10 @@ export function RoleAndConfirmationDialogs({ person, ctrl }: { person: Person; c
       </ComposedModal>
 
       <ComposedModal aria-label="Manual setup link created" open={Boolean(manualSetupUrl)} onClose={clearResetIssue}>
-        <ModalHeader title="Manual setup link created" label={`${person.firstName} ${person.lastName}`} />
+        <ModalHeader title="Manual setup link created" />
         <ModalBody>
           <Stack gap={5}>
+            <PersonLine person={namedPerson(person)} />
             <p>Copy this one-time link and deliver it to the intended recipient through a trusted channel.</p>
             {manualSetupUrl && (
               <TextInput
@@ -136,6 +138,7 @@ export function RoleAndConfirmationDialogs({ person, ctrl }: { person: Person; c
       </ComposedModal>
 
       <ComposedModal
+        aria-label={selectedConfirmation?.[0] ?? ''}
         open={Boolean(selectedConfirmation)}
         danger
         selectorPrimaryFocus=".cds--btn--secondary"
@@ -145,6 +148,7 @@ export function RoleAndConfirmationDialogs({ person, ctrl }: { person: Person; c
         <ModalHeader title={selectedConfirmation?.[0] ?? ''} />
         <ModalBody>
           <Stack gap={5}>
+            <PersonLine person={namedPerson(person)} />
             <p>{selectedConfirmation?.[1]}</p>
             {(confirmKind === 'delete-account' || confirmKind === 'remove-auth-method') && (
               <DestructiveFateNote fate="permanent" />
@@ -235,6 +239,7 @@ export function RoleAndConfirmationDialogs({ person, ctrl }: { person: Person; c
         }}
         onConfirm={() => roleToRemove && roleMutation.mutate({ roleId: roleToRemove.id, remove: true })}
       >
+        <PersonLine person={namedPerson(person)} />
         <p>
           {roleToRemove?.name ?? 'This role'} will be removed from {person.firstName} {person.lastName}. Permissions
           granted by this role will no longer apply. The role itself and other members remain unchanged.

@@ -198,7 +198,7 @@ describe('data requests list', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/Due one month later: /)).toBeInTheDocument();
     await user.click(within(dialog).getByLabelText(/Erasure/));
-    await user.click(within(dialog).getByRole('combobox', { name: 'Who is asking?' }));
+    await user.type(within(dialog).getByRole('combobox', { name: 'Who is asking?' }), 'love');
     await user.click(await screen.findByRole('option', { name: 'Ada Lovelace' }));
     await user.type(within(dialog).getByLabelText('Your reference'), 'DSR-9');
     await user.click(within(dialog).getByRole('button', { name: 'Record and open' }));

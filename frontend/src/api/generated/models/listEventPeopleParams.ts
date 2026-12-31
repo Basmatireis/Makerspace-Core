@@ -20,6 +20,11 @@
  */
 
 export type ListEventPeopleParams = {
-  /** @maxLength 200 */
+  /**
+   * Part of a name or a whole e-mail address; with `people.read.all` also a part of an address.
+   * @maxLength 200
+   */
   search?: string;
+  /** Only people who are checked in now. Requires `attendance.read`. */
+  checkedIn?: boolean;
 };

@@ -10,6 +10,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	eventsdb "github.com/Basmatireis/Makerspace-Core/backend/internal/events/db"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifyrules"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/people/identity"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/google/uuid"
@@ -52,6 +53,7 @@ type Invitation struct {
 	Response     InvitationResponse
 	RespondedAt  *time.Time
 	CreatedAt    time.Time
+	identity.Details
 }
 
 // InvitationInput names the registration, the people and the roles to invite and an optional message for them.
@@ -93,12 +95,20 @@ func (s *Service) ListInvitations(
 	if err != nil {
 		return nil, err
 	}
+	personIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		personIDs = append(personIDs, row.PersonID)
+	}
+	details, err := identity.Describe(ctx, s.pool, principal, personIDs)
+	if err != nil {
+		return nil, err
+	}
 	result := make([]Invitation, 0, len(rows))
 	for _, row := range rows {
 		item := Invitation{
 			ID: row.ID, AttendanceID: row.AttendanceID, PersonID: row.PersonID, FirstName: row.FirstName,
 			LastName: row.LastName, RoleID: row.RoleID, RoleName: row.RoleName, Response: InvitationPending,
-			CreatedAt: row.CreatedAt,
+			CreatedAt: row.CreatedAt, Details: details[row.PersonID],
 		}
 		switch {
 		case row.AcceptedAt.Valid:

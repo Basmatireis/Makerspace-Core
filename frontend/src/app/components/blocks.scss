@@ -69,6 +69,11 @@
   flex: 1 1 auto;
 }
 
+.detail-panel__media {
+  flex: none;
+  padding-block-start: $spacing-03;
+}
+
 .detail-panel__lines > * {
   margin: 0;
   overflow: hidden;
@@ -173,6 +178,10 @@
   min-inline-size: 0;
 }
 
+.facts-grid__fact--wide {
+  grid-column: 1 / -1;
+}
+
 .facts-grid__fact dt {
   @include type-style('label-01');
   color: theme.$text-secondary;
@@ -188,6 +197,27 @@
 .facts-grid__fact dd.facts-grid__helper {
   @include type-style('helper-text-01');
   color: theme.$text-helper;
+}
+
+// A person gets a row of their own, so that the address stays on one line.
+.facts-grid__fact:has(.facts-grid__media) {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: $spacing-03;
+  align-content: start;
+
+  dt {
+    grid-column: 1 / -1;
+  }
+
+  dd:not(.facts-grid__media) {
+    grid-column: 2;
+  }
+}
+
+.facts-grid__media {
+  grid-row: 2 / span 2;
 }
 
 // FactTiles: equal tiles separated by hairlines.
@@ -223,6 +253,70 @@
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+// With people among the facts, their tiles are as wide as name and address need, so that an address stays on one line;
+// the others share the rest.
+.fact-tiles:has(.fact-tiles__media) {
+  display: flex;
+  flex-wrap: wrap;
+
+  .fact-tiles__tile {
+    flex: 1 1 8.5rem;
+  }
+
+  .fact-tiles__tile:has(.fact-tiles__media) {
+    grid-template-columns: auto minmax(0, 1fr);
+    flex-basis: auto;
+    column-gap: $spacing-04;
+    max-inline-size: 100%;
+  }
+
+  .fact-tiles__value {
+    white-space: normal;
+  }
+}
+
+// Inline, so that a long name ends in an ellipsis too.
+.fact-tiles__value .cds--link {
+  display: inline;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.fact-tiles__media {
+  display: flex;
+  grid-row: 2 / span 2;
+  align-items: center;
+
+  ~ dd {
+    grid-column: 2;
+  }
+}
+
+.fact-tiles__tile dt:has(+ .fact-tiles__media) {
+  grid-column: 1 / -1;
+}
+
+// In a small window the picture moves beside the label, and name and address get the whole width.
+@media (width < 82rem) {
+  .fact-tiles__tile .fact-tiles__media {
+    grid-row: 1;
+    margin-block: -$spacing-02;
+
+    > * {
+      inline-size: 1.5rem;
+      block-size: 1.5rem;
+    }
+
+    ~ dd {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .fact-tiles__tile dt:has(+ .fact-tiles__media) {
+    grid-column: 2;
+  }
 }
 
 .fact-tiles__helper {

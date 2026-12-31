@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Checkbox, FormGroup, InlineNotification, Modal, TextArea } from '@carbon/react';
+import { Checkbox, FormGroup, InlineNotification, Modal, Stack, TextArea } from '@carbon/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Membership, SupervisorRow } from '../../api/generated/models';
 import { changePersonMembership } from '../../api/generated/people/people';
 import { setStaffingExcusal } from '../../api/generated/supervisors/supervisors';
 import { ApiError } from '../../api/http-client';
 import { plural } from '../dashboard/format';
+import { PersonLineById } from './PersonLine';
 import { isTodo, membershipLabel } from './staffing';
 import { staffingKeys } from './staffingQueries';
 
@@ -73,7 +74,8 @@ export function MembershipDialog({
       }}
     >
       {member && target && (
-        <>
+        <Stack gap={5}>
+          <PersonLineById personId={member.personId} name={member.name} />
           <p>{membershipConsequence(member, target)}</p>
           {change.isError && (
             <InlineNotification
@@ -84,7 +86,7 @@ export function MembershipDialog({
               subtitle={errorText(change.error)}
             />
           )}
-        </>
+        </Stack>
       )}
     </Modal>
   );
@@ -248,29 +250,32 @@ export function ExcuseDialog({
         if (member && periodId && !tooLong) excuse.mutate({ row: member, periodId, reason: reason.trim() });
       }}
     >
-      <p>
-        An excused person has no open-day minimum for this semester and never counts as below it. Open days they staff
-        still count.
-      </p>
-      <TextArea
-        id="staffing-excuse-reason"
-        labelText="Reason (optional)"
-        helperText="Only people who see the staffing overview can read it. Do not enter health or medical details."
-        rows={3}
-        value={reason}
-        invalid={tooLong}
-        invalidText={`Use at most ${REASON_LIMIT} characters.`}
-        onChange={(event) => setReason(event.target.value)}
-      />
-      {excuse.isError && (
-        <InlineNotification
-          kind="error"
-          lowContrast
-          hideCloseButton
-          title="Not excused"
-          subtitle={errorText(excuse.error)}
+      <Stack gap={5}>
+        {member && <PersonLineById personId={member.personId} name={member.name} />}
+        <p>
+          An excused person has no open-day minimum for this semester and never counts as below it. Open days they staff
+          still count.
+        </p>
+        <TextArea
+          id="staffing-excuse-reason"
+          labelText="Reason (optional)"
+          helperText="Only people who see the staffing overview can read it. Do not enter health or medical details."
+          rows={3}
+          value={reason}
+          invalid={tooLong}
+          invalidText={`Use at most ${REASON_LIMIT} characters.`}
+          onChange={(event) => setReason(event.target.value)}
         />
-      )}
+        {excuse.isError && (
+          <InlineNotification
+            kind="error"
+            lowContrast
+            hideCloseButton
+            title="Not excused"
+            subtitle={errorText(excuse.error)}
+          />
+        )}
+      </Stack>
     </Modal>
   );
 }

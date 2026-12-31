@@ -1,5 +1,4 @@
 import {
-  ComboBox,
   InlineNotification,
   Modal,
   RadioButton,
@@ -10,14 +9,14 @@ import {
   TextArea,
   TextInput,
 } from '@carbon/react';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
-import type { Person, SubjectRequestChannel, SubjectRequestKind } from '../../api/generated/models';
+import type { SubjectRequestChannel, SubjectRequestKind } from '../../api/generated/models';
 import { createSubjectRequest } from '../../api/generated/privacy/privacy';
 import { instantToZonedDateTimeValue, isZonedDateTimeValue, zonedDateTimeValueToISO } from '../../app/dateTime';
-import { peopleListOptions } from '../users/queries';
+import { PersonPicker } from '../users/PersonPicker';
+import { peopleSource, type PickedPerson } from '../users/queries';
 import { privacyErrorMessage, privacyQueryKey } from './privacy';
 import { requestPath } from './privacyNavigation';
 import { channelLabels, oneMonthLater } from './privacyRequests';
@@ -25,23 +24,17 @@ import './privacyRequests.scss';
 
 type RequestFormValues = {
   kind: SubjectRequestKind;
-  person: Person | null;
+  person: PickedPerson | null;
   channel: SubjectRequestChannel;
   receivedAt: string;
   reference: string;
   notes: string;
 };
 
-function personName(person: Person): string {
-  return `${person.firstName} ${person.lastName}`;
-}
-
 /** Records a request and opens its page, where the guided steps start. */
 export function RecordRequestModal({ onClose }: { onClose: () => void }) {
   const client = useQueryClient();
   const navigate = useNavigate();
-  const [search, setSearch] = useState('');
-  const candidates = useQuery({ ...peopleListOptions({ search, pageSize: 25 }), placeholderData: keepPreviousData });
   const form = useForm<RequestFormValues>({
     defaultValues: {
       kind: 'access',
@@ -109,25 +102,16 @@ export function RecordRequestModal({ onClose }: { onClose: () => void }) {
           name="person"
           rules={{ validate: (value) => value !== null || 'Choose the person.' }}
           render={({ field }) => (
-            <ComboBox
+            <PersonPicker
               id="request-person"
               titleText="Who is asking?"
-              helperText="Search by name or e-mail. The person must exist in the app; a stranger has no data here."
-              placeholder="Search people"
-              items={candidates.data?.items ?? []}
-              itemToString={(item) => (item ? personName(item) : '')}
-              itemToElement={(item) => (
-                <span>
-                  {personName(item)}
-                  {item.email ? <span className="privacy-requests__secondary"> · {item.email}</span> : null}
-                </span>
-              )}
-              shouldFilterItem={() => true}
-              selectedItem={field.value}
+              helperText="The person must exist in the app; a stranger has no data here."
+              placeholder="Search by name or e-mail"
+              source={peopleSource}
+              value={field.value}
               invalid={Boolean(formState.errors.person)}
               invalidText={formState.errors.person?.message}
-              onInputChange={setSearch}
-              onChange={({ selectedItem }) => field.onChange(selectedItem ?? null)}
+              onChange={field.onChange}
             />
           )}
         />

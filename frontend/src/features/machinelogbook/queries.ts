@@ -34,6 +34,7 @@ import {
 } from '../../api/generated/printing/printing';
 import { getPrintArtifact } from '../../api/generated/print-artifacts/print-artifacts';
 import type {
+  BillingParty,
   GetMachineLogbookStatisticsParams,
   ListFilamentSpoolsParams,
   ListMachineLogbookWorkItemsParams,
@@ -41,7 +42,9 @@ import type {
   ListPrinterErrorCodesParams,
   ListMaterialsParams,
   ListMachineRunsParams,
+  Operator,
 } from '../../api/generated/models';
+import type { PickerSource } from '../users/PersonPicker';
 
 export const machineLogbookKeys = {
   all: ['machine-logbook'] as const,
@@ -174,8 +177,13 @@ export const billingPartySearchQuery = (search: string) =>
     queryKey: [...machineLogbookKeys.all, 'billing-parties', search],
     queryFn: () => searchBillingParties({ search, limit: 25 }),
   });
-export const operatorSearchQuery = (search: string) =>
-  queryOptions({
-    queryKey: [...machineLogbookKeys.all, 'operators', search],
-    queryFn: () => searchMachineJobOperators({ search, limit: 25 }),
-  });
+export const billingPartySource: PickerSource<BillingParty> = {
+  queryKey: [...machineLogbookKeys.all, 'billing-parties'],
+  search: searchBillingParties,
+  itemKey: (party) => party.id,
+};
+export const operatorSource: PickerSource<Operator> = {
+  queryKey: [...machineLogbookKeys.all, 'operators'],
+  search: searchMachineJobOperators,
+  itemKey: (operator) => operator.personId,
+};

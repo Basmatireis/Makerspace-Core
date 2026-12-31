@@ -99,8 +99,13 @@ function mockKiosk(list: TerminalStaffJobList) {
       calls.people.push(url.search);
       return HttpResponse.json({
         items: [
-          { personId: ids.lena, displayName: 'Lena Gruber', membershipRole: 'Visitor', checkedIn: true },
-          { personId: ids.alex, displayName: 'Alex Steiner', membershipRole: 'Supervisor', checkedIn: true },
+          {
+            personId: ids.lena,
+            displayName: 'Lena Gruber',
+            checkedInAt: '2026-12-31T13:20:00Z',
+            profileImageUrl: '/lena.jpg',
+          },
+          { personId: ids.alex, displayName: 'Alex Steiner', lastVisitOn: '2026-11-03' },
         ],
       });
     }),
@@ -210,7 +215,12 @@ describe('kiosk jobs and runs', () => {
     await openJobsAndRuns(user);
 
     expect(await screen.findByRole('heading', { name: 'Who is it for?' })).toBeInTheDocument();
-    await user.click(await screen.findByText('Lena Gruber'));
+    // Photo and time tell equal names apart; the role says nothing at the kiosk.
+    const lena = (await screen.findByText('Lena Gruber')).closest('tr')!;
+    expect(lena).toHaveTextContent(/Here since \d{2}:\d{2}/);
+    expect(lena.querySelector('img')).toHaveAttribute('src', '/lena.jpg');
+    expect(screen.getByText('Alex Steiner').closest('tr')).toHaveTextContent('Last here on');
+    await user.click(screen.getByText('Lena Gruber'));
     await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(await screen.findByText('Alex Steiner'));
     await user.click(screen.getByRole('button', { name: 'Next' }));

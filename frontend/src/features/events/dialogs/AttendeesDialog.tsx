@@ -16,7 +16,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { addEventAttendee, cancelEventAttendee } from '../../../api/generated/events/events';
 import type { Event, EventAttendance, EventAttendee } from '../../../api/generated/models';
-import { PersonCombo, type PersonChoice } from '../components/PersonCombo';
+import type { PersonChoice } from '../../users/personAddress';
+import { PersonCombo } from '../components/PersonCombo';
 import { eventMutationMessage } from '../errors';
 import { invalidateEvents } from '../queries';
 

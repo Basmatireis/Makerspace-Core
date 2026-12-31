@@ -21,9 +21,11 @@ import {
 export type NameLookup = {
   roles: Record<string, string>;
   people: Record<string, string>;
+  /** Addresses of the same people, where equal names have to be told apart. */
+  emails: Record<string, string>;
 };
 
-export const emptyLookup: NameLookup = { roles: {}, people: {} };
+export const emptyLookup: NameLookup = { roles: {}, people: {}, emails: {} };
 
 const lower = (text: string) =>
   text.length > 1 && text[1] === text[1].toLowerCase() ? text[0].toLowerCase() + text.slice(1) : text;

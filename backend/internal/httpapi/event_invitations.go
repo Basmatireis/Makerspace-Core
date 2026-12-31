@@ -23,6 +23,7 @@ func (s *Server) ListEventInvitations(
 	}
 	result := make([]openapi.EventInvitation, 0, len(items))
 	for _, item := range items {
+		person := personIdentityDTO(item.PersonID, item.Details)
 		result = append(result, openapi.EventInvitation{
 			Id: item.ID, AttendanceId: item.AttendanceID, PersonId: item.PersonID, FirstName: item.FirstName,
 			LastName:    item.LastName,
@@ -31,6 +32,7 @@ func (s *Server) ListEventInvitations(
 			Response:    openapi.EventInvitationResponse(item.Response),
 			RespondedAt: nullablePointer(item.RespondedAt, func(v time.Time) time.Time { return v }),
 			CreatedAt:   item.CreatedAt,
+			SharesName:  person.sharesName, Email: item.Email, ProfileImageUrl: person.profileImageURL,
 		})
 	}
 	return openapi.ListEventInvitations200JSONResponse{Items: result}, nil

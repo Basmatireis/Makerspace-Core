@@ -5,15 +5,16 @@ import { Button } from '@carbon/react';
 import { Add, ArrowRight, ListChecked } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { ExternalInvoiceRequestState, Order } from '../../api/generated/models';
+import type { BillingParty, ExternalInvoiceRequestState, Order } from '../../api/generated/models';
 import { DetailPanel } from '../../app/components/DetailPanel';
-import { FuzzyComboBox } from '../../app/components/FuzzyComboBox';
 import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
 import { DateInput } from '../../app/DateInput';
 import { PageShell } from '../../app/PageShell';
 import { RefLink } from '../../app/RefLink';
 import { RichNotification } from '../../app/RichNotification';
 import { PageSectionTabs } from '../machinelogbook/components/machineParts';
+import { billingPartySource } from '../machinelogbook/queries';
+import { PersonPicker } from '../users/PersonPicker';
 import { dateInAppTimeZone, formatDateTime } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
@@ -198,9 +199,12 @@ function OrdersTable({ orders }: { orders: Order[] }) {
         ...new Map(
           orders
             .filter((order) => order.customer)
-            .map((order) => [order.customer!.id, { id: order.customer!.id, label: customerLabel(order) }]),
+            .map((order): [string, BillingParty] => [
+              order.customer!.id,
+              { ...order.customer!, displayName: customerLabel(order), pricingGroupAssignmentVersion: 0 },
+            ]),
         ).values(),
-      ].sort((a, b) => a.label.localeCompare(b.label)),
+      ].sort((a, b) => a.displayName.localeCompare(b.displayName)),
     [orders],
   );
 
@@ -347,15 +351,15 @@ function OrdersTable({ orders }: { orders: Order[] }) {
       key: 'customer',
       label: 'Customer',
       render: ({ idPrefix, staged, set }) => (
-        <FuzzyComboBox<{ id: string; label: string }>
-          autoAlign
+        <PersonPicker<BillingParty>
           id={`${idPrefix}-customer`}
           titleText="Customer"
           placeholder="Any customer"
-          items={customers}
-          itemToString={(item) => item?.label ?? ''}
-          selectedItem={customers.find((item) => item.id === staged.customer?.[0]) ?? null}
-          onChange={({ selectedItem }) => set('customer', selectedItem ? [selectedItem.id] : [])}
+          source={billingPartySource}
+          known={customers}
+          accepts={(item) => customers.some((customer) => customer.id === item.id)}
+          value={customers.find((item) => item.id === staged.customer?.[0]) ?? null}
+          onChange={(item) => set('customer', item ? [item.id] : [])}
         />
       ),
     },

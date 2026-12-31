@@ -169,10 +169,18 @@ func (s *Server) ListOrganizationMembers(
 	for _, item := range items {
 		dto = append(
 			dto,
-			openapi.OrganizationMember{PersonId: item.PersonID, DisplayName: item.DisplayName, AddedAt: item.AddedAt},
+			organizationMemberDTO(item),
 		)
 	}
 	return openapi.ListOrganizationMembers200JSONResponse{Items: dto}, nil
+}
+
+func organizationMemberDTO(item machinelogbook.OrganizationMember) openapi.OrganizationMember {
+	person := personIdentityDTO(item.PersonID, item.Details)
+	return openapi.OrganizationMember{
+		PersonId: item.PersonID, DisplayName: item.DisplayName, AddedAt: item.AddedAt,
+		SharesName: person.sharesName, Email: item.Email, ProfileImageUrl: person.profileImageURL,
+	}
 }
 
 func (s *Server) AddOrganizationMember(
@@ -196,9 +204,7 @@ func (s *Server) AddOrganizationMember(
 	if err != nil {
 		return nil, err
 	}
-	return openapi.AddOrganizationMember201JSONResponse(
-		openapi.OrganizationMember{PersonId: item.PersonID, DisplayName: item.DisplayName, AddedAt: item.AddedAt},
-	), nil
+	return openapi.AddOrganizationMember201JSONResponse(organizationMemberDTO(item)), nil
 }
 
 func (s *Server) RemoveOrganizationMember(
@@ -232,8 +238,11 @@ func (s *Server) SearchBillingParties(
 	items, err := s.machineLogbook.SearchBillingParties(
 		ctx,
 		p,
-		defaultString(r.Params.Search),
-		defaultInt(r.Params.Limit, 20),
+		machinelogbook.PartySearch{
+			Text:      defaultString(r.Params.Search),
+			CheckedIn: r.Params.CheckedIn != nil && *r.Params.CheckedIn,
+			Limit:     defaultInt(r.Params.Limit, 25),
+		},
 	)
 	if err != nil {
 		return nil, err
@@ -256,8 +265,11 @@ func (s *Server) SearchMachineJobOperators(
 	items, err := s.machineLogbook.SearchOperators(
 		ctx,
 		p,
-		defaultString(r.Params.Search),
-		defaultInt(r.Params.Limit, 20),
+		machinelogbook.PartySearch{
+			Text:      defaultString(r.Params.Search),
+			CheckedIn: r.Params.CheckedIn != nil && *r.Params.CheckedIn,
+			Limit:     defaultInt(r.Params.Limit, 25),
+		},
 	)
 	if err != nil {
 		return nil, err

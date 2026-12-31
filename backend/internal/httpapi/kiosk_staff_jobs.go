@@ -8,6 +8,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
 	"github.com/google/uuid"
 	"github.com/oapi-codegen/nullable"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // The jobs and runs of a kiosk's unlocked staff area. Every operation runs as the kiosk's staff principal; the
@@ -254,16 +255,39 @@ func (s *Server) ListTerminalStaffPeople(
 	}
 	items := make([]openapi.TerminalStaffPerson, 0, len(people))
 	for _, person := range people {
-		items = append(items, openapi.TerminalStaffPerson{
-			PersonId:       person.PersonID,
-			DisplayName:    person.DisplayName,
-			MembershipRole: nullableString(person.MembershipRole),
-			CheckedIn:      person.CheckedIn,
-		})
+		item := openapi.TerminalStaffPerson{
+			PersonId: person.PersonID, DisplayName: person.DisplayName, CheckedInAt: person.CheckedInAt,
+		}
+		if person.HasProfileImage {
+			url := apiBasePath + "/terminal/staff/people/" + person.PersonID.String() + "/profile-image"
+			item.ProfileImageUrl = &url
+		}
+		if person.LastVisitOn != nil {
+			item.LastVisitOn = &openapi_types.Date{Time: *person.LastVisitOn}
+		}
+		items = append(items, item)
 	}
 	return openapi.ListTerminalStaffPeople200JSONResponse{
 		Body:    openapi.TerminalStaffPersonList{Items: items},
 		Headers: openapi.ListTerminalStaffPeople200ResponseHeaders{CacheControl: "no-store"},
+	}, nil
+}
+
+func (s *Server) GetTerminalStaffPersonProfileImage(
+	ctx context.Context,
+	request openapi.GetTerminalStaffPersonProfileImageRequestObject,
+) (openapi.GetTerminalStaffPersonProfileImageResponseObject, error) {
+	p, err := kioskStaffPrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	file, reader, err := s.people.OpenProfileImage(ctx, p, request.PersonId)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.GetTerminalStaffPersonProfileImage200ImagejpegResponse{
+		Body: reader, ContentLength: file.Size,
+		Headers: openapi.GetTerminalStaffPersonProfileImage200ResponseHeaders{CacheControl: "no-store"},
 	}, nil
 }
 

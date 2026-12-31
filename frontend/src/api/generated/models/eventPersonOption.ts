@@ -26,9 +26,12 @@ export interface EventPersonOption {
   firstName: string;
   /** @maxLength 100 */
   lastName: string;
-  /**
-     * @maxLength 254
-     * @nullable
-     */
-  email?: string | null;
+  /** Only for a person who is checked in now, and with `attendance.read`. */
+  checkedInAt?: string;
+  /** True when somebody else has exactly the same first and last name. */
+  sharesName?: boolean;
+  /** With `events.assign` or the right to read that person, or when they share their name or were found by this address. */
+  email?: string;
+  /** For a person with a picture and with the right to read that person. */
+  profileImageUrl?: string;
 }

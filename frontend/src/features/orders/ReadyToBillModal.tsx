@@ -32,10 +32,22 @@ import { RefLink } from '../../app/RefLink';
 import { formatDate, formatDateTimeRange } from '../../app/dateTime';
 import { useNotify } from '../machinelogbook/shared/toasts';
 import { workItemName } from '../machinelogbook/shared/status';
+import type { BillingParty } from '../../api/generated/models';
+import { addressLine } from '../users/personAddress';
+import { PersonPhoto } from '../users/PersonPhoto';
 import { customerKindLabel } from './labels';
 import { readyToBillGroups } from './logic';
 import { formatCents } from './money';
 import { readyToBillQuery, useFinanceMutation } from './queries';
+
+/** Organizations say what they are; a person's photo and address say it already. */
+function kindLine(customer: BillingParty) {
+  const parts = [
+    customer.kind === 'person' && addressLine(customer) ? '' : customerKindLabel(customer.kind),
+    customer.pricingGroup ? `${customer.pricingGroup.name} prices` : '',
+  ];
+  return parts.filter(Boolean).join(' · ');
+}
 
 /** Finished jobs without an order, grouped by customer. Creates one draft order per selected customer. */
 export function ReadyToBillModal({ canCreate, onClose }: { canCreate: boolean; onClose: () => void }) {
@@ -49,7 +61,7 @@ export function ReadyToBillModal({ canCreate, onClose }: { canCreate: boolean; o
   const visible = groups.filter(
     (group) =>
       !search ||
-      `${group.customer?.displayName ?? ''} ${group.rows
+      `${group.customer?.displayName ?? ''} ${group.customer?.email ?? ''} ${group.rows
         .map((row) => `${workItemName(row.job)} ${row.job.displayId} ${row.job.machineName}`)
         .join(' ')}`
         .toLowerCase()
@@ -193,14 +205,17 @@ export function ReadyToBillModal({ canCreate, onClose }: { canCreate: boolean; o
                         </TableCell>
                       )}
                       <TableCell>
-                        <div className="mj-cell-stack">
-                          <strong>{name}</strong>
-                          {group.customer && (
-                            <span className="mj-secondary">
-                              {customerKindLabel(group.customer.kind)}
-                              {group.customer.pricingGroup ? ` · ${group.customer.pricingGroup.name} prices` : ''}
-                            </span>
-                          )}
+                        <div className="sales-ready-customer">
+                          {group.customer?.kind === 'person' && <PersonPhoto person={group.customer} />}
+                          <div className="mj-cell-stack">
+                            <strong>{name}</strong>
+                            {addressLine(group.customer) && (
+                              <span className="mj-secondary">{addressLine(group.customer)}</span>
+                            )}
+                            {group.customer && kindLine(group.customer) && (
+                              <span className="mj-secondary">{kindLine(group.customer)}</span>
+                            )}
+                          </div>
                         </div>
                       </TableCell>
                       <TableCell>

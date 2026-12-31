@@ -10,9 +10,11 @@ import { formatDateTime } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { formatQuantity } from '../machinelogbook/shared/format';
+import { addressLine } from '../users/personAddress';
+import { PersonPhoto } from '../users/PersonPhoto';
 import { formatMoney } from './formatting';
 import { customerKindLabel, methodLabel, requestStateLabel } from './labels';
-import { activeItems, canPrintReceipt, customerLabel } from './logic';
+import { activeItems, canPrintReceipt, customerIdentity, customerLabel } from './logic';
 import { priceChangeText } from './priceChange';
 import { formatCents, formatSignedCents, toCents } from './money';
 import { useOrderPaymentRows } from './paymentRows';
@@ -50,7 +52,8 @@ export function OrderPanel({
       <DetailPanelHead
         title={customerLabel(order)}
         titleId={titleId}
-        meta={customerKindLabel(order.customerKind)}
+        media={order.customerKind === 'person' && <PersonPhoto person={customerIdentity(order)} />}
+        meta={addressLine(customerIdentity(order)) ?? customerKindLabel(order.customerKind)}
         secondary={`${order.reference} · created ${formatDateTime(order.createdAt)}${order.createdBy ? ` by ${order.createdBy.displayName}` : ''}`}
         helper={
           <span className="sales-inline">

@@ -428,6 +428,9 @@
   margin-block-end: $spacing-03;
 }
 
+.nc-recipients__tag {
+  max-inline-size: 100%;
+}
 .nc-recipients__tags {
   display: flex;
   flex-wrap: wrap;

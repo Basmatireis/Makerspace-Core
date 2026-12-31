@@ -5705,18 +5705,18 @@ func (q *Queries) ListKioskMachines(ctx context.Context) ([]ListKioskMachinesRow
 
 const listKioskPeople = `-- name: ListKioskPeople :many
 SELECT p.id AS person_id, btrim(p.first_name || ' ' || p.last_name) AS display_name,
-       COALESCE((SELECT r.name FROM person_roles pr JOIN roles r ON r.id = pr.role_id
-                 WHERE pr.person_id = p.id AND r.system_key IN ('supervisor', 'trainee', 'visitor')
-                 ORDER BY r.name LIMIT 1), '')::text AS membership_role,
-       EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in') AS checked_in
-FROM people p
-WHERE ($1::boolean
-       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
+       v.checked_in_at, p.last_visit_on,
+       (p.profile_image_file_id IS NOT NULL)::boolean AS has_profile_image,
+       (lower(btrim(p.first_name || ' ' || p.last_name)) IN (
+           SELECT lower(btrim(o.first_name || ' ' || o.last_name)) FROM people o GROUP BY 1 HAVING count(*) > 1
+       ))::boolean AS shares_name
+FROM people p LEFT JOIN visits v ON v.person_id = p.id AND v.status = 'checked_in'
+WHERE ($1::boolean OR v.id IS NOT NULL)
   AND ($2::text = ''
        OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($2::text) || '%')
   AND (NOT $3::boolean
        OR EXISTS (SELECT 1 FROM accounts a WHERE a.person_id = p.id AND a.status = 'enabled'))
-ORDER BY checked_in DESC, lower(p.last_name), lower(p.first_name), p.id
+ORDER BY v.id IS NOT NULL DESC, lower(p.last_name), lower(p.first_name), p.id
 LIMIT $4
 `
 
@@ -5728,14 +5728,15 @@ type ListKioskPeopleParams struct {
 }
 
 type ListKioskPeopleRow struct {
-	PersonID       uuid.UUID
-	DisplayName    string
-	MembershipRole string
-	CheckedIn      bool
+	PersonID        uuid.UUID
+	DisplayName     string
+	CheckedInAt     pgtype.Timestamptz
+	LastVisitOn     pgtype.Date
+	HasProfileImage bool
+	SharesName      bool
 }
 
-// People to pick on a kiosk: everyone checked in, and with search_all everyone whose name matches. Only the name,
-// the membership role and whether the person is here leave the database.
+// People to pick on a kiosk: everyone checked in, and with search_all everyone whose name matches. No contact data.
 func (q *Queries) ListKioskPeople(ctx context.Context, arg ListKioskPeopleParams) ([]ListKioskPeopleRow, error) {
 	rows, err := q.db.Query(ctx, listKioskPeople,
 		arg.SearchAll,
@@ -5753,8 +5754,10 @@ func (q *Queries) ListKioskPeople(ctx context.Context, arg ListKioskPeopleParams
 		if err := rows.Scan(
 			&i.PersonID,
 			&i.DisplayName,
-			&i.MembershipRole,
-			&i.CheckedIn,
+			&i.CheckedInAt,
+			&i.LastVisitOn,
+			&i.HasProfileImage,
+			&i.SharesName,
 		); err != nil {
 			return nil, err
 		}
@@ -9704,22 +9707,32 @@ SELECT party_kind, party_id, display_name, organization_kind, pricing_group_id, 
            0::bigint AS pricing_group_assignment_version,
            lower(p.last_name || ' ' || p.first_name) AS ordering
     FROM people p
-    WHERE $1::text = '' OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($1::text) || '%'
+    WHERE ($1::text = ''
+           OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($1::text) || '%'
+           OR lower(btrim(p.email)) = lower($1::text)
+           OR ($2::boolean
+               AND strpos(lower(p.email), lower($1::text)) > 0))
+      AND (NOT $3::boolean
+           OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
     UNION ALL
     SELECT 'organization'::text, o.id, o.name, o.kind, pg.id, pg.name,
            COALESCE(a.version, 0)::bigint, lower(o.name)
     FROM organizations o
     LEFT JOIN organization_pricing_group_assignments a ON a.organization_id = o.id
     LEFT JOIN pricing_groups pg ON pg.id = a.pricing_group_id
-    WHERE o.active AND ($1::text = '' OR lower(o.name) LIKE '%' || lower($1::text) || '%')
+    WHERE o.active AND NOT $3::boolean
+      AND ($1::text = '' OR lower(o.name) LIKE '%' || lower($1::text) || '%')
 ) parties
-ORDER BY ordering, party_id
-LIMIT $2
+ORDER BY strpos(' ' || lower(display_name) || ' ', ' ' || lower($1::text) || ' ') > 0 DESC,
+         ordering, party_id
+LIMIT $4
 `
 
 type SearchBillingPartiesParams struct {
-	Search    string
-	PageLimit int32
+	Search         string
+	MatchEmailPart bool
+	CheckedIn      bool
+	PageLimit      int32
 }
 
 type SearchBillingPartiesRow struct {
@@ -9732,8 +9745,14 @@ type SearchBillingPartiesRow struct {
 	PricingGroupAssignmentVersion int64
 }
 
+// A whole first or last name that equals the search leads, so short names are not lost behind the limit.
 func (q *Queries) SearchBillingParties(ctx context.Context, arg SearchBillingPartiesParams) ([]SearchBillingPartiesRow, error) {
-	rows, err := q.db.Query(ctx, searchBillingParties, arg.Search, arg.PageLimit)
+	rows, err := q.db.Query(ctx, searchBillingParties,
+		arg.Search,
+		arg.MatchEmailPart,
+		arg.CheckedIn,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -9763,14 +9782,23 @@ func (q *Queries) SearchBillingParties(ctx context.Context, arg SearchBillingPar
 const searchMachineJobOperators = `-- name: SearchMachineJobOperators :many
 SELECT p.id AS person_id, btrim(p.first_name || ' ' || p.last_name) AS display_name
 FROM people p JOIN accounts a ON a.person_id = p.id AND a.status = 'enabled'
-WHERE $1::text = '' OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($1::text) || '%'
-ORDER BY lower(p.last_name), lower(p.first_name), p.id
-LIMIT $2
+WHERE ($1::text = ''
+       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($1::text) || '%'
+       OR lower(btrim(p.email)) = lower($1::text)
+       OR ($2::boolean
+           AND strpos(lower(p.email), lower($1::text)) > 0))
+  AND (NOT $3::boolean
+       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
+ORDER BY strpos(' ' || lower(p.first_name || ' ' || p.last_name) || ' ', ' ' || lower($1::text) || ' ') > 0 DESC,
+         lower(p.last_name), lower(p.first_name), p.id
+LIMIT $4
 `
 
 type SearchMachineJobOperatorsParams struct {
-	Search    string
-	PageLimit int32
+	Search         string
+	MatchEmailPart bool
+	CheckedIn      bool
+	PageLimit      int32
 }
 
 type SearchMachineJobOperatorsRow struct {
@@ -9779,7 +9807,12 @@ type SearchMachineJobOperatorsRow struct {
 }
 
 func (q *Queries) SearchMachineJobOperators(ctx context.Context, arg SearchMachineJobOperatorsParams) ([]SearchMachineJobOperatorsRow, error) {
-	rows, err := q.db.Query(ctx, searchMachineJobOperators, arg.Search, arg.PageLimit)
+	rows, err := q.db.Query(ctx, searchMachineJobOperators,
+		arg.Search,
+		arg.MatchEmailPart,
+		arg.CheckedIn,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

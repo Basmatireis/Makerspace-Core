@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { voidVisit } from '../../../api/generated/attendance/attendance';
 import type { Visit } from '../../../api/generated/models';
 import { useLatestCallback } from '../../../app/useLatestCallback';
+import { PersonLineById } from '../../users/PersonLine';
 import { attendanceKeys } from '../queries';
 
 export function VoidVisitDialog({ visit, onClose }: { visit: Visit | null; onClose: () => void }) {
@@ -49,6 +50,7 @@ export function VoidVisitDialog({ visit, onClose }: { visit: Visit | null; onClo
       <ModalHeader title={`Remove the check-in of ${visit?.displayName ?? ''}?`} />
       <ModalBody>
         <Stack gap={5}>
+          {visit && <PersonLineById personId={visit.personId} name={visit.displayName} />}
           <p>
             The visit and its files are deleted and it does not count in the statistics. The audit log records that you
             removed a check-in, but not whose.

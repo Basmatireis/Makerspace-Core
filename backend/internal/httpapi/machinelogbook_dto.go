@@ -128,6 +128,7 @@ func mlBillingPartyDTO(item machinelogbook.BillingParty) openapi.BillingParty {
 		v := openapi.OrganizationKind(*item.OrganizationKind)
 		kind = &v
 	}
+	picker := personIdentityDTO(item.ID, item.Details)
 	return openapi.BillingParty{
 		Id:                            item.ID,
 		Kind:                          openapi.BillingPartyKind(item.Kind),
@@ -136,10 +137,23 @@ func mlBillingPartyDTO(item machinelogbook.BillingParty) openapi.BillingParty {
 		PricingGroup:                  mlPricingSummaryDTO(item.PricingGroup),
 		PricingGroupAssignmentVersion: item.PricingGroupAssignmentVersion,
 		MemberOrganizations:           mlMemberOrganizationsDTO(item.MemberOrganizations),
+		CheckedInAt:                   item.CheckedInAt,
+		SharesName:                    picker.sharesName,
+		Email:                         item.Email,
+		ProfileImageUrl:               picker.profileImageURL,
 	}
 }
+
 func mlOperatorDTO(item machinelogbook.Operator) openapi.Operator {
-	return openapi.Operator{PersonId: item.PersonID, DisplayName: item.DisplayName}
+	picker := personIdentityDTO(item.PersonID, item.Details)
+	return openapi.Operator{
+		PersonId:        item.PersonID,
+		DisplayName:     item.DisplayName,
+		CheckedInAt:     item.CheckedInAt,
+		SharesName:      picker.sharesName,
+		Email:           item.Email,
+		ProfileImageUrl: picker.profileImageURL,
+	}
 }
 func mlPricingRuleDTO(item machinelogbook.PricingRule) openapi.PricingRule {
 	var unit nullable.Nullable[openapi.MaterialUnit]

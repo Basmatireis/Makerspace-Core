@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/people/identity"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/audit"
@@ -250,22 +251,39 @@ func (s *Service) FindPeople(
 	ctx context.Context,
 	principal authorization.Principal,
 	search string,
+	checkedIn bool,
 ) ([]PersonOption, error) {
-	if !principal.Has(authorization.EventsAssign) && !principal.Has(authorization.EventsManage) {
+	if !principal.Has(authorization.EventsAssign) && !principal.Has(authorization.EventsManage) ||
+		checkedIn && !principal.Has(authorization.AttendanceRead) {
 		return nil, apperror.PermissionDenied
 	}
 	search = strings.TrimSpace(search)
 	if len([]rune(search)) > 200 {
 		return nil, apperror.Invalid("search is too long")
 	}
-	rows, err := eventsdb.New(s.pool).
-		FindEventPeople(ctx, eventsdb.FindEventPeopleParams{Search: search, PageLimit: 50})
+	params := eventsdb.FindEventPeopleParams{
+		Search: search, MatchEmailPart: principal.Has(authorization.PeopleReadAll), CheckedIn: checkedIn, PageLimit: 50,
+	}
+	if checkedIn {
+		params.PageLimit = 200
+	}
+	rows, err := eventsdb.New(s.pool).FindEventPeople(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	personIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		personIDs = append(personIDs, row.ID)
+	}
+	details, err := identity.Search(ctx, s.pool, principal, search, personIDs)
 	if err != nil {
 		return nil, err
 	}
 	result := make([]PersonOption, 0, len(rows))
 	for _, row := range rows {
-		item := PersonOption{ID: row.ID, FirstName: row.FirstName, LastName: row.LastName}
+		item := PersonOption{
+			ID: row.ID, FirstName: row.FirstName, LastName: row.LastName, Details: details[row.ID],
+		}
 		if principal.Has(authorization.EventsAssign) {
 			item.Email = row.Email
 		}
@@ -293,21 +311,32 @@ func (s *Service) FindAssignmentPersonMatches(
 	if assignment.EmailNormalized == nil {
 		return []PersonOption{}, nil
 	}
-	rows, err := eventsdb.New(s.pool).FindEventPeopleByExactContact(ctx, *assignment.EmailNormalized)
+	return s.personMatches(ctx, principal, *assignment.EmailNormalized)
+}
+
+// personMatches lists the people whose address is exactly the one given with a signup.
+func (s *Service) personMatches(
+	ctx context.Context,
+	principal authorization.Principal,
+	email string,
+) ([]PersonOption, error) {
+	rows, err := eventsdb.New(s.pool).FindEventPeopleByExactContact(ctx, email)
+	if err != nil {
+		return nil, err
+	}
+	personIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		personIDs = append(personIDs, row.ID)
+	}
+	details, err := identity.Describe(ctx, s.pool, principal, personIDs)
 	if err != nil {
 		return nil, err
 	}
 	result := make([]PersonOption, 0, len(rows))
 	for _, row := range rows {
-		result = append(
-			result,
-			PersonOption{
-				ID:        row.ID,
-				FirstName: row.FirstName,
-				LastName:  row.LastName,
-				Email:     row.Email,
-			},
-		)
+		item := PersonOption{ID: row.ID, FirstName: row.FirstName, LastName: row.LastName, Details: details[row.ID]}
+		item.Email = row.Email
+		result = append(result, item)
 	}
 	return result, nil
 }

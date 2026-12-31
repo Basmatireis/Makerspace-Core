@@ -23,4 +23,12 @@ import type { UUIDv7 } from './uUIDv7';
 export interface WorkingGroupPersonOption {
   id: UUIDv7;
   displayName: string;
+  /** Only for a person who is checked in now, and with `attendance.read`. */
+  checkedInAt?: string;
+  /** True when somebody else has exactly the same first and last name. */
+  sharesName?: boolean;
+  /** With the right to read that person, or when they share their name or were found by this address. */
+  email?: string;
+  /** For a person with a picture and with the right to read that person. */
+  profileImageUrl?: string;
 }

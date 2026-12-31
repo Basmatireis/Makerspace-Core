@@ -202,7 +202,7 @@ test.describe('sales and payments', () => {
     await page.goto(`/orders/${salesIds.open}`);
     await expect(page.getByText('The balance has been open for more than 14 days.')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Balance' })).toContainText('€19.30');
-    await expect(page.getByRole('region', { name: 'Customer' })).toContainText('Sara Novak');
+    await expect(page.locator('.fact-tiles')).toContainText('Sara Novak');
     await expectNoAccessibilityViolations(page, '#main-content');
     await page.screenshot({ path: testInfo.outputPath('order-page.png'), fullPage: true });
   });

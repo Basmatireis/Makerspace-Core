@@ -22,7 +22,7 @@ A draft can also be cancelled. You find **Cancel draft** in the menu at the end 
 
 On a draft you can change the price of each item in the **Change** column, and the price of the whole order in the **Balance** card. Choose a percentage, an amount or a fixed price, and enter a reason; without one the change is not saved. The items come first, then the total.
 
-**Pays as** in the Customer card picks another price group for this one order.
+**Pays as** in the **Balance** card picks another price group for this one order.
 
 You need the permission to change prices for this. Once the order is finalized, nothing changes any more.
 

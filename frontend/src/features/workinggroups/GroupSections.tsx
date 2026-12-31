@@ -17,7 +17,7 @@ import {
 import { Add, TrashCan } from '@carbon/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import type { WorkingGroup } from '../../api/generated/models';
+import type { WorkingGroup, WorkingGroupMember } from '../../api/generated/models';
 import {
   addWorkingGroupMember,
   removeWorkingGroupMember,
@@ -25,9 +25,12 @@ import {
   updateWorkingGroup,
 } from '../../api/generated/working-groups/working-groups';
 import { ApiError, apiErrorCode } from '../../api/http-client';
+import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { useNotify } from '../../app/toasts';
 import { SettingsSection } from '../settings/SettingsPageLayout';
-import { WorkingGroupPersonCombo, type PersonChoice } from './WorkingGroupPersonCombo';
+import type { PersonChoice } from '../users/personAddress';
+import { PersonLine } from '../users/PersonLine';
+import { WorkingGroupPersonCombo } from './WorkingGroupPersonCombo';
 import { workingGroupKeys } from './queries';
 import { fieldErrorText } from './useWgMutation';
 import './workinggroups.scss';
@@ -166,20 +169,28 @@ export function GroupForm({ group }: { group: WorkingGroup }) {
 export function PeopleSection({ group }: { group: WorkingGroup }) {
   const invalidate = useInvalidate();
   const notify = useNotify();
+  const [removing, setRemoving] = useState<WorkingGroupMember | null>(null);
   const [newMember, setNewMember] = useState<PersonChoice | null>(null);
   const [newLead, setNewLead] = useState<PersonChoice | null>(null);
-  const memberChoices = group.members.map((member) => ({ id: member.personId, label: member.displayName }));
+  const memberChoices = group.members.map((member): PersonChoice => ({
+    id: member.personId,
+    displayName: member.displayName,
+    sharesName: member.sharesName,
+    email: member.email,
+    profileImageUrl: member.profileImageUrl,
+  }));
   const add = useMutation({
     mutationFn: (person: PersonChoice) => addWorkingGroupMember(group.id, { personId: person.id }),
     onSuccess: async (_, person) => {
       setNewMember(null);
       await invalidate();
-      notify({ kind: 'success', title: 'Member added', subtitle: person.label });
+      notify({ kind: 'success', title: 'Member added', subtitle: person.displayName });
     },
     onError: () => void invalidate(),
   });
   const remove = useMutation({
-    mutationFn: (personId: string) => removeWorkingGroupMember(group.id, personId),
+    mutationFn: (person: WorkingGroupMember) => removeWorkingGroupMember(group.id, person.personId),
+    onSuccess: () => setRemoving(null),
     onSettled: () => invalidate(),
   });
   const lead = useMutation({
@@ -187,18 +198,13 @@ export function PeopleSection({ group }: { group: WorkingGroup }) {
     onSuccess: async (_, person) => {
       setNewLead(null);
       await invalidate();
-      notify({ kind: 'success', title: 'Group lead changed', subtitle: person.label });
+      notify({ kind: 'success', title: 'Group lead changed', subtitle: person.displayName });
     },
     onError: () => void invalidate(),
   });
   return (
     <SettingsSection title="People">
       <Stack gap={6}>
-        <Failure
-          title="Member not removed"
-          error={remove.error}
-          specific={{ working_group_lead_required: 'Choose another lead first.' }}
-        />
         <Table aria-label="Members" size="md">
           <TableHead>
             <TableRow>
@@ -231,7 +237,7 @@ export function PeopleSection({ group }: { group: WorkingGroup }) {
                       disabled={remove.isPending}
                       onClick={() => {
                         remove.reset();
-                        remove.mutate(member.personId);
+                        setRemoving(member);
                       }}
                     />
                   )}
@@ -240,6 +246,23 @@ export function PeopleSection({ group }: { group: WorkingGroup }) {
             ))}
           </TableBody>
         </Table>
+        <DestructiveActionDialog
+          open={removing !== null}
+          title={`Remove ${removing?.displayName ?? ''} from ${group.name}?`}
+          fate="none"
+          confirmLabel="Remove member"
+          pending={remove.isPending}
+          error={
+            remove.isError
+              ? failure(remove.error, { working_group_lead_required: 'Choose another lead first.' })
+              : undefined
+          }
+          onClose={() => setRemoving(null)}
+          onConfirm={() => removing && remove.mutate(removing)}
+        >
+          {removing && <PersonLine person={removing} />}
+          <p>They no longer see what is only for members. You can add them again at any time.</p>
+        </DestructiveActionDialog>
         <Failure
           title="Member not added"
           error={add.error}
@@ -249,6 +272,8 @@ export function PeopleSection({ group }: { group: WorkingGroup }) {
           <WorkingGroupPersonCombo
             id={`wg-add-member-${group.id}`}
             titleText="Add a member"
+            helperText="Visitors and people already in the group are not listed."
+            accepts={(person) => !group.members.some((member) => member.personId === person.id)}
             value={newMember}
             onChange={setNewMember}
           />
@@ -268,7 +293,15 @@ export function PeopleSection({ group }: { group: WorkingGroup }) {
                 id={`wg-lead-${group.id}`}
                 titleText="Group lead"
                 helperText="The new lead becomes a member."
-                value={newLead ?? (group.lead ? { id: group.lead.personId, label: group.lead.displayName } : null)}
+                value={
+                  newLead ??
+                  (group.lead
+                    ? (memberChoices.find((member) => member.id === group.lead?.personId) ?? {
+                        id: group.lead.personId,
+                        displayName: group.lead.displayName,
+                      })
+                    : null)
+                }
                 onChange={setNewLead}
                 suggestions={memberChoices}
               />

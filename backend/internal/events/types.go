@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/people/identity"
 )
 
 // EventStatus is where an event stands in its lifecycle. Drafts are visible to organizers only; completed and
@@ -458,7 +460,7 @@ type Role struct {
 type PersonOption struct {
 	ID                  uuid.UUID
 	FirstName, LastName string
-	Email               *string
+	identity.Details
 }
 
 // ListScope selects which events a list shows; see ListEvents.

@@ -3,9 +3,11 @@ package machinelogbook
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/mail"
 	"strings"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/people/identity"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
@@ -419,12 +421,19 @@ func (s *Service) ListOrganizationMembers(
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.PersonID)
+	}
+	details, err := identity.Describe(ctx, s.pool, p, ids)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]OrganizationMember, 0, len(rows))
 	for _, row := range rows {
-		items = append(
-			items,
-			OrganizationMember{PersonID: row.PersonID, DisplayName: row.DisplayName, AddedAt: row.AddedAt},
-		)
+		items = append(items, OrganizationMember{
+			PersonID: row.PersonID, DisplayName: row.DisplayName, AddedAt: row.AddedAt, Details: details[row.PersonID],
+		})
 	}
 	return items, nil
 }
@@ -522,22 +531,43 @@ func canLookupParties(p authorization.Principal) bool {
 		p.Has(authorization.OrganizationsRead)
 }
 
+const maxPartySearchLimit = 200
+
+// PartySearch asks for the people and organizations a picker offers.
+type PartySearch struct {
+	Text string
+	// CheckedIn keeps only people who are checked in now; it needs attendance.read.
+	CheckedIn bool
+	Limit     int
+}
+
+func (search PartySearch) authorize(p authorization.Principal) error {
+	if !canLookupParties(p) || (search.CheckedIn && !p.Has(authorization.AttendanceRead)) {
+		return apperror.PermissionDenied
+	}
+	if search.Limit < 1 || search.Limit > maxPartySearchLimit {
+		return apperror.Invalid(fmt.Sprintf("limit must be between 1 and %d", maxPartySearchLimit))
+	}
+	return nil
+}
+
 func (s *Service) SearchBillingParties(
 	ctx context.Context,
 	p authorization.Principal,
-	search string,
-	limit int,
+	search PartySearch,
 ) ([]BillingParty, error) {
-	if !canLookupParties(p) {
-		return nil, apperror.PermissionDenied
-	}
-	if limit < 1 || limit > 50 {
-		return nil, apperror.Invalid("limit must be between 1 and 50")
+	if err := search.authorize(p); err != nil {
+		return nil, err
 	}
 	rows, err := machinelogbookdb.New(s.pool).
 		SearchBillingParties(
 			ctx,
-			machinelogbookdb.SearchBillingPartiesParams{Search: strings.TrimSpace(search), PageLimit: int32(limit)},
+			machinelogbookdb.SearchBillingPartiesParams{
+				Search:         strings.TrimSpace(search.Text),
+				MatchEmailPart: p.Has(authorization.PeopleReadAll),
+				CheckedIn:      search.CheckedIn,
+				PageLimit:      int32(search.Limit),
+			},
 		)
 	if err != nil {
 		return nil, err
@@ -556,7 +586,55 @@ func (s *Service) SearchBillingParties(
 		}
 		items = append(items, item)
 	}
+	var ids []uuid.UUID
+	for _, item := range items {
+		if item.Kind == PartyPerson {
+			ids = append(ids, item.ID)
+		}
+	}
+	details, err := identity.Search(ctx, s.pool, p, search.Text, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range items {
+		items[i].Details = details[items[i].ID]
+	}
 	return s.attachMemberOrganizations(ctx, items)
+}
+
+// identifyParties adds what tells people with the same name apart to the parties and operators of a record.
+func (s *Service) identifyParties(
+	ctx context.Context,
+	p authorization.Principal,
+	parties []*BillingParty,
+	operators []*Operator,
+) error {
+	var ids []uuid.UUID
+	for _, party := range parties {
+		if party != nil && party.Kind == PartyPerson {
+			ids = append(ids, party.ID)
+		}
+	}
+	for _, operator := range operators {
+		if operator != nil {
+			ids = append(ids, operator.PersonID)
+		}
+	}
+	people, err := identity.Describe(ctx, s.pool, p, ids)
+	if err != nil {
+		return err
+	}
+	for _, party := range parties {
+		if party != nil && party.Kind == PartyPerson {
+			party.Details = people[party.ID]
+		}
+	}
+	for _, operator := range operators {
+		if operator != nil {
+			operator.Details = people[operator.PersonID]
+		}
+	}
+	return nil
 }
 
 // attachMemberOrganizations adds the active organizations of each person
@@ -593,29 +671,38 @@ func (s *Service) attachMemberOrganizations(ctx context.Context, items []Billing
 func (s *Service) SearchOperators(
 	ctx context.Context,
 	p authorization.Principal,
-	search string,
-	limit int,
+	search PartySearch,
 ) ([]Operator, error) {
-	if !canLookupParties(p) {
-		return nil, apperror.PermissionDenied
-	}
-	if limit < 1 || limit > 50 {
-		return nil, apperror.Invalid("limit must be between 1 and 50")
+	if err := search.authorize(p); err != nil {
+		return nil, err
 	}
 	rows, err := machinelogbookdb.New(s.pool).
 		SearchMachineJobOperators(
 			ctx,
 			machinelogbookdb.SearchMachineJobOperatorsParams{
-				Search:    strings.TrimSpace(search),
-				PageLimit: int32(limit),
+				Search:         strings.TrimSpace(search.Text),
+				MatchEmailPart: p.Has(authorization.PeopleReadAll),
+				CheckedIn:      search.CheckedIn,
+				PageLimit:      int32(search.Limit),
 			},
 		)
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.PersonID)
+	}
+	details, err := identity.Search(ctx, s.pool, p, search.Text, ids)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]Operator, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, Operator{PersonID: row.PersonID, DisplayName: row.DisplayName})
+		items = append(
+			items,
+			Operator{PersonID: row.PersonID, DisplayName: row.DisplayName, Details: details[row.PersonID]},
+		)
 	}
 	return items, nil
 }

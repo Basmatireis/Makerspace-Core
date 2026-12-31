@@ -12,8 +12,17 @@ import { RichNotification } from '../../app/RichNotification';
 import { formatDateTime } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
+import { addressLine } from '../users/personAddress';
+import { PersonPhoto } from '../users/PersonPhoto';
 import { methodLabel, reasonKindLabel } from './labels';
-import { allocatedOrder, canPrintReceipt, customerLabel, describePaymentHistory, reversalOptions } from './logic';
+import {
+  allocatedOrder,
+  canPrintReceipt,
+  customerIdentity,
+  customerLabel,
+  describePaymentHistory,
+  reversalOptions,
+} from './logic';
 import { formatCents, formatSignedCents, toCents } from './money';
 import { orderQuery, paymentQuery, paymentsSinceQuery } from './queries';
 import { RefundOrCorrectModal } from './RefundOrCorrectModal';
@@ -185,10 +194,14 @@ function PaymentDetail({ payment }: { payment: OrderPayment }) {
               {order.data?.customer && (
                 <div>
                   <dt>Customer</dt>
-                  <dd>
-                    <CarbonLink as={Link} to={`/orders?customer=${order.data.customer.id}`}>
-                      {customerLabel(order.data)}
-                    </CarbonLink>
+                  <dd className="sales-customer">
+                    {order.data.customerKind === 'person' && <PersonPhoto person={customerIdentity(order.data)} />}
+                    <span className="mj-cell-stack">
+                      <CarbonLink as={Link} to={`/orders?customer=${order.data.customer.id}`}>
+                        {customerLabel(order.data)}
+                      </CarbonLink>
+                      <span className="mj-secondary">{addressLine(customerIdentity(order.data))}</span>
+                    </span>
                   </dd>
                 </div>
               )}

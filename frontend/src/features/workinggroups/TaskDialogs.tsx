@@ -33,6 +33,7 @@ import { DateInput } from '../../app/DateInput';
 import { useNotify } from '../../app/toasts';
 import { useCurrentUser } from '../auth/auth';
 import { machineLogbookKeys } from '../machinelogbook/queries';
+import { MemberPicker } from './MemberPicker';
 import { workingGroupOptions } from './queries';
 import { REPEAT_CHOICES, addDays, firstName, todayOn, type Task } from './taskModel';
 import { taskErrorText, useWgMutation } from './useWgMutation';
@@ -360,12 +361,19 @@ export function NewTodoDialog({
         )}
       />
       <div className="wg-grid2">
-        <Select id="wg-todo-who" labelText="Who" {...register('assigneePersonId')}>
-          <SelectItem value="" text="Unassigned" />
-          {(detail.data?.members ?? []).map((member) => (
-            <SelectItem key={member.personId} value={member.personId} text={member.displayName} />
-          ))}
-        </Select>
+        <Controller
+          control={control}
+          name="assigneePersonId"
+          render={({ field }) => (
+            <MemberPicker
+              id="wg-todo-who"
+              titleText="Who"
+              members={detail.data?.members ?? []}
+              value={field.value}
+              onChange={field.onChange}
+            />
+          )}
+        />
         <Controller
           control={control}
           name="dueOn"
@@ -474,12 +482,19 @@ function PlanForm({
       onSubmit={() => void submit()}
     >
       <div className="wg-grid2">
-        <Select id="wg-plan-who" labelText="Who" {...register('assigneePersonId')}>
-          <SelectItem value="" text="Unassigned" />
-          {members.map((candidate) => (
-            <SelectItem key={candidate.personId} value={candidate.personId} text={candidate.displayName} />
-          ))}
-        </Select>
+        <Controller
+          control={control}
+          name="assigneePersonId"
+          render={({ field }) => (
+            <MemberPicker
+              id="wg-plan-who"
+              titleText="Who"
+              members={members}
+              value={field.value}
+              onChange={field.onChange}
+            />
+          )}
+        />
         <Controller
           control={control}
           name="dueOn"
