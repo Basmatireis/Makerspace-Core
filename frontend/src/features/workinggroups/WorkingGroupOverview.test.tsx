@@ -268,14 +268,8 @@ describe('working group overview for people inside', () => {
     // Carbon renders the label as the tooltip text that names the button.
     expect(within(table).getAllByText('Open')).toHaveLength(3);
 
-    // Page sizes follow the app-wide 10/20/50/100 with 10 as the default.
-    const size = screen.getByRole('combobox', { name: /items per page/i });
-    expect(
-      within(size)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual(['10', '20', '50', '100']);
-    expect(size).toHaveValue('10');
+    // Five rows fit on one page: no paging bar.
+    expect(screen.queryByRole('combobox', { name: /items per page/i })).not.toBeInTheDocument();
 
     expect(screen.getByText('Open tickets')).toBeInTheDocument();
     expect(screen.getByText('Open to-dos')).toBeInTheDocument();

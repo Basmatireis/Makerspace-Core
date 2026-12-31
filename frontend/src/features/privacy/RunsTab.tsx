@@ -6,7 +6,6 @@ import {
   DataTable,
   InlineNotification,
   Link as CarbonLink,
-  Pagination,
   Popover,
   PopoverContent,
   SkeletonText,
@@ -26,6 +25,8 @@ import {
   TableToolbarSearch,
   Tag,
 } from '@carbon/react';
+import { LIST_PAGE_SIZES } from '../../app/components/listPageSizes';
+import { ListPagination } from '../../app/components/ListPagination';
 import { CheckmarkFilled, ErrorFilled, Filter, InProgress, WarningFilled } from '@carbon/icons-react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -297,7 +298,7 @@ export function RunsTab() {
   const [statuses, setStatuses] = useState<string[]>([]);
   const [filterOpen, setFilterOpen] = useState(false);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(LIST_PAGE_SIZES[0]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
 
   const start = useMutation({
@@ -434,7 +435,7 @@ export function RunsTab() {
       )}
       <DataTable rows={rows} headers={headers}>
         {({ rows: tableRows, headers: tableHeaders, getTableProps, getHeaderProps, getRowProps }) => (
-          <TableContainer>
+          <TableContainer className="list-table">
             <TableToolbar>
               <TableToolbarContent>
                 <TableToolbarSearch
@@ -494,7 +495,7 @@ export function RunsTab() {
                 {canExecute && (
                   <>
                     <Button
-                      kind="primary"
+                      kind="ghost"
                       disabled={start.isPending}
                       onClick={() => {
                         start.reset();
@@ -609,11 +610,10 @@ export function RunsTab() {
           </TableContainer>
         )}
       </DataTable>
-      {matched.length > 10 ? (
-        <Pagination
+      {matched.length > LIST_PAGE_SIZES[0] ? (
+        <ListPagination
           page={page}
           pageSize={pageSize}
-          pageSizes={[10, 25, 50]}
           totalItems={matched.length}
           itemsPerPageText="Runs per page"
           itemRangeText={(min, max, total) => `Showing ${min}–${max} of ${total} runs`}

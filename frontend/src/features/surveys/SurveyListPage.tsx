@@ -1,3 +1,4 @@
+import { Add } from '@carbon/icons-react';
 import { Button, Link as CarbonLink, Tag } from '@carbon/react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
@@ -92,7 +93,7 @@ export function SurveyListPage() {
     },
   ];
   const create = canManage ? (
-    <Button kind="primary" size="lg" onClick={() => void navigate('/settings/surveys/new')}>
+    <Button kind="primary" size="lg" renderIcon={Add} onClick={() => void navigate('/settings/surveys/new')}>
       New survey
     </Button>
   ) : undefined;

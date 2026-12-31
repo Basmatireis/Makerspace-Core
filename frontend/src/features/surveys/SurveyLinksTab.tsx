@@ -94,7 +94,7 @@ export function SurveyLinksTab({ survey }: { survey: Survey }) {
             data.items.length === 0 ? (
               <EmptyState title="No share links yet" description="Create a link to collect anonymous answers." />
             ) : (
-              <TableContainer>
+              <TableContainer className="list-table">
                 <Table aria-label="Share links">
                   <TableHead>
                     <TableRow>

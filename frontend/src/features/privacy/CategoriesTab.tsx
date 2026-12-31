@@ -530,10 +530,11 @@ export function CategoriesTab() {
       {data && <PrivacyContextLine overview={data} />}
       <DataTable rows={rows} headers={categoryHeaders}>
         {({ rows: tableRows, headers, getTableProps, getHeaderProps, getRowProps }) => (
-          <TableContainer>
+          <TableContainer className="list-table">
             <TableToolbar>
               <TableToolbarContent>
                 <TableToolbarSearch
+                  persistent
                   labelText="Search data categories"
                   placeholder="Search by what it contains, e.g. matriculation number, e-mail, timelapse"
                   value={search}

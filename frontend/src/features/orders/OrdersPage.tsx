@@ -446,7 +446,6 @@ function OrdersTable({ orders }: { orders: Order[] }) {
           notice={readyNotice}
           searchText={orderSearchText}
           defaultSort={{ key: 'updated', direction: 'DESC' }}
-          pageSizes={[25, 50, 100]}
           onRowClick={(order) =>
             panelFits ? select(order.id === selected?.id ? null : order.id) : void navigate(`/orders/${order.id}`)
           }

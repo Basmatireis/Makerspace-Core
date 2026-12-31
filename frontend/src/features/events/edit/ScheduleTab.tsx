@@ -734,8 +734,9 @@ function ScheduleList({
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([day, entries]) => (
           <Fragment key={day}>
-            <div className={`od-week${day === today ? ' is-now' : ''}`} role="presentation">
+            <div className="od-week" role="presentation">
               <span>{longDate(day)}</span>
+              {day === today && <small>today</small>}
             </div>
             {entries.map((entry, index) => {
               const previous = entries[index - 1];

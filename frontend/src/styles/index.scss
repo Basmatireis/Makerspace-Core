@@ -1233,21 +1233,16 @@ body.panel-sheet-open .app-main > * {
 .roles-toolbar__search {
   position: absolute;
   inset-block-start: 0;
-  inset-inline-end: 0;
+  inset-inline: 0;
   block-size: 3rem;
   min-block-size: 3rem;
   max-block-size: 3rem;
-  inline-size: 3rem;
+  inline-size: auto;
 }
 
 .roles-toolbar__search .cds--search-input,
 .roles-toolbar__search .cds--search-close {
   block-size: 3rem;
-}
-
-.roles-toolbar__search-slot .roles-toolbar__search.cds--toolbar-search-container-active {
-  inset-inline-start: 0;
-  inline-size: auto;
 }
 
 .roles-toolbar > .cds--btn {
@@ -2654,19 +2649,6 @@ body.panel-sheet-open .app-main > * {
   .person-detail-row__value {
     align-items: flex-end;
     flex-direction: column;
-  }
-
-  .people-table-container .cds--table-toolbar .cds--toolbar-content {
-    flex-wrap: wrap;
-    inline-size: 100%;
-    min-inline-size: 0;
-  }
-
-  .people-table-container .cds--table-toolbar .cds--toolbar-content > .cds--search,
-  .people-table-container .cds--table-toolbar .cds--toolbar-content > .cds--btn {
-    flex: 1 1 100%;
-    inline-size: 100%;
-    max-inline-size: none;
   }
 
   .people-table-container .cds--batch-actions {

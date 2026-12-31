@@ -35,7 +35,6 @@ export function PeopleCell({
   if (column === 'name') {
     return (
       <CarbonLink
-        className="row-name"
         href={`/people/${rowId}`}
         onClick={(event) => {
           event.preventDefault();

@@ -290,7 +290,7 @@ export function ConnectorsTab({ switcher }: { switcher?: ReactNode }) {
       <QueryBoundary query={connectors} errorMessage="The printer connectors could not be loaded.">
         <DataTable rows={rows} headers={headers}>
           {({ rows: tableRows, headers: tableHeaders, getRowProps, getTableProps }) => (
-            <TableContainer className="mj-table-container">
+            <TableContainer className="mj-table-container list-table">
               <TableToolbar aria-label="Connectors toolbar">
                 {switcher}
                 <TableToolbarContent>

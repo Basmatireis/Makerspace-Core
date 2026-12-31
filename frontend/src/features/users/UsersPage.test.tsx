@@ -118,7 +118,10 @@ describe('People page', () => {
     const tableToolbar = screen.getByLabelText('People table toolbar');
     expect(tableToolbar).toContainElement(membersButton);
     expect(membersButton.querySelector('svg')).toBeInTheDocument();
-    expect(membersButton).toBe(tableToolbar.querySelector('.cds--toolbar-content')?.lastElementChild);
+    // Side actions stand before the main action, which is the last of the toolbar.
+    const mainAction = screen.getByRole('button', { name: 'Add person' });
+    expect(mainAction).toBe(tableToolbar.querySelector('.cds--toolbar-content')?.lastElementChild);
+    expect(membersButton.nextElementSibling).toBe(mainAction);
     expect(document.querySelector('.people-table__avatar-cell img')).toHaveAttribute(
       'src',
       `/api/v1/people/${otherPersonId}/profile-image`,

@@ -30,7 +30,6 @@ import { FilterTags, usePeriodFilter } from './PeriodFilter';
 import { DifferenceTag, EntryPanel, RegisterPanel, type RegisterAction } from './RegisterPanel';
 import { cashJournalQuery } from './queries';
 
-const PAGE_SIZES = [25, 50, 100];
 // Newest first; the journal has no other order.
 const DEFAULT_SORT = { key: 'time', direction: 'DESC' as const };
 
@@ -44,7 +43,7 @@ export function CashRegisterTab() {
   const [params, setParams] = useSearchParams();
   const periodFilter = usePeriodFilter();
   const { period } = periodFilter;
-  const table = useServerTableState('', DEFAULT_SORT, PAGE_SIZES, PAGE_SIZES[0]);
+  const table = useServerTableState('', DEFAULT_SORT);
   const kinds = table.url.list('kind').filter(isJournalKind);
   const panelFits = useListPanelLayout();
   const [dialog, setDialog] = useState<RegisterAction | 'export' | null>(null);
@@ -199,6 +198,7 @@ function JournalTable({
     {
       key: 'reference',
       header: 'Reference',
+      name: true,
       className: 'list-main',
       render: (entry) => (
         <div className="mj-cell-stack sales-journal-ref">
@@ -259,8 +259,6 @@ function JournalTable({
       columns={columns}
       rows={journal.items}
       total={journal.total}
-      pageSizes={PAGE_SIZES}
-      defaultPageSize={PAGE_SIZES[0]}
       onRowClick={onSelect}
       switcher={<FilterTags period={filterTags} categories={categories} />}
       filterCategories={categories}

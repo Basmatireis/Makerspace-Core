@@ -140,7 +140,7 @@ export function ManagedDevicesPanel() {
           toolbarAction={
             canManage ? (
               <>
-                <Button kind="secondary" size="lg" disabled={!typesQuery.data} onClick={() => setPairOpen(true)}>
+                <Button kind="ghost" size="lg" disabled={!typesQuery.data} onClick={() => setPairOpen(true)}>
                   Pair device
                 </Button>
                 <Button kind="primary" size="lg" disabled={!typesQuery.data} onClick={() => setCreateOpen(true)}>

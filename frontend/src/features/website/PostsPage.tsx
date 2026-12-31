@@ -58,7 +58,7 @@ export function PostsPage() {
             action={newButton}
           />
         ) : (
-          <TableContainer className="ws-list">
+          <TableContainer className="list-table">
             <TableToolbar aria-label="Articles">
               <TableToolbarContent>
                 <TableToolbarSearch
@@ -90,7 +90,7 @@ export function PostsPage() {
                       className="ws-row-link"
                       onClick={() => void navigate(websitePaths.post(post.id))}
                     >
-                      <TableCell>
+                      <TableCell className="list-name">
                         <span className="ws-name">
                           {color && <Swatch hex={color.hex} />}
                           <CarbonLink

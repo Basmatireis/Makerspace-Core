@@ -5,7 +5,6 @@ import {
   DataTable,
   IconButton,
   Link as CarbonLink,
-  Pagination,
   TableBody,
   TableCell,
   TableContainer,
@@ -16,6 +15,7 @@ import {
   TableToolbarContent,
   TableToolbarSearch,
 } from '@carbon/react';
+import { ListPagination } from '../../../app/components/ListPagination';
 import { StickyHeadTable } from '../../../app/components/StickyHeadTable';
 import { Add, Filter } from '@carbon/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -86,7 +86,6 @@ const columnClassName = (key: string) => {
   if (key === 'job') return 'list-main';
   return ['machine', 'recipient', 'billing'].includes(key) ? 'mj-hide-narrow list-side' : undefined;
 };
-const PAGE_SIZES = [10, 25, 50];
 const NO_JOBS: WorkItem[] = [];
 const WORK_REFRESH_MS = 10_000;
 const FILTER_KEYS = ['status', 'outcome', 'machine', 'process', 'source', 'billing', 'customer', 'operator'] as const;
@@ -230,7 +229,7 @@ export function JobsTable({
   const can = useCan();
   const navigate = useNavigate();
   const panelFits = useListPanelLayout();
-  const table = useServerTableState(urlPrefix, { key: 'started', direction: 'DESC' }, PAGE_SIZES, 25);
+  const table = useServerTableState(urlPrefix, { key: 'started', direction: 'DESC' });
   const { url } = table;
   const [filtersOpen, setFiltersOpen] = useState(() => FILTER_KEYS.some((key) => url.get(key)));
   const [jobOpen, setJobOpen] = useState(false);
@@ -314,7 +313,7 @@ export function JobsTable({
       <UnassignedRunsStrip machineId={machineId} selected={selected} onOpen={open} canDelete={canDelete} />
       <DataTable rows={rows.map((row) => ({ id: row.id }))} headers={headers} size="lg">
         {({ rows: tableRows, headers: tableHeaders, getTableProps, getRowProps }) => (
-          <TableContainer className="mj-table-container jobs-table">
+          <TableContainer className="mj-table-container list-table jobs-table">
             <TableToolbar aria-label="Jobs table toolbar" data-guide="workshop-jobs-toolbar">
               <TableToolbarContent>
                 <TableToolbarSearch
@@ -427,7 +426,7 @@ export function JobsTable({
                           open({ kind: 'job', id: item.id });
                       }}
                     >
-                      <TableCell className="list-main">
+                      <TableCell className="list-main list-name">
                         <div className="mj-cell-stack">
                           <CarbonLink as={Link} to={machineLogbookPaths.job(item.id)}>
                             {workItemName(item)}
@@ -445,7 +444,7 @@ export function JobsTable({
                           {item.operator && <span className="mj-secondary">{item.operator.displayName}</span>}
                         </div>
                       </TableCell>
-                      <TableCell className="list-tight">
+                      <TableCell>
                         <StartedCell item={item} />
                       </TableCell>
                       <TableCell className="mj-hide-narrow">
@@ -488,10 +487,9 @@ export function JobsTable({
                   }
                 />
               ))}
-            <Pagination
+            <ListPagination
               page={table.page}
               pageSize={table.pageSize}
-              pageSizes={PAGE_SIZES}
               totalItems={total}
               // Nothing is counted yet, which is not the same as no jobs.
               itemRangeText={(min, max, all) => (loading ? '' : `${min}–${max} of ${all} items`)}

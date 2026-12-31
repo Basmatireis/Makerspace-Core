@@ -356,7 +356,7 @@ export function PurchasesPage() {
               <div className="wg-toolbar__search">
                 <Search
                   id="wg-purchase-search"
-                  size="lg"
+                  size="md"
                   labelText="Search purchases"
                   placeholder="Search"
                   value={search}

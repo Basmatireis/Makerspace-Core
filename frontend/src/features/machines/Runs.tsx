@@ -3,7 +3,6 @@ import {
   Button,
   IconButton,
   Link as CarbonLink,
-  Pagination,
   TableBody,
   TableCell,
   TableContainer,
@@ -14,6 +13,7 @@ import {
   TableToolbarContent,
   TableToolbarSearch,
 } from '@carbon/react';
+import { ListPagination } from '../../app/components/ListPagination';
 import { StickyHeadTable } from '../../app/components/StickyHeadTable';
 import {
   CheckmarkFilled,
@@ -45,7 +45,6 @@ import '../machinelogbook/jobs/jobs.scss';
 import './machines.scss';
 
 const REFRESH_MS = 10_000;
-const PAGE_SIZES = [10, 25, 50];
 const FILTER_KEYS = ['state', 'job', 'source'] as const;
 const OPTIONS = {
   state: [
@@ -98,7 +97,7 @@ export function MachineRuns({ machineId }: { machineId: string }) {
   const fits = useListPanelLayout();
   const navigate = useNavigate();
   const now = useNow();
-  const { url, search, page, pageSize } = useServerTableState('runs.', { key: '', direction: 'DESC' }, PAGE_SIZES, 25);
+  const { url, search, page, pageSize } = useServerTableState('runs.', { key: '', direction: 'DESC' });
   const [filtering, setFiltering] = useState(() => FILTER_KEYS.some((key) => url.get(key)));
   const [picked, setPicked] = useState<string | null>(null);
   const [searchKey, setSearchKey] = useState(0);
@@ -148,7 +147,7 @@ export function MachineRuns({ machineId }: { machineId: string }) {
         )
       }
     >
-      <TableContainer className="mj-table-container jobs-table mc-runs">
+      <TableContainer className="mj-table-container list-table jobs-table mc-runs">
         <TableToolbar aria-label="Runs table toolbar">
           <TableToolbarContent>
             <TableToolbarSearch
@@ -212,7 +211,7 @@ export function MachineRuns({ machineId }: { machineId: string }) {
                   if (!(event.target as HTMLElement).closest('a, button')) open(run);
                 }}
               >
-                <TableCell>
+                <TableCell className="list-name">
                   <div className="mj-cell-stack">
                     <CarbonLink as={Link} to={machineLogbookPaths.run(run.id)}>
                       {run.fileName || !run.job?.title ? runName(run) : run.job.title}
@@ -231,11 +230,9 @@ export function MachineRuns({ machineId }: { machineId: string }) {
                 </TableCell>
                 <TableCell>
                   <div className="mj-cell-stack">
-                    <span>
-                      {formatDate(run.startedAt)} {formatTime(run.startedAt)}
-                    </span>
+                    <span>{formatDate(run.startedAt)}</span>
                     <span className="mj-secondary">
-                      {formatDuration(run.durationSeconds)}
+                      {formatTime(run.startedAt)} · {formatDuration(run.durationSeconds)}
                       {isRunLive(run, now) && ' so far'}
                     </span>
                   </div>
@@ -275,10 +272,9 @@ export function MachineRuns({ machineId }: { machineId: string }) {
               description="Runs appear here when the machine reports them or somebody records one."
             />
           ))}
-        <Pagination
+        <ListPagination
           page={page}
           pageSize={pageSize}
-          pageSizes={PAGE_SIZES}
           totalItems={query.data?.total ?? 0}
           onChange={(next) => url.set({ page: String(next.page), pageSize: String(next.pageSize) })}
         />
