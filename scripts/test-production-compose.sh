@@ -111,8 +111,14 @@ index_headers=$(curl --fail --silent --show-error --dump-header - --output /dev/
 printf '%s\n' "$index_headers" | grep -i '^Cache-Control: no-cache' >/dev/null
 
 index_html=$(curl --fail --silent --show-error "$frontend_url/")
-# The picture for shared links needs a full address, which nginx fills in.
-printf '%s\n' "$index_html" | grep -E 'property="og:image" content="https?://[^/_"]+/brand/link-preview\.jpg"' >/dev/null
+# The preview of shared links: nginx fills in the area of the path and a full address, and the picture exists.
+event_html=$(curl --fail --silent --show-error "$frontend_url/events/00000000-0000-0000-0000-000000000000?token=x")
+printf '%s\n' "$event_html" | grep -F 'property="og:title" content="Events | HTU Graz Makerspace"' >/dev/null
+printf '%s\n' "$event_html" | grep -E 'property="og:image" content="https?://[^/"]+/brand/link-previews/events\.png"' >/dev/null
+printf '%s\n' "$index_html" | grep -E 'property="og:image" content="https?://[^/"]+/brand/link-previews/app\.png"' >/dev/null
+for preview in $(sed -n 's/^    ~.* \(.*\);$/\1/p' frontend/nginx/default.conf | grep -x '[a-z-]*'); do
+    curl --fail --silent --show-error --output /dev/null --write-out '%{content_type}' "$frontend_url/brand/link-previews/$preview.png" | grep -Fx image/png >/dev/null
+done
 asset_path=$(printf '%s\n' "$index_html" | grep -Eo '/assets/[^" ]+\.(js|css)' | head -n 1)
 test -n "$asset_path"
 asset_headers=$(curl --fail --silent --show-error --header 'Accept-Encoding: gzip' --dump-header - --output /dev/null "$frontend_url$asset_path")

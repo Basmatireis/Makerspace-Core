@@ -7,16 +7,16 @@
     <link rel="icon" type="image/png" href="/brand/htumkr-symbol.png" />
     <title>HTU Graz Makerspace</title>
     <!--
-      What messengers show for a shared link. The same for every page, because they see none of what is behind the
-      sign-in. nginx puts the address of the installation into og:image (sub_filter in nginx/default.conf), which
-      messengers need in full.
+      What messengers show for a shared link. For the best-known areas of the app nginx puts in the title, text and
+      picture of the area by the path alone (nginx/default.conf), so nothing from behind the sign-in shows. It also puts
+      in the address of the installation, because messengers need the full address of a picture. It looks for these exact
+      contents: change them in both files.
     -->
-    <meta name="description" content="The app of the makerspace. Sign in to continue." />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="HTU Graz Makerspace" />
     <meta property="og:description" content="The app of the makerspace. Sign in to continue." />
-    <meta property="og:image" content="__APP_ORIGIN__/brand/link-preview.jpg" />
-    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image" content="/brand/link-previews/app.png" />
+    <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
