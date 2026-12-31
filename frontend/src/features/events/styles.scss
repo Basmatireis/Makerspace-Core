@@ -78,12 +78,29 @@
   margin-block-start: $spacing-02;
   @include type-style('helper-text-01');
 }
-.ev-recipients__names {
-  max-block-size: 10rem;
+.ev-recipients__all {
+  padding-block: $spacing-04;
+  border-block-end: 1px solid theme.$border-subtle;
+}
+.ev-recipients__people {
+  max-block-size: 18rem;
   overflow-y: auto;
 }
-.ev-recipients__names > ul {
-  column-width: 10rem;
+.ev-recipients__people--long {
+  block-size: 18rem;
+}
+.ev-recipients__people > li {
+  padding-block: $spacing-03;
+}
+// The box stands in the middle beside photo, name and address.
+.ev-recipients__people .cds--checkbox-label {
+  align-items: center;
+}
+.ev-recipients__people .cds--checkbox-label::before {
+  inset-block-start: calc(50% - 0.5rem);
+}
+.ev-recipients__people .cds--checkbox-label::after {
+  inset-block-start: calc(50% - 0.1875rem);
 }
 
 // Meters --------------------------------------------------------------------------------------------------------------

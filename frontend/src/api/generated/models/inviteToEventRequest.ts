@@ -28,6 +28,11 @@ export interface InviteToEventRequest {
   /** @maxItems 200 */
   roleIds?: UUIDv7[];
   /**
+     * People left out although they hold one of the roles or are named; nobody is told.
+     * @maxItems 1000
+     */
+  excludedPersonIds?: UUIDv7[];
+  /**
      * Shown to the invited people as {message} in the notification.
      * @maxLength 500
      * @nullable

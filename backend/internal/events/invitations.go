@@ -3,6 +3,7 @@ package events
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,9 @@ import (
 
 // MaxInvitationTargets limits the people and the roles of one invitation, each.
 const MaxInvitationTargets = 200
+
+// MaxInvitationExclusions limits the people left out of one invitation.
+const MaxInvitationExclusions = 1000
 
 // InvitationNotifier raises the notification event of new invitations inside the caller's transaction.
 type InvitationNotifier interface {
@@ -57,11 +61,13 @@ type Invitation struct {
 }
 
 // InvitationInput names the registration, the people and the roles to invite and an optional message for them.
+// ExcludedPersonIDs are left out although they hold one of the roles or are named.
 type InvitationInput struct {
-	AttendanceID uuid.UUID
-	PersonIDs    []uuid.UUID
-	RoleIDs      []uuid.UUID
-	Message      *string
+	AttendanceID      uuid.UUID
+	PersonIDs         []uuid.UUID
+	RoleIDs           []uuid.UUID
+	ExcludedPersonIDs []uuid.UUID
+	Message           *string
 }
 
 // InvitationResult counts the people newly invited, those who already were, and the role holders left out because
@@ -284,7 +290,7 @@ func (s *Service) PreviewInvitation(
 // event, by name and everyone who holds one of the roles now. Only people with an
 // enabled account that may read events are invited: named people without one are refused, role holders without one
 // are left out. People invited before are skipped and not told again; each newly invited person raises
-// event_invitation. The message goes out with the notification only and is not stored.
+// event_invitation. Excluded people are neither invited nor counted. The message goes out with the notification only and is not stored.
 func (s *Service) Invite(
 	ctx context.Context,
 	principal authorization.Principal,
@@ -298,6 +304,10 @@ func (s *Service) Invite(
 	people, roles, err := invitationTargets(input)
 	if err != nil {
 		return InvitationResult{}, err
+	}
+	excluded := uniqueIDs(input.ExcludedPersonIDs)
+	if len(excluded) > MaxInvitationExclusions {
+		return InvitationResult{}, apperror.Invalid("Leave out at most 1000 people at once")
 	}
 	var message *string
 	if input.Message != nil {
@@ -335,7 +345,9 @@ func (s *Service) Invite(
 	if err != nil {
 		return InvitationResult{}, err
 	}
-	order, through := reached.order, reached.through
+	through := reached.through
+	everybody := len(reached.order)
+	order := slices.DeleteFunc(reached.order, func(person uuid.UUID) bool { return slices.Contains(excluded, person) })
 	actor := principal.AccountID
 	invited := make([]uuid.UUID, 0, len(order))
 	byRole := map[uuid.UUID]bool{}
@@ -360,7 +372,7 @@ func (s *Service) Invite(
 		map[string]any{
 			"attendanceId": input.AttendanceID.String(),
 			"countInvited": strconv.Itoa(result.Invited), "countAlreadyInvited": strconv.Itoa(result.AlreadyInvited),
-			"countRoles": strconv.Itoa(len(roles)),
+			"countRoles": strconv.Itoa(len(roles)), "countExcluded": strconv.Itoa(everybody - len(order)),
 		}); err != nil {
 		return InvitationResult{}, err
 	}

@@ -22327,6 +22327,7 @@ components:
         attendanceId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: "The registration (whole event, programme item or shift) the people are invited to attend."}
         personIds: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/UUIDv7"}}
         roleIds: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/UUIDv7"}}
+        excludedPersonIds: {type: array, maxItems: 1000, items: {$ref: "#/components/schemas/UUIDv7"}, description: People left out although they hold one of the roles or are named; nobody is told.}
         message: {type: string, maxLength: 500, nullable: true, description: "Shown to the invited people as {message} in the notification."}
     PreviewEventInvitationRequest:
       type: object
@@ -22358,6 +22359,9 @@ components:
         email:
           type: string
           description: With the right to read that person, or when they share their name.
+        profileImageUrl:
+          type: string
+          description: For a person with a picture and with the right to read that person.
     InviteToEventResult:
       type: object
       additionalProperties: false
