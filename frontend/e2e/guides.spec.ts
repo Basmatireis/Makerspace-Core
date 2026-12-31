@@ -562,9 +562,12 @@ const click =
     await page.locator(selector).first().click();
   };
 
-/** Opens a Carbon combobox by its input id and takes the option; `option` omitted takes the first one. */
+/**
+ * Opens a Carbon combobox by its input id and takes the option; `option` omitted takes the first one. A field that
+ * offers its options only after a search gets `typed` first.
+ */
 const choose =
-  (selector: string, option?: string | RegExp): StepAction =>
+  (selector: string, option?: string | RegExp, typed?: string): StepAction =>
   async (page) => {
     const before = (await live(page).textContent()) ?? '';
     const options = page.getByRole('option', option ? { name: option } : {});
@@ -577,7 +580,9 @@ const choose =
         () => true,
         () => false,
       );
-    if (!opened) {
+    if (typed) {
+      await page.locator(selector).first().fill(typed);
+    } else if (!opened) {
       await page.locator(selector).first().click();
     }
     // The popover may cover the right part of the list; a person clicks the name at the left.
@@ -643,7 +648,7 @@ const workflows: DemoGuide[] = [
     actions: {
       'Start a new job': click('[data-guide="workshop-new-job"]'),
       'Choose the machine': choose('#job-form-machine', /laser/i),
-      'Choose the recipient': choose('#job-form-customer', /Demo Robotics Club/),
+      'Choose the recipient': choose('#job-form-customer', /Demo Robotics Club/, 'Demo'),
       // The page's modal reaches under the side navigation at this width, so the button is pressed programmatically.
       'Add the material': async (page) => {
         await page
@@ -665,7 +670,7 @@ const workflows: DemoGuide[] = [
       'New job or existing job': act(async (page) => {
         await page.locator('label[for="claim-new"]').click();
       }),
-      'Choose the recipient': choose('#claim-customer', /Demo Robotics Club/),
+      'Choose the recipient': choose('#claim-customer', /Demo Robotics Club/, 'Demo'),
       'Name the job': fill('#claim-title', 'Bracket for the demo'),
       'Create the job': click('[data-guide="workshop-claim-submit"]'),
     },

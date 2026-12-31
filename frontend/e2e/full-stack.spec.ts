@@ -124,9 +124,8 @@ test('runs the bootstrapped administration, redaction, self-service, and hard-de
     ).toBeVisible();
 
     await page.getByRole('button', { name: 'Create account' }).click();
-    const createAccountDialog = page.getByRole('dialog', {
-      name: 'Katherine Johnson',
-    });
+    const createAccountDialog = page.getByRole('dialog', { name: 'Create account' });
+    await expect(createAccountDialog.getByText('Katherine Johnson')).toBeVisible();
     await createAccountDialog.getByLabel('Email', { exact: true }).fill(memberLogin);
     await createAccountDialog.getByRole('button', { name: 'Create account' }).click();
     await expect(createAccountDialog).toBeHidden();
@@ -177,7 +176,8 @@ test('runs the bootstrapped administration, redaction, self-service, and hard-de
     ).toBeVisible();
 
     await page.getByRole('button', { name: 'Create account' }).click();
-    const createAccountDialog = page.getByRole('dialog', { name: 'Phone Only' });
+    const createAccountDialog = page.getByRole('dialog', { name: 'Create account' });
+    await expect(createAccountDialog.getByText('Phone Only')).toBeVisible();
     await expect(createAccountDialog.getByLabel('Email', { exact: true })).toHaveValue('');
     await createAccountDialog.getByLabel('Email', { exact: true }).fill('phone-only-login@example.test');
     await createAccountDialog.getByRole('button', { name: 'Create account' }).click();

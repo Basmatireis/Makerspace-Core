@@ -51,6 +51,7 @@ export function RoleAndConfirmationDialogs({ person, ctrl }: { person: Person; c
   return (
     <>
       <ComposedModal
+        aria-label={roleChoice === 'membership' ? 'Change membership' : 'Add role'}
         open={roleChoice !== null}
         onClose={() => {
           setSelectedRole(null);
@@ -137,6 +138,7 @@ export function RoleAndConfirmationDialogs({ person, ctrl }: { person: Person; c
       </ComposedModal>
 
       <ComposedModal
+        aria-label={selectedConfirmation?.[0] ?? ''}
         open={Boolean(selectedConfirmation)}
         danger
         selectorPrimaryFocus=".cds--btn--secondary"
