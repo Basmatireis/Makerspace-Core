@@ -7,6 +7,7 @@ import (
 	"net/mail"
 	"strings"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/people/identity"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
@@ -420,12 +421,19 @@ func (s *Service) ListOrganizationMembers(
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.PersonID)
+	}
+	details, err := identity.Describe(ctx, s.pool, p, ids)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]OrganizationMember, 0, len(rows))
 	for _, row := range rows {
-		items = append(
-			items,
-			OrganizationMember{PersonID: row.PersonID, DisplayName: row.DisplayName, AddedAt: row.AddedAt},
-		)
+		items = append(items, OrganizationMember{
+			PersonID: row.PersonID, DisplayName: row.DisplayName, AddedAt: row.AddedAt, Details: details[row.PersonID],
+		})
 	}
 	return items, nil
 }
@@ -584,75 +592,47 @@ func (s *Service) SearchBillingParties(
 			ids = append(ids, item.ID)
 		}
 	}
-	details, err := s.pickerDetails(ctx, p, search.Text, ids)
+	details, err := identity.Search(ctx, s.pool, p, search.Text, ids)
 	if err != nil {
 		return nil, err
 	}
 	for i := range items {
-		items[i].PickerDetails = details[items[i].ID]
+		items[i].Details = details[items[i].ID]
 	}
 	return s.attachMemberOrganizations(ctx, items)
 }
 
-// pickerDetails returns what tells the found people apart. Who is here needs attendance.read. The e-mail address is
-// given to readers of people, and to everybody for people who share their name or whom the search found by it; a picture
-// only to readers of people.
-func (s *Service) pickerDetails(
+// identifyParties adds what tells people with the same name apart to the parties and operators of a record.
+func (s *Service) identifyParties(
 	ctx context.Context,
 	p authorization.Principal,
-	search string,
-	ids []uuid.UUID,
-) (map[uuid.UUID]PickerDetails, error) {
-	details := make(map[uuid.UUID]PickerDetails, len(ids))
-	if len(ids) == 0 {
-		return details, nil
-	}
-	rows, err := machinelogbookdb.New(s.pool).ListPickerPeople(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	search = strings.ToLower(strings.TrimSpace(search))
-	for _, row := range rows {
-		item := PickerDetails{SharesName: row.SharesName}
-		if p.Has(authorization.AttendanceRead) && row.CheckedInAt.Valid {
-			item.CheckedInAt = &row.CheckedInAt.Time
-		}
-		foundByEmail := search != "" && row.Email != nil && !strings.Contains(strings.ToLower(row.DisplayName), search)
-		readable := p.CanReadPerson(row.ID)
-		if readable || row.SharesName || foundByEmail {
-			item.Email = row.Email
-		}
-		item.ShowProfileImage = readable && row.HasProfileImage
-		details[row.ID] = item
-	}
-	return details, nil
-}
-
-// identifyPeople adds what tells the customer and the operator of a job apart from people with the same name. Who is
-// here belongs to searches only.
-func (s *Service) identifyPeople(ctx context.Context, p authorization.Principal, job *MachineJob) error {
+	parties []*BillingParty,
+	operators []*Operator,
+) error {
 	var ids []uuid.UUID
-	customer := job.Customer != nil && job.Customer.Kind == PartyPerson
-	if customer {
-		ids = append(ids, job.Customer.ID)
+	for _, party := range parties {
+		if party != nil && party.Kind == PartyPerson {
+			ids = append(ids, party.ID)
+		}
 	}
-	if job.Operator != nil {
-		ids = append(ids, job.Operator.PersonID)
+	for _, operator := range operators {
+		if operator != nil {
+			ids = append(ids, operator.PersonID)
+		}
 	}
-	people, err := s.pickerDetails(ctx, p, "", ids)
+	people, err := identity.Describe(ctx, s.pool, p, ids)
 	if err != nil {
 		return err
 	}
-	of := func(id uuid.UUID) PickerDetails {
-		details := people[id]
-		details.CheckedInAt = nil
-		return details
+	for _, party := range parties {
+		if party != nil && party.Kind == PartyPerson {
+			party.Details = people[party.ID]
+		}
 	}
-	if customer {
-		job.Customer.PickerDetails = of(job.Customer.ID)
-	}
-	if job.Operator != nil {
-		job.Operator.PickerDetails = of(job.Operator.PersonID)
+	for _, operator := range operators {
+		if operator != nil {
+			operator.Details = people[operator.PersonID]
+		}
 	}
 	return nil
 }
@@ -713,7 +693,7 @@ func (s *Service) SearchOperators(
 	for _, row := range rows {
 		ids = append(ids, row.PersonID)
 	}
-	details, err := s.pickerDetails(ctx, p, search.Text, ids)
+	details, err := identity.Search(ctx, s.pool, p, search.Text, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -721,7 +701,7 @@ func (s *Service) SearchOperators(
 	for _, row := range rows {
 		items = append(
 			items,
-			Operator{PersonID: row.PersonID, DisplayName: row.DisplayName, PickerDetails: details[row.PersonID]},
+			Operator{PersonID: row.PersonID, DisplayName: row.DisplayName, Details: details[row.PersonID]},
 		)
 	}
 	return items, nil

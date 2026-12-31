@@ -16,7 +16,8 @@ import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
 import { SettingsPageLayout, SettingsSection } from '../settings/SettingsPageLayout';
 import { SettingsTabs } from '../settings/SettingsTabs';
 import { GroupForm, MachinesAndPlacesSection, PeopleSection } from './GroupSections';
-import { WorkingGroupPersonCombo, type PersonChoice } from './WorkingGroupPersonCombo';
+import type { PersonChoice } from '../users/personAddress';
+import { WorkingGroupPersonCombo } from './WorkingGroupPersonCombo';
 import {
   canManageWorkingGroups,
   editableWorkingGroups,

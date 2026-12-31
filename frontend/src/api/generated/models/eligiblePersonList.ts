@@ -18,8 +18,8 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { MinimalPerson } from './minimalPerson';
+import type { EligiblePerson } from './eligiblePerson';
 
 export interface EligiblePersonList {
-  items: MinimalPerson[];
+  items: EligiblePerson[];
 }

@@ -212,17 +212,6 @@ ORDER BY strpos(' ' || lower(p.first_name || ' ' || p.last_name) || ' ', ' ' || 
          lower(p.last_name), lower(p.first_name), p.id
 LIMIT sqlc.arg(page_limit);
 
--- name: ListPickerPeople :many
--- What tells the people of a search result apart: who is here, and who has the same name as somebody else.
-SELECT p.id, btrim(p.first_name || ' ' || p.last_name)::text AS display_name, p.email,
-       (p.profile_image_file_id IS NOT NULL)::boolean AS has_profile_image,
-       (lower(btrim(p.first_name || ' ' || p.last_name)) IN (
-           SELECT lower(btrim(o.first_name || ' ' || o.last_name)) FROM people o GROUP BY 1 HAVING count(*) > 1
-       ))::boolean AS shares_name,
-       v.checked_in_at
-FROM people p LEFT JOIN visits v ON v.person_id = p.id AND v.status = 'checked_in'
-WHERE p.id = ANY(sqlc.arg(person_ids)::uuid[]);
-
 -- name: GetBillingPerson :one
 SELECT p.id, btrim(p.first_name || ' ' || p.last_name) AS display_name
 FROM people p
@@ -2473,21 +2462,20 @@ ORDER BY COALESCE(r.started_at, r.first_observed_at) DESC, r.id DESC
 LIMIT sqlc.arg(page_limit);
 
 -- name: ListKioskPeople :many
--- People to pick on a kiosk: everyone checked in, and with search_all everyone whose name matches. Only the name,
--- the membership role and whether the person is here leave the database.
+-- People to pick on a kiosk: everyone checked in, and with search_all everyone whose name matches. No contact data.
 SELECT p.id AS person_id, btrim(p.first_name || ' ' || p.last_name) AS display_name,
-       COALESCE((SELECT r.name FROM person_roles pr JOIN roles r ON r.id = pr.role_id
-                 WHERE pr.person_id = p.id AND r.system_key IN ('supervisor', 'trainee', 'visitor')
-                 ORDER BY r.name LIMIT 1), '')::text AS membership_role,
-       EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in') AS checked_in
-FROM people p
-WHERE (sqlc.arg(search_all)::boolean
-       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
+       v.checked_in_at, p.last_visit_on,
+       (p.profile_image_file_id IS NOT NULL)::boolean AS has_profile_image,
+       (lower(btrim(p.first_name || ' ' || p.last_name)) IN (
+           SELECT lower(btrim(o.first_name || ' ' || o.last_name)) FROM people o GROUP BY 1 HAVING count(*) > 1
+       ))::boolean AS shares_name
+FROM people p LEFT JOIN visits v ON v.person_id = p.id AND v.status = 'checked_in'
+WHERE (sqlc.arg(search_all)::boolean OR v.id IS NOT NULL)
   AND (sqlc.arg(search)::text = ''
        OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%')
   AND (NOT sqlc.arg(operators_only)::boolean
        OR EXISTS (SELECT 1 FROM accounts a WHERE a.person_id = p.id AND a.status = 'enabled'))
-ORDER BY checked_in DESC, lower(p.last_name), lower(p.first_name), p.id
+ORDER BY v.id IS NOT NULL DESC, lower(p.last_name), lower(p.first_name), p.id
 LIMIT sqlc.arg(page_limit);
 
 -- name: ListKioskMachines :many

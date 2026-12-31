@@ -340,7 +340,7 @@ func (s *Server) ListEventPeople(
 	if r.Params.Search != nil {
 		search = *r.Params.Search
 	}
-	items, err := s.events.FindPeople(ctx, p, search)
+	items, err := s.events.FindPeople(ctx, p, search, r.Params.CheckedIn != nil && *r.Params.CheckedIn)
 	if err != nil {
 		return nil, err
 	}
@@ -503,15 +503,11 @@ func eventAssignmentDTOs(values []events.Assignment) []openapi.EventAssignment {
 func eventPersonDTOs(values []events.PersonOption) []openapi.EventPersonOption {
 	result := make([]openapi.EventPersonOption, 0, len(values))
 	for _, v := range values {
-		result = append(
-			result,
-			openapi.EventPersonOption{
-				Id:        v.ID,
-				FirstName: v.FirstName,
-				LastName:  v.LastName,
-				Email:     nullablePointer[string](v.Email, func(x string) string { return x }),
-			},
-		)
+		person := personIdentityDTO(v.ID, v.Details)
+		result = append(result, openapi.EventPersonOption{
+			Id: v.ID, FirstName: v.FirstName, LastName: v.LastName, CheckedInAt: v.CheckedInAt,
+			SharesName: person.sharesName, Email: v.Email, ProfileImageUrl: person.profileImageURL,
+		})
 	}
 	return result
 }

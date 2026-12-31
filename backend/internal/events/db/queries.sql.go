@@ -1486,16 +1486,23 @@ func (q *Queries) FindEventAttendanceForTarget(ctx context.Context, arg FindEven
 const findEventPeople = `-- name: FindEventPeople :many
 SELECT p.id, p.first_name, p.last_name, p.email
 FROM people p
-WHERE $1::text = ''
-   OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($1::text) || '%'
-   OR lower(COALESCE(p.email, '')) = lower($1::text)
-ORDER BY p.last_name, p.first_name, p.id
-LIMIT $2
+WHERE ($1::text = ''
+       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($1::text) || '%'
+       OR lower(btrim(p.email)) = lower($1::text)
+       OR ($2::boolean
+           AND strpos(lower(p.email), lower($1::text)) > 0))
+  AND (NOT $3::boolean
+       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
+ORDER BY strpos(' ' || lower(p.first_name || ' ' || p.last_name) || ' ', ' ' || lower($1::text) || ' ') > 0 DESC,
+         p.last_name, p.first_name, p.id
+LIMIT $4
 `
 
 type FindEventPeopleParams struct {
-	Search    string
-	PageLimit int32
+	Search         string
+	MatchEmailPart bool
+	CheckedIn      bool
+	PageLimit      int32
 }
 
 type FindEventPeopleRow struct {
@@ -1506,7 +1513,12 @@ type FindEventPeopleRow struct {
 }
 
 func (q *Queries) FindEventPeople(ctx context.Context, arg FindEventPeopleParams) ([]FindEventPeopleRow, error) {
-	rows, err := q.db.Query(ctx, findEventPeople, arg.Search, arg.PageLimit)
+	rows, err := q.db.Query(ctx, findEventPeople,
+		arg.Search,
+		arg.MatchEmailPart,
+		arg.CheckedIn,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

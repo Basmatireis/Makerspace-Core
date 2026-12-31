@@ -178,6 +178,10 @@
   min-inline-size: 0;
 }
 
+.facts-grid__fact--wide {
+  grid-column: 1 / -1;
+}
+
 .facts-grid__fact dt {
   @include type-style('label-01');
   color: theme.$text-secondary;

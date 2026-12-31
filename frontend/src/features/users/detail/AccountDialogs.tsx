@@ -14,6 +14,8 @@ import { ApiError } from '../../../api/http-client';
 import type { AuthIdentitySummary, Person } from '../../../api/generated/models';
 import { validatePasswordLength } from '../../auth/password-validation';
 import type { PersonDetailActions } from './usePersonDetailActions';
+import { namedPerson } from '../personAddress';
+import { PersonLine } from '../PersonLine';
 
 /** Server rejections of a password (policy, common password, stale account) are shown as the server words them. */
 function passwordErrorMessage(error: unknown): string {
@@ -54,10 +56,11 @@ export function AccountDialogs({
   return (
     <>
       <ComposedModal open={createAccountOpen} onClose={() => setCreateAccountOpen(false)}>
-        <ModalHeader title="Create account" label={`${person.firstName} ${person.lastName}`} />
+        <ModalHeader title="Create account" />
         <ModalBody>
           <Form id="create-account-form" onSubmit={(event) => void submitCreateAccount(event)}>
             <Stack gap={5}>
+              <PersonLine person={namedPerson(person)} />
               <p>
                 Create an active application account for this person. Authentication methods can be configured
                 afterwards; without one, the person cannot sign in. Every account has an email, which is also the
@@ -102,13 +105,11 @@ export function AccountDialogs({
           setLoginEmailModalOpen(false);
         }}
       >
-        <ModalHeader
-          title={passwordIdentity ? 'Change email' : 'Set login email'}
-          label={`${person.firstName} ${person.lastName}`}
-        />
+        <ModalHeader title={passwordIdentity ? 'Change email' : 'Set login email'} />
         <ModalBody>
           <Form id="account-login-email-form" onSubmit={(event) => void submitEmail(event)}>
             <Stack gap={5}>
+              <PersonLine person={namedPerson(person)} />
               <p>
                 This is the person's email and the address used for password login. Changing it signs the person out of
                 existing sessions and invalidates pending password links.
@@ -158,13 +159,11 @@ export function AccountDialogs({
           setPasswordModalOpen(false);
         }}
       >
-        <ModalHeader
-          title="Set password"
-          label={passwordIdentity?.displayIdentifier ?? `${person.firstName} ${person.lastName}`}
-        />
+        <ModalHeader title="Set password" />
         <ModalBody>
           <Form id="set-account-password-form" onSubmit={(event) => void submitPassword(event)}>
             <Stack gap={5}>
+              <PersonLine person={namedPerson(person)} />
               {passwordMutation.isError && (
                 <InlineNotification
                   kind="error"

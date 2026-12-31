@@ -182,6 +182,12 @@
   gap: $spacing-03;
 }
 
+.kiosk-staff-table__person {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+}
+
 .kiosk-staff-table__row {
   cursor: pointer;
 }

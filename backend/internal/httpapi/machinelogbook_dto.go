@@ -128,7 +128,7 @@ func mlBillingPartyDTO(item machinelogbook.BillingParty) openapi.BillingParty {
 		v := openapi.OrganizationKind(*item.OrganizationKind)
 		kind = &v
 	}
-	picker := mlPickerDetailsDTO(item.ID, item.PickerDetails)
+	picker := personIdentityDTO(item.ID, item.Details)
 	return openapi.BillingParty{
 		Id:                            item.ID,
 		Kind:                          openapi.BillingPartyKind(item.Kind),
@@ -144,24 +144,8 @@ func mlBillingPartyDTO(item machinelogbook.BillingParty) openapi.BillingParty {
 	}
 }
 
-type pickerDetailsDTO struct {
-	sharesName      *bool
-	profileImageURL *string
-}
-
-func mlPickerDetailsDTO(personID uuid.UUID, item machinelogbook.PickerDetails) pickerDetailsDTO {
-	var dto pickerDetailsDTO
-	if item.SharesName {
-		dto.sharesName = &item.SharesName
-	}
-	if item.ShowProfileImage {
-		url := apiBasePath + "/people/" + personID.String() + "/profile-image"
-		dto.profileImageURL = &url
-	}
-	return dto
-}
 func mlOperatorDTO(item machinelogbook.Operator) openapi.Operator {
-	picker := mlPickerDetailsDTO(item.PersonID, item.PickerDetails)
+	picker := personIdentityDTO(item.PersonID, item.Details)
 	return openapi.Operator{
 		PersonId:        item.PersonID,
 		DisplayName:     item.DisplayName,

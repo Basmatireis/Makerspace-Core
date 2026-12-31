@@ -577,9 +577,13 @@ func (s *Server) ListOpenDayEligiblePeople(
 	if err != nil {
 		return nil, err
 	}
-	out := make([]openapi.MinimalPerson, 0, len(items))
+	out := make([]openapi.EligiblePerson, 0, len(items))
 	for _, v := range items {
-		out = append(out, openapi.MinimalPerson{PersonId: v.PersonID, DisplayName: v.DisplayName})
+		person := personIdentityDTO(v.PersonID, v.Details)
+		out = append(out, openapi.EligiblePerson{
+			PersonId: v.PersonID, DisplayName: v.DisplayName, CheckedInAt: v.CheckedInAt,
+			SharesName: person.sharesName, Email: v.Email, ProfileImageUrl: person.profileImageURL,
+		})
 	}
 	return openapi.ListOpenDayEligiblePeople200JSONResponse{Items: out}, nil
 }

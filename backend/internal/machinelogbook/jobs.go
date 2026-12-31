@@ -470,7 +470,7 @@ func (s *Service) GetJob(ctx context.Context, p authorization.Principal, id uuid
 	if err != nil {
 		return MachineJob{}, err
 	}
-	return job, s.identifyPeople(ctx, p, &job)
+	return job, s.identifyParties(ctx, p, []*BillingParty{job.Customer}, []*Operator{job.Operator})
 }
 
 func (s *Service) loadJob(ctx context.Context, id uuid.UUID) (MachineJob, error) {

@@ -758,3 +758,10 @@
     display: block;
   }
 }
+
+.sales-ready-customer {
+  padding-block: $spacing-02;
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+}

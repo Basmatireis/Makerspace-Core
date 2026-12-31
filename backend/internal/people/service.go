@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/people/identity"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/dates"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/optional"
@@ -55,6 +56,9 @@ type Person struct {
 	Version     int64
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	// CheckedInAt (with attendance.read) and SharesName are set by List only.
+	CheckedInAt *time.Time
+	SharesName  bool
 }
 
 type RoleSummary struct {
@@ -259,7 +263,9 @@ func (s *Service) GetCurrent(ctx context.Context, principal authorization.Princi
 }
 
 type ListFilters struct {
-	Search               string
+	Search string
+	// CheckedIn keeps only people who are checked in now; it needs attendance.read.
+	CheckedIn            bool
 	RoleIDs              []uuid.UUID
 	AccountStatuses      []string
 	LaborordnungStatuses []string
@@ -300,6 +306,9 @@ func (s *Service) List(
 	if len(filters.AccountStatuses) > 0 && !principal.Has(authorization.AccountsRead) {
 		return Page{}, apperror.PermissionDenied
 	}
+	if filters.CheckedIn && !principal.Has(authorization.AttendanceRead) {
+		return Page{}, apperror.PermissionDenied
+	}
 	if filters.Sort == "" {
 		filters.Sort = "name"
 	}
@@ -337,7 +346,7 @@ func (s *Service) List(
 	params := peopledb.ListPeopleParams{
 		Search: filters.Search, IncludeMatriculation: principal.Has(authorization.PeopleReadMatriculation),
 		RoleIds: roleIDs, AccountStatuses: filters.AccountStatuses, LaborordnungStatuses: filters.LaborordnungStatuses,
-		Sort: filters.Sort, Descending: filters.Descending,
+		CheckedIn: filters.CheckedIn, Sort: filters.Sort, Descending: filters.Descending,
 		PageLimit: int32(pageSize), PageOffset: int32((page - 1) * pageSize),
 	}
 	queries := peopledb.New(s.pool)
@@ -349,7 +358,7 @@ func (s *Service) List(
 		Search: params.Search, IncludeMatriculation: params.IncludeMatriculation,
 		RoleIds:              params.RoleIds,
 		AccountStatuses:      params.AccountStatuses,
-		LaborordnungStatuses: params.LaborordnungStatuses,
+		LaborordnungStatuses: params.LaborordnungStatuses, CheckedIn: params.CheckedIn,
 	})
 	if err != nil {
 		return Page{}, err
@@ -362,6 +371,13 @@ func (s *Service) List(
 	}
 	if err := hydratePeopleRoles(ctx, queries, items, personIDs); err != nil {
 		return Page{}, err
+	}
+	details, err := identity.Search(ctx, s.pool, principal, filters.Search, personIDs)
+	if err != nil {
+		return Page{}, err
+	}
+	for i := range items {
+		items[i].CheckedInAt, items[i].SharesName = details[items[i].ID].CheckedInAt, details[items[i].ID].SharesName
 	}
 	return Page{Items: items, Page: page, PageSize: pageSize, Total: total}, nil
 }
@@ -861,7 +877,7 @@ func (s *Service) OpenProfileImage(
 	if s.files == nil {
 		return files.File{}, nil, errors.New("file storage is unavailable")
 	}
-	if !principal.CanReadPerson(id) {
+	if !principal.CanReadPerson(id) && !principal.PicksPeopleOnKiosk() {
 		return files.File{}, nil, apperror.PermissionDenied
 	}
 	profile, err := peopledb.New(s.pool).GetProfileImage(ctx, id)

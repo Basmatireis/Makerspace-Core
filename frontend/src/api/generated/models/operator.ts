@@ -25,7 +25,7 @@ export interface Operator {
   displayName: string;
   /** Only in search results, for a person who is checked in now, and with `attendance.read`. */
   checkedInAt?: string;
-  /** True when somebody else has exactly the same first and last name. Set in search results and in a single job. */
+  /** True when somebody else has exactly the same first and last name. Set in search results, in work items and in a single job. */
   sharesName?: boolean;
   /** In the same places as `sharesName`, with the right to read that person, or when they share their name or were found by this address. */
   email?: string;

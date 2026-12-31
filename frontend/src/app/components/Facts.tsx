@@ -20,15 +20,18 @@ export function Fact({
   children,
   helper,
   media,
+  wide = false,
 }: {
   label: string;
   children: ReactNode;
   helper?: ReactNode;
   /** A small picture before the value, such as the photo of a person. */
   media?: ReactNode;
+  /** Take the whole row, for a value that needs the width, such as a field that picks a person. */
+  wide?: boolean;
 }) {
   return (
-    <div className="facts-grid__fact">
+    <div className={wide ? 'facts-grid__fact facts-grid__fact--wide' : 'facts-grid__fact'}>
       <dt>{label}</dt>
       {media && <dd className="facts-grid__media">{media}</dd>}
       <dd>{children}</dd>

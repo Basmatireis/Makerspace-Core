@@ -1,4 +1,5 @@
 import { Fragment } from 'react';
+import type { Person } from '../../api/generated/models';
 
 /** What tells people with the same name apart, as the API returns it with a name. */
 export type PersonIdentity = { sharesName?: boolean; email?: string; profileImageUrl?: string };
@@ -22,3 +23,20 @@ export function addressLine(person?: PersonIdentity | null) {
     )
   );
 }
+
+/** A name with what tells it apart from the same name. */
+export type NamedPerson = PersonIdentity & { displayName: string };
+
+/** A chosen person as forms keep them: only the id is sent, the rest shows who it is. */
+export type PersonChoice = NamedPerson & { id: string };
+
+export const namedPerson = (person: Person): NamedPerson => ({
+  displayName: `${person.firstName} ${person.lastName}`.trim(),
+  sharesName: person.sharesName,
+  email: person.email ?? undefined,
+  profileImageUrl: person.profileImage?.downloadUrl,
+});
+
+/** One line of text for a person; a shared name carries the address. */
+export const personLabel = (person: NamedPerson) =>
+  person.sharesName ? `${person.displayName} · ${person.email ?? 'no e-mail address'}` : person.displayName;

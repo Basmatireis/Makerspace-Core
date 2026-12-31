@@ -6,6 +6,7 @@ import { changePersonMembership } from '../../api/generated/people/people';
 import { setStaffingExcusal } from '../../api/generated/supervisors/supervisors';
 import { ApiError } from '../../api/http-client';
 import { plural } from '../dashboard/format';
+import { PersonLineById } from './PersonLine';
 import { isTodo, membershipLabel } from './staffing';
 import { staffingKeys } from './staffingQueries';
 
@@ -74,6 +75,7 @@ export function MembershipDialog({
     >
       {member && target && (
         <>
+          <PersonLineById personId={member.personId} name={member.name} />
           <p>{membershipConsequence(member, target)}</p>
           {change.isError && (
             <InlineNotification
@@ -248,6 +250,7 @@ export function ExcuseDialog({
         if (member && periodId && !tooLong) excuse.mutate({ row: member, periodId, reason: reason.trim() });
       }}
     >
+      {member && <PersonLineById personId={member.personId} name={member.name} />}
       <p>
         An excused person has no open-day minimum for this semester and never counts as below it. Open days they staff
         still count.

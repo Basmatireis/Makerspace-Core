@@ -58,12 +58,13 @@ function OwnerFilter({
   const id = staged.owner?.[0];
   return (
     <PersonCombo
+      teamOnly
       id={`${idPrefix}-owner`}
       titleText="Owner"
-      value={id ? { id, label: staged.ownerName?.[0] ?? '' } : null}
+      value={id ? { id, displayName: staged.ownerName?.[0] ?? '' } : null}
       onChange={(choice) => {
         set('owner', choice ? [choice.id] : []);
-        set('ownerName', choice ? [choice.label] : []);
+        set('ownerName', choice ? [choice.displayName] : []);
       }}
     />
   );

@@ -210,7 +210,11 @@ WHERE EXISTS (
           WHERE rr.requirement_id = r.id AND pr.person_id = p.id
       )
   )
-  AND (sqlc.arg(search)::text = '' OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%')
+  AND (sqlc.arg(search)::text = ''
+       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
+       OR lower(btrim(p.email)) = lower(sqlc.arg(search)::text)
+       OR (sqlc.arg(match_email_part)::boolean
+           AND strpos(lower(p.email), lower(sqlc.arg(search)::text)) > 0))
 ORDER BY p.last_name, p.first_name, p.id
 LIMIT sqlc.arg(page_limit);
 

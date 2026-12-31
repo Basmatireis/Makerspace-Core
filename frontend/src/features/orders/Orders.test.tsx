@@ -426,6 +426,23 @@ describe('orders list: needs attention', () => {
     expect(screen.getByRole('tab', { name: 'Needs attention (0)' })).toBeInTheDocument();
   });
 
+  it('tells two customers with the same name apart in the jobs ready to bill', async () => {
+    as(everything);
+    orderList([]);
+    serveJobs(
+      ['ada@example.test', 'lovelace@example.test'].map((email, n) => ({
+        ...readyJob,
+        id: `j${n}`,
+        customer: { ...readyJob.customer, id: `p${n}`, displayName: 'Ada Lovelace', sharesName: true, email },
+      })),
+    );
+    renderRoute(<App />, '/orders?review=1');
+    const dialog = await screen.findByRole('dialog', { name: 'Jobs ready to bill' });
+    expect(await within(dialog).findByText('ada@example.test')).toBeInTheDocument();
+    expect(within(dialog).getByText('lovelace@example.test')).toBeInTheDocument();
+    expect(within(dialog).getAllByText('Ada Lovelace')).toHaveLength(2);
+  });
+
   it('names the finished jobs without an order only in this tab and opens their review', async () => {
     as(everything);
     orderList(attentionOrders);

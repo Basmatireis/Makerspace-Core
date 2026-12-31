@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/pdftemplates"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/people/identity"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/audit"
@@ -576,8 +577,7 @@ func (s *Service) Get(ctx context.Context, p authorization.Principal, id uuid.UU
 	return order, s.identifyCustomers(ctx, p, []*Order{&order})
 }
 
-// identifyCustomers adds what tells customers with the same name apart. The e-mail address is given to readers of
-// people, and to everybody who reads orders when the name is shared; the picture only to readers of people.
+// identifyCustomers adds what tells customers with the same name apart.
 func (s *Service) identifyCustomers(ctx context.Context, p authorization.Principal, orders []*Order) error {
 	ids := []uuid.UUID{}
 	for _, order := range orders {
@@ -588,28 +588,18 @@ func (s *Service) identifyCustomers(ctx context.Context, p authorization.Princip
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := db.New(s.pool).ListCustomerPeople(ctx, ids)
+	people, err := identity.Describe(ctx, s.pool, p, ids)
 	if err != nil {
 		return err
 	}
-	people := make(map[uuid.UUID]db.ListCustomerPeopleRow, len(rows))
-	for _, row := range rows {
-		people[row.ID] = row
-	}
 	for _, order := range orders {
-		if order.Customer == nil {
+		if order.Customer == nil || order.Customer.Kind != CustomerPerson {
 			continue
 		}
-		person, found := people[order.Customer.ID]
-		if !found {
-			continue
-		}
-		readable := p.CanReadPerson(person.ID)
+		person := people[order.Customer.ID]
 		order.CustomerSharesName = person.SharesName
-		if readable || person.SharesName {
-			order.CustomerEmail = person.Email
-		}
-		order.ShowCustomerImage = readable && person.HasProfileImage
+		order.CustomerEmail = person.Email
+		order.ShowCustomerImage = person.ShowProfileImage
 	}
 	return nil
 }

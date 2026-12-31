@@ -5705,18 +5705,18 @@ func (q *Queries) ListKioskMachines(ctx context.Context) ([]ListKioskMachinesRow
 
 const listKioskPeople = `-- name: ListKioskPeople :many
 SELECT p.id AS person_id, btrim(p.first_name || ' ' || p.last_name) AS display_name,
-       COALESCE((SELECT r.name FROM person_roles pr JOIN roles r ON r.id = pr.role_id
-                 WHERE pr.person_id = p.id AND r.system_key IN ('supervisor', 'trainee', 'visitor')
-                 ORDER BY r.name LIMIT 1), '')::text AS membership_role,
-       EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in') AS checked_in
-FROM people p
-WHERE ($1::boolean
-       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
+       v.checked_in_at, p.last_visit_on,
+       (p.profile_image_file_id IS NOT NULL)::boolean AS has_profile_image,
+       (lower(btrim(p.first_name || ' ' || p.last_name)) IN (
+           SELECT lower(btrim(o.first_name || ' ' || o.last_name)) FROM people o GROUP BY 1 HAVING count(*) > 1
+       ))::boolean AS shares_name
+FROM people p LEFT JOIN visits v ON v.person_id = p.id AND v.status = 'checked_in'
+WHERE ($1::boolean OR v.id IS NOT NULL)
   AND ($2::text = ''
        OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($2::text) || '%')
   AND (NOT $3::boolean
        OR EXISTS (SELECT 1 FROM accounts a WHERE a.person_id = p.id AND a.status = 'enabled'))
-ORDER BY checked_in DESC, lower(p.last_name), lower(p.first_name), p.id
+ORDER BY v.id IS NOT NULL DESC, lower(p.last_name), lower(p.first_name), p.id
 LIMIT $4
 `
 
@@ -5728,14 +5728,15 @@ type ListKioskPeopleParams struct {
 }
 
 type ListKioskPeopleRow struct {
-	PersonID       uuid.UUID
-	DisplayName    string
-	MembershipRole string
-	CheckedIn      bool
+	PersonID        uuid.UUID
+	DisplayName     string
+	CheckedInAt     pgtype.Timestamptz
+	LastVisitOn     pgtype.Date
+	HasProfileImage bool
+	SharesName      bool
 }
 
-// People to pick on a kiosk: everyone checked in, and with search_all everyone whose name matches. Only the name,
-// the membership role and whether the person is here leave the database.
+// People to pick on a kiosk: everyone checked in, and with search_all everyone whose name matches. No contact data.
 func (q *Queries) ListKioskPeople(ctx context.Context, arg ListKioskPeopleParams) ([]ListKioskPeopleRow, error) {
 	rows, err := q.db.Query(ctx, listKioskPeople,
 		arg.SearchAll,
@@ -5753,8 +5754,10 @@ func (q *Queries) ListKioskPeople(ctx context.Context, arg ListKioskPeopleParams
 		if err := rows.Scan(
 			&i.PersonID,
 			&i.DisplayName,
-			&i.MembershipRole,
-			&i.CheckedIn,
+			&i.CheckedInAt,
+			&i.LastVisitOn,
+			&i.HasProfileImage,
+			&i.SharesName,
 		); err != nil {
 			return nil, err
 		}
@@ -7514,54 +7517,6 @@ func (q *Queries) ListOwnUnbilledJobs(ctx context.Context, personID *uuid.UUID) 
 			&i.MachineName,
 			&i.StartedAt,
 			&i.Price,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listPickerPeople = `-- name: ListPickerPeople :many
-SELECT p.id, btrim(p.first_name || ' ' || p.last_name)::text AS display_name, p.email,
-       (p.profile_image_file_id IS NOT NULL)::boolean AS has_profile_image,
-       (lower(btrim(p.first_name || ' ' || p.last_name)) IN (
-           SELECT lower(btrim(o.first_name || ' ' || o.last_name)) FROM people o GROUP BY 1 HAVING count(*) > 1
-       ))::boolean AS shares_name,
-       v.checked_in_at
-FROM people p LEFT JOIN visits v ON v.person_id = p.id AND v.status = 'checked_in'
-WHERE p.id = ANY($1::uuid[])
-`
-
-type ListPickerPeopleRow struct {
-	ID              uuid.UUID
-	DisplayName     string
-	Email           *string
-	HasProfileImage bool
-	SharesName      bool
-	CheckedInAt     pgtype.Timestamptz
-}
-
-// What tells the people of a search result apart: who is here, and who has the same name as somebody else.
-func (q *Queries) ListPickerPeople(ctx context.Context, personIds []uuid.UUID) ([]ListPickerPeopleRow, error) {
-	rows, err := q.db.Query(ctx, listPickerPeople, personIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListPickerPeopleRow{}
-	for rows.Next() {
-		var i ListPickerPeopleRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.DisplayName,
-			&i.Email,
-			&i.HasProfileImage,
-			&i.SharesName,
-			&i.CheckedInAt,
 		); err != nil {
 			return nil, err
 		}

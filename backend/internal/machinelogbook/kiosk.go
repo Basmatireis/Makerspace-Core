@@ -60,12 +60,15 @@ const (
 	KioskPersonOperator  KioskPersonPurpose = "operator"
 )
 
-// KioskPerson is a person to pick on the kiosk: only the name, the membership role and whether the person is here.
+// KioskPerson is a person to pick on the kiosk: the name and what tells two equal names apart there. Contact data
+// never reaches the kiosk.
 type KioskPerson struct {
-	PersonID       uuid.UUID
-	DisplayName    string
-	MembershipRole *string
-	CheckedIn      bool
+	PersonID        uuid.UUID
+	DisplayName     string
+	CheckedInAt     *time.Time
+	HasProfileImage bool
+	// LastVisitOn is set only for somebody who shares their name, is not here and has no picture.
+	LastVisitOn *time.Time
 }
 
 // KioskMachine is a machine that can receive jobs, with what it is doing now.
@@ -579,8 +582,7 @@ func (s *Service) KioskPeople(
 	search string,
 	purpose KioskPersonPurpose,
 ) ([]KioskPerson, error) {
-	if kioskDeviceID(p) == nil ||
-		(!p.Has(authorization.MachineJobsCreate) && !p.Has(authorization.MachineJobsEdit)) {
+	if !p.PicksPeopleOnKiosk() {
 		return nil, apperror.PermissionDenied
 	}
 	if purpose != KioskPersonRecipient && purpose != KioskPersonOperator {
@@ -607,10 +609,11 @@ func (s *Service) KioskPeople(
 	}
 	items := make([]KioskPerson, 0, len(rows))
 	for _, row := range rows {
-		item := KioskPerson{PersonID: row.PersonID, DisplayName: row.DisplayName, CheckedIn: row.CheckedIn}
-		if row.MembershipRole != "" {
-			role := row.MembershipRole
-			item.MembershipRole = &role
+		item := KioskPerson{PersonID: row.PersonID, DisplayName: row.DisplayName, HasProfileImage: row.HasProfileImage}
+		if row.CheckedInAt.Valid {
+			item.CheckedInAt = &row.CheckedInAt.Time
+		} else if row.SharesName && !row.HasProfileImage && row.LastVisitOn.Valid {
+			item.LastVisitOn = &row.LastVisitOn.Time
 		}
 		items = append(items, item)
 	}

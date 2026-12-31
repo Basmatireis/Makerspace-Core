@@ -27,7 +27,7 @@ func orderCustomerImage(order orders.Order) *string {
 	if !order.ShowCustomerImage || order.Customer == nil {
 		return nil
 	}
-	url := apiBasePath + "/people/" + order.Customer.ID.String() + "/profile-image"
+	url := profileImageURL(order.Customer.ID)
 	return &url
 }
 

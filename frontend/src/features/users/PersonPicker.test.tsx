@@ -100,4 +100,48 @@ describe('PersonPicker', () => {
     await user.type(field, 'xyz');
     await waitFor(() => expect(names()).toEqual(['Nobody found']));
   });
+
+  it('offers suggestions at once, and only them where nobody else can be chosen', async () => {
+    const user = userEvent.setup();
+    const changed = vi.fn();
+    renderRoute(
+      <PersonPicker<Party>
+        id="member"
+        titleText="Member"
+        source={{ ...source, withoutPresent: true }}
+        suggestions={people.slice(2, 4)}
+        onlySuggestions
+        // A new object on every render, as callers often pass it, is not a new choice.
+        value={{ ...people[0] }}
+        onChange={changed}
+      />,
+    );
+    await user.click(screen.getByRole('combobox', { name: 'Member' }));
+    expect(names()).toHaveLength(3);
+    await user.click(screen.getByRole('option', { name: /huber\.lena@example\.test/ }));
+    expect(changed.mock.calls).toEqual([[people[3]]]);
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it('is empty and ready for the next person after each choice when several are added', async () => {
+    const user = userEvent.setup();
+    const added: string[] = [];
+    renderRoute(
+      <PersonPicker<Party>
+        id="add"
+        titleText="Add"
+        source={source}
+        clearOnPick
+        value={null}
+        onChange={(person) => person && added.push(person.id)}
+      />,
+    );
+    for (const text of ['jonas', 'lisa']) {
+      await user.type(screen.getByRole('combobox', { name: 'Add' }), text);
+      await user.click(await screen.findByRole('option', { name: new RegExp(text, 'i') }));
+      await waitFor(() => expect(screen.getByRole('combobox', { name: 'Add' })).toHaveValue(''));
+      expect(screen.getByRole('combobox', { name: 'Add' })).toHaveFocus();
+    }
+    expect(added).toEqual(['jonas', 'lisa']);
+  });
 });

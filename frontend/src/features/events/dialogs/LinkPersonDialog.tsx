@@ -4,14 +4,12 @@ import { useState } from 'react';
 import { linkEventAssignmentPerson } from '../../../api/generated/events/events';
 import type { EventPersonOption } from '../../../api/generated/models';
 import { FormSection, FormSections, KeyValueList } from '../components/FormSection';
-import { PersonCombo, type PersonChoice } from '../components/PersonCombo';
+import { PersonLine } from '../../users/PersonLine';
+import type { PersonChoice } from '../../users/personAddress';
+import { PersonCombo } from '../components/PersonCombo';
 import { eventMutationMessage } from '../errors';
+import { eventPersonChoice } from '../eventPerson';
 import { invalidateEvents } from '../queries';
-
-const choice = (person: EventPersonOption): PersonChoice => ({
-  id: person.id,
-  label: `${person.firstName} ${person.lastName}`,
-});
 
 /** Links a public signup to a person record; the server checks eligibility and overlaps like for a new assignment. */
 export function LinkPersonDialog({
@@ -24,7 +22,7 @@ export function LinkPersonDialog({
   onClose: () => void;
 }) {
   const client = useQueryClient();
-  const suggestions = assignment.suggestions.map(choice);
+  const suggestions = assignment.suggestions.map(eventPersonChoice);
   const [person, setPerson] = useState<PersonChoice | null>(suggestions[0] ?? null);
   const link = useMutation({
     mutationFn: (personId: string) =>
@@ -82,7 +80,7 @@ export function LinkPersonDialog({
                   key={item.id}
                   id={`ev-link-suggestion-${item.id}`}
                   value={item.id}
-                  labelText={item.label}
+                  labelText={<PersonLine person={item} />}
                 />
               ))}
             </RadioButtonGroup>

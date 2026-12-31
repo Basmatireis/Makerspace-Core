@@ -23,6 +23,7 @@ import { DateInput } from '../../app/DateInput';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { DetailPanel, DetailPanelHead, DetailPanelSection } from '../../app/components/DetailPanel';
 import { Fact, FactsGrid } from '../../app/components/Facts';
+import { MemberPicker } from './MemberPicker';
 import { Avatar } from './TaskList';
 import { TaskLinkLine } from './LinkParts';
 import { useCurrentUser } from '../auth/auth';
@@ -212,25 +213,21 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
         )}
         {(task.state === 'open' || !isTicket) && (
           <>
-            <Fact label="Who">
+            <Fact label="Who" wide={inside}>
               {inside ? (
-                <Select
+                <MemberPicker
                   id={`wg-who-${task.key}`}
-                  labelText="Who"
+                  titleText="Who"
                   hideLabel
                   size="sm"
-                  value={task.assignee?.personId ?? ''}
+                  members={members}
+                  value={
+                    (patch.isPending ? patch.variables.assigneePersonId : undefined) ?? task.assignee?.personId ?? ''
+                  }
+                  current={task.assignee ?? undefined}
                   disabled={patch.isPending}
-                  onChange={(event) => patch.mutate({ assigneePersonId: event.target.value || null })}
-                >
-                  <SelectItem value="" text="Unassigned" />
-                  {task.assignee && !members.some((member) => member.personId === task.assignee?.personId) && (
-                    <SelectItem value={task.assignee.personId} text={task.assignee.displayName} />
-                  )}
-                  {members.map((member) => (
-                    <SelectItem key={member.personId} value={member.personId} text={member.displayName} />
-                  ))}
-                </Select>
+                  onChange={(personId) => patch.mutate({ assigneePersonId: personId || null })}
+                />
               ) : task.assignee ? (
                 personName(task.assignee)
               ) : (
