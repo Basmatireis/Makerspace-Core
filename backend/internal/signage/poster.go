@@ -34,12 +34,15 @@ type posterW struct {
 	LanguageSeconds int              `json:"languageSeconds"`
 	Appearance      PosterAppearance `json:"appearance"`
 	// DarkFrom and DarkUntil bound the dark hours of a scheduled poster in the display's local time; they may wrap midnight.
-	DarkFrom  string          `json:"darkFrom"`
-	DarkUntil string          `json:"darkUntil"`
-	Scenes    []posterScene   `json:"scenes"`
-	Texts     *posterTexts    `json:"texts"`
-	Photos    []posterPhoto   `json:"photos"`
-	Drawings  []PosterDrawing `json:"drawings"`
+	DarkFrom  string        `json:"darkFrom"`
+	DarkUntil string        `json:"darkUntil"`
+	Scenes    []posterScene `json:"scenes"`
+	Texts     *posterTexts  `json:"texts"`
+	// PhotoFolderID shows the images of a folder instead of single photos. As in a slideshow, Photos is empty in a
+	// scene then and holds the images of the folder, without words, in a publication.
+	PhotoFolderID *uuid.UUID      `json:"photoFolderId,omitempty"`
+	Photos        []posterPhoto   `json:"photos"`
+	Drawings      []PosterDrawing `json:"drawings"`
 	// MachineIDs restricts the livestream and the timelapses; empty means every machine.
 	MachineIDs          []uuid.UUID `json:"machineIds"`
 	TimelapseCount      int         `json:"timelapseCount"`
@@ -77,6 +80,23 @@ type posterTexts struct {
 type posterPhoto struct {
 	MediaID uuid.UUID  `json:"mediaId"`
 	Caption posterText `json:"caption"`
+}
+
+func (w *posterW) folder() *uuid.UUID { return w.PhotoFolderID }
+
+func (w *posterW) images() []uuid.UUID {
+	images := make([]uuid.UUID, 0, len(w.Photos))
+	for _, photo := range w.Photos {
+		images = append(images, photo.MediaID)
+	}
+	return images
+}
+
+func (w *posterW) setImages(images []uuid.UUID) {
+	w.Photos = make([]posterPhoto, 0, len(images))
+	for _, id := range images {
+		w.Photos = append(w.Photos, posterPhoto{MediaID: id})
+	}
 }
 
 func (t posterText) valid(maxLines int) bool {
@@ -128,7 +148,9 @@ func (w *posterW) validate(block string, refs *WidgetRefs) error {
 			return blockError(block, "poster texts are limited to %d characters of single-line text", maxPosterTextRunes)
 		}
 	}
-	if len(w.Photos) > maxPosterPhotos {
+	if w.PhotoFolderID != nil {
+		refs.Folders = append(refs.Folders, *w.PhotoFolderID)
+	} else if len(w.Photos) > maxPosterPhotos {
 		return blockError(block, "a poster holds at most %d photos", maxPosterPhotos)
 	}
 	for _, photo := range w.Photos {

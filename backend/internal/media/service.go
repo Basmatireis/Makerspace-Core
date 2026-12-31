@@ -21,7 +21,7 @@ import (
 )
 
 // FolderWatcher is told when the images of folders changed, inside the transaction of the change: the displays that show
-// a folder as a slideshow get a new publication (signage.Service).
+// a folder get a new publication (signage.Service).
 type FolderWatcher interface {
 	FoldersChanged(ctx context.Context, tx pgx.Tx, principal authorization.Principal, folders []uuid.UUID, requestID *uuid.UUID) error
 }
@@ -108,7 +108,7 @@ func texts(ids []uuid.UUID) []string {
 	return result
 }
 
-// distinctFolders lists the folders among places; nil stands for the top level, which no slideshow shows.
+// distinctFolders lists the folders among places; nil stands for the top level, which no screen shows.
 func distinctFolders(places ...*uuid.UUID) []uuid.UUID {
 	var folders []uuid.UUID
 	for _, place := range places {

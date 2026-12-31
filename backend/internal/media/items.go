@@ -396,7 +396,7 @@ func inUse(what string, uses []Use) error {
 	return result
 }
 
-// Delete removes an item that nothing shows, and its bytes. An image in a folder that a slideshow shows just leaves it.
+// Delete removes an item that nothing shows, and its bytes. An image in a folder that a screen shows just leaves it.
 func (s *Service) Delete(ctx context.Context, principal authorization.Principal, id uuid.UUID, requestID *uuid.UUID) error {
 	if err := requireManage(principal); err != nil {
 		return err
