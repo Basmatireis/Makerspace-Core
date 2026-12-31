@@ -117,6 +117,24 @@ const rowButton = async (name: string) =>
 const read = [PermissionId.supervisor_dashboardread];
 
 describe('Staffing people', () => {
+  it('keeps its title, and shows photos only to people who may see them', async () => {
+    serve([...members, member(4, { hasProfileImage: false })], [...read, PermissionId.peoplereadall]);
+    const first = renderRoute(<App />, '/people/staffing');
+    expect((await rowButton('Member 01')).querySelector('img')).toHaveAttribute(
+      'src',
+      `/api/v1/people/${otherPersonId}/profile-image`,
+    );
+    expect((await rowButton('Member 04')).querySelector('[data-drawn-picture]')).toBeInTheDocument();
+    expect(document.title).toMatch(/^Staffing · /);
+    first.unmount();
+
+    serve(members, read);
+    renderRoute(<App />, '/people/staffing');
+    const button = await rowButton('Member 01');
+    expect(button.querySelector('img')).toBeNull();
+    expect(button.querySelector('[data-drawn-picture]')).toBeInTheDocument();
+  });
+
   it('lists people with their access first where something is to do, and filters them', async () => {
     const user = userEvent.setup();
     serve([...members, member(4, { roomAccess: access(false, 'give') })], read);

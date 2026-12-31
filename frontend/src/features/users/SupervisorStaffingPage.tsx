@@ -3,7 +3,7 @@ import { InlineNotification, Select, SelectItem, Tab, TabList, TabPanel, TabPane
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { Membership, OpenDayPeriod, SupervisorRow } from '../../api/generated/models';
-import { PagePlaceholder } from '../../app/PagePlaceholder';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { PageShell } from '../../app/PageShell';
 import { ErrorState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
@@ -63,7 +63,7 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
   const record = useRoomAccess();
   const query = useQuery({ ...staffingDashboardOptions(periodId), placeholderData: keepPreviousData });
 
-  if (query.isPending) return <PagePlaceholder label="Loading staffing" />;
+  if (query.isPending) return <LoadingSkeleton kind="list-panel" label="Loading staffing" />;
   if (query.isError || !query.data) {
     return (
       <ErrorState
@@ -136,6 +136,7 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
       <StaffingTodos
         rows={supervisors}
         can={{ give: canManage, take: canManage, ready: can.membership }}
+        withPhotos={can.openPerson}
         pending={record.isPending}
         shown={todoShown}
         onAction={onTodo}
@@ -184,6 +185,7 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
             unrecorded={supervisors.filter((row) => accessState(row) === 'unknown').length}
             chosen={chosen}
             can={{ access: canManage, promote: can.membership }}
+            withPhotos={can.openPerson}
             pending={record.isPending}
             onChoose={setChosenIds}
             onRecord={(hasAccess) => recordFor(chosen, hasAccess)}

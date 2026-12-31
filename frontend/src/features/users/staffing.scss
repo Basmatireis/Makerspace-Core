@@ -33,18 +33,6 @@
   scroll-margin-block-start: calc(var(--app-top) + #{$spacing-05});
 }
 
-.st-avatar {
-  flex: none;
-  display: grid;
-  place-items: center;
-  inline-size: 2rem;
-  block-size: 2rem;
-  border-radius: 50%;
-  background: var(--app-brand-primary);
-  color: theme.$text-on-color;
-  @include type-style('label-01');
-}
-
 // What is waiting: lists with the one action each person needs.
 .st-todos {
   display: grid;
@@ -398,18 +386,8 @@
   border-radius: 50%;
 
   > * {
-    display: grid;
-    place-items: center;
     inline-size: 100%;
     block-size: 100%;
-    border-radius: 50%;
-    object-fit: cover;
-  }
-
-  > span {
-    background: var(--app-brand-primary);
-    color: theme.$text-on-color;
-    @include type-style('heading-05');
   }
 }
 
