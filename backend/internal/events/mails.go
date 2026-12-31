@@ -37,12 +37,15 @@ func (l MailLanguage) text(german, english *string) string {
 
 func emailCodeMessage(language MailLanguage, to, title, code string) mail.Message {
 	minutes := int(emailCodeTTL / time.Minute)
+	// On the website the code also signs in (SignInWithEmailCode), wherever it was asked for. The mail says so to
+	// everyone, account or not.
 	if language == MailLanguageGerman {
 		return mail.Message{
 			To:      to,
 			Subject: fmt.Sprintf("Dein Code für %s: %s", title, code),
 			Text: fmt.Sprintf(
 				"Gib diesen Code auf der Seite von %s ein, um deine E-Mail-Adresse zu bestätigen:\n\n%s\n\n"+
+					"Wenn du schon ein Konto hast, kann dich der Code auch anmelden. Gib ihn nicht weiter.\n\n"+
 					"Der Code gilt %d Minuten. Wenn du ihn nicht angefordert hast, ignoriere diese E-Mail.\n",
 				title, code, minutes,
 			),
@@ -53,6 +56,7 @@ func emailCodeMessage(language MailLanguage, to, title, code string) mail.Messag
 		Subject: fmt.Sprintf("Your code for %s: %s", title, code),
 		Text: fmt.Sprintf(
 			"Enter this code on the page of %s to confirm your e-mail address:\n\n%s\n\n"+
+				"If you already have an account, the code can also sign you in. Do not pass it on.\n\n"+
 				"The code is valid for %d minutes. If you did not ask for it, ignore this e-mail.\n",
 			title, code, minutes,
 		),

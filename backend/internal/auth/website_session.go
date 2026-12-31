@@ -165,12 +165,26 @@ func (s *Service) loginToWebsite(
 	if err != nil {
 		return Session{}, err
 	}
-	accountID, identityID := challenge.AccountID, *challenge.AuthIdentityID
 	if consumed, err := queries.ConsumeEmailCodeChallenge(ctx, challenge.ID); err != nil {
 		return Session{}, err
 	} else if consumed != 1 {
 		return Session{}, apperror.InvalidCredentials
 	}
+	session, err := s.createWebsiteSession(ctx, tx, challenge.AccountID, *challenge.AuthIdentityID, requestID)
+	if err != nil {
+		return Session{}, err
+	}
+	return session, tx.Commit(ctx)
+}
+
+// createWebsiteSession signs the account, whose lock tx holds, in on the website.
+func (s *Service) createWebsiteSession(
+	ctx context.Context,
+	tx pgx.Tx,
+	accountID, identityID uuid.UUID,
+	requestID *uuid.UUID,
+) (Session, error) {
+	queries := authdb.New(tx)
 	session, err := s.createSession(
 		ctx, queries, accountID, identityID, MethodEmailCode, authorization.AssuranceNormal, false, RestrictionWebsite,
 	)
@@ -188,7 +202,78 @@ func (s *Service) loginToWebsite(
 	}); err != nil {
 		return Session{}, err
 	}
-	return session, tx.Commit(ctx)
+	return session, nil
+}
+
+// WebsiteLogin is a visitor signed in on the website and their person.
+type WebsiteLogin struct {
+	Session  Session
+	PersonID uuid.UUID
+}
+
+// LoginWithConfirmedEmail signs in on the website, inside tx, the account whose login email the caller has just
+// confirmed with an emailed code. It returns nil when no account can sign in with the address: there is none, it is
+// disabled, must reset its password, or too many wrong codes were entered for it (RecordConfirmationFailure).
+func (s *Service) LoginWithConfirmedEmail(
+	ctx context.Context,
+	tx pgx.Tx,
+	normalized string,
+	requestID *uuid.UUID,
+) (*WebsiteLogin, error) {
+	queries := authdb.New(tx)
+	candidate, err := queries.FindEmailCodeTarget(ctx, normalized)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if _, err := queries.GetAccountForAuthentication(ctx, candidate.AccountID); errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	// Re-read under the Account lock, as in every other sign-in.
+	target, err := queries.FindEmailCodeTarget(ctx, normalized)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if target.AuthIdentityID != candidate.AuthIdentityID || !emailCodeUsable(target, ChallengeWebsiteLink) {
+		return nil, nil
+	}
+	if exhausted, err := emailCodeBudgetExhausted(ctx, queries, target.AccountID); err != nil || exhausted {
+		return nil, err
+	}
+	session, err := s.createWebsiteSession(ctx, tx, target.AccountID, target.AuthIdentityID, requestID)
+	if err != nil {
+		return nil, err
+	}
+	return &WebsiteLogin{Session: session, PersonID: target.PersonID}, nil
+}
+
+// RecordConfirmationFailure counts, inside tx, a wrong code entered to confirm an address against the budget of the
+// account with this login email, if any: such a code can sign in (LoginWithConfirmedEmail).
+func (s *Service) RecordConfirmationFailure(
+	ctx context.Context,
+	tx pgx.Tx,
+	normalized string,
+	requestID *uuid.UUID,
+) error {
+	target, err := authdb.New(tx).FindEmailCodeTarget(ctx, normalized)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	// Under the Account lock, so that simultaneous wrong codes are counted one after the other.
+	if _, err := authdb.New(tx).GetAccountForAuthentication(ctx, target.AccountID); err != nil {
+		return err
+	}
+	return recordAccountCodeFailure(ctx, tx, target.AccountID, requestID)
 }
 
 func invalidWithoutRow(err error) error {

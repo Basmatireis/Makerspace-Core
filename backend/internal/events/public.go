@@ -272,7 +272,7 @@ func (s *Service) SignupAnonymous(
 	if !requirement.IsPublic || ShiftStatus(shift.Status) == ShiftStatusCancelled || !isEffectivePublicSignup(event, shift) {
 		return SignupResult{}, signupUnavailable()
 	}
-	codeID, err := s.checkEmailCode(ctx, event.ID, *emailNormalized, input.EmailCode)
+	codeID, err := s.checkEmailCode(ctx, event.ID, *emailNormalized, input.EmailCode, requestID)
 	if err != nil {
 		return SignupResult{}, err
 	}
