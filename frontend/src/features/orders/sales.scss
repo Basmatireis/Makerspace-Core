@@ -528,6 +528,10 @@
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
+.sales-customer {
+  display: flex;
+  gap: $spacing-03;
+}
 .sales-summary--amounts {
   padding-block-start: $spacing-03;
   border-block-start: 1px solid theme.$border-subtle-01;
@@ -753,4 +757,11 @@
   .sales-picker__folded {
     display: block;
   }
+}
+
+.sales-ready-customer {
+  padding-block: $spacing-02;
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
 }

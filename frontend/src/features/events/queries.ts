@@ -7,7 +7,6 @@ import {
   listEventInvitations,
   listEventEligibilityRoles,
   listEventFiles,
-  listEventPeople,
   listEventSessions,
   listEventShifts,
   listEventTaskLists,
@@ -37,7 +36,7 @@ export const eventKeys = {
   upcoming: ['events', 'upcoming-participation'] as const,
   roles: ['events', 'roles'] as const,
   trainings: ['events', 'trainings'] as const,
-  people: (search: string) => ['events', 'people', search] as const,
+  people: () => ['events', 'people'] as const,
   public: (publicId: string) => ['public-event', publicId] as const,
   own: (publicId: string) => ['public-event', publicId, 'own-assignments'] as const,
 };
@@ -115,11 +114,6 @@ export const eventTrainingsQueryOptions = (enabled = true) =>
   queryOptions({ queryKey: eventKeys.trainings, queryFn: ({ signal }) => listEventTrainings({ signal }), enabled });
 export const eventRolesQueryOptions = () =>
   queryOptions({ queryKey: eventKeys.roles, queryFn: ({ signal }) => listEventEligibilityRoles({ signal }) });
-export const eventPeopleQueryOptions = (search: string) =>
-  queryOptions({
-    queryKey: eventKeys.people(search),
-    queryFn: ({ signal }) => listEventPeople({ search: search || undefined }, { signal }),
-  });
 export const publicEventQueryOptions = (publicId: string) =>
   queryOptions({
     queryKey: eventKeys.public(publicId),

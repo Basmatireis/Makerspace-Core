@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { inviteToEvent } from '../../../api/generated/events/events';
 import type { EventRole, InviteToEventResult } from '../../../api/generated/models';
 import { useNotify } from '../../../app/toasts';
-import { PersonCombo, type PersonChoice } from '../components/PersonCombo';
+import { personLabel, type PersonChoice } from '../../users/personAddress';
+import { PersonCombo } from '../components/PersonCombo';
 import { eventMutationMessage } from '../errors';
 import { eventInvitationPreviewQueryOptions, eventRolesQueryOptions, invalidateEvents } from '../queries';
 import { InviteRecipients } from './InviteRecipients';
@@ -121,22 +122,24 @@ export function InviteDialog({
         <PersonCombo
           id="ev-invite-person"
           titleText="People"
+          clearOnPick
+          accepts={(choice) => !people.some((person) => person.id === choice.id)}
           value={null}
           onChange={(choice) => {
-            if (choice && !people.some((person) => person.id === choice.id)) setPeople([...people, choice]);
+            if (choice) setPeople([...people, choice]);
           }}
         />
         {people.length > 0 && (
-          <div className="ev-inline" aria-label="People to invite">
+          <div className="ev-inline ev-invitees" aria-label="People to invite">
             {people.map((person) => (
               <Tag
                 key={person.id}
                 type="cool-gray"
                 filter
-                title={`Remove ${person.label}`}
+                title={`Remove ${personLabel(person)}`}
                 onClose={() => setPeople(people.filter((item) => item.id !== person.id))}
               >
-                {person.label}
+                {personLabel(person)}
               </Tag>
             ))}
           </div>

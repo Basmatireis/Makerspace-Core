@@ -198,7 +198,7 @@ export const getListWorkingGroupPeopleUrl = (params?: ListWorkingGroupPeoplePara
 }
 
 /**
- * Requires `working_groups.read` and either `working_groups.manage` or leading at least one working group. Minimal candidates for the member and lead pickers: id and display name only, at most 50.
+ * Requires `working_groups.read` and either `working_groups.manage` or leading at least one working group. Minimal candidates for the member and lead pickers, at most 50. The search matches a part of a name or a whole e-mail address; with `people.read.all` also a part of an address.
  * @summary Find people for a working group
  */
 export const listWorkingGroupPeople = async (params?: ListWorkingGroupPeopleParams, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupPersonOptionList> => {

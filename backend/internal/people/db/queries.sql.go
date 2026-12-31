@@ -387,6 +387,8 @@ WHERE (
            ELSE 'outdated'
        END) = ANY($5::text[])
    )
+  AND (NOT $6::boolean
+       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
 `
 
 type CountPeopleParams struct {
@@ -395,6 +397,7 @@ type CountPeopleParams struct {
 	RoleIds              []string
 	AccountStatuses      []string
 	LaborordnungStatuses []string
+	CheckedIn            bool
 }
 
 func (q *Queries) CountPeople(ctx context.Context, arg CountPeopleParams) (int64, error) {
@@ -404,6 +407,7 @@ func (q *Queries) CountPeople(ctx context.Context, arg CountPeopleParams) (int64
 		arg.RoleIds,
 		arg.AccountStatuses,
 		arg.LaborordnungStatuses,
+		arg.CheckedIn,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -873,6 +877,54 @@ func (q *Queries) DeleteUpcomingOpenDayAssignments(ctx context.Context, arg Dele
 			&i.StartsAt,
 			&i.EndsAt,
 			&i.Scheduled,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const describePeople = `-- name: DescribePeople :many
+SELECT p.id, btrim(p.first_name || ' ' || p.last_name)::text AS display_name, p.email,
+       (p.profile_image_file_id IS NOT NULL)::boolean AS has_profile_image,
+       (lower(btrim(p.first_name || ' ' || p.last_name)) IN (
+           SELECT lower(btrim(o.first_name || ' ' || o.last_name)) FROM people o GROUP BY 1 HAVING count(*) > 1
+       ))::boolean AS shares_name,
+       v.checked_in_at
+FROM people p LEFT JOIN visits v ON v.person_id = p.id AND v.status = 'checked_in'
+WHERE p.id = ANY(($1::text[])::uuid[])
+`
+
+type DescribePeopleRow struct {
+	ID              uuid.UUID
+	DisplayName     string
+	Email           *string
+	HasProfileImage bool
+	SharesName      bool
+	CheckedInAt     pgtype.Timestamptz
+}
+
+// What tells people apart: who is here, and who has the same name as somebody else.
+func (q *Queries) DescribePeople(ctx context.Context, personIds []string) ([]DescribePeopleRow, error) {
+	rows, err := q.db.Query(ctx, describePeople, personIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DescribePeopleRow{}
+	for rows.Next() {
+		var i DescribePeopleRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DisplayName,
+			&i.Email,
+			&i.HasProfileImage,
+			&i.SharesName,
+			&i.CheckedInAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1452,20 +1504,22 @@ WHERE (
        COALESCE(cardinality($5::text[]), 0) = 0
        OR laborordnung_status.status = ANY($5::text[])
    )
+  AND (NOT $6::boolean
+       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
 ORDER BY
-  CASE WHEN $6::text = 'contact' AND NOT $7::boolean THEN lower(COALESCE(p.email, p.phone)) END ASC,
-  CASE WHEN $6::text = 'contact' AND $7::boolean THEN lower(COALESCE(p.email, p.phone)) END DESC,
-  CASE WHEN $6::text = 'roles' AND NOT $7::boolean THEN role_names.names END ASC NULLS FIRST,
-  CASE WHEN $6::text = 'roles' AND $7::boolean THEN role_names.names END DESC NULLS LAST,
-  CASE WHEN $6::text = 'labRules' AND NOT $7::boolean THEN
+  CASE WHEN $7::text = 'contact' AND NOT $8::boolean THEN lower(COALESCE(p.email, p.phone)) END ASC,
+  CASE WHEN $7::text = 'contact' AND $8::boolean THEN lower(COALESCE(p.email, p.phone)) END DESC,
+  CASE WHEN $7::text = 'roles' AND NOT $8::boolean THEN role_names.names END ASC NULLS FIRST,
+  CASE WHEN $7::text = 'roles' AND $8::boolean THEN role_names.names END DESC NULLS LAST,
+  CASE WHEN $7::text = 'labRules' AND NOT $8::boolean THEN
       array_position(ARRAY['outdated', 'current', 'no_published_version', 'not_required'], laborordnung_status.status) END ASC,
-  CASE WHEN $6::text = 'labRules' AND $7::boolean THEN
+  CASE WHEN $7::text = 'labRules' AND $8::boolean THEN
       array_position(ARRAY['outdated', 'current', 'no_published_version', 'not_required'], laborordnung_status.status) END DESC,
-  CASE WHEN $6::text = 'name' AND $7::boolean THEN lower(p.last_name) END DESC,
-  CASE WHEN $6::text = 'name' AND $7::boolean THEN lower(p.first_name) END DESC,
-  CASE WHEN $6::text = 'name' AND $7::boolean THEN p.id END DESC,
+  CASE WHEN $7::text = 'name' AND $8::boolean THEN lower(p.last_name) END DESC,
+  CASE WHEN $7::text = 'name' AND $8::boolean THEN lower(p.first_name) END DESC,
+  CASE WHEN $7::text = 'name' AND $8::boolean THEN p.id END DESC,
   lower(p.last_name), lower(p.first_name), p.id
-LIMIT $9 OFFSET $8
+LIMIT $10 OFFSET $9
 `
 
 type ListPeopleParams struct {
@@ -1474,6 +1528,7 @@ type ListPeopleParams struct {
 	RoleIds              []string
 	AccountStatuses      []string
 	LaborordnungStatuses []string
+	CheckedIn            bool
 	Sort                 string
 	Descending           bool
 	PageOffset           int32
@@ -1489,6 +1544,7 @@ func (q *Queries) ListPeople(ctx context.Context, arg ListPeopleParams) ([]Perso
 		arg.RoleIds,
 		arg.AccountStatuses,
 		arg.LaborordnungStatuses,
+		arg.CheckedIn,
 		arg.Sort,
 		arg.Descending,
 		arg.PageOffset,

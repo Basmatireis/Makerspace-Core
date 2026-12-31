@@ -23,10 +23,10 @@ import type { UUIDv7 } from './uUIDv7';
 export interface TerminalStaffPerson {
   personId: UUIDv7;
   displayName: string;
-  /**
-     * The name of the person's membership role (Supervisor, Trainee or Visitor).
-     * @nullable
-     */
-  membershipRole: string | null;
-  checkedIn: boolean;
+  /** Present while the person is checked in. */
+  checkedInAt?: string;
+  /** Where this kiosk's staff area reads the person's picture. Absent without one. */
+  profileImageUrl?: string;
+  /** The day of the last visit. Only for a person who shares their name, is not here and has no picture. */
+  lastVisitOn?: string;
 }

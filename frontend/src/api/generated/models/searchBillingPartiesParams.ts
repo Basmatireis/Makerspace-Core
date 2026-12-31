@@ -22,9 +22,11 @@
 export type SearchBillingPartiesParams = {
   /** @maxLength 200 */
   search?: string;
+  /** Only people who are checked in now; needs `attendance.read`. */
+  checkedIn?: boolean;
   /**
    * @minimum 1
-   * @maximum 50
+   * @maximum 200
    */
   limit?: number;
 };

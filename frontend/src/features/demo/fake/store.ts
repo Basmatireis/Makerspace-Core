@@ -25,7 +25,7 @@ import type {
 } from '../../../api/generated/models';
 import { createdDemoId } from './ids';
 
-export type DemoPerson = { id: string; firstName: string; lastName: string };
+export type DemoPerson = { id: string; firstName: string; lastName: string; email?: string; checkedInAt?: string };
 
 /** All mutable state of one demo session; discarded when demo mode ends. */
 export type DemoStore = {
@@ -108,6 +108,8 @@ export const personParty = (person: DemoPerson): BillingParty => ({
   displayName: personName(person),
   pricingGroup: null,
   pricingGroupAssignmentVersion: 0,
+  ...(person.email && { email: person.email }),
+  ...(person.checkedInAt && { checkedInAt: person.checkedInAt }),
 });
 
 export const organizationParty = (organization: Organization): BillingParty => ({

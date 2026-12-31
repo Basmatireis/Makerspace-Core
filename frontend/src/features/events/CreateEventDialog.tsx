@@ -15,7 +15,8 @@ import { hasPermission, PermissionId } from '../auth/permissions';
 import { orderGroups, workingGroupsOptions } from '../workinggroups/queries';
 import { ColorPicker } from './components/ColorPicker';
 import { FieldRow, FormSection, FormSections, OvernightHint } from './components/FormSection';
-import { PersonCombo, type PersonChoice } from './components/PersonCombo';
+import type { PersonChoice } from '../users/personAddress';
+import { PersonCombo } from './components/PersonCombo';
 import { eventMutationMessage } from './errors';
 import { endDayOf, overnightHint, toInstant } from './format';
 import { invalidateEvents } from './queries';
@@ -193,6 +194,7 @@ export function CreateEventDialog({ open, onClose }: { open: boolean; onClose: (
               control={form.control}
               render={({ field }) => (
                 <PersonCombo
+                  teamOnly
                   id="ev-new-owner"
                   titleText="Owner"
                   helperText="Needed to confirm the event and to put the public page live."

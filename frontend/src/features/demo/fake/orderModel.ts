@@ -52,6 +52,7 @@ export function newOrder(store: DemoStore, customer: { kind: 'person' | 'organiz
     customerKind: party ? party.kind : 'anonymous',
     customer: party ? { kind: party.kind, id: party.id } : null,
     customerName: party?.displayName ?? null,
+    customerEmail: party?.email,
     pricingGroupId: null,
     automaticPricingGroupName:
       store.pricingGroups.find((group) => group.id === party?.pricingGroup?.id)?.name ??

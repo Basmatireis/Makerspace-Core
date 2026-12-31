@@ -105,14 +105,9 @@ func (s *Service) Helpers(ctx context.Context, principal authorization.Principal
 				Suggestions:  []PersonOption{},
 			}
 			if principal.Has(authorization.EventsAssign) && assignment.EmailNormalized != nil {
-				matches, err := q.FindEventPeopleByExactContact(ctx, *assignment.EmailNormalized)
+				unlinked.Suggestions, err = s.personMatches(ctx, principal, *assignment.EmailNormalized)
 				if err != nil {
 					return Helpers{}, err
-				}
-				for _, match := range matches {
-					unlinked.Suggestions = append(unlinked.Suggestions, PersonOption{
-						ID: match.ID, FirstName: match.FirstName, LastName: match.LastName, Email: match.Email,
-					})
 				}
 			}
 			result.UnlinkedSignups = append(result.UnlinkedSignups, unlinked)

@@ -115,12 +115,16 @@ UPDATE working_group_members SET is_lead = true WHERE group_id = sqlc.arg(group_
 SELECT p.id, btrim(p.first_name || ' ' || p.last_name)::text AS display_name
 FROM people p
 WHERE (sqlc.arg(search)::text = ''
-       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%')
+       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
+       OR lower(btrim(p.email)) = lower(sqlc.arg(search)::text)
+       OR (sqlc.arg(match_email_part)::boolean
+           AND strpos(lower(p.email), lower(sqlc.arg(search)::text)) > 0))
   AND NOT EXISTS (
       SELECT 1 FROM person_roles pr JOIN roles r ON r.id = pr.role_id
       WHERE pr.person_id = p.id AND r.system_key = 'visitor'
   )
-ORDER BY p.last_name, p.first_name, p.id
+ORDER BY strpos(' ' || lower(p.first_name || ' ' || p.last_name) || ' ', ' ' || lower(sqlc.arg(search)::text) || ' ') > 0 DESC,
+         p.last_name, p.first_name, p.id
 LIMIT sqlc.arg(page_limit);
 
 -- name: IsVisitorPerson :one

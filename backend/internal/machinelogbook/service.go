@@ -10,6 +10,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/audit"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	machinelogbookdb "github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook/db"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/people/identity"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -126,6 +127,7 @@ type OrganizationFilters struct {
 }
 
 type OrganizationMember struct {
+	identity.Details
 	PersonID    uuid.UUID
 	DisplayName string
 	AddedAt     time.Time
@@ -149,11 +151,13 @@ type BillingParty struct {
 	PricingGroup                  *PricingGroupSummary
 	PricingGroupAssignmentVersion int64
 	MemberOrganizations           []OrganizationReference
+	identity.Details
 }
 
 type Operator struct {
 	PersonID    uuid.UUID
 	DisplayName string
+	identity.Details
 }
 
 type PricingRule struct {

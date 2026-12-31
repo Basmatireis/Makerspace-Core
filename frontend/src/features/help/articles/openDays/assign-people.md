@@ -9,10 +9,10 @@ A timeslot is short-staffed when it has too few supervisors. Empty trainee place
 ## Assigning a person
 
 1. In the panel of the day, find a free place and click **Assign**.
-2. Search by name if the list is long.
+2. Search by name or e-mail address if the list is long.
 3. Click the name of the person.
 
-The person is assigned at once and the counter goes up. The list only shows people who are eligible for that place and who are not already in that timeslot. People below their minimum come first. If the person is no longer eligible or the place was just filled, the page tells you so and you can pick someone else.
+The person is assigned at once and the counter goes up. The list only shows people who are eligible for that place and who are not already in that timeslot. People below their minimum come first. Photo and e-mail address help when two people have the same name. If the person is no longer eligible or the place was just filled, the page tells you so and you can pick someone else.
 
 You can also assign from the **Staffing** page: select a person and click **Assign to an open day**.
 

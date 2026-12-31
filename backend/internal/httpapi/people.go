@@ -162,6 +162,7 @@ func (s *Server) ListPeople(
 	}
 	page, err := s.people.List(ctx, principal, pageNumber, pageSize, people.ListFilters{
 		Search: search, RoleIDs: roleIDs, AccountStatuses: accountStatuses, LaborordnungStatuses: laborordnungStatuses,
+		CheckedIn:  request.Params.CheckedIn != nil && *request.Params.CheckedIn,
 		Sort:       sort,
 		Descending: request.Params.Order != nil && *request.Params.Order == openapi.ListPeopleParamsOrderDesc,
 	})
@@ -190,10 +191,12 @@ func (s *Server) ListPeople(
 			copy := value
 			account = &copy
 		}
-		items = append(
-			items,
-			personDTOWithRelated(principal, person, true, true, profileImageRequirements[person.ID], account),
-		)
+		dto := personDTOWithRelated(principal, person, true, true, profileImageRequirements[person.ID], account)
+		dto.CheckedInAt = person.CheckedInAt
+		if person.SharesName {
+			dto.SharesName = &person.SharesName
+		}
+		items = append(items, dto)
 	}
 	return openapi.ListPeople200JSONResponse(
 		openapi.PersonPage{Items: items, Page: page.Page, PageSize: page.PageSize, Total: page.Total},
@@ -538,7 +541,7 @@ func personDTOWithRelated(
 func profileImageDTO(person people.Person) openapi.ProfileImage {
 	return openapi.ProfileImage{
 		FileId: *person.ProfileImageFileID, Source: openapi.ProfileImageSource(*person.ProfileImageSource),
-		DownloadUrl: apiBasePath + "/people/" + person.ID.String() + "/profile-image",
+		DownloadUrl: profileImageURL(person.ID),
 	}
 }
 

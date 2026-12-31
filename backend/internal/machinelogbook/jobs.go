@@ -466,7 +466,11 @@ func (s *Service) GetJob(ctx context.Context, p authorization.Principal, id uuid
 	if err := require(p, authorization.MachineJobsRead); err != nil {
 		return MachineJob{}, err
 	}
-	return s.loadJob(ctx, id)
+	job, err := s.loadJob(ctx, id)
+	if err != nil {
+		return MachineJob{}, err
+	}
+	return job, s.identifyParties(ctx, p, []*BillingParty{job.Customer}, []*Operator{job.Operator})
 }
 
 func (s *Service) loadJob(ctx context.Context, id uuid.UUID) (MachineJob, error) {

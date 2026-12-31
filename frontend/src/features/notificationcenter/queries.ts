@@ -78,6 +78,12 @@ export function useNameLookup(personIds: readonly string[]): NameLookup {
         return person ? [[id, `${person.firstName} ${person.lastName}`]] : [];
       }),
     ),
+    emails: Object.fromEntries(
+      personIds.flatMap((id, index) => {
+        const email = people[index]?.data?.email;
+        return email ? [[id, email]] : [];
+      }),
+    ),
   };
 }
 

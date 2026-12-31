@@ -190,7 +190,7 @@ func (s *Service) SetPlaceStatus(
 		if err != nil {
 			return err
 		}
-		result, err = loadGroup(ctx, q, p, groupID)
+		result, err = loadGroup(ctx, tx, p, groupID)
 		return err
 	})
 	return result, err

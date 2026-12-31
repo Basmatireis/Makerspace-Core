@@ -1,6 +1,6 @@
-import type { SupervisorRow } from '../../../api/generated/models';
+import type { EligiblePerson, SupervisorRow } from '../../../api/generated/models';
 
-export type Candidate = { personId: string; displayName: string };
+export type Candidate = EligiblePerson;
 
 /** Eligible people first who are furthest below their minimum, then those with fewer sign-ups, then by name. */
 export function sortCandidates(people: Candidate[], rows: ReadonlyMap<string, SupervisorRow>): Candidate[] {

@@ -1,5 +1,5 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
-import type { ListPeopleParams } from '../../api/generated/models';
+import type { ListPeopleParams, Person } from '../../api/generated/models';
 import {
   getPerson,
   getPersonBalance,
@@ -7,6 +7,8 @@ import {
   listPeople,
   listPeopleRoleOptions,
 } from '../../api/generated/people/people';
+import { namedPerson, type PersonChoice } from './personAddress';
+import type { PickerSource } from './PersonPicker';
 
 export const peopleKeys = {
   all: ['people'] as const,
@@ -54,6 +56,26 @@ export function personBalanceOptions(personId: string) {
     staleTime: 60_000,
   });
 }
+
+/** Somebody chosen from everybody, with the whole record for what comes next. */
+export type PickedPerson = PersonChoice & { checkedInAt?: string; person: Person };
+
+/** Everybody, for the pickers of people who may read them all. */
+export const peopleSource: PickerSource<PickedPerson> = {
+  queryKey: [...peopleKeys.lists(), 'picker'],
+  search: async ({ search, checkedIn, limit = 25 }, options) => {
+    const page = await listPeople({ search, checkedIn, pageSize: Math.min(limit, 100) }, options);
+    return {
+      items: page.items.map((person) => ({
+        id: person.id,
+        checkedInAt: person.checkedInAt,
+        ...namedPerson(person),
+        person,
+      })),
+    };
+  },
+  itemKey: (person) => person.id,
+};
 
 export async function refreshPersonData(queryClient: QueryClient, personId: string) {
   await Promise.all([

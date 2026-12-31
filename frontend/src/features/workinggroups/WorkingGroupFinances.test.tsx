@@ -513,7 +513,7 @@ describe('working group purchases', () => {
     expect(await within(dialog).findByText(/The form needs the name/)).toBeInTheDocument();
 
     await user.click(field);
-    await user.click(await within(dialog).findByRole('option', { name: 'Ada Lovelace' }));
+    await user.click(await within(dialog).findByRole('option', { name: /^Ada Lovelace/ }));
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(await within(dialog).findByRole('button', { name: 'Download' })).toBeInTheDocument();
     expect(within(dialog).queryByText('Upload the signed file first.')).not.toBeInTheDocument();

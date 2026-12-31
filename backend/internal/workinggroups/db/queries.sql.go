@@ -1381,18 +1381,23 @@ const findWorkingGroupPeople = `-- name: FindWorkingGroupPeople :many
 SELECT p.id, btrim(p.first_name || ' ' || p.last_name)::text AS display_name
 FROM people p
 WHERE ($1::text = ''
-       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($1::text) || '%')
+       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($1::text) || '%'
+       OR lower(btrim(p.email)) = lower($1::text)
+       OR ($2::boolean
+           AND strpos(lower(p.email), lower($1::text)) > 0))
   AND NOT EXISTS (
       SELECT 1 FROM person_roles pr JOIN roles r ON r.id = pr.role_id
       WHERE pr.person_id = p.id AND r.system_key = 'visitor'
   )
-ORDER BY p.last_name, p.first_name, p.id
-LIMIT $2
+ORDER BY strpos(' ' || lower(p.first_name || ' ' || p.last_name) || ' ', ' ' || lower($1::text) || ' ') > 0 DESC,
+         p.last_name, p.first_name, p.id
+LIMIT $3
 `
 
 type FindWorkingGroupPeopleParams struct {
-	Search    string
-	PageLimit int32
+	Search         string
+	MatchEmailPart bool
+	PageLimit      int32
 }
 
 type FindWorkingGroupPeopleRow struct {
@@ -1401,7 +1406,7 @@ type FindWorkingGroupPeopleRow struct {
 }
 
 func (q *Queries) FindWorkingGroupPeople(ctx context.Context, arg FindWorkingGroupPeopleParams) ([]FindWorkingGroupPeopleRow, error) {
-	rows, err := q.db.Query(ctx, findWorkingGroupPeople, arg.Search, arg.PageLimit)
+	rows, err := q.db.Query(ctx, findWorkingGroupPeople, arg.Search, arg.MatchEmailPart, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}

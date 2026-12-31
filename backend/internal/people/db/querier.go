@@ -60,6 +60,8 @@ type Querier interface {
 	// A person who becomes a visitor no longer staffs: their timeslots that have not started yet are freed. The freed
 	// timeslots come back so the person can be told; cancelled days are freed silently.
 	DeleteUpcomingOpenDayAssignments(ctx context.Context, arg DeleteUpcomingOpenDayAssignmentsParams) ([]DeleteUpcomingOpenDayAssignmentsRow, error)
+	// What tells people apart: who is here, and who has the same name as somebody else.
+	DescribePeople(ctx context.Context, personIds []string) ([]DescribePeopleRow, error)
 	// Transaction-local: lets the history guards accept re-pointed person/account references (migration 00077).
 	EnablePeopleMergeMode(ctx context.Context) error
 	// Before a person is deleted: the account numbers on their unfinished forms and the signed copies that show them.

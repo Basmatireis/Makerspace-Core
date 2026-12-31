@@ -15,6 +15,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/files"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/pdftemplates"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/people/identity"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/database"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
@@ -94,7 +95,7 @@ func (s *Service) Get(ctx context.Context, p authorization.Principal, id uuid.UU
 	if err := requireRead(p); err != nil {
 		return Group{}, err
 	}
-	return loadGroup(ctx, workinggroupsdb.New(s.pool), p, id)
+	return loadGroup(ctx, s.pool, p, id)
 }
 
 // Create makes a group. A lead is optional; when given, the lead is its first member.
@@ -152,7 +153,7 @@ func (s *Service) Create(
 		if err := writeAudit(ctx, tx, p, "working_group.created", id, requestID, fields); err != nil {
 			return err
 		}
-		result, err = loadGroup(ctx, q, p, id)
+		result, err = loadGroup(ctx, tx, p, id)
 		return err
 	})
 	return result, err
@@ -233,7 +234,7 @@ func (s *Service) Update(
 				return err
 			}
 		}
-		result, err = loadGroup(ctx, q, p, id)
+		result, err = loadGroup(ctx, tx, p, id)
 		return err
 	})
 	return result, err
@@ -447,7 +448,7 @@ func (s *Service) RemovePlace(
 	})
 }
 
-// FindPeople lists minimal candidates for the member and lead pickers: id and name, nothing else.
+// FindPeople lists minimal candidates for the member and lead pickers: the name and what tells two equal names apart.
 func (s *Service) FindPeople(ctx context.Context, p authorization.Principal, search string) ([]PersonOption, error) {
 	if err := requireRead(p); err != nil {
 		return nil, err
@@ -461,14 +462,22 @@ func (s *Service) FindPeople(ctx context.Context, p authorization.Principal, sea
 		return nil, apperror.Invalid("search is too long")
 	}
 	rows, err := q.FindWorkingGroupPeople(ctx, workinggroupsdb.FindWorkingGroupPeopleParams{
-		Search: search, PageLimit: personPageLimit,
+		Search: search, MatchEmailPart: p.Has(authorization.PeopleReadAll), PageLimit: personPageLimit,
 	})
+	if err != nil {
+		return nil, err
+	}
+	personIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		personIDs = append(personIDs, row.ID)
+	}
+	details, err := identity.Search(ctx, s.pool, p, search, personIDs)
 	if err != nil {
 		return nil, err
 	}
 	items := make([]PersonOption, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, PersonOption{ID: row.ID, DisplayName: row.DisplayName})
+		items = append(items, PersonOption{ID: row.ID, DisplayName: row.DisplayName, Details: details[row.ID]})
 	}
 	return items, nil
 }
@@ -499,7 +508,7 @@ func (s *Service) mutate(
 		if err := change(q, tx); err != nil {
 			return err
 		}
-		result, err = loadGroup(ctx, q, p, groupID)
+		result, err = loadGroup(ctx, tx, p, groupID)
 		return err
 	})
 	return result, err
@@ -592,12 +601,21 @@ func requirePerson(ctx context.Context, q *workinggroupsdb.Queries, personID uui
 }
 
 // loadGroup reads a group as the caller may see it: the chat link only for members and managers.
-func loadGroup(ctx context.Context, q *workinggroupsdb.Queries, p authorization.Principal, id uuid.UUID) (Group, error) {
+func loadGroup(ctx context.Context, db workinggroupsdb.DBTX, p authorization.Principal, id uuid.UUID) (Group, error) {
+	q := workinggroupsdb.New(db)
 	row, err := q.GetWorkingGroup(ctx, workinggroupsdb.GetWorkingGroupParams{CallerPersonID: p.PersonID, ID: id})
 	if err != nil {
 		return Group{}, noRows(err)
 	}
 	members, err := q.ListWorkingGroupMembers(ctx, id)
+	if err != nil {
+		return Group{}, err
+	}
+	memberIDs := make([]uuid.UUID, 0, len(members))
+	for _, m := range members {
+		memberIDs = append(memberIDs, m.PersonID)
+	}
+	details, err := identity.Describe(ctx, db, p, memberIDs)
 	if err != nil {
 		return Group{}, err
 	}
@@ -634,6 +652,7 @@ func loadGroup(ctx context.Context, q *workinggroupsdb.Queries, p authorization.
 	for _, m := range members {
 		group.Members = append(group.Members, Member{
 			PersonID: m.PersonID, DisplayName: m.DisplayName, IsLead: m.IsLead, JoinedAt: m.JoinedAt,
+			Details: details[m.PersonID],
 		})
 	}
 	for _, m := range machines {

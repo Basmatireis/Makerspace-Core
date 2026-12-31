@@ -44,6 +44,10 @@
 .ev-inline .cds--tag {
   margin: 0;
 }
+// Names with their address are never cut off: two people may differ only at its end.
+.ev-invitees .cds--tag {
+  max-inline-size: 100%;
+}
 .ev-cell-stack {
   display: grid;
   gap: $spacing-01;

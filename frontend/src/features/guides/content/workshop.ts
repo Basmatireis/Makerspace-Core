@@ -161,7 +161,7 @@ const logJob: GuideDefinition = {
     {
       id: 'recipient',
       title: 'Choose the recipient',
-      body: 'This is who the job is for and who pays for it. Choose Demo Robotics Club.',
+      body: 'This is who the job is for and who pays for it. Type "Demo" and choose Demo Robotics Club.',
       target: '#job-form-customer',
       placement: 'right',
       allowOnly: { field: '#job-form-customer', text: /Demo Robotics Club/ },
@@ -267,7 +267,7 @@ const claimRun: GuideDefinition = {
     {
       id: 'recipient',
       title: 'Choose the recipient',
-      body: 'Choose Demo Robotics Club, the organization the print was for. You are the operator by default.',
+      body: 'Type "Demo" and choose Demo Robotics Club, the organization the print was for. You are the operator by default.',
       target: '#claim-customer',
       placement: 'right',
       allowOnly: { field: '#claim-customer', text: /Demo Robotics Club/ },

@@ -5,7 +5,12 @@ import { catalogFixture, printerRule } from '../../../test/notificationCenter';
 import { renderRoute } from '../../../test/render';
 import { ThenStep } from './OutcomeSteps';
 
-const lookup = { machines: new Map(), people: new Map(), roles: new Map() } as never;
+vi.mock('../../auth/auth', async (original) => ({
+  ...(await original<typeof import('../../auth/auth')>()),
+  useCurrentUser: () => ({ permissions: [] }),
+}));
+
+const lookup = { machines: new Map(), people: new Map(), emails: {}, roles: new Map() } as never;
 
 function renderThen(channels?: string[]) {
   const catalog = {

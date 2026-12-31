@@ -39,6 +39,8 @@ import { useUpdateJobFacts } from './jobs/jobsQueries';
 import { segmentAsLine } from './jobs/runLines';
 import { jobQuery, jobRecordingsQuery, machineLogbookKeys } from './queries';
 import { jobConsumption } from './processConfig';
+import { addressLine } from '../users/personAddress';
+import { PersonPhoto } from '../users/PersonPhoto';
 import { formatDateTime, formatDuration, formatMoney, formatTime } from './shared/format';
 import { machineLogbookPaths } from './shared/paths';
 import { QueryBoundary } from './shared/QueryBoundary';
@@ -278,10 +280,16 @@ function JobDetail({ job }: { job: MachineJob }) {
             },
             {
               label: 'Recipient',
+              media: job.customer?.kind === 'person' && <PersonPhoto person={job.customer} />,
               value: job.customer?.displayName ?? '—',
-              helper: job.customer?.pricingGroup?.name,
+              helper: addressLine(job.customer) ?? job.customer?.pricingGroup?.name,
             },
-            { label: 'Operator', value: job.operator?.displayName ?? '—' },
+            {
+              label: 'Operator',
+              media: job.operator && <PersonPhoto person={job.operator} />,
+              value: job.operator?.displayName ?? '—',
+              helper: addressLine(job.operator),
+            },
             {
               label: 'Machine',
               value: can('machines.read') ? (

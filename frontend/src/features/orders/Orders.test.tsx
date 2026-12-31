@@ -66,6 +66,25 @@ describe('orders list', () => {
     expect(rows()).toHaveLength(1);
   });
 
+  it('keeps the address of a customer out of the list and shows it in the panel', async () => {
+    as(everything);
+    orderList([{ ...awaiting, customerSharesName: true, customerEmail: 'huber.lena@example.test' }]);
+    renderRoute(<App />, '/orders');
+    await screen.findByRole('table', { name: 'Orders' });
+    expect(rows().join(' ')).not.toContain('@example.test');
+  });
+
+  it('names the customer with address and link in the tiles of the order page, not in a card of its own', async () => {
+    as(everything);
+    const shown = { ...awaiting, customerEmail: 'awaiting@example.test' };
+    server.use(http.get(`*/api/v1/orders/${shown.id}`, () => HttpResponse.json(shown)));
+    renderRoute(<App />, `/orders/${shown.id}`);
+    const customer = await screen.findByRole('link', { name: 'Awaiting customer' }, { timeout: 5000 });
+    expect(customer).toHaveAttribute('href', '/orders?customer=p1');
+    expect(customer.closest('.fact-tiles__tile')).toHaveTextContent('awaiting@example.test');
+    expect(screen.queryByRole('region', { name: 'Customer' })).not.toBeInTheDocument();
+  });
+
   it('reads the section and status from the URL', async () => {
     as(everything);
     orderList(all);
@@ -405,6 +424,23 @@ describe('orders list: needs attention', () => {
     renderRoute(<App />, '/orders?section=attention');
     expect(await screen.findByText('Nothing needs attention right now.')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Needs attention (0)' })).toBeInTheDocument();
+  });
+
+  it('tells two customers with the same name apart in the jobs ready to bill', async () => {
+    as(everything);
+    orderList([]);
+    serveJobs(
+      ['ada@example.test', 'lovelace@example.test'].map((email, n) => ({
+        ...readyJob,
+        id: `j${n}`,
+        customer: { ...readyJob.customer, id: `p${n}`, displayName: 'Ada Lovelace', sharesName: true, email },
+      })),
+    );
+    renderRoute(<App />, '/orders?review=1');
+    const dialog = await screen.findByRole('dialog', { name: 'Jobs ready to bill' });
+    expect(await within(dialog).findByText('ada@example.test')).toBeInTheDocument();
+    expect(within(dialog).getByText('lovelace@example.test')).toBeInTheDocument();
+    expect(within(dialog).getAllByText('Ada Lovelace')).toHaveLength(2);
   });
 
   it('names the finished jobs without an order only in this tab and opens their review', async () => {

@@ -1,16 +1,13 @@
 import { DismissibleTag, MultiSelect } from '@carbon/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { listPeople } from '../../../api/generated/people/people';
 import type { NotificationCatalog } from '../../../api/generated/models';
-import { FuzzyComboBox } from '../../../app/components/FuzzyComboBox';
 import { fullRoleCatalogOptions } from '../../roles/queries';
-import { peopleKeys, personOptions } from '../../users/queries';
+import { PersonPicker } from '../../users/PersonPicker';
+import { peopleSource, personOptions } from '../../users/queries';
 import { recipientGroups, type Definition } from '../ruleModel';
 import { recipientLabel, type NameLookup } from '../ruleText';
 
 type Item = { id: string; label: string };
-type PersonItem = { id: string; label: string };
 
 type Props = {
   id: string;
@@ -25,7 +22,6 @@ type Props = {
 export function RecipientPicker({ id, catalog, definition, lookup, value, onChange }: Props) {
   const queryClient = useQueryClient();
   const roles = useQuery(fullRoleCatalogOptions);
-  const [search, setSearch] = useState('');
   const items: Item[] = [
     ...recipientGroups(catalog, definition).flatMap((group) =>
       group.choices.map((choice) => ({ id: choice.key, label: `${group.label}: ${choice.label}` })),
@@ -37,14 +33,6 @@ export function RecipientPicker({ id, catalog, definition, lookup, value, onChan
   const people = value.filter((key) => key.startsWith('person:'));
   // Keys the context no longer offers stay visible so they can be removed.
   const stray = value.filter((key) => !itemIds.has(key) && !key.startsWith('person:'));
-  const found = useQuery({
-    queryKey: [...peopleKeys.lists(), 'recipient-search', search],
-    queryFn: ({ signal }) => listPeople({ search, pageSize: 8 }, { signal }),
-    enabled: search.trim().length >= 2,
-  });
-  const candidates: PersonItem[] = (found.data?.items ?? [])
-    .filter((person) => !value.includes(`person:${person.id}`))
-    .map((person) => ({ id: person.id, label: `${person.firstName} ${person.lastName}` }));
   const remove = (key: string) => onChange(value.filter((entry) => entry !== key));
 
   return (
@@ -60,34 +48,37 @@ export function RecipientPicker({ id, catalog, definition, lookup, value, onChan
           onChange([...(selectedItems ?? []).map((item) => item.id), ...people, ...stray])
         }
       />
-      <FuzzyComboBox<PersonItem>
+      <PersonPicker
         id={`${id}-person`}
         titleText="Add a person"
-        placeholder="Search by name"
-        items={candidates}
-        itemToString={(item) => item?.label ?? ''}
-        selectedItem={null}
-        onInputChange={setSearch}
-        onChange={({ selectedItem: item }) => {
-          if (!item) return;
-          const person = found.data?.items.find((candidate) => candidate.id === item.id);
-          if (person) queryClient.setQueryData(personOptions(person.id).queryKey, person);
-          onChange([...value, `person:${item.id}`]);
-          setSearch('');
+        placeholder="Search by name or e-mail"
+        source={peopleSource}
+        accepts={(person) => !value.includes(`person:${person.id}`)}
+        clearOnPick
+        value={null}
+        onChange={(person) => {
+          if (!person) return;
+          queryClient.setQueryData(personOptions(person.id).queryKey, person.person);
+          onChange([...value, `person:${person.id}`]);
         }}
       />
       {[...people, ...stray].length > 0 && (
         <div className="nc-recipients__tags">
-          {[...people, ...stray].map((key) => (
-            <DismissibleTag
-              key={key}
-              type={key.startsWith('person:') ? 'gray' : 'warm-gray'}
-              size="md"
-              text={recipientLabel(key, catalog, definition, lookup)}
-              title={`Remove ${recipientLabel(key, catalog, definition, lookup)}`}
-              onClose={() => remove(key)}
-            />
-          ))}
+          {[...people, ...stray].map((key) => {
+            const email = lookup.emails[key.slice('person:'.length)];
+            const label = [recipientLabel(key, catalog, definition, lookup), email].filter(Boolean).join(' · ');
+            return (
+              <DismissibleTag
+                key={key}
+                type={key.startsWith('person:') ? 'gray' : 'warm-gray'}
+                size="md"
+                className="nc-recipients__tag"
+                text={label}
+                title={`Remove ${label}`}
+                onClose={() => remove(key)}
+              />
+            );
+          })}
         </div>
       )}
     </div>

@@ -247,8 +247,7 @@ type Querier interface {
 	// The jobs a kiosk's staff area created (new or claimed) since the given time, newest first.
 	ListKioskDeviceJobIDs(ctx context.Context, arg ListKioskDeviceJobIDsParams) ([]uuid.UUID, error)
 	ListKioskMachines(ctx context.Context) ([]ListKioskMachinesRow, error)
-	// People to pick on a kiosk: everyone checked in, and with search_all everyone whose name matches. Only the name,
-	// the membership role and whether the person is here leave the database.
+	// People to pick on a kiosk: everyone checked in, and with search_all everyone whose name matches. No contact data.
 	ListKioskPeople(ctx context.Context, arg ListKioskPeopleParams) ([]ListKioskPeopleRow, error)
 	// Machines the price lookup of a kiosk may show: not retired, with an active process.
 	ListKioskPriceMachines(ctx context.Context) ([]ListKioskPriceMachinesRow, error)
@@ -410,6 +409,7 @@ type Querier interface {
 	RetireFilamentSpool(ctx context.Context, arg RetireFilamentSpoolParams) (FilamentSpool, error)
 	RetireSpoolIdentifiers(ctx context.Context, arg RetireSpoolIdentifiersParams) error
 	RoleExists(ctx context.Context, id uuid.UUID) (bool, error)
+	// A whole first or last name that equals the search leads, so short names are not lost behind the limit.
 	SearchBillingParties(ctx context.Context, arg SearchBillingPartiesParams) ([]SearchBillingPartiesRow, error)
 	SearchMachineJobOperators(ctx context.Context, arg SearchMachineJobOperatorsParams) ([]SearchMachineJobOperatorsRow, error)
 	SetInventoryTransactionDeleted(ctx context.Context, arg SetInventoryTransactionDeletedParams) (int64, error)

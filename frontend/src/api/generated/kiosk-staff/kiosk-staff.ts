@@ -296,13 +296,36 @@ export const getListTerminalStaffPeopleUrl = (params: ListTerminalStaffPeoplePar
 
 /**
  * Everyone checked in right now; with a search of at least 3 characters also everyone else whose name matches
- * (at most 20). Only the name, the membership role and whether the person is here. Operators must have an
+ * (at most 20). Only the name, the picture and whether the person is here; no contact data. Operators must have an
  * enabled account.
  * @summary People to pick as recipient or operator on this kiosk
  */
 export const listTerminalStaffPeople = async (params: ListTerminalStaffPeopleParams, options?: Parameters<typeof apiFetch>[1]): Promise<TerminalStaffPersonList> => {
 
   return apiFetch<TerminalStaffPersonList>(getListTerminalStaffPeopleUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getGetTerminalStaffPersonProfileImageUrl = (personId: string,) => {
+
+
+
+
+  return `/api/v1/terminal/staff/people/${personId}/profile-image`
+}
+
+/**
+ * @summary Picture of a person to pick on this kiosk
+ */
+export const getTerminalStaffPersonProfileImage = async (personId: string, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
+
+  return apiFetch<Blob>(getGetTerminalStaffPersonProfileImageUrl(personId),
   {
     ...options,
     method: 'GET'

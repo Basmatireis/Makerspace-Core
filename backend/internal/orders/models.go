@@ -162,6 +162,9 @@ type Order struct {
 	CustomerKind                     CustomerKind      `json:"customerKind"`
 	Customer                         *OrderCustomer    `json:"customer"`
 	CustomerName                     *string           `json:"customerName"`
+	CustomerSharesName               bool              `json:"customerSharesName,omitempty"`
+	CustomerEmail                    *string           `json:"customerEmail,omitempty"`
+	ShowCustomerImage                bool              `json:"-"`
 	PricingGroupID                   *uuid.UUID        `json:"pricingGroupId"`
 	AutomaticPricingGroupName        *string           `json:"automaticPricingGroupName"`
 	ItemsAmount                      string            `json:"itemsAmount"`

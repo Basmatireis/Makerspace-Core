@@ -5,7 +5,8 @@ import { setWorkingGroupFinanceRules } from '../../api/generated/working-groups/
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { useWgMutation } from './useWgMutation';
-import { WorkingGroupPersonCombo, type PersonChoice } from './WorkingGroupPersonCombo';
+import { namedPerson, type PersonChoice } from '../users/personAddress';
+import { WorkingGroupPersonCombo } from './WorkingGroupPersonCombo';
 
 /** Asks once for the name that stands on every form for HTU, where the first form is signed. */
 export function CostCentreManager({
@@ -50,7 +51,7 @@ export function CostCentreManager({
         helperText="The name stands on every form for HTU. The app asks only once."
         value={choice}
         onChange={setChoice}
-        suggestions={[{ id: user.person.id, label: `${user.person.firstName} ${user.person.lastName}`.trim() }]}
+        suggestions={[{ id: user.person.id, ...namedPerson(user.person) }]}
         invalid={save.isError || missing}
         invalidText={
           save.isError

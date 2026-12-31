@@ -14,23 +14,18 @@ import {
   TextArea,
   TextInput,
 } from '@carbon/react';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Controller, FormProvider, useForm, useFormContext, useWatch } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
 import { createMachineJob, updateMachineJob } from '../../../api/generated/machine-jobs/machine-jobs';
 import type { BillingParty, MachineJob, MachineRunOutcome, Operator } from '../../../api/generated/models';
-import { FuzzyComboBox, FuzzySelectField } from '../../../app/components/FuzzyComboBox';
+import { FuzzySelectField } from '../../../app/components/FuzzyComboBox';
 import { UnsavedChangesDialog } from '../../../app/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../../../app/useUnsavedChanges';
 import { useCurrentUser } from '../../auth/auth';
 import { canLookupJobParties } from '../../auth/permissions';
-import {
-  billingPartySearchQuery,
-  machineLogbookKeys,
-  machinesQuery,
-  operatorSearchQuery,
-  pricingQuery,
-} from '../queries';
+import { PersonPicker } from '../../users/PersonPicker';
+import { billingPartySource, machineLogbookKeys, machinesQuery, operatorSource, pricingQuery } from '../queries';
 import { machineLogbookPaths } from '../shared/paths';
 import { useNotify } from '../shared/toasts';
 import { useCan } from '../shared/useCan';
@@ -80,27 +75,8 @@ export function JobPartyFields({
   // A person who belongs to exactly one organization may be billed through it; the choice stays with the user.
   const suggestedOrganization =
     customer?.kind === 'person' && customer.memberOrganizations?.length === 1 ? customer.memberOrganizations[0] : null;
-  const [customerSearch, setCustomerSearch] = useState('');
-  const [operatorSearch, setOperatorSearch] = useState('');
-  const parties = useQuery({
-    ...billingPartySearchQuery(customer && customerSearch === customer.displayName ? '' : customerSearch),
-    enabled: canLookup,
-    placeholderData: keepPreviousData,
-  });
-  const operator = useWatch({ control, name: 'operator' });
-  // While the field shows the chosen operator (the signed-in person for a new job), every operator is offered, so
-  // switching to someone else needs no clearing first.
-  const showsChosenOperator = !!operator && operatorSearch === operator.displayName;
-  const operators = useQuery({
-    ...operatorSearchQuery(showsChosenOperator ? '' : operatorSearch),
-    enabled: canLookup,
-    placeholderData: keepPreviousData,
-  });
-  const lookupFailed = parties.isError || operators.isError;
   // A confirmed job whose recipient was deleted keeps no recipient unless one is chosen; everything else needs one.
   const customerRequired = !current || !!current.customer;
-  const withChosen = <T extends { id?: string; personId?: string }>(items: T[], chosen: T | null, key: keyof T) =>
-    chosen && !items.some((item) => item[key] === chosen[key]) ? [chosen, ...items] : items;
   return (
     <Stack gap={6}>
       {!canLookup && (
@@ -108,35 +84,21 @@ export function JobPartyFields({
           Recipient and operator lookups are unavailable with your permissions. Existing assignments are kept.
         </p>
       )}
-      {lookupFailed && (
-        <InlineNotification
-          kind="error"
-          lowContrast
-          hideCloseButton
-          title="Some choices could not be loaded"
-          subtitle="Check your catalog permissions and try again."
-        />
-      )}
       <div className="mj-form-grid">
         <Controller
           control={control}
           name="customer"
           rules={{ required: customerRequired }}
           render={({ field, fieldState }) => (
-            <FuzzyComboBox<BillingParty>
-              autoAlign
+            <PersonPicker<BillingParty>
               id={`${idPrefix}-customer`}
               titleText="Recipient"
-              placeholder="Select a member or organization"
+              placeholder="Search people or organizations"
               helperText={recipientHelper(field.value)}
               disabled={!canLookup}
-              items={withChosen(parties.data?.items ?? [], field.value, 'id')}
-              itemToString={(item) =>
-                item ? `${item.displayName}${item.kind === 'organization' ? ' (organization)' : ''}` : ''
-              }
-              selectedItem={field.value}
-              onInputChange={setCustomerSearch}
-              onChange={({ selectedItem }) => field.onChange(selectedItem ?? null)}
+              source={billingPartySource}
+              value={field.value}
+              onChange={field.onChange}
               invalid={fieldState.invalid}
               invalidText="Select a recipient."
             />
@@ -147,8 +109,7 @@ export function JobPartyFields({
           name="operator"
           rules={{ required: true }}
           render={({ field, fieldState }) => (
-            <FuzzyComboBox<Operator>
-              autoAlign
+            <PersonPicker<Operator>
               id={`${idPrefix}-operator`}
               titleText="Operator"
               placeholder="Search operators"
@@ -158,11 +119,9 @@ export function JobPartyFields({
                   : 'The person responsible for this job.'
               }
               disabled={!canLookup}
-              items={withChosen(operators.data?.items ?? [], field.value, 'personId')}
-              itemToString={(item) => item?.displayName ?? ''}
-              selectedItem={field.value}
-              onInputChange={setOperatorSearch}
-              onChange={({ selectedItem }) => field.onChange(selectedItem ?? null)}
+              source={operatorSource}
+              value={field.value}
+              onChange={field.onChange}
               invalid={fieldState.invalid}
               invalidText="Select an operator."
             />

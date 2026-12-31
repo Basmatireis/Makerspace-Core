@@ -630,6 +630,12 @@ func (p Principal) CanReadPerson(personID uuid.UUID) bool {
 	return p.Has(PeopleReadAll) || (p.PersonID == personID && p.Has(PeopleReadSelf))
 }
 
+// PicksPeopleOnKiosk reports whether the principal is an unlocked kiosk staff area that names people in jobs: it may
+// list them by name and see their pictures, but no contact data.
+func (p Principal) PicksPeopleOnKiosk() bool {
+	return p.KioskStaff && p.Device != nil && (p.Has(MachineJobsCreate) || p.Has(MachineJobsEdit))
+}
+
 func (p Principal) CanUpdatePerson(personID uuid.UUID) bool {
 	return p.Has(PeopleUpdateAll) || (p.PersonID == personID && p.Has(PeopleUpdateSelf))
 }

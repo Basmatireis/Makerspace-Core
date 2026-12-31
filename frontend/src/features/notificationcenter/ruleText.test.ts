@@ -51,7 +51,7 @@ describe('summaryText', () => {
     const definition = structuredClone(printerRule.definition);
     definition.actions[0].recipients = ['role:r1', 'person:p1'];
     expect(
-      summaryText(catalogFixture, definition, { roles: { r1: 'Leitung' }, people: { p1: 'Jana Huber' } }),
+      summaryText(catalogFixture, definition, { roles: { r1: 'Leitung' }, people: { p1: 'Jana Huber' }, emails: {} }),
     ).toContain('for everyone with the role Leitung and Jana Huber');
   });
 
