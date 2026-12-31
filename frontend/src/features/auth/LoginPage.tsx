@@ -411,7 +411,7 @@ export function LoginPage() {
               {!fromKiosk && !forNotificationSettings && (
                 <Checkbox
                   id="login-stay-signed-in"
-                  labelText="Stay signed in on this device"
+                  labelText="Don’t ask again for 30 days"
                   checked={staySignedIn}
                   onChange={(_event, { checked }) => {
                     setStaySignedIn(checked);

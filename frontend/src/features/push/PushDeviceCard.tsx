@@ -126,7 +126,7 @@ function PushSwitch() {
       {current && !current.remembered && (
         <Checkbox
           id="push-stay-signed-in"
-          labelText="Also stay signed in on this device"
+          labelText="Also stay signed in for 30 days"
           checked={staySignedIn}
           onChange={(_event, { checked }) => setStaySignedIn(checked)}
         />

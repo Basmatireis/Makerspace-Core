@@ -123,7 +123,7 @@ describe('Stay signed in', () => {
       }),
     );
     renderRoute(<App />, '/login');
-    await userEvent.click(await screen.findByLabelText(/Stay signed in on this device/));
+    await userEvent.click(await screen.findByLabelText(/Don’t ask again for 30 days/));
     expect(staySignedInWanted()).toBe(true);
     await userEvent.type(screen.getByLabelText('Email'), 'ada@example.test');
     await userEvent.type(screen.getByLabelText('Password'), 'a password');
@@ -184,7 +184,7 @@ describe('Push on this device', () => {
     );
     try {
       renderRoute(<PushDeviceCard />, '/');
-      expect(await screen.findByLabelText('Also stay signed in on this device')).toBeChecked();
+      expect(await screen.findByLabelText('Also stay signed in for 30 days')).toBeChecked();
       await userEvent.click(screen.getByRole('button', { name: 'Turn on' }));
       expect(await screen.findByRole('button', { name: 'Turn off' })).toBeInTheDocument();
       expect(sent).toEqual({ endpoint: subscription.endpoint, p256dh: 'key', auth: 'secret' });
