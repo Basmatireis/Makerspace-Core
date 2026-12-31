@@ -1,8 +1,9 @@
 import './opendays.scss';
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, useSearchParams } from 'react-router-dom';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { EmptyState, ErrorState, InlineLoadingState } from '../../app/PageState';
+import { EmptyState, ErrorState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission } from '../auth/permissions';
 import { SectionTabs } from './components/SectionTabs';
@@ -15,12 +16,7 @@ import { periodsQueryOptions } from './queries';
 /** People without `open_days.manage` skip the period list and land on the schedule of the current period. */
 function CurrentPeriodRedirect() {
   const periods = useQuery(periodsQueryOptions());
-  if (periods.isPending)
-    return (
-      <PageShell title="Open Days">
-        <InlineLoadingState label="Loading Open Days" />
-      </PageShell>
-    );
+  if (periods.isPending) return <PagePlaceholder label="Loading Open Days" />;
   if (periods.isError)
     return (
       <PageShell title="Open Days">

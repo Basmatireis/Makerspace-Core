@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { ErrorState } from '../../app/PageState';
 import { catalogQuery } from '../notificationcenter/queries';
-import { SettingsLoading } from '../settings/SettingsPageLayout';
 import { useChangeConsent, useChangeRulePreference } from './mutations';
 import { NotificationsView } from './NotificationsView';
 import { AddOwnRuleCard, OwnRulesGroup } from './OwnRules';
@@ -24,7 +24,7 @@ export function MyNotifications() {
       />
     );
   if (!settings.data || !subscriptions.data || !catalog.data)
-    return <SettingsLoading label="Loading your notification settings" />;
+    return <LoadingSkeleton label="Loading your notification settings" />;
   return (
     <NotificationsView
       settings={settings.data}

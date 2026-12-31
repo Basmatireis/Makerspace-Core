@@ -63,12 +63,12 @@ export function PageHeader({ title, titleAdornment, media, meta, breadcrumbs = [
     const row = bar.current;
     // Nothing to measure while the header is not laid out.
     if (!row?.clientWidth) return;
-    const list = tabsBox.current?.querySelector('[role="tablist"]');
+    const tabElements = tabsBox.current?.querySelectorAll('[role="tab"], .page-placeholder__tabs > span') ?? [];
     const needed =
       widthOfAll(row.querySelector('.page-header__title')?.children ?? []) +
       widthOfAll(row.querySelector('.page-header__actions')?.children ?? []) +
-      (list ? widthOfAll(list.children) : 0);
-    setStacked(list != null && needed + GAPS > row.clientWidth);
+      widthOfAll(tabElements);
+    setStacked(tabElements.length > 0 && needed + GAPS > row.clientWidth);
     // Sticky table heads and side panels stop below whatever stands still at the top (`--app-top`).
     document.documentElement.style.setProperty('--page-header-height', `${sticky.current?.offsetHeight ?? 0}px`);
   }, []);

@@ -27,9 +27,10 @@ import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstac
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ListPeopleSort, type Person } from '../../api/generated/models';
 import { getPersonMakerspaceStatus } from '../../api/generated/people/people';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
 import { PageShell } from '../../app/PageShell';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { canManageRoleMembership, hasPermission, PermissionId } from '../auth/permissions';
 import { fullRoleCatalogOptions } from '../roles/queries';
@@ -255,7 +256,7 @@ export function UsersPage() {
 
   return (
     <PageShell title="People" width="wide">
-      {peopleQuery.isPending && <InlineLoadingState label="Loading people" />}
+      {peopleQuery.isPending && <LoadingSkeleton kind="table" label="Loading people" />}
       {peopleQuery.isError && (
         <ErrorState
           title="Unable to load people"

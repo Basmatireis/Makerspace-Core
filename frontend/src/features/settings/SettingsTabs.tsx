@@ -1,7 +1,7 @@
 import { Tab, TabList, TabPanel, TabPanels, Tabs } from '@carbon/react';
 import { Suspense, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { SettingsLoading } from './SettingsPageLayout';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 
 export type SettingsTab = {
   key: string;
@@ -46,7 +46,7 @@ export function SettingsTabs({ label, tabs }: SettingsTabsProps) {
         {tabs.map((tab, index) => (
           <TabPanel key={tab.key}>
             {index === selectedIndex && (
-              <Suspense fallback={<SettingsLoading label={`Loading ${tab.label}`} />}>{tab.panel}</Suspense>
+              <Suspense fallback={<LoadingSkeleton kind="page" label={`Loading ${tab.label}`} />}>{tab.panel}</Suspense>
             )}
           </TabPanel>
         ))}

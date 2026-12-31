@@ -14,8 +14,8 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { createManagedDeviceType } from '../../../api/generated/managed-devices/managed-devices';
 import type { ManagedDeviceType } from '../../../api/generated/models';
-import { InlineLoadingState } from '../../../app/PageState';
 import { MutationError } from './ConfirmationModal';
+import { LoadingSkeleton } from '../../../app/LoadingSkeleton';
 
 export function DeviceTypesPanel({
   types,
@@ -45,7 +45,7 @@ export function DeviceTypesPanel({
   return (
     <Tile>
       <Stack gap={5}>
-        {loading && <InlineLoadingState label="Loading device types" />}
+        {loading && <LoadingSkeleton kind="table" label="Loading device types" />}
         {types.map((type) => (
           <div className="section-heading" key={type.id}>
             <div>

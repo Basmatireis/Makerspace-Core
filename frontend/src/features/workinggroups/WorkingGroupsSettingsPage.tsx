@@ -7,12 +7,13 @@ import { useSearchParams } from 'react-router-dom';
 import type { WorkingGroup } from '../../api/generated/models';
 import { createWorkingGroup, deleteWorkingGroup } from '../../api/generated/working-groups/working-groups';
 import { apiErrorCode } from '../../api/http-client';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { EmptyState, ErrorState } from '../../app/PageState';
 import { useNotify } from '../../app/toasts';
 import { useCurrentUser } from '../auth/auth';
 import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
-import { SettingsLoading, SettingsPageLayout, SettingsSection } from '../settings/SettingsPageLayout';
+import { SettingsPageLayout, SettingsSection } from '../settings/SettingsPageLayout';
 import { SettingsTabs } from '../settings/SettingsTabs';
 import { GroupForm, MachinesAndPlacesSection, PeopleSection } from './GroupSections';
 import { WorkingGroupPersonCombo, type PersonChoice } from './WorkingGroupPersonCombo';
@@ -56,7 +57,7 @@ export function WorkingGroupsSettingsPage() {
         )
       }
     >
-      {list.isPending && <SettingsLoading label="Loading working groups" />}
+      {list.isPending && <LoadingSkeleton kind="table" label="Loading working groups" />}
       {list.isError && <ErrorState title="Working groups unavailable" message="Reload the page to try again." />}
       {list.isSuccess && editable.length === 0 && (
         <EmptyState

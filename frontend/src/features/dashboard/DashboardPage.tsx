@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Suspense, lazy, useState } from 'react';
 import { PageShell } from '../../app/PageShell';
-import { ErrorState, FullPageLoading } from '../../app/PageState';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
+import { ErrorState } from '../../app/PageState';
 import { useNow } from '../../app/useNow';
 import { useCurrentUser } from '../auth/auth';
 import { useBranding } from '../branding/branding';
@@ -48,7 +49,7 @@ export function DashboardPage() {
     return (
       <PageShell title="Dashboard" width="wide">
         {dashboard.isPending ? (
-          <FullPageLoading label="Loading your dashboard" />
+          <LoadingSkeleton kind="dashboard" label="Loading your dashboard" />
         ) : (
           <ErrorState
             title="Unable to load your dashboard"

@@ -19,13 +19,13 @@ import type {
   ManagedDeviceCredentialDelivery,
   ManagedDeviceProvisioning,
 } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { DetailRow, DetailSection } from '../../app/DetailSection';
 import { formatDateTime } from '../../app/dateTime';
 import { ErrorState } from '../../app/PageState';
 import { PageShell } from '../../app/PageShell';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
-import { SettingsLoading } from '../settings/SettingsPageLayout';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { DeviceCameraSection } from './components/DeviceCameraSection';
 import { DeviceStaffToolsSection } from './components/DeviceStaffToolsSection';
@@ -162,7 +162,7 @@ export function DeviceDetailPage() {
         ) : undefined
       }
     >
-      {deviceQuery.isPending && <SettingsLoading label="Loading managed device" />}
+      {deviceQuery.isPending && <LoadingSkeleton kind="detail" label="Loading managed device" />}
       {deviceQuery.isError && (
         <ErrorState
           title="Device not found"
@@ -244,7 +244,7 @@ export function DeviceDetailPage() {
             title="Capabilities"
             description="Configured is what administrators permit; reported is what the device's app currently has; effective is what the device may use."
           >
-            {hardwareQuery.isPending && <SettingsLoading label="Loading capabilities" />}
+            {hardwareQuery.isPending && <LoadingSkeleton label="Loading capabilities" />}
             {hardwareQuery.isError && (
               <ErrorState
                 title="Capabilities unavailable"

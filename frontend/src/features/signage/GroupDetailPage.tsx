@@ -31,8 +31,9 @@ import type { SignageDisplay, SignageDisplayGroup, SignageDisplayList } from '..
 import { publishSignageDisplayGroup } from '../../api/generated/signage/signage';
 import { ApiError } from '../../api/http-client';
 import type { PageCrumb } from '../../app/PageHeader';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { EmptyState, ErrorState, FullPageLoading } from '../../app/PageState';
+import { EmptyState, ErrorState } from '../../app/PageState';
 import { RowActions } from '../../app/RowActions';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
@@ -60,12 +61,7 @@ export function GroupDetailPage() {
   const { groupId = '' } = useParams();
   const query = useQuery(groupQuery(groupId));
   const crumbs = [{ label: 'Displays', to: signagePaths.displays }];
-  if (query.isPending)
-    return (
-      <PageShell title="Group" width="wide" breadcrumbs={crumbs}>
-        <FullPageLoading label="Loading group" />
-      </PageShell>
-    );
+  if (query.isPending) return <PagePlaceholder label="Loading group" />;
   if (query.isError) {
     const missing = query.error instanceof ApiError && query.error.status === 404;
     return (

@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { useState } from 'react';
 import {
   Button,
@@ -306,7 +307,11 @@ function MachineList() {
     },
   ];
   return (
-    <QueryBoundary query={{ status, data: items, refetch }} errorMessage="The machines could not be loaded.">
+    <QueryBoundary
+      query={{ status, data: items, refetch }}
+      loading={<LoadingSkeleton kind="list-panel" label="Loading" />}
+      errorMessage="The machines could not be loaded."
+    >
       <ListWithPanel
         panelLabel="Machine details"
         panel={

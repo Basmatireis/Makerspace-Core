@@ -6,7 +6,8 @@ import {
   setPersonNotificationRulePreference,
 } from '../../../api/generated/notification-rules/notification-rules';
 import { ApiError } from '../../../api/http-client';
-import { ErrorState, InlineLoadingState } from '../../../app/PageState';
+import { LoadingSkeleton } from '../../../app/LoadingSkeleton';
+import { ErrorState } from '../../../app/PageState';
 import { useNotify } from '../../../app/toasts';
 import { NotificationsView } from '../../mynotifications/NotificationsView';
 import { peopleKeys } from '../queries';
@@ -44,7 +45,7 @@ export function PersonNotifications({ person, canManage }: { person: Person; can
     onSettled: () => queryClient.invalidateQueries({ queryKey: personNotificationSettingsKey(person.id) }),
   });
 
-  if (query.isPending) return <InlineLoadingState label="Loading notification settings" />;
+  if (query.isPending) return <LoadingSkeleton label="Loading notification settings" />;
   if (query.isError)
     return (
       <ErrorState

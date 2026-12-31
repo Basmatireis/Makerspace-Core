@@ -27,8 +27,9 @@ import { DateInput } from '../../app/DateInput';
 import { DetailPanel, DetailPanelHead, DetailPanelSection } from '../../app/components/DetailPanel';
 import { Fact, FactsGrid } from '../../app/components/Facts';
 import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { EmptyState, ErrorState, InlineLoadingState } from '../../app/PageState';
+import { EmptyState, ErrorState } from '../../app/PageState';
 import { Tile } from './TaskSummary';
 import { formatCents, fromCents, moneyInputText, parseMoneyInput, toCents } from '../orders/money';
 import { BudgetCard, type Figures } from './BudgetParts';
@@ -68,11 +69,7 @@ export function BudgetPage() {
   );
 
   if (periodsQuery.isPending) {
-    return (
-      <PageShell title={TITLE}>
-        <InlineLoadingState label="Loading the budget" />
-      </PageShell>
-    );
+    return <PagePlaceholder label="Loading the budget" />;
   }
   if (periodsQuery.isError) {
     return (

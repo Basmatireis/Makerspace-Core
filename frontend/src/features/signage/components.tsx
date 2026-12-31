@@ -13,8 +13,9 @@ import {
 import { useMutation, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { MediaItem } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import {
   errorMessage,
   inUseReferences,
@@ -47,7 +48,7 @@ export function QueryBoundary({
   label: string;
   children: ReactNode;
 }) {
-  if (query.isPending) return <InlineLoadingState label={`Loading ${label}`} />;
+  if (query.isPending) return <LoadingSkeleton kind="table" label={`Loading ${label}`} />;
   if (query.isError)
     return (
       <ErrorState

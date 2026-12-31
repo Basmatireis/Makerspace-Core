@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import {
   IconButton,
   InlineNotification,
-  InlineLoading,
   OverflowMenuItem,
   Search,
   Tab,
@@ -30,6 +29,7 @@ import {
 import { removeStaffingExcusal } from '../../api/generated/supervisors/supervisors';
 import { ApiError } from '../../api/http-client';
 import { DetailPanel } from '../../app/components/DetailPanel';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { formatDate, formatTime } from '../../app/dateTime';
 import { useNow } from '../../app/useNow';
 import { dayLabel, plural } from '../dashboard/format';
@@ -180,7 +180,7 @@ function AssignPlaces({
           subtitle={errorText(assign.error)}
         />
       )}
-      {(schedule.isPending || checking) && <InlineLoading description="Loading places…" />}
+      {(schedule.isPending || checking) && <LoadingSkeleton kind="lines" label="Loading places" />}
       {schedule.isError && (
         <InlineNotification kind="error" lowContrast hideCloseButton title="Could not load the open days" />
       )}
@@ -310,7 +310,7 @@ function DaysTab({
   });
   const list = () => {
     if (!canSchedule) return null;
-    if (schedule.isPending) return <InlineLoading description="Loading open days…" />;
+    if (schedule.isPending) return <LoadingSkeleton kind="lines" label="Loading open days" />;
     if (!schedule.data) return <p className="inv-quiet">The open days could not be loaded.</p>;
     if (!assignmentsVisible(schedule.data))
       return <p className="inv-quiet">Assignments are not visible with your permissions.</p>;

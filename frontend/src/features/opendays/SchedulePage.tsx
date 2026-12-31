@@ -5,8 +5,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { saveOpenDaySchedule } from '../../api/generated/open-days/open-days';
 import type { OpenDay } from '../../api/generated/models';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { UnsavedChangesDialog } from '../../app/UnsavedChangesDialog';
 import { useNotify } from '../../app/toasts';
 import { useNow } from '../../app/useNow';
@@ -461,12 +462,7 @@ export function SchedulePage({ periodId }: { periodId: string }) {
   })();
   const panelOpen = panelContent !== null && (!selecting || docked || bulkSheet);
 
-  if (scheduleQuery.isPending)
-    return (
-      <PageShell title="Open Days" width="fluid">
-        <InlineLoadingState label="Loading the schedule" />
-      </PageShell>
-    );
+  if (scheduleQuery.isPending) return <PagePlaceholder label="Loading the schedule" />;
   if (scheduleQuery.isError || !schedule || !period || !derived)
     return (
       <PageShell title="Open Days" width="fluid">

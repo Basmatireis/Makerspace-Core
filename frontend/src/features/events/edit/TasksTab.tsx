@@ -14,10 +14,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { deleteEventTask, updateEventTask } from '../../../api/generated/events/events';
 import type { Event, EventTask } from '../../../api/generated/models';
+import { LoadingSkeleton } from '../../../app/LoadingSkeleton';
 import { DetailPanel, DetailPanelHead, DetailPanelSection } from '../../../app/components/DetailPanel';
 import { PanelFrame } from '../../../app/components/PanelFrame';
 import { dateInAppTimeZone } from '../../../app/dateTime';
-import { ErrorState, InlineLoadingState } from '../../../app/PageState';
+import { ErrorState } from '../../../app/PageState';
 import { useCurrentUser } from '../../auth/auth';
 import { dateParts, formatDateOnly } from '../../workinggroups/taskModel';
 import { ConfirmDialog } from '../dialogs/ConfirmDialog';
@@ -117,7 +118,7 @@ export function TasksTab({ event, now, canManage }: { event: Event; now: number;
             </TableToolbarContent>
           </TableToolbar>
           {failure && !deleting && <p className="ev-error">{failure}</p>}
-          {(tasksQuery.isPending || listsQuery.isPending) && <InlineLoadingState label="Loading tasks" />}
+          {(tasksQuery.isPending || listsQuery.isPending) && <LoadingSkeleton kind="table" label="Loading tasks" />}
           {tasksQuery.isError && (
             <ErrorState
               title="Unable to load tasks"
