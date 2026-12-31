@@ -20,6 +20,7 @@
  */
 import type { ComingUpItemKind } from './comingUpItemKind';
 import type { UUIDv7 } from './uUIDv7';
+import type { Version } from './version';
 
 export interface ComingUpItem {
   kind: ComingUpItemKind;
@@ -36,4 +37,9 @@ export interface ComingUpItem {
   eventId?: UUIDv7;
   /** Event shifts of public events only. */
   publicId?: string;
+  /**
+     * Event shifts the person can still leave only; the version `leaveEventPosition` expects. Absent when the
+     * event is completed.
+     */
+  assignmentVersion?: Version;
 }

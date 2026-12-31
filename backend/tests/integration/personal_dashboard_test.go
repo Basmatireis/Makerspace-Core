@@ -225,6 +225,10 @@ func TestPersonalDashboardComingUpMergesOpenDaysAndShiftsChronologically(t *test
 	if view.ComingUp[2].PublicID != nil || early.PeriodID != nil {
 		t.Fatal("an internal event leaked its public id")
 	}
+	if early.AssignmentVersion == nil || *early.AssignmentVersion != 1 || view.ComingUp[1].AssignmentVersion != nil {
+		t.Fatalf("assignment versions = %v, %v; want 1 for the shift and none for the open day",
+			early.AssignmentVersion, view.ComingUp[1].AssignmentVersion)
+	}
 	openDay := view.ComingUp[1]
 	if openDay.Title != "Current semester" || openDay.OpenDayID == nil || *openDay.OpenDayID != day.id ||
 		openDay.PeriodID == nil || *openDay.PeriodID != e.period || openDay.ShortStaffed == nil || !*openDay.ShortStaffed {
@@ -232,6 +236,15 @@ func TestPersonalDashboardComingUpMergesOpenDaysAndShiftsChronologically(t *test
 	}
 	if view.Staffing.NextOpenDay == nil || !view.Staffing.NextOpenDay.ShortStaffed || view.Staffing.NextOpenDay.OpenSupervisorPlaces != 1 {
 		t.Fatalf("next open day = %+v", view.Staffing.NextOpenDay)
+	}
+
+	// A shift of a completed event stays listed until it ends but can no longer be left.
+	e.exec(`UPDATE events SET status = 'completed', closed_at = now() WHERE id = $1`, earlyEvent)
+	if view, err = e.dashboard.Get(ctx, person); err != nil {
+		t.Fatal(err)
+	}
+	if shift := view.ComingUp[0]; shift.EventID == nil || *shift.EventID != earlyEvent || shift.AssignmentVersion != nil {
+		t.Fatalf("shift of a completed event = %+v, want no assignment version", shift)
 	}
 }
 

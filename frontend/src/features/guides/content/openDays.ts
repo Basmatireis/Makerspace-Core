@@ -34,7 +34,7 @@ export const openDaysGuides: GuideDefinition[] = [
       {
         id: 'semester',
         title: 'Your semester minimum',
-        body: 'Every supervisor and trainee staffs a minimum number of open days per semester. The bar at the bottom of Next up counts yours.',
+        body: 'Every supervisor and trainee staffs a minimum number of open days per semester. The fields count yours: filled for a day you staffed, striped for one you signed up for.',
         target: '[data-guide="dashboard-semester"]',
         placement: 'bottom',
         highlight: 'element',
@@ -43,8 +43,8 @@ export const openDaysGuides: GuideDefinition[] = [
       {
         id: 'coming-up',
         title: 'Coming up',
-        body: 'Your next open day and what comes after it are listed here, in date order. The door icon lets you leave an open day.',
-        target: '[data-guide="dashboard-coming-up"]',
+        body: 'Your next open day and what comes after it are listed here, in date order. The door icon lets you leave an open day or a shift.',
+        target: '[data-guide="dashboard-next-up"]',
         placement: 'top',
         highlight: 'element',
         requires: canAccessOpenDays,

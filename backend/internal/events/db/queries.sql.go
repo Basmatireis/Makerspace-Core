@@ -4042,7 +4042,7 @@ func (q *Queries) ListInvitablePeopleByIDs(ctx context.Context, ids []string) ([
 }
 
 const listOwnComingUpShifts = `-- name: ListOwnComingUpShifts :many
-SELECT a.id AS assignment_id, e.id AS event_id,
+SELECT a.id AS assignment_id, a.version, e.id AS event_id, e.status AS event_status,
        COALESCE(CASE WHEN e.is_public THEN e.public_id END, '')::text AS public_id,
        COALESCE(e.public_title, e.name)::text AS event_title, s.name AS shift_name, s.starts_at, s.ends_at
 FROM event_shift_assignments a
@@ -4059,7 +4059,9 @@ type ListOwnComingUpShiftsParams struct {
 
 type ListOwnComingUpShiftsRow struct {
 	AssignmentID uuid.UUID
+	Version      int32
 	EventID      uuid.UUID
+	EventStatus  string
 	PublicID     string
 	EventTitle   string
 	ShiftName    string
@@ -4080,7 +4082,9 @@ func (q *Queries) ListOwnComingUpShifts(ctx context.Context, arg ListOwnComingUp
 		var i ListOwnComingUpShiftsRow
 		if err := rows.Scan(
 			&i.AssignmentID,
+			&i.Version,
 			&i.EventID,
+			&i.EventStatus,
 			&i.PublicID,
 			&i.EventTitle,
 			&i.ShiftName,

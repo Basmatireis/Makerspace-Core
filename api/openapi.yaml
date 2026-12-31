@@ -20896,6 +20896,11 @@ components:
         shortStaffed: {type: boolean, description: "Open days only; true when supervisor places are open in the timeslot."}
         eventId: {$ref: "#/components/schemas/UUIDv7"}
         publicId: {type: string, description: "Event shifts of public events only."}
+        assignmentVersion:
+          allOf: [{$ref: "#/components/schemas/Version"}]
+          description: |
+            Event shifts the person can still leave only; the version `leaveEventPosition` expects. Absent when the
+            event is completed.
     PersonalStatistics:
       type: object
       additionalProperties: false

@@ -2407,11 +2407,18 @@ body.panel-sheet-open .app-main > * {
   }
 }
 
-@media (min-width: 66rem) {
+// Like the dashboard: the tiles stand to the right of the pinboard.
+@media (min-width: 82rem) {
   .skeleton-columns {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
+    grid-template-columns: minmax(0, 2fr) minmax(20rem, 1fr);
 
+    > :first-child {
+      grid-area: 1 / 2;
+    }
+  }
+}
+
+@media (min-width: 66rem) {
   .skeleton-with-panel {
     grid-template-columns: minmax(0, 1fr) 25rem;
 

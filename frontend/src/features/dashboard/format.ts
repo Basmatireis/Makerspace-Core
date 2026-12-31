@@ -110,6 +110,21 @@ export function upcomingOpenDays(days: PublicOpenDay[], now: number): PublicOpen
   return days.filter((day) => day.status !== 'cancelled' && new Date(day.endsAt).getTime() > now);
 }
 
-/** Whether the person may leave this coming-up item from the dashboard: their own open-day timeslot only. */
-export const leavable = (item: ComingUpItem, canLeave: boolean) =>
-  canLeave && item.kind === 'open_day' && item.openDayId !== undefined && item.timeslotId !== undefined;
+/** What the person may leave: open days need open_days.signup, event shifts events.signup. */
+export type LeaveRights = { openDays: boolean; events: boolean };
+
+/** Whether the person may leave this coming-up item from the dashboard; the server names no version for a shift that can no longer be left. */
+export const leavable = (item: ComingUpItem, rights: LeaveRights) =>
+  item.kind === 'open_day'
+    ? rights.openDays && item.openDayId !== undefined && item.timeslotId !== undefined
+    : rights.events && item.eventId !== undefined && item.assignmentVersion !== undefined;
+
+/** "With Noah", "With Noah and Lena", "With Noah, Lena and 3 others"; `unnamed` helpers only count. */
+export function withPeople(names: readonly string[], unnamed = 0): string {
+  const all = names.length + unnamed;
+  if (all === 0) return 'Only you so far';
+  const shown = names.slice(0, all > 3 ? 2 : 3);
+  const others = all - shown.length;
+  const parts = others > 0 ? [...shown, plural(others, 'other')] : shown;
+  return `With ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}`;
+}

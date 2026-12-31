@@ -53,33 +53,24 @@ const Tile = ({ lines }: { lines: number }) => (
   </div>
 );
 
-/** Same grid as the dashboard: the wide column is the pinboard, which not everybody has. */
+/** Same grid as the dashboard: Next up, the semester and the open balance beside the pinboard, which not everybody has. */
 function DashboardSkeleton() {
   if (!hasPermission(useCurrentUser(), 'working_groups.read'))
     return (
       <div className="skeleton-tiles skeleton-tiles--wide">
-        {[5, 5, 5, 8, 8, 8].map((lines, index) => (
+        {[5, 5, 5].map((lines, index) => (
           <Tile key={index} lines={lines} />
         ))}
       </div>
     );
   return (
-    <div className="skeleton-stack">
-      <div className="skeleton-columns">
-        <div className="skeleton-tiles">
-          {[0, 1, 2, 3].map((tile) => (
-            <Tile key={tile} lines={5} />
-          ))}
-        </div>
+    <div className="skeleton-columns">
+      <div className="skeleton-stack">
+        <Tile lines={8} />
+        <Tile lines={3} />
         <Tile lines={5} />
       </div>
-      <div className="skeleton-columns">
-        <Tile lines={5} />
-        <div className="skeleton-stack">
-          <Tile lines={5} />
-          <Tile lines={3} />
-        </div>
-      </div>
+      <Tile lines={12} />
     </div>
   );
 }

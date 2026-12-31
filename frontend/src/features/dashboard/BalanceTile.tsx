@@ -1,10 +1,9 @@
 import { Button, Tile } from '@carbon/react';
-import { Currency } from '@carbon/icons-react';
+import { CheckmarkFilled, Currency } from '@carbon/icons-react';
 import type { PersonalBalance } from '../../api/generated/models';
 import { formatMoney } from '../orders/formatting';
 import { toCents } from '../orders/money';
 import { plural } from './format';
-import { Row } from './StatisticsSection';
 
 type Props = {
   balance: PersonalBalance;
@@ -17,40 +16,54 @@ type Props = {
   onPay: () => void;
 };
 
-/**
- * What the person owes: unpaid orders and own jobs that are on no order yet. Shown at 0.00 as well. It is one of the
- * small tiles of the statistics row, so it looks like them.
- */
+/** What the person owes: unpaid orders and own jobs that are on no order yet. Shown at 0.00 as well. */
 export function BalanceTile({ balance, canPay, canPayJobs, hasPayable, onPay }: Props) {
-  const total = toCents(balance.total);
   const orders = balance.unpaidOrders.length;
   const jobs = balance.unbilledJobs.length;
   const jobsBlocked = canPay && jobs > 0 && !canPayJobs;
+  const parts = [
+    { fill: 'is-full', label: plural(orders, 'unpaid order'), amount: balance.unpaidOrdersTotal },
+    { fill: 'is-hatched', label: `${plural(jobs, 'job')} not on an order`, amount: balance.unbilledJobsTotal },
+  ].filter((part) => toCents(part.amount) > 0);
   return (
-    <Tile className="db-stat db-stat--balance" aria-labelledby="db-balance-title">
-      <Currency size={20} className="db-stat__icon" aria-hidden />
-      <span className="db-stat__value">{formatMoney(balance.total)}</span>
-      <span className="db-stat__label" id="db-balance-title">
+    <Tile className="db-tile" aria-labelledby="db-balance-title">
+      <h2 className="db-tile__eyebrow" id="db-balance-title">
+        <Currency size={16} aria-hidden />
         Open balance
-      </span>
-      {total === 0 && <span className="db-stat__detail">Nothing to pay. Thanks!</span>}
-      <dl className="db-stat__more">
-        <Row
-          label={orders === 0 ? 'Unpaid orders' : `Unpaid orders (${orders})`}
-          value={formatMoney(balance.unpaidOrdersTotal)}
-        />
-        <Row
-          label={jobs === 0 ? 'Jobs not on an order' : `${plural(jobs, 'job')} not on an order`}
-          value={formatMoney(balance.unbilledJobsTotal)}
-        />
-      </dl>
+      </h2>
+      <p className="db-balance__sum">{formatMoney(balance.total)}</p>
+      {parts.length === 0 ? (
+        <p className="db-status db-status--ok">
+          <CheckmarkFilled size={16} aria-hidden />
+          Nothing to pay. Thanks!
+        </p>
+      ) : (
+        <>
+          <div className="db-split" aria-hidden>
+            {parts.map((part) => (
+              <i key={part.fill} className={part.fill} style={{ flexGrow: toCents(part.amount) }} />
+            ))}
+          </div>
+          <dl className="db-balance__parts">
+            {parts.map((part) => (
+              <div key={part.fill}>
+                <dt>
+                  <i className={`db-key ${part.fill}`} aria-hidden />
+                  {part.label}
+                </dt>
+                <dd>{formatMoney(part.amount)}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
       {jobsBlocked && (
-        <span className="db-stat__detail">
+        <p className="db-tile__meta">
           Jobs without an order can only be paid by someone who may create and finalize orders.
-        </span>
+        </p>
       )}
       {canPay && hasPayable && (
-        <Button kind="primary" size="sm" onClick={onPay}>
+        <Button className="db-balance__pay" onClick={onPay}>
           Pay now
         </Button>
       )}

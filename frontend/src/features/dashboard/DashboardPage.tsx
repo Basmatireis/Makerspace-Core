@@ -13,13 +13,13 @@ import { NextOpenDayTile, UpcomingOpenDaysList } from './GuestOpenDays';
 import { LabRulesNotice, LabRulesTile } from './LabRules';
 import PinboardSkeleton from '../workinggroups/PinboardSkeleton';
 import { NextUpTile } from './NextUpTile';
-import { MaterialStat, StatisticsSection } from './StatisticsSection';
+import { SemesterTile } from './SemesterTile';
 import { PayDialog } from './PayDialog';
-import { RecentJobsPanel, RecentOrdersPanel } from './RecentPanels';
-import { jobItems, orderItems, payableOrders } from './balance';
+import { jobItems, orderItems } from './balance';
 import { pickGreeting, replayRandom, upcomingOpenDays } from './format';
 import { ownLabRulesOptions, personalDashboardOptions, publicOpenDaysOptions } from './queries';
 import './dashboard.scss';
+import './panel.scss';
 
 // The working-groups part is its own chunk: the first paint of the dashboard does not wait for it.
 const DashboardPinboard = lazy(() => import('../workinggroups/DashboardPinboard'));
@@ -29,8 +29,8 @@ const EventOffers = lazy(() => import('./EventOffers'));
 const EVENT_OFFER_DAYS = 14;
 
 /**
- * The landing page. Sections follow what the API returns and what the person may do: a person with a staffing level
- * gets the staffing sections; everyone else sees their lab rules status and the next open days.
+ * The landing page: the pinboard, beside it what is next, the semester and the open balance. People without a staffing level see their lab
+ * rules status and the next open days in place of Next up. Statistics are in the own profile.
  */
 export function DashboardPage() {
   const currentUser = useCurrentUser();
@@ -64,6 +64,8 @@ export function DashboardPage() {
   const data = dashboard.data;
   const canFindOpenDays = canAccessOpenDays(currentUser);
   const canSignUp = hasPermission(currentUser, PermissionId.open_dayssignup);
+  const canLeave = { openDays: canSignUp, events: hasPermission(currentUser, PermissionId.eventssignup) };
+  const canReadPinboard = hasPermission(currentUser, PermissionId.working_groupsread);
   const comingUp = (data.comingUp ?? []).filter((item) => new Date(item.endsAt).getTime() > now);
   const labRulesStatus = labRules.data;
   const upcoming = upcomingOpenDays(publicDays.data?.items ?? [], now);
@@ -76,7 +78,6 @@ export function DashboardPage() {
     canPay &&
     hasPermission(currentUser, PermissionId.orderswrite) &&
     hasPermission(currentUser, PermissionId.ordersfinalize);
-  const payOrderIds = new Set(canPay && balance ? payableOrders(balance).map((order) => order.id) : []);
   const payItems = balance ? [...orderItems(balance), ...(canPayJobs ? jobItems(balance) : [])] : [];
   const canOpenEvents = hasAnyPermission(currentUser, [
     'events.read',
@@ -84,9 +85,6 @@ export function DashboardPage() {
     'events.staffing.manage',
     'events.assign',
   ]);
-  const pinboard = hasPermission(currentUser, PermissionId.working_groupsread);
-  // The wide column holds the pinboard; without it the side tiles share the row.
-  const wide = pinboard;
 
   const balanceTile = balance && (
     <BalanceTile
@@ -97,7 +95,6 @@ export function DashboardPage() {
       onPay={() => setPaying(payItems.map((item) => item.id))}
     />
   );
-  const jobStatistics = data.statistics?.jobs;
 
   return (
     <PageShell
@@ -115,25 +112,16 @@ export function DashboardPage() {
           <LabRulesNotice status={labRulesStatus} />
         </div>
       )}
-      <div className="db-grid">
-        {data.statistics && <StatisticsSection statistics={data.statistics} now={now} wide={balanceTile} />}
-        <div className={`db-main${wide ? '' : ' db-main--single'}`}>
-          {wide && (
-            <div className="db-main__wide">
-              {pinboard && (
-                <Suspense fallback={<PinboardSkeleton />}>
-                  <DashboardPinboard />
-                </Suspense>
-              )}
-            </div>
-          )}
-          <div className="db-main__side">
-            {data.staffing ? (
+      <div className={data.staffing && canReadPinboard ? 'db-grid db-grid--split' : 'db-grid'}>
+        {data.staffing ? (
+          <div className="db-side">
+            <div className="db-side__tiles">
               <NextUpTile
                 items={comingUp}
                 staffing={data.staffing}
                 now={now}
                 canSignUp={canSignUp}
+                canLeave={canLeave}
                 canFindOpenDays={canFindOpenDays}
                 canOpenEvents={canOpenEvents}
                 eventOffers={
@@ -144,33 +132,31 @@ export function DashboardPage() {
                   )
                 }
               />
-            ) : (
-              <>
-                {canOpenEvents && (
-                  <Suspense fallback={null}>
-                    <EventOffers now={now} days={EVENT_OFFER_DAYS} tile />
-                  </Suspense>
-                )}
-                {labRulesStatus && <LabRulesTile status={labRulesStatus} />}
-                <NextOpenDayTile next={upcoming[0]} now={now} />
-              </>
+              <SemesterTile staffing={data.staffing} canFindOpenDays={canFindOpenDays} />
+              {balanceTile}
+            </div>
+          </div>
+        ) : (
+          <div className="db-guest">
+            {canOpenEvents && (
+              <Suspense fallback={null}>
+                <EventOffers now={now} days={EVENT_OFFER_DAYS} tile />
+              </Suspense>
             )}
-            {/* The balance takes the material's place at the right of the statistics row; without statistics it stays here. */}
-            {data.statistics ? balanceTile && jobStatistics && <MaterialStat jobs={jobStatistics} /> : balanceTile}
-            {data.recentJobs && <RecentJobsPanel jobs={data.recentJobs} />}
-            {data.recentOrders && (
-              <RecentOrdersPanel
-                orders={data.recentOrders}
-                payableIds={payOrderIds}
-                onPay={(order) => setPaying([order.id])}
-              />
-            )}
-            {data.staffing === undefined && <UpcomingOpenDaysList days={upcoming} now={now} />}
-            {data.staffing === undefined && comingUp.length > 0 && (
-              <ComingUpPanel items={comingUp} now={now} canLeave={canSignUp} canFindOpenDays={false} />
+            {labRulesStatus && <LabRulesTile status={labRulesStatus} />}
+            <NextOpenDayTile next={upcoming[0]} now={now} />
+            {balanceTile}
+            <UpcomingOpenDaysList days={upcoming} now={now} />
+            {comingUp.length > 0 && (
+              <ComingUpPanel items={comingUp} now={now} canLeave={canLeave} canFindOpenDays={false} />
             )}
           </div>
-        </div>
+        )}
+        {canReadPinboard && (
+          <Suspense fallback={<PinboardSkeleton />}>
+            <DashboardPinboard />
+          </Suspense>
+        )}
       </div>
       {balance && paying !== null && (
         <PayDialog balance={balance} initialSelected={paying} canPayJobs={canPayJobs} onClose={() => setPaying(null)} />
