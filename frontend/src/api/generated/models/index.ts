@@ -609,6 +609,7 @@ export * from './materialTypeOrderRequest';
 export * from './materialTypeVariant';
 export * from './materialTypeVariantRequest';
 export * from './materialUnit';
+export * from './mediaCaption';
 export * from './mediaFolder';
 export * from './mediaItem';
 export * from './mediaKind';

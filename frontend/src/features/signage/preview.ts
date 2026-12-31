@@ -78,7 +78,7 @@ export type PreviewInput = {
   /** Machines the scene mentions; they appear even when the person cannot list machines. */
   referencedMachineIds?: readonly string[];
   /** Known digests turn asset URLs into cacheable, content-addressed ones; names register custom fonts. */
-  assets?: readonly Pick<MediaItem, 'id' | 'sha256' | 'name' | 'kind' | 'folderId'>[];
+  assets?: readonly Pick<MediaItem, 'id' | 'sha256' | 'name' | 'kind' | 'folderId' | 'caption'>[];
   /** The real upcoming public open days and events. */
   openDays?: RenderData['openDays'];
   events?: RenderData['events'];
@@ -143,6 +143,7 @@ export function buildPreviewData({
     assetUrl: (assetId) => mediaContentUrl(assetId, digests.get(assetId)),
     folderImages: (folderId) =>
       assets.filter((asset) => asset.folderId === folderId && asset.kind === 'image').map((asset) => asset.id),
+    imageCaption: (assetId) => assets.find((asset) => asset.id === assetId)?.caption ?? null,
     assetName: (assetId) => assetNames.get(assetId) ?? null,
     still,
   };

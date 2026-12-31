@@ -187,9 +187,9 @@ function PostEditor({
     const alt = optionalTextRequest(values.imageAlt);
     const credit = optionalLine(values.imageCredit);
     if (image && (alt?.de !== image.alt?.de || alt?.en !== image.alt?.en || credit !== image.credit)) {
-      const { name, creditUrl, license, licenseUrl, version } = image;
+      const { name, caption, creditUrl, license, licenseUrl, version } = image;
       await updateMedia(image.id, {
-        ...{ name, creditUrl, license, licenseUrl, alt, credit },
+        ...{ name, caption, creditUrl, license, licenseUrl, alt, credit },
         expectedVersion: version,
       });
       await queryClient.invalidateQueries({ queryKey: mediaKeys.all });

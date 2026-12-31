@@ -41,6 +41,7 @@ const (
 
 const (
 	maxName        = 150
+	maxCaption     = 80 // as long as a word of a poster
 	maxDescription = 500
 	maxCredit      = 150
 	maxLicense     = 100
@@ -54,6 +55,9 @@ type Use struct {
 	Name string
 }
 
+// Caption is the short text of an image in both languages; either can be empty.
+type Caption struct{ De, En string }
+
 // Item is one file of the library.
 type Item struct {
 	ID                                     uuid.UUID
@@ -64,6 +68,7 @@ type Item struct {
 	ContentType                            string
 	SizeBytes                              int64
 	SHA256                                 string
+	Caption                                Caption
 	Alt                                    *website.Text
 	Credit, CreditURL, License, LicenseURL *string
 	Version                                int64
@@ -76,6 +81,7 @@ type Item struct {
 // ItemInput is what can change on an item.
 type ItemInput struct {
 	Name                                   string
+	Caption                                Caption
 	Alt                                    *website.Text
 	Credit, CreditURL, License, LicenseURL *string
 }
@@ -113,7 +119,7 @@ func itemFrom(principal authorization.Principal, row mediadb.ListMediaItemsRow) 
 	item := Item{
 		ID: row.ID, Kind: Kind(row.Kind), Name: row.Name, FolderID: row.FolderID, Width: intPointer(row.Width),
 		Height: intPointer(row.Height), DurationMs: intPointer(row.DurationMs), ContentType: row.ContentType,
-		SizeBytes: row.SizeBytes, SHA256: hex.EncodeToString(row.Sha256), Alt: alt, Credit: row.Credit,
+		SizeBytes: row.SizeBytes, SHA256: hex.EncodeToString(row.Sha256), Caption: Caption{De: row.CaptionDe, En: row.CaptionEn}, Alt: alt, Credit: row.Credit,
 		CreditURL: row.CreditUrl, License: row.License, LicenseURL: row.LicenseUrl, Version: row.Version,
 		CreatedAt: row.CreatedAt.UTC(), Uses: []Use{},
 	}
@@ -244,13 +250,27 @@ func cleanName(value, label string, max int) (string, error) {
 	return *name, nil
 }
 
+func cleanCaption(caption Caption) (Caption, error) {
+	for _, text := range []*string{&caption.De, &caption.En} {
+		line, err := website.CleanOptionalLine(text, "caption", maxCaption)
+		if err != nil {
+			return Caption{}, err
+		}
+		*text = ""
+		if line != nil {
+			*text = *line
+		}
+	}
+	return caption, nil
+}
+
 func sameText(a, b *string) bool { return a == b || (a != nil && b != nil && *a == *b) }
 
 func sameTexts(a, b *website.Text) bool {
 	return a == b || (a != nil && b != nil && a.De == b.De && sameText(a.En, b.En))
 }
 
-// Update changes the name, description and credit of an item. What the public website shows with an image that it uses
+// Update changes the name, caption, description and credit of an item. What the public website shows with an image that it uses
 // needs the right to publish there.
 func (s *Service) Update(
 	ctx context.Context,
@@ -267,7 +287,13 @@ func (s *Service) Update(
 	if err != nil {
 		return Item{}, err
 	}
-	params := mediadb.UpdateMediaItemParams{ID: id, ExpectedVersion: expected, Name: name}
+	caption, err := cleanCaption(input.Caption)
+	if err != nil {
+		return Item{}, err
+	}
+	params := mediadb.UpdateMediaItemParams{
+		ID: id, ExpectedVersion: expected, Name: name, CaptionDe: caption.De, CaptionEn: caption.En,
+	}
 	alt, err := website.CleanOptionalText(input.Alt, "image description", maxDescription, false)
 	if err != nil {
 		return Item{}, err
@@ -317,13 +343,14 @@ func (s *Service) Update(
 	if changed == 0 {
 		return Item{}, apperror.StaleWrite
 	}
-	if before.Name != name && before.Kind == KindImage { // the order of a slideshow is by name
+	// Screens show a folder by name, and posters the captions.
+	if before.Kind == KindImage && (before.Name != name || before.Caption != caption) {
 		if err := s.foldersChanged(ctx, tx, principal, requestID, before.FolderID); err != nil {
 			return Item{}, err
 		}
 	}
 	if err := s.writeAudit(ctx, tx, principal, "media_item.updated", "media_item", id, requestID,
-		"name", "alt", "credit", "license"); err != nil {
+		"name", "caption", "alt", "credit", "license"); err != nil {
 		return Item{}, err
 	}
 	item, err := s.loadItem(ctx, q, principal, id)

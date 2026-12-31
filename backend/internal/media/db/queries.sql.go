@@ -236,7 +236,7 @@ func (q *Queries) ListMediaItemUses(ctx context.Context, arg ListMediaItemUsesPa
 
 const listMediaItems = `-- name: ListMediaItems :many
 
-SELECT m.id, m.file_id, m.kind, m.name, m.width, m.height, m.duration_ms, m.created_by_account_id, m.created_at, m.folder_id, m.alt, m.credit, m.credit_url, m.license, m.license_url, m.metadata_removed, m.version, m.updated_at, f.content_type, f.size_bytes, f.sha256,
+SELECT m.id, m.file_id, m.kind, m.name, m.width, m.height, m.duration_ms, m.created_by_account_id, m.created_at, m.folder_id, m.alt, m.credit, m.credit_url, m.license, m.license_url, m.metadata_removed, m.version, m.updated_at, m.caption_de, m.caption_en, f.content_type, f.size_bytes, f.sha256,
        btrim(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, ''))::text AS created_by_name
 FROM media_items m JOIN files f ON f.id = m.file_id
 LEFT JOIN accounts acc ON acc.id = m.created_by_account_id
@@ -264,6 +264,8 @@ type ListMediaItemsRow struct {
 	MetadataRemoved    bool
 	Version            int64
 	UpdatedAt          time.Time
+	CaptionDe          string
+	CaptionEn          string
 	ContentType        string
 	SizeBytes          int64
 	Sha256             []byte
@@ -300,6 +302,8 @@ func (q *Queries) ListMediaItems(ctx context.Context, id *uuid.UUID) ([]ListMedi
 			&i.MetadataRemoved,
 			&i.Version,
 			&i.UpdatedAt,
+			&i.CaptionDe,
+			&i.CaptionEn,
 			&i.ContentType,
 			&i.SizeBytes,
 			&i.Sha256,
@@ -473,13 +477,15 @@ func (q *Queries) RenameMediaFolder(ctx context.Context, arg RenameMediaFolderPa
 }
 
 const updateMediaItem = `-- name: UpdateMediaItem :execrows
-UPDATE media_items SET name = $1, alt = $2, credit = $3, credit_url = $4,
-    license = $5, license_url = $6, version = version + 1, updated_at = now()
-WHERE id = $7 AND version = $8
+UPDATE media_items SET name = $1, caption_de = $2, caption_en = $3, alt = $4, credit = $5, credit_url = $6,
+    license = $7, license_url = $8, version = version + 1, updated_at = now()
+WHERE id = $9 AND version = $10
 `
 
 type UpdateMediaItemParams struct {
 	Name            string
+	CaptionDe       string
+	CaptionEn       string
 	Alt             []byte
 	Credit          *string
 	CreditUrl       *string
@@ -492,6 +498,8 @@ type UpdateMediaItemParams struct {
 func (q *Queries) UpdateMediaItem(ctx context.Context, arg UpdateMediaItemParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateMediaItem,
 		arg.Name,
+		arg.CaptionDe,
+		arg.CaptionEn,
 		arg.Alt,
 		arg.Credit,
 		arg.CreditUrl,

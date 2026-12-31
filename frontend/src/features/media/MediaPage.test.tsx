@@ -108,6 +108,24 @@ describe('Media page', () => {
     expect(files().getByRole('button', { name: /^poster.png/ })).toHaveFocus();
   });
 
+  it('stores a caption in one language and keeps the other', async () => {
+    wide();
+    const caption = { de: 'Sticken.', en: '' };
+    mockSignage(manager, { ...content, assets: [assetFixture({ caption })] });
+    let sent: unknown;
+    server.use(
+      http.put('*/api/v1/media/:id', async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json(assetFixture({ caption: { ...caption, en: 'Stitch.' }, version: 2 }));
+      }),
+    );
+    renderRoute(<App />, '/signage/media');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^poster.png/ }));
+    await user.type(details().getByLabelText('Caption (English)'), 'Stitch.{Enter}');
+    await waitFor(() => expect(sent).toMatchObject({ caption: { de: 'Sticken.', en: 'Stitch.' } }));
+  });
+
   it('moves the selected files and says that displays follow', async () => {
     const user = await open(manager);
     let body: unknown;
