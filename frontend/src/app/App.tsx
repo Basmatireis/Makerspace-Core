@@ -55,6 +55,7 @@ import {
   OrdersPage,
   OrganizationDetailPage,
   OrganizationsPage,
+  OpenNotificationPage,
   PrintPage,
   PaymentDetailPage,
   PaymentsPage,
@@ -224,6 +225,17 @@ export function App() {
                   <WithPublicFooter>
                     <PrintPage />
                   </WithPublicFooter>
+                </ProtectedRoute>
+              </ColorSchemeRoot>
+            }
+          />
+          {/* Where a tapped push notification arrives. */}
+          <Route
+            path="/open-notification"
+            element={
+              <ColorSchemeRoot>
+                <ProtectedRoute>
+                  <OpenNotificationPage />
                 </ProtectedRoute>
               </ColorSchemeRoot>
             }

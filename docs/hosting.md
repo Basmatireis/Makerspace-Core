@@ -88,6 +88,10 @@ docker compose run --rm --entrypoint /app/admin backend bootstrap-master
 
 Upgrade: back up PostgreSQL, extract the new bundle's `compose.yaml` and `.env.example` over the deployment directory (keep `.env`), `docker compose up -d`. Rollback, retention and the reverse proxy are covered in [operations](operations.md).
 
+#### Push notifications
+
+[Push notifications](notifications.md#push-notifications) need `PUBLIC_BASE_URL` with HTTPS and outbound HTTPS from the backend to `fcm.googleapis.com`, `*.push.apple.com`, `*.push.services.mozilla.com` and `*.notify.windows.com`. Nothing has to be registered with these services.
+
 #### Restricting frontend clients
 
 `FRONTEND_ALLOWED_CLIENTS` makes the bundled nginx answer only listed clients; everyone else gets `403` (with the usual security headers and `Cache-Control: no-store`) before any page, asset, API request or websocket is served. Entries are separated by commas and may be IPv4 or IPv6 addresses, CIDR ranges or hostnames, for example `FRONTEND_ALLOWED_CLIENTS=192.0.2.10, 10.0.0.0/8, proxy.example.org`. Unset or empty allows every client. Loopback inside the container is always allowed, so the healthcheck keeps working.

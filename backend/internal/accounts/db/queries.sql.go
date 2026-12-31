@@ -830,9 +830,10 @@ func (q *Queries) RestorePasswordIdentity(ctx context.Context, id uuid.UUID) err
 }
 
 const revokeSessionsForAccount = `-- name: RevokeSessionsForAccount :exec
+WITH ended_push AS (DELETE FROM push_subscriptions p WHERE p.account_id = $2)
 UPDATE sessions
 SET revoked_at = COALESCE(revoked_at, now()), revocation_reason = COALESCE(revocation_reason, $1)
-WHERE account_id = $2 AND revoked_at IS NULL
+WHERE sessions.account_id = $2 AND revoked_at IS NULL
 `
 
 type RevokeSessionsForAccountParams struct {

@@ -937,8 +937,9 @@ func (q *Queries) RevokeProvisionalSessions(ctx context.Context, sourceAccountID
 }
 
 const revokeSessionsForAccount = `-- name: RevokeSessionsForAccount :exec
+WITH ended_push AS (DELETE FROM push_subscriptions p WHERE p.account_id=$2)
 UPDATE sessions SET revoked_at=COALESCE(revoked_at, now()), revocation_reason=COALESCE(revocation_reason, $1)
-WHERE account_id=$2 AND revoked_at IS NULL
+WHERE sessions.account_id=$2 AND revoked_at IS NULL
 `
 
 type RevokeSessionsForAccountParams struct {
@@ -946,6 +947,7 @@ type RevokeSessionsForAccountParams struct {
 	AccountID uuid.UUID
 }
 
+// Browsers whose session had expired already keep showing push notifications; they end here too.
 func (q *Queries) RevokeSessionsForAccount(ctx context.Context, arg RevokeSessionsForAccountParams) error {
 	_, err := q.db.Exec(ctx, revokeSessionsForAccount, arg.Reason, arg.AccountID)
 	return err

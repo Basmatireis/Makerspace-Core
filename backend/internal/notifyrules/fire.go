@@ -303,7 +303,7 @@ func (d *Dispatcher) buildPlan(
 		if action.Channel == ChannelSignage || action.Channel == ChannelTablet {
 			return addNotice(&plan, step, delay, action, occ.Event, ruleName)
 		}
-		if action.Channel != ChannelInApp && action.Channel != ChannelEmail {
+		if !action.Channel.AddressesPeople() {
 			return nil
 		}
 		people, err := d.resolvePeople(ctx, q, action.Recipients, occ.Event, owner)
@@ -376,7 +376,7 @@ func (d *Dispatcher) fireOccurrence(
 	var plan []stagedAction
 	if opts.Test != nil {
 		for _, action := range def.Actions {
-			if action.Channel != ChannelInApp && action.Channel != ChannelEmail {
+			if !action.Channel.AddressesPeople() {
 				continue
 			}
 			filled, link := fillAction(action, occ.Event, rule.Name)

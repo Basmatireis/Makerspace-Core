@@ -1,5 +1,14 @@
 import { type ComponentType, type FormEvent, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Form, InlineNotification, Link as CarbonLink, PasswordInput, Stack, TextInput } from '@carbon/react';
+import {
+  Button,
+  Checkbox,
+  Form,
+  InlineNotification,
+  Link as CarbonLink,
+  PasswordInput,
+  Stack,
+  TextInput,
+} from '@carbon/react';
 import {
   ArrowRight,
   Email,
@@ -29,6 +38,7 @@ import {
 import { defaultPublicConfiguration, useBranding, usePageTitle } from '../branding/branding';
 import { LegalLinks } from '../branding/LegalLinks';
 import { KioskReturn } from './KioskReturn';
+import { forDays, staySignedInWanted, wantStaySignedIn } from './staySignedIn';
 import { useEmailLinkSignIn } from './useEmailLinkSignIn';
 import type { MachineSceneProps } from './machine-scene/MachineScene';
 
@@ -92,6 +102,7 @@ export function LoginPage() {
     onSecondFactor: setSecondFactor,
   });
   const codeRef = useRef<HTMLInputElement>(null);
+  const [staySignedIn, setStaySignedIn] = useState(staySignedInWanted);
   const [sceneFailed, setSceneFailed] = useState(false);
   const onSceneUnavailable = useCallback(() => setSceneFailed(true), []);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
@@ -394,6 +405,19 @@ export function LoginPage() {
                     )}
                   </Stack>
                 </Form>
+              )}
+
+              {/* Shared devices never keep anybody signed in, and a mailed settings link opens a short session only. */}
+              {!fromKiosk && !forNotificationSettings && branding.staySignedInDays && (
+                <Checkbox
+                  id="login-stay-signed-in"
+                  labelText={`Don’t ask again ${forDays(branding.staySignedInDays)}`}
+                  checked={staySignedIn}
+                  onChange={(_event, { checked }) => {
+                    setStaySignedIn(checked);
+                    wantStaySignedIn(checked);
+                  }}
+                />
               )}
 
               <section className="auth-card__alternatives" aria-labelledby="login-alternatives">

@@ -1179,6 +1179,7 @@ export async function installMachinesJobsApi(page: Page, world: World = createWo
         : (request.postDataJSON() as Record<string, unknown>);
     let match: RegExpMatchArray | null;
 
+    if (path === '/api/v1/auth/devices') return ok(route, { items: [] });
     if (path === '/api/v1/auth/activity' && method === 'POST')
       return ok(route, currentUser(world.permissions, world.restriction).session);
     // The header bell polls the unread count on every page.

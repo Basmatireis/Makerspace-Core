@@ -25,6 +25,7 @@ export function defaultPublicBrandingConfiguration() {
       imprint: { mode: 'internal', href: '/legal/imprint' },
       privacy: { mode: 'internal', href: '/legal/privacy' },
     },
+    staySignedInDays: 30,
     version: 1,
   };
 }

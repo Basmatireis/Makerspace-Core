@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -121,6 +122,8 @@ type PublicAsset struct {
 type Service struct {
 	pool  *pgxpool.Pool
 	files *files.Service
+	// appIcon keeps the drawn home screen icon.
+	appIcon atomic.Pointer[appIcon]
 }
 
 func NewService(pool *pgxpool.Pool, fileService *files.Service) *Service {

@@ -233,6 +233,17 @@ func (q *Queries) CountPrivacyRecords(ctx context.Context, subjectPerson uuid.UU
 	return total, err
 }
 
+const countPushDevices = `-- name: CountPushDevices :one
+SELECT count(*)::bigint FROM push_subscriptions WHERE account_id = $1::uuid
+`
+
+func (q *Queries) CountPushDevices(ctx context.Context, subjectAccount uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countPushDevices, subjectAccount)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countRoomAccess = `-- name: CountRoomAccess :one
 SELECT count(*)::bigint FROM room_access_entries WHERE person_id = $1::uuid
 `
@@ -673,7 +684,7 @@ SELECT jsonb_build_object(
         'createdAt', r.created_at, 'definition', r.definition) ORDER BY r.created_at, r.id)
         FROM notification_rules r WHERE r.owner_account_id = $1::uuid), '[]'::jsonb),
     'channelChoices', COALESCE((SELECT jsonb_agg(jsonb_build_object('rule', r.name, 'inApp', p.in_app,
-        'email', p.email) ORDER BY r.name, r.id)
+        'email', p.email, 'push', p.push) ORDER BY r.name, r.id)
         FROM notification_rule_preferences p JOIN notification_rules r ON r.id = p.rule_id
         WHERE p.account_id = $1::uuid), '[]'::jsonb)
 )::jsonb AS document
@@ -782,6 +793,18 @@ func (q *Queries) ExportPrivacyRecords(ctx context.Context, subjectPerson uuid.U
 	return document, err
 }
 
+const exportPushDevices = `-- name: ExportPushDevices :one
+SELECT COALESCE(jsonb_agg(jsonb_build_object('device', device_label, 'createdAt', created_at, 'lastSeenAt', last_seen_at) ORDER BY created_at), '[]'::jsonb)::jsonb AS document
+FROM push_subscriptions WHERE account_id = $1::uuid
+`
+
+func (q *Queries) ExportPushDevices(ctx context.Context, subjectAccount uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, exportPushDevices, subjectAccount)
+	var document []byte
+	err := row.Scan(&document)
+	return document, err
+}
+
 const exportRoomAccess = `-- name: ExportRoomAccess :one
 SELECT COALESCE(jsonb_agg(jsonb_build_object('hasAccess', e.has_access, 'note', e.note, 'recordedAt', e.recorded_at) ORDER BY e.recorded_at), '[]'::jsonb)::jsonb AS document
 FROM room_access_entries e WHERE e.person_id = $1::uuid
@@ -810,7 +833,7 @@ func (q *Queries) ExportScimMappings(ctx context.Context, subjectPerson uuid.UUI
 
 const exportSessions = `-- name: ExportSessions :one
 SELECT COALESCE(jsonb_agg(jsonb_build_object(
-    'authMethod', s.auth_method, 'createdAt', s.created_at, 'lastSeenAt', s.last_seen_at, 'authenticatedAt', s.authenticated_at,
+    'authMethod', s.auth_method, 'device', s.device_label, 'createdAt', s.created_at, 'lastSeenAt', s.last_seen_at, 'authenticatedAt', s.authenticated_at,
     'revokedAt', s.revoked_at, 'revocationReason', s.revocation_reason, 'restriction', s.restriction) ORDER BY s.created_at), '[]'::jsonb)::jsonb AS document
 FROM sessions s WHERE s.account_id = $1::uuid
 `

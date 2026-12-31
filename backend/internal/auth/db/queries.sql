@@ -30,23 +30,23 @@ SELECT EXISTS (
 INSERT INTO sessions (id, account_id, auth_identity_id, token_digest, csrf_digest, auth_method,
   base_assurance, current_assurance, authenticated_assurance, mfa_setup_required, authenticated_at,
   idle_expires_at, absolute_expires_at, managed_device_id, session_policy_id, session_policy_version,
-  idle_timeout_seconds, post_session_destination, restriction)
+  idle_timeout_seconds, post_session_destination, restriction, device_label)
 VALUES (sqlc.arg(id), sqlc.arg(account_id), sqlc.arg(auth_identity_id)::uuid, sqlc.arg(token_digest), sqlc.arg(csrf_digest), sqlc.arg(auth_method),
   sqlc.arg(assurance), sqlc.arg(assurance), sqlc.arg(assurance), sqlc.arg(mfa_setup_required), now(),
   sqlc.arg(idle_expires_at), sqlc.arg(absolute_expires_at), sqlc.narg(managed_device_id), sqlc.narg(session_policy_id),
   sqlc.arg(session_policy_version), sqlc.arg(idle_timeout_seconds), sqlc.arg(post_session_destination),
-  sqlc.narg(restriction))
+  sqlc.narg(restriction), sqlc.narg(device_label))
 RETURNING id;
 
 -- name: CreatePasskeySession :one
 INSERT INTO sessions (id, account_id, webauthn_credential_id, token_digest, csrf_digest, auth_method,
   base_assurance, current_assurance, authenticated_assurance, authenticated_at,
   idle_expires_at, absolute_expires_at, managed_device_id, session_policy_id, session_policy_version,
-  idle_timeout_seconds, post_session_destination)
+  idle_timeout_seconds, post_session_destination, device_label)
 VALUES (sqlc.arg(id), sqlc.arg(account_id), sqlc.arg(webauthn_credential_id)::uuid, sqlc.arg(token_digest), sqlc.arg(csrf_digest), 'passkey',
   'strong_mfa', 'strong_mfa', 'strong_mfa', now(),
   sqlc.arg(idle_expires_at), sqlc.arg(absolute_expires_at), sqlc.narg(managed_device_id), sqlc.narg(session_policy_id),
-  sqlc.arg(session_policy_version), sqlc.arg(idle_timeout_seconds), sqlc.arg(post_session_destination))
+  sqlc.arg(session_policy_version), sqlc.arg(idle_timeout_seconds), sqlc.arg(post_session_destination), sqlc.narg(device_label))
 RETURNING id;
 
 -- name: CreateOIDCSession :one
@@ -54,14 +54,16 @@ INSERT INTO sessions (
     id, account_id, auth_identity_id, token_digest, csrf_digest, auth_method,
     base_assurance, current_assurance, authenticated_assurance, mfa_setup_required, authenticated_at,
     idle_expires_at, absolute_expires_at,
-    managed_device_id, session_policy_id, session_policy_version, idle_timeout_seconds, post_session_destination
+    managed_device_id, session_policy_id, session_policy_version, idle_timeout_seconds, post_session_destination,
+    device_label
 )
 VALUES (
     sqlc.arg(id), sqlc.arg(account_id), sqlc.arg(auth_identity_id)::uuid, sqlc.arg(token_digest),
     sqlc.arg(csrf_digest), 'oidc', sqlc.arg(assurance), sqlc.arg(assurance), sqlc.arg(assurance),
     sqlc.arg(mfa_setup_required), sqlc.arg(authenticated_at),
     sqlc.arg(idle_expires_at), sqlc.arg(absolute_expires_at), sqlc.narg(managed_device_id), sqlc.narg(session_policy_id),
-    sqlc.arg(session_policy_version), sqlc.arg(idle_timeout_seconds), sqlc.arg(post_session_destination)
+    sqlc.arg(session_policy_version), sqlc.arg(idle_timeout_seconds), sqlc.arg(post_session_destination),
+    sqlc.narg(device_label)
 )
 RETURNING *;
 
@@ -121,12 +123,18 @@ UPDATE sessions SET revoked_at = COALESCE(revoked_at, now()), revocation_reason 
 WHERE id = sqlc.arg(id);
 
 -- name: RevokeSessionsForAccount :exec
+-- Browsers whose session had expired already keep showing push notifications; they end here too.
+WITH ended_push AS (DELETE FROM push_subscriptions p WHERE p.account_id = sqlc.arg(account_id))
 UPDATE sessions SET revoked_at = COALESCE(revoked_at, now()), revocation_reason = COALESCE(revocation_reason, sqlc.arg(reason))
-WHERE account_id = sqlc.arg(account_id) AND revoked_at IS NULL;
+WHERE sessions.account_id = sqlc.arg(account_id) AND revoked_at IS NULL;
 
 -- name: RevokeOtherSessionsForAccount :exec
+WITH ended_push AS (
+  DELETE FROM push_subscriptions p
+  WHERE p.account_id = sqlc.arg(account_id) AND p.session_id IS DISTINCT FROM sqlc.arg(current_session_id)::uuid
+)
 UPDATE sessions SET revoked_at = COALESCE(revoked_at, now()), revocation_reason = COALESCE(revocation_reason, sqlc.arg(reason))
-WHERE account_id = sqlc.arg(account_id) AND id <> sqlc.arg(current_session_id) AND revoked_at IS NULL;
+WHERE sessions.account_id = sqlc.arg(account_id) AND sessions.id <> sqlc.arg(current_session_id) AND revoked_at IS NULL;
 
 -- name: DeleteExpiredSessions :execrows
 DELETE FROM sessions WHERE absolute_expires_at < sqlc.arg(before_time)
@@ -525,3 +533,51 @@ WHERE account_id = sqlc.arg(account_id) AND failed_at > sqlc.arg(since)::timesta
 -- name: DeletePasswordCredential :exec
 -- Removes only the password of a login email identity that also signs in with an emailed code.
 DELETE FROM password_credentials WHERE auth_identity_id = sqlc.arg(auth_identity_id);
+
+-- name: GetRememberedDays :one
+SELECT remembered_days FROM session_policies WHERE is_default LIMIT 1;
+
+-- name: RememberSession :one
+-- Keeps the caller's own session on this device for longer. Never a shared device or a restricted session.
+UPDATE sessions SET remembered = true, idle_timeout_seconds = sqlc.arg(idle_timeout_seconds),
+  absolute_expires_at = sqlc.arg(absolute_expires_at),
+  idle_expires_at = LEAST(now() + make_interval(secs => sqlc.arg(idle_timeout_seconds)::integer), sqlc.arg(absolute_expires_at)),
+  last_seen_at = now()
+WHERE id = sqlc.arg(id) AND revoked_at IS NULL AND managed_device_id IS NULL AND restriction IS NULL
+RETURNING idle_expires_at, absolute_expires_at, post_session_destination;
+
+-- name: ListOwnDevices :many
+-- The browsers an account is signed in with in the app, and those that only still show its push notifications because
+-- their session expired. The website's sessions are not listed.
+SELECT s.id, true AS signed_in, s.device_label, md.name AS managed_device_name, s.created_at, s.last_seen_at,
+  s.remembered, EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.session_id = s.id) AS push
+FROM sessions s LEFT JOIN managed_devices md ON md.id = s.managed_device_id
+WHERE s.account_id = sqlc.arg(account_id) AND s.revoked_at IS NULL AND s.restriction IS NULL
+  AND s.idle_expires_at > now() AND s.absolute_expires_at > now()
+UNION ALL
+SELECT p.id, false, p.device_label, NULL, p.created_at, p.last_seen_at, false, true
+FROM push_subscriptions p LEFT JOIN sessions s ON s.id = p.session_id AND s.revoked_at IS NULL
+  AND s.idle_expires_at > now() AND s.absolute_expires_at > now()
+WHERE p.account_id = sqlc.arg(account_id) AND s.id IS NULL
+ORDER BY last_seen_at DESC, id;
+
+-- name: RevokeOwnSession :execrows
+UPDATE sessions SET revoked_at = now(), revocation_reason = 'device_removed'
+WHERE id = sqlc.arg(id) AND account_id = sqlc.arg(account_id) AND restriction IS NULL AND revoked_at IS NULL;
+
+-- name: DeleteOwnPushSubscription :execrows
+DELETE FROM push_subscriptions WHERE id = sqlc.arg(id) AND account_id = sqlc.arg(account_id);
+
+-- name: ContinueDevice :one
+-- The session that replaces another one in the same browser takes over its push notifications and how long it lasts.
+WITH moved_push AS (
+  UPDATE push_subscriptions p SET session_id = sqlc.arg(new_session_id)::uuid
+  WHERE p.session_id = sqlc.arg(old_session_id)::uuid
+)
+UPDATE sessions n SET remembered = o.remembered,
+  idle_timeout_seconds = CASE WHEN o.remembered THEN o.idle_timeout_seconds ELSE n.idle_timeout_seconds END,
+  absolute_expires_at = CASE WHEN o.remembered THEN o.absolute_expires_at ELSE n.absolute_expires_at END,
+  idle_expires_at = CASE WHEN o.remembered THEN o.idle_expires_at ELSE n.idle_expires_at END
+FROM sessions o
+WHERE n.id = sqlc.arg(new_session_id) AND o.id = sqlc.arg(old_session_id)
+RETURNING n.idle_expires_at, n.absolute_expires_at;

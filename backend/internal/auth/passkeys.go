@@ -548,6 +548,7 @@ func (s *Service) createPasskeySession(
 		ManagedDeviceID: policy.ManagedDeviceID, SessionPolicyID: policy.ID, SessionPolicyVersion: policy.Version,
 		IdleTimeoutSeconds:     int32(policy.IdleTimeout / time.Second),
 		PostSessionDestination: policy.PostSessionDestination,
+		DeviceLabel:            deviceLabelFromContext(ctx),
 	}); err != nil {
 		return Session{}, err
 	}

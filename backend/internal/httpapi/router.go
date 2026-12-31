@@ -35,6 +35,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/scheduler"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/printerconnectors"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/privacy"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/push"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/runrecordings"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/surveys"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/visitfiles"
@@ -223,6 +224,17 @@ func NewApplicationWithRelay(
 		ID: "inbox.mail_delivery", Interval: inbox.MailDeliveryInterval, RunAtStart: true,
 		Run: func(ctx context.Context) (scheduler.Summary, error) {
 			sent, err := server.noticeMail.Deliver(ctx, inbox.MailDeliveryBatch)
+			return scheduler.Summary{"sent": sent}, err
+		},
+	})
+	jobs.Add(scheduler.Job{
+		ID: "push.delivery", Interval: push.DeliveryInterval,
+		Enabled: func(ctx context.Context) (bool, time.Duration, error) {
+			due, err := server.push.HasDue(ctx)
+			return due, 0, err
+		},
+		Run: func(ctx context.Context) (scheduler.Summary, error) {
+			sent, err := server.push.Deliver(ctx)
 			return scheduler.Summary{"sent": sent}, err
 		},
 	})
@@ -575,6 +587,7 @@ func (s *Server) authenticationMiddleware(next http.Handler, logger *slog.Logger
 			ctx = context.WithValue(ctx, visitorDeviceContextKey, *device)
 		}
 		ctx = auth.WithManagedDeviceContext(ctx, managedDeviceID)
+		ctx = auth.WithDeviceLabel(ctx, deviceName(r.UserAgent()))
 		r = r.WithContext(ctx)
 		if isSignagePlayerPath(r.URL.Path) {
 			// Player routes accept the credential of a signage player device and nothing else: never a user session.

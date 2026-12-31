@@ -441,7 +441,7 @@ func (s *Server) SetOwnNotificationRulePreference(
 		return nil, invalidRequest("request body is required")
 	}
 	if err := s.notifyRules.SetRulePreference(
-		ctx, p, r.RuleId, notifyrules.Preference{InApp: r.Body.InApp, Email: r.Body.Email}, requestIDPointer(ctx),
+		ctx, p, r.RuleId, notifyrules.Preference{InApp: r.Body.InApp, Email: r.Body.Email, Push: r.Body.Push}, requestIDPointer(ctx),
 	); err != nil {
 		return nil, err
 	}
@@ -477,7 +477,7 @@ func (s *Server) SetPersonNotificationRulePreference(
 		return nil, invalidRequest("request body is required")
 	}
 	if err := s.notifyRules.SetPersonRulePreference(
-		ctx, p, r.PersonId, r.RuleId, notifyrules.Preference{InApp: r.Body.InApp, Email: r.Body.Email},
+		ctx, p, r.PersonId, r.RuleId, notifyrules.Preference{InApp: r.Body.InApp, Email: r.Body.Email, Push: r.Body.Push},
 		requestIDPointer(ctx),
 	); err != nil {
 		return nil, err
@@ -667,6 +667,7 @@ type runResultJSON struct {
 	Sent struct {
 		InApp int `json:"inApp"`
 		Email int `json:"email"`
+		Push  int `json:"push"`
 	} `json:"sent"`
 	ItemsExamined int `json:"itemsExamined"`
 	Matched       int `json:"matched"`
@@ -674,7 +675,7 @@ type runResultJSON struct {
 
 func runResultDTO(result notifyrules.RunResult) (openapi.NotificationRuleRunResult, error) {
 	var payload runResultJSON
-	payload.Sent.InApp, payload.Sent.Email = result.SentInApp, result.SentEmail
+	payload.Sent.InApp, payload.Sent.Email, payload.Sent.Push = result.SentInApp, result.SentEmail, result.SentPush
 	payload.ItemsExamined, payload.Matched = result.Examined, result.Fired
 	return convertJSON[openapi.NotificationRuleRunResult](payload)
 }

@@ -65,7 +65,7 @@ export function OwnRulesGroup({ catalog, rules }: { catalog: NotificationCatalog
   return (
     <>
       <TableBody>
-        <NotificationGroupHead title="Your own" />
+        <NotificationGroupHead title="Your own" columns={4} />
         {rules.map((rule) => (
           <TableRow key={rule.id}>
             <TableCell>
@@ -74,7 +74,7 @@ export function OwnRulesGroup({ catalog, rules }: { catalog: NotificationCatalog
                 <small>{summaryText(catalog, rule.definition)}</small>
               </span>
             </TableCell>
-            <TableCell colSpan={2} className="mn-table__own">
+            <TableCell colSpan={3} className="mn-table__own">
               <span>
                 <Toggle
                   id={`mn-own-${rule.id}`}

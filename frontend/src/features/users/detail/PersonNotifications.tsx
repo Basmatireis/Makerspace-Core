@@ -38,8 +38,12 @@ export function PersonNotifications({ person, canManage }: { person: Person; can
   const notify = useNotify();
   const query = useQuery(personNotificationSettingsOptions(person.id));
   const preference = useMutation({
-    mutationFn: (change: { ruleId: string; name: string; inApp: boolean; email: boolean }) =>
-      setPersonNotificationRulePreference(person.id, change.ruleId, { inApp: change.inApp, email: change.email }),
+    mutationFn: (change: { ruleId: string; name: string; inApp: boolean; email: boolean; push?: boolean }) =>
+      setPersonNotificationRulePreference(person.id, change.ruleId, {
+        inApp: change.inApp,
+        email: change.email,
+        push: change.push,
+      }),
     onSuccess: (_result, change) => notify({ kind: 'success', title: 'Saved', subtitle: change.name }),
     onError: (error) => notify({ kind: 'error', title: 'Change not saved', subtitle: failureText(error) }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: personNotificationSettingsKey(person.id) }),
@@ -69,6 +73,7 @@ export function PersonNotifications({ person, canManage }: { person: Person; can
       <NotificationsView
         settings={query.data.settings}
         personName={person.firstName}
+        push={person.roles.some((role) => role.systemKey !== 'visitor')}
         onRule={canManage ? (change) => preference.mutate(change) : undefined}
       />
     </>

@@ -1342,6 +1342,7 @@ type NotificationRulePreference struct {
 	InApp     bool
 	Email     bool
 	UpdatedAt time.Time
+	Push      *bool
 }
 
 type NotificationRuleRun struct {
@@ -2217,6 +2218,37 @@ type ProcessMeasure struct {
 	Position  int32
 }
 
+type PushKey struct {
+	Singleton            bool
+	PublicKey            string
+	PrivateKeyCiphertext []byte
+	CreatedAt            time.Time
+}
+
+type PushOutbox struct {
+	ID             uuid.UUID
+	SubscriptionID uuid.UUID
+	FiringID       *uuid.UUID
+	Title          string
+	Body           string
+	Link           *string
+	Attempts       int32
+	NextAttemptAt  time.Time
+	CreatedAt      time.Time
+}
+
+type PushSubscription struct {
+	ID          uuid.UUID
+	AccountID   uuid.UUID
+	SessionID   *uuid.UUID
+	Endpoint    string
+	P256dh      string
+	AuthSecret  string
+	DeviceLabel *string
+	CreatedAt   time.Time
+	LastSeenAt  time.Time
+}
+
 type Role struct {
 	ID                   uuid.UUID
 	Name                 string
@@ -2341,6 +2373,8 @@ type Session struct {
 	MfaSetupRequired       bool
 	WebauthnCredentialID   *uuid.UUID
 	Restriction            *string
+	DeviceLabel            *string
+	Remembered             bool
 }
 
 type SessionPolicy struct {
@@ -2353,6 +2387,7 @@ type SessionPolicy struct {
 	Version                 int64
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
+	RememberedDays          *int32
 }
 
 type SignageAnnouncement struct {

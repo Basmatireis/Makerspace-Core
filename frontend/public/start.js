@@ -8,7 +8,7 @@
   const standalone =
     light ||
     is(
-      'login|reset-password|sign-in-link|complete-invitation|verify-email|lab-rules/confirm|prints|notification-settings',
+      'login|reset-password|sign-in-link|complete-invitation|verify-email|lab-rules/confirm|prints|notification-settings|open-notification',
     );
   root.dataset.start = standalone ? 'page' : 'app';
   if (light) return;

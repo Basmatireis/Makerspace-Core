@@ -38,4 +38,11 @@ export interface SessionPolicyInput {
   absoluteLifetimeSeconds: number;
   postSessionDestination: PostSessionDestination;
   isDefault: boolean;
+  /**
+     * How many days after the last use people stay signed in on their own device when they ask for it (90 days in total at most). Null does not offer it. Only the default policy uses it.
+     * @minimum 1
+     * @maximum 90
+     * @nullable
+     */
+  rememberedDays?: number | null;
 }

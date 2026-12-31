@@ -1,10 +1,11 @@
 import { http, HttpResponse } from 'msw';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { PermissionId } from '../../api/generated/models';
 import { App } from '../../app/App';
 import { currentUserFixture } from '../../test/fixtures';
+import { BrandingProvider, defaultPublicConfiguration } from '../branding/branding';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
 
@@ -16,6 +17,7 @@ const policy = {
   absoluteLifetimeSeconds: 43200,
   postSessionDestination: 'visitor_terminal' as const,
   isDefault: false,
+  rememberedDays: null,
   version: 1,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -83,6 +85,45 @@ describe('Session policies', () => {
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Save policy' }));
     expect(await screen.findByText('Policy saved')).toBeInTheDocument();
-    expect(saved).toMatchObject({ name: 'Entrance terminal', expectedVersion: 1 });
+    expect(saved).toMatchObject({ name: 'Entrance terminal', expectedVersion: 1, rememberedDays: null });
+  });
+
+  it('sets how long people stay signed in only in the default policy', async () => {
+    let saved: unknown;
+    let configurationsLoaded = 0;
+    server.use(
+      http.get('*/api/v1/public/config', () => {
+        configurationsLoaded += 1;
+        return HttpResponse.json(defaultPublicConfiguration);
+      }),
+      http.get('*/api/v1/auth/me', () =>
+        HttpResponse.json(currentUserFixture([PermissionId.session_policiesmanage, PermissionId.managed_devicesread])),
+      ),
+      http.get('*/api/v1/session-policies', () =>
+        HttpResponse.json({ items: [{ ...policy, name: 'Private devices', isDefault: true, rememberedDays: 30 }] }),
+      ),
+      http.get('*/api/v1/managed-devices', () => HttpResponse.json({ items: [], nextCursor: null })),
+      http.put('*/api/v1/session-policies/:id', async ({ request }) => {
+        saved = await request.json();
+        return HttpResponse.json(policy);
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(
+      <BrandingProvider>
+        <App />
+      </BrandingProvider>,
+      '/settings/session-policies',
+    );
+    await user.click(await screen.findByRole('button', { name: 'Private devices' }));
+    const loadedBefore = configurationsLoaded;
+    const dialog = await screen.findByRole('dialog');
+    const days = within(dialog).getByLabelText('Stay signed in, in days');
+    expect(days).toHaveValue(30);
+    await user.clear(days);
+    await user.type(days, '14');
+    await user.click(within(dialog).getByRole('button', { name: 'Save policy' }));
+    await waitFor(() => expect(saved).toMatchObject({ rememberedDays: 14 }));
+    await waitFor(() => expect(configurationsLoaded).toBeGreaterThan(loadedBefore));
   });
 });

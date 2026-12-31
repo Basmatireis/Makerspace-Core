@@ -39,6 +39,8 @@ import {
   delayOptions,
   levels,
   placeholderChoices,
+  hasEmailAction,
+  reachesPeople,
   signageTones,
   tabletModes,
   toastSecondsOptions,
@@ -468,7 +470,9 @@ export function ActionCard(props: Props) {
     onRemove,
   } = props;
   const Icon = channelIcons[action.channel] ?? Notification;
-  const people = action.channel === 'in_app' || action.channel === 'email';
+  const people = reachesPeople(action.channel);
+  // Its own e-mail replaces the one to people without push.
+  const mailsAnyway = hasEmailAction(definition);
   return (
     <Tile className="nc-action" aria-label={channelLabel(action.channel)}>
       <div className="nc-action__head">
@@ -527,6 +531,15 @@ export function ActionCard(props: Props) {
             options={action.inApp}
             acknowledgeStops={acknowledgeStops}
             onChange={(inApp) => onChange({ ...action, inApp })}
+          />
+        )}
+        {action.channel === 'push' && !mailsAnyway && (
+          <Checkbox
+            id={`${id}-push-email`}
+            labelText="E-mail to people without push"
+            helperText="Everybody turns push notifications on in their own profile, on their own phone or computer."
+            checked={Boolean(action.push?.emailWithoutDevice)}
+            onChange={(_event, { checked }) => onChange({ ...action, push: { emailWithoutDevice: checked } })}
           />
         )}
         {action.channel === 'signage' && (

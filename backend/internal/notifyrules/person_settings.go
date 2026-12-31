@@ -156,7 +156,7 @@ func (s *Service) setRulePreference(
 		if target.accountID == nil {
 			return personHasNoAccount()
 		}
-		if row.Mandatory && !preference.InApp && !preference.Email {
+		if row.Mandatory && preference.muted() {
 			return mandatoryNotification()
 		}
 		current, reaches, err := s.currentChannels(ctx, queries, target, row.ID)
@@ -166,12 +166,18 @@ func (s *Service) setRulePreference(
 		if !reaches {
 			return apperror.NotFound
 		}
-		if current == preference {
+		pushChanged := preference.Push != nil && *current.Push != *preference.Push
+		if current.InApp == preference.InApp && current.Email == preference.Email && !pushChanged {
 			return nil
+		}
+		// An "off" nobody chose must not be stored: the rule may start to use push later.
+		var chosenPush *bool
+		if pushChanged || (preference.Push != nil && *preference.Push) {
+			chosenPush = preference.Push
 		}
 		if err := queries.UpsertPreference(ctx, notifyrulesdb.UpsertPreferenceParams{
 			AccountID: *target.accountID, RuleID: ruleID, InApp: preference.InApp, Email: preference.Email,
-			Now: s.now(),
+			Push: chosenPush, Now: s.now(),
 		}); err != nil {
 			return err
 		}
@@ -182,12 +188,18 @@ func (s *Service) setRulePreference(
 		if current.Email != preference.Email {
 			changed = append(changed, "email")
 		}
+		if pushChanged {
+			changed = append(changed, "push")
+		}
 		event := auditEvent(actor, "notification_preference.changed", "notification_rule", ruleID, requestID, changed)
 		event.Metadata = map[string]any{"personId": target.personID.String()}
 		if err := audit.Write(ctx, tx, event); err != nil {
 			return err
 		}
 		line := row.Name + ": e-mail " + onOff(preference.Email) + ", in-app " + onOff(preference.InApp)
+		if pushChanged {
+			line += ", push " + onOff(*preference.Push)
+		}
 		return s.settingsChanged(ctx, tx, actor, target.personID, []string{line}, false)
 	})
 }
@@ -207,8 +219,9 @@ func (s *Service) currentChannels(
 	for _, candidate := range reaching {
 		if candidate.RuleID == ruleID {
 			channels := candidate.EffectiveChannels
+			push := slices.Contains(channels, ChannelPush)
 			return Preference{
-				InApp: slices.Contains(channels, ChannelInApp), Email: slices.Contains(channels, ChannelEmail),
+				InApp: slices.Contains(channels, ChannelInApp), Email: slices.Contains(channels, ChannelEmail), Push: &push,
 			}, true, nil
 		}
 	}

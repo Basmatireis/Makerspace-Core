@@ -57,6 +57,13 @@ ALTER TABLE cash_counts ENABLE TRIGGER USER;
 -- name: EnableInventoryTransactionGuards :exec
 ALTER TABLE inventory_transactions ENABLE TRIGGER USER;
 
+-- name: DeletePushSubscriptions :exec
+-- Staging must never reach people's phones.
+DELETE FROM push_subscriptions;
+
+-- name: DeletePushKeys :exec
+DELETE FROM push_keys;
+
 -- name: DeleteSessions :exec
 DELETE FROM sessions;
 

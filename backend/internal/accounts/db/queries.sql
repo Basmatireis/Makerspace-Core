@@ -142,9 +142,10 @@ UPDATE password_credentials SET reset_required = true, changed_at = now()
 WHERE auth_identity_id = sqlc.arg(auth_identity_id);
 
 -- name: RevokeSessionsForAccount :exec
+WITH ended_push AS (DELETE FROM push_subscriptions p WHERE p.account_id = sqlc.arg(account_id))
 UPDATE sessions
 SET revoked_at = COALESCE(revoked_at, now()), revocation_reason = COALESCE(revocation_reason, sqlc.arg(reason))
-WHERE account_id = sqlc.arg(account_id) AND revoked_at IS NULL;
+WHERE sessions.account_id = sqlc.arg(account_id) AND revoked_at IS NULL;
 
 -- name: DeletePasswordResetForAccount :exec
 DELETE FROM password_reset_tokens WHERE account_id = sqlc.arg(account_id);

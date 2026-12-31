@@ -19,6 +19,7 @@ export default tseslint.config(
       globals: { document: 'readonly', location: 'readonly', localStorage: 'readonly', matchMedia: 'readonly' },
     },
   },
+  { files: ['public/push-sw.js'], languageOptions: { globals: { self: 'readonly' } } },
   ...tseslint.configs.recommended,
   {
     files: ['**/*.{ts,tsx}'],

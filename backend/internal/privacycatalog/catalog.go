@@ -43,6 +43,7 @@ const (
 	PrinterTelemetry       privacy.CategoryID = "printing.telemetry"
 	RunTimelapses          privacy.CategoryID = "runrecordings.timelapses"
 	InboxNotifications     privacy.CategoryID = "inbox.notifications"
+	PushDevices            privacy.CategoryID = "push.devices"
 	GuideProgress          privacy.CategoryID = "guides.progress"
 	AccountPreferences     privacy.CategoryID = "accounts.preferences"
 	CalendarFeeds          privacy.CategoryID = "calendar.feeds"
@@ -126,11 +127,11 @@ func declarations() []privacy.Definition {
 		},
 		{
 			ID: AuthSessions, Owner: Identity, Name: "Sessions and sign-in state",
-			Description:    "Session and CSRF digests, password-reset tokens, delivery addresses and codes of sign-in challenges, and throttle keys.",
-			Contains:       "Session and CSRF digests, password-reset tokens, challenge codes and their delivery addresses, throttle keys",
+			Description:    "Session and CSRF digests, the browser and system of a session, password-reset tokens, delivery addresses and codes of sign-in challenges, and throttle keys.",
+			Contains:       "Session and CSRF digests, browser and system names, password-reset tokens, challenge codes and their delivery addresses, throttle keys",
 			ErasureOutcome: privacy.ErasureErased,
 			Fields: []string{
-				"sessions.token_digest", "sessions.csrf_digest", "password_reset_tokens.token_digest",
+				"sessions.token_digest", "sessions.csrf_digest", "sessions.device_label", "password_reset_tokens.token_digest",
 				"auth_challenges.delivery_address", "auth_challenges.code_digest",
 				"auth_challenges.request_digest", "auth_challenges.request_device", "auth_rate_limits.key_digest",
 				"pin_login_throttles.key_digest", "email_code_failures.*",
@@ -500,6 +501,20 @@ func declarations() []privacy.Definition {
 			Actions:        []privacy.Action{privacy.ActionDelete},
 			Subject:        privacy.SubjectAccount,
 			Legacy:         &privacy.LegacyDefault{Trigger: privacy.TriggerCreatedAt, Period: 90 * day, Action: privacy.ActionDelete, Source: "lazy sweep on read (code)", Automatic: true},
+		},
+		{
+			ID: PushDevices, Owner: Platform, Name: "Push notification devices",
+			Description:    "Browsers a person turned push notifications on in: the address and keys the browser's push service gave out, the browser and system name, and messages waiting to be sent.",
+			Contains:       "Push service addresses and keys, browser and system names, titles and bodies of waiting messages, per account",
+			ErasureOutcome: privacy.ErasureErased,
+			Fields:         []string{"push_subscriptions.*", "push_outbox.*"},
+			Triggers:       []privacy.Trigger{privacy.TriggerLastUsedAt},
+			Actions:        []privacy.Action{privacy.ActionDelete},
+			Subject:        privacy.SubjectAccount,
+			Legacy: &privacy.LegacyDefault{
+				Trigger: privacy.TriggerLastUsedAt, Period: 180 * day, Action: privacy.ActionDelete,
+				Source: "push notifications (code)", Automatic: true,
+			},
 		},
 		{
 			ID: GuideProgress, Owner: Platform, Name: "Guided tour progress",

@@ -29,6 +29,7 @@ const configured: PublicConfiguration = {
     privacy: { mode: 'external', href: 'https://example.test/privacy' },
   },
   timeZone: 'Europe/Berlin',
+  staySignedInDays: 30,
   version: 7,
 };
 

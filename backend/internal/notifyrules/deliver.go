@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	notifyrulesdb "github.com/Basmatireis/Makerspace-Core/backend/internal/notifyrules/db"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/google/uuid"
@@ -19,6 +20,9 @@ import (
 const onlineWindow = 2 * time.Minute
 
 const statusSkippedOffline = "skipped_offline"
+
+// statusSkippedNoDevice marks a person who has push notifications on nowhere.
+const statusSkippedNoDevice = "skipped_no_device"
 
 // statusWaiting marks a person whose in-app notification waits until the person opens the application.
 const statusWaiting = "waiting"
@@ -57,7 +61,7 @@ func channelDecision(consentNeeded, granted bool, pref *Preference, mandatory bo
 	}
 	if pref != nil {
 		effective := effectivePreference(*pref, mandatory)
-		if (channel == ChannelInApp && !effective.InApp) || (channel == ChannelEmail && !effective.Email) {
+		if !effective.wants(channel) {
 			return false, statusSkippedMuted
 		}
 	}
@@ -65,10 +69,30 @@ func channelDecision(consentNeeded, granted bool, pref *Preference, mandatory bo
 }
 
 func effectivePreference(pref Preference, mandatory bool) Preference {
-	if mandatory && !pref.InApp && !pref.Email {
+	if mandatory && pref.muted() {
 		return Preference{InApp: true, Email: true}
 	}
 	return pref
+}
+
+// muted says whether the person switched every channel off.
+func (p Preference) muted() bool { return !p.InApp && !p.Email && (p.Push == nil || !*p.Push) }
+
+// wants says whether the choice leaves an action of the rule on the channel on. Without a choice about push the rule's
+// push action stands, unless the person muted the rule.
+func (p Preference) wants(channel Channel) bool {
+	switch channel {
+	case ChannelInApp:
+		return p.InApp
+	case ChannelEmail:
+		return p.Email
+	case ChannelPush:
+		if p.Push == nil {
+			return !p.muted()
+		}
+		return *p.Push
+	}
+	return true
 }
 
 // addedChannels lists the channels a person asked for that the rule's own actions do not use: somebody who switched
@@ -84,6 +108,9 @@ func addedChannels(pref *Preference, mandatory bool, channel Channel, used map[C
 	}
 	if channel != ChannelEmail && effective.Email && !used[ChannelEmail] {
 		added = append(added, ChannelEmail)
+	}
+	if channel != ChannelPush && effective.Push != nil && *effective.Push && !used[ChannelPush] {
+		added = append(added, ChannelPush)
 	}
 	return added
 }
@@ -113,7 +140,7 @@ func (d *Dispatcher) deliver(
 		return d.deliverSignage(ctx, q, runtime, in, now)
 	case ChannelTablet:
 		return d.deliverTablet(ctx, q, runtime, in, now)
-	case ChannelInApp, ChannelEmail:
+	case ChannelInApp, ChannelEmail, ChannelPush:
 	default:
 		return nil
 	}
@@ -154,6 +181,10 @@ func (d *Dispatcher) deliver(
 	if err != nil {
 		return err
 	}
+	team, subscriptions, err := pushSubscriptions(ctx, q, channel, prefs, people)
+	if err != nil {
+		return err
+	}
 	mailEnabled, mailChecked := false, false
 	mailOn := func() (bool, error) {
 		if !mailChecked {
@@ -178,7 +209,17 @@ func (d *Dispatcher) deliver(
 	inAppAccounts := map[uuid.UUID][]uuid.UUID{}
 
 	var rows []recipientRow
-	var inAppPeople, mailPeople []uuid.UUID
+	var inAppPeople, mailPeople, pushPeople []uuid.UUID
+	queueMail := func(person uuid.UUID, reach *target) error {
+		if !reach.hasEmail {
+			return nil
+		}
+		on, err := mailOn()
+		if on {
+			mailPeople = append(mailPeople, person)
+		}
+		return err
+	}
 	for _, person := range people {
 		reach := targets[person]
 		if reach == nil {
@@ -197,7 +238,8 @@ func (d *Dispatcher) deliver(
 			rows = append(rows, recipientRow{person: person, channel: channel, status: status})
 		}
 		if status != statusSkippedConsent && !in.Fallback && !in.Late {
-			channels = append(channels, addedChannels(pref, runtime.Mandatory, channel, runtime.Channels)...)
+			added := addedChannels(pref, runtime.Mandatory, channel, runtime.Channels)
+			channels = append(channels, runtime.claimAdded(person, channel, added)...)
 		}
 		if len(channels) == 0 {
 			continue
@@ -234,16 +276,21 @@ func (d *Dispatcher) deliver(
 					inAppPeople = append(inAppPeople, person)
 					inAppAccounts[person] = accounts
 				}
-			case ChannelEmail:
-				if !reach.hasEmail {
+			case ChannelPush:
+				if len(subscriptions[person]) > 0 {
+					pushPeople = append(pushPeople, person)
 					continue
 				}
-				on, err := mailOn()
-				if err != nil {
+				if !mailsWithoutDevice(in.Action, runtime, pref, slices.Contains(team, person)) {
+					rows = append(rows, recipientRow{person: person, channel: ChannelPush, status: statusSkippedNoDevice})
+					continue
+				}
+				if err := queueMail(person, reach); err != nil {
 					return err
 				}
-				if on {
-					mailPeople = append(mailPeople, person)
+			case ChannelEmail:
+				if err := queueMail(person, reach); err != nil {
+					return err
 				}
 			}
 		}
@@ -255,6 +302,7 @@ func (d *Dispatcher) deliver(
 		}
 		runtime.Stats.Sent[ChannelInApp] += len(inAppPeople)
 		runtime.Stats.Sent[ChannelEmail] += len(mailPeople)
+		runtime.Stats.Sent[ChannelPush] += len(pushPeople)
 	}
 	sentStatus := statusSent
 	if in.Fallback {
@@ -294,6 +342,18 @@ func (d *Dispatcher) deliver(
 	if err = d.startWaiting(ctx, q, in, waiting, now); err != nil {
 		return err
 	}
+	for _, person := range pushPeople {
+		for _, subscription := range subscriptions[person] {
+			if err = q.InsertRulePush(ctx, notifyrulesdb.InsertRulePushParams{
+				ID: ids.New(), SubscriptionID: subscription, FiringID: &in.FiringID,
+				Title: Clip(in.Action.Title, MaxTitleLength), Body: Clip(in.Action.Body, MaxBodyLength),
+				Link: optionalText(in.Link), Now: now,
+			}); err != nil {
+				return fmt.Errorf("queue push message: %w", err)
+			}
+		}
+		rows = append(rows, recipientRow{person: person, channel: ChannelPush, status: sentStatus})
+	}
 	if err = d.queueMails(ctx, q, runtime, in, mailPeople, organizations, mailOn); err != nil {
 		return err
 	}
@@ -314,6 +374,55 @@ func (d *Dispatcher) deliver(
 		}
 	}
 	return nil
+}
+
+// mailsWithoutDevice says whether a person who turned push notifications on nowhere gets a push action's text by
+// e-mail: when the action asks for it, or when a mandatory rule would otherwise not reach them at all. A rule with an
+// e-mail action has its own e-mail, and so has somebody who added e-mail. Somebody who chose channels without e-mail
+// gets one only in place of the push notifications they chose, never beside the app; people outside the team have no
+// push to replace.
+func mailsWithoutDevice(action Action, runtime *ruleRuntime, pref *Preference, team bool) bool {
+	asked := action.Push != nil && action.Push.EmailWithoutDevice && !runtime.Channels[ChannelEmail]
+	if pref == nil {
+		return asked || (runtime.Mandatory && !runtime.Channels[ChannelInApp] && !runtime.Channels[ChannelEmail])
+	}
+	if pref.InApp || pref.Email {
+		return false
+	}
+	return runtime.Mandatory || (asked && team)
+}
+
+// pushSubscriptions returns who of the people may sign in to the application and the browsers that show their push
+// notifications, looked up only when the action or somebody's choice can use them.
+func pushSubscriptions(
+	ctx context.Context,
+	q *store,
+	channel Channel,
+	prefs map[uuid.UUID]*Preference,
+	people []uuid.UUID,
+) ([]uuid.UUID, map[uuid.UUID][]uuid.UUID, error) {
+	needed := channel == ChannelPush
+	for _, pref := range prefs {
+		needed = needed || (pref.Push != nil && *pref.Push)
+	}
+	if !needed || len(people) == 0 {
+		return nil, nil, nil
+	}
+	team, err := q.ListPeopleWithPermission(ctx, notifyrulesdb.ListPeopleWithPermissionParams{
+		PersonIds: uuidStrings(people), PermissionID: string(authorization.WebSignIn),
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("load people who may sign in: %w", err)
+	}
+	rows, err := q.ListPushSubscriptionsOfPeople(ctx, uuidStrings(team))
+	if err != nil {
+		return nil, nil, fmt.Errorf("load push subscriptions: %w", err)
+	}
+	found := map[uuid.UUID][]uuid.UUID{}
+	for _, row := range rows {
+		found[row.PersonID] = append(found[row.PersonID], row.ID)
+	}
+	return team, found, nil
 }
 
 // queueMails puts one mail per person and organization into the outbox.
@@ -503,7 +612,7 @@ func (d *Dispatcher) preferences(
 	}
 	byAccount := map[uuid.UUID]Preference{}
 	for _, row := range rows {
-		byAccount[row.AccountID] = Preference{InApp: row.InApp, Email: row.Email}
+		byAccount[row.AccountID] = Preference{InApp: row.InApp, Email: row.Email, Push: row.Push}
 	}
 	for person, reach := range targets {
 		for _, account := range reach.accounts {

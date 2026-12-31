@@ -428,6 +428,7 @@ async function installApi(page: Page, state: ApiState) {
       return;
     }
 
+    if (path === '/api/v1/auth/devices') return json(route, { items: [] });
     if (path === '/api/v1/auth/activity' && request.method() === 'POST') {
       await json(route, {
         idleExpiresAt: '2099-01-01T01:00:00Z',
@@ -1686,6 +1687,7 @@ test('pairs a kiosk by its code from the Managed devices tab', async ({ page }) 
         absoluteLifetimeSeconds: 900,
         postSessionDestination: 'visitor_terminal',
         isDefault: false,
+        rememberedDays: null,
         version: 1,
         createdAt: '2026-11-09T10:00:00Z',
         updatedAt: '2026-11-09T10:00:00Z',

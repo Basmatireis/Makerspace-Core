@@ -31,4 +31,5 @@ export const NotificationActivityRecipientStatus = {
   fallback: 'fallback',
   skipped_offline: 'skipped_offline',
   waiting: 'waiting',
+  skipped_no_device: 'skipped_no_device',
 } as const;

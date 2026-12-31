@@ -26,6 +26,13 @@ import type { Version } from './version';
 
 export interface PublicConfiguration {
   /**
+     * Days somebody can stay signed in on their own device, from the default session policy. Null: not offered.
+     * @minimum 1
+     * @maximum 90
+     * @nullable
+     */
+  staySignedInDays: number | null;
+  /**
      * IANA time zone of the makerspace (used e.g. to render announcement times).
      * @maxLength 100
      */

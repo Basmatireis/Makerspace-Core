@@ -512,16 +512,16 @@ func (v *validator) action(path string, a *Action, delayAllowed bool) error {
 		a.Recipients = []string{}
 	}
 	switch a.Channel {
-	case ChannelInApp, ChannelEmail:
+	case ChannelInApp, ChannelEmail, ChannelPush:
 	case ChannelSignage, ChannelTablet:
 		if v.env.Personal {
-			return fail(path+".channel", "a personal rule notifies in the app or by e-mail")
+			return fail(path+".channel", "a personal rule notifies in the app, by push or by e-mail")
 		}
 	default:
-		return fail(path+".channel", "must be in_app, email, signage or tablet")
+		return fail(path+".channel", "must be in_app, email, push, signage or tablet")
 	}
 	if v.hasTrig && len(v.trigger.Channels) > 0 && !slices.Contains(v.trigger.Channels, a.Channel) {
-		return fail(path+".channel", "this trigger notifies only in the app or by e-mail")
+		return fail(path+".channel", "this trigger notifies only in the app, by push or by e-mail")
 	}
 	if a.DelayMinutes < 0 || a.DelayMinutes > MaxDelayMinutes || (!delayAllowed && a.DelayMinutes != 0) {
 		return fail(path+".delayMinutes", "out of range")
@@ -646,6 +646,9 @@ func (v *validator) existing(path string, kindA IDKind, a []uuid.UUID, nameA str
 func (v *validator) channelOptions(path string, a *Action) error {
 	if a.Channel != ChannelInApp && a.InApp != nil {
 		return fail(path+".inApp", "only in-app actions have in-app options")
+	}
+	if a.Channel != ChannelPush && a.Push != nil {
+		return fail(path+".push", "only push actions have push options")
 	}
 	if a.Channel != ChannelSignage && a.Signage != nil {
 		return fail(path+".signage", "only signage actions have signage options")

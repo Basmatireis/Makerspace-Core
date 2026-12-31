@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import type { NotificationRuleDryRun, NotificationRuleInput } from '../../../api/generated/models';
 import { dryRunQuery, saveProblem } from '../queries';
-import { toInput, type Action, type RuleDraft } from '../ruleModel';
+import { reachesPeople, toInput, type Action, type RuleDraft } from '../ruleModel';
 
 /** How long the draft has to rest before the server is asked about it. */
 export const DRY_RUN_DELAY_MS = 600;
@@ -38,7 +38,7 @@ export function recipientsLine(dry: NotificationRuleDryRun | undefined, actions:
   if (!dry) return '';
   const previewable = actions
     .map((action, position) => ({ action, position }))
-    .filter(({ action }) => action.channel === 'in_app' || action.channel === 'email');
+    .filter(({ action }) => reachesPeople(action.channel));
   const slot = previewable.findIndex(({ position }) => position === index);
   const preview = slot >= 0 ? dry.previews[slot] : undefined;
   if (!preview) return '';
