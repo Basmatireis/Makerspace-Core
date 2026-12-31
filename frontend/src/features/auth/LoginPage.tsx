@@ -412,7 +412,6 @@ export function LoginPage() {
                 <Checkbox
                   id="login-stay-signed-in"
                   labelText="Stay signed in on this device"
-                  helperText="Only on your own phone or computer."
                   checked={staySignedIn}
                   onChange={(_event, { checked }) => {
                     setStaySignedIn(checked);
