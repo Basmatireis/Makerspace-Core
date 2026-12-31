@@ -8,8 +8,9 @@ import { useLoadingState } from './loadingState';
  * - `table`: table rows; `list`: the same with its toolbar; `list-panel`: with the detail panel beside it
  * - `detail`: the facts of one record and a table below
  * - `page`: a form or an article
+ * - `cards`: a grid of pictures
  */
-export type LoadingSkeletonKind = 'lines' | 'table' | 'list' | 'list-panel' | 'detail' | 'page' | 'dashboard';
+export type LoadingSkeletonKind = 'lines' | 'table' | 'list' | 'list-panel' | 'detail' | 'page' | 'cards' | 'dashboard';
 
 const WIDTHS = ['70%', '55%', '80%', '45%', '65%', '75%', '50%', '60%'];
 const widthAt = (row: number, column: number) => WIDTHS[(row * 3 + column * 5) % WIDTHS.length];
@@ -111,6 +112,14 @@ function Shape({ kind }: { kind: LoadingSkeletonKind }) {
       );
     case 'page':
       return <Tile lines={7} />;
+    case 'cards':
+      return (
+        <div className="skeleton-tiles skeleton-tiles--wide">
+          {[0, 1, 2, 3, 4, 5].map((tile) => (
+            <Tile key={tile} lines={8} />
+          ))}
+        </div>
+      );
     case 'dashboard':
       return <DashboardSkeleton />;
   }

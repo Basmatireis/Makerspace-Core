@@ -48,13 +48,13 @@ const PAGES: Record<string, [title: string, kind: LoadingSkeletonKind, breadcrum
   '/working-groups/purchases': ['Purchases', 'list-panel'],
   '/working-groups/budget': ['Budget', 'list-panel'],
   '/announcements': ['Announcements', 'list-panel'],
-  '/website/posts': ['Website', 'list'],
-  '/website/posts/*': ['Post', 'detail', crumb('Website', '/website/posts')],
-  '/signage': ['Displays', 'list'],
-  '/signage/displays/*': ['Display', 'detail', crumb('Displays', '/signage')],
-  '/signage/groups/*': ['Group', 'detail', crumb('Displays', '/signage')],
-  '/signage/content': ['Screens', 'list'],
-  '/signage/scenes/*': ['Screen', 'page', crumb('Screens', '/signage/content')],
+  '/website/posts': ['Articles', 'list'],
+  '/website/posts/*': ['Article', 'detail', crumb('Articles', '/website/posts')],
+  '/signage': ['Signage', 'cards'],
+  '/signage/displays/*': ['Display', 'detail', crumb('Signage', '/signage')],
+  '/signage/groups/*': ['Group', 'detail', crumb('Signage', '/signage')],
+  '/signage/content': ['Signage', 'cards'],
+  '/signage/scenes/*': ['Screen', 'page', crumb('Signage', '/signage/content')],
   '/signage/media': ['Media', 'list-panel'],
   '/statistics': ['Statistics', 'detail'],
   '/audit-log': ['Audit Log', 'list'],
@@ -89,6 +89,7 @@ const PAGES: Record<string, [title: string, kind: LoadingSkeletonKind, breadcrum
 // Tabs in the header, which move into a row of their own where they do not fit: with their labels the placeholder needs
 // the same room, so the page does not move down later. Tabs that only some people have are left out.
 const GROUPS = ['All groups', 'Working group', 'Working group'];
+const SIGNAGE = ['Displays', 'Screens'];
 const TABS: Record<string, string[]> = {
   '/workshop/jobs': ['All', 'Needs attention', 'Recycle bin'],
   '/workshop/machines': ['Machines', 'Maintenance'],
@@ -102,6 +103,8 @@ const TABS: Record<string, string[]> = {
   '/working-groups/tasks': GROUPS,
   '/working-groups/projects': GROUPS,
   '/working-groups/purchases': GROUPS,
+  '/signage': SIGNAGE,
+  '/signage/content': SIGNAGE,
   '/statistics': ['Overview', 'Machines', 'Materials', 'Money', 'Explore'],
   '/profile': ['Profile', 'Sign-in & security', 'Notifications'],
   '/settings/machines': ['Processes', 'Printer error codes'],

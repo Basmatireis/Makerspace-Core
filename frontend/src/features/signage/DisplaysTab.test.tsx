@@ -24,18 +24,23 @@ const offline = displayFixture({
   currentSceneId: null,
 });
 
-describe('Displays page', () => {
+describe('Displays tab', () => {
   it('lists displays with status, now showing and publication state', async () => {
     mockSignage([PermissionId.signageread], { displays: [displayFixture(), offline] });
     renderRoute(<App />, '/signage');
-    const table = await screen.findByRole('table', { name: 'Displays' });
-    const entrance = within(await within(table).findByRole('row', { name: /Entrance window/ }));
+    const card = async (name: string) => within((await screen.findByRole('link', { name })).closest('li')!);
+    const entrance = await card('Entrance window');
+    expect(screen.getByRole('link', { name: 'Entrance window' })).toHaveAttribute(
+      'href',
+      `/signage/displays/${ids.display}`,
+    );
     expect(entrance.getByText('Online')).toBeInTheDocument();
     expect(await entrance.findByText('Open days poster')).toBeInTheDocument();
     expect(entrance.getByText('Default scenes')).toBeInTheDocument();
-    expect(entrance.getByText('Up to date')).toBeInTheDocument();
-    const laser = within(within(table).getByRole('row', { name: /Laser room/ }));
-    expect(laser.getByText('Offline')).toBeInTheDocument();
+    expect(await entrance.findByText('Welcome')).toBeInTheDocument();
+    expect(entrance.queryByText(/unpublished/)).not.toBeInTheDocument();
+    const laser = await card('Laser room');
+    expect(laser.getByText(/^Offline/)).toBeInTheDocument();
     expect(laser.getByText('last seen 2 h ago')).toBeInTheDocument();
     expect(laser.getByText('2 unpublished changes')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Pair display' })).not.toBeInTheDocument();
@@ -253,7 +258,7 @@ describe('Displays page', () => {
     expect(posts).toBe(0);
   });
 
-  it('deletes an active display from its row action', async () => {
+  it('deletes an active display from its card', async () => {
     mockSignage([PermissionId.signageread, PermissionId.signagemanage], { displays: [displayFixture()] });
     let deleted: unknown;
     server.use(
@@ -264,25 +269,22 @@ describe('Displays page', () => {
     );
     renderRoute(<App />, '/signage');
     const user = userEvent.setup();
-    await user.click(
-      within(await screen.findByRole('group', { name: 'Actions for Entrance window' })).getByRole('button', {
-        name: 'Delete',
-      }),
-    );
+    await user.click(await screen.findByRole('button', { name: 'Actions for Entrance window' }));
+    await user.click(await screen.findByText('Delete', { selector: '.cds--overflow-menu-options__option-content' }));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(deleted).toEqual({ expectedVersion: 5 }));
   });
 
-  it('hides row actions without signage.manage', async () => {
+  it('hides the actions without signage.manage', async () => {
     mockSignage([PermissionId.signageread], { displays: [displayFixture()] });
     renderRoute(<App />, '/signage');
-    await screen.findByRole('table', { name: 'Displays' });
-    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    await screen.findByRole('link', { name: 'Entrance window' });
+    expect(screen.queryByRole('button', { name: /Actions for/ })).not.toBeInTheDocument();
   });
 
-  it('lists groups and creates one', async () => {
+  it('shows the members of a group together and creates one', async () => {
     mockSignage([PermissionId.signageread, PermissionId.signagemanage], {
-      displays: [displayFixture()],
+      displays: [displayFixture({ groupId: ids.group }), offline],
       groups: [
         groupFixture({ displayIds: [ids.display], pendingChanges: [{ kind: 'rule', name: '', change: 'added' }] }),
       ],
@@ -295,10 +297,16 @@ describe('Displays page', () => {
       }),
     );
     renderRoute(<App />, '/signage');
-    const table = await screen.findByRole('table', { name: 'Groups' });
-    const row = within(await within(table).findByRole('row', { name: /Hallway screens/ }));
-    expect(row.getByRole('link', { name: 'Hallway screens' })).toHaveAttribute('href', `/signage/groups/${ids.group}`);
-    expect(row.getByText('1 unpublished change')).toBeInTheDocument();
+    const section = within(await screen.findByRole('region', { name: 'Hallway screens' }));
+    expect(section.getByRole('link', { name: 'Entrance window' })).toBeInTheDocument();
+    expect(section.queryByRole('link', { name: 'Laser room' })).not.toBeInTheDocument();
+    const others = within(screen.getByRole('region', { name: 'Not in a group' }));
+    expect(others.getByRole('link', { name: 'Laser room' })).toBeInTheDocument();
+    expect(section.getByRole('link', { name: 'Hallway screens' })).toHaveAttribute(
+      'href',
+      `/signage/groups/${ids.group}`,
+    );
+    expect(section.getByText('1 unpublished change')).toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'New group' }));
     const dialog = await screen.findByRole('dialog');
@@ -315,11 +323,15 @@ describe('Displays page', () => {
     );
   });
 
-  it('shows an empty state for groups', async () => {
+  it('needs no headings without groups and leads to the screens in the other tab', async () => {
     mockSignage([PermissionId.signageread], { displays: [displayFixture()] });
-    renderRoute(<App />, '/signage');
-    expect(await screen.findByText('No groups yet')).toBeInTheDocument();
+    const { router } = renderRoute(<App />, '/signage');
+    await screen.findByRole('link', { name: 'Entrance window' });
+    expect(screen.queryByRole('region', { name: 'Not in a group' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'New group' })).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Screens' }));
+    expect(router.state.location.pathname).toBe('/signage/content');
+    expect(await screen.findByRole('link', { name: 'Open days poster' })).toBeInTheDocument();
   });
 
   it('pairs into a group of the same ratio without default scenes', async () => {

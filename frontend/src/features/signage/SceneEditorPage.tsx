@@ -50,7 +50,7 @@ import { KEYS, useEditorKeys, type EditorKeyAction } from './editor/useEditorKey
 export function SceneEditorPage() {
   const { sceneId = '' } = useParams();
   const query = useQuery(sceneQuery(sceneId));
-  const crumbs = [{ label: 'Screens', to: signagePaths.content }];
+  const crumbs = [{ label: 'Signage', to: signagePaths.content }];
   if (query.isPending) return <PagePlaceholder label="Loading screen" />;
   if (query.isError) {
     const missing = query.error instanceof ApiError && query.error.status === 404;

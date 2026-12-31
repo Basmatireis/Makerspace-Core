@@ -373,7 +373,7 @@ describe('Display detail', () => {
     ).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(deleted).toEqual({ expectedVersion: 5 }));
-    expect(await screen.findByRole('heading', { name: 'Displays' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Signage' })).toBeInTheDocument();
   });
 
   it('shows the rules of a member read-only with a link to its group', async () => {
