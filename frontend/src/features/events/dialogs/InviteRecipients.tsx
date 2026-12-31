@@ -1,6 +1,7 @@
 import { Accordion, AccordionItem, InlineLoading } from '@carbon/react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { EventInvitationPreview } from '../../../api/generated/models';
+import { personLabel } from '../../users/personAddress';
 import { eventMutationMessage } from '../errors';
 
 /** Why fewer people are invited than the picked roles and names suggest; empty when nobody is left out. */
@@ -50,7 +51,7 @@ export function InviteRecipients({
             <ul>
               {people.map((person) => (
                 <li key={person.personId}>
-                  {person.firstName} {person.lastName}
+                  {personLabel({ ...person, displayName: `${person.firstName} ${person.lastName}` })}
                 </li>
               ))}
             </ul>

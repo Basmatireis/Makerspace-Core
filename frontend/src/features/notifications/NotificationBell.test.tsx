@@ -8,6 +8,13 @@ import type { Notification } from '../../api/generated/models';
 import { ToastProvider } from '../../app/toasts';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
+import {
+  attendanceId,
+  eventId,
+  invitedAttendanceFixture,
+  participationFixture,
+  sessionFixture,
+} from '../events/testData';
 import { NotificationAction, NotificationPanel } from './NotificationBell';
 
 const first = '0192f6f8-743e-7c77-a349-cd07c3e8b001';
@@ -108,6 +115,47 @@ describe('Notification bell', () => {
     await waitFor(() => expect(calls).toContain(`read ${first}`));
     expect(view.router.state.location.pathname).toBe('/workshop/jobs/runs/run-1');
     await waitFor(() => expect(screen.getByRole('button', { name: /Open notifications/ })).toBeInTheDocument());
+  });
+
+  it('answers an event invitation right in the notification', async () => {
+    const user = userEvent.setup();
+    const calls = mockInbox([
+      notification({ title: 'Invitation: Repair café', link: `/events/${eventId}?invitation=${attendanceId}` }),
+      notification({ id: second }),
+    ]);
+    const later = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+    const sessions = [sessionFixture({ startsAt: later(3), endsAt: later(3.1) })];
+    let attendance = invitedAttendanceFixture();
+    server.use(
+      http.get(`*/api/v1/events/${eventId}/participation`, () =>
+        HttpResponse.json(participationFixture({ sessions, attendance: [attendance] })),
+      ),
+      http.post(`*/api/v1/events/${eventId}/attendance/${attendanceId}/register`, () => {
+        calls.push('accept');
+        attendance = invitedAttendanceFixture({ invitation: 'accepted', myAttendeeId: first });
+        return HttpResponse.json({}, { status: 201 });
+      }),
+      http.post(`*/api/v1/events/${eventId}/attendees/${first}/cancel`, () => {
+        calls.push('decline');
+        attendance = invitedAttendanceFixture({ invitation: 'declined' });
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const view = renderRoute(<Harness />);
+    const start = view.router.state.location.pathname;
+    await user.click(await screen.findByRole('button', { name: /Open notifications/ }));
+    // Only the invitation asks for an answer.
+    expect(await screen.findAllByRole('button', { name: 'Accept' })).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Accept' }));
+    expect(await screen.findByText("You're coming")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument();
+    await waitFor(() => expect(calls).toEqual(['accept', `read ${first}`]));
+    expect(view.router.state.location.pathname).toBe(start);
+
+    // Changing one's mind gives the place back.
+    await user.click(screen.getByRole('button', { name: 'Decline' }));
+    expect(await screen.findByText('You declined')).toBeInTheDocument();
+    expect(calls).toContain('decline');
   });
 
   it('dismisses a notification and marks all as read', async () => {

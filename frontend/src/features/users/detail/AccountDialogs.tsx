@@ -55,7 +55,7 @@ export function AccountDialogs({
 
   return (
     <>
-      <ComposedModal open={createAccountOpen} onClose={() => setCreateAccountOpen(false)}>
+      <ComposedModal aria-label="Create account" open={createAccountOpen} onClose={() => setCreateAccountOpen(false)}>
         <ModalHeader title="Create account" />
         <ModalBody>
           <Form id="create-account-form" onSubmit={(event) => void submitCreateAccount(event)}>
@@ -98,6 +98,7 @@ export function AccountDialogs({
       </ComposedModal>
 
       <ComposedModal
+        aria-label={passwordIdentity ? 'Change email' : 'Set login email'}
         open={loginEmailModalOpen}
         onClose={() => {
           accountEmailForm.reset({ loginEmail: passwordIdentity?.displayIdentifier ?? person.email ?? '' });
@@ -152,6 +153,7 @@ export function AccountDialogs({
       </ComposedModal>
 
       <ComposedModal
+        aria-label="Set password"
         open={passwordModalOpen}
         onClose={() => {
           accountPasswordForm.reset();

@@ -77,6 +77,7 @@ type Invitee struct {
 	PersonID  uuid.UUID
 	FirstName string
 	LastName  string
+	identity.Details
 }
 
 // InvitationPreview is what sending an invitation now would do: the people newly invited, by name, and how many are
@@ -259,13 +260,21 @@ func (s *Service) PreviewInvitation(
 	if err != nil {
 		return InvitationPreview{}, err
 	}
+	personIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		personIDs = append(personIDs, row.ID)
+	}
+	details, err := identity.Describe(ctx, s.pool, principal, personIDs)
+	if err != nil {
+		return InvitationPreview{}, err
+	}
 	preview := InvitationPreview{
 		People: make([]Invitee, 0, len(rows)), AlreadyInvited: len(reached.order) - len(rows),
 		WithoutAccess: reached.withoutAccess,
 	}
 	for _, row := range rows {
 		preview.People = append(preview.People, Invitee{
-			PersonID: row.ID, FirstName: row.FirstName, LastName: row.LastName,
+			PersonID: row.ID, FirstName: row.FirstName, LastName: row.LastName, Details: details[row.ID],
 		})
 	}
 	return preview, nil
@@ -357,8 +366,8 @@ func (s *Service) Invite(
 	}
 	if s.notifier != nil && len(invited) > 0 {
 		invitation := notifyrules.EventInvitation{
-			EventID: eventID, EventName: event.Name, InviterID: principal.PersonID, People: invited, ByRole: byRole,
-			Location: s.location,
+			EventID: eventID, AttendanceID: input.AttendanceID, EventName: event.Name, InviterID: principal.PersonID,
+			People: invited, ByRole: byRole, Location: s.location,
 		}
 		if message != nil {
 			invitation.Message = *message

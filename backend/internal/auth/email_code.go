@@ -492,23 +492,27 @@ func recordEmailCodeFailure(
 	challenge authdb.AuthChallenge,
 	requestID *uuid.UUID,
 ) error {
-	queries := authdb.New(tx)
-	if err := queries.IncrementAuthChallengeFailure(ctx, challenge.ID); err != nil {
+	if err := authdb.New(tx).IncrementAuthChallengeFailure(ctx, challenge.ID); err != nil {
 		return err
 	}
+	return recordAccountCodeFailure(ctx, tx, challenge.AccountID, requestID)
+}
+
+func recordAccountCodeFailure(ctx context.Context, tx pgx.Tx, accountID uuid.UUID, requestID *uuid.UUID) error {
+	queries := authdb.New(tx)
 	if err := queries.RecordEmailCodeFailure(ctx, authdb.RecordEmailCodeFailureParams{
-		ID: ids.New(), AccountID: challenge.AccountID,
+		ID: ids.New(), AccountID: accountID,
 	}); err != nil {
 		return err
 	}
 	failures, err := queries.CountEmailCodeFailures(ctx, authdb.CountEmailCodeFailuresParams{
-		AccountID: challenge.AccountID, Since: time.Now().UTC().Add(-EmailCodeFailureWindow),
+		AccountID: accountID, Since: time.Now().UTC().Add(-EmailCodeFailureWindow),
 	})
 	if err != nil || failures != EmailCodeFailureBudget {
 		return err
 	}
 	return audit.Write(ctx, tx, audit.Event{
-		Action: "auth.email_code_blocked", ResourceType: "account", ResourceID: &challenge.AccountID,
+		Action: "auth.email_code_blocked", ResourceType: "account", ResourceID: &accountID,
 		RequestID: requestID,
 	})
 }

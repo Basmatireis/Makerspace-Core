@@ -818,6 +818,13 @@ func TestEventInvitations(t *testing.T) {
 	if err != nil || len(before.People) != 2 || before.AlreadyInvited != 0 || before.WithoutAccess != 1 {
 		t.Fatalf("preview = %#v, err=%v", before, err)
 	}
+	// Who may read people gets the address too, which tells equal names apart.
+	namesake, err := preview(e.master, events.InvitationInput{
+		AttendanceID: target, PersonIDs: []uuid.UUID{byRole.PersonID},
+	})
+	if err != nil || len(namesake.People) != 1 || namesake.People[0].Email == nil {
+		t.Fatalf("preview for a reader of people = %#v, err=%v", namesake, err)
+	}
 	for _, person := range before.People {
 		if person.PersonID != byRole.PersonID && person.PersonID != alsoByName.PersonID {
 			t.Fatalf("preview names %#v", person)
@@ -850,6 +857,15 @@ func TestEventInvitations(t *testing.T) {
 	after, err := preview(e.master, both)
 	if err != nil || len(after.People) != 0 || after.AlreadyInvited != 2 || after.WithoutAccess != 1 {
 		t.Fatalf("preview after inviting = %#v, err=%v", after, err)
+	}
+	// The notification leads to the invitation, not just to the event.
+	var link string
+	if err := e.pool.QueryRow(ctx, `SELECT n.link FROM inbox_recipients r JOIN inbox_notifications n
+		ON n.id = r.notification_id WHERE r.account_id = $1 AND n.kind = 'rule'`, byRole.AccountID).Scan(&link); err != nil {
+		t.Fatal(err)
+	}
+	if want := "/events/" + fixture.event.ID.String() + "?invitation=" + target.String(); link != want {
+		t.Fatalf("link = %q, want %q", link, want)
 	}
 	// Staffing alone is enough to invite.
 	staffed, err := invite(staffer, fixture.event.ID, events.InvitationInput{PersonIDs: []uuid.UUID{guest.PersonID}})

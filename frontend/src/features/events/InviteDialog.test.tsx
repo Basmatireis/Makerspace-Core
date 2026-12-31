@@ -40,14 +40,20 @@ describe('Invite people', () => {
     const user = await pickHelpers({
       people: [
         { personId: '0192f6f8-743e-7c77-a349-cd07c3e8b0c1', firstName: 'Jo', lastName: 'Adler' },
-        { personId: '0192f6f8-743e-7c77-a349-cd07c3e8b0c2', firstName: 'Kim', lastName: 'Berg' },
+        {
+          personId: '0192f6f8-743e-7c77-a349-cd07c3e8b0c2',
+          firstName: 'Kim',
+          lastName: 'Berg',
+          sharesName: true,
+          email: 'kim@example.test',
+        },
       ],
       alreadyInvited: 3,
       withoutAccess: 1,
     });
     await user.click(await screen.findByRole('button', { name: '2 people will be invited' }));
     const names = within(screen.getByRole('region', { name: 'People who will be invited' })).getAllByRole('listitem');
-    expect(names.map((item) => item.textContent)).toEqual(['Jo Adler', 'Kim Berg']);
+    expect(names.map((item) => item.textContent)).toEqual(['Jo Adler', 'Kim Berg · kim@example.test']);
     expect(
       screen.getByText('Left out: 3 already invited, 1 without an account that can see events.'),
     ).toBeInTheDocument();

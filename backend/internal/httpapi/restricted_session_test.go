@@ -122,7 +122,8 @@ func TestWebsiteSessionsReachOnlyTheirOperations(t *testing.T) {
 		"GET /website-account/jobs/{jobId}", "GET /website-account/profile",
 		"POST /website-account/event-signups/{signupId}/cancel",
 		"POST /website-account/events/{publicId}/attendance/{eventAttendanceId}/registrations",
-		"POST /website-account/events/{publicId}/signups", "POST /website-account/sessions",
+		"POST /website-account/events/{publicId}/sessions", "POST /website-account/events/{publicId}/signups",
+		"POST /website-account/sessions",
 		"POST /website-account/sign-in-links", "POST /website-account/sign-in-links/approve",
 		"POST /website-account/sign-in-links/lookup", "PUT /website/places",
 	}

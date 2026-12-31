@@ -1,0 +1,23 @@
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/type' as *;
+@use '@carbon/styles/scss/theme' as theme;
+
+// Used on the event page and in the notification panel, so it stands without the events styles.
+.invitation-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+}
+.invitation-answer .cds--tag {
+  margin: 0;
+}
+.invitation-answer__note,
+.invitation-answer__error {
+  @include type-style('body-compact-01');
+  color: theme.$text-secondary;
+}
+.invitation-answer__error {
+  flex-basis: 100%;
+  color: theme.$text-error;
+}

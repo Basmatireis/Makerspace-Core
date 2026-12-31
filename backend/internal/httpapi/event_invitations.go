@@ -91,6 +91,7 @@ func (s *Server) PreviewEventInvitation(
 	for _, person := range preview.People {
 		people = append(people, openapi.EventInvitee{
 			PersonId: person.PersonID, FirstName: person.FirstName, LastName: person.LastName,
+			SharesName: personIdentityDTO(person.PersonID, person.Details).sharesName, Email: person.Email,
 		})
 	}
 	return openapi.PreviewEventInvitation200JSONResponse{

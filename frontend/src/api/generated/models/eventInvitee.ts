@@ -26,4 +26,8 @@ export interface EventInvitee {
   firstName: string;
   /** @maxLength 100 */
   lastName: string;
+  /** True when somebody else has exactly the same first and last name. */
+  sharesName?: boolean;
+  /** With the right to read that person, or when they share their name. */
+  email?: string;
 }
