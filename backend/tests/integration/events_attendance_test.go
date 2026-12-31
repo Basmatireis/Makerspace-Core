@@ -705,6 +705,14 @@ func TestEventPinnedToDashboard(t *testing.T) {
 	}
 }
 
+func manyIDs(count int) []uuid.UUID {
+	result := make([]uuid.UUID, count)
+	for i := range result {
+		result[i] = ids.New()
+	}
+	return result
+}
+
 // Inviting by name and by role notifies each person once through event_invitation, skips people invited before and
 // shows the invitation in their participation view. Only planners may invite and see who is invited.
 func TestEventInvitations(t *testing.T) {
@@ -843,6 +851,22 @@ func TestEventInvitations(t *testing.T) {
 	_, err = preview(e.master, events.InvitationInput{AttendanceID: target, PersonIDs: []uuid.UUID{blind.PersonID}})
 	expectCode(t, err, "validation_failed", "previewing someone who cannot see events")
 
+	// Whoever is left out is neither invited nor told, whether reached by role or by name.
+	none, err := invite(e.master, fixture.event.ID, events.InvitationInput{
+		PersonIDs: both.PersonIDs, RoleIDs: both.RoleIDs,
+		ExcludedPersonIDs: []uuid.UUID{byRole.PersonID, alsoByName.PersonID},
+	})
+	if err != nil || none.Invited != 0 || none.AlreadyInvited != 0 || inbox(byRole) != 0 || inbox(alsoByName) != 0 {
+		t.Fatalf("everybody left out = %#v, err=%v", none, err)
+	}
+	_, err = invite(e.master, fixture.event.ID, events.InvitationInput{
+		RoleIDs: both.RoleIDs, ExcludedPersonIDs: manyIDs(events.MaxInvitationExclusions + 1),
+	})
+	expectCode(t, err, "validation_failed", "leaving out too many people")
+	if left, err := preview(e.master, both); err != nil || len(left.People) != 2 {
+		t.Fatalf("preview after leaving everybody out = %#v, err=%v", left, err)
+	}
+
 	result, err := invite(e.master, fixture.event.ID, events.InvitationInput{
 		PersonIDs: both.PersonIDs, RoleIDs: both.RoleIDs, Message: &message,
 	})
@@ -867,7 +891,9 @@ func TestEventInvitations(t *testing.T) {
 		t.Fatalf("link = %q, want %q", link, want)
 	}
 	// Staffing alone is enough to invite.
-	staffed, err := invite(staffer, fixture.event.ID, events.InvitationInput{PersonIDs: []uuid.UUID{guest.PersonID}})
+	staffed, err := invite(staffer, fixture.event.ID, events.InvitationInput{
+		PersonIDs: []uuid.UUID{guest.PersonID, outsider.PersonID}, ExcludedPersonIDs: []uuid.UUID{outsider.PersonID},
+	})
 	if err != nil || staffed.Invited != 1 || inbox(guest) != 1 {
 		t.Fatalf("staffer invite = %#v, guest inbox %d, err=%v", staffed, inbox(guest), err)
 	}

@@ -653,6 +653,7 @@ test('shows who is invited before the invitations are sent', async ({ page }) =>
         personId: `0192f6f8-743e-7c77-a349-cd07c3e8b1${String(index).padStart(2, '0')}`,
         firstName: ['Jo', 'Kim', 'Lee', 'Alexandra'][index % 4],
         lastName: ['Avery', 'Berger', 'Csizmadia', 'Dorn', 'Eder', 'Fuchs'][Math.floor(index / 4)],
+        email: `person.${index}@makerspace.example.test`,
       })),
       alreadyInvited: 3,
       withoutAccess: 1,
@@ -673,9 +674,10 @@ test('shows who is invited before the invitations are sent', async ({ page }) =>
   const after = await dialog.locator('.cds--modal-container').or(dialog).first().boundingBox();
   expect(Math.abs(after!.height - before!.height)).toBeLessThanOrEqual(1);
   await count.click();
-  await dialog.getByText('Alexandra Fuchs').scrollIntoViewIfNeeded();
-  const names = dialog.getByRole('region', { name: 'People who will be invited' });
-  expect(await names.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  const recipients = dialog.getByRole('list', { name: 'Recipients' });
+  await recipients.getByText('Kim Avery').click();
+  await expect(dialog.getByRole('button', { name: '23 of 24 people will be invited' })).toBeVisible();
+  expect(await recipients.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await expectAccessible(page);
 });
 

@@ -114,6 +114,16 @@ func TestPeopleAreToldApartWithinPermissionsWhereverTheyArePicked(t *testing.T) 
 		f.exec(`INSERT INTO event_invitations(id,event_id,attendance_id,person_id) VALUES($1,$2,$3,$4)`, ids.New(), event, attendance, id)
 	}
 
+	// Nobody is invited to the next event yet; everybody has an account that may read it.
+	nextEvent, nextAttendance := ids.New(), ids.New()
+	f.exec(`INSERT INTO events(id,name,public_id,status) VALUES($1,'Next identity event',repeat('n',43),'confirmed')`, nextEvent)
+	f.exec(`INSERT INTO event_attendance(id,event_id) VALUES($1,$2)`, nextAttendance, nextEvent)
+	f.exec(`INSERT INTO role_permission_grants(id,role_id,permission_id)
+		SELECT uuidv7(),id,'events.read' FROM roles WHERE system_key='supervisor' ON CONFLICT DO NOTHING`)
+	for _, id := range everybody {
+		f.exec(`INSERT INTO accounts(id,person_id,status) VALUES($1,$2,'enabled')`, ids.New(), id)
+	}
+
 	base := []string{"events.manage", "events.read", "open_days.assign", "working_groups.read", "working_groups.manage", "organizations.read"}
 	staff, _ := groupPrincipal(t, f.pool, "identity-staff", base...)
 	reader, _ := groupPrincipal(t, f.pool, "identity-reader", append(base, "people.read.all", "attendance.read")...)
@@ -145,6 +155,18 @@ func TestPeopleAreToldApartWithinPermissionsWhereverTheyArePicked(t *testing.T) 
 			got[invitation.PersonID] = invitation.Details
 		}
 		f.expect("invitations", caller.readsPeople, got)
+
+		got = map[uuid.UUID]identity.Details{}
+		preview, err := eventService.PreviewInvitation(ctx, p, nextEvent, events.InvitationInput{
+			AttendanceID: nextAttendance, PersonIDs: everybody,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, person := range preview.People {
+			got[person.PersonID] = person.Details
+		}
+		f.expect("invitation preview", caller.readsPeople, got)
 
 		got = map[uuid.UUID]identity.Details{}
 		eligible, err := openDayService.EligiblePeople(ctx, p, place, "")
