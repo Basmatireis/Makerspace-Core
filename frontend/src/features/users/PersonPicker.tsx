@@ -6,7 +6,7 @@ import { useCurrentUser } from '../auth/auth';
 import { hasPermission } from '../auth/permissions';
 import { useDebouncedValue } from '../events/useDebouncedValue';
 import { addressLine, type PersonIdentity } from './personAddress';
-import { PersonPhoto } from './PersonIdentity';
+import { PersonPhoto } from './PersonPhoto';
 import './person-picker.scss';
 
 /** From this many letters on everybody is searched. */

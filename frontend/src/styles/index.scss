@@ -540,11 +540,6 @@ body.panel-sheet-open .app-main > * {
   overflow-wrap: break-word;
 }
 
-// Three or four lines need air to the lines of the table.
-.cds--data-table tbody td:has(.person-address) {
-  padding-block: $spacing-03;
-}
-
 .person-no-photo {
   flex: none;
   color: theme.$icon-secondary;

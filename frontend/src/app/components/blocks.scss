@@ -69,6 +69,11 @@
   flex: 1 1 auto;
 }
 
+.detail-panel__media {
+  flex: none;
+  padding-block-start: $spacing-03;
+}
+
 .detail-panel__lines > * {
   margin: 0;
   overflow: hidden;
@@ -190,6 +195,25 @@
   color: theme.$text-helper;
 }
 
+.facts-grid__fact:has(.facts-grid__media) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: $spacing-03;
+  align-content: start;
+
+  dt {
+    grid-column: 1 / -1;
+  }
+
+  dd:not(.facts-grid__media) {
+    grid-column: 2;
+  }
+}
+
+.facts-grid__media {
+  grid-row: 2 / span 2;
+}
+
 // FactTiles: equal tiles separated by hairlines.
 .fact-tiles {
   display: grid;
@@ -228,18 +252,21 @@
 .fact-tiles__tile.cds--tile:has(.fact-tiles__media) {
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: $spacing-04;
+  container-type: inline-size;
 
   dt {
     grid-column: 1 / -1;
   }
 
-  // On a phone it gets a row of its own, so that a long address fits.
-  @media (width <= 30rem) {
-    grid-column: 1 / -1;
+  // The full name matters more than an even row.
+  .fact-tiles__value {
+    white-space: normal;
   }
 }
 
+// Inline, so that a long name ends in an ellipsis too.
 .fact-tiles__value .cds--link {
+  display: inline;
   font: inherit;
   letter-spacing: inherit;
 }
@@ -248,6 +275,28 @@
   display: flex;
   grid-row: 2 / span 2;
   align-items: center;
+}
+
+// In a narrow tile the picture moves beside the label, and name and address get the whole width.
+@container (max-width: 11rem) {
+  .fact-tiles__tile.cds--tile .fact-tiles__media {
+    grid-row: 1;
+    margin-block: -$spacing-02;
+
+    > * {
+      inline-size: 1.5rem;
+      block-size: 1.5rem;
+    }
+  }
+
+  .fact-tiles__media + .fact-tiles__value,
+  .fact-tiles__media ~ .fact-tiles__helper {
+    grid-column: 1 / -1;
+  }
+
+  .fact-tiles__tile.cds--tile dt:has(+ .fact-tiles__media) {
+    grid-column: 2;
+  }
 }
 
 .fact-tiles__helper {

@@ -180,9 +180,6 @@ func (s *Service) ListWorkItems(
 	if err = s.attachWorkItemAttention(ctx, q, items); err != nil {
 		return nil, 0, err
 	}
-	if err = s.identifyWorkItems(ctx, p, items); err != nil {
-		return nil, 0, err
-	}
 	return items, total, nil
 }
 
@@ -218,11 +215,7 @@ func (s *Service) listWorkItemsNeedingAttention(
 	total := int64(len(flagged))
 	start := min(int(offset), len(flagged))
 	end := min(start+int(limit), len(flagged))
-	page := nonNil(flagged[start:end])
-	if err = s.identifyWorkItems(ctx, p, page); err != nil {
-		return nil, 0, err
-	}
-	return page, total, nil
+	return nonNil(flagged[start:end]), total, nil
 }
 
 // attachConsumption fills the consumption summary of the listed items.

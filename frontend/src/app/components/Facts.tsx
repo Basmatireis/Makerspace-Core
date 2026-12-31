@@ -15,10 +15,22 @@ export function FactsGrid({ columns = 2, children }: { columns?: 2 | 3 | 4; chil
 }
 
 /** One fact of a `FactsGrid`: a label-01 label above a body-compact value, with an optional helper line. */
-export function Fact({ label, children, helper }: { label: string; children: ReactNode; helper?: ReactNode }) {
+export function Fact({
+  label,
+  children,
+  helper,
+  media,
+}: {
+  label: string;
+  children: ReactNode;
+  helper?: ReactNode;
+  /** A small picture before the value, such as the photo of a person. */
+  media?: ReactNode;
+}) {
   return (
     <div className="facts-grid__fact">
       <dt>{label}</dt>
+      {media && <dd className="facts-grid__media">{media}</dd>}
       <dd>{children}</dd>
       {helper && <dd className="facts-grid__helper">{helper}</dd>}
     </div>

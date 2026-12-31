@@ -628,23 +628,16 @@ func (s *Service) pickerDetails(
 	return details, nil
 }
 
-// identifyPeople adds what tells the named customers and operators apart. Who is here belongs to searches only.
-func (s *Service) identifyPeople(
-	ctx context.Context,
-	p authorization.Principal,
-	customers []*BillingParty,
-	operators []*Operator,
-) error {
+// identifyPeople adds what tells the customer and the operator of a job apart from people with the same name. Who is
+// here belongs to searches only.
+func (s *Service) identifyPeople(ctx context.Context, p authorization.Principal, job *MachineJob) error {
 	var ids []uuid.UUID
-	for _, customer := range customers {
-		if customer != nil && customer.Kind == PartyPerson {
-			ids = append(ids, customer.ID)
-		}
+	customer := job.Customer != nil && job.Customer.Kind == PartyPerson
+	if customer {
+		ids = append(ids, job.Customer.ID)
 	}
-	for _, operator := range operators {
-		if operator != nil {
-			ids = append(ids, operator.PersonID)
-		}
+	if job.Operator != nil {
+		ids = append(ids, job.Operator.PersonID)
 	}
 	people, err := s.pickerDetails(ctx, p, "", ids)
 	if err != nil {
@@ -655,26 +648,13 @@ func (s *Service) identifyPeople(
 		details.CheckedInAt = nil
 		return details
 	}
-	for _, customer := range customers {
-		if customer != nil && customer.Kind == PartyPerson {
-			customer.PickerDetails = of(customer.ID)
-		}
+	if customer {
+		job.Customer.PickerDetails = of(job.Customer.ID)
 	}
-	for _, operator := range operators {
-		if operator != nil {
-			operator.PickerDetails = of(operator.PersonID)
-		}
+	if job.Operator != nil {
+		job.Operator.PickerDetails = of(job.Operator.PersonID)
 	}
 	return nil
-}
-
-func (s *Service) identifyWorkItems(ctx context.Context, p authorization.Principal, items []WorkItem) error {
-	customers := make([]*BillingParty, 0, len(items))
-	operators := make([]*Operator, 0, len(items))
-	for _, item := range items {
-		customers, operators = append(customers, item.Customer), append(operators, item.Operator)
-	}
-	return s.identifyPeople(ctx, p, customers, operators)
 }
 
 // attachMemberOrganizations adds the active organizations of each person

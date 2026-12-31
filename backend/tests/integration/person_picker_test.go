@@ -160,7 +160,7 @@ func TestPartySearchShowsWhoIsHereAndTellsSharedNamesApartWithinPermissions(t *t
 		}
 	}
 
-	// So do jobs, for the customer and the operator, in the list and on their own; without the check-in time.
+	// So do jobs, for the customer and the operator alike; without the check-in time.
 	machine := ids.New()
 	job := ids.New()
 	process := ids.New()
@@ -175,18 +175,14 @@ func TestPartySearchShowsWhoIsHereAndTellsSharedNamesApartWithinPermissions(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	items, _, err := service.ListWorkItems(ctx, jobReader, machinelogbook.WorkItemFilters{Page: 1, PageSize: 25})
-	if err != nil || len(items) != 1 {
-		t.Fatalf("work items = %+v, %v", items, err)
+	if !single.Customer.SharesName || single.Customer.Email == nil || single.Customer.ShowProfileImage ||
+		single.Customer.CheckedInAt != nil || single.Operator.Email != nil {
+		t.Errorf("job for a reader of jobs = %+v, %+v", single.Customer, single.Operator)
 	}
-	for _, got := range []struct {
-		customer *machinelogbook.BillingParty
-		operator *machinelogbook.Operator
-	}{{single.Customer, single.Operator}, {items[0].Customer, items[0].Operator}} {
-		if !got.customer.SharesName || got.customer.Email == nil || got.customer.ShowProfileImage ||
-			got.customer.CheckedInAt != nil || got.operator.Email != nil {
-			t.Errorf("job for a reader of jobs = %+v, %+v", got.customer, got.operator)
-		}
+	jobStaff, _ := groupPrincipal(t, pool, "picker-jobs-staff", "machine_jobs.read", "people.read.all")
+	single, err = service.GetJob(ctx, jobStaff, job)
+	if err != nil || !single.Customer.ShowProfileImage || single.Operator.Email == nil {
+		t.Errorf("job for a reader of people = %+v, %v", single, err)
 	}
 
 	// Operators need an account; nobody who is here has one.

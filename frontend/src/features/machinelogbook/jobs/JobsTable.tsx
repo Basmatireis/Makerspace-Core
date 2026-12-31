@@ -36,7 +36,6 @@ import { formatDate, formatTime } from '../../../app/dateTime';
 import { EmptyState } from '../../../app/PageState';
 import { useCurrentUser } from '../../auth/auth';
 import { canLookupJobParties } from '../../auth/permissions';
-import { SharedNameAddress } from '../../users/PersonIdentity';
 import { PersonPicker } from '../../users/PersonPicker';
 import { JobFormModal } from '../dialogs/JobFormModal';
 import { billingPartySource, machinesQuery, operatorSource, processesQuery, workItemsQuery } from '../queries';
@@ -442,9 +441,7 @@ export function JobsTable({
                       <TableCell className="mj-hide-narrow">
                         <div className="mj-cell-stack">
                           <span>{item.customer?.displayName ?? '—'}</span>
-                          <SharedNameAddress person={item.customer} />
                           {item.operator && <span className="mj-secondary">{item.operator.displayName}</span>}
-                          <SharedNameAddress person={item.operator} />
                         </div>
                       </TableCell>
                       <TableCell>

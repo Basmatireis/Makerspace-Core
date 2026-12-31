@@ -37,7 +37,7 @@ import { CorrectOrderModal } from './CorrectOrderModal';
 import { DiscardReplacementDialog, useStartReplacement } from './OrderActions';
 import { FinalizeOrderModal } from './FinalizeOrderModal';
 import { addressLine } from '../users/personAddress';
-import { PersonPhoto } from '../users/PersonIdentity';
+import { PersonPhoto } from '../users/PersonPhoto';
 import { InventoryItemModal } from './InventoryItemModal';
 import { InvoiceSection } from './InvoiceSection';
 import { customerKindLabel, methodLabel, requestStateLabel } from './labels';

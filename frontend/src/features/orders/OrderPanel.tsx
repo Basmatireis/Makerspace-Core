@@ -11,6 +11,7 @@ import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { formatQuantity } from '../machinelogbook/shared/format';
 import { addressLine } from '../users/personAddress';
+import { PersonPhoto } from '../users/PersonPhoto';
 import { formatMoney } from './formatting';
 import { customerKindLabel, methodLabel, requestStateLabel } from './labels';
 import { activeItems, canPrintReceipt, customerIdentity, customerLabel } from './logic';
@@ -51,6 +52,7 @@ export function OrderPanel({
       <DetailPanelHead
         title={customerLabel(order)}
         titleId={titleId}
+        media={order.customerKind === 'person' && <PersonPhoto person={customerIdentity(order)} />}
         meta={addressLine(customerIdentity(order)) ?? customerKindLabel(order.customerKind)}
         secondary={`${order.reference} · created ${formatDateTime(order.createdAt)}${order.createdBy ? ` by ${order.createdBy.displayName}` : ''}`}
         helper={
