@@ -1,16 +1,11 @@
 import type { ReactNode } from 'react';
-import { Dropdown, Link as CarbonLink } from '@carbon/react';
+import { Dropdown } from '@carbon/react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
 import type { Order, OrderPriceChange } from '../../api/generated/models';
 import { StackCard } from '../../app/components/CardList';
-import { RefLink } from '../../app/RefLink';
 import { formatDateTime } from '../../app/dateTime';
 import { pricingQuery } from '../machinelogbook/queries';
-import { addressLine } from '../users/personAddress';
-import { PersonPhoto } from '../users/PersonIdentity';
-import { customerKindLabel, methodLabel, requestStateLabel } from './labels';
-import { customerIdentity, customerLabel } from './logic';
+import { methodLabel, requestStateLabel } from './labels';
 import { formatCents, toCents } from './money';
 import type { PaymentRow } from './paymentRows';
 import { priceChangeText } from './priceChange';
@@ -23,10 +18,17 @@ export function BalanceCard({
   action,
   onChangeTotal,
   onUnsavedChange,
+  canReadPrices,
+  busy,
+  onPaysAs,
 }: {
   order: Order;
   rows: PaymentRow[];
   action?: ReactNode;
+  canReadPrices: boolean;
+  busy: boolean;
+  /** Set for people who may change prices while the order is a draft. */
+  onPaysAs?: (pricingGroupId: string | null) => void;
   /** Set for people who may change prices while the order is a draft. */
   onChangeTotal?: (change: OrderPriceChange | null) => Promise<unknown>;
   onUnsavedChange: (id: string, unsaved: boolean) => void;
@@ -64,6 +66,14 @@ export function BalanceCard({
       <p className="sales-hero">{formatCents(draft ? total : outstanding)}</p>
       <p className="sales-secondary">{line}</p>
       <dl className="sales-summary sales-summary--amounts">
+        {canReadPrices && (onPaysAs || order.pricingGroupId) && (
+          <div className="sales-summary__field">
+            <dt>Pays as</dt>
+            <dd>
+              <PaysAs order={order} busy={busy} onChange={onPaysAs} />
+            </dd>
+          </div>
+        )}
         <div>
           <dt>Items</dt>
           <dd>{formatCents(items)}</dd>
@@ -98,7 +108,11 @@ export function BalanceCard({
         )}
         {order.adjustments.map((adjustment) => (
           <div key={adjustment.id}>
-            <dt>Reversal {adjustment.reference}</dt>
+            <dt>
+              Reversal {adjustment.reference}
+              <br />
+              <span className="sales-secondary">{adjustment.reason}</span>
+            </dt>
             <dd>−{formatCents(Math.abs(toCents(adjustment.amount)))}</dd>
           </div>
         ))}
@@ -152,105 +166,5 @@ function PaysAs({
         if (selectedItem && selectedItem.id !== order.pricingGroupId) onChange(selectedItem.id);
       }}
     />
-  );
-}
-
-/** Who pays and the history. */
-export function CustomerCard({
-  order,
-  action,
-  canReadPrices,
-  busy,
-  onPaysAs,
-}: {
-  order: Order;
-  action?: ReactNode;
-  canReadPrices: boolean;
-  busy: boolean;
-  /** Set for people who may change prices while the order is a draft. */
-  onPaysAs?: (pricingGroupId: string | null) => void;
-}) {
-  const address = addressLine(customerIdentity(order));
-  return (
-    <StackCard title="Customer" action={action}>
-      <dl className="sales-summary">
-        <div>
-          <dt>Name</dt>
-          <dd className={order.customerKind === 'person' ? 'sales-customer' : undefined}>
-            {order.customerKind === 'person' && <PersonPhoto person={customerIdentity(order)} />}
-            <span>
-              {order.customer ? (
-                <CarbonLink as={Link} to={`/orders?customer=${order.customer.id}`}>
-                  {customerLabel(order)}
-                </CarbonLink>
-              ) : (
-                customerLabel(order)
-              )}
-              {address && <span className="sales-secondary sales-customer__address">{address}</span>}
-            </span>
-          </dd>
-        </div>
-        <div>
-          <dt>Type</dt>
-          <dd>{customerKindLabel(order.customerKind)}</dd>
-        </div>
-        {canReadPrices && (onPaysAs || order.pricingGroupId) && (
-          <div className="sales-summary__field">
-            <dt>Pays as</dt>
-            <dd>
-              <PaysAs order={order} busy={busy} onChange={onPaysAs} />
-            </dd>
-          </div>
-        )}
-        <div>
-          <dt>Created</dt>
-          <dd>
-            {formatDateTime(order.createdAt)}
-            {order.createdBy && <span className="sales-secondary"> · {order.createdBy.displayName}</span>}
-          </dd>
-        </div>
-        <div>
-          <dt>Last change</dt>
-          <dd>{formatDateTime(order.updatedAt)}</dd>
-        </div>
-        {order.replacesOrderId && (
-          <div>
-            <dt>Replaces</dt>
-            <dd>
-              <RefLink reference={order.replacesOrderReference ?? ''} id={order.replacesOrderId} kind="order" />
-            </dd>
-          </div>
-        )}
-        {order.replacedByOrderId && (
-          <div>
-            <dt>Replaced by</dt>
-            <dd>
-              <RefLink reference={order.replacedByOrderReference ?? ''} id={order.replacedByOrderId} kind="order" />
-            </dd>
-          </div>
-        )}
-        {order.latestExternalRequestReference && (
-          <div>
-            <dt>Invoice request</dt>
-            <dd>
-              {order.latestExternalRequestReference}
-              {order.latestExternalRequestState === 'cancelled' && (
-                <span className="sales-secondary"> · cancelled</span>
-              )}
-            </dd>
-          </div>
-        )}
-        {order.adjustments.map((adjustment) => (
-          <div key={adjustment.id}>
-            <dt>{adjustment.reference}</dt>
-            <dd>
-              Full reversal · {formatCents(toCents(adjustment.amount))}
-              <br />
-              <span className="sales-secondary">{adjustment.reason}</span>
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </StackCard>
   );
 }

@@ -225,6 +225,31 @@
   white-space: nowrap;
 }
 
+.fact-tiles__tile.cds--tile:has(.fact-tiles__media) {
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: $spacing-04;
+
+  dt {
+    grid-column: 1 / -1;
+  }
+
+  // On a phone it gets a row of its own, so that a long address fits.
+  @media (width <= 30rem) {
+    grid-column: 1 / -1;
+  }
+}
+
+.fact-tiles__value .cds--link {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.fact-tiles__media {
+  display: flex;
+  grid-row: 2 / span 2;
+  align-items: center;
+}
+
 .fact-tiles__helper {
   @include type-style('helper-text-01');
   color: theme.$text-helper;

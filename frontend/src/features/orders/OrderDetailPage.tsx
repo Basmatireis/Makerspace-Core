@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, NotificationActionButton } from '@carbon/react';
+import { Button, Link as CarbonLink, NotificationActionButton } from '@carbon/react';
 import {
   Add,
   ArrowRight,
@@ -11,7 +11,7 @@ import {
   TrashCan,
 } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   finalizeOrder,
   refreshOrderItem,
@@ -28,7 +28,7 @@ import { PageShell } from '../../app/PageShell';
 import { ErrorState } from '../../app/PageState';
 import { RefLink } from '../../app/RefLink';
 import { RichNotification } from '../../app/RichNotification';
-import { formatDateTime } from '../../app/dateTime';
+import { formatDate, formatDateTime, formatTime } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { useNotify } from '../machinelogbook/shared/toasts';
@@ -37,6 +37,7 @@ import { CorrectOrderModal } from './CorrectOrderModal';
 import { DiscardReplacementDialog, useStartReplacement } from './OrderActions';
 import { FinalizeOrderModal } from './FinalizeOrderModal';
 import { addressLine } from '../users/personAddress';
+import { PersonPhoto } from '../users/PersonIdentity';
 import { InventoryItemModal } from './InventoryItemModal';
 import { InvoiceSection } from './InvoiceSection';
 import { customerKindLabel, methodLabel, requestStateLabel } from './labels';
@@ -50,7 +51,7 @@ import {
 } from './logic';
 import { formatCents, toCents } from './money';
 import { useOperationKeys } from './operations';
-import { BalanceCard, CustomerCard } from './OrderCards';
+import { BalanceCard } from './OrderCards';
 import { AddJobsModal, CustomItemModal, EditOrderModal } from './OrderDialogs';
 import { OrderErrorText } from './OrderErrorText';
 import { OrderItemsTable } from './OrderItemsTable';
@@ -397,14 +398,28 @@ function OrderDetail({ order }: { order: Order }) {
                 helper: draft ? 'Finalize to charge' : outstanding > 0 ? 'Net charge minus payments' : 'Settled',
               },
               {
-                label: 'Customer',
-                value: customerLabel(order),
-                helper: addressLine(customerIdentity(order)) ?? customerKindLabel(order.customerKind),
+                label: 'Created',
+                value: formatDate(order.createdAt),
+                helper: [
+                  [formatTime(order.createdAt), order.createdBy && `by ${order.createdBy.displayName}`]
+                    .filter(Boolean)
+                    .join(' '),
+                  order.updatedAt !== order.createdAt && `changed ${formatDateTime(order.updatedAt)}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
               },
               {
-                label: 'Created',
-                value: formatDateTime(order.createdAt),
-                helper: order.createdBy ? `by ${order.createdBy.displayName}` : undefined,
+                label: 'Customer',
+                media: order.customerKind === 'person' && <PersonPhoto person={customerIdentity(order)} />,
+                value: order.customer ? (
+                  <CarbonLink as={Link} to={`/orders?customer=${order.customer.id}`}>
+                    {customerLabel(order)}
+                  </CarbonLink>
+                ) : (
+                  customerLabel(order)
+                ),
+                helper: addressLine(customerIdentity(order)) ?? customerKindLabel(order.customerKind),
               },
             ]}
           />
@@ -465,22 +480,6 @@ function OrderDetail({ order }: { order: Order }) {
             <BalanceCard
               order={order}
               rows={paymentRows}
-              onChangeTotal={canChangePrices ? changeTotal : undefined}
-              onUnsavedChange={markUnsaved}
-              action={
-                canPay ? (
-                  <Button kind="ghost" size="sm" renderIcon={Add} onClick={() => setDialog('pay')}>
-                    Take payment
-                  </Button>
-                ) : canRequestInvoice && outstanding === 0 && !order.latestExternalRequestId ? (
-                  <Button kind="ghost" size="sm" renderIcon={Add} onClick={() => setDialog('invoice')}>
-                    Request an invoice
-                  </Button>
-                ) : undefined
-              }
-            />
-            <CustomerCard
-              order={order}
               canReadPrices={can(PermissionId.pricingread)}
               busy={mutation.isPending}
               onPaysAs={
@@ -491,10 +490,16 @@ function OrderDetail({ order }: { order: Order }) {
                       )
                   : undefined
               }
+              onChangeTotal={canChangePrices ? changeTotal : undefined}
+              onUnsavedChange={markUnsaved}
               action={
-                addable ? (
-                  <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => setDialog('edit')}>
-                    Edit
+                canPay ? (
+                  <Button kind="ghost" size="sm" renderIcon={Add} onClick={() => setDialog('pay')}>
+                    Take payment
+                  </Button>
+                ) : canRequestInvoice && outstanding === 0 && !order.latestExternalRequestId ? (
+                  <Button kind="ghost" size="sm" renderIcon={Add} onClick={() => setDialog('invoice')}>
+                    Request an invoice
                   </Button>
                 ) : undefined
               }

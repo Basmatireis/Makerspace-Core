@@ -78,6 +78,17 @@ describe('orders list', () => {
     expect(rows().join(' ')).not.toContain('jonas@example.test');
   });
 
+  it('names the customer with address and link in the tiles of the order page, not in a card of its own', async () => {
+    as(everything);
+    const shown = { ...awaiting, customerEmail: 'awaiting@example.test' };
+    server.use(http.get(`*/api/v1/orders/${shown.id}`, () => HttpResponse.json(shown)));
+    renderRoute(<App />, `/orders/${shown.id}`);
+    const customer = await screen.findByRole('link', { name: 'Awaiting customer' }, { timeout: 5000 });
+    expect(customer).toHaveAttribute('href', '/orders?customer=p1');
+    expect(customer.closest('.fact-tiles__tile')).toHaveTextContent('awaiting@example.test');
+    expect(screen.queryByRole('region', { name: 'Customer' })).not.toBeInTheDocument();
+  });
+
   it('reads the section and status from the URL', async () => {
     as(everything);
     orderList(all);

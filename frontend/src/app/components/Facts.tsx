@@ -31,6 +31,8 @@ export interface FactTile {
   label: string;
   value: ReactNode;
   helper?: ReactNode;
+  /** A small picture before the value, such as the photo of a person. */
+  media?: ReactNode;
 }
 
 /**
@@ -43,6 +45,7 @@ export function FactTiles({ items, label }: { items: FactTile[]; label?: string 
       {items.map((item) => (
         <Tile key={item.id ?? item.label} className="fact-tiles__tile">
           <dt>{item.label}</dt>
+          {item.media && <dd className="fact-tiles__media">{item.media}</dd>}
           <dd className="fact-tiles__value">{item.value}</dd>
           {item.helper && <dd className="fact-tiles__helper">{item.helper}</dd>}
         </Tile>
