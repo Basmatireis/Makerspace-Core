@@ -121,7 +121,7 @@ WHERE o.id IN (
     LIMIT sqlc.arg(batch_limit)
     FOR UPDATE SKIP LOCKED
 )
-RETURNING o.id, o.kind, o.person_id, o.organization_id, o.subject, o.body, o.link, o.attempts;
+RETURNING o.id, o.kind, o.person_id, o.organization_id, o.subject, o.body, o.link, o.details, o.attempts;
 
 -- name: GetNotificationMailAddress :one
 -- The address is read only when the mail is sent; a deleted person or organization yields none. can_sign_in says

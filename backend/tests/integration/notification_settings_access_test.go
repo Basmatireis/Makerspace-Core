@@ -14,6 +14,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/httpapi"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/inbox"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifications"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifyrules"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
@@ -460,8 +461,8 @@ func TestNotificationSettingsChangesRaiseOneEventPerSave(t *testing.T) {
 // settingsMailer records which notification mails link the notification settings.
 type settingsMailer struct{ links map[string]bool }
 
-func (m *settingsMailer) SendNotice(_ context.Context, to, _, _, _ string, settingsLink bool) error {
-	m.links[to] = settingsLink
+func (m *settingsMailer) SendNotice(_ context.Context, to string, notice notifications.Notice) error {
+	m.links[to] = notice.SettingsLink
 	return nil
 }
 

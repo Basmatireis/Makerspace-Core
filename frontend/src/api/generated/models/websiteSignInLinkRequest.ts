@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { EventMailLanguage } from './eventMailLanguage';
 
 export interface WebsiteSignInLinkRequest {
   /**
@@ -32,4 +33,6 @@ export interface WebsiteSignInLinkRequest {
      * @pattern ^[A-Za-z0-9 ,.()-]+$
      */
   device?: string;
+  /** Language of the mail. */
+  language?: EventMailLanguage;
 }

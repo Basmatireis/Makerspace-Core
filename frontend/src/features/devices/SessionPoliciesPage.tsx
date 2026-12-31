@@ -26,6 +26,7 @@ import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { ErrorState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
+import { publicConfigurationKey } from '../branding/branding';
 import { DirectoryTable, type Column } from '../machinelogbook/shared/DirectoryTable';
 import { SettingsSection } from '../settings/SettingsPageLayout';
 import { keys } from './components/deviceShared';
@@ -155,6 +156,8 @@ export function SessionPoliciesPanel() {
           onSaved={async () => {
             setEditing(null);
             setSaved(true);
+            // The sign-in page names the days, and saving the policy signs out everybody on it.
+            void queryClient.invalidateQueries({ queryKey: publicConfigurationKey });
             await queryClient.invalidateQueries({ queryKey: keys.policies });
           }}
         />

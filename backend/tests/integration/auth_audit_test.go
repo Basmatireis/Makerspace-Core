@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifications"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/accounts"
@@ -93,6 +94,7 @@ func (n *notificationRecorder) SendEmailLoginCode(_ context.Context, to, code st
 func (n *notificationRecorder) SendWebsiteSignInLink(
 	ctx context.Context,
 	to, link string,
+	_ notifications.Language,
 	_ *string,
 	expiresAt time.Time,
 ) error {
@@ -114,9 +116,9 @@ func (n *notificationRecorder) SendRegistrationEmailCode(_ context.Context, to, 
 	return nil
 }
 
-func (n *notificationRecorder) SendSecurityNotice(context.Context, string, string, string) error {
-	return nil
-}
+func (n *notificationRecorder) SendPasswordChanged(context.Context, string) error { return nil }
+
+func (n *notificationRecorder) SendAccountActivated(context.Context, string) error { return nil }
 
 func (n *notificationRecorder) code(to string) string {
 	n.mu.Lock()

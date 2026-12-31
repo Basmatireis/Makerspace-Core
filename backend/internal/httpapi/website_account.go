@@ -9,6 +9,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/auth"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/events"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifications"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/orders"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
@@ -131,7 +132,13 @@ func (s *Server) RequestWebsiteSignInLink(
 	if !ok {
 		return nil, apperror.Unauthenticated
 	}
-	request, err := s.auth.RequestWebsiteLink(ctx, r.Body.Email, address, r.Body.Device, requestIDPointer(ctx))
+	language := notifications.LanguageEnglish
+	if r.Body.Language != nil {
+		language = notifications.Language(*r.Body.Language)
+	}
+	request, err := s.auth.RequestWebsiteLink(
+		ctx, r.Body.Email, address, language, r.Body.Device, requestIDPointer(ctx),
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -9,6 +9,20 @@
     <link rel="icon" type="image/png" href="/brand/htumkr-symbol.png" />
     <title>HTU Graz Makerspace</title>
     <!--
+      What messengers show for a shared link. For the best-known areas of the app nginx puts in the title, text and
+      picture of the area by the path alone (nginx/default.conf), so nothing from behind the sign-in shows. It also puts
+      in the address of the installation, because messengers need the full address of a picture. It looks for these exact
+      contents: change them in both files.
+    -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="HTU Graz Makerspace" />
+    <meta property="og:description" content="The app of the makerspace. Sign in to continue." />
+    <meta property="og:image" content="/brand/link-previews/app.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!--
       The first frame, visible before the stylesheet and the application have arrived. The staff application shows the
       same frame while it checks the session (src/app/AppStart.tsx), so its styles live here only.
     -->

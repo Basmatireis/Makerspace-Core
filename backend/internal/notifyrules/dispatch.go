@@ -62,7 +62,9 @@ type Event struct {
 	// escalations and e-mail fallbacks.
 	ResolveToken string
 	// Link is the application path {link} stands for.
-	Link       string
+	Link string
+	// Mail is what e-mails about the event show beside the rule's text; nil sends the text alone.
+	Mail       *MailDetails
 	OccurredAt time.Time
 }
 
@@ -427,8 +429,8 @@ func firingSummary(action Action, ruleName string) string {
 	return Clip(ruleName, maxSummaryLength)
 }
 
-// pendingItem is what a waiting action remembers about its event. It holds field values and a link, never texts or
-// personal data beyond identifiers.
+// pendingItem is what a waiting action remembers about its event: field values, a link and what its mail shows. Facts
+// about the people of an open day are not kept but loaded when the mail is queued.
 type pendingItem struct {
 	// Fields are the event's own values (older rows); Values the prefixed e., i. and s. values.
 	Fields         map[string]any `json:"fields,omitempty"`
@@ -439,6 +441,7 @@ type pendingItem struct {
 	Organizations  []uuid.UUID    `json:"organizations,omitempty"`
 	Fallback       bool           `json:"fallback,omitempty"`
 	NotificationID *uuid.UUID     `json:"notificationId,omitempty"`
+	Mail           *MailDetails   `json:"mail,omitempty"`
 }
 
 // decodeFields restores the Go types of event fields after a JSON round trip: lists of strings come back as []any.

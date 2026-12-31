@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { PermissionId } from '../../api/generated/models';
 import { App } from '../../app/App';
 import { currentUserFixture } from '../../test/fixtures';
+import { BrandingProvider, defaultPublicConfiguration } from '../branding/branding';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
 
@@ -89,7 +90,12 @@ describe('Session policies', () => {
 
   it('sets how long people stay signed in only in the default policy', async () => {
     let saved: unknown;
+    let configurationsLoaded = 0;
     server.use(
+      http.get('*/api/v1/public/config', () => {
+        configurationsLoaded += 1;
+        return HttpResponse.json(defaultPublicConfiguration);
+      }),
       http.get('*/api/v1/auth/me', () =>
         HttpResponse.json(currentUserFixture([PermissionId.session_policiesmanage, PermissionId.managed_devicesread])),
       ),
@@ -103,8 +109,14 @@ describe('Session policies', () => {
       }),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, '/settings/session-policies');
+    renderRoute(
+      <BrandingProvider>
+        <App />
+      </BrandingProvider>,
+      '/settings/session-policies',
+    );
     await user.click(await screen.findByRole('button', { name: 'Private devices' }));
+    const loadedBefore = configurationsLoaded;
     const dialog = await screen.findByRole('dialog');
     const days = within(dialog).getByLabelText('Stay signed in, in days');
     expect(days).toHaveValue(30);
@@ -112,5 +124,6 @@ describe('Session policies', () => {
     await user.type(days, '14');
     await user.click(within(dialog).getByRole('button', { name: 'Save policy' }));
     await waitFor(() => expect(saved).toMatchObject({ rememberedDays: 14 }));
+    await waitFor(() => expect(configurationsLoaded).toBeGreaterThan(loadedBefore));
   });
 });

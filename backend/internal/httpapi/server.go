@@ -187,7 +187,7 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 	}
 	eventService, err := events.NewService(pool, cfg, fileService)
 	if err == nil {
-		eventService.WithMailer(mailer).WithAccounts(authService).WithNotifications(notificationEmitter)
+		eventService.WithMailer(notifier).WithAccounts(authService).WithNotifications(notificationEmitter)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("initialize Events: %w", err)
@@ -352,8 +352,8 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 // noticeMailer sends printer notification mails; switched-off mail delivery is final, so the mail is dropped.
 type noticeMailer struct{ notifier *notifications.Service }
 
-func (m noticeMailer) SendNotice(ctx context.Context, to, subject, body, link string, settingsLink bool) error {
-	err := m.notifier.SendNotice(ctx, to, subject, body, link, settingsLink)
+func (m noticeMailer) SendNotice(ctx context.Context, to string, notice notifications.Notice) error {
+	err := m.notifier.SendNotice(ctx, to, notice)
 	if errors.Is(err, mailservice.ErrDisabled) {
 		return inbox.ErrMailUndeliverable
 	}

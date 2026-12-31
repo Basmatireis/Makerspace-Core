@@ -8,7 +8,6 @@ import (
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/events"
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/mail"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifyrules"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
@@ -418,7 +417,7 @@ func TestEventSignupConfirmationEmail(t *testing.T) {
 	eventMailers.Store(e.events, mailer)
 	const website = "https://website.example.test"
 	caller := events.Caller{IP: "203.0.113.60", WebsiteAddress: website, Language: events.MailLanguageGerman}
-	last := func() mail.Message {
+	last := func() eventMail {
 		t.Helper()
 		if len(mailer.sent) == 0 {
 			t.Fatal("nothing was mailed")
@@ -430,7 +429,7 @@ func TestEventSignupConfirmationEmail(t *testing.T) {
 	if err = e.events.WithMailer(mailer).RequestEmailCode(ctx, fixture.event.PublicID, caller, email); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(last().Subject, "Dein Code für ") {
+	if !strings.Contains(last().Subject, " ist dein Code für ") {
 		t.Fatalf("code mail = %+v", last())
 	}
 	code := mailer.code(email)
@@ -440,8 +439,8 @@ func TestEventSignupConfirmationEmail(t *testing.T) {
 		t.Fatalf("registration = %#v, err=%v", registered, err)
 	}
 	message := last()
-	if message.To != email || !strings.HasPrefix(message.Subject, "Deine Anmeldung: ") ||
-		!strings.Contains(message.Text, "\n"+*registered.ManagementURL+"\n") || !strings.Contains(message.Text, "Wann: ") ||
+	if message.To != email || !strings.HasPrefix(message.Subject, "Du bist dabei: ") ||
+		!strings.Contains(message.Text, "Platz absagen: "+*registered.ManagementURL+"\n") || !strings.Contains(message.Text, "Wann: ") ||
 		!strings.HasPrefix(*registered.ManagementURL, website+"/events/registration/manage?lang=de#token=") ||
 		strings.Contains(message.Text, "Internal") {
 		t.Fatalf("confirmation = %+v", message)
@@ -461,8 +460,8 @@ func TestEventSignupConfirmationEmail(t *testing.T) {
 		t.Fatalf("signup = %#v, err=%v", signup, err)
 	}
 	message = last()
-	if message.Subject != "Your signup: Soldering night" || !strings.Contains(message.Text, "Shift: ") ||
-		!strings.Contains(message.Text, "\n"+*signup.ManagementURL+"\n") || strings.Contains(message.Text, website) {
+	if !strings.HasPrefix(message.Subject, "You’re in: ") || !strings.Contains(message.Text, "Soldering night") ||
+		!strings.Contains(message.Text, "Cancel my place: "+*signup.ManagementURL+"\n") || strings.Contains(message.Text, website) {
 		t.Fatalf("confirmation = %+v", message)
 	}
 

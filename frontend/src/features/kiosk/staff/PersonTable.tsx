@@ -101,7 +101,7 @@ export function PersonTable({
                   />
                   <TableCell>
                     <span className="kiosk-staff-table__person">
-                      <PersonPhoto person={person} />
+                      <PersonPhoto person={person} personId={person.personId} />
                       {person.displayName}
                     </span>
                   </TableCell>

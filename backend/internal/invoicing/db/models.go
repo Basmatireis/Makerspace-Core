@@ -1290,6 +1290,7 @@ type NotificationMailOutbox struct {
 	NextAttemptAt  time.Time
 	CreatedAt      time.Time
 	FiringID       *uuid.UUID
+	Details        []byte
 }
 
 type NotificationPendingAction struct {
@@ -2186,6 +2187,7 @@ type PrivacySubjectRequest struct {
 	CreatedAt                   time.Time
 	CreatedByAccountID          *uuid.UUID
 	UpdatedAt                   time.Time
+	DueReminderAt               pgtype.Timestamptz
 }
 
 type PrivacySubjectRequestStep struct {

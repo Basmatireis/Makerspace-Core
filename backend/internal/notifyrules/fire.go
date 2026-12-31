@@ -233,6 +233,9 @@ func (d *Dispatcher) expand(
 		if itemEvent.Link == "" {
 			itemEvent.Link = item.Link
 		}
+		if itemEvent.Mail == nil {
+			itemEvent.Mail = item.Mail
+		}
 		if ev.ResolveToken != "" {
 			itemEvent.ResolveToken = ev.ResolveToken + ":" + item.Key
 		}
@@ -439,12 +442,14 @@ func (d *Dispatcher) fireOccurrence(
 		if opts.Test == nil && (item.delay > 0 || item.step > 0) {
 			err = d.schedule(ctx, q, firingID, item.step, now.Add(item.delay), item.action, item.people, pendingItem{
 				Values: storedValues(occ.Values), Link: item.link, Organizations: item.orgs, ItemKey: occ.ItemKey,
-				Collection: occ.Collection,
+				Collection: occ.Collection, Mail: occ.Event.Mail,
 			})
 		} else {
 			err = d.deliver(ctx, q, runtime, deliveryInput{
 				FiringID: firingID, Action: item.action, Link: item.link, People: item.people, Organizations: item.orgs,
-				Item: pendingItem{Values: storedValues(occ.Values), ItemKey: occ.ItemKey, Collection: occ.Collection},
+				Item: pendingItem{
+					Values: storedValues(occ.Values), ItemKey: occ.ItemKey, Collection: occ.Collection, Mail: occ.Event.Mail,
+				},
 			}, now)
 		}
 		if err != nil {

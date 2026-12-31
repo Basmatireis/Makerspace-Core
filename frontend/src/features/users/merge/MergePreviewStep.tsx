@@ -107,10 +107,10 @@ export function MergePreviewStep({
                           checked={choices[field] === person.id}
                           onChange={() => onChoose(field, person.id)}
                         />
-                        {field === 'profileImage' ? (
+                        {field === 'profileImage' && person.profileImage ? (
                           <PersonAvatar
-                            firstName={person.firstName}
-                            lastName={person.lastName}
+                            personId={person.id}
+                            name={name(person)}
                             profileImage={person.profileImage}
                             size="md"
                           />

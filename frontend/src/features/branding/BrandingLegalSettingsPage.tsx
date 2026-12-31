@@ -55,7 +55,7 @@ export function BrandingLegalSettingsPage() {
   const apply = (result: BrandingConfiguration) => {
     queryClient.setQueryData(adminQueryKey, result);
     queryClient.setQueryData<PublicConfiguration>(publicConfigurationKey, (current) =>
-      publicConfigurationFromAdmin(result, current?.timeZone ?? defaultPublicConfiguration.timeZone),
+      publicConfigurationFromAdmin(result, current ?? defaultPublicConfiguration),
     );
   };
   const save = useMutation({

@@ -60,7 +60,7 @@ export function AccountDialogs({
         <ModalBody>
           <Form id="create-account-form" onSubmit={(event) => void submitCreateAccount(event)}>
             <Stack gap={5}>
-              <PersonLine person={namedPerson(person)} />
+              <PersonLine person={namedPerson(person)} personId={person.id} />
               <p>
                 Create an active application account for this person. Authentication methods can be configured
                 afterwards; without one, the person cannot sign in. Every account has an email, which is also the
@@ -110,7 +110,7 @@ export function AccountDialogs({
         <ModalBody>
           <Form id="account-login-email-form" onSubmit={(event) => void submitEmail(event)}>
             <Stack gap={5}>
-              <PersonLine person={namedPerson(person)} />
+              <PersonLine person={namedPerson(person)} personId={person.id} />
               <p>
                 This is the person's email and the address used for password login. Changing it signs the person out of
                 existing sessions and invalidates pending password links.
@@ -165,7 +165,7 @@ export function AccountDialogs({
         <ModalBody>
           <Form id="set-account-password-form" onSubmit={(event) => void submitPassword(event)}>
             <Stack gap={5}>
-              <PersonLine person={namedPerson(person)} />
+              <PersonLine person={namedPerson(person)} personId={person.id} />
               {passwordMutation.isError && (
                 <InlineNotification
                   kind="error"

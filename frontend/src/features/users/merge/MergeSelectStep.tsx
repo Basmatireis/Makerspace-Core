@@ -44,8 +44,8 @@ export function MergeSelectStep({
               onChange={() => onTarget(person.id)}
             />
             <PersonAvatar
-              firstName={person.firstName}
-              lastName={person.lastName}
+              personId={person.id}
+              name={personName(person)}
               profileImage={person.profileImage}
               size="sm"
               decorative

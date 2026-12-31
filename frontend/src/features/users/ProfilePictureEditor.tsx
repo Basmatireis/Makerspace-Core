@@ -16,8 +16,8 @@ import { ProfilePhotoCropper } from './ProfilePhotoCropper';
 
 type ProfilePictureEditorProps = {
   id: string;
-  firstName: string;
-  lastName: string;
+  personId: string;
+  name: string;
   profileImage?: Person['profileImage'];
   canUpdate: boolean;
   canRemove: boolean;
@@ -33,8 +33,8 @@ type ProfilePictureEditorProps = {
 /** The dialog that adds, replaces or removes a profile picture. Whoever renders it decides when it is open. */
 export function ProfilePictureEditor({
   id,
-  firstName,
-  lastName,
+  personId,
+  name,
   profileImage,
   canUpdate,
   canRemove,
@@ -49,7 +49,6 @@ export function ProfilePictureEditor({
   const [confirmRemove, setConfirmRemove] = useState(false);
   // Object URL of the chosen picture while it is positioned under the mask; revoked when it is dropped.
   const [chosen, setChosen] = useState<string>();
-  const fullName = `${firstName} ${lastName}`;
   const pending = isUploading || isRemoving;
   const closeEditor = useLatestCallback(() => {
     if (!pending) {
@@ -92,7 +91,7 @@ export function ProfilePictureEditor({
               />
             ) : (
               <div className="profile-picture-editor__modal-preview">
-                <PersonAvatar firstName={firstName} lastName={lastName} profileImage={profileImage} size="lg" />
+                <PersonAvatar personId={personId} name={name} profileImage={profileImage} size="lg" />
               </div>
             )}
             {canUpdate && !chosen && (
@@ -130,7 +129,7 @@ export function ProfilePictureEditor({
 
       <DestructiveActionDialog
         open={open && confirmRemove}
-        title={`Remove profile picture for ${fullName}?`}
+        title={`Remove profile picture for ${name}?`}
         fate="permanent"
         confirmLabel="Remove picture"
         pending={isRemoving}

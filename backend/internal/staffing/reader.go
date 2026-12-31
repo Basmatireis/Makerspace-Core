@@ -42,6 +42,15 @@ func (r Reader) CurrentSemester(ctx context.Context, rules Rules, now time.Time)
 	return ResolveSemester(candidates, DateOf(now, r.location)), nil
 }
 
+// SemesterOf returns the period as a semester, whatever its status.
+func (r Reader) SemesterOf(ctx context.Context, rules Rules, periodID uuid.UUID) (Semester, error) {
+	row, err := staffingdb.New(r.db).GetSemesterPeriod(ctx, periodID)
+	if err != nil {
+		return Semester{}, err
+	}
+	return semesterOf(rules, row.ID, row.Name, row.Status, row.StartsOn, row.EndsOn, row.SignUpDeadline), nil
+}
+
 // Counts returns the open-day counts of the semester per person; onlyPerson narrows it to one person. People without
 // any assignment are absent. A nil semester yields no counts.
 func (r Reader) Counts(
