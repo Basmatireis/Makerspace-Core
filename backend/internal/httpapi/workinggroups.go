@@ -205,7 +205,11 @@ func (s *Server) ListWorkingGroupPeople(
 	}
 	out := make([]openapi.WorkingGroupPersonOption, 0, len(items))
 	for _, item := range items {
-		out = append(out, openapi.WorkingGroupPersonOption{Id: item.ID, DisplayName: item.DisplayName})
+		person := personIdentityDTO(item.ID, item.Details)
+		out = append(out, openapi.WorkingGroupPersonOption{
+			Id: item.ID, DisplayName: item.DisplayName, CheckedInAt: item.CheckedInAt,
+			SharesName: person.sharesName, Email: item.Email, ProfileImageUrl: person.profileImageURL,
+		})
 	}
 	return openapi.ListWorkingGroupPeople200JSONResponse{Items: out}, nil
 }
@@ -253,8 +257,10 @@ func workingGroupDTO(item workinggroups.Group) openapi.WorkingGroup {
 		CanManage:       item.CanManage,
 	}
 	for _, m := range item.Members {
+		person := personIdentityDTO(m.PersonID, m.Details)
 		result.Members = append(result.Members, openapi.WorkingGroupMember{
 			PersonId: m.PersonID, DisplayName: m.DisplayName, IsLead: m.IsLead, JoinedAt: m.JoinedAt,
+			SharesName: person.sharesName, Email: m.Email, ProfileImageUrl: person.profileImageURL,
 		})
 	}
 	for _, m := range item.Machines {

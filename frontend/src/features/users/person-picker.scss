@@ -1,0 +1,101 @@
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/theme';
+@use '@carbon/styles/scss/type' as *;
+@use '@carbon/styles/scss/utilities/visually-hidden' as *;
+
+.person-picker {
+  // Rows of people are taller, and a long address wraps: cut off, it would not tell two people apart.
+  .cds--list-box__menu-item:has(.person-picker__row) {
+    block-size: auto;
+
+    .cds--list-box__menu-item__option {
+      block-size: auto;
+      display: grid;
+      align-content: center;
+      min-block-size: 3.5rem;
+      padding-block: $spacing-03;
+      white-space: normal;
+    }
+  }
+
+  .cds--list-box__menu-item:has(.person-picker__hint) {
+    cursor: default;
+
+    .person-picker__hint {
+      color: theme.$text-secondary;
+    }
+  }
+}
+
+.person-picker__row {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+  container-type: inline-size;
+}
+
+.person-picker__text {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: $spacing-04;
+  min-inline-size: 0;
+}
+
+.person-picker__name {
+  grid-column: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-picker__address {
+  grid-column: 1;
+  overflow-wrap: anywhere;
+}
+
+.person-picker__address,
+.person-picker__here,
+.person-picker__hint {
+  @include type-style('helper-text-01');
+
+  color: theme.$text-secondary;
+}
+
+.person-picker__here {
+  display: inline-flex;
+  grid-row: 1;
+  grid-column: 2;
+  align-items: center;
+  gap: $spacing-03;
+
+  &::before {
+    inline-size: $spacing-03;
+    block-size: $spacing-03;
+    border-radius: 50%;
+    background: theme.$support-success;
+    content: '';
+  }
+}
+
+.person-picker__address + .person-picker__here {
+  grid-row: 1 / span 2;
+}
+
+// In a narrow field the address gets the whole second line.
+@container (max-width: 24rem) {
+  .person-picker__address {
+    grid-column: 1 / -1;
+  }
+
+  .person-picker__address + .person-picker__here {
+    grid-row: 1;
+  }
+}
+
+@container (max-width: 17rem) {
+  .person-picker__here-words {
+    @include visually-hidden;
+  }
+}

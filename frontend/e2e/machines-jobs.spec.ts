@@ -15,12 +15,18 @@ async function pickOption(page: Page, combobox: Locator, name: string | RegExp) 
   await option.click();
 }
 
+/** Searches a person or organization and picks it; nobody is listed before the search. */
+async function pickParty(page: Page, combobox: Locator, name: string) {
+  await combobox.fill(name);
+  await page.getByRole('option', { name }).click();
+}
+
 /** The recipient starts empty; the operator defaults to the signed-in person and is only changed when it differs. */
 async function chooseCustomerAndOperator(page: Page, dialog = page.getByRole('dialog')) {
-  await pickOption(page, dialog.getByRole('combobox', { name: 'Recipient' }), customer.displayName);
+  await pickParty(page, dialog.getByRole('combobox', { name: 'Recipient' }), customer.displayName);
   const operatorField = dialog.getByRole('combobox', { name: 'Operator' });
   if ((await operatorField.inputValue()) !== operator.displayName)
-    await pickOption(page, operatorField, operator.displayName);
+    await pickParty(page, operatorField, operator.displayName);
 }
 
 /** Picks a material in the catalog picker that opens from a usage row. */

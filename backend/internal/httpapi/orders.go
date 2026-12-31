@@ -22,6 +22,15 @@ func mapFinancialJSON[To any](from any) (To, error) {
 	return result, err
 }
 
+// orderCustomerImage returns the address of the customer's picture where the reader may see it.
+func orderCustomerImage(order orders.Order) *string {
+	if !order.ShowCustomerImage || order.Customer == nil {
+		return nil
+	}
+	url := profileImageURL(order.Customer.ID)
+	return &url
+}
+
 func (s *Server) ListOrders(
 	ctx context.Context,
 	r openapi.ListOrdersRequestObject,
@@ -45,6 +54,9 @@ func (s *Server) ListOrders(
 	dto, err := mapFinancialJSON[openapi.OrderPage](result)
 	if err != nil {
 		return nil, err
+	}
+	for i, order := range result.Items {
+		dto.Items[i].CustomerProfileImageUrl = orderCustomerImage(order)
 	}
 	return openapi.ListOrders200JSONResponse(dto), nil
 }
@@ -91,6 +103,7 @@ func (s *Server) GetOrder(
 	if err != nil {
 		return nil, err
 	}
+	dto.CustomerProfileImageUrl = orderCustomerImage(result)
 	return openapi.GetOrder200JSONResponse(dto), nil
 }
 

@@ -1086,15 +1086,20 @@ WHERE EXISTS (
           WHERE rr.requirement_id = r.id AND pr.person_id = p.id
       )
   )
-  AND ($2::text = '' OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($2::text) || '%')
+  AND ($2::text = ''
+       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($2::text) || '%'
+       OR lower(btrim(p.email)) = lower($2::text)
+       OR ($3::boolean
+           AND strpos(lower(p.email), lower($2::text)) > 0))
 ORDER BY p.last_name, p.first_name, p.id
-LIMIT $3
+LIMIT $4
 `
 
 type ListEligiblePeopleParams struct {
-	RequirementID uuid.UUID
-	Search        string
-	PageLimit     int32
+	RequirementID  uuid.UUID
+	Search         string
+	MatchEmailPart bool
+	PageLimit      int32
 }
 
 type ListEligiblePeopleRow struct {
@@ -1105,7 +1110,12 @@ type ListEligiblePeopleRow struct {
 
 // The same eligibility as PersonEligibleForRequirement.
 func (q *Queries) ListEligiblePeople(ctx context.Context, arg ListEligiblePeopleParams) ([]ListEligiblePeopleRow, error) {
-	rows, err := q.db.Query(ctx, listEligiblePeople, arg.RequirementID, arg.Search, arg.PageLimit)
+	rows, err := q.db.Query(ctx, listEligiblePeople,
+		arg.RequirementID,
+		arg.Search,
+		arg.MatchEmailPart,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

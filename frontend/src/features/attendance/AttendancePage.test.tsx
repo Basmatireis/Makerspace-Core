@@ -28,6 +28,8 @@ async function openVoidDialog(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByText('Remove check-in', { selector: '.cds--overflow-menu-options *' }));
 }
 
+const secondPersonId = '0192f6f8-743e-7c77-a349-cd07c3e8d098';
+
 describe('Attendance corrections', () => {
   it('requires a reason and confirmation before voiding a visible visit', async () => {
     let currentVisits = [visit];
@@ -105,6 +107,30 @@ describe('Attendance corrections', () => {
     expect(await screen.findByRole('heading', { name: 'Grace Hopper' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'More for Grace Hopper' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Check out/ })).not.toBeInTheDocument();
+  });
+
+  it('tells people with the same name apart by their photos', async () => {
+    const here = [visit, { ...visit, id: '0192f6f8-743e-7c77-a349-cd07c3e8d099', personId: secondPersonId }];
+    server.use(
+      http.get('*/api/v1/auth/me', () =>
+        HttpResponse.json(currentUserFixture([PermissionId.attendanceread, PermissionId.peoplereadall])),
+      ),
+      http.get('*/api/v1/visits', () => HttpResponse.json({ items: here })),
+      http.get('*/api/v1/people', ({ request }) => {
+        expect(new URL(request.url).searchParams.get('checkedIn')).toBe('true');
+        const items = here.map(({ personId }) =>
+          personFixture({ id: personId, profileImage: { downloadUrl: `/photo/${personId}` } as never }),
+        );
+        return HttpResponse.json({ items, page: 1, pageSize: 100, total: 2 });
+      }),
+    );
+    renderRoute(<App />, '/attendance');
+    const rows = await screen.findAllByRole('row', { name: /Grace Hopper/ });
+    await waitFor(() =>
+      expect(rows.map((row) => row.querySelector('img')?.getAttribute('src')).sort()).toEqual(
+        here.map(({ personId }) => `/photo/${personId}`).sort(),
+      ),
+    );
   });
 
   it('does not fetch private visit details for assist-only access', async () => {

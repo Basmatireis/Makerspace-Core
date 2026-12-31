@@ -7,6 +7,7 @@ export const attendanceKeys = {
   visits: ['attendance', 'visits'] as const,
   statistics: ['attendance', 'statistics'] as const,
   files: ['attendance', 'files'] as const,
+  present: (personIds: string[]) => ['attendance', 'present', personIds] as const,
   candidates: (search: string) => ['attendance', 'candidates', search] as const,
 };
 
@@ -39,6 +40,16 @@ export function candidatesOptions(search: string, enabled: boolean) {
     queryFn: ({ signal }) => listPeople({ search: search.trim() || undefined, pageSize: 25 }, { signal }),
     placeholderData: keepPreviousData,
     enabled,
+  });
+}
+
+/** The people who are here, for their photos. Asked for again when somebody comes or goes. */
+export function presentPeopleOptions(personIds: string[], enabled: boolean) {
+  return queryOptions({
+    queryKey: attendanceKeys.present([...personIds].sort()),
+    queryFn: ({ signal }) => listPeople({ checkedIn: true, pageSize: 100 }, { signal }),
+    placeholderData: keepPreviousData,
+    enabled: enabled && personIds.length > 0,
   });
 }
 

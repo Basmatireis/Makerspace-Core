@@ -17,14 +17,14 @@ import {
   TableSelectRow,
   TextInput,
 } from '@carbon/react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { addOrderItem, createOrder, updateOrder, updateOrderItem } from '../../api/generated/orders/orders';
 import type { BillingParty, Order, OrderItem, WorkItem } from '../../api/generated/models';
-import { FuzzyComboBox } from '../../app/components/FuzzyComboBox';
 import { formatDateTime } from '../../app/dateTime';
 import { fuzzyScore } from '../../app/fuzzy';
 import { useNotify } from '../machinelogbook/shared/toasts';
-import { billingPartySearchQuery } from '../machinelogbook/queries';
+import { billingPartySource } from '../machinelogbook/queries';
+import { PersonPicker } from '../users/PersonPicker';
 import { formatMoney } from './formatting';
 import { parseDecimalInput } from './money';
 import { customerJobsQuery, useFinanceMutation } from './queries';
@@ -40,7 +40,6 @@ export function EditOrderModal({
   onSaved: (orderId: string) => void;
 }) {
   const notify = useNotify();
-  const [search, setSearch] = useState('');
   const [customer, setCustomer] = useState<BillingParty | null>(() =>
     order?.customer
       ? {
@@ -51,12 +50,6 @@ export function EditOrderModal({
         }
       : null,
   );
-  const parties = useQuery({ ...billingPartySearchQuery(search), placeholderData: keepPreviousData });
-  const items = [
-    ...new Map(
-      [...(customer ? [customer] : []), ...(parties.data?.items ?? [])].map((party) => [party.id, party]),
-    ).values(),
-  ];
   const mutation = useFinanceMutation(
     async () => {
       const target = customer ? { kind: customer.kind, id: customer.id } : null;
@@ -93,17 +86,14 @@ export function EditOrderModal({
       onRequestSubmit={() => mutation.mutate()}
     >
       <Stack gap={6}>
-        <FuzzyComboBox<BillingParty>
-          autoAlign
+        <PersonPicker<BillingParty>
           id="order-customer"
           titleText="Customer"
           placeholder="Search people or organizations"
-          items={items}
-          itemToString={(item) => item?.displayName ?? ''}
-          selectedItem={customer}
+          source={billingPartySource}
+          value={customer}
           helperText="Every customer has an account or is an organization; there are no anonymous sales."
-          onInputChange={setSearch}
-          onChange={({ selectedItem }) => setCustomer(selectedItem ?? null)}
+          onChange={setCustomer}
         />
         {mutation.error && (
           <InlineNotification

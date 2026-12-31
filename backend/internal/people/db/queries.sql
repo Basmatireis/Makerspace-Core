@@ -84,6 +84,8 @@ WHERE (
        COALESCE(cardinality(sqlc.arg(laborordnung_statuses)::text[]), 0) = 0
        OR laborordnung_status.status = ANY(sqlc.arg(laborordnung_statuses)::text[])
    )
+  AND (NOT sqlc.arg(checked_in)::boolean
+       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
 -- The sort column is chosen by a whitelisted argument; the Lab Rules rank follows the alphabetical order of
 -- the labels the People table shows (Acknowledgement outdated, Current, No published version, Not required).
 ORDER BY
@@ -157,7 +159,9 @@ WHERE (
            WHEN latest_confirmation.version_id = current_laborordnung.id THEN 'current'
            ELSE 'outdated'
        END) = ANY(sqlc.arg(laborordnung_statuses)::text[])
-   );
+   )
+  AND (NOT sqlc.arg(checked_in)::boolean
+       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'));
 
 -- name: UpdatePerson :one
 UPDATE people
@@ -1075,3 +1079,14 @@ SELECT p.last_visit_on,
         WHERE m.person_id = p.id AND o.active
     ), '{}')::text[] AS organizations
 FROM people p WHERE p.id = sqlc.arg(id);
+
+-- name: DescribePeople :many
+-- What tells people apart: who is here, and who has the same name as somebody else.
+SELECT p.id, btrim(p.first_name || ' ' || p.last_name)::text AS display_name, p.email,
+       (p.profile_image_file_id IS NOT NULL)::boolean AS has_profile_image,
+       (lower(btrim(p.first_name || ' ' || p.last_name)) IN (
+           SELECT lower(btrim(o.first_name || ' ' || o.last_name)) FROM people o GROUP BY 1 HAVING count(*) > 1
+       ))::boolean AS shares_name,
+       v.checked_in_at
+FROM people p LEFT JOIN visits v ON v.person_id = p.id AND v.status = 'checked_in'
+WHERE p.id = ANY((sqlc.arg(person_ids)::text[])::uuid[]);

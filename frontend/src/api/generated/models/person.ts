@@ -62,6 +62,10 @@ export interface Person {
   profileImage?: ProfileImage | null;
   /** True when any assigned Role requires a profile image. */
   profileImageRequired?: boolean;
+  /** Only in the list of people, for a person who is checked in now, and with `attendance.read`. */
+  checkedInAt?: string;
+  /** Only in the list of people. True when somebody else has exactly the same first and last name. */
+  sharesName?: boolean;
   roles: RoleSummary[];
   /** Omitted without `accounts.read`; null means this person has no account. */
   account?: AccountSummary | null;

@@ -1113,6 +1113,7 @@ paths:
           schema:
             type: string
             maxLength: 200
+        - {name: checkedIn, in: query, schema: {type: boolean, default: false}, description: Only people who are checked in now. Requires `attendance.read`.}
         - name: roleIds
           in: query
           description: |
@@ -4390,7 +4391,9 @@ paths:
       tags: [Events]
       operationId: listEventPeople
       security: [{sessionCookie: []}]
-      parameters: [{name: search, in: query, schema: {type: string, maxLength: 200}}]
+      parameters:
+        - {name: search, in: query, description: Part of a name or a whole e-mail address; with `people.read.all` also a part of an address., schema: {type: string, maxLength: 200}}
+        - {name: checkedIn, in: query, schema: {type: boolean, default: false}, description: Only people who are checked in now. Requires `attendance.read`.}
       responses: {"200": {description: Minimal Person options., content: {application/json: {schema: {$ref: "#/components/schemas/EventPersonOptionList"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "403": {$ref: "#/components/responses/Forbidden"}, "500": {$ref: "#/components/responses/InternalServerError"}}
 
   /events/{eventId}/files:
@@ -9203,7 +9206,8 @@ paths:
       summary: Find people for a working group
       description: >-
         Requires `working_groups.read` and either `working_groups.manage` or leading at least one working group.
-        Minimal candidates for the member and lead pickers: id and display name only, at most 50.
+        Minimal candidates for the member and lead pickers, at most 50. The search matches a part of a name or a whole
+        e-mail address; with `people.read.all` also a part of an address.
       security: [{sessionCookie: []}]
       parameters: [{name: search, in: query, schema: {type: string, maxLength: 200}}]
       responses:
@@ -11753,10 +11757,14 @@ paths:
       tags: [Organizations]
       operationId: searchBillingParties
       summary: Search minimal people and organizations usable as customers
+      description: |
+        Matches names and e-mail addresses: a part of an address with `people.read.all`, otherwise only the whole one.
+        A first or last name that is exactly the search comes first.
       security: [{sessionCookie: []}]
       parameters:
         - {name: search, in: query, schema: {type: string, maxLength: 200}}
-        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 25}}
+        - {name: checkedIn, in: query, description: Only people who are checked in now; needs `attendance.read`., schema: {type: boolean, default: false}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 25}}
       responses:
         "200": {description: Matching billing parties., content: {application/json: {schema: {$ref: "#/components/schemas/BillingPartyList"}}}}
         "400": {$ref: "#/components/responses/BadRequest"}
@@ -11769,10 +11777,14 @@ paths:
       tags: [Machine Jobs]
       operationId: searchMachineJobOperators
       summary: Search enabled people usable as machine operators
+      description: |
+        Matches names and e-mail addresses: a part of an address with `people.read.all`, otherwise only the whole one.
+        A first or last name that is exactly the search comes first.
       security: [{sessionCookie: []}]
       parameters:
         - {name: search, in: query, schema: {type: string, maxLength: 200}}
-        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 25}}
+        - {name: checkedIn, in: query, description: Only people who are checked in now; needs `attendance.read`., schema: {type: boolean, default: false}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 25}}
       responses:
         "200": {description: Matching operators., content: {application/json: {schema: {$ref: "#/components/schemas/OperatorList"}}}}
         "400": {$ref: "#/components/responses/BadRequest"}
@@ -16671,7 +16683,7 @@ paths:
       summary: People to pick as recipient or operator on this kiosk
       description: |
         Everyone checked in right now; with a search of at least 3 characters also everyone else whose name matches
-        (at most 20). Only the name, the membership role and whether the person is here. Operators must have an
+        (at most 20). Only the name, the picture and whether the person is here; no contact data. Operators must have an
         enabled account.
       security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
       parameters:
@@ -16680,6 +16692,26 @@ paths:
       responses:
         "200": {description: Matching people., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/TerminalStaffPersonList"}}}}
         "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+  /terminal/staff/people/{personId}/profile-image:
+    parameters:
+      - $ref: "#/components/parameters/PersonId"
+    get:
+      tags: [Kiosk Staff]
+      operationId: getTerminalStaffPersonProfileImage
+      summary: Picture of a person to pick on this kiosk
+      security: [{managedDeviceToken: [], kioskStaffCookie: []}, {managedDeviceCookie: [], kioskStaffCookie: []}]
+      responses:
+        "200":
+          description: Normalized JPEG profile image.
+          headers:
+            Cache-Control: {$ref: "#/components/headers/NoStore"}
+          content:
+            image/jpeg:
+              schema: {type: string, format: binary}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
@@ -19808,6 +19840,13 @@ components:
         profileImageRequired:
           type: boolean
           description: True when any assigned Role requires a profile image.
+        checkedInAt:
+          type: string
+          format: date-time
+          description: Only in the list of people, for a person who is checked in now, and with `attendance.read`.
+        sharesName:
+          type: boolean
+          description: Only in the list of people. True when somebody else has exactly the same first and last name.
         roles:
           type: array
           items:
@@ -22029,7 +22068,19 @@ components:
         id: {$ref: "#/components/schemas/UUIDv7"}
         firstName: {type: string, maxLength: 100}
         lastName: {type: string, maxLength: 100}
-        email: {type: string, maxLength: 254, nullable: true}
+        checkedInAt:
+          type: string
+          format: date-time
+          description: Only for a person who is checked in now, and with `attendance.read`.
+        sharesName:
+          type: boolean
+          description: True when somebody else has exactly the same first and last name.
+        email:
+          type: string
+          description: With `events.assign` or the right to read that person, or when they share their name or were found by this address.
+        profileImageUrl:
+          type: string
+          description: For a person with a picture and with the right to read that person.
     EventPersonOptionList:
       type: object
       additionalProperties: false
@@ -22235,6 +22286,15 @@ components:
         response: {$ref: "#/components/schemas/EventInvitationResponse"}
         respondedAt: {type: string, format: date-time, nullable: true, description: When the person registered or declined.}
         createdAt: {type: string, format: date-time}
+        sharesName:
+          type: boolean
+          description: True when somebody else has exactly the same first and last name.
+        email:
+          type: string
+          description: With the right to read that person, or when they share their name.
+        profileImageUrl:
+          type: string
+          description: For a person with a picture and with the right to read that person.
     EventInvitationList:
       type: object
       additionalProperties: false
@@ -23160,14 +23220,6 @@ components:
         expectedPeriodVersion: {$ref: "#/components/schemas/Version"}
         expectedVersion: {$ref: "#/components/schemas/Version"}
 
-    MinimalPerson:
-      type: object
-      additionalProperties: false
-      required: [personId, displayName]
-      properties:
-        personId: {$ref: "#/components/schemas/UUIDv7"}
-        displayName: {type: string, maxLength: 201}
-
     OpenDayAssignment:
       type: object
       additionalProperties: false
@@ -23532,12 +23584,33 @@ components:
         requirementId: {$ref: "#/components/schemas/UUIDv7"}
         personId: {$ref: "#/components/schemas/UUIDv7"}
 
+    EligiblePerson:
+      type: object
+      additionalProperties: false
+      required: [personId, displayName]
+      properties:
+        personId: {$ref: "#/components/schemas/UUIDv7"}
+        displayName: {type: string}
+        checkedInAt:
+          type: string
+          format: date-time
+          description: Only for a person who is checked in now, and with `attendance.read`.
+        sharesName:
+          type: boolean
+          description: True when somebody else has exactly the same first and last name.
+        email:
+          type: string
+          description: With the right to read that person, or when they share their name or were found by this address.
+        profileImageUrl:
+          type: string
+          description: For a person with a picture and with the right to read that person.
+
     EligiblePersonList:
       type: object
       additionalProperties: false
       required: [items]
       properties:
-        items: {type: array, items: {$ref: "#/components/schemas/MinimalPerson"}}
+        items: {type: array, items: {$ref: "#/components/schemas/EligiblePerson"}}
 
     EligibilityRole:
       type: object
@@ -24633,6 +24706,15 @@ components:
         displayName: {type: string}
         isLead: {type: boolean}
         joinedAt: {type: string, format: date-time}
+        sharesName:
+          type: boolean
+          description: True when somebody else has exactly the same first and last name.
+        email:
+          type: string
+          description: With the right to read that person, or when they share their name.
+        profileImageUrl:
+          type: string
+          description: For a person with a picture and with the right to read that person.
 
     WorkingGroupMachine:
       type: object
@@ -25928,6 +26010,19 @@ components:
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         displayName: {type: string}
+        checkedInAt:
+          type: string
+          format: date-time
+          description: Only for a person who is checked in now, and with `attendance.read`.
+        sharesName:
+          type: boolean
+          description: True when somebody else has exactly the same first and last name.
+        email:
+          type: string
+          description: With the right to read that person, or when they share their name or were found by this address.
+        profileImageUrl:
+          type: string
+          description: For a person with a picture and with the right to read that person.
 
     WorkingGroupPersonOptionList:
       type: object
@@ -26368,6 +26463,15 @@ components:
         personId: {$ref: "#/components/schemas/UUIDv7"}
         displayName: {type: string}
         addedAt: {type: string, format: date-time}
+        sharesName:
+          type: boolean
+          description: True when somebody else has exactly the same first and last name.
+        email:
+          type: string
+          description: With the right to read that person, or when they share their name.
+        profileImageUrl:
+          type: string
+          description: For a person with a picture and with the right to read that person.
 
     OrganizationMemberList:
       type: object
@@ -26418,6 +26522,19 @@ components:
           type: array
           description: Active organizations this person is associated with; present only for people.
           items: {$ref: "#/components/schemas/OrganizationReference"}
+        checkedInAt:
+          type: string
+          format: date-time
+          description: Only in search results, for a person who is checked in now, and with `attendance.read`.
+        sharesName:
+          type: boolean
+          description: True when somebody else has exactly the same first and last name. Set in search results, in work items and in a single job.
+        email:
+          type: string
+          description: In the same places as `sharesName`, with the right to read that person, or when they share their name or were found by this address.
+        profileImageUrl:
+          type: string
+          description: In the same places as `sharesName`, for a person with a picture and with the right to read that person.
 
     BillingPartyList:
       type: object
@@ -26433,6 +26550,19 @@ components:
       properties:
         personId: {$ref: "#/components/schemas/UUIDv7"}
         displayName: {type: string}
+        checkedInAt:
+          type: string
+          format: date-time
+          description: Only in search results, for a person who is checked in now, and with `attendance.read`.
+        sharesName:
+          type: boolean
+          description: True when somebody else has exactly the same first and last name. Set in search results, in work items and in a single job.
+        email:
+          type: string
+          description: In the same places as `sharesName`, with the right to read that person, or when they share their name or were found by this address.
+        profileImageUrl:
+          type: string
+          description: In the same places as `sharesName`, for a person with a picture and with the right to read that person.
 
     OperatorList:
       type: object
@@ -29449,6 +29579,15 @@ components:
             -
               type: "string"
           nullable: true
+        customerSharesName:
+          type: "boolean"
+          description: "True when the customer is a person and somebody else has exactly the same first and last name. Set in lists and a single order, not in the answers of changes."
+        customerEmail:
+          type: "string"
+          description: "In lists and a single order, with the right to read that person, or when they share their name."
+        customerProfileImageUrl:
+          type: "string"
+          description: "In lists and a single order, for a person with a picture and with the right to read that person."
         totalAmount:
           $ref: "#/components/schemas/Money"
         pricingGroupId:
@@ -30648,12 +30787,13 @@ components:
     TerminalStaffPerson:
       type: object
       additionalProperties: false
-      required: [personId, displayName, membershipRole, checkedIn]
+      required: [personId, displayName]
       properties:
         personId: {$ref: "#/components/schemas/UUIDv7"}
         displayName: {type: string}
-        membershipRole: {type: string, nullable: true, description: "The name of the person's membership role (Supervisor, Trainee or Visitor)."}
-        checkedIn: {type: boolean}
+        checkedInAt: {type: string, format: date-time, description: Present while the person is checked in.}
+        profileImageUrl: {type: string, description: Where this kiosk's staff area reads the person's picture. Absent without one.}
+        lastVisitOn: {type: string, format: date, description: "The day of the last visit. Only for a person who shares their name, is not here and has no picture."}
     TerminalStaffPersonList:
       type: object
       additionalProperties: false

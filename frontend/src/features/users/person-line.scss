@@ -1,0 +1,20 @@
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/theme';
+@use '@carbon/styles/scss/type' as *;
+
+.person-line {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+}
+
+.person-line__text {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.person-line__detail {
+  @include type-style('helper-text-01');
+
+  color: theme.$text-secondary;
+}

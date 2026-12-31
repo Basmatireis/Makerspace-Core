@@ -274,7 +274,11 @@ describe('Organization page', () => {
       }),
     );
 
-    await user.click(screen.getByPlaceholderText('Search people'));
+    const field = screen.getByRole('combobox', { name: 'Add person' });
+    await user.type(field, 'maria');
+    expect(await screen.findByRole('option', { name: 'Nobody found' })).toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, 'jonas');
     // Existing members and organizations are not offered.
     expect(screen.queryByRole('option', { name: 'Atelier GmbH' })).not.toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Maria Hoffmann' })).not.toBeInTheDocument();

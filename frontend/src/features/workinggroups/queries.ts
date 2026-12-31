@@ -7,7 +7,6 @@ import {
   listWorkingGroupActivity,
   listWorkingGroupNotes,
   listWorkingGroupStatus,
-  listWorkingGroupPeople,
   listWorkingGroups,
   listWorkingGroupTickets,
   listWorkingGroupTodos,
@@ -18,7 +17,7 @@ export const workingGroupKeys = {
   all: ['working-groups'] as const,
   list: () => [...workingGroupKeys.all, 'list'] as const,
   detail: (id: string) => [...workingGroupKeys.all, 'detail', id] as const,
-  people: (search: string) => [...workingGroupKeys.all, 'people', search] as const,
+  people: () => [...workingGroupKeys.all, 'people'] as const,
   tickets: () => [...workingGroupKeys.all, 'tickets'] as const,
   todos: () => [...workingGroupKeys.all, 'todos'] as const,
   notes: (groupId: string | undefined) => [...workingGroupKeys.all, 'notes', groupId ?? 'all'] as const,
@@ -68,12 +67,6 @@ export const workingGroupOptions = (id: string) =>
   queryOptions({
     queryKey: workingGroupKeys.detail(id),
     queryFn: ({ signal }) => getWorkingGroup(id, { signal }),
-  });
-
-export const workingGroupPeopleOptions = (search: string) =>
-  queryOptions({
-    queryKey: workingGroupKeys.people(search),
-    queryFn: ({ signal }) => listWorkingGroupPeople({ search: search || undefined }, { signal }),
   });
 
 export const canManageWorkingGroups = (currentUser: CurrentUser) =>

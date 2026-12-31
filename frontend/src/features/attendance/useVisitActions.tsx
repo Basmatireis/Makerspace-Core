@@ -7,6 +7,7 @@ import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { useNotify } from '../../app/toasts';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
+import { PersonLineById } from '../users/PersonLine';
 import { fileCount } from './presentation';
 import { attendanceKeys, visitFilesOptions } from './queries';
 
@@ -97,6 +98,7 @@ export function useVisitActions({
         onClose={() => setLeaving(null)}
         onConfirm={() => leaving && checkOut.mutate(leaving)}
       >
+        {leaving && <PersonLineById personId={leaving.personId} name={leaving.name} />}
         <p>
           {files.data
             ? `${fileCount(lost.length)} will be deleted: ${lost.map((file) => file.fileName).join(', ')}.`

@@ -18,7 +18,7 @@ import { personBalanceOptions } from '../users/queries';
 import { AttendeePanel } from './components/AttendeePanel';
 import { AttendeeTable, type AttendeeGroup } from './components/AttendeeTable';
 import { VoidVisitDialog } from './dialogs/VoidVisitDialog';
-import { candidatesOptions, statisticsOptions, visitsOptions } from './queries';
+import { candidatesOptions, presentPeopleOptions, statisticsOptions, visitsOptions } from './queries';
 import { isTeam, membershipOf, mergeTeam, useTodaysOpenDay, type Attendee } from './today';
 import { useVisitActions } from './useVisitActions';
 import './attendance.scss';
@@ -57,8 +57,18 @@ export function AttendancePage() {
   const candidates = useQuery(candidatesOptions(deferredQuery, canSearchPeople && searching));
   const { day, next, team } = useTodaysOpenDay(user, now);
 
+  // Photos tell equal names apart; they need the right to read people.
+  const present = useQuery(
+    presentPeopleOptions(
+      (visits.data?.items ?? []).map((visit) => visit.personId),
+      canRead && canSearchPeople,
+    ),
+  );
+  const pictures = new Map(
+    (present.data?.items ?? []).map((person) => [person.id, person.profileImage?.downloadUrl] as const),
+  );
   const here = (visits.data?.items ?? [])
-    .map(attendeeOf)
+    .map((visit) => ({ ...attendeeOf(visit), imageUrl: pictures.get(visit.personId) }))
     .sort((a, b) => (a.visit?.checkedInAt ?? '').localeCompare(b.visit?.checkedInAt ?? ''));
   const hereIds = new Set(here.map((person) => person.personId));
   const everybodyToday = mergeTeam(team, here);

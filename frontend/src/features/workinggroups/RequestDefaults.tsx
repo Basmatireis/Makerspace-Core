@@ -4,7 +4,8 @@ import type { WorkingGroupFinanceRules, WorkingGroupProjectUnitKind } from '../.
 import { setWorkingGroupFinanceRules } from '../../api/generated/working-groups/working-groups';
 import { useNotify } from '../../app/toasts';
 import { taskErrorText, useWgMutation } from './useWgMutation';
-import { WorkingGroupPersonCombo, type PersonChoice } from './WorkingGroupPersonCombo';
+import type { PersonChoice } from '../users/personAddress';
+import { WorkingGroupPersonCombo } from './WorkingGroupPersonCombo';
 
 interface Values {
   unitKind: WorkingGroupProjectUnitKind;
@@ -29,7 +30,7 @@ export function RequestDefaults({ rules }: { rules: WorkingGroupFinanceRules }) 
     defaultValues: {
       unitKind: request?.unitKind ?? 'referat',
       unitName: request?.unitName ?? '',
-      responsible: person ? { id: person.personId, label: person.displayName } : null,
+      responsible: person ? { id: person.personId, displayName: person.displayName } : null,
       place: request?.place ?? '',
       awarenessEmail: request?.awarenessEmail ?? '',
     },

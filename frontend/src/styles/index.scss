@@ -536,6 +536,15 @@ body.panel-sheet-open .app-main > * {
   object-fit: cover;
 }
 
+.person-address {
+  overflow-wrap: break-word;
+}
+
+.person-no-photo {
+  flex: none;
+  color: theme.$icon-secondary;
+}
+
 .person-avatar--sm {
   inline-size: 2rem;
   block-size: 2rem;

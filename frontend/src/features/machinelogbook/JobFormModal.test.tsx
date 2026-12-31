@@ -42,6 +42,13 @@ const editable: MachineJob = jobFixture({
   version: 5,
 });
 
+/** People and organizations appear only once somebody types. */
+const chooseParty = async (user: ReturnType<typeof userEvent.setup>, field: HTMLElement, option: string) => {
+  await user.clear(field);
+  await user.type(field, option.slice(0, 5));
+  await user.click(await screen.findByRole('option', { name: option }));
+};
+
 const choose = async (user: ReturnType<typeof userEvent.setup>, field: HTMLElement, option: string) => {
   await user.click(field);
   await user.click(await screen.findByRole('option', { name: option }));
@@ -81,7 +88,7 @@ describe('New job', () => {
       within(screen.getByRole('dialog', { name: 'Select material' })).getByRole('button', { name: 'Close' }),
     );
     expect(create).toBeDisabled();
-    await choose(user, within(dialog).getByRole('combobox', { name: 'Recipient' }), 'TU Berlin (organization)');
+    await chooseParty(user, within(dialog).getByRole('combobox', { name: 'Recipient' }), 'TU Berlin (organization)');
     await user.click(within(dialog).getByLabelText(/Keep this job off the signage screens/));
     expect(create).toBeEnabled();
     await user.click(create);
@@ -198,11 +205,10 @@ describe('New job', () => {
     );
     const dialog = await screen.findByRole('dialog', { name: 'New job' });
     const customerField = within(dialog).getByRole('combobox', { name: 'Recipient' });
-    await choose(user, customerField, 'Jonas Weber');
+    await chooseParty(user, customerField, 'Jonas Weber');
     // Two organizations are ambiguous: no suggestion.
     expect(within(dialog).queryByRole('button', { name: /^Bill to/ })).not.toBeInTheDocument();
-    await user.clear(customerField);
-    await user.click(await screen.findByRole('option', { name: 'Maria Hoffmann' }));
+    await chooseParty(user, customerField, 'Maria Hoffmann');
     expect(customerField).toHaveValue('Maria Hoffmann');
     expect(within(dialog).getByText('Maria Hoffmann belongs to TU Berlin.')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Bill to TU Berlin' }));
@@ -300,7 +306,7 @@ describe('Claim run', () => {
     expect(within(dialog).getByRole('combobox', { name: 'Operator' })).toHaveValue('Ada Lovelace');
     const create = within(dialog).getByRole('button', { name: 'Create job' });
     expect(create).toBeDisabled();
-    await choose(user, within(dialog).getByRole('combobox', { name: 'Recipient' }), 'TU Berlin (organization)');
+    await chooseParty(user, within(dialog).getByRole('combobox', { name: 'Recipient' }), 'TU Berlin (organization)');
     await user.click(within(dialog).getByLabelText(/Keep off the signage screens/));
     await user.click(create);
     await waitFor(() => expect(body).toBeDefined());

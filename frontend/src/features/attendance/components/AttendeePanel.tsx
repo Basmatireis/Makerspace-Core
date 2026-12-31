@@ -15,7 +15,8 @@ import { hasPermission, PermissionId } from '../../auth/permissions';
 import { formatMoney } from '../../orders/formatting';
 import { toCents } from '../../orders/money';
 import { canReadTrainingRecords, trainingRecordsOptions, trainingStatusLabels } from '../../trainings/queries';
-import { personStatusOptions } from '../../users/queries';
+import { addressLine, namedPerson } from '../../users/personAddress';
+import { personOptions, personStatusOptions } from '../../users/queries';
 import { checkInMethodLabel, stayLabel } from '../presentation';
 import { isTeam, roleText, type Attendee } from '../today';
 import { AttendeeAvatar } from './AttendeeAvatar';
@@ -82,6 +83,7 @@ export function AttendeePanel({
         <div>
           <h2>{person.name}</h2>
           <p>{roleText(person)}</p>
+          <Address personId={person.personId} canRead={canOpenPerson} />
         </div>
         <div className="attendance-panel__tools">
           {visit && canCorrect && (
@@ -162,6 +164,12 @@ export function AttendeePanel({
       {canReadTrainingRecords(user, person.personId) && <Trainings personId={person.personId} />}
     </DetailPanel>
   );
+}
+
+/** The photo may be missing and the name shared; the address is what always tells people apart. */
+function Address({ personId, canRead }: { personId: string; canRead: boolean }) {
+  const person = useQuery({ ...personOptions(personId), enabled: canRead });
+  return person.data?.email ? <p>{addressLine(namedPerson(person.data))}</p> : null;
 }
 
 function PresenceText({ person, now, canReadStatus }: { person: Attendee; now: number; canReadStatus: boolean }) {

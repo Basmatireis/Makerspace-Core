@@ -408,7 +408,8 @@ describe('working group tickets and to-dos', () => {
     renderRoute(<App />, '/working-groups/tasks');
     await user.click(await screen.findByRole('button', { name: /Belt squeaks/ }));
 
-    await user.selectOptions(await screen.findByLabelText('Who'), otherPersonId);
+    await user.click(await screen.findByRole('combobox', { name: 'Who' }));
+    await user.click(await screen.findByRole('option', { name: /Grace Hopper/ }));
     await waitFor(() => expect(served.bodies.patch).toEqual([{ expectedVersion: 3, assigneePersonId: otherPersonId }]));
   });
 
