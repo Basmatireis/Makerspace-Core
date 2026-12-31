@@ -31955,6 +31955,7 @@ components:
       properties:
         email: {type: string, minLength: 3, maxLength: 254}
         device: {type: string, minLength: 1, maxLength: 80, pattern: '^[A-Za-z0-9 ,.()-]+$', description: "Browser and system that ask, such as `Firefox, Windows`. Shown in the mail and to whoever opens the link."}
+        language: {allOf: [{$ref: "#/components/schemas/EventMailLanguage"}], default: en, description: Language of the mail.}
     WebsiteSignInRequest:
       type: object
       additionalProperties: false

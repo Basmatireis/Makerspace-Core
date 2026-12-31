@@ -185,6 +185,21 @@ var activityTriggers = []Trigger{
 		},
 	},
 	{
+		Key: "privacy_request_due", Area: "Security", Label: "The answer to a privacy request is due",
+		Help: "Fires once for each open request, seven days before the deadline, or right away when less time is left. " +
+			"It never says who asked.",
+		Subject: SubjectLab, Permission: authorization.PrivacyRequestsManage,
+		Fields: []Field{
+			{Key: "type", Label: "Request", Type: FieldEnum, Options: options("access", "Access", "erasure", "Deletion")},
+		},
+		Recipients: triggerSubjects("managers", "Everyone who handles privacy requests"),
+		Placeholders: []Placeholder{
+			{"type", "\"access\" or \"deletion\"", "deletion"},
+			{"due", "Date the answer is due", "Sat 6 Feb"},
+			{"remaining", "Time left (\"today\" and \"overdue\" at the end)", "7 days"},
+		},
+	},
+	{
 		Key: "open_day_signup", Area: "Open Days", Label: "Someone signs up for an open day",
 		Help: "Fires when a person gets a supervisor or trainee place on an open day, by signing up or because somebody " +
 			"assigned them.",

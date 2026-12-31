@@ -181,7 +181,7 @@ Two people can have exactly the same name. Wherever a person is picked or named 
 - the **e-mail address** needs the same, with two exceptions for callers who may pick people there: somebody else has the same name, or the caller found the person by typing (part of) the address,
 - **being checked in**, with the time, needs `attendance.read`.
 
-Without them the person is offered with the name alone. The unlocked staff area of a kiosk never gets an address: it sees the name, the picture (`GET /terminal/staff/people/{personId}/profile-image`), since when the person is here, and for somebody who is not here, shares the name and has no picture, the day of the last visit.
+Without them the person is offered with the name alone. Where the image is missing or withheld, the frontend draws one of six figures, chosen by the person's ID (`DrawnPicture.tsx`). It looks the same in both cases, so it does not reveal whether there is an image, and it does not tell people apart: rules about people without an image never count it as one. The unlocked staff area of a kiosk never gets an address: it sees the name, the picture (`GET /terminal/staff/people/{personId}/profile-image`), since when the person is here, and for somebody who is not here, shares the name and has no picture, the day of the last visit.
 
 ## Kiosk staff area
 

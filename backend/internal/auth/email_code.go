@@ -10,6 +10,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/audit"
 	authdb "github.com/Basmatireis/Makerspace-Core/backend/internal/auth/db"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifications"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/optional"
@@ -106,8 +107,9 @@ type emailCodeOptions struct {
 	// preflight and unknown are those of a CheckInCodeRequest.
 	preflight func(context.Context) error
 	unknown   UnknownAddress
-	// websiteAddress is where a ChallengeWebsiteLink leads.
-	websiteAddress string
+	// websiteAddress is where a ChallengeWebsiteLink leads, websiteLanguage the language of its mail.
+	websiteAddress  string
+	websiteLanguage notifications.Language
 	// request is the digest of the secret of the browser that asked for a sign-in link, device its name.
 	request []byte
 	device  *string
@@ -270,7 +272,7 @@ func (s *Service) issueEmailCode(
 	case ChallengeWebsiteLink:
 		code = options.websiteAddress + websiteSignInPath + challenge.ID.String() + "." + code
 		send = func(ctx context.Context, to, link string, expiresAt time.Time) error {
-			return s.notifier.SendWebsiteSignInLink(ctx, to, link, options.device, expiresAt)
+			return s.notifier.SendWebsiteSignInLink(ctx, to, link, options.websiteLanguage, options.device, expiresAt)
 		}
 	case ChallengeEmailCheckIn:
 		// A kiosk code also reaches members who do not sign in with emailed codes, so its mail speaks of the kiosk only.

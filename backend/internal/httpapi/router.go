@@ -245,6 +245,13 @@ func NewApplicationWithRelay(
 		},
 	})
 	jobs.Add(scheduler.Job{
+		ID: "notifyrules.privacy_due", Interval: notifyrules.PrivacyReminderInterval, RunAtStart: true,
+		Run: func(ctx context.Context) (scheduler.Summary, error) {
+			handled, err := server.notifyDispatcher.RunPrivacyReminders(ctx, notifyrules.ScheduleBatch)
+			return scheduler.Summary{"handled": handled}, err
+		},
+	})
+	jobs.Add(scheduler.Job{
 		ID: "privacy.retention", Interval: privacy.ScheduledInterval, RunAtStart: true,
 		Enabled: func(ctx context.Context) (bool, time.Duration, error) {
 			enabled, interval, err := server.privacy.AutomaticRunsEnabled(ctx)

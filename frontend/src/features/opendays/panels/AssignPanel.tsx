@@ -59,7 +59,7 @@ export function AssignPanel({
             return (
               <ContainedListItem key={person.personId} onClick={() => !busy && onPick(person)}>
                 <span className="od-cand">
-                  <PersonLine person={person} />
+                  <PersonLine person={person} personId={person.personId} />
                   {row && (
                     <Tag size="sm" type={row.missing > 0 ? 'red' : 'gray'}>
                       {row.minimum

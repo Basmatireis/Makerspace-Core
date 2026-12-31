@@ -61,7 +61,7 @@ WITH candidates AS (
     delivery_attempts = delivery_attempts + 1
   FROM candidates c WHERE si.id = c.id RETURNING si.id, si.survey_version_id, si.person_id, si.visit_id, si.token_digest, si.recipient_email, si.status, si.due_at, si.expires_at, si.sent_at, si.redeemed_at, si.delivery_attempts, si.delivery_claimed_at, si.delivery_failure_code, si.created_at
 )
-SELECT claimed.id, claimed.survey_version_id, claimed.person_id, claimed.visit_id, claimed.token_digest, claimed.recipient_email, claimed.status, claimed.due_at, claimed.expires_at, claimed.sent_at, claimed.redeemed_at, claimed.delivery_attempts, claimed.delivery_claimed_at, claimed.delivery_failure_code, claimed.created_at, sv.title, s.name AS survey_name
+SELECT claimed.id, claimed.survey_version_id, claimed.person_id, claimed.visit_id, claimed.token_digest, claimed.recipient_email, claimed.status, claimed.due_at, claimed.expires_at, claimed.sent_at, claimed.redeemed_at, claimed.delivery_attempts, claimed.delivery_claimed_at, claimed.delivery_failure_code, claimed.created_at, sv.title, s.name AS survey_name, s.anonymous
 FROM claimed
 JOIN survey_versions sv ON sv.id = claimed.survey_version_id
 JOIN surveys s ON s.id = sv.survey_id
@@ -86,6 +86,7 @@ type ClaimDueSurveyInvitationsRow struct {
 	CreatedAt           time.Time
 	Title               string
 	SurveyName          string
+	Anonymous           bool
 }
 
 func (q *Queries) ClaimDueSurveyInvitations(ctx context.Context, pageLimit int32) ([]ClaimDueSurveyInvitationsRow, error) {
@@ -115,6 +116,7 @@ func (q *Queries) ClaimDueSurveyInvitations(ctx context.Context, pageLimit int32
 			&i.CreatedAt,
 			&i.Title,
 			&i.SurveyName,
+			&i.Anonymous,
 		); err != nil {
 			return nil, err
 		}

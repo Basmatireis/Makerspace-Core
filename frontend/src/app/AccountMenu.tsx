@@ -72,13 +72,7 @@ export function AccountMenu({ open, onToggle, onClose, links }: Props) {
         onClick={onToggle}
       >
         <span className="account-menu__picture">
-          <PersonAvatar
-            firstName={person.firstName}
-            lastName={person.lastName}
-            profileImage={person.profileImage}
-            size="sm"
-            decorative
-          />
+          <PersonAvatar personId={person.id} name={name} profileImage={person.profileImage} size="sm" decorative />
           {links && hint && <WarningAltFilled className="warning-icon" aria-hidden="true" />}
         </span>
         <span className="account-menu__name">{name}</span>

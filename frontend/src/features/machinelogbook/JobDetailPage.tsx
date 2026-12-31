@@ -280,13 +280,15 @@ function JobDetail({ job }: { job: MachineJob }) {
             },
             {
               label: 'Recipient',
-              media: job.customer?.kind === 'person' && <PersonPhoto person={job.customer} />,
+              media: job.customer?.kind === 'person' && (
+                <PersonPhoto person={job.customer} personId={job.customer.id} />
+              ),
               value: job.customer?.displayName ?? '—',
               helper: addressLine(job.customer) ?? job.customer?.pricingGroup?.name,
             },
             {
               label: 'Operator',
-              media: job.operator && <PersonPhoto person={job.operator} />,
+              media: job.operator && <PersonPhoto person={job.operator} personId={job.operator.personId} />,
               value: job.operator?.displayName ?? '—',
               helper: addressLine(job.operator),
             },

@@ -147,3 +147,40 @@ func TestRenderRejectsHeaderInjection(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderInlineImagesStayWithTheHTMLPart(t *testing.T) {
+	image := InlineImage{ID: "logo@mail", ContentType: "image/png", Data: []byte("png bytes")}
+	raw, err := renderMIME("Makerspace", "from@example.test", Message{
+		To: "a@example.test", Subject: "Hi", Text: "text", HTML: `<img src="cid:logo@mail">`, Inline: []InlineImage{image},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mediaType, found, bodies := parts(t, parse(t, raw))
+	if mediaType != "multipart/alternative" || len(found) != 2 {
+		t.Fatalf("got %s with %d parts", mediaType, len(found))
+	}
+	nested := parse(t, "Content-Type: "+found[1].Header.Get("Content-Type")+"\r\n\r\n"+string(bodies[1]))
+	mediaType, related, content := parts(t, nested)
+	if mediaType != "multipart/related" || len(related) != 2 {
+		t.Fatalf("got %s with %d parts", mediaType, len(related))
+	}
+	if related[1].Header.Get("Content-ID") != "<logo@mail>" || related[1].Header.Get("Content-Disposition") != "inline" {
+		t.Fatalf("unexpected image headers: %v", related[1].Header)
+	}
+	if decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(content[1]))); err != nil || string(decoded) != "png bytes" {
+		t.Fatalf("image = %q, %v", decoded, err)
+	}
+}
+
+func TestRenderRejectsUnsafeInlineImages(t *testing.T) {
+	for _, image := range []InlineImage{
+		{ID: "logo>\r\nX-Evil: 1", ContentType: "image/png"},
+		{ID: "logo@mail", ContentType: "image/svg+xml"},
+	} {
+		message := Message{To: "a@example.test", Subject: "Hi", Text: "t", HTML: "<p>", Inline: []InlineImage{image}}
+		if _, err := renderMIME("Makerspace", "from@example.test", message); err == nil {
+			t.Fatalf("accepted %+v", image)
+		}
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifications"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/optional"
 
@@ -71,8 +72,11 @@ type NotificationService interface {
 	SendEmailVerification(context.Context, string, string, time.Time) error
 	SendEmailLoginCode(ctx context.Context, to, code string, device *string, expiresAt time.Time) error
 	SendKioskEmailCode(context.Context, string, string, time.Time) error
-	SendWebsiteSignInLink(ctx context.Context, to, link string, device *string, expiresAt time.Time) error
-	SendSecurityNotice(context.Context, string, string, string) error
+	SendWebsiteSignInLink(
+		ctx context.Context, to, link string, language notifications.Language, device *string, expiresAt time.Time,
+	) error
+	SendPasswordChanged(ctx context.Context, to string) error
+	SendAccountActivated(ctx context.Context, to string) error
 }
 
 // NewService returns the authentication service. notifier may be nil when no mail delivery is

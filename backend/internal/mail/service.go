@@ -34,6 +34,15 @@ type Message struct {
 	// ReplyTo, when set, is where replies go instead of the sender address. It is not a recipient.
 	ReplyTo     string
 	Attachments []Attachment
+	// Inline are the pictures the HTML part shows with <img src="cid:ID">. They are left out of a message without HTML.
+	Inline []InlineImage
+}
+
+// InlineImage is a PNG or JPEG picture inside the HTML part. ID has the form name@domain.
+type InlineImage struct {
+	ID          string
+	ContentType string
+	Data        []byte
 }
 
 // Attachment is a file delivered with a message.

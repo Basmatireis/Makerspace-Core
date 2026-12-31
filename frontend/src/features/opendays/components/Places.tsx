@@ -7,7 +7,7 @@ import type {
   OpenDayTimeslot,
 } from '../../../api/generated/models';
 import { useCurrentUser } from '../../auth/auth';
-import { initialsOf } from '../model/people';
+import { DrawnPicture } from '../../users/DrawnPicture';
 import { free, slotEnded, type StateTagInfo } from '../model/state';
 
 export function StateTag({ info }: { info: StateTagInfo | null }) {
@@ -24,23 +24,30 @@ export function StateTag({ info }: { info: StateTagInfo | null }) {
   );
 }
 
-/** The signed-in person's own place: their profile image when they have one, otherwise their initials on green. */
-export function OwnDot({ initials = '' }: { initials?: string }) {
-  const image = useCurrentUser().person.profileImage;
+function DotPicture({ personId, url }: { personId: string; url?: string | null }) {
+  return url ? (
+    <img className="od-av__img" src={url} alt="" />
+  ) : (
+    <DrawnPicture className="od-av__img" personId={personId} />
+  );
+}
+
+/** The signed-in person's own place: their profile image, or the drawn picture without one, with a wider ring. */
+export function OwnDot() {
+  const { id, profileImage: image } = useCurrentUser().person;
   return (
     <i className="od-av is-me" title="You">
-      {image ? <img className="od-av__img" src={image.downloadUrl} alt="" /> : initials}
+      <DotPicture personId={id} url={image?.downloadUrl} />
     </i>
   );
 }
 
-/** A taken place: the person's profile image when they have one, otherwise their initials. */
+/** A taken place: the person's profile image, or a drawn picture without one. */
 export function AssigneeDot({ assignment }: { assignment: OpenDayAssignment }) {
-  const initials = initialsOf(assignment.displayName);
-  if (assignment.isCurrentUser) return <OwnDot initials={initials} />;
+  if (assignment.isCurrentUser) return <OwnDot />;
   return (
     <i className="od-av" title={assignment.displayName}>
-      {assignment.profileImageUrl ? <img className="od-av__img" src={assignment.profileImageUrl} alt="" /> : initials}
+      <DotPicture personId={assignment.personId} url={assignment.profileImageUrl} />
     </i>
   );
 }
@@ -49,7 +56,7 @@ const kindLabel = (kind: string) => (kind === 'supervisor' ? 'Supervisors' : 'Tr
 
 /**
  * The places of one requirement as avatars: filled = taken, dashed = free, blue = free and yours to take, red dashed =
- * a supervisor place that is still needed, green filled or your profile image = you; taken places show the person's profile image when there is one.
+ * a supervisor place that is still needed, wider ring = you.
  */
 export function PlaceDots({
   day,

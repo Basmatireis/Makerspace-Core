@@ -255,14 +255,13 @@ func (s *Service) SemesterForPeriod(
 	periodID uuid.UUID,
 	includeDrafts bool,
 ) (*Semester, error) {
-	row, err := staffingdb.New(s.pool).GetSemesterPeriod(ctx, periodID)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && row.Status == "draft" && !includeDrafts) {
+	semester, err := NewReader(s.pool, s.location).SemesterOf(ctx, rules, periodID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && semester.Status == "draft" && !includeDrafts) {
 		return nil, apperror.NotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	semester := semesterOf(rules, row.ID, row.Name, row.Status, row.StartsOn, row.EndsOn, row.SignUpDeadline)
 	return &semester, nil
 }
 

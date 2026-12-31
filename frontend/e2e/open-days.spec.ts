@@ -113,7 +113,7 @@ test.describe('people who sign up', () => {
     await expect(panel.getByText("You're in as trainee.")).toBeVisible();
     await expect(dayRow(page, FRIDAY_2).getByText(/You're in · Trainee/)).toBeVisible();
     await expect(panel.getByText('You', { exact: true })).toBeVisible();
-    // Names are hidden from a trainee, yet the own place shows: green, and with the profile image when there is one.
+    // Names are hidden from a trainee, yet the own place shows, with the profile image or a drawn picture.
     await expect(dayRow(page, FRIDAY_2).locator('.od-av.is-me')).toHaveCount(1);
 
     await panel.getByRole('button', { name: 'Leave', exact: true }).click();
