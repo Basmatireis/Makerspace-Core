@@ -2,9 +2,9 @@ import { lazy, Suspense, useState } from 'react';
 import { Tab, TabList, TabPanel, TabPanels, Tabs } from '@carbon/react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { formatDate } from '../../app/dateTime';
 import { PageShell } from '../../app/PageShell';
-import { FullPageLoading } from '../../app/PageState';
 import { membershipOf } from '../attendance/today';
 import { useCurrentUser } from '../auth/auth';
 import { getPersonDetailAccess } from '../users/detail/personDetailAccess';
@@ -70,7 +70,7 @@ export function ProfilePage() {
           {tabs.map((tab, position) => (
             <TabPanel key={tab.key} className="person-tab">
               {position === index && (
-                <Suspense fallback={<FullPageLoading label={`Loading ${tab.label.toLowerCase()}`} />}>
+                <Suspense fallback={<LoadingSkeleton label={`Loading ${tab.label.toLowerCase()}`} />}>
                   {tab.key === 'security' ? (
                     <SecurityTab />
                   ) : tab.key === 'notifications' ? (

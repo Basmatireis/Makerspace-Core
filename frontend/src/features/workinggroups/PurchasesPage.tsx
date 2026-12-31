@@ -2,11 +2,13 @@ import { useMemo, useRef, useState } from 'react';
 import { Button, InlineNotification, Modal, Search } from '@carbon/react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
 import { DetailPanel, DetailPanelSection } from '../../app/components/DetailPanel';
 import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { EmptyState, ErrorState, InlineLoadingState } from '../../app/PageState';
+import { EmptyState, ErrorState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { PageSectionTabs } from '../machinelogbook/components/machineParts';
@@ -151,11 +153,7 @@ export function PurchasesPage() {
   };
 
   if (groupsQuery.isPending || periodsQuery.isPending) {
-    return (
-      <PageShell title={TITLE}>
-        <InlineLoadingState label="Loading purchases" />
-      </PageShell>
-    );
+    return <PagePlaceholder label="Loading purchases" />;
   }
   if (groupsQuery.isError || periodsQuery.isError) {
     return (
@@ -412,7 +410,7 @@ export function PurchasesPage() {
             )}
             {purchasesQuery.isError && <p className="wg-empty">The purchases could not be loaded.</p>}
             {purchasesQuery.isPending ? (
-              <InlineLoadingState label="Loading purchases" />
+              <LoadingSkeleton kind="table" label="Loading purchases" />
             ) : (
               <PurchaseList
                 rows={rows}

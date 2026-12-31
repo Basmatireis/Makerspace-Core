@@ -24,8 +24,9 @@ import {
   updateEvent,
 } from '../../api/generated/events/events';
 import { useNow } from '../../app/useNow';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { eventAccess } from './access';
@@ -129,12 +130,7 @@ export function EventPage() {
   const setTab = (next: Tab) => setParams(next === 'schedule' ? {} : { tab: next }, { replace: true });
 
   const crumbs = [{ label: 'Events', to: '/events' }];
-  if (query.isPending)
-    return (
-      <PageShell title="Event" breadcrumbs={crumbs} width="wide">
-        <InlineLoadingState label="Loading event" />
-      </PageShell>
-    );
+  if (query.isPending) return <PagePlaceholder label="Loading event" />;
   if (query.isError)
     return (
       <PageShell title="Event" breadcrumbs={crumbs} width="wide">

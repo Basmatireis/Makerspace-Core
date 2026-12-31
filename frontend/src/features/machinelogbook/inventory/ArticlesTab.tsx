@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../app/LoadingSkeleton';
 import { useState } from 'react';
 import { Button, TableCell } from '@carbon/react';
 import { Add } from '@carbon/icons-react';
@@ -272,7 +273,11 @@ function Articles({ articles, waiting, onReceive }: { articles: Material[]; wait
 export function ArticlesTab(props: { waiting: number; onReceive: () => void }) {
   const query = useQuery(allMaterialsQuery());
   return (
-    <QueryBoundary query={query} errorMessage="The inventory could not be loaded.">
+    <QueryBoundary
+      query={query}
+      loading={<LoadingSkeleton kind="list-panel" label="Loading" />}
+      errorMessage="The inventory could not be loaded."
+    >
       {(data) => <Articles {...props} articles={data.items} />}
     </QueryBoundary>
   );

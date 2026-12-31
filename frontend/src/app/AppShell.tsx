@@ -23,7 +23,9 @@ import { AccountMenu } from './AccountMenu';
 import { BrandMark } from './BrandMark';
 import { AppNavigation } from './AppNavigation';
 import { PageHeaderSlot } from './pageHeaderSlot';
+import { PagePlaceholder } from './PagePlaceholder';
 import { FullPageLoading } from './PageState';
+import { SlowLoadingHint } from './SlowLoadingHint';
 import { ToastProvider } from './toasts';
 import { useBranding } from '../features/branding/branding';
 
@@ -238,9 +240,12 @@ export function AppShell() {
                   </div>
                 </section>
               )}
-            <Suspense fallback={<FullPageLoading label="Loading page" />}>
-              <PageHeaderSlot value={pageHeaderSlot}>{consentRequired ? <ConsentGate /> : <Outlet />}</PageHeaderSlot>
-            </Suspense>
+            <PageHeaderSlot value={pageHeaderSlot}>
+              <Suspense fallback={consentRequired ? <FullPageLoading /> : <PagePlaceholder />}>
+                {consentRequired ? <ConsentGate /> : <Outlet />}
+              </Suspense>
+            </PageHeaderSlot>
+            <SlowLoadingHint />
           </main>
           {consentRequired ? null : showLabRulesModal ? (
             <Suspense fallback={null}>

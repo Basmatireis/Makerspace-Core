@@ -21,10 +21,11 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { dateOf, longDate } from '../opendays/model/dates';
 import type { Event, EventListScope } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { BatchFilter, type FilterValues } from '../../app/BatchFilter';
 import { PanelFrame } from '../../app/components/PanelFrame';
 import { PageShell } from '../../app/PageShell';
-import { EmptyState, ErrorState, InlineLoadingState } from '../../app/PageState';
+import { EmptyState, ErrorState } from '../../app/PageState';
 import { SectionTabs } from '../opendays/components/SectionTabs';
 import { useCurrentUser } from '../auth/auth';
 import { eventAccess } from './access';
@@ -164,7 +165,7 @@ export function EventsPage({
   const focusEvent = events.find((event) => event.id === selectedEvent) ?? null;
 
   const shiftList = upcoming.isPending ? (
-    <InlineLoadingState label="Loading shifts" />
+    <LoadingSkeleton kind="table" label="Loading shifts" />
   ) : upcoming.isError ? (
     <ErrorState
       title="Unable to load shifts"
@@ -189,7 +190,7 @@ export function EventsPage({
   );
 
   const table = list.isPending ? (
-    <InlineLoadingState label="Loading events" />
+    <LoadingSkeleton kind="table" label="Loading events" />
   ) : list.isError ? (
     <ErrorState
       title="Unable to load events"

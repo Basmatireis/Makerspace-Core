@@ -13,8 +13,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { createOIDCProvider, listOIDCProviders, updateOIDCProvider } from '../../api/generated/oidc/oidc';
 import type { AuthenticationAssurance, OIDCProvider } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { EmptyState, ErrorState } from '../../app/PageState';
-import { SettingsLoading, SettingsSection } from '../settings/SettingsPageLayout';
+import { SettingsSection } from '../settings/SettingsPageLayout';
 import { useSecretMutation } from '../../api/use-secret-mutation';
 
 type Values = {
@@ -52,7 +53,7 @@ export function OIDCProvidersPanel() {
       description="Configure external sign-in, trusted assurance mappings, and optional just-in-time provisioning. Client secrets are never returned."
       actions={<Button onClick={() => setCreating(true)}>Add provider</Button>}
     >
-      {query.isPending && <SettingsLoading label="Loading identity providers" />}
+      {query.isPending && <LoadingSkeleton kind="table" label="Loading identity providers" />}
       {query.isError && (
         <ErrorState
           title="Unable to load identity providers"

@@ -122,6 +122,12 @@ The layering in [Layout](#layout) is checked: `depguard` keeps `internal/openapi
 - nginx serves HTML with the security headers in `frontend/nginx/` (CSP with `frame-ancestors 'none'` and no inline scripts, HSTS, `nosniff`, Referrer-Policy, Permissions-Policy). A new external origin the browser must reach is added to the matching CSP snippet in the same change.
 - Secrets come from the environment; examples in `*.env.example` are empty or obviously fake.
 
+## Loading
+
+- Inside the staff application nothing shows a spinner for a page or a section: `LoadingSkeleton` (`src/app/LoadingSkeleton.tsx`) draws grey shapes with the `kind` closest to the content, and `PagePlaceholder` a whole page with its title. A new page gets an entry in `src/app/pagePlaceholders.ts`, with the labels of tabs that everybody sees in the header, so that nothing moves once the page is there. Buttons and forms that are saving keep `InlineLoading`.
+- Sign-in, kiosk and public pages have no application frame and use `FullPageLoading`.
+- `index.html` holds the first frame with its styles, `public/start.js` picks it from the address. A new route outside the staff application is added there too (`src/app/startFrame.test.ts` checks it).
+
 ## Settings screens
 
-Settings screens are registered in `frontend/src/features/settings/settingsCatalog.ts` (group, title, description, path, icon, permissions). The overview, the route guard permissions and each screen's breadcrumb (`Settings / Group`) derive from it, so a new settings screen is added there and rendered inside `SettingsPageLayout`. Screens that belong together are one page with `SettingsTabs` (selection in `?tab=`); each tab appears only for people holding its permission, and old per-tab routes redirect to the tab. Use `SettingsSection` for titled blocks, `SettingsLoading` for loading placeholders, `EmptyState` for empty lists and inline notifications for save results; put the primary Save action last in a form's action row, after Cancel or Reset.
+Settings screens are registered in `frontend/src/features/settings/settingsCatalog.ts` (group, title, description, path, icon, permissions). The overview, the route guard permissions and each screen's breadcrumb (`Settings / Group`) derive from it, so a new settings screen is added there and rendered inside `SettingsPageLayout`. Screens that belong together are one page with `SettingsTabs` (selection in `?tab=`); each tab appears only for people holding its permission, and old per-tab routes redirect to the tab. Use `SettingsSection` for titled blocks, `LoadingSkeleton` for loading placeholders, `EmptyState` for empty lists and inline notifications for save results; put the primary Save action last in a form's action row, after Cancel or Reset.

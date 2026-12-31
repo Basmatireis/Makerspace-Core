@@ -8,9 +8,10 @@ import {
   setEventMoney,
   setWorkingGroupProjectEvent,
 } from '../../../api/generated/working-groups/working-groups';
+import { LoadingSkeleton } from '../../../app/LoadingSkeleton';
 import { StackCard } from '../../../app/components/CardList';
 import { dateInAppTimeZone } from '../../../app/dateTime';
-import { ErrorState, InlineLoadingState } from '../../../app/PageState';
+import { ErrorState } from '../../../app/PageState';
 import { useCurrentUser } from '../../auth/auth';
 import { hasPermission, PermissionId } from '../../auth/permissions';
 import { formatMoney } from '../../orders/formatting';
@@ -38,7 +39,7 @@ export function MoneyTab({ event }: { event: Event }) {
     queryKey: [...workingGroupKeys.all, 'event-money', event.id],
     queryFn: ({ signal }) => getEventMoney(event.id, { signal }),
   });
-  if (query.isPending) return <InlineLoadingState label="Loading" />;
+  if (query.isPending) return <LoadingSkeleton label="Loading" />;
   if (query.isError) {
     return (
       <ErrorState

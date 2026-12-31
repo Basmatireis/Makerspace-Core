@@ -3,7 +3,8 @@ import { Button, Tag } from '@carbon/react';
 import { Add } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import type { OpenDayPeriod } from '../../../api/generated/models';
-import { ErrorState, InlineLoadingState } from '../../../app/PageState';
+import { LoadingSkeleton } from '../../../app/LoadingSkeleton';
+import { ErrorState } from '../../../app/PageState';
 import { dateOf, dayMonthYear } from '../model/dates';
 import { newPeriodDefaults } from '../model/periodDefaults';
 import { PanelFrame } from '../../../app/components/PanelFrame';
@@ -147,7 +148,7 @@ export function PeriodsTab({ initialId, canSignUp }: { initialId: string | null;
     );
   })();
 
-  if (periods.isPending) return <InlineLoadingState label="Loading Open Day periods" />;
+  if (periods.isPending) return <LoadingSkeleton kind="table" label="Loading Open Day periods" />;
   if (periods.isError)
     return (
       <ErrorState

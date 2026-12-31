@@ -21,9 +21,10 @@ import { StickyHeadTable } from '../../app/components/StickyHeadTable';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { AuditActorType } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { BatchFilter, type FilterCategory } from '../../app/BatchFilter';
 import { PageShell } from '../../app/PageShell';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { formatDateTime } from '../../app/dateTime';
 import { actionLabels, presentAction, presentActor, presentTarget, resourceLabels } from './presentation';
 import { activityQuery, type ActivityFilters } from './queries';
@@ -147,7 +148,7 @@ export function ActivityPage() {
             />
           </TableToolbarContent>
         </TableToolbar>
-        {query.isPending && <InlineLoadingState label="Loading activity" />}
+        {query.isPending && <LoadingSkeleton kind="table" label="Loading activity" />}
         {query.isError && (
           <ErrorState
             title="Unable to load activity"

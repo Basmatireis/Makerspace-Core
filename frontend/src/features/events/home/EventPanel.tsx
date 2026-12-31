@@ -3,8 +3,8 @@ import { Button, IconButton } from '@carbon/react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { Event } from '../../../api/generated/models';
+import { LoadingSkeleton } from '../../../app/LoadingSkeleton';
 import { DetailPanel, DetailPanelHead, DetailPanelSection } from '../../../app/components/DetailPanel';
-import { InlineLoadingState } from '../../../app/PageState';
 import { dateOf, shortDate } from '../../opendays/model/dates';
 import { FillMeter } from '../components/FillMeter';
 import { EventStatusTag, PublicPageTag } from '../components/StatusTags';
@@ -58,7 +58,7 @@ export function EventPanel({ event, onClose }: { event: Event; onClose: () => vo
         ) : (
           <>
             <FillMeter filled={event.filledCount} required={event.requiredCount} />
-            {shifts.isPending && <InlineLoadingState label="Loading shifts" />}
+            {shifts.isPending && <LoadingSkeleton label="Loading shifts" />}
             <ul className="evl-panel-list">
               {listed.map(({ shift, missing }) => (
                 <li key={shift.id}>

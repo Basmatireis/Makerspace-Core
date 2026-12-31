@@ -9,7 +9,8 @@ import {
   updateWiRefDeliverySettings,
 } from '../../api/generated/external-invoicing/external-invoicing';
 import type { WiRefDeliverySettings, WiRefTemplateFields } from '../../api/generated/models';
-import { SettingsLoading, SettingsPageLayout } from '../settings/SettingsPageLayout';
+import { SettingsPageLayout } from '../settings/SettingsPageLayout';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { ErrorState } from '../../app/PageState';
 import { wirefSettingsKey, wirefSettingsQuery } from './queries';
 
@@ -360,7 +361,7 @@ export function InvoicingSettingsPage() {
   const settings = useQuery(wirefSettingsQuery());
   return (
     <SettingsPageLayout page="invoicing">
-      {settings.isPending && <SettingsLoading label="Loading invoicing settings" />}
+      {settings.isPending && <LoadingSkeleton kind="page" label="Loading invoicing settings" />}
       {settings.isError && (
         <ErrorState
           title="Unable to load invoicing settings"

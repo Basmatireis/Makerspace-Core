@@ -25,10 +25,11 @@ import type {
   EventShift,
   EventShiftStatus,
 } from '../../../api/generated/models';
+import { LoadingSkeleton } from '../../../app/LoadingSkeleton';
 import { PanelFrame } from '../../../app/components/PanelFrame';
 import { PANEL_DOCK_QUERY, useMediaQuery } from '../../../app/components/useMediaQuery';
 import { dateInAppTimeZone } from '../../../app/dateTime';
-import { EmptyState, ErrorState, InlineLoadingState } from '../../../app/PageState';
+import { EmptyState, ErrorState } from '../../../app/PageState';
 import { dateOf, longDate, relativeDay } from '../../opendays/model/dates';
 import { fmtRange } from '../format';
 import { AttendButton } from '../components/AttendButton';
@@ -363,7 +364,7 @@ export function ScheduleTab({
             </span>
           </div>
         )}
-        {pending && <InlineLoadingState label="Loading schedule" />}
+        {pending && <LoadingSkeleton kind="table" label="Loading schedule" />}
         {failed && (
           <ErrorState
             title="Unable to load the schedule"
