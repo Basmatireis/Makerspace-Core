@@ -42,7 +42,7 @@ describe('Website connection', () => {
   it('needs its own permission', async () => {
     mockWebsite([PermissionId.websiteread]);
     renderRoute(<App />, '/settings/website');
-    expect(await screen.findByRole('link', { name: 'Website' })).toHaveAttribute('href', '/website/posts');
+    expect(await screen.findByRole('link', { name: 'Articles' })).toHaveAttribute('href', '/website/posts');
     expect(screen.queryByLabelText('Address of the website')).not.toBeInTheDocument();
   });
 

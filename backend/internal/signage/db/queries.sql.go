@@ -2318,8 +2318,8 @@ func (q *Queries) ListSignageDisplayViews(ctx context.Context) ([]ListSignageDis
 }
 
 const listSignageFolderImages = `-- name: ListSignageFolderImages :many
-SELECT n.folder_id::uuid AS folder_id, n.id FROM (
-    SELECT folder_id, id, name, row_number() OVER (PARTITION BY folder_id ORDER BY lower(name), id) AS position
+SELECT n.folder_id::uuid AS folder_id, n.id, n.caption_de, n.caption_en FROM (
+    SELECT folder_id, id, name, caption_de, caption_en, row_number() OVER (PARTITION BY folder_id ORDER BY lower(name), id) AS position
     FROM media_items WHERE kind = 'image' AND folder_id = ANY($1::text[]::uuid[])
 ) n WHERE n.position <= $2::int ORDER BY n.folder_id, n.position
 `
@@ -2330,8 +2330,10 @@ type ListSignageFolderImagesParams struct {
 }
 
 type ListSignageFolderImagesRow struct {
-	FolderID uuid.UUID
-	ID       uuid.UUID
+	FolderID  uuid.UUID
+	ID        uuid.UUID
+	CaptionDe string
+	CaptionEn string
 }
 
 // The first images of each folder in the order in which a slideshow shows them.
@@ -2344,7 +2346,12 @@ func (q *Queries) ListSignageFolderImages(ctx context.Context, arg ListSignageFo
 	items := []ListSignageFolderImagesRow{}
 	for rows.Next() {
 		var i ListSignageFolderImagesRow
-		if err := rows.Scan(&i.FolderID, &i.ID); err != nil {
+		if err := rows.Scan(
+			&i.FolderID,
+			&i.ID,
+			&i.CaptionDe,
+			&i.CaptionEn,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -156,22 +156,14 @@ export function AppNavigation({ currentUser, legal, onNavigate }: AppNavigationP
     communication.push({ label: 'Announcements', to: '/announcements', active: pathname === '/announcements' });
   }
   if (hasPermission(currentUser, 'website.read')) {
-    communication.push({ label: 'Website', to: '/website/posts', active: pathname.startsWith('/website') });
+    communication.push({ label: 'Articles', to: '/website/posts', active: pathname.startsWith('/website') });
   }
   const canReadSignage = hasPermission(currentUser, 'signage.read');
   if (canReadSignage) {
     communication.push({
-      label: 'Displays',
+      label: 'Signage',
       to: '/signage',
-      active:
-        pathname === '/signage' || pathname.startsWith('/signage/displays') || pathname.startsWith('/signage/groups'),
-    });
-  }
-  if (canReadSignage) {
-    communication.push({
-      label: 'Screens',
-      to: '/signage/content',
-      active: pathname.startsWith('/signage/content') || pathname.startsWith('/signage/scenes'),
+      active: pathname.startsWith('/signage') && !pathname.startsWith('/signage/media'),
     });
   }
   if (canReadSignage || hasPermission(currentUser, 'website.read')) {

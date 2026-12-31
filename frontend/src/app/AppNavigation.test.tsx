@@ -179,7 +179,7 @@ describe('AppNavigation', () => {
     expect(screen.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', '/legal/privacy');
   });
 
-  it('groups Announcements, Website and signage under Communication and gates each by its permission', () => {
+  it('groups Announcements, Articles, Signage and Media under Communication and gates each by its permission', () => {
     const { unmount } = renderRoute(
       <AppNavigation
         currentUser={currentUserFixture([PermissionId.websiteread, PermissionId.signageread])}
@@ -190,7 +190,7 @@ describe('AppNavigation', () => {
     );
 
     expect(screen.getByRole('button', { name: 'Communication' })).toHaveAttribute('aria-expanded', 'true');
-    const labels = ['Announcements', 'Website', 'Displays', 'Screens', 'Media'];
+    const labels = ['Announcements', 'Articles', 'Signage', 'Media'];
     const links = () =>
       screen
         .getAllByRole('link')
@@ -210,7 +210,7 @@ describe('AppNavigation', () => {
     );
     expect(screen.getByRole('button', { name: 'Communication' })).toHaveAttribute('aria-expanded', 'true');
     // The pictures of posts are in Media.
-    expect(links()).toEqual(['Announcements', 'Website', 'Media']);
+    expect(links()).toEqual(['Announcements', 'Articles', 'Media']);
   });
 
   it('exposes stable guide hooks on the groups and on every item', async () => {

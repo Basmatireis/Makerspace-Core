@@ -323,7 +323,16 @@ describe('fonts', () => {
       preset: 'idle',
       now: NOW,
       machines: [],
-      assets: [{ id, sha256: 'a'.repeat(64), name: 'Preview Display', kind: 'font', folderId: null }],
+      assets: [
+        {
+          id,
+          sha256: 'a'.repeat(64),
+          name: 'Preview Display',
+          kind: 'font',
+          folderId: null,
+          caption: { de: '', en: '' },
+        },
+      ],
     });
     const { container } = render(
       <SceneRenderer

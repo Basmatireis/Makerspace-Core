@@ -82,10 +82,9 @@ import {
   SettingsPage,
   SingleSignOnPage,
   DevicesSessionsPage,
-  SignageContentPage,
   SignageDisplayDetailPage,
   SignageGroupDetailPage,
-  SignageDisplaysPage,
+  SignagePage,
   MediaPage,
   SignageSceneEditorPage,
   WebsiteConnectionPage,
@@ -475,7 +474,7 @@ export function App() {
               path="signage"
               element={
                 <PermissionRoute allOf={['signage.read']}>
-                  <SignageDisplaysPage />
+                  <SignagePage tab="displays" />
                 </PermissionRoute>
               }
             />
@@ -500,7 +499,7 @@ export function App() {
               path="signage/content"
               element={
                 <PermissionRoute allOf={['signage.read']}>
-                  <SignageContentPage />
+                  <SignagePage tab="screens" />
                 </PermissionRoute>
               }
             />

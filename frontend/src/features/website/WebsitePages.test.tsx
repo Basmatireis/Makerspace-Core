@@ -16,13 +16,13 @@ describe('Website area', () => {
     mockWebsite([PermissionId.websiteread]);
     const { unmount } = renderRoute(<App />, '/website');
     expect(await screen.findByRole('link', { name: 'Neuer Drucker' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Website' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.queryByRole('link', { name: 'New post' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Articles' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByRole('link', { name: 'New article' })).not.toBeInTheDocument();
     unmount();
     mockWebsite([PermissionId.signageread]);
     renderRoute(<App />, '/website/posts');
     await waitFor(() => expect(screen.queryByText('Neuer Drucker')).not.toBeInTheDocument());
-    expect(screen.queryByRole('link', { name: 'Website' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Articles' })).not.toBeInTheDocument();
   });
 
   it('creates a draft in two languages, written into the page', async () => {
@@ -160,7 +160,7 @@ describe('Website area', () => {
     );
     renderRoute(<App />, `/website/posts/${ids.post}`);
     const user = userEvent.setup();
-    expect(await screen.findByRole('radio', { name: 'Same as on the page of the post' })).toBeChecked();
+    expect(await screen.findByRole('radio', { name: 'Same as on the page of the article' })).toBeChecked();
     await user.click(screen.getByRole('radio', { name: 'Pattern' }));
     expect(screen.getByRole('button', { name: 'Choose pattern' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save draft' }));

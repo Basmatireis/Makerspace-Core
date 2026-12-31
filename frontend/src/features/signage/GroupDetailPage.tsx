@@ -60,7 +60,7 @@ import { PlaybackTab } from './PlaybackTab';
 export function GroupDetailPage() {
   const { groupId = '' } = useParams();
   const query = useQuery(groupQuery(groupId));
-  const crumbs = [{ label: 'Displays', to: signagePaths.displays }];
+  const crumbs = [{ label: 'Signage', to: signagePaths.displays }];
   if (query.isPending) return <PagePlaceholder label="Loading group" />;
   if (query.isError) {
     const missing = query.error instanceof ApiError && query.error.status === 404;

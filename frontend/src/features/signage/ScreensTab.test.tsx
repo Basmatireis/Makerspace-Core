@@ -6,16 +6,23 @@ import { PermissionId } from '../../api/generated/models';
 import { App } from '../../app/App';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
-import { ids, mockSignage, sceneFixture } from './testFixtures';
+import { displayFixture, ids, mockSignage, sceneFixture } from './testFixtures';
 
-describe('Content page', () => {
+describe('Screens tab', () => {
   it('shows screen cards read-only with signage.read', async () => {
-    mockSignage([PermissionId.signageread]);
+    mockSignage([PermissionId.signageread], {
+      displays: [displayFixture(), displayFixture({ id: ids.group, name: 'Old one', status: 'revoked' })],
+    });
     renderRoute(<App />, '/signage/content');
-    expect(await screen.findByRole('heading', { name: 'Screens' })).toBeInTheDocument();
-    const tile = await screen.findByRole('link', { name: 'Screen Open days poster' });
-    expect(tile).toHaveAttribute('href', `/signage/scenes/${ids.scene}`);
-    expect(within(tile).getByText('Portrait 9:16')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Signage' })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Screens' })).toHaveAttribute('aria-selected', 'true');
+    const shape = await screen.findByRole('region', { name: 'Portrait' });
+    expect(within(shape).getByRole('link', { name: 'Open days poster' })).toHaveAttribute(
+      'href',
+      `/signage/scenes/${ids.scene}`,
+    );
+    expect(await within(shape).findByText('9:16 · for Entrance window')).toBeInTheDocument();
+    expect(within(shape).getByText('Now on Entrance window')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'New screen' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Actions for/ })).not.toBeInTheDocument();
   });
@@ -26,10 +33,10 @@ describe('Content page', () => {
     });
     renderRoute(<App />, '/signage/content');
     const user = userEvent.setup();
-    await screen.findByRole('link', { name: 'Screen Lobby' });
+    await screen.findByRole('link', { name: 'Lobby' });
     await user.type(screen.getByRole('searchbox', { name: 'Search screens' }), 'landscape');
-    expect(screen.queryByRole('link', { name: 'Screen Open days poster' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Screen Lobby' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open days poster' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Lobby' })).toBeInTheDocument();
     await user.clear(screen.getByRole('searchbox', { name: 'Search screens' }));
     await user.type(screen.getByRole('searchbox', { name: 'Search screens' }), 'zzz');
     expect(await screen.findByText('No screens match')).toBeInTheDocument();
@@ -154,7 +161,7 @@ describe('Content page', () => {
   it('shows no screen menu without signage.content.manage', async () => {
     mockSignage([PermissionId.signageread], { scenes: [sceneFixture()] });
     renderRoute(<App />, '/signage/content');
-    await screen.findByRole('link', { name: 'Screen Open days poster' });
+    await screen.findByRole('link', { name: 'Open days poster' });
     expect(screen.queryByRole('button', { name: /Actions for/ })).not.toBeInTheDocument();
   });
 });

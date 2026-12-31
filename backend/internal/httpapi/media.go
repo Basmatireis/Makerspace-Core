@@ -17,7 +17,8 @@ func mediaItemDTO(item media.Item) openapi.MediaItem {
 	return openapi.MediaItem{
 		Id: item.ID, Kind: openapi.MediaKind(item.Kind), Name: item.Name, FolderId: nullableUUIDValue(item.FolderID),
 		Width: nullableValue(item.Width), Height: nullableValue(item.Height), DurationMs: nullableValue(item.DurationMs),
-		ContentType: item.ContentType, SizeBytes: item.SizeBytes, Sha256: item.SHA256, Alt: websiteTextNullable(item.Alt),
+		ContentType: item.ContentType, SizeBytes: item.SizeBytes, Sha256: item.SHA256,
+		Caption: openapi.MediaCaption{De: item.Caption.De, En: item.Caption.En}, Alt: websiteTextNullable(item.Alt),
 		Credit: nullableValue(item.Credit), CreditUrl: nullableValue(item.CreditURL), License: nullableValue(item.License),
 		LicenseUrl: nullableValue(item.LicenseURL), Version: item.Version, CreatedAt: item.CreatedAt,
 		CreatedByName: nullableValue(item.CreatedByName), Uses: convertAll(item.Uses, mediaUseDTO),
@@ -68,14 +69,15 @@ func (s *Server) UploadMedia(ctx context.Context, r openapi.UploadMediaRequestOb
 	return openapi.UploadMedia201JSONResponse(mediaItemDTO(item)), nil
 }
 
-// UpdateMedia changes the name, description and credit of an item.
+// UpdateMedia changes the name, caption, description and credit of an item.
 func (s *Server) UpdateMedia(ctx context.Context, r openapi.UpdateMediaRequestObject) (openapi.UpdateMediaResponseObject, error) {
 	p, err := requirePrincipal(ctx)
 	if err != nil {
 		return nil, err
 	}
 	item, err := s.media.Update(ctx, p, r.MediaId, r.Body.ExpectedVersion, media.ItemInput{
-		Name: r.Body.Name, Alt: websiteTextPointer(r.Body.Alt), Credit: optionalValue(r.Body.Credit),
+		Name: r.Body.Name, Caption: media.Caption{De: r.Body.Caption.De, En: r.Body.Caption.En},
+		Alt: websiteTextPointer(r.Body.Alt), Credit: optionalValue(r.Body.Credit),
 		CreditURL: optionalValue(r.Body.CreditUrl), License: optionalValue(r.Body.License),
 		LicenseURL: optionalValue(r.Body.LicenseUrl),
 	}, requestIDPointer(ctx))

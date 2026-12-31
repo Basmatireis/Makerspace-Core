@@ -138,8 +138,8 @@ export function PostEditorPage() {
   if (postId === undefined || (post.data && post.isFetchedAfterMount)) return page;
   return (
     <PageShell title="Post" breadcrumbs={[{ label: 'Website', to: websitePaths.posts }]}>
-      <QueryBoundary query={post} label="post">
-        <LoadingSkeleton kind="page" label="Loading post" />
+      <QueryBoundary query={post} label="article">
+        <LoadingSkeleton kind="page" label="Loading article" />
       </QueryBoundary>
     </PageShell>
   );
@@ -187,9 +187,9 @@ function PostEditor({
     const alt = optionalTextRequest(values.imageAlt);
     const credit = optionalLine(values.imageCredit);
     if (image && (alt?.de !== image.alt?.de || alt?.en !== image.alt?.en || credit !== image.credit)) {
-      const { name, creditUrl, license, licenseUrl, version } = image;
+      const { name, caption, creditUrl, license, licenseUrl, version } = image;
       await updateMedia(image.id, {
-        ...{ name, creditUrl, license, licenseUrl, alt, credit },
+        ...{ name, caption, creditUrl, license, licenseUrl, alt, credit },
         expectedVersion: version,
       });
       await queryClient.invalidateQueries({ queryKey: mediaKeys.all });
@@ -211,7 +211,7 @@ function PostEditor({
   const save = useMutation({
     mutationFn: store,
     onSuccess: (saved) => {
-      notify({ kind: 'success', title: online ? 'Post saved' : 'Draft saved' });
+      notify({ kind: 'success', title: online ? 'Article saved' : 'Draft saved' });
       settle(saved);
     },
   });
@@ -226,7 +226,7 @@ function PostEditor({
       const planned = postStatus(saved, Date.now()).label === 'Planned';
       notify({
         kind: 'success',
-        title: publishedAt === null ? 'Post is offline' : planned ? 'Post planned' : 'Post is online',
+        title: publishedAt === null ? 'Article is offline' : planned ? 'Article planned' : 'Article is online',
       });
       settle(saved);
     },
@@ -262,7 +262,7 @@ function PostEditor({
     <div className="ws-editor__bar">
       {post && canManage && (canPublish || !online) && (
         <Button kind="danger--ghost" onClick={() => setDialog('delete')}>
-          Delete post
+          Delete article
         </Button>
       )}
       {!readOnly && (
@@ -284,7 +284,7 @@ function PostEditor({
 
   return (
     <PageShell
-      title={post?.title.de ?? 'New post'}
+      title={post?.title.de ?? 'New article'}
       width="wide"
       breadcrumbs={[{ label: 'Website', to: websitePaths.posts }]}
       actions={actions}
@@ -294,7 +294,7 @@ function PostEditor({
         <SaveError error={save.error} onReload={onReload} />
         {dialog !== 'publish' && <SaveError error={publication.error} onReload={onReload} />}
         <div className="ws-editor">
-          <figure className="ws-site" aria-label="Post as the website shows it">
+          <figure className="ws-site" aria-label="Article as the website shows it">
             <div className="ws-site__bar">
               <span className="ws-site__path">/aktuelles/{post?.slug ?? '…'}</span>
               {lang === 'de' && englishMissing && <span className="ws-secondary">English missing</span>}
@@ -656,7 +656,7 @@ function PublishDialog({
     <Modal
       open
       size="sm"
-      modalHeading={current ? 'Change the publication date' : 'Publish post'}
+      modalHeading={current ? 'Change the publication date' : 'Publish article'}
       primaryButtonText={pending ? 'Saving…' : mode === 'now' ? 'Publish now' : 'Set date'}
       secondaryButtonText="Cancel"
       primaryButtonDisabled={pending}
@@ -681,7 +681,7 @@ function PublishDialog({
           <>
             <DateTimeInput id="publish-at-value" labelText="Publication" value={at} onChange={setAt} required />
             <p className="ws-secondary">
-              In the future, the post appears by itself then. The website sorts posts by this date.
+              In the future, the article appears by itself then. The website sorts articles by this date.
             </p>
           </>
         )}

@@ -44,36 +44,36 @@ export function PostsPage() {
   const rows = items.filter(({ title }) => `${title.de} ${title.en ?? ''}`.toLowerCase().includes(needle));
   const newButton = canManage ? (
     <Button as={Link} to={websitePaths.newPost} renderIcon={Add}>
-      New post
+      New article
     </Button>
   ) : undefined;
 
   return (
-    <PageShell title="Website" width="wide">
-      <QueryBoundary query={posts} label="posts">
+    <PageShell title="Articles" width="wide">
+      <QueryBoundary query={posts} label="articles">
         {items.length === 0 ? (
           <EmptyState
-            title="No posts yet"
-            description="Posts appear under Aktuelles on the website, each with its own page."
+            title="No articles yet"
+            description="Articles appear under Aktuelles on the website, each with its own page."
             action={newButton}
           />
         ) : (
           <TableContainer>
-            <TableToolbar aria-label="Posts">
+            <TableToolbar aria-label="Articles">
               <TableToolbarContent>
                 <TableToolbarSearch
                   persistent
-                  labelText="Search posts"
+                  labelText="Search articles"
                   placeholder="Search"
                   onChange={(event) => setSearch(event ? event.target.value : '')}
                 />
                 {newButton}
               </TableToolbarContent>
             </TableToolbar>
-            <Table aria-label="Posts">
+            <Table aria-label="Articles">
               <TableHead>
                 <TableRow>
-                  <TableHeader>Post</TableHeader>
+                  <TableHeader>Article</TableHeader>
                   <TableHeader>Status</TableHeader>
                   <TableHeader className="ws-hide-narrow">Date</TableHeader>
                   <TableHeader className="ws-hide-narrow">Languages</TableHeader>
@@ -125,7 +125,7 @@ export function PostsPage() {
                 })}
                 {rows.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={canManage ? 5 : 4}>No post matches your search.</TableCell>
+                    <TableCell colSpan={canManage ? 5 : 4}>No article matches your search.</TableCell>
                   </TableRow>
                 )}
               </TableBody>

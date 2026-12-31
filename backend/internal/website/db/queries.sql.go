@@ -302,7 +302,7 @@ func (q *Queries) GetWebsiteConnection(ctx context.Context) (WebsiteConnection, 
 }
 
 const getWebsiteImage = `-- name: GetWebsiteImage :one
-SELECT i.id, i.file_id, i.kind, i.name, i.width, i.height, i.duration_ms, i.created_by_account_id, i.created_at, i.folder_id, i.alt, i.credit, i.credit_url, i.license, i.license_url, i.metadata_removed, i.version, i.updated_at, f.content_type, f.size_bytes, f.sha256 FROM media_items i JOIN files f ON f.id = i.file_id
+SELECT i.id, i.file_id, i.kind, i.name, i.width, i.height, i.duration_ms, i.created_by_account_id, i.created_at, i.folder_id, i.alt, i.credit, i.credit_url, i.license, i.license_url, i.metadata_removed, i.version, i.updated_at, i.caption_de, i.caption_en, f.content_type, f.size_bytes, f.sha256 FROM media_items i JOIN files f ON f.id = i.file_id
 WHERE i.id = $1 AND i.kind = 'image'
 `
 
@@ -325,6 +325,8 @@ type GetWebsiteImageRow struct {
 	MetadataRemoved    bool
 	Version            int64
 	UpdatedAt          time.Time
+	CaptionDe          string
+	CaptionEn          string
 	ContentType        string
 	SizeBytes          int64
 	Sha256             []byte
@@ -352,6 +354,8 @@ func (q *Queries) GetWebsiteImage(ctx context.Context, id uuid.UUID) (GetWebsite
 		&i.MetadataRemoved,
 		&i.Version,
 		&i.UpdatedAt,
+		&i.CaptionDe,
+		&i.CaptionEn,
 		&i.ContentType,
 		&i.SizeBytes,
 		&i.Sha256,
@@ -692,7 +696,7 @@ func (q *Queries) ListWebsiteColors(ctx context.Context) ([]WebsiteColor, error)
 
 const listWebsiteImages = `-- name: ListWebsiteImages :many
 
-SELECT i.id, i.file_id, i.kind, i.name, i.width, i.height, i.duration_ms, i.created_by_account_id, i.created_at, i.folder_id, i.alt, i.credit, i.credit_url, i.license, i.license_url, i.metadata_removed, i.version, i.updated_at, f.content_type, f.size_bytes, f.sha256 FROM media_items i JOIN files f ON f.id = i.file_id
+SELECT i.id, i.file_id, i.kind, i.name, i.width, i.height, i.duration_ms, i.created_by_account_id, i.created_at, i.folder_id, i.alt, i.credit, i.credit_url, i.license, i.license_url, i.metadata_removed, i.version, i.updated_at, i.caption_de, i.caption_en, f.content_type, f.size_bytes, f.sha256 FROM media_items i JOIN files f ON f.id = i.file_id
 WHERE i.id IN (SELECT banner_image_id FROM website_posts UNION SELECT cover_image_id FROM website_posts
                UNION SELECT default_image_id FROM website_colors)
 `
@@ -716,6 +720,8 @@ type ListWebsiteImagesRow struct {
 	MetadataRemoved    bool
 	Version            int64
 	UpdatedAt          time.Time
+	CaptionDe          string
+	CaptionEn          string
 	ContentType        string
 	SizeBytes          int64
 	Sha256             []byte
@@ -751,6 +757,8 @@ func (q *Queries) ListWebsiteImages(ctx context.Context) ([]ListWebsiteImagesRow
 			&i.MetadataRemoved,
 			&i.Version,
 			&i.UpdatedAt,
+			&i.CaptionDe,
+			&i.CaptionEn,
 			&i.ContentType,
 			&i.SizeBytes,
 			&i.Sha256,

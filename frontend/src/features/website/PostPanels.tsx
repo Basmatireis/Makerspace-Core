@@ -149,7 +149,7 @@ export function CoverField({ form, readOnly }: Omit<PanelProps, 'lang'>) {
               field.onChange(value);
             }}
           >
-            <RadioButton id="post-cover-same" value="same" labelText="Same as on the page of the post" />
+            <RadioButton id="post-cover-same" value="same" labelText="Same as on the page of the article" />
             {imageId ? <RadioButton id="post-cover-pattern" value="pattern" labelText="Pattern" /> : null}
             <RadioButton id="post-cover-image" value="image" labelText="Own picture" />
           </RadioButtonGroup>

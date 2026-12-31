@@ -19,5 +19,5 @@ export const patternHint = (pattern: WebsitePostPattern | null) =>
   pattern === null
     ? 'The website picks a pattern that fits the title. This is an example.'
     : isGeneral(pattern)
-      ? 'Some of them in the colour of the post.'
-      : 'All machines, with this one in the colour of the post.';
+      ? 'Some of them in the colour of the article.'
+      : 'All machines, with this one in the colour of the article.';

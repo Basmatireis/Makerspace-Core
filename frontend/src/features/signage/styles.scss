@@ -120,49 +120,6 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: $spacing-05;
 }
-.sg-tile-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
-  gap: $spacing-05;
-}
-.sg-scene-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: $spacing-02;
-  min-inline-size: 0;
-}
-.sg-scene-card > .sg-scene-tile {
-  inline-size: 100%;
-  flex: 1 1 auto;
-}
-.sg-scene-tile.cds--tile {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-04;
-  min-inline-size: 0;
-  padding: $spacing-04;
-}
-.sg-scene-tile__thumb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  block-size: 10rem;
-  background: theme.$layer-accent-01;
-  overflow: hidden;
-}
-.sg-scene-tile__thumb--portrait .sg-frame {
-  inline-size: 5.625rem;
-}
-.sg-scene-tile__thumb--landscape .sg-frame {
-  inline-size: 100%;
-}
-.sg-scene-tile__text {
-  display: grid;
-  gap: $spacing-02;
-  min-inline-size: 0;
-}
 .sg-slide-row {
   display: flex;
   align-items: center;
@@ -344,23 +301,170 @@
   }
 }
 
-// Screens list
-.sg-screens-toolbar {
+// Signage page: displays and screens as cards
+// PageSectionTabs brings no styles of its own: the panels are empty, and the tabs must not widen a phone.
+.mj-page-tabs {
+  position: relative;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  overflow-x: clip;
+}
+.mj-page-tabs__panel {
+  display: none;
+}
+.sg-screens-search {
+  max-inline-size: 28rem;
+}
+.sg-card-sections {
+  display: grid;
+  gap: $spacing-07;
+}
+.sg-card-section__head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  column-gap: $spacing-05;
+  min-block-size: 2rem;
+  margin-block-end: $spacing-03;
+}
+.sg-card-section__head h2,
+.sg-card-section__head .cds--link {
+  @include type-style('heading-02');
+}
+.sg-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: $spacing-05;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sg-card-grid--flat {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));
+}
+.sg-card {
+  min-inline-size: 0;
+}
+.sg-card__tile.cds--tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+  block-size: 100%;
+  min-inline-size: 0;
+  padding: $spacing-05;
+  transition: background-color 70ms;
+}
+.sg-card__tile.cds--tile:hover {
+  background: theme.$layer-hover;
+}
+// An upright picture stands beside the text and is about as high as a card with a wide one.
+.sg-card--tall .sg-card__tile.cds--tile {
+  flex-direction: row;
+}
+.sg-card__picture {
+  flex: none;
+  max-inline-size: 100%;
+  outline: 1px solid theme.$border-subtle;
+}
+// No black hairline where the picture and its box round differently.
+.sg-card__picture .sg-frame {
+  background: transparent;
+}
+.sg-card--tall .sg-card__picture {
+  block-size: 15.5rem;
+  max-inline-size: 50%;
+}
+.sg-card__text {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: $spacing-03;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.sg-card__text p:not(.sg-secondary) {
+  @include type-style('body-compact-01');
+}
+.sg-card__title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $spacing-03;
+  min-block-size: 2rem;
+}
+.sg-card__link.cds--link {
+  padding-block: $spacing-02;
+  color: theme.$text-primary;
+  @include type-style('heading-compact-02');
+}
+// The link covers the whole card.
+.sg-card__link.cds--link::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.sg-card__link.cds--link:focus {
+  outline: none;
+}
+.sg-card__link.cds--link:focus-visible::after {
+  outline: 2px solid theme.$focus;
+  outline-offset: -2px;
+}
+.sg-card__menu {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin-block-start: calc(-1 * #{$spacing-01});
+  margin-inline-end: calc(-1 * #{$spacing-03});
+}
+.sg-card__showing {
+  display: grid;
+  gap: $spacing-01;
+}
+.sg-card__reason {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.sg-card__tag {
+  justify-self: start;
+  margin: 0;
+}
+.sg-display-picture {
+  block-size: 100%;
+}
+.sg-display-picture--off {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+.sg-display-picture--empty {
+  display: grid;
+  place-items: center;
+  background: theme.$layer-accent;
+  color: theme.$icon-secondary;
+}
+.sg-status-line {
+  display: flex;
+  align-items: flex-start;
   gap: $spacing-03;
 }
-.sg-screens-toolbar .cds--search {
-  flex: 1 1 14rem;
-  max-inline-size: 28rem;
+.sg-status-line svg {
+  flex: none;
+  margin-block-start: 1px;
+  fill: theme.$icon-secondary;
 }
-.sg-scene-card__menu {
-  position: absolute;
-  inset-block-start: $spacing-05;
-  inset-inline-end: $spacing-05;
-  z-index: 1;
-  background: var(--cds-layer);
+.sg-status-line--online svg {
+  fill: theme.$support-success;
+}
+.sg-status-line--offline svg {
+  fill: theme.$support-error;
+}
+@include breakpoint(md) {
+  .sg-card-grid:not(.sg-card-grid--flat) > .sg-card--ultrawide {
+    grid-column: span 2;
+  }
 }
 
 // New screen: shape field and starter tiles

@@ -654,7 +654,7 @@ var Tables = []Table{
 	{Name: "media_folders", Columns: map[string]Treatment{"name": Catalog}},
 	{Name: "media_items", Columns: map[string]Treatment{
 		"kind": System, "name": Catalog, "alt": Catalog, "credit": Catalog, "credit_url": Catalog, "license": Catalog,
-		"license_url": Catalog,
+		"license_url": Catalog, "caption_de": Catalog, "caption_en": Catalog,
 	}},
 	{Name: "pdf_template_assets", Columns: map[string]Treatment{
 		"file_name": Catalog, "content_type": System, "sha256": System, "data": Catalog,

@@ -32,13 +32,13 @@ export function DeletePostDialog({
       void queryClient.invalidateQueries({ queryKey: websiteKeys.posts() });
       // Media shows where its pictures are used.
       void queryClient.invalidateQueries({ queryKey: mediaKeys.all });
-      notify({ kind: 'success', title: 'Post deleted' });
+      notify({ kind: 'success', title: 'Article deleted' });
       onClose();
       onDeleted?.();
     },
   });
   return (
-    <DeleteDialog title="Delete post" mutation={remove} onClose={onClose}>
+    <DeleteDialog title="Delete article" mutation={remove} onClose={onClose}>
       <p>
         “{post.title.de}” is deleted for good. {CONSEQUENCE[postStatus(post, Date.now()).label]}
       </p>

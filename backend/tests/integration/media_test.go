@@ -46,7 +46,7 @@ func (e *signageEnv) library(staff staffSession) map[string]map[string]any {
 
 func mediaUpdate(item map[string]any, name string, credit any) map[string]any {
 	return map[string]any{
-		"expectedVersion": item["version"], "name": name, "alt": nil, "credit": credit, "creditUrl": nil,
+		"expectedVersion": item["version"], "name": name, "caption": item["caption"], "alt": nil, "credit": credit, "creditUrl": nil,
 		"license": nil, "licenseUrl": nil,
 	}
 }
@@ -147,6 +147,76 @@ func TestMediaItemsRemoveWhereAPhotoWasTaken(t *testing.T) {
 	if len(stored) == 0 || bytes.Contains(stored, []byte("GPS-SECRET")) || item["sizeBytes"] != float64(len(stored)) {
 		t.Fatalf("stored photo = %d bytes, item %v", len(stored), item)
 	}
+}
+
+// The project photos of a poster follow a folder like a slideshow, next to its logo from elsewhere.
+func TestSignagePosterFollowsItsPhotoFolder(t *testing.T) {
+	e := newSignageEnv(t)
+	staff := e.allStaff()
+	folder := e.mediaFolder(staff, "Projects", nil)
+	first := e.expect(e.uploadPicture(staff, "a.jpg", folder), http.StatusCreated)
+	logo := e.expect(e.uploadPicture(staff, "logo.jpg", nil), http.StatusCreated)
+	text := map[string]any{"de": "Hallo", "en": "Hello"}
+	poster := map[string]any{
+		"type": "poster", "name": "Makerspace", "logoMediaId": logo["id"],
+		"colors":    map[string]any{"primary": "#534ea6", "secondary": "#e87724", "accent": "#ffbf00"},
+		"languages": "both", "languageSeconds": 30, "appearance": "light", "darkFrom": "17:00", "darkUntil": "08:00",
+		"scenes": []any{map[string]any{"kind": "photos", "seconds": 20}},
+		"texts": map[string]any{
+			"closedHeadline": text, "openHeadline": text, "subline": text, "photosIntro": text, "timelapseTitle": text, "calendarTitle": text,
+		},
+		"photoFolderId": folder, "photos": []any{}, "drawings": []any{}, "machineIds": []any{},
+		"timelapseCount": 5, "timelapseMaxAgeDays": 30, "qrUrl": "",
+	}
+	scene := e.createScene(staff, sceneBody(map[string]any{"main": poster}))
+	list := []any{map[string]any{"sceneId": scene["id"], "seconds": 10, "transition": "cut"}}
+	_, seed := e.seedContent("Seed")
+	display, player := e.pair(staff, "Window", seed)
+	displayPath := "/signage/displays/" + display["id"].(string)
+	e.expect(e.as(staff, http.MethodPut, displayPath, displayUpdate(display, e.displayVersion(staff, display["id"].(string)), nil, list, 16, 9)), http.StatusOK)
+	e.expect(e.as(staff, http.MethodPost, displayPath+"/publish", nil), http.StatusOK)
+
+	shows := func(step string, want ...map[string]any) {
+		t.Helper()
+		manifest := e.expect(e.do(player, "", http.MethodGet, "/signage/player/manifest", nil), http.StatusOK)["manifest"].(map[string]any)
+		got, wanted := []any{}, []any{}
+		for _, photo := range blockOf(manifest["scenes"].([]any)[0].(map[string]any), "main")["widget"].(map[string]any)["photos"].([]any) {
+			got = append(got, photo.(map[string]any)["mediaId"])
+		}
+		for _, item := range want {
+			wanted = append(wanted, item["id"])
+		}
+		if !slices.Equal(got, wanted) || len(manifest["assets"].([]any)) != len(want)+1 {
+			t.Fatalf("%s: photos = %v, want %v; assets %v", step, got, wanted, manifest["assets"])
+		}
+		if pending := e.expect(e.as(staff, http.MethodGet, displayPath, nil), http.StatusOK)["pendingChanges"].([]any); len(pending) != 0 {
+			t.Fatalf("%s: pending changes = %v", step, pending)
+		}
+	}
+	shows("published", first)
+	word := func() any {
+		t.Helper()
+		manifest := e.expect(e.do(player, "", http.MethodGet, "/signage/player/manifest", nil), http.StatusOK)["manifest"].(map[string]any)
+		photos := blockOf(manifest["scenes"].([]any)[0].(map[string]any), "main")["widget"].(map[string]any)["photos"].([]any)
+		return photos[0].(map[string]any)["caption"].(map[string]any)["de"]
+	}
+	captioned := mediaUpdate(first, "a.jpg", nil)
+	captioned["caption"] = map[string]any{"de": " Sticken. ", "en": ""}
+	website := e.staff("caption-website", authorization.WebsiteRead, authorization.WebsiteManage)
+	e.expectCode(e.as(website, http.MethodPut, "/media/"+first["id"].(string), captioned), http.StatusForbidden, "media_folder_on_screens")
+	if got := word(); got != "" {
+		t.Fatalf("word before the caption = %q", got)
+	}
+	e.expect(e.as(staff, http.MethodPut, "/media/"+first["id"].(string), captioned), http.StatusOK)
+	if got := word(); got != "Sticken." {
+		t.Fatalf("word = %q", got)
+	}
+	shows("captioned", first)
+	second := e.expect(e.uploadPicture(staff, "b.jpg", folder), http.StatusCreated)
+	shows("added", first, second)
+	e.expect(e.as(staff, http.MethodDelete, "/media/"+first["id"].(string), nil), http.StatusNoContent)
+	shows("deleted", second)
+	e.expectCode(e.as(staff, http.MethodDelete, "/media/folders/"+folder, nil), http.StatusConflict, "media_in_use")
 }
 
 // A slideshow of a folder follows the folder: nobody publishes again.

@@ -108,6 +108,15 @@ type slideshowW struct {
 	Seconds  int         `json:"seconds"`
 }
 
+func (w *slideshowW) folder() *uuid.UUID { return w.FolderID }
+func (w *slideshowW) lists() bool        { return len(w.MediaIDs) > 0 }
+func (w *slideshowW) setImages(images []folderImage) {
+	w.MediaIDs = make([]uuid.UUID, 0, len(images))
+	for _, image := range images {
+		w.MediaIDs = append(w.MediaIDs, image.id)
+	}
+}
+
 // textW takes its size and alignment from the block style; Fit shrinks the text until it fits the block.
 type textW struct {
 	Type WidgetType `json:"type"`

@@ -65,6 +65,27 @@ func TestPosterCollectsItsReferences(t *testing.T) {
 	}
 }
 
+func TestPosterTakesItsPhotosFromAFolder(t *testing.T) {
+	folder, image := ids.New(), ids.New()
+	_, refs, err := parseWidget(posterJSON(t, func(poster map[string]any) { poster["photoFolderId"] = folder }))
+	if err != nil || !slices.Equal(refs.Folders, []uuid.UUID{folder}) {
+		t.Fatalf("refs = %#v, error %v", refs, err)
+	}
+	photos := []any{map[string]any{"mediaId": image, "caption": map[string]any{"de": "", "en": ""}}}
+	if _, _, err := parseWidget(posterJSON(t, func(poster map[string]any) {
+		poster["photoFolderId"], poster["photos"] = folder, photos
+	})); !apperror.IsCode(err, "validation_failed") {
+		t.Fatalf("a folder and single photos: error = %v", err)
+	}
+	// A publication carries the folder with its images, more than a scene may list by itself.
+	many := posterJSON(t, func(poster map[string]any) {
+		poster["photoFolderId"], poster["photos"] = folder, slices.Repeat(photos, maxFolderImages)
+	})
+	if _, refs, err := ValidateWidget("main", []byte(many)); err != nil || len(refs.ImageAssets) != maxFolderImages {
+		t.Fatalf("published poster: %d images, error %v", len(refs.ImageAssets), err)
+	}
+}
+
 func TestPosterFillsAbsentLists(t *testing.T) {
 	block, _, err := parseWidget(posterJSON(t, func(poster map[string]any) {
 		delete(poster, "photos")
