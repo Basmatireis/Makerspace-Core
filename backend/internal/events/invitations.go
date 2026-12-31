@@ -241,8 +241,8 @@ func (s *Service) Invite(
 	}
 	if s.notifier != nil && len(invited) > 0 {
 		invitation := notifyrules.EventInvitation{
-			EventID: eventID, EventName: event.Name, InviterID: principal.PersonID, People: invited, ByRole: byRole,
-			Location: s.location,
+			EventID: eventID, AttendanceID: input.AttendanceID, EventName: event.Name, InviterID: principal.PersonID,
+			People: invited, ByRole: byRole, Location: s.location,
 		}
 		if message != nil {
 			invitation.Message = *message
