@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react';
 import { Button, ClickableTile, Layer, Search, Stack, Tag, Tile } from '@carbon/react';
 import { ArrowRight, PlayFilledAlt, Renew, Time } from '@carbon/icons-react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { fuzzySort } from '../../app/fuzzy';
-import { InlineLoadingState } from '../../app/PageState';
 import { PageShell } from '../../app/PageShell';
 import { useCurrentUser } from '../auth/auth';
 import { useGuides } from '../guides/GuideProvider';
@@ -153,7 +153,7 @@ export function HelpPage() {
                   onChange={(event) => setQuery(event.target.value)}
                 />
               </div>
-              {registry.isPending && <InlineLoadingState label="Loading guides" />}
+              {registry.isPending && <LoadingSkeleton label="Loading guides" />}
               {searching ? (
                 <section className="help-section" aria-label="Search results">
                   {results.length > 0 ? (

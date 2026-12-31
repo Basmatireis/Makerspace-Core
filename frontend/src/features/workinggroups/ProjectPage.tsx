@@ -5,8 +5,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import type { WorkingGroupProject } from '../../api/generated/models';
 import { StackCard } from '../../app/components/CardList';
 import { formatDate } from '../../app/dateTime';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { purchasesOptions } from './financeQueries';
 import { LinkedTasks } from './LinkParts';
@@ -51,11 +52,7 @@ export function ProjectPage() {
   const { projectId = '' } = useParams();
   const query = useQuery(projectOptions(projectId));
   if (query.isPending) {
-    return (
-      <PageShell title="Project" breadcrumbs={CRUMBS}>
-        <InlineLoadingState label="Loading the project" />
-      </PageShell>
-    );
+    return <PagePlaceholder label="Loading the project" />;
   }
   if (query.isError) {
     return (

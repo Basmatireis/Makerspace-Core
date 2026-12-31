@@ -11,9 +11,10 @@ import {
   updateSCIMConnector,
 } from '../../api/generated/scim-administration/scim-administration';
 import type { SCIMConnector, SCIMConnectorTokenIssue, SCIMReconciliationReport } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { EmptyState, ErrorState } from '../../app/PageState';
-import { SettingsLoading, SettingsSection } from '../settings/SettingsPageLayout';
+import { SettingsSection } from '../settings/SettingsPageLayout';
 import { DateTimeInput } from '../../app/DateInput';
 import {
   formatDateTime,
@@ -75,7 +76,7 @@ export function SCIMConnectorsPanel() {
           }}
         />
       )}
-      {query.isPending && <SettingsLoading label="Loading SCIM connectors" />}
+      {query.isPending && <LoadingSkeleton kind="table" label="Loading SCIM connectors" />}
       {query.isError && (
         <ErrorState
           title="Unable to load SCIM connectors"

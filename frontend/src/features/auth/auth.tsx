@@ -77,7 +77,7 @@ export function useLogout(returnTo?: string) {
       // The login page is its own chunk. Load it before leaving, so the signed-out page is not left
       // mounted while the session query reloads and redirects to the login page without the return path.
       if (destination === '/login') await import('./LoginPage').catch(() => undefined);
-      clearPrivateQueryData();
+      clearPrivateQueryData(queryClient);
       void navigate(destination, {
         replace: true,
         state: returnTo ? { from: returnTo } : undefined,
@@ -101,15 +101,18 @@ export function isRestrictedSession(currentUser: CurrentUser): boolean {
 export function ProtectedRoute({
   children,
   allowRestricted = false,
+  starting = <FullPageLoading label="Checking your session" />,
 }: {
   children: ReactNode;
   allowRestricted?: boolean;
+  /** Shown while the session is checked. */
+  starting?: ReactNode;
 }) {
   const location = useLocation();
   const currentUser = useCurrentUserQuery();
 
   if (currentUser.isPending) {
-    return <FullPageLoading label="Checking your session" />;
+    return starting;
   }
 
   if (currentUser.error instanceof ApiError && currentUser.error.status === 401) {

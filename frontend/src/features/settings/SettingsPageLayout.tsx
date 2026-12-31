@@ -1,4 +1,3 @@
-import { SkeletonText } from '@carbon/react';
 import type { ReactNode } from 'react';
 import { PageShell, type PageShellProps, type PageShellWidth } from '../../app/PageShell';
 import { settingsGroup, settingsItem, type SettingsPageId } from './settingsCatalog';
@@ -53,15 +52,5 @@ export function SettingsSection({ title, description, actions, children }: Setti
       </div>
       {children}
     </section>
-  );
-}
-
-/** Skeleton placeholder with an accessible, visually hidden label. */
-export function SettingsLoading({ label }: { label: string }) {
-  return (
-    <div role="status" className="settings-loading">
-      <span className="cds--visually-hidden">{label}</span>
-      <SkeletonText paragraph lineCount={3} aria-hidden="true" />
-    </div>
   );
 }

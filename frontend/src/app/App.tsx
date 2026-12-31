@@ -4,6 +4,7 @@ import { WithPublicFooter } from '../features/branding/PublicFooter';
 import { PermissionRoute, ProtectedRoute, useCurrentUser } from '../features/auth/auth';
 import { canAccessSettings } from '../features/auth/permissions';
 import { AppShell } from './AppShell';
+import { AppStart } from './AppStart';
 import { ColorSchemeRoot } from './colorScheme';
 import { NotFoundPage } from './NotFoundPage';
 import { FullPageLoading } from './PageState';
@@ -106,7 +107,7 @@ import { IdRedirect, LegacyRedirect, OpenDayScheduleRedirect } from './routeRedi
 function ProtectedApp() {
   return (
     <ColorSchemeRoot>
-      <ProtectedRoute>
+      <ProtectedRoute starting={<AppStart step="Checking your session" />}>
         <AppShell />
       </ProtectedRoute>
     </ColorSchemeRoot>

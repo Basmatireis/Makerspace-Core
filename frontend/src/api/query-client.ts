@@ -20,7 +20,7 @@ export const queryClient = new QueryClient({
   },
 });
 
-export function clearPrivateQueryData(): void {
-  void queryClient.cancelQueries();
-  queryClient.clear();
+export function clearPrivateQueryData(client: QueryClient = queryClient): void {
+  void client.cancelQueries();
+  client.clear();
 }

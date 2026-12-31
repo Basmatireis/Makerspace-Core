@@ -22,11 +22,12 @@ import {
   updateSessionPolicy,
 } from '../../api/generated/managed-devices/managed-devices';
 import type { PostSessionDestination, SessionPolicy, SessionPolicyInput } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { ErrorState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { DirectoryTable, type Column } from '../machinelogbook/shared/DirectoryTable';
-import { SettingsLoading, SettingsSection } from '../settings/SettingsPageLayout';
+import { SettingsSection } from '../settings/SettingsPageLayout';
 import { keys } from './components/deviceShared';
 import { useAllManagedDevices } from './queries';
 
@@ -120,7 +121,7 @@ export function SessionPoliciesPanel() {
           onCloseButtonClick={() => setSaved(false)}
         />
       )}
-      {query.isPending && <SettingsLoading label="Loading session policies" />}
+      {query.isPending && <LoadingSkeleton kind="table" label="Loading session policies" />}
       {query.isError && (
         <ErrorState
           title="Unable to load session policies"

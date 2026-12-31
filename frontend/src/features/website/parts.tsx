@@ -12,8 +12,9 @@ import {
 } from '@carbon/react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { errorMessage, inUseReferences, isStaleWrite, referenceOf, type Status } from './model';
 
 /** Loading and error states of one query; renders its children once data exists. */
@@ -26,7 +27,7 @@ export function QueryBoundary({
   label: string;
   children: ReactNode;
 }) {
-  if (query.isPending) return <InlineLoadingState label={`Loading ${label}`} />;
+  if (query.isPending) return <LoadingSkeleton kind="table" label={`Loading ${label}`} />;
   // A failed refetch keeps showing what is there; replacing an open form by an error would lose the edits.
   if (query.data === undefined)
     return (

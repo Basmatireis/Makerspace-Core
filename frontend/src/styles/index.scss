@@ -7,7 +7,6 @@
     'IBM-Plex-Serif': false,
   )
 );
-@use '@carbon/styles/scss/grid';
 @use '@carbon/styles/scss/layer';
 @use '@carbon/styles/scss/layout';
 @use '@carbon/styles/scss/themes';
@@ -1049,10 +1048,6 @@ body.panel-sheet-open .app-main > * {
   display: grid;
   gap: $spacing-05;
   min-inline-size: 0;
-}
-
-.settings-loading {
-  max-inline-size: 40rem;
 }
 
 .empty-state {
@@ -2348,6 +2343,151 @@ body.panel-sheet-open .app-main > * {
   align-items: center;
   justify-content: center;
   gap: $spacing-05;
+}
+
+.page-state--delayed {
+  animation: page-state-appear 0s 200ms both;
+}
+
+@keyframes page-state-appear {
+  from {
+    visibility: hidden;
+  }
+
+  to {
+    visibility: visible;
+  }
+}
+
+.skeleton-bar.cds--skeleton__text {
+  margin: 0;
+}
+
+.skeleton-tile {
+  background: theme.$layer-01;
+}
+
+.skeleton-toolbar,
+.skeleton-row {
+  display: grid;
+  min-block-size: 3rem;
+  align-items: center;
+  padding-inline: $spacing-05;
+}
+
+.skeleton-row {
+  border-block-end: 1px solid theme.$border-subtle-01;
+  gap: $spacing-07;
+  grid-template-columns: 2fr 2fr 1.5fr 1fr;
+}
+
+.skeleton-row--head {
+  background: theme.$layer-accent-01;
+}
+
+// The rows fade out: how many there will be is not known yet.
+.skeleton-rows {
+  mask-image: linear-gradient(black 40%, transparent);
+}
+
+.skeleton-tile--padded,
+.skeleton-stack,
+.skeleton-tiles,
+.skeleton-columns,
+.skeleton-with-panel {
+  display: grid;
+  align-content: start;
+  gap: $spacing-05;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.skeleton-tile--padded {
+  padding: $spacing-05;
+}
+
+.skeleton-tiles {
+  align-content: stretch;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+}
+
+.skeleton-tiles--wide {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+
+// Like ListWithPanel.
+.skeleton-with-panel > :last-child {
+  display: none;
+  border-inline-start: 3px solid theme.$border-interactive;
+}
+
+@media (max-width: 41.98rem) {
+  .skeleton-row {
+    grid-template-columns: 2fr 1fr;
+
+    > :nth-child(n + 3) {
+      display: none;
+    }
+  }
+}
+
+@media (min-width: 66rem) {
+  .skeleton-columns {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+
+  .skeleton-with-panel {
+    grid-template-columns: minmax(0, 1fr) 25rem;
+
+    > :last-child {
+      display: grid;
+    }
+  }
+}
+
+// The page before it is still there, only hidden, so the rule for the first page does not match.
+.page-placeholder > .page-header-row {
+  margin-block-start: -$spacing-05;
+}
+
+.page-placeholder__tabs {
+  display: flex;
+  block-size: 3rem;
+  align-items: center;
+  overflow: hidden;
+
+  .page-header-row > .page-header__tabs > & {
+    block-size: 2.5rem;
+  }
+
+  > span {
+    flex: none;
+    padding-inline: $spacing-05;
+
+    @include type-style('body-compact-01');
+  }
+
+  // The open tab, as Carbon sets it.
+  > :first-child {
+    font-weight: 600;
+  }
+
+  // As wide as the label, which is not to be read yet.
+  i {
+    background: theme.$skeleton-background;
+    color: transparent;
+  }
+}
+
+.slow-loading > p {
+  position: fixed;
+  z-index: 10;
+  padding: $spacing-04 $spacing-05;
+  background: theme.$background-inverse;
+  color: theme.$text-inverse;
+  inset-block-end: $spacing-05;
+  inset-inline-end: $spacing-05;
+
+  @include type-style('body-compact-01');
 }
 
 .page-state--error {

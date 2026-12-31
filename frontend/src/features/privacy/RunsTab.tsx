@@ -32,6 +32,7 @@ import { useState } from 'react';
 import type { PrivacyCategory, RetentionRun, RetentionRunItem } from '../../api/generated/models';
 import { startRetentionRun } from '../../api/generated/privacy/privacy';
 import { PrivacyLink } from './privacyNavigation';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { RichNotification } from '../../app/RichNotification';
 import {
@@ -46,7 +47,6 @@ import {
 import { ErrorState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission } from '../auth/permissions';
-import { SettingsLoading } from '../settings/SettingsPageLayout';
 import {
   categoryName,
   privacyCategoriesQueryOptions,
@@ -325,7 +325,7 @@ export function RunsTab() {
   });
   const itemsOf = new Map(filtered.map((run, index) => [run.id, details[index]?.data?.items] as const));
 
-  if (runs.isPending || categories.isPending) return <SettingsLoading label="Loading execution history" />;
+  if (runs.isPending || categories.isPending) return <LoadingSkeleton kind="table" label="Loading execution history" />;
   if (runs.isError) return <ErrorState message={runs.error.message} onRetry={() => void runs.refetch()} />;
   if (categories.isError) {
     return <ErrorState message={categories.error.message} onRetry={() => void categories.refetch()} />;
@@ -594,7 +594,7 @@ export function RunsTab() {
                             onExecute={askExecute}
                           />
                         ) : (
-                          <SettingsLoading label="Loading run items" />
+                          <LoadingSkeleton label="Loading run items" />
                         ))}
                     </TableExpandedRow>,
                   ];

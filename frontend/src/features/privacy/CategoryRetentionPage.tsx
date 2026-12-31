@@ -33,11 +33,11 @@ import { getRunRecordingSettings, updateRunRecordingSettings } from '../../api/g
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { formatDateTime } from '../../app/dateTime';
 import { ErrorState } from '../../app/PageState';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission } from '../auth/permissions';
 import { machineLogbookKeys, recordingSettingsQuery } from '../machinelogbook/queries';
-import { SettingsLoading } from '../settings/SettingsPageLayout';
 import {
   privacyCategoriesQueryOptions,
   privacyErrorMessage,
@@ -682,11 +682,7 @@ export function CategoryRetentionPage() {
     { label: privacySections.categories.title, to: privacyPath('categories') },
   ];
   if (categories.isPending || (canManage && policies.isPending)) {
-    return (
-      <PageShell title="Edit retention" breadcrumbs={breadcrumbs} width="wide">
-        <SettingsLoading label="Loading the category" />
-      </PageShell>
-    );
+    return <PagePlaceholder label="Loading the category" />;
   }
   if (categories.isError) {
     return (

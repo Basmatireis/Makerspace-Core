@@ -3,11 +3,13 @@ import { Button, InlineNotification, Modal, Search } from '@carbon/react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { WorkingGroupProject, WorkingGroupPurchase } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
 import { DetailPanel, DetailPanelSection } from '../../app/components/DetailPanel';
 import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { EmptyState, ErrorState, InlineLoadingState } from '../../app/PageState';
+import { EmptyState, ErrorState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { PageSectionTabs } from '../machinelogbook/components/machineParts';
@@ -128,11 +130,7 @@ export function ProjectsPage() {
   };
 
   if (groupsQuery.isPending || periodsQuery.isPending) {
-    return (
-      <PageShell title={TITLE}>
-        <InlineLoadingState label="Loading projects" />
-      </PageShell>
-    );
+    return <PagePlaceholder label="Loading projects" />;
   }
   if (groupsQuery.isError || periodsQuery.isError) {
     return (
@@ -348,7 +346,7 @@ export function ProjectsPage() {
           )}
           {projectsQuery.isError && <p className="wg-empty">The projects could not be loaded.</p>}
           {projectsQuery.isPending ? (
-            <InlineLoadingState label="Loading projects" />
+            <LoadingSkeleton kind="table" label="Loading projects" />
           ) : sections.length === 0 ? (
             <p className="wg-empty">Nothing matches.</p>
           ) : (

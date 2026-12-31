@@ -11,11 +11,11 @@ import {
 } from '@carbon/react';
 import { useQuery } from '@tanstack/react-query';
 import type { Person, TrainingRecord, TrainingStatus } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { ActionRow, ActionRows } from '../../app/components/ActionRows';
 import { StackCard } from '../../app/components/CardList';
 import { dateInAppTimeZone, formatDate } from '../../app/dateTime';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
-import { InlineLoadingState } from '../../app/PageState';
 import { useNotify } from '../../app/toasts';
 import { useCurrentUser } from '../auth/auth';
 import { canSetTrainingRecords, trainingRecordsOptions, trainingStatusLabels } from './queries';
@@ -90,7 +90,7 @@ export function TrainingsCard({ person, own }: { person: Person; own: boolean })
         )
       }
     >
-      {records.isPending && <InlineLoadingState label="Loading trainings" />}
+      {records.isPending && <LoadingSkeleton label="Loading trainings" />}
       {records.isError && (
         <InlineNotification
           kind="error"

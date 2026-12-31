@@ -25,8 +25,8 @@ import { useRef, useState } from 'react';
 import { downloadEventFile, getUploadEventFileUrl, removeEventFile } from '../../api/generated/events/events';
 import type { EventFile } from '../../api/generated/models';
 import { apiFetch } from '../../api/http-client';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
-import { InlineLoadingState } from '../../app/PageState';
 import { UnsavedChangesDialog } from '../../app/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../../app/useUnsavedChanges';
 import { useLatestCallback } from '../../app/useLatestCallback';
@@ -119,7 +119,7 @@ export function EventFilesPanel({
         )}
       </section>
       <MutationError error={upload.error ?? remove.error} />
-      {query.isPending && <InlineLoadingState label="Loading files" />}
+      {query.isPending && <LoadingSkeleton label="Loading files" />}
       {query.data?.items.length ? (
         <TableContainer className="event-files-table">
           <Table size="lg">

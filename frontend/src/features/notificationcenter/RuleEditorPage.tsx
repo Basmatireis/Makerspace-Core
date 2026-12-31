@@ -29,12 +29,12 @@ import {
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { useNotify } from '../../app/toasts';
 import { ErrorState } from '../../app/PageState';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
 import { UnsavedChangesDialog } from '../../app/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../../app/useUnsavedChanges';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
-import { SettingsLoading } from '../settings/SettingsPageLayout';
 import { settingsGroup, settingsItem } from '../settings/settingsCatalog';
 import { ConditionsStep, LoopStep, WhenStep } from './editor/WhenSteps';
 import { EscalationStep, LimitsStep, ThenStep } from './editor/OutcomeSteps';
@@ -491,11 +491,7 @@ export function RuleEditorPage() {
     );
   }
   if (!catalog.data || !categories.data || (ruleId && !rule.data)) {
-    return (
-      <PageShell title="Rule" width="wide">
-        <SettingsLoading label="Loading rule" />
-      </PageShell>
-    );
+    return <PagePlaceholder label="Loading rule" />;
   }
 
   const template = (location.state as { template?: NotificationRule } | null)?.template;

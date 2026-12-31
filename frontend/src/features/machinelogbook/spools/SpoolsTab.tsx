@@ -1,3 +1,4 @@
+import { LoadingSkeleton } from '../../../app/LoadingSkeleton';
 import { useState, type ComponentProps } from 'react';
 import { Button, SkeletonText, TableCell } from '@carbon/react';
 import { Add } from '@carbon/icons-react';
@@ -416,7 +417,11 @@ export function SpoolsTab(props: TabProps) {
   const materials = useQuery(filamentMaterialsQuery());
   const types = useQuery(materialTypesQuery());
   return (
-    <QueryBoundary query={query} errorMessage="Spools could not be loaded.">
+    <QueryBoundary
+      query={query}
+      loading={<LoadingSkeleton kind="list-panel" label="Loading" />}
+      errorMessage="Spools could not be loaded."
+    >
       {(spools) => <Spools {...props} spools={spools} materials={materials.data ?? []} types={types.data ?? []} />}
     </QueryBoundary>
   );
