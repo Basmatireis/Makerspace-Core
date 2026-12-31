@@ -162,11 +162,6 @@
     flex: 1;
     min-inline-size: 8rem;
   }
-
-  .st-tags {
-    flex-wrap: nowrap;
-    white-space: nowrap;
-  }
 }
 
 .st-quick.cds--btn {
@@ -300,12 +295,6 @@
   gap: $spacing-05;
 }
 
-@media (max-width: 66rem) {
-  .st-table .st-col--trainings {
-    display: none;
-  }
-}
-
 @media (max-width: 48rem) {
   .st-table .st-col--when,
   .st-quick.cds--btn {
@@ -351,30 +340,92 @@
 }
 
 // Person panel.
-.st-key {
-  display: grid;
-  gap: $spacing-05;
-  padding: $spacing-05;
-  background: theme.$layer-02;
+// It takes its shape from the panel of an inventory article (machinelogbook/inventory/panel.scss).
+.st-side.detail-panel {
+  .inv-hero {
+    border-block-end: 1px solid theme.$border-subtle-01;
+    background: theme.$background;
+  }
 
-  .cds--text-input {
-    background: theme.$field-01;
+  // The labels differ in length, so the buttons share the row by content.
+  .inv-acts {
+    grid-auto-columns: auto;
+  }
+
+  .st-access--yes svg {
+    fill: theme.$support-success;
+  }
+
+  .st-pips {
+    display: flex;
+    min-block-size: 0.5rem;
+
+    i {
+      flex: 1;
+      block-size: 0.5rem;
+    }
+
+    &:empty {
+      background: theme.$layer-accent-01;
+    }
+  }
+
+  .st-conditions,
+  .st-lines {
+    margin-inline: -$spacing-05;
+  }
+
+  .st-conditions {
+    margin-block-start: -$spacing-05;
+  }
+
+  :is(.st-conditions, .st-lines) li {
+    padding-inline: $spacing-05;
+  }
+
+  > section:focus {
+    outline: none;
   }
 }
 
-.st-key__state {
-  display: flex;
-  justify-content: space-between;
-  gap: $spacing-05;
+.st-portrait {
+  flex: none;
+  display: grid;
+  inline-size: 6.5rem;
+  block-size: 6.5rem;
+  padding: 0.25rem;
+  border: 2px solid theme.$icon-primary;
+  border-radius: 50%;
 
-  strong {
+  > * {
+    display: grid;
+    place-items: center;
+    inline-size: 100%;
+    block-size: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  > span {
+    background: var(--app-brand-primary);
+    color: theme.$text-on-color;
+    @include type-style('heading-05');
+  }
+}
+
+.st-facts {
+  dt {
+    color: theme.$text-secondary;
+  }
+
+  dd {
+    overflow-wrap: anywhere;
     text-align: end;
   }
 }
 
-.st-key__buttons {
+.st-book-head {
   display: flex;
-  flex-wrap: wrap;
   gap: $spacing-03;
 }
 
@@ -383,8 +434,9 @@
   grid-template-columns: 1rem 1fr auto;
   align-items: center;
   gap: $spacing-03;
-  min-block-size: 2rem;
-  border-block-start: 1px solid theme.$border-subtle-02;
+  min-block-size: 2.75rem;
+  border-block-end: 1px solid theme.$border-subtle-01;
+  @include type-style('body-compact-01');
 
   svg {
     fill: theme.$support-error;

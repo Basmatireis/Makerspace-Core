@@ -940,7 +940,7 @@ test('renders the Staffing people table with to-dos, filters and a person panel'
   await expect(page.getByRole('button', { name: /Mark as given/ })).toHaveCount(0);
 
   const table = page.getByRole('table', { name: 'People this semester' });
-  for (const name of ['Person', 'Room access', 'Open days', 'Last and next', 'Trainings']) {
+  for (const name of ['Person', 'Room access', 'Open days', 'Last and next']) {
     await expect(table.getByRole('columnheader', { name, exact: true })).toBeVisible();
   }
   const grace = table.getByRole('row', { name: /Grace Hopper/ });
