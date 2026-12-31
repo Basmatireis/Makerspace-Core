@@ -100,7 +100,7 @@ export function todoReason(row: SupervisorRow, kind: TodoKind): string {
 /** How the recorded access compares with what the person has earned, for the detail panel. */
 export function accessVerdict(row: SupervisorRow): string {
   const { hasAccess, earned, todo } = row.roomAccess;
-  if (hasAccess === null) return 'Does this person have access right now?';
+  if (hasAccess === null) return 'Has access right now?';
   if (todo === 'give') return 'Earned, can be given';
   if (todo === 'take') return 'No longer earned';
   if (earned) return 'Earned';
@@ -291,6 +291,13 @@ export function daysText(row: SupervisorRow): string {
   if (row.membership === 'visitor') return '–';
   if (row.excused) return 'Excused';
   return row.minimum === 0 ? `${row.staffed + row.booked}, no minimum` : semesterText(row);
+}
+
+/** The same in words, for beside the bar of the detail panel. */
+export function daysProgressText(row: SupervisorRow): string {
+  if (row.membership === 'visitor') return '';
+  if (row.excused) return 'Excused';
+  return row.minimum === 0 ? 'No minimum' : `${semesterText(row)} open days`;
 }
 
 /** Where a person's minimum comes from, in words. */
