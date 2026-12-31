@@ -195,8 +195,10 @@
   color: theme.$text-helper;
 }
 
+// A person gets a row of their own, so that the address stays on one line.
 .facts-grid__fact:has(.facts-grid__media) {
   display: grid;
+  grid-column: 1 / -1;
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: $spacing-03;
   align-content: start;
@@ -249,16 +251,23 @@
   white-space: nowrap;
 }
 
-.fact-tiles__tile.cds--tile:has(.fact-tiles__media) {
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: $spacing-04;
-  container-type: inline-size;
+// With people among the facts, their tiles are as wide as name and address need, so that an address stays on one line;
+// the others share the rest.
+.fact-tiles:has(.fact-tiles__media) {
+  display: flex;
+  flex-wrap: wrap;
 
-  dt {
-    grid-column: 1 / -1;
+  .fact-tiles__tile {
+    flex: 1 1 8.5rem;
   }
 
-  // The full name matters more than an even row.
+  .fact-tiles__tile:has(.fact-tiles__media) {
+    grid-template-columns: auto minmax(0, 1fr);
+    flex-basis: auto;
+    column-gap: $spacing-04;
+    max-inline-size: 100%;
+  }
+
   .fact-tiles__value {
     white-space: normal;
   }
@@ -275,11 +284,19 @@
   display: flex;
   grid-row: 2 / span 2;
   align-items: center;
+
+  ~ dd {
+    grid-column: 2;
+  }
 }
 
-// In a narrow tile the picture moves beside the label, and name and address get the whole width.
-@container (max-width: 11rem) {
-  .fact-tiles__tile.cds--tile .fact-tiles__media {
+.fact-tiles__tile dt:has(+ .fact-tiles__media) {
+  grid-column: 1 / -1;
+}
+
+// In a small window the picture moves beside the label, and name and address get the whole width.
+@media (width < 82rem) {
+  .fact-tiles__tile .fact-tiles__media {
     grid-row: 1;
     margin-block: -$spacing-02;
 
@@ -287,14 +304,13 @@
       inline-size: 1.5rem;
       block-size: 1.5rem;
     }
+
+    ~ dd {
+      grid-column: 1 / -1;
+    }
   }
 
-  .fact-tiles__media + .fact-tiles__value,
-  .fact-tiles__media ~ .fact-tiles__helper {
-    grid-column: 1 / -1;
-  }
-
-  .fact-tiles__tile.cds--tile dt:has(+ .fact-tiles__media) {
+  .fact-tiles__tile dt:has(+ .fact-tiles__media) {
     grid-column: 2;
   }
 }
