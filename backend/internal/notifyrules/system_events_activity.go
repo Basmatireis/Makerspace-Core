@@ -631,8 +631,11 @@ func (e *SystemEvents) WorkingGroupTicketUpdated(ctx context.Context, tx pgx.Tx,
 // EventInvitation is an invitation to an event for the people it reaches; the caller has already left out people who
 // were invited before.
 type EventInvitation struct {
-	EventID   uuid.UUID
-	EventName string
+	EventID uuid.UUID
+	// AttendanceID is the registration the people are invited to; the link carries it so that the event page and the
+	// notification can ask for the answer.
+	AttendanceID uuid.UUID
+	EventName    string
 	// Item names the programme item or shift the invitation is for; empty for the whole event.
 	Item string
 	// StartsAt and EndsAt are the invited programme item or shift, or the event's first one; nil without one.
@@ -681,7 +684,7 @@ func (e *SystemEvents) EventInvited(ctx context.Context, tx pgx.Tx, invitation E
 			},
 			Recipients: map[string][]uuid.UUID{"self": {person}},
 			Subjects:   map[string]string{"event": invitation.EventID.String()},
-			Link:       "/events/" + invitation.EventID.String(),
+			Link:       "/events/" + invitation.EventID.String() + "?invitation=" + invitation.AttendanceID.String(),
 		}); err != nil {
 			return err
 		}

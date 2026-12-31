@@ -9,10 +9,13 @@ import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
 import {
   assignmentId,
+  attendanceId,
   eventFixture,
   eventId,
+  invitedAttendanceFixture,
   participationFixture,
   positionId,
+  sessionFixture,
   shiftFixture,
   shiftId,
 } from './testData';
@@ -44,6 +47,64 @@ const mine = {
   version: 7,
   canLeave: true,
 };
+
+describe('Event invitation', () => {
+  const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+  const upcoming = [sessionFixture({ startsAt: inDays(3), endsAt: inDays(3.1) })];
+
+  it('asks for the answer on top of the event, with or without the link from the notification', async () => {
+    let attendance = invitedAttendanceFixture();
+    mockEvent(member);
+    let declined = 0;
+    server.use(
+      http.get(`*/api/v1/events/${eventId}/participation`, () =>
+        HttpResponse.json(participationFixture({ sessions: upcoming, attendance: [attendance] })),
+      ),
+      http.post(`*/api/v1/events/${eventId}/attendance/${attendanceId}/decline`, () => {
+        declined += 1;
+        attendance = invitedAttendanceFixture({ invitation: 'declined' });
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    const { unmount } = renderRoute(<App />, `/events/${eventId}`);
+    const banner = await screen.findByRole('region', { name: 'Your invitations' });
+    expect(within(banner).getByRole('heading', { name: "You're invited: Exhibition" })).toBeInTheDocument();
+    expect(within(banner).getByRole('button', { name: 'Accept' })).toBeInTheDocument();
+    await user.click(within(banner).getByRole('button', { name: 'Decline' }));
+    expect(await within(banner).findByText('You declined')).toBeInTheDocument();
+    expect(declined).toBe(1);
+    unmount();
+
+    // Answered: only the link still shows it, with the way back.
+    const plain = renderRoute(<App />, `/events/${eventId}`);
+    expect(await screen.findByRole('listitem', { name: 'Programme: Exhibition' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Your invitations' })).not.toBeInTheDocument();
+    plain.unmount();
+    renderRoute(<App />, `/events/${eventId}?invitation=${attendanceId}`);
+    const linked = await screen.findByRole('region', { name: 'Your invitations' });
+    expect(within(linked).getByText('You declined')).toBeInTheDocument();
+    expect(within(linked).getByRole('button', { name: 'Accept' })).toBeInTheDocument();
+  });
+
+  it('says when the invitation is over or full instead of offering what cannot work', async () => {
+    const past = [sessionFixture({ startsAt: inDays(-3), endsAt: inDays(-2.9) })];
+    mockEvent(member, participationFixture({ sessions: past, attendance: [invitedAttendanceFixture()] }));
+    const { unmount } = renderRoute(<App />, `/events/${eventId}?invitation=${attendanceId}`);
+    const over = await screen.findByRole('region', { name: 'Your invitations' });
+    expect(within(over).getByText('This is already over.')).toBeInTheDocument();
+    expect(within(over).queryByRole('button')).not.toBeInTheDocument();
+    unmount();
+
+    const full = invitedAttendanceFixture({ capacity: 2, attendeeCount: 2 });
+    mockEvent(member, participationFixture({ sessions: upcoming, attendance: [full] }));
+    renderRoute(<App />, `/events/${eventId}?invitation=${attendanceId}`);
+    const banner = await screen.findByRole('region', { name: 'Your invitations' });
+    expect(within(banner).getByText('Full')).toBeInTheDocument();
+    expect(within(banner).queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument();
+    expect(within(banner).getByRole('button', { name: 'Decline' })).toBeInTheDocument();
+  });
+});
 
 describe('Event schedule', () => {
   it('lists the programme with its shifts and says why a position cannot be joined', async () => {
