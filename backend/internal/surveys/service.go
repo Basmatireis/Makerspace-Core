@@ -29,7 +29,7 @@ import (
 )
 
 type Notifier interface {
-	SendSurveyInvitation(context.Context, string, string, string, time.Time) error
+	SendSurveyInvitation(ctx context.Context, to, title, token string, anonymous bool, expiresAt time.Time) error
 }
 type Service struct {
 	pool     *pgxpool.Pool
@@ -925,7 +925,7 @@ func (s *Service) DeliverDue(ctx context.Context, limit int32) (int, error) {
 			continue
 		}
 		if s.notifier == nil ||
-			s.notifier.SendSurveyInvitation(ctx, *row.RecipientEmail, row.Title, token, row.ExpiresAt) != nil {
+			s.notifier.SendSurveyInvitation(ctx, *row.RecipientEmail, row.Title, token, row.Anonymous, row.ExpiresAt) != nil {
 			code := "provider_error"
 			_ = surveysdb.New(s.pool).
 				MarkSurveyInvitationFailed(

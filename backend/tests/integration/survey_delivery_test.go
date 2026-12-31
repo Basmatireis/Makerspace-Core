@@ -17,7 +17,7 @@ type surveyNotifierStub struct {
 	sent int
 }
 
-func (n *surveyNotifierStub) SendSurveyInvitation(context.Context, string, string, string, time.Time) error {
+func (n *surveyNotifierStub) SendSurveyInvitation(context.Context, string, string, string, bool, time.Time) error {
 	if n.fail {
 		return errors.New("mail provider unavailable")
 	}

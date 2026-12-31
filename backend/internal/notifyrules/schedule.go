@@ -268,7 +268,7 @@ func (d *Dispatcher) openDayEvent(rule ruleInfo, day *Item, now time.Time) Event
 		"day": day.Text["day"], "time": day.Text["time"], "supervisors": formatValue(Field{}, day.Fields["supervisors"]),
 		"trainees": formatValue(Field{}, day.Fields["trainees"]), "free": formatValue(Field{}, day.Fields["free"]),
 	}
-	ev.Link = day.Link
+	ev.Link, ev.Mail = day.Link, day.Mail
 	return ev
 }
 

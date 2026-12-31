@@ -10,6 +10,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/attendance"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/auth"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifications"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 )
 
@@ -20,7 +21,9 @@ func (failingMailer) SendEmailLoginCode(context.Context, string, string, *string
 	return errors.New("provider down")
 }
 
-func (failingMailer) SendWebsiteSignInLink(context.Context, string, string, *string, time.Time) error {
+func (failingMailer) SendWebsiteSignInLink(
+	context.Context, string, string, notifications.Language, *string, time.Time,
+) error {
 	return errors.New("mail refused")
 }
 

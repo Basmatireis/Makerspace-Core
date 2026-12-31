@@ -294,47 +294,11 @@ func (d *Dispatcher) deliver(
 	if err = d.startWaiting(ctx, q, in, waiting, now); err != nil {
 		return err
 	}
-	mail := d.newMailTexts(in.Action, in.Link, runtime.Name)
-	signIn, err := d.passwordHolders(ctx, q, mail, mailPeople)
-	if err != nil {
-		return err
-	}
-	website, onWebsite, err := d.websiteMembers(ctx, q, mail, mailPeople)
-	if err != nil {
+	if err = d.queueMails(ctx, q, runtime, in, mailPeople, organizations, mailOn); err != nil {
 		return err
 	}
 	for _, person := range mailPeople {
-		person := person
-		subject, body, link := mail.forRecipient(signIn[person])
-		if !signIn[person] && onWebsite[person] {
-			subject, body, link = mail.forWebsite(d, website, in.Action)
-		}
-		if err = q.InsertRuleMail(ctx, notifyrulesdb.InsertRuleMailParams{
-			ID: ids.New(), PersonID: &person, Subject: subject, Body: body, Link: link, FiringID: &in.FiringID,
-		}); err != nil {
-			return fmt.Errorf("queue rule mail: %w", err)
-		}
 		rows = append(rows, recipientRow{person: person, channel: ChannelEmail, status: sentStatus})
-	}
-	if len(organizations) > 0 {
-		on, err := mailOn()
-		if err != nil {
-			return err
-		}
-		// An organization is reached at its contact address and never signs in.
-		subject, body, link := mail.forRecipient(false)
-		for _, organization := range organizations {
-			if !on {
-				break
-			}
-			organization := organization
-			if err = q.InsertRuleMail(ctx, notifyrulesdb.InsertRuleMailParams{
-				ID: ids.New(), OrganizationID: &organization, Subject: subject, Body: body, Link: link,
-				FiringID: &in.FiringID,
-			}); err != nil {
-				return fmt.Errorf("queue rule mail: %w", err)
-			}
-		}
 	}
 	for _, row := range rows {
 		person := row.person
@@ -347,6 +311,57 @@ func (d *Dispatcher) deliver(
 			Status: row.status, NotificationID: notification, SentAt: now,
 		}); err != nil {
 			return fmt.Errorf("log recipient: %w", err)
+		}
+	}
+	return nil
+}
+
+// queueMails puts one mail per person and organization into the outbox.
+func (d *Dispatcher) queueMails(
+	ctx context.Context,
+	q *store,
+	runtime *ruleRuntime,
+	in deliveryInput,
+	people, organizations []uuid.UUID,
+	mailOn func() (bool, error),
+) error {
+	if len(organizations) > 0 {
+		on, err := mailOn()
+		if err != nil {
+			return err
+		}
+		if !on {
+			organizations = nil
+		}
+	}
+	if len(people)+len(organizations) == 0 {
+		return nil
+	}
+	composer, err := d.newMailComposer(ctx, q, in, runtime.Name, people)
+	if err != nil {
+		return err
+	}
+	queue := func(person, organization *uuid.UUID) error {
+		mail, err := composer.forPerson(person)
+		if err != nil {
+			return err
+		}
+		if err = q.InsertRuleMail(ctx, notifyrulesdb.InsertRuleMailParams{
+			ID: ids.New(), PersonID: person, OrganizationID: organization, Subject: mail.subject, Body: mail.body,
+			Link: mail.link, Details: mail.details, FiringID: &in.FiringID,
+		}); err != nil {
+			return fmt.Errorf("queue rule mail: %w", err)
+		}
+		return nil
+	}
+	for _, person := range people {
+		if err = queue(&person, nil); err != nil {
+			return err
+		}
+	}
+	for _, organization := range organizations {
+		if err = queue(nil, &organization); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -519,7 +534,7 @@ func (d *Dispatcher) scheduleFallback(
 	mail.Channel, mail.InApp, mail.DelayMinutes = ChannelEmail, nil, 0
 	due := now.Add(time.Duration(*options.EmailFallbackMinutes) * time.Minute)
 	return d.schedule(ctx, q, in.FiringID, in.Step, due, mail, dedupePeople(people), pendingItem{
-		Link: in.Link, Fallback: true, NotificationID: &notificationID,
+		Link: in.Link, Fallback: true, NotificationID: &notificationID, Mail: in.Item.Mail,
 	})
 }
 
@@ -582,14 +597,14 @@ func (m mailTexts) forRecipient(canSignIn bool) (string, string, *string) {
 }
 
 // websiteMembers returns the address of the public website and which of the people can sign in there, looked up only when
-// the mail points to a print page.
+// the mail points to a page of one's own.
 func (d *Dispatcher) websiteMembers(
 	ctx context.Context,
 	q *store,
-	mail mailTexts,
+	needed bool,
 	people []uuid.UUID,
 ) (string, map[uuid.UUID]bool, error) {
-	if !mail.printPage || d.website == nil || len(people) == 0 {
+	if !needed || d.website == nil || len(people) == 0 {
 		return "", nil, nil
 	}
 	address, err := d.website(ctx)
@@ -603,37 +618,23 @@ func (d *Dispatcher) websiteMembers(
 	if err != nil {
 		return "", nil, fmt.Errorf("load login emails: %w", err)
 	}
-	members := map[uuid.UUID]bool{}
-	for _, person := range found {
-		members[person] = true
-	}
-	return address, members, nil
+	return address, peopleSet(found), nil
 }
 
-// passwordHolders lists which of the people can sign in with a password, looked up only when the mail points to a
-// print page.
+// passwordHolders lists which of the people can sign in with a password, looked up only when the mail points to a page
+// of one's own.
 func (d *Dispatcher) passwordHolders(
 	ctx context.Context,
 	q *store,
-	mail mailTexts,
+	needed bool,
 	people []uuid.UUID,
 ) (map[uuid.UUID]bool, error) {
-	holders := map[uuid.UUID]bool{}
-	if !mail.printPage {
-		for _, person := range people {
-			holders[person] = true
-		}
-		return holders, nil
-	}
-	if len(people) == 0 {
-		return holders, nil
+	if !needed || len(people) == 0 {
+		return peopleSet(people), nil
 	}
 	found, err := q.ListPeopleWithPasswordAccount(ctx, uuidStrings(people))
 	if err != nil {
 		return nil, fmt.Errorf("load password sign-ins: %w", err)
 	}
-	for _, person := range found {
-		holders[person] = true
-	}
-	return holders, nil
+	return peopleSet(found), nil
 }

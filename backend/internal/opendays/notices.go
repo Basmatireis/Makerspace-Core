@@ -121,7 +121,9 @@ func (w *scheduleWriter) notifyScheduleChanges(ctx context.Context, before map[u
 		return err
 	}
 	for _, notice := range diffHeldSlots(before, after, w.removedDays, w.principal.PersonID, w.now) {
-		target := notifyrules.OpenDayNotice{PeriodID: w.period.ID, OpenDayID: notice.openDay, Slots: notice.slots}
+		target := notifyrules.OpenDayNotice{
+			PeriodID: w.period.ID, OpenDayID: notice.openDay, Slots: notice.slots, ActorID: w.principal.PersonID,
+		}
 		if w.deletedDays[notice.openDay] {
 			target.OpenDayID = uuid.Nil
 		}
@@ -137,7 +139,7 @@ func (s *Service) notifyAssignmentChange(
 	ctx context.Context,
 	tx pgx.Tx,
 	kind notifyrules.OpenDayChangeKind,
-	personID uuid.UUID,
+	actorID, personID uuid.UUID,
 	periodID, openDayID uuid.UUID,
 	slot opendaysdb.OpenDayTimeslot,
 ) error {
@@ -145,5 +147,6 @@ func (s *Service) notifyAssignmentChange(
 		PeriodID:  periodID,
 		OpenDayID: openDayID,
 		Slots:     []notifyrules.OpenDaySlot{{StartsAt: slot.StartsAt, EndsAt: slot.EndsAt}},
+		ActorID:   actorID,
 	}, s.location)
 }

@@ -292,7 +292,7 @@ func (s *Service) removeAssignment(
 	}
 	if assignment.PersonID != p.PersonID {
 		if err := s.notifyAssignmentChange(
-			ctx, tx, notifyrules.OpenDayUnassignedByOther, assignment.PersonID, period.ID, openDayID, slot,
+			ctx, tx, notifyrules.OpenDayUnassignedByOther, p.PersonID, assignment.PersonID, period.ID, openDayID, slot,
 		); err != nil {
 			return err
 		}
@@ -346,7 +346,7 @@ func (s *Service) notifyAssigned(
 	if personID == p.PersonID {
 		return nil
 	}
-	return s.notifyAssignmentChange(ctx, tx, notifyrules.OpenDayAssignedByOther, personID, periodID, openDayID, slot)
+	return s.notifyAssignmentChange(ctx, tx, notifyrules.OpenDayAssignedByOther, p.PersonID, personID, periodID, openDayID, slot)
 }
 
 func (s *Service) EligiblePeople(

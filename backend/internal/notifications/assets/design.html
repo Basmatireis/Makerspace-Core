@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>{{.Subject}}</title>
+<style>@media(max-width:480px){.out{padding:0!important}.pad{padding-left:20px!important}.body{padding-left:20px!important;padding-right:20px!important}.pic{width:112px!important;padding:20px 18px 20px 6px!important}.draw{width:96px!important}.h{font-size:30px!important}.h3{font-size:24px!important}.code{font-size:52px!important}}</style>
+<style>{{.FontCSS}}</style></head>
+<body style="margin:0;padding:0;background-color:#efeef5;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#efeef5;"><tr><td class="out" align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background-color:#f7f7fb;font-family:{{.Sans}};text-align:left;">
+<tr><td class="body" style="padding:16px 32px;">
+{{- if .LogoSource}}<img src="{{.LogoSource}}" height="36" alt="" style="display:inline-block;height:36px;width:auto;vertical-align:middle;margin-right:12px;border:0;">{{end -}}
+<span class="name" style="font-family:{{.HeadlineFont}};font-weight:900;font-size:18px;text-transform:uppercase;vertical-align:middle;color:{{.Ink}};">{{.ApplicationName}}</span></td></tr>
+<tr><td bgcolor="{{.Color}}" style="background-color:{{.Color}};"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+{{- if .Code}}<td class="pad" style="padding:30px 32px 28px;"><p style="margin:0 0 8px;font:600 15px/22px {{.Mono}};color:{{.OnColor}};">{{.CodeKicker}}</p><p class="code" style="margin:0;font-family:{{.HeadlineFont}};font-weight:900;font-size:64px;line-height:64px;letter-spacing:6px;color:{{.OnColor}};">{{.Code}}</p></td>
+{{- else}}<td class="pad" valign="bottom" style="padding:{{if .Compact}}24px 32px 22px{{else}}32px 32px 28px{{end}};"><h1 class="{{.HeadlineClass}}" style="margin:0;font-family:{{.HeadlineFont}};font-weight:900;font-size:{{.HeadlineSize}}px;line-height:1.02;text-transform:uppercase;overflow-wrap:break-word;color:{{.OnColor}};">{{range $index, $line := .HeadlineLines}}{{if $index}}<br>{{end}}{{$line}}{{end}}</h1></td>
+{{- if .DrawingSource}}<td class="pic" width="190" align="right" valign="bottom" style="padding:22px 28px 22px 12px;"><img class="draw" src="{{.DrawingSource}}" width="150" alt="" style="display:block;width:150px;height:auto;border:0;"></td>{{end}}
+{{- end}}</tr></table></td></tr>
+<tr><td class="body" style="padding:28px 32px 12px;">
+{{- $ink := .Ink}}{{$mono := .Mono}}
+{{- range .Lead}}<p style="margin:0 0 18px;font-size:17px;line-height:26px;color:{{$ink}};">{{range .}}{{if .Bold}}<b>{{template "lines" .Text}}</b>{{else}}{{template "lines" .Text}}{{end}}{{end}}</p>{{end}}
+{{- if .Quote}}<p style="margin:0 0 22px;padding:14px 18px;background-color:#ffffff;border:1px solid #cfcddd;font-size:17px;line-height:26px;color:{{.Ink}};">{{template "lines" .Quote}}</p>{{end}}
+{{- if .Strong}}<p style="margin:0 0 18px;font-size:17px;line-height:26px;color:{{.Ink}};"><b>{{.Strong}}</b></p>{{end}}
+{{- if .Facts}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;border-top:2px solid {{.Ink}};">
+{{- range .Facts}}<tr><td width="104" valign="top" style="padding:12px 12px 12px 0;border-bottom:1px solid #cfcddd;font:14px/24px {{$mono}};color:#5b5770;">{{.Label}}</td><td valign="top" style="padding:12px 0;border-bottom:1px solid #cfcddd;font-size:17px;line-height:24px;color:{{$ink}};">
+{{- range $index, $line := .Lines}}{{if $index}}<br>{{end}}{{if .Struck}}<s>{{.Text}}</s>{{else if .Bold}}<b>{{.Text}}</b>{{else}}{{.Text}}{{end}}{{end}}</td></tr>{{end}}</table>{{end}}
+{{- if .ActionURL}}<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 24px;"><tr><td class="btn" bgcolor="{{.Ink}}" style="background-color:{{.Ink}};"><a href="{{.ActionURL}}" style="display:inline-block;padding:16px 22px;font:600 16px/22px {{.Mono}};color:{{.OnInk}};text-decoration:none;">{{.Action.Label}}&nbsp;&nbsp;<span style="color:{{.Spark}};">&#8599;&#65038;</span></a></td></tr></table>{{end}}
+{{- if .SecondCode}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;border-top:1px solid #cfcddd;border-bottom:1px solid #cfcddd;"><tr><td style="padding:14px 12px 14px 0;font-size:15px;line-height:22px;color:#3a3550;">{{.SecondCodeLabel}}</td><td align="right" style="padding:14px 0;font:600 24px/28px {{.Mono}};letter-spacing:3px;color:{{.Ink}};">{{.SecondCode}}</td></tr></table>{{end}}
+{{- if .SecondActionURL}}<p style="margin:0 0 18px;font-size:17px;line-height:26px;color:{{.Ink}};">{{.SecondText}} <a href="{{.SecondActionURL}}" style="color:{{.LinkColor}};font-weight:600;">{{.SecondAction.Label}}</a></p>{{end}}
+{{- if .Footnote}}<p style="margin:0 0 18px;font-size:14px;line-height:21px;color:#5b5770;">{{template "lines" .Footnote}}</p>{{end}}</td></tr>
+{{- if .OtherLanguage}}<tr><td class="body" lang="{{.OtherLang}}" style="padding:18px 32px 4px;border-top:1px solid #cfcddd;"><p style="margin:0 0 18px;font-size:14px;line-height:21px;color:#5b5770;"><b>{{.Words.OtherLanguage}}:</b> {{template "lines" .OtherLanguage}}</p></td></tr>{{end}}
+<tr><td class="body" bgcolor="{{.Ink}}" style="background-color:{{.Ink}};padding:20px 32px;font-size:13px;line-height:22px;color:#cfcddd;">{{.OrganizationName}}
+{{- if .FooterLinks}}{{if .OrganizationName}}<br>{{end}}{{$on := .OnInk}}{{range $index, $link := .FooterLinks}}{{if $index}} &nbsp;&middot;&nbsp; {{end}}<a href="{{$link.URL}}" style="color:{{$on}};">{{$link.Label}}</a>{{end}}{{end}}</td></tr>
+</table></td></tr></table></body></html>
+{{- define "lines"}}{{range $index, $line := lines .}}{{if $index}}<br>{{end}}{{$line}}{{end}}{{end}}

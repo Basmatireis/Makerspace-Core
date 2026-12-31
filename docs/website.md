@@ -94,7 +94,7 @@ Visitors sign in on the website with their account of the app and see their jobs
 
 **Sign-in.**
 
-1. The visitor enters an email address; the server of the website calls `POST /website-account/sign-in-links` with the name of the browser (`device`). The answer never tells whether the address has an account, and the page must not suggest it does. The app mails at most five links per address and 500 in all within 15 minutes and sees only the server, so the website has to limit requests per client itself.
+1. The visitor enters an email address; the server of the website calls `POST /website-account/sign-in-links` with the name of the browser (`device`) and the `language` of the page (`de` or `en`, default `en`), in which the mail is written. The answer never tells whether the address has an account, and the page must not suggest it does. The app mails at most five links per address and 500 in all within 15 minutes and sees only the server, so the website has to limit requests per client itself.
 2. The answer carries a `requestToken`. The website keeps it for this browser only, in an `HttpOnly` cookie, and tries `POST /website-account/sessions` with it every few seconds; 401 means not confirmed yet, or no account.
 3. The mail links to `<address>/account/sign-in#token=<token>`. The token is in the fragment, so it reaches no server log. The page hands it to its own server, which calls `POST /website-account/sign-in-links/lookup`, with the `requestToken` of the browser if it has one.
 4. With `sameBrowser` the visitor opened the link where they asked: the server signs them in at once with `POST /website-account/sessions` and the token. Otherwise the page shows the device and the time, and only after a press calls `POST /website-account/sign-in-links/approve`. Never confirm without the press: mail scanners open links too, and somebody else may have asked for the link.
@@ -112,7 +112,7 @@ Visitors sign in on the website with their account of the app and see their jobs
 | `GET /me/notifications/settings` and the `PUT` operations for consents and channels | The visitor's notification settings                                        |
 | `POST /auth/logout`                                                                 | Ends the session                                                           |
 
-Everything is limited to jobs and orders whose recipient is the visitor as a person; jobs for an organization are left out. Anything else answers 404. Mails link prints to `<address>/account/prints/{runId}` for people who cannot sign in to the app with a password. The website has to serve these two pages.
+Everything is limited to jobs and orders whose recipient is the visitor as a person; jobs for an organization are left out. Anything else answers 404. Mails link prints to `<address>/account/prints/{runId}` for people who cannot sign in to the app with a password. Mails about a training lead them to `<address>/konto`. The website has to serve these pages.
 
 **Events.** A visitor signs up with the name of their account, so without a code. A website session has no permissions, whatever the account's roles are: it takes only what people without an account can take on the public page, everything else is 409 `signup_unavailable`. Members register for the rest in the app. The app shows these signups like those of any member. Signups made with an emailed code belong to no account: they are not listed and are managed with their link.
 

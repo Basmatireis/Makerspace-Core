@@ -46,7 +46,7 @@ WHERE o.id IN (
     LIMIT $3
     FOR UPDATE SKIP LOCKED
 )
-RETURNING o.id, o.kind, o.person_id, o.organization_id, o.subject, o.body, o.link, o.attempts
+RETURNING o.id, o.kind, o.person_id, o.organization_id, o.subject, o.body, o.link, o.details, o.attempts
 `
 
 type ClaimDueNotificationMailsParams struct {
@@ -63,6 +63,7 @@ type ClaimDueNotificationMailsRow struct {
 	Subject        string
 	Body           string
 	Link           *string
+	Details        []byte
 	Attempts       int32
 }
 
@@ -85,6 +86,7 @@ func (q *Queries) ClaimDueNotificationMails(ctx context.Context, arg ClaimDueNot
 			&i.Subject,
 			&i.Body,
 			&i.Link,
+			&i.Details,
 			&i.Attempts,
 		); err != nil {
 			return nil, err

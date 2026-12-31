@@ -11,6 +11,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/audit"
 	authdb "github.com/Basmatireis/Makerspace-Core/backend/internal/auth/db"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifications"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/optional"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/security"
@@ -45,6 +46,7 @@ const (
 func (s *Service) RequestWebsiteLink(
 	ctx context.Context,
 	email, websiteAddress string,
+	language notifications.Language,
 	device *string,
 	requestID *uuid.UUID,
 ) (SignInRequest, error) {
@@ -73,7 +75,9 @@ func (s *Service) RequestWebsiteLink(
 	}
 	s.issueEmailCodeLater(
 		ctx, ChallengeWebsiteLink, display, normalized,
-		emailCodeOptions{websiteAddress: websiteAddress, request: digest, device: device}, requestID,
+		emailCodeOptions{
+			websiteAddress: websiteAddress, websiteLanguage: language, request: digest, device: device,
+		}, requestID,
 	)
 	return request, nil
 }

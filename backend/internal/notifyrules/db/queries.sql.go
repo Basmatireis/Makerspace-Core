@@ -153,6 +153,50 @@ func (q *Queries) ClaimDueScheduleRule(ctx context.Context, now pgtype.Timestamp
 	return i, err
 }
 
+const claimDueSubjectRequest = `-- name: ClaimDueSubjectRequest :one
+UPDATE privacy_subject_requests SET due_reminder_at = $1
+WHERE id = (
+    SELECT x.id FROM privacy_subject_requests x
+    WHERE x.due_reminder_at IS NULL AND x.due_at <= $2
+      AND x.status NOT IN ('completed', 'partially_completed', 'rejected')
+    ORDER BY x.due_at, x.id LIMIT 1 FOR UPDATE SKIP LOCKED
+)
+RETURNING id, kind, status, reference, channel, received_at, due_at, created_by_account_id
+`
+
+type ClaimDueSubjectRequestParams struct {
+	Now     pgtype.Timestamptz
+	Horizon time.Time
+}
+
+type ClaimDueSubjectRequestRow struct {
+	ID                 uuid.UUID
+	Kind               string
+	Status             string
+	Reference          string
+	Channel            string
+	ReceivedAt         time.Time
+	DueAt              time.Time
+	CreatedByAccountID *uuid.UUID
+}
+
+// Takes an open data request whose answer is due before the horizon and that nobody was reminded of yet.
+func (q *Queries) ClaimDueSubjectRequest(ctx context.Context, arg ClaimDueSubjectRequestParams) (ClaimDueSubjectRequestRow, error) {
+	row := q.db.QueryRow(ctx, claimDueSubjectRequest, arg.Now, arg.Horizon)
+	var i ClaimDueSubjectRequestRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Status,
+		&i.Reference,
+		&i.Channel,
+		&i.ReceivedAt,
+		&i.DueAt,
+		&i.CreatedByAccountID,
+	)
+	return i, err
+}
+
 const claimPresenceWaits = `-- name: ClaimPresenceWaits :many
 SELECT w.id, w.firing_id, w.step, w.action, w.item, w.log_id,
        f.rule_id, r.enabled AS rule_enabled, r.name AS rule_name, r.mandatory, r.category_id, r.definition,
@@ -819,7 +863,7 @@ func (q *Queries) FiringStopReached(ctx context.Context, arg FiringStopReachedPa
 
 const getCashCountEventFacts = `-- name: GetCashCountEventFacts :one
 SELECT c.reference, c.counted_amount::float8 AS counted, c.expected_amount::float8 AS expected,
-       c.difference::float8 AS difference, c.recorded_by_person_id
+       c.difference::float8 AS difference, c.recorded_by_person_id, c.counted_at, c.reason, c.note
 FROM cash_counts c
 WHERE c.id = $1
 `
@@ -830,6 +874,9 @@ type GetCashCountEventFactsRow struct {
 	Expected           float64
 	Difference         float64
 	RecordedByPersonID *uuid.UUID
+	CountedAt          time.Time
+	Reason             *string
+	Note               string
 }
 
 func (q *Queries) GetCashCountEventFacts(ctx context.Context, id uuid.UUID) (GetCashCountEventFactsRow, error) {
@@ -841,6 +888,9 @@ func (q *Queries) GetCashCountEventFacts(ctx context.Context, id uuid.UUID) (Get
 		&i.Expected,
 		&i.Difference,
 		&i.RecordedByPersonID,
+		&i.CountedAt,
+		&i.Reason,
+		&i.Note,
 	)
 	return i, err
 }
@@ -1079,6 +1129,25 @@ func (q *Queries) GetNotificationSettingsTarget(ctx context.Context, personID uu
 	return i, err
 }
 
+const getOpenDayMailFacts = `-- name: GetOpenDayMailFacts :one
+
+SELECT starts_at, ends_at, status FROM open_days WHERE id = $1
+`
+
+type GetOpenDayMailFactsRow struct {
+	StartsAt time.Time
+	EndsAt   time.Time
+	Status   string
+}
+
+// What the mails about open days show.
+func (q *Queries) GetOpenDayMailFacts(ctx context.Context, id uuid.UUID) (GetOpenDayMailFactsRow, error) {
+	row := q.db.QueryRow(ctx, getOpenDayMailFacts, id)
+	var i GetOpenDayMailFactsRow
+	err := row.Scan(&i.StartsAt, &i.EndsAt, &i.Status)
+	return i, err
+}
+
 const getOpenDayPeriodChangeFacts = `-- name: GetOpenDayPeriodChangeFacts :one
 SELECT p.id, p.name,
        (SELECT count(*) FROM open_days d WHERE d.period_id = p.id AND d.status = 'scheduled')::integer AS day_count
@@ -1195,6 +1264,23 @@ func (q *Queries) GetPaymentEventFacts(ctx context.Context, id uuid.UUID) (GetPa
 	row := q.db.QueryRow(ctx, getPaymentEventFacts, id)
 	var i GetPaymentEventFactsRow
 	err := row.Scan(&i.Method, &i.Amount, &i.BookerPersonID)
+	return i, err
+}
+
+const getPeriodScheduleFacts = `-- name: GetPeriodScheduleFacts :one
+SELECT count(*)::int AS days, min(starts_at)::timestamptz AS first_starts_at
+FROM open_days WHERE period_id = $1 AND status = 'scheduled' HAVING count(*) > 0
+`
+
+type GetPeriodScheduleFactsRow struct {
+	Days          int32
+	FirstStartsAt time.Time
+}
+
+func (q *Queries) GetPeriodScheduleFacts(ctx context.Context, periodID uuid.UUID) (GetPeriodScheduleFactsRow, error) {
+	row := q.db.QueryRow(ctx, getPeriodScheduleFacts, periodID)
+	var i GetPeriodScheduleFactsRow
+	err := row.Scan(&i.Days, &i.FirstStartsAt)
 	return i, err
 }
 
@@ -1585,6 +1671,19 @@ func (q *Queries) GetVisitEventFacts(ctx context.Context, id uuid.UUID) (GetVisi
 	return i, err
 }
 
+const hasEnabledRuleFor = `-- name: HasEnabledRuleFor :one
+SELECT EXISTS (
+    SELECT 1 FROM notification_rules WHERE enabled AND trigger_type = 'event' AND trigger_event = $1
+)::boolean
+`
+
+func (q *Queries) HasEnabledRuleFor(ctx context.Context, triggerEvent *string) (bool, error) {
+	row := q.db.QueryRow(ctx, hasEnabledRuleFor, triggerEvent)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const insertCategory = `-- name: InsertCategory :exec
 INSERT INTO notification_categories (id, name, description, name_de, description_de, basis, position)
 VALUES ($1, $2, $3, $4, $5,
@@ -1855,8 +1954,9 @@ func (q *Queries) InsertRule(ctx context.Context, arg InsertRuleParams) error {
 }
 
 const insertRuleMail = `-- name: InsertRuleMail :exec
-INSERT INTO notification_mail_outbox (id, kind, person_id, organization_id, subject, body, link, firing_id)
-VALUES ($1, 'rule', $2, $3, $4, $5, $6, $7)
+INSERT INTO notification_mail_outbox (id, kind, person_id, organization_id, subject, body, link, details, firing_id)
+VALUES ($1, 'rule', $2, $3, $4, $5,
+        $6, $7::text::jsonb, $8)
 `
 
 type InsertRuleMailParams struct {
@@ -1866,6 +1966,7 @@ type InsertRuleMailParams struct {
 	Subject        string
 	Body           string
 	Link           *string
+	Details        *string
 	FiringID       *uuid.UUID
 }
 
@@ -1877,6 +1978,7 @@ func (q *Queries) InsertRuleMail(ctx context.Context, arg InsertRuleMailParams) 
 		arg.Subject,
 		arg.Body,
 		arg.Link,
+		arg.Details,
 		arg.FiringID,
 	)
 	return err
@@ -2992,6 +3094,47 @@ func (q *Queries) ListMembershipsOfPeople(ctx context.Context, personIds []strin
 	return items, nil
 }
 
+const listNextDuties = `-- name: ListNextDuties :many
+SELECT DISTINCT ON (a.person_id) a.person_id, t.starts_at, t.ends_at
+FROM open_day_assignments a
+JOIN open_days d ON d.id = a.open_day_id AND d.status = 'scheduled'
+JOIN open_day_timeslots t ON t.id = a.timeslot_id
+WHERE a.person_id = ANY($1::text[]::uuid[]) AND t.starts_at > $2
+ORDER BY a.person_id, t.starts_at
+`
+
+type ListNextDutiesParams struct {
+	PersonIds []string
+	Now       time.Time
+}
+
+type ListNextDutiesRow struct {
+	PersonID uuid.UUID
+	StartsAt time.Time
+	EndsAt   time.Time
+}
+
+// The next timeslot of each person that has not started.
+func (q *Queries) ListNextDuties(ctx context.Context, arg ListNextDutiesParams) ([]ListNextDutiesRow, error) {
+	rows, err := q.db.Query(ctx, listNextDuties, arg.PersonIds, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListNextDutiesRow{}
+	for rows.Next() {
+		var i ListNextDutiesRow
+		if err := rows.Scan(&i.PersonID, &i.StartsAt, &i.EndsAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOnlineAccounts = `-- name: ListOnlineAccounts :many
 SELECT account_id FROM account_presence
 WHERE account_id = ANY($1::text[]::uuid[]) AND last_visible_at > $2
@@ -3057,6 +3200,93 @@ func (q *Queries) ListOnlineAccountsAtDevices(ctx context.Context, arg ListOnlin
 			return nil, err
 		}
 		items = append(items, account_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOpenDaySlotPeople = `-- name: ListOpenDaySlotPeople :many
+SELECT a.timeslot_id, a.person_id, r.kind, p.first_name, p.last_name
+FROM open_day_assignments a
+JOIN open_day_staff_requirements r ON r.id = a.requirement_id
+JOIN people p ON p.id = a.person_id
+WHERE a.open_day_id = $1
+ORDER BY r.kind, a.created_at, a.id
+`
+
+type ListOpenDaySlotPeopleRow struct {
+	TimeslotID uuid.UUID
+	PersonID   uuid.UUID
+	Kind       string
+	FirstName  string
+	LastName   string
+}
+
+// Who holds a place in the timeslots of an open day, supervisors first.
+func (q *Queries) ListOpenDaySlotPeople(ctx context.Context, openDayID uuid.UUID) ([]ListOpenDaySlotPeopleRow, error) {
+	rows, err := q.db.Query(ctx, listOpenDaySlotPeople, openDayID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOpenDaySlotPeopleRow{}
+	for rows.Next() {
+		var i ListOpenDaySlotPeopleRow
+		if err := rows.Scan(
+			&i.TimeslotID,
+			&i.PersonID,
+			&i.Kind,
+			&i.FirstName,
+			&i.LastName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOpenDaySlotPlaces = `-- name: ListOpenDaySlotPlaces :many
+SELECT t.id, t.starts_at, t.ends_at,
+       COALESCE((SELECT sum(GREATEST(0, r.required_count
+                - (SELECT count(*) FROM open_day_assignments a WHERE a.requirement_id = r.id)))
+        FROM open_day_staff_requirements r WHERE r.timeslot_id = t.id AND r.kind = 'supervisor'), 0)::int AS free
+FROM open_day_timeslots t
+WHERE t.open_day_id = $1
+ORDER BY t.starts_at, t.position
+`
+
+type ListOpenDaySlotPlacesRow struct {
+	ID       uuid.UUID
+	StartsAt time.Time
+	EndsAt   time.Time
+	Free     int32
+}
+
+// The timeslots of an open day with their free supervisor places.
+func (q *Queries) ListOpenDaySlotPlaces(ctx context.Context, openDayID uuid.UUID) ([]ListOpenDaySlotPlacesRow, error) {
+	rows, err := q.db.Query(ctx, listOpenDaySlotPlaces, openDayID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOpenDaySlotPlacesRow{}
+	for rows.Next() {
+		var i ListOpenDaySlotPlacesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.Free,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -3277,6 +3507,38 @@ WHERE a.status = 'enabled'
 
 func (q *Queries) ListPeopleAwaitingVersion(ctx context.Context, versionID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listPeopleAwaitingVersion, versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var person_id uuid.UUID
+		if err := rows.Scan(&person_id); err != nil {
+			return nil, err
+		}
+		items = append(items, person_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPeopleHoldingPermission = `-- name: ListPeopleHoldingPermission :many
+SELECT DISTINCT a.person_id
+FROM accounts a
+JOIN person_roles pr ON pr.person_id = a.person_id
+JOIN roles r ON r.id = pr.role_id
+WHERE a.status = 'enabled'
+  AND (r.system_key = 'master' OR EXISTS (
+      SELECT 1 FROM role_permission_grants g WHERE g.role_id = r.id AND g.permission_id = $1::text))
+ORDER BY a.person_id
+`
+
+// Everyone with an enabled account that holds the permission through a role (master holds all).
+func (q *Queries) ListPeopleHoldingPermission(ctx context.Context, permissionID string) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listPeopleHoldingPermission, permissionID)
 	if err != nil {
 		return nil, err
 	}
