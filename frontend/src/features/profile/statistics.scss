@@ -15,7 +15,7 @@
   gap: $spacing-05;
 
   // Carbon moves a list that follows another one down.
-  .cds--contained-list {
+  > .db-panel.cds--contained-list {
     margin-block-start: 0;
   }
 }
