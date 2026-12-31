@@ -624,7 +624,7 @@ func loadGroup(ctx context.Context, q *workinggroupsdb.Queries, p authorization.
 		Machines:  make([]Machine, 0, len(machines)),
 		Places:    make([]Place, 0, len(places)),
 		Columns:   make([]Column, 0, len(columns)),
-		CanEdit:   canManage || row.IsLead,
+		CanEdit:   canManage || (row.IsLead && !p.RoomAccessWithdrawn),
 		CanManage: canManage,
 	}
 	withOpenCounts(&group.Summary, row.OpenTicketCount, row.OpenTodoCount, p)

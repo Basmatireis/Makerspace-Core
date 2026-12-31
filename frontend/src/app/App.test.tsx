@@ -100,6 +100,14 @@ describe('protected application routing', () => {
     expect(screen.getByRole('button', { name: 'Confirm with second factor' })).toBeInTheDocument();
   });
 
+  it('says that somebody without room access can only read and sign up', async () => {
+    server.use(
+      http.get('*/api/v1/auth/me', () => HttpResponse.json({ ...currentUserFixture(), roomAccessWithdrawn: true })),
+    );
+    renderRoute(<App />, '/dashboard');
+    expect(await screen.findByText('You have no room access at the moment')).toBeInTheDocument();
+  });
+
   it('redirects an anonymous visitor to sign in', async () => {
     renderRoute(<App />, '/settings');
     expect(await screen.findByRole('heading', { name: 'Makerspace' })).toBeInTheDocument();

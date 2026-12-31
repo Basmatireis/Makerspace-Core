@@ -18,6 +18,7 @@ import { PageShell } from '../../app/PageShell';
 import { EmptyState, ErrorState } from '../../app/PageState';
 import { useNotify } from '../../app/toasts';
 import { useCurrentUser } from '../auth/auth';
+import { mayChangeThings } from '../auth/permissions';
 import { PageSectionTabs } from '../machinelogbook/components/machineParts';
 import { isDue } from '../machines/machineModel';
 import { PlanPanel } from '../machines/Maintenance';
@@ -73,6 +74,7 @@ export function WorkingGroupTasksPage() {
   const currentUser = useCurrentUser();
   const me = currentUser.person.id;
   const manage = canManageWorkingGroups(currentUser);
+  const mayWrite = mayChangeThings(currentUser);
   const notify = useNotify();
   const [params, setParams] = useSearchParams();
   const groupsQuery = useQuery(workingGroupsOptions);
@@ -114,13 +116,14 @@ export function WorkingGroupTasksPage() {
   const view: TaskView = selectedGroup && params.get('view') === 'board' ? 'board' : 'list';
 
   const allTasks = useMemo(
-    () => [
-      ...(ticketsQuery.data?.items ?? []).map(ticketTask),
-      ...(todosQuery.data?.items ?? []).map(todoTask),
-      // Like the to-dos, maintenance is listed for the people who may do it.
-      ...plans.filter((plan) => plan.canChange && isDue(plan)).map((plan) => maintenanceTask(plan, today)),
-    ],
-    [ticketsQuery.data, todosQuery.data, plans, today],
+    () =>
+      [
+        ...(ticketsQuery.data?.items ?? []).map(ticketTask),
+        ...(todosQuery.data?.items ?? []).map(todoTask),
+        // Like the to-dos, maintenance is listed for the people who may do it.
+        ...plans.filter((plan) => plan.canChange && isDue(plan)).map((plan) => maintenanceTask(plan, today)),
+      ].map((task) => (mayWrite ? task : { ...task, inside: false })),
+    [ticketsQuery.data, todosQuery.data, plans, today, mayWrite],
   );
   const scoped = useMemo(
     () => allTasks.filter((task) => groupId === ALL || task.groupId === groupId),
@@ -264,7 +267,7 @@ export function WorkingGroupTasksPage() {
     );
   }
 
-  const canWriteTodo = selectedGroup ? insideGroup(selectedGroup.id) : insideGroups.length > 0;
+  const canWriteTodo = mayWrite && (selectedGroup ? insideGroup(selectedGroup.id) : insideGroups.length > 0);
   const todoGroups = selectedGroup ? [selectedGroup] : insideGroups;
   const canEditColumns = Boolean(selectedGroup && (detail?.canEdit ?? false));
   const panel = selected?.plan ? (
@@ -332,7 +335,7 @@ export function WorkingGroupTasksPage() {
             filters={filters}
             onFilters={setFilters}
             canWriteTodo={canWriteTodo}
-            onWriteTicket={() => open({ type: 'ticket' })}
+            onWriteTicket={mayWrite ? () => open({ type: 'ticket' }) : undefined}
             onNewTodo={() => open({ type: 'todo' })}
             onEditColumns={
               canEditColumns && selectedGroup ? () => open({ type: 'columns', groupId: selectedGroup.id }) : undefined

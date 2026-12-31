@@ -326,7 +326,7 @@ func canChangeItem(p authorization.Principal, kind string, groupID *uuid.UUID, m
 	if p.Has(authorization.WorkingGroupsManage) || (kind == "machine" && p.Has(authorization.MachinesManage)) {
 		return true
 	}
-	return groupID != nil && member
+	return groupID != nil && member && !p.RoomAccessWithdrawn
 }
 
 type statusPoint struct {

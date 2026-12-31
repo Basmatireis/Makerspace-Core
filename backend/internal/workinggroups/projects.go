@@ -392,6 +392,11 @@ func (s *Service) projectFromRow(
 	inPlan := needed && (row.Status == ProjectDraft || row.Status == ProjectReturned)
 	project.CanAskAdvance = project.Advance == nil && (own || finance) &&
 		(inPlan || hasForm(forms, FormProjectRequest, FormSign) || (row.Status == ProjectRunning && row.WirefNumber != ""))
+	if p.RoomAccessWithdrawn {
+		project.CanEdit, project.CanSubmit, project.CanDecide, project.CanReopen = false, false, false, false
+		project.CanStop, project.CanDelete, project.CanAttachConcept = false, false, false
+		project.CanComplete, project.CanAskAdvance = false, false
+	}
 	project.RequestMissing = row.Status == ProjectRunning && needed && !hasForm(forms, FormProjectRequest, FormSign, FormSent, FormDone)
 	if !full {
 		return project, nil

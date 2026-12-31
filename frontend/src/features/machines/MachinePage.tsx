@@ -63,7 +63,7 @@ function Overview({
   profile: PrinterProfile | undefined;
   onReport: () => void;
 }) {
-  const { readGroups } = useMachineRights();
+  const { report } = useMachineRights();
   const [reading, setReading] = useState(false);
   const { connected, offline, detection } = useDetection(item);
   const heard = item.connector?.lastHeartbeatAt;
@@ -104,7 +104,7 @@ function Overview({
         title="To do"
         className={profile ? 'mc-first' : 'mc-full'}
         action={
-          readGroups && (
+          report && (
             <Button kind="ghost" size="sm" onClick={onReport}>
               Report a problem
             </Button>

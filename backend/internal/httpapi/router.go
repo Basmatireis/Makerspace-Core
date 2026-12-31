@@ -765,6 +765,10 @@ func (s *Server) authenticationMiddleware(next http.Handler, logger *slog.Logger
 			)
 			return
 		}
+		if authenticated.Principal.RoomAccessWithdrawn && !s.routes.allowsWithoutRoomAccess(r.Context(), r.Method) {
+			writeAPIError(w, r, authorization.RoomAccessRequired(), logger)
+			return
+		}
 		ctx = context.WithValue(r.Context(), authenticatedContextKey, authenticated)
 		if state, ok := ctx.Value(operationStateContextKey).(*operationState); ok {
 			userID := authenticated.Principal.AccountID
