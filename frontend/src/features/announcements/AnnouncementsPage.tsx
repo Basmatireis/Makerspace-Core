@@ -253,7 +253,7 @@ function Announcements({ list, loadedAt }: { list: AnnouncementList; loadedAt: n
         ))}
       </section>
       <div className="an-list" ref={listRef}>
-        <TableContainer>
+        <TableContainer className="list-table">
           <TableToolbar aria-label="Announcements">
             <TableToolbarContent className="an-toolbar">
               <Search
@@ -308,7 +308,7 @@ function Announcements({ list, loadedAt }: { list: AnnouncementList; loadedAt: n
                 return (
                   <Fragment key={row.id}>
                     <TableRow className="an-row" isSelected={isOpen} onClick={toggle}>
-                      <TableCell>
+                      <TableCell className="list-name">
                         <button
                           type="button"
                           className="an-name"

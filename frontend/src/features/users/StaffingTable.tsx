@@ -1,6 +1,5 @@
 import {
   Button,
-  Pagination,
   TableBatchAction,
   TableBatchActions,
   TableBody,
@@ -15,6 +14,7 @@ import {
   TableToolbarContent,
   TableToolbarSearch,
 } from '@carbon/react';
+import { ListPagination } from '../../app/components/ListPagination';
 import { StickyHeadTable } from '../../app/components/StickyHeadTable';
 import { Download, Locked, Unlocked, UserFollow, WarningFilled } from '@carbon/icons-react';
 import type { SupervisorRow } from '../../api/generated/models';
@@ -35,8 +35,6 @@ import {
   type SortState,
   type StaffingFilterValues,
 } from './staffing';
-
-const PAGE_SIZES = [10, 25, 50, 100];
 
 const COLUMNS: Array<{ key: SortKey; header: string; className?: string }> = [
   { key: 'name', header: 'Person' },
@@ -133,7 +131,7 @@ export function StaffingTable({
   };
 
   return (
-    <TableContainer className="st-table">
+    <TableContainer className="st-table list-table">
       <TableToolbar aria-label="People toolbar">
         {selectable && (
           <TableBatchActions
@@ -254,7 +252,7 @@ export function StaffingTable({
                     }}
                   />
                 )}
-                <TableCell>
+                <TableCell className="list-name">
                   <button type="button" className="st-row-button" aria-pressed={selected}>
                     <InitialsAvatar name={row.name} />
                     <span className="st-name">
@@ -307,11 +305,10 @@ export function StaffingTable({
           }
         />
       )}
-      <Pagination
+      <ListPagination
         page={currentPage}
         pageSize={pageSize}
         totalItems={rows.length}
-        pageSizes={PAGE_SIZES}
         onChange={({ page: nextPage, pageSize: nextPageSize }) => onPage(nextPage, nextPageSize)}
       />
     </TableContainer>

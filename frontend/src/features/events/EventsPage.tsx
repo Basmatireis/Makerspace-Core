@@ -5,7 +5,6 @@ import { Add, RecentlyViewed, UserFavorite } from '@carbon/icons-react';
 import {
   Button,
   Link as CarbonLink,
-  Pagination,
   TableBody,
   TableCell,
   TableHead,
@@ -15,9 +14,10 @@ import {
   TableToolbarContent,
   TableToolbarSearch,
 } from '@carbon/react';
+import { ListPagination } from '../../app/components/ListPagination';
 import { StickyHeadTable } from '../../app/components/StickyHeadTable';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { dateOf, longDate } from '../opendays/model/dates';
 import type { Event, EventListScope } from '../../api/generated/models';
@@ -44,7 +44,6 @@ import { eventListQueryOptions, upcomingParticipationQueryOptions } from './quer
 import { useDebouncedValue } from './useDebouncedValue';
 
 type Section = 'open' | 'short' | 'events';
-const PAGE_SIZES = [10, 25, 50];
 
 function OwnerFilter({
   idPrefix,
@@ -214,10 +213,9 @@ export function EventsPage({
       <ScrollRegion label="Events">
         <EventsTable events={events} selectedId={selectedEvent} onSelect={setSelectedEvent} />
       </ScrollRegion>
-      <Pagination
+      <ListPagination
         page={page}
         pageSize={pageSize}
-        pageSizes={PAGE_SIZES}
         totalItems={total}
         itemsPerPageText="Events per page"
         onChange={({ page: nextPage, pageSize: nextPageSize }) => {
@@ -242,7 +240,7 @@ export function EventsPage({
     >
       <div className="od-page">
         <div className="od-split">
-          <div className="od-main">
+          <div className="od-main list-table">
             <TableToolbar aria-label="Events toolbar">
               <TableToolbarContent>
                 <TableToolbarSearch
@@ -272,20 +270,6 @@ export function EventsPage({
                 )}
                 {section === 'events' && (
                   <>
-                    <Button
-                      kind="ghost"
-                      size="lg"
-                      renderIcon={RecentlyViewed}
-                      className={withPast ? 'evl-filter is-on' : 'evl-filter'}
-                      aria-pressed={withPast}
-                      onClick={() => {
-                        setWithPast((value) => !value);
-                        setPage(1);
-                        setSelectedEvent(null);
-                      }}
-                    >
-                      Past events
-                    </Button>
                     <BatchFilter
                       id="events"
                       label="Events"
@@ -307,6 +291,20 @@ export function EventsPage({
                         setPage(1);
                       }}
                     />
+                    <Button
+                      kind="ghost"
+                      size="lg"
+                      renderIcon={RecentlyViewed}
+                      className={withPast ? 'evl-filter is-on' : 'evl-filter'}
+                      aria-pressed={withPast}
+                      onClick={() => {
+                        setWithPast((value) => !value);
+                        setPage(1);
+                        setSelectedEvent(null);
+                      }}
+                    >
+                      Past events
+                    </Button>
                   </>
                 )}
                 {access.manage && (
@@ -413,7 +411,16 @@ function EventsTable({
               onSelect(event.id);
             }}
           >
-            <TableCell>{rangeLabel(event)}</TableCell>
+            <TableCell>
+              {rangeLabel(event)
+                .split(' · ')
+                .map((part, index) => (
+                  <Fragment key={part}>
+                    {index > 0 && ' · '}
+                    <span className="evl-date">{part}</span>
+                  </Fragment>
+                ))}
+            </TableCell>
             <TableCell>
               <div className="ev-cell-stack">
                 <Link className="evl-row-link__name" to={`/events/${event.id}`}>

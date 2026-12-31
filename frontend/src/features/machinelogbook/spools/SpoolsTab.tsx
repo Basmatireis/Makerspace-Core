@@ -255,6 +255,7 @@ function Spools({
     },
     {
       key: 'name',
+      name: true,
       header: 'Name',
       className: 'inv-named',
       sortValue: (spool) => `${spool.materialName} ${spool.displayId}`,

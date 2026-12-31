@@ -63,7 +63,7 @@ export function ShiftList({
       </div>
       {[...groups].map(([week, entries]) => (
         <Fragment key={week}>
-          <div className={`od-week${week === mondayOf(today) ? ' is-now' : ''}`} role="presentation">
+          <div className="od-week" role="presentation">
             <span>Week {isoWeek(week)}</span>
             <small>
               {dayMonth(week)} – {dayMonth(addCalendarDays(week, 6))}

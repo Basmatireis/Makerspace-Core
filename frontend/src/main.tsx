@@ -12,6 +12,7 @@ import { RouteErrorPage } from './app/RouteErrorPage';
 import { SessionEventHandler } from './features/auth/auth';
 import { BrandingProvider } from './features/branding/branding';
 import './styles/index.scss';
+import './app/components/listTables.scss';
 
 // The "Confirm it's you" dialog is only needed when an operation asks for a fresh sign-in, so it loads on demand.
 setReauthenticationHandler((request) =>

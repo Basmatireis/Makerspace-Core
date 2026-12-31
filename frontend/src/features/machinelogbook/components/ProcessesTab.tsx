@@ -468,7 +468,7 @@ export function ProcessesTab() {
             )
           }
         >
-          <TableContainer className="mj-table-container">
+          <TableContainer className="mj-table-container list-table">
             {canManage && (
               <TableToolbar aria-label="Processes toolbar">
                 <TableToolbarContent>
@@ -496,7 +496,7 @@ export function ProcessesTab() {
                       if (!(event.target as HTMLElement).closest('button')) toggle(process.id);
                     }}
                   >
-                    <TableCell>
+                    <TableCell className="list-name">
                       <span className="inv-name">
                         <MachineArt art={artOf(process.name)} />
                         <button

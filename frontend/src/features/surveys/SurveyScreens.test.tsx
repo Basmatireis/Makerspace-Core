@@ -52,7 +52,7 @@ describe('survey list', () => {
     expect(params.get('status')).toBe('closed');
     expect(params.get('sort')).toBe('name');
     expect(params.get('order')).toBe('asc');
-    expect(params.get('limit')).toBe('10');
+    expect(params.get('limit')).toBe('25');
     expect(params.get('offset')).toBe('0');
   });
 

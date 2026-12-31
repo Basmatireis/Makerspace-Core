@@ -231,6 +231,7 @@ export function RulesTab() {
           },
           {
             key: 'name',
+            name: true,
             header: 'Rule',
             sortValue: (rule) => rule.name,
             render: (rule) => {

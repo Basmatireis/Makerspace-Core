@@ -116,6 +116,7 @@ export function InventoryLedgerTable({
   const columns: Column<InventoryTransaction>[] = [
     {
       key: 'date',
+      name: false,
       header: 'Date',
       sortValue: (tx) => tx.occurredAt,
       firstDirection: 'DESC',

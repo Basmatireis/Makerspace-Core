@@ -341,6 +341,7 @@ export function RolesPage() {
         <div className="roles-toolbar" role="toolbar" aria-label="Roles and permissions actions">
           <div className="roles-toolbar__search-slot">
             <TableToolbarSearch
+              persistent
               id="role-permission-search"
               className="roles-toolbar__search"
               size="lg"

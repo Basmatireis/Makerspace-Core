@@ -413,7 +413,7 @@ export function MaintenanceTable({ item }: { item?: MachineItem }) {
   return (
     <QueryBoundary query={boundary} errorMessage="The maintenance could not be loaded.">
       <ListWithPanel panelLabel="Maintenance details" panel={panel}>
-        <div className="mc-list">
+        <div className="mc-list list-table">
           <TableToolbar aria-label="Maintenance">
             <TableToolbarContent className="mc-toolbar">
               <TableToolbarSearch

@@ -354,7 +354,7 @@ export function ListView(props: ListViewProps) {
         const end = addCalendarDays(monday, 6);
         return (
           <Fragment key={monday}>
-            <div className={`od-week${thisWeek ? ' is-now' : ''}`} role="presentation">
+            <div className="od-week" role="presentation">
               <span>Week {isoWeek(monday)}</span>
               <small>
                 {dayMonth(monday)} – {dayMonth(end)}

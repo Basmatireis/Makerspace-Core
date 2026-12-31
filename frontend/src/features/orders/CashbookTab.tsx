@@ -132,6 +132,7 @@ function CashbookTable({
     },
     {
       key: 'payment',
+      name: true,
       header: 'Payment',
       render: (line) =>
         line.type === 'payment' ? (
@@ -263,7 +264,6 @@ function CashbookTable({
         totalCount={lines.length}
         searchText={lineSearchText}
         defaultSort={{ key: 'time', direction: 'DESC' }}
-        pageSizes={[10, 25, 50]}
         onRowClick={(line) => {
           if (line.type === 'payment') void navigate(`/payments/${line.payment.id}`);
         }}

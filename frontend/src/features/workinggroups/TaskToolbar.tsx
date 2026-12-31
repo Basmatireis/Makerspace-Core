@@ -1,5 +1,5 @@
 import { Button, IconButton, Search } from '@carbon/react';
-import { Column, Edit, List } from '@carbon/icons-react';
+import { Add, Column, Edit, List } from '@carbon/icons-react';
 import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
 
 export type TaskView = 'list' | 'board';
@@ -28,7 +28,7 @@ export function TaskToolbar(props: Props) {
       <div className="wg-toolbar__search">
         <Search
           id="wg-task-search"
-          size="md"
+          size="lg"
           labelText="Search tickets and to-dos"
           placeholder="Search"
           value={props.search}
@@ -51,7 +51,7 @@ export function TaskToolbar(props: Props) {
           </Button>
         )}
         {props.canWriteTodo && (
-          <Button kind="primary" size="md" onClick={props.onNewTodo}>
+          <Button kind="primary" size="md" renderIcon={Add} onClick={props.onNewTodo}>
             New to-do
           </Button>
         )}

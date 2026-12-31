@@ -47,7 +47,7 @@ export function RecordTable<T>({
   empty,
 }: RecordTableProps<T>) {
   return (
-    <TableContainer className="od-record-table">
+    <TableContainer className="od-record-table list-table">
       <TableToolbar aria-label={`${label} toolbar`}>
         <TableToolbarContent>
           <TableToolbarSearch
@@ -76,7 +76,10 @@ export function RecordTable<T>({
             return (
               <TableRow key={id} isSelected={id === selectedId} onClick={() => onSelect(id)}>
                 {columns.map((column) => (
-                  <TableCell key={column.key} className={column.className}>
+                  <TableCell
+                    key={column.key}
+                    className={[column.primary && 'list-name', column.className].filter(Boolean).join(' ') || undefined}
+                  >
                     {column.primary ? (
                       <button type="button" className="od-row-button" aria-pressed={id === selectedId}>
                         {column.render(row)}
