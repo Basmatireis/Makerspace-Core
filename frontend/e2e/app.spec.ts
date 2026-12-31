@@ -1344,8 +1344,8 @@ test('keeps the page header readable over light, dark, and detailed backgrounds'
   }
 });
 
-test('wraps the supervisor-needed action under its text in a narrow dashboard tile', async ({ page }) => {
-  await page.setViewportSize({ width: 1100, height: 900 });
+test('keeps the sign-up button of a free open day inside the dashboard tile on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
   await installApi(page, { authenticated: true, user: currentUser(['open_days.read', 'open_days.signup']) });
   const inHours = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
   await page.route('**/api/v1/me/dashboard', (route) =>
@@ -1382,13 +1382,16 @@ test('wraps the supervisor-needed action under its text in a narrow dashboard ti
   );
 
   await page.goto('/dashboard');
-  const subtitle = page.getByText(/supervisor places still open/);
-  const action = page.getByRole('button', { name: 'Sign up as supervisor' });
-  const [text, button] = await Promise.all([
-    visibleBoundingBox(subtitle, 'notification text'),
-    visibleBoundingBox(action, 'sign-up action'),
+  const tile = page.locator('[data-guide="dashboard-next-up"]');
+  const [box, text, button] = await Promise.all([
+    visibleBoundingBox(tile, 'Next up'),
+    visibleBoundingBox(tile.getByText('2 places free'), 'free places'),
+    visibleBoundingBox(page.getByRole('button', { name: 'Sign up as supervisor' }), 'sign-up action'),
   ]);
-  expect(button.y).toBeGreaterThanOrEqual(text.y + text.height - 1);
+  expect(button.x).toBeGreaterThanOrEqual(text.x + text.width);
+  expect(button.x + button.width).toBeLessThanOrEqual(box.x + box.width + 1);
+  const accessibility = await new AxeBuilder({ page }).include('[data-guide="dashboard-next-up"]').analyze();
+  expect(accessibility.violations).toEqual([]);
   await expectNoHorizontalPageOverflow(page);
 });
 
