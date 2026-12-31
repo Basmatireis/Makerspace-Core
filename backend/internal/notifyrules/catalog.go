@@ -359,6 +359,7 @@ func openDayChange(key, label, help string, extra ...Placeholder) Trigger {
 		{"day", "Date of the open day", "Tue 11 Nov 2026"},
 		{"time", "Times of your timeslots (a moved one says what it was)", "16:00–20:00"},
 		{"slots", "\"timeslot\" or \"timeslots\"", "timeslot"},
+		{"by", "Who made the change", "Lukas Wagner"},
 	}, extra...)
 	return Trigger{
 		Key: key, Area: "Open Days", Label: label, Help: help, Subject: SubjectSelf, SelfStaffs: true,

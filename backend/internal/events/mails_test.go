@@ -5,10 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifications"
 	"github.com/google/uuid"
 )
 
-func TestConfirmationMessage(t *testing.T) {
+func TestConfirmationMail(t *testing.T) {
 	vienna, err := time.LoadLocation("Europe/Vienna")
 	if err != nil {
 		t.Fatal(err)
@@ -35,35 +36,35 @@ func TestConfirmationMessage(t *testing.T) {
 		want     string
 	}{
 		"whole event in German": {
-			MailLanguageGerman, signupConfirmation{}, "Deine Anmeldung: Lötabend",
-			"Event: Lötabend\nWann: Freitag, 12. März 2027, 16:00 bis 18:00 Uhr\nWo: Werkstatt\n",
+			MailLanguageGerman, signupConfirmation{}, "Du bist dabei: Lötabend",
+			"Was: Lötabend\nWann: Freitag, 12. März 2027, 16:00 bis 18:00 Uhr\nWo: Werkstatt\n",
 		},
 		"programme item in English, German where there is no English": {
-			MailLanguageEnglish, signupConfirmation{sessionID: &sessionID}, "Your signup: Soldering night",
-			"Event: Soldering night\nProgramme item: Löten\nWhen: Friday, 12 March 2027, 16:00 to 18:00\nWhere: Yard\n",
+			MailLanguageEnglish, signupConfirmation{sessionID: &sessionID}, "You’re in: Löten",
+			"What: Löten, Soldering night\nWhen: Friday, 12 March 2027, 16:00 to 18:00\nWhere: Yard\n",
 		},
 		"helper over midnight": {
-			MailLanguageGerman, signupConfirmation{shiftID: &shiftID, requirementID: &positionID}, "Deine Anmeldung: Lötabend",
-			"Event: Lötabend\nSchicht: Aufbau, Empfang\n" +
-				"Wann: Freitag, 12. März 2027, 21:00 Uhr bis Samstag, 13. März 2027, 02:00 Uhr\nWo: Werkstatt\n",
+			MailLanguageGerman, signupConfirmation{shiftID: &shiftID, requirementID: &positionID}, "Du bist dabei: Aufbau, Empfang",
+			"Was: Aufbau, Empfang, Lötabend\n" +
+				"Wann: Freitag, 12. März 2027, 21:00 Uhr, bis Samstag, 13. März 2027, 02:00 Uhr\nWo: Werkstatt\n",
 		},
 		"no language is English": {
-			"", signupConfirmation{shiftID: &shiftID}, "Your signup: Soldering night",
-			"Shift: Aufbau\nWhen: Friday, 12 March 2027, 21:00 to Saturday, 13 March 2027, 02:00\nWhere: Werkstatt\n",
+			"", signupConfirmation{shiftID: &shiftID}, "You’re in: Aufbau",
+			"What: Aufbau, Soldering night\nWhen: Friday, 12 March 2027, 21:00, to Saturday, 13 March 2027, 02:00\nWhere: Werkstatt\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			test.signup.email, test.signup.managementURL = "lab@example.test", link
-			message := confirmationMessage(test.language, event, test.signup, vienna)
-			if message.To != "lab@example.test" || message.Subject != test.subject ||
-				!strings.Contains(message.Text, test.want) || !strings.Contains(message.Text, "\n"+link+"\n") {
-				t.Fatalf("message = %+v", message)
+			test.signup.managementURL = link
+			mail := confirmationMail(test.language, event, test.signup, vienna)
+			text, _, _ := notifications.RenderMail(notifications.Branding{}, mail)
+			if mail.Subject != test.subject || !strings.Contains(text, test.want) || !strings.Contains(text, ": "+link+"\n") {
+				t.Fatalf("mail = %s\n%s", mail.Subject, text)
 			}
 		})
 	}
 	// An event without a public programme or place leaves those lines out.
-	message := confirmationMessage(MailLanguageGerman, PublicEvent{Title: "Lötabend"}, signupConfirmation{}, vienna)
-	if strings.Contains(message.Text, "Wann") || strings.Contains(message.Text, "Wo:") {
-		t.Fatalf("message = %q", message.Text)
+	mail := confirmationMail(MailLanguageGerman, PublicEvent{Title: "Lötabend"}, signupConfirmation{}, vienna)
+	if len(mail.Facts) != 1 || mail.Facts[0].Label != "Was" {
+		t.Fatalf("facts = %+v", mail.Facts)
 	}
 }

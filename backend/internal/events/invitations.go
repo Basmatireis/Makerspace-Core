@@ -253,6 +253,13 @@ func (s *Service) Invite(
 		invitation := notifyrules.EventInvitation{
 			EventID: eventID, AttendanceID: input.AttendanceID, EventName: event.Name, InviterID: principal.PersonID,
 			People: invited, ByRole: byRole, Location: s.location,
+			Color: displayColor(event.ID, event.Color),
+		}
+		switch {
+		case event.PageDrawing != nil:
+			invitation.Drawing = *event.PageDrawing
+		case event.OverviewDrawing != nil:
+			invitation.Drawing = *event.OverviewDrawing
 		}
 		if message != nil {
 			invitation.Message = *message

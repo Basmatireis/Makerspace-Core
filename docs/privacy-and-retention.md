@@ -234,6 +234,8 @@ A data-subject request (`backend/internal/subjectrequests`) answers a person's r
 
 The web interface lists requests under Settings › Data › Privacy & data retention › Data requests with the step each one is at, the next step and who may take it, and the due date; each request has its own page (`/settings/privacy/requests/{requestId}`) that shows the five steps, the current step with its single action and note, the assessment in plain words, the facts and the timeline. The API resolves the names of the person and of the actors on read (`personName`, `identityVerifiedByName`, `approvedByName`, `executedByName`, `steps[].actorName`); they are never stored in the request, so they disappear with the person. The requests table search matches the person, the reference, the channel, the kind (access or erasure), the status and its detail line with the actor names, and the next step.
 
+With a notification rule for `privacy_request_due`, whoever manages the requests is reminded once, seven days before the answer is due; the reminder never says who asked (see [notifications.md](notifications.md#event-triggers)).
+
 Every step is audited as `privacy.subject_request_<status>`; execution as `privacy.subject_request_executed` with counts only; a download of the export as `privacy.subject_request_export_downloaded`.
 
 ### Subject handlers and outcomes

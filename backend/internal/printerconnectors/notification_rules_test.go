@@ -7,6 +7,7 @@ import (
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/inbox"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifications"
 )
 
 type recordingMailer struct {
@@ -14,9 +15,9 @@ type recordingMailer struct {
 	settingsLinks []bool
 }
 
-func (m *recordingMailer) SendNotice(_ context.Context, to, subject, _, link string, settingsLink bool) error {
-	m.sent = append(m.sent, to+"|"+subject+"|"+link)
-	m.settingsLinks = append(m.settingsLinks, settingsLink)
+func (m *recordingMailer) SendNotice(_ context.Context, to string, notice notifications.Notice) error {
+	m.sent = append(m.sent, to+"|"+notice.Subject+"|"+notice.Link)
+	m.settingsLinks = append(m.settingsLinks, notice.SettingsLink)
 	return nil
 }
 

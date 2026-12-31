@@ -12,6 +12,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/auth"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/files"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifications"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
@@ -123,7 +124,7 @@ func (e *websiteAccountEnv) askForLink(account seededAccount) (token, requestTok
 	e.mails.mu.Lock()
 	delete(e.mails.codes, "login:"+strings.ToLower(email))
 	e.mails.mu.Unlock()
-	request, err := e.auth.RequestWebsiteLink(testContext(e.g.t), email, testWebsite, new("Firefox, Windows"), nil)
+	request, err := e.auth.RequestWebsiteLink(testContext(e.g.t), email, testWebsite, notifications.LanguageGerman, new("Firefox, Windows"), nil)
 	if err != nil {
 		e.g.t.Fatal(err)
 	}
@@ -480,7 +481,7 @@ func TestWebsiteLinkGivesOneSessionToSimultaneousRequests(t *testing.T) {
 func TestRepeatedAddressDoesNotUseUpTheWebsitesLinks(t *testing.T) {
 	e := newWebsiteAccountEnv(t)
 	for range 20 {
-		if _, err := e.auth.RequestWebsiteLink(testContext(t), "flood@example.test", testWebsite, nil, nil); err != nil {
+		if _, err := e.auth.RequestWebsiteLink(testContext(t), "flood@example.test", testWebsite, notifications.LanguageEnglish, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

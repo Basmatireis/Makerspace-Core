@@ -1094,7 +1094,7 @@ func (q *Queries) GetSubjectPerson(ctx context.Context, subjectPerson uuid.UUID)
 }
 
 const getSubjectRequest = `-- name: GetSubjectRequest :one
-SELECT id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at FROM privacy_subject_requests WHERE id = $1
+SELECT id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at, due_reminder_at FROM privacy_subject_requests WHERE id = $1
 `
 
 func (q *Queries) GetSubjectRequest(ctx context.Context, id uuid.UUID) (PrivacySubjectRequest, error) {
@@ -1126,6 +1126,7 @@ func (q *Queries) GetSubjectRequest(ctx context.Context, id uuid.UUID) (PrivacyS
 		&i.CreatedAt,
 		&i.CreatedByAccountID,
 		&i.UpdatedAt,
+		&i.DueReminderAt,
 	)
 	return i, err
 }
@@ -1178,7 +1179,7 @@ func (q *Queries) InsertProcessingActivity(ctx context.Context, arg InsertProces
 const insertSubjectRequest = `-- name: InsertSubjectRequest :one
 INSERT INTO privacy_subject_requests (id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, created_by_account_id)
 VALUES ($1, $2, 'received', $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at
+RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at, due_reminder_at
 `
 
 type InsertSubjectRequestParams struct {
@@ -1232,6 +1233,7 @@ func (q *Queries) InsertSubjectRequest(ctx context.Context, arg InsertSubjectReq
 		&i.CreatedAt,
 		&i.CreatedByAccountID,
 		&i.UpdatedAt,
+		&i.DueReminderAt,
 	)
 	return i, err
 }
@@ -1395,7 +1397,7 @@ func (q *Queries) ListSubjectRequestSteps(ctx context.Context, requestID uuid.UU
 
 const listSubjectRequests = `-- name: ListSubjectRequests :many
 
-SELECT id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at FROM privacy_subject_requests ORDER BY received_at DESC, id DESC LIMIT $1
+SELECT id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at, due_reminder_at FROM privacy_subject_requests ORDER BY received_at DESC, id DESC LIMIT $1
 `
 
 // Subject requests -------------------------------------------------------------
@@ -1434,6 +1436,7 @@ func (q *Queries) ListSubjectRequests(ctx context.Context, rowLimit int32) ([]Pr
 			&i.CreatedAt,
 			&i.CreatedByAccountID,
 			&i.UpdatedAt,
+			&i.DueReminderAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1482,7 +1485,7 @@ func (q *Queries) ListSubjectRequestsClosedBefore(ctx context.Context, arg ListS
 }
 
 const lockSubjectRequest = `-- name: LockSubjectRequest :one
-SELECT id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at FROM privacy_subject_requests WHERE id = $1 FOR UPDATE
+SELECT id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at, due_reminder_at FROM privacy_subject_requests WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockSubjectRequest(ctx context.Context, id uuid.UUID) (PrivacySubjectRequest, error) {
@@ -1514,6 +1517,7 @@ func (q *Queries) LockSubjectRequest(ctx context.Context, id uuid.UUID) (Privacy
 		&i.CreatedAt,
 		&i.CreatedByAccountID,
 		&i.UpdatedAt,
+		&i.DueReminderAt,
 	)
 	return i, err
 }
@@ -1522,7 +1526,7 @@ const markSubjectRequestApproved = `-- name: MarkSubjectRequestApproved :one
 UPDATE privacy_subject_requests
 SET status = 'approved', approved_at = now(), approved_by_account_id = $1, version = version + 1, updated_at = now()
 WHERE id = $2 AND version = $3
-RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at
+RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at, due_reminder_at
 `
 
 type MarkSubjectRequestApprovedParams struct {
@@ -1560,6 +1564,7 @@ func (q *Queries) MarkSubjectRequestApproved(ctx context.Context, arg MarkSubjec
 		&i.CreatedAt,
 		&i.CreatedByAccountID,
 		&i.UpdatedAt,
+		&i.DueReminderAt,
 	)
 	return i, err
 }
@@ -1568,7 +1573,7 @@ const markSubjectRequestAssessed = `-- name: MarkSubjectRequestAssessed :one
 UPDATE privacy_subject_requests
 SET status = 'assessed', assessed_at = now(), assessment = ($1::text)::jsonb, version = version + 1, updated_at = now()
 WHERE id = $2 AND version = $3
-RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at
+RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at, due_reminder_at
 `
 
 type MarkSubjectRequestAssessedParams struct {
@@ -1606,6 +1611,7 @@ func (q *Queries) MarkSubjectRequestAssessed(ctx context.Context, arg MarkSubjec
 		&i.CreatedAt,
 		&i.CreatedByAccountID,
 		&i.UpdatedAt,
+		&i.DueReminderAt,
 	)
 	return i, err
 }
@@ -1616,7 +1622,7 @@ SET status = $1, executed_at = now(), executed_by_account_id = $2,
     result = ($3::text)::jsonb, export_file_id = $4, completed_at = now(),
     version = version + 1, updated_at = now()
 WHERE id = $5 AND version = $6
-RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at
+RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at, due_reminder_at
 `
 
 type MarkSubjectRequestExecutedParams struct {
@@ -1664,6 +1670,7 @@ func (q *Queries) MarkSubjectRequestExecuted(ctx context.Context, arg MarkSubjec
 		&i.CreatedAt,
 		&i.CreatedByAccountID,
 		&i.UpdatedAt,
+		&i.DueReminderAt,
 	)
 	return i, err
 }
@@ -1673,7 +1680,7 @@ UPDATE privacy_subject_requests
 SET status = 'identity_verified', identity_verified_at = now(), identity_verified_by_account_id = $1,
     version = version + 1, updated_at = now()
 WHERE id = $2 AND version = $3
-RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at
+RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at, due_reminder_at
 `
 
 type MarkSubjectRequestIdentityVerifiedParams struct {
@@ -1711,6 +1718,7 @@ func (q *Queries) MarkSubjectRequestIdentityVerified(ctx context.Context, arg Ma
 		&i.CreatedAt,
 		&i.CreatedByAccountID,
 		&i.UpdatedAt,
+		&i.DueReminderAt,
 	)
 	return i, err
 }
@@ -1719,7 +1727,7 @@ const markSubjectRequestRejected = `-- name: MarkSubjectRequestRejected :one
 UPDATE privacy_subject_requests
 SET status = 'rejected', rejection_reason = $1, completed_at = now(), version = version + 1, updated_at = now()
 WHERE id = $2 AND version = $3
-RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at
+RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at, due_reminder_at
 `
 
 type MarkSubjectRequestRejectedParams struct {
@@ -1757,6 +1765,7 @@ func (q *Queries) MarkSubjectRequestRejected(ctx context.Context, arg MarkSubjec
 		&i.CreatedAt,
 		&i.CreatedByAccountID,
 		&i.UpdatedAt,
+		&i.DueReminderAt,
 	)
 	return i, err
 }

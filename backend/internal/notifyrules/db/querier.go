@@ -20,6 +20,8 @@ type Querier interface {
 	ClaimDuePendingAction(ctx context.Context, now time.Time) (ClaimDuePendingActionRow, error)
 	// Takes one enabled schedule rule that is due, or has no next run yet, and keeps it locked until the transaction ends.
 	ClaimDueScheduleRule(ctx context.Context, now pgtype.Timestamptz) (ClaimDueScheduleRuleRow, error)
+	// Takes an open data request whose answer is due before the horizon and that nobody was reminded of yet.
+	ClaimDueSubjectRequest(ctx context.Context, arg ClaimDueSubjectRequestParams) (ClaimDueSubjectRequestRow, error)
 	// The person's waiting in-app notifications that may still be delivered: unexpired, of an unresolved firing, oldest
 	// first. The rows stay locked until the caller's transaction ends; rows another poll holds are skipped.
 	ClaimPresenceWaits(ctx context.Context, arg ClaimPresenceWaitsParams) ([]ClaimPresenceWaitsRow, error)
@@ -90,11 +92,14 @@ type Querier interface {
 	GetMachineEventFacts(ctx context.Context, id uuid.UUID) (GetMachineEventFactsRow, error)
 	// A person whose notification settings staff read or change, with their account when they have one.
 	GetNotificationSettingsTarget(ctx context.Context, personID uuid.UUID) (GetNotificationSettingsTargetRow, error)
+	// What the mails about open days show.
+	GetOpenDayMailFacts(ctx context.Context, id uuid.UUID) (GetOpenDayMailFactsRow, error)
 	GetOpenDayPeriodChangeFacts(ctx context.Context, id uuid.UUID) (GetOpenDayPeriodChangeFactsRow, error)
 	GetOpenDayPeriodEventFacts(ctx context.Context, id uuid.UUID) (GetOpenDayPeriodEventFactsRow, error)
 	GetOpenDayTimeslotEventFacts(ctx context.Context, id uuid.UUID) (GetOpenDayTimeslotEventFactsRow, error)
 	GetOrderEventFacts(ctx context.Context, id uuid.UUID) (GetOrderEventFactsRow, error)
 	GetPaymentEventFacts(ctx context.Context, id uuid.UUID) (GetPaymentEventFactsRow, error)
+	GetPeriodScheduleFacts(ctx context.Context, periodID uuid.UUID) (GetPeriodScheduleFactsRow, error)
 	GetPrinterErrorMeaning(ctx context.Context, arg GetPrinterErrorMeaningParams) (string, error)
 	GetPrivacyRequestEventFacts(ctx context.Context, id uuid.UUID) (GetPrivacyRequestEventFactsRow, error)
 	// privileged: the master role, or a role that grants any *.manage permission.
@@ -118,6 +123,7 @@ type Querier interface {
 	// The facts of a visit for the check-in and check-out triggers. first_visit is true when the person has no completed
 	// visit yet: check-out records the last visit date after this runs.
 	GetVisitEventFacts(ctx context.Context, id uuid.UUID) (GetVisitEventFactsRow, error)
+	HasEnabledRuleFor(ctx context.Context, triggerEvent *string) (bool, error)
 	InsertCategory(ctx context.Context, arg InsertCategoryParams) error
 	InsertFiring(ctx context.Context, arg InsertFiringParams) error
 	InsertFiringRecipient(ctx context.Context, arg InsertFiringRecipientParams) error
@@ -167,11 +173,17 @@ type Querier interface {
 	ListMachineOptions(ctx context.Context) ([]ListMachineOptionsRow, error)
 	ListMaterialTypeOptions(ctx context.Context) ([]ListMaterialTypeOptionsRow, error)
 	ListMembershipsOfPeople(ctx context.Context, personIds []string) ([]ListMembershipsOfPeopleRow, error)
+	// The next timeslot of each person that has not started.
+	ListNextDuties(ctx context.Context, arg ListNextDutiesParams) ([]ListNextDutiesRow, error)
 	// Accounts that had the application open in a visible tab since the given moment.
 	ListOnlineAccounts(ctx context.Context, arg ListOnlineAccountsParams) ([]uuid.UUID, error)
 	// Accounts that had the application open in a visible tab since the given moment on one of the managed devices, or
 	// on a device of one of the device types.
 	ListOnlineAccountsAtDevices(ctx context.Context, arg ListOnlineAccountsAtDevicesParams) ([]uuid.UUID, error)
+	// Who holds a place in the timeslots of an open day, supervisors first.
+	ListOpenDaySlotPeople(ctx context.Context, openDayID uuid.UUID) ([]ListOpenDaySlotPeopleRow, error)
+	// The timeslots of an open day with their free supervisor places.
+	ListOpenDaySlotPlaces(ctx context.Context, openDayID uuid.UUID) ([]ListOpenDaySlotPlacesRow, error)
 	ListOpenDayTeam(ctx context.Context, openDayID uuid.UUID) ([]uuid.UUID, error)
 	// Everyone signed up for the open days, with the kind of place they hold.
 	ListOpenDayTeams(ctx context.Context, openDayIds []string) ([]ListOpenDayTeamsRow, error)
@@ -182,6 +194,8 @@ type Querier interface {
 	// the version.
 	ListPeopleAwaitingLabRules(ctx context.Context, versionID uuid.UUID) ([]uuid.UUID, error)
 	ListPeopleAwaitingVersion(ctx context.Context, versionID uuid.UUID) ([]uuid.UUID, error)
+	// Everyone with an enabled account that holds the permission through a role (master holds all).
+	ListPeopleHoldingPermission(ctx context.Context, permissionID string) ([]uuid.UUID, error)
 	ListPeopleNames(ctx context.Context, personIds []string) ([]ListPeopleNamesRow, error)
 	// People whose account has neither received the notification on screen nor read it.
 	ListPeopleNotDelivered(ctx context.Context, notificationID uuid.UUID) ([]uuid.UUID, error)

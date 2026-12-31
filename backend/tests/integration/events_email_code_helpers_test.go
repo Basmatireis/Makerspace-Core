@@ -7,21 +7,24 @@ import (
 	"testing"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/events"
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/mail"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifications"
 )
+
+// eventMail is a mail with its plain-text part.
+type eventMail struct{ To, Subject, Text string }
 
 // codeMailer keeps the last e-mail code mailed to each address.
 type codeMailer struct {
 	mu    sync.Mutex
 	codes map[string]string
-	sent  []mail.Message
+	sent  []eventMail
 	// fail refuses every message.
 	fail error
 }
 
 var mailedCode = regexp.MustCompile(`\b[0-9]{6}\b`)
 
-func (m *codeMailer) Send(_ context.Context, message mail.Message) error {
+func (m *codeMailer) SendMail(_ context.Context, to string, mail notifications.Mail) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.fail != nil {
@@ -30,8 +33,9 @@ func (m *codeMailer) Send(_ context.Context, message mail.Message) error {
 	if m.codes == nil {
 		m.codes = map[string]string{}
 	}
-	m.codes[message.To] = mailedCode.FindString(message.Text)
-	m.sent = append(m.sent, message)
+	text, _, _ := notifications.RenderMail(notifications.Branding{}, mail)
+	m.codes[to] = mailedCode.FindString(text)
+	m.sent = append(m.sent, eventMail{To: to, Subject: mail.Subject, Text: text})
 	return nil
 }
 

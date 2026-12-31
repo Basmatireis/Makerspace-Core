@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifications"
+	notifyrulesdb "github.com/Basmatireis/Makerspace-Core/backend/internal/notifyrules/db"
 	"github.com/google/uuid"
 )
 
@@ -131,18 +133,72 @@ func TestMailTextsDropThePrintPageForPeopleWithoutAPassword(t *testing.T) {
 	}
 }
 
-func TestMailTextsLeadVisitorsToTheWebsite(t *testing.T) {
+func TestMailsLeadVisitorsToTheWebsite(t *testing.T) {
 	d := NewDispatcher(nil, nil).WithPublicBaseURL("https://lab.example.test/").WithWebsite(nil, "/account/prints/")
-	run := uuid.New()
-	page := "https://www.example.test/account/prints/" + run.String()
-	inText := Action{Title: "Timelapse ready", Body: "Watch it: " + d.printPageAddress(run) + "\nThanks"}
-	_, body, link := d.newMailTexts(inText, PrintPageLink(run), "Rule").forWebsite(d, "https://www.example.test", inText)
-	if body != "Watch it: "+page+"\nThanks" || link != nil {
-		t.Fatalf("address in the text: %q %v", body, link)
+	run, visitor, staff := uuid.New(), uuid.New(), uuid.New()
+	const website = "https://www.example.test"
+	page := website + "/account/prints/" + run.String()
+	compose := func(action Action, link string, details *MailDetails, person *uuid.UUID) queuedMail {
+		t.Helper()
+		c := &mailComposer{
+			dispatcher: d, action: action, details: details, common: d.newMailTexts(action, link, "Rule"),
+			staff: map[uuid.UUID]bool{staff: true}, passwords: map[uuid.UUID]bool{staff: true}, website: website,
+			websiteMembers: map[uuid.UUID]bool{visitor: true},
+		}
+		c.own = c.common
+		if own := c.ownPage(); own != nil {
+			c.own = d.newMailTexts(action, own.AppPath, "Rule")
+			c.own.printPage, c.own.plainLink = true, nil
+		}
+		mail, err := c.forPerson(person)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return mail
 	}
-	onButton := Action{Title: "Timelapse ready", Body: "Have a look."}
-	_, body, link = d.newMailTexts(onButton, PrintPageLink(run), "Rule").forWebsite(d, "https://www.example.test", onButton)
-	if body != "Have a look.\n\n"+page || link != nil {
-		t.Fatalf("address on the button: %q %v", body, link)
+	design := func(mail queuedMail) notifications.Mail {
+		t.Helper()
+		var result notifications.Mail
+		if mail.details == nil {
+			t.Fatalf("mail without details: %+v", mail)
+		}
+		if err := json.Unmarshal([]byte(*mail.details), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+
+	inText := Action{Title: "Timelapse ready", Body: "Watch it: " + d.printPageAddress(run) + "\nThanks"}
+	mail := compose(inText, PrintPageLink(run), nil, &visitor)
+	if mail.body != "Watch it: "+page+"\nThanks" || mail.link != nil || design(mail).Action.URL != page {
+		t.Fatalf("print page = %+v", mail)
+	}
+
+	// The staff page of a run becomes the recipient's own page.
+	details := runMail(notifyrulesdb.GetRunEventFactsRow{
+		ID: run, Source: "recorded", DisplayID: "R-1", MachineName: "X1C", JobTitle: new("Lamp"),
+	}, true, "2 h")
+	action := Action{Title: "Dein Druck ist fertig", Body: "Hol ihn ab.\n\nEnglish: Your print is ready."}
+	mail = compose(action, runLink(run), details, &visitor)
+	shown := design(mail)
+	if mail.subject != "Dein Druck ist fertig: Lamp" || shown.Headline != "Dein Druck ist fertig" || mail.link != nil ||
+		shown.Action.URL != page || shown.Action.Label != "Druck ansehen" || shown.Facts[0].Label != "Druck" {
+		t.Fatalf("visitor's mail = %+v, %+v", mail, shown)
+	}
+	action.Body = "Your print is ready."
+	mail = compose(action, runLink(run), details, &staff)
+	if shown = design(mail); *mail.link != runLink(run) || shown.Action.URL != "" || shown.Action.Label != "View print" {
+		t.Fatalf("staff mail = %+v, %+v", mail, shown)
+	}
+	// An organization and a person who cannot sign in anywhere get no button.
+	stranger := uuid.New()
+	for _, person := range []*uuid.UUID{nil, &stranger} {
+		if mail = compose(action, runLink(run), details, person); mail.link != nil || design(mail).Action.URL != "" {
+			t.Fatalf("mail without a sign-in = %+v", mail)
+		}
+	}
+	mail = compose(action, "/people/"+visitor.String(), trainingMail(visitor, "Laser"), &visitor)
+	if design(mail).Action.URL != website+"/konto" {
+		t.Fatalf("training mail = %+v", mail)
 	}
 }

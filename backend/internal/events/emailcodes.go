@@ -10,7 +10,7 @@ import (
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/auth"
 	eventsdb "github.com/Basmatireis/Makerspace-Core/backend/internal/events/db"
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/mail"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifications"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/security"
@@ -28,7 +28,7 @@ const (
 
 // Mailer sends the e-mails of the events feature to people without an account: codes and signup confirmations.
 type Mailer interface {
-	Send(ctx context.Context, message mail.Message) error
+	SendMail(ctx context.Context, to string, mail notifications.Mail) error
 }
 
 // WithMailer sets how codes are mailed; without one, signups that need a confirmed address are unavailable.
@@ -87,7 +87,7 @@ func (s *Service) RequestEmailCode(ctx context.Context, publicID string, caller 
 		return err
 	}
 	title := caller.Language.text(event.PublicTitle, event.PublicTitleEn)
-	if err = s.mailer.Send(ctx, emailCodeMessage(caller.Language, display, title, code)); err != nil {
+	if err = s.mailer.SendMail(ctx, display, emailCodeMail(caller.Language, title, displayColor(event.ID, event.Color), code)); err != nil {
 		return apperror.New(http.StatusServiceUnavailable, "mail_unavailable", "The code could not be sent")
 	}
 	return nil

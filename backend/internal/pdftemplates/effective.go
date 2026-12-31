@@ -24,7 +24,7 @@ var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 func (s *Service) builtin(ctx context.Context, kind engine.Kind) engine.Document {
 	doc := engine.Builtin(kind)
 	if kind == engine.KindWiRef && s.branding != nil {
-		SetAccent(&doc, s.branding.EmailIdentity(ctx).PrimaryColor)
+		SetAccent(&doc, s.branding.EmailIdentity(ctx).Colors.Primary)
 	}
 	return doc
 }

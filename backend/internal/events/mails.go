@@ -8,7 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/mail"
+	mailservice "github.com/Basmatireis/Makerspace-Core/backend/internal/mail"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifications"
 	"github.com/google/uuid"
 )
 
@@ -35,38 +36,45 @@ func (l MailLanguage) text(german, english *string) string {
 	return ""
 }
 
-func emailCodeMessage(language MailLanguage, to, title, code string) mail.Message {
+func (l MailLanguage) design() notifications.Language {
+	if l == MailLanguageGerman {
+		return notifications.LanguageGerman
+	}
+	return notifications.LanguageEnglish
+}
+
+// emailCodeMail is the mail with the code that confirms an address for a signup, in the colour of the event.
+func emailCodeMail(language MailLanguage, title, color, code string) notifications.Mail {
 	minutes := int(emailCodeTTL / time.Minute)
+	mail := notifications.Mail{Language: language.design(), Color: color, Kicker: title, Code: code}
 	// On the website the code also signs in (SignInWithEmailCode), wherever it was asked for. The mail says so to
 	// everyone, account or not.
 	if language == MailLanguageGerman {
-		return mail.Message{
-			To:      to,
-			Subject: fmt.Sprintf("Dein Code für %s: %s", title, code),
-			Text: fmt.Sprintf(
-				"Gib diesen Code auf der Seite von %s ein, um deine E-Mail-Adresse zu bestätigen:\n\n%s\n\n"+
-					"Wenn du schon ein Konto hast, kann dich der Code auch anmelden. Gib ihn nicht weiter.\n\n"+
-					"Der Code gilt %d Minuten. Wenn du ihn nicht angefordert hast, ignoriere diese E-Mail.\n",
-				title, code, minutes,
-			),
+		mail.Subject = fmt.Sprintf("%s ist dein Code für %s", code, title)
+		mail.Lead = []notifications.Paragraph{
+			notifications.Plain("Gib den Code auf der Seite des Events ein. Dann ist deine Anmeldung fertig."),
 		}
+		mail.Footnote = fmt.Sprintf(
+			"Er gilt %d Minuten. Wenn du schon ein Konto hast, kann dich der Code auch anmelden. Gib ihn nicht weiter. "+
+				"Du hast ihn nicht angefordert? Dann ignoriere diese E-Mail.", minutes,
+		)
+		return mail
 	}
-	return mail.Message{
-		To:      to,
-		Subject: fmt.Sprintf("Your code for %s: %s", title, code),
-		Text: fmt.Sprintf(
-			"Enter this code on the page of %s to confirm your e-mail address:\n\n%s\n\n"+
-				"If you already have an account, the code can also sign you in. Do not pass it on.\n\n"+
-				"The code is valid for %d minutes. If you did not ask for it, ignore this e-mail.\n",
-			title, code, minutes,
-		),
+	mail.Subject = fmt.Sprintf("%s is your code for %s", code, title)
+	mail.Lead = []notifications.Paragraph{
+		notifications.Plain("Enter the code on the page of the event to finish your signup."),
 	}
+	mail.Footnote = fmt.Sprintf(
+		"It is valid for %d minutes. If you already have an account, the code can also sign you in. Do not pass it on. "+
+			"If you did not ask for it, ignore this e-mail.", minutes,
+	)
+	return mail
 }
 
 // signupConfirmation is what a signup is for: the whole event, one programme item, or one shift, there with a position
 // for helpers.
 type signupConfirmation struct {
-	email, managementURL              string
+	email, managementURL, eventURL    string
 	sessionID, shiftID, requirementID *uuid.UUID
 }
 
@@ -90,12 +98,15 @@ func (s *Service) sendSignupConfirmation(
 	event, err := s.GetPublic(ctx, publicID)
 	if err == nil {
 		failure = "provider_error"
-		err = s.mailer.Send(ctx, confirmationMessage(caller.Language, event, signup, s.location))
+		signup.eventURL = s.publicPageURL(caller, publicID)
+		err = s.mailer.SendMail(
+			ctx, strings.TrimSpace(signup.email), confirmationMail(caller.Language, event, signup, s.location),
+		)
 	}
 	if err == nil {
 		return true
 	}
-	if errors.Is(err, mail.ErrDisabled) {
+	if errors.Is(err, mailservice.ErrDisabled) {
 		failure = "mail_disabled"
 	}
 	attrs := []any{"failure_code", failure}
@@ -106,13 +117,25 @@ func (s *Service) sendSignupConfirmation(
 	return false
 }
 
-func confirmationMessage(
+// publicPageURL is the public page of an event, on the website or in the app, wherever the visitor signs up.
+func (s *Service) publicPageURL(caller Caller, publicID string) string {
+	if caller.WebsiteAddress == "" {
+		return strings.TrimRight(s.cfg.PublicBaseURL.String(), "/") + "/events/public/" + publicID
+	}
+	address := strings.TrimRight(caller.WebsiteAddress, "/") + "/events/" + publicID
+	if caller.Language != "" {
+		address += "?lang=" + string(caller.Language)
+	}
+	return address
+}
+
+// confirmationMail is the mail after a signup: what, when and where, the page of the event and the private link.
+func confirmationMail(
 	language MailLanguage,
 	event PublicEvent,
 	signup signupConfirmation,
 	location *time.Location,
-) mail.Message {
-	german := language == MailLanguageGerman
+) notifications.Mail {
 	title := language.text(&event.Title, event.TitleEn)
 	place := language.text(event.Location, event.LocationEn)
 	startsAt, endsAt := eventPeriod(event)
@@ -144,42 +167,40 @@ func confirmationMessage(
 			startsAt, endsAt = session.StartsAt, session.EndsAt
 		}
 	}
-	period := ""
+	what := []string{title}
+	if shiftName != "" {
+		what = []string{shiftName, item, title}
+	} else if item != "" {
+		what = []string{item, title}
+	}
+	mail := notifications.Mail{
+		Language: language.design(), Color: event.Color, Subject: "You’re in: " + what[0], Headline: "You’re in!",
+		Drawing: "calendar", Action: &notifications.Action{Label: "View event", URL: signup.eventURL},
+		SecondText:   "Can’t make it? Please free your place:",
+		SecondAction: &notifications.Action{Label: "Cancel my place", URL: signup.managementURL},
+		Footnote:     "Don’t forward this e-mail. Anyone with the link can cancel your place.",
+	}
+	if event.Drawing != nil {
+		mail.Drawing = *event.Drawing
+	}
+	whatLabel, whenLabel, whereLabel := "What", "When", "Where"
+	if language == MailLanguageGerman {
+		mail.Subject, mail.Headline = "Du bist dabei: "+what[0], "Du bist\ndabei!"
+		mail.Action.Label, mail.SecondAction.Label = "Zum Event", "Platz absagen"
+		mail.SecondText = "Du kannst doch nicht? Gib deinen Platz bitte frei:"
+		mail.Footnote = "Leite diese E-Mail nicht weiter. Mit dem Link kann jeder deinen Platz absagen."
+		whatLabel, whenLabel, whereLabel = "Was", "Wann", "Wo"
+	}
+	mail.Facts = append(mail.Facts, notifications.BoldFact(whatLabel, what...))
 	if !startsAt.IsZero() {
-		period = mailPeriod(language, startsAt.In(location), endsAt.In(location))
+		mail.Facts = append(mail.Facts, notifications.BoldFact(
+			whenLabel, mailPeriod(language, startsAt.In(location), endsAt.In(location))...,
+		))
 	}
-
-	var text strings.Builder
-	line := func(germanLabel, englishLabel, value string) {
-		if value == "" {
-			return
-		}
-		label := englishLabel
-		if german {
-			label = germanLabel
-		}
-		text.WriteString(label + ": " + value + "\n")
+	if place != "" {
+		mail.Facts = append(mail.Facts, notifications.NewFact(whereLabel, place))
 	}
-	if german {
-		text.WriteString("Du bist dabei!\n\n")
-	} else {
-		text.WriteString("You're in!\n\n")
-	}
-	line("Event", "Event", title)
-	line("Programmpunkt", "Programme item", item)
-	line("Schicht", "Shift", shiftName)
-	line("Wann", "When", period)
-	line("Wo", "Where", place)
-	if german {
-		text.WriteString("\nWenn du doch nicht kommen kannst, sag bitte über diesen Link ab. " +
-			"Dann wird dein Platz für jemand anderen frei:\n\n" + signup.managementURL + "\n\n" +
-			"Der Link ist nur für dich. Wer ihn hat, kann deinen Platz absagen.\n")
-		return mail.Message{To: strings.TrimSpace(signup.email), Subject: "Deine Anmeldung: " + title, Text: text.String()}
-	}
-	text.WriteString("\nIf you can't make it, please cancel with this link, so someone else can take your place:\n\n" +
-		signup.managementURL + "\n\n" +
-		"The link is only for you. Anyone who has it can cancel your place.\n")
-	return mail.Message{To: strings.TrimSpace(signup.email), Subject: "Your signup: " + title, Text: text.String()}
+	return mail
 }
 
 // eventPeriod is the time of the public programme, or of the public shifts when there is no public programme, like in
@@ -211,23 +232,24 @@ var (
 	}
 )
 
-// mailPeriod writes a period; the day of the end is only named when it is another one.
-func mailPeriod(language MailLanguage, startsAt, endsAt time.Time) string {
+// mailPeriod writes a period in lines: the day and the times, or start and end when they are on different days.
+func mailPeriod(language MailLanguage, startsAt, endsAt time.Time) []string {
 	sameDay := startsAt.Format(time.DateOnly) == endsAt.Format(time.DateOnly)
 	if language == MailLanguageGerman {
 		day := func(at time.Time) string {
 			return fmt.Sprintf("%s, %d. %s %d", germanWeekdays[at.Weekday()], at.Day(), germanMonths[at.Month()-1], at.Year())
 		}
 		if sameDay {
-			return fmt.Sprintf("%s, %s bis %s Uhr", day(startsAt), startsAt.Format("15:04"), endsAt.Format("15:04"))
+			return []string{day(startsAt), fmt.Sprintf("%s bis %s Uhr", startsAt.Format("15:04"), endsAt.Format("15:04"))}
 		}
-		return fmt.Sprintf(
-			"%s, %s Uhr bis %s, %s Uhr", day(startsAt), startsAt.Format("15:04"), day(endsAt), endsAt.Format("15:04"),
-		)
+		return []string{
+			fmt.Sprintf("%s, %s Uhr", day(startsAt), startsAt.Format("15:04")),
+			fmt.Sprintf("bis %s, %s Uhr", day(endsAt), endsAt.Format("15:04")),
+		}
 	}
-	const day = "Monday, 2 January 2006, 15:04"
+	const day = "Monday, 2 January 2006"
 	if sameDay {
-		return startsAt.Format(day) + " to " + endsAt.Format("15:04")
+		return []string{startsAt.Format(day), startsAt.Format("15:04") + " to " + endsAt.Format("15:04")}
 	}
-	return startsAt.Format(day) + " to " + endsAt.Format(day)
+	return []string{startsAt.Format(day + ", 15:04"), "to " + endsAt.Format(day+", 15:04")}
 }

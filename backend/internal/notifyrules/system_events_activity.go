@@ -242,6 +242,7 @@ func (e *SystemEvents) TrainingRecorded(ctx context.Context, tx pgx.Tx, personID
 		Recipients:   map[string][]uuid.UUID{"self": {personID}, "trainers": without(trainers, personID)},
 		Subjects:     map[string]string{"training": trainingID.String()},
 		Link:         "/people/" + personID.String(),
+		Mail:         trainingMail(personID, training),
 	})
 }
 
@@ -296,15 +297,9 @@ func (e *SystemEvents) RoleChanged(
 	if err != nil {
 		return err
 	}
-	by := ""
-	actors, err := q.ListPersonIDsOfAccounts(ctx, uuidStrings([]uuid.UUID{actorAccountID}))
+	by, err := e.nameOfAccount(ctx, q, actorAccountID)
 	if err != nil {
-		return fmt.Errorf("resolve actor: %w", err)
-	}
-	if len(actors) > 0 {
-		if by, err = e.nameOf(ctx, q, &actors[0]); err != nil {
-			return err
-		}
+		return err
 	}
 	change := "removed"
 	if assigned {
@@ -422,6 +417,9 @@ func (e *SystemEvents) OpenDaySignup(
 		Recipients: map[string][]uuid.UUID{"self": {personID}, "day_team": without(team, personID)},
 		Subjects:   map[string]string{"open_day": day.OpenDayID.String()},
 		Link:       fmt.Sprintf("/open-days/%s/days/%s", day.PeriodID, day.OpenDayID),
+		Mail: &MailDetails{OpenDay: &OpenDayMail{
+			Kind: openDaySignup, PeriodID: day.PeriodID, OpenDayID: day.OpenDayID,
+		}},
 	})
 }
 
@@ -517,6 +515,8 @@ func (e *SystemEvents) CashCountDifference(ctx context.Context, tx pgx.Tx, count
 			"expected": euros(count.Expected), "counted": euros(count.Counted), "counter": counter,
 		},
 		Recipients: map[string][]uuid.UUID{"counter": uuidPtrList(count.RecordedByPersonID)},
+		Link:       "/orders/payments",
+		Mail:       e.cashCountMail(count, counter),
 	})
 }
 
@@ -646,6 +646,8 @@ type EventInvitation struct {
 	People   []uuid.UUID
 	ByRole   map[uuid.UUID]bool
 	Location *time.Location
+	// Color (#rrggbb) and Drawing are the look of the event, for the mail.
+	Color, Drawing string
 }
 
 // EventInvited raises event_invitation once for each invited person.
@@ -685,6 +687,7 @@ func (e *SystemEvents) EventInvited(ctx context.Context, tx pgx.Tx, invitation E
 			Recipients: map[string][]uuid.UUID{"self": {person}},
 			Subjects:   map[string]string{"event": invitation.EventID.String()},
 			Link:       "/events/" + invitation.EventID.String() + "?invitation=" + invitation.AttendanceID.String(),
+			Mail:       invitationMail(invitation, day, clock),
 		}); err != nil {
 			return err
 		}

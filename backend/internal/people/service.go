@@ -1159,7 +1159,7 @@ func (s *Service) switchMembership(
 		}
 		metadata["countRemovedOpenDayAssignments"] = strconv.Itoa(len(freed))
 		if personID != principal.PersonID {
-			if err := s.notifyFreedOpenDays(ctx, tx, personID, freed); err != nil {
+			if err := s.notifyFreedOpenDays(ctx, tx, principal.PersonID, personID, freed); err != nil {
 				return Person{}, err
 			}
 		}
@@ -1184,7 +1184,7 @@ func (s *Service) switchMembership(
 func (s *Service) notifyFreedOpenDays(
 	ctx context.Context,
 	tx pgx.Tx,
-	personID uuid.UUID,
+	actorID, personID uuid.UUID,
 	freed []peopledb.DeleteUpcomingOpenDayAssignmentsRow,
 ) error {
 	if s.inbox == nil {
@@ -1198,7 +1198,7 @@ func (s *Service) notifyFreedOpenDays(
 		}
 		notice, ok := days[row.OpenDayID]
 		if !ok {
-			notice = &notifyrules.OpenDayNotice{PeriodID: row.PeriodID, OpenDayID: row.OpenDayID}
+			notice = &notifyrules.OpenDayNotice{PeriodID: row.PeriodID, OpenDayID: row.OpenDayID, ActorID: actorID}
 			days[row.OpenDayID] = notice
 			order = append(order, row.OpenDayID)
 		}

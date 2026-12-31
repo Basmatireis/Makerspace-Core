@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"context"
+	"image"
 	"strings"
 	"testing"
 	"time"
@@ -66,26 +67,8 @@ func TestTransactionalMessagesUseConfiguredApplicationName(t *testing.T) {
 	if mail.message.HTML == "" {
 		t.Fatal("HTML part missing")
 	}
-	if !strings.Contains(mail.message.Text, "03.10.2026 14:00") {
+	if !strings.Contains(mail.message.Text, "3 October 2026, 14:00") {
 		t.Fatalf("Vienna date and time format missing from message: %#v", mail.message)
-	}
-}
-
-func TestSecurityNoticeReplacesLegacyMessageName(t *testing.T) {
-	mail := &recordingMail{}
-	service := NewService(mail, fixedName("Open Workshop Portal"))
-	if err := service.SendSecurityNotice(
-		context.Background(),
-		"member@example.test",
-		"Makerspace PIN configured",
-		"Your Makerspace PIN changed.",
-	); err != nil {
-		t.Fatal(err)
-	}
-	if mail.message.Subject != "Open Workshop Portal PIN configured" ||
-		!strings.Contains(mail.message.Text, "Your Open Workshop Portal PIN changed.") ||
-		!strings.Contains(mail.message.HTML, "Your Open Workshop Portal PIN changed.") {
-		t.Fatalf("unexpected security notice: %#v", mail.message)
 	}
 }
 
@@ -116,20 +99,29 @@ func TestSurveyInvitationUsesPublicLinkAndPrivacyCopy(t *testing.T) {
 		"visitor@example.test",
 		"Visit feedback",
 		"opaque-token",
+		true,
 		expiresAt,
 	); err != nil {
 		t.Fatal(err)
 	}
-	if mail.message.To != "visitor@example.test" || mail.message.Subject != "Open Workshop Portal: Visit feedback" {
+	if mail.message.To != "visitor@example.test" || mail.message.Subject != "Visit feedback" {
 		t.Fatalf("unexpected survey message metadata: %#v", mail.message)
 	}
 	for _, expected := range []string{
 		"https://portal.example.test/survey/opaque-token",
-		"stored separately from this delivery record",
+		"Offen bis 20. Oktober 2026. Deine Antwort ist anonym.", "20 October 2026 and anonymous",
 	} {
 		if !strings.Contains(mail.message.Text, expected) {
 			t.Fatalf("survey message missing %q: %#v", expected, mail.message)
 		}
+	}
+	if err := service.SendSurveyInvitation(
+		context.Background(), "visitor@example.test", "Visit feedback", "opaque-token", false, expiresAt,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(mail.message.Text, "anonym") {
+		t.Fatalf("a survey with names promises anonymity: %s", mail.message.Text)
 	}
 }
 
@@ -137,10 +129,14 @@ type brandedNames struct{ fixedName }
 
 func (brandedNames) EmailIdentity(context.Context) branding.EmailIdentity {
 	return branding.EmailIdentity{
-		ApplicationName: "Open Workshop Portal", OrganizationName: "Workshop Club", PrimaryColor: "#8a3ffc",
+		ApplicationName: "Open Workshop Portal", OrganizationName: "Workshop Club", Colors: branding.Colors{Primary: "#8a3ffc"},
 		LogoPath: "/api/v1/public/branding/assets/logo/abc", ImprintURL: "/legal/imprint", ImprintInternal: true,
 		PrivacyURL: "https://example.test/privacy",
 	}
+}
+
+func (brandedNames) DocumentMark(context.Context) branding.DocumentMark {
+	return branding.DocumentMark{Logo: encodePNG(image.NewGray(image.Rect(0, 0, 400, 200)))}
 }
 
 func TestBrandedMessagesUseBrandingConfiguration(t *testing.T) {
@@ -150,13 +146,16 @@ func TestBrandedMessagesUseBrandingConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, expected := range []string{
-		`src="https://portal.example.test/api/v1/public/branding/assets/logo/abc"`,
+		`src="cid:logo@makerspace.mail"`,
 		"#8a3ffc", "Workshop Club", `href="https://portal.example.test/legal/imprint"`, `href="https://example.test/privacy"`,
 		"https://portal.example.test/verify-email#email=m%40example.test&amp;code=ABC23456",
 	} {
 		if !strings.Contains(mail.message.HTML, expected) {
 			t.Fatalf("HTML missing %q: %s", expected, mail.message.HTML)
 		}
+	}
+	if len(mail.message.Inline) != 1 || mail.message.Inline[0].ID != "logo@makerspace.mail" {
+		t.Fatalf("inline images = %+v", mail.message.Inline)
 	}
 	if !strings.Contains(mail.message.Text, "Imprint: https://portal.example.test/legal/imprint") {
 		t.Fatalf("text footer missing legal link: %s", mail.message.Text)
@@ -171,7 +170,8 @@ func TestBrandedMailsLinkTheNotificationSettingsWithoutPersonalData(t *testing.T
 	mail := &recordingMail{}
 	service := NewService(mail, fixedName("Portal"))
 	if err := service.SendNotice(
-		context.Background(), "member@example.test", "Printer error", "Nozzle clog", "/workshop", true,
+		context.Background(), "member@example.test",
+		Notice{Subject: "Printer error", Body: "Nozzle clog", Link: "/workshop", SettingsLink: true},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -189,8 +189,8 @@ func TestBrandedMailsLinkTheNotificationSettingsWithoutPersonalData(t *testing.T
 	}
 
 	withoutBase := &mailWithoutBase{}
-	if err := NewService(withoutBase, fixedName("Portal")).SendSecurityNotice(
-		context.Background(), "member@example.test", "Subject", "Text",
+	if err := NewService(withoutBase, fixedName("Portal")).SendNotice(
+		context.Background(), "member@example.test", Notice{Subject: "Subject", Body: "Text", SettingsLink: true},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestBrandedMailsLinkTheNotificationSettingsWithoutPersonalData(t *testing.T
 func TestNoticesToRecipientsWhoCannotSignInCarryNoSettingsLink(t *testing.T) {
 	mail := &recordingMail{}
 	if err := NewService(mail, fixedName("Portal")).SendNotice(
-		context.Background(), "office@example.test", "Print finished", "Ready", "/workshop", false,
+		context.Background(), "office@example.test", Notice{Subject: "Print finished", Body: "Ready", Link: "/workshop"},
 	); err != nil {
 		t.Fatal(err)
 	}
