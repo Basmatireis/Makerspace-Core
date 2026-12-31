@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Locked, Unknown, Unlocked } from '@carbon/icons-react';
 import type { SupervisorRow } from '../../api/generated/models';
 import { formatDate } from '../../app/dateTime';
@@ -12,15 +13,32 @@ export function InitialsAvatar({ name }: { name: string }) {
   );
 }
 
+/** The person large at the top of the panel: the photo if the viewer may see it, otherwise the initials. */
+export function StaffingPortrait({ row, withPhoto }: { row: SupervisorRow; withPhoto: boolean }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <span className="st-portrait" aria-hidden="true">
+      {withPhoto && row.hasProfileImage && !failed ? (
+        <img src={`/api/v1/people/${row.personId}/profile-image`} alt="" onError={() => setFailed(true)} />
+      ) : (
+        <span>{initialsOf(row.name)}</span>
+      )}
+    </span>
+  );
+}
+
 const ACCESS_ICONS = { yes: Unlocked, no: Locked, unknown: Unknown };
+
+export function AccessIcon({ row }: { row: SupervisorRow }) {
+  const Icon = ACCESS_ICONS[accessState(row)];
+  return <Icon aria-hidden="true" />;
+}
 
 /** The access recorded by hand, with the date it was recorded. */
 export function AccessLabel({ row }: { row: SupervisorRow }) {
-  const state = accessState(row);
-  const Icon = ACCESS_ICONS[state];
   return (
-    <span className={`st-access st-access--${state}`}>
-      <Icon />
+    <span className={`st-access st-access--${accessState(row)}`}>
+      <AccessIcon row={row} />
       <span>
         {accessLabel(row)}
         {row.roomAccess.since && <small>since {formatDate(row.roomAccess.since)}</small>}

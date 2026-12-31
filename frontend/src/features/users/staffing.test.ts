@@ -146,7 +146,7 @@ describe('to-dos', () => {
 
   it('compares the recorded access with what was earned', () => {
     const verdict = (overrides: Partial<StaffingRoomAccess>) => accessVerdict(row({ roomAccess: access(overrides) }));
-    expect(verdict({ hasAccess: null, since: null })).toBe('Does this person have access right now?');
+    expect(verdict({ hasAccess: null, since: null })).toBe('Has access right now?');
     expect(verdict({ hasAccess: false, todo: 'give' })).toBe('Earned, can be given');
     expect(verdict({ earned: false, todo: 'take' })).toBe('No longer earned');
     expect(verdict({ earned: false })).toBe('Keeps it until the sign-up deadline');

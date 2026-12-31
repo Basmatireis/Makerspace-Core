@@ -11,7 +11,7 @@ import { saveBlob } from '../configtransfer/helpers';
 import { useNotify } from '../../app/toasts';
 import { shortDate } from '../dashboard/format';
 import { ExcuseDialog, MembershipDialog, PromoteDialog } from './StaffingDialogs';
-import { StaffingPanel, type PanelCan } from './StaffingPanel';
+import { StaffingPanel, type PanelCan, type PanelTab } from './StaffingPanel';
 import { PanelFrame } from '../../app/components/PanelFrame';
 import { StaffingRulesTab } from './StaffingRulesTab';
 import { StaffingTable } from './StaffingTable';
@@ -50,6 +50,8 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
   // The person page links here with the person to assign.
   const [params] = useSearchParams();
   const [selectedId, setSelectedId] = useState<string | null>(() => params.get('person'));
+  // Stays when another person is picked, so that people can be compared.
+  const [panelTab, setPanelTab] = useState<PanelTab>('access');
   const [membershipChange, setMembershipChange] = useState<{ personId: string; target: Membership } | null>(null);
   const [chosenIds, setChosenIds] = useState<string[]>([]);
   /** The people chosen when the promotion dialog was opened. */
@@ -237,6 +239,8 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
               traineeReadyAfter={rules.traineeReadyAfter}
               currentPersonId={currentUser.person.id}
               can={can}
+              tab={panelTab}
+              onTab={setPanelTab}
               onClose={closePanel}
               onMembership={(target) => setMembershipChange({ personId: selected.personId, target })}
               onExcuse={() => setExcusing(true)}

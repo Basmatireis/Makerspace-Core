@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { SupervisorRow } from '../../api/generated/models';
 import { recordRoomAccess, withdrawRoomAccess } from '../../api/generated/supervisors/supervisors';
@@ -17,6 +18,13 @@ export function focusIfLost(target: HTMLElement | null) {
     if (document.activeElement === null || document.activeElement === document.body)
       target?.focus({ preventScroll: true });
   });
+}
+
+/** A form that takes the place of the button that opened it starts in its first field. */
+export function useFocusOnOpen() {
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => field.current?.focus({ preventScroll: true }), []);
+  return field;
 }
 
 /** Records by hand that room access was given or taken away. The confirmation toast can undo it. */
