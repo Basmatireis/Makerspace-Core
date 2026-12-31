@@ -2387,3 +2387,79 @@ button.wg-offer.is-missing {
   display: grid;
   gap: $spacing-05;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Projects & purchases: a narrow column in front of every row opens a project
+// ---------------------------------------------------------------------------------------------------------------
+
+.wg-spend .wg-line {
+  grid-template-columns: 2.5rem minmax(0, 1fr) 10rem;
+
+  // The colour of the stage stands at the very edge, in front of the column with the arrow.
+  > .wg-lrow {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+
+  > :first-child {
+    border: 0;
+    border-block-end: 1px solid theme.$border-subtle-01;
+    border-inline-start: 3px solid var(--wg-bk, transparent);
+  }
+}
+
+.wg-spend__toggle {
+  display: grid;
+  place-items: center;
+  min-inline-size: 2.5rem;
+  border: 0;
+  background: none;
+  color: theme.$icon-primary;
+
+  &:is(button) {
+    cursor: pointer;
+  }
+
+  &:is(button):hover {
+    background: theme.$layer-hover-02;
+  }
+
+  &:focus-visible {
+    outline: 2px solid theme.$focus;
+    outline-offset: -2px;
+  }
+}
+
+.wg-spend__project svg {
+  margin-inline-end: $spacing-03;
+  vertical-align: -0.1875rem;
+}
+
+.wg-spend .wg-spend__buy {
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+
+  > :last-child {
+    padding-block: $spacing-02;
+    border-block-end: 1px solid theme.$border-subtle-01;
+  }
+}
+
+@media (max-width: 65.98rem) {
+  .wg-spend .wg-line {
+    grid-template-columns: 2rem minmax(0, 1fr);
+
+    > :first-child {
+      grid-row: 1 / span 2;
+      border-block-end: 0;
+    }
+  }
+
+  .wg-spend .wg-line__do {
+    grid-column: 2;
+    margin-inline-start: -$spacing-05;
+  }
+
+  .wg-spend__toggle {
+    min-inline-size: 2rem;
+  }
+}

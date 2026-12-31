@@ -339,8 +339,8 @@ function SharePanel({ period, entry }: { period: WorkingGroupBudgetPeriod; entry
           onChange={(event) => setGiven(event.target.value)}
         />
         <div className="wg-panel-actions">
-          <CarbonLink as={Link} to={`/working-groups/purchases?group=${entry.groupId}`}>
-            Open purchases
+          <CarbonLink as={Link} to={`/working-groups/spending?group=${entry.groupId}`}>
+            Open projects and purchases
           </CarbonLink>
           <Button
             kind="primary"

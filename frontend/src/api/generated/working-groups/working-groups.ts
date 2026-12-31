@@ -876,7 +876,7 @@ export const getCreateWorkingGroupPurchasesUrl = () => {
 }
 
 /**
- * Requires `working_groups.read` and being a member of the group (working_groups.manage is not enough); for a project also being its requester. A purchase of a project belongs to the group of the project; `groupId` is needed without a project. Creates one purchase per item in the open period that contains today (422 `budget_period_missing` when there is none), all with the same `how` and the caller as requester, status `wanted`. In a running project a purchase that fits into what is left of its plan is `approved` at once: the project was approved.
+ * Requires `working_groups.read` and being a member of the group (working_groups.manage is not enough); for a project also being its requester. A purchase of a project belongs to the group of the project; `groupId` is needed without a project. Creates one purchase per item in the open period that contains today (422 `budget_period_missing` when there is none), all with the same `how` and the caller as requester, status `wanted`. Without a project, several items whose sum reaches the project threshold are refused (409 `purchase_needs_project`); a single item that reaches it is created and can be turned into a project. In a running project a purchase that fits into what is left of its plan is `approved` at once: the project was approved.
  * @summary Add purchases
  */
 export const createWorkingGroupPurchases = async (createWorkingGroupPurchasesRequest: CreateWorkingGroupPurchasesRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupPurchaseList> => {

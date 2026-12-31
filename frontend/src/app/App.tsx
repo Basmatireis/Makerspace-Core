@@ -76,8 +76,7 @@ import {
   WorkingGroupsPage,
   WorkingGroupTasksPage,
   ProjectPage,
-  ProjectsPage,
-  PurchasesPage,
+  SpendingPage,
   BudgetPage,
   WorkingGroupsSettingsPage,
   SettingsPage,
@@ -594,21 +593,21 @@ export function App() {
               }
             />
             <Route
-              path="working-groups/purchases"
+              path="working-groups/spending"
               element={
                 <PermissionRoute allOf={['working_groups.read']}>
-                  <PurchasesPage />
+                  <SpendingPage />
                 </PermissionRoute>
               }
             />
-            <Route
-              path="working-groups/projects"
-              element={
-                <PermissionRoute allOf={['working_groups.read']}>
-                  <ProjectsPage />
-                </PermissionRoute>
-              }
-            />
+            {/* Projects and purchases were two pages; links in notifications and bookmarks still open them. */}
+            {['purchases', 'projects'].map((page) => (
+              <Route
+                key={page}
+                path={`working-groups/${page}`}
+                element={<LegacyRedirect from={`/working-groups/${page}`} to="/working-groups/spending" />}
+              />
+            ))}
             <Route
               path="working-groups/projects/:projectId"
               element={
