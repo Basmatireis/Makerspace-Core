@@ -9,7 +9,6 @@ import {
   UnorderedList,
   Pagination,
   Stack,
-  Table,
   TableBody,
   TableCell,
   TableContainer,
@@ -22,6 +21,7 @@ import {
   TableToolbarContent,
   TableToolbarSearch,
 } from '@carbon/react';
+import { StickyHeadTable } from '../../app/components/StickyHeadTable';
 import { Add, UserRole } from '@carbon/icons-react';
 import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -359,7 +359,7 @@ export function UsersPage() {
                     )}
                   </TableToolbarContent>
                 </TableToolbar>
-                <Table {...getTableProps()}>
+                <StickyHeadTable {...getTableProps()}>
                   <TableHead>
                     <TableRow>
                       {canBatchManage && <TableSelectAll {...getSelectionProps()} />}
@@ -418,7 +418,7 @@ export function UsersPage() {
                       </TableRow>
                     ))}
                   </TableBody>
-                </Table>
+                </StickyHeadTable>
                 {rows.length === 0 && (
                   <div className="empty-state">
                     <h2>No people found</h2>

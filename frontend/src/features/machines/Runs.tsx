@@ -4,7 +4,6 @@ import {
   IconButton,
   Link as CarbonLink,
   Pagination,
-  Table,
   TableBody,
   TableCell,
   TableContainer,
@@ -15,6 +14,7 @@ import {
   TableToolbarContent,
   TableToolbarSearch,
 } from '@carbon/react';
+import { StickyHeadTable } from '../../app/components/StickyHeadTable';
 import {
   CheckmarkFilled,
   ErrorFilled,
@@ -189,7 +189,7 @@ export function MachineRuns({ machineId }: { machineId: string }) {
             )}
           </div>
         )}
-        <Table size="lg" aria-label="Runs">
+        <StickyHeadTable size="lg" aria-label="Runs">
           <TableHead>
             <TableRow>
               <TableHeader>Run</TableHeader>
@@ -249,7 +249,7 @@ export function MachineRuns({ machineId }: { machineId: string }) {
               </TableRow>
             ))}
           </TableBody>
-        </Table>
+        </StickyHeadTable>
         {query.isError && <EmptyState title="Runs could not be loaded" description="Reload the page to try again." />}
         {query.isSuccess &&
           query.data.total === 0 &&

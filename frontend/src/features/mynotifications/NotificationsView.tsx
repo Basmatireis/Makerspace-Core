@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Checkbox, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Toggle } from '@carbon/react';
+import { Checkbox, TableBody, TableCell, TableHead, TableHeader, TableRow, Toggle } from '@carbon/react';
+import { StickyHeadTable } from '../../app/components/StickyHeadTable';
 import { Locked } from '@carbon/icons-react';
 import type { NotificationReachingRule, NotificationSettings } from '../../api/generated/models';
 import { ActionRow, ActionRows } from '../../app/components/ActionRows';
@@ -36,7 +37,7 @@ export function NotificationsView({ settings, personName, onConsent, onRule, chi
     .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   return (
     <div className="person-page">
-      <Table size="lg" className="mn-table" aria-label="Notifications">
+      <StickyHeadTable size="lg" className="mn-table" aria-label="Notifications">
         <TableHead>
           <TableRow>
             <TableHeader>{own ? 'You hear about' : `${personName} hears about`}</TableHeader>
@@ -62,7 +63,7 @@ export function NotificationsView({ settings, personName, onConsent, onRule, chi
           </TableBody>
         )}
         {children}
-      </Table>
+      </StickyHeadTable>
       <div className="person-page__side">
         <StackCard title={own ? 'We may write to you about' : `${personName} allows`}>
           <ActionRows label="Consent">

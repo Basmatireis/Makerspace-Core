@@ -1,7 +1,6 @@
 import {
   Button,
   Pagination,
-  Table,
   TableBatchAction,
   TableBatchActions,
   TableBody,
@@ -17,6 +16,7 @@ import {
   TableToolbarSearch,
   Tag,
 } from '@carbon/react';
+import { StickyHeadTable } from '../../app/components/StickyHeadTable';
 import { Download, Locked, Unlocked, UserFollow, WarningFilled } from '@carbon/icons-react';
 import type { SupervisorRow } from '../../api/generated/models';
 import { EmptyState } from '../../app/PageState';
@@ -222,7 +222,7 @@ export function StaffingTable({
           />
         </TableToolbarContent>
       </TableToolbar>
-      <Table aria-label="People this semester" size="xl">
+      <StickyHeadTable aria-label="People this semester" size="xl">
         <TableHead>
           <TableRow>
             {selectable && (
@@ -325,7 +325,7 @@ export function StaffingTable({
             );
           })}
         </TableBody>
-      </Table>
+      </StickyHeadTable>
       {rows.length === 0 && (
         <EmptyState
           title={filtered ? 'No people found' : 'Nobody to staff yet'}

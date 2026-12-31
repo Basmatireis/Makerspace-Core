@@ -8,7 +8,6 @@ import {
   Popover,
   PopoverContent,
   Stack,
-  Table,
   TableBody,
   TableCell,
   TableContainer,
@@ -23,6 +22,7 @@ import {
   TableToolbarSearch,
   Tag,
 } from '@carbon/react';
+import { StickyHeadTable } from '../../app/components/StickyHeadTable';
 import { ArrowRight, CheckmarkFilled, CircleFilled, Filter, Locked } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -542,7 +542,7 @@ export function CategoriesTab() {
                 <FilterPanel categories={allCategories} filters={filters} onChange={setFilters} />
               </TableToolbarContent>
             </TableToolbar>
-            <Table {...getTableProps()} aria-label="Data categories" className="privacy-table">
+            <StickyHeadTable {...getTableProps()} aria-label="Data categories" className="privacy-table">
               <TableHead>
                 <TableRow>
                   <TableExpandHeader aria-label="Expand to see where the data is stored" />
@@ -631,7 +631,7 @@ export function CategoriesTab() {
                   ];
                 })}
               </TableBody>
-            </Table>
+            </StickyHeadTable>
             {filtered.length === 0 && <p className="cds--type-helper-text-01">No data categories match.</p>}
           </TableContainer>
         )}
