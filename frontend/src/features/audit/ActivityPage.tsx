@@ -124,7 +124,7 @@ export function ActivityPage() {
 
   return (
     <PageShell title="Audit Log" width="wide" className="activity-page table-page">
-      <TableContainer>
+      <TableContainer className="list-table">
         <TableToolbar aria-label="Audit Log table toolbar">
           <TableToolbarContent>
             <TableToolbarSearch

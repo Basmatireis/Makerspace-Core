@@ -1,3 +1,4 @@
+import { LIST_PAGE_SIZES } from '../../../app/components/listPageSizes';
 import type {
   LaborordnungStatus,
   PeopleAccountStatusFilter,
@@ -6,7 +7,7 @@ import type {
 } from '../../../api/generated/models';
 import type { DeletionFailure } from '../deletionErrors';
 
-export const PAGE_SIZES = [10, 25, 50, 100];
+export const PAGE_SIZES = LIST_PAGE_SIZES;
 export const EMPTY_PEOPLE: Person[] = [];
 
 export type FilterOption<T extends string> = {

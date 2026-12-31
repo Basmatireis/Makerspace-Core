@@ -324,7 +324,7 @@ function MachineList() {
           )
         }
       >
-        <div className="mc-list" data-guide="workshop-machines-table">
+        <div className="mc-list list-table" data-guide="workshop-machines-table">
           <TableToolbar aria-label="Machines">
             <TableToolbarContent className="mc-toolbar">
               <TableToolbarSearch

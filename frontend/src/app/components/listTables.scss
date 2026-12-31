@@ -1,0 +1,329 @@
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/type' as *;
+@use '@carbon/styles/scss/theme' as theme;
+
+// One look for the lists that make up a page: toolbar, height of the rows, their names and second lines, headings of
+// groups. `list-table` goes on the box around toolbar and table, `list-name` on the cells that name the rows.
+
+// Toolbar: the search takes the width, side actions are plain, only the main action is filled ----------------------------
+
+.wg-card-list .wg-toolbar {
+  gap: 0;
+  padding: 0;
+  min-block-size: 3rem;
+  border-block-end: 0;
+
+  .cds--search .cds--search-input {
+    block-size: 3rem;
+
+    &:not(:focus) {
+      border-block-end-color: transparent;
+    }
+  }
+
+  .cds--search .cds--search-close {
+    block-size: 3rem;
+  }
+
+  .wg-toolbar__actions {
+    gap: 0;
+  }
+
+  .wg-toolbar__note {
+    padding-inline: $spacing-05;
+  }
+
+  .cds--btn {
+    align-items: center;
+    min-block-size: 3rem;
+    padding-block: 0;
+  }
+
+  .cds--btn .cds--btn__icon {
+    inset-block-start: auto;
+    margin-block: 0;
+  }
+
+  .cds--btn--icon-only {
+    justify-content: center;
+    inline-size: 3rem;
+  }
+
+  .cds--btn--tertiary:not(:focus) {
+    border-color: transparent;
+  }
+}
+
+.list-table .cds--table-toolbar,
+.list-table .cds--toolbar-content {
+  block-size: auto;
+  min-block-size: 3rem;
+}
+
+@media (max-width: 41.98rem) {
+  :is(.list-table, .mj-table-container) .cds--table-toolbar .cds--toolbar-content {
+    flex-wrap: wrap;
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+  // Search fills the first row next to the filter icon; the primary button takes its own full-width row.
+  :is(.list-table, .mj-table-container) .cds--table-toolbar .cds--toolbar-content > .cds--search {
+    flex: 1 1 0;
+    inline-size: auto;
+    // Without a minimum a collapsed (expandable) search shrinks to 0 and shares the row with the full-width primary
+    // button, so its icon lands on top of the button.
+    min-inline-size: 3rem;
+    max-inline-size: none;
+  }
+  :is(.list-table, .mj-table-container) .cds--table-toolbar .cds--toolbar-content > .cds--btn--icon-only,
+  :is(.list-table, .mj-table-container) .cds--table-toolbar .cds--toolbar-content > .app-batch-filter {
+    flex: 0 0 auto;
+  }
+  // A section switcher takes the first row of the toolbar; search and actions wrap below it.
+  :is(.list-table, .mj-table-container) .cds--table-toolbar {
+    flex-wrap: wrap;
+  }
+  :is(.list-table, .mj-table-container)
+    .cds--table-toolbar
+    .cds--toolbar-content
+    > .cds--btn:not(.cds--btn--icon-only) {
+    flex: 1 1 100%;
+    inline-size: 100%;
+    max-inline-size: none;
+  }
+  // Menu button in a table toolbar: full width on the toolbar's own row, like a plain primary button.
+  :is(.list-table, .mj-table-container) .cds--table-toolbar .cds--toolbar-content > .cds--menu-button__container {
+    flex: 1 1 100%;
+    inline-size: 100%;
+  }
+  :is(.list-table, .mj-table-container)
+    .cds--table-toolbar
+    .cds--toolbar-content
+    > .cds--menu-button__container
+    > .cds--btn {
+    inline-size: 100%;
+    max-inline-size: none;
+  }
+}
+
+// A wide table scrolls in its own box instead of widening the page.
+.cds--stack-vertical:has(> .list-table) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+// Rows: 3rem with one line of text, 4rem with two ------------------------------------------------------------------------
+
+.list-table .cds--data-table > tbody > tr:not(.mj-group-row, .mc-group, .cds--expandable-row) > td {
+  vertical-align: middle;
+}
+
+.list-table
+  .cds--data-table:has(
+    .mj-cell-stack > :nth-child(2):not(.mj-show-narrow),
+    .ev-cell-stack > :nth-child(2),
+    .od-cell-2,
+    .an-name + small:not(.an-narrow)
+  )
+  > tbody
+  > tr:not(.mj-group-row, .mc-group, .an-open, .cds--expandable-row):has(> td + td) {
+  &,
+  > td {
+    block-size: 4rem;
+  }
+
+  > td {
+    padding-block: $spacing-03;
+  }
+}
+
+// Longer texts keep their distance to the lines between the rows.
+.list-table .cds--data-table > tbody > tr:not(.cds--expandable-row) > td:is(:has(> div + div), :has(> .cds--tag + *)) {
+  padding-block: $spacing-03;
+}
+
+// The name of a row is dark and strong; it stays a link or button and shows that under the pointer.
+.list-table .cds--data-table > tbody > tr > td.list-name {
+  @include type-style('heading-compact-01');
+  color: theme.$text-primary;
+
+  small,
+  .mj-secondary,
+  .ev-secondary {
+    font-weight: 400;
+  }
+
+  a:not(.mj-secondary a),
+  .sales-ref-button,
+  .mj-link-button,
+  .od-cell-2 > :first-child,
+  .st-name > :first-child,
+  .an-name {
+    @include type-style('heading-compact-01');
+    color: theme.$text-primary;
+    text-decoration: none;
+  }
+
+  a:not(.mj-secondary a):hover,
+  .sales-ref-button:hover,
+  .mj-link-button:hover {
+    text-decoration: underline;
+  }
+}
+
+.list-table .cds--data-table > tbody > tr:hover > td.list-name {
+  a:not(.mj-secondary a),
+  .sales-ref-button,
+  .mj-link-button,
+  .an-name {
+    text-decoration: underline;
+  }
+}
+
+.list-table .cds--data-table > tbody > tr > td {
+  .mj-cell-stack > *,
+  .ev-cell-stack > * {
+    white-space: nowrap;
+  }
+
+  .ev-cell-stack > .ev-secondary,
+  .od-cell-2 small {
+    @include type-style('helper-text-01');
+    color: theme.$text-secondary;
+  }
+
+  // A status is never cut.
+  .cds--tag {
+    flex: none;
+    inline-size: max-content;
+    max-inline-size: none;
+    margin-inline: 0;
+  }
+}
+
+// Red text needs more contrast on the grey of a selected or hovered row.
+.list-table .cds--data-table > tbody > tr:is(:hover, .is-selected, .cds--data-table--selected) > td {
+  .ev-overdue,
+  .sales-num--due,
+  .st-warn {
+    color: color-mix(in srgb, #{theme.$text-error} 80%, #{theme.$text-primary});
+  }
+}
+
+// `list-main` takes what the other columns leave, `list-side` a share of it; both shorten their text.
+@media (min-width: 42rem) {
+  .list-table .cds--data-table :is(th, td):is(.list-main, .list-side) {
+    max-inline-size: 0;
+
+    .mj-cell-stack {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .mj-cell-stack > * {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+
+  .list-table .cds--data-table :is(th, td).list-main {
+    inline-size: 32%;
+  }
+
+  .list-table .cds--data-table :is(th, td).list-side {
+    inline-size: 23%;
+  }
+}
+
+@media (max-width: 41.98rem) {
+  .list-table .cds--data-table > tbody > tr > td .mj-cell-stack > * {
+    white-space: normal;
+  }
+}
+
+// Headings of groups: one grey band with a strong title and a quiet number or sum ----------------------------------------
+
+.list-table
+  .cds--data-table
+  > tbody
+  > tr:is(.mj-group-row, .mc-group, .attendance-table__group):is(tr, tr:hover)
+  > :is(td, th) {
+  @include type-style('body-compact-01');
+  block-size: 3rem;
+  padding-block: 0;
+  border: 0;
+  background: theme.$layer-accent-01;
+  color: theme.$text-secondary;
+  text-align: start;
+  vertical-align: middle;
+
+  &.sales-num {
+    text-align: end;
+  }
+
+  strong,
+  h2 {
+    @include type-style('heading-compact-02');
+    color: theme.$text-primary;
+  }
+
+  .mj-secondary {
+    @include type-style('body-compact-01');
+  }
+
+  .inv-head {
+    min-block-size: 3rem;
+  }
+
+  .inv-head svg {
+    inline-size: 2rem;
+    block-size: 2rem;
+  }
+}
+
+.list-table .cds--data-table > tbody > tr:is(.mc-group, .attendance-table__group):is(tr, tr:hover) > th {
+  @include type-style('heading-compact-02');
+  color: theme.$text-primary;
+
+  span {
+    @include type-style('body-compact-01');
+    color: theme.$text-secondary;
+  }
+}
+
+.wg-lweek.wg-lweek,
+.od-week.od-week {
+  @include type-style('heading-compact-02');
+  align-items: center;
+  min-block-size: 3rem;
+  padding-block: 0;
+  border: 0;
+  background: theme.$layer-accent-01;
+  color: theme.$text-primary;
+  text-transform: none;
+
+  small {
+    @include type-style('body-compact-01');
+    color: theme.$text-secondary;
+  }
+}
+
+// The lists of the working groups are no tables, but stand on the same ground under the same head.
+.wg-card-list {
+  .wg-lrow--head {
+    min-block-size: 3rem;
+  }
+
+  .wg-lrow:not(.wg-lrow--head, .is-selected, :hover),
+  .wg-line:not(.wg-line--head, .is-selected, :hover) {
+    background: theme.$layer-01;
+  }
+
+  .wg-line > .wg-lrow:not(.wg-lrow--head) {
+    background: none;
+  }
+
+  .wg-lwhat small {
+    @include type-style('helper-text-01');
+    color: theme.$text-secondary;
+  }
+}

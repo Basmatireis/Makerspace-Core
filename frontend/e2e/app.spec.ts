@@ -954,7 +954,9 @@ test('renders the Staffing people table with to-dos, filters and a person panel'
   await expect(alan.getByText('1 of 3')).toBeVisible();
   await expect(alan.getByText('Nothing coming up')).toBeVisible();
   await expect(alan.getByText('Lab rules not confirmed')).toBeVisible();
-  await expect(page.locator('.st-table .cds--pagination')).toContainText('1–2 of 2 items');
+  // Everybody fits on one page, so there is no paging bar.
+  await expect(table.getByRole('row')).toHaveCount(3);
+  await expect(page.locator('.st-table .cds--pagination')).toHaveCount(0);
   await expectNoHorizontalPageOverflow(page);
 
   // A quick filter narrows the table to its people; the Filters button shows a red count.
@@ -1504,8 +1506,8 @@ test('shows an accessible destructive confirmation before deleting a custom role
   expect(filterBounds.x).toBeLessThan(discardBounds.x);
   expect(discardBounds.x).toBeLessThan(saveBounds.x);
   expect(saveBounds.x).toBeLessThan(createBounds.x);
+  // The search is open from the start and fills the room up to the filter; focus moves nothing.
   await page.getByRole('searchbox', { name: 'Search permissions' }).focus();
-  await expect(page.locator('.roles-toolbar__search')).toHaveClass(/cds--toolbar-search-container-active/);
   const [expandedSearchBounds, expandedFilterBounds] = await Promise.all([
     page.locator('.roles-toolbar__search').boundingBox(),
     page.getByRole('button', { name: 'Filter permissions' }).boundingBox(),

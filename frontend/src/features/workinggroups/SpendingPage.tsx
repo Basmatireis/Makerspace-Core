@@ -1,3 +1,4 @@
+import { Add } from '@carbon/icons-react';
 import { useMemo, useRef, useState } from 'react';
 import { Button, InlineNotification, Modal, OverflowMenu, OverflowMenuItem, Search } from '@carbon/react';
 import { useQuery } from '@tanstack/react-query';
@@ -411,7 +412,7 @@ export function SpendingPage() {
               <div className="wg-toolbar__search">
                 <Search
                   id="wg-spending-search"
-                  size="md"
+                  size="lg"
                   labelText="Search projects and purchases"
                   placeholder="Search"
                   value={search}
@@ -440,7 +441,7 @@ export function SpendingPage() {
                   </OverflowMenu>
                 )}
                 {requestGroups.length > 0 ? (
-                  <Button kind="primary" size="md" onClick={() => request.open({})}>
+                  <Button kind="primary" size="md" renderIcon={Add} onClick={() => request.open({})}>
                     New request
                   </Button>
                 ) : mayChangeThings(currentUser) ? (

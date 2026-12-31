@@ -1,3 +1,4 @@
+import { Add } from '@carbon/icons-react';
 import {
   Button,
   DataTable,
@@ -210,11 +211,13 @@ export function ActivitiesTab() {
     <Stack gap={5}>
       <DataTable rows={rows} headers={headers}>
         {({ rows: tableRows, headers: tableHeaders, getTableProps, getHeaderProps, getRowProps }) => (
-          <TableContainer>
+          <TableContainer className="list-table">
             {canManage && (
               <TableToolbar>
                 <TableToolbarContent>
-                  <Button onClick={() => setEditing('new')}>Add activity</Button>
+                  <Button renderIcon={Add} onClick={() => setEditing('new')}>
+                    Add activity
+                  </Button>
                 </TableToolbarContent>
               </TableToolbar>
             )}

@@ -96,6 +96,7 @@ function TrainingsPanel() {
       <DataTable rows={rows} headers={headers}>
         {({ rows: tableRows, headers: tableHeaders, getHeaderProps, getRowProps, getTableProps }) => (
           <TableContainer
+            className="list-table"
             title="Trainings"
             description="People's training status is set on their person page. Deactivate trainings that are no longer given."
           >
@@ -126,7 +127,7 @@ function TrainingsPanel() {
                   const training = byId.get(row.id)!;
                   return (
                     <TableRow {...getRowProps({ row })} key={row.id}>
-                      <TableCell>{training.name}</TableCell>
+                      <TableCell className="list-name">{training.name}</TableCell>
                       <TableCell>
                         <div className="competency-tags">
                           {training.competencyIds.map((id) => (
@@ -224,6 +225,7 @@ function CategoriesPanel() {
       <DataTable rows={rows} headers={headers}>
         {({ rows: tableRows, headers: tableHeaders, getHeaderProps, getRowProps, getTableProps }) => (
           <TableContainer
+            className="list-table"
             title="Competencies"
             description="What open days publicly offer, derived from the trainings of assigned supervisors. Never shows who trains."
           >
@@ -254,7 +256,7 @@ function CategoriesPanel() {
                   const category = byId.get(row.id)!;
                   return (
                     <TableRow {...getRowProps({ row })} key={row.id}>
-                      <TableCell>
+                      <TableCell className="list-name">
                         <span className="competency-name">
                           <CompetencyIconView
                             icon={category.websiteIcon ?? suggestedLook(category.name).icon}

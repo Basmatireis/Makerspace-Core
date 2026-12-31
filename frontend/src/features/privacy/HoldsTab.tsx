@@ -1,3 +1,4 @@
+import { Add } from '@carbon/icons-react';
 import {
   Button,
   DataTable,
@@ -247,7 +248,7 @@ export function HoldsTab() {
       )}
       <DataTable rows={rows} headers={headers}>
         {({ rows: tableRows, headers: tableHeaders, getTableProps, getHeaderProps, getRowProps }) => (
-          <TableContainer>
+          <TableContainer className="list-table">
             <TableToolbar>
               <TableToolbarContent>
                 <TableToolbarSearch
@@ -258,7 +259,7 @@ export function HoldsTab() {
                   onChange={(event) => setSearch(typeof event === 'string' ? event : event.target.value)}
                 />
                 {canManage && (
-                  <Button disabled={categoryList.length === 0} onClick={() => setPlacing(true)}>
+                  <Button renderIcon={Add} disabled={categoryList.length === 0} onClick={() => setPlacing(true)}>
                     Place hold
                   </Button>
                 )}

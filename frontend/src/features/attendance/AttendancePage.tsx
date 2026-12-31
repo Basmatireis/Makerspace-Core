@@ -156,7 +156,7 @@ export function AttendancePage() {
           )
         }
       >
-        <div className="attendance-list">
+        <div className="attendance-list list-table">
           <div className="attendance-find">
             {canFind && (
               <Search

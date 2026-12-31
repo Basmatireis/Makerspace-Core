@@ -124,7 +124,7 @@ export function LaborordnungPage() {
               ]}
             >
               {({ rows, headers, getTableProps, getHeaderProps, getRowProps }) => (
-                <TableContainer>
+                <TableContainer className="list-table">
                   <Table {...getTableProps()}>
                     <TableHead>
                       <TableRow>

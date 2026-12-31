@@ -1,7 +1,6 @@
 import {
   DataTable,
   Link,
-  Pagination,
   Table,
   TableBody,
   TableCell,
@@ -14,6 +13,7 @@ import {
   TableRow,
   Tag,
 } from '@carbon/react';
+import { ListPagination } from '../../app/components/ListPagination';
 import { useQuery } from '@tanstack/react-query';
 import { Fragment } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
@@ -140,11 +140,9 @@ function ChannelIcons({ channels }: { channels: NotificationActivityFiring['chan
   );
 }
 
-const pageSizes = [10, 25, 50];
-
 /** Every time a rule fired, newest first, with the people it reached. */
 export function ActivityTab() {
-  const table = useServerTableState('activity-', { key: 'when', direction: 'DESC' }, pageSizes);
+  const table = useServerTableState('activity-', { key: 'when', direction: 'DESC' });
   const ruleId = table.url.get('rule') || undefined;
   const rules = useQuery(rulesQuery());
   const activity = useQuery(activityQuery({ ruleId, page: table.page, pageSize: table.pageSize }));
@@ -188,7 +186,7 @@ export function ActivityTab() {
               headers={headers}
             >
               {({ rows, headers: tableHeaders, getRowProps, getTableProps }) => (
-                <TableContainer className="mj-table-container">
+                <TableContainer className="mj-table-container list-table">
                   <Table {...getTableProps()} aria-label="Notification activity">
                     <TableHead>
                       <TableRow>
@@ -262,10 +260,9 @@ export function ActivityTab() {
                       description="Rules show up here every time they fire, for 90 days."
                     />
                   )}
-                  <Pagination
+                  <ListPagination
                     page={table.page}
                     pageSize={table.pageSize}
-                    pageSizes={pageSizes}
                     totalItems={data.total}
                     onChange={({ page, pageSize }) => table.url.set({ page: String(page), pageSize: String(pageSize) })}
                   />

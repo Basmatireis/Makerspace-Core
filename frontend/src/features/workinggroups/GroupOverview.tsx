@@ -185,6 +185,7 @@ function PinboardTable({
     },
     {
       key: 'message',
+      name: true,
       header: 'Message',
       className: 'wg-pin__msg',
       render: (row) => (

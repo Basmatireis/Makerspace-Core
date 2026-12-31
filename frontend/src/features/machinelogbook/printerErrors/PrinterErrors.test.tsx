@@ -405,7 +405,7 @@ describe('Settings › Machine setup › Printer error codes', () => {
     expect(within(table).getByText('Bed loose')).toBeInTheDocument();
     expect(screen.getByText(/of 60 items/)).toBeInTheDocument();
     expect(requests[0].get('page')).toBe('1');
-    expect(requests[0].get('pageSize')).toBe('10');
+    expect(requests[0].get('pageSize')).toBe('25');
     expect(requests[0].has('search')).toBe(false);
 
     await user.type(screen.getByPlaceholderText('Search printer error catalog'), 'nozzle');
