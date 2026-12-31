@@ -46,7 +46,7 @@ import { usesCameraContent, visibleWidgets } from './widgets';
 export function DisplayDetailPage() {
   const { displayId = '' } = useParams();
   const query = useQuery(displayQuery(displayId));
-  const crumbs = [{ label: 'Displays', to: signagePaths.displays }];
+  const crumbs = [{ label: 'Signage', to: signagePaths.displays }];
   if (query.isPending) return <PagePlaceholder label="Loading display" />;
   if (query.isError) {
     const missing = query.error instanceof ApiError && query.error.status === 404;

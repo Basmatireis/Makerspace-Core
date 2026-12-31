@@ -2,7 +2,7 @@ import { Tag } from '@carbon/react';
 import type { SignageDisplay } from '../../api/generated/models';
 import { Overlay } from './render/Overlay';
 import { SceneRenderer, ScreenFrame } from './render/SceneRenderer';
-import { pluralize, relativeTime } from './helpers';
+import { relativeTime } from './helpers';
 import type { PublishedView } from './publishedView';
 
 export function StatusTag({
@@ -33,26 +33,6 @@ export function StatusTag({
         {display.lastHeartbeatAt ? `last seen ${relativeTime(display.lastHeartbeatAt, now)}` : 'never seen'}
       </span>
     </div>
-  );
-}
-
-export function PublicationTag({ display }: { display: Pick<SignageDisplay, 'publishedRevision' | 'pendingChanges'> }) {
-  if (display.publishedRevision === null)
-    return (
-      <Tag type="warm-gray" size="md">
-        Not published
-      </Tag>
-    );
-  if (display.pendingChanges.length === 0)
-    return (
-      <Tag type="green" size="md">
-        Up to date
-      </Tag>
-    );
-  return (
-    <Tag type="warm-gray" size="md">
-      {pluralize(display.pendingChanges.length, 'unpublished change')}
-    </Tag>
   );
 }
 

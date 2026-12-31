@@ -89,17 +89,14 @@ export const StatisticsPage = lazy(() =>
 export const RecycleBinPage = lazy(() =>
   import('../features/machinelogbook/RecycleBinPage').then(({ RecycleBinPage }) => ({ default: RecycleBinPage })),
 );
-export const SignageDisplaysPage = lazy(() =>
-  import('../features/signage/DisplaysPage').then(({ DisplaysPage }) => ({ default: DisplaysPage })),
+export const SignagePage = lazy(() =>
+  import('../features/signage/SignagePage').then(({ SignagePage }) => ({ default: SignagePage })),
 );
 export const SignageDisplayDetailPage = lazy(() =>
   import('../features/signage/DisplayDetailPage').then(({ DisplayDetailPage }) => ({ default: DisplayDetailPage })),
 );
 export const SignageGroupDetailPage = lazy(() =>
   import('../features/signage/GroupDetailPage').then(({ GroupDetailPage }) => ({ default: GroupDetailPage })),
-);
-export const SignageContentPage = lazy(() =>
-  import('../features/signage/ContentPage').then(({ ContentPage }) => ({ default: ContentPage })),
 );
 export const SignageSceneEditorPage = lazy(() =>
   import('../features/signage/SceneEditorPage').then(({ SceneEditorPage }) => ({ default: SceneEditorPage })),

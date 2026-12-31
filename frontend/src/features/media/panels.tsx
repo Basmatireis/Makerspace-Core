@@ -282,7 +282,7 @@ export function FolderPanel({
             </p>
           </>
         ) : (
-          <p className="md-quiet">No screen shows this folder. Choose it in a slideshow under Screens.</p>
+          <p className="md-quiet">No screen shows this folder. Choose it in a slideshow under Signage › Screens.</p>
         )}
       </DetailPanelSection>
       <DirectField
