@@ -39,6 +39,7 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ### Changed
 
+- **Shared links to the app look better.** Messengers such as WhatsApp show a wide picture with a short text instead of the logo in full size. It is the same for every page, so nothing from behind the sign-in shows. The picture is `frontend/public/brand/link-preview.jpg`.
 - **Displays and Screens are one page, Signage.** Communication › Signage has both as tabs. Displays shows every display with the picture it was last reported to show, greyed out while it is offline, its status and why it shows that; the members of a group stand together under the name of the group. A display can be renamed there too. Screens are sorted by shape and name the displays they fit and the ones they are on now. The addresses stay the same.
 - **Website is now called Articles.** The page under Communication with the posts of the public website has the name of what is on it, and the app says article instead of post there. The address, the permissions and Settings › Website keep their names.
 - **Table heads stay in view.** On wide windows the head of long lists (audit log, people, staffing, jobs, runs, payments, orders, events, notification settings, data categories and every other searchable list) stays below the header while the page scrolls, as in the inventory. The tables to choose material or jobs in a dialog keep their head too. A table wider than its space still scrolls sideways, and its head scrolls along.

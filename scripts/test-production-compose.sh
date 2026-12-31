@@ -111,6 +111,8 @@ index_headers=$(curl --fail --silent --show-error --dump-header - --output /dev/
 printf '%s\n' "$index_headers" | grep -i '^Cache-Control: no-cache' >/dev/null
 
 index_html=$(curl --fail --silent --show-error "$frontend_url/")
+# The picture for shared links needs a full address, which nginx fills in.
+printf '%s\n' "$index_html" | grep -E 'property="og:image" content="https?://[^/_"]+/brand/link-preview\.jpg"' >/dev/null
 asset_path=$(printf '%s\n' "$index_html" | grep -Eo '/assets/[^" ]+\.(js|css)' | head -n 1)
 test -n "$asset_path"
 asset_headers=$(curl --fail --silent --show-error --header 'Accept-Encoding: gzip' --dump-header - --output /dev/null "$frontend_url$asset_path")
