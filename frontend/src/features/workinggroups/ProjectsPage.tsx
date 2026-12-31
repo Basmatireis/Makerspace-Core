@@ -9,7 +9,7 @@ import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWith
 import { PageShell } from '../../app/PageShell';
 import { EmptyState, ErrorState, InlineLoadingState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
-import { hasPermission, PermissionId } from '../auth/permissions';
+import { hasPermission, mayChangeThings, PermissionId } from '../auth/permissions';
 import { PageSectionTabs } from '../machinelogbook/components/machineParts';
 import { formatCents, toCents } from '../orders/money';
 import { BudgetCard, type Figures } from './BudgetParts';
@@ -48,7 +48,7 @@ export function ProjectsPage() {
   const groups = useMemo(() => orderGroups(groupsQuery.data?.items ?? []), [groupsQuery.data]);
   const own = groups.filter((group) => group.isMember || group.isLead);
   const visibleGroups = everyGroup ? groups : own;
-  const leadable = manage ? groups : own;
+  const leadable = manage ? groups : mayChangeThings(currentUser) ? own : [];
   const requested = params.get('group');
   // A project without a working group is only found under "All groups".
   const mineQuery = useQuery({ ...projectsOptions({}), enabled: !everyGroup && own.length > 0 });
@@ -332,9 +332,9 @@ export function ProjectsPage() {
                 <Button kind="primary" size="md" onClick={() => start.open(true)}>
                   Start a project
                 </Button>
-              ) : (
+              ) : mayChangeThings(currentUser) ? (
                 <span className="wg-muted wg-toolbar__note">Only members of a working group can start projects.</span>
-              )}
+              ) : null}
             </div>
           </div>
           {projectsQuery.data?.truncated && (

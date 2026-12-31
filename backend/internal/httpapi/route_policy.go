@@ -128,6 +128,9 @@ type routePolicy struct {
 	// restrictedAllowed names, per operation, the session restriction that may still use it
 	// (`x-restricted-session: <restriction>` in the contract). Operations without it refuse every restricted session.
 	restrictedAllowed map[string]string
+	// withoutRoomAccess lists the operations that change something and that somebody recorded without room access may
+	// still use (`x-without-room-access: true` in the contract).
+	withoutRoomAccess map[string]bool
 	// kioskStaff lists the operations of a kiosk's unlocked staff area: every security requirement names
 	// kioskStaffCookie, so they need the kiosk's device credential and its unlock, never a staff session.
 	kioskStaff map[string]bool
@@ -146,6 +149,7 @@ type websiteAccess struct {
 const (
 	mfaSetupAllowedExtension   = "x-mfa-setup-allowed"
 	restrictedSessionExtension = "x-restricted-session"
+	withoutRoomAccessExtension = "x-without-room-access"
 	kioskStaffScheme           = "kioskStaffCookie"
 	websiteKeyScheme           = "websiteKey"
 	websiteSessionScheme       = "websiteSession"
@@ -154,7 +158,7 @@ const (
 func newRoutePolicy(spec *openapi3.T) routePolicy {
 	policy := routePolicy{
 		sessionless: map[string]bool{}, rawBinary: map[string]bool{}, mfaSetupAllowed: map[string]bool{},
-		restrictedAllowed: map[string]string{}, kioskStaff: map[string]bool{}, website: map[string]websiteAccess{},
+		restrictedAllowed: map[string]string{}, withoutRoomAccess: map[string]bool{}, kioskStaff: map[string]bool{}, website: map[string]websiteAccess{},
 	}
 	for path, item := range spec.Paths.Map() {
 		for method, operation := range item.Operations() {
@@ -169,6 +173,7 @@ func newRoutePolicy(spec *openapi3.T) routePolicy {
 			policy.rawBinary[key] = hasOnlyBinaryBody(operation)
 			allowed, _ := operation.Extensions[mfaSetupAllowedExtension].(bool)
 			policy.mfaSetupAllowed[key] = allowed
+			policy.withoutRoomAccess[key], _ = operation.Extensions[withoutRoomAccessExtension].(bool)
 			if restriction, ok := operation.Extensions[restrictedSessionExtension].(string); ok && restriction != "" {
 				policy.restrictedAllowed[key] = restriction
 			}
@@ -268,6 +273,13 @@ func (p routePolicy) allowsDuringMFASetup(ctx context.Context) bool {
 func (p routePolicy) allowsRestriction(ctx context.Context, restriction auth.SessionRestriction) bool {
 	allowed, ok := p.restrictedAllowed[requestRoute(ctx)]
 	return ok && allowed == string(restriction)
+}
+
+// allowsWithoutRoomAccess reports whether somebody recorded without room access may send the request: every request that
+// only reads, and the changes the contract marks. A new operation is closed to them until it carries the marker. It
+// covers what the permissions cannot, such as the rights that come with being in a working group.
+func (p routePolicy) allowsWithoutRoomAccess(ctx context.Context, method string) bool {
+	return !isUnsafeMethod(method) || p.withoutRoomAccess[requestRoute(ctx)]
 }
 
 func (p routePolicy) requiresKioskStaff(ctx context.Context) bool {

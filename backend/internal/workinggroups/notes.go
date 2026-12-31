@@ -38,7 +38,7 @@ func (s *Service) ListNotes(ctx context.Context, p authorization.Principal, grou
 		items = append(items, Note{
 			ID: row.ID, GroupID: row.GroupID, GroupName: row.GroupName, Public: row.IsPublic, Text: row.Text,
 			CreatedAt: row.CreatedAt, Author: personRef(row.AuthorPersonID, row.AuthorDisplayName),
-			CanDelete: row.CanDelete != nil && *row.CanDelete,
+			CanDelete: row.CanDelete != nil && *row.CanDelete && !p.RoomAccessWithdrawn,
 		})
 	}
 	return items, nil
@@ -95,7 +95,7 @@ func (s *Service) CreateNote(
 		result = Note{
 			ID: row.ID, GroupID: row.GroupID, GroupName: row.GroupName, Public: row.IsPublic, Text: row.Text,
 			CreatedAt: row.CreatedAt, Author: personRef(row.AuthorPersonID, row.AuthorDisplayName),
-			CanDelete: row.CanDelete != nil && *row.CanDelete,
+			CanDelete: row.CanDelete != nil && *row.CanDelete && !p.RoomAccessWithdrawn,
 		}
 		return nil
 	})

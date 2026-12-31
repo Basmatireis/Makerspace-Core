@@ -290,6 +290,7 @@ func (s *Server) GetCurrentUser(
 			ManagedDevice:           device, DelegablePermissionGrants: delegable,
 			LaborordnungStatus:          laborordnungStatusDTO(laborStatus),
 			NotificationConsentRequired: &consentRequired,
+			RoomAccessWithdrawn:         &principal.RoomAccessWithdrawn,
 			Session: openapi.SessionContext{
 				IdleExpiresAt:          authenticated.IdleExpiresAt,
 				AbsoluteExpiresAt:      authenticated.AbsoluteExpiresAt,

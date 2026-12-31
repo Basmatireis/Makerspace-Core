@@ -34,7 +34,7 @@ export const staffingGuides: GuideDefinition[] = [
       {
         id: 'todos',
         title: 'What is to do',
-        body: 'Above the table you see who has earned room access again, who no longer has, and which trainees are ready for supervisor. A list disappears when nobody is on it.\n\nThe app does not open doors: change the access in the access system, then record it here.',
+        body: 'Above the table you see who has earned room access again, who no longer has, and which trainees are ready for supervisor. A list disappears when nobody is on it.\n\nThe app does not open doors: change the access in the access system, then record it here. Somebody recorded without access can only read in the app and sign up for open days and events.',
         target: '.st-todos',
         placement: 'bottom',
         highlight: 'element',

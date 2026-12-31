@@ -8,6 +8,7 @@ import { formatDate } from '../../app/dateTime';
 import { PageShell } from '../../app/PageShell';
 import { ErrorState, InlineLoadingState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
+import { mayChangeThings } from '../auth/permissions';
 import { purchasesOptions } from './financeQueries';
 import { LinkedTasks } from './LinkParts';
 import { AdvanceCard, ConceptCard, FormCard } from './ProjectCards';
@@ -81,9 +82,10 @@ function ProjectView({ project }: { project: WorkingGroupProject }) {
   const { finance } = actions;
   const viewer = useMemo(() => ({ personId: me.person.id, finance }), [me.person.id, finance]);
   const purchaseActions = usePurchaseActions({ all: purchasesQuery.data?.items ?? [], viewer });
-  const canBuy = project.groupId
-    ? Boolean(group?.isMember) || canManageWorkingGroups(me)
-    : project.requester?.personId === me.person.id || canManageWorkingGroups(me);
+  const canBuy =
+    canManageWorkingGroups(me) ||
+    (mayChangeThings(me) &&
+      (project.groupId ? Boolean(group?.isMember) : project.requester?.personId === me.person.id));
   const hasMenu = project.canSubmit || finance || project.canStop || project.canDelete;
 
   return (

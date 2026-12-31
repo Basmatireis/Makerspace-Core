@@ -1,6 +1,8 @@
 package integration_test
 
 import (
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -182,5 +184,94 @@ func TestRoomAccessRulesStayUnchangedWhenLeftOut(t *testing.T) {
 	unchanged, err := e.staffing.UpdateRules(ctx, e.master, defaultRulesInput(2), nil)
 	if err != nil || unchanged.RoomAccess != *input.RoomAccess {
 		t.Fatalf("rules after leaving room access out = %+v, %v", unchanged, err)
+	}
+}
+
+// Somebody recorded without room access keeps reading and signing up; every other change is refused, also what being
+// in a working group allows. Without a record, and for the master role, nothing changes.
+func TestRecordedWithoutRoomAccessOnlyReadsAndSignsUp(t *testing.T) {
+	pool := migratedPoolMode(t, pgx.QueryExecModeCacheStatement)
+	e := newStaffingEnvWith(t, pool)
+	const origin = "http://makerspace.example.test"
+	server := newManagedDeviceHTTPServer(t, pool, origin)
+	defer server.Close()
+
+	manager := e.person("limit-manager", e.role("Access manager", nil, authorization.OpenDaysManage).ID)
+	staffRole := e.role("Limited staff", nil, authorization.WebSignIn, authorization.WorkingGroupsRead,
+		authorization.OrdersRead, authorization.OrdersWrite, authorization.EventsRead, authorization.EventsSignup)
+	account := seedAccount(t, pool, "limit-staff", false)
+	master := seedAccount(t, pool, "limit-master", true)
+	groupID := ids.New()
+	e.exec(`INSERT INTO person_roles(person_id,role_id) VALUES($1,$2)`, account.personID, staffRole.ID)
+	e.exec(`INSERT INTO working_groups(id,name) VALUES($1,'Limited group')`, groupID)
+	e.exec(`INSERT INTO working_group_members(group_id,person_id,is_lead,joined_at) VALUES($1,$2,true,now())`, groupID, account.personID)
+
+	call := func(who seededAccount, method, path, body string) (int, string) {
+		t.Helper()
+		sessionToken, csrfToken := insertTestSession(t, pool, who)
+		request, err := http.NewRequestWithContext(testContext(t), method, server.URL+"/api/v1"+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set("Origin", origin)
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("X-CSRF-Token", csrfToken)
+		request.AddCookie(&http.Cookie{Name: "makerspace_session", Value: sessionToken})
+		request.AddCookie(&http.Cookie{Name: "makerspace_csrf", Value: csrfToken})
+		response, err := server.Client().Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		content, err := io.ReadAll(response.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return response.StatusCode, string(content)
+	}
+	pin := func(who seededAccount) (int, string) {
+		return call(who, http.MethodPost, "/working-group-notes", `{"groupId":"`+groupID.String()+`","public":false,"text":"Hello"}`)
+	}
+
+	if status, body := pin(account); status != http.StatusCreated {
+		t.Fatalf("not recorded must restrict nothing: %d %s", status, body)
+	}
+	if _, err := e.staffing.RecordRoomAccess(
+		testContext(t), manager, []uuid.UUID{account.personID, master.personID}, false, "", nil,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := pin(account); status != http.StatusForbidden || !strings.Contains(body, "room_access_required") {
+		t.Fatalf("the lead of a group without room access pinned a note: %d %s", status, body)
+	}
+	if status, body := call(account, http.MethodPost, "/orders", `{}`); status != http.StatusForbidden {
+		t.Fatalf("an order without room access: %d %s", status, body)
+	}
+	if status, body := call(account, http.MethodGet, "/orders", ""); status != http.StatusOK {
+		t.Fatalf("reading orders: %d %s", status, body)
+	}
+	status, body := call(account, http.MethodGet, "/working-groups/"+groupID.String(), "")
+	if status != http.StatusOK || !strings.Contains(body, `"canEdit":false`) {
+		t.Fatalf("reading the own group: %d %s", status, body)
+	}
+	_, body = call(account, http.MethodGet, "/auth/me", "")
+	if !strings.Contains(body, `"roomAccessWithdrawn":true`) || !strings.Contains(body, `"events.signup"`) ||
+		strings.Contains(body, `"permissions":[`) && strings.Contains(body, `"orders.write"`) {
+		t.Fatalf("own permissions: %s", body)
+	}
+	// The request passes to the event service, which does not know this event.
+	path := "/events/" + ids.New().String() + "/attendance/" + ids.New().String() + "/register"
+	if status, body := call(account, http.MethodPost, path, ""); status != http.StatusNotFound {
+		t.Fatalf("registering for an event: %d %s", status, body)
+	}
+	if _, body := call(master, http.MethodGet, "/auth/me", ""); !strings.Contains(body, `"roomAccessWithdrawn":false`) {
+		t.Fatalf("the master role must stay unrestricted: %s", body)
+	}
+
+	if _, err := e.staffing.RecordRoomAccess(testContext(t), manager, []uuid.UUID{account.personID}, true, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := pin(account); status != http.StatusCreated {
+		t.Fatalf("access given again must restore everything: %d %s", status, body)
 	}
 }

@@ -358,6 +358,7 @@ paths:
     put:
       tags: [Authentication]
       operationId: enableOwnEmailCode
+      x-without-room-access: true
       summary: Turn on sign-in with an emailed code for the current account
       description: |
         Requires `accounts.email_code.manage.self` and a sign-in at `normal` assurance within the last ten minutes
@@ -374,6 +375,7 @@ paths:
     delete:
       tags: [Authentication]
       operationId: disableOwnEmailCode
+      x-without-room-access: true
       summary: Turn off sign-in with an emailed code for the current account
       description: |
         Requires `accounts.email_code.manage.self` and a sign-in at `normal` assurance within the last ten minutes.
@@ -417,6 +419,7 @@ paths:
     delete:
       tags: [Authentication]
       operationId: removeOwnKioskStaffPin
+      x-without-room-access: true
       summary: Remove the current account's staff PIN for entrance kiosks
       description: Needs only a session; removing the PIN takes authority away. Removing a PIN that is not set succeeds.
       security:
@@ -431,6 +434,7 @@ paths:
     post:
       tags: [Authentication]
       operationId: logout
+      x-without-room-access: true
       summary: Revoke the current session
       x-mfa-setup-allowed: true
       x-restricted-session: notification_settings
@@ -605,6 +609,7 @@ paths:
     post:
       tags: [Authentication]
       operationId: reauthenticate
+      x-without-room-access: true
       summary: Prove the current password (and second factor) again for the current session
       description: |
         Step-up reauthentication without a new session. The password is always required. An account with a second
@@ -638,6 +643,7 @@ paths:
     post:
       tags: [Authentication]
       operationId: startPasskeyReauthentication
+      x-without-room-access: true
       summary: Start a passkey assertion that reauthenticates the current session
       security: [{sessionCookie: [], csrfHeader: []}]
       x-mfa-setup-allowed: true
@@ -658,6 +664,7 @@ paths:
     post:
       tags: [Authentication]
       operationId: completePasskeyReauthentication
+      x-without-room-access: true
       summary: Reauthenticate the current session with a passkey
       description: A verified passkey assertion with user verification is a `strong_mfa` proof; the session becomes `strong_mfa` and `authenticatedAt` becomes now.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -705,6 +712,7 @@ paths:
     post:
       tags: [Authentication]
       operationId: startTotpEnrollment
+      x-without-room-access: true
       summary: Start enrolling an authenticator app (TOTP)
       description: |
         Needs a staff session with `normal` or higher authentication within the last ten minutes; no permission,
@@ -731,6 +739,7 @@ paths:
     post:
       tags: [Authentication]
       operationId: confirmTotpEnrollment
+      x-without-room-access: true
       summary: Confirm the authenticator app with a current code
       description: |
         Activates the pending TOTP credential. When it is the account's first second factor, ten single-use recovery
@@ -763,6 +772,7 @@ paths:
     delete:
       tags: [Authentication]
       operationId: removeOwnTotp
+      x-without-room-access: true
       summary: Remove the current account's authenticator app
       description: Needs `strong_mfa` authentication within the last ten minutes (`reauthentication_required` otherwise). Removing the last second factor also deletes the recovery codes. Other sessions of the account are revoked.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -777,6 +787,7 @@ paths:
     post:
       tags: [Authentication]
       operationId: regenerateRecoveryCodes
+      x-without-room-access: true
       summary: Replace the current account's recovery codes
       description: Needs an enrolled second factor and `strong_mfa` authentication within the last ten minutes. Every earlier recovery code stops working; the ten new codes are returned once.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -797,6 +808,7 @@ paths:
     post:
       tags: [Authentication]
       operationId: startPasskeyRegistration
+      x-without-room-access: true
       summary: Start registering a passkey for the current account
       description: Needs a staff session with `normal` or higher authentication within the last ten minutes. Returns WebAuthn creation options (`navigator.credentials.create`) for a discoverable (resident) credential with user verification required, excluding the account's existing passkeys. The relying party ID is the host of `PUBLIC_BASE_URL`. The challenge is bound to the session and expires after five minutes.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -818,6 +830,7 @@ paths:
     post:
       tags: [Authentication]
       operationId: registerPasskey
+      x-without-room-access: true
       summary: Finish registering a passkey
       description: Verifies the attestation response against the stored challenge, origin and relying party ID, and requires user verification. When it is the account's first second factor, recovery codes are generated and returned once. The current session is raised to `strong_mfa` and a forced setup ends.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -848,6 +861,7 @@ paths:
     patch:
       tags: [Authentication]
       operationId: renamePasskey
+      x-without-room-access: true
       summary: Rename one of the current account's passkeys
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody:
@@ -866,6 +880,7 @@ paths:
     delete:
       tags: [Authentication]
       operationId: removePasskey
+      x-without-room-access: true
       summary: Remove one of the current account's passkeys
       description: Needs `strong_mfa` authentication within the last ten minutes. Sessions that were signed in with this passkey end; other sessions of the account are revoked. Removing the last second factor also deletes the recovery codes.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -880,6 +895,7 @@ paths:
     put:
       tags: [Authentication]
       operationId: changeOwnPassword
+      x-without-room-access: true
       summary: Change the current account password
       description: Verifies the current password, rotates the current session, and revokes other sessions.
       security:
@@ -914,6 +930,7 @@ paths:
     delete:
       tags: [Authentication]
       operationId: removeOwnPassword
+      x-without-room-access: true
       summary: Remove the current account password method
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody:
@@ -1038,6 +1055,7 @@ paths:
     post:
       tags: [Authentication]
       operationId: requestOwnEmailVerification
+      x-without-room-access: true
       summary: Send a verification code for the current account's local login email
       description: The challenge is committed before synchronous delivery is attempted.
       security:
@@ -1353,6 +1371,7 @@ paths:
     patch:
       tags: [People]
       operationId: updatePerson
+      x-without-room-access: true
       summary: Update one person
       description: |
         Requires the applicable `people.update.self` or `people.update.all`
@@ -1504,6 +1523,7 @@ paths:
     put:
       tags: [People]
       operationId: putPersonProfileImage
+      x-without-room-access: true
       summary: Validate, normalize, and replace a profile image
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters:
@@ -1537,6 +1557,7 @@ paths:
     delete:
       tags: [People]
       operationId: deletePersonProfileImage
+      x-without-room-access: true
       summary: Remove a profile image
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}
@@ -3587,6 +3608,7 @@ paths:
     put:
       tags: [Open Days]
       operationId: joinOpenDay
+      x-without-room-access: true
       summary: Assign the current Person to one staffing requirement
       description: Requires `open_days.signup`. A timeslot that has ended answers `409 timeslot_ended`.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -3602,6 +3624,7 @@ paths:
     delete:
       tags: [Open Days]
       operationId: leaveOpenDay
+      x-without-room-access: true
       summary: Remove the current Person's assignment in one timeslot
       description: Requires `open_days.signup`. A timeslot that has ended answers `409 timeslot_ended`.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -3990,6 +4013,7 @@ paths:
     post:
       tags: [Events]
       operationId: joinEventPosition
+      x-without-room-access: true
       description: |
         Takes one place in a position for the caller's own Person (source `authenticated_self`, shown as Member).
         Requires `events.signup`. 409 codes: `signup_not_open` (event not confirmed, shift draft, or signup window
@@ -4010,6 +4034,7 @@ paths:
     post:
       tags: [Events]
       operationId: leaveEventPosition
+      x-without-room-access: true
       description: |
         Gives up the caller's own active assignment. Requires `events.signup`; other people's assignments answer 404.
         409 codes: `event_read_only` (event completed or cancelled), `shift_ended`, `conflict` (no longer active),
@@ -4289,6 +4314,7 @@ paths:
     post:
       tags: [Events]
       operationId: registerForEventAttendance
+      x-without-room-access: true
       description: |
         Registers the caller's own Person as an attendee. Requires `events.signup`. An invitation to the registration
         stands in for its role and training rules and is answered with yes. 409 codes: `registration_closed`
@@ -4307,6 +4333,7 @@ paths:
     post:
       tags: [Events]
       operationId: declineEventInvitation
+      x-without-room-access: true
       description: |
         Declines the caller's invitation to this registration. Needs only `events.read` and an invitation; 404 without
         one. 409 `already_registered` when the caller is registered (cancel the registration instead, which also
@@ -4342,6 +4369,7 @@ paths:
     post:
       tags: [Events]
       operationId: cancelEventAttendee
+      x-without-room-access: true
       description: |
         Ends a registration: the caller's own with `events.signup`, anyone's with `events.staffing.manage` or
         `events.assign`. Other people's registrations answer 404 otherwise. 409 codes: `conflict` (not active),
@@ -4531,16 +4559,16 @@ paths:
 
   /events/public/{publicId}/signups:
     parameters: [{$ref: "#/components/parameters/PublicEventId"}]
-    post: {tags: [Public Events], operationId: createAuthenticatedEventSignup, security: [{sessionCookie: [], csrfHeader: []}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuthenticatedEventSignupRequest"}}}}, responses: {"201": {description: Signup created., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignupResult"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "422": {$ref: "#/components/responses/UnprocessableEntity"}, "429": {$ref: "#/components/responses/TooManyRequests"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
+    post: {tags: [Public Events], operationId: createAuthenticatedEventSignup, x-without-room-access: true, security: [{sessionCookie: [], csrfHeader: []}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuthenticatedEventSignupRequest"}}}}, responses: {"201": {description: Signup created., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignupResult"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "422": {$ref: "#/components/responses/UnprocessableEntity"}, "429": {$ref: "#/components/responses/TooManyRequests"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
   /events/public/{publicId}/assignments/me:
     parameters: [{$ref: "#/components/parameters/PublicEventId"}]
     get: {tags: [Public Events], operationId: listOwnPublicEventAssignments, security: [{sessionCookie: []}], responses: {"200": {description: Current Person's assignments., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignupList"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "404": {$ref: "#/components/responses/NotFound"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
   /events/public/{publicId}/assignments/me/{eventAssignmentId}:
     parameters: [{$ref: "#/components/parameters/PublicEventId"}, {$ref: "#/components/parameters/EventAssignmentId"}]
-    patch: {tags: [Public Events], operationId: updateOwnPublicEventAssignment, security: [{sessionCookie: [], csrfHeader: []}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateEventSignupRequest"}}}}, responses: {"200": {description: Assignment updated., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignup"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "422": {$ref: "#/components/responses/UnprocessableEntity"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
+    patch: {tags: [Public Events], operationId: updateOwnPublicEventAssignment, x-without-room-access: true, security: [{sessionCookie: [], csrfHeader: []}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateEventSignupRequest"}}}}, responses: {"200": {description: Assignment updated., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignup"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "422": {$ref: "#/components/responses/UnprocessableEntity"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
   /events/public/{publicId}/assignments/me/{eventAssignmentId}/cancel:
     parameters: [{$ref: "#/components/parameters/PublicEventId"}, {$ref: "#/components/parameters/EventAssignmentId"}]
-    post: {tags: [Public Events], operationId: cancelOwnPublicEventAssignment, security: [{sessionCookie: [], csrfHeader: []}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}, responses: {"200": {description: Assignment cancelled., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignup"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
+    post: {tags: [Public Events], operationId: cancelOwnPublicEventAssignment, x-without-room-access: true, security: [{sessionCookie: [], csrfHeader: []}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}, responses: {"200": {description: Assignment cancelled., headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}}, content: {application/json: {schema: {$ref: "#/components/schemas/EventSignup"}}}}, "401": {$ref: "#/components/responses/Unauthorized"}, "404": {$ref: "#/components/responses/NotFound"}, "409": {$ref: "#/components/responses/Conflict"}, "500": {$ref: "#/components/responses/InternalServerError"}}}
 
   /laborordnung/status/me:
     get:
@@ -4558,6 +4586,7 @@ paths:
     post:
       tags: [Laborordnung]
       operationId: confirmOwnLaborordnung
+      x-without-room-access: true
       summary: Confirm the current Lab Rules version as the signed-in Person
       description: |
         Records that the signed-in Person read and accepts the current effective Lab Rules version (method `app`).
@@ -4688,6 +4717,7 @@ paths:
     post:
       tags: [Notifications]
       operationId: markAllNotificationsRead
+      x-without-room-access: true
       summary: Mark all of the signed-in account's notifications as read
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
@@ -4700,6 +4730,7 @@ paths:
     post:
       tags: [Notifications]
       operationId: markNotificationRead
+      x-without-room-access: true
       summary: Mark one of the signed-in account's notifications as read
       security: [{sessionCookie: [], csrfHeader: []}]
       responses:
@@ -4713,6 +4744,7 @@ paths:
     post:
       tags: [Notifications]
       operationId: markNotificationSeen
+      x-without-room-access: true
       summary: Report that a notification was on screen
       description: Idempotent; the first time is kept. Seeing a notification can stop an escalation.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -4727,6 +4759,7 @@ paths:
     post:
       tags: [Notifications]
       operationId: acknowledgeNotification
+      x-without-room-access: true
       summary: Acknowledge one of the signed-in account's notifications
       description: Idempotent. Acknowledging also marks the notification as read and seen.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -4741,6 +4774,7 @@ paths:
     post:
       tags: [Notifications]
       operationId: postponeNotification
+      x-without-room-access: true
       summary: Postpone a banner or dialog for one hour
       description: The notification stays unread and comes back in `pinned` after an hour.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -4755,6 +4789,7 @@ paths:
     delete:
       tags: [Notifications]
       operationId: dismissNotification
+      x-without-room-access: true
       summary: Dismiss one of the signed-in account's notifications
       description: Hard-deletes the account's copy of the notification.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -5175,6 +5210,7 @@ paths:
     put:
       tags: [NotificationRules]
       operationId: answerOwnNotificationConsents
+      x-without-room-access: true
       summary: Answer notification consents
       x-restricted-session: notification_settings
       description: >-
@@ -5196,6 +5232,7 @@ paths:
     put:
       tags: [NotificationRules]
       operationId: setOwnNotificationRulePreference
+      x-without-room-access: true
       summary: Choose the channels for a central rule
       x-restricted-session: notification_settings
       description: >-
@@ -5274,6 +5311,7 @@ paths:
     post:
       tags: [NotificationRules]
       operationId: createOwnNotificationSubscription
+      x-without-room-access: true
       summary: Create a personal notification rule
       description: >-
         Any staff session. Personal rules notify the owner in the app or by e-mail, have no category, escalation or
@@ -5305,6 +5343,7 @@ paths:
     put:
       tags: [NotificationRules]
       operationId: updateOwnNotificationSubscription
+      x-without-room-access: true
       summary: Replace a personal notification rule
       description: Any staff session. A stale `expectedVersion` answers 409 `stale_write`.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -5319,6 +5358,7 @@ paths:
     delete:
       tags: [NotificationRules]
       operationId: deleteOwnNotificationSubscription
+      x-without-room-access: true
       summary: Delete a personal notification rule
       description: Any staff session.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -5337,6 +5377,7 @@ paths:
     post:
       tags: [NotificationRules]
       operationId: testOwnNotificationSubscription
+      x-without-room-access: true
       summary: Send a personal notification rule's first actions to yourself
       description: >-
         Any staff session. Sends the in-app and e-mail actions of the subscription's first step to its owner only, with
@@ -5414,6 +5455,7 @@ paths:
     put:
       tags: [Account preferences]
       operationId: updateMyAccountPreference
+      x-without-room-access: true
       summary: Store one interface preference of the signed-in account
       description: |
         Creates or overwrites the account's value for the key. The account always comes from the session. Each key
@@ -5445,6 +5487,7 @@ paths:
     delete:
       tags: [Guides]
       operationId: resetMyGuideProgress
+      x-without-room-access: true
       summary: Forget the signed-in account's guide progress so every tour is offered again
       description: Deletes every progress row of the session's account and nothing else.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -5458,6 +5501,7 @@ paths:
     put:
       tags: [Guides]
       operationId: updateMyGuideProgress
+      x-without-room-access: true
       summary: Record that the signed-in account completed or dismissed a guided tour
       description: Creates or overwrites the account's entry for the guide. The account always comes from the session.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -5487,6 +5531,7 @@ paths:
     post:
       tags: [Calendar Feed]
       operationId: createMyCalendarFeed
+      x-without-room-access: true
       summary: Create the calendar subscription or replace its secret link
       description: |
         Creates the signed-in person's subscription, or rotates it when one exists: the previous link stops working at
@@ -5501,6 +5546,7 @@ paths:
     delete:
       tags: [Calendar Feed]
       operationId: revokeMyCalendarFeed
+      x-without-room-access: true
       summary: Revoke the calendar subscription
       description: Deletes the link; calendars that still use it get `404`. Revoking without a subscription is a no-op. Audited as `calendar_feed.revoked`.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -5696,6 +5742,7 @@ paths:
     post:
       tags: [OIDC]
       operationId: startOIDCLink
+      x-without-room-access: true
       summary: Start identity linking with recent normal-or-higher authentication
       description: Requires identities.oidc.link.self and authentication within five minutes. An optional currentPassword refreshes that assurance. Otherwise reauthenticate through an already linked enabled OIDC provider. The callback remains bound to the same active session and recent grant.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -5714,6 +5761,7 @@ paths:
     post:
       tags: [OIDC]
       operationId: startOIDCReauthentication
+      x-without-room-access: true
       summary: Reauthenticate through an already linked enabled OIDC provider
       description: Uses max_age=0, verified auth_time, and the existing issuer/subject binding. Grants five minutes of recent authentication to the same active session. It cannot provision or link an identity or change the account.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -5729,6 +5777,7 @@ paths:
     delete:
       tags: [OIDC]
       operationId: unlinkOwnOIDCIdentity
+      x-without-room-access: true
       summary: Unlink an external identity
       security: [{sessionCookie: [], csrfHeader: []}]
       parameters: [{name: identityId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}]
@@ -16156,6 +16205,7 @@ paths:
     post:
       tags: [Authentication]
       operationId: recordSessionActivity
+      x-without-room-access: true
       x-mfa-setup-allowed: true
       x-restricted-session: notification_settings
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -17674,7 +17724,8 @@ components:
         The caller lacks permission or the CSRF check failed. `reauthentication_required` means a grant would allow
         the operation after a fresh sign-in; `details.requiredAssurance` and `details.withinMinutes` say which, and
         `POST /auth/reauthenticate` (or the passkey variant) provides it. `mfa_setup_required` means the session must
-        enroll a second factor first.
+        enroll a second factor first. `room_access_required` means the person is recorded without room access
+        (`roomAccessWithdrawn` in `GET /auth/me`) and may change only what is marked `x-without-room-access`.
       content:
         application/json:
           schema:
@@ -19212,6 +19263,13 @@ components:
         notificationConsentRequired:
           type: boolean
           description: A notification consent category is unanswered (or its text changed), so the frontend shows the consent form after sign-in. Always present; optional in the schema so older clients keep compiling.
+        roomAccessWithdrawn:
+          type: boolean
+          description: |
+            The person is recorded without room access and does not hold the master role. `permissions` then holds only
+            what reads, the signup for open days and events, and the own account; every other operation that changes
+            something answers `403 room_access_required`. Always present; optional in the schema so older clients keep
+            compiling.
 
     PrivacyCategoryId:
       type: string

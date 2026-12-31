@@ -8,7 +8,7 @@ import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWith
 import { PageShell } from '../../app/PageShell';
 import { EmptyState, ErrorState, InlineLoadingState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
-import { hasPermission, PermissionId } from '../auth/permissions';
+import { hasPermission, mayChangeThings, PermissionId } from '../auth/permissions';
 import { PageSectionTabs } from '../machinelogbook/components/machineParts';
 import { formatCents, toCents } from '../orders/money';
 import { BudgetCard, type Figures, type MoneyFocus } from './BudgetParts';
@@ -46,7 +46,7 @@ export function PurchasesPage() {
   const groups = useMemo(() => orderGroups(groupsQuery.data?.items ?? []), [groupsQuery.data]);
   const own = groups.filter((group) => group.isMember || group.isLead);
   const visibleGroups = everyGroup ? groups : own;
-  const leadable = manage ? groups : own;
+  const leadable = manage ? groups : mayChangeThings(currentUser) ? own : [];
 
   const requested = params.get('group');
   const scope =
@@ -394,11 +394,11 @@ export function PurchasesPage() {
                   <Button kind="primary" size="md" onClick={() => add.open(true)}>
                     Add purchases
                   </Button>
-                ) : (
+                ) : mayChangeThings(currentUser) ? (
                   <span className="wg-muted wg-toolbar__note">
                     Only members of a working group can request purchases.
                   </span>
-                )}
+                ) : null}
               </div>
             </div>
             {purchasesQuery.data?.truncated && (

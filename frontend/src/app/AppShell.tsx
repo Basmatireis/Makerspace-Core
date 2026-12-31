@@ -220,6 +220,16 @@ export function AppShell() {
           >
             <DemoBanner />
             <NotificationAlertHost />
+            {currentUser.roomAccessWithdrawn && (
+              <InlineNotification
+                className="app-notice"
+                kind="info"
+                lowContrast
+                hideCloseButton
+                title="You have no room access at the moment"
+                subtitle="Until it is recorded again you can read in the app and sign up for open days and events, but not change anything else."
+              />
+            )}
             {currentUser.authentication.mfaRequired &&
               currentUser.authentication.mfaEnrolled &&
               currentUser.authentication.assurance !== 'strong_mfa' && (

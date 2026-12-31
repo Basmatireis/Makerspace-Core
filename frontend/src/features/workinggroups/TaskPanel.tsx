@@ -26,7 +26,7 @@ import { Fact, FactsGrid } from '../../app/components/Facts';
 import { Avatar } from './TaskList';
 import { TaskLinkLine } from './LinkParts';
 import { useCurrentUser } from '../auth/auth';
-import { hasPermission, PermissionId } from '../auth/permissions';
+import { hasPermission, mayChangeThings, PermissionId } from '../auth/permissions';
 import { canManageWorkingGroups, workingGroupTicketOptions, workingGroupTodoOptions } from './queries';
 import { formatDate } from '../../app/dateTime';
 import { firstName, formatDateOnly, kindLine, personName, repeatLabel, type Task } from './taskModel';
@@ -81,13 +81,14 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
   const finance = hasPermission(currentUser, PermissionId.working_group_financesmanage);
   const remove = useWgMutation(() => (isTicket ? deleteWorkingGroupTicket(task.id) : deleteWorkingGroupTodo(task.id)));
 
-  const inside = task.inside;
+  const mayWrite = mayChangeThings(currentUser);
+  const inside = task.inside && mayWrite;
   const members = group?.members ?? [];
   const columns = group?.columns ?? [];
   const status = STATUS_TAG[task.state];
   const open = task.state === 'new' || task.state === 'open';
   const error = saveErrorText(patch.error ?? reopen.error ?? finish.error ?? follow.error ?? remove.error);
-  const canFollow = isTicket && !inside && open && task.author?.personId !== me;
+  const canFollow = mayWrite && isTicket && !inside && open && task.author?.personId !== me;
 
   return (
     <DetailPanel>
@@ -154,7 +155,7 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
             {task.isFollowing ? 'You are following this' : 'I have this too'}
           </Button>
         )}
-        {!isTicket && (
+        {!isTicket && mayWrite && (
           <>
             <Button
               ref={deleteButton}
@@ -281,7 +282,7 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
         {isTicket && !open && ticket?.closedAt && <Fact label="Closed">{formatDate(ticket.closedAt)}</Fact>}
       </FactsGrid>
 
-      <Comments task={task} comments={comments} inside={inside} manage={manage} />
+      <Comments task={task} comments={comments} inside={inside} manage={manage} mayWrite={mayWrite} />
 
       {(!isTicket || manage) && (
         <DestructiveActionDialog
@@ -314,11 +315,13 @@ function Comments({
   comments,
   inside,
   manage,
+  mayWrite,
 }: {
   task: Task;
   comments: readonly WorkingGroupComment[];
   inside: boolean;
   manage: boolean;
+  mayWrite: boolean;
 }) {
   const isTicket = task.kind === 'ticket';
   const [text, setText] = useState('');
@@ -369,51 +372,55 @@ function Comments({
           ))}
         </ul>
       )}
-      <TextArea
-        id={`wg-comment-${task.key}`}
-        labelText="Comment"
-        hideLabel
-        placeholder="Write a comment"
-        rows={2}
-        maxCount={2000}
-        enableCounter={false}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-      />
-      {isTicket && inside && (
-        <Checkbox
-          id={`wg-internal-${task.key}`}
-          labelText="Only the group and management see it"
-          checked={internal}
-          onChange={(_, { checked }) => setInternal(checked)}
-        />
+      {mayWrite && (
+        <>
+          <TextArea
+            id={`wg-comment-${task.key}`}
+            labelText="Comment"
+            hideLabel
+            placeholder="Write a comment"
+            rows={2}
+            maxCount={2000}
+            enableCounter={false}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+          {isTicket && inside && (
+            <Checkbox
+              id={`wg-internal-${task.key}`}
+              labelText="Only the group and management see it"
+              checked={internal}
+              onChange={(_, { checked }) => setInternal(checked)}
+            />
+          )}
+          {post.isError && (
+            <InlineNotification
+              kind="error"
+              lowContrast
+              hideCloseButton
+              title="Not posted"
+              subtitle="Check your connection and try again."
+            />
+          )}
+          <div className="wg-panel-actions">
+            <Button
+              kind="tertiary"
+              size="md"
+              disabled={text.trim() === '' || post.isPending}
+              onClick={() =>
+                post.mutate(undefined, {
+                  onSuccess: () => {
+                    setText('');
+                    setInternal(false);
+                  },
+                })
+              }
+            >
+              Post
+            </Button>
+          </div>
+        </>
       )}
-      {post.isError && (
-        <InlineNotification
-          kind="error"
-          lowContrast
-          hideCloseButton
-          title="Not posted"
-          subtitle="Check your connection and try again."
-        />
-      )}
-      <div className="wg-panel-actions">
-        <Button
-          kind="tertiary"
-          size="md"
-          disabled={text.trim() === '' || post.isPending}
-          onClick={() =>
-            post.mutate(undefined, {
-              onSuccess: () => {
-                setText('');
-                setInternal(false);
-              },
-            })
-          }
-        >
-          Post
-        </Button>
-      </div>
     </DetailPanelSection>
   );
 }
