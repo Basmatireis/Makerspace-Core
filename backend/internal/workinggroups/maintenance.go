@@ -630,7 +630,7 @@ func (s *Service) loadPlans(
 	planIDs := make([]uuid.UUID, 0, len(rows))
 	for _, row := range rows {
 		canChange := p.Has(authorization.MachinesManage) || p.Has(authorization.WorkingGroupsManage) ||
-			(p.Has(authorization.WorkingGroupsRead) && row.CallerIsMember)
+			(p.Has(authorization.WorkingGroupsRead) && row.CallerIsMember && !p.RoomAccessWithdrawn)
 		plan := Plan{
 			PlanInput: PlanInput{
 				Task: row.Task, EveryDays: row.EveryDays, EveryRunHours: row.EveryRunHours, EveryRuns: row.EveryRuns, Steps: row.Steps,

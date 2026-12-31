@@ -82,6 +82,9 @@ func purchaseFromRow(row workinggroupsdb.ListWorkingGroupPurchasesRow, p authori
 		},
 		threshold,
 	)
+	if p.RoomAccessWithdrawn {
+		flags = PurchaseFlags{}
+	}
 	result := Purchase{
 		ID: row.ID, GroupID: row.GroupID, GroupName: row.GroupName, PeriodID: row.PeriodID, PeriodName: row.PeriodName,
 		PeriodClosed: row.PeriodClosed, Item: row.Item, Link: row.Link, Quantity: row.Quantity,

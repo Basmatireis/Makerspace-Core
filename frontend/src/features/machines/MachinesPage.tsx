@@ -83,7 +83,7 @@ function RemovePlaceButton({ item }: { item: MachineItem }) {
 /** Beside the list, in the order of the machine page: status, what to do, filament. */
 export function MachinePanel({ item, now }: { item: MachineItem; now: number }) {
   const navigate = useNavigate();
-  const { readGroups, manageGroups } = useMachineRights();
+  const { report, manageGroups } = useMachineRights();
   const [dialog, setDialog] = useState<'status' | 'report' | null>(null);
   const isPrinter = item.machine?.process.integration === 'fdm_printer';
   const profile = useQuery({ ...slotsOptions(item.id), enabled: isPrinter });
@@ -116,7 +116,7 @@ export function MachinePanel({ item, now }: { item: MachineItem; now: number }) 
         <DetailPanelSection
           title="To do"
           action={
-            readGroups && (
+            report && (
               <Button kind="ghost" size="sm" onClick={() => setDialog('report')}>
                 Report a problem
               </Button>

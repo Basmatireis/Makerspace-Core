@@ -6,7 +6,6 @@ import {
   Button,
   Link as CarbonLink,
   Pagination,
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -16,6 +15,7 @@ import {
   TableToolbarContent,
   TableToolbarSearch,
 } from '@carbon/react';
+import { StickyHeadTable } from '../../app/components/StickyHeadTable';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -390,7 +390,7 @@ function EventsTable({
   onSelect: (eventId: string) => void;
 }) {
   return (
-    <Table aria-label="Events" className="evl-table evl-table--rows">
+    <StickyHeadTable aria-label="Events" className="evl-table evl-table--rows">
       <TableHead>
         <TableRow>
           <TableHeader>Date</TableHeader>
@@ -446,6 +446,6 @@ function EventsTable({
           </TableRow>
         ))}
       </TableBody>
-    </Table>
+    </StickyHeadTable>
   );
 }

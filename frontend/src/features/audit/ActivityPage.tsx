@@ -6,7 +6,6 @@ import {
   Select,
   SelectItem,
   Stack,
-  Table,
   TableBody,
   TableCell,
   TableContainer,
@@ -18,6 +17,7 @@ import {
   TableToolbarSearch,
   Tile,
 } from '@carbon/react';
+import { StickyHeadTable } from '../../app/components/StickyHeadTable';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { AuditActorType } from '../../api/generated/models';
@@ -166,7 +166,7 @@ export function ActivityPage() {
           <Stack gap={4}>
             <DataTable rows={rows} headers={headers}>
               {({ rows: tableRows, headers: tableHeaders, getHeaderProps, getRowProps, getTableProps }) => (
-                <Table {...getTableProps()} tabIndex={0} aria-label="Audit Log">
+                <StickyHeadTable {...getTableProps()} tabIndex={0} aria-label="Audit Log">
                   <TableHead>
                     <TableRow>
                       {tableHeaders.map((header) => (
@@ -185,7 +185,7 @@ export function ActivityPage() {
                       </TableRow>
                     ))}
                   </TableBody>
-                </Table>
+                </StickyHeadTable>
               )}
             </DataTable>
             {query.hasNextPage && (

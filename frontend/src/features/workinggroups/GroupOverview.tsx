@@ -12,7 +12,7 @@ import type {
 import { StackCard } from '../../app/components/CardList';
 import { dateInAppTimeZone } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
-import { hasPermission, PermissionId } from '../auth/permissions';
+import { hasPermission, mayChangeThings, PermissionId } from '../auth/permissions';
 import { DirectoryTable, type Column } from '../machinelogbook/shared/DirectoryTable';
 import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
 import { machineLogbookPaths } from '../machinelogbook/shared/paths';
@@ -627,9 +627,11 @@ function InsideOverview({ summary, group }: { summary: WorkingGroupSummary; grou
           label="Group pinboard"
           sub={`${attention > 0 ? `${attention} unassigned or overdue` : 'Nothing unassigned or overdue'} · ${plural(noteCount, 'note')}`}
           toolbarAction={
-            <Button renderIcon={Add} onClick={() => pin.open(true)}>
-              Pin a note
-            </Button>
+            mayChangeThings(currentUser) && (
+              <Button renderIcon={Add} onClick={() => pin.open(true)}>
+                Pin a note
+              </Button>
+            )
           }
         />
       </div>
@@ -651,6 +653,7 @@ function InsideOverview({ summary, group }: { summary: WorkingGroupSummary; grou
 function OutsideOverview({ summary, group }: { summary: WorkingGroupSummary; group: WorkingGroup }) {
   const notes = useQuery(workingGroupNotesOptions(group.id));
   const write = useDialogOpener();
+  const mayWrite = mayChangeThings(useCurrentUser());
   const rows = [...(notes.data?.items ?? [])]
     .filter((note) => note.public)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -679,7 +682,7 @@ function OutsideOverview({ summary, group }: { summary: WorkingGroupSummary; gro
           rows={rows}
           label="Notes from this group"
           sub={group.description || undefined}
-          toolbarAction={<Button onClick={() => write.open(true)}>Write a ticket</Button>}
+          toolbarAction={mayWrite && <Button onClick={() => write.open(true)}>Write a ticket</Button>}
         />
       </div>
       <aside className="wg-ov-side-col" aria-label="Group details">

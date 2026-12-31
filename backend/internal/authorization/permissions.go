@@ -442,11 +442,15 @@ type Principal struct {
 	Master bool
 	// HoldsMasterRole reports the role assignment regardless of the session's assurance.
 	HoldsMasterRole bool
-	permissions     map[Permission]struct{}
-	grants          map[Permission][]PermissionGrant
-	pending         map[Permission]ReauthenticationRequirement
-	denials         *reauthenticationDenials
-	Device          *ManagedDevice
+	// RoomAccessWithdrawn: the person is recorded without room access. Only the permissions that KeptWithoutRoomAccess
+	// are then loaded, and the HTTP layer refuses every change the contract does not mark `x-without-room-access`. It
+	// never applies to the master role, which has to be able to record the access again.
+	RoomAccessWithdrawn bool
+	permissions         map[Permission]struct{}
+	grants              map[Permission][]PermissionGrant
+	pending             map[Permission]ReauthenticationRequirement
+	denials             *reauthenticationDenials
+	Device              *ManagedDevice
 	// KioskStaff marks the principal of an unlocked kiosk staff area: Device acts itself, no person or account is
 	// signed in (AccountID and PersonID are zero), and only KioskStaffPermissions apply.
 	KioskStaff bool
@@ -669,6 +673,18 @@ func LoadPermissions(ctx context.Context, queries authorizationdb.Querier, princ
 	// after its master assignment has been removed.
 	principal.Master = false
 	principal.HoldsMasterRole = false
+	principal.RoomAccessWithdrawn = false
+	for _, row := range rows {
+		if row.SystemKey != nil && SystemKey(*row.SystemKey) == SystemKeyMaster {
+			principal.HoldsMasterRole = true
+		}
+		if row.RoomAccessWithdrawn {
+			principal.RoomAccessWithdrawn = true
+		}
+	}
+	if principal.HoldsMasterRole {
+		principal.RoomAccessWithdrawn = false
+	}
 	if !validAssurance(principal.Assurance) {
 		principal.Assurance = AssuranceNormal
 	}
@@ -681,9 +697,6 @@ func LoadPermissions(ctx context.Context, queries authorizationdb.Querier, princ
 	byID := make(map[uuid.UUID]PermissionGrant)
 	order := make([]uuid.UUID, 0)
 	for _, row := range rows {
-		if row.SystemKey != nil && SystemKey(*row.SystemKey) == SystemKeyMaster {
-			principal.HoldsMasterRole = true
-		}
 		if row.PermissionID == nil || row.GrantID == nil {
 			continue
 		}
@@ -694,6 +707,9 @@ func LoadPermissions(ctx context.Context, queries authorizationdb.Querier, princ
 				"role_id", row.RoleID,
 				"permission_id", *row.PermissionID,
 			)
+			continue
+		}
+		if principal.RoomAccessWithdrawn && !KeptWithoutRoomAccess(permission) {
 			continue
 		}
 		rowScope := GrantEverywhere

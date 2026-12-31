@@ -4,7 +4,6 @@ import {
   Button,
   DataTable,
   Pagination,
-  Table,
   TableBatchActions,
   TableBody,
   TableCell,
@@ -19,6 +18,7 @@ import {
   TableToolbarMenu,
   TableToolbarSearch,
 } from '@carbon/react';
+import { StickyHeadTable } from '../../../app/components/StickyHeadTable';
 import { useSearchParams } from 'react-router-dom';
 import { BatchFilter, toPatch, type FilterCategory, type FilterValues } from '../../../app/BatchFilter';
 import {
@@ -359,7 +359,7 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
             </TableToolbarContent>
           </TableToolbar>
           {notice && <div className="mj-table-notice">{notice}</div>}
-          <Table {...getTableProps()} aria-label={label}>
+          <StickyHeadTable {...getTableProps()} aria-label={label}>
             <TableHead>
               <TableRow>
                 {selection && (
@@ -442,7 +442,7 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
                 );
               })}
             </TableBody>
-          </Table>
+          </StickyHeadTable>
           {matching === 0 &&
             (nothingYet ? (
               <EmptyState title={empty.title} description={empty.description} action={empty.action} />

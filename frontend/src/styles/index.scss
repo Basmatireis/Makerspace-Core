@@ -2541,6 +2541,11 @@ body.panel-sheet-open .app-main > * {
   border: 0 !important;
 }
 
+.app-notice {
+  max-inline-size: none;
+  margin-block-end: $spacing-06;
+}
+
 .lab-rules-warning {
   display: grid;
   gap: $spacing-03;

@@ -262,6 +262,23 @@ beforeEach(() => {
 });
 
 describe('working group tickets and to-dos', () => {
+  it('leaves only reading to a member without room access', async () => {
+    serve(readOnly);
+    server.use(
+      http.get('*/api/v1/auth/me', () =>
+        HttpResponse.json({ ...currentUserFixture(readOnly), roomAccessWithdrawn: true }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, '/working-groups/tasks');
+
+    await user.click(await screen.findByText('Printer jams'));
+    expect(await screen.findByText('It jams at the first layer.')).toBeInTheDocument();
+    for (const name of ['Write a ticket', 'New to-do', 'Plan it', 'I have this too', 'Post']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+  });
+
   it('lists the items of the first own group under their headings with counts', async () => {
     serve(readOnly);
     renderRoute(<App />, '/working-groups/tasks');

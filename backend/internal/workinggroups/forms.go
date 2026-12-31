@@ -183,6 +183,9 @@ func formFromRow(p authorization.Principal, row workinggroupsdb.ListWorkingGroup
 	// Once signed, an advance that goes with the Projektantrag waits for it, and HTU answers both at once.
 	form.CanSend = a.finance && row.Status == FormSign && !early && (!form.WithRequest || form.WaitingFor != "")
 	form.CanAnswer = a.finance && row.Status == FormSent && (row.Kind != FormAdvance || row.RequestStatus != FormSent)
+	if p.RoomAccessWithdrawn {
+		form.CanEdit, form.CanWithdraw, form.CanSign, form.CanSend, form.CanAnswer = false, false, false, false, false
+	}
 	return form, nil
 }
 
