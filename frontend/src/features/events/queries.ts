@@ -14,8 +14,9 @@ import {
   listEventTrainings,
   listEvents,
   listUpcomingEventParticipation,
+  previewEventInvitation,
 } from '../../api/generated/events/events';
-import type { ListEventsParams, ListEventTasksParams } from '../../api/generated/models';
+import type { ListEventsParams, ListEventTasksParams, PreviewEventInvitationRequest } from '../../api/generated/models';
 import { getPublicEvent, listOwnPublicEventAssignments } from '../../api/generated/public-events/public-events';
 import { dashboardKeys } from '../dashboard/queries';
 
@@ -126,6 +127,19 @@ export const ownEventAssignmentsQueryOptions = (publicId: string, enabled: boole
     queryFn: ({ signal }) => listOwnPublicEventAssignments(publicId, { signal }),
     enabled: Boolean(publicId) && enabled,
     retry: false,
+  });
+/** Who an invitation would reach right now. Always asked again: roles and invitations change elsewhere too. */
+export const eventInvitationPreviewQueryOptions = (
+  id: string,
+  input: PreviewEventInvitationRequest,
+  enabled: boolean,
+) =>
+  queryOptions({
+    queryKey: [...eventKeys.invitations(id), 'preview', input] as const,
+    queryFn: ({ signal }) => previewEventInvitation(id, input, { signal }),
+    enabled,
+    staleTime: 0,
+    gcTime: 0,
   });
 export const eventInvitationsQueryOptions = (id: string, enabled = true) =>
   queryOptions({

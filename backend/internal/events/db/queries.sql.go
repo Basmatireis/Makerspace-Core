@@ -4570,6 +4570,46 @@ func (q *Queries) ListPublicEventSessionsBetween(ctx context.Context, arg ListPu
 	return items, nil
 }
 
+const listUninvitedPeople = `-- name: ListUninvitedPeople :many
+SELECT p.id, p.first_name, p.last_name FROM people p
+WHERE p.id = ANY($1::text[]::uuid[]) AND NOT EXISTS (
+    SELECT 1 FROM event_invitations ei
+    WHERE ei.attendance_id = $2 AND ei.person_id = p.id)
+ORDER BY lower(p.last_name), lower(p.first_name), p.id
+`
+
+type ListUninvitedPeopleParams struct {
+	Ids          []string
+	AttendanceID uuid.UUID
+}
+
+type ListUninvitedPeopleRow struct {
+	ID        uuid.UUID
+	FirstName string
+	LastName  string
+}
+
+// Of the given people, those not invited to the registration yet, by name.
+func (q *Queries) ListUninvitedPeople(ctx context.Context, arg ListUninvitedPeopleParams) ([]ListUninvitedPeopleRow, error) {
+	rows, err := q.db.Query(ctx, listUninvitedPeople, arg.Ids, arg.AttendanceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUninvitedPeopleRow{}
+	for rows.Next() {
+		var i ListUninvitedPeopleRow
+		if err := rows.Scan(&i.ID, &i.FirstName, &i.LastName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUpcomingPublicEventSessions = `-- name: ListUpcomingPublicEventSessions :many
 SELECT title, starts_at, ends_at, location FROM (
     SELECT DISTINCT ON (e.id) e.public_title::text AS title, es.starts_at, es.ends_at,
