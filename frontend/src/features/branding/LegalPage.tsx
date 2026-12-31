@@ -3,8 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import ReactMarkdown from 'react-markdown';
 import { Link, useLocation } from 'react-router-dom';
 import { getPublicLegalDocument } from '../../api/generated/branding/branding';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { BrandMark } from '../../app/BrandMark';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { useBranding, usePageTitle } from './branding';
 import { LegalLinks, type LegalReturnState } from './LegalLinks';
 
@@ -28,7 +29,7 @@ export function LegalPage({ kind }: { kind: 'imprint' | 'privacy' }) {
             <strong>{branding.identity.displayName}</strong>
           </div>
         </div>
-        {documentQuery.isPending && <InlineLoadingState label={`Loading ${fallbackTitle.toLowerCase()}`} />}
+        {documentQuery.isPending && <LoadingSkeleton label={`Loading ${fallbackTitle.toLowerCase()}`} />}
         {documentQuery.isError && (
           <ErrorState
             title={`${fallbackTitle} unavailable`}

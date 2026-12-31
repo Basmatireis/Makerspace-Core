@@ -9,11 +9,12 @@ import {
   updateOpenDayAcademicBreak,
 } from '../../../api/generated/open-days/open-days';
 import type { AcademicBreak } from '../../../api/generated/models';
+import { LoadingSkeleton } from '../../../app/LoadingSkeleton';
 import { DestructiveActionDialog } from '../../../app/DestructiveActionDialog';
 import { DateInput } from '../../../app/DateInput';
 import { DetailPanel, DetailPanelHead, DetailPanelSection } from '../../../app/components/DetailPanel';
 import { Fact, FactsGrid } from '../../../app/components/Facts';
-import { ErrorState, InlineLoadingState } from '../../../app/PageState';
+import { ErrorState } from '../../../app/PageState';
 import { PanelFrame } from '../../../app/components/PanelFrame';
 import { RecordTable, type RecordColumn } from '../components/RecordTable';
 import { breakDays, breakError, type BreakFields } from '../model/breaks';
@@ -212,7 +213,7 @@ export function BreaksTab() {
       </DetailPanel>
     );
   })();
-  if (breaks.isPending) return <InlineLoadingState label="Loading academic breaks" />;
+  if (breaks.isPending) return <LoadingSkeleton kind="table" label="Loading academic breaks" />;
   if (breaks.isError)
     return (
       <ErrorState

@@ -1,3 +1,4 @@
+import { TableRowsSkeleton } from '../../../app/LoadingSkeleton';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import {
   Button,
@@ -84,6 +85,10 @@ const SORT_KEYS: Record<string, ListMachineLogbookWorkItemsSort> = {
   machine: 'machine',
   recipient: 'customer',
   started: 'startedAt',
+};
+const columnClassName = (key: string) => {
+  if (key === 'attention') return attentionColumnClassName;
+  return ['machine', 'recipient', 'billing'].includes(key) ? 'mj-hide-narrow' : undefined;
 };
 const PAGE_SIZES = [10, 25, 50];
 const WORK_REFRESH_MS = 10_000;
@@ -283,6 +288,7 @@ export function JobsTable({
     // Runs reported by connectors appear without a reload.
     refetchInterval: WORK_REFRESH_MS,
   });
+  const loading = query.isPending && !impossible;
   const rows = impossible ? [] : (query.data?.items ?? []);
   const total = impossible ? 0 : (query.data?.total ?? 0);
   const activeFilters = FILTER_KEYS.filter((key) => url.get(key)).length;
@@ -386,12 +392,7 @@ export function JobsTable({
               <TableHead>
                 <TableRow>
                   {tableHeaders.map((header) => {
-                    const className =
-                      header.key === 'attention'
-                        ? attentionColumnClassName
-                        : header.key === 'machine' || header.key === 'recipient' || header.key === 'billing'
-                          ? 'mj-hide-narrow'
-                          : undefined;
+                    const className = columnClassName(header.key);
                     if (header.key === 'attention')
                       return (
                         <TableHeader key={header.key} className={className}>
@@ -418,6 +419,7 @@ export function JobsTable({
                 </TableRow>
               </TableHead>
               <TableBody>
+                {loading && <TableRowsSkeleton columns={headers.map((header) => columnClassName(header.key))} />}
                 {tableRows.map((tableRow) => {
                   const item = rows.find((row) => row.id === tableRow.id);
                   if (!item) return null;
@@ -502,6 +504,8 @@ export function JobsTable({
               pageSize={table.pageSize}
               pageSizes={PAGE_SIZES}
               totalItems={total}
+              // Nothing is counted yet, which is not the same as no jobs.
+              itemRangeText={(min, max, all) => (loading ? '' : `${min}–${max} of ${all} items`)}
               onChange={({ page, pageSize }) => url.set({ page: String(page), pageSize: String(pageSize) })}
             />
           </TableContainer>

@@ -23,8 +23,9 @@ import {
 import type { Order, OrderItem, OrderPriceChange } from '../../api/generated/models';
 import { FactTiles } from '../../app/components/Facts';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { ErrorState, FullPageLoading } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { RefLink } from '../../app/RefLink';
 import { RichNotification } from '../../app/RichNotification';
 import { formatDateTime } from '../../app/dateTime';
@@ -72,7 +73,7 @@ const crumbs = [{ label: 'Orders', to: '/orders' }];
 export function OrderDetailPage() {
   const { orderId = '' } = useParams();
   const query = useQuery(orderQuery(orderId));
-  if (query.isPending) return <FullPageLoading label="Loading order" />;
+  if (query.isPending) return <PagePlaceholder label="Loading order" />;
   if (query.isError) {
     return (
       <PageShell title="Order" breadcrumbs={crumbs} width="wide">

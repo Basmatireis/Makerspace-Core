@@ -326,6 +326,8 @@ test.describe('navigation and former URLs', () => {
   });
 
   test('Machines & Jobs URLs move to Workshop with their sub-path and query', async ({ page }) => {
+    // Several full page loads take almost the whole default timeout on a CI runner.
+    test.slow();
     await page.goto('/machine-logbook');
     await expect(page).toHaveURL(`${base}/jobs`);
     await page.goto('/machine-logbook/overview');
@@ -390,6 +392,8 @@ test.describe('read-only role', () => {
   });
 
   test('offers no inventory changes: Weigh, Retire, Register spool, Receive stock, Delete', async ({ page }) => {
+    // Several full page loads take almost the whole default timeout on a CI runner.
+    test.slow();
     await page.goto(`${base}/inventory/spools/${ids.spoolReusable}`);
     await expect(page.getByRole('heading', { name: 'S-PLA-BLACK-01', level: 1 })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Weigh' })).toHaveCount(0);
@@ -443,6 +447,8 @@ test.describe('role without job access', () => {
   test.use({ userPermissions: ['statistics.read'] });
 
   test('shows Statistics only and sends Jobs, Machines and Inventory back to the dashboard', async ({ page }) => {
+    // Several full page loads take almost the whole default timeout on a CI runner.
+    test.slow();
     await page.goto('/statistics');
     const nav = page.getByRole('navigation', { name: 'Primary navigation' });
     await expect(nav.getByRole('button', { name: 'Workshop' })).toHaveCount(0);

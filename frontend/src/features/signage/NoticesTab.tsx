@@ -14,7 +14,8 @@ import { Link } from 'react-router-dom';
 import { notificationCenterKeys } from '../notificationcenter/queries';
 import type { SignageNoticeSelection } from '../../api/generated/models';
 import { setSignageDisplayNotices, setSignageGroupNotices } from '../../api/generated/signage/signage';
-import { EmptyState, ErrorState, FullPageLoading } from '../../app/PageState';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
+import { EmptyState, ErrorState } from '../../app/PageState';
 import { errorMessage } from './helpers';
 import { signagePaths } from './paths';
 import { groupQuery, noticeRulesQuery, noticesQuery, signageKeys } from './queries';
@@ -37,7 +38,7 @@ export function NoticesTab({
   const rules = useQuery(noticeRulesQuery());
   const selection = useQuery(noticesQuery(owner));
   const noun = owner.kind === 'group' ? 'group' : 'display';
-  if (rules.isPending || selection.isPending) return <FullPageLoading label="Loading notices" />;
+  if (rules.isPending || selection.isPending) return <LoadingSkeleton kind="table" label="Loading notices" />;
   if (rules.isError || selection.isError)
     return (
       <ErrorState

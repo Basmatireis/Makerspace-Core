@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useLocation, useParams } from 'react-router-dom';
 import type { NotificationRule } from '../../api/generated/models';
 import { ErrorState } from '../../app/PageState';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { SettingsLoading } from '../settings/SettingsPageLayout';
 import { catalogQuery } from '../notificationcenter/queries';
 import { RuleEditor } from '../notificationcenter/RuleEditorPage';
 import { blankDefinition, draftFromRule, newAction, type RuleDraft } from '../notificationcenter/ruleModel';
@@ -30,11 +30,7 @@ export function SubscriptionPage() {
     );
   }
   if (!catalog.data || (subscriptionId && !subscription.data)) {
-    return (
-      <PageShell title="Subscription" width="wide">
-        <SettingsLoading label="Loading subscription" />
-      </PageShell>
-    );
+    return <PagePlaceholder label="Loading subscription" />;
   }
 
   const state = location.state as NavigationState;

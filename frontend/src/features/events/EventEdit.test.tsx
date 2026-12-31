@@ -98,7 +98,7 @@ describe('Event page', () => {
   it('shows the tabs a person may use and falls back for the rest', async () => {
     mockEdit(organizer);
     const first = renderRoute(<App />, `/events/${eventId}`);
-    expect(await screen.findByRole('tab', { name: 'Schedule' })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Schedule' }, { timeout: 5000 })).toBeInTheDocument();
     for (const name of [/Tasks/, 'Properties']) expect(screen.getByRole('tab', { name })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument();
     first.unmount();

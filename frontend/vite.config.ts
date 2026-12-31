@@ -55,8 +55,26 @@ function playerServiceWorker(): Plugin {
   };
 }
 
+// A stylesheet on its way keeps browsers from painting anything, so it would hold back the first frame of index.html.
+// The page only preloads it, and the application puts it to use before it renders (src/app/applicationStyles.ts).
+function preloadedStylesheets(): Plugin {
+  return {
+    name: 'preloaded-stylesheets',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, context) {
+        if (!context.path.endsWith('index.html')) return html;
+        const changed = html.replaceAll('<link rel="stylesheet"', '<link rel="preload" as="style"');
+        if (changed === html) throw new Error('index.html: the stylesheet of the application was not found');
+        return changed;
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), playerRoute(), playerServiceWorker()],
+  plugins: [react(), playerRoute(), playerServiceWorker(), preloadedStylesheets()],
   resolve: {
     alias: {
       '~@ibm/plex': fileURLToPath(new URL('./node_modules/@ibm/plex', import.meta.url)),

@@ -18,6 +18,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import type { MediaItem, WebsiteColor, WebsitePost, WebsitePostPattern } from '../../api/generated/models';
 import { updateMedia } from '../../api/generated/media/media';
 import { createWebsitePost, setWebsitePostPublication, updateWebsitePost } from '../../api/generated/website/website';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { DateTimeInput } from '../../app/DateInput';
 import {
   APP_TIME_ZONE,
@@ -27,7 +28,6 @@ import {
   zonedDateTimeValueToISO,
 } from '../../app/dateTime';
 import { PageShell } from '../../app/PageShell';
-import { InlineLoadingState } from '../../app/PageState';
 import { useNotify } from '../../app/toasts';
 import { UnsavedChangesDialog } from '../../app/UnsavedChangesDialog';
 import { useReturnFocus } from '../../app/useReturnFocus';
@@ -139,7 +139,7 @@ export function PostEditorPage() {
   return (
     <PageShell title="Post" breadcrumbs={[{ label: 'Website', to: websitePaths.posts }]}>
       <QueryBoundary query={post} label="post">
-        <InlineLoadingState label="Loading post" />
+        <LoadingSkeleton kind="page" label="Loading post" />
       </QueryBoundary>
     </PageShell>
   );

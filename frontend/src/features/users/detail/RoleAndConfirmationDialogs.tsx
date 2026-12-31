@@ -14,9 +14,9 @@ import {
   UnorderedList,
 } from '@carbon/react';
 import type { Person } from '../../../api/generated/models';
+import { LoadingSkeleton } from '../../../app/LoadingSkeleton';
 import { DestructiveActionDialog, DestructiveFateNote } from '../../../app/DestructiveActionDialog';
 import { formatDateTime } from '../../../app/dateTime';
-import { InlineLoadingState } from '../../../app/PageState';
 import type { PersonDetailActions } from './usePersonDetailActions';
 
 /** Dialogs for assigning and removing roles, showing a manual setup link, and confirming destructive account actions. */
@@ -61,7 +61,7 @@ export function RoleAndConfirmationDialogs({ person, ctrl }: { person: Person; c
         />
         <ModalBody>
           <Stack gap={5}>
-            {rolesQuery.isPending && <InlineLoadingState label="Loading role catalog" />}
+            {rolesQuery.isPending && <LoadingSkeleton label="Loading role catalog" />}
             {rolesQuery.isError && (
               <InlineNotification
                 kind="error"

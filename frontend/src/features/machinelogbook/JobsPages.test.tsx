@@ -125,6 +125,7 @@ describe('Jobs page', () => {
     server.use(as(PermissionId.machine_jobsread), workItems([jobItem], [runItem], requests));
     renderRoute(<App />, '/workshop/jobs?status=finished&outcome=successful&q=bracket');
     const table = await screen.findByRole('table', { name: 'Jobs' }, { timeout: 5000 });
+    await waitFor(() => expect(requests).not.toHaveLength(0));
     expect(requests[0].searchParams.getAll('status')).toEqual(['successful']);
     expect(requests[0].searchParams.get('search')).toBe('bracket');
     expect(requests[0].searchParams.get('sort')).toBe('startedAt');
@@ -135,7 +136,7 @@ describe('Jobs page', () => {
     );
     expect(within(table).getByText('Not billed')).toBeInTheDocument();
     expect(within(table).queryByText('bracket_v2.gcode')).not.toBeInTheDocument();
-    const strip = screen.getByRole('region', { name: 'Reported by machines, not assigned' });
+    const strip = await screen.findByRole('region', { name: 'Reported by machines, not assigned' });
     expect(within(strip).getByText('bracket_v2.gcode')).toBeInTheDocument();
     expect(within(strip).queryByRole('button', { name: 'Claim' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'New job' })).not.toBeInTheDocument();
@@ -149,6 +150,7 @@ describe('Jobs page', () => {
     );
     renderRoute(<App />, '/workshop/jobs?billing=nothing_to_bill');
     const table = await screen.findByRole('table', { name: 'Jobs' }, { timeout: 5000 });
+    await waitFor(() => expect(requests).not.toHaveLength(0));
     expect(requests[0].searchParams.getAll('billing')).toEqual(['nothing_to_bill']);
     const cell = await within(table).findByText('Nothing to bill');
     expect(cell).not.toHaveClass('jobs-error-text');

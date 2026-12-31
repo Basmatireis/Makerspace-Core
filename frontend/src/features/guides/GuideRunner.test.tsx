@@ -446,6 +446,24 @@ describe('guide engine', () => {
     expect(screen.queryByText('You left the tour')).not.toBeInTheDocument();
   });
 
+  it('does not claim the tour was left while the next page is still loading', async () => {
+    const { user } = setup('leave');
+    await user.click(screen.getByRole('button', { name: 'launch' }));
+    await expectStep('Open the dialog');
+
+    const loading = document.createElement('div');
+    loading.setAttribute('data-page-loading', '');
+    document.body.append(loading);
+    try {
+      await user.click(screen.getByRole('link', { name: 'go elsewhere' }));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+      expect(screen.queryByText('You left the tour')).not.toBeInTheDocument();
+    } finally {
+      loading.remove();
+    }
+    expect(await screen.findByText('You left the tour')).toBeInTheDocument();
+  });
+
   it('returns to the step that opens a page modal when the person leaves while it is open', async () => {
     const { user } = setup('leave');
     await user.click(screen.getByRole('button', { name: 'launch' }));

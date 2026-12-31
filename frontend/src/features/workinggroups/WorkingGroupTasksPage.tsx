@@ -13,8 +13,9 @@ import {
 import { type FilterCategory, type FilterValues } from '../../app/BatchFilter';
 import { DetailPanel, DetailPanelSection } from '../../app/components/DetailPanel';
 import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { EmptyState, ErrorState, InlineLoadingState } from '../../app/PageState';
+import { EmptyState, ErrorState } from '../../app/PageState';
 import { useNotify } from '../../app/toasts';
 import { useCurrentUser } from '../auth/auth';
 import { mayChangeThings } from '../auth/permissions';
@@ -249,11 +250,7 @@ export function WorkingGroupTasksPage() {
   };
 
   if (groupsQuery.isPending || ticketsQuery.isPending || todosQuery.isPending) {
-    return (
-      <PageShell title="Tickets & to-dos">
-        <InlineLoadingState label="Loading tickets and to-dos" />
-      </PageShell>
-    );
+    return <PagePlaceholder label="Loading tickets and to-dos" />;
   }
   if (groupsQuery.isError || ticketsQuery.isError || todosQuery.isError) {
     return (

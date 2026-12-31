@@ -4,8 +4,9 @@ import { ArrowLeft, ArrowRight, PlayFilledAlt } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import ReactMarkdown from 'react-markdown';
 import { Link, useParams } from 'react-router-dom';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { NotFoundPage } from '../../app/NotFoundPage';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { PageShell } from '../../app/PageShell';
 import { useCurrentUser } from '../auth/auth';
 import { useGuides } from '../guides/GuideProvider';
@@ -36,7 +37,7 @@ function ArticleBody({ article }: { article: HelpArticle }) {
     <div className="help-panel help-article">
       <Layer>
         <p className="help-article__summary">{article.summary}</p>
-        {body.isPending && <InlineLoadingState label="Loading article" />}
+        {body.isPending && <LoadingSkeleton label="Loading article" />}
         {body.isError && (
           <ErrorState
             title="Article unavailable"

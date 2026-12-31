@@ -20,11 +20,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CompetencyCategory, Training } from '../../api/generated/models';
 import { deleteCompetencyCategory, deleteTraining } from '../../api/generated/trainings/trainings';
 import { ApiError } from '../../api/http-client';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { ErrorState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
-import { SettingsLoading, SettingsPageLayout } from '../settings/SettingsPageLayout';
+import { SettingsPageLayout } from '../settings/SettingsPageLayout';
 import { SettingsTabs } from '../settings/SettingsTabs';
 import { processesQuery } from '../machinelogbook/queries';
 import { CategoryFormModal, TrainingFormModal } from './CatalogFormModals';
@@ -76,7 +77,7 @@ function TrainingsPanel() {
     },
   });
 
-  if (trainings.isPending || categories.isPending) return <SettingsLoading label="Loading trainings" />;
+  if (trainings.isPending || categories.isPending) return <LoadingSkeleton kind="table" label="Loading trainings" />;
   if (trainings.isError || categories.isError)
     return <ErrorState title="Trainings unavailable" message="Reload the page to try again." />;
   const categoryNames = new Map(categories.data.items.map((category) => [category.id, category.name]));
@@ -204,7 +205,7 @@ function CategoriesPanel() {
     },
   });
 
-  if (categories.isPending) return <SettingsLoading label="Loading competencies" />;
+  if (categories.isPending) return <LoadingSkeleton kind="table" label="Loading competencies" />;
   if (categories.isError)
     return <ErrorState title="Competencies unavailable" message="Reload the page to try again." />;
   const headers = [

@@ -27,9 +27,9 @@ import type {
   ManagedDeviceCamera,
 } from '../../../api/generated/models';
 import { apiErrorCode } from '../../../api/http-client';
+import { LoadingSkeleton } from '../../../app/LoadingSkeleton';
 import { DetailRow, DetailSection } from '../../../app/DetailSection';
 import { formatTime } from '../../../app/dateTime';
-import { SettingsLoading } from '../../settings/SettingsPageLayout';
 import { keys } from './deviceShared';
 
 const edgeLabels: Record<KioskCameraIndicatorEdge, string> = {
@@ -89,7 +89,7 @@ export function DeviceCameraSection({ device, canManage }: { device: ManagedDevi
       title="Kiosk camera"
       description="Which part of the camera image becomes the profile photo, and where the kiosk points people to look. Tablets differ, so calibrate on the tablet itself."
     >
-      {query.isPending && <SettingsLoading label="Loading camera settings" />}
+      {query.isPending && <LoadingSkeleton label="Loading camera settings" />}
       {query.isError && (
         <InlineNotification
           kind="error"

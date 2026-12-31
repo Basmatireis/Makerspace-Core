@@ -1,18 +1,18 @@
 import type { ReactNode } from 'react';
-import { Button, InlineLoading, InlineNotification, Loading, Stack } from '@carbon/react';
+import { Button, InlineNotification, Loading, Stack } from '@carbon/react';
 import { Renew } from '@carbon/icons-react';
 
+/**
+ * For pages without the frame of the staff application: sign-in, kiosk and public pages. Everything inside the
+ * application shows a `LoadingSkeleton` or the `PagePlaceholder`.
+ */
 export function FullPageLoading({ label = 'Loading' }: { label?: string }) {
   return (
-    <div className="page-state" aria-live="polite">
+    <div className="page-state" aria-live="polite" data-page-loading>
       <Loading withOverlay={false} description={label} />
       <span className="page-state__label">{label}</span>
     </div>
   );
-}
-
-export function InlineLoadingState({ label = 'Loading' }: { label?: string }) {
-  return <InlineLoading description={label} status="active" />;
 }
 
 type ErrorStateProps = {

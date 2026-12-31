@@ -19,7 +19,8 @@ import type { RoomAccessRules, StaffingRules } from '../../api/generated/models'
 import { listOpenDayEligibilityRoles } from '../../api/generated/open-days/open-days';
 import { updateStaffingRules } from '../../api/generated/supervisors/supervisors';
 import { ApiError } from '../../api/http-client';
-import { ErrorState, FullPageLoading } from '../../app/PageState';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
+import { ErrorState } from '../../app/PageState';
 import {
   isDirty,
   isValid,
@@ -98,7 +99,7 @@ export function StaffingRulesTab({ canEdit }: { canEdit: boolean }) {
     },
   });
 
-  if (rulesQuery.isPending) return <FullPageLoading label="Loading staffing rules" />;
+  if (rulesQuery.isPending) return <LoadingSkeleton kind="page" label="Loading staffing rules" />;
   if (rulesQuery.isError || !rulesQuery.data) {
     return (
       <ErrorState

@@ -35,11 +35,11 @@ import type {
   RetentionPolicy,
   RetentionRunItemSummary,
 } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { ErrorState } from '../../app/PageState';
 import { formatDate, formatDateTime } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission } from '../auth/permissions';
-import { SettingsLoading } from '../settings/SettingsPageLayout';
 import { matches, moduleLabel, noFilters, subjectLabels, type Filters } from './categoryFilter';
 import { privacyCategoriesQueryOptions, privacyOverviewQueryOptions, privacySettingsQueryOptions } from './privacy';
 import { categoryRetentionPath, PrivacyLink, privacyPath } from './privacyNavigation';
@@ -484,7 +484,7 @@ export function CategoriesTab() {
     [list, search, filters],
   );
 
-  if (categories.isPending) return <SettingsLoading label="Loading data categories" />;
+  if (categories.isPending) return <LoadingSkeleton kind="table" label="Loading data categories" />;
   if (categories.isError) {
     return <ErrorState message={categories.error.message} onRetry={() => void categories.refetch()} />;
   }
