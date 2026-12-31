@@ -655,7 +655,7 @@ func (s *Service) RegisterPublic(
 	} else if block != "" {
 		return PublicRegistrationResult{}, signupUnavailable()
 	}
-	codeID, err := s.checkEmailCode(ctx, event.ID, *emailNormalized, input.EmailCode)
+	codeID, err := s.checkEmailCode(ctx, event.ID, *emailNormalized, input.EmailCode, requestID)
 	if err != nil {
 		return PublicRegistrationResult{}, err
 	}

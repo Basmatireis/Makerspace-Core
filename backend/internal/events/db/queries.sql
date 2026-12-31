@@ -790,6 +790,36 @@ UPDATE event_email_codes SET consumed_at = now() WHERE id = sqlc.arg(id) AND con
 -- name: ReleaseEventEmailCode :exec
 UPDATE event_email_codes SET consumed_at = NULL WHERE id = sqlc.arg(id) AND expires_at > now();
 
+-- name: LinkEventAttendeesToPerson :many
+-- Registrations made with a confirmed address become those of the person who has it, like a member's without a copy of
+-- the address. Not where the person is registered already.
+UPDATE event_attendees ea
+SET person_id = sqlc.arg(person_id)::uuid, email_snapshot = NULL, email_normalized = NULL,
+    version = ea.version + 1, updated_at = now()
+WHERE ea.event_id = sqlc.arg(event_id) AND ea.email_normalized = sqlc.arg(email_normalized)::text
+  AND ea.person_id IS NULL AND ea.status = 'active' AND ea.source = 'public'
+  AND NOT EXISTS (
+      SELECT 1 FROM event_attendees own
+      WHERE own.attendance_id = ea.attendance_id AND own.person_id = sqlc.arg(person_id)::uuid AND own.status = 'active'
+  )
+RETURNING ea.id;
+
+-- name: LinkEventAssignmentsToPerson :many
+-- LinkEventAttendeesToPerson for helpers. Only places nobody changed since the signup (version 1): the private link can
+-- put in another address, which no code confirmed. Not where the person already helps at the same time.
+UPDATE event_shift_assignments a
+SET person_id = sqlc.arg(person_id)::uuid, version = a.version + 1, updated_at = now()
+WHERE a.event_id = sqlc.arg(event_id) AND a.email_normalized = sqlc.arg(email_normalized)::text
+  AND a.person_id IS NULL AND a.status = 'active' AND a.source = 'public_signup' AND a.version = 1
+  AND NOT EXISTS (
+      SELECT 1 FROM event_shift_assignments own
+      JOIN event_shifts own_shift ON own_shift.id = own.shift_id
+      JOIN event_shifts shift ON shift.id = a.shift_id
+      WHERE own.person_id = sqlc.arg(person_id)::uuid AND own.status = 'active'
+        AND own_shift.status <> 'cancelled' AND own_shift.starts_at < shift.ends_at AND own_shift.ends_at > shift.starts_at
+  )
+RETURNING a.id;
+
 -- name: ListEventAttendance :many
 SELECT at.*,
        (SELECT count(*) FROM event_attendees ea WHERE ea.attendance_id = at.id AND ea.status = 'active')::bigint

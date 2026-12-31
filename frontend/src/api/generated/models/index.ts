@@ -198,6 +198,7 @@ export * from './createSignageDisplayGroupRequest';
 export * from './createSignageSceneRequest';
 export * from './createSignageSceneRequestTheme';
 export * from './createSurveyRequest';
+export * from './createWebsiteEventSessionRequest';
 export * from './createWebsiteSessionRequest';
 export * from './createWorkingGroupBookingRequest';
 export * from './createWorkingGroupBudgetPeriodRequest';
