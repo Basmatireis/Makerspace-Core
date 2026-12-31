@@ -42,6 +42,14 @@ export function isPendingPermission(currentUser: CurrentUser, permission: Permis
   );
 }
 
+/**
+ * Whether the person may change more than their own account and signups. Recorded without room access they keep reading;
+ * most controls disappear with the permissions, this is for those that a read permission or being in a group shows.
+ */
+export function mayChangeThings(currentUser: Pick<CurrentUser, 'roomAccessWithdrawn'>): boolean {
+  return currentUser.roomAccessWithdrawn !== true;
+}
+
 export function hasAnyPermission(currentUser: CurrentUser, permissions: readonly PermissionIdType[]): boolean {
   return permissions.some((permission) => hasPermission(currentUser, permission));
 }

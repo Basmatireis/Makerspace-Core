@@ -11,6 +11,7 @@ import (
 )
 
 type Querier interface {
+	// room_access_withdrawn: the person's latest room access entry says they have none. Without an entry it is false.
 	GetPrincipalRolePermissions(ctx context.Context, accountID uuid.UUID) ([]GetPrincipalRolePermissionsRow, error)
 	ListMasterReauthenticationPermissions(ctx context.Context) ([]ListMasterReauthenticationPermissionsRow, error)
 }

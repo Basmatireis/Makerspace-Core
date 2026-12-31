@@ -11,6 +11,8 @@ import {
   printerQuery,
   workItemsQuery,
 } from '../machinelogbook/queries';
+import { useCurrentUser } from '../auth/auth';
+import { mayChangeThings } from '../auth/permissions';
 import { useCan } from '../machinelogbook/shared/useCan';
 import { useNow } from '../machinelogbook/shared/useNow';
 import {
@@ -96,6 +98,7 @@ export function useMachineMutation<Variables = void, Result = unknown>(run: (var
 /** What the caller may do with machines as a whole; for one machine its `canChange` decides. */
 export function useMachineRights() {
   const can = useCan();
+  const mayChange = mayChangeThings(useCurrentUser());
   return {
     /** Add, set up and retire machines. */
     manageMachines: can('machines.manage'),
@@ -103,6 +106,8 @@ export function useMachineRights() {
     manageGroups: can('working_groups.manage'),
     /** See tickets and who did what, and write tickets. */
     readGroups: can('working_groups.read'),
+    /** Report a problem, which writes a ticket. */
+    report: can('working_groups.read') && mayChange,
   };
 }
 

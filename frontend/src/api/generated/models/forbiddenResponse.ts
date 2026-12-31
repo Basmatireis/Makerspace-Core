@@ -24,6 +24,7 @@ import type { Error } from './error';
  * The caller lacks permission or the CSRF check failed. `reauthentication_required` means a grant would allow
  * the operation after a fresh sign-in; `details.requiredAssurance` and `details.withinMinutes` say which, and
  * `POST /auth/reauthenticate` (or the passkey variant) provides it. `mfa_setup_required` means the session must
- * enroll a second factor first.
+ * enroll a second factor first. `room_access_required` means the person is recorded without room access
+ * (`roomAccessWithdrawn` in `GET /auth/me`) and may change only what is marked `x-without-room-access`.
  */
 export type ForbiddenResponse = Error;

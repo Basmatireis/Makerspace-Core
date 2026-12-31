@@ -6,7 +6,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import type { EventParticipation, WorkingGroupNote } from '../../api/generated/models';
 import { formatDate } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
-import { hasAnyPermission } from '../auth/permissions';
+import { hasAnyPermission, mayChangeThings } from '../auth/permissions';
 import { rangeLabel } from '../events/format';
 import { accentOf, freePlacesOf, nextStartOf } from '../events/home/model';
 import { upcomingParticipationQueryOptions } from '../events/queries';
@@ -206,7 +206,7 @@ export default function DashboardPinboard() {
             <Button as={Link} to="/working-groups/tasks" kind="ghost">
               All tickets
             </Button>
-            {groups.data.items.length > 0 && (
+            {groups.data.items.length > 0 && mayChangeThings(currentUser) && (
               <Button kind="tertiary" onClick={() => write.open(true)}>
                 Write a ticket
               </Button>

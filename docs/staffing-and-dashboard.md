@@ -60,6 +60,8 @@ Doors are opened by a separate access system that the app is not connected to. T
 - **To take away.** Access is recorded and a condition is not met. Open days alone only count after the sign-up deadline of the semester. Because that deadline is by default the last day of the semester, a missed minimum still counts after the next semester has begun, until the person has signed up for enough open days again or access is given to them anew.
 - **Visitors** are listed only while they are recorded to have access, so it is not forgotten when somebody leaves the team.
 
+Recorded as having no access, a person can only read in the app and sign up for open days and events; _not recorded_ restricts nothing. See [Without room access](authorization.md#without-room-access).
+
 The history is part of the person's data export, moves with a people merge and is deleted with the person.
 
 ## Person page and own profile
