@@ -56,6 +56,9 @@ func (s *Server) InviteToEvent(
 	if r.Body.RoleIds != nil {
 		input.RoleIDs = *r.Body.RoleIds
 	}
+	if r.Body.ExcludedPersonIds != nil {
+		input.ExcludedPersonIDs = *r.Body.ExcludedPersonIds
+	}
 	result, err := s.events.Invite(ctx, p, r.EventId, input, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
@@ -89,9 +92,10 @@ func (s *Server) PreviewEventInvitation(
 	}
 	people := make([]openapi.EventInvitee, 0, len(preview.People))
 	for _, person := range preview.People {
+		details := personIdentityDTO(person.PersonID, person.Details)
 		people = append(people, openapi.EventInvitee{
 			PersonId: person.PersonID, FirstName: person.FirstName, LastName: person.LastName,
-			SharesName: personIdentityDTO(person.PersonID, person.Details).sharesName, Email: person.Email,
+			SharesName: details.sharesName, Email: person.Email, ProfileImageUrl: details.profileImageURL,
 		})
 	}
 	return openapi.PreviewEventInvitation200JSONResponse{

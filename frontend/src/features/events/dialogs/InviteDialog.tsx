@@ -48,13 +48,15 @@ export function InviteDialog({
   const roles = useQuery(eventRolesQueryOptions());
   const [roleIds, setRoleIds] = useState<string[]>([]);
   const [people, setPeople] = useState<PersonChoice[]>([]);
+  const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
   const [message, setMessage] = useState('');
   const send = useMutation({
-    mutationFn: () =>
+    mutationFn: (excludedPersonIds: string[]) =>
       inviteToEvent(eventId, {
         attendanceId: target,
         roleIds,
         personIds: people.map((person) => person.id),
+        excludedPersonIds,
         message: message.trim() || null,
       }),
     onSuccess: async (result) => {
@@ -73,7 +75,8 @@ export function InviteDialog({
     ),
   );
   // Without a preview (it failed) sending stays possible; the server checks the same things again.
-  const nobodyNew = preview.data?.people.length === 0;
+  const reached = preview.data?.people ?? [];
+  const nobodyNew = preview.isSuccess && reached.every((person) => excluded.has(person.personId));
   // Inviting through the master role is refused: it would show who holds it.
   const roleItems: EventRole[] = (roles.data?.items ?? []).filter((role) => role.name !== 'master');
   return (
@@ -86,7 +89,8 @@ export function InviteDialog({
       secondaryButtonText="Cancel"
       primaryButtonDisabled={send.isPending || !picked || preview.isLoading || nobodyNew}
       onRequestClose={onClose}
-      onRequestSubmit={() => send.mutate()}
+      // All of them, also without a preview: who was unticked stays out.
+      onRequestSubmit={() => send.mutate([...excluded])}
     >
       <div className="ev-stack">
         {send.isError && (
@@ -126,7 +130,10 @@ export function InviteDialog({
           accepts={(choice) => !people.some((person) => person.id === choice.id)}
           value={null}
           onChange={(choice) => {
-            if (choice) setPeople([...people, choice]);
+            if (!choice) return;
+            setPeople([...people, choice]);
+            // Named after having been left out: wanted after all.
+            setExcluded(new Set([...excluded].filter((personId) => personId !== choice.id)));
           }}
         />
         {people.length > 0 && (
@@ -154,7 +161,7 @@ export function InviteDialog({
           value={message}
           onChange={(change) => setMessage(change.target.value)}
         />
-        <InviteRecipients picked={picked} preview={preview} />
+        <InviteRecipients picked={picked} preview={preview} excluded={excluded} onExcludedChange={setExcluded} />
       </div>
     </Modal>
   );

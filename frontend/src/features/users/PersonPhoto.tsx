@@ -5,7 +5,7 @@ import type { PersonIdentity } from './personAddress';
 export function PersonPhoto({ person, personId }: { person: PersonIdentity; personId: string }) {
   const className = 'person-avatar person-avatar--sm';
   return person.profileImageUrl ? (
-    <img className={className} src={person.profileImageUrl} alt="" />
+    <img className={className} src={person.profileImageUrl} alt="" loading="lazy" />
   ) : (
     <DrawnPicture className={className} personId={personId} />
   );
