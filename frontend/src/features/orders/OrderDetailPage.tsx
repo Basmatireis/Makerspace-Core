@@ -411,7 +411,9 @@ function OrderDetail({ order }: { order: Order }) {
               },
               {
                 label: 'Customer',
-                media: order.customerKind === 'person' && <PersonPhoto person={customerIdentity(order)} />,
+                media: order.customer?.kind === 'person' && (
+                  <PersonPhoto person={customerIdentity(order)} personId={order.customer.id} />
+                ),
                 value: order.customer ? (
                   <CarbonLink as={Link} to={`/orders?customer=${order.customer.id}`}>
                     {customerLabel(order)}

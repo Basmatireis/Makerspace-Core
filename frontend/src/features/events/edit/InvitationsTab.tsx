@@ -183,7 +183,7 @@ export function InvitationsTab({ event }: { event: Event }) {
                   {addressLine(selected)} <AnswerTag item={selected} />
                 </>
               }
-              media={<PersonPhoto person={selected} />}
+              media={<PersonPhoto person={selected} personId={selected.personId} />}
               actions={
                 <IconButton kind="ghost" size="sm" label="Close" onClick={() => setSelectedId(null)}>
                   <Close />

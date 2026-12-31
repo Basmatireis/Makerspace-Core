@@ -45,12 +45,12 @@ const contains = (item: PickerItem, text: string) =>
   labelOf(item).toLowerCase().includes(text) || (item.email ?? '').toLowerCase().includes(text);
 const hasWord = (item: PickerItem, word: string) => item.displayName.toLowerCase().split(/\s+/).includes(word);
 
-function PickerRow({ item }: { item: PickerItem }) {
+function PickerRow({ item, personId }: { item: PickerItem; personId: string }) {
   if (item.kind === 'organization') return labelOf(item);
   const address = addressLine(item);
   return (
     <span className="person-picker__row">
-      <PersonPhoto person={item} />
+      <PersonPhoto person={item} personId={personId} />
       <span className="person-picker__text">
         <span className="person-picker__name">{item.displayName}</span>
         {address && <span className="person-picker__address">{address}</span>}
@@ -175,7 +175,11 @@ export function PersonPicker<T extends PickerItem>({
         items={items}
         itemToString={(row) => (row && !isHint(row) ? labelOf(row) : '')}
         itemToElement={(row) =>
-          isHint(row) ? <span className="person-picker__hint">{row.hint}</span> : <PickerRow item={row} />
+          isHint(row) ? (
+            <span className="person-picker__hint">{row.hint}</span>
+          ) : (
+            <PickerRow item={row} personId={itemKey(row)} />
+          )
         }
         selectedItem={value}
         // The rows are filtered above, together with what the server found.

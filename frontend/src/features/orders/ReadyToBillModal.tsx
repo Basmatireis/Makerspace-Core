@@ -206,7 +206,9 @@ export function ReadyToBillModal({ canCreate, onClose }: { canCreate: boolean; o
                       )}
                       <TableCell>
                         <div className="sales-ready-customer">
-                          {group.customer?.kind === 'person' && <PersonPhoto person={group.customer} />}
+                          {group.customer?.kind === 'person' && (
+                            <PersonPhoto person={group.customer} personId={group.customer.id} />
+                          )}
                           <div className="mj-cell-stack">
                             <strong>{name}</strong>
                             {addressLine(group.customer) && (

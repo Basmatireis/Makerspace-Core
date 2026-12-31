@@ -616,6 +616,12 @@
 .od-av:has(.od-av__img) {
   box-shadow: 0 0 0 2px #{theme.$support-success};
 }
+// Your own place among the others: a gap and a second ring.
+.od-av.is-me:has(.od-av__img) {
+  box-shadow:
+    0 0 0 1px theme.$layer-01,
+    0 0 0 4px theme.$support-success;
+}
 .od-av--anon {
   background: theme.$border-strong-01;
 }

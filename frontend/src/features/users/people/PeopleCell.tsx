@@ -24,8 +24,8 @@ export function PeopleCell({
   if (column === 'avatar') {
     return person ? (
       <PersonAvatar
-        firstName={person.firstName}
-        lastName={person.lastName}
+        personId={person.id}
+        name={`${person.firstName} ${person.lastName}`}
         profileImage={person.profileImage}
         size="sm"
         decorative

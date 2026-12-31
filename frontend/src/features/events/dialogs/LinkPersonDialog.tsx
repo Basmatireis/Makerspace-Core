@@ -80,7 +80,7 @@ export function LinkPersonDialog({
                   key={item.id}
                   id={`ev-link-suggestion-${item.id}`}
                   value={item.id}
-                  labelText={<PersonLine person={item} />}
+                  labelText={<PersonLine person={item} personId={item.id} />}
                 />
               ))}
             </RadioButtonGroup>

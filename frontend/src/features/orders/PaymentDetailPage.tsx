@@ -195,7 +195,9 @@ function PaymentDetail({ payment }: { payment: OrderPayment }) {
                 <div>
                   <dt>Customer</dt>
                   <dd className="sales-customer">
-                    {order.data.customerKind === 'person' && <PersonPhoto person={customerIdentity(order.data)} />}
+                    {order.data.customer?.kind === 'person' && (
+                      <PersonPhoto person={customerIdentity(order.data)} personId={order.data.customer.id} />
+                    )}
                     <span className="mj-cell-stack">
                       <CarbonLink as={Link} to={`/orders?customer=${order.data.customer.id}`}>
                         {customerLabel(order.data)}
