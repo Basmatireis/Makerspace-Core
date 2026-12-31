@@ -8,6 +8,11 @@ import { server } from '../../test/server';
 import { InviteDialog } from './dialogs/InviteDialog';
 import { eventId } from './testData';
 
+vi.mock('../auth/auth', async (original) => ({
+  ...(await original<typeof import('../auth/auth')>()),
+  useCurrentUser: () => ({ permissions: ['events.read', 'events.manage'] }),
+}));
+
 const attendanceId = '0192f6f8-743e-7c77-a349-cd07c3e8b0aa';
 const helpers = { id: '0192f6f8-743e-7c77-a349-cd07c3e8b0ab', name: 'Helpers' };
 
