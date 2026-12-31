@@ -15,17 +15,19 @@ import { membershipLabel } from '../users/staffing';
 import '../users/detail/personPage.scss';
 
 const SecurityTab = lazy(() => import('./SecurityTab').then(({ SecurityTab }) => ({ default: SecurityTab })));
+const StatisticsTab = lazy(() => import('./StatisticsTab').then(({ StatisticsTab }) => ({ default: StatisticsTab })));
 const MyNotifications = lazy(() =>
   import('../mynotifications/MyNotifications').then(({ MyNotifications }) => ({ default: MyNotifications })),
 );
 
 const tabs = [
   { key: 'profile', label: 'Profile' },
+  { key: 'statistics', label: 'Statistics' },
   { key: 'security', label: 'Sign-in & security' },
   { key: 'notifications', label: 'Notifications' },
 ] as const;
 
-/** The signed-in person's own page: the same cards as on a person page, plus their sign-in and notifications. */
+/** The signed-in person's own page: the same cards as on a person page, plus their statistics, sign-in and notifications. */
 export function ProfilePage() {
   const currentUser = useCurrentUser();
   const { person } = currentUser;
@@ -71,7 +73,9 @@ export function ProfilePage() {
             <TabPanel key={tab.key} className="person-tab">
               {position === index && (
                 <Suspense fallback={<LoadingSkeleton label={`Loading ${tab.label.toLowerCase()}`} />}>
-                  {tab.key === 'security' ? (
+                  {tab.key === 'statistics' ? (
+                    <StatisticsTab />
+                  ) : tab.key === 'security' ? (
                     <SecurityTab />
                   ) : tab.key === 'notifications' ? (
                     <MyNotifications />

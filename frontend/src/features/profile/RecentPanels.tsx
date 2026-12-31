@@ -1,12 +1,4 @@
-import {
-  Button,
-  ContainedList,
-  ContainedListItem,
-  Link as CarbonLink,
-  OverflowMenu,
-  OverflowMenuItem,
-  Tag,
-} from '@carbon/react';
+import { Button, ContainedList, ContainedListItem, Link as CarbonLink, Tag } from '@carbon/react';
 import { ArrowRight } from '@carbon/icons-react';
 import { Link } from 'react-router-dom';
 import type { PersonalOrder, PersonalRecentJob } from '../../api/generated/models';
@@ -30,7 +22,7 @@ export function RecentJobsPanel({ jobs }: { jobs: PersonalRecentJob[] }) {
     <ContainedList
       label="Recent jobs"
       kind="on-page"
-      className="db-panel db-panel--tags"
+      className="db-panel"
       action={
         <Button as={Link} to={machineLogbookPaths.jobs()} kind="ghost" size="sm" renderIcon={ArrowRight}>
           All jobs
@@ -111,20 +103,13 @@ function OrderTag({ order }: { order: PersonalOrder }) {
   }
 }
 
-type OrdersProps = {
-  orders: PersonalOrder[];
-  /** Ids of orders that can be paid from the dashboard right now. */
-  payableIds: ReadonlySet<string>;
-  onPay: (order: PersonalOrder) => void;
-};
-
-/** The last five orders; an unpaid one can be paid on its own from its menu. */
-export function RecentOrdersPanel({ orders, payableIds, onPay }: OrdersProps) {
+/** The last five orders. An unpaid one is paid from the open balance on the dashboard. */
+export function RecentOrdersPanel({ orders }: { orders: PersonalOrder[] }) {
   return (
     <ContainedList
       label="Recent orders"
       kind="on-page"
-      className="db-panel db-panel--tags"
+      className="db-panel"
       action={
         <Button as={Link} to="/orders" kind="ghost" size="sm" renderIcon={ArrowRight}>
           All orders
@@ -138,22 +123,7 @@ export function RecentOrdersPanel({ orders, payableIds, onPay }: OrdersProps) {
           const open = toCents(order.outstandingAmount);
           const partly = open > 0 && open < toCents(order.netCharge);
           return (
-            <ContainedListItem
-              key={order.id}
-              action={
-                <div className="db-panel__actions">
-                  <OrderTag order={order} />
-                  {order.payable && payableIds.has(order.id) && (
-                    <OverflowMenu iconDescription={`Actions for ${order.reference}`} size="sm" flipped>
-                      <OverflowMenuItem
-                        itemText={`Pay ${formatMoney(order.outstandingAmount)}`}
-                        onClick={() => onPay(order)}
-                      />
-                    </OverflowMenu>
-                  )}
-                </div>
-              }
-            >
+            <ContainedListItem key={order.id} action={<OrderTag order={order} />}>
               <div className="db-item">
                 <span className="db-item__title">
                   <CarbonLink as={Link} to={`/orders/${order.id}`}>

@@ -34,7 +34,7 @@ export const openDaysGuides: GuideDefinition[] = [
       {
         id: 'semester',
         title: 'Your semester minimum',
-        body: 'Every supervisor and trainee staffs a minimum number of open days per semester. The bar at the bottom of Next up counts yours.',
+        body: 'Every supervisor and trainee staffs a minimum number of open days per semester. The fields count yours: filled for a day you staffed, striped for one you signed up for.',
         target: '[data-guide="dashboard-semester"]',
         placement: 'bottom',
         highlight: 'element',

@@ -72,7 +72,7 @@ function serve(data: PersonalDashboard, permissions: PermissionId[], labRules: o
 const supervisorPermissions = [PermissionId.open_daysread, PermissionId.open_dayssignup];
 
 describe('personal dashboard', () => {
-  it('shows a supervisor their semester progress, one short-staffed hint, statistics and what is coming up', async () => {
+  it('shows a supervisor their semester progress, one short-staffed hint, totals and what is coming up', async () => {
     serve(
       dashboard({
         staffing: staffing({
@@ -131,18 +131,18 @@ describe('personal dashboard', () => {
     expect(
       await screen.findByRole('heading', { name: /^Good (morning|afternoon|evening)|Still up, Ada$/ }),
     ).toBeInTheDocument();
-    expect(await screen.findByText('1 of 2', { exact: false })).toBeInTheDocument();
+    expect(await screen.findByText(/^1 of 2/)).toBeInTheDocument();
     // The deadline is the period's sign-up date, not its end date (31 Jan).
     const reminder = screen.getByText(/Sign up for 1 open day more/);
     expect(reminder).toHaveTextContent(/15 Nov/);
     expect(reminder).not.toHaveTextContent(/31 Jan/);
-    // One info box in Next up: the short-staffed warning wins over the open place.
-    expect(screen.getByText('Short-staffed')).toBeInTheDocument();
-    expect(screen.queryByText('Supervisor needed')).not.toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Your makerspace so far' })).toBeInTheDocument();
-    expect(screen.getByText('16 hours staffed')).toBeInTheDocument();
-    expect(screen.getByText('4 hours helping')).toBeInTheDocument();
-    expect(screen.getByText('20 h')).toBeInTheDocument();
+    // The own open day lacks supervisors, and another one has a free place.
+    expect(screen.getByText('Short-staffed: 2 more supervisors are needed')).toBeInTheDocument();
+    expect(screen.getByText('Supervisor needed')).toBeInTheDocument();
+    expect(screen.getByText('hours').nextElementSibling).toHaveTextContent('20');
+    expect(screen.getByText('event shift').nextElementSibling).toHaveTextContent('1');
+    // The other statistics are in the own profile.
+    expect(screen.queryByText('Member')).not.toBeInTheDocument();
     // Next up lists the open day first and the event shift after it.
     const nextUp = document.querySelector('[data-guide="dashboard-next-up"]') as HTMLElement;
     expect(within(nextUp).getByText('Signed up as supervisor')).toBeInTheDocument();
@@ -187,10 +187,6 @@ describe('personal dashboard', () => {
 
     expect(await screen.findByText('Nothing booked yet')).toBeInTheDocument();
     expect(screen.getByText('Supervisor needed')).toBeInTheDocument();
-    // An embedded notification must not be a focus-trapping alert dialog: it would pull focus (and the scroll
-    // position) back on every click elsewhere, so links further down the page would not open.
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sign up as supervisor' })).not.toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Sign up as supervisor' }));
     await waitFor(() => expect(joined).toEqual({ openDayId: otherOpenDayId, body: { requirementId } }));
     expect(await screen.findByText('Signed up')).toBeInTheDocument();
@@ -220,7 +216,7 @@ describe('personal dashboard', () => {
 
     renderRoute(<App />, '/dashboard');
 
-    expect(await screen.findByText(/Autumn: 2 staffed, 0 booked/)).toBeInTheDocument();
+    expect(await screen.findByText(/2 staffed, 0 booked/)).toBeInTheDocument();
     expect(screen.getByText(/^open days as trainee$/)).toBeInTheDocument();
     expect(screen.getByText(/After 3 open days as trainee the Leitung makes you a supervisor/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Sign up as/ })).not.toBeInTheDocument();

@@ -2412,11 +2412,14 @@ body.panel-sheet-open .app-main > * {
   }
 }
 
-@media (min-width: 66rem) {
+// Like the first row of the dashboard.
+@media (min-width: 84rem) {
   .skeleton-columns {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   }
+}
 
+@media (min-width: 66rem) {
   .skeleton-with-panel {
     grid-template-columns: minmax(0, 1fr) 25rem;
 
