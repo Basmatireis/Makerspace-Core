@@ -272,6 +272,7 @@ export function PeopleSection({ group }: { group: WorkingGroup }) {
           <WorkingGroupPersonCombo
             id={`wg-add-member-${group.id}`}
             titleText="Add a member"
+            helperText="Visitors and people already in the group are not listed."
             accepts={(person) => !group.members.some((member) => member.personId === person.id)}
             value={newMember}
             onChange={setNewMember}
