@@ -13,6 +13,7 @@ import { NextOpenDayTile, UpcomingOpenDaysList } from './GuestOpenDays';
 import { LabRulesNotice, LabRulesTile } from './LabRules';
 import PinboardSkeleton from '../workinggroups/PinboardSkeleton';
 import { NextUpTile } from './NextUpTile';
+import { SemesterTile } from './SemesterTile';
 import { PayDialog } from './PayDialog';
 import { jobItems, orderItems } from './balance';
 import { pickGreeting, replayRandom, upcomingOpenDays } from './format';
@@ -28,7 +29,7 @@ const EventOffers = lazy(() => import('./EventOffers'));
 const EVENT_OFFER_DAYS = 14;
 
 /**
- * The landing page: what is next, the open balance and the pinboard. People without a staffing level see their lab
+ * The landing page: the pinboard, beside it what is next, the semester and the open balance. People without a staffing level see their lab
  * rules status and the next open days in place of Next up. Statistics are in the own profile.
  */
 export function DashboardPage() {
@@ -63,6 +64,8 @@ export function DashboardPage() {
   const data = dashboard.data;
   const canFindOpenDays = canAccessOpenDays(currentUser);
   const canSignUp = hasPermission(currentUser, PermissionId.open_dayssignup);
+  const canLeave = { openDays: canSignUp, events: hasPermission(currentUser, PermissionId.eventssignup) };
+  const canReadPinboard = hasPermission(currentUser, PermissionId.working_groupsread);
   const comingUp = (data.comingUp ?? []).filter((item) => new Date(item.endsAt).getTime() > now);
   const labRulesStatus = labRules.data;
   const upcoming = upcomingOpenDays(publicDays.data?.items ?? [], now);
@@ -109,26 +112,29 @@ export function DashboardPage() {
           <LabRulesNotice status={labRulesStatus} />
         </div>
       )}
-      <div className="db-grid">
+      <div className={data.staffing && canReadPinboard ? 'db-grid db-grid--split' : 'db-grid'}>
         {data.staffing ? (
-          <div className="db-top">
-            <NextUpTile
-              items={comingUp}
-              staffing={data.staffing}
-              statistics={data.statistics}
-              now={now}
-              canSignUp={canSignUp}
-              canFindOpenDays={canFindOpenDays}
-              canOpenEvents={canOpenEvents}
-              eventOffers={
-                canOpenEvents && (
-                  <Suspense fallback={null}>
-                    <EventOffers now={now} days={data.staffing.warningWindowDays} />
-                  </Suspense>
-                )
-              }
-            />
-            {balanceTile}
+          <div className="db-side">
+            <div className="db-side__tiles">
+              <NextUpTile
+                items={comingUp}
+                staffing={data.staffing}
+                now={now}
+                canSignUp={canSignUp}
+                canLeave={canLeave}
+                canFindOpenDays={canFindOpenDays}
+                canOpenEvents={canOpenEvents}
+                eventOffers={
+                  canOpenEvents && (
+                    <Suspense fallback={null}>
+                      <EventOffers now={now} days={data.staffing.warningWindowDays} />
+                    </Suspense>
+                  )
+                }
+              />
+              <SemesterTile staffing={data.staffing} canFindOpenDays={canFindOpenDays} />
+              {balanceTile}
+            </div>
           </div>
         ) : (
           <div className="db-guest">
@@ -142,11 +148,11 @@ export function DashboardPage() {
             {balanceTile}
             <UpcomingOpenDaysList days={upcoming} now={now} />
             {comingUp.length > 0 && (
-              <ComingUpPanel items={comingUp} now={now} canLeave={canSignUp} canFindOpenDays={false} />
+              <ComingUpPanel items={comingUp} now={now} canLeave={canLeave} canFindOpenDays={false} />
             )}
           </div>
         )}
-        {hasPermission(currentUser, PermissionId.working_groupsread) && (
+        {canReadPinboard && (
           <Suspense fallback={<PinboardSkeleton />}>
             <DashboardPinboard />
           </Suspense>

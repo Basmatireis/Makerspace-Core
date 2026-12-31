@@ -17,6 +17,8 @@ type ComingUpShift struct {
 	EventTitle       string
 	ShiftName        string
 	StartsAt, EndsAt time.Time
+	// Version is the version Leave expects; nil when the shift can no longer be left.
+	Version *int64
 }
 
 // OwnComingUpShifts lists the current person's active assignments on shifts that have not ended, across all events.
@@ -35,10 +37,15 @@ func (s *Service) OwnComingUpShifts(
 	}
 	items := make([]ComingUpShift, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, ComingUpShift{
+		item := ComingUpShift{
 			AssignmentID: row.AssignmentID, EventID: row.EventID, PublicID: row.PublicID,
 			EventTitle: row.EventTitle, ShiftName: row.ShiftName, StartsAt: row.StartsAt, EndsAt: row.EndsAt,
-		})
+		}
+		if leaveBlock(EventStatus(row.EventStatus), row.EndsAt, now) == "" {
+			version := int64(row.Version)
+			item.Version = &version
+		}
+		items = append(items, item)
 	}
 	return items, nil
 }

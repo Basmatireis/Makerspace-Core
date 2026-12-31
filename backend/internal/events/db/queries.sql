@@ -580,7 +580,7 @@ LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::int;
 -- name: ListOwnComingUpShifts :many
 -- Active shift assignments of the person on shifts that have not ended, across confirmed and completed events (drafts
 -- are invisible to helpers, cancelled events do not take place). public_id is returned only for public events.
-SELECT a.id AS assignment_id, e.id AS event_id,
+SELECT a.id AS assignment_id, a.version, e.id AS event_id, e.status AS event_status,
        COALESCE(CASE WHEN e.is_public THEN e.public_id END, '')::text AS public_id,
        COALESCE(e.public_title, e.name)::text AS event_title, s.name AS shift_name, s.starts_at, s.ends_at
 FROM event_shift_assignments a

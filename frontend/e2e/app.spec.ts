@@ -1377,7 +1377,26 @@ test('keeps the sign-up button of a free open day inside the dashboard tile on a
           freePlaces: 2,
         },
       },
-      comingUp: [],
+      comingUp: [
+        {
+          kind: 'open_day',
+          id: '0192f6f8-743e-7c77-a349-cd07c3e8b006',
+          openDayId: '0192f6f8-743e-7c77-a349-cd07c3e8b007',
+          timeslotId: '0192f6f8-743e-7c77-a349-cd07c3e8b008',
+          title: 'Autumn',
+          startsAt: inHours(20),
+          endsAt: inHours(24),
+        },
+        {
+          kind: 'event_shift',
+          id: '0192f6f8-743e-7c77-a349-cd07c3e8b009',
+          eventId: '0192f6f8-743e-7c77-a349-cd07c3e8b00a',
+          publicId: 'maker-faire',
+          title: 'Maker Faire – Setup',
+          startsAt: inHours(70),
+          endsAt: inHours(74),
+        },
+      ],
     }),
   );
 
@@ -1385,7 +1404,7 @@ test('keeps the sign-up button of a free open day inside the dashboard tile on a
   const tile = page.locator('[data-guide="dashboard-next-up"]');
   const [box, text, button] = await Promise.all([
     visibleBoundingBox(tile, 'Next up'),
-    visibleBoundingBox(tile.getByText('2 places free'), 'free places'),
+    visibleBoundingBox(tile.getByText('Open day ·'), 'free open day'),
     visibleBoundingBox(page.getByRole('button', { name: 'Sign up as supervisor' }), 'sign-up action'),
   ]);
   expect(button.x).toBeGreaterThanOrEqual(text.x + text.width);

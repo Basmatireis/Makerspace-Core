@@ -32,17 +32,18 @@ func (s *Server) GetPersonalDashboard(
 	comingUp := make([]openapi.ComingUpItem, 0, len(result.ComingUp))
 	for _, item := range result.ComingUp {
 		comingUp = append(comingUp, openapi.ComingUpItem{
-			Kind:         openapi.ComingUpItemKind(item.Kind),
-			Id:           item.ID,
-			Title:        item.Title,
-			StartsAt:     item.StartsAt,
-			EndsAt:       item.EndsAt,
-			OpenDayId:    item.OpenDayID,
-			TimeslotId:   item.TimeslotID,
-			PeriodId:     item.PeriodID,
-			ShortStaffed: item.ShortStaffed,
-			EventId:      item.EventID,
-			PublicId:     item.PublicID,
+			Kind:              openapi.ComingUpItemKind(item.Kind),
+			Id:                item.ID,
+			Title:             item.Title,
+			StartsAt:          item.StartsAt,
+			EndsAt:            item.EndsAt,
+			OpenDayId:         item.OpenDayID,
+			TimeslotId:        item.TimeslotID,
+			PeriodId:          item.PeriodID,
+			ShortStaffed:      item.ShortStaffed,
+			EventId:           item.EventID,
+			PublicId:          item.PublicID,
+			AssignmentVersion: item.AssignmentVersion,
 		})
 	}
 	response.ComingUp = &comingUp

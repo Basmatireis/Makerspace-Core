@@ -69,10 +69,20 @@ function serve(data: PersonalDashboard, permissions: PermissionId[], labRules: o
   );
 }
 
+const timeslotId = '0192f6f8-743e-7c77-a349-cd07c3e8b0ff';
+
+const mate = (displayName: string) => ({
+  id: displayName,
+  personId: displayName,
+  displayName,
+  profileImageUrl: null,
+  isCurrentUser: false,
+});
+
 const supervisorPermissions = [PermissionId.open_daysread, PermissionId.open_dayssignup];
 
 describe('personal dashboard', () => {
-  it('shows a supervisor their semester progress, one short-staffed hint, totals and what is coming up', async () => {
+  it('shows a supervisor their semester progress, who else is there and what is coming up', async () => {
     serve(
       dashboard({
         staffing: staffing({
@@ -97,7 +107,7 @@ describe('personal dashboard', () => {
             kind: 'open_day',
             id: shiftId,
             openDayId,
-            timeslotId: '0192f6f8-743e-7c77-a349-cd07c3e8b0ff',
+            timeslotId,
             title: 'Open day · Autumn',
             startsAt: inHours(30),
             endsAt: inHours(34),
@@ -106,7 +116,7 @@ describe('personal dashboard', () => {
           {
             kind: 'event_shift',
             id: otherOpenDayId,
-            title: 'Maker Faire · Door',
+            title: 'Maker Faire – Setup',
             startsAt: inHours(50),
             endsAt: inHours(54),
             eventId: requirementId,
@@ -123,7 +133,23 @@ describe('personal dashboard', () => {
           membership: null,
         },
       }),
-      supervisorPermissions,
+      [...supervisorPermissions, PermissionId.open_daysread_assignments],
+    );
+    server.use(
+      http.get(`*/api/v1/open-days/${openDayId}`, () =>
+        HttpResponse.json({
+          timeslots: [
+            { id: 'another-slot', requirements: [{ assignments: [mate('Samir Aydin')] }] },
+            {
+              id: timeslotId,
+              requirements: [
+                { assignments: [{ ...mate('Ada Lovelace'), isCurrentUser: true }, mate('Noah Berg')] },
+                { assignments: [mate('Lena Huber')] },
+              ],
+            },
+          ],
+        }),
+      ),
     );
 
     renderRoute(<App />, '/dashboard');
@@ -136,25 +162,21 @@ describe('personal dashboard', () => {
     const reminder = screen.getByText(/Sign up for 1 open day more/);
     expect(reminder).toHaveTextContent(/15 Nov/);
     expect(reminder).not.toHaveTextContent(/31 Jan/);
-    // The own open day lacks supervisors, and another one has a free place.
-    expect(screen.getByText('Short-staffed: 2 more supervisors are needed')).toBeInTheDocument();
     expect(screen.getByText('Supervisor needed')).toBeInTheDocument();
-    expect(screen.getByText('hours').nextElementSibling).toHaveTextContent('20');
-    expect(screen.getByText('event shift').nextElementSibling).toHaveTextContent('1');
-    // The other statistics are in the own profile.
+    // The statistics are in the own profile.
+    expect(screen.queryByText('In total')).not.toBeInTheDocument();
     expect(screen.queryByText('Member')).not.toBeInTheDocument();
     // Next up lists the open day first and the event shift after it.
     const nextUp = document.querySelector('[data-guide="dashboard-next-up"]') as HTMLElement;
-    expect(within(nextUp).getByText('Signed up as supervisor')).toBeInTheDocument();
+    expect(await within(nextUp).findByText('With Noah and Lena')).toBeInTheDocument();
     expect(within(nextUp).getByText('After that')).toBeInTheDocument();
-    expect(within(nextUp).getByText(/Maker Faire · Door ·/)).toBeInTheDocument();
-    expect(within(nextUp).getByText('Signed up for this shift')).toBeInTheDocument();
     // Without event permissions the shift links to the public event page, like the open day links to its day.
-    expect(
-      within(nextUp)
-        .getAllByRole('link')
-        .map((link) => link.getAttribute('href')),
-    ).toContain('/events/public/maker-faire');
+    expect(within(nextUp).getByRole('link', { name: 'Maker Faire – Setup' })).toHaveAttribute(
+      'href',
+      '/events/public/maker-faire',
+    );
+    // Leaving a shift needs events.signup.
+    expect(within(nextUp).queryByRole('button', { name: /^Leave Maker Faire/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /calendar/i })).not.toBeInTheDocument();
   });
 
@@ -216,7 +238,7 @@ describe('personal dashboard', () => {
 
     renderRoute(<App />, '/dashboard');
 
-    expect(await screen.findByText(/2 staffed, 0 booked/)).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: '2 staffed, 0 booked' })).toBeInTheDocument();
     expect(screen.getByText(/^open days as trainee$/)).toBeInTheDocument();
     expect(screen.getByText(/After 3 open days as trainee the Leitung makes you a supervisor/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Sign up as/ })).not.toBeInTheDocument();
@@ -257,7 +279,7 @@ describe('personal dashboard', () => {
             kind: 'open_day',
             id: shiftId,
             openDayId,
-            timeslotId: '0192f6f8-743e-7c77-a349-cd07c3e8b0ff',
+            timeslotId,
             title: 'Open day · Autumn',
             startsAt: inHours(30),
             endsAt: inHours(34),
@@ -280,6 +302,73 @@ describe('personal dashboard', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Leave this open day?' });
     await user.click(within(dialog).getByRole('button', { name: 'Leave open day' }));
     await waitFor(() => expect(left).toBe(openDayId));
+  });
+
+  it('names the others on an event shift and lets the person leave it with its version', async () => {
+    const user = userEvent.setup();
+    let left: { path: string; body: unknown } | undefined;
+    const eventId = requirementId;
+    serve(
+      dashboard({
+        staffing: staffing(),
+        comingUp: [
+          {
+            kind: 'event_shift',
+            id: otherOpenDayId,
+            title: 'Maker Faire – Setup',
+            startsAt: inHours(30),
+            endsAt: inHours(34),
+            eventId,
+            assignmentVersion: 3,
+          },
+          {
+            kind: 'event_shift',
+            id: shiftId,
+            title: 'Completed event – Teardown',
+            startsAt: inHours(40),
+            endsAt: inHours(44),
+            eventId,
+          },
+        ],
+      }),
+      [
+        ...supervisorPermissions,
+        PermissionId.eventsread,
+        PermissionId.eventsread_assignments,
+        PermissionId.eventssignup,
+      ],
+    );
+    const helper = (displayName: string | null, isMe = false) => ({ displayName, isMe, isAnonymous: !displayName });
+    server.use(
+      http.get('*/api/v1/event-participation', () => HttpResponse.json({ items: [] })),
+      http.get(`*/api/v1/events/${eventId}/participation`, () =>
+        HttpResponse.json({
+          canSeeNames: true,
+          myAssignments: [{ assignmentId: otherOpenDayId, shiftId: 'setup' }],
+          shifts: [
+            {
+              id: 'setup',
+              positions: [{ helpers: [helper('Ada Lovelace', true), helper('Noah Berg'), helper(null)] }],
+            },
+            { id: 'teardown', positions: [{ helpers: [helper('Lena Huber')] }] },
+          ],
+        }),
+      ),
+      http.post('*/api/v1/events/:event/assignments/:assignment/leave', async ({ params, request }) => {
+        left = { path: `${String(params.event)}/${String(params.assignment)}`, body: await request.json() };
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    renderRoute(<App />, '/dashboard');
+
+    expect(await screen.findByText('With Noah and 1 other')).toBeInTheDocument();
+    // The shift of the completed event has no version and cannot be left.
+    await user.click(screen.getByRole('button', { name: /^Leave Maker Faire – Setup / }));
+    expect(screen.queryByRole('button', { name: /^Leave Completed event/ })).not.toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: 'Leave this shift?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Leave shift' }));
+    await waitFor(() => expect(left).toEqual({ path: `${eventId}/${otherOpenDayId}`, body: { expectedVersion: 3 } }));
   });
 
   it('shows a guest the lab rules status and the next open days, without staffing sections', async () => {

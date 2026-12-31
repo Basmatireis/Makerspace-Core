@@ -56,8 +56,8 @@ type Staffing struct {
 	NextOpenDay       *NextOpenDay
 }
 
-// ComingUpItem is one upcoming commitment. OpenDayID, PeriodID and ShortStaffed are set for open days, EventID and
-// PublicID for event shifts.
+// ComingUpItem is one upcoming commitment. OpenDayID, PeriodID and ShortStaffed are set for open days, EventID,
+// PublicID and AssignmentVersion for event shifts; the version only while the shift can be left.
 type ComingUpItem struct {
 	Kind             ItemKind
 	ID               uuid.UUID
@@ -69,6 +69,8 @@ type ComingUpItem struct {
 	ShortStaffed     *bool
 	EventID          *uuid.UUID
 	PublicID         *string
+	// AssignmentVersion is what leaving the event shift expects.
+	AssignmentVersion *int64
 	// openSupervisorPlaces feeds NextOpenDay; it is not part of the item itself.
 	openSupervisorPlaces int
 }
@@ -180,7 +182,7 @@ func (s *Service) Get(ctx context.Context, principal authorization.Principal) (D
 	for _, shift := range shifts {
 		item := ComingUpItem{
 			Kind: ItemEventShift, ID: shift.AssignmentID, Title: shift.EventTitle + " – " + shift.ShiftName,
-			StartsAt: shift.StartsAt, EndsAt: shift.EndsAt, EventID: &shift.EventID,
+			StartsAt: shift.StartsAt, EndsAt: shift.EndsAt, EventID: &shift.EventID, AssignmentVersion: shift.Version,
 		}
 		if shift.PublicID != "" {
 			item.PublicID = &shift.PublicID

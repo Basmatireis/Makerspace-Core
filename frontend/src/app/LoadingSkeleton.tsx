@@ -53,7 +53,7 @@ const Tile = ({ lines }: { lines: number }) => (
   </div>
 );
 
-/** Same grid as the dashboard: Next up beside the open balance, the pinboard below, which not everybody has. */
+/** Same grid as the dashboard: Next up, the semester and the open balance beside the pinboard, which not everybody has. */
 function DashboardSkeleton() {
   if (!hasPermission(useCurrentUser(), 'working_groups.read'))
     return (
@@ -64,12 +64,13 @@ function DashboardSkeleton() {
       </div>
     );
   return (
-    <div className="skeleton-stack">
-      <div className="skeleton-columns">
+    <div className="skeleton-columns">
+      <div className="skeleton-stack">
         <Tile lines={8} />
-        <Tile lines={8} />
+        <Tile lines={3} />
+        <Tile lines={5} />
       </div>
-      <Tile lines={8} />
+      <Tile lines={12} />
     </div>
   );
 }

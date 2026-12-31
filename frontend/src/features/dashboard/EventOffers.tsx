@@ -49,12 +49,7 @@ export default function EventOffers({ now, days, tile = false }: { now: number; 
                 <Link to={`/events/${eventId}`}>{dayLabel(offer.at, now)}</Link>
               </span>
               <span>
-                {title(offer)} · {time(offer)}
-                <span className="db-tile__meta db-offer__kind">
-                  {offer.kind === 'shift'
-                    ? plural(offer.position.requiredCount - offer.position.filledCount, 'place') + ' free'
-                    : 'Registration'}
-                </span>
+                {title(offer)} · <span className="db-nowrap">{time(offer)}</span>
               </span>
               {offer.kind === 'shift' ? (
                 <Button

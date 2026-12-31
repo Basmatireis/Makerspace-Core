@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickGreeting } from './format';
+import { pickGreeting, withPeople } from './format';
 
 const noon = Date.parse('2026-10-29T10:00:00Z');
 const base = { now: noon, firstName: 'Ada', funGreetings: ['Hello {name}!', 'Hammer time'], funGreetingShare: 30 };
@@ -30,5 +30,15 @@ describe('pickGreeting', () => {
 
   it('always shows one with a share of 100', () => {
     expect(pickGreeting({ ...base, funGreetingShare: 100, random: sequence(0.999, 0.5) })).toBe('Hammer time');
+  });
+});
+
+describe('withPeople', () => {
+  it('names up to three people and counts the rest', () => {
+    expect(withPeople([])).toBe('Only you so far');
+    expect(withPeople(['Noah'])).toBe('With Noah');
+    expect(withPeople(['Noah', 'Lena', 'Samir'])).toBe('With Noah, Lena and Samir');
+    expect(withPeople(['Noah', 'Lena', 'Samir', 'Mia'])).toBe('With Noah, Lena and 2 others');
+    expect(withPeople([], 1)).toBe('With 1 other');
   });
 });

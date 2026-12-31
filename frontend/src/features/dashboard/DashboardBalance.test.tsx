@@ -350,7 +350,7 @@ describe('open day deep links', () => {
       [PermissionId.open_daysread],
     );
     renderRoute(<App />, '/dashboard');
-    expect(await screen.findByText('Signed up as supervisor')).toBeInTheDocument();
+    await screen.findByText('Autumn');
     const nextUp = document.querySelector('[data-guide="dashboard-next-up"]') as HTMLElement;
     expect(within(nextUp).getByRole('link', { name: 'Open day' })).toHaveAttribute(
       'href',

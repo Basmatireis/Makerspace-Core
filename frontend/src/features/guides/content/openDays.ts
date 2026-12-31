@@ -43,8 +43,8 @@ export const openDaysGuides: GuideDefinition[] = [
       {
         id: 'coming-up',
         title: 'Coming up',
-        body: 'Your next open day and what comes after it are listed here, in date order. The door icon lets you leave an open day.',
-        target: '[data-guide="dashboard-coming-up"]',
+        body: 'Your next open day and what comes after it are listed here, in date order. The door icon lets you leave an open day or a shift.',
+        target: '[data-guide="dashboard-next-up"]',
         placement: 'top',
         highlight: 'element',
         requires: canAccessOpenDays,
