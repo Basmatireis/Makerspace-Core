@@ -30,6 +30,7 @@ type Querier interface {
 	CountOrganizationMemberships(ctx context.Context, subjectPerson uuid.UUID) (int64, error)
 	CountPendingState(ctx context.Context, subjectAccount uuid.UUID) (int64, error)
 	CountPrivacyRecords(ctx context.Context, subjectPerson uuid.UUID) (int64, error)
+	CountPushDevices(ctx context.Context, subjectAccount uuid.UUID) (int64, error)
 	CountRoomAccess(ctx context.Context, subjectPerson uuid.UUID) (int64, error)
 	CountScimMappings(ctx context.Context, subjectPerson uuid.UUID) (int64, error)
 	CountSessions(ctx context.Context, subjectAccount uuid.UUID) (int64, error)
@@ -72,6 +73,7 @@ type Querier interface {
 	// (digests, ciphertexts, tokens) are never selected.
 	ExportPersonIdentity(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
 	ExportPrivacyRecords(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
+	ExportPushDevices(ctx context.Context, subjectAccount uuid.UUID) ([]byte, error)
 	ExportRoomAccess(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
 	ExportScimMappings(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
 	ExportSessions(ctx context.Context, subjectAccount uuid.UUID) ([]byte, error)

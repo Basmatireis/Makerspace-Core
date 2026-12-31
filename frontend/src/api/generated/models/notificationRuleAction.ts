@@ -19,12 +19,13 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { NotificationRuleInAppOptions } from './notificationRuleInAppOptions';
+import type { NotificationRulePushOptions } from './notificationRulePushOptions';
 import type { NotificationRuleSignageTarget } from './notificationRuleSignageTarget';
 import type { NotificationRuleTabletTarget } from './notificationRuleTabletTarget';
 
 export interface NotificationRuleAction {
   /**
-     * One of in_app, email, signage, tablet.
+     * One of in_app, email, push, signage, tablet.
      * @maxLength 40
      */
   channel: string;
@@ -47,6 +48,7 @@ export interface NotificationRuleAction {
   /** @maxLength 2000 */
   body?: string;
   inApp?: NotificationRuleInAppOptions;
+  push?: NotificationRulePushOptions;
   signage?: NotificationRuleSignageTarget;
   tablet?: NotificationRuleTabletTarget;
 }

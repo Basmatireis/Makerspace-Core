@@ -431,12 +431,6 @@ func (s *Service) ChangePassword(
 	); err != nil {
 		return Session{}, err
 	}
-	if err := queries.RevokeSessionsForAccount(
-		ctx,
-		authdb.RevokeSessionsForAccountParams{AccountID: principal.AccountID, Reason: optional.Of("password_changed")},
-	); err != nil {
-		return Session{}, err
-	}
 	if err := queries.BumpAccountVersionAfterCredentialChange(ctx, principal.AccountID); err != nil {
 		return Session{}, err
 	}
@@ -454,6 +448,18 @@ func (s *Service) ChangePassword(
 		state.Required && !state.TotpEnrolled && state.PasskeyCount == 0, "",
 	)
 	if err != nil {
+		return Session{}, err
+	}
+	continued, err := queries.ContinueDevice(ctx, authdb.ContinueDeviceParams{
+		OldSessionID: principal.SessionID, NewSessionID: session.ID,
+	})
+	if err != nil {
+		return Session{}, err
+	}
+	session.IdleExpiresAt, session.AbsoluteExpiry = continued.IdleExpiresAt, continued.AbsoluteExpiresAt
+	if err := queries.RevokeOtherSessionsForAccount(ctx, authdb.RevokeOtherSessionsForAccountParams{
+		AccountID: principal.AccountID, CurrentSessionID: session.ID, Reason: optional.Of("password_changed"),
+	}); err != nil {
 		return Session{}, err
 	}
 	actor := principal.AccountID
@@ -646,10 +652,13 @@ func (s *Service) createSession(
 	if err != nil {
 		return Session{}, err
 	}
+	deviceLabel := deviceLabelFromContext(ctx)
 	if restriction == RestrictionWebsite {
 		policy.IdleTimeout, idle, absolute = WebsiteSessionIdle, now.Add(WebsiteSessionIdle), now.Add(WebsiteSessionLifetime)
 		// Changing the policies of the app must not sign visitors out of the website.
 		policy.ID, policy.ManagedDeviceID = nil, nil
+		// The website's server asks for its visitors, so the request says nothing about their device.
+		deviceLabel = nil
 	}
 	id := ids.New()
 	if _, err := queries.CreateSession(ctx, authdb.CreateSessionParams{
@@ -661,6 +670,7 @@ func (s *Service) createSession(
 		IdleTimeoutSeconds:     int32(policy.IdleTimeout / time.Second),
 		PostSessionDestination: policy.PostSessionDestination,
 		Restriction:            restriction.column(),
+		DeviceLabel:            deviceLabel,
 	}); err != nil {
 		return Session{}, err
 	}
@@ -742,6 +752,7 @@ func (s *Service) CreateOIDCSession(
 		ManagedDeviceID:   policy.ManagedDeviceID, SessionPolicyID: policy.ID, SessionPolicyVersion: policy.Version,
 		IdleTimeoutSeconds:     int32(policy.IdleTimeout / time.Second),
 		PostSessionDestination: policy.PostSessionDestination,
+		DeviceLabel:            deviceLabelFromContext(ctx),
 	}); err != nil {
 		return Session{}, err
 	}

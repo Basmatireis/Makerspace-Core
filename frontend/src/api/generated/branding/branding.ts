@@ -19,6 +19,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
+  AppManifest,
   BrandingConfiguration,
   PublicConfiguration,
   PublicLegalDocument,
@@ -111,6 +112,54 @@ export const getPublicBrandingAsset = async (slot: 'logo' | 'compact_logo' | 'fa
     sha256: string, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
 
   return apiFetch<Blob>(getGetPublicBrandingAssetUrl(slot,sha256),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getGetPublicAppManifestUrl = () => {
+
+
+
+
+  return `/api/v1/public/branding/app.webmanifest`
+}
+
+/**
+ * The installation's name, colour and icon. An iPhone or iPad shows push notifications only for an app added this way.
+ * @summary Web app manifest for adding the app to a home screen
+ */
+export const getPublicAppManifest = async ( options?: Parameters<typeof apiFetch>[1]): Promise<AppManifest> => {
+
+  return apiFetch<AppManifest>(getGetPublicAppManifestUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getGetPublicAppIconUrl = () => {
+
+
+
+
+  return `/api/v1/public/branding/app-icon`
+}
+
+/**
+ * The compact logo on a white square of 512 pixels. A logo that cannot be drawn (SVG) is replaced by the default symbol.
+ * @summary Square home screen icon
+ */
+export const getPublicAppIcon = async ( options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
+
+  return apiFetch<Blob>(getGetPublicAppIconUrl(),
   {
     ...options,
     method: 'GET'

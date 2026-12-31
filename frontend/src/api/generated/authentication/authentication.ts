@@ -32,6 +32,7 @@ import type {
   EmailLoginWaiting,
   FinishEmailLoginRequest,
   LoginRequest,
+  OwnDeviceList,
   Passkey,
   PasskeyAssertionRequest,
   PasskeyRegistrationRequest,
@@ -299,6 +300,78 @@ export const getDisableOwnEmailCodeUrl = () => {
 export const disableOwnEmailCode = async ( options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
 
   return apiFetch<void>(getDisableOwnEmailCodeUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+export const getRememberOwnSessionUrl = () => {
+
+
+
+
+  return `/api/v1/auth/session/remember`
+}
+
+/**
+ * Keeps the caller's own session for 30 days after its last use, 90 days at most, and sends its cookies again with the longer life. Needs a sign-in at `normal` assurance within the last ten minutes (403 `reauthentication_required`). A session on a managed device is refused with 409 `shared_device`. What needs a fresh sign-in still asks for one. Audited as `auth.session_remembered`.
+ * @summary Stay signed in on this device
+ */
+export const rememberOwnSession = async ( options?: Parameters<typeof apiFetch>[1]): Promise<SessionContext> => {
+
+  return apiFetch<SessionContext>(getRememberOwnSessionUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+export const getListOwnDevicesUrl = () => {
+
+
+
+
+  return `/api/v1/auth/devices`
+}
+
+/**
+ * The caller's own sessions in the app, and browsers whose session expired but that still show push notifications. Sessions of the public website are not listed.
+ * @summary List the devices the caller is signed in on
+ */
+export const listOwnDevices = async ( options?: Parameters<typeof apiFetch>[1]): Promise<OwnDeviceList> => {
+
+  return apiFetch<OwnDeviceList>(getListOwnDevicesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getRemoveOwnDeviceUrl = (deviceId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/auth/devices/${deviceId}`
+}
+
+/**
+ * Ends the session and the push notifications of that device. Needs only a session, because it takes access away. The caller's current session is refused with 409 `current_session` (use `POST /auth/logout`); a device of somebody else answers 404. Audited as `auth.device_removed`.
+ * @summary Sign one of the caller's devices out
+ */
+export const removeOwnDevice = async (deviceId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getRemoveOwnDeviceUrl(deviceId),
   {
     ...options,
     method: 'DELETE'

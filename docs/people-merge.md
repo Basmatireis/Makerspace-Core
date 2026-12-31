@@ -91,6 +91,7 @@ writes.
   to the target. Its status is kept. Other source Accounts are deleted after their data moved.
 - OIDC identities, passkeys, a confirmed authenticator app and recovery codes move to the surviving Account
   (conflicting authenticator apps block the preview; duplicate recovery-code digests are dropped).
+- Push notifications of the source Accounts' devices are deleted; the surviving Account keeps its own.
 - Unconfirmed authenticator enrolments, pending second-factor logins, WebAuthn ceremonies, OIDC flows, second-factor
   throttles, password reset tokens and one-time challenges (invitations, verification) of every involved
   Account are deleted. **All sessions of every involved Account are revoked**, including the caller's when the caller

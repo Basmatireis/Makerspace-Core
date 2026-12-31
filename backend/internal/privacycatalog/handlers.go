@@ -11,6 +11,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/printartifacts"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/printerconnectors"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/privacy"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/push"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/runrecordings"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/signage"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/surveys"
@@ -28,6 +29,7 @@ func RegisterBuiltinHandlers(service *privacy.Service, runRecordings *runrecordi
 	service.Register(AuditEvents, privacy.AuditEventRetention())
 	service.Register(EventExternalSignups, events.SignupRetention())
 	service.Register(InboxNotifications, inbox.NotificationRetention())
+	service.Register(PushDevices, push.SubscriptionRetention())
 	service.Register(NotificationConsents, notifyrules.ConsentRetention())
 	service.Register(SurveyOffers, surveys.OfferRetention())
 	service.Register(NotificationDeliveries, notifyrules.DeliveryRetention())

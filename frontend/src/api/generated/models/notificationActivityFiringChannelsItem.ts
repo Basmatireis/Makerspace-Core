@@ -25,6 +25,7 @@ export type NotificationActivityFiringChannelsItem = typeof NotificationActivity
 export const NotificationActivityFiringChannelsItem = {
   in_app: 'in_app',
   email: 'email',
+  push: 'push',
   signage: 'signage',
   tablet: 'tablet',
 } as const;

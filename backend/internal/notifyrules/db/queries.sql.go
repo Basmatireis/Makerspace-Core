@@ -1952,6 +1952,35 @@ func (q *Queries) InsertRuleNotificationRecipients(ctx context.Context, arg Inse
 	return err
 }
 
+const insertRulePush = `-- name: InsertRulePush :exec
+INSERT INTO push_outbox (id, subscription_id, firing_id, title, body, link, next_attempt_at, created_at)
+VALUES ($1, $2, $3, $4, $5, $6,
+    $7, $7)
+`
+
+type InsertRulePushParams struct {
+	ID             uuid.UUID
+	SubscriptionID uuid.UUID
+	FiringID       *uuid.UUID
+	Title          string
+	Body           string
+	Link           *string
+	Now            time.Time
+}
+
+func (q *Queries) InsertRulePush(ctx context.Context, arg InsertRulePushParams) error {
+	_, err := q.db.Exec(ctx, insertRulePush,
+		arg.ID,
+		arg.SubscriptionID,
+		arg.FiringID,
+		arg.Title,
+		arg.Body,
+		arg.Link,
+		arg.Now,
+	)
+	return err
+}
+
 const insertSignageRuleNotice = `-- name: InsertSignageRuleNotice :exec
 
 INSERT INTO signage_rule_notices (id, firing_id, rule_id, title, body, tone, starts_at, ends_at)
@@ -3557,7 +3586,7 @@ func (q *Queries) ListPersonIDsOfAccounts(ctx context.Context, accountIds []stri
 }
 
 const listPreferencesOfAccount = `-- name: ListPreferencesOfAccount :many
-SELECT account_id, rule_id, in_app, email, updated_at FROM notification_rule_preferences WHERE account_id = $1
+SELECT account_id, rule_id, in_app, email, updated_at, push FROM notification_rule_preferences WHERE account_id = $1
 `
 
 func (q *Queries) ListPreferencesOfAccount(ctx context.Context, accountID uuid.UUID) ([]NotificationRulePreference, error) {
@@ -3575,6 +3604,7 @@ func (q *Queries) ListPreferencesOfAccount(ctx context.Context, accountID uuid.U
 			&i.InApp,
 			&i.Email,
 			&i.UpdatedAt,
+			&i.Push,
 		); err != nil {
 			return nil, err
 		}
@@ -3587,7 +3617,7 @@ func (q *Queries) ListPreferencesOfAccount(ctx context.Context, accountID uuid.U
 }
 
 const listPreferencesOfRule = `-- name: ListPreferencesOfRule :many
-SELECT account_id, in_app, email FROM notification_rule_preferences
+SELECT account_id, in_app, email, push FROM notification_rule_preferences
 WHERE rule_id = $1 AND account_id = ANY($2::text[]::uuid[])
 `
 
@@ -3600,6 +3630,7 @@ type ListPreferencesOfRuleRow struct {
 	AccountID uuid.UUID
 	InApp     bool
 	Email     bool
+	Push      *bool
 }
 
 func (q *Queries) ListPreferencesOfRule(ctx context.Context, arg ListPreferencesOfRuleParams) ([]ListPreferencesOfRuleRow, error) {
@@ -3611,7 +3642,12 @@ func (q *Queries) ListPreferencesOfRule(ctx context.Context, arg ListPreferences
 	items := []ListPreferencesOfRuleRow{}
 	for rows.Next() {
 		var i ListPreferencesOfRuleRow
-		if err := rows.Scan(&i.AccountID, &i.InApp, &i.Email); err != nil {
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.InApp,
+			&i.Email,
+			&i.Push,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -3701,6 +3737,38 @@ func (q *Queries) ListProcessOptions(ctx context.Context) ([]ListProcessOptionsR
 	for rows.Next() {
 		var i ListProcessOptionsRow
 		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPushSubscriptionsOfPeople = `-- name: ListPushSubscriptionsOfPeople :many
+SELECT a.person_id, s.id FROM push_subscriptions s JOIN accounts a ON a.id = s.account_id
+WHERE a.status = 'enabled' AND a.person_id = ANY($1::text[]::uuid[])
+ORDER BY a.person_id, s.id
+`
+
+type ListPushSubscriptionsOfPeopleRow struct {
+	PersonID uuid.UUID
+	ID       uuid.UUID
+}
+
+// The browsers that show push notifications of the people's enabled accounts.
+func (q *Queries) ListPushSubscriptionsOfPeople(ctx context.Context, personIds []string) ([]ListPushSubscriptionsOfPeopleRow, error) {
+	rows, err := q.db.Query(ctx, listPushSubscriptionsOfPeople, personIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPushSubscriptionsOfPeopleRow{}
+	for rows.Next() {
+		var i ListPushSubscriptionsOfPeopleRow
+		if err := rows.Scan(&i.PersonID, &i.ID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -4813,9 +4881,10 @@ func (q *Queries) UpsertConsent(ctx context.Context, arg UpsertConsentParams) er
 }
 
 const upsertPreference = `-- name: UpsertPreference :exec
-INSERT INTO notification_rule_preferences (account_id, rule_id, in_app, email, updated_at)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO notification_rule_preferences (account_id, rule_id, in_app, email, push, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (account_id, rule_id) DO UPDATE SET in_app = EXCLUDED.in_app, email = EXCLUDED.email,
+    push = COALESCE(EXCLUDED.push, notification_rule_preferences.push),
     updated_at = EXCLUDED.updated_at
 `
 
@@ -4824,15 +4893,18 @@ type UpsertPreferenceParams struct {
 	RuleID    uuid.UUID
 	InApp     bool
 	Email     bool
+	Push      *bool
 	Now       time.Time
 }
 
+// A choice that says nothing about push (the website's) leaves the stored one.
 func (q *Queries) UpsertPreference(ctx context.Context, arg UpsertPreferenceParams) error {
 	_, err := q.db.Exec(ctx, upsertPreference,
 		arg.AccountID,
 		arg.RuleID,
 		arg.InApp,
 		arg.Email,
+		arg.Push,
 		arg.Now,
 	)
 	return err

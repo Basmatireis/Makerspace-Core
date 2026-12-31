@@ -134,7 +134,7 @@ describe('Notifications tab of the profile', () => {
     expect(screen.queryByText('When a machine is free')).not.toBeInTheDocument();
   });
 
-  it('saves a channel change with both channel values', async () => {
+  it('saves a channel change with the values of every channel', async () => {
     signedIn();
     let body: unknown;
     const settings = settingsFixture();
@@ -150,7 +150,7 @@ describe('Notifications tab of the profile', () => {
     renderRoute(<App />, '/profile?tab=notifications');
     await user.click(await screen.findByRole('checkbox', { name: 'Open balance reminder: in the app' }));
     await waitFor(() => expect(body).toBeDefined());
-    expect(body).toEqual({ ruleId: balanceRuleId, inApp: true, email: true });
+    expect(body).toEqual({ ruleId: balanceRuleId, inApp: true, email: true, push: false });
     await waitFor(() =>
       expect(screen.getByRole('checkbox', { name: 'Open balance reminder: in the app' })).toBeChecked(),
     );
@@ -180,7 +180,7 @@ describe('Notifications tab of the profile', () => {
     renderRoute(<App />, '/profile?tab=notifications');
     expect(await screen.findByRole('checkbox', { name: 'Printer error: in the app' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: 'Printer error: by email' })).toBeEnabled();
-    expect(screen.getByText(/Required: one of the two has to stay on/)).toBeInTheDocument();
+    expect(screen.getByText(/Required: one of them has to stay on/)).toBeInTheDocument();
   });
 
   it('withdraws a consent for the profile', async () => {
@@ -253,7 +253,7 @@ describe('personal subscriptions', () => {
       http.get('*/api/v1/me/notification-subscriptions/:id', () => HttpResponse.json(mineSubscription)),
       http.post('*/api/v1/me/notification-subscriptions/:id/test', () => {
         tested += 1;
-        return HttpResponse.json({ sent: { inApp: 1, email: 0 }, itemsExamined: 0, matched: 1 });
+        return HttpResponse.json({ sent: { inApp: 1, email: 0, push: 0 }, itemsExamined: 0, matched: 1 });
       }),
     );
     const user = userEvent.setup();

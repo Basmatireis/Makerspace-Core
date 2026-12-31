@@ -148,7 +148,7 @@ FROM accounts a WHERE a.id = sqlc.arg(subject_account)::uuid;
 
 -- name: ExportSessions :one
 SELECT COALESCE(jsonb_agg(jsonb_build_object(
-    'authMethod', s.auth_method, 'createdAt', s.created_at, 'lastSeenAt', s.last_seen_at, 'authenticatedAt', s.authenticated_at,
+    'authMethod', s.auth_method, 'device', s.device_label, 'createdAt', s.created_at, 'lastSeenAt', s.last_seen_at, 'authenticatedAt', s.authenticated_at,
     'revokedAt', s.revoked_at, 'revocationReason', s.revocation_reason, 'restriction', s.restriction) ORDER BY s.created_at), '[]'::jsonb)::jsonb AS document
 FROM sessions s WHERE s.account_id = sqlc.arg(subject_account)::uuid;
 
@@ -567,7 +567,7 @@ SELECT jsonb_build_object(
         'createdAt', r.created_at, 'definition', r.definition) ORDER BY r.created_at, r.id)
         FROM notification_rules r WHERE r.owner_account_id = sqlc.arg(subject_account)::uuid), '[]'::jsonb),
     'channelChoices', COALESCE((SELECT jsonb_agg(jsonb_build_object('rule', r.name, 'inApp', p.in_app,
-        'email', p.email) ORDER BY r.name, r.id)
+        'email', p.email, 'push', p.push) ORDER BY r.name, r.id)
         FROM notification_rule_preferences p JOIN notification_rules r ON r.id = p.rule_id
         WHERE p.account_id = sqlc.arg(subject_account)::uuid), '[]'::jsonb)
 )::jsonb AS document;
@@ -611,3 +611,10 @@ SELECT jsonb_build_object(
 -- name: CountPrivacyRecords :one
 SELECT ((SELECT count(*) FROM privacy_retention_holds prh WHERE prh.subject_person_id = sqlc.arg(subject_person)::uuid)
     + (SELECT count(*) FROM privacy_subject_requests psr WHERE psr.subject_person_id = sqlc.arg(subject_person)::uuid))::bigint AS total;
+
+-- name: ExportPushDevices :one
+SELECT COALESCE(jsonb_agg(jsonb_build_object('device', device_label, 'createdAt', created_at, 'lastSeenAt', last_seen_at) ORDER BY created_at), '[]'::jsonb)::jsonb AS document
+FROM push_subscriptions WHERE account_id = sqlc.arg(subject_account)::uuid;
+
+-- name: CountPushDevices :one
+SELECT count(*)::bigint FROM push_subscriptions WHERE account_id = sqlc.arg(subject_account)::uuid;

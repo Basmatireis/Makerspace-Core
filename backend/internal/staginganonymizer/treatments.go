@@ -610,6 +610,9 @@ var Tables = []Table{
 	{Name: "privacy_subject_requests", Emptied: EmptiedSubjectRequest},
 	{Name: "process_measures", Columns: map[string]Treatment{"key": System, "label": Catalog, "unit": System}},
 	{Name: "processes", Columns: map[string]Treatment{"name": Catalog, "integration": System}},
+	{Name: "push_keys", Emptied: EmptiedCredential},
+	{Name: "push_outbox", Emptied: EmptiedHistory},
+	{Name: "push_subscriptions", Emptied: EmptiedCredential},
 	{Name: "role_permission_grant_device_types"},
 	{Name: "role_permission_grants", Columns: map[string]Treatment{
 		"permission_id":     System,

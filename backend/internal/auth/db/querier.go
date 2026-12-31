@@ -22,6 +22,8 @@ type Querier interface {
 	ConsumeEmailCodeChallenge(ctx context.Context, id uuid.UUID) (int64, error)
 	// Single use: the row is deleted whether or not the assertion then verifies.
 	ConsumeWebAuthnChallenge(ctx context.Context, arg ConsumeWebAuthnChallengeParams) (WebauthnChallenge, error)
+	// The session that replaces another one in the same browser takes over its push notifications and how long it lasts.
+	ContinueDevice(ctx context.Context, arg ContinueDeviceParams) (ContinueDeviceRow, error)
 	CountEmailCodeFailures(ctx context.Context, arg CountEmailCodeFailuresParams) (int64, error)
 	CountSecondFactors(ctx context.Context, accountID uuid.UUID) (int64, error)
 	CreateOIDCSession(ctx context.Context, arg CreateOIDCSessionParams) (Session, error)
@@ -38,6 +40,7 @@ type Querier interface {
 	DeleteExpiredSessions(ctx context.Context, beforeTime time.Time) (int64, error)
 	DeleteExpiredWebAuthnChallenges(ctx context.Context, beforeTime time.Time) (int64, error)
 	DeleteKioskStaffPIN(ctx context.Context, accountID uuid.UUID) (int64, error)
+	DeleteOwnPushSubscription(ctx context.Context, arg DeleteOwnPushSubscriptionParams) (int64, error)
 	// Removes only the password of a login email identity that also signs in with an emailed code.
 	DeletePasswordCredential(ctx context.Context, authIdentityID uuid.UUID) error
 	DeletePasswordIdentity(ctx context.Context, id uuid.UUID) error
@@ -90,6 +93,9 @@ type Querier interface {
 	InsertWebAuthnCredential(ctx context.Context, arg InsertWebAuthnCredentialParams) (WebauthnCredential, error)
 	IsAccountMaster(ctx context.Context, accountID uuid.UUID) (bool, error)
 	KioskStaffPINSet(ctx context.Context, accountID uuid.UUID) (bool, error)
+	// The browsers an account is signed in with in the app, and those that only still show its push notifications because
+	// their session expired. The website's sessions are not listed.
+	ListOwnDevices(ctx context.Context, accountID uuid.UUID) ([]ListOwnDevicesRow, error)
 	ListWebAuthnCredentials(ctx context.Context, accountID uuid.UUID) ([]WebauthnCredential, error)
 	MarkAuthenticationSucceeded(ctx context.Context, arg MarkAuthenticationSucceededParams) error
 	OIDCIdentityUsable(ctx context.Context, arg OIDCIdentityUsableParams) (bool, error)
@@ -101,11 +107,15 @@ type Querier interface {
 	// Same back-off as the PIN throttle: one second, then doubling up to five minutes; a quiet quarter hour resets it.
 	RecordSecondFactorFailure(ctx context.Context, accountID uuid.UUID) error
 	RecordTOTPUse(ctx context.Context, arg RecordTOTPUseParams) error
+	// Keeps the caller's own session on this device for longer. Never a shared device or a restricted session.
+	RememberSession(ctx context.Context, arg RememberSessionParams) (RememberSessionRow, error)
 	RenameWebAuthnCredential(ctx context.Context, arg RenameWebAuthnCredentialParams) (WebauthnCredential, error)
 	// Only an unconfirmed enrollment is replaced; a confirmed authenticator app stays until it is removed.
 	ReplacePendingTOTPCredential(ctx context.Context, arg ReplacePendingTOTPCredentialParams) error
 	RevokeOtherSessionsForAccount(ctx context.Context, arg RevokeOtherSessionsForAccountParams) error
+	RevokeOwnSession(ctx context.Context, arg RevokeOwnSessionParams) (int64, error)
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) error
+	// Browsers whose session had expired already keep showing push notifications; they end here too.
 	RevokeSessionsForAccount(ctx context.Context, arg RevokeSessionsForAccountParams) error
 	RevokeWebsiteSessions(ctx context.Context, reason *string) error
 	SecondFactorThrottleBlocked(ctx context.Context, accountID uuid.UUID) (bool, error)

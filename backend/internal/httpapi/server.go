@@ -44,6 +44,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/printing"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/privacy"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/privacycatalog"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/push"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/roles"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/runrecordings"
 	scimservice "github.com/Basmatireis/Makerspace-Core/backend/internal/scim"
@@ -130,6 +131,8 @@ type Server struct {
 	notifyDispatcher *notifyrules.Dispatcher
 	// noticeMail sends the queued e-mails of printer notifications.
 	noticeMail *inbox.MailDelivery
+	// push keeps the browsers that show push notifications and sends the queued ones.
+	push *push.Service
 }
 
 func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, logger *slog.Logger) (*Server, error) {
@@ -138,6 +141,10 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		return nil, fmt.Errorf("privacy catalog: %w", err)
 	}
 	privacyService := privacy.NewService(pool, privacyCatalog)
+	pushService, err := push.NewService(pool, cfg.EncryptionKeys, cfg.PublicBaseURL)
+	if err != nil {
+		return nil, err
+	}
 	mailer, err := mailservice.NewService(pool, cfg.EncryptionKeys)
 	if err != nil {
 		return nil, fmt.Errorf("initialize mail service: %w", err)
@@ -338,6 +345,7 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		visitFiles: visitfiles.NewService(pool, fileService, cfg.PublicBaseURL).
 			WithNotifications(notificationEmitter),
 		noticeMail: inbox.NewMailDelivery(pool, noticeMailer{notifier}),
+		push:       pushService,
 	}, nil
 }
 

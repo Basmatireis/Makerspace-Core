@@ -205,7 +205,7 @@ describe('run now and tests', () => {
       http.post('*/api/v1/notification-rules/dry-run', () => HttpResponse.json(dryRun)),
       http.post(`*/api/v1/notification-rules/${balanceRuleId}/run`, () => {
         ran += 1;
-        return HttpResponse.json({ sent: { inApp: 0, email: 7 }, itemsExamined: 40, matched: 7 });
+        return HttpResponse.json({ sent: { inApp: 0, email: 7, push: 0 }, itemsExamined: 40, matched: 7 });
       }),
     );
     const user = userEvent.setup();
@@ -230,7 +230,7 @@ describe('run now and tests', () => {
     server.use(
       http.post(`*/api/v1/notification-rules/${printerRuleId}/test`, () => {
         tested += 1;
-        return HttpResponse.json({ sent: { inApp: 1, email: 1 }, itemsExamined: 1, matched: 1 });
+        return HttpResponse.json({ sent: { inApp: 1, email: 1, push: 0 }, itemsExamined: 1, matched: 1 });
       }),
     );
     const user = userEvent.setup();

@@ -21,6 +21,7 @@
 import type {
   AnswerNotificationConsentsRequest,
   CreateNotificationCategoryRequest,
+  EnablePushRequest,
   ListNotificationActivityParams,
   NotificationActivityPage,
   NotificationCatalog,
@@ -34,6 +35,9 @@ import type {
   NotificationRuleRunResult,
   NotificationSettings,
   PersonNotificationSettings,
+  PushEndpointRequest,
+  PushSetup,
+  PushState,
   SetNotificationRulePreferenceRequest,
   UUIDv7,
   UpdateNotificationCategoryRequest,
@@ -467,7 +471,7 @@ export const getSetOwnNotificationRulePreferenceUrl = (ruleId: UUIDv7,) => {
 }
 
 /**
- * Any staff session, including one restricted to notification settings. Both channels off mutes the rule, which a mandatory rule refuses with 422 `mandatory_notification`. A rule that does not reach the person, a personal subscription or an unknown rule answers 404. A choice equal to the channels the person gets now changes nothing; a change is audited as `notification_preference.changed` and raises the `notification_settings_changed` trigger.
+ * Any staff session, including one restricted to notification settings. All channels off mutes the rule, which a mandatory rule refuses with 422 `mandatory_notification`. A rule that does not reach the person, a personal subscription or an unknown rule answers 404. A choice equal to the channels the person gets now changes nothing; a change is audited as `notification_preference.changed` and raises the `notification_settings_changed` trigger.
  * @summary Choose the channels for a central rule
  */
 export const setOwnNotificationRulePreference = async (ruleId: UUIDv7,
@@ -517,7 +521,7 @@ export const getSetPersonNotificationRulePreferenceUrl = (personId: string,
 }
 
 /**
- * Requires `notification_settings.manage.all`; only a master may change a master's settings (403 otherwise). The rules of the person's own choice apply: both channels off mutes the rule, which a mandatory rule refuses with 422 `mandatory_notification`; a rule that does not reach the person, a personal subscription or an unknown rule answers 404, an unknown person 404. A person without an account has no channel choices (409 `person_has_no_account`). A change is audited as `notification_preference.changed` with the person and raises the `notification_settings_changed` trigger; the channels the person gets now change nothing.
+ * Requires `notification_settings.manage.all`; only a master may change a master's settings (403 otherwise). The rules of the person's own choice apply: all channels off mutes the rule, which a mandatory rule refuses with 422 `mandatory_notification`; a rule that does not reach the person, a personal subscription or an unknown rule answers 404, an unknown person 404. A person without an account has no channel choices (409 `person_has_no_account`). A change is audited as `notification_preference.changed` with the person and raises the `notification_settings_changed` trigger; the channels the person gets now change nothing.
  * @summary Choose the channels of a central rule for another person
  */
 export const setPersonNotificationRulePreference = async (personId: string,
@@ -530,6 +534,102 @@ export const setPersonNotificationRulePreference = async (personId: string,
     method: 'PUT',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(setNotificationRulePreferenceRequest)
+  }
+);}
+
+
+export const getGetPushSetupUrl = () => {
+
+
+
+
+  return `/api/v1/me/push`
+}
+
+/**
+ * Any staff session. 409 `shared_device` on a managed device, 503 `push_unavailable` when the installation has no `APP_ENCRYPTION_KEYS`.
+ * @summary Get what a browser needs to turn push notifications on
+ */
+export const getPushSetup = async ( options?: Parameters<typeof apiFetch>[1]): Promise<PushSetup> => {
+
+  return apiFetch<PushSetup>(getGetPushSetupUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getEnablePushUrl = () => {
+
+
+
+
+  return `/api/v1/me/push/subscriptions`
+}
+
+/**
+ * Any staff session except on a managed device (409 `shared_device`). The endpoint must belong to a push service of a known browser maker (422 otherwise). A browser that showed another account's notifications changes over to the caller. Queues one message that confirms it. At most 20 browsers per account; the longest unused one gives way. Audited as `push.enabled` without the endpoint.
+ * @summary Turn push notifications on in this browser
+ */
+export const enablePush = async (enablePushRequest: EnablePushRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getEnablePushUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(enablePushRequest)
+  }
+);}
+
+
+export const getSyncPushUrl = () => {
+
+
+
+
+  return `/api/v1/me/push/subscriptions/sync`
+}
+
+/**
+ * Any staff session. The browser names its own secret endpoint. One that belongs to the caller is tied to the current session; one that belongs to somebody else who used this browser before is removed, so that their messages stop showing here.
+ * @summary Tell whether this browser shows the caller's push notifications
+ */
+export const syncPush = async (pushEndpointRequest: PushEndpointRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PushState> => {
+
+  return apiFetch<PushState>(getSyncPushUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(pushEndpointRequest)
+  }
+);}
+
+
+export const getDisablePushUrl = () => {
+
+
+
+
+  return `/api/v1/me/push/subscriptions/remove`
+}
+
+/**
+ * Any staff session. Removing an endpoint that is not registered to the caller changes nothing. Audited as `push.disabled`.
+ * @summary Turn push notifications off in this browser
+ */
+export const disablePush = async (pushEndpointRequest: PushEndpointRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDisablePushUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(pushEndpointRequest)
   }
 );}
 
@@ -567,7 +667,7 @@ export const getCreateOwnNotificationSubscriptionUrl = () => {
 }
 
 /**
- * Any staff session. Personal rules notify the owner in the app or by e-mail, have no category, escalation or mandatory flag, and may only use triggers, collections and fields the owner may see. At most 30 per account (409 `notification_rule_limit`).
+ * Any staff session. Personal rules notify the owner in the app, by e-mail or as a push notification, have no category, escalation or mandatory flag, and may only use triggers, collections and fields the owner may see. At most 30 per account (409 `notification_rule_limit`).
  * @summary Create a personal notification rule
  */
 export const createOwnNotificationSubscription = async (notificationRuleInput: NotificationRuleInput, options?: Parameters<typeof apiFetch>[1]): Promise<NotificationRule> => {

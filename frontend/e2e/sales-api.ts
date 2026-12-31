@@ -652,6 +652,7 @@ export async function installSalesApi(page: Page, world: SalesWorld = createSale
     let match: RegExpMatchArray | null;
 
     if (path === '/api/v1/auth/me') return ok(route, currentUser(world.permissions));
+    if (path === '/api/v1/auth/devices') return ok(route, { items: [] });
     if (path === '/api/v1/auth/activity') return ok(route, currentUser(world.permissions).session);
     if (path === '/api/v1/notifications/unread-count') return ok(route, { unreadCount: 0, fresh: [], pinned: [] });
     if (path === '/api/v1/laborordnung/status/me') return ok(route, currentUser(world.permissions).laborordnungStatus);

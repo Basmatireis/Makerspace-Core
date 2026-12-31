@@ -24,4 +24,6 @@ export type NotificationRuleRunResultSent = {
   inApp: number;
   /** @minimum 0 */
   email: number;
+  /** @minimum 0 */
+  push: number;
 };

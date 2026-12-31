@@ -100,9 +100,15 @@ type Channel string
 const (
 	ChannelInApp   Channel = "in_app"
 	ChannelEmail   Channel = "email"
+	ChannelPush    Channel = "push"
 	ChannelSignage Channel = "signage"
 	ChannelTablet  Channel = "tablet"
 )
+
+// AddressesPeople says whether the channel reaches chosen people rather than a display or tablet.
+func (c Channel) AddressesPeople() bool {
+	return c == ChannelInApp || c == ChannelEmail || c == ChannelPush
+}
 
 // Appearance is how an in-app notification shows up.
 type Appearance string
@@ -244,8 +250,15 @@ type Action struct {
 	Title        string         `json:"title"`
 	Body         string         `json:"body"`
 	InApp        *InAppOptions  `json:"inApp,omitempty"`
+	Push         *PushOptions   `json:"push,omitempty"`
 	Signage      *SignageTarget `json:"signage,omitempty"`
 	Tablet       *TabletTarget  `json:"tablet,omitempty"`
+}
+
+// PushOptions say what a push action does for people it cannot reach.
+type PushOptions struct {
+	// EmailWithoutDevice sends the same text by e-mail to people who turned push notifications on nowhere.
+	EmailWithoutDevice bool `json:"emailWithoutDevice"`
 }
 
 // InAppOptions shape an in-app notification.

@@ -17,7 +17,7 @@ import type {
 
 export type Definition = NotificationRuleDefinition;
 export type Action = NotificationRuleAction;
-export type Channel = 'in_app' | 'email' | 'signage' | 'tablet';
+export type Channel = 'in_app' | 'push' | 'email' | 'signage' | 'tablet';
 export type RuleKind = 'event' | 'schedule' | 'loop' | 'manual';
 
 /** What the editor form holds; the definition is replaced as a whole on every change. */
@@ -32,6 +32,7 @@ export type RuleDraft = {
 
 export const channels: readonly { id: Channel; label: string; short: string }[] = [
   { id: 'in_app', label: 'In-app notification', short: 'In-app' },
+  { id: 'push', label: 'Push notification', short: 'Push' },
   { id: 'email', label: 'E-mail', short: 'E-mail' },
   { id: 'signage', label: 'Signage notice', short: 'Signage' },
   { id: 'tablet', label: 'Tablet notice', short: 'Tablet' },
@@ -431,7 +432,13 @@ export function withAudience(options: NotificationRuleInAppOptions, mode: Audien
 }
 
 /** Channels a personal subscription may use; signage and tablets address displays, not a person. */
-export const personalChannels: readonly Channel[] = ['in_app', 'email'];
+export const personalChannels: readonly Channel[] = ['in_app', 'push', 'email'];
+
+/** Channels that go to chosen people rather than to a display or tablet. */
+export const reachesPeople = (channel: string) => channel === 'in_app' || channel === 'push' || channel === 'email';
+
+/** Whether the rule sends an e-mail of its own. */
+export const hasEmailAction = ({ actions }: Definition) => actions.some(({ channel }) => channel === 'email');
 
 export function newAction(channel: Channel, personal = false): Action {
   const base = { recipients: personal ? ['me'] : [], title: '', body: '', delayMinutes: 0 };
@@ -452,6 +459,8 @@ export function newAction(channel: Channel, personal = false): Action {
           emailFallbackMinutes: null,
         },
       };
+    case 'push':
+      return { ...base, channel, push: { emailWithoutDevice: true } };
     case 'email':
       return { ...base, channel };
     case 'signage':
@@ -520,7 +529,7 @@ export function validateDraft(
   if (!definition.actions.length) problems.push('Add at least one action under Then.');
   const check = (action: Action, where: string) => {
     // A subscription always notifies its owner, so there is nothing to choose.
-    if (!personal && (action.channel === 'in_app' || action.channel === 'email') && !action.recipients.length) {
+    if (!personal && reachesPeople(action.channel) && !action.recipients.length) {
       problems.push(`${where}: add a recipient.`);
     }
     if (action.channel === 'tablet' && !action.tablet?.deviceIds.length) problems.push(`${where}: choose a tablet.`);
@@ -550,9 +559,7 @@ export function validateDraft(
     ctx.eachMode &&
     definition.actions.some(
       (a) =>
-        (a.channel === 'in_app' || a.channel === 'email') &&
-        a.recipients.length > 0 &&
-        !a.recipients.some((key) => key.startsWith('item:')),
+        reachesPeople(a.channel) && a.recipients.length > 0 && !a.recipients.some((key) => key.startsWith('item:')),
     )
   ) {
     problems.push(

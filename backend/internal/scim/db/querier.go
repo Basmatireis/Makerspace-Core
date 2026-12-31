@@ -54,6 +54,7 @@ type Querier interface {
 	ReenableConnectorOIDCIdentity(ctx context.Context, arg ReenableConnectorOIDCIdentityParams) error
 	RevokeActiveConnectorTokens(ctx context.Context, connectorID uuid.UUID) error
 	RevokeProvisionalSessions(ctx context.Context, sourceAccountID uuid.UUID) error
+	// Browsers whose session had expired already keep showing push notifications; they end here too.
 	RevokeSessionsForAccount(ctx context.Context, arg RevokeSessionsForAccountParams) error
 	RevokeSessionsForIdentity(ctx context.Context, authIdentityID uuid.UUID) error
 	SetProvisionedAccountStatus(ctx context.Context, arg SetProvisionedAccountStatusParams) error

@@ -151,11 +151,11 @@ export function RuleEditor({
   const run = useMutation({
     mutationFn: () => runNotificationRule(rule!.id),
     onSuccess: async (result) => {
-      const sent = result.sent.inApp + result.sent.email;
+      const sent = result.sent.inApp + result.sent.push + result.sent.email;
       notify({
         kind: sent ? 'success' : 'info',
         title: sent ? `Sent ${sent} ${sent === 1 ? 'message' : 'messages'}` : 'Nothing sent',
-        subtitle: `${result.sent.inApp} in-app, ${result.sent.email} e-mail. Looked at ${result.itemsExamined}, ${result.matched} matched.`,
+        subtitle: `${result.sent.inApp} in-app, ${result.sent.push} push, ${result.sent.email} e-mail. Looked at ${result.itemsExamined}, ${result.matched} matched.`,
       });
       await afterSend();
     },
@@ -164,13 +164,13 @@ export function RuleEditor({
   const test = useMutation({
     mutationFn: () => (personal ? testOwnNotificationSubscription(rule!.id) : testNotificationRule(rule!.id)),
     onSuccess: async (result) => {
-      const sent = result.sent.inApp + result.sent.email;
+      const sent = result.sent.inApp + result.sent.push + result.sent.email;
       notify({
         kind: sent ? 'success' : 'info',
         title: sent ? 'Test sent to you' : 'Nothing to send you',
         subtitle: sent
-          ? `${result.sent.inApp} in-app, ${result.sent.email} e-mail. It shows up under Activity as a test.`
-          : 'None of the actions reaches you in the app or by e-mail.',
+          ? `${result.sent.inApp} in-app, ${result.sent.push} push, ${result.sent.email} e-mail. It shows up under Activity as a test.`
+          : 'None of the actions reaches you in the app, by push or by e-mail.',
       });
       await afterSend();
     },

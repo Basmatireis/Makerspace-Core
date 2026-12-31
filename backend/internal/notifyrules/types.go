@@ -170,6 +170,8 @@ type Settings struct {
 
 // Preference is a person's channel choice for one rule.
 type Preference struct {
+	// Push is nil when the person never chose: the rule decides then.
+	Push  *bool
 	InApp bool
 	Email bool
 }
