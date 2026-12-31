@@ -57,6 +57,8 @@ for (const width of [1440, 1280, 390]) {
 }
 
 test('the frame of the application is there before the application has loaded', async ({ page }) => {
+  // As the first test of a shard it waits for a development server that has not compiled the application yet.
+  test.slow();
   const release = await hold(page, APPLICATION);
   await page.goto('/workshop/jobs', { waitUntil: 'commit' });
   await expect(page.locator('.start__header')).toBeVisible();
@@ -64,7 +66,7 @@ test('the frame of the application is there before the application has loaded', 
   await expect(page.getByRole('status').filter({ hasText: 'Loading' })).toBeVisible();
 
   release();
-  await expect(page.getByRole('table', { name: 'Jobs' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Jobs' })).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('.start')).toHaveCount(0);
 });
 
