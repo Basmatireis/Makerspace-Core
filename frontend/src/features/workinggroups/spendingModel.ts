@@ -1,6 +1,6 @@
 import type { WorkingGroupBooking, WorkingGroupProject, WorkingGroupPurchase } from '../../api/generated/models';
 import { toCents } from '../orders/money';
-import { bucketOf, countsAs } from './financeModel';
+import { bucketOf } from './financeModel';
 import { nextForm } from './formModel';
 import { advanceWithRequest, projectBucket, requestForm } from './projectModel';
 import { nextPurchase, type Viewer } from './purchaseModel';
@@ -71,6 +71,3 @@ export function projectStep(project: WorkingGroupProject, viewer: Viewer): Proje
 
 export const turnsInside = (purchases: readonly WorkingGroupPurchase[], viewer: Viewer) =>
   purchases.filter((purchase) => nextPurchase(purchase, viewer).mine);
-
-export const countsIn = (purchases: readonly WorkingGroupPurchase[], money: 'spent' | 'reserved') =>
-  purchases.filter((purchase) => countsAs(purchase) === money);

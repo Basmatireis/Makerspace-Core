@@ -33,6 +33,7 @@ import { projectStep, stageOf, turnsInside, type Entry } from './spendingModel';
 import { Tile } from './TaskSummary';
 import { useDialogOpener } from './useDialogOpener';
 import { usePurchaseActions } from './usePurchaseActions';
+import '../machinelogbook/shared/shared.scss';
 import './workinggroups.scss';
 
 type Focus = MoneyFocus | 'waiting' | 'turn';
@@ -56,8 +57,11 @@ export function SpendingPage() {
   const leadable = manage ? groups : mayChangeThings(currentUser) ? own : [];
 
   const requested = params.get('group');
+  // A project without a working group is only found under "All groups".
+  const mineQuery = useQuery({ ...projectsOptions({}), enabled: !everyGroup && own.length > 0 });
+  const showAll = everyGroup || (mineQuery.data?.items ?? []).some((project) => !project.groupId);
   const scope =
-    everyGroup && requested === ALL
+    showAll && requested === ALL
       ? ALL
       : visibleGroups.some((group) => group.id === requested)
         ? (requested as string)
@@ -140,6 +144,7 @@ export function SpendingPage() {
               ((focus === 'turn' && projectStep(project, viewer) !== null) ||
                 (focus === 'waiting' &&
                   stageOf({ kind: 'project', id: '', project, purchases: [], total: 0 }) === 'wanted'))));
+        if (inside.some((purchase) => purchase.id === selectedId)) forced.add(project.id);
         if (itself && !narrowed) {
           result.push({ kind: 'project', id: project.id, project, purchases: inside, total: inside.length });
         } else if (itself || fitting.length > 0) {
@@ -160,7 +165,7 @@ export function SpendingPage() {
       }
     }
     return { entries: result, forcedOpen: forced };
-  }, [projects, purchases, bookings, needle, filters, focus, viewer]);
+  }, [projects, purchases, bookings, needle, filters, focus, viewer, selectedId]);
 
   const setGroup = (id: string) => {
     setFocus(null);
@@ -313,7 +318,7 @@ export function SpendingPage() {
         <PageSectionTabs
           label="Working groups"
           sections={[
-            ...(everyGroup ? [{ id: ALL, label: 'All groups' }] : []),
+            ...(showAll ? [{ id: ALL, label: 'All groups' }] : []),
             ...visibleGroups.map((group) => ({ id: group.id, label: group.name })),
           ]}
           selected={scope}
@@ -340,7 +345,11 @@ export function SpendingPage() {
           />
         ) : (
           <section className="wg-sbar" aria-label="Budget">
-            {budgetQuery.isError ? <p>The budget could not be loaded.</p> : <p className="wg-muted">Loading…</p>}
+            {budgetQuery.isError ? (
+              <p>The budget could not be loaded.</p>
+            ) : (
+              <p className="wg-muted">{budgetQuery.isPending ? 'Loading…' : 'Choose a group to see its budget.'}</p>
+            )}
           </section>
         )}
         <Tile
@@ -425,7 +434,7 @@ export function SpendingPage() {
                   </Button>
                 )}
                 {finance && (
-                  <OverflowMenu aria-label="More actions" iconDescription="More actions" flipped size="md">
+                  <OverflowMenu aria-label="Costs and rules" iconDescription="Costs and rules" flipped size="md">
                     <OverflowMenuItem itemText="Book a cost" onClick={() => book.open(true)} />
                     <OverflowMenuItem itemText="Rules and limits" onClick={() => rules.open(true)} />
                   </OverflowMenu>

@@ -137,14 +137,9 @@ export const WorkingGroupTasksPage = lazy(() =>
     default: WorkingGroupTasksPage,
   })),
 );
-export const PurchasesPage = lazy(() =>
-  import('../features/workinggroups/PurchasesPage').then(({ PurchasesPage }) => ({
-    default: PurchasesPage,
-  })),
-);
-export const ProjectsPage = lazy(() =>
-  import('../features/workinggroups/ProjectsPage').then(({ ProjectsPage }) => ({
-    default: ProjectsPage,
+export const SpendingPage = lazy(() =>
+  import('../features/workinggroups/SpendingPage').then(({ SpendingPage }) => ({
+    default: SpendingPage,
   })),
 );
 export const ProjectPage = lazy(() =>

@@ -20,14 +20,6 @@ export const PROJECT_STATUS_LABEL: Record<WorkingGroupProjectStatus, string> = {
 
 export type ProjectBucket = 'waiting' | 'drafts' | 'back' | 'running' | 'finished';
 
-export const PROJECT_BUCKETS: { key: ProjectBucket; label: string; tone: string }[] = [
-  { key: 'waiting', label: 'Waiting for approval', tone: 'wg-bk-inbox' },
-  { key: 'back', label: 'Declined or sent back', tone: 'wg-bk-overdue' },
-  { key: 'drafts', label: 'Drafts', tone: '' },
-  { key: 'running', label: 'Running', tone: '' },
-  { key: 'finished', label: 'Finished', tone: 'wg-bk-done' },
-];
-
 export const projectBucket = (project: WorkingGroupProject): ProjectBucket =>
   (
     ({
@@ -178,13 +170,18 @@ export function dateRange(project: WorkingGroupProject, format: (d: string) => s
   return project.startsOn ? format(project.startsOn) : '';
 }
 
-/** Who at HTU decides, and how long it takes: only worth a word for large sums. */
-export function boardHint(project: WorkingGroupProject): string | null {
-  const planned = toCents(project.totals.planned);
-  if (planned >= 1200000) {
-    return 'From €12,000 on the Universitätsvertretung decides. It meets about twice a semester.';
+/**
+ * Who at HTU decides, and how long it takes. Like the three offers, these limits count for one piece of an item and
+ * not for the sum of the project.
+ */
+export function boardHint(project: Pick<WorkingGroupProject, 'items'>): string | null {
+  const highest = Math.max(0, ...project.items.map((item) => toCents(item.unitPrice)));
+  if (highest >= 1200000) {
+    return 'An item costs €12,000 or more: the Universitätsvertretung decides. It meets about twice a semester.';
   }
-  return planned >= 600000 ? 'From €6,000 on the Wirtschaftsausschuss decides. Allow a few weeks.' : null;
+  return highest >= 600000
+    ? 'An item costs €6,000 or more: the Wirtschaftsausschuss decides. Allow a few weeks.'
+    : null;
 }
 
 export const who = (project: WorkingGroupProject) =>

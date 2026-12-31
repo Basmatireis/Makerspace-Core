@@ -127,7 +127,7 @@ export function RequestDialog({
     Number.isInteger(Number(row.quantity)) &&
     Number(row.quantity) > 0 &&
     (parseMoneyInput(row.price) ?? 0) > 0 &&
-    !fileProblem(row.file);
+    (part === NEW || !fileProblem(row.file));
 
   const save = useWgMutation(async () => {
     const items = used.map((row) => ({
@@ -151,7 +151,12 @@ export function RequestDialog({
         alcohol: false,
         advanceRequested: advance,
       });
-      for (const item of items) created = await createWorkingGroupProjectItem(created.id, item);
+      try {
+        for (const item of items) created = await createWorkingGroupProjectItem(created.id, item);
+      } catch {
+        // The project is there, so asking again would start a second one. The plan is finished on its page.
+        notify({ kind: 'warning', title: 'Not every item was added', subtitle: 'Add what is missing to the plan.' });
+      }
       onProject(created);
       return;
     }
@@ -161,11 +166,18 @@ export function RequestDialog({
       projectId: project?.id,
       items: items.map(({ text, ...rest }) => ({ item: text, ...rest })),
     });
+    const notAttached: string[] = [];
     for (const [index, row] of used.entries()) {
       const purchase = created.items[index];
-      if (purchase && row.file) {
+      if (!purchase || !row.file) continue;
+      try {
         await uploadWorkingGroupPurchaseAttachment(purchase.id, row.file, { headers: fileHeaders(row.file) });
+      } catch {
+        notAttached.push(row.item.trim());
       }
+    }
+    if (notAttached.length > 0) {
+      notify({ kind: 'warning', title: 'Added without a file', subtitle: notAttached.join(', ') });
     }
   });
   const submit = () => {
@@ -188,7 +200,9 @@ export function RequestDialog({
           title: tooMuch ? `From ${formatCents(threshold)} on HTU wants a project.` : 'This starts a project.',
           text: `${used.length > 0 ? 'These items become its cost plan. ' : ''}${
             offers.length > 0 ? `“${offers[0].item || 'One item'}” needs three offers. ` : ''
-          }Nothing is handed in yet, you finish the plan on the next page.`,
+          }Nothing is handed in yet. You finish the plan on the next page, with ${
+            rows.some((row) => row.file) ? 'files, dates and budget' : 'dates and budget'
+          }.`,
         }
       : project
         ? total <= left
@@ -253,33 +267,35 @@ export function RequestDialog({
                   invalidText={problem.price}
                   onChange={(event) => set(row.key, { price: event.target.value })}
                 />
-                <div className="wg-buyrow__file">
-                  <input
-                    ref={(element) => {
-                      if (element) files.current.set(row.key, element);
-                      else files.current.delete(row.key);
-                    }}
-                    type="file"
-                    className="wg-visually-hidden"
-                    tabIndex={-1}
-                    accept={ACCEPTED_FILES}
-                    aria-label={`File for item ${index + 1}`}
-                    onChange={(event) => {
-                      set(row.key, { file: event.target.files?.[0] ?? null });
-                      event.target.value = '';
-                    }}
-                  />
-                  <IconButton
-                    kind={row.file ? 'secondary' : 'ghost'}
-                    size="md"
-                    label={row.file ? `Remove ${row.file.name}` : 'Attach a file'}
-                    aria-pressed={Boolean(row.file)}
-                    onClick={() => (row.file ? set(row.key, { file: null }) : files.current.get(row.key)?.click())}
-                  >
-                    <Attachment />
-                  </IconButton>
-                  {problem.file && <p className="wg-buyrow__error">{problem.file}</p>}
-                </div>
+                {part !== NEW && (
+                  <div className="wg-buyrow__file">
+                    <input
+                      ref={(element) => {
+                        if (element) files.current.set(row.key, element);
+                        else files.current.delete(row.key);
+                      }}
+                      type="file"
+                      className="wg-visually-hidden"
+                      tabIndex={-1}
+                      accept={ACCEPTED_FILES}
+                      aria-label={`File for item ${index + 1}`}
+                      onChange={(event) => {
+                        set(row.key, { file: event.target.files?.[0] ?? null });
+                        event.target.value = '';
+                      }}
+                    />
+                    <IconButton
+                      kind={row.file ? 'secondary' : 'ghost'}
+                      size="md"
+                      label={row.file ? `Remove ${row.file.name}` : 'Attach a file'}
+                      aria-pressed={Boolean(row.file)}
+                      onClick={() => (row.file ? set(row.key, { file: null }) : files.current.get(row.key)?.click())}
+                    >
+                      <Attachment />
+                    </IconButton>
+                    {problem.file && <p className="wg-buyrow__error">{problem.file}</p>}
+                  </div>
+                )}
                 <IconButton
                   kind="ghost"
                   size="md"

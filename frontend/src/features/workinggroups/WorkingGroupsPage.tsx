@@ -10,6 +10,7 @@ import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
 import { GroupOverview } from './GroupOverview';
 import { ManagementOverview } from './ManagementOverview';
 import { canManageWorkingGroups, editableWorkingGroups, orderGroups, workingGroupsOptions } from './queries';
+import '../machinelogbook/shared/shared.scss';
 import './workinggroups.scss';
 
 /** Working groups → Overview: one tab per group with its pinboard, people, machines and places. */

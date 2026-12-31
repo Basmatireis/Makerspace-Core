@@ -638,6 +638,33 @@ func TestWorkingGroupProjectThresholdAndRules(t *testing.T) {
 	f.approve(t, again.ID)
 }
 
+// The project threshold counts for the sum of a request.
+func TestPurchaseRequestSumNeedsProject(t *testing.T) {
+	f := newFinanceFixture(t, "requestsum")
+	ctx := testContext(t)
+	ask := func(prices ...string) error {
+		items := make([]workinggroups.PurchaseItemInput, 0, len(prices))
+		for _, price := range prices {
+			items = append(items, workinggroups.PurchaseItemInput{Item: "Part", Quantity: 2, UnitPrice: price})
+		}
+		_, err := f.service.CreatePurchases(ctx, f.member, workinggroups.CreatePurchasesInput{
+			GroupID: &f.group.ID, How: workinggroups.HowSelf, Items: items,
+		}, nil)
+		return err
+	}
+	requireAppError(t, ask("30.00", "20.00"), http.StatusConflict, "purchase_needs_project")
+	if list, _, err := f.service.ListPurchases(ctx, f.finance, workinggroups.PurchaseFilter{GroupID: &f.group.ID}); err != nil || len(list) != 0 {
+		t.Fatalf("a refused request left %d purchases, %v", len(list), err)
+	}
+	if err := ask("30.00", "19.99"); err != nil {
+		t.Fatal(err)
+	}
+	// One item alone is created and can be turned into a project.
+	if err := ask("50.00"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestWorkingGroupBudgetFigures(t *testing.T) {
 	f := newFinanceFixture(t, "wgf-figures")
 	ctx := testContext(t)
