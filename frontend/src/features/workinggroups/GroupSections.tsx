@@ -260,7 +260,7 @@ export function PeopleSection({ group }: { group: WorkingGroup }) {
           onClose={() => setRemoving(null)}
           onConfirm={() => removing && remove.mutate(removing)}
         >
-          {removing && <PersonLine person={removing} />}
+          {removing && <PersonLine person={removing} personId={removing.personId} />}
           <p>They no longer see what is only for members. You can add them again at any time.</p>
         </DestructiveActionDialog>
         <Failure

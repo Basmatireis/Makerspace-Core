@@ -88,14 +88,14 @@ function JobPanel({ jobId }: { jobId: string }) {
         <Fact label="Material">{material}</Fact>
         <Fact
           label="Recipient"
-          media={job.customer?.kind === 'person' && <PersonPhoto person={job.customer} />}
+          media={job.customer?.kind === 'person' && <PersonPhoto person={job.customer} personId={job.customer.id} />}
           helper={addressLine(job.customer) ?? job.customer?.pricingGroup?.name}
         >
           {job.customer?.displayName ?? '—'}
         </Fact>
         <Fact
           label="Operator"
-          media={job.operator && <PersonPhoto person={job.operator} />}
+          media={job.operator && <PersonPhoto person={job.operator} personId={job.operator.personId} />}
           helper={addressLine(job.operator)}
         >
           {job.operator?.displayName ?? '—'}

@@ -53,8 +53,8 @@ export function PersonPhoto({ person, own, access, editing, onEditingChange }: P
   });
   const avatar = (
     <PersonAvatar
-      firstName={person.firstName}
-      lastName={person.lastName}
+      personId={person.id}
+      name={`${person.firstName} ${person.lastName}`}
       profileImage={person.profileImage}
       size="sm"
     />
@@ -82,8 +82,8 @@ export function PersonPhoto({ person, own, access, editing, onEditingChange }: P
           id="person-profile-image"
           open={editing}
           onOpenChange={onEditingChange}
-          firstName={person.firstName}
-          lastName={person.lastName}
+          personId={person.id}
+          name={`${person.firstName} ${person.lastName}`}
           profileImage={person.profileImage}
           canUpdate={access.canUpdateProfileImage}
           canRemove={access.canRemoveProfileImage}

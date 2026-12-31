@@ -503,7 +503,7 @@ function MembersSection({
         }}
         onConfirm={() => removing && remove.mutate(removing.personId)}
       >
-        {removing && <PersonLine person={removing} />}
+        {removing && <PersonLine person={removing} personId={removing.personId} />}
         <p>{removing?.displayName} is no longer listed as a person of this organization.</p>
       </DestructiveActionDialog>
     </DetailSection>

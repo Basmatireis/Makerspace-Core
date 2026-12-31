@@ -540,11 +540,6 @@ body.panel-sheet-open .app-main > * {
   overflow-wrap: break-word;
 }
 
-.person-no-photo {
-  flex: none;
-  color: theme.$icon-secondary;
-}
-
 .person-avatar--sm {
   inline-size: 2rem;
   block-size: 2rem;
@@ -558,28 +553,6 @@ body.panel-sheet-open .app-main > * {
 .person-avatar--lg {
   inline-size: 8rem;
   block-size: 8rem;
-}
-
-.person-avatar--fallback::before {
-  content: attr(data-initials);
-}
-
-.person-avatar--fallback {
-  display: grid;
-  place-items: center;
-  border: 1px solid theme.$border-subtle-01;
-  background: theme.$layer-02;
-  color: theme.$text-secondary;
-
-  @include type-style('label-01');
-}
-
-.person-avatar--md.person-avatar--fallback {
-  @include type-style('heading-02');
-}
-
-.person-avatar--lg.person-avatar--fallback {
-  @include type-style('heading-05');
 }
 
 .page-shell {

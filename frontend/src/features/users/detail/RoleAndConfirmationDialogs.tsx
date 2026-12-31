@@ -60,7 +60,7 @@ export function RoleAndConfirmationDialogs({ person, ctrl }: { person: Person; c
         <ModalHeader title={roleChoice === 'membership' ? 'Change membership' : 'Add role'} />
         <ModalBody>
           <Stack gap={5}>
-            <PersonLine person={namedPerson(person)} />
+            <PersonLine person={namedPerson(person)} personId={person.id} />
             {rolesQuery.isPending && <LoadingSkeleton label="Loading role catalog" />}
             {rolesQuery.isError && (
               <InlineNotification
@@ -109,7 +109,7 @@ export function RoleAndConfirmationDialogs({ person, ctrl }: { person: Person; c
         <ModalHeader title="Manual setup link created" />
         <ModalBody>
           <Stack gap={5}>
-            <PersonLine person={namedPerson(person)} />
+            <PersonLine person={namedPerson(person)} personId={person.id} />
             <p>Copy this one-time link and deliver it to the intended recipient through a trusted channel.</p>
             {manualSetupUrl && (
               <TextInput
@@ -146,7 +146,7 @@ export function RoleAndConfirmationDialogs({ person, ctrl }: { person: Person; c
         <ModalHeader title={selectedConfirmation?.[0] ?? ''} />
         <ModalBody>
           <Stack gap={5}>
-            <PersonLine person={namedPerson(person)} />
+            <PersonLine person={namedPerson(person)} personId={person.id} />
             <p>{selectedConfirmation?.[1]}</p>
             {(confirmKind === 'delete-account' || confirmKind === 'remove-auth-method') && (
               <DestructiveFateNote fate="permanent" />
@@ -237,7 +237,7 @@ export function RoleAndConfirmationDialogs({ person, ctrl }: { person: Person; c
         }}
         onConfirm={() => roleToRemove && roleMutation.mutate({ roleId: roleToRemove.id, remove: true })}
       >
-        <PersonLine person={namedPerson(person)} />
+        <PersonLine person={namedPerson(person)} personId={person.id} />
         <p>
           {roleToRemove?.name ?? 'This role'} will be removed from {person.firstName} {person.lastName}. Permissions
           granted by this role will no longer apply. The role itself and other members remain unchanged.

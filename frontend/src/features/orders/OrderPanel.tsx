@@ -52,7 +52,11 @@ export function OrderPanel({
       <DetailPanelHead
         title={customerLabel(order)}
         titleId={titleId}
-        media={order.customerKind === 'person' && <PersonPhoto person={customerIdentity(order)} />}
+        media={
+          order.customer?.kind === 'person' && (
+            <PersonPhoto person={customerIdentity(order)} personId={order.customer.id} />
+          )
+        }
         meta={addressLine(customerIdentity(order)) ?? customerKindLabel(order.customerKind)}
         secondary={`${order.reference} · created ${formatDateTime(order.createdAt)}${order.createdBy ? ` by ${order.createdBy.displayName}` : ''}`}
         helper={
