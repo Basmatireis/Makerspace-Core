@@ -1,11 +1,12 @@
 import { ComboBox } from '@carbon/react';
-import { UserAvatarFilled } from '@carbon/icons-react';
 import { keepPreviousData, useQuery, type QueryKey } from '@tanstack/react-query';
-import { Fragment, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { formatTime } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission } from '../auth/permissions';
 import { useDebouncedValue } from '../events/useDebouncedValue';
+import { addressLine, type PersonIdentity } from './personAddress';
+import { PersonPhoto } from './PersonIdentity';
 import './person-picker.scss';
 
 /** From this many letters on everybody is searched. */
@@ -16,13 +17,10 @@ const FOUND_LIMIT = 25;
 const HERE_LIMIT = 200;
 
 /** A person or organization as the search endpoints return it. */
-export type PickerItem = {
+export type PickerItem = PersonIdentity & {
   displayName: string;
   kind?: 'person' | 'organization';
   checkedInAt?: string;
-  sharesName?: boolean;
-  email?: string;
-  profileImageUrl?: string;
 };
 
 /** The endpoint a picker searches. */
@@ -48,29 +46,15 @@ const contains = (item: PickerItem, text: string) =>
   labelOf(item).toLowerCase().includes(text) || (item.email ?? '').toLowerCase().includes(text);
 const hasWord = (item: PickerItem, word: string) => item.displayName.toLowerCase().split(/\s+/).includes(word);
 
-/** An address too long for its row breaks before the @. */
-const breakable = (address: string) =>
-  address.split(/(?=@)/).map((part, index) => (
-    <Fragment key={part}>
-      {index > 0 && <wbr />}
-      {part}
-    </Fragment>
-  ));
-
 function PickerRow({ item }: { item: PickerItem }) {
   if (item.kind === 'organization') return labelOf(item);
-  const address = item.email ?? (item.sharesName ? 'No e-mail address' : undefined);
+  const address = addressLine(item);
   return (
     <span className="person-picker__row">
-      {item.sharesName &&
-        (item.profileImageUrl ? (
-          <img className="person-avatar person-avatar--sm" src={item.profileImageUrl} alt="" />
-        ) : (
-          <UserAvatarFilled size={32} className="person-picker__no-photo" aria-hidden="true" />
-        ))}
+      <PersonPhoto person={item} />
       <span className="person-picker__text">
         <span className="person-picker__name">{item.displayName}</span>
-        {address && <span className="person-picker__address">{breakable(address)}</span>}
+        {address && <span className="person-picker__address">{address}</span>}
         {item.checkedInAt && (
           <span className="person-picker__here">
             <span>
@@ -104,8 +88,8 @@ export type PersonPickerProps<T extends PickerItem> = {
 
 /**
  * Picks one person (or organization). Before anybody types, only the people who are checked in are offered; everybody
- * else appears from three letters on. People who are here are marked and come first. Two people with exactly the same
- * name are told apart by photo and e-mail address.
+ * else appears from three letters on. People who are here are marked and come first. Everybody is shown with
+ * photo and e-mail address, which also tell two people with exactly the same name apart.
  */
 export function PersonPicker<T extends PickerItem>({
   value: given,

@@ -14,7 +14,7 @@ vi.mock('../auth/auth', async (original) => ({
 type Party = PickerItem & { id: string };
 const people: Party[] = [
   { id: 'clara', displayName: 'Clara Bauer', checkedInAt: '2026-12-31T13:20:00Z' },
-  { id: 'jonas', displayName: 'Jonas Bauer' },
+  { id: 'jonas', displayName: 'Jonas Bauer', email: 'jonas@example.test', profileImageUrl: '/jonas.jpg' },
   { id: 'lena-1', displayName: 'Lena Huber', sharesName: true, email: 'lena.huber@example.test' },
   { id: 'lena-2', displayName: 'Lena Huber', sharesName: true, email: 'huber.lena@example.test' },
   { id: 'bo', displayName: 'Bo Li' },
@@ -72,7 +72,10 @@ describe('PersonPicker', () => {
   it('searches everybody from three letters on, people who are here first', async () => {
     const { user, field } = await open();
     await user.type(field, 'bau');
-    expect(await screen.findByRole('option', { name: 'Jonas Bauer' })).toBeInTheDocument();
+    const jonas = await screen.findByRole('option', { name: /Jonas Bauer/ });
+    // Photo and address stand with everybody, not only where a name exists twice.
+    expect(jonas).toHaveTextContent('jonas@example.test');
+    expect(jonas.querySelector('img')).toHaveAttribute('src', '/jonas.jpg');
     expect(names()[0]).toContain('Clara Bauer');
     expect(names()).toHaveLength(2);
   });

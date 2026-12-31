@@ -10,6 +10,7 @@ import { ListWithPanel } from '../../../app/components/ListWithPanel';
 import { AttentionFlag } from '../../../app/components/AttentionFlag';
 import { formatDate, formatTime } from '../../../app/dateTime';
 import { EmptyState } from '../../../app/PageState';
+import { addressLine } from '../../users/personAddress';
 import { DeleteRunModal } from '../dialogs/DeleteDialogs';
 import { jobOrderQuery } from '../dialogs/jobFormHelpers';
 import { jobConsumption } from '../processConfig';
@@ -84,10 +85,12 @@ function JobPanel({ jobId }: { jobId: string }) {
           {runs.length}
         </Fact>
         <Fact label="Material">{material}</Fact>
-        <Fact label="Recipient" helper={job.customer?.pricingGroup?.name}>
+        <Fact label="Recipient" helper={addressLine(job.customer) ?? job.customer?.pricingGroup?.name}>
           {job.customer?.displayName ?? '—'}
         </Fact>
-        <Fact label="Operator">{job.operator?.displayName ?? '—'}</Fact>
+        <Fact label="Operator" helper={addressLine(job.operator)}>
+          {job.operator?.displayName ?? '—'}
+        </Fact>
         <Fact label="Billing">
           <BillingText status={job.status} billing={jobBilling(job, association.data) ?? undefined} />
         </Fact>

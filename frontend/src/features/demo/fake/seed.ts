@@ -50,12 +50,12 @@ const ID = {
 };
 
 const OTHER_PEOPLE: DemoPerson[] = [
-  { id: DEMO_IDS.customer, firstName: 'Robin', lastName: 'Sample' },
-  { id: sampleDemoId(0x702), firstName: 'Alex', lastName: 'Demo' },
-  { id: sampleDemoId(0x703), firstName: 'Jordan', lastName: 'Example' },
-  { id: sampleDemoId(0x704), firstName: 'Sam', lastName: 'Placeholder' },
-  { id: sampleDemoId(0x705), firstName: 'Kim', lastName: 'Testwell' },
-  { id: sampleDemoId(0x706), firstName: 'Noa', lastName: 'Fiction' },
+  { id: DEMO_IDS.customer, firstName: 'Robin', lastName: 'Sample', email: 'robin.sample@example.org' },
+  { id: sampleDemoId(0x702), firstName: 'Alex', lastName: 'Demo', email: 'alex.demo@example.org' },
+  { id: sampleDemoId(0x703), firstName: 'Jordan', lastName: 'Example', email: 'jordan.example@example.org' },
+  { id: sampleDemoId(0x704), firstName: 'Sam', lastName: 'Placeholder', email: 'sam.placeholder@example.org' },
+  { id: sampleDemoId(0x705), firstName: 'Kim', lastName: 'Testwell', email: 'kim.testwell@example.org' },
+  { id: sampleDemoId(0x706), firstName: 'Noa', lastName: 'Fiction', email: 'noa.fiction@example.org' },
 ];
 
 const role = (id: string, name: string, systemKey: Role['systemKey']): Role => ({
@@ -690,6 +690,7 @@ export function createStore(user: CurrentUser, now: Date = new Date()): DemoStor
       customerKind: party.kind,
       customer: { kind: party.kind, id: party.id },
       customerName: party.displayName,
+      customerEmail: party.email,
       pricingGroupId: null,
       automaticPricingGroupName: null,
       itemsAmount: '0.00',

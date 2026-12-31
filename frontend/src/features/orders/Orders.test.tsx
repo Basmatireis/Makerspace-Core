@@ -66,6 +66,18 @@ describe('orders list', () => {
     expect(rows()).toHaveLength(1);
   });
 
+  it('shows the address of a customer only where the name exists twice', async () => {
+    as(everything);
+    orderList([
+      { ...awaiting, customerSharesName: true, customerEmail: 'huber.lena@example.test' },
+      { ...submitted, customerEmail: 'jonas@example.test' },
+    ]);
+    renderRoute(<App />, '/orders');
+    await screen.findByRole('table', { name: 'Orders' });
+    expect(rows().join(' ')).toContain('huber.lena@example.test');
+    expect(rows().join(' ')).not.toContain('jonas@example.test');
+  });
+
   it('reads the section and status from the URL', async () => {
     as(everything);
     orderList(all);

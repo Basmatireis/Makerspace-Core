@@ -2082,6 +2082,47 @@ func (q *Queries) ListCashbookOrderContents(ctx context.Context, orderIds []stri
 	return items, nil
 }
 
+const listCustomerPeople = `-- name: ListCustomerPeople :many
+SELECT p.id, p.email, (p.profile_image_file_id IS NOT NULL)::boolean AS has_profile_image,
+       (lower(btrim(p.first_name || ' ' || p.last_name)) IN (
+           SELECT lower(btrim(o.first_name || ' ' || o.last_name)) FROM people o GROUP BY 1 HAVING count(*) > 1
+       ))::boolean AS shares_name
+FROM people p WHERE p.id = ANY($1::uuid[])
+`
+
+type ListCustomerPeopleRow struct {
+	ID              uuid.UUID
+	Email           *string
+	HasProfileImage bool
+	SharesName      bool
+}
+
+// What tells customers with the same name apart.
+func (q *Queries) ListCustomerPeople(ctx context.Context, personIds []uuid.UUID) ([]ListCustomerPeopleRow, error) {
+	rows, err := q.db.Query(ctx, listCustomerPeople, personIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCustomerPeopleRow{}
+	for rows.Next() {
+		var i ListCustomerPeopleRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.HasProfileImage,
+			&i.SharesName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listItems = `-- name: ListItems :many
 SELECT i.id, i.order_id, i.position, i.kind, i.description, i.quantity, i.unit, i.unit_price, i.amount, i.source_machine_job_id, i.source_job_version, i.machine_job_snapshot, i.snapshot_schema_version, i.created_at, i.created_by_account_id, i.removed_at, i.removed_by_account_id, i.source_material_id, i.source_billing_revision, i.change_kind, i.change_value, i.change_reason,j.version AS current_job_version,j.billing_revision AS current_billing_revision FROM order_items i LEFT JOIN machine_jobs j ON j.id=i.source_machine_job_id WHERE i.order_id=$1 ORDER BY i.position
 `

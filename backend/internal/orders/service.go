@@ -569,7 +569,49 @@ func (s *Service) Get(ctx context.Context, p authorization.Principal, id uuid.UU
 	if err := require(p, authorization.OrdersRead); err != nil {
 		return Order{}, err
 	}
-	return s.view(ctx, s.pool, id)
+	order, err := s.view(ctx, s.pool, id)
+	if err != nil {
+		return Order{}, err
+	}
+	return order, s.identifyCustomers(ctx, p, []*Order{&order})
+}
+
+// identifyCustomers adds what tells customers with the same name apart. The e-mail address is given to readers of
+// people, and to everybody who reads orders when the name is shared; the picture only to readers of people.
+func (s *Service) identifyCustomers(ctx context.Context, p authorization.Principal, orders []*Order) error {
+	ids := []uuid.UUID{}
+	for _, order := range orders {
+		if order.Customer != nil && order.Customer.Kind == CustomerPerson {
+			ids = append(ids, order.Customer.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := db.New(s.pool).ListCustomerPeople(ctx, ids)
+	if err != nil {
+		return err
+	}
+	people := make(map[uuid.UUID]db.ListCustomerPeopleRow, len(rows))
+	for _, row := range rows {
+		people[row.ID] = row
+	}
+	for _, order := range orders {
+		if order.Customer == nil {
+			continue
+		}
+		person, found := people[order.Customer.ID]
+		if !found {
+			continue
+		}
+		readable := p.CanReadPerson(person.ID)
+		order.CustomerSharesName = person.SharesName
+		if readable || person.SharesName {
+			order.CustomerEmail = person.Email
+		}
+		order.ShowCustomerImage = readable && person.HasProfileImage
+	}
+	return nil
 }
 
 func (s *Service) List(
@@ -611,5 +653,9 @@ func (s *Service) List(
 		}
 		result.Items = append(result.Items, v)
 	}
-	return result, nil
+	listed := make([]*Order, 0, len(result.Items))
+	for i := range result.Items {
+		listed = append(listed, &result.Items[i])
+	}
+	return result, s.identifyCustomers(ctx, p, listed)
 }

@@ -4,8 +4,8 @@
 @use '@carbon/styles/scss/utilities/visually-hidden' as *;
 
 .person-picker {
-  // Rows with an e-mail address are taller, and a long address wraps: cut off, it would not tell two people apart.
-  .cds--list-box__menu-item:has(.person-picker__address) {
+  // Rows of people are taller, and a long address wraps: cut off, it would not tell two people apart.
+  .cds--list-box__menu-item:has(.person-picker__row) {
     block-size: auto;
 
     .cds--list-box__menu-item__option {
@@ -61,11 +61,6 @@
   @include type-style('helper-text-01');
 
   color: theme.$text-secondary;
-}
-
-.person-picker__no-photo {
-  flex: none;
-  color: theme.$icon-secondary;
 }
 
 .person-picker__here {

@@ -36,10 +36,18 @@ import { AddItemModal, type AddItemKind } from './AddItemModal';
 import { CorrectOrderModal } from './CorrectOrderModal';
 import { DiscardReplacementDialog, useStartReplacement } from './OrderActions';
 import { FinalizeOrderModal } from './FinalizeOrderModal';
+import { addressLine } from '../users/personAddress';
 import { InventoryItemModal } from './InventoryItemModal';
 import { InvoiceSection } from './InvoiceSection';
 import { customerKindLabel, methodLabel, requestStateLabel } from './labels';
-import { acceptsCashAndCard, activeItems, canPrintReceipt, customerLabel, invoiceRequestBlocker } from './logic';
+import {
+  acceptsCashAndCard,
+  activeItems,
+  canPrintReceipt,
+  customerIdentity,
+  customerLabel,
+  invoiceRequestBlocker,
+} from './logic';
 import { formatCents, toCents } from './money';
 import { useOperationKeys } from './operations';
 import { BalanceCard, CustomerCard } from './OrderCards';
@@ -388,7 +396,11 @@ function OrderDetail({ order }: { order: Order }) {
                 value: draft ? '—' : formatCents(outstanding),
                 helper: draft ? 'Finalize to charge' : outstanding > 0 ? 'Net charge minus payments' : 'Settled',
               },
-              { label: 'Customer', value: customerLabel(order), helper: customerKindLabel(order.customerKind) },
+              {
+                label: 'Customer',
+                value: customerLabel(order),
+                helper: addressLine(customerIdentity(order)) ?? customerKindLabel(order.customerKind),
+              },
               {
                 label: 'Created',
                 value: formatDateTime(order.createdAt),

@@ -353,6 +353,7 @@ export function registerWorkshop(router: DemoRouter<DemoStore>): void {
         .map((person) => ({
           personId: person.id,
           displayName: personName(person),
+          ...(person.email && { email: person.email }),
           ...(person.checkedInAt && { checkedInAt: person.checkedInAt }),
         }))
         .filter((operator) => operator.displayName.toLowerCase().includes(search));

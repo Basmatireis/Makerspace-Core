@@ -7,8 +7,10 @@ import { StackCard } from '../../app/components/CardList';
 import { RefLink } from '../../app/RefLink';
 import { formatDateTime } from '../../app/dateTime';
 import { pricingQuery } from '../machinelogbook/queries';
+import { addressLine } from '../users/personAddress';
+import { PersonPhoto } from '../users/PersonIdentity';
 import { customerKindLabel, methodLabel, requestStateLabel } from './labels';
-import { customerLabel } from './logic';
+import { customerIdentity, customerLabel } from './logic';
 import { formatCents, toCents } from './money';
 import type { PaymentRow } from './paymentRows';
 import { priceChangeText } from './priceChange';
@@ -168,19 +170,24 @@ export function CustomerCard({
   /** Set for people who may change prices while the order is a draft. */
   onPaysAs?: (pricingGroupId: string | null) => void;
 }) {
+  const address = addressLine(customerIdentity(order));
   return (
     <StackCard title="Customer" action={action}>
       <dl className="sales-summary">
         <div>
           <dt>Name</dt>
-          <dd>
-            {order.customer ? (
-              <CarbonLink as={Link} to={`/orders?customer=${order.customer.id}`}>
-                {customerLabel(order)}
-              </CarbonLink>
-            ) : (
-              customerLabel(order)
-            )}
+          <dd className={order.customerKind === 'person' ? 'sales-customer' : undefined}>
+            {order.customerKind === 'person' && <PersonPhoto person={customerIdentity(order)} />}
+            <span>
+              {order.customer ? (
+                <CarbonLink as={Link} to={`/orders?customer=${order.customer.id}`}>
+                  {customerLabel(order)}
+                </CarbonLink>
+              ) : (
+                customerLabel(order)
+              )}
+              {address && <span className="sales-secondary sales-customer__address">{address}</span>}
+            </span>
           </dd>
         </div>
         <div>

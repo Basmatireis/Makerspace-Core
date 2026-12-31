@@ -8,8 +8,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifyrules"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/orders"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 )
@@ -62,8 +64,8 @@ func TestPartySearchShowsWhoIsHereAndTellsSharedNamesApartWithinPermissions(t *t
 		if party.CheckedInAt == nil {
 			t.Errorf("%s has no check-in time", party.DisplayName)
 		}
-		if party.ID == bo && (party.Email != nil || party.SharesName) {
-			t.Errorf("a unique name carries an address: %+v", party)
+		if party.Email == nil || party.SharesName != (party.ID == lena) {
+			t.Errorf("person for a reader of people = %+v", party)
 		}
 	}
 	if _, err = service.SearchBillingParties(ctx, creator, here); !errors.Is(err, apperror.PermissionDenied) {
@@ -86,6 +88,10 @@ func TestPartySearchShowsWhoIsHereAndTellsSharedNamesApartWithinPermissions(t *t
 		if !party.SharesName || party.Email == nil || party.CheckedInAt != nil || party.ShowProfileImage {
 			t.Errorf("shared name for a job creator = %+v", party)
 		}
+	}
+	parties, err = service.SearchBillingParties(ctx, creator, search("alicia"))
+	if err != nil || len(parties) != 1 || parties[0].Email != nil {
+		t.Errorf("a unique name for a job creator carries an address: %+v, %v", parties, err)
 	}
 	parties, err = service.SearchBillingParties(ctx, staff, search("huber"))
 	if err != nil {
@@ -117,6 +123,70 @@ func TestPartySearchShowsWhoIsHereAndTellsSharedNamesApartWithinPermissions(t *t
 	parties, err = service.SearchBillingParties(ctx, staff, machinelogbook.PartySearch{Text: "li", Limit: 1})
 	if err != nil || len(parties) != 1 || parties[0].ID != bo {
 		t.Errorf("whole short name = %+v, %v", parties, err)
+	}
+
+	// Orders tell their customers apart by the same rule.
+	orderService := orders.NewService(pool, service)
+	orderReader, _ := groupPrincipal(t, pool, "picker-orders", "orders.read")
+	orderStaff, _ := groupPrincipal(t, pool, "picker-orders-staff", "orders.read", "people.read.all")
+	orderOf := map[uuid.UUID]uuid.UUID{lena: ids.New(), bo: ids.New()}
+	exec(`INSERT INTO orders(id,reference,customer_kind,customer_person_id) VALUES($1,'O-2026-900001','person',$2)`, orderOf[lena], lena)
+	exec(`INSERT INTO orders(id,reference,customer_kind,customer_person_id) VALUES($1,'O-2026-900002','person',$2)`, orderOf[bo], bo)
+	for _, check := range []struct {
+		name            string
+		reader          authorization.Principal
+		customer        uuid.UUID
+		address, shares bool
+		image           bool
+	}{
+		{"shared name, orders only", orderReader, lena, true, true, false},
+		{"unique name, orders only", orderReader, bo, false, false, false},
+		{"shared name, reader of people", orderStaff, lena, true, true, true},
+		{"unique name, reader of people", orderStaff, bo, true, false, false},
+	} {
+		order, orderErr := orderService.Get(ctx, check.reader, orderOf[check.customer])
+		if orderErr != nil {
+			t.Fatal(orderErr)
+		}
+		list, listErr := orderService.List(ctx, check.reader, "", "", &check.customer, 1, 25)
+		if listErr != nil || len(list.Items) != 1 {
+			t.Fatalf("%s: list = %+v, %v", check.name, list, listErr)
+		}
+		for _, got := range []orders.Order{order, list.Items[0]} {
+			if (got.CustomerEmail != nil) != check.address || got.CustomerSharesName != check.shares ||
+				got.ShowCustomerImage != check.image {
+				t.Errorf("%s = %v, %v, %v", check.name, got.CustomerEmail, got.CustomerSharesName, got.ShowCustomerImage)
+			}
+		}
+	}
+
+	// So do jobs, for the customer and the operator, in the list and on their own; without the check-in time.
+	machine := ids.New()
+	job := ids.New()
+	process := ids.New()
+	exec(`INSERT INTO processes(id,name,integration) VALUES($1,'Picker process','none')`, process)
+	exec(`INSERT INTO machines(id,process_id,name) VALUES($1,$2,'Picker machine')`, machine, process)
+	exec(`INSERT INTO machine_jobs(id,display_id,machine_id,customer_person_id,operator_person_id)
+		VALUES($1,'J-2026-900001',$2,$3,$4)`, job, machine, lena, bo)
+	exec(`INSERT INTO machine_runs(id,display_id,machine_id,source,job_id,started_at,ended_at,outcome)
+		VALUES($1,'R-2026-900001',$2,'manual',$3,now()-interval '2 hours',now()-interval '1 hour','successful')`, ids.New(), machine, job)
+	jobReader, _ := groupPrincipal(t, pool, "picker-jobs", "machine_jobs.read")
+	single, err := service.GetJob(ctx, jobReader, job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, _, err := service.ListWorkItems(ctx, jobReader, machinelogbook.WorkItemFilters{Page: 1, PageSize: 25})
+	if err != nil || len(items) != 1 {
+		t.Fatalf("work items = %+v, %v", items, err)
+	}
+	for _, got := range []struct {
+		customer *machinelogbook.BillingParty
+		operator *machinelogbook.Operator
+	}{{single.Customer, single.Operator}, {items[0].Customer, items[0].Operator}} {
+		if !got.customer.SharesName || got.customer.Email == nil || got.customer.ShowProfileImage ||
+			got.customer.CheckedInAt != nil || got.operator.Email != nil {
+			t.Errorf("job for a reader of jobs = %+v, %+v", got.customer, got.operator)
+		}
 	}
 
 	// Operators need an account; nobody who is here has one.

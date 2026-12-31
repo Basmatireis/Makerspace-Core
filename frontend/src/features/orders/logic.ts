@@ -24,6 +24,13 @@ export const activeItems = (order: Pick<Order, 'items'>): OrderItem[] => order.i
 export const customerLabel = (order: Pick<Order, 'customerName' | 'customerKind'>) =>
   order.customerName || (order.customerKind === 'anonymous' ? 'Anonymous sale' : 'Unnamed customer');
 
+/** What tells the customer of an order apart from somebody with the same name. */
+export const customerIdentity = (order: Order) => ({
+  sharesName: order.customerSharesName,
+  email: order.customerEmail,
+  profileImageUrl: order.customerProfileImageUrl,
+});
+
 // Order lists ----------------------------------------------------------------------------------------------------------
 
 export type OrderSection = 'open' | 'paid' | 'cancelled';

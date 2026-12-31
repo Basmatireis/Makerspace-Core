@@ -5,22 +5,18 @@ import { customer, ids, operator } from './machines-jobs-api';
 const base = '/workshop';
 const openOverflow = (page: Page) => page.locator('.page-header__actions .cds--overflow-menu').click();
 
-/** Opens a Carbon ComboBox and picks an option; retries the opening because the list renders after the lookup loads. */
-async function pickOption(page: Page, combobox: Locator, name: string | RegExp) {
-  const option = page.getByRole('option', { name });
-  await expect(async () => {
-    if (!(await option.isVisible())) await combobox.click();
-    await expect(option).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  await option.click();
+/** Searches a person or organization and picks it; nobody is listed before the search. */
+async function pickParty(page: Page, combobox: Locator, name: string) {
+  await combobox.fill(name);
+  await page.getByRole('option', { name }).click();
 }
 
 /** The recipient starts empty; the operator defaults to the signed-in person and is only changed when it differs. */
 async function chooseCustomerAndOperator(page: Page, dialog = page.getByRole('dialog')) {
-  await pickOption(page, dialog.getByRole('combobox', { name: 'Recipient' }), customer.displayName);
+  await pickParty(page, dialog.getByRole('combobox', { name: 'Recipient' }), customer.displayName);
   const operatorField = dialog.getByRole('combobox', { name: 'Operator' });
   if ((await operatorField.inputValue()) !== operator.displayName)
-    await pickOption(page, operatorField, operator.displayName);
+    await pickParty(page, operatorField, operator.displayName);
 }
 
 /** Picks a material in the catalog picker that opens from a usage row. */
@@ -40,7 +36,8 @@ test.describe('jobs', () => {
     // Machine and recipient start empty, so a job cannot be created yet.
     await expect(dialog.getByRole('button', { name: 'Create job' })).toBeDisabled();
     await dialog.getByLabel('Title (optional)').fill('Lamp prototype');
-    await pickOption(page, dialog.getByRole('combobox', { name: 'Machine' }), /^Laser cutter/);
+    await dialog.getByRole('combobox', { name: 'Machine' }).click();
+    await page.getByRole('option', { name: /^Laser cutter/ }).click();
     await dialog.getByRole('radio', { name: 'Starts now' }).check({ force: true });
     await dialog.getByLabel('Duration (h)').fill('3');
     // A run that is still going has no outcome yet.
@@ -206,7 +203,7 @@ test.describe('runs', () => {
     await page.getByRole('button', { name: 'Claim', exact: true }).first().click();
     const dialog = page.getByRole('dialog', { name: 'Claim run' });
     await dialog.getByRole('radio', { name: /^Attach to a job on/ }).check({ force: true });
-    await pickOption(page, dialog.getByRole('combobox', { name: 'Job' }), /J-2026-000003/);
+    await pickParty(page, dialog.getByRole('combobox', { name: 'Job' }), /J-2026-000003/);
 
     await expect(dialog.getByRole('checkbox', { name: /^Replace the job’s manual run/ })).toBeChecked();
     await dialog.getByRole('button', { name: 'Attach to job' }).click();
@@ -228,7 +225,7 @@ test.describe('runs', () => {
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Add to job' });
     await dialog.getByRole('radio', { name: /^A run .* recorded$/ }).check({ force: true });
-    await pickOption(page, dialog.getByRole('combobox', { name: 'Recorded run' }), /Enclosure lid/);
+    await pickParty(page, dialog.getByRole('combobox', { name: 'Recorded run' }), /Enclosure lid/);
     await dialog.getByRole('checkbox', { name: /^Replace the job’s manual run/ }).uncheck({ force: true });
     await dialog.getByRole('button', { name: 'Attach run' }).click();
     await expect(page.getByText('RN-2026-000009 → J-2026-000003')).toBeVisible();

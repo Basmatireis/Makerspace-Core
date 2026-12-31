@@ -595,7 +595,8 @@ func (s *Service) SearchBillingParties(
 }
 
 // pickerDetails returns what tells the found people apart. Who is here needs attendance.read. The e-mail address is
-// only given for people who share their name and for those the search found by it; a picture only to readers of people.
+// given to readers of people, and to everybody for people who share their name or whom the search found by it; a picture
+// only to readers of people.
 func (s *Service) pickerDetails(
 	ctx context.Context,
 	p authorization.Principal,
@@ -617,13 +618,63 @@ func (s *Service) pickerDetails(
 			item.CheckedInAt = &row.CheckedInAt.Time
 		}
 		foundByEmail := search != "" && row.Email != nil && !strings.Contains(strings.ToLower(row.DisplayName), search)
-		if row.SharesName || foundByEmail {
+		readable := p.CanReadPerson(row.ID)
+		if readable || row.SharesName || foundByEmail {
 			item.Email = row.Email
 		}
-		item.ShowProfileImage = row.SharesName && row.HasProfileImage && p.CanReadPerson(row.ID)
+		item.ShowProfileImage = readable && row.HasProfileImage
 		details[row.ID] = item
 	}
 	return details, nil
+}
+
+// identifyPeople adds what tells the named customers and operators apart. Who is here belongs to searches only.
+func (s *Service) identifyPeople(
+	ctx context.Context,
+	p authorization.Principal,
+	customers []*BillingParty,
+	operators []*Operator,
+) error {
+	var ids []uuid.UUID
+	for _, customer := range customers {
+		if customer != nil && customer.Kind == PartyPerson {
+			ids = append(ids, customer.ID)
+		}
+	}
+	for _, operator := range operators {
+		if operator != nil {
+			ids = append(ids, operator.PersonID)
+		}
+	}
+	people, err := s.pickerDetails(ctx, p, "", ids)
+	if err != nil {
+		return err
+	}
+	of := func(id uuid.UUID) PickerDetails {
+		details := people[id]
+		details.CheckedInAt = nil
+		return details
+	}
+	for _, customer := range customers {
+		if customer != nil && customer.Kind == PartyPerson {
+			customer.PickerDetails = of(customer.ID)
+		}
+	}
+	for _, operator := range operators {
+		if operator != nil {
+			operator.PickerDetails = of(operator.PersonID)
+		}
+	}
+	return nil
+}
+
+func (s *Service) identifyWorkItems(ctx context.Context, p authorization.Principal, items []WorkItem) error {
+	customers := make([]*BillingParty, 0, len(items))
+	operators := make([]*Operator, 0, len(items))
+	for _, item := range items {
+		customers, operators = append(customers, item.Customer), append(operators, item.Operator)
+	}
+	return s.identifyPeople(ctx, p, customers, operators)
 }
 
 // attachMemberOrganizations adds the active organizations of each person

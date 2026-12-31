@@ -53,6 +53,13 @@ SELECT COALESCE(s.display_name,p.first_name || ' ' || p.last_name,g.name)::text 
 FROM orders o LEFT JOIN order_customer_snapshots s ON s.order_id=o.id
 LEFT JOIN people p ON p.id=o.customer_person_id LEFT JOIN organizations g ON g.id=o.customer_organization_id
 WHERE o.id=$1 AND COALESCE(s.display_name,p.first_name || ' ' || p.last_name,g.name) IS NOT NULL;
+-- name: ListCustomerPeople :many
+-- What tells customers with the same name apart.
+SELECT p.id, p.email, (p.profile_image_file_id IS NOT NULL)::boolean AS has_profile_image,
+       (lower(btrim(p.first_name || ' ' || p.last_name)) IN (
+           SELECT lower(btrim(o.first_name || ' ' || o.last_name)) FROM people o GROUP BY 1 HAVING count(*) > 1
+       ))::boolean AS shares_name
+FROM people p WHERE p.id = ANY(sqlc.arg(person_ids)::uuid[]);
 -- name: CaptureCustomer :exec
 INSERT INTO order_customer_snapshots(order_id,display_name,organization_kind) VALUES($1,$2,$3);
 -- name: GetPerson :one

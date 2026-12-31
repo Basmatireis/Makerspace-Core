@@ -14,6 +14,7 @@ import { RefLink } from '../../app/RefLink';
 import { RichNotification } from '../../app/RichNotification';
 import { PageSectionTabs } from '../machinelogbook/components/machineParts';
 import { billingPartySource } from '../machinelogbook/queries';
+import { SharedNameAddress } from '../users/PersonIdentity';
 import { PersonPicker } from '../users/PersonPicker';
 import { dateInAppTimeZone, formatDateTime } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
@@ -23,6 +24,7 @@ import { attentionDirectoryColumn, DirectoryTable, type Column } from '../machin
 import { customerTypeOptions, requestStateLabel } from './labels';
 import {
   activeItems,
+  customerIdentity,
   customerLabel,
   INVOICE_KEYS,
   invoiceKey,
@@ -244,6 +246,7 @@ function OrdersTable({ orders }: { orders: Order[] }) {
           <span className="mj-secondary">
             {customerLabel(order)} · {activeItems(order).length} {activeItems(order).length === 1 ? 'item' : 'items'}
           </span>
+          <SharedNameAddress person={customerIdentity(order)} />
         </div>
       ),
     },
