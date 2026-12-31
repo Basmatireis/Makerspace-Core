@@ -21,7 +21,7 @@ import type { SupervisorRow } from '../../api/generated/models';
 import { EmptyState } from '../../app/PageState';
 import { TableFilters } from '../../app/components/TableFilters';
 import { formatDate } from '../../app/dateTime';
-import { AccessLabel, DayPips, InitialsAvatar } from './StaffingParts';
+import { AccessLabel, DayPips, StaffingPicture } from './StaffingParts';
 import {
   accessState,
   activeFilterCount,
@@ -59,6 +59,8 @@ type Props = {
   /** The chosen rows for the batch actions; the checkboxes only show to people who may use one of them. */
   chosen: SupervisorRow[];
   can: { access: boolean; promote: boolean };
+  /** Whether the viewer may see photos. */
+  withPhotos: boolean;
   pending: boolean;
   onChoose: (personIds: string[]) => void;
   onRecord: (hasAccess: boolean) => void;
@@ -85,6 +87,7 @@ export function StaffingTable({
   unrecorded,
   chosen,
   can,
+  withPhotos,
   pending,
   onChoose,
   onRecord,
@@ -254,7 +257,7 @@ export function StaffingTable({
                 )}
                 <TableCell className="list-name">
                   <button type="button" className="st-row-button" aria-pressed={selected}>
-                    <InitialsAvatar name={row.name} />
+                    <StaffingPicture row={row} withPhoto={withPhotos} />
                     <span className="st-name">
                       <span>{row.name}</span>
                       <small>

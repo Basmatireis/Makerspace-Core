@@ -2,27 +2,36 @@ import { useState } from 'react';
 import { Locked, Unknown, Unlocked } from '@carbon/icons-react';
 import type { SupervisorRow } from '../../api/generated/models';
 import { formatDate } from '../../app/dateTime';
-import { initialsOf } from '../opendays/model/people';
+import { DrawnPicture } from './DrawnPicture';
 import { accessLabel, accessState } from './staffing';
 
-export function InitialsAvatar({ name }: { name: string }) {
-  return (
-    <span className="st-avatar" aria-hidden="true">
-      {initialsOf(name)}
-    </span>
+type PictureProps = { row: SupervisorRow; withPhoto: boolean };
+
+function Picture({ row, withPhoto, className }: PictureProps & { className: string }) {
+  const [failed, setFailed] = useState(false);
+  return withPhoto && row.hasProfileImage && !failed ? (
+    <img
+      className={className}
+      src={`/api/v1/people/${row.personId}/profile-image`}
+      alt=""
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  ) : (
+    <DrawnPicture className={className} personId={row.personId} />
   );
 }
 
-/** The person large at the top of the panel: the photo if the viewer may see it, otherwise the initials. */
-export function StaffingPortrait({ row, withPhoto }: { row: SupervisorRow; withPhoto: boolean }) {
-  const [failed, setFailed] = useState(false);
+/** The picture beside a name: the photo if there is one and the viewer may see it, otherwise a drawn one. */
+export function StaffingPicture(props: PictureProps) {
+  return <Picture {...props} className="person-avatar person-avatar--sm st-avatar" />;
+}
+
+/** The same large at the top of the panel. */
+export function StaffingPortrait(props: PictureProps) {
   return (
     <span className="st-portrait" aria-hidden="true">
-      {withPhoto && row.hasProfileImage && !failed ? (
-        <img src={`/api/v1/people/${row.personId}/profile-image`} alt="" onError={() => setFailed(true)} />
-      ) : (
-        <span>{initialsOf(row.name)}</span>
-      )}
+      <Picture {...props} className="person-avatar" />
     </span>
   );
 }

@@ -928,6 +928,9 @@ test('renders the Staffing people table with to-dos, filters and a person panel'
     user: currentUser(['supervisor_dashboard.read', 'people.read.all', 'open_days.read']),
   });
 
+  const photo = `/api/v1/people/${managedPersonId}/profile-image`;
+  await page.route(`**${photo}`, (route) => route.fulfill({ path: 'public/brand/htumkr-symbol.png' }));
+
   await page.goto('/people/staffing');
   await expect(page.getByRole('heading', { name: 'Staffing', level: 1 })).toBeVisible();
   const tabs = page.getByRole('tablist', { name: 'Staffing sections' });
@@ -946,11 +949,13 @@ test('renders the Staffing people table with to-dos, filters and a person panel'
   }
   const grace = table.getByRole('row', { name: /Grace Hopper/ });
   await expect(grace.getByText('No access')).toBeVisible();
+  await expect(grace.locator('img')).toHaveAttribute('src', photo);
   await expect(grace.getByText('Has earned it')).toBeVisible();
   await expect(grace.getByText('3 of 2')).toBeVisible();
   await expect(grace.getByText('Supervisor · Workshop supervisors · Laser')).toBeVisible();
   const alan = table.getByRole('row', { name: /Alan Turing/ });
   await expect(alan.getByText('Not recorded')).toBeVisible();
+  await expect(alan.locator('[data-drawn-picture]')).toBeVisible();
   await expect(alan.getByText('1 of 3')).toBeVisible();
   await expect(alan.getByText('Nothing coming up')).toBeVisible();
   await expect(alan.getByText('Lab rules not confirmed')).toBeVisible();

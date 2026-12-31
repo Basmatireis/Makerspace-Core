@@ -462,7 +462,7 @@ export async function installOpenDaysApi(page: Page, world: World) {
         requirementId,
         personId: who.id,
         displayName: who.name,
-        // Grace has a profile image; everyone else falls back to initials.
+        // Grace has a profile image; everyone else gets a drawn picture.
         profileImageUrl:
           who.id === ids.grace
             ? `/api/v1/open-days/${openDay.id}/assignments/${requirementId}-grace/profile-image`

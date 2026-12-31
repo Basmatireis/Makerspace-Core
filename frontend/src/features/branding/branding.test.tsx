@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { server } from '../../test/server';
 import { renderRoute } from '../../test/render';
 import type { PublicConfiguration } from '../../api/generated/models';
-import { BrandingProvider } from './branding';
+import { BrandingProvider, defaultPublicConfiguration, useBranding, usePageTitle } from './branding';
 import { LegalPage } from './LegalPage';
 
 const configured: PublicConfiguration = {
@@ -56,6 +56,23 @@ describe('branding provider and public legal pages', () => {
     expect(document.querySelector<HTMLLinkElement>('link[rel~="icon"]')?.href).toContain('/custom/favicon.png');
     expect(theme).toHaveAttribute('content', '#101820');
     theme.remove();
+  });
+
+  it('keeps the title of the page when the configuration arrives later', async () => {
+    const identity = { ...configured.identity, applicationName: defaultPublicConfiguration.identity.applicationName };
+    server.use(http.get('*/api/v1/public/config', () => HttpResponse.json({ ...configured, identity })));
+    const Page = () => {
+      usePageTitle('Staffing');
+      return <p>{useBranding().colors.primary}</p>;
+    };
+    renderRoute(
+      <BrandingProvider>
+        <Page />
+      </BrandingProvider>,
+    );
+
+    expect(await screen.findByText('#123456')).toBeInTheDocument();
+    expect(document.title).toBe('Staffing · HTU Graz Makerspace');
   });
 
   it('renders Markdown without executing raw HTML and keeps external links safe', async () => {

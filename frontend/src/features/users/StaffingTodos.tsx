@@ -1,7 +1,7 @@
 import { Button } from '@carbon/react';
 import { ArrowDown, Close, Locked, Unlocked, UserFollow } from '@carbon/icons-react';
 import type { SupervisorRow } from '../../api/generated/models';
-import { InitialsAvatar } from './StaffingParts';
+import { StaffingPicture } from './StaffingParts';
 import { isTodo, TODO_OPTIONS, todoReason, type TodoKind } from './staffing';
 
 const SHOWN = 3;
@@ -19,6 +19,7 @@ const CARDS: Record<TodoKind, { icon: typeof Locked; action: string }> = {
 export function StaffingTodos({
   rows,
   can,
+  withPhotos,
   pending,
   shown,
   onAction,
@@ -27,6 +28,8 @@ export function StaffingTodos({
 }: {
   rows: SupervisorRow[];
   can: Record<TodoKind, boolean>;
+  /** Whether the viewer may see photos. */
+  withPhotos: boolean;
   pending: boolean;
   /** Whether the table is filtered to the people of a card. */
   shown: (kind: TodoKind) => boolean;
@@ -53,7 +56,7 @@ export function StaffingTodos({
               {people.slice(0, SHOWN).map((row) => (
                 <li key={row.personId}>
                   <button type="button" className="st-todo__who" onClick={() => onOpen(row.personId)}>
-                    <InitialsAvatar name={row.name} />
+                    <StaffingPicture row={row} withPhoto={withPhotos} />
                     <span>
                       {row.name}
                       <small>{todoReason(row, id)}</small>

@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- provider and hooks form one public module */
-import { createContext, useContext, useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import type { BrandingConfiguration, PublicConfiguration } from '../../api/generated/models';
 import { getPublicConfiguration } from '../../api/generated/branding/branding';
@@ -57,7 +57,6 @@ function applyDocumentBranding(configuration: PublicConfiguration) {
   root.style.setProperty('--app-brand-background', configuration.colors.background);
   root.style.setProperty('--app-background-image', imageValue(configuration.assets.applicationBackgroundUrl));
   root.style.setProperty('--app-auth-background-image', imageValue(configuration.assets.authenticationBackgroundUrl));
-  document.title = configuration.identity.applicationName;
 
   let favicon = document.querySelector<HTMLLinkElement>('link[rel~="icon"]');
   if (configuration.assets.faviconUrl) {
@@ -78,7 +77,12 @@ function applyDocumentBranding(configuration: PublicConfiguration) {
 export function BrandingProvider({ children }: { children: ReactNode }) {
   const configuration = useQuery(publicConfigurationOptions());
   const value = configuration.data ?? defaultPublicConfiguration;
+  const { applicationName } = value.identity;
   useEffect(() => applyDocumentBranding(value), [value]);
+  // Before the effects of the pages, so that the title a page sets always comes last.
+  useLayoutEffect(() => {
+    document.title = applicationName;
+  }, [applicationName]);
   return <BrandingContext.Provider value={value}>{children}</BrandingContext.Provider>;
 }
 
