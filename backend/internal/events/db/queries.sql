@@ -1044,6 +1044,14 @@ SELECT count(DISTINCT person_id) FROM person_roles WHERE role_id = ANY(sqlc.arg(
 -- The master role is left out: inviting through it would show who holds it.
 SELECT count(*) FROM roles WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]) AND system_key IS DISTINCT FROM 'master';
 
+-- name: ListUninvitedPeople :many
+-- Of the given people, those not invited to the registration yet, by name.
+SELECT p.id, p.first_name, p.last_name FROM people p
+WHERE p.id = ANY(sqlc.arg(ids)::text[]::uuid[]) AND NOT EXISTS (
+    SELECT 1 FROM event_invitations ei
+    WHERE ei.attendance_id = sqlc.arg(attendance_id) AND ei.person_id = p.id)
+ORDER BY lower(p.last_name), lower(p.first_name), p.id;
+
 -- name: DeleteEventInvitation :one
 DELETE FROM event_invitations WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) RETURNING person_id;
 

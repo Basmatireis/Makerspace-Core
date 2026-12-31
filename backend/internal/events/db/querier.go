@@ -171,6 +171,8 @@ type Querier interface {
 	// included; for calendar views. The caller uses the event's id only to derive a missing colour. The English location
 	// belongs to the place that is shown, so a session with its own place never gets the event's.
 	ListPublicEventSessionsBetween(ctx context.Context, arg ListPublicEventSessionsBetweenParams) ([]ListPublicEventSessionsBetweenRow, error)
+	// Of the given people, those not invited to the registration yet, by name.
+	ListUninvitedPeople(ctx context.Context, arg ListUninvitedPeopleParams) ([]ListUninvitedPeopleRow, error)
 	// One row per event: its next public scheduled session. Only already publicly visible events
 	// (published, with a public title) that are still draft or confirmed; returns nothing internal.
 	ListUpcomingPublicEventSessions(ctx context.Context, arg ListUpcomingPublicEventSessionsParams) ([]ListUpcomingPublicEventSessionsRow, error)

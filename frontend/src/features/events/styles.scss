@@ -55,6 +55,33 @@
   @include type-style('helper-text-01');
 }
 
+// Who an invitation reaches: one line and a note, reserved from the start so the dialog keeps its height.
+.ev-recipients {
+  min-block-size: $spacing-10;
+}
+.ev-recipients .cds--inline-loading {
+  min-block-size: $spacing-08;
+}
+.ev-recipients__line {
+  padding-block: $spacing-04;
+  @include type-style('body-compact-01');
+}
+.ev-recipients .cds--accordion__wrapper .cds--accordion__content {
+  padding-inline-end: $spacing-05;
+}
+.ev-recipients__note {
+  color: theme.$text-secondary;
+  margin-block-start: $spacing-02;
+  @include type-style('helper-text-01');
+}
+.ev-recipients__names {
+  max-block-size: 10rem;
+  overflow-y: auto;
+}
+.ev-recipients__names > ul {
+  column-width: 10rem;
+}
+
 // Meters --------------------------------------------------------------------------------------------------------------
 .ev-meter {
   display: grid;

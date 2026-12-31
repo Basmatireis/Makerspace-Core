@@ -807,8 +807,38 @@ func TestEventInvitations(t *testing.T) {
 		t.Fatalf("inviting the trainee role: %v", err)
 	}
 
+	// The preview names who would be invited, tells nobody and matches what is sent.
+	both := events.InvitationInput{
+		AttendanceID: target, PersonIDs: []uuid.UUID{alsoByName.PersonID}, RoleIDs: []uuid.UUID{helpers.ID, crew.ID},
+	}
+	preview := func(p authorization.Principal, input events.InvitationInput) (events.InvitationPreview, error) {
+		return service.PreviewInvitation(ctx, p, fixture.event.ID, input)
+	}
+	before, err := preview(staffer, both)
+	if err != nil || len(before.People) != 2 || before.AlreadyInvited != 0 || before.WithoutAccess != 1 {
+		t.Fatalf("preview = %#v, err=%v", before, err)
+	}
+	for _, person := range before.People {
+		if person.PersonID != byRole.PersonID && person.PersonID != alsoByName.PersonID {
+			t.Fatalf("preview names %#v", person)
+		}
+	}
+	if inbox(byRole) != 0 {
+		t.Fatal("the preview told someone")
+	}
+	_, err = preview(byRole, both)
+	expectCode(t, err, "permission_denied", "a helper previewing an invitation")
+	_, err = service.PreviewInvitation(ctx, e.master, draft.event.ID, both)
+	expectCode(t, err, "validation_failed", "previewing an invitation to a draft")
+	_, err = preview(e.master, events.InvitationInput{AttendanceID: ids.New(), RoleIDs: both.RoleIDs})
+	expectCode(t, err, "validation_failed", "previewing a registration of another event")
+	_, err = preview(e.master, events.InvitationInput{AttendanceID: target, RoleIDs: []uuid.UUID{masterRole}})
+	expectCode(t, err, "validation_failed", "previewing the master role")
+	_, err = preview(e.master, events.InvitationInput{AttendanceID: target, PersonIDs: []uuid.UUID{blind.PersonID}})
+	expectCode(t, err, "validation_failed", "previewing someone who cannot see events")
+
 	result, err := invite(e.master, fixture.event.ID, events.InvitationInput{
-		PersonIDs: []uuid.UUID{alsoByName.PersonID}, RoleIDs: []uuid.UUID{helpers.ID, crew.ID}, Message: &message,
+		PersonIDs: both.PersonIDs, RoleIDs: both.RoleIDs, Message: &message,
 	})
 	if err != nil || result.Invited != 2 || result.AlreadyInvited != 0 || result.WithoutAccess != 1 {
 		t.Fatalf("result = %#v, err=%v", result, err)
@@ -816,6 +846,10 @@ func TestEventInvitations(t *testing.T) {
 	if inbox(byRole) != 1 || inbox(alsoByName) != 1 || inbox(outsider) != 0 || inbox(blind) != 0 {
 		t.Fatalf("inbox: by role %d, by name %d, outsider %d, blind %d",
 			inbox(byRole), inbox(alsoByName), inbox(outsider), inbox(blind))
+	}
+	after, err := preview(e.master, both)
+	if err != nil || len(after.People) != 0 || after.AlreadyInvited != 2 || after.WithoutAccess != 1 {
+		t.Fatalf("preview after inviting = %#v, err=%v", after, err)
 	}
 	// Staffing alone is enough to invite.
 	staffed, err := invite(staffer, fixture.event.ID, events.InvitationInput{PersonIDs: []uuid.UUID{guest.PersonID}})
@@ -916,6 +950,8 @@ func TestEventInvitations(t *testing.T) {
 		t.Fatalf("after withdrawing: invited = %v, err=%v", participation.Invited, err)
 	}
 	e.transition(&fixture, events.EventStatusCompleted)
+	_, err = preview(e.master, both)
+	expectCode(t, err, "event_read_only", "previewing an invitation to a completed event")
 	for _, item := range list {
 		if item.PersonID == guest.PersonID {
 			if err := service.DeleteInvitation(ctx, e.master, fixture.event.ID, item.ID, nil); err == nil {

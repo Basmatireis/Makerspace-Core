@@ -613,6 +613,72 @@ test('shows the public page without the app shell and signs a visitor up', async
   await expectAccessible(page);
 });
 
+test('shows who is invited before the invitations are sent', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await mockApi(page, { permissions: ['events.read', 'events.manage', 'events.staffing.manage', 'events.signup'] });
+  const attendanceId = '0192f6f8-743e-7c77-a349-cd07c3e8b0aa';
+  await page.route(`**/api/v1/events/${eventId}/attendance`, (route) =>
+    json(route, {
+      items: [
+        {
+          id: attendanceId,
+          eventId,
+          sessionId: null,
+          shiftId: null,
+          capacity: null,
+          eligibilityMode: 'anyone',
+          roles: [],
+          trainings: [],
+          publicSignup: 'none',
+          isPublic: false,
+          attendeeCount: 0,
+          myAttendeeId: null,
+          missingRoles: false,
+          missingTrainings: [],
+          invitation: null,
+          attendees: null,
+          version: 1,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/v1/event-eligibility-roles', (route) =>
+    json(route, { items: [{ id: '0192f6f8-743e-7c77-a349-cd07c3e8b0ab', name: 'Supervisor' }] }),
+  );
+  await page.route(`**/api/v1/events/${eventId}/invitations/preview`, (route) =>
+    json(route, {
+      people: Array.from({ length: 24 }, (_, index) => ({
+        personId: `0192f6f8-743e-7c77-a349-cd07c3e8b1${String(index).padStart(2, '0')}`,
+        firstName: ['Jo', 'Kim', 'Lee', 'Alexandra'][index % 4],
+        lastName: ['Avery', 'Berger', 'Csizmadia', 'Dorn', 'Eder', 'Fuchs'][Math.floor(index / 4)],
+      })),
+      alreadyInvited: 3,
+      withoutAccess: 1,
+    }),
+  );
+  await page.goto(`/events/${eventId}?tab=invitations`);
+  await page.getByRole('button', { name: 'Invite people' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('Pick roles or people to see who is invited.')).toBeVisible();
+  const before = await dialog.locator('.cds--modal-container').or(dialog).first().boundingBox();
+  await dialog.getByRole('combobox', { name: /Roles/ }).click();
+  await dialog.getByRole('option', { name: 'Supervisor' }).click();
+  await dialog.getByRole('heading', { name: 'Invite people' }).click();
+  const count = dialog.getByRole('button', { name: '24 people will be invited' });
+  await expect(count).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Send invitations' })).toBeEnabled();
+  // Picking a role must not make the dialog jump.
+  const after = await dialog.locator('.cds--modal-container').or(dialog).first().boundingBox();
+  expect(Math.abs(after!.height - before!.height)).toBeLessThanOrEqual(1);
+  await count.click();
+  await dialog.getByText('Alexandra Fuchs').scrollIntoViewIfNeeded();
+  const names = dialog.getByRole('region', { name: 'People who will be invited' });
+  expect(await names.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await expectAccessible(page);
+});
+
 test('captures desktop and narrow screenshots for review', async ({ page }) => {
   test.skip(!process.env.EVENT_SCREENSHOTS, 'only for manual visual review');
   test.setTimeout(180_000);

@@ -4266,6 +4266,24 @@ paths:
         "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
+  /events/{eventId}/invitations/preview:
+    parameters: [{$ref: "#/components/parameters/EventId"}]
+    post:
+      tags: [Events]
+      operationId: previewEventInvitation
+      description: |
+        Who `inviteToEvent` would invite right now with the same registration, people and roles. Changes nothing and
+        tells nobody, and refuses what `inviteToEvent` refuses. Requires `events.manage` or `events.staffing.manage`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/PreviewEventInvitationRequest"}}}}
+      responses:
+        "200": {description: Who would be invited., content: {application/json: {schema: {$ref: "#/components/schemas/EventInvitationPreview"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
   /events/{eventId}/invitations/{eventInvitationId}:
     parameters: [{$ref: "#/components/parameters/EventId"}, {$ref: "#/components/parameters/EventInvitationId"}]
     delete:
@@ -22230,6 +22248,30 @@ components:
         personIds: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/UUIDv7"}}
         roleIds: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/UUIDv7"}}
         message: {type: string, maxLength: 500, nullable: true, description: "Shown to the invited people as {message} in the notification."}
+    PreviewEventInvitationRequest:
+      type: object
+      additionalProperties: false
+      required: [attendanceId]
+      properties:
+        attendanceId: {$ref: "#/components/schemas/UUIDv7"}
+        personIds: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/UUIDv7"}}
+        roleIds: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/UUIDv7"}}
+    EventInvitationPreview:
+      type: object
+      additionalProperties: false
+      required: [people, alreadyInvited, withoutAccess]
+      properties:
+        people: {type: array, description: "The people who would be invited now, by name.", items: {$ref: "#/components/schemas/EventInvitee"}}
+        alreadyInvited: {type: integer, minimum: 0, description: People who were invited before and would not be told again.}
+        withoutAccess: {type: integer, minimum: 0, description: Holders of the roles left out because they have no account that may read events.}
+    EventInvitee:
+      type: object
+      additionalProperties: false
+      required: [personId, firstName, lastName]
+      properties:
+        personId: {$ref: "#/components/schemas/UUIDv7"}
+        firstName: {type: string, maxLength: 100}
+        lastName: {type: string, maxLength: 100}
     InviteToEventResult:
       type: object
       additionalProperties: false

@@ -6,7 +6,8 @@ import type { EventRole, InviteToEventResult } from '../../../api/generated/mode
 import { useNotify } from '../../../app/toasts';
 import { PersonCombo, type PersonChoice } from '../components/PersonCombo';
 import { eventMutationMessage } from '../errors';
-import { eventRolesQueryOptions, invalidateEvents } from '../queries';
+import { eventInvitationPreviewQueryOptions, eventRolesQueryOptions, invalidateEvents } from '../queries';
+import { InviteRecipients } from './InviteRecipients';
 
 const summary = (result: InviteToEventResult) => {
   const parts = [result.invited === 1 ? '1 person invited' : `${result.invited} people invited`];
@@ -61,6 +62,17 @@ export function InviteDialog({
       onClose();
     },
   });
+  const picked = roleIds.length + people.length > 0;
+  const preview = useQuery(
+    eventInvitationPreviewQueryOptions(
+      eventId,
+      { attendanceId: target, roleIds, personIds: people.map((person) => person.id) },
+      // Not asked again while sending: everybody would count as invited already until the dialog closes.
+      picked && !send.isPending && !send.isSuccess,
+    ),
+  );
+  // Without a preview (it failed) sending stays possible; the server checks the same things again.
+  const nobodyNew = preview.data?.people.length === 0;
   // Inviting through the master role is refused: it would show who holds it.
   const roleItems: EventRole[] = (roles.data?.items ?? []).filter((role) => role.name !== 'master');
   return (
@@ -71,7 +83,7 @@ export function InviteDialog({
       modalLabel={label}
       primaryButtonText={send.isPending ? 'Sending…' : 'Send invitations'}
       secondaryButtonText="Cancel"
-      primaryButtonDisabled={send.isPending || roleIds.length + people.length === 0}
+      primaryButtonDisabled={send.isPending || !picked || preview.isLoading || nobodyNew}
       onRequestClose={onClose}
       onRequestSubmit={() => send.mutate()}
     >
@@ -139,6 +151,7 @@ export function InviteDialog({
           value={message}
           onChange={(change) => setMessage(change.target.value)}
         />
+        <InviteRecipients picked={picked} preview={preview} />
       </div>
     </Modal>
   );
