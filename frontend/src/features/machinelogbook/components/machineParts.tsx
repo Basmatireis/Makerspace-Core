@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components -- small helpers of the Workshop pages belong together */
 import { Tab, TabList, TabPanel, TabPanels, Tabs } from '@carbon/react';
 import type { PrinterLiveStatusSnapshot } from '../../../api/generated/models';
+import '../shared/shared.scss';
 
 type PageSection = { id: string; label: string };
 

@@ -64,7 +64,7 @@ export function usePurchaseActions({
         open(purchase, 'invoice');
         return;
       case 'order':
-        void navigate(`/working-groups/purchases?group=all&order=${purchase.id}`);
+        void navigate(`/working-groups/spending?group=all&order=${purchase.id}`);
         return;
       default:
         if (purchase.form) forms.run(purchase.form, action);

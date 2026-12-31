@@ -103,16 +103,18 @@ export function PurchaseList({ rows, showGroup, viewer, actions, selectedId, onS
 export function RowLine({
   selected,
   sub,
+  tone = '',
   next,
   children,
 }: {
   selected: boolean;
   sub?: boolean;
+  tone?: string;
   next: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <li className={`wg-line${sub ? ' wg-line--sub' : ''}${selected ? ' is-selected' : ''}`}>
+    <li className={`wg-line${tone && ` ${tone}`}${sub ? ' wg-line--sub' : ''}${selected ? ' is-selected' : ''}`}>
       {children}
       <span className="wg-line__do">{next}</span>
     </li>
