@@ -566,6 +566,12 @@
   max-block-size: 24rem;
   overflow: auto;
 }
+.jobs-picker__table .cds--data-table thead th {
+  // Carbon positions sortable headers relative.
+  position: sticky !important;
+  inset-block-start: 0;
+  z-index: 1;
+}
 
 .jobs-picker__name {
   flex-wrap: nowrap;

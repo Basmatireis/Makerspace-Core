@@ -6,7 +6,6 @@ import {
   IconButton,
   Link as CarbonLink,
   Pagination,
-  Table,
   TableBody,
   TableCell,
   TableContainer,
@@ -17,6 +16,7 @@ import {
   TableToolbarContent,
   TableToolbarSearch,
 } from '@carbon/react';
+import { StickyHeadTable } from '../../../app/components/StickyHeadTable';
 import { Add, Filter } from '@carbon/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
@@ -388,7 +388,7 @@ export function JobsTable({
                 )}
               </div>
             )}
-            <Table {...getTableProps()} aria-label="Jobs">
+            <StickyHeadTable {...getTableProps()} aria-label="Jobs">
               <TableHead>
                 <TableRow>
                   {tableHeaders.map((header) => {
@@ -469,7 +469,7 @@ export function JobsTable({
                   );
                 })}
               </TableBody>
-            </Table>
+            </StickyHeadTable>
             {query.isError && (
               <EmptyState title="Jobs could not be loaded" description="Reload the page to try again." />
             )}
