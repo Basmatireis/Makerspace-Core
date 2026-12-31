@@ -65,6 +65,40 @@ func (s *Server) InviteToEvent(
 	}, nil
 }
 
+func (s *Server) PreviewEventInvitation(
+	ctx context.Context,
+	r openapi.PreviewEventInvitationRequestObject,
+) (openapi.PreviewEventInvitationResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	input := events.InvitationInput{AttendanceID: r.Body.AttendanceId}
+	if r.Body.PersonIds != nil {
+		input.PersonIDs = *r.Body.PersonIds
+	}
+	if r.Body.RoleIds != nil {
+		input.RoleIDs = *r.Body.RoleIds
+	}
+	preview, err := s.events.PreviewInvitation(ctx, p, r.EventId, input)
+	if err != nil {
+		return nil, err
+	}
+	people := make([]openapi.EventInvitee, 0, len(preview.People))
+	for _, person := range preview.People {
+		people = append(people, openapi.EventInvitee{
+			PersonId: person.PersonID, FirstName: person.FirstName, LastName: person.LastName,
+			SharesName: personIdentityDTO(person.PersonID, person.Details).sharesName, Email: person.Email,
+		})
+	}
+	return openapi.PreviewEventInvitation200JSONResponse{
+		People: people, AlreadyInvited: preview.AlreadyInvited, WithoutAccess: preview.WithoutAccess,
+	}, nil
+}
+
 func (s *Server) DeleteEventInvitation(
 	ctx context.Context,
 	r openapi.DeleteEventInvitationRequestObject,

@@ -34,6 +34,7 @@ import type {
   EventFileList,
   EventHelpers,
   EventInvitationList,
+  EventInvitationPreview,
   EventMyAssignment,
   EventPage,
   EventParticipation,
@@ -61,6 +62,7 @@ import type {
   ListEventTasksParams,
   ListEventsParams,
   MoveEventAssignmentRequest,
+  PreviewEventInvitationRequest,
   SetEventBannerRequest,
   UpdateEventAttendanceRequest,
   UpdateEventFileRequest,
@@ -1159,6 +1161,31 @@ export const inviteToEvent = async (eventId: string,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(inviteToEventRequest)
+  }
+);}
+
+
+export const getPreviewEventInvitationUrl = (eventId: string,) => {
+
+
+
+
+  return `/api/v1/events/${eventId}/invitations/preview`
+}
+
+/**
+ * Who `inviteToEvent` would invite right now with the same registration, people and roles. Changes nothing and
+ * tells nobody, and refuses what `inviteToEvent` refuses. Requires `events.manage` or `events.staffing.manage`.
+ */
+export const previewEventInvitation = async (eventId: string,
+    previewEventInvitationRequest: PreviewEventInvitationRequest, options?: Parameters<typeof apiFetch>[1]): Promise<EventInvitationPreview> => {
+
+  return apiFetch<EventInvitationPreview>(getPreviewEventInvitationUrl(eventId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(previewEventInvitationRequest)
   }
 );}
 

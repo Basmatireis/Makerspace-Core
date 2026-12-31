@@ -72,6 +72,22 @@ type InvitationResult struct {
 	WithoutAccess  int
 }
 
+// Invitee is someone an invitation would reach.
+type Invitee struct {
+	PersonID  uuid.UUID
+	FirstName string
+	LastName  string
+	identity.Details
+}
+
+// InvitationPreview is what sending an invitation now would do: the people newly invited, by name, and how many are
+// left out because they already were invited or, as role holders, cannot see events.
+type InvitationPreview struct {
+	People         []Invitee
+	AlreadyInvited int
+	WithoutAccess  int
+}
+
 // canInvite reports whether the principal plans or staffs events and may therefore invite people and see who is
 // invited.
 func canInvite(principal authorization.Principal) bool {
@@ -121,6 +137,149 @@ func (s *Service) ListInvitations(
 	return result, nil
 }
 
+// invitationTargets returns the distinct people and roles to invite.
+func invitationTargets(input InvitationInput) (people, roles []uuid.UUID, err error) {
+	people, roles = uniqueIDs(input.PersonIDs), uniqueIDs(input.RoleIDs)
+	if len(people)+len(roles) == 0 {
+		return nil, nil, apperror.Invalid("Pick people or roles to invite")
+	}
+	if len(people) > MaxInvitationTargets || len(roles) > MaxInvitationTargets {
+		return nil, nil, apperror.Invalid("Invite at most 200 people and 200 roles at once")
+	}
+	return people, roles, nil
+}
+
+// checkInvitable refuses invitations to events that are closed or not confirmed yet.
+func checkInvitable(event eventsdb.Event) error {
+	if EventStatus(event.Status).Closed() {
+		return eventReadOnly()
+	}
+	if EventStatus(event.Status) != EventStatusConfirmed {
+		return apperror.Invalid("Confirm the event before inviting people")
+	}
+	return nil
+}
+
+func invalidInvitationTarget() error {
+	return apperror.Invalid("Pick a registration of this event to invite people to")
+}
+
+// reachedPeople is who an invitation reaches: each person once, in order, with the role they are reached through (nil
+// when named; a person also named directly counts as invited by name), and how many role holders are left out because
+// they have no enabled account that may read events.
+type reachedPeople struct {
+	order         []uuid.UUID
+	through       map[uuid.UUID]*uuid.UUID
+	withoutAccess int
+}
+
+// reachInvitees resolves the named people and the holders of the roles. Inviting and its preview share it, so the
+// number shown before sending is the number sent.
+func reachInvitees(ctx context.Context, q *eventsdb.Queries, people, roles []uuid.UUID) (reachedPeople, error) {
+	reached := reachedPeople{order: make([]uuid.UUID, 0, len(people)), through: map[uuid.UUID]*uuid.UUID{}}
+	if len(people) > 0 {
+		found, err := q.ListInvitablePeopleByIDs(ctx, uuidStrings(people))
+		if err != nil {
+			return reachedPeople{}, err
+		}
+		if len(found) != len(people) {
+			return reachedPeople{}, apperror.Invalid("Only people with an account that can see events can be invited")
+		}
+	}
+	for _, person := range people {
+		reached.through[person] = nil
+		reached.order = append(reached.order, person)
+	}
+	if len(roles) == 0 {
+		return reached, nil
+	}
+	count, err := q.CountInvitableRolesByIDs(ctx, uuidStrings(roles))
+	if err != nil {
+		return reachedPeople{}, err
+	}
+	if int(count) != len(roles) {
+		return reachedPeople{}, apperror.Invalid("A role to invite does not exist or is the master role")
+	}
+	holders, err := q.ListPeopleWithRoles(ctx, uuidStrings(roles))
+	if err != nil {
+		return reachedPeople{}, err
+	}
+	everyone, err := q.CountPeopleWithRoles(ctx, uuidStrings(roles))
+	if err != nil {
+		return reachedPeople{}, err
+	}
+	reached.withoutAccess = int(everyone) - len(holders)
+	for _, holder := range holders {
+		if _, seen := reached.through[holder.PersonID]; seen {
+			continue
+		}
+		role := holder.RoleID
+		reached.through[holder.PersonID] = &role
+		reached.order = append(reached.order, holder.PersonID)
+	}
+	return reached, nil
+}
+
+// PreviewInvitation tells who Invite would invite with the same input, without inviting or telling anyone. It refuses
+// what Invite refuses.
+func (s *Service) PreviewInvitation(
+	ctx context.Context,
+	principal authorization.Principal,
+	eventID uuid.UUID,
+	input InvitationInput,
+) (InvitationPreview, error) {
+	if !canInvite(principal) {
+		return InvitationPreview{}, apperror.PermissionDenied
+	}
+	people, roles, err := invitationTargets(input)
+	if err != nil {
+		return InvitationPreview{}, err
+	}
+	q := eventsdb.New(s.pool)
+	event, err := visibleEvent(ctx, q, principal, eventID)
+	if err != nil {
+		return InvitationPreview{}, err
+	}
+	if err = checkInvitable(event); err != nil {
+		return InvitationPreview{}, err
+	}
+	if _, err = q.GetAttendanceTarget(ctx, eventsdb.GetAttendanceTargetParams{
+		ID: input.AttendanceID, EventID: eventID,
+	}); errors.Is(err, pgx.ErrNoRows) {
+		return InvitationPreview{}, invalidInvitationTarget()
+	} else if err != nil {
+		return InvitationPreview{}, err
+	}
+	reached, err := reachInvitees(ctx, q, people, roles)
+	if err != nil {
+		return InvitationPreview{}, err
+	}
+	rows, err := q.ListUninvitedPeople(ctx, eventsdb.ListUninvitedPeopleParams{
+		Ids: uuidStrings(reached.order), AttendanceID: input.AttendanceID,
+	})
+	if err != nil {
+		return InvitationPreview{}, err
+	}
+	personIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		personIDs = append(personIDs, row.ID)
+	}
+	details, err := identity.Describe(ctx, s.pool, principal, personIDs)
+	if err != nil {
+		return InvitationPreview{}, err
+	}
+	preview := InvitationPreview{
+		People: make([]Invitee, 0, len(rows)), AlreadyInvited: len(reached.order) - len(rows),
+		WithoutAccess: reached.withoutAccess,
+	}
+	for _, row := range rows {
+		preview.People = append(preview.People, Invitee{
+			PersonID: row.ID, FirstName: row.FirstName, LastName: row.LastName, Details: details[row.ID],
+		})
+	}
+	return preview, nil
+}
+
 // Invite invites people to attend: to one registration (the whole event, a programme item or a shift) of a confirmed
 // event, by name and everyone who holds one of the roles now. Only people with an
 // enabled account that may read events are invited: named people without one are refused, role holders without one
@@ -136,12 +295,9 @@ func (s *Service) Invite(
 	if !canInvite(principal) {
 		return InvitationResult{}, apperror.PermissionDenied
 	}
-	people, roles := uniqueIDs(input.PersonIDs), uniqueIDs(input.RoleIDs)
-	if len(people)+len(roles) == 0 {
-		return InvitationResult{}, apperror.Invalid("Pick people or roles to invite")
-	}
-	if len(people) > MaxInvitationTargets || len(roles) > MaxInvitationTargets {
-		return InvitationResult{}, apperror.Invalid("Invite at most 200 people and 200 roles at once")
+	people, roles, err := invitationTargets(input)
+	if err != nil {
+		return InvitationResult{}, err
 	}
 	var message *string
 	if input.Message != nil {
@@ -165,62 +321,21 @@ func (s *Service) Invite(
 	if err != nil {
 		return InvitationResult{}, err
 	}
-	if EventStatus(event.Status).Closed() {
-		return InvitationResult{}, eventReadOnly()
-	}
-	if EventStatus(event.Status) != EventStatusConfirmed {
-		return InvitationResult{}, apperror.Invalid("Confirm the event before inviting people")
+	if err = checkInvitable(event); err != nil {
+		return InvitationResult{}, err
 	}
 	if _, err = q.GetEventAttendanceForUpdate(ctx, eventsdb.GetEventAttendanceForUpdateParams{
 		ID: input.AttendanceID, EventID: eventID,
 	}); errors.Is(err, pgx.ErrNoRows) {
-		return InvitationResult{}, apperror.Invalid("Pick a registration of this event to invite people to")
+		return InvitationResult{}, invalidInvitationTarget()
 	} else if err != nil {
 		return InvitationResult{}, err
 	}
-	if len(people) > 0 {
-		found, err := q.ListInvitablePeopleByIDs(ctx, uuidStrings(people))
-		if err != nil {
-			return InvitationResult{}, err
-		}
-		if len(found) != len(people) {
-			return InvitationResult{}, apperror.Invalid("Only people with an account that can see events can be invited")
-		}
+	reached, err := reachInvitees(ctx, q, people, roles)
+	if err != nil {
+		return InvitationResult{}, err
 	}
-	// Who is reached through which role; a person also named directly counts as invited by name.
-	withoutAccess := 0
-	through := map[uuid.UUID]*uuid.UUID{}
-	order := make([]uuid.UUID, 0, len(people))
-	for _, person := range people {
-		through[person] = nil
-		order = append(order, person)
-	}
-	if len(roles) > 0 {
-		count, err := q.CountInvitableRolesByIDs(ctx, uuidStrings(roles))
-		if err != nil {
-			return InvitationResult{}, err
-		}
-		if int(count) != len(roles) {
-			return InvitationResult{}, apperror.Invalid("A role to invite does not exist or is the master role")
-		}
-		holders, err := q.ListPeopleWithRoles(ctx, uuidStrings(roles))
-		if err != nil {
-			return InvitationResult{}, err
-		}
-		everyone, err := q.CountPeopleWithRoles(ctx, uuidStrings(roles))
-		if err != nil {
-			return InvitationResult{}, err
-		}
-		withoutAccess = int(everyone) - len(holders)
-		for _, holder := range holders {
-			if _, seen := through[holder.PersonID]; seen {
-				continue
-			}
-			role := holder.RoleID
-			through[holder.PersonID] = &role
-			order = append(order, holder.PersonID)
-		}
-	}
+	order, through := reached.order, reached.through
 	actor := principal.AccountID
 	invited := make([]uuid.UUID, 0, len(order))
 	byRole := map[uuid.UUID]bool{}
@@ -239,7 +354,7 @@ func (s *Service) Invite(
 		byRole[person] = through[person] != nil
 	}
 	result := InvitationResult{
-		Invited: len(invited), AlreadyInvited: len(order) - len(invited), WithoutAccess: withoutAccess,
+		Invited: len(invited), AlreadyInvited: len(order) - len(invited), WithoutAccess: reached.withoutAccess,
 	}
 	if err = eventAudit(ctx, tx, &actor, "event_invitations.sent", "event", eventID, requestID, []string{"invitations"},
 		map[string]any{
