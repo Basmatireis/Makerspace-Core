@@ -2735,6 +2735,90 @@ func (q *Queries) LinkEventAssignmentPerson(ctx context.Context, arg LinkEventAs
 	return i, err
 }
 
+const linkEventAssignmentsToPerson = `-- name: LinkEventAssignmentsToPerson :many
+UPDATE event_shift_assignments a
+SET person_id = $1::uuid, version = a.version + 1, updated_at = now()
+WHERE a.event_id = $2 AND a.email_normalized = $3::text
+  AND a.person_id IS NULL AND a.status = 'active' AND a.source = 'public_signup' AND a.version = 1
+  AND NOT EXISTS (
+      SELECT 1 FROM event_shift_assignments own
+      JOIN event_shifts own_shift ON own_shift.id = own.shift_id
+      JOIN event_shifts shift ON shift.id = a.shift_id
+      WHERE own.person_id = $1::uuid AND own.status = 'active'
+        AND own_shift.status <> 'cancelled' AND own_shift.starts_at < shift.ends_at AND own_shift.ends_at > shift.starts_at
+  )
+RETURNING a.id
+`
+
+type LinkEventAssignmentsToPersonParams struct {
+	PersonID        uuid.UUID
+	EventID         uuid.UUID
+	EmailNormalized string
+}
+
+// LinkEventAttendeesToPerson for helpers. Only places nobody changed since the signup (version 1): the private link can
+// put in another address, which no code confirmed. Not where the person already helps at the same time.
+func (q *Queries) LinkEventAssignmentsToPerson(ctx context.Context, arg LinkEventAssignmentsToPersonParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, linkEventAssignmentsToPerson, arg.PersonID, arg.EventID, arg.EmailNormalized)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const linkEventAttendeesToPerson = `-- name: LinkEventAttendeesToPerson :many
+UPDATE event_attendees ea
+SET person_id = $1::uuid, email_snapshot = NULL, email_normalized = NULL,
+    version = ea.version + 1, updated_at = now()
+WHERE ea.event_id = $2 AND ea.email_normalized = $3::text
+  AND ea.person_id IS NULL AND ea.status = 'active' AND ea.source = 'public'
+  AND NOT EXISTS (
+      SELECT 1 FROM event_attendees own
+      WHERE own.attendance_id = ea.attendance_id AND own.person_id = $1::uuid AND own.status = 'active'
+  )
+RETURNING ea.id
+`
+
+type LinkEventAttendeesToPersonParams struct {
+	PersonID        uuid.UUID
+	EventID         uuid.UUID
+	EmailNormalized string
+}
+
+// Registrations made with a confirmed address become those of the person who has it, like a member's without a copy of
+// the address. Not where the person is registered already.
+func (q *Queries) LinkEventAttendeesToPerson(ctx context.Context, arg LinkEventAttendeesToPersonParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, linkEventAttendeesToPerson, arg.PersonID, arg.EventID, arg.EmailNormalized)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEventAssignments = `-- name: ListEventAssignments :many
 SELECT a.id, a.event_id, a.shift_id, a.requirement_id, a.person_id, a.first_name_snapshot, a.last_name_snapshot, a.email_snapshot, a.email_normalized, a.source, a.status, a.created_by_account_id, a.management_token_digest, a.conflict_overridden_by_account_id, a.cancelled_at, a.cancelled_by_account_id, a.personal_data_erased_at, a.version, a.created_at, a.updated_at, a.is_anonymous, p.first_name AS person_first_name, p.last_name AS person_last_name
 FROM event_shift_assignments a

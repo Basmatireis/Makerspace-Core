@@ -110,6 +110,12 @@ type Querier interface {
 	// Returns nothing (no rows) when the person is already invited to the registration.
 	InsertEventInvitation(ctx context.Context, arg InsertEventInvitationParams) (uuid.UUID, error)
 	LinkEventAssignmentPerson(ctx context.Context, arg LinkEventAssignmentPersonParams) (EventShiftAssignment, error)
+	// LinkEventAttendeesToPerson for helpers. Only places nobody changed since the signup (version 1): the private link can
+	// put in another address, which no code confirmed. Not where the person already helps at the same time.
+	LinkEventAssignmentsToPerson(ctx context.Context, arg LinkEventAssignmentsToPersonParams) ([]uuid.UUID, error)
+	// Registrations made with a confirmed address become those of the person who has it, like a member's without a copy of
+	// the address. Not where the person is registered already.
+	LinkEventAttendeesToPerson(ctx context.Context, arg LinkEventAttendeesToPersonParams) ([]uuid.UUID, error)
 	ListEventAssignments(ctx context.Context, eventID uuid.UUID) ([]ListEventAssignmentsRow, error)
 	ListEventAttendance(ctx context.Context, eventID uuid.UUID) ([]ListEventAttendanceRow, error)
 	// Roles of the event's registrations and whether the person holds each of them.
