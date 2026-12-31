@@ -122,9 +122,11 @@ ORDER BY lower(r.name), r.id;
 SELECT * FROM notification_rule_preferences WHERE account_id = sqlc.arg(account_id);
 
 -- name: UpsertPreference :exec
-INSERT INTO notification_rule_preferences (account_id, rule_id, in_app, email, updated_at)
-VALUES (sqlc.arg(account_id), sqlc.arg(rule_id), sqlc.arg(in_app), sqlc.arg(email), sqlc.arg(now))
+-- A choice that says nothing about push (the website's) leaves the stored one.
+INSERT INTO notification_rule_preferences (account_id, rule_id, in_app, email, push, updated_at)
+VALUES (sqlc.arg(account_id), sqlc.arg(rule_id), sqlc.arg(in_app), sqlc.arg(email), sqlc.narg(push), sqlc.arg(now))
 ON CONFLICT (account_id, rule_id) DO UPDATE SET in_app = EXCLUDED.in_app, email = EXCLUDED.email,
+    push = COALESCE(EXCLUDED.push, notification_rule_preferences.push),
     updated_at = EXCLUDED.updated_at;
 
 -- name: GetNotificationSettingsTarget :one
@@ -241,7 +243,7 @@ WHERE category_id = sqlc.arg(category_id) AND granted AND text_version = sqlc.ar
   AND person_id = ANY(sqlc.arg(person_ids)::text[]::uuid[]);
 
 -- name: ListPreferencesOfRule :many
-SELECT account_id, in_app, email FROM notification_rule_preferences
+SELECT account_id, in_app, email, push FROM notification_rule_preferences
 WHERE rule_id = sqlc.arg(rule_id) AND account_id = ANY(sqlc.arg(account_ids)::text[]::uuid[]);
 
 -- name: AccountHasPermission :one
@@ -1070,6 +1072,17 @@ WITH ended AS (
 )
 UPDATE notification_firing_recipients r SET status = 'skipped_offline'
 FROM ended WHERE r.id = ended.log_id AND r.status = 'waiting';
+
+-- name: ListPushSubscriptionsOfPeople :many
+-- The browsers that show push notifications of the people's enabled accounts.
+SELECT a.person_id, s.id FROM push_subscriptions s JOIN accounts a ON a.id = s.account_id
+WHERE a.status = 'enabled' AND a.person_id = ANY(sqlc.arg(person_ids)::text[]::uuid[])
+ORDER BY a.person_id, s.id;
+
+-- name: InsertRulePush :exec
+INSERT INTO push_outbox (id, subscription_id, firing_id, title, body, link, next_attempt_at, created_at)
+VALUES (sqlc.arg(id), sqlc.arg(subscription_id), sqlc.arg(firing_id), sqlc.arg(title), sqlc.arg(body), sqlc.narg(link),
+    sqlc.arg(now), sqlc.arg(now));
 
 -- What the mails about open days show.
 

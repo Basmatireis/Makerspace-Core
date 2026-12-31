@@ -98,6 +98,9 @@ type Querier interface {
 	DeletePrinterLiveStatuses(ctx context.Context) error
 	DeletePrivacySubjectRequestSteps(ctx context.Context) error
 	DeletePrivacySubjectRequests(ctx context.Context) error
+	DeletePushKeys(ctx context.Context) error
+	// Staging must never reach people's phones.
+	DeletePushSubscriptions(ctx context.Context) error
 	DeleteRecoveryCodes(ctx context.Context) error
 	DeleteSCIMConnectorTokens(ctx context.Context) error
 	DeleteSCIMConnectors(ctx context.Context) error

@@ -159,6 +159,11 @@ var recommendations = map[privacy.CategoryID]privacy.Recommendation{
 		Trigger: privacy.TriggerCreatedAt, PeriodDays: 90, Action: privacy.ActionDelete,
 		Purpose: "Inform people in the app", LegalBasis: basisLabUse, Reason: "Ninety days keep a semester's messages at hand.",
 	},
+	PushDevices: {
+		Trigger: privacy.TriggerLastUsedAt, PeriodDays: 180, Action: privacy.ActionDelete,
+		Purpose: "Show notifications on a person's own devices", LegalBasis: basisLabUse,
+		Reason: "A browser nobody opened the app in for half a year is most likely gone.",
+	},
 	GuideProgress: {
 		Trigger: privacy.TriggerAccountClosedAt, PeriodDays: 0, Action: privacy.ActionDelete,
 		Purpose: "Remember finished guided tours", LegalBasis: basisLabUse, Reason: "Has no use without the account.",

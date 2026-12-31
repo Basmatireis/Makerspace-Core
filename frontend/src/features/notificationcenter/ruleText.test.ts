@@ -20,6 +20,17 @@ describe('summaryText', () => {
     );
   });
 
+  it('says who gets a push notification by e-mail, unless the rule sends its own', () => {
+    const { recipients } = printerRule.definition.actions[0];
+    const push = { channel: 'push', recipients, title: 'Printer error', push: { emailWithoutDevice: true } };
+    const definition = { ...printerRule.definition, actions: [push], escalation: null };
+    expect(summaryText(catalogFixture, definition)).toContain(
+      'send a push notification to supervisors of the machine (by e-mail to people without push).',
+    );
+    const withMail = { ...definition, actions: [push, { channel: 'email', recipients, title: 'Printer error' }] };
+    expect(summaryText(catalogFixture, withMail)).not.toContain('without push');
+  });
+
   it('describes a looping schedule rule with its condition', () => {
     expect(summaryText(catalogFixture, balanceRule.definition)).toBe(
       'Monthly on day 1 at 09:00, for every person where unpaid amount is more than 0 €: e-mail the person itself.',

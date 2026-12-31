@@ -4,6 +4,7 @@ import { StackCard } from '../../app/components/CardList';
 import { useCurrentUser } from '../auth/auth';
 import { AccountIdRow } from '../users/detail/AccountTab';
 import { AuthenticationDialogs } from './AuthenticationDialogs';
+import { OwnDevicesCard } from './OwnDevicesCard';
 import { SecondStepCard } from './SecondStepCard';
 import { SignInMethodsCard } from './SignInMethodsCard';
 import { useProfileAuthentication } from './useProfileAuthentication';
@@ -18,6 +19,7 @@ export function SecurityTab() {
       <div className="person-page__main">
         <SignInMethodsCard authentication={authentication} />
         <SecondStepCard />
+        <OwnDevicesCard />
       </div>
       <div className="person-page__side">
         {(mayEnrollPIN || kioskStaffPinSet) && (

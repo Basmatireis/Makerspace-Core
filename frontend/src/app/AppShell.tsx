@@ -16,6 +16,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { authQueryKey, useCurrentUser } from '../features/auth/auth';
 import { DemoBanner } from '../features/demo/DemoBanner';
+import { PushDeviceSync } from '../features/push/PushDeviceSync';
 import { GuideProvider } from '../features/guides/GuideProvider';
 import { NotificationAction, NotificationPanel } from '../features/notifications/NotificationBell';
 import { NotificationAlertHost } from '../features/notifications/NotificationAlertHost';
@@ -144,6 +145,7 @@ export function AppShell() {
 
   return (
     <ToastProvider>
+      <PushDeviceSync />
       <GuideProvider>
         <div className="app-shell">
           <Theme theme="g100">

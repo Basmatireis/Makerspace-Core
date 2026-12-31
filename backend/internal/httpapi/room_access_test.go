@@ -49,6 +49,7 @@ func TestWithoutRoomAccessOnlySignupsAndTheOwnAccountCanBeChanged(t *testing.T) 
 		postponeNotification dismissNotification answerOwnNotificationConsents setOwnNotificationRulePreference
 		createOwnNotificationSubscription updateOwnNotificationSubscription deleteOwnNotificationSubscription
 		testOwnNotificationSubscription
+		rememberOwnSession removeOwnDevice enablePush syncPush disablePush
 		updateMyAccountPreference resetMyGuideProgress updateMyGuideProgress createMyCalendarFeed revokeMyCalendarFeed`))
 	slices.Sort(allowed)
 	slices.Sort(want)

@@ -60,8 +60,12 @@ export function useChangeRulePreference() {
   const notify = useNotify();
   const optimistic = useOptimisticSettings();
   return useMutation({
-    mutationFn: (change: { ruleId: string; name: string; inApp: boolean; email: boolean }) =>
-      setOwnNotificationRulePreference(change.ruleId, { inApp: change.inApp, email: change.email }),
+    mutationFn: (change: { ruleId: string; name: string; inApp: boolean; email: boolean; push?: boolean }) =>
+      setOwnNotificationRulePreference(change.ruleId, {
+        inApp: change.inApp,
+        email: change.email,
+        push: change.push,
+      }),
     onMutate: (change) =>
       optimistic((settings) => ({
         ...settings,
@@ -70,9 +74,9 @@ export function useChangeRulePreference() {
             ? {
                 ...rule,
                 effectiveChannels: [
-                  ...rule.effectiveChannels.filter((channel) => channel !== 'in_app' && channel !== 'email'),
                   ...(change.inApp ? ['in_app'] : []),
                   ...(change.email ? ['email'] : []),
+                  ...((change.push ?? rule.effectiveChannels.includes('push')) ? ['push'] : []),
                 ],
               }
             : rule,
@@ -81,7 +85,7 @@ export function useChangeRulePreference() {
     onSuccess: (_result, change) =>
       notify({
         kind: 'success',
-        title: change.inApp || change.email ? 'Saved' : 'Muted for you',
+        title: change.inApp || change.email || change.push ? 'Saved' : 'Muted for you',
         subtitle: change.name,
       }),
     onError: (_error, _change, rollback?: Rollback) => {

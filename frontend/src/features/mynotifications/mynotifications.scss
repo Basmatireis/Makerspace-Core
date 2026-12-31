@@ -70,6 +70,15 @@
   }
 }
 
+.push-steps.cds--list--ordered {
+  margin-inline-start: $spacing-05;
+  color: theme.$text-secondary;
+
+  .cds--list__item {
+    margin-block-end: $spacing-02;
+  }
+}
+
 // The consent question: a centred card in place of the application.
 .mn-gate {
   display: flex;

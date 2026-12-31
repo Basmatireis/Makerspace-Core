@@ -743,6 +743,25 @@ func (q *Queries) DeletePrivacySubjectRequests(ctx context.Context) error {
 	return err
 }
 
+const deletePushKeys = `-- name: DeletePushKeys :exec
+DELETE FROM push_keys
+`
+
+func (q *Queries) DeletePushKeys(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deletePushKeys)
+	return err
+}
+
+const deletePushSubscriptions = `-- name: DeletePushSubscriptions :exec
+DELETE FROM push_subscriptions
+`
+
+// Staging must never reach people's phones.
+func (q *Queries) DeletePushSubscriptions(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deletePushSubscriptions)
+	return err
+}
+
 const deleteRecoveryCodes = `-- name: DeleteRecoveryCodes :exec
 DELETE FROM mfa_recovery_codes
 `

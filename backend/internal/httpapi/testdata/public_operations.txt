@@ -14,6 +14,8 @@ GET /printer-connector/self/commands ListPrinterConnectorCommands
 GET /printer-connector/self/configuration GetPrinterConnectorConfiguration
 GET /printer-connector/self/stream-control ConnectPrinterConnectorStreamControl
 GET /printer-connector/self/stream-sessions/{sessionId} AcceptPrinterConnectorStreamSession
+GET /public/branding/app-icon GetPublicAppIcon
+GET /public/branding/app.webmanifest GetPublicAppManifest
 GET /public/branding/assets/{slot}/{sha256} GetPublicBrandingAsset
 GET /public/config GetPublicConfiguration
 GET /public/event-signups/current GetCurrentEventSignup

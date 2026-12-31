@@ -6,6 +6,7 @@ import {
   Email,
   ErrorFilled,
   InformationFilled,
+  Mobile,
   Notification,
   Screen,
   TabletLandscape,
@@ -15,6 +16,7 @@ import type { ComponentType } from 'react';
 
 export const channelIcons: Record<string, ComponentType<{ size?: number | string }>> = {
   in_app: Notification,
+  push: Mobile,
   email: Email,
   signage: Screen,
   tablet: TabletLandscape,

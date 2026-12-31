@@ -22,4 +22,6 @@
 export interface SetNotificationRulePreferenceRequest {
   inApp: boolean;
   email: boolean;
+  /** Left out, the person's stored choice about push stays. */
+  push?: boolean;
 }

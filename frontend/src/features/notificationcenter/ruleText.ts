@@ -15,6 +15,7 @@ import {
   throttleChoices,
   type Action,
   type Definition,
+  hasEmailAction,
 } from './ruleModel';
 
 /** Names of the things a rule refers to by id. */
@@ -177,6 +178,11 @@ function actionText(catalog: NotificationCatalog, definition: Definition, action
       ? ` (by e-mail instead if it hasn't reached them after ${options.emailFallbackMinutes} min)`
       : '';
     return `${phrase.verb} ${withArticle(level, phrase.thing)}${buttonText}${closes} for ${who}${when}${audienceText(options)}${fallback}`;
+  }
+  if (action.channel === 'push') {
+    const fallback =
+      action.push?.emailWithoutDevice && !hasEmailAction(definition) ? ' (by e-mail to people without push)' : '';
+    return `send a push notification to ${who}${when}${fallback}`;
   }
   if (action.channel === 'email') return `e-mail ${who}${when}`;
   if (action.channel === 'signage') {

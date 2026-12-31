@@ -1136,7 +1136,8 @@ func (q *Queries) ListRoles(ctx context.Context) ([]ListRolesRow, error) {
 }
 
 const listSessionPolicies = `-- name: ListSessionPolicies :many
-SELECT id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default, version
+SELECT id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default,
+  remembered_days, version
 FROM session_policies
 ORDER BY lower(name), id
 `
@@ -1148,6 +1149,7 @@ type ListSessionPoliciesRow struct {
 	AbsoluteLifetimeSeconds int32
 	PostSessionDestination  string
 	IsDefault               bool
+	RememberedDays          *int32
 	Version                 int64
 }
 
@@ -1167,6 +1169,7 @@ func (q *Queries) ListSessionPolicies(ctx context.Context) ([]ListSessionPolicie
 			&i.AbsoluteLifetimeSeconds,
 			&i.PostSessionDestination,
 			&i.IsDefault,
+			&i.RememberedDays,
 			&i.Version,
 		); err != nil {
 			return nil, err

@@ -363,6 +363,7 @@ export async function installOpenDaysApi(page: Page, world: World) {
     });
 
     if (path === '/notifications/unread-count') return json(route, { unreadCount: 0, fresh: [], pinned: [] });
+    if (path === '/auth/devices') return json(route, { items: [] });
     if (path === '/auth/activity') {
       return json(route, {
         idleExpiresAt: '2099-01-01T01:00:00Z',

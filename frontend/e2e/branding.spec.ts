@@ -135,6 +135,7 @@ test('rebrands without a rebuild, cache-busts replaced assets, and exposes legal
       await json(route, { unreadCount: 0, fresh: [], pinned: [] });
       return;
     }
+    if (path === '/api/v1/auth/devices') return json(route, { items: [] });
     if (path === '/api/v1/auth/activity' && request.method() === 'POST')
       return json(route, {
         idleExpiresAt: '2099-01-01T01:00:00Z',

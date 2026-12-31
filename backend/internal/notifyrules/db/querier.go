@@ -135,6 +135,7 @@ type Querier interface {
 	InsertRuleMail(ctx context.Context, arg InsertRuleMailParams) error
 	InsertRuleNotification(ctx context.Context, arg InsertRuleNotificationParams) error
 	InsertRuleNotificationRecipients(ctx context.Context, arg InsertRuleNotificationRecipientsParams) error
+	InsertRulePush(ctx context.Context, arg InsertRulePushParams) error
 	// Notices on signage displays and entrance tablets ---------------------------------------------------------------------
 	// One row per delivery; the displays that show it are matched when they ask (ListLiveSignageRuleNotices).
 	InsertSignageRuleNotice(ctx context.Context, arg InsertSignageRuleNoticeParams) error
@@ -214,6 +215,8 @@ type Querier interface {
 	ListPrinterOptions(ctx context.Context) ([]ListPrinterOptionsRow, error)
 	ListProcessNames(ctx context.Context) ([]ListProcessNamesRow, error)
 	ListProcessOptions(ctx context.Context) ([]ListProcessOptionsRow, error)
+	// The browsers that show push notifications of the people's enabled accounts.
+	ListPushSubscriptionsOfPeople(ctx context.Context, personIds []string) ([]ListPushSubscriptionsOfPeopleRow, error)
 	ListRoleIDsOfPeople(ctx context.Context, personIds []string) ([]ListRoleIDsOfPeopleRow, error)
 	ListRoleOptions(ctx context.Context) ([]ListRoleOptionsRow, error)
 	// The displays that chose the rule or all notices themselves; members of a group appear through ListSignageGroupsShowingRule.
@@ -256,6 +259,7 @@ type Querier interface {
 	// A changed definition clears next_run_at so the scheduler computes it afresh.
 	UpdateRule(ctx context.Context, arg UpdateRuleParams) (int64, error)
 	UpsertConsent(ctx context.Context, arg UpsertConsentParams) error
+	// A choice that says nothing about push (the website's) leaves the stored one.
 	UpsertPreference(ctx context.Context, arg UpsertPreferenceParams) error
 }
 

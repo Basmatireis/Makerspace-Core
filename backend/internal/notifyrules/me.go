@@ -202,7 +202,7 @@ func (s *Service) ConsentCategories(ctx context.Context) ([]Category, error) {
 	return items, nil
 }
 
-// SetRulePreference stores the principal's channel choice for a central rule. Switching both channels off mutes the
+// SetRulePreference stores the principal's channel choice for a central rule. Switching every channel off mutes the
 // rule, which a mandatory rule does not allow.
 func (s *Service) SetRulePreference(
 	ctx context.Context,
@@ -266,7 +266,7 @@ func canBe(recipient, membership string, trigger Trigger, holds permissionLookup
 }
 
 // reachingRules computes the central rules that notify the person, who has an account (p.accountID is set). A rule
-// reaches a person when one of its in-app or e-mail actions (or escalation steps) names them directly, names a role
+// reaches a person when one of its in-app, push or e-mail actions (or escalation steps) names them directly, names a role
 // they hold, or names a dynamic recipient such as "operator of the print" that can point to them; dynamic recipients that only apply to a
 // staffing membership the person lacks are left out. Signage and tablet actions never reach a person. The result is
 // an explanation for the screen, not the delivery decision, which the dispatcher makes per event.
@@ -306,6 +306,10 @@ func (s *Service) reachingRules(
 			(consent.Granted != nil && *consent.Granted && consent.Current)
 	}
 	holds := heldPermissions(ctx, queries, p.personID)
+	team, err := holds(authorization.WebSignIn)
+	if err != nil {
+		return nil, err
+	}
 	var result []ReachingRule
 	for _, row := range rules {
 		definition, err := ParseDefinition(row.Definition)
@@ -316,8 +320,16 @@ func (s *Service) reachingRules(
 		var channels []Channel
 		trigger, _ := LookupTrigger(definition.Trigger.Event)
 		for _, action := range definition.AllActions() {
-			if action.Channel != ChannelInApp && action.Channel != ChannelEmail {
+			channel := action.Channel
+			if !channel.AddressesPeople() {
 				continue
+			}
+			// Push notifications belong to the application, so other people get such an action by e-mail or not at all.
+			if channel == ChannelPush && !team {
+				if action.Push == nil || !action.Push.EmailWithoutDevice {
+					continue
+				}
+				channel = ChannelEmail
 			}
 			reasons, err := reachReasons(action.Recipients, p.personID, roleNames, membership, trigger, definition, holds)
 			if err != nil {
@@ -331,8 +343,8 @@ func (s *Service) reachingRules(
 					why = append(why, reason)
 				}
 			}
-			if !slices.Contains(channels, action.Channel) {
-				channels = append(channels, action.Channel)
+			if !slices.Contains(channels, channel) {
+				channels = append(channels, channel)
 			}
 		}
 		if len(channels) == 0 || row.CategoryID == nil {
@@ -346,6 +358,10 @@ func (s *Service) reachingRules(
 			}
 			if preference.Email {
 				effective = append(effective, ChannelEmail)
+			}
+			choice := Preference{InApp: preference.InApp, Email: preference.Email, Push: preference.Push}
+			if team && choice.wants(ChannelPush) && (preference.Push != nil || slices.Contains(channels, ChannelPush)) {
+				effective = append(effective, ChannelPush)
 			}
 		}
 		result = append(result, ReachingRule{

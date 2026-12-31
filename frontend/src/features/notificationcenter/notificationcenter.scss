@@ -451,6 +451,14 @@
 }
 
 // Mock-ups of what a message looks like on each surface.
+.nc-mock-push.cds--tile {
+  display: grid;
+  padding: $spacing-04;
+  border-radius: $spacing-04;
+  background: theme.$layer-02;
+  gap: $spacing-01;
+}
+
 .nc-mock-signage {
   display: flex;
   flex-direction: column;

@@ -9,12 +9,14 @@ import {
   loginWithEmailCode,
   logout,
   recordSessionActivity,
+  rememberOwnSession,
 } from '../../api/generated/authentication/authentication';
 import { ApiError } from '../../api/http-client';
 import { clearPrivateQueryData } from '../../api/query-client';
 import { useSecretMutation } from '../../api/use-secret-mutation';
 import { ErrorState, FullPageLoading } from '../../app/PageState';
 import { hasAnyPermission, hasPermission } from './permissions';
+import { staySignedInWanted, wantStaySignedIn } from './staySignedIn';
 
 // Forced second-factor enrollment is rare, so its screens stay out of the initial bundle.
 const MfaSetupPage = lazy(() => import('./mfa/MfaSetupPage').then(({ MfaSetupPage }) => ({ default: MfaSetupPage })));
@@ -178,6 +180,18 @@ function SessionActivityHandler({ currentUser }: { currentUser: CurrentUser }) {
   // Outlives the effect: every report returns a new session and re-runs it, and
   // resetting the throttle there turned every click into a report and a re-render.
   const activity = useRef({ lastRecordedAt: 0, pending: false });
+  const mayStaySignedIn =
+    !currentUser.managedDevice && !isRestrictedSession(currentUser) && !currentUser.authentication.mfaSetupRequired;
+  useEffect(() => {
+    if (!mayStaySignedIn || !staySignedInWanted()) return;
+    wantStaySignedIn(false);
+    // If it fails, the session ends as usual and the sign-in page asks again.
+    void rememberOwnSession()
+      .then((session) =>
+        queryClient.setQueryData<CurrentUser>(authQueryKey, (value) => (value ? { ...value, session } : value)),
+      )
+      .catch(() => undefined);
+  }, [mayStaySignedIn, queryClient]);
   useEffect(() => {
     const expireAt = Math.min(
       new Date(currentUser.session.idleExpiresAt).getTime(),

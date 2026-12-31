@@ -389,6 +389,62 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /auth/session/remember:
+    post:
+      tags: [Authentication]
+      operationId: rememberOwnSession
+      x-without-room-access: true
+      summary: Stay signed in on this device
+      description: >-
+        Keeps the caller's own session for the days of the default session policy (`rememberedDays`) after its last use,
+        90 days at most, and sends its cookies again with the longer life. 409 `stay_signed_in_off` when the policy does
+        not offer it. Needs a sign-in at `normal` assurance within the last ten minutes (403
+        `reauthentication_required`). A session on a managed device is refused with 409 `shared_device`. What needs a
+        fresh sign-in still asks for one. Audited as `auth.session_remembered`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "200": {description: The session's new expiry., content: {application/json: {schema: {$ref: "#/components/schemas/SessionContext"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /auth/devices:
+    get:
+      tags: [Authentication]
+      operationId: listOwnDevices
+      summary: List the devices the caller is signed in on
+      description: >-
+        The caller's own sessions in the app, and browsers whose session expired but that still show push
+        notifications. Sessions of the public website are not listed.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: "Devices, most recently used first.", content: {application/json: {schema: {$ref: "#/components/schemas/OwnDeviceList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /auth/devices/{deviceId}:
+    parameters:
+      - {name: deviceId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    delete:
+      tags: [Authentication]
+      operationId: removeOwnDevice
+      x-without-room-access: true
+      summary: Sign one of the caller's devices out
+      description: >-
+        Ends the session and the push notifications of that device. Needs only a session, because it takes access away.
+        The caller's current session is refused with 409 `current_session` (use `POST /auth/logout`); a device of
+        somebody else answers 404. Audited as `auth.device_removed`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        "204": {description: Device signed out.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /auth/kiosk-staff-pin:
     put:
       tags: [Authentication]
@@ -5257,7 +5313,7 @@ paths:
       summary: Choose the channels for a central rule
       x-restricted-session: notification_settings
       description: >-
-        Any staff session, including one restricted to notification settings. Both channels off mutes the rule, which a
+        Any staff session, including one restricted to notification settings. All channels off mutes the rule, which a
         mandatory rule refuses with 422 `mandatory_notification`. A rule that does not reach the person, a personal
         subscription or an unknown rule answers 404.
         A choice equal to the channels the person gets now changes nothing; a change is audited as
@@ -5302,7 +5358,7 @@ paths:
       summary: Choose the channels of a central rule for another person
       description: >-
         Requires `notification_settings.manage.all`; only a master may change a master's settings (403 otherwise). The
-        rules of the person's own choice apply: both channels off mutes the rule, which a mandatory rule refuses with
+        rules of the person's own choice apply: all channels off mutes the rule, which a mandatory rule refuses with
         422 `mandatory_notification`; a rule that does not reach the person, a personal subscription or an unknown rule
         answers 404, an unknown person 404. A person without an account has no channel choices (409
         `person_has_no_account`). A change is audited as `notification_preference.changed` with the person and raises
@@ -5316,6 +5372,80 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /me/push:
+    get:
+      tags: [NotificationRules]
+      operationId: getPushSetup
+      summary: Get what a browser needs to turn push notifications on
+      description: >-
+        Any staff session. 409 `shared_device` on a managed device, 503 `push_unavailable` when the installation has no
+        `APP_ENCRYPTION_KEYS`.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: The installation's public key., content: {application/json: {schema: {$ref: "#/components/schemas/PushSetup"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+
+  /me/push/subscriptions:
+    post:
+      tags: [NotificationRules]
+      operationId: enablePush
+      x-without-room-access: true
+      summary: Turn push notifications on in this browser
+      description: >-
+        Any staff session except on a managed device (409 `shared_device`). The endpoint must belong to a push service of
+        a known browser maker (422 otherwise). A browser that showed another account's notifications changes over to the
+        caller. Queues one message that confirms it. At most 20 browsers per account; the longest unused one gives way.
+        Audited as `push.enabled` without the endpoint.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/EnablePushRequest"}}}}
+      responses:
+        "204": {description: Push notifications are on in this browser.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+
+  /me/push/subscriptions/sync:
+    post:
+      tags: [NotificationRules]
+      operationId: syncPush
+      x-without-room-access: true
+      summary: Tell whether this browser shows the caller's push notifications
+      description: >-
+        Any staff session. The browser names its own secret endpoint. One that belongs to the caller is tied to the
+        current session; one that belongs to somebody else who used this browser before is removed, so that their
+        messages stop showing here.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/PushEndpointRequest"}}}}
+      responses:
+        "200": {description: Whether push notifications are on., content: {application/json: {schema: {$ref: "#/components/schemas/PushState"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /me/push/subscriptions/remove:
+    post:
+      tags: [NotificationRules]
+      operationId: disablePush
+      x-without-room-access: true
+      summary: Turn push notifications off in this browser
+      description: >-
+        Any staff session. Removing an endpoint that is not registered to the caller changes nothing. Audited as
+        `push.disabled`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/PushEndpointRequest"}}}}
+      responses:
+        "204": {description: Push notifications are off in this browser.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /me/notification-subscriptions:
@@ -5335,7 +5465,7 @@ paths:
       x-without-room-access: true
       summary: Create a personal notification rule
       description: >-
-        Any staff session. Personal rules notify the owner in the app or by e-mail, have no category, escalation or
+        Any staff session. Personal rules notify the owner in the app, by e-mail or as a push notification, have no category, escalation or
         mandatory flag, and may only use triggers, collections and fields the owner may see. At most 30 per account
         (409 `notification_rule_limit`).
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -6222,6 +6352,39 @@ paths:
             image/jpeg: {schema: {type: string, format: binary}}
             image/svg+xml: {schema: {type: string, format: binary}}
         "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /public/branding/app.webmanifest:
+    get:
+      tags: [Branding]
+      operationId: getPublicAppManifest
+      summary: Web app manifest for adding the app to a home screen
+      description: The installation's name, colour and icon. An iPhone or iPad shows push notifications only for an app added this way.
+      security: []
+      responses:
+        "200":
+          description: Manifest.
+          headers:
+            Cache-Control: {schema: {type: string}}
+          content:
+            application/manifest+json: {schema: {$ref: "#/components/schemas/AppManifest"}}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /public/branding/app-icon:
+    get:
+      tags: [Branding]
+      operationId: getPublicAppIcon
+      summary: Square home screen icon
+      description: The compact logo on a white square of 512 pixels. A logo that cannot be drawn (SVG) is replaced by the default symbol.
+      security: []
+      responses:
+        "200":
+          description: PNG image.
+          headers:
+            Cache-Control: {schema: {type: string}}
+            X-Content-Type-Options: {schema: {type: string}}
+          content:
+            image/png: {schema: {type: string, format: binary}}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /branding/configuration:
@@ -18305,6 +18468,13 @@ components:
         devices: {$ref: "#/components/schemas/NotificationRuleDeviceFilter"}
         emailFallbackMinutes: {type: integer, minimum: 1, maximum: 1440, nullable: true}
 
+    NotificationRulePushOptions:
+      type: object
+      additionalProperties: false
+      required: [emailWithoutDevice]
+      properties:
+        emailWithoutDevice: {type: boolean, description: "Send the same text by e-mail to people who have push notifications on no device. Has no effect while the rule has an e-mail action."}
+
     NotificationRuleDeviceFilter:
       type: object
       additionalProperties: false
@@ -18337,7 +18507,7 @@ components:
       additionalProperties: false
       required: [channel, recipients, title]
       properties:
-        channel: {type: string, maxLength: 40, description: "One of in_app, email, signage, tablet."}
+        channel: {type: string, maxLength: 40, description: "One of in_app, email, push, signage, tablet."}
         delayMinutes: {type: integer, minimum: 0, maximum: 10080}
         recipients:
           type: array
@@ -18347,6 +18517,7 @@ components:
         title: {type: string, maxLength: 120, description: "May hold `{placeholders}` of the trigger."}
         body: {type: string, maxLength: 2000}
         inApp: {$ref: "#/components/schemas/NotificationRuleInAppOptions"}
+        push: {$ref: "#/components/schemas/NotificationRulePushOptions"}
         signage: {$ref: "#/components/schemas/NotificationRuleSignageTarget"}
         tablet: {$ref: "#/components/schemas/NotificationRuleTabletTarget"}
 
@@ -18485,10 +18656,11 @@ components:
         sent:
           type: object
           additionalProperties: false
-          required: [inApp, email]
+          required: [inApp, email, push]
           properties:
             inApp: {type: integer, minimum: 0}
             email: {type: integer, minimum: 0}
+            push: {type: integer, minimum: 0}
         itemsExamined: {type: integer, minimum: 0, description: "Items the rule's loop looked at; 0 without a loop."}
         matched: {type: integer, minimum: 0, description: "Notifications the rule produced."}
 
@@ -18546,7 +18718,7 @@ components:
             additionalProperties: false
             required: [channel, recipients, recipientCount, title, body]
             properties:
-              channel: {type: string, enum: [in_app, email]}
+              channel: {type: string, enum: [in_app, email, push]}
               recipients: {type: array, items: {type: string}, description: "Up to five names."}
               recipientCount: {type: integer, minimum: 0}
               title: {type: string}
@@ -18558,9 +18730,9 @@ components:
       required: [name, channel, step, status, sentAt, readAt, deliveredAt, seenAt, acknowledgedAt]
       properties:
         name: {type: string}
-        channel: {type: string, enum: [in_app, email, signage, tablet]}
+        channel: {type: string, enum: [in_app, email, push, signage, tablet]}
         step: {type: integer, minimum: 0, description: "0 is the rule's first actions, 1.. are escalation steps."}
-        status: {type: string, enum: [sent, skipped_consent, skipped_muted, skipped_condition, throttled, fallback, skipped_offline, waiting]}
+        status: {type: string, enum: [sent, skipped_consent, skipped_muted, skipped_condition, throttled, fallback, skipped_offline, waiting, skipped_no_device]}
         sentAt: {type: string, format: date-time}
         readAt: {type: string, format: date-time, nullable: true}
         deliveredAt: {type: string, format: date-time, nullable: true, description: "In-app only: when the poll first handed the notification to the person's account."}
@@ -18577,7 +18749,7 @@ components:
         ruleName: {type: string}
         trigger: {type: string, enum: [event, schedule, manual]}
         summary: {type: string}
-        channels: {type: array, items: {type: string, enum: [in_app, email, signage, tablet]}}
+        channels: {type: array, items: {type: string, enum: [in_app, email, push, signage, tablet]}}
         reached: {type: integer, format: int64, minimum: 0}
         result: {type: string, enum: [delivered, escalated, throttled, skipped, test, resolved]}
         resolvedReason: {type: string, nullable: true}
@@ -18796,8 +18968,8 @@ components:
         mandatory: {type: boolean}
         why: {type: array, items: {type: string}}
         triggerSummary: {type: string, maxLength: 300, description: "Empty in another person's settings when the caller lacks `notification_rules.read`. The rule's When line as the rules list shows it, for example a trigger label, a schedule or 'When someone presses Run now', plus ' · For each <one>' for loops."}
-        defaultChannels: {type: array, items: {type: string, maxLength: 40, description: "One of in_app, email."}}
-        effectiveChannels: {type: array, items: {type: string, maxLength: 40, description: "One of in_app, email."}, description: "The person's own choice, or the defaults without one."}
+        defaultChannels: {type: array, items: {type: string, maxLength: 40, description: "One of in_app, email, push."}}
+        effectiveChannels: {type: array, items: {type: string, maxLength: 40, description: "One of in_app, email, push."}, description: "The person's own choice, or the defaults without one."}
         blockedByConsent: {type: boolean, description: The rule's category needs a consent the person has not given.}
 
     NotificationSettings:
@@ -18836,6 +19008,83 @@ components:
       properties:
         inApp: {type: boolean}
         email: {type: boolean}
+        push: {type: boolean, description: "Left out, the person's stored choice about push stays."}
+
+    PushSetup:
+      type: object
+      additionalProperties: false
+      required: [publicKey]
+      properties:
+        publicKey: {type: string, description: "VAPID public key, base64url, for `PushManager.subscribe`."}
+
+    EnablePushRequest:
+      type: object
+      additionalProperties: false
+      required: [endpoint, p256dh, auth]
+      properties:
+        endpoint: {type: string, minLength: 1, maxLength: 2000}
+        p256dh: {type: string, minLength: 80, maxLength: 100, description: "The browser's public key, base64url."}
+        auth: {type: string, minLength: 20, maxLength: 30, description: "The browser's authentication secret, base64url."}
+
+    PushEndpointRequest:
+      type: object
+      additionalProperties: false
+      required: [endpoint]
+      properties:
+        endpoint: {type: string, minLength: 1, maxLength: 2000}
+
+    PushState:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: {type: boolean}
+
+    OwnDevice:
+      type: object
+      additionalProperties: false
+      required: [id, name, signedIn, current, remembered, push, signedInAt, lastUsedAt]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string, nullable: true, description: "Browser and system such as `Safari, iPhone`, or the managed device's name; null when neither is known."}
+        signedIn: {type: boolean, description: "False for a browser whose session expired and that only shows push notifications."}
+        current: {type: boolean, description: The device of this request.}
+        remembered: {type: boolean, description: Stays signed in.}
+        push: {type: boolean}
+        signedInAt: {type: string, format: date-time}
+        lastUsedAt: {type: string, format: date-time}
+
+    OwnDeviceList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/OwnDevice"}}
+
+    AppManifest:
+      type: object
+      additionalProperties: false
+      required: [id, name, short_name, start_url, scope, display, background_color, theme_color, icons]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        short_name: {type: string}
+        start_url: {type: string}
+        scope: {type: string}
+        display: {type: string}
+        background_color: {type: string}
+        theme_color: {type: string}
+        icons:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [src, sizes, type, purpose]
+            properties:
+              src: {type: string}
+              sizes: {type: string}
+              type: {type: string}
+              purpose: {type: string}
 
     PersonNotificationSettings:
       type: object
@@ -21411,8 +21660,9 @@ components:
     PublicConfiguration:
       type: object
       additionalProperties: false
-      required: [identity, colors, assets, legal, timeZone, version]
+      required: [identity, colors, assets, legal, timeZone, staySignedInDays, version]
       properties:
+        staySignedInDays: {type: integer, minimum: 1, maximum: 90, nullable: true, description: "Days somebody can stay signed in on their own device, from the default session policy. Null: not offered."}
         timeZone: {type: string, maxLength: 100, description: "IANA time zone of the makerspace (used e.g. to render announcement times)."}
         identity: {$ref: "#/components/schemas/BrandingIdentity"}
         colors: {$ref: "#/components/schemas/BrandingColors"}
@@ -30576,7 +30826,7 @@ components:
     SessionPolicy:
       type: object
       additionalProperties: false
-      required: [id, name, idleTimeoutSeconds, absoluteLifetimeSeconds, postSessionDestination, isDefault, version, createdAt, updatedAt]
+      required: [id, name, idleTimeoutSeconds, absoluteLifetimeSeconds, postSessionDestination, isDefault, rememberedDays, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string, minLength: 1, maxLength: 120}
@@ -30584,6 +30834,7 @@ components:
         absoluteLifetimeSeconds: {type: integer, minimum: 300, maximum: 7776000}
         postSessionDestination: {$ref: "#/components/schemas/PostSessionDestination"}
         isDefault: {type: boolean}
+        rememberedDays: {type: integer, minimum: 1, maximum: 90, nullable: true, description: "How many days after the last use people stay signed in on their own device when they ask for it (90 days in total at most). Null does not offer it. Only the default policy uses it."}
         version: {$ref: "#/components/schemas/Version"}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
@@ -30603,6 +30854,7 @@ components:
         absoluteLifetimeSeconds: {type: integer, minimum: 300, maximum: 7776000}
         postSessionDestination: {$ref: "#/components/schemas/PostSessionDestination"}
         isDefault: {type: boolean}
+        rememberedDays: {type: integer, minimum: 1, maximum: 90, nullable: true, description: "How many days after the last use people stay signed in on their own device when they ask for it (90 days in total at most). Null does not offer it. Only the default policy uses it."}
     UpdateSessionPolicyRequest:
       type: object
       additionalProperties: false
@@ -30613,6 +30865,7 @@ components:
         absoluteLifetimeSeconds: {type: integer, minimum: 300, maximum: 7776000}
         postSessionDestination: {$ref: "#/components/schemas/PostSessionDestination"}
         isDefault: {type: boolean}
+        rememberedDays: {type: integer, minimum: 1, maximum: 90, nullable: true, description: "How many days after the last use people stay signed in on their own device when they ask for it (90 days in total at most). Null does not offer it. Only the default policy uses it."}
         expectedVersion: {$ref: "#/components/schemas/Version"}
     SessionContext:
       type: object

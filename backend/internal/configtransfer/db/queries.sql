@@ -13,7 +13,8 @@ SELECT (
 )::boolean AS in_use;
 
 -- name: ListSessionPolicies :many
-SELECT id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default, version
+SELECT id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default,
+  remembered_days, version
 FROM session_policies
 ORDER BY lower(name), id;
 

@@ -564,7 +564,7 @@ func (s *Server) UpdateSessionPolicy(
 			AbsoluteLifetimeSeconds: int32(request.Body.AbsoluteLifetimeSeconds),
 			PostSessionDestination: manageddevices.Destination(
 				request.Body.PostSessionDestination,
-			), IsDefault: request.Body.IsDefault, ExpectedVersion: request.Body.ExpectedVersion,
+			), IsDefault: request.Body.IsDefault, RememberedDays: nullableDays(request.Body.RememberedDays), ExpectedVersion: request.Body.ExpectedVersion,
 		},
 		requestIDPointer(ctx),
 	)
@@ -583,8 +583,24 @@ func sessionPolicyInput(value openapi.SessionPolicyInput, expected int64) manage
 			value.PostSessionDestination,
 		),
 		IsDefault:       value.IsDefault,
+		RememberedDays:  nullableDays(value.RememberedDays),
 		ExpectedVersion: expected,
 	}
+}
+
+func nullableDays(value nullable.Nullable[int]) *int32 {
+	if !value.IsSpecified() || value.IsNull() {
+		return nil
+	}
+	days := int32(value.MustGet()) //nolint:gosec // 1..90 by contract
+	return &days
+}
+
+func daysDTO(value *int32) nullable.Nullable[int] {
+	if value == nil {
+		return nullable.NewNullNullable[int]()
+	}
+	return nullable.NewNullableWithValue(int(*value))
 }
 
 func sessionPolicyDTO(value manageddevices.SessionPolicy) openapi.SessionPolicy {
@@ -596,10 +612,11 @@ func sessionPolicyDTO(value manageddevices.SessionPolicy) openapi.SessionPolicy 
 		PostSessionDestination: openapi.PostSessionDestination(
 			value.PostSessionDestination,
 		),
-		IsDefault: value.IsDefault,
-		Version:   value.Version,
-		CreatedAt: value.CreatedAt,
-		UpdatedAt: value.UpdatedAt,
+		IsDefault:      value.IsDefault,
+		RememberedDays: daysDTO(value.RememberedDays),
+		Version:        value.Version,
+		CreatedAt:      value.CreatedAt,
+		UpdatedAt:      value.UpdatedAt,
 	}
 }
 func nullableTime(v nullable.Nullable[time.Time]) *time.Time {

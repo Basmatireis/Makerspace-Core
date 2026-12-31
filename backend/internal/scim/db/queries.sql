@@ -145,8 +145,10 @@ WHERE i.account_id=sqlc.arg(account_id) AND i.disabled_at IS NULL
     OR (i.kind='oidc' AND EXISTS (SELECT 1 FROM oidc_providers op WHERE op.id=i.provider_id AND op.enabled)));
 
 -- name: RevokeSessionsForAccount :exec
+-- Browsers whose session had expired already keep showing push notifications; they end here too.
+WITH ended_push AS (DELETE FROM push_subscriptions p WHERE p.account_id=sqlc.arg(account_id))
 UPDATE sessions SET revoked_at=COALESCE(revoked_at, now()), revocation_reason=COALESCE(revocation_reason, sqlc.arg(reason))
-WHERE account_id=sqlc.arg(account_id) AND revoked_at IS NULL;
+WHERE sessions.account_id=sqlc.arg(account_id) AND revoked_at IS NULL;
 
 -- name: DeleteSCIMUser :exec
 DELETE FROM scim_users WHERE connector_id=sqlc.arg(connector_id) AND id=sqlc.arg(id);

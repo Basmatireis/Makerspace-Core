@@ -2,7 +2,14 @@ import { Button, Tag, Tile } from '@carbon/react';
 import { Close, Notification } from '@carbon/icons-react';
 import type { ReactNode } from 'react';
 import type { NotificationCatalog } from '../../../api/generated/models';
-import { collectionOf, delayOptions, placeholderChoices, type Action, type Definition } from '../ruleModel';
+import {
+  channelShort,
+  collectionOf,
+  delayOptions,
+  placeholderChoices,
+  type Action,
+  type Definition,
+} from '../ruleModel';
 import { channelIcons, levelIcons, levelOf } from './channelIcons';
 import { DryRunTile, EstimateTile, RecipientTile } from './DryRunPanels';
 import { recipientsLine, type DryRunState } from './useDryRun';
@@ -157,6 +164,14 @@ function Mock({ action, examples }: { action: Action; examples: Map<string, stri
       </div>
     );
   }
+  if (action.channel === 'push') {
+    return (
+      <Tile className="nc-mock-push">
+        <strong>{title}</strong>
+        {body && <p>{body}</p>}
+      </Tile>
+    );
+  }
   if (action.channel === 'email') {
     return (
       <Tile className="nc-mock-mail">
@@ -232,7 +247,7 @@ export function PreviewColumn({ catalog, definition, lookup, dry, personal }: Pr
             <Caption
               action={action}
               reach={recipientsLine(dry.data, everyAction, index)}
-              prefix={`${action.delayMinutes ? `${delayOptions.find((o) => o.value === action.delayMinutes)?.label ?? ''} · ` : ''}${action.channel === 'in_app' ? 'In-app' : action.channel === 'tablet' ? 'Tablet' : action.channel === 'email' ? 'E-mail' : 'Signage'}`}
+              prefix={`${action.delayMinutes ? `${delayOptions.find((o) => o.value === action.delayMinutes)?.label ?? ''} · ` : ''}${channelShort(action.channel)}`}
             />
             <Mock action={action} examples={examples} />
           </div>

@@ -26,6 +26,7 @@ export const defaultPublicConfiguration: PublicConfiguration = {
     privacy: { mode: 'internal', href: '/legal/privacy' },
   },
   timeZone: 'Europe/Vienna',
+  staySignedInDays: 30,
   version: 1,
 };
 
@@ -95,10 +96,10 @@ export function usePageTitle(title: string) {
   }, [branding.identity.applicationName, title]);
 }
 
-/** The admin configuration carries no time zone (it is deployment configuration), so the current one is kept. */
+/** The admin configuration carries neither time zone nor sign-in duration, so the current ones are kept. */
 export function publicConfigurationFromAdmin(
   configuration: BrandingConfiguration,
-  timeZone: string,
+  { timeZone, staySignedInDays }: Pick<PublicConfiguration, 'timeZone' | 'staySignedInDays'>,
 ): PublicConfiguration {
   const link = (kind: 'imprint' | 'privacy') => {
     const legal = configuration[kind];
@@ -116,6 +117,7 @@ export function publicConfigurationFromAdmin(
     },
     legal: { imprint: link('imprint'), privacy: link('privacy') },
     timeZone,
+    staySignedInDays,
     version: configuration.version,
   };
 }

@@ -12,7 +12,8 @@ type Props = {
   onBody: (value: string) => void;
 };
 
-const titleLabel = (channel: string) => (channel === 'email' ? 'Subject' : channel === 'in_app' ? 'Title' : 'Headline');
+const titleLabel = (channel: string) =>
+  channel === 'email' ? 'Subject' : channel === 'in_app' || channel === 'push' ? 'Title' : 'Headline';
 
 /** Title and text of a message; the "Insert a field" select puts a placeholder at the cursor of the last used field. */
 export function MessageFields({ id, channel, title, body, placeholders, onTitle, onBody }: Props) {
@@ -69,7 +70,11 @@ export function MessageFields({ id, channel, title, body, placeholders, onTitle,
         ref={bodyRef}
         labelText={channel === 'email' ? 'Text' : 'Message'}
         helperText={
-          channel === 'email' ? 'The e-mail uses the branded layout and ends with a button to the details.' : undefined
+          channel === 'email'
+            ? 'The e-mail uses the branded layout and ends with a button to the details.'
+            : channel === 'push'
+              ? 'Keep it to one or two sentences: phones cut off longer text.'
+              : undefined
         }
         rows={channel === 'email' ? 4 : 2}
         maxLength={2000}

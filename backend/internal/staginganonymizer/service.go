@@ -70,6 +70,8 @@ func (s *Service) Anonymize(ctx context.Context, baseURL string) (Result, error)
 		{"disable cash count guards", q.DisableCashCountGuards},
 		{"disable inventory transaction guards", q.DisableInventoryTransactionGuards},
 
+		{"delete push subscriptions", q.DeletePushSubscriptions},
+		{"delete push keys", q.DeletePushKeys},
 		{"delete sessions", q.DeleteSessions},
 		{"delete password credentials", q.DeletePasswordCredentials},
 		{"delete kiosk staff PINs", q.DeleteKioskStaffPINs},

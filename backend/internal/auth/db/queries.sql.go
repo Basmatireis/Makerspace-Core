@@ -135,6 +135,38 @@ func (q *Queries) ConsumeWebAuthnChallenge(ctx context.Context, arg ConsumeWebAu
 	return i, err
 }
 
+const continueDevice = `-- name: ContinueDevice :one
+WITH moved_push AS (
+  UPDATE push_subscriptions p SET session_id = $1::uuid
+  WHERE p.session_id = $2::uuid
+)
+UPDATE sessions n SET remembered = o.remembered,
+  idle_timeout_seconds = CASE WHEN o.remembered THEN o.idle_timeout_seconds ELSE n.idle_timeout_seconds END,
+  absolute_expires_at = CASE WHEN o.remembered THEN o.absolute_expires_at ELSE n.absolute_expires_at END,
+  idle_expires_at = CASE WHEN o.remembered THEN o.idle_expires_at ELSE n.idle_expires_at END
+FROM sessions o
+WHERE n.id = $1 AND o.id = $2
+RETURNING n.idle_expires_at, n.absolute_expires_at
+`
+
+type ContinueDeviceParams struct {
+	NewSessionID uuid.UUID
+	OldSessionID uuid.UUID
+}
+
+type ContinueDeviceRow struct {
+	IdleExpiresAt     time.Time
+	AbsoluteExpiresAt time.Time
+}
+
+// The session that replaces another one in the same browser takes over its push notifications and how long it lasts.
+func (q *Queries) ContinueDevice(ctx context.Context, arg ContinueDeviceParams) (ContinueDeviceRow, error) {
+	row := q.db.QueryRow(ctx, continueDevice, arg.NewSessionID, arg.OldSessionID)
+	var i ContinueDeviceRow
+	err := row.Scan(&i.IdleExpiresAt, &i.AbsoluteExpiresAt)
+	return i, err
+}
+
 const countEmailCodeFailures = `-- name: CountEmailCodeFailures :one
 SELECT count(*)::bigint AS failures FROM email_code_failures
 WHERE account_id = $1 AND failed_at > $2::timestamptz
@@ -169,16 +201,18 @@ INSERT INTO sessions (
     id, account_id, auth_identity_id, token_digest, csrf_digest, auth_method,
     base_assurance, current_assurance, authenticated_assurance, mfa_setup_required, authenticated_at,
     idle_expires_at, absolute_expires_at,
-    managed_device_id, session_policy_id, session_policy_version, idle_timeout_seconds, post_session_destination
+    managed_device_id, session_policy_id, session_policy_version, idle_timeout_seconds, post_session_destination,
+    device_label
 )
 VALUES (
     $1, $2, $3::uuid, $4,
     $5, 'oidc', $6, $6, $6,
     $7, $8,
     $9, $10, $11, $12,
-    $13, $14, $15
+    $13, $14, $15,
+    $16
 )
-RETURNING id, account_id, auth_identity_id, token_digest, csrf_digest, auth_method, created_at, last_seen_at, idle_expires_at, absolute_expires_at, revoked_at, revocation_reason, base_assurance, current_assurance, authenticated_at, assurance_expires_at, managed_device_id, session_policy_id, session_policy_version, idle_timeout_seconds, post_session_destination, authenticated_assurance, mfa_setup_required, webauthn_credential_id, restriction
+RETURNING id, account_id, auth_identity_id, token_digest, csrf_digest, auth_method, created_at, last_seen_at, idle_expires_at, absolute_expires_at, revoked_at, revocation_reason, base_assurance, current_assurance, authenticated_at, assurance_expires_at, managed_device_id, session_policy_id, session_policy_version, idle_timeout_seconds, post_session_destination, authenticated_assurance, mfa_setup_required, webauthn_credential_id, restriction, device_label, remembered
 `
 
 type CreateOIDCSessionParams struct {
@@ -197,6 +231,7 @@ type CreateOIDCSessionParams struct {
 	SessionPolicyVersion   int64
 	IdleTimeoutSeconds     int32
 	PostSessionDestination string
+	DeviceLabel            *string
 }
 
 func (q *Queries) CreateOIDCSession(ctx context.Context, arg CreateOIDCSessionParams) (Session, error) {
@@ -216,6 +251,7 @@ func (q *Queries) CreateOIDCSession(ctx context.Context, arg CreateOIDCSessionPa
 		arg.SessionPolicyVersion,
 		arg.IdleTimeoutSeconds,
 		arg.PostSessionDestination,
+		arg.DeviceLabel,
 	)
 	var i Session
 	err := row.Scan(
@@ -244,6 +280,8 @@ func (q *Queries) CreateOIDCSession(ctx context.Context, arg CreateOIDCSessionPa
 		&i.MfaSetupRequired,
 		&i.WebauthnCredentialID,
 		&i.Restriction,
+		&i.DeviceLabel,
+		&i.Remembered,
 	)
 	return i, err
 }
@@ -252,11 +290,11 @@ const createPasskeySession = `-- name: CreatePasskeySession :one
 INSERT INTO sessions (id, account_id, webauthn_credential_id, token_digest, csrf_digest, auth_method,
   base_assurance, current_assurance, authenticated_assurance, authenticated_at,
   idle_expires_at, absolute_expires_at, managed_device_id, session_policy_id, session_policy_version,
-  idle_timeout_seconds, post_session_destination)
+  idle_timeout_seconds, post_session_destination, device_label)
 VALUES ($1, $2, $3::uuid, $4, $5, 'passkey',
   'strong_mfa', 'strong_mfa', 'strong_mfa', now(),
   $6, $7, $8, $9,
-  $10, $11, $12)
+  $10, $11, $12, $13)
 RETURNING id
 `
 
@@ -273,6 +311,7 @@ type CreatePasskeySessionParams struct {
 	SessionPolicyVersion   int64
 	IdleTimeoutSeconds     int32
 	PostSessionDestination string
+	DeviceLabel            *string
 }
 
 func (q *Queries) CreatePasskeySession(ctx context.Context, arg CreatePasskeySessionParams) (uuid.UUID, error) {
@@ -289,6 +328,7 @@ func (q *Queries) CreatePasskeySession(ctx context.Context, arg CreatePasskeySes
 		arg.SessionPolicyVersion,
 		arg.IdleTimeoutSeconds,
 		arg.PostSessionDestination,
+		arg.DeviceLabel,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -367,12 +407,12 @@ const createSession = `-- name: CreateSession :one
 INSERT INTO sessions (id, account_id, auth_identity_id, token_digest, csrf_digest, auth_method,
   base_assurance, current_assurance, authenticated_assurance, mfa_setup_required, authenticated_at,
   idle_expires_at, absolute_expires_at, managed_device_id, session_policy_id, session_policy_version,
-  idle_timeout_seconds, post_session_destination, restriction)
+  idle_timeout_seconds, post_session_destination, restriction, device_label)
 VALUES ($1, $2, $3::uuid, $4, $5, $6,
   $7, $7, $7, $8, now(),
   $9, $10, $11, $12,
   $13, $14, $15,
-  $16)
+  $16, $17)
 RETURNING id
 `
 
@@ -393,6 +433,7 @@ type CreateSessionParams struct {
 	IdleTimeoutSeconds     int32
 	PostSessionDestination string
 	Restriction            *string
+	DeviceLabel            *string
 }
 
 // A session of the login email identity (password or emailed code): normal assurance, or strong_mfa when the login
@@ -415,6 +456,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (u
 		arg.IdleTimeoutSeconds,
 		arg.PostSessionDestination,
 		arg.Restriction,
+		arg.DeviceLabel,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -505,6 +547,23 @@ DELETE FROM kiosk_staff_pins WHERE account_id = $1
 
 func (q *Queries) DeleteKioskStaffPIN(ctx context.Context, accountID uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteKioskStaffPIN, accountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteOwnPushSubscription = `-- name: DeleteOwnPushSubscription :execrows
+DELETE FROM push_subscriptions WHERE id = $1 AND account_id = $2
+`
+
+type DeleteOwnPushSubscriptionParams struct {
+	ID        uuid.UUID
+	AccountID uuid.UUID
+}
+
+func (q *Queries) DeleteOwnPushSubscription(ctx context.Context, arg DeleteOwnPushSubscriptionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOwnPushSubscription, arg.ID, arg.AccountID)
 	if err != nil {
 		return 0, err
 	}
@@ -866,7 +925,7 @@ func (q *Queries) GetApprovedSignInLink(ctx context.Context, arg GetApprovedSign
 }
 
 const getEffectiveSessionPolicy = `-- name: GetEffectiveSessionPolicy :one
-SELECT p.id, p.name, p.idle_timeout_seconds, p.absolute_lifetime_seconds, p.post_session_destination, p.is_default, p.version, p.created_at, p.updated_at
+SELECT p.id, p.name, p.idle_timeout_seconds, p.absolute_lifetime_seconds, p.post_session_destination, p.is_default, p.version, p.created_at, p.updated_at, p.remembered_days
 FROM session_policies p
 WHERE p.id = COALESCE(
   (SELECT md.session_policy_id FROM managed_devices md
@@ -890,6 +949,7 @@ func (q *Queries) GetEffectiveSessionPolicy(ctx context.Context, managedDeviceID
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RememberedDays,
 	)
 	return i, err
 }
@@ -1092,6 +1152,17 @@ func (q *Queries) GetPendingLoginForUpdate(ctx context.Context, tokenDigest []by
 		&i.Restriction,
 	)
 	return i, err
+}
+
+const getRememberedDays = `-- name: GetRememberedDays :one
+SELECT remembered_days FROM session_policies WHERE is_default LIMIT 1
+`
+
+func (q *Queries) GetRememberedDays(ctx context.Context) (*int32, error) {
+	row := q.db.QueryRow(ctx, getRememberedDays)
+	var remembered_days *int32
+	err := row.Scan(&remembered_days)
+	return remembered_days, err
 }
 
 const getSessionForReauthentication = `-- name: GetSessionForReauthentication :one
@@ -1444,6 +1515,62 @@ func (q *Queries) KioskStaffPINSet(ctx context.Context, accountID uuid.UUID) (bo
 	return column_1, err
 }
 
+const listOwnDevices = `-- name: ListOwnDevices :many
+SELECT s.id, true AS signed_in, s.device_label, md.name AS managed_device_name, s.created_at, s.last_seen_at,
+  s.remembered, EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.session_id = s.id) AS push
+FROM sessions s LEFT JOIN managed_devices md ON md.id = s.managed_device_id
+WHERE s.account_id = $1 AND s.revoked_at IS NULL AND s.restriction IS NULL
+  AND s.idle_expires_at > now() AND s.absolute_expires_at > now()
+UNION ALL
+SELECT p.id, false, p.device_label, NULL, p.created_at, p.last_seen_at, false, true
+FROM push_subscriptions p LEFT JOIN sessions s ON s.id = p.session_id AND s.revoked_at IS NULL
+  AND s.idle_expires_at > now() AND s.absolute_expires_at > now()
+WHERE p.account_id = $1 AND s.id IS NULL
+ORDER BY last_seen_at DESC, id
+`
+
+type ListOwnDevicesRow struct {
+	ID                uuid.UUID
+	SignedIn          bool
+	DeviceLabel       *string
+	ManagedDeviceName *string
+	CreatedAt         time.Time
+	LastSeenAt        time.Time
+	Remembered        bool
+	Push              bool
+}
+
+// The browsers an account is signed in with in the app, and those that only still show its push notifications because
+// their session expired. The website's sessions are not listed.
+func (q *Queries) ListOwnDevices(ctx context.Context, accountID uuid.UUID) ([]ListOwnDevicesRow, error) {
+	rows, err := q.db.Query(ctx, listOwnDevices, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOwnDevicesRow{}
+	for rows.Next() {
+		var i ListOwnDevicesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SignedIn,
+			&i.DeviceLabel,
+			&i.ManagedDeviceName,
+			&i.CreatedAt,
+			&i.LastSeenAt,
+			&i.Remembered,
+			&i.Push,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWebAuthnCredentials = `-- name: ListWebAuthnCredentials :many
 SELECT id, account_id, credential_id, credential, name, created_at, last_used_at FROM webauthn_credentials WHERE account_id = $1 ORDER BY created_at, id
 `
@@ -1596,6 +1723,35 @@ func (q *Queries) RecordTOTPUse(ctx context.Context, arg RecordTOTPUseParams) er
 	return err
 }
 
+const rememberSession = `-- name: RememberSession :one
+UPDATE sessions SET remembered = true, idle_timeout_seconds = $1,
+  absolute_expires_at = $2,
+  idle_expires_at = LEAST(now() + make_interval(secs => $1::integer), $2),
+  last_seen_at = now()
+WHERE id = $3 AND revoked_at IS NULL AND managed_device_id IS NULL AND restriction IS NULL
+RETURNING idle_expires_at, absolute_expires_at, post_session_destination
+`
+
+type RememberSessionParams struct {
+	IdleTimeoutSeconds int32
+	AbsoluteExpiresAt  time.Time
+	ID                 uuid.UUID
+}
+
+type RememberSessionRow struct {
+	IdleExpiresAt          time.Time
+	AbsoluteExpiresAt      time.Time
+	PostSessionDestination string
+}
+
+// Keeps the caller's own session on this device for longer. Never a shared device or a restricted session.
+func (q *Queries) RememberSession(ctx context.Context, arg RememberSessionParams) (RememberSessionRow, error) {
+	row := q.db.QueryRow(ctx, rememberSession, arg.IdleTimeoutSeconds, arg.AbsoluteExpiresAt, arg.ID)
+	var i RememberSessionRow
+	err := row.Scan(&i.IdleExpiresAt, &i.AbsoluteExpiresAt, &i.PostSessionDestination)
+	return i, err
+}
+
 const renameWebAuthnCredential = `-- name: RenameWebAuthnCredential :one
 UPDATE webauthn_credentials SET name = $1
 WHERE id = $2 AND account_id = $3
@@ -1644,8 +1800,12 @@ func (q *Queries) ReplacePendingTOTPCredential(ctx context.Context, arg ReplaceP
 }
 
 const revokeOtherSessionsForAccount = `-- name: RevokeOtherSessionsForAccount :exec
+WITH ended_push AS (
+  DELETE FROM push_subscriptions p
+  WHERE p.account_id = $2 AND p.session_id IS DISTINCT FROM $3::uuid
+)
 UPDATE sessions SET revoked_at = COALESCE(revoked_at, now()), revocation_reason = COALESCE(revocation_reason, $1)
-WHERE account_id = $2 AND id <> $3 AND revoked_at IS NULL
+WHERE sessions.account_id = $2 AND sessions.id <> $3 AND revoked_at IS NULL
 `
 
 type RevokeOtherSessionsForAccountParams struct {
@@ -1657,6 +1817,24 @@ type RevokeOtherSessionsForAccountParams struct {
 func (q *Queries) RevokeOtherSessionsForAccount(ctx context.Context, arg RevokeOtherSessionsForAccountParams) error {
 	_, err := q.db.Exec(ctx, revokeOtherSessionsForAccount, arg.Reason, arg.AccountID, arg.CurrentSessionID)
 	return err
+}
+
+const revokeOwnSession = `-- name: RevokeOwnSession :execrows
+UPDATE sessions SET revoked_at = now(), revocation_reason = 'device_removed'
+WHERE id = $1 AND account_id = $2 AND restriction IS NULL AND revoked_at IS NULL
+`
+
+type RevokeOwnSessionParams struct {
+	ID        uuid.UUID
+	AccountID uuid.UUID
+}
+
+func (q *Queries) RevokeOwnSession(ctx context.Context, arg RevokeOwnSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeOwnSession, arg.ID, arg.AccountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const revokeSession = `-- name: RevokeSession :exec
@@ -1675,8 +1853,9 @@ func (q *Queries) RevokeSession(ctx context.Context, arg RevokeSessionParams) er
 }
 
 const revokeSessionsForAccount = `-- name: RevokeSessionsForAccount :exec
+WITH ended_push AS (DELETE FROM push_subscriptions p WHERE p.account_id = $2)
 UPDATE sessions SET revoked_at = COALESCE(revoked_at, now()), revocation_reason = COALESCE(revocation_reason, $1)
-WHERE account_id = $2 AND revoked_at IS NULL
+WHERE sessions.account_id = $2 AND revoked_at IS NULL
 `
 
 type RevokeSessionsForAccountParams struct {
@@ -1684,6 +1863,7 @@ type RevokeSessionsForAccountParams struct {
 	AccountID uuid.UUID
 }
 
+// Browsers whose session had expired already keep showing push notifications; they end here too.
 func (q *Queries) RevokeSessionsForAccount(ctx context.Context, arg RevokeSessionsForAccountParams) error {
 	_, err := q.db.Exec(ctx, revokeSessionsForAccount, arg.Reason, arg.AccountID)
 	return err
