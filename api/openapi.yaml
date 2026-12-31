@@ -32778,7 +32778,12 @@ components:
         darkUntil: {type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$", description: May be earlier than `darkFrom`; the dark hours then span midnight.}
         scenes: {type: array, minItems: 1, maxItems: 12, items: {$ref: "#/components/schemas/SignagePosterScene"}, description: The scenes in their order; a kind may repeat.}
         texts: {$ref: "#/components/schemas/SignagePosterTexts"}
-        photos: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/SignagePosterPhoto"}}
+        photoFolderId:
+          allOf: [{$ref: "#/components/schemas/UUIDv7"}]
+          description: >-
+            Shows the images of this folder of the media library by name, without words, instead of single photos; `photos` is empty then. A publication carries
+            the images the folder holds (the first 100) in `photos`; when they change, the displays get a new publication by themselves.
+        photos: {type: array, maxItems: 100, items: {$ref: "#/components/schemas/SignagePosterPhoto"}, description: "Single photos, at most 20."}
         drawings: {type: array, maxItems: 6, items: {$ref: "#/components/schemas/SignagePosterDrawing"}, description: Distinct machine drawings the `machines` scene alternates.}
         machineIds: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}, description: Distinct machines the livestream and the timelapses are limited to; empty means every machine.}
         timelapseCount: {type: integer, minimum: 1, maximum: 20, description: Number of newest clips the timelapse scene alternates.}

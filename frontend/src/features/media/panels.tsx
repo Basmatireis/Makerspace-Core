@@ -266,7 +266,7 @@ export function FolderPanel({
         meta={countOf(library.inside(folder.id).length, 'file')}
         secondary="Folder"
       />
-      <DetailPanelSection title="Slideshow">
+      <DetailPanelSection title="On screens">
         {shown ? (
           <>
             <p className="md-shown">
@@ -282,7 +282,9 @@ export function FolderPanel({
             </p>
           </>
         ) : (
-          <p className="md-quiet">No screen shows this folder. Choose it in a slideshow under Signage › Screens.</p>
+          <p className="md-quiet">
+            No screen shows this folder. Choose it in a slideshow or poster under Signage › Screens.
+          </p>
         )}
       </DetailPanelSection>
       <DirectField
@@ -307,7 +309,7 @@ export function FolderPanel({
             Remove folder
           </Button>
           <p className="md-quiet">
-            {shown ? 'Can be removed once no slideshow shows it.' : 'Its files are kept and move one level up.'}
+            {shown ? 'Can be removed once no screen shows it.' : 'Its files are kept and move one level up.'}
           </p>
         </div>
       )}

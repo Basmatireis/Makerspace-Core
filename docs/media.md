@@ -4,11 +4,11 @@ One library holds every picture, video and font that the signage screens, the we
 
 ## Folders
 
-Folders keep the library in order and can lie inside each other. A file is in one folder or at the top level; moving it changes nothing for whatever uses it. Names are unique among the folders beside each other. Removing a folder keeps its files and folders: they move one level up. A folder that a screen shows as a slideshow cannot be removed (409 `media_in_use`).
+Folders keep the library in order and can lie inside each other. A file is in one folder or at the top level; moving it changes nothing for whatever uses it. Names are unique among the folders beside each other. Removing a folder keeps its files and folders: they move one level up. A folder that a screen shows cannot be removed (409 `media_in_use`).
 
-## Slideshows from a folder
+## Pictures from a folder
 
-A slideshow on a screen shows a folder (`folderId`) or single pictures (`mediaIds`). A folder shows its pictures by name, the first 100; videos, fonts and the pictures of folders inside it are left out.
+A slideshow on a screen shows a folder (`folderId`) or single pictures (`mediaIds`), and so do the project photos of a poster (`photoFolderId` or `photos`; only single photos have a word). A folder shows its pictures by name, the first 100; videos, fonts and the pictures of folders inside it are left out.
 
 Publishing resolves the folder into the pictures it has at that moment. When they change afterwards (upload, move, delete, rename), the displays whose current publication shows the folder get a new publication in the same transaction, which differs only in these pictures. Drafts that were not published yet stay drafts. Players load it like any other publication, so offline playback keeps working. The audit log records it as `signage_display.folder_updated`.
 
